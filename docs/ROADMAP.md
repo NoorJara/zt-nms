@@ -15,7 +15,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | Hito | Nombre | Estado |
 |---|---|---|
 | M0 | Esqueleto + BD + laboratorio mínimo | ✅ 2026-11-11 |
-| M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ⬜ |
+| M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ✅ 2026-11-11 |
 | M2 | SNMP v2c + fingerprint (alta de nodo en la web) | ⬜ |
 | M3 | Base de MIBs compilada | ⬜ |
 | M4 | Discovery dirigido + catálogo en la web | ⬜ |
@@ -61,6 +61,16 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 crea un usuario de cada rol y cada rol ve solo lo que le corresponde; se sube y descarga un documento;
 `/health/ready` responde OK; actualizar de un bundle M1 a otro M1 posterior conserva usuarios y documentos;
 `make test` y `make lint` pasan; no se tocó ningún recurso Docker ajeno.
+
+**Cierre M1 (2026-11-11):**
+- Instalación limpia: `make test-install` con `zt-nms-0.1.0-offline.tar.gz` (≈ 1 GB) en el servidor aislado
+  `zt-test-dind` (sin internet verificado, solo el bundle): **PASS** — admin con cambio forzado, un usuario por
+  rol con sus permisos, documento subido/descargado con el mismo sha256, `/health/ready` OK.
+- Actualización: `make test-upgrade OLD=dist/zt-nms-0.1.0-rc1-offline.tar.gz` → 0.1.0: **PASS** — respaldo
+  `pg_dump` previo, usuarios, documento e historial de versiones conservados (mismo esquema; ADR-018).
+- `make lint` y `make test` pasan (127 tests: unit + integración BD, web y laboratorio, en la BD `ztnms_test`).
+- Módulos: contrato con manifiesto (incluye `topology_layers`, ADR-014) y módulo `about` de referencia.
+- Recursos Docker ajenos (incl. `ollama-general`) sin cambios. Decisiones: ADR-018.
 
 ## M2 — SNMP v2c + fingerprint
 - Módulo `snmp` (adaptador de fuente): get, getbulk, walk acotado (máx. PDUs y segundos), v2c, timeouts y reintentos.
