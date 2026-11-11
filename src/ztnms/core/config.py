@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     trap_port: Port = 1162
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
-    modules: str = ""
+    modules: str = "about"
 
     web_bind: str = "0.0.0.0"  # noqa: S104 - the web UI is meant to be reachable on the LAN
     web_https: bool = False  # mark the session cookie Secure (behind an HTTPS reverse proxy)

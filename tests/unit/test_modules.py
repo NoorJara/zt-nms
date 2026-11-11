@@ -166,3 +166,13 @@ def test_layer_value_defaults() -> None:
     value = LayerValue()
     assert value.status is LayerStatus.UNKNOWN
     assert value.fields == {}
+
+
+def test_real_about_module_loads() -> None:
+    from ztnms.core.modules import module_migration_dirs
+
+    loaded = load_modules(["about"])
+    (about,) = loaded.modules
+    assert about.migrations is not None
+    assert module_migration_dirs()["about"] == about.migrations
+    assert [e.path for _, e in loaded.menu] == ["/m/about/"]
