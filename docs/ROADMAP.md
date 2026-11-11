@@ -26,7 +26,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M9 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
 | M10 | Conectores de datos externos (opcional) | ⬜ |
 | M11 | IA + RAG (activable; agente usa validadores) | ⬜ |
-| Backlog | SNMPv3 · transporte de microondas · perfiles solo con walks reales | — |
+| Backlog | SNMPv3 · transporte de microondas · perfiles solo con walks reales · imagen de BD más liviana | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
 - Estructura `src/ztnms/` según ARCHITECTURE §3, `pyproject.toml` (uv), `ruff`, `mypy`, `pytest`, `Makefile`.
@@ -177,4 +177,5 @@ agente puede escribir; regla de instalabilidad cumplida.
 - SNMPv3 (el modelo ya guarda `version` en `snmp_credential`).
 - Transporte de microondas: Huawei RTN 950/980, gama de microondas Ericsson (LibreNMS tiene la grabación `ericsson-ml`).
 - Perfiles que solo se pueden validar con walks reales anonimizados.
+- Evaluar una imagen de BD más liviana para reducir el bundle (hoy ~1 GB por `timescaledb-ha`).
 - Conectores para inventarios Zabbix/PRTG; LDAP; NETCONF/gNMI y northbound de gestores de vendor (como adaptadores de fuente).
