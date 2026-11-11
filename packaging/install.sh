@@ -149,7 +149,8 @@ else
 fi
 
 port="$(env_get ZTNMS_WEB_PORT)"
-ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+# hostname -I is not available everywhere (busybox); never fail the install for a hint.
+ip="$( { hostname -I 2>/dev/null || true; } | awk '{print $1}')"
 say "Listo: zt-nms $VERSION"
 echo "   Web:      http://${ip:-<ip-del-servidor>}:${port:-8480}/"
 echo "   Datos:    volumen Docker zt-nms_pgdata · configuración: $TARGET/.env"
