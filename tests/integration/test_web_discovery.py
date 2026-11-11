@@ -230,3 +230,12 @@ def test_unreachable_node_is_saved_with_reason(web: TestClient, settings: Settin
     assert "status-unreachable" in page
     assert "Sin respuesta" in page
     assert token
+
+
+def test_profiles_api(web: TestClient, settings: Settings) -> None:
+    login(web, make_user(settings, UserRole.OPERATOR))
+    body = web.get("/api/v1/discovery/profiles").json()
+    ids = {p["id"] for p in body["profiles"]}
+    assert {"huawei-vrp", "cisco-iosxe", "raisecom-ros", "ericsson-ipos", "generic"} <= ids
+    huawei = next(p for p in body["profiles"] if p["id"] == "huawei-vrp")
+    assert {"id": "atn", "label": "ATN (acceso)", "validated": False} in huawei["families"]

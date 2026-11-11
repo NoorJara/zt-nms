@@ -106,6 +106,62 @@ def check_roles(base_url: str, users: dict[str, tuple[str, str]]) -> dict[str, s
     return passwords
 
 
+# --- inventory (M2) ---------------------------------------------------------------------------
+
+TEST_NET_IP = "192.0.2.10"  # RFC 5737 documentation address: never a real device
+V3 = {
+    "version": "v3",
+    "username": "e2e-ops",
+    "security_level": "authPriv",
+    "auth_protocol": "SHA-256",
+    "auth_key": "e2e-auth-key-1",
+    "priv_protocol": "AES-128",
+    "priv_key": "e2e-priv-key-1",
+}
+
+
+def check_inventory(admin: httpx.Client, csrf: str) -> None:
+    """Credential profile (v3, default), site and node work; secrets are never shown."""
+    ready = admin.get("/health/ready").json()
+    assert {"snmp", "discovery"} <= set(ready["modules"]), ready
+    profiles = admin.get("/api/v1/discovery/profiles").json()["profiles"]
+    assert any(p["id"] == "huawei-vrp" for p in profiles)  # profiles shipped in the image
+
+    name = f"e2e-v3-{secrets.token_hex(2)}"
+    r = admin.post(
+        "/inventory/credentials", data={"csrf_token": csrf, "name": name, "make_default": "1", **V3}
+    )
+    assert r.status_code == 303, r.text
+    page = admin.get("/inventory/credentials").text
+    assert name in page
+    assert "e2e-auth-key-1" not in page
+    assert "e2e-priv-key-1" not in page
+
+    site = f"e2e-sitio-{secrets.token_hex(2)}"
+    assert (
+        admin.post("/inventory/sites", data={"csrf_token": csrf, "name": site}).status_code == 303
+    )
+    site_id = re.search(rf"site=(\d+)\">{re.escape(site)}<", admin.get("/inventory/sites").text)
+    assert site_id
+
+    test = admin.post("/m/snmp/test", data={"csrf_token": csrf, "mgmt_ip": TEST_NET_IP, **V3})
+    assert "No se pudo consultar" in test.text  # no agent there: timeout, never a crash
+
+    r = admin.post(
+        "/m/discovery/nodes/new",
+        data={
+            "csrf_token": csrf,
+            "mgmt_ip": TEST_NET_IP,
+            "site_id": site_id.group(1),
+            "role": "PE",
+        },
+    )
+    assert r.status_code == 303, r.text
+    node = admin.get(r.headers["location"]).text
+    assert "status-unreachable" in node
+    assert "perfil por defecto" in node
+
+
 def _state_file() -> Path:
     return Path(os.environ["ZTNMS_E2E_STATE"]) / "state.json"
 
@@ -134,6 +190,8 @@ def test_fresh_install(base_url: str) -> None:
     about = admin.get("/api/v1/about/info").json()
     assert about["migrations"]["up_to_date"]
     assert about["version"] == ready["version"]
+
+    check_inventory(admin, _csrf(admin.get("/").text))
 
 
 # --- upgrade ----------------------------------------------------------------------------------
@@ -182,3 +240,6 @@ def test_data_after_upgrade(base_url: str) -> None:
     assert os.environ["ZTNMS_E2E_OLD_VERSION"] in versions
     assert os.environ["ZTNMS_E2E_NEW_VERSION"] in versions
     assert about["migrations"]["up_to_date"]
+
+    # New schema (0003 inventory) works on the upgraded database; new modules were enabled.
+    check_inventory(admin, _csrf(admin.get("/").text))

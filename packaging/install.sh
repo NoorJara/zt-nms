@@ -17,6 +17,8 @@ INTERACTIVE=1
 ADMIN_USER="admin"
 WEB_PORT=""
 PROJECT="zt-nms"
+# Defaults of ZTNMS_MODULES shipped by earlier versions (case pattern). Extend it on every release.
+PREVIOUS_DEFAULT_MODULES_PATTERN="about"  # 0.1.0
 
 usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
 say() { printf '\n==> %s\n' "$*"; }
@@ -86,6 +88,22 @@ else
     added=$((added + 1))
   done < "$BUNDLE/.env.example"
   [[ $added -gt 0 ]] && echo "   $added variable(s) nuevas agregadas a $TARGET/.env"
+
+  # Active modules: if the value is exactly a default shipped by an earlier version (never edited),
+  # move it to this version's default so new modules are enabled. A customised value is kept.
+  new_modules="$(sed -n 's/^ZTNMS_MODULES=\([^#]*\).*/\1/p' "$BUNDLE/.env.example" | tr -d ' ')"
+  cur_modules="$(env_get ZTNMS_MODULES)"
+  case "$cur_modules" in
+    $PREVIOUS_DEFAULT_MODULES_PATTERN)
+      if [[ -n "$new_modules" && "$cur_modules" != "$new_modules" ]]; then
+        sed -i "s|^ZTNMS_MODULES=.*|ZTNMS_MODULES=$new_modules|" "$TARGET/.env"
+        echo "   Módulos activos actualizados al valor por defecto de $VERSION: $new_modules"
+      fi ;;
+    *)
+      if [[ "$cur_modules" != "$new_modules" ]]; then
+        echo "   ZTNMS_MODULES personalizado ($cur_modules); se conserva. Disponibles en $VERSION: $new_modules"
+      fi ;;
+  esac
 fi
 chmod 600 "$TARGET/.env"
 

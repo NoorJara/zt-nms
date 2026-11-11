@@ -91,3 +91,29 @@ async def reidentify(request: Request, db: DB, info: Adder, node_id: int) -> Res
     await db.commit()
     log.info("node_reidentified", by=info.user.id, node_id=node.id, status=node.status)
     return RedirectResponse(f"/inventory/nodes/{node.id}?identified=1", status_code=303)
+
+
+api = APIRouter()
+
+
+@api.get("/profiles")
+async def profiles(_request: Request, _info: Adder) -> dict[str, Any]:
+    """Loaded vendor profiles (from ZTNMS_PROFILES_DIR), with families and validation status."""
+    from ztnms.modules.discovery.service import catalog
+
+    cat = catalog()
+    return {
+        "directory": str(cat.source),
+        "profiles": [
+            {
+                "id": p.id,
+                "vendor": p.vendor,
+                "os": p.os,
+                "families": [
+                    {"id": f.id, "label": f.label, "validated": f.validated} for f in p.families
+                ],
+                "validation_cases": len(p.validation),
+            }
+            for p in cat.profiles
+        ],
+    }
