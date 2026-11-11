@@ -68,3 +68,16 @@ funciona en la VM de desarrollo no sirve.
 **Consecuencias:** el empaquetado (imagen única, compose, `make bundle`, `install.sh`, `docs/INSTALL.md`)
 pasa de M7 a M1; cada migración debe ser segura para datos existentes; cada hito tiene un costo fijo de
 verificación de instalación/actualización.
+
+## ADR-009 · 2026-11-11 · aceptada · Arquitectura modular con manifiesto por módulo
+**Contexto:** zt-nms crecerá con fuentes nuevas (SNMP, CLI, NETCONF/gNMI, northbound de vendor),
+importadores e IA. Se quiere activar solo lo necesario en cada instalación sin bifurcar el código.
+**Decisión:** cada módulo declara un manifiesto (`ModuleManifest` en `manifest.py`) con sus rutas/páginas,
+menú, migraciones (rama Alembic propia), workers por rol de proceso, permisos por rol y settings. Se activan
+con `ZTNMS_MODULES`; el núcleo solo los carga vía `importlib` en `core/modules.py`. Tipo especial
+`source_adapter`: todas las fuentes alimentan el mismo modelo de nodos/componentes/métricas/enlaces.
+Los documentos subidos se guardan en la BD desde M1 (tabla `document`), aunque se indexen en M9.
+Es un contrato simple, no un framework de plugins (sin entry points, sin carga dinámica de paquetes externos).
+**Consecuencias:** los paquetes del esqueleto M0 se reubican bajo `ztnms/modules/` en M1. Desactivar un
+módulo no borra datos. Los módulos de terceros quedan fuera del alcance (podrían usar entry points a futuro).
+

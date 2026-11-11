@@ -43,6 +43,8 @@ Equipos ──trap──► trapd   UDP 162 → decodifica con mibdb → eventos
 ```
 
 Un **monolito modular**: un repositorio, una imagen Docker, un rol por contenedor (`ZTNMS_ROLE`).
+Las funciones se empaquetan como **módulos** con manifiesto (§3.1), activados con `ZTNMS_MODULES`;
+el núcleo nunca importa un módulo directamente.
 Los módulos se comunican por la base de datos (tablas + `LISTEN/NOTIFY` de Postgres para avisos).
 Sin colas externas (no Kafka/Redis/RabbitMQ) para mantener la instalación simple. Si en el futuro
 hiciera falta, la interfaz `bus` (§6) permite cambiar la implementación.
@@ -51,22 +53,67 @@ hiciera falta, la interfaz `bus` (§6) permite cambiar la implementación.
 
 ```
 src/ztnms/
-  core/        config (env), logging, db (SQLAlchemy async), crypto (Fernet), bus (NOTIFY)
-  mibdb/       compilación pysmi→JSON, carga a BD, resolución OID↔nombre, enums, índices
-  snmp/        cliente async (pysnmp 7): get, getbulk, walk acotado, v2c/v3, timeouts, presupuesto
-  discovery/   fingerprint, perfiles por vendor, walkers dirigidos, constructor de catálogo
-  profiles/    perfiles declarativos YAML por vendor/familia (qué tablas consultar, cómo interpretar)
-  poller/      scheduler, ejecución por lotes, cálculo de tasas, escritura por lotes (COPY)
-  trapd/       receptor UDP, decodificación, deduplicación, eventos
-  alerting/    reglas de umbral por tipo de métrica, máquina de estados, histéresis, notificaciones
-  topology/    recolectores de vecindad, construcción del grafo, versionado temporal
-  api/         FastAPI: rutas REST + vistas HTMX
-  ai/          (opcional) embeddings, RAG, anomalías — se activa con ZTNMS_AI_ENABLED
-  importers/   (futuro) zabbix, prtg
+  core/        config (env), logging, db, crypto (Fernet), bus (NOTIFY), modules (cargador + contrato),
+               auth (usuarios, roles, sesiones), inventory (sitios, nodos, credenciales), documents
+  web/         aplicación FastAPI: login, layout, menú, /health; monta las rutas de los módulos activos
+  modules/
+    snmp/        adaptador de fuente SNMP v2c (pysnmp 7): get, getbulk, walk acotado, timeouts, presupuesto
+    cli/         adaptador de fuente CLI (SSH/Telnet), solo lectura con lista permitida de comandos
+    mibdb/       compilación pysmi→JSON, carga a BD, resolución OID↔nombre, enums, índices
+    discovery/   fingerprint, walkers dirigidos por perfil, constructor de catálogo
+    poller/      scheduler, ejecución por lotes, cálculo de tasas, escritura por lotes (COPY)
+    trapd/       receptor UDP v1/v2c, decodificación, deduplicación, eventos
+    alerting/    reglas de umbral por tipo de métrica, máquina de estados, histéresis, notificaciones
+    topology/    recolectores de vecindad, construcción del grafo, versionado temporal
+    ai/          (opcional) embeddings, RAG, agente de solo lectura
+    importers/   importadores (base LLDP del usuario; a futuro Zabbix/PRTG)
+profiles/      perfiles declarativos YAML por vendor/familia (datos, no código)
 ```
+El esqueleto de M0 tiene estos paquetes directamente bajo `src/ztnms/`; se reubican en `modules/` en M1.
 
-Regla de dependencias: `core` ← `mibdb`, `snmp` ← `discovery`, `poller`, `trapd` ← `alerting`,
-`topology` ← `api`, `ai`. Ningún módulo importa `api`. `ai` solo lee datos, nunca es requisito.
+Regla de dependencias: `core` no depende de nadie; `web` depende de `core`; un módulo depende de `core`
+y solo de los módulos que declara en `depends_on`. Ningún módulo importa `web`. `ai` solo lee datos y
+nunca es requisito de otro módulo.
+
+### 3.1 Contrato de módulos (manifiesto)
+Contrato simple, no un framework. Cada módulo es un paquete `ztnms.modules.<nombre>` con un archivo
+`manifest.py` que expone una constante `MODULE` (dataclass `ModuleManifest` definida en `core/modules.py`):
+
+| Campo | Contenido |
+|---|---|
+| `name`, `version`, `description` | identificación; `name` = nombre del paquete |
+| `kind` | `feature` o `source_adapter` |
+| `depends_on` | lista de módulos requeridos (el cargador valida que estén activos) |
+| `router` | opcional: función que devuelve un `APIRouter` FastAPI; se monta en `/m/<nombre>` (páginas HTMX) y `/api/v1/<nombre>` (REST) |
+| `templates` | opcional: carpeta de plantillas Jinja del módulo |
+| `menu` | entradas de menú `(etiqueta, ruta, rol mínimo)` |
+| `migrations` | opcional: carpeta de versiones Alembic del módulo (rama propia, `branch_label = nombre`) |
+| `workers` | tareas de fondo `(nombre, rol de proceso: poller/trapd/worker, fábrica async)` |
+| `permissions` | permisos que define el módulo y rol mínimo por defecto (`admin`/`operador`/`lectura`) |
+| `settings` | opcional: clase pydantic con prefijo `ZTNMS_<NOMBRE>_` |
+
+Funcionamiento:
+- `ZTNMS_MODULES` (lista separada por comas) define los módulos activos. El cargador (`core/modules.py`)
+  hace `importlib.import_module("ztnms.modules.<nombre>.manifest")`, valida dependencias y versiones, y
+  falla al arrancar con un error claro si algo no cuadra. Nada fuera del cargador importa módulos.
+- `web` monta routers, plantillas y menú solo de los módulos activos; cada proceso (`ZTNMS_ROLE`) arranca
+  solo los `workers` de su rol.
+- `zt-migrate` aplica las migraciones del núcleo y de los módulos activos. Desactivar un módulo **no**
+  borra sus tablas ni datos; reactivarlo los recupera.
+- Los permisos se resuelven por rol; un módulo no implementa autenticación propia.
+
+### 3.2 Adaptadores de fuente
+Un módulo `kind = source_adapter` obtiene información de los equipos por un medio concreto: SNMP (M2),
+CLI SSH/Telnet (M5) y, a futuro, NETCONF/gNMI o interfaces northbound de gestores de vendor.
+Todos **alimentan el mismo modelo**: nodos, componentes, métricas (catálogo/muestras) y enlaces (§6), y
+registran la fuente (`source`) de cada dato. Ningún otro módulo depende de cómo se obtuvo un dato.
+Interfaz mínima (Protocol en `core`): `kind`, `capabilities` (identify, inventory, metrics, neighbors…),
+`identify(node)` y `collect(node, request)` que devuelve observaciones normalizadas.
+
+### 3.3 Almacenamiento de documentos
+Desde M1 el núcleo guarda documentos subidos por los usuarios (manuales, runbooks, procedimientos) en la
+BD (tabla `document`, §6.7), con metadatos y control de acceso por rol. Aún no se indexan: el módulo `ai`
+(M9) los procesa más adelante.
 
 ## 4. Flujo zero-template
 
@@ -185,6 +232,15 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 | Tabla | Campos clave |
 |---|---|
 | `doc_chunk` | id, source (mib/runbook/event_summary), ref, text, embedding VECTOR(n), created_at |
+
+### 6.7 Núcleo: documentos y módulos
+| Tabla | Campos clave |
+|---|---|
+| `document` | id, title, filename, content_type, size_bytes, sha256 (único), content (bytea), tags JSONB, uploaded_by, uploaded_at, indexed_at (NULL hasta que `ai` lo procese) |
+| `module_state` | name (PK), version, enabled_at, last_seen_at — qué módulos estuvieron activos y con qué versión |
+
+Tamaño máximo por documento configurable (`ZTNMS_DOCS_MAX_MB`, por defecto 50). Tipos permitidos: PDF,
+texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
 
 ## 7. Poller
 
