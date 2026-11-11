@@ -369,6 +369,28 @@ texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
 - Estáticos (HTMX, Alpine.js, Cytoscape.js) vendorizados en la imagen: la web no depende de internet.
 - LDAP como mejora futura.
 
+### 9.1 Vista web de topología (M5)
+**Principio:** zt-nms tiene su propio sistema LLDP y es **autosuficiente**; los datos externos son solo
+respaldo o referencia opcional (§10, ADR-017).
+- Cytoscape.js vendorizado (offline, versión y sha256 anotados, igual que htmx/Alpine.js).
+- **Etiqueta de enlace:** nombre de interfaz de ambos extremos, normalizado y abreviado
+  (ej. `Gi0/0/1 ↔ GE0/1/0`). La abreviatura sale de reglas por familia en el perfil
+  (`interface_abbrev`: `GigabitEthernet`→`Gi`, `TenGigabitEthernet`→`Te`, Huawei `GigabitEthernet`→`GE`…);
+  el nombre completo se conserva en el panel.
+- **Clic en enlace** → panel con **ambos extremos lado a lado**: nodo, interfaz, estado oper/admin,
+  velocidad/dúplex, potencia óptica Tx/Rx de cada lado y **pérdida calculada** por sentido
+  (Tx de A − Rx de B y Tx de B − Rx de A, en dB), errores de entrada/salida y CRC, fuente del enlace
+  (SNMP/CLI/importado) y última vez visto. Botón **"Validar enlace"** (módulo de validadores, §7.1).
+- **Clic en nodo** → resumen (vendor, modelo, SO, uptime, sitio, rol), interfaces con vecino LLDP y botón
+  **"Validar nodo"**.
+- **Color por estado:** verde/amarillo/rojo/gris según la última validación o las últimas métricas
+  (capa de estado elegida, §3.4); gris = sin datos.
+- Filtros por sitio, vendor y rol; búsqueda por nombre o IP; resaltar enlaces con problemas o `needs_review`.
+- Disposición guardada por usuario (posiciones de nodos) para que el mapa no cambie entre visitas.
+- **Entrega progresiva:** en M5 se ve la topología LLDP con nombres de interfaz y estado oper/admin.
+  Potencias, errores y estado de validación llegan después como capas (§3.4) de validadores (M6) y poller
+  (M7), sin rehacer la vista. Los campos del panel sin capa activa se muestran como "sin datos".
+
 ## 10. Importadores
 ### 10.1 Base LLDP del usuario (M5)
 Importador de la base LLDP existente del usuario. El esquema se define cuando el usuario entregue una

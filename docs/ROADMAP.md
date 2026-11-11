@@ -90,10 +90,16 @@ re-discovery detecta interfaz nueva/eliminada; regla de instalabilidad cumplida.
   ADR Netmiko vs Scrapli. Advertencia de Telnet en la UI.
 - Topología LLDP por SNMP (principal), CDP (complemento), CLI (alternativa) e importador de la base LLDP del
   usuario; precedencia, `needs_review`, sugerencias de alta; refresco 12 h, bajo demanda y por `lldpRemTablesChange`.
-- Vista de topología (Cytoscape.js). Laboratorio: LLDP coherente en snmpsim, CLI de prueba SSH/Telnet en `zt-lab`.
-**Terminado cuando:** la topología LLDP del lab se descubre sola por SNMP y por CLI; una discrepancia queda
-marcada para revisión; un vecino desconocido aparece como sugerencia; los parsers pasan sus fixtures;
-ningún comando fuera de la lista permitida llega al equipo; regla de instalabilidad cumplida.
+- **Vista web de topología** (ARCHITECTURE §9.1): Cytoscape.js vendorizado; enlaces con el nombre de
+  interfaz normalizado en ambos extremos; panel de enlace con ambos extremos lado a lado (los campos de
+  potencia/errores/validación quedan "sin datos" hasta que lleguen sus capas); panel de nodo; color por
+  estado (gris sin datos); filtros por sitio/vendor/rol, búsqueda por nombre/IP, resaltado de problemas.
+- Laboratorio: LLDP coherente en snmpsim, CLI de prueba SSH/Telnet en `zt-lab`.
+**Terminado cuando:** la topología LLDP del lab se descubre sola por SNMP y por CLI y se ve en la web con
+los nombres de interfaz de ambos extremos; una discrepancia queda marcada para revisión y se resalta en el
+mapa; un vecino desconocido aparece como sugerencia; filtros y búsqueda funcionan; la vista funciona sin
+capas y con una capa de prueba; los parsers pasan sus fixtures; ningún comando fuera de la lista permitida
+llega al equipo; regla de instalabilidad cumplida.
 
 ## M6 — Poller + series de tiempo
 - Scheduler, lotes, tasas de contadores con wrap/reinicio, escritura por COPY, hypertables y agregados.

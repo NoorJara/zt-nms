@@ -143,3 +143,15 @@ solo para los ids visibles, y si está activa por defecto. La vista muestra solo
 funciona sin ninguna. Se define en M1 aunque ningún módulo la use todavía.
 **Consecuencias:** la vista web de topología (M5) se construye una vez; potencias, errores y estado llegan
 después como capas sin rehacerla. Una capa lenta o con error se omite con aviso.
+
+## ADR-015 · 2026-11-11 · aceptada · Vista web de topología propia (M5)
+**Contexto:** la topología física es la vista principal del operador; necesita ver ambos extremos de cada
+enlace y su estado sin depender de herramientas externas.
+**Decisión:** vista Cytoscape.js vendorizada (offline). Enlaces etiquetados con el nombre de interfaz
+normalizado de ambos extremos (reglas de abreviatura por familia en el perfil). Panel de enlace con ambos
+extremos lado a lado: estado, velocidad/dúplex, potencias Tx/Rx, pérdida calculada por sentido, errores/CRC,
+fuente y última vez visto, con botón "Validar enlace"; panel de nodo con botón "Validar nodo". Color por
+estado según la capa elegida (gris = sin datos). Filtros, búsqueda y resaltado de problemas.
+Principio: zt-nms es autosuficiente con su propio LLDP; lo externo es solo respaldo.
+**Consecuencias:** en M5 la vista muestra LLDP y nombres de interfaz; potencias, errores y estado llegan
+como capas (ADR-014) en M6/M7. Los perfiles suman `interface_abbrev`.
