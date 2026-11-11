@@ -45,7 +45,10 @@ class NavItem:
 
 
 # Core menu; module entries are appended after these.
-CORE_MENU: list[NavItem] = [NavItem("Inicio", "/", UserRole.VIEWER)]
+CORE_MENU: list[NavItem] = [
+    NavItem("Inicio", "/", UserRole.VIEWER),
+    NavItem("Usuarios", "/admin/users", UserRole.ADMIN),
+]
 
 
 def app_version() -> str:
@@ -209,10 +212,11 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
 
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
-    from ztnms.web.routes import auth_pages, health
+    from ztnms.web.routes import auth_pages, health, users
 
     app.include_router(health.router)
     app.include_router(auth_pages.router)
+    app.include_router(users.router)
 
     for m in modules.modules:
         if m.router is not None:
