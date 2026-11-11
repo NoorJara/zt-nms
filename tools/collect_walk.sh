@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# zt-nms — collect a SAFE, bounded SNMP walk from a real node (read-only), for lab regression tests.
+#
+# Only net-snmp (snmpbulkwalk) + bash/coreutils are needed: runs on a server without internet.
+# Walks only the branches listed below (no full-tree walk, no routing tables, no BGP path attributes,
+# no OSPF LSDB), with per-request timeout, a time limit per branch and a pause between branches.
+#
+# Usage:
+#   tools/collect_walk.sh --host 10.0.0.1 --out ne40e-sitio1                      # v2c, asks community
+#   tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv \
+#                         --auth SHA-256 --priv AES-128                           # v3, asks passphrases
+#   tools/collect_walk.sh --list                                                  # show the branches
+#
+# Secrets are never passed on the command line (they would show in `ps`): they are read from the
+# environment (ZTW_COMMUNITY, ZTW_AUTH_PASS, ZTW_PRIV_PASS) or asked interactively, and written to a
+# temporary snmp.conf (mode 600) that is deleted at the end. They never reach the output files.
+#
+# Output: <out>.walk (raw snmpbulkwalk output, numeric OIDs, strings in hex) and <out>.meta (what was
+# collected, timings, errors; no host address, no secrets). Next steps (docs/LAB.md):
+#   python3 tools/walk2snmprec.py <out>.walk > <out>.snmprec
+#   python3 tools/anonymize_walk.py <out>.snmprec --map mapping.json --secret ... -o <name>.snmprec
+set -euo pipefail
+
+# name | OID | why it is safe/useful
+BRANCHES=(
+  "system|1.3.6.1.2.1.1|SNMPv2-MIB system group (identity, fingerprint)"
+  "interfaces|1.3.6.1.2.1.2|IF-MIB ifNumber + ifTable"
+  "ifXTable|1.3.6.1.2.1.31.1.1|IF-MIB ifXTable (names, aliases, HC counters, speed)"
+  "entPhysical|1.3.6.1.2.1.47.1.1.1|ENTITY-MIB entPhysicalTable (inventory)"
+  "entSensor|1.3.6.1.2.1.99.1.1|ENTITY-SENSOR-MIB entPhySensorTable"
+  "lldpLocal|1.0.8802.1.1.2.1.3|LLDP-MIB local system and ports"
+  "lldpRemote|1.0.8802.1.1.2.1.4|LLDP-MIB remote systems and management addresses"
+  "mplsLsr|1.3.6.1.2.1.10.166.2|MPLS-LSR-STD-MIB"
+  "mplsTe|1.3.6.1.2.1.10.166.3|MPLS-TE-STD-MIB"
+  "mplsLdp|1.3.6.1.2.1.10.166.4|MPLS-LDP-STD-MIB (entities, peers, sessions)"
+  "mplsL3VpnConf|1.3.6.1.2.1.10.166.11.1.2|MPLS-L3VPN-STD-MIB VRF/interface config (NOT the route table)"
+  "pw|1.3.6.1.2.1.10.246.1|PW-STD-MIB pseudowires"
+  "ospfGeneral|1.3.6.1.2.1.14.1|OSPF-MIB general group"
+  "ospfArea|1.3.6.1.2.1.14.2|OSPF-MIB areas"
+  "ospfIf|1.3.6.1.2.1.14.7|OSPF-MIB interfaces"
+  "ospfNbr|1.3.6.1.2.1.14.10|OSPF-MIB neighbours (NOT the LSDB)"
+  "bgpVersion|1.3.6.1.2.1.15.1|BGP4-MIB bgpVersion"
+  "bgpLocalAs|1.3.6.1.2.1.15.2|BGP4-MIB bgpLocalAs"
+  "bgpPeers|1.3.6.1.2.1.15.3|BGP4-MIB bgpPeerTable (NOT bgp4PathAttrTable)"
+  "bgpIdentifier|1.3.6.1.2.1.15.4|BGP4-MIB bgpIdentifier"
+  "huaweiEntityState|1.3.6.1.4.1.2011.5.25.31.1.1.1|HUAWEI-ENTITY-EXTENT-MIB hwEntityStateTable (CPU, memory, temperature)"
+  "huaweiOptical|1.3.6.1.4.1.2011.5.25.31.1.1.3|HUAWEI-ENTITY-EXTENT-MIB hwOpticalModuleInfoTable (optics)"
+  "raisecomRosVersion|1.3.6.1.4.1.8886.60.131.1.1|ROSMGMT-VERSION-MIB scalars (profile probe)"
+)
+
+HOST="" OUT="" VERSION="2c" USER_NAME="" LEVEL="authPriv" AUTH="SHA-256" PRIV="AES-128" CONTEXT=""
+TIMEOUT=5 RETRIES=1 BRANCH_LIMIT=300 PAUSE=2 MAXREP=10
+EXTRA=()
+
+usage() { sed -n '2,24p' "$0"; exit "${1:-0}"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --host) HOST="$2"; shift 2 ;;
+    --out) OUT="$2"; shift 2 ;;
+    -v|--version) VERSION="${2#v}"; shift 2 ;;
+    --user) USER_NAME="$2"; shift 2 ;;
+    --level) LEVEL="$2"; shift 2 ;;
+    --auth) AUTH="$2"; shift 2 ;;
+    --priv) PRIV="$2"; shift 2 ;;
+    --context) CONTEXT="$2"; shift 2 ;;
+    --timeout) TIMEOUT="$2"; shift 2 ;;
+    --retries) RETRIES="$2"; shift 2 ;;
+    --branch-limit) BRANCH_LIMIT="$2"; shift 2 ;;
+    --pause) PAUSE="$2"; shift 2 ;;
+    --max-repetitions) MAXREP="$2"; shift 2 ;;
+    --extra) EXTRA+=("extra|$2|added with --extra"); shift 2 ;;
+    --list) for b in "${BRANCHES[@]}"; do IFS='|' read -r n o w <<<"$b"; printf '%-20s %-32s %s\n' "$n" "$o" "$w"; done; exit 0 ;;
+    -h|--help) usage 0 ;;
+    *) echo "unknown option: $1" >&2; usage 2 ;;
+  esac
+done
+
+[[ -n "$HOST" && -n "$OUT" ]] || usage 2
+command -v snmpbulkwalk >/dev/null || die "snmpbulkwalk not found: install net-snmp client tools (snmp)"
+command -v timeout >/dev/null || die "coreutils 'timeout' not found"
+[[ "$VERSION" == "2c" || "$VERSION" == "3" ]] || die "version must be 2c or 3"
+for n in "$TIMEOUT" "$RETRIES" "$BRANCH_LIMIT" "$PAUSE" "$MAXREP"; do
+  [[ "$n" =~ ^[0-9]+$ ]] || die "numeric options must be integers"
+done
+for b in "${EXTRA[@]}"; do
+  IFS='|' read -r _ oid _ <<<"$b"
+  [[ "$oid" =~ ^[0-9]+(\.[0-9]+)+$ ]] || die "--extra needs a numeric OID: $oid"
+  case "$oid" in 1.3.6.1.2.1.15.6*|1.3.6.1.2.1.15.5*|1.3.6.1.2.1.4.21*|1.3.6.1.2.1.4.24*|1.3.6.1.2.1.14.4*|1.3.6.1.2.1.10.166.11.1.4*)
+    die "--extra $oid is a routing/path table: not allowed (size and load on the device)" ;;
+  esac
+done
+
+ask() {  # ask <var> <prompt>: from environment or silent prompt
+  local var="$1" prompt="$2"
+  if [[ -z "${!var:-}" ]]; then
+    [[ -t 0 ]] || die "$var is not set and there is no terminal to ask for it"
+    read -r -s -p "$prompt: " "${var?}"; echo >&2
+  fi
+  [[ -n "${!var}" ]] || die "$var is empty"
+}
+
+CONF_DIR="$(mktemp -d)"
+trap 'rm -rf -- "$CONF_DIR"' EXIT
+chmod 700 "$CONF_DIR"
+{
+  if [[ "$VERSION" == "2c" ]]; then
+    ask ZTW_COMMUNITY "Comunidad SNMP v2c"
+    echo "defVersion 2c"
+    echo "defCommunity $ZTW_COMMUNITY"
+  else
+    [[ -n "$USER_NAME" ]] || die "--user is required for v3"
+    echo "defVersion 3"
+    echo "defSecurityName $USER_NAME"
+    echo "defSecurityLevel $LEVEL"
+    if [[ "$LEVEL" != "noAuthNoPriv" ]]; then
+      ask ZTW_AUTH_PASS "Clave de autenticación v3"
+      echo "defAuthType $AUTH"
+      echo "defAuthPassphrase $ZTW_AUTH_PASS"
+    fi
+    if [[ "$LEVEL" == "authPriv" ]]; then
+      ask ZTW_PRIV_PASS "Clave de privacidad v3"
+      echo "defPrivType $PRIV"
+      echo "defPrivPassphrase $ZTW_PRIV_PASS"
+    fi
+    [[ -n "$CONTEXT" ]] && echo "defContext $CONTEXT"
+  fi
+} > "$CONF_DIR/snmp.conf"
+chmod 600 "$CONF_DIR/snmp.conf"
+
+export SNMPCONFPATH="$CONF_DIR" SNMP_PERSISTENT_DIR="$CONF_DIR" MIBS=""
+WALK="$OUT.walk" META="$OUT.meta"
+: > "$WALK"
+{
+  echo "# zt-nms collect_walk $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "# net-snmp $(snmpbulkwalk --version 2>&1 | head -1)"
+  echo "# snmp version $VERSION$( [[ "$VERSION" == 3 ]] && echo " level $LEVEL auth $AUTH priv $PRIV" )"
+  echo "# timeout ${TIMEOUT}s retries $RETRIES branch-limit ${BRANCH_LIMIT}s pause ${PAUSE}s max-repetitions $MAXREP"
+  echo "# branch | oid | lines | seconds | status"
+} > "$META"
+
+total=0
+for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
+  IFS='|' read -r name oid _why <<<"$b"
+  start=$(date +%s)
+  tmp="$CONF_DIR/branch.out"
+  status=ok
+  # -On numeric OIDs, -Ox strings as hex (lossless), -Oe numeric enums, -Ot raw timeticks, -OU no units,
+  # -Cc tolerate non-increasing OIDs (buggy agents), -Cr max-repetitions per GETBULK.
+  set +e
+  timeout "$BRANCH_LIMIT" snmpbulkwalk -On -Ox -Oe -Ot -OU -Cc "-Cr$MAXREP" -t "$TIMEOUT" -r "$RETRIES" \
+    "$HOST" "$oid" > "$tmp" 2> "$CONF_DIR/branch.err"
+  rc=$?
+  set -e
+  if [[ $rc -eq 124 ]]; then
+    status="time-limit (partial data kept)"
+  elif [[ $rc -ne 0 ]]; then
+    status="error: $(head -c 120 "$CONF_DIR/branch.err" | tr '\n' ' ')"
+  fi
+  # Absent branches answer "No Such Object/Instance": not an error, just nothing to keep.
+  grep -v -E ' = No (Such (Object|Instance)|more variables)' "$tmp" >> "$WALK" || true
+  lines=$(grep -c '^\.' "$tmp" || true)
+  if grep -q -E ' = No (Such (Object|Instance)|more variables)' "$tmp" && [[ "$lines" -le 1 ]]; then
+    status=absent lines=0
+  fi
+  secs=$(( $(date +%s) - start ))
+  total=$((total + lines))
+  printf '%-20s %-32s %6s lines %4ss  %s\n' "$name" "$oid" "$lines" "$secs" "$status" | tee -a "$META" >&2
+  sleep "$PAUSE"
+done
+echo "# total lines: $total" >> "$META"
+echo "Listo: $WALK ($total OIDs) y $META. Siguiente paso: tools/walk2snmprec.py y tools/anonymize_walk.py." >&2

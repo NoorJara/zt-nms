@@ -14,6 +14,64 @@ Sirve para consultar qué OIDs/tablas y reglas de detección usa cada OS
 hay `vrp`, `ios`, `iosxe`, `iosxr`, `raisecom`, `raisecom-ros`, `ericsson-ipos`, `ericsson-tn`,
 `ericsson-ml`, `ericsson-6600`). Licencia GPLv3: **nunca** se copia nada al producto (ADR-007).
 
+## Walks reales anonimizados (pruebas de regresión)
+Herramientas en `tools/` para sacar walks de **equipos reales** (prioridad Huawei ATN/CX, que no tienen
+grabación pública) y convertirlos en pruebas del laboratorio. `collect_walk.sh` solo necesita net-snmp y
+bash; `walk2snmprec.py` y `anonymize_walk.py` solo Python 3 estándar: todo corre en un servidor sin internet.
+
+**1. Recolectar** (en un servidor de la red del operador; solo lectura, ramas acotadas):
+```bash
+tools/collect_walk.sh --list                                   # ramas que recorre y por qué
+tools/collect_walk.sh --host 10.0.0.1 --out atn-sitio3         # v2c: pide la comunidad sin mostrarla
+tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv --auth SHA-256 --priv AES-128
+```
+- Recorre: system, IF-MIB (ifTable/ifXTable), ENTITY-MIB, ENTITY-SENSOR-MIB, LLDP-MIB, MPLS-LSR/TE/LDP,
+  configuración de MPLS-L3VPN y PW-STD, OSPF (general, áreas, interfaces, vecinos), BGP4 (peers), Huawei
+  `hwEntityStateTable` (CPU/memoria/temperatura) y `hwOpticalModuleInfoTable` (ópticas), escalar de versión
+  ROS de Raisecom. **No** recorre: árbol completo, tablas de rutas, `bgp4PathAttrTable`, LSDB de OSPF, tabla
+  de rutas de VRF. `--extra <oid>` agrega ramas puntuales (las tablas de rutas están bloqueadas).
+- Cuidado con el equipo: GETBULK con `--max-repetitions 10`, timeout por consulta (`--timeout 5`), tiempo
+  máximo por rama (`--branch-limit 300`, deja lo obtenido) y pausa entre ramas (`--pause 2`).
+- Secretos: por variable de entorno (`ZTW_COMMUNITY`, `ZTW_AUTH_PASS`, `ZTW_PRIV_PASS`) o pregunta sin eco;
+  van a un `snmp.conf` temporal (600) que se borra: nunca en la línea de comandos (`ps`) ni en la salida.
+- Salida: `<out>.walk` (OIDs numéricos, textos en hex, sin pérdida) y `<out>.meta` (ramas, líneas, tiempos,
+  errores; sin la IP del equipo ni secretos).
+
+**2. Convertir y anonimizar** (de preferencia en el mismo servidor, antes de sacar nada de la red):
+```bash
+python3 tools/walk2snmprec.py atn-sitio3.walk > atn-sitio3.snmprec
+python3 tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
+    -o anon/huawei-atn910-sitio3.snmprec --secret '<comunidad>'
+```
+- Reemplaza de forma **consistente** (el mismo `mapping.json` para todos los walks de la red): IPs (valores,
+  texto, índices de BGP/OSPF/LLDP, identificadores LDP) por 198.18.0.0/15; sysName y nombres LLDP por
+  `node-NNN`; sysContact; sysLocation por `location-NNN`; ifAlias, descripciones de puertos LLDP,
+  entPhysicalAlias/AssetID y descripciones de VRF por `desc-NNN`; nombres de VRF (en índices) por `vrf-NNN`;
+  números de serie por `SN-NNN`; MACs (conserva el OUI del fabricante); y cualquier valor que contenga un
+  `--secret`. Opcional `--ifdescr` si las descripciones de interfaz son texto libre.
+- Conserva lo necesario para identificar y descubrir: `sysObjectID`, `sysDescr` (modelo y versión), nombres de
+  interfaz, contadores y estados. Así LLDP, BGP y OSPF siguen coincidiendo entre walks de distintos nodos.
+- **Verificación de fugas**: si algún valor original queda en la salida, termina con código 2 y lo indica.
+- `mapping.json` y `<salida>.report.txt` son **CONFIDENCIALES** (contienen los valores reales): quedan en la
+  red del operador. Solo el `.snmprec` anonimizado se comparte. `.gitignore` excluye `*.walk`, `*.meta`,
+  `mapping*.json` y `*.report.txt`.
+
+**3. Agregar como prueba de regresión** (en la VM de desarrollo):
+1. Copiar el `.snmprec` anonimizado a `lab/recordings/real/` (fuera de git por defecto).
+2. Revisarlo a mano una vez (p. ej. `grep -i` de nombres de la empresa o clientes).
+3. Declarar lo esperado en `lab/recordings/real/cases.yaml`:
+   ```yaml
+   - recording: huawei-atn910-sitio3.snmprec
+     expect: {profile_id: huawei-vrp, family: atn, model: ATN 910C-B, os_version: "8.180"}
+   ```
+4. `make test` ejecuta esos casos (`tests/integration/test_real_walks.py`); sin walks reales el test aparece
+   como *skipped* con el motivo. Si el walk valida una regla marcada `validated: false` (ATN, CX), se agrega
+   también como caso `validation` del perfil y la familia pasa a `validated: true`.
+5. Opcional: servirlo en snmpsim agregando una línea en `lab/snmpsim/nodes.conf` (`real/<archivo>`).
+
+Las herramientas se prueban contra el laboratorio (`tests/integration/test_walk_pipeline.py`: recolectar →
+convertir → anonimizar → el fingerprint sigue identificando el equipo, en v2c y v3).
+
 ## Qué valida y qué no
 | Valida | No valida |
 |---|---|

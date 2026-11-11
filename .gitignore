@@ -18,3 +18,9 @@ lab/reference/
 clab-*/
 # bundles offline
 *.tar.gz
+# walks reales: datos crudos, mapping y reportes de anonimización contienen datos del operador
+*.walk
+*.walk.meta
+*.meta
+mapping*.json
+*.report.txt

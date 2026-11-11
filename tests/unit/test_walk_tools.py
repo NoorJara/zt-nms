@@ -1,0 +1,177 @@
+"""tools/walk2snmprec.py and tools/anonymize_walk.py (stdlib only, for the operator's servers)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tests.walk_tools import load
+
+w2s = load("walk2snmprec")
+anon = load("anonymize_walk")
+
+WALK = """\
+.1.3.6.1.2.1.1.1.0 = Hex-STRING: 48 75 61 77 65 69 20 56 65 72 73 61 74 69 6C 65
+20 52 6F 75 74 69 6E 67
+.1.3.6.1.2.1.1.2.0 = OID: .1.3.6.1.4.1.2011.2.62.30
+.1.3.6.1.2.1.1.3.0 = 270563050
+.1.3.6.1.2.1.1.4.0 = ""
+.1.3.6.1.2.1.2.2.1.10.3 = Counter32: 1234
+.1.3.6.1.2.1.31.1.1.1.6.3 = Counter64: 99999999999
+.1.3.6.1.2.1.2.2.1.5.3 = Gauge32: 1000000000
+.1.3.6.1.2.1.2.2.1.8.3 = INTEGER: 1
+.1.3.6.1.2.1.15.3.1.7.10.20.30.40 = IpAddress: 10.20.30.40
+.1.3.6.1.2.1.15.99 = No Such Object available on this agent at this OID
+"""
+
+
+def test_walk_conversion() -> None:
+    lines = w2s.convert(WALK.splitlines(keepends=True))
+    by_oid = {line.split("|")[0]: line for line in lines}
+    assert (
+        by_oid["1.3.6.1.2.1.1.1.0"] == "1.3.6.1.2.1.1.1.0|4x|" + b"Huawei Versatile Routing".hex()
+    )
+    assert by_oid["1.3.6.1.2.1.1.2.0"].endswith("|6|1.3.6.1.4.1.2011.2.62.30")
+    assert by_oid["1.3.6.1.2.1.1.3.0"].endswith("|67|270563050")  # -Ot: bare timeticks
+    assert by_oid["1.3.6.1.2.1.1.4.0"].endswith("|4|")
+    assert by_oid["1.3.6.1.2.1.31.1.1.1.6.3"].endswith("|70|99999999999")
+    assert by_oid["1.3.6.1.2.1.15.3.1.7.10.20.30.40"].endswith("|64|10.20.30.40")
+    assert "1.3.6.1.2.1.15.99" not in by_oid
+    assert lines == sorted(lines, key=lambda line: w2s.oid_key(line.split("|")[0]))
+
+
+def _hex(text: str) -> str:
+    return text.encode().hex()
+
+
+def _rec(oid: str, tag: str, value: str) -> str:
+    return f"{oid}|{tag}|{value}"
+
+
+PE1 = "\n".join(
+    [
+        _rec(
+            "1.3.6.1.2.1.1.1.0",
+            "4x",
+            _hex("Huawei VRP (R) software, Version 8.200 (NE40E V800R012)"),
+        ),
+        _rec("1.3.6.1.2.1.1.2.0", "6", "1.3.6.1.4.1.2011.2.62.30"),
+        _rec("1.3.6.1.2.1.1.4.0", "4x", _hex("Juan Perez +56 9 1234 5678")),
+        _rec("1.3.6.1.2.1.1.5.0", "4x", _hex("PE-SANTIAGO-01")),
+        _rec("1.3.6.1.2.1.1.6.0", "4x", _hex("Av. Siempre Viva 742, Santiago")),
+        _rec("1.3.6.1.2.1.2.2.1.2.3", "4x", _hex("GigabitEthernet0/1/0")),
+        _rec("1.3.6.1.2.1.2.2.1.6.3", "4x", "00e0fc123456"),
+        _rec("1.3.6.1.2.1.31.1.1.1.18.3", "4x", _hex("Cliente ACME enlace a PE-VALPO-02 10.9.9.2")),
+        _rec("1.3.6.1.2.1.47.1.1.1.1.11.16842753", "4x", _hex("2102351234ABCD")),
+        _rec("1.3.6.1.2.1.15.3.1.7.10.9.9.2", "64", "10.9.9.2"),
+        _rec("1.3.6.1.2.1.15.3.1.2.10.9.9.2", "2", "6"),
+        _rec("1.0.8802.1.1.2.1.4.1.1.9.0.3.1", "4x", _hex("PE-VALPO-02")),
+        _rec("1.0.8802.1.1.2.1.4.1.1.5.0.3.1", "4x", "00e0fcabcdef"),
+        _rec("1.0.8802.1.1.2.1.4.2.1.3.0.3.1.1.4.10.9.9.2", "2", "2"),
+        _rec("1.3.6.1.2.1.10.166.4.1.3.2.1.6.1.4.10.9.9.2.0.0", "4x", "0a0909020000"),
+        _rec(
+            "1.3.6.1.2.1.10.166.11.1.2.2.1.3.4" + "".join(f".{b}" for b in b"ACME"),
+            "4x",
+            _hex("VPN de ACME"),
+        ),
+        _rec("1.3.6.1.2.1.31.1.1.1.18.4", "4x", _hex("mgmt community=s3cr3tComm")),
+        _rec("1.3.6.1.2.1.31.1.1.1.18.5", "4x", ""),
+        _rec("1.3.6.1.2.1.14.1.1.0", "64", "255.255.255.0"),
+    ]
+)
+PE2 = "\n".join(
+    [
+        _rec("1.3.6.1.2.1.1.2.0", "6", "1.3.6.1.4.1.2011.2.360.1.9"),
+        _rec("1.3.6.1.2.1.1.5.0", "4x", _hex("PE-VALPO-02")),
+        _rec("1.3.6.1.2.1.15.3.1.7.10.9.9.1", "64", "10.9.9.1"),
+        _rec("1.0.8802.1.1.2.1.3.2.0", "4x", "00e0fcabcdef"),
+        _rec("1.0.8802.1.1.2.1.4.1.1.9.0.7.1", "4x", _hex("PE-SANTIAGO-01")),
+        _rec("1.0.8802.1.1.2.1.4.2.1.3.0.7.1.1.4.10.9.9.2", "2", "2"),
+    ]
+)
+
+
+def _run(tmp: Path, name: str, body: str, *extra: str) -> tuple[int, dict[str, str]]:
+    src = tmp / f"{name}.snmprec"
+    src.write_text(body + "\n")
+    out = tmp / "out" / f"{name}.snmprec"
+    code = anon.main([str(src), "-o", str(out), "--map", str(tmp / "map.json"), *extra])
+    records = {line.split("|")[0]: line for line in out.read_text().splitlines()}
+    return code, records
+
+
+def _text(record: str) -> str:
+    _, tag, value = record.split("|", 2)
+    return bytes.fromhex(value).decode(errors="replace") if tag == "4x" else value
+
+
+def test_anonymization_is_consistent_and_leak_free(tmp_path: Path) -> None:
+    code1, a = _run(tmp_path, "pe1", PE1, "--secret", "s3cr3tComm")
+    code2, b = _run(tmp_path, "pe2", PE2)
+    assert (code1, code2) == (0, 0)
+    blob = "\n".join(_text(r) for r in a.values()) + "\n".join(a)
+
+    for original in (
+        "PE-SANTIAGO-01",
+        "PE-VALPO-02",
+        "Juan Perez",
+        "Siempre Viva",
+        "ACME",
+        "2102351234ABCD",
+        "10.9.9.2",
+        "s3cr3tComm",
+    ):
+        assert original not in blob, original
+    assert "123456" not in a["1.3.6.1.2.1.2.2.1.6.3"]  # MAC host part replaced...
+    assert _text_hex(a["1.3.6.1.2.1.2.2.1.6.3"]).startswith("00e0fc")  # ...vendor OUI kept
+
+    mapping = json.loads((tmp_path / "map.json").read_text())
+    fake_peer = mapping["ip"]["10.9.9.2"]
+    fake_name = mapping["name"]["PE-VALPO-02"]
+    # Same device seen from both walks gets the same substitutes (topology stays coherent).
+    assert _text(b["1.3.6.1.2.1.1.5.0"]) == fake_name
+    assert _text(a["1.0.8802.1.1.2.1.4.1.1.9.0.3.1"]) == fake_name
+    assert f"1.3.6.1.2.1.15.3.1.7.{fake_peer}" in a
+    assert _text(a[f"1.3.6.1.2.1.15.3.1.7.{fake_peer}"]) == fake_peer
+    assert f"1.0.8802.1.1.2.1.4.2.1.3.0.3.1.1.4.{fake_peer}" in a
+    assert f"1.0.8802.1.1.2.1.4.2.1.3.0.7.1.1.4.{fake_peer}" in b
+    assert _text_hex(b["1.0.8802.1.1.2.1.3.2.0"]) == _text_hex(a["1.0.8802.1.1.2.1.4.1.1.5.0.3.1"])
+    # LDP identifier (binary IP + label space) rewritten too.
+    ldp = next(r for o, r in a.items() if o.startswith("1.3.6.1.2.1.10.166.4."))
+    assert _text_hex(ldp)[:8] != "0a090902"
+    # Kept as-is: model/version text, interface names, netmasks, empty values, sysObjectID.
+    assert "NE40E V800R012" in _text(a["1.3.6.1.2.1.1.1.0"])
+    assert _text(a["1.3.6.1.2.1.2.2.1.2.3"]) == "GigabitEthernet0/1/0"
+    assert a["1.3.6.1.2.1.14.1.1.0"].endswith("|255.255.255.0")
+    assert a["1.3.6.1.2.1.31.1.1.1.18.5"].endswith("|")
+    assert _text(a["1.3.6.1.2.1.31.1.1.1.18.4"]) == "REDACTED"
+    # VRF name in the index replaced, with its length re-encoded.
+    vrf = [o for o in a if o.startswith("1.3.6.1.2.1.10.166.11.1.2.2.1.3.")]
+    assert len(vrf) == 1
+    assert vrf[0].split(".")[14] == str(len(mapping["vrf"]["ACME"]))
+
+    report = (tmp_path / "out" / "pe1.snmprec.report.txt").read_text()
+    assert "CONFIDENCIAL" in report
+    assert "ninguna" in report
+    assert (tmp_path / "map.json").stat().st_mode & 0o077 == 0  # mapping is private
+
+
+def _text_hex(record: str) -> str:
+    return record.split("|", 2)[2]
+
+
+def test_leak_check_fails_when_something_survives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A name that also appears in a column the tool does not treat must be caught by the leak check.
+    body = "\n".join(
+        [
+            _rec("1.3.6.1.2.1.1.5.0", "4x", _hex("CORE-9")),
+            _rec("1.3.6.1.4.1.9999.1.0", "4x", _hex("CORE-9")),  # replaced as text -> no leak
+        ]
+    )
+    code, _ = _run(tmp_path, "x", body)
+    assert code == 0
+    monkeypatch.setattr(anon.Anonymizer, "_rewrite_one", lambda self, r: r)  # simulate a bug
+    code, _ = _run(tmp_path, "y", body)
+    assert code == 2
