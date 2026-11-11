@@ -13,6 +13,8 @@ build/
 # laboratorio: grabaciones descargadas (licencias de terceros) y estado de containerlab
 lab/recordings/librenms/
 lab/recordings/real/
+# referencia de terceros (LibreNMS, GPLv3): solo lectura, nunca se versiona ni se empaqueta
+lab/reference/
 clab-*/
 # bundles offline
 *.tar.gz

@@ -3,6 +3,17 @@
 No hay equipos reales Cisco/Huawei/Raisecom/Ericsson disponibles. El desarrollo y las pruebas se hacen
 contra nodos simulados. Todo lo del laboratorio vive en `lab/` y **nunca** se instala en producción.
 
+## Referencia LibreNMS (solo lectura)
+Clon de LibreNMS en `lab/reference/librenms` (ignorado por git, ~1,1 GB), fijado al tag estable `26.10.2`
+(commit `17387db6dcb8`). Para recrearlo:
+```bash
+git clone --depth 1 --branch 26.10.2 https://github.com/librenms/librenms.git lab/reference/librenms
+```
+Sirve para consultar qué OIDs/tablas y reglas de detección usa cada OS
+(`resources/definitions/os_detection/*.yaml`, `resources/definitions/os_discovery/*.yaml`;
+hay `vrp`, `ios`, `iosxe`, `iosxr`, `raisecom`, `raisecom-ros`, `ericsson-ipos`, `ericsson-tn`,
+`ericsson-ml`, `ericsson-6600`). Licencia GPLv3: **nunca** se copia nada al producto (ADR-007).
+
 ## Qué valida y qué no
 | Valida | No valida |
 |---|---|
