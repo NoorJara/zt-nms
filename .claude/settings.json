@@ -54,7 +54,7 @@
       "Bash(git push --force:*)",
       "Bash(sudo rm -rf:*)",
       "Read(./.env)",
-      "Read(./.env.*)"
+      "Read(./.env.local)"
     ]
   }
 }
