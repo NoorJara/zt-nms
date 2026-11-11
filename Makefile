@@ -30,7 +30,9 @@ fmt: ## Auto-format and auto-fix
 	uv run ruff check --fix .
 
 # --- Application stack (compose project zt-nms) ---------------------------------------------
-COMPOSE := docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml
+# When the lab is up, also attach zt-api to it (dev only, see docker-compose.labnet.yml).
+LABNET := $(shell docker network inspect zt-lab-sim >/dev/null 2>&1 && echo "-f docker-compose.labnet.yml")
+COMPOSE := docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml $(LABNET)
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 
 image: ## Build the product image zt-nms:$(VERSION)

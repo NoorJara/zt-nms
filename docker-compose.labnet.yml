@@ -1,0 +1,9 @@
+# Development only (never in the bundle): attach zt-api to the simulated lab network so the web
+# can query lab nodes. `make up` adds this file automatically when the zt-lab-sim network exists.
+services:
+  zt-api:
+    networks: [zt-nms, zt-lab-sim]
+
+networks:
+  zt-lab-sim:
+    external: true
