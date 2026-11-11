@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit lint fmt
+.PHONY: help setup test test-unit lint fmt up down migrate
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -25,3 +25,16 @@ lint: ## ruff (lint + format check) and mypy
 fmt: ## Auto-format and auto-fix
 	uv run ruff format .
 	uv run ruff check --fix .
+
+# --- Application stack (compose project zt-nms) ---------------------------------------------
+COMPOSE := docker compose -p zt-nms -f docker-compose.yml
+
+up: ## Start the zt-nms stack and wait until zt-db is healthy
+	@test -f .env || { echo "missing .env: cp .env.example .env and fill it in"; exit 1; }
+	$(COMPOSE) up -d --wait
+
+down: ## Stop the zt-nms stack (keeps data volumes; never uses -v)
+	$(COMPOSE) down
+
+migrate: ## Apply database migrations (alembic upgrade head)
+	uv run alembic upgrade head
