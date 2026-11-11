@@ -55,7 +55,7 @@ make lint         # ruff + mypy
 ## REGLAS DE SEGURIDAD — OBLIGATORIAS
 Esta VM comparte host con otros proyectos del usuario.
 
-1. **No tocar recursos Docker ajenos.** Hay un contenedor de Ollama y otras pruebas de IA (en pausa).
+1. **No tocar recursos Docker ajenos.** Hay un contenedor `ollama-general` (Ollama, pruebas de IA del usuario) que NUNCA se toca.
    - Prohibido: `docker system prune`, `docker volume prune`, `docker image prune -a`,
      `docker network prune`, `docker rm/stop/kill` sobre contenedores que no empiecen con `zt-`.
    - Todos los recursos del proyecto usan prefijo `zt-` / proyecto compose `zt-nms` / lab `zt-lab`.
