@@ -50,7 +50,9 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
   lectura, cambio de contraseña, gestión de usuarios (admin). **Primer admin** creado en la instalación.
 - `GET /health` (vivo) y `GET /health/ready` (BD y migraciones al día).
 - **Sistema de módulos** (ARCHITECTURE §3.1): manifiesto, `ZTNMS_MODULES`, cargador, menú, permisos,
-  migraciones por módulo; un módulo de ejemplo mínimo que lo ejercita. Paquetes del esqueleto reubicados en `modules/`.
+  migraciones por módulo; un módulo de ejemplo mínimo que lo ejercita. El manifiesto incluye el punto de
+  extensión de **capas de topología** (§3.4, `TopologyLayer`/`LayerValue`), validado por el cargador y
+  probado con una capa de prueba, aunque ningún módulo real lo use todavía. Paquetes del esqueleto reubicados en `modules/`.
 - **Documentos:** subir, listar, descargar y borrar (según rol) en la BD.
 - `make bundle` (offline: `docker save` + compose + `install.sh` + `.env` generado) y `docs/INSTALL.md`.
 **Terminado cuando:** se instala desde el bundle en un entorno limpio sin repo y sin internet; el admin entra,

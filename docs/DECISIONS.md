@@ -134,3 +134,12 @@ nunca `ollama-general` sin configuración explícita); agente de solo lectura qu
 **Consecuencias:** la web existe desde M1 y cada hito agrega sus pantallas; el antiguo M6 "UI de operación"
 se reparte entre M1, M2 y M4. `ZTNMS_AI_*` ya existe en la configuración; las tablas de IA llegan en M9.
 
+## ADR-014 · 2026-11-11 · aceptada · Capas (overlays) de topología en el contrato de módulos
+**Contexto:** el mapa de topología debe mostrar datos que aportan módulos distintos (poller: potencias y
+errores; validadores: estado). Si la vista conociera a cada módulo, se rompería ADR-009.
+**Decisión:** el manifiesto suma `topology_layers`: cada capa declara clave, etiqueta, a qué aplica
+(nodo/enlace), rol mínimo, un `provider` async que devuelve `LayerValue` (status, badge, fields, as_of)
+solo para los ids visibles, y si está activa por defecto. La vista muestra solo capas de módulos activos y
+funciona sin ninguna. Se define en M1 aunque ningún módulo la use todavía.
+**Consecuencias:** la vista web de topología (M5) se construye una vez; potencias, errores y estado llegan
+después como capas sin rehacerla. Una capa lenta o con error se omite con aviso.

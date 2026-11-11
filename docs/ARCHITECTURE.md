@@ -94,6 +94,7 @@ Contrato simple, no un framework. Cada módulo es un paquete `ztnms.modules.<nom
 | `workers` | tareas de fondo `(nombre, rol de proceso: poller/trapd/worker, fábrica async)` |
 | `permissions` | permisos que define el módulo y rol mínimo por defecto (`admin`/`operador`/`lectura`) |
 | `settings` | opcional: clase pydantic con prefijo `ZTNMS_<NOMBRE>_` |
+| `topology_layers` | opcional: capas que el módulo aporta al mapa de topología (§3.4) |
 
 Funcionamiento:
 - `ZTNMS_MODULES` (lista separada por comas) define los módulos activos. El cargador (`core/modules.py`)
@@ -117,6 +118,29 @@ Interfaz mínima (Protocol en `core`): `kind`, `capabilities` (identify, invento
 Desde M1 el núcleo guarda documentos subidos por los usuarios (manuales, runbooks, procedimientos) en la
 BD (tabla `document`, §6.7), con metadatos y control de acceso por rol. Aún no se indexan: el módulo `ai`
 (M9) los procesa más adelante.
+
+### 3.4 Capas (overlays) de topología
+Punto de extensión del manifiesto, definido desde M1 aunque ningún módulo lo use todavía. Un módulo puede
+aportar **capas** de datos sobre nodos y enlaces del mapa de topología: p. ej. el poller aporta potencias
+ópticas y errores; los validadores aportan estado OK/ADV/FALLA.
+
+Cada capa (`TopologyLayer`, dataclass en `core/modules.py`) declara:
+
+| Campo | Contenido |
+|---|---|
+| `key`, `label` | identificador único (`<módulo>.<capa>`) y nombre visible |
+| `applies_to` | `node`, `link` o ambos |
+| `min_role` | rol mínimo para verla |
+| `provider` | función async `(session, ids) -> {id: LayerValue}`; se llama solo con los ids visibles |
+| `default_on` | si aparece activada al abrir el mapa |
+
+`LayerValue` = `status` (`ok`/`warn`/`fail`/`unknown`), `badge` (texto corto sobre el elemento), `fields`
+(pares etiqueta/valor para el panel de detalle; en enlaces, por extremo A/B) y `as_of` (timestamp del dato).
+
+Reglas: la vista de topología pide a cada capa activa solo los elementos visibles; muestra únicamente las
+capas de los módulos activos; sin capas funciona con lo básico (enlaces LLDP y nombres de interfaz). Una capa
+que falla o tarda se omite con aviso, nunca rompe el mapa. El color del elemento sale de la capa de estado
+elegida por el usuario (por defecto la de validadores, si está activa).
 
 ## 4. Flujo zero-template
 
