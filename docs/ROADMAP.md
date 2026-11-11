@@ -5,7 +5,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 
 | Hito | Nombre | Estado |
 |---|---|---|
-| M0 | Esqueleto del repo y laboratorio mínimo | ⬜ |
+| M0 | Esqueleto del repo y laboratorio mínimo | ✅ 2026-11-11 |
 | M1 | Cliente SNMP + fingerprint | ⬜ |
 | M2 | Base de MIBs compilada | ⬜ |
 | M3 | Discovery dirigido + catálogo | ⬜ |
@@ -22,6 +22,13 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 - Laboratorio mínimo: contenedor snmpsim con 3 nodos (1 Huawei VRP, 1 Cisco, 1 genérico).
 **Terminado cuando:** `make up` levanta la BD sana; `snmpwalk` responde desde los 3 nodos simulados;
 `make test` y `make lint` pasan; no se tocó ningún recurso Docker ajeno.
+
+**Cierre M0 (2026-11-11):**
+- `make up` → `zt-db` healthy (PG 16.15 + TimescaleDB 2.31.0 + pgvector 0.8.7); `make migrate` aplica 0001.
+- `snmpwalk` responde en 172.31.10.11 (Huawei VRP), .12 (Cisco IOS-XE) y .13 (genérico); ver `docs/LAB.md`.
+- `make lint` y `make test` pasan (unit + integración BD y laboratorio).
+- `scripts/check_foreign_docker.sh compare`: recursos Docker ajenos (incl. `ollama-general`) sin cambios.
+- Decisiones de implementación: ADR-006.
 
 ## M1 — Cliente SNMP + fingerprint
 - `snmp/`: get, getbulk, walk acotado (máx. PDUs y segundos), v2c y v3, timeouts y reintentos.

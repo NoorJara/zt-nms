@@ -222,7 +222,7 @@ Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la 
 ### 11.1 Contenedores (docker-compose)
 | Servicio | Imagen | Notas |
 |---|---|---|
-| `zt-db` | `timescale/timescaledb-ha:pg16` (incluye pgvector; verificar versión) | volumen `zt-nms_pgdata` |
+| `zt-db` | `timescale/timescaledb-ha:pg16.15-ts2.31.0` (incluye pgvector 0.8.7; verificado en M0, ADR-006) | volumen `zt-nms_pgdata` |
 | `zt-migrate` | `zt-nms:<ver>` rol `migrate` | corre Alembic y termina |
 | `zt-api` | `zt-nms:<ver>` rol `api` | puerto web |
 | `zt-poller` | `zt-nms:<ver>` rol `poller` | escalable |

@@ -12,17 +12,53 @@ contra nodos simulados. Todo lo del laboratorio vive en `lab/` y **nunca** se in
 
 Cuando exista un walk real (anonimizado), se agrega a `lab/recordings/real/` y pasa a ser prueba de regresión.
 
+## Uso rápido
+```bash
+make lab-up     # descarga grabaciones fijadas, construye zt-lab/snmpsim, recrea el contenedor y espera "healthy"
+snmpwalk -v2c -c zt-huawei-vrp 172.31.10.11 system
+make lab-down   # elimina SOLO el proyecto compose zt-lab
+```
+Nodos actuales (`lab/snmpsim/nodes.conf`):
+
+| IP | Comunidad | Grabación | sysObjectID |
+|---|---|---|---|
+| 172.31.10.11 | `zt-huawei-vrp` | `librenms/vrp_ne8000-m8.snmprec` (NE8000 M8, VRP 8) | 1.3.6.1.4.1.2011.2.360.1.9 |
+| 172.31.10.12 | `zt-cisco-iosxe` | `librenms/iosxe_asr920.snmprec` (ASR920, IOS-XE) | 1.3.6.1.4.1.9.1.2102 |
+| 172.31.10.13 | `zt-generic` | `synthetic/generic-linux.snmprec` (net-snmp Linux, contadores que avanzan) | 1.3.6.1.4.1.8072.3.2.10 |
+
+Para agregar un nodo: una línea `<ip> <comunidad> <grabación>` en `nodes.conf` (IP en 172.31.10.2–127,
+comunidad única) y `make lab-up`.
+
 ## Capa 1 — snmpsim (identidad de vendor y volumen)
-- Paquete `snmpsim` (lextudio). Responde con datos de archivos `.snmprec` (`OID|tipo|valor`).
-- Un nodo simulado = **una IP de laboratorio + un archivo `.snmprec`**. La comunidad SNMP selecciona el
-  archivo (snmpsim mapea comunidad → nombre de archivo).
+- Paquete `snmpsim` (lextudio) 1.2.2. Responde con datos de archivos `.snmprec` (`OID|tipo|valor`).
+  Las versiones de la imagen salen de `uv.lock` (grupo `lab`, `make lab-requirements`, con hashes).
+- Un nodo simulado = **una IP de laboratorio + una comunidad propia + un archivo `.snmprec`**.
+  snmpsim selecciona el archivo por comunidad (`<comunidad>.snmprec`); la IP la asigna el entrypoint
+  como IP secundaria del contenedor.
+- **Limitación conocida:** todas las IPs responden a todas las comunidades del laboratorio; un par
+  IP/comunidad equivocado devuelve datos de otro nodo. Siempre usar el par de `nodes.conf`.
+  (snmpsim 1.2.2 solo permite elegir archivo por IP en v2c mediante directorios con nombres md5,
+  un mecanismo no documentado; se descartó por frágil — ADR-006.)
 - Contenedor `zt-lab-snmpsim` en la red Docker `zt-lab-sim` (172.31.10.0/24), una IP por nodo simulado.
+  Docker asigna IPs dinámicas solo en .128–.255; .2–.127 quedan para nodos simulados.
+- Detalles verificados en M0:
+  - snmpsim abre sus sockets antes de poder responder (las primeras consultas tardan ~20 s), por eso
+    el healthcheck hace un `GET sysObjectID.0` real a cada nodo.
+  - Al recrear el contenedor cambia su MAC; el entrypoint envía ARP gratuito por cada IP secundaria
+    para que el host no siga usando la MAC vieja (sin esto las primeras consultas se pierden).
+  - `make lab-up` siempre recrea el contenedor y el índice de snmpsim se reconstruye en cada arranque,
+    para que un cambio en `nodes.conf` o en una grabación no quede oculto por la caché.
+  - snmpsim 1.2.2 importa `pysmi` sin declararlo como dependencia; se agregó al grupo `lab`.
 - Contadores que avanzan: usar los módulos de variación de snmpsim (`numeric`) para `ifHCInOctets` etc.
 - Fuentes de grabaciones:
   - `lab/recordings/librenms/`: subconjunto de `tests/snmpsim/*.snmprec` de LibreNMS (walks reales).
     Licencia GPL → **solo datos de prueba del laboratorio**, no se empaquetan en el producto.
-    Descargar con `lab/scripts/fetch_librenms_recordings.sh` (Huawei VRP, Cisco IOS/IOS-XE/IOS-XR;
-    verificar si hay Raisecom/Ericsson).
+    Descargar con `lab/scripts/fetch_librenms_recordings.sh` (`make lab-fetch`): commit de LibreNMS
+    fijado y sha256 por archivo. Verificado en M0 (commit `b05a925`, 2026-11-11): hay Huawei VRP
+    (`vrp_ne8000-m8`, `vrp_ne`, `vrp_ne05e`, …), Cisco IOS/IOS-XE/IOS-XR (`iosxr_asr9001`,
+    `iosxr_ncs540`, …), **Raisecom** (`raisecom-ros`, `raisecom`) y **Ericsson** (`ericsson-ipos_ssr8020`,
+    `ericsson-tn_tn`, `ericsson-ml`, `ericsson-6600_6600`). Ojo: algunas grabaciones cubren solo
+    una parte (p. ej. `vrp_ne8000` trae solo BGP, sin interfaces); revisar antes de usarlas.
   - `lab/recordings/synthetic/`: generados por `lab/generator/` a partir de perfiles YAML de modelo
     (interfaces, CPU, memoria, temperatura, DOM, MPLS/BGP) con valores coherentes.
   - `lab/recordings/real/`: walks reales anonimizados (si se consiguen).

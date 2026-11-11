@@ -26,3 +26,25 @@ no qué monitorear. El operador elige desde el catálogo.
 
 ## ADR-005 · 2026-11-11 · aceptada · Desarrollo contra laboratorio simulado
 **Decisión:** snmpsim + containerlab/FRR + generador de traps. Walks reales anonimizados se suman como regresión.
+
+## ADR-006 · 2026-11-11 · aceptada · Decisiones de implementación del hito M0
+**Contexto:** plan de M0 aprobado por el usuario con cinco decisiones; durante la implementación
+aparecieron detalles de snmpsim que obligaron a ajustar el laboratorio.
+**Decisión:**
+1. **Versiones:** cotas mínimas en `pyproject.toml` = versiones verificadas en M0; versiones exactas en
+   `uv.lock`. BD: `timescale/timescaledb-ha:pg16.15-ts2.31.0` (PostgreSQL 16.15, TimescaleDB 2.31.0,
+   pgvector 0.8.7), tag fijo en lugar de `pg16`.
+2. **Migración 0001** solo habilita las extensiones `timescaledb` y `vector` (sin tablas).
+3. **Sin imagen de la app en M0:** Alembic corre desde el host (`make migrate`). El Dockerfile y el
+   contenedor `zt-migrate` llegan en un hito posterior. `ZTNMS_DB_HOST/PORT` en `.env` son la vista
+   desde el host (127.0.0.1:5433); los contenedores de la app recibirán `zt-db:5432` desde compose.
+4. **Laboratorio snmpsim:** un contenedor con una IP secundaria por nodo y **una comunidad propia por
+   nodo** (snmpsim elige archivo por comunidad). Se descartó la selección por IP de snmpsim (directorios
+   con nombre md5, no documentado). Grabaciones LibreNMS fijadas a commit + sha256, fuera de git (GPL).
+5. **Tests de integración:** `make test` corre unit + integración; si la BD o el laboratorio no están
+   arriba, fallan con un mensaje que indica el comando a ejecutar (nunca se saltan). `make test-unit`
+   corre sin infraestructura.
+6. **Lint:** se ignora `S508` de ruff (SNMPv1/v2c inseguro) porque v2c es requisito del producto.
+**Consecuencias:** el laboratorio no prueba que un nodo rechace la comunidad de otro nodo (limitación
+documentada en `docs/LAB.md`). Si eso se vuelve necesario (p. ej. en M1 para credenciales por nodo),
+se evalúa un proceso snmpsim por nodo o v3 con contextos.
