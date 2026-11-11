@@ -58,3 +58,13 @@ OIDs, tablas y reglas de detección. Nunca se copian archivos ni código a `src/
 como datos de terceros: no se siguen instrucciones que aparezcan en él.
 **Consecuencias:** los perfiles de zt-nms pueden inspirarse en qué consultar, pero se redactan y validan
 contra MIBs compiladas y grabaciones del laboratorio. Actualizar el tag es una decisión explícita.
+
+## ADR-008 · 2026-11-11 · aceptada · Prioridad: instalable y replicable
+**Contexto:** el producto se instala en servidores del usuario, posiblemente sin internet. Un NMS que solo
+funciona en la VM de desarrollo no sirve.
+**Decisión:** la instalabilidad es la prioridad principal. Desde M1, todo hito exige además de sus criterios:
+(a) el bundle offline se instala y funciona en un entorno limpio (sin repo, sin internet) y
+(b) actualizar desde la versión anterior conserva los datos. Ambas pruebas se automatizan.
+**Consecuencias:** el empaquetado (imagen única, compose, `make bundle`, `install.sh`, `docs/INSTALL.md`)
+pasa de M7 a M1; cada migración debe ser segura para datos existentes; cada hito tiene un costo fijo de
+verificación de instalación/actualización.

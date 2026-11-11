@@ -33,6 +33,10 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 4. Al terminar un hito: actualiza `ROADMAP.md` (estado) y `DECISIONS.md` (si hubo decisiones).
 5. Si una dependencia, versión o comportamiento de librería no está claro, verifícalo (docs oficiales,
    probar en un venv) antes de asumir.
+6. **Prioridad: instalable y replicable.** zt-nms debe ser ordenado, modular e instalable en otro servidor
+   (posiblemente sin internet), con web y usuarios, lo más simple posible. Desde M1, **ningún hito se
+   cierra** si (a) el bundle offline no se instala en un entorno limpio y funciona, o (b) actualizar desde
+   la versión anterior no conserva los datos (ADR-008).
 
 ## Stack (no cambiar sin ADR)
 - Python 3.12 gestionado con `uv`. Código async (asyncio).

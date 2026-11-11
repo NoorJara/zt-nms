@@ -1,6 +1,14 @@
 # Roadmap — zt-nms
 
 Regla: un hito a la vez. Un hito se cierra solo cuando cumple **todos** sus criterios y `make test` pasa.
+
+**Regla de instalabilidad (desde M1, ADR-008).** Además de sus criterios propios, ningún hito se cierra si:
+- **(a) Instalación limpia:** el bundle offline (`make bundle`) no se instala y funciona en un entorno limpio,
+  sin el repositorio y sin internet.
+- **(b) Actualización:** instalar el bundle del hito sobre la versión anterior no conserva los datos
+  (migraciones automáticas, sin pérdida de nodos, usuarios, documentos ni historial).
+
+Ambas pruebas se automatizan (`make test-install`, `make test-upgrade`) y su resultado se anota al cerrar el hito.
 Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 
 | Hito | Nombre | Estado |
