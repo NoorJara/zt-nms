@@ -79,16 +79,28 @@ comunidad única) y `make lab-up`.
 - Topología `lab/topologies/core.clab.yml`, nombre de lab `zt-lab`, red de gestión propia
   `zt-lab-mgmt` 172.31.0.0/24 (no usar la red por defecto de containerlab).
 - Imagen propia `zt-lab/frr-snmp`: FRRouting + net-snmp `snmpd` (AgentX) + `lldpd`.
-  FRR exporta por AgentX sus MIBs (BGP4, OSPF, LDP…); `snmpd` aporta IF-MIB/sistema; `lldpd` aporta LLDP-MIB.
+  FRR exporta por AgentX sus MIBs (BGP4, OSPF, LDP…); `snmpd` aporta IF-MIB/sistema; `lldpd` aporta
+  **LLDP-MIB vía AgentX** (`lldpd -x`), así los vecinos LLDP del laboratorio son reales y coherentes.
+- Los routers `zt-lab` exponen además una **CLI de prueba por SSH y por Telnet** (usuario de solo lectura)
+  para probar el adaptador CLI (M5). Es el único destino SSH/Telnet permitido durante el desarrollo.
   Verificar qué MIBs exporta realmente la versión de FRR elegida y documentarlo aquí.
 - Topología base: 8–10 routers (2 P, 4 PE, 2–4 CE/agregación) con OSPF + LDP/MPLS + iBGP con RR.
 - Escenarios scriptados (`lab/scenarios/`): bajar un enlace, caer sesión BGP, reiniciar un router,
   saturar una interfaz (iperf3), aislar un sitio.
 - Cada router envía traps a la IP del `zt-trapd` del laboratorio (puerto 1162).
 
+## Topología LLDP en el laboratorio (M5)
+- **snmpsim:** grabaciones con tablas LLDP coherentes entre vecinos (si A ve a B por el puerto X, B ve a A
+  por el puerto correspondiente), generadas por `lab/generator/` a partir de una topología YAML. Incluye
+  casos de prueba: vecino desconocido (→ sugerencia de alta) y discrepancia entre fuentes (→ revisión).
+- **containerlab + FRR + lldpd:** LLDP real entre contenedores.
+- **CLI:** los parsers se prueban con salidas reales anonimizadas guardadas como fixtures en
+  `tests/fixtures/cli/<familia>/` (p. ej. `display lldp neighbor` de VRP, `show lldp neighbors detail` de IOS-XE).
+- **Traps:** el generador incluye `lldpRemTablesChange` para probar la recolección anticipada.
+
 ## Capa 3 — generador de traps
 - `lab/traps/send_trap.py` (pysnmp): envía traps **v1 y v2c** definidos en YAML
-  (`linkDown`, `linkUp`, `bgpBackwardTransition`, alarmas Huawei/Cisco de ejemplo).
+  (`linkDown`, `linkUp`, `bgpBackwardTransition`, `lldpRemTablesChange`, alarmas Huawei/Cisco de ejemplo).
 - Modo ráfaga para probar deduplicación y pérdida UDP.
 - Casos negativos: comunidad inválida y origen desconocido (deben quedar como evento, nunca descartarse).
 

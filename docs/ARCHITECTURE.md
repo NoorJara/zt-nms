@@ -254,10 +254,27 @@ con excepciones por nodo en `thresholds_override`.
 ### 6.5 Topología
 | Tabla | Campos clave |
 |---|---|
-| `link` | id, a_node_id, a_component_id, b_node_id, b_component_id, kind (physical/lldp/cdp/ospf/bgp/ldp/pw), source, confidence, attrs JSONB, valid_from, valid_to |
+| `link` | id, a_node_id, a_component_id, b_node_id, b_component_id, kind (physical/lldp/cdp/ospf/bgp/ldp/pw), source (fuente ganadora), confidence, last_seen_at, needs_review (bool), attrs JSONB, valid_from, valid_to |
+| `link_observation` | id, link_id, source (lldp_snmp/cdp_snmp/cli/imported), seen_at, local_port, remote_chassis_id, remote_port_id, remote_sys_name, remote_mgmt_ip, raw JSONB |
+| `node_suggestion` | id, mgmt_ip, sys_name, chassis_id, seen_from_node_id, seen_from_port, source, first_seen_at, last_seen_at, status (pending/added/ignored), decided_by |
 
 El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de impacto
 ("si cae X, ¿qué sitios quedan aislados?") se hacen en Python. Apache AGE queda como opción futura (ADR).
+
+**Topología física por LLDP (prioridad alta, M5).**
+- Fuente principal: LLDP-MIB por SNMP (`lldpRemTable`, `lldpLocPortTable`, `lldpRemManAddrTable`);
+  CDP (`cdpCacheTable`) como complemento en equipos Cisco.
+- Fuente alternativa: CLI (SSH/Telnet según el nodo, §5.1), p. ej. `display lldp neighbor` /
+  `show lldp neighbors detail`, para equipos donde LLDP-MIB falta o viene incompleta.
+- Fuente importada: base LLDP existente del usuario (módulo `importers`, §10).
+- **Precedencia por enlace:** LLDP por SNMP > CLI > importado. Cada fuente deja una `link_observation`
+  con su hora; el `link` guarda la fuente ganadora y `last_seen_at`. Si dos fuentes vigentes discrepan
+  (otro vecino u otro puerto), el enlace se marca `needs_review` y se muestra para revisión; no se decide solo.
+- **Vecinos desconocidos:** un vecino LLDP/CDP cuya IP de gestión o chassis no corresponde a un nodo genera
+  una **sugerencia de alta** (`node_suggestion`) que el operador acepta (crea el nodo) o ignora.
+- **Refresco:** cada 12 h por defecto (`ZTNMS_TOPOLOGY_LLDP_REFRESH_H`) y bajo demanda por nodo; el trap
+  `lldpRemTablesChange` dispara una recolección anticipada del nodo (con antirrebote).
+- Un enlace que deja de verse no se borra: se cierra su `valid_to` (historia para IA y auditoría).
 
 ### 6.6 IA (opcional)
 | Tabla | Campos clave |
@@ -304,7 +321,13 @@ texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
   eventos, alertas, topología (Cytoscape.js). Sin build de frontend.
 - Autenticación local (usuarios + roles admin/operador/lectura). LDAP como mejora futura.
 
-## 10. Importadores Zabbix/PRTG (futuro)
+## 10. Importadores
+### 10.1 Base LLDP del usuario (M5)
+Importador de la base LLDP existente del usuario. El esquema se define cuando el usuario entregue una
+muestra anonimizada. Normaliza a `link_observation` con `source = imported` y genera
+`node_suggestion` para equipos que no estén dados de alta. Tiene la menor precedencia (§6.5).
+
+### 10.2 Zabbix/PRTG (futuro)
 Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la API de Zabbix
 (`host.get`, `item.get`, `trigger.get`) o PRTG (API v1 `sensortree` + v2), los normaliza en tablas
 `legacy_*` y alimenta las recomendaciones del catálogo. No es necesario para el MVP.

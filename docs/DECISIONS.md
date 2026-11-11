@@ -106,3 +106,16 @@ Telnet se permite con advertencia en la UI. La librería (Netmiko/Scrapli) se el
 Durante el desarrollo, SSH/Telnet solo hacia contenedores `zt-lab` (regla 3 de CLAUDE.md). El permiso
 `deny` de `ssh`/`telnet` en `.claude/settings.json` se mantiene: las pruebas usan la librería desde pytest.
 
+## ADR-012 · 2026-11-11 · aceptada · Topología física por LLDP con varias fuentes y precedencia
+**Contexto:** la topología física es de alta prioridad para el usuario. LLDP es el estándar multi-vendor;
+CDP complementa en Cisco; algunos equipos solo dan bien sus vecinos por CLI; el usuario ya tiene una base
+LLDP propia.
+**Decisión:** LLDP-MIB por SNMP es la fuente principal, CDP complemento, CLI alternativa y la base del usuario
+se importa. Precedencia por enlace: LLDP por SNMP > CLI > importado. Cada observación guarda fuente y hora
+(`link_observation`); el enlace guarda la fuente ganadora y `last_seen_at`; las discrepancias se marcan
+`needs_review`. Vecinos desconocidos generan sugerencias de alta. Refresco cada 12 h (configurable), bajo
+demanda y anticipado por el trap `lldpRemTablesChange`.
+**Consecuencias:** la topología LLDP sube a M5 (antes en M7), junto con el adaptador CLI. El laboratorio
+necesita grabaciones LLDP coherentes, LLDP real en FRR (lldpd + AgentX), CLI de prueba y fixtures de
+salidas reales anonimizadas. El esquema del importador queda pendiente de la muestra del usuario.
+
