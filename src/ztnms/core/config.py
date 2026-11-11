@@ -73,6 +73,14 @@ class Settings(BaseSettings):
 
     trap_port: Port = 1162
 
+    # Comma-separated active modules (ARCHITECTURE section 3.1).
+    modules: str = ""
+
+    web_bind: str = "0.0.0.0"  # noqa: S104 - the web UI is meant to be reachable on the LAN
+    web_https: bool = False  # mark the session cookie Secure (behind an HTTPS reverse proxy)
+    session_idle_min: int = Field(default=480, ge=5)
+    docs_max_mb: int = Field(default=50, ge=1, le=1024)
+
     retention_raw_days: int = Field(default=30, ge=1)
     retention_1h_days: int = Field(default=365, ge=1)
 
@@ -98,6 +106,12 @@ class Settings(BaseSettings):
     @property
     def shard(self) -> Shard:
         return parse_shard(self.poller_shard)
+
+    @property
+    def module_names(self) -> tuple[str, ...]:
+        from ztnms.core.modules import parse_module_list
+
+        return parse_module_list(self.modules)
 
     @property
     def database_url(self) -> URL:
