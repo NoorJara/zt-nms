@@ -20,9 +20,9 @@ instálelo desde paquetes `.deb`/`.rpm` descargados previamente (fuera del alcan
 
 ```bash
 # 1) copiar el bundle al servidor (scp, USB...) y verificarlo
-sha256sum -c zt-nms-0.1.0-offline.tar.gz.sha256
-tar xzf zt-nms-0.1.0-offline.tar.gz
-cd zt-nms-0.1.0
+sha256sum -c zt-nms-0.2.0-offline.tar.gz.sha256
+tar xzf zt-nms-0.2.0-offline.tar.gz
+cd zt-nms-0.2.0
 
 # 2) instalar (por defecto en /opt/zt-nms)
 sudo ./install.sh
@@ -47,8 +47,14 @@ Al terminar muestra la URL, por ejemplo `http://10.0.0.20:8480/`.
 1. Abra `http://<servidor>:8480/` e ingrese con el administrador. Se pedirá cambiar la contraseña.
 2. **Usuarios** → cree usuarios con rol `admin`, `operador` o `lectura` (cada uno recibe una contraseña temporal).
 3. **Documentos** → suba manuales o runbooks (PDF, texto, Office…; máx. `ZTNMS_DOCS_MAX_MB`).
-4. **Acerca de** → versión, módulos activos, estado de migraciones e historial de versiones.
-5. Salud para monitoreo externo: `GET /health` (vivo) y `GET /health/ready` (BD y migraciones al día).
+4. **Credenciales SNMP** (admin) → cree un perfil v2c (comunidad) o v3 (usuario, nivel, SHA/SHA-2, AES) y
+   márquelo como **perfil por defecto**. Los secretos se guardan cifrados y no se vuelven a mostrar.
+5. **Sitios** → cree sitios; cada sitio puede tener su propio perfil SNMP (para migrar un sitio de v2c a v3
+   basta con cambiar su perfil y usar *Re-identificar* en sus nodos).
+6. **Agregar nodo** → IP, sitio, rol y (opcional) perfil propio; *Probar credenciales* antes de guardar. El nodo
+   se identifica al guardarlo (vendor, familia, modelo, versión). Si no responde se guarda igual con el motivo.
+7. **Acerca de** → versión, módulos activos, estado de migraciones e historial de versiones.
+8. Salud para monitoreo externo: `GET /health` (vivo) y `GET /health/ready` (BD y migraciones al día).
 
 ## 4. Actualización
 Copie el bundle nuevo, extráigalo y ejecute **el mismo comando**:
@@ -72,7 +78,11 @@ docker compose -p zt-nms down        # detener (los datos quedan en el volumen)
 docker compose -p zt-nms up -d       # volver a iniciar
 ```
 Configuración: edite `/opt/zt-nms/.env` y ejecute `docker compose -p zt-nms up -d`.
-Módulos activos: `ZTNMS_MODULES` (en esta versión: `about`).
+Módulos activos: `ZTNMS_MODULES` (en 0.2.0: `about,snmp,discovery`; `discovery` requiere `snmp`). Al actualizar,
+si el valor seguía siendo el de fábrica de la versión anterior, el instalador lo actualiza solo; si lo
+personalizó, se respeta y se informa qué módulos nuevos hay.
+Perfiles de vendor: `/opt/ztnms/profiles` dentro de la imagen (`ZTNMS_PROFILES_DIR`); la API
+`GET /api/v1/discovery/profiles` lista los cargados.
 
 ## 6. Respaldo y restauración
 Respaldo manual (además del automático de cada actualización):
@@ -115,7 +125,7 @@ Procedimiento para validar un bundle en un entorno real **sin internet**:
 4. **Cortar internet** de la VM: en Proxmox → *Firewall* de la VM, activar con política de salida `DROP` y permitir
    solo su subred de gestión; o quitar la puerta de enlace (`sudo ip route del default`). Verifique:
    `curl -m 5 https://example.com` debe fallar.
-5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-0.1.0-offline.tar.gz* usuario@<ip-vm>:~`.
+5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-0.2.0-offline.tar.gz* usuario@<ip-vm>:~`.
 6. **Instalar**: pasos de la sección 2. Anote la contraseña temporal si usó `--non-interactive`.
 7. **Verificar** desde su navegador: `http://<ip-vm>:8480/` → ingreso y cambio de contraseña; crear un usuario
    de cada rol y entrar con cada uno (lectura no ve *Usuarios* ni puede subir documentos); subir y descargar un

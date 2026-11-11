@@ -67,6 +67,10 @@ Variantes **Reeder ("-C")** de AES-192/256 (las que usan muchos Cisco): net-snmp
 prueban contra snmpsim con **contexto explícito** (= la comunidad): `ztv3-sha-aes256c` en .13 (contexto
 `zt-generic`) y `ztv3-sha-aes192c` en .16 (contexto `zt-ericsson-tn`), ambos con SHA-1.
 
+La web de desarrollo (`zt-api`, en la red `zt-nms`) alcanza el laboratorio porque `make up` agrega
+`docker-compose.labnet.yml` cuando existe la red `zt-lab-sim` (solo desarrollo). Benchmark: `make bench-snmp`
+crea y borra un contenedor temporal `zt-lab-bench` con 50 nodos en .30–.79.
+
 Para agregar un nodo v2c: una línea `<ip> <comunidad> <grabación>` en `nodes.conf` (IP en .2–.127, comunidad
 única) y `make lab-up`.
 

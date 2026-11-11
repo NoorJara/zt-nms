@@ -250,3 +250,27 @@ motor por nodo, y el límite de consultas en vuelo ya previsto (`ZTNMS_POLLER_MA
 el poller real (tasas, escritura en BD, 500 nodos) y, si hiciera falta, solo el poller podría cambiar
 (ADR-001).
 
+## ADR-022 · 2026-11-11 · aceptada · Decisiones de implementación del hito M2
+**Contexto:** plan de M2 aprobado (agente v3 de laboratorio, ambas variantes AES, contexto v3 opcional, sin
+perfil por defecto sembrado, nodos inalcanzables se guardan) con prioridad Huawei y diseño agnóstico de vendor.
+**Decisión:**
+1. **Laboratorio:** snmpsim con un motor por nodo (aislamiento real por IP). Nodo v3 = net-snmp `snmpd` que solo
+   habla v3 y reenvía por proxy (`.1.0` y `.1.3`) un nodo snmpsim (plan A; snmpsim descarta v3 con contexto vacío).
+   Variantes Reeder probadas contra snmpsim con contexto explícito. `cryptography` en el grupo `lab`.
+2. **Cliente SNMP:** un `SnmpEngine` por operación (alta, prueba, fingerprint); errores clasificados por clase de
+   pysnmp. Un timeout en `authPriv` se reintenta en `authNoPriv` para diagnosticar clave de privacidad o variante
+   AES (net-snmp descarta en silencio lo que no puede descifrar).
+3. **Variantes AES:** `AES-192/256` = Blumenthal, `AES-192-C/256-C` = Reeder; solo difieren con SHA-1/SHA-224.
+   La variante que usa **Huawei VRP queda sin confirmar** hasta probar con un equipo real.
+4. **Perfiles:** formato propio (`match`/`probes`/`extract`/`families`/`models`/`validation`), esquema estricto,
+   motor sin nombres de vendor (test), `validation` por perfil ejecutada por tests y `make profiles-check`.
+   Reglas de ATN y CX por convención de nombres, `validated: false`.
+5. **Inventario:** `node.mgmt_ip` es `INET` (se convierte a texto al usarlo); `node.family` nueva; valores
+   operativos (perfil por defecto) en `app_setting`.
+6. **Actualización de módulos:** si `ZTNMS_MODULES` conserva el valor por defecto de una versión anterior, el
+   instalador lo pasa al nuevo valor por defecto; un valor personalizado se respeta.
+7. **Desarrollo:** `docker-compose.labnet.yml` conecta `zt-api` a `zt-lab-sim` cuando existe (Docker aísla las
+   redes bridge; los tests desde el host no lo detectaban). Nunca va en el bundle.
+**Consecuencias:** el poller (M7) debe compartir motores SNMP (ADR-021). Antes de producción conviene un walk
+real anonimizado de ATN/CX y una prueba v3 contra un VRP real para fijar la variante AES.
+

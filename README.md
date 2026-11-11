@@ -3,7 +3,7 @@
 NMS **zero-template** para redes de transporte multi-vendor (Cisco, Huawei, Ericsson, Raisecom, MPLS).
 Agregas un nodo → se identifica solo → eliges qué monitorear desde un catálogo.
 
-Estado: M1 terminado (instalable mínimo: web con usuarios y roles, módulos, documentos, bundle offline).
+Estado: M2 terminado (SNMP v2c/v3, perfiles de credencial, alta de nodos con fingerprint por perfiles YAML).
 Ver [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Empezar (VM de desarrollo)

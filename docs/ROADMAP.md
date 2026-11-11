@@ -16,7 +16,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 |---|---|---|
 | M0 | Esqueleto + BD + laboratorio mínimo | ✅ 2026-11-11 |
 | M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ✅ 2026-11-11 |
-| M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ⬜ |
+| M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ✅ 2026-11-11 |
 | M3 | Base de conocimiento: MIBs + documentos con texto completo (propuesto) | ⬜ |
 | M4 | Discovery dirigido + catálogo en la web | ⬜ |
 | M5 | CLI (SSH/Telnet) + topología LLDP/CDP propia + sugerencias de alta + vista web de topología | ⬜ |
@@ -88,6 +88,21 @@ defecto de v2c a v3 cambia cómo se consultan los nodos que lo heredan; credenci
 logs; ADR del benchmark; actualización desde el bundle 0.1.0 con cambio de esquema real; regla de
 instalabilidad cumplida.
 
+**Cierre M2 (2026-11-11):**
+- Laboratorio: 10 nodos v2c (5 Huawei: NE8000, NE40E/CX600, NE05E, S5720, CE12800; Cisco IOS-XE; Raisecom
+  ROS; Ericsson IPOS y MINI-LINK TN; genérico) con aislamiento por IP, y un nodo **v3 real** (net-snmp por
+  proxy, plan A) con todos los niveles y SHA-1/SHA-2 + AES-128/192/256; variantes Reeder "-C" probadas.
+- Fingerprint correcto en los 11 nodos dados de alta **desde la web** (test de integración); familia y
+  versión/release de VRP; ATN y CX por convención, marcados "sin validar". Variante AES de VRP: sin confirmar.
+- "Probar credenciales" distingue OK, timeout, usuario desconocido, autenticación, privacidad (con diagnóstico
+  authNoPriv) y nivel. Migrar un sitio de v2c a v3 = cambiar solo su perfil (test).
+- Credenciales cifradas (solo bytes Fernet en BD) y ausentes de logs y páginas (tests).
+- Vendor nuevo = YAML + grabación, sin código (test con vendor ficticio); `make profiles-check` 10/10.
+- Benchmark: pysnmp se mantiene (ADR-021): 50 nodos × 20 OIDs = 0,59 % (v2c) / 0,69 % (v3) de un núcleo.
+- Instalación limpia 0.2.0: **PASS**. Actualización 0.1.0 → 0.2.0 con migración 0003: **PASS** (respaldo,
+  datos conservados, módulos nuevos activados). `make lint` y `make test` pasan (234 tests).
+- Decisiones de implementación: ADR-022.
+
 ## M3 — Base de conocimiento: MIBs compiladas + documentos con texto completo
 - Pipeline pysmi → JSON → tablas `mib_module/mib_object/mib_notification`.
 - **(Propuesto, a confirmar — ADR-020)** Documentos: metadatos de aplicabilidad (vendor, familia/modelo,
@@ -104,8 +119,9 @@ un HTML de prueba quedan buscables y la búsqueda devuelve documento y página c
 vendor/versión/tipo; el OCR funciona sin internet; regla de instalabilidad cumplida.
 
 ## M4 — Discovery dirigido + catálogo en la web
-- Formato de perfiles YAML + perfiles `generic`, `cisco-ios`, `cisco-iosxe`, `cisco-iosxr`, `huawei-vrp`,
-  `raisecom`, `ericsson` (escritos nuevos; LibreNMS solo como referencia, ADR-007).
+- Parte `discover` de los perfiles YAML de M2 (escritos nuevos; LibreNMS solo como referencia, ADR-007).
+  **Prioridad: Huawei** (la red objetivo es mayormente Huawei: NE40E/NE8000, ATN/CX, switches S/CE),
+  **luego Cisco, Raisecom y Ericsson**.
 - Walks dirigidos con sondeo de existencia y presupuesto. Catálogo por categorías, recomendados.
 - Web: catálogo por nodo con checkboxes e intervalos; re-discovery bajo demanda.
 **Terminado cuando:** cada nodo del lab produce su catálogo; ningún discovery supera su presupuesto;

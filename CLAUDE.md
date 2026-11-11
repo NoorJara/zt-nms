@@ -71,6 +71,8 @@ make lab-up       # levanta laboratorio (snmpsim + containerlab) — ver docs/LA
 make lab-down     # baja SOLO el laboratorio de zt-nms
 make test         # pytest (unit + integración; requiere make up y make lab-up)
 make lint         # ruff + mypy
+make profiles-check # valida todos los perfiles YAML contra sus grabaciones de prueba
+make bench-snmp   # benchmark del cliente SNMP (50 nodos de laboratorio temporales)
 make bundle       # bundle offline dist/zt-nms-<versión>-offline.tar.gz
 make test-install # instalación limpia del bundle en un servidor aislado (zt-test-dind, sin internet)
 make test-upgrade OLD=dist/<bundle anterior>   # actualización que debe conservar los datos

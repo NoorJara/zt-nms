@@ -180,11 +180,20 @@ que informa éxito, timeout, usuario desconocido, fallo de autenticación o de d
 Además el operador elige el **método de acceso CLI** del nodo (`ssh`, `telnet` o `none`) y su puerto;
 si no lo indica, se hereda del sitio y, si el sitio no lo define, del valor global (§5.1).
 
-### 4.2 Fingerprint (barato, 1–3 PDUs)
-1. `GET sysObjectID.0, sysDescr.0, sysName.0, sysUpTime.0`.
-2. `sysObjectID` → enterprise (`1.3.6.1.4.1.<n>`): 9 Cisco, 2011 Huawei, 193 Ericsson, 8886 Raisecom.
-   Se busca el perfil más específico: OID exacto → prefijo de familia → enterprise → `generic`.
-3. `sysDescr` refina SO/versión con regex del perfil (IOS, IOS-XE, IOS-XR, VRP, …).
+### 4.2 Fingerprint (1–2 PDUs, módulo `discovery`)
+1. `GET sysObjectID.0, sysDescr.0, sysName.0, sysUpTime.0` con el perfil de credencial efectivo.
+2. Perfiles candidatos = los que cumplen su `match` (OID exacto/prefijo, regex de `sysDescr`). Si alguno
+   necesita **sondas** (OIDs extra que distinguen sistemas, p. ej. Raisecom ROS vs. ROAP), se piden todas en
+   **una** PDU adicional.
+3. Gana el perfil más específico: prioridad → arcos del OID que coincidió (OID exacto > prefijo largo >
+   enterprise) → cantidad de condiciones. Siempre existe el perfil `generic` (vendor por número IANA).
+4. El perfil extrae con regex SO, **versión**, release (p. ej. VRP `8.200` / `V800R012C10SPC300`), modelo y
+   plataforma, y elige la **familia** (primera que coincide; las escritas por convención sin grabación quedan
+   marcadas `validated: false`).
+5. Errores SNMP clasificados (timeout, usuario desconocido, autenticación, privacidad, nivel); el nodo guarda
+   estado `ok`/`unreachable`/`auth_error`/`error` y el motivo. Un nodo inalcanzable se guarda igual.
+El motor no conoce vendors: todo está en los YAML (`ZTNMS_PROFILES_DIR`, en la imagen `/opt/ztnms/profiles`).
+Se relee en cada identificación: editar un perfil no requiere reiniciar.
 
 ### 4.3 Discovery dirigido (no hay walk ciego del árbol completo)
 El perfil define **qué tablas consultar** y en qué orden, con presupuesto (máx. PDUs, máx. segundos):
@@ -210,26 +219,37 @@ Periódico (por defecto 24 h) y bajo demanda: detecta interfaces nuevas, desapar
 (cambio de `ifIndex` se resuelve por `ifName` + `ifAlias`).
 
 ## 5. Perfiles de vendor (reemplazan a los templates)
-Un perfil **no** es un template: no dice qué monitorear, dice **cómo entender** al equipo.
-Archivo YAML declarativo por familia, versionado en git, sin código:
+Un perfil **no** es un template: no dice qué monitorear, dice **cómo entender** al equipo. Archivo YAML por
+vendor/sistema en `profiles/`, versionado en git, sin código. **Agregar un vendor o modelo = un YAML + una
+grabación de prueba**; un test lo demuestra con un vendor ficticio y `make profiles-check` valida todos.
+Parte de identificación (M2; la parte de discovery de tablas llega en M4):
 
 ```yaml
 id: huawei-vrp
-match:
-  enterprise: 2011
-  sysdescr_regex: "VRP"
-discover:
-  - table: HUAWEI-ENTITY-EXTENT-MIB::hwEntityStateTable
-    category: base
-    metrics: [hwEntityCpuUsage, hwEntityMemUsage, hwEntityTemperature]
-    instance_from: ENTITY-MIB::entPhysicalName
-  - table: HUAWEI-ENTITY-EXTENT-MIB::hwOpticalModuleInfoTable
-    category: optics
-    metrics: [hwEntityOpticalRxPower, hwEntityOpticalTxPower]
-recommend: [hwEntityCpuUsage, hwEntityMemUsage]
+vendor: Huawei
+os: VRP
+priority: 50
+match:                                  # todas las claves presentes deben cumplirse
+  sys_object_id_prefix: ["1.3.6.1.4.1.2011"]
+  sys_descr_regex: ["Versatile Routing Platform", "\\bVRP\\b"]
+probes: {}                              # OIDs extra opcionales: {nombre: oid}
+extract:                                # grupos con nombre: os_version, os_release, model, platform
+  - {from: sys_descr, regex: "Version (?P<os_version>\\d+\\.\\d+)\\s*\\((?P<model>[^()]*?)\\s+(?P<os_release>V\\d{3}R\\d{3}\\w*)\\)"}
+families:                               # la primera que coincide
+  - id: ne8000
+    label: NetEngine 8000
+    match: {any: [{sys_descr_regex: ["NetEngine 8000"]}, {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.360"]}]}
+  - {id: atn, label: ATN (acceso), validated: false, match: {sys_descr_regex: ["\\bATN\\s?\\d{3}"]}}
+models: {}                              # sysObjectID exacto -> modelo (respaldo)
+validation:                             # casos de prueba: grabación + valores esperados
+  - recording: librenms/vrp_ne8000-m8.snmprec
+    expect: {family: ne8000, model: NetEngine 8000 M8, os_version: "8.200"}
 ```
-Los nombres de tablas y objetos del ejemplo son ilustrativos: cada perfil real se valida contra la MIB
-compilada y contra un walk (real o de laboratorio) antes de marcarlo como estable.
+`match` admite `sys_object_id`, `sys_object_id_prefix`, `sys_descr_regex`, `sys_descr_not_regex`,
+`probe_exists`, `probe_missing` y `any` (lista de alternativas). El esquema es estricto: un error indica archivo
+y campo. Perfiles de M2: `huawei-vrp` (familias NE8000, NE40E/CX600, NE05E/NE08E, ATN, CX, S, CE, AR),
+`cisco-iosxe`/`ios`/`iosxr`, `raisecom-ros`/`raisecom-legacy`, `ericsson-ipos`, `ericsson-minilink-tn`,
+`net-snmp-linux` y `generic`. La parte `discover` (tablas a recorrer) se agrega a estos mismos archivos en M4.
 
 ### 5.1 Acceso CLI (SSH/Telnet), solo lectura
 Algunos datos no salen por SNMP o salen mal (inicialmente vecinos LLDP/CDP; después otros
@@ -267,8 +287,8 @@ Principios para que la IA/ML pueda alimentarse del histórico:
 | Tabla | Campos clave |
 |---|---|
 | `site` | id, name, region, lat, lon, snmp_credential_id (NULL = heredar el perfil por defecto), cli_method, cli_port, cli_credential_id (NULL = heredar global), attrs JSONB |
-| `node` | id, origin (discovered/imported), verification (confirmed/unverified/conflict), site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = heredar del sitio / por defecto), cli_method (ssh/telnet/none, NULL = heredar), cli_port, cli_credential_id (NULL = heredar), status, created_at, last_discovery_at, attrs JSONB |
-| `snmp_credential` | Perfil reutilizable. id, name, version (`v2c`/`v3`), v3: username, security_level (`noAuthNoPriv`/`authNoPriv`/`authPriv`), auth_protocol (`SHA`/`SHA-224`/`SHA-256`/`SHA-384`/`SHA-512`), priv_protocol (`AES-128`/`AES-192`/`AES-256`), context_name (opcional); secret_enc (bytea, Fernet: comunidad en v2c; claves auth/priv en v3), use_for_traps (bool), created_at, updated_at |
+| `node` | id, origin (discovered/imported), verification (confirmed/unverified/conflict), site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, family, os, os_version, role, profile_id, snmp_credential_id (NULL = heredar del sitio / por defecto), cli_method (ssh/telnet/none, NULL = heredar), cli_port, cli_credential_id (NULL = heredar), status, created_at, last_discovery_at, attrs JSONB |
+| `snmp_credential` | Perfil reutilizable. id, name, version (`v2c`/`v3`), v3: username, security_level (`noAuthNoPriv`/`authNoPriv`/`authPriv`), auth_protocol (`SHA`/`SHA-224`/`SHA-256`/`SHA-384`/`SHA-512`), priv_protocol (`AES-128`/`AES-192`/`AES-256` = Blumenthal; `AES-192-C`/`AES-256-C` = Reeder "Cisco"), context_name (opcional); secret_enc (bytea, Fernet: comunidad en v2c; claves auth/priv en v3), use_for_traps (bool), created_at, updated_at |
 | `cli_credential` | id, name, username, secret_enc (bytea, Fernet: contraseña y contraseña de enable), created_at |
 | `app_setting` | key (PK), value JSONB, updated_by, updated_at — valores operativos editables por el admin (p. ej. `snmp.default_credential_id`) |
 | `node_component` | id, node_id, kind (interface/optic/cpu/sensor/lsp/pw/bgp_peer…), key (ej. ifName), index (OID index actual), name, attrs JSONB, valid_from, valid_to |
