@@ -29,7 +29,8 @@ def client(settings: Settings) -> Iterator[TestClient]:
 
 
 def _user_id(html: str, username: str) -> int:
-    match = re.search(rf"{re.escape(username)}.*?action=\"/admin/users/(\d+)\"", html, re.S)
+    # Only inside the users table row (the username also appears in the top bar).
+    match = re.search(rf"<td>{re.escape(username)}\b.*?action=\"/admin/users/(\d+)\"", html, re.S)
     assert match, f"{username} not listed"
     return int(match.group(1))
 

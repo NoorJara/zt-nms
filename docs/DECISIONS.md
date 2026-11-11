@@ -198,7 +198,10 @@ puerto 8480 en 0.0.0.0, HTTPS fuera de M1, módulo de ejemplo `about`) más el p
    molesta se evaluará una imagen de BD más chica con ADR.
 7. **Pruebas de instalación:** servidor aislado `zt-test-dind` (Docker-in-Docker privilegiado, red `internal`
    sin internet, imagen de prueba con bash/coreutils/iproute2 como un servidor real); checks e2e solo por HTTP.
-8. **Actualización en M1:** M0 no tenía bundle, así que la prueba es `0.1.0-rc1 → 0.1.0` (mismo esquema).
+8. **Tests de integración en una BD aparte** (`ztnms_test`, creada y migrada al iniciar la sesión de pytest):
+   nunca tocan los datos del stack de desarrollo. Se adoptó al cerrar M1, cuando un test con un helper
+   impreciso cambió el rol del admin de desarrollo (corregido y restaurado).
+9. **Actualización en M1:** M0 no tenía bundle, así que la prueba es `0.1.0-rc1 → 0.1.0` (mismo esquema).
    Las actualizaciones con cambios de esquema se ejercitan desde M2.
 **Consecuencias:** cada hito siguiente cierra con `make bundle`, `make test-install` y
 `make test-upgrade OLD=<bundle del hito anterior>`.
