@@ -21,6 +21,7 @@ from ztnms.core.modules import (
     ModuleLoadError,
     ProcessRole,
     WorkerContext,
+    WorkerSpec,
     load_modules,
 )
 
@@ -32,6 +33,24 @@ def cmd_migrate(settings: Settings, modules: LoadedModules, _args: argparse.Name
 
     branches = upgrade(settings, modules)
     log.info("migrations_applied", branches=branches)
+    return asyncio.run(_post_migrate(settings, modules))
+
+
+async def _post_migrate(settings: Settings, modules: LoadedModules) -> int:
+    """Run the modules' idempotent seed hooks (e.g. built-in MIBs) after all migrations."""
+    from ztnms.core.db import create_engine, create_session_factory
+
+    hooks = [(m.name, m.post_migrate) for m in modules.modules if m.post_migrate is not None]
+    if not hooks:
+        return 0
+    engine = create_engine(settings, pool_size=1)
+    try:
+        factory = create_session_factory(engine)
+        for name, hook in hooks:
+            await hook(factory, settings)
+            log.info("post_migrate_done", module=name)
+    finally:
+        await engine.dispose()
     return 0
 
 
@@ -54,24 +73,41 @@ def _run_api(settings: Settings, modules: LoadedModules) -> int:
 
 
 async def _run_workers(settings: Settings, modules: LoadedModules, role: ProcessRole) -> int:
-    specs = modules.workers_for(role)
+    from ztnms.core.bus import PgBus
+    from ztnms.core.db import create_engine, create_session_factory
+    from ztnms.core.workers import CORE_MODULE, core_workers
+
+    specs: list[tuple[str, WorkerSpec]] = [
+        (CORE_MODULE, w) for w in core_workers() if w.process_role is role
+    ]
+    specs += [(m.name, w) for m, w in modules.workers_for(role)]
     if not specs:
         log.info("no_workers_for_role", role=role.value, modules=list(modules.names))
         await asyncio.Event().wait()  # stay up so the container is not restarted in a loop
         return 0
+    engine = create_engine(settings, pool_size=max(2, len(specs)))
+    bus = PgBus(settings)
+    factory = create_session_factory(engine)
     tasks: list[asyncio.Task[None]] = [
         asyncio.create_task(
-            spec.factory(WorkerContext(module=m.name, settings=settings)), name=spec.name
+            spec.factory(WorkerContext(module=name, settings=settings, db=factory, bus=bus)),
+            name=f"{name}.{spec.name}",
         )
-        for m, spec in specs
+        for name, spec in specs
     ]
     log.info("workers_started", role=role.value, workers=[t.get_name() for t in tasks])
-    done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
-    for task in done:
-        if task.exception():
-            log.error("worker_failed", worker=task.get_name(), error=repr(task.exception()))
-            return 1
-    return 0
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+        for task in done:
+            if task.exception():
+                log.error("worker_failed", worker=task.get_name(), error=repr(task.exception()))
+                return 1
+        return 0
+    finally:
+        for task in tasks:
+            task.cancel()
+        await bus.close()
+        await engine.dispose()
 
 
 def cmd_run(settings: Settings, modules: LoadedModules, args: argparse.Namespace) -> int:

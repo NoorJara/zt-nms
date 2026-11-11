@@ -78,8 +78,8 @@ module = ["ztnms.core.*"]
 strict = true
 
 [[tool.mypy.overrides]]
-# pysnmp ships no type information.
-module = ["pysnmp.*"]
+# pysnmp and asyncpg ship no type information.
+module = ["pysnmp.*", "asyncpg.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

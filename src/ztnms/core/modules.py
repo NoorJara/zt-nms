@@ -21,7 +21,9 @@ from ztnms.core.roles import UserRole
 if TYPE_CHECKING:
     from fastapi import APIRouter
     from pydantic_settings import BaseSettings
-    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from ztnms.core.bus import Bus
 
 MODULES_PACKAGE = "ztnms.modules"
 MODULES_DIR = Path(__file__).resolve().parent.parent / "modules"
@@ -54,10 +56,15 @@ class MenuEntry:
 
 @dataclass(frozen=True, slots=True)
 class WorkerContext:
-    """What a module worker receives. Extended in later milestones (bus, adapters...)."""
+    """What a worker receives: its settings, a session factory and the bus (``core.bus``).
+
+    ``db`` and ``bus`` are ``None`` only in unit tests that build a context by hand.
+    """
 
     module: str
     settings: Any
+    db: async_sessionmaker[AsyncSession] | None = None
+    bus: Bus | None = None
 
 
 WorkerFactory = Callable[[WorkerContext], Coroutine[Any, Any, None]]
@@ -112,6 +119,9 @@ class TopologyLayer:
     default_on: bool = False
 
 
+PostMigrateHook = Callable[["async_sessionmaker[AsyncSession]", Any], Awaitable[None]]
+
+
 # --- Manifest ---------------------------------------------------------------------------------
 
 
@@ -132,6 +142,8 @@ class ModuleManifest:
     permissions: Mapping[str, UserRole] = field(default_factory=dict)  # "<name>.<perm>" -> min role
     settings: type[BaseSettings] | None = None  # env prefix ZTNMS_<NAME>_
     topology_layers: tuple[TopologyLayer, ...] = ()
+    # Idempotent seed data loaded by `ztnms migrate` after all migrations (e.g. built-in MIBs).
+    post_migrate: PostMigrateHook | None = None
 
 
 @dataclass(frozen=True, slots=True)

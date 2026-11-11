@@ -136,7 +136,7 @@ cp "$BUNDLE/docker-compose.yml" "$TARGET/docker-compose.yml"
 cp "$BUNDLE/INSTALL.md" "$TARGET/INSTALL.md"
 say "Iniciando zt-nms $VERSION (las migraciones corren solas)"
 if ! compose up -d --wait --remove-orphans; then
-  compose logs --no-color --tail 50 zt-migrate zt-api >&2 || true
+  compose logs --no-color --tail 50 zt-migrate zt-api zt-worker >&2 || true
   die "zt-nms no quedó sano. Revise los logs: docker compose -p $PROJECT logs"
 fi
 echo "$VERSION" > "$TARGET/VERSION"

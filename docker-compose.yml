@@ -78,6 +78,26 @@ services:
       retries: 6
       start_period: 15s
 
+  zt-worker:
+    # Background tasks: document text extraction/OCR, MIB compilation, audit retention (ARCHITECTURE §2).
+    <<: *app
+    container_name: zt-worker
+    command: ["run"]
+    environment:
+      <<: *app-env
+      ZTNMS_ROLE: worker
+    restart: unless-stopped
+    tmpfs: ["/tmp:size=1g"]  # OCR page images and MIB compilation scratch
+    depends_on:
+      zt-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "ztnms", "check-ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
 volumes:
   pgdata:
     name: zt-nms_pgdata
