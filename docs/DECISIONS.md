@@ -119,3 +119,18 @@ demanda y anticipado por el trap `lldpRemTablesChange`.
 necesita grabaciones LLDP coherentes, LLDP real en FRR (lldpd + AgentX), CLI de prueba y fixtures de
 salidas reales anonimizadas. El esquema del importador queda pendiente de la muestra del usuario.
 
+## ADR-013 · 2026-11-11 · aceptada · Roadmap reordenado; IA + RAG como parte del producto
+**Contexto:** con la prioridad de instalabilidad (ADR-008), la CLI (ADR-011) y la topología LLDP (ADR-012),
+el orden anterior (empaquetado en M7, UI en M6, IA opcional en M8) ya no sirve.
+**Decisión:** nuevo orden: M1 instalable mínimo (imagen con roles, compose completo, web con usuarios
+argon2 + sesión por cookie y roles, `/health`, módulos, documentos, `make bundle` + `INSTALL.md`);
+M2 SNMP v2c + fingerprint con alta de nodo en la web; M3 MIBs; M4 discovery + catálogo en la web;
+M5 CLI + topología LLDP/CDP; M6 poller; M7 alertas + traps v1/v2c; M8 topología multi-fuente;
+M9 IA + RAG. Backlog: SNMPv3, microondas (Huawei RTN 950/980, Ericsson; grabación `ericsson-ml`),
+perfiles que requieren walks reales.
+IA + RAG es parte del producto, activable: RAG sobre MIBs, eventos/alertas con etiquetas, inventario,
+topología y documentos; pgvector + filtros SQL; backend configurable (GPU local, Ollama externo o API,
+nunca `ollama-general` sin configuración explícita); agente de solo lectura que cita fuentes.
+**Consecuencias:** la web existe desde M1 y cada hito agrega sus pantallas; el antiguo M6 "UI de operación"
+se reparte entre M1, M2 y M4. `ZTNMS_AI_*` ya existe en la configuración; las tablas de IA llegan en M9.
+

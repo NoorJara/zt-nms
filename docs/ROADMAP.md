@@ -9,19 +9,22 @@ Regla: un hito a la vez. Un hito se cierra solo cuando cumple **todos** sus crit
   (migraciones automáticas, sin pérdida de nodos, usuarios, documentos ni historial).
 
 Ambas pruebas se automatizan (`make test-install`, `make test-upgrade`) y su resultado se anota al cerrar el hito.
+
 Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 
 | Hito | Nombre | Estado |
 |---|---|---|
-| M0 | Esqueleto del repo y laboratorio mínimo | ✅ 2026-11-11 |
-| M1 | Cliente SNMP + fingerprint | ⬜ |
-| M2 | Base de MIBs compilada | ⬜ |
-| M3 | Discovery dirigido + catálogo | ⬜ |
-| M4 | Poller + series de tiempo | ⬜ |
-| M5 | Alertas + receptor de traps | ⬜ |
-| M6 | UI de operación | ⬜ |
-| M7 | Topología + laboratorio completo + empaquetado offline | ⬜ |
-| M8 | Módulos de IA/ML (opcional) | ⬜ |
+| M0 | Esqueleto + BD + laboratorio mínimo | ✅ 2026-11-11 |
+| M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ⬜ |
+| M2 | SNMP v2c + fingerprint (alta de nodo en la web) | ⬜ |
+| M3 | Base de MIBs compilada | ⬜ |
+| M4 | Discovery dirigido + catálogo en la web | ⬜ |
+| M5 | Adaptador CLI (SSH/Telnet) + topología LLDP/CDP + sugerencias de alta | ⬜ |
+| M6 | Poller + series de tiempo | ⬜ |
+| M7 | Alertas + receptor de traps v1/v2c | ⬜ |
+| M8 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
+| M9 | IA + RAG (activable) | ⬜ |
+| Backlog | SNMPv3 · transporte de microondas · perfiles solo con walks reales | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
 - Estructura `src/ztnms/` según ARCHITECTURE §3, `pyproject.toml` (uv), `ruff`, `mypy`, `pytest`, `Makefile`.
@@ -38,54 +41,94 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 - `scripts/check_foreign_docker.sh compare`: recursos Docker ajenos (incl. `ollama-general`) sin cambios.
 - Decisiones de implementación: ADR-006.
 
-## M1 — Cliente SNMP + fingerprint
-- `snmp/`: get, getbulk, walk acotado (máx. PDUs y segundos), v2c, timeouts y reintentos.
-- `discovery/fingerprint.py`: sysObjectID/sysDescr → vendor, familia, SO, versión, perfil.
-- Benchmark: 50 nodos simulados, consulta de 20 OIDs cada uno → informe de tiempo y CPU (decide librería SNMP).
-**Terminado cuando:** fingerprint correcto en todos los nodos del laboratorio; tests con snmpsim;
-ADR con el resultado del benchmark.
+## M1 — Instalable mínimo
+- **Imagen única** `zt-nms:<ver>` (Dockerfile multi-stage, uv, usuario no root) con roles por `ZTNMS_ROLE`:
+  `migrate`, `api` (y `poller`/`trapd`/`worker` como procesos vacíos que arrancan sus módulos activos).
+- **Compose completo** de producto: `zt-db`, `zt-migrate` (corre Alembic y termina), `zt-api` (puerto 8480).
+- **Web** FastAPI + Jinja2 + HTMX, sin build de frontend (estáticos vendorizados, sin CDN: funciona offline).
+- **Usuarios locales:** contraseñas con argon2, sesión por cookie (servidor, en BD), roles admin / operador /
+  lectura, cambio de contraseña, gestión de usuarios (admin). **Primer admin** creado en la instalación.
+- `GET /health` (vivo) y `GET /health/ready` (BD y migraciones al día).
+- **Sistema de módulos** (ARCHITECTURE §3.1): manifiesto, `ZTNMS_MODULES`, cargador, menú, permisos,
+  migraciones por módulo; un módulo de ejemplo mínimo que lo ejercita. Paquetes del esqueleto reubicados en `modules/`.
+- **Documentos:** subir, listar, descargar y borrar (según rol) en la BD.
+- `make bundle` (offline: `docker save` + compose + `install.sh` + `.env` generado) y `docs/INSTALL.md`.
+**Terminado cuando:** se instala desde el bundle en un entorno limpio sin repo y sin internet; el admin entra,
+crea un usuario de cada rol y cada rol ve solo lo que le corresponde; se sube y descarga un documento;
+`/health/ready` responde OK; actualizar de un bundle M1 a otro M1 posterior conserva usuarios y documentos;
+`make test` y `make lint` pasan; no se tocó ningún recurso Docker ajeno.
 
-## M2 — Base de MIBs compilada
+## M2 — SNMP v2c + fingerprint
+- Módulo `snmp` (adaptador de fuente): get, getbulk, walk acotado (máx. PDUs y segundos), v2c, timeouts y reintentos.
+- `discovery/fingerprint`: sysObjectID/sysDescr → vendor, familia, SO, versión, perfil.
+- Web: sitios, alta de nodo (IP, sitio, rol, comunidad propia opcional, método CLI y puerto), comunidad por
+  defecto editable por el admin, resultado del fingerprint.
+- Benchmark: 50 nodos simulados, 20 OIDs cada uno → informe de tiempo y CPU (ADR de librería SNMP).
+**Terminado cuando:** fingerprint correcto en todos los nodos del laboratorio dados de alta desde la web;
+credenciales cifradas y ausentes de logs; ADR del benchmark; regla de instalabilidad cumplida.
+
+## M3 — Base de MIBs compilada
 - Pipeline pysmi → JSON → tablas `mib_module/mib_object/mib_notification`.
 - Set inicial: MIB-II, IF-MIB, ENTITY-MIB, ENTITY-SENSOR-MIB, IP-MIB, BGP4-MIB, OSPF-MIB, MPLS-*-STD-MIB,
-  LLDP-MIB, SNMPv2-MIB + Cisco/Huawei/Raisecom/Ericsson que se consigan.
-- Resolución OID↔nombre por prefijo más largo, enums, índices de tabla.
+  LLDP-MIB, CISCO-CDP-MIB, SNMPv2-MIB + Cisco/Huawei/Raisecom/Ericsson que se consigan.
+- Resolución OID↔nombre por prefijo más largo, enums, índices de tabla. MIBs compiladas incluidas en el bundle.
 **Terminado cuando:** traduce ida y vuelta los OIDs de todas las grabaciones del lab; reporte de MIBs
-que fallan al compilar (dependencias faltantes) sin detener el pipeline.
+que fallan al compilar sin detener el pipeline; regla de instalabilidad cumplida.
 
-## M3 — Discovery dirigido + catálogo
-- Formato de perfiles YAML + perfiles `generic`, `cisco-ios`, `cisco-iosxr`, `huawei-vrp`, `raisecom`, `ericsson`.
+## M4 — Discovery dirigido + catálogo en la web
+- Formato de perfiles YAML + perfiles `generic`, `cisco-ios`, `cisco-iosxe`, `cisco-iosxr`, `huawei-vrp`,
+  `raisecom`, `ericsson` (escritos nuevos; LibreNMS solo como referencia, ADR-007).
 - Walks dirigidos con sondeo de existencia y presupuesto. Catálogo por categorías, recomendados.
-- API: `POST /api/v1/nodes` (alta + discovery), `GET /api/v1/nodes/{id}/catalog`.
-**Terminado cuando:** cada nodo del lab produce su catálogo JSON; ningún discovery supera su presupuesto;
-re-discovery detecta interfaz nueva/eliminada.
+- Web: catálogo por nodo con checkboxes e intervalos; re-discovery bajo demanda.
+**Terminado cuando:** cada nodo del lab produce su catálogo; ningún discovery supera su presupuesto;
+re-discovery detecta interfaz nueva/eliminada; regla de instalabilidad cumplida.
 
-## M4 — Poller + series de tiempo
+## M5 — Adaptador CLI + topología LLDP/CDP
+- Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);
+  ADR Netmiko vs Scrapli. Advertencia de Telnet en la UI.
+- Topología LLDP por SNMP (principal), CDP (complemento), CLI (alternativa) e importador de la base LLDP del
+  usuario; precedencia, `needs_review`, sugerencias de alta; refresco 12 h, bajo demanda y por `lldpRemTablesChange`.
+- Vista de topología (Cytoscape.js). Laboratorio: LLDP coherente en snmpsim, CLI de prueba SSH/Telnet en `zt-lab`.
+**Terminado cuando:** la topología LLDP del lab se descubre sola por SNMP y por CLI; una discrepancia queda
+marcada para revisión; un vecino desconocido aparece como sugerencia; los parsers pasan sus fixtures;
+ningún comando fuera de la lista permitida llega al equipo; regla de instalabilidad cumplida.
+
+## M6 — Poller + series de tiempo
 - Scheduler, lotes, tasas de contadores con wrap/reinicio, escritura por COPY, hypertables y agregados.
-- `POST /api/v1/monitored-items` (activar ítems del catálogo).
+- Activación de ítems del catálogo desde la web y la API.
 **Terminado cuando:** 50 nodos a 60 s sin atraso durante 1 h; prueba puntual de 500 nodos simulados
-documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos.
+documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos; regla de instalabilidad cumplida.
 
-## M5 — Alertas + receptor de traps
-- Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz).
-- `trapd` v1/v2c, decodificación con mibdb, deduplicación, vínculo a nodo, `unknown_source`.
-**Terminado cuando:** escenarios del lab (enlace caído, BGP caído, CPU alta) generan la alerta correcta
-y la cierran al recuperarse; ráfaga de 1.000 traps sin pérdida significativa.
+## M7 — Alertas + receptor de traps v1/v2c
+- Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz/falso positivo).
+- `trapd` v1/v2c, validación de comunidad e IP, `unknown_source`/`invalid_community`, decodificación con
+  mibdb, deduplicación, vínculo a nodo.
+**Terminado cuando:** escenarios del lab (enlace caído, BGP caído, CPU alta) generan la alerta correcta y la
+cierran al recuperarse; ráfaga de 1.000 traps sin pérdida significativa; traps de origen desconocido quedan
+como evento; regla de instalabilidad cumplida.
 
-## M6 — UI de operación
-- Alta de nodo, catálogo con checkboxes e intervalos, estado de nodos, eventos y alertas, autenticación.
-**Terminado cuando:** un operador da de alta un nodo y activa métricas sin usar la API ni la terminal.
+## M8 — Topología multi-fuente
+- containerlab con `zt-lab/frr-snmp` (FRR + snmpd + lldpd AgentX); vecindades OSPF/BGP/LDP y sesiones MPLS
+  como enlaces lógicos sobre la topología física; consulta de impacto.
+- Guía de dimensionamiento validada.
+**Terminado cuando:** la topología del lab (física y lógica) se descubre sola y refleja un enlace caído;
+regla de instalabilidad cumplida.
 
-## M7 — Topología + laboratorio completo + empaquetado
-- containerlab con imagen `zt-lab/frr-snmp`, recolectores LLDP/OSPF/BGP/LDP, tabla `link` versionada,
-  vista Cytoscape, consulta de impacto.
-- `make bundle` (instalación offline) + `install.sh` + guía de dimensionamiento validada.
-**Terminado cuando:** la topología del lab se descubre sola y refleja un enlace caído; el bundle se
-instala en una VM limpia sin internet y funciona.
+## M9 — IA + RAG (parte del producto, activable)
+- Activable con `ZTNMS_AI_ENABLED`; con IA desactivada todo lo demás funciona igual.
+- RAG sobre: MIBs, eventos y alertas con sus etiquetas (ack, causa raíz, falso positivo), inventario y
+  topología, y documentos subidos (M1).
+- Búsqueda con pgvector combinada con filtros SQL (nodo, sitio, tiempo, severidad, tipo de fuente).
+- Backend de embeddings y LLM configurable: GPU local, Ollama externo o API. **Nunca** usar el contenedor
+  `ollama-general` de esta VM salvo que el usuario lo configure explícitamente.
+- Agente con herramientas de solo lectura (consultas SQL acotadas, estado de nodo, topología, documentos)
+  que **cita sus fuentes**.
+**Terminado cuando:** con IA desactivada todo funciona igual (tests sin IA pasan); con IA activa responde
+preguntas sobre eventos, inventario y documentos del lab citando los datos usados; ninguna herramienta del
+agente puede escribir; regla de instalabilidad cumplida.
 
-## M8 — IA/ML (opcional, activable)
-- Baselines por métrica y detección de anomalías; RAG sobre MIBs, eventos y runbooks (pgvector);
-  agente con herramientas de solo lectura (consultas SQL acotadas, estado de nodo, topología).
-- Backend de inferencia configurable: GPU local / Ollama externo / API.
-**Terminado cuando:** con IA desactivada todo funciona igual; con IA activa, responde preguntas sobre
-eventos del lab citando los datos usados.
+## Backlog
+- SNMPv3 (el modelo ya guarda `version` en `snmp_credential`).
+- Transporte de microondas: Huawei RTN 950/980, gama de microondas Ericsson (LibreNMS tiene la grabación `ericsson-ml`).
+- Perfiles que solo se pueden validar con walks reales anonimizados.
+- Importadores Zabbix/PRTG; LDAP; NETCONF/gNMI y northbound de gestores de vendor (como adaptadores de fuente).

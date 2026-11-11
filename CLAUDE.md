@@ -13,6 +13,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 - `docs/ROADMAP.md` — hitos y criterios de "terminado". Trabaja SOLO en el hito activo.
 - `docs/LAB.md` — laboratorio simulado (snmpsim, containerlab+FRR, generador de traps).
 - `docs/DECISIONS.md` — registro de decisiones (ADR). Toda decisión de diseño nueva se anota ahí.
+- `docs/INSTALL.md` — instalación y actualización del producto (desde M1).
 
 Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies la arquitectura en silencio.
 
@@ -55,6 +56,8 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 - CLI de equipos (SSH/Telnet) **solo lectura**: únicamente comandos de la lista permitida del perfil (ADR-011).
 - Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
 - Logs estructurados (JSON) con `structlog`.
+- IA + RAG (M9) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
+  `ollama-general` salvo que el usuario lo configure explícitamente (ADR-013).
 
 ## Comandos
 ```bash

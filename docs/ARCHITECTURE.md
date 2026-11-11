@@ -1,6 +1,6 @@
 # Arquitectura — zt-nms
 
-Versión 0.1 · 2026-11-11 · Estado: propuesta base (aprobar antes de M1)
+Versión 0.2 · 2026-11-11 · Estado: base aprobada; cambios pre-M1 aplicados (ADR-007 a ADR-013)
 
 ## 1. Objetivo y alcance
 
@@ -15,7 +15,9 @@ elegir con un clic qué recolectar y cada cuánto.
 - Polling programado, almacenamiento de series de tiempo, umbrales y alertas.
 - Receptor de traps **v1 y v2c** con traducción de OIDs y vínculo al nodo.
 - Topología automática (LLDP/CDP, vecindades OSPF/BGP/LDP, sesiones MPLS).
-- Módulos opcionales: ML (baselines/anomalías), RAG e IA, activables por configuración.
+- Instalación offline en otro servidor, web con usuarios y roles (prioridad principal, ADR-008).
+- Acceso CLI por nodo (SSH/Telnet) solo lectura, para datos que SNMP no da (§5.1).
+- IA + RAG como parte del producto, activable por configuración (§6.6, M9).
 - Importadores opcionales desde Zabbix/PRTG (futuro, ver §10).
 
 **Fuera del alcance (por ahora)**
@@ -276,16 +278,29 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   `lldpRemTablesChange` dispara una recolección anticipada del nodo (con antirrebote).
 - Un enlace que deja de verse no se borra: se cierra su `valid_to` (historia para IA y auditoría).
 
-### 6.6 IA (opcional)
+### 6.6 IA + RAG (módulo `ai`, activable, M9)
 | Tabla | Campos clave |
 |---|---|
-| `doc_chunk` | id, source (mib/runbook/event_summary), ref, text, embedding VECTOR(n), created_at |
+| `doc_chunk` | id, source (mib/document/event/alert/inventory/topology), ref (id de origen), text, metadata JSONB (node_id, site_id, time, severity, labels…), embedding VECTOR(n), embed_model, created_at |
+| `ai_query_log` | id, user_id, question, answer, sources JSONB (referencias citadas), backend, model, created_at |
+
+- Fuentes del RAG: MIBs, eventos y alertas **con sus etiquetas** (ack, causa raíz, falso positivo),
+  inventario y topología, y documentos subidos (§6.7).
+- Búsqueda: similitud pgvector **combinada con filtros SQL** sobre `metadata` (nodo, sitio, rango de tiempo,
+  severidad, tipo de fuente).
+- Backend de embeddings y LLM configurable (`ZTNMS_AI_BACKEND`): GPU local, Ollama externo o API.
+  Nunca se usa el contenedor `ollama-general` de la VM de desarrollo salvo configuración explícita del usuario.
+- Agente con herramientas **de solo lectura** (consultas SQL acotadas y parametrizadas, estado de nodo,
+  topología, búsqueda de documentos) que **cita sus fuentes** en cada respuesta.
+- Con `ZTNMS_AI_ENABLED=false` el módulo no se carga y todo lo demás funciona igual.
 
 ### 6.7 Núcleo: documentos y módulos
 | Tabla | Campos clave |
 |---|---|
 | `document` | id, title, filename, content_type, size_bytes, sha256 (único), content (bytea), tags JSONB, uploaded_by, uploaded_at, indexed_at (NULL hasta que `ai` lo procese) |
 | `module_state` | name (PK), version, enabled_at, last_seen_at — qué módulos estuvieron activos y con qué versión |
+| `app_user` | id, username (único), password_hash (argon2id), role (admin/operador/lectura), active, must_change_password, created_at, last_login_at |
+| `user_session` | id, token_hash (sha256 del token de la cookie), user_id, created_at, expires_at, last_seen_at, ip, user_agent |
 
 Tamaño máximo por documento configurable (`ZTNMS_DOCS_MAX_MB`, por defecto 50). Tipos permitidos: PDF,
 texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
@@ -319,7 +334,16 @@ texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
 - FastAPI, rutas REST bajo `/api/v1` (todo lo que hace la UI es consumible por API).
 - UI server-side (Jinja2 + HTMX + Alpine.js): alta de nodo, catálogo con checkboxes, estado de nodos,
   eventos, alertas, topología (Cytoscape.js). Sin build de frontend.
-- Autenticación local (usuarios + roles admin/operador/lectura). LDAP como mejora futura.
+- Autenticación local (M1): usuarios en BD con contraseñas argon2id; sesión por cookie (`HttpOnly`,
+  `SameSite=Lax`, `Secure` si hay HTTPS) con token aleatorio cuyo hash se guarda en `user_session`;
+  expiración por inactividad; protección CSRF en formularios; límite de intentos de login.
+- Roles: `admin` (usuarios, configuración, módulos), `operador` (nodos, catálogo, acknowledges, documentos),
+  `lectura` (solo ver). Los módulos declaran sus permisos con rol mínimo (§3.1).
+- **Primer admin:** lo crea la instalación (`install.sh` pide o genera la contraseña y la muestra una sola
+  vez; `must_change_password` obliga a cambiarla en el primer login). Sin usuario por defecto conocido.
+- `GET /health` (proceso vivo) y `GET /health/ready` (BD accesible y migraciones al día), sin autenticación.
+- Estáticos (HTMX, Alpine.js, Cytoscape.js) vendorizados en la imagen: la web no depende de internet.
+- LDAP como mejora futura.
 
 ## 10. Importadores
 ### 10.1 Base LLDP del usuario (M5)
@@ -338,18 +362,21 @@ Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la 
 | Servicio | Imagen | Notas |
 |---|---|---|
 | `zt-db` | `timescale/timescaledb-ha:pg16.15-ts2.31.0` (incluye pgvector 0.8.7; verificado en M0, ADR-006) | volumen `zt-nms_pgdata` |
-| `zt-migrate` | `zt-nms:<ver>` rol `migrate` | corre Alembic y termina |
-| `zt-api` | `zt-nms:<ver>` rol `api` | puerto web |
+| `zt-migrate` | `zt-nms:<ver>` rol `migrate` | corre Alembic (núcleo + módulos activos) y termina; `zt-api` espera a que termine bien |
+| `zt-api` | `zt-nms:<ver>` rol `api` | puerto web (8480) |
 | `zt-poller` | `zt-nms:<ver>` rol `poller` | escalable |
 | `zt-trapd` | `zt-nms:<ver>` rol `trapd` | UDP 162 |
 | `zt-worker` | `zt-nms:<ver>` rol `worker` | alertas, topología, discovery, IA |
 
 ### 11.2 Instalación offline
 `make bundle` genera `zt-nms-<ver>-offline.tar.gz` con: imágenes (`docker save`), `docker-compose.yml`,
-`.env.example`, `install.sh`, perfiles y MIBs compiladas. En el servidor destino: `install.sh` hace
-`docker load` + `docker compose up -d`. Actualizar = nuevo bundle; las migraciones corren solas.
+`.env.example`, `install.sh`, perfiles, MIBs compiladas y `INSTALL.md` (desde M1). En el servidor destino:
+`install.sh` verifica requisitos (Docker, Compose, puertos), genera `.env` (contraseña de BD y
+`ZTNMS_SECRET_KEY` aleatorias) si no existe, hace `docker load`, `docker compose up -d` y crea el primer
+admin. Actualizar = nuevo bundle sobre el mismo directorio: conserva `.env` y el volumen de datos,
+respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guía en `docs/INSTALL.md`.
 
-### 11.3 Dimensionamiento orientativo (a validar en M7)
+### 11.3 Dimensionamiento orientativo (a validar en M8)
 | Nodos | vCPU | RAM | Disco (30 d crudo) |
 |---|---|---|---|
 | ≤ 500 | 4 | 8 GB | 100 GB |
@@ -367,5 +394,5 @@ Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la 
 ## 13. Decisiones abiertas
 - Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M2).
 - Librería CLI: Netmiko vs Scrapli (ADR en M5).
-- Modelo de embeddings para RAG y dónde corre (GPU local / Ollama externo / API).
+- Modelo de embeddings y LLM para RAG y dónde corre (GPU local / Ollama externo / API) — M9.
 - AGE vs networkx para consultas de grafo grandes.
