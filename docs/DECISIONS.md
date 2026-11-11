@@ -155,3 +155,14 @@ estado según la capa elegida (gris = sin datos). Filtros, búsqueda y resaltado
 Principio: zt-nms es autosuficiente con su propio LLDP; lo externo es solo respaldo.
 **Consecuencias:** en M5 la vista muestra LLDP y nombres de interfaz; potencias, errores y estado llegan
 como capas (ADR-014) en M6/M7. Los perfiles suman `interface_abbrev`.
+
+## ADR-016 · 2026-11-11 · aceptada · Validadores declarativos y determinísticos (nuevo M6)
+**Contexto:** el operador necesita preguntar "¿está bien este enlace / nodo / sitio / MPLS?" y obtener un
+diagnóstico verificable. La IA no debe inventar diagnósticos.
+**Decisión:** módulo `validators` con definiciones YAML (alcance, datos a reunir, reglas) y un mini-lenguaje
+de reglas seguro (sin `eval`). Resultado por chequeo OK/ADVERTENCIA/FALLA/SIN DATOS con evidencia (valor,
+umbral, fuente, timestamp), historial append-only `validation_run`/`validation_result`. Datos desde lo
+almacenado o en vivo (SNMP/CLI, solo lectura, con límites). Validaciones iniciales: enlace P2P, nodo, sitio,
+MPLS. Funcionan sin IA; en el hito de IA el agente las usa como herramientas. Aporta la capa de estado (ADR-014).
+**Consecuencias:** el roadmap se renumera: M6 validadores, M7 poller, M8 alertas + traps, M9 topología
+multi-fuente, M10 IA + RAG. Como M6 llega antes que el poller, sus métricas se toman en vivo hasta M7.

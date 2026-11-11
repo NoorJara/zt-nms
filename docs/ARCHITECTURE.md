@@ -17,7 +17,7 @@ elegir con un clic qué recolectar y cada cuánto.
 - Topología automática (LLDP/CDP, vecindades OSPF/BGP/LDP, sesiones MPLS).
 - Instalación offline en otro servidor, web con usuarios y roles (prioridad principal, ADR-008).
 - Acceso CLI por nodo (SSH/Telnet) solo lectura, para datos que SNMP no da (§5.1).
-- IA + RAG como parte del producto, activable por configuración (§6.6, M9).
+- IA + RAG como parte del producto, activable por configuración (§6.6, M10).
 - Importadores opcionales desde Zabbix/PRTG (futuro, ver §10).
 
 **Fuera del alcance (por ahora)**
@@ -68,9 +68,11 @@ src/ztnms/
     trapd/       receptor UDP v1/v2c, decodificación, deduplicación, eventos
     alerting/    reglas de umbral por tipo de métrica, máquina de estados, histéresis, notificaciones
     topology/    recolectores de vecindad, construcción del grafo, versionado temporal
+    validators/  validaciones declarativas (enlace, nodo, sitio, MPLS) con evidencia
     ai/          (opcional) embeddings, RAG, agente de solo lectura
     importers/   importadores (base LLDP del usuario; a futuro Zabbix/PRTG)
 profiles/      perfiles declarativos YAML por vendor/familia (datos, no código)
+validations/   definiciones YAML de validaciones (datos, no código; §7.1)
 ```
 El esqueleto de M0 tiene estos paquetes directamente bajo `src/ztnms/`; se reubican en `modules/` en M1.
 
@@ -117,7 +119,7 @@ Interfaz mínima (Protocol en `core`): `kind`, `capabilities` (identify, invento
 ### 3.3 Almacenamiento de documentos
 Desde M1 el núcleo guarda documentos subidos por los usuarios (manuales, runbooks, procedimientos) en la
 BD (tabla `document`, §6.7), con metadatos y control de acceso por rol. Aún no se indexan: el módulo `ai`
-(M9) los procesa más adelante.
+(M10) los procesa más adelante.
 
 ### 3.4 Capas (overlays) de topología
 Punto de extensión del manifiesto, definido desde M1 aunque ningún módulo lo use todavía. Un módulo puede
@@ -302,7 +304,7 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   `lldpRemTablesChange` dispara una recolección anticipada del nodo (con antirrebote).
 - Un enlace que deja de verse no se borra: se cierra su `valid_to` (historia para IA y auditoría).
 
-### 6.6 IA + RAG (módulo `ai`, activable, M9)
+### 6.6 IA + RAG (módulo `ai`, activable, M10)
 | Tabla | Campos clave |
 |---|---|
 | `doc_chunk` | id, source (mib/document/event/alert/inventory/topology), ref (id de origen), text, metadata JSONB (node_id, site_id, time, severity, labels…), embedding VECTOR(n), embed_model, created_at |
@@ -315,7 +317,9 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 - Backend de embeddings y LLM configurable (`ZTNMS_AI_BACKEND`): GPU local, Ollama externo o API.
   Nunca se usa el contenedor `ollama-general` de la VM de desarrollo salvo configuración explícita del usuario.
 - Agente con herramientas **de solo lectura** (consultas SQL acotadas y parametrizadas, estado de nodo,
-  topología, búsqueda de documentos) que **cita sus fuentes** en cada respuesta.
+  topología, búsqueda de documentos, **validadores** §7.1) que **cita sus fuentes** en cada respuesta.
+  Para diagnosticar usa los validadores y explica su resultado; nunca inventa chequeos propios.
+- Fuente adicional del RAG: historial de validaciones (`validation_run`/`validation_result`).
 - Con `ZTNMS_AI_ENABLED=false` el módulo no se carga y todo lo demás funciona igual.
 
 ### 6.7 Núcleo: documentos y módulos
@@ -329,7 +333,15 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 Tamaño máximo por documento configurable (`ZTNMS_DOCS_MAX_MB`, por defecto 50). Tipos permitidos: PDF,
 texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
 
-## 7. Poller
+### 6.8 Validaciones (módulo `validators`)
+| Tabla | Campos clave |
+|---|---|
+| `validation_run` | id, definition_id, definition_version, scope_type (link/node/site/mpls), scope_id, mode (stored/live), requested_by (user_id / api / ai), started_at, finished_at, status (ok/warn/fail/no_data/error), counts JSONB |
+| `validation_result` | id, run_id, check_id, target (nodo/interfaz/extremo A-B), status, value JSONB, threshold JSONB, source (snmp/cli/stored), observed_at, message |
+
+Append-only, como los eventos: una validación nueva no reemplaza a la anterior (permite antes/después).
+
+## 7. Poller y validadores
 
 - Scheduler async: agrupa `monitored_item` por (nodo, intervalo) → un "job" por nodo e intervalo.
 - Un job hace **un GetBulk/GET por lote de OIDs** (máx. 20–40 varbinds por PDU, configurable).
@@ -339,6 +351,49 @@ texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
 - Escritura por lotes con `COPY` cada 1–2 s.
 - Escalado horizontal: varios contenedores `poller` con particionado por `node_id % N` (`ZTNMS_POLLER_SHARD`).
 - Métricas propias del poller (lag, tiempo por job, timeouts) guardadas como un nodo interno `zt-nms`.
+- Aporta la capa de topología de potencias ópticas y errores (§3.4).
+
+### 7.1 Validadores (módulo `validators`, M6)
+El operador (o la IA) pide "valida el sitio X", "valida MPLS del nodo Y" o "valida el enlace de la
+interfaz Z"; el sistema reúne datos, evalúa reglas y entrega un diagnóstico con evidencia.
+- **Determinísticos:** reglas fijas y verificables. Funcionan desde la web y la API con la IA apagada.
+- **Declarativos en YAML** (`validations/*.yaml`, datos versionados como los perfiles): alcance + datos a
+  reunir + reglas. Agregar una validación no toca el núcleo. Las reglas son expresiones de un mini-lenguaje
+  seguro (comparaciones, aritmética, `between`, `any`/`all`, acceso a campos por extremo `a.`/`b.`) evaluado
+  sin `eval()`; los chequeos que no caben en una expresión referencian funciones registradas por nombre en
+  el módulo.
+  ```yaml
+  id: link-p2p
+  scope: link
+  collect: [lldp_neighbor, oper_admin, speed_duplex, optics, errors]
+  params: {max_loss_db: 6.0}
+  checks:
+    - id: lldp_coherent
+      rule: "a.lldp_neighbor_node == b.node and b.lldp_neighbor_node == a.node"
+    - id: rx_power
+      per_end: true
+      warn: "not rx_dbm between (thr.rx_low_warn, thr.rx_high_warn)"
+      fail: "not rx_dbm between (thr.rx_low_alarm, thr.rx_high_alarm)"
+    - id: loss_a_to_b
+      fail: "a.tx_dbm - b.rx_dbm > params.max_loss_db"
+  ```
+- **Validaciones iniciales:**
+  - *Enlace P2P:* vecino LLDP coherente; Tx de A vs Rx de B y viceversa y pérdida por sentido; umbrales DOM
+    que reporta el transceptor (si no hay, umbrales configurables por tipo de óptica, `validations/optics.yaml`
+    con sobrescritura del admin); oper/admin de ambos extremos; errores/CRC; coherencia velocidad/dúplex.
+  - *Nodo:* alcanzable, uptime (detecta reinicios), CPU, memoria, temperatura, interfaces críticas,
+    ópticas fuera de rango.
+  - *Sitio:* todos los nodos del sitio + sus uplinks validados como P2P.
+  - *MPLS:* vecinos LDP, sesiones BGP VPNv4/VPN, BFD, pseudowires/LSP, interfaces MPLS con vecino LLDP coherente.
+- **Fuente de datos:** por defecto lo último almacenado; **modo en vivo** opcional (SNMP v2c o CLI según el
+  nodo), solo lectura, con los límites de concurrencia de cada adaptador. Antes de que exista el poller (M7),
+  las métricas se obtienen en vivo.
+- **Resultado:** cada chequeo = `OK` / `ADVERTENCIA` / `FALLA` (o `SIN DATOS`) + evidencia (valor, umbral,
+  fuente, timestamp). Historial en `validation_run`/`validation_result` (§6.8) para comparar antes/después
+  y alimentar al RAG.
+- **Interfaz:** botón "Validar" en las vistas de nodo, sitio y enlace; `POST /api/v1/validators/runs`;
+  reporte exportable (HTML imprimible, JSON y CSV).
+- Aporta la **capa de estado** a la topología (§3.4).
 
 ## 8. Receptor de traps
 
@@ -422,7 +477,7 @@ Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la 
 admin. Actualizar = nuevo bundle sobre el mismo directorio: conserva `.env` y el volumen de datos,
 respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guía en `docs/INSTALL.md`.
 
-### 11.3 Dimensionamiento orientativo (a validar en M8)
+### 11.3 Dimensionamiento orientativo (a validar en M9)
 | Nodos | vCPU | RAM | Disco (30 d crudo) |
 |---|---|---|---|
 | ≤ 500 | 4 | 8 GB | 100 GB |
@@ -440,5 +495,5 @@ respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guí
 ## 13. Decisiones abiertas
 - Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M2).
 - Librería CLI: Netmiko vs Scrapli (ADR en M5).
-- Modelo de embeddings y LLM para RAG y dónde corre (GPU local / Ollama externo / API) — M9.
+- Modelo de embeddings y LLM para RAG y dónde corre (GPU local / Ollama externo / API) — M10.
 - AGE vs networkx para consultas de grafo grandes.

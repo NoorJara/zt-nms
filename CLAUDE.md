@@ -56,7 +56,7 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 - CLI de equipos (SSH/Telnet) **solo lectura**: únicamente comandos de la lista permitida del perfil (ADR-011).
 - Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
 - Logs estructurados (JSON) con `structlog`.
-- IA + RAG (M9) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
+- IA + RAG (M10) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
   `ollama-general` salvo que el usuario lo configure explícitamente (ADR-013).
 
 ## Comandos

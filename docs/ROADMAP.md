@@ -20,10 +20,11 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M3 | Base de MIBs compilada | ⬜ |
 | M4 | Discovery dirigido + catálogo en la web | ⬜ |
 | M5 | Adaptador CLI (SSH/Telnet) + topología LLDP/CDP + sugerencias de alta | ⬜ |
-| M6 | Poller + series de tiempo | ⬜ |
-| M7 | Alertas + receptor de traps v1/v2c | ⬜ |
-| M8 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
-| M9 | IA + RAG (activable) | ⬜ |
+| M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
+| M7 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
+| M8 | Alertas + receptor de traps v1/v2c | ⬜ |
+| M9 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
+| M10 | IA + RAG (activable; agente usa validadores) | ⬜ |
 | Backlog | SNMPv3 · transporte de microondas · perfiles solo con walks reales | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
@@ -101,13 +102,25 @@ mapa; un vecino desconocido aparece como sugerencia; filtros y búsqueda funcion
 capas y con una capa de prueba; los parsers pasan sus fixtures; ningún comando fuera de la lista permitida
 llega al equipo; regla de instalabilidad cumplida.
 
-## M6 — Poller + series de tiempo
+## M6 — Validadores
+- Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección
+  desde lo almacenado o en vivo (SNMP/CLI, solo lectura, con límites), historial `validation_run/result`.
+- Validaciones iniciales: enlace P2P, nodo, sitio, MPLS. Umbrales de ópticas por tipo (`validations/optics.yaml`).
+- Botón "Validar" en nodo, sitio y enlace; API; reporte exportable (HTML/JSON/CSV).
+- Capa de estado para la topología (§3.4): color verde/amarillo/rojo/gris en el mapa.
+**Terminado cuando:** en el lab, cada validación inicial da OK sobre la red sana y detecta su falla
+(enlace caído, óptica fuera de rango simulada, vecino LLDP incoherente, sesión BGP/LDP caída) con evidencia
+(valor, umbral, fuente, timestamp); funcionan con IA apagada; agregar una validación nueva = solo un YAML
+(probado); el mapa se colorea por la capa de estado; regla de instalabilidad cumplida.
+
+## M7 — Poller + series de tiempo
 - Scheduler, lotes, tasas de contadores con wrap/reinicio, escritura por COPY, hypertables y agregados.
 - Activación de ítems del catálogo desde la web y la API.
 **Terminado cuando:** 50 nodos a 60 s sin atraso durante 1 h; prueba puntual de 500 nodos simulados
-documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos; regla de instalabilidad cumplida.
+documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos; la capa de potencias/errores se ve
+en el panel de enlace de la topología; los validadores usan lo almacenado; regla de instalabilidad cumplida.
 
-## M7 — Alertas + receptor de traps v1/v2c
+## M8 — Alertas + receptor de traps v1/v2c
 - Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz/falso positivo).
 - `trapd` v1/v2c, validación de comunidad e IP, `unknown_source`/`invalid_community`, decodificación con
   mibdb, deduplicación, vínculo a nodo.
@@ -115,22 +128,23 @@ documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos; regla d
 cierran al recuperarse; ráfaga de 1.000 traps sin pérdida significativa; traps de origen desconocido quedan
 como evento; regla de instalabilidad cumplida.
 
-## M8 — Topología multi-fuente
+## M9 — Topología multi-fuente
 - containerlab con `zt-lab/frr-snmp` (FRR + snmpd + lldpd AgentX); vecindades OSPF/BGP/LDP y sesiones MPLS
   como enlaces lógicos sobre la topología física; consulta de impacto.
 - Guía de dimensionamiento validada.
 **Terminado cuando:** la topología del lab (física y lógica) se descubre sola y refleja un enlace caído;
 regla de instalabilidad cumplida.
 
-## M9 — IA + RAG (parte del producto, activable)
+## M10 — IA + RAG (parte del producto, activable)
 - Activable con `ZTNMS_AI_ENABLED`; con IA desactivada todo lo demás funciona igual.
 - RAG sobre: MIBs, eventos y alertas con sus etiquetas (ack, causa raíz, falso positivo), inventario y
   topología, y documentos subidos (M1).
 - Búsqueda con pgvector combinada con filtros SQL (nodo, sitio, tiempo, severidad, tipo de fuente).
 - Backend de embeddings y LLM configurable: GPU local, Ollama externo o API. **Nunca** usar el contenedor
   `ollama-general` de esta VM salvo que el usuario lo configure explícitamente.
-- Agente con herramientas de solo lectura (consultas SQL acotadas, estado de nodo, topología, documentos)
-  que **cita sus fuentes**.
+- Agente con herramientas de solo lectura (consultas SQL acotadas, estado de nodo, topología, documentos,
+  **validadores** como herramientas) que **cita sus fuentes**; explica resultados de validadores y nunca
+  inventa chequeos.
 **Terminado cuando:** con IA desactivada todo funciona igual (tests sin IA pasan); con IA activa responde
 preguntas sobre eventos, inventario y documentos del lab citando los datos usados; ninguna herramienta del
 agente puede escribir; regla de instalabilidad cumplida.
