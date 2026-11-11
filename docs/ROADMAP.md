@@ -16,17 +16,17 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 |---|---|---|
 | M0 | Esqueleto + BD + laboratorio mínimo | ✅ 2026-11-11 |
 | M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ✅ 2026-11-11 |
-| M2 | SNMP v2c + fingerprint (alta de nodo en la web) | ⬜ |
+| M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ⬜ |
 | M3 | Base de MIBs compilada | ⬜ |
 | M4 | Discovery dirigido + catálogo en la web | ⬜ |
 | M5 | CLI (SSH/Telnet) + topología LLDP/CDP propia + sugerencias de alta + vista web de topología | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
 | M7 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
-| M8 | Alertas + receptor de traps v1/v2c | ⬜ |
+| M8 | Alertas + receptor de traps v1/v2c/v3 | ⬜ |
 | M9 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
 | M10 | Conectores de datos externos (opcional) | ⬜ |
 | M11 | IA + RAG (activable; agente usa validadores) | ⬜ |
-| Backlog | SNMPv3 · transporte de microondas · perfiles solo con walks reales · imagen de BD más liviana | — |
+| Backlog | transporte de microondas · perfiles solo con walks reales · imagen de BD más liviana | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
 - Estructura `src/ztnms/` según ARCHITECTURE §3, `pyproject.toml` (uv), `ruff`, `mypy`, `pytest`, `Makefile`.
@@ -72,14 +72,21 @@ crea un usuario de cada rol y cada rol ve solo lo que le corresponde; se sube y 
 - Módulos: contrato con manifiesto (incluye `topology_layers`, ADR-014) y módulo `about` de referencia.
 - Recursos Docker ajenos (incl. `ollama-general`) sin cambios. Decisiones: ADR-018.
 
-## M2 — SNMP v2c + fingerprint
-- Módulo `snmp` (adaptador de fuente): get, getbulk, walk acotado (máx. PDUs y segundos), v2c, timeouts y reintentos.
-- `discovery/fingerprint`: sysObjectID/sysDescr → vendor, familia, SO, versión, perfil.
-- Web: sitios, alta de nodo (IP, sitio, rol, comunidad propia opcional, método CLI y puerto), comunidad por
-  defecto editable por el admin, resultado del fingerprint.
+## M2 — SNMP v2c/v3 + fingerprint
+- Módulo `snmp` (adaptador de fuente): get, getbulk, walk acotado (máx. PDUs y segundos), **v2c y v3**
+  (SHA/SHA-224/256/384/512, AES-128/192/256), timeouts y reintentos.
+- Perfiles de credencial reutilizables (v2c o v3, secretos cifrados); perfil por defecto editable en la web,
+  sobrescribible por sitio y por nodo.
+- `discovery/fingerprint`: sysObjectID/sysDescr (y una sonda opcional) → vendor, familia, SO, versión, perfil.
+- Web: sitios, perfiles de credencial, alta de nodo (IP, sitio, rol, perfil SNMP opcional, método CLI y
+  puerto) con **"Probar credenciales"**, resultado del fingerprint.
+- Laboratorio: Huawei, Cisco, Raisecom y Ericsson; al menos un nodo respondiendo por v3.
 - Benchmark: 50 nodos simulados, 20 OIDs cada uno → informe de tiempo y CPU (ADR de librería SNMP).
-**Terminado cuando:** fingerprint correcto en todos los nodos del laboratorio dados de alta desde la web;
-credenciales cifradas y ausentes de logs; ADR del benchmark; regla de instalabilidad cumplida.
+**Terminado cuando:** fingerprint correcto en todos los nodos del laboratorio dados de alta desde la web
+(v2c y v3); "Probar credenciales" distingue éxito, timeout y error de autenticación; cambiar el perfil por
+defecto de v2c a v3 cambia cómo se consultan los nodos que lo heredan; credenciales cifradas y ausentes de
+logs; ADR del benchmark; actualización desde el bundle 0.1.0 con cambio de esquema real; regla de
+instalabilidad cumplida.
 
 ## M3 — Base de MIBs compilada
 - Pipeline pysmi → JSON → tablas `mib_module/mib_object/mib_notification`.
@@ -133,7 +140,7 @@ en el panel de enlace de la topología; los validadores usan lo almacenado; regl
 
 ## M8 — Alertas + receptor de traps v1/v2c
 - Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz/falso positivo).
-- `trapd` v1/v2c, validación de comunidad e IP, `unknown_source`/`invalid_community`, decodificación con
+- `trapd` v1/v2c y **v3** (traps e informs, usuarios de los perfiles de credencial), validación de comunidad e IP, `unknown_source`/`invalid_community`, decodificación con
   mibdb, deduplicación, vínculo a nodo.
 **Terminado cuando:** escenarios del lab (enlace caído, BGP caído, CPU alta) generan la alerta correcta y la
 cierran al recuperarse; ráfaga de 1.000 traps sin pérdida significativa; traps de origen desconocido quedan
@@ -174,7 +181,6 @@ preguntas sobre eventos, inventario y documentos del lab citando los datos usado
 agente puede escribir; regla de instalabilidad cumplida.
 
 ## Backlog
-- SNMPv3 (el modelo ya guarda `version` en `snmp_credential`).
 - Transporte de microondas: Huawei RTN 950/980, gama de microondas Ericsson (LibreNMS tiene la grabación `ericsson-ml`).
 - Perfiles que solo se pueden validar con walks reales anonimizados.
 - Evaluar una imagen de BD más liviana para reducir el bundle (hoy ~1 GB por `timescaledb-ha`).

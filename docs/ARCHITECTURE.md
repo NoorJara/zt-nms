@@ -9,8 +9,8 @@ sistema lo identifica (fingerprint), descubre lo que expone y presenta un catál
 elegir con un clic qué recolectar y cada cuánto.
 
 **Dentro del alcance**
-- Descubrimiento **SNMP v2c** dirigido por vendor (Cisco, Huawei, Ericsson, Raisecom, genérico MIB-II).
-  SNMPv3 está en el backlog; el modelo de datos ya guarda la versión para agregarlo sin romper nada.
+- Descubrimiento y polling **SNMP v2c y v3** dirigidos por vendor (Cisco, Huawei, Ericsson, Raisecom, genérico
+  MIB-II), con perfiles de credencial reutilizables (ADR-019).
 - Base de MIBs compilada propia (estándar + propietarias), sin `snmptranslate`.
 - Polling programado, almacenamiento de series de tiempo, umbrales y alertas.
 - Receptor de traps **v1 y v2c** con traducción de OIDs y vínculo al nodo.
@@ -155,9 +155,11 @@ elegida por el usuario (por defecto la de validadores, si está activa).
 ## 4. Flujo zero-template
 
 ### 4.1 Alta de nodo
-Entrada: IP, sitio, rol (PE, P, agregación, acceso, transporte) y, opcionalmente, una comunidad SNMP
-propia. Todos los nodos se consultan con **SNMP v2c**; si el nodo no trae comunidad propia se usa la
-comunidad por defecto configurada por el administrador.
+Entrada: IP, sitio, rol (PE, P, agregación, acceso, transporte) y, opcionalmente, un **perfil de credencial
+SNMP** propio (v2c o v3). Herencia: nodo → sitio → perfil por defecto (`app_setting snmp.default_credential_id`,
+editable por el admin). Migrar la red de v2c a v3 = cambiar el perfil por defecto o el del sitio.
+El formulario ofrece **"Probar credenciales"**: un GET de `sysObjectID.0`/`sysDescr.0` con el perfil efectivo
+que informa éxito, timeout, usuario desconocido, fallo de autenticación o de descifrado, sin guardar nada.
 Además el operador elige el **método de acceso CLI** del nodo (`ssh`, `telnet` o `none`) y su puerto;
 si no lo indica, se hereda del sitio y, si el sitio no lo define, del valor global (§5.1).
 
@@ -247,9 +249,9 @@ Principios para que la IA/ML pueda alimentarse del histórico:
 ### 6.1 Inventario y catálogo
 | Tabla | Campos clave |
 |---|---|
-| `site` | id, name, region, lat, lon, cli_method, cli_port, cli_credential_id (NULL = heredar global), attrs JSONB |
-| `node` | id, origin (discovered/imported), verification (confirmed/unverified/conflict), site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = usar la comunidad por defecto), cli_method (ssh/telnet/none, NULL = heredar), cli_port, cli_credential_id (NULL = heredar), status, created_at, last_discovery_at, attrs JSONB |
-| `snmp_credential` | id, name, version (`v2c`; `v1`/`v3` reservados), secret_enc (bytea, Fernet: la comunidad; en v3 guardará usuario/claves), use_for_traps (bool), created_at |
+| `site` | id, name, region, lat, lon, snmp_credential_id (NULL = heredar el perfil por defecto), cli_method, cli_port, cli_credential_id (NULL = heredar global), attrs JSONB |
+| `node` | id, origin (discovered/imported), verification (confirmed/unverified/conflict), site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = heredar del sitio / por defecto), cli_method (ssh/telnet/none, NULL = heredar), cli_port, cli_credential_id (NULL = heredar), status, created_at, last_discovery_at, attrs JSONB |
+| `snmp_credential` | Perfil reutilizable. id, name, version (`v2c`/`v3`), v3: username, security_level (`noAuthNoPriv`/`authNoPriv`/`authPriv`), auth_protocol (`SHA`/`SHA-224`/`SHA-256`/`SHA-384`/`SHA-512`), priv_protocol (`AES-128`/`AES-192`/`AES-256`), context_name (opcional); secret_enc (bytea, Fernet: comunidad en v2c; claves auth/priv en v3), use_for_traps (bool), created_at, updated_at |
 | `cli_credential` | id, name, username, secret_enc (bytea, Fernet: contraseña y contraseña de enable), created_at |
 | `app_setting` | key (PK), value JSONB, updated_by, updated_at — valores operativos editables por el admin (p. ej. `snmp.default_credential_id`) |
 | `node_component` | id, node_id, kind (interface/optic/cpu/sensor/lsp/pw/bgp_peer…), key (ej. ifName), index (OID index actual), name, attrs JSONB, valid_from, valid_to |
@@ -407,6 +409,7 @@ interfaz Z"; el sistema reúne datos, evalúa reglas y entrega un diagnóstico c
 
 - UDP 162 (en el laboratorio 1162). Acepta **SNMPv1 y v2c** (algunos equipos envían v1); los traps v1 se
   normalizan al formato v2c (RFC 3584: `snmpTrapOID` derivado de enterprise/generic/specific).
+  **Traps/informs SNMPv3** se agregan en M8 con los mismos perfiles de credencial (ADR-019).
 - Decodifica `snmpTrapOID` y varbinds con `mibdb` → nombre legible + valores con enums.
 - **Validación:** la comunidad debe ser una de las `snmp_credential` con `use_for_traps`, y la IP de origen
   (o `snmpTrapAddress` / `agent-addr` en v1) debe corresponder a un nodo conocido.
@@ -527,7 +530,8 @@ respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guí
 - CLI: solo comandos de la lista permitida del perfil; nunca modo configuración; sin consola libre.
   Telnet permitido con advertencia visible.
 - Credenciales cifradas (Fernet), clave solo en entorno. Logs sin secretos.
-- SNMP v2c viaja en texto plano: se recomienda una red de gestión aislada. SNMPv3 queda en el backlog.
+- SNMP v2c viaja en texto plano: se recomienda una red de gestión aislada o migrar a SNMPv3 `authPriv`
+  cambiando el perfil por defecto. Las claves v3 se guardan cifradas y nunca se muestran ni se registran.
 - Postgres sin puerto expuesto fuera del host salvo configuración explícita.
 
 ## 13. Decisiones abiertas

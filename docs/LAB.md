@@ -75,6 +75,12 @@ comunidad única) y `make lab-up`.
   - `lab/recordings/real/`: walks reales anonimizados (si se consiguen).
 - Objetivo inicial: 30–50 nodos (mezcla de los cuatro vendors + genéricos).
 
+## SNMPv3 en el laboratorio (desde M2)
+El laboratorio debe tener al menos un nodo simulado respondiendo por SNMPv3 (ADR-019), con usuarios que cubran
+los niveles `noAuthNoPriv`/`authNoPriv`/`authPriv` y los protocolos SHA-1/SHA-2 y AES-128/192/256.
+Verificado: snmpsim 1.2.2 autentica v3 pero **descarta las peticiones con contexto vacío** (las que usan los
+equipos reales); por eso los nodos v3 se implementan con otro agente (ver plan de M2).
+
 ## Capa 2 — containerlab + FRRouting (red viva)
 - Topología `lab/topologies/core.clab.yml`, nombre de lab `zt-lab`, red de gestión propia
   `zt-lab-mgmt` 172.31.0.0/24 (no usar la red por defecto de containerlab).

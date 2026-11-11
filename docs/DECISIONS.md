@@ -206,3 +206,16 @@ puerto 8480 en 0.0.0.0, HTTPS fuera de M1, módulo de ejemplo `about`) más el p
 **Consecuencias:** cada hito siguiente cierra con `make bundle`, `make test-install` y
 `make test-upgrade OLD=<bundle del hito anterior>`.
 
+## ADR-019 · 2026-11-11 · aceptada · SNMPv3 desde M2 con perfiles de credencial (reemplaza en parte a ADR-010)
+**Contexto:** el usuario decidió sacar SNMPv3 del backlog: la red debe poder migrar de v2c a v3 sin tocar
+nodo por nodo.
+**Decisión:** polling y discovery soportan **v2c y v3 desde M2**. Las credenciales son **perfiles
+reutilizables**: v2c (comunidad) o v3 (usuario; nivel `noAuthNoPriv`/`authNoPriv`/`authPriv`; auth
+SHA/SHA-224/SHA-256/SHA-384/SHA-512; priv AES-128/AES-192/AES-256), con secretos cifrados con Fernet.
+Un **perfil por defecto** editable en la web (`app_setting`), sobrescribible por sitio y por nodo; migrar de
+v2c a v3 = cambiar el perfil. El alta de nodo ofrece **"Probar credenciales"**. Traps v1/v2c sin cambios;
+**traps v3 en M8**. El laboratorio tiene al menos un nodo respondiendo por v3.
+**Consecuencias:** ADR-010 sigue vigente para traps v1/v2c y para la validación de origen; queda reemplazado en
+"SNMP solo v2c" y "SNMPv3 en el backlog". MD5 y DES no se ofrecen (inseguros). La variante de AES-192/256
+(Blumenthal vs. la extendida por Cisco) y el agente v3 del laboratorio se definen en el plan de M2.
+

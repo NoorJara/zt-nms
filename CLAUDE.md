@@ -2,7 +2,7 @@
 
 zt-nms es un NMS (Network Management System) **zero-template** para redes de transporte multi-vendor
 (Cisco, Huawei, Ericsson, Raisecom, transporte óptico/microondas, MPLS).
-Se agrega un nodo (IP + comunidad SNMP v2c) → el sistema lo identifica, descubre lo que expone y
+Se agrega un nodo (IP + perfil SNMP v2c/v3) → el sistema lo identifica, descubre lo que expone y
 le muestra al operador un catálogo para elegir qué monitorear. No hay templates.
 
 Esta VM (`ia-rag`) es **solo desarrollo y laboratorio**. El producto final se instala en otro servidor
@@ -51,7 +51,7 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 ## Convenciones
 - Código, nombres, comentarios y docstrings en **inglés**. Documentación en `docs/` en **español**.
 - Configuración SOLO por variables de entorno (`ZTNMS_*`, ver `.env.example`). Nada de IPs/rutas fijas.
-- SNMP **solo v2c** para consultas; traps v1 y v2c. SNMPv3 en backlog (ADR-010).
+- SNMP **v2c y v3** para consultas (perfiles de credencial reutilizables); traps v1/v2c, v3 en M8 (ADR-019).
 - Credenciales SNMP y CLI cifradas en BD (Fernet, clave en `ZTNMS_SECRET_KEY`). Nunca en logs ni en git.
 - CLI de equipos (SSH/Telnet) **solo lectura**: únicamente comandos de la lista permitida del perfil (ADR-011).
 - Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
