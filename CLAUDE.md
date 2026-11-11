@@ -1,0 +1,72 @@
+# CLAUDE.md — zt-nms
+
+zt-nms es un NMS (Network Management System) **zero-template** para redes de transporte multi-vendor
+(Cisco, Huawei, Ericsson, Raisecom, transporte óptico/microondas, MPLS).
+Se agrega un nodo (IP + credenciales SNMP) → el sistema lo identifica, descubre lo que expone y
+le muestra al operador un catálogo para elegir qué monitorear. No hay templates.
+
+Esta VM (`ia-rag`) es **solo desarrollo y laboratorio**. El producto final se instala en otro servidor
+con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
+
+## Documentos que mandan (leer antes de codificar)
+- `docs/ARCHITECTURE.md` — componentes, modelo de datos, contratos. **Es la fuente de verdad.**
+- `docs/ROADMAP.md` — hitos y criterios de "terminado". Trabaja SOLO en el hito activo.
+- `docs/LAB.md` — laboratorio simulado (snmpsim, containerlab+FRR, generador de traps).
+- `docs/DECISIONS.md` — registro de decisiones (ADR). Toda decisión de diseño nueva se anota ahí.
+
+Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies la arquitectura en silencio.
+
+## Forma de trabajar
+1. Un hito a la vez. Antes de codificar un hito, escribe un plan corto y espera aprobación del usuario.
+2. Cada módulo con tests (`pytest`). Un hito está terminado solo si sus criterios de `ROADMAP.md`
+   se cumplen y `make test` pasa.
+3. Commits pequeños y descriptivos. No hagas `git push` sin que el usuario lo pida.
+4. Al terminar un hito: actualiza `ROADMAP.md` (estado) y `DECISIONS.md` (si hubo decisiones).
+5. Si una dependencia, versión o comportamiento de librería no está claro, verifícalo (docs oficiales,
+   probar en un venv) antes de asumir.
+
+## Stack (no cambiar sin ADR)
+- Python 3.12 gestionado con `uv`. Código async (asyncio).
+- API/UI: FastAPI + Jinja2 + HTMX (UI liviana, sin build de frontend). Topología: Cytoscape.js.
+- SNMP: pysnmp 7.x (lextudio, asyncio). MIBs: pysmi → JSON → tablas en Postgres. **Nunca** depender
+  del binario `snmptranslate` en el producto (sí se puede usar para depurar).
+- BD: PostgreSQL 16 + TimescaleDB + pgvector (imagen `timescale/timescaledb-ha`), JSONB para datos
+  heterogéneos. Migraciones con Alembic. SQLAlchemy 2.x async + asyncpg.
+- Empaquetado: UNA imagen Docker `zt-nms` con roles (`api`, `poller`, `trapd`, `worker`) + `docker-compose.yml`.
+
+## Convenciones
+- Código, nombres, comentarios y docstrings en **inglés**. Documentación en `docs/` en **español**.
+- Configuración SOLO por variables de entorno (`ZTNMS_*`, ver `.env.example`). Nada de IPs/rutas fijas.
+- Credenciales SNMP cifradas en BD (Fernet, clave en `ZTNMS_SECRET_KEY`). Nunca en logs ni en git.
+- Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
+- Logs estructurados (JSON) con `structlog`.
+
+## Comandos
+```bash
+make setup        # uv sync + pre-commit
+make up           # docker compose up -d (stack de la app, red zt-nms)
+make lab-up       # levanta laboratorio (snmpsim + containerlab) — ver docs/LAB.md
+make lab-down     # baja SOLO el laboratorio de zt-nms
+make test         # pytest
+make lint         # ruff + mypy
+```
+(Si un target no existe todavía, créalo como parte del hito que lo necesite.)
+
+## REGLAS DE SEGURIDAD — OBLIGATORIAS
+Esta VM comparte host con otros proyectos del usuario.
+
+1. **No tocar recursos Docker ajenos.** Hay un contenedor de Ollama y otras pruebas de IA (en pausa).
+   - Prohibido: `docker system prune`, `docker volume prune`, `docker image prune -a`,
+     `docker network prune`, `docker rm/stop/kill` sobre contenedores que no empiecen con `zt-`.
+   - Todos los recursos del proyecto usan prefijo `zt-` / proyecto compose `zt-nms` / lab `zt-lab`.
+   - Antes de borrar cualquier contenedor, volumen o red, lista y confirma que es `zt-*`.
+2. **No `docker compose down -v`** (borra datos) sin confirmación explícita del usuario.
+3. **Red:** SNMP/traps solo contra el laboratorio (redes `zt-*`, `127.0.0.0/8`). Prohibido `snmpset`
+   y cualquier escaneo hacia `192.168.0.0/24` u otras redes reales salvo instrucción explícita.
+4. **Puertos ocupados:** no usar 11434 (Ollama). Puertos asignados a zt-nms en esta VM:
+   web `8480`, Postgres `127.0.0.1:5433`, traps lab `1162/udp`.
+5. **sudo** solo para: apt, containerlab, sysctl. Cualquier otro uso, pregunta primero.
+6. No instalar paquetes de sistema ni cambiar configuración global sin decir qué y por qué.
+
+Los permisos de `.claude/settings.json` refuerzan estas reglas, pero son un filtro por prefijo y no
+cubren todas las variantes: la regla es la de este archivo.

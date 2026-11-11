@@ -1,0 +1,18 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+# laboratorio: grabaciones descargadas (licencias de terceros) y estado de containerlab
+lab/recordings/librenms/
+lab/recordings/real/
+clab-*/
+# bundles offline
+*.tar.gz

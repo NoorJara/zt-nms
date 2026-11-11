@@ -1,0 +1,252 @@
+# Arquitectura — zt-nms
+
+Versión 0.1 · 2026-11-11 · Estado: propuesta base (aprobar antes de M1)
+
+## 1. Objetivo y alcance
+
+zt-nms monitorea redes de transporte multi-vendor **sin templates**: el operador agrega un nodo, el
+sistema lo identifica (fingerprint), descubre lo que expone y presenta un catálogo de métricas para
+elegir con un clic qué recolectar y cada cuánto.
+
+**Dentro del alcance**
+- Descubrimiento SNMP v2c/v3 dirigido por vendor (Cisco, Huawei, Ericsson, Raisecom, genérico MIB-II).
+- Base de MIBs compilada propia (estándar + propietarias), sin `snmptranslate`.
+- Polling programado, almacenamiento de series de tiempo, umbrales y alertas.
+- Receptor de traps v2c/v3 con traducción de OIDs y vínculo al nodo.
+- Topología automática (LLDP/CDP, vecindades OSPF/BGP/LDP, sesiones MPLS).
+- Módulos opcionales: ML (baselines/anomalías), RAG e IA, activables por configuración.
+- Importadores opcionales desde Zabbix/PRTG (futuro, ver §10).
+
+**Fuera del alcance (por ahora)**
+- Gráficos estilo dashboard general (solo gráficos puntuales de condiciones específicas).
+- Agentes en servidores, monitoreo web/apps, VMware, NetFlow.
+- Configuración de equipos (zt-nms es **solo lectura** sobre la red).
+
+**Supuestos de escala**
+- Desarrollo: 30–50 nodos simulados. Diseño: hasta ~10.000 nodos con varios pollers.
+- Servidor destino: modesto (8–16 vCPU, 16–32 GB RAM), posiblemente **sin internet** → instalación offline.
+
+## 2. Vista general
+
+```
+                ┌───────────────────────── imagen zt-nms (un código, varios roles) ─────────────────────────┐
+Operador ──HTTP─► api     FastAPI + UI (Jinja/HTMX)   alta de nodos, catálogo, estado, eventos, topología │
+                │   │                                                                                     │
+                │   ├─► discovery (en worker)  fingerprint → walks dirigidos → catálogo                    │
+                │                                                                                         │
+Equipos ◄─SNMP──┤ poller  scheduler async, GetBulk, rate-limit por nodo → muestras + estado               │
+Equipos ──trap──► trapd   UDP 162 → decodifica con mibdb → eventos                                         │
+                │ worker  alertas (umbrales), topología, discovery, ML/RAG (opcional), tareas periódicas  │
+                └──────────────┬───────────────────────────────────────────────────────────────────────────┘
+                               ▼
+              PostgreSQL 16 + TimescaleDB + pgvector   (volumen de datos fuera de los contenedores)
+```
+
+Un **monolito modular**: un repositorio, una imagen Docker, un rol por contenedor (`ZTNMS_ROLE`).
+Los módulos se comunican por la base de datos (tablas + `LISTEN/NOTIFY` de Postgres para avisos).
+Sin colas externas (no Kafka/Redis/RabbitMQ) para mantener la instalación simple. Si en el futuro
+hiciera falta, la interfaz `bus` (§6) permite cambiar la implementación.
+
+## 3. Módulos del código
+
+```
+src/ztnms/
+  core/        config (env), logging, db (SQLAlchemy async), crypto (Fernet), bus (NOTIFY)
+  mibdb/       compilación pysmi→JSON, carga a BD, resolución OID↔nombre, enums, índices
+  snmp/        cliente async (pysnmp 7): get, getbulk, walk acotado, v2c/v3, timeouts, presupuesto
+  discovery/   fingerprint, perfiles por vendor, walkers dirigidos, constructor de catálogo
+  profiles/    perfiles declarativos YAML por vendor/familia (qué tablas consultar, cómo interpretar)
+  poller/      scheduler, ejecución por lotes, cálculo de tasas, escritura por lotes (COPY)
+  trapd/       receptor UDP, decodificación, deduplicación, eventos
+  alerting/    reglas de umbral por tipo de métrica, máquina de estados, histéresis, notificaciones
+  topology/    recolectores de vecindad, construcción del grafo, versionado temporal
+  api/         FastAPI: rutas REST + vistas HTMX
+  ai/          (opcional) embeddings, RAG, anomalías — se activa con ZTNMS_AI_ENABLED
+  importers/   (futuro) zabbix, prtg
+```
+
+Regla de dependencias: `core` ← `mibdb`, `snmp` ← `discovery`, `poller`, `trapd` ← `alerting`,
+`topology` ← `api`, `ai`. Ningún módulo importa `api`. `ai` solo lee datos, nunca es requisito.
+
+## 4. Flujo zero-template
+
+### 4.1 Alta de nodo
+Entrada: IP, versión SNMP + credenciales, sitio, rol (PE, P, agregación, acceso, transporte).
+
+### 4.2 Fingerprint (barato, 1–3 PDUs)
+1. `GET sysObjectID.0, sysDescr.0, sysName.0, sysUpTime.0`.
+2. `sysObjectID` → enterprise (`1.3.6.1.4.1.<n>`): 9 Cisco, 2011 Huawei, 193 Ericsson, 8886 Raisecom.
+   Se busca el perfil más específico: OID exacto → prefijo de familia → enterprise → `generic`.
+3. `sysDescr` refina SO/versión con regex del perfil (IOS, IOS-XE, IOS-XR, VRP, …).
+
+### 4.3 Discovery dirigido (no hay walk ciego del árbol completo)
+El perfil define **qué tablas consultar** y en qué orden, con presupuesto (máx. PDUs, máx. segundos):
+- Siempre: `ifTable/ifXTable` (columnas necesarias, no la tabla completa), `ENTITY-MIB` (inventario),
+  `ENTITY-SENSOR-MIB` si existe.
+- Según perfil: CPU/memoria/temperatura propietarias, DOM óptico, MPLS (LSR/LDP/TE/L3VPN/PW), BGP4,
+  OSPF, BFD, LLDP/CDP.
+- Sondeo de existencia: un `GETNEXT` sobre la raíz de cada tabla antes de recorrerla. Si no existe, se salta.
+- Walks con `GetBulk` (max-repetitions adaptativo), una consulta concurrente por nodo.
+
+### 4.4 Catálogo
+El resultado se normaliza en ítems de catálogo agrupados por categoría:
+`base` (CPU, memoria, uptime, temperatura) · `interfaces` · `optics` · `mpls` · `routing` · `inventory`.
+Cada ítem trae: métrica, instancia (ej. `Gi0/0/1`), OID, tipo (gauge/counter32/counter64/enum),
+unidad, intervalo sugerido y si viene **recomendado** (según el perfil y, a futuro, según el uso real
+en la flota). Filtro por defecto: interfaces `adminStatus=up` y físicas/subinterfaces relevantes.
+
+### 4.5 Activación
+El operador marca ítems e intervalo → se crean `monitored_item` → el poller los toma en el siguiente ciclo.
+
+### 4.6 Re-discovery
+Periódico (por defecto 24 h) y bajo demanda: detecta interfaces nuevas, desaparecidas o renumeradas
+(cambio de `ifIndex` se resuelve por `ifName` + `ifAlias`).
+
+## 5. Perfiles de vendor (reemplazan a los templates)
+Un perfil **no** es un template: no dice qué monitorear, dice **cómo entender** al equipo.
+Archivo YAML declarativo por familia, versionado en git, sin código:
+
+```yaml
+id: huawei-vrp
+match:
+  enterprise: 2011
+  sysdescr_regex: "VRP"
+discover:
+  - table: HUAWEI-ENTITY-EXTENT-MIB::hwEntityStateTable
+    category: base
+    metrics: [hwEntityCpuUsage, hwEntityMemUsage, hwEntityTemperature]
+    instance_from: ENTITY-MIB::entPhysicalName
+  - table: HUAWEI-ENTITY-EXTENT-MIB::hwOpticalModuleInfoTable
+    category: optics
+    metrics: [hwEntityOpticalRxPower, hwEntityOpticalTxPower]
+recommend: [hwEntityCpuUsage, hwEntityMemUsage]
+```
+Los nombres de tablas y objetos del ejemplo son ilustrativos: cada perfil real se valida contra la MIB
+compilada y contra un walk (real o de laboratorio) antes de marcarlo como estable.
+
+## 6. Modelo de datos (PostgreSQL)
+
+Principios para que la IA/ML pueda alimentarse del histórico:
+- **Eventos append-only**: nunca se actualizan ni se borran (salvo retención).
+- **Topología y configuración versionadas** con `valid_from/valid_to`.
+- **IDs estables** entre métricas, eventos y nodos.
+- **Etiquetas humanas** (ack, causa raíz, falso positivo) como datos de primera clase.
+
+### 6.1 Inventario y catálogo
+| Tabla | Campos clave |
+|---|---|
+| `site` | id, name, region, lat, lon, attrs JSONB |
+| `node` | id, site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, credential_id, status, created_at, last_discovery_at, attrs JSONB |
+| `snmp_credential` | id, name, version, secret_enc (bytea, Fernet), created_at |
+| `node_component` | id, node_id, kind (interface/optic/cpu/sensor/lsp/pw/bgp_peer…), key (ej. ifName), index (OID index actual), name, attrs JSONB, valid_from, valid_to |
+| `catalog_item` | id, node_id, component_id, metric_key, oid, value_type, unit, category, recommended, suggested_interval_s, discovered_at, attrs JSONB |
+| `monitored_item` | id, catalog_item_id, interval_s, enabled, created_by, created_at, thresholds_override JSONB |
+
+### 6.2 MIBs
+| Tabla | Campos clave |
+|---|---|
+| `mib_module` | id, name, source_file, vendor, compiled_at, revision |
+| `mib_object` | oid (PK, texto), module_id, name, syntax, value_type, access, units, description, enum_values JSONB, index_cols JSONB, parent_table |
+| `mib_notification` | oid, module_id, name, objects JSONB, description |
+
+Búsqueda de OID con índice `text_pattern_ops` y resolución por **prefijo más largo** (para instancias).
+
+### 6.3 Series de tiempo (TimescaleDB)
+| Tabla | Campos clave |
+|---|---|
+| `sample` (hypertable) | time, item_id, value DOUBLE — compresión a partir de 7 días |
+| `sample_status` (hypertable) | time, item_id, value_text — para enums/estados que cambian poco (solo se escribe al cambiar) |
+| `sample_1h` (continuous aggregate) | bucket, item_id, avg, min, max, p95 |
+
+Contadores: el poller guarda la **tasa** (por segundo) con manejo de wrap 32/64 bits y reinicio
+(`sysUpTime` menor al anterior = descartar muestra). Retención configurable (por defecto: crudo 30 días,
+1 h por 1 año).
+
+### 6.4 Eventos, alertas y etiquetas
+| Tabla | Campos clave |
+|---|---|
+| `event` (hypertable, append-only) | time, id, node_id, component_id, source (trap/poll/threshold/system), severity, type, oid, message, payload JSONB, dedup_key |
+| `alert` | id, rule_id, item_id/node_id, state (ok/warning/critical/unknown), opened_at, closed_at, last_event_id |
+| `alert_rule` | id, metric_key/category, condition, warning, critical, hysteresis, for_s, scope JSONB |
+| `label` | id, target_type (event/alert), target_id, kind (ack/root_cause/false_positive/note), value, author, created_at |
+
+Las reglas de alerta se definen **por tipo de métrica**, no por equipo (ej. "CPU > 85% por 5 min"),
+con excepciones por nodo en `thresholds_override`.
+
+### 6.5 Topología
+| Tabla | Campos clave |
+|---|---|
+| `link` | id, a_node_id, a_component_id, b_node_id, b_component_id, kind (physical/lldp/cdp/ospf/bgp/ldp/pw), source, confidence, attrs JSONB, valid_from, valid_to |
+
+El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de impacto
+("si cae X, ¿qué sitios quedan aislados?") se hacen en Python. Apache AGE queda como opción futura (ADR).
+
+### 6.6 IA (opcional)
+| Tabla | Campos clave |
+|---|---|
+| `doc_chunk` | id, source (mib/runbook/event_summary), ref, text, embedding VECTOR(n), created_at |
+
+## 7. Poller
+
+- Scheduler async: agrupa `monitored_item` por (nodo, intervalo) → un "job" por nodo e intervalo.
+- Un job hace **un GetBulk/GET por lote de OIDs** (máx. 20–40 varbinds por PDU, configurable).
+- Límites: `ZTNMS_POLLER_MAX_INFLIGHT` (global, defecto 500), 1–2 consultas simultáneas por nodo,
+  timeout + reintentos con backoff, nodo marcado `unreachable` tras N fallos (deja de saturar).
+- Distribución en el tiempo (jitter) para no disparar todo al segundo 0.
+- Escritura por lotes con `COPY` cada 1–2 s.
+- Escalado horizontal: varios contenedores `poller` con particionado por `node_id % N` (`ZTNMS_POLLER_SHARD`).
+- Métricas propias del poller (lag, tiempo por job, timeouts) guardadas como un nodo interno `zt-nms`.
+
+## 8. Receptor de traps
+
+- UDP 162 (en el laboratorio 1162). v2c y v3 (usuarios v3 configurados en BD).
+- Decodifica `snmpTrapOID` y varbinds con `mibdb` → nombre legible + valores con enums.
+- Vincula al nodo por IP origen o por `snmpTrapAddress`. Trap de nodo desconocido → evento `unknown_source`.
+- Deduplicación por `dedup_key` en ventana corta (tormentas de traps).
+- Traps conocidos (`linkDown/linkUp`, BGP `backwardTransition`, alarmas Huawei/Cisco) actualizan estado
+  del componente además de generar evento.
+
+## 9. API y UI
+- FastAPI, rutas REST bajo `/api/v1` (todo lo que hace la UI es consumible por API).
+- UI server-side (Jinja2 + HTMX + Alpine.js): alta de nodo, catálogo con checkboxes, estado de nodos,
+  eventos, alertas, topología (Cytoscape.js). Sin build de frontend.
+- Autenticación local (usuarios + roles admin/operador/lectura). LDAP como mejora futura.
+
+## 10. Importadores Zabbix/PRTG (futuro)
+Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la API de Zabbix
+(`host.get`, `item.get`, `trigger.get`) o PRTG (API v1 `sensortree` + v2), los normaliza en tablas
+`legacy_*` y alimenta las recomendaciones del catálogo. No es necesario para el MVP.
+
+## 11. Despliegue
+
+### 11.1 Contenedores (docker-compose)
+| Servicio | Imagen | Notas |
+|---|---|---|
+| `zt-db` | `timescale/timescaledb-ha:pg16` (incluye pgvector; verificar versión) | volumen `zt-nms_pgdata` |
+| `zt-migrate` | `zt-nms:<ver>` rol `migrate` | corre Alembic y termina |
+| `zt-api` | `zt-nms:<ver>` rol `api` | puerto web |
+| `zt-poller` | `zt-nms:<ver>` rol `poller` | escalable |
+| `zt-trapd` | `zt-nms:<ver>` rol `trapd` | UDP 162 |
+| `zt-worker` | `zt-nms:<ver>` rol `worker` | alertas, topología, discovery, IA |
+
+### 11.2 Instalación offline
+`make bundle` genera `zt-nms-<ver>-offline.tar.gz` con: imágenes (`docker save`), `docker-compose.yml`,
+`.env.example`, `install.sh`, perfiles y MIBs compiladas. En el servidor destino: `install.sh` hace
+`docker load` + `docker compose up -d`. Actualizar = nuevo bundle; las migraciones corren solas.
+
+### 11.3 Dimensionamiento orientativo (a validar en M7)
+| Nodos | vCPU | RAM | Disco (30 d crudo) |
+|---|---|---|---|
+| ≤ 500 | 4 | 8 GB | 100 GB |
+| ≤ 2.000 | 8 | 16 GB | 300 GB |
+| ≤ 10.000 | 16 | 32 GB | 1 TB, 2–4 pollers |
+
+## 12. Seguridad
+- zt-nms es **solo lectura**: no implementa `SET` ni comandos de configuración.
+- Credenciales cifradas (Fernet), clave solo en entorno. Logs sin secretos.
+- Postgres sin puerto expuesto fuera del host salvo configuración explícita.
+
+## 13. Decisiones abiertas
+- Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M1).
+- Modelo de embeddings para RAG y dónde corre (GPU local / Ollama externo / API).
+- AGE vs networkx para consultas de grafo grandes.
