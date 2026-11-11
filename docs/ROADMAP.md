@@ -22,7 +22,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M5 | CLI (SSH/Telnet) + topología LLDP/CDP propia + sugerencias de alta + vista web de topología | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
 | M7 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
-| M8 | Alertas + receptor de traps v1/v2c/v3 | ⬜ |
+| M8 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |
 | M9 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
 | M10 | Conectores de datos externos (opcional) | ⬜ |
 | M11 | IA + RAG (activable; agente usa validadores) | ⬜ |
@@ -113,8 +113,13 @@ instalabilidad cumplida.
 - Set inicial: MIB-II, IF-MIB, ENTITY-MIB, ENTITY-SENSOR-MIB, IP-MIB, BGP4-MIB, OSPF-MIB, MPLS-*-STD-MIB,
   LLDP-MIB, CISCO-CDP-MIB, SNMPv2-MIB + Cisco/Huawei/Raisecom/Ericsson que se consigan.
 - Resolución OID↔nombre por prefijo más largo, enums, índices de tabla. MIBs compiladas incluidas en el bundle.
+- **Operación (ADR-023):** **auditoría** (registro append-only de quién hizo qué: altas, bajas, cambios de
+  usuarios, credenciales, sitios, nodos, documentos; vista web para admin, exportable) y **respaldos
+  programados de la BD** con retención (rol `worker`, `pg_dump` diario, N copias, estado visible en la web).
 **Terminado cuando:** traduce ida y vuelta los OIDs de todas las grabaciones del lab; reporte de MIBs
-que fallan al compilar sin detener el pipeline; un manual PDF con texto, uno escaneado (OCR), un `.docx` y
+que fallan al compilar sin detener el pipeline; cada acción de escritura de la web queda en la auditoría
+(usuario, acción, objeto, antes/después sin secretos) y nadie puede editarla ni borrarla desde la web; un
+respaldo programado se crea, respeta la retención y se restaura en un entorno limpio; un manual PDF con texto, uno escaneado (OCR), un `.docx` y
 un HTML de prueba quedan buscables y la búsqueda devuelve documento y página correctos filtrando por
 vendor/versión/tipo; el OCR funciona sin internet; regla de instalabilidad cumplida.
 
@@ -124,8 +129,9 @@ vendor/versión/tipo; el OCR funciona sin internet; regla de instalabilidad cump
   **luego Cisco, Raisecom y Ericsson**.
 - Walks dirigidos con sondeo de existencia y presupuesto. Catálogo por categorías, recomendados.
 - Web: catálogo por nodo con checkboxes e intervalos; re-discovery bajo demanda.
+- **Exportación de inventario** (ADR-023): nodos, sitios, componentes e interfaces a CSV y Excel, con filtros.
 **Terminado cuando:** cada nodo del lab produce su catálogo; ningún discovery supera su presupuesto;
-re-discovery detecta interfaz nueva/eliminada; regla de instalabilidad cumplida.
+re-discovery detecta interfaz nueva/eliminada; el inventario del lab se exporta a CSV y Excel y se abre bien; regla de instalabilidad cumplida.
 
 ## M5 — Adaptador CLI + topología LLDP/CDP
 - Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);
@@ -157,7 +163,11 @@ llega al equipo; regla de instalabilidad cumplida.
 ## M7 — Poller + series de tiempo
 - Scheduler, lotes, tasas de contadores con wrap/reinicio, escritura por COPY, hypertables y agregados.
 - Activación de ítems del catálogo desde la web y la API.
-**Terminado cuando:** 50 nodos a 60 s sin atraso durante 1 h; prueba puntual de 500 nodos simulados
+- **Auto-monitoreo de zt-nms** (ADR-023): lag y duración de ciclos del poller, consultas en vuelo, timeouts,
+  colas/tareas del worker, tamaño y conexiones de la BD, último respaldo; guardado como el nodo interno
+  `zt-nms` y visible en una página de estado.
+**Terminado cuando:** 50 nodos a 60 s sin atraso durante 1 h; las métricas propias de zt-nms se registran
+y muestran; prueba puntual de 500 nodos simulados
 documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos; la capa de potencias/errores se ve
 en el panel de enlace de la topología; los validadores usan lo almacenado; regla de instalabilidad cumplida.
 
@@ -165,9 +175,18 @@ en el panel de enlace de la topología; los validadores usan lo almacenado; regl
 - Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz/falso positivo).
 - `trapd` v1/v2c y **v3** (traps e informs, usuarios de los perfiles de credencial), validación de comunidad e IP, `unknown_source`/`invalid_community`, decodificación con
   mibdb, deduplicación, vínculo a nodo.
+- **Notificaciones** (ADR-023): canales correo (SMTP), Telegram, Microsoft Teams y webhook genérico (JSON);
+  reglas de envío por severidad/sitio/tipo; reintentos y registro de envíos; secretos de canal cifrados.
+  Funciona sin internet con SMTP o webhook internos (Telegram/Teams requieren salida a internet).
+- **Ventanas de mantenimiento**: silenciar alertas y notificaciones por nodo o sitio en un período (único o
+  recurrente); los eventos se siguen registrando marcados "en mantenimiento".
+- **Alerta del auto-monitoreo** (lag del poller, BD, respaldo vencido) con las mismas notificaciones.
+- **Reportes de disponibilidad** por sitio y por nodo (período elegido) desde los estados de alerta, exportables.
 **Terminado cuando:** escenarios del lab (enlace caído, BGP caído, CPU alta) generan la alerta correcta y la
 cierran al recuperarse; ráfaga de 1.000 traps sin pérdida significativa; traps de origen desconocido quedan
-como evento; regla de instalabilidad cumplida.
+como evento; una alerta llega por correo y webhook de prueba del laboratorio (y Telegram/Teams con un mock);
+una ventana de mantenimiento silencia la alerta de su nodo/sitio y no la de otros; un poller detenido genera
+la alerta de auto-monitoreo; el reporte de disponibilidad del lab coincide con los incidentes simulados; regla de instalabilidad cumplida.
 
 ## M9 — Topología multi-fuente
 - containerlab con `zt-lab/frr-snmp` (FRR + snmpd + lldpd AgentX); vecindades OSPF/BGP/LDP y sesiones MPLS

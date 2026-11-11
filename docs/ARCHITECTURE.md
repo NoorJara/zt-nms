@@ -575,6 +575,20 @@ respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guí
   cambiando el perfil por defecto. Las claves v3 se guardan cifradas y nunca se muestran ni se registran.
 - Postgres sin puerto expuesto fuera del host salvo configuración explícita.
 
+## 12.1 Operación del producto (ADR-023)
+Componentes que un NMS en producción necesita, con su hito:
+
+| Componente | Hito | Diseño |
+|---|---|---|
+| Auditoría | M3 | Tabla append-only `audit_log` (time, user_id, username, ip, action, object_type, object_id, summary, before/after JSONB **sin secretos**). Se escribe desde las rutas que modifican datos (núcleo y módulos, helper común). Solo admin la ve; no se edita ni borra desde la web; retención configurable. |
+| Respaldos programados | M3 | Tarea del rol `worker`: `pg_dump -Fc` diario a un volumen `zt-nms_backups`, retención de N copias (`ZTNMS_BACKUP_*`), registro `backup_run` y estado en la web; restauración documentada en INSTALL.md. |
+| Exportación de inventario | M4 | CSV y Excel (`.xlsx`) de nodos, sitios, componentes e interfaces con los filtros de la vista. |
+| Auto-monitoreo | M7 | Nodo interno `zt-nms`: lag/duración de ciclos del poller, consultas en vuelo, timeouts, tareas pendientes del worker, tamaño/conexiones de la BD, edad del último respaldo. Página de estado. |
+| Notificaciones | M8 | `notification_channel` (email SMTP, Telegram, Teams, webhook JSON; secretos cifrados con Fernet), `notification_rule` (severidad, sitio, tipo de alerta, horario), `notification_log` (envíos, reintentos, errores). Sin internet: SMTP o webhook internos. |
+| Ventanas de mantenimiento | M8 | `maintenance_window` (alcance nodo/sitio, inicio/fin, recurrencia, motivo, autor). Silencia alertas y notificaciones; los eventos se guardan marcados `in_maintenance` (útil para IA y disponibilidad). |
+| Alerta de auto-monitoreo | M8 | Reglas sobre las métricas del nodo `zt-nms` con los mismos canales. |
+| Reportes de disponibilidad | M8 | Disponibilidad por nodo/sitio en un período desde los intervalos de alerta (descontando mantenimiento), exportable a CSV/Excel/HTML. |
+
 ## 13. Decisiones abiertas
 - Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M2).
 - Librería CLI: Netmiko vs Scrapli (ADR en M5).

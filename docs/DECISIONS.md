@@ -274,3 +274,18 @@ perfil por defecto sembrado, nodos inalcanzables se guardan) con prioridad Huawe
 **Consecuencias:** el poller (M7) debe compartir motores SNMP (ADR-021). Antes de producción conviene un walk
 real anonimizado de ATN/CX y una prueba v3 contra un VRP real para fijar la variante AES.
 
+## ADR-023 · 2026-11-11 · aceptada (asignación de hitos: propuesta) · Componentes operativos de producción
+**Contexto:** además de monitorear, un NMS en producción necesita notificar, silenciar durante mantenimientos,
+dejar rastro de quién hizo qué, vigilarse a sí mismo, respaldarse y entregar reportes.
+**Decisión:** se incorporan al roadmap (diseño en ARCHITECTURE §12.1):
+- **M3:** auditoría append-only (sin secretos) y respaldos programados de la BD con retención (rol `worker`).
+- **M4:** exportación de inventario a CSV y Excel.
+- **M7:** auto-monitoreo de zt-nms (poller, worker, BD, respaldos) como nodo interno `zt-nms`.
+- **M8:** notificaciones (correo, Telegram, Teams, webhook genérico), ventanas de mantenimiento por nodo/sitio,
+  alerta del auto-monitoreo y reportes de disponibilidad por sitio/nodo.
+La auditoría va primero porque ya existen acciones sensibles (usuarios, credenciales, nodos); los respaldos van
+con el primer hito que activa el rol `worker`.
+**Consecuencias:** M3 y M8 crecen; si M3 resulta grande se puede partir (MIBs / documentos y operación) sin
+cambiar el orden del resto. Telegram y Teams necesitan salida a internet: en servidores aislados se usan SMTP
+o webhook internos. Los canales guardan secretos cifrados como las credenciales SNMP.
+
