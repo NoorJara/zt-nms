@@ -236,3 +236,17 @@ los vendors, sobre todo de Huawei. Deben servir antes de tener IA y, después, s
 Tesseract y sus datos de idioma (inglés y español), lo que aumenta su tamaño: se medirá y anotará. La
 extracción corre en el rol `worker`, que se activa en el compose desde ese hito.
 
+## ADR-021 · 2026-11-11 · aceptada · Librería SNMP: pysnmp 7 se mantiene (benchmark M2)
+**Contexto:** ADR-001 dejó la librería SNMP sujeta a benchmark. Criterio de M2: con 50 nodos a 60 s el
+cliente debe usar < 5 % de un núcleo y la proyección debe caber en el dimensionamiento de ARCHITECTURE §11.3.
+**Resultado** (`docs/bench/snmp-m2.md`): 50 nodos × 20 OIDs, 20 ciclos, sin errores. CPU por ciclo 352 ms
+(v2c) y 414 ms (v3 authPriv SHA-256/AES-128) → **0,59 % / 0,69 % de un núcleo** a intervalo de 60 s.
+Proyección lineal: 2.000 nodos ≈ 0,23 / 0,28 núcleos; 10.000 nodos ≈ 1,2 / 1,4 núcleos.
+Cada `SnmpEngine` ocupa ≈ 0,74 MB.
+**Decisión:** se mantiene **pysnmp 7** para todo el producto. Para el poller (M7) se exige **compartir
+motores** (uno por proceso o un pool pequeño, con los usuarios v3 registrados por destino) en lugar de un
+motor por nodo, y el límite de consultas en vuelo ya previsto (`ZTNMS_POLLER_MAX_INFLIGHT`).
+**Consecuencias:** no se agrega otra librería ni dependencias nativas. El benchmark se repetirá en M7 con
+el poller real (tasas, escritura en BD, 500 nodos) y, si hiciera falta, solo el poller podría cambiar
+(ADR-001).
+

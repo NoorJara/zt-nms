@@ -63,6 +63,8 @@ ignore = ["S508"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
 "src/ztnms/migrations/**" = ["N999"]
+# Lab/dev scripts call docker and other tools on purpose.
+"scripts/**" = ["S603", "S607", "ASYNC240"]
 
 [tool.mypy]
 python_version = "3.12"
