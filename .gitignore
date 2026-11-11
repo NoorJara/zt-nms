@@ -24,3 +24,7 @@ clab-*/
 *.meta
 mapping*.json
 *.report.txt
+# manuales oficiales de vendor para evaluación (licencia del fabricante): nunca se versionan ni empaquetan
+lab/samples-docs/
+# respaldos de la BD del stack de desarrollo (zt-backup)
+backups/

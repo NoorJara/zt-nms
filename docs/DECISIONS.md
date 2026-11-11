@@ -334,3 +334,23 @@ OIDs/métricas o no escalares, y —desde M4— si el esquema de políticas admi
 **Consecuencias:** M4 crece y pasa a llamarse "Incorporación"; el escaneo va en M5 porque comparte la bandeja de
 sugerencias con LLDP. En desarrollo, el escaneo solo apunta a rangos del laboratorio (regla de red).
 
+## ADR-027 · 2026-11-11 · aceptada · Decisiones de implementación del hito M3
+**Decisión:** (aprobadas por el usuario, D1–D6 + ajustes)
+- **D1 MIBs:** en el bundle van solo MIBs IETF/estándar (texto versionado en `mibs/ietf/` con origen y sha256,
+  compiladas en el build de la imagen). Las de vendor (incluida CISCO-CDP-MIB) se **importan** en cada
+  instalación: subida de archivos o **importación masiva** (ZIP en la web o carpeta del servidor), compilación en
+  segundo plano en el `worker`, resolución de dependencias entre archivos y reporte compiló/falló con motivo.
+  En desarrollo se importan desde `lab/reference/librenms/mibs/` (son MIBs de fabricantes, no código de
+  LibreNMS; prioridad huawei → estándar → cisco → raisecom → ericsson); nunca a git ni al bundle.
+- **D2 Respaldos:** servicio `zt-backup` con la misma imagen de la BD (`pg_dump` siempre de la misma versión),
+  `pg_dump -Fc` diario a un **directorio del host** (`ZTNMS_BACKUP_DIR`, por defecto `./backups` junto al
+  compose), retención de N copias, registro `backup_run` y "respaldar ahora" desde la web. Reemplaza el diseño
+  "tarea del worker + volumen" de ARCHITECTURE §12.1.
+- **D3 Extracción:** pypdfium2 (texto PDF y rasterizado) + binario Tesseract (eng, spa) en la imagen; `.docx` y
+  `.odt` con la biblioteca estándar (zip + XML), sin python-docx/lxml.
+- **D4** `mibdb` es un módulo activo por defecto; el manifiesto suma el hook `post_migrate` (datos semilla
+  idempotentes). Documentos, auditoría y respaldos son núcleo.
+- **D5** Tesseract instalado en la VM de desarrollo para que `make test` cubra el OCR.
+- **D6** M3 es un solo hito. Manuales oficiales en `lab/samples-docs/` solo para evaluar `.hdx`/`.chm`.
+**Consecuencias:** imagen más grande (Tesseract, medido al cerrar); pysmi pasa a dependencia del producto
+(nunca descarga MIBs: solo lee archivos locales).
