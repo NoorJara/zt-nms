@@ -1,0 +1,130 @@
+"""Application settings, loaded only from ``ZTNMS_*`` environment variables (or a ``.env`` file)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from functools import lru_cache
+from typing import Annotated
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+
+class Role(StrEnum):
+    API = "api"
+    POLLER = "poller"
+    TRAPD = "trapd"
+    WORKER = "worker"
+    MIGRATE = "migrate"
+
+
+class Environment(StrEnum):
+    DEV = "dev"
+    PROD = "prod"
+
+
+class AIBackend(StrEnum):
+    NONE = "none"
+    OLLAMA = "ollama"
+    API = "api"
+
+
+Port = Annotated[int, Field(ge=1, le=65535)]
+
+
+@dataclass(frozen=True, slots=True)
+class Shard:
+    """Poller shard ``index`` of ``total``, parsed from ``"index/total"``."""
+
+    index: int
+    total: int
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="ZTNMS_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        frozen=True,
+    )
+
+    role: Role = Role.API
+    env: Environment = Environment.DEV
+    log_level: str = "INFO"
+
+    db_host: str = "localhost"
+    db_port: Port = 5432
+    db_name: str = "ztnms"
+    db_user: str = "ztnms"
+    db_password: SecretStr = SecretStr("")
+
+    secret_key: SecretStr = SecretStr("")
+
+    web_port: Port = 8480
+
+    poller_max_inflight: int = Field(default=500, ge=1)
+    poller_per_node: int = Field(default=1, ge=1)
+    poller_timeout_s: float = Field(default=3.0, gt=0)
+    poller_retries: int = Field(default=1, ge=0)
+    poller_shard: str = "0/1"
+
+    trap_port: Port = 1162
+
+    retention_raw_days: int = Field(default=30, ge=1)
+    retention_1h_days: int = Field(default=365, ge=1)
+
+    ai_enabled: bool = False
+    ai_backend: AIBackend = AIBackend.NONE
+    ai_ollama_url: str = ""
+    ai_embed_model: str = ""
+
+    @field_validator("log_level")
+    @classmethod
+    def _check_log_level(cls, value: str) -> str:
+        level = value.upper()
+        if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError(f"invalid log level: {value!r}")
+        return level
+
+    @field_validator("poller_shard")
+    @classmethod
+    def _check_shard(cls, value: str) -> str:
+        parse_shard(value)
+        return value
+
+    @property
+    def shard(self) -> Shard:
+        return parse_shard(self.poller_shard)
+
+    @property
+    def database_url(self) -> URL:
+        """SQLAlchemy async URL (asyncpg). Rendering it hides the password by default."""
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=self.db_user,
+            password=self.db_password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        )
+
+
+def parse_shard(value: str) -> Shard:
+    """Parse ``"index/total"`` (e.g. ``"0/1"``) into a :class:`Shard`."""
+    try:
+        index_s, total_s = value.split("/")
+        index, total = int(index_s), int(total_s)
+    except ValueError as exc:
+        raise ValueError(f"shard must look like 'index/total', got {value!r}") from exc
+    if total < 1 or not 0 <= index < total:
+        raise ValueError(f"shard index must be in [0, total), got {value!r}")
+    return Shard(index, total)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Process-wide settings (cached). Tests build :class:`Settings` directly instead."""
+    return Settings()
