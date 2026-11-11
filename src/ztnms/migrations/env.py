@@ -6,12 +6,14 @@ from alembic import context
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+import ztnms.core.models  # noqa: F401  (registers core tables on Base.metadata)
 from ztnms.core.config import Settings
 from ztnms.core.db import Base
 from ztnms.core.logging import configure_logging
 
-settings = Settings()
-configure_logging(settings.log_level, role="migrate")
+settings: Settings = context.config.attributes.get("settings") or Settings()
+if not context.config.attributes.get("logging_configured"):
+    configure_logging(settings.log_level, role="migrate")
 
 target_metadata = Base.metadata
 

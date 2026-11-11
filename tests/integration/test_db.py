@@ -1,7 +1,14 @@
 """zt-db is up, migrated, and ships the extensions the architecture relies on."""
 
 from sqlalchemy import text
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
+
+import ztnms.core.models  # noqa: F401
+from ztnms.core.config import Settings
+from ztnms.core.db import Base
+from ztnms.core.migrations import migration_status
+from ztnms.core.modules import load_modules
 
 
 async def test_postgres_16(engine: AsyncEngine) -> None:
@@ -22,10 +29,37 @@ async def test_extensions_installed(engine: AsyncEngine) -> None:
     assert set(installed) == {"timescaledb", "vector"}, "run `make migrate`"
 
 
-async def test_alembic_at_baseline(engine: AsyncEngine) -> None:
+async def test_core_migrations_up_to_date(engine: AsyncEngine, settings: Settings) -> None:
+    status = await migration_status(engine, settings, load_modules(settings.module_names))
+    assert status.up_to_date, f"pending branches {status.pending}: run `make migrate`"
+
+
+async def test_orm_models_match_database(engine: AsyncEngine) -> None:
+    """Models and migrations must not drift (alembic autogenerate finds nothing to do)."""
+    from alembic.autogenerate import compare_metadata
+    from alembic.runtime.migration import MigrationContext
+
+    def diff(conn: Connection) -> list[object]:
+        ctx = MigrationContext.configure(conn)
+        return list(compare_metadata(ctx, Base.metadata))
+
     async with engine.connect() as conn:
-        rev = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    assert rev == "0001"
+        changes = await conn.run_sync(diff)
+    # Ignore extension-owned objects (TimescaleDB/pgvector) that are not in our metadata.
+    ours = [c for c in changes if not _is_foreign(c)]
+    assert ours == []
+
+
+def _is_foreign(change: object) -> bool:
+    text = repr(change)
+    return (
+        "remove_table" in text
+        and "alembic_version" not in text
+        and not any(
+            t in text
+            for t in ("app_user", "user_session", "document", "module_state", "app_setting")
+        )
+    )
 
 
 async def test_timescale_hypertable_and_vector_work(engine: AsyncEngine) -> None:

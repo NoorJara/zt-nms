@@ -36,8 +36,8 @@ up: ## Start the zt-nms stack and wait until zt-db is healthy
 down: ## Stop the zt-nms stack (keeps data volumes; never uses -v)
 	$(COMPOSE) down
 
-migrate: ## Apply database migrations (alembic upgrade head)
-	uv run alembic upgrade head
+migrate: ## Apply migrations of the core and the active modules
+	uv run ztnms migrate
 
 # --- Simulated lab (compose project zt-lab, see docs/LAB.md) --------------------------------
 LAB_COMPOSE := docker compose -p zt-lab -f lab/docker-compose.lab.yml
