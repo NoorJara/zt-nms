@@ -3,14 +3,16 @@
 NMS **zero-template** para redes de transporte multi-vendor (Cisco, Huawei, Ericsson, Raisecom, MPLS).
 Agregas un nodo → se identifica solo → eliges qué monitorear desde un catálogo.
 
-Estado: M0 terminado (esqueleto, BD, laboratorio snmpsim mínimo). Ver [docs/ROADMAP.md](docs/ROADMAP.md).
+Estado: M1 terminado (instalable mínimo: web con usuarios y roles, módulos, documentos, bundle offline).
+Ver [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Empezar (VM de desarrollo)
 ```bash
 bash scripts/preparar_servidor.sh   # una vez; luego cerrar sesión y volver a entrar
 cp .env.example .env                # completar ZTNMS_DB_PASSWORD y ZTNMS_SECRET_KEY
 make setup                          # uv sync + pre-commit
-make up && make migrate             # zt-db (127.0.0.1:5433) + migraciones
+make up                             # zt-db + zt-migrate + zt-api → http://<vm>:8480/
+make create-admin                   # primer admin (contraseña temporal, se muestra una vez)
 make lab-up                         # laboratorio snmpsim (3 nodos, ver docs/LAB.md)
 make lint && make test
 ```
@@ -22,3 +24,4 @@ make lint && make test
 - [docs/ROADMAP.md](docs/ROADMAP.md) — hitos y criterios de terminado
 - [docs/LAB.md](docs/LAB.md) — laboratorio simulado
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decisiones (ADR)
+- [docs/INSTALL.md](docs/INSTALL.md) — instalación, actualización, respaldo

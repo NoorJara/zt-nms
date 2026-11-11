@@ -64,11 +64,16 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 ## Comandos
 ```bash
 make setup        # uv sync + pre-commit
-make up           # docker compose up -d (stack de la app, red zt-nms)
+make up           # construye zt-nms:dev y levanta zt-db + zt-migrate + zt-api (web :8480), espera sanos
+make down         # detiene el stack (nunca -v)
+make create-admin # crea un admin en el stack de desarrollo si no hay ninguno
 make lab-up       # levanta laboratorio (snmpsim + containerlab) — ver docs/LAB.md
 make lab-down     # baja SOLO el laboratorio de zt-nms
-make test         # pytest
+make test         # pytest (unit + integración; requiere make up y make lab-up)
 make lint         # ruff + mypy
+make bundle       # bundle offline dist/zt-nms-<versión>-offline.tar.gz
+make test-install # instalación limpia del bundle en un servidor aislado (zt-test-dind, sin internet)
+make test-upgrade OLD=dist/<bundle anterior>   # actualización que debe conservar los datos
 ```
 (Si un target no existe todavía, créalo como parte del hito que lo necesite.)
 
@@ -78,7 +83,8 @@ Esta VM comparte host con otros proyectos del usuario.
 1. **No tocar recursos Docker ajenos.** Hay un contenedor `ollama-general` (Ollama, pruebas de IA del usuario) que NUNCA se toca.
    - Prohibido: `docker system prune`, `docker volume prune`, `docker image prune -a`,
      `docker network prune`, `docker rm/stop/kill` sobre contenedores que no empiecen con `zt-`.
-   - Todos los recursos del proyecto usan prefijo `zt-` / proyecto compose `zt-nms` / lab `zt-lab`.
+   - Todos los recursos del proyecto usan prefijo `zt-` / proyecto compose `zt-nms` / lab `zt-lab` /
+     pruebas de instalación `zt-test-*` (contenedor privilegiado `zt-test-dind`, red `zt-test-isolated`).
    - Antes de borrar cualquier contenedor, volumen o red, lista y confirma que es `zt-*`.
 2. **No `docker compose down -v`** (borra datos) sin confirmación explícita del usuario.
 3. **Red:** SNMP/traps **y SSH/Telnet** solo contra el laboratorio (contenedores `zt-lab*`, redes `zt-*`,

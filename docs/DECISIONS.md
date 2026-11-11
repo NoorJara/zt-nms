@@ -179,3 +179,27 @@ Trazabilidad completa; columnas sin destino a JSONB. No es un ETL general. Tabla
 `import_mapping`, `import_run` y además `import_discrepancy` (para la revisión de conflictos).
 **Consecuencias:** reemplaza el "importador de la base LLDP del usuario" de M5 (ADR-012): pasa a ser un caso
 de uso de los conectores en M10. `node` y `link` suman `origin` y `verification`. IA + RAG pasa a M11.
+
+## ADR-018 · 2026-11-11 · aceptada · Decisiones de implementación del hito M1
+**Contexto:** plan de M1 aprobado con cinco decisiones (entorno de prueba Docker-in-Docker, primer admin,
+puerto 8480 en 0.0.0.0, HTTPS fuera de M1, módulo de ejemplo `about`) más el punto de extensión de capas.
+**Decisión:**
+1. **Contrato de módulos:** `router` (páginas, `/m/<nombre>`) y `api_router` (REST, `/api/v1/<nombre>`) separados;
+   `topology_layers` definido y validado por el cargador (ADR-014) aunque ningún módulo real lo use.
+2. **Migraciones** dentro del paquete; rama `core` + una rama por módulo; se aplican `core` y los módulos activos;
+   Alembic conoce las ramas de todos los módulos instalados (desactivar un módulo no rompe nada).
+3. **Sesiones** en BD (cookie con token aleatorio, se guarda su sha256), CSRF por sesión + doble envío en el login,
+   bloqueo de 5 min tras 5 intentos fallidos, argon2id. Errores de validación con savepoints; plantillas con una
+   instantánea inmutable del usuario (lo exigieron los tests: `MissingGreenlet`/`DetachedInstanceError`).
+4. **Frontend:** CSP estricta sin inline; solo htmx 2.0.11 vendorizado en M1.
+5. **Imagen:** `python:3.12.15-slim-trixie` + uv 0.13.5, uid 10001, solo lectura, versión grabada en la imagen;
+   compose de producto sin `build` y `pull_policy: never`; overlay de desarrollo con `build`.
+6. **Bundle ≈ 1 GB**, casi todo la imagen `timescaledb-ha` (4,4 GB sin comprimir). Se acepta; si el tamaño
+   molesta se evaluará una imagen de BD más chica con ADR.
+7. **Pruebas de instalación:** servidor aislado `zt-test-dind` (Docker-in-Docker privilegiado, red `internal`
+   sin internet, imagen de prueba con bash/coreutils/iproute2 como un servidor real); checks e2e solo por HTTP.
+8. **Actualización en M1:** M0 no tenía bundle, así que la prueba es `0.1.0-rc1 → 0.1.0` (mismo esquema).
+   Las actualizaciones con cambios de esquema se ejercitan desde M2.
+**Consecuencias:** cada hito siguiente cierra con `make bundle`, `make test-install` y
+`make test-upgrade OLD=<bundle del hito anterior>`.
+

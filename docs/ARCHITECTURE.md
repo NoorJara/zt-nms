@@ -75,7 +75,10 @@ src/ztnms/
 profiles/      perfiles declarativos YAML por vendor/familia (datos, no código)
 validations/   definiciones YAML de validaciones (datos, no código; §7.1)
 ```
-El esqueleto de M0 tiene estos paquetes directamente bajo `src/ztnms/`; se reubican en `modules/` en M1.
+Las migraciones viven en el paquete (`src/ztnms/migrations/`, rama Alembic `core`) para viajar en la imagen;
+las de cada módulo en `modules/<nombre>/migrations/versions/` (rama `<nombre>`). `ztnms migrate` aplica `core`
+y las ramas de los módulos activos; Alembic conoce las ramas de todos los módulos instalados para que un módulo
+desactivado no rompa las migraciones.
 
 Regla de dependencias: `core` no depende de nadie; `web` depende de `core`; un módulo depende de `core`
 y solo de los módulos que declara en `depends_on`. Ningún módulo importa `web`. `ai` solo lee datos y
@@ -90,7 +93,8 @@ Contrato simple, no un framework. Cada módulo es un paquete `ztnms.modules.<nom
 | `name`, `version`, `description` | identificación; `name` = nombre del paquete |
 | `kind` | `feature` o `source_adapter` |
 | `depends_on` | lista de módulos requeridos (el cargador valida que estén activos) |
-| `router` | opcional: función que devuelve un `APIRouter` FastAPI; se monta en `/m/<nombre>` (páginas HTMX) y `/api/v1/<nombre>` (REST) |
+| `router` | opcional: función que devuelve el `APIRouter` de páginas (HTMX); se monta en `/m/<nombre>` |
+| `api_router` | opcional: función que devuelve el `APIRouter` REST; se monta en `/api/v1/<nombre>` |
 | `templates` | opcional: carpeta de plantillas Jinja del módulo |
 | `menu` | entradas de menú `(etiqueta, ruta, rol mínimo)` |
 | `migrations` | opcional: carpeta de versiones Alembic del módulo (rama propia, `branch_label = nombre`) |
@@ -107,7 +111,10 @@ Funcionamiento:
   solo los `workers` de su rol.
 - `zt-migrate` aplica las migraciones del núcleo y de los módulos activos. Desactivar un módulo **no**
   borra sus tablas ni datos; reactivarlo los recupera.
-- Los permisos se resuelven por rol; un módulo no implementa autenticación propia.
+- Los permisos se resuelven por rol; un módulo no implementa autenticación propia. Los permisos de un
+  módulo empiezan con `<nombre>.`; el núcleo define los suyos (`core.users.manage`, `core.documents.*`).
+- Las plantillas de un módulo se referencian con su prefijo (`<nombre>/pagina.html`) y extienden `base.html`.
+- Ejemplo de referencia: el módulo `about` (M1) usa páginas, API, plantillas, menú, permiso y rama de migraciones.
 
 ### 3.2 Adaptadores de fuente
 Un módulo `kind = source_adapter` obtiene información de los equipos por un medio concreto: SNMP (M2),
@@ -417,12 +424,16 @@ interfaz Z"; el sistema reúne datos, evalúa reglas y entrega un diagnóstico c
 - Autenticación local (M1): usuarios en BD con contraseñas argon2id; sesión por cookie (`HttpOnly`,
   `SameSite=Lax`, `Secure` si hay HTTPS) con token aleatorio cuyo hash se guarda en `user_session`;
   expiración por inactividad; protección CSRF en formularios; límite de intentos de login.
-- Roles: `admin` (usuarios, configuración, módulos), `operador` (nodos, catálogo, acknowledges, documentos),
+- Roles (en código `admin` / `operator` / `viewer`): `admin` (usuarios, configuración, módulos), `operador` (nodos, catálogo, acknowledges, documentos),
   `lectura` (solo ver). Los módulos declaran sus permisos con rol mínimo (§3.1).
 - **Primer admin:** lo crea la instalación (`install.sh` pide o genera la contraseña y la muestra una sola
   vez; `must_change_password` obliga a cambiarla en el primer login). Sin usuario por defecto conocido.
 - `GET /health` (proceso vivo) y `GET /health/ready` (BD accesible y migraciones al día), sin autenticación.
-- Estáticos (HTMX, Alpine.js, Cytoscape.js) vendorizados en la imagen: la web no depende de internet.
+- Estáticos vendorizados en la imagen con versión y sha256 (`web/static/vendor/VENDOR.md`, verificado por tests):
+  la web no depende de internet. M1 trae htmx; Alpine.js y Cytoscape.js se agregan en el hito que los use.
+- CSP estricta (`script-src 'self'; style-src 'self'`): sin scripts ni estilos inline en las plantillas.
+- Las plantillas reciben una instantánea inmutable del usuario (nunca objetos ORM), para que las páginas de
+  error funcionen aunque la transacción del request se haya revertido.
 - LDAP como mejora futura.
 
 ### 9.1 Vista web de topología (M5)
@@ -486,7 +497,12 @@ alimenta `link_observation` con `source = imported` y `node_suggestion`); a futu
 |---|---|---|
 | `zt-db` | `timescale/timescaledb-ha:pg16.15-ts2.31.0` (incluye pgvector 0.8.7; verificado en M0, ADR-006) | volumen `zt-nms_pgdata` |
 | `zt-migrate` | `zt-nms:<ver>` rol `migrate` | corre Alembic (núcleo + módulos activos) y termina; `zt-api` espera a que termine bien |
-| `zt-api` | `zt-nms:<ver>` rol `api` | puerto web (8480) |
+| `zt-api` | `zt-nms:<ver>` rol `api` | puerto web (8480); healthcheck sobre `/health/ready` |
+
+Contenedores de la app: usuario no root (uid 10001), sistema de archivos de solo lectura, `no-new-privileges`,
+`pull_policy: never` (las imágenes vienen del bundle). Dentro de la red de compose la BD es siempre
+`zt-db:5432`; `.env` guarda la vista desde el host. La versión se graba en la imagen (`ZTNMS_IMAGE_VERSION`).
+Desarrollo: `docker-compose.dev.yml` agrega el `build` (imagen `zt-nms:dev`).
 | `zt-poller` | `zt-nms:<ver>` rol `poller` | escalable |
 | `zt-trapd` | `zt-nms:<ver>` rol `trapd` | UDP 162 |
 | `zt-worker` | `zt-nms:<ver>` rol `worker` | alertas, topología, discovery, IA |
