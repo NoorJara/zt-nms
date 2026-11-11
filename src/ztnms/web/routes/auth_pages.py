@@ -1,0 +1,157 @@
+"""Login, logout, home and own-password pages."""
+
+from __future__ import annotations
+
+import secrets
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Form, Request, Response
+from fastapi.responses import RedirectResponse
+
+from ztnms.core import auth
+from ztnms.core.logging import get_logger
+from ztnms.web.app import render
+from ztnms.web.deps import CSRF, DB, SESSION_COOKIE, CurrentSession, get_state, optional_session
+
+router = APIRouter()
+log = get_logger("ztnms.auth")
+LOGIN_CSRF_COOKIE = "ztnms_login_csrf"
+
+
+def _safe_next(target: str | None) -> str:
+    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return "/"
+
+
+@router.get("/login")
+async def login_form(
+    request: Request,
+    info: Annotated[auth.SessionInfo | None, Depends(optional_session)],
+    next: str | None = None,
+) -> Response:
+    if info is not None:
+        return RedirectResponse(_safe_next(next), status_code=303)
+    token = secrets.token_urlsafe(24)
+    response = render(request, "login.html", None, next=_safe_next(next), login_csrf=token)
+    _set_cookie(request, response, LOGIN_CSRF_COOKIE, token, max_age=3600)
+    return response
+
+
+@router.post("/login")
+async def login_submit(
+    request: Request,
+    db: DB,
+    username: Annotated[str, Form()],
+    password: Annotated[str, Form()],
+    login_csrf: Annotated[str, Form()],
+    next: Annotated[str, Form()] = "/",
+) -> Response:
+    cookie = request.cookies.get(LOGIN_CSRF_COOKIE, "")
+    if not cookie or not secrets.compare_digest(cookie, login_csrf):
+        return _login_error(request, "La sesión del formulario expiró. Intente de nuevo.", next)
+    try:
+        user = await auth.authenticate(db, username, password)
+    except auth.AuthError as exc:
+        await db.commit()  # persist failed-attempt counter / lockout
+        log.info("login_failed", username=username[:64], ip=_client_ip(request))
+        return _login_error(request, str(exc), next)
+    token, _ = await auth.create_session(
+        db, user, ip=_client_ip(request), user_agent=request.headers.get("user-agent")
+    )
+    await db.commit()
+    log.info("login_ok", user_id=user.id, ip=_client_ip(request))
+    target = "/account/password" if user.must_change_password else _safe_next(next)
+    response = RedirectResponse(target, status_code=303)
+    _set_cookie(request, response, SESSION_COOKIE, token)
+    response.delete_cookie(LOGIN_CSRF_COOKIE, path="/")
+    return response
+
+
+@router.post("/logout", dependencies=[CSRF])
+async def logout(request: Request, db: DB, info: CurrentSession) -> Response:
+    await auth.revoke_session(db, request.cookies.get(SESSION_COOKIE))
+    await db.commit()
+    log.info("logout", user_id=info.user.id)
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+@router.get("/")
+async def home(request: Request, info: CurrentSession) -> Response:
+    state = get_state(request)
+    return render(request, "home.html", info, modules=state.modules.modules)
+
+
+@router.get("/account/password")
+async def password_form(request: Request, info: CurrentSession) -> Response:
+    return render(request, "account_password.html", info)
+
+
+@router.post("/account/password", dependencies=[CSRF])
+async def password_submit(
+    request: Request,
+    db: DB,
+    info: CurrentSession,
+    current_password: Annotated[str, Form()],
+    new_password: Annotated[str, Form()],
+    confirm_password: Annotated[str, Form()],
+) -> Response:
+    user = await db.merge(info.user)
+    error = None
+    if not auth.verify_password(user.password_hash, current_password):
+        error = "La contraseña actual no es correcta."
+    elif new_password != confirm_password:
+        error = "Las contraseñas nuevas no coinciden."
+    elif new_password == current_password:
+        error = "La contraseña nueva debe ser distinta de la actual."
+    else:
+        try:
+            await auth.set_password(db, user, new_password)
+        except auth.AuthError as exc:
+            error = str(exc)
+    if error:
+        return render(request, "account_password.html", info, error=error, status_code=400)
+    # set_password revoked every session: open a fresh one for this browser.
+    token, _ = await auth.create_session(
+        db, user, ip=_client_ip(request), user_agent=request.headers.get("user-agent")
+    )
+    await db.commit()
+    log.info("password_changed", user_id=user.id)
+    response = RedirectResponse("/?changed=1", status_code=303)
+    _set_cookie(request, response, SESSION_COOKIE, token)
+    return response
+
+
+def _login_error(request: Request, message: str, next_: str) -> Response:
+    token = secrets.token_urlsafe(24)
+    response = render(
+        request,
+        "login.html",
+        None,
+        error=message,
+        next=_safe_next(next_),
+        login_csrf=token,
+        status_code=400,
+    )
+    _set_cookie(request, response, LOGIN_CSRF_COOKIE, token, max_age=3600)
+    return response
+
+
+def _set_cookie(
+    request: Request, response: Response, name: str, value: str, *, max_age: int | None = None
+) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=max_age,
+        httponly=True,
+        samesite="lax",
+        secure=get_state(request).settings.web_https,
+        path="/",
+    )
+
+
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+{% if request.query_params.get('changed') %}<p class="alert ok">Contraseña actualizada.</p>{% endif %}
+<h1>Inicio</h1>
+<p class="muted">Bienvenido, {{ user.username }}. Su rol es <strong>{{ role.label }}</strong>.</p>
+<section class="card">
+  <h2>Módulos activos</h2>
+  {% if modules %}
+  <table class="table">
+    <thead><tr><th>Módulo</th><th>Versión</th><th>Descripción</th></tr></thead>
+    <tbody>
+    {% for m in modules %}<tr><td>{{ m.name }}</td><td>{{ m.version }}</td><td>{{ m.description }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No hay módulos activos (<code>ZTNMS_MODULES</code> vacío).</p>
+  {% endif %}
+</section>
+{% endblock %}

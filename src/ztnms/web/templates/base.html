@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <title>{% block title %}zt-nms{% endblock %} · zt-nms</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+</head>
+<body{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
+{% if user %}
+<header class="topbar">
+  <a class="brand" href="/">zt-nms</a>
+  <nav class="nav">
+    {% for item in nav %}
+    <a href="{{ item.path }}"{% if path == item.path or (item.path != '/' and path.startswith(item.path)) %} class="active"{% endif %}>{{ item.label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="account">
+    <span class="who">{{ user.username }} <span class="badge">{{ role.label }}</span></span>
+    <a href="/account/password">Contraseña</a>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <button type="submit" class="link">Salir</button>
+    </form>
+  </div>
+</header>
+{% endif %}
+<main class="{% if user %}page{% else %}page narrow{% endif %}">
+  {% block content %}{% endblock %}
+</main>
+<footer class="footer">zt-nms {{ version }}</footer>
+</body>
+</html>

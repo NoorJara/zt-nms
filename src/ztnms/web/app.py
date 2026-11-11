@@ -1,0 +1,227 @@
+"""FastAPI application factory: core pages + routers of the active modules."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.exceptions import HTTPException
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from jinja2 import ChoiceLoader, FileSystemLoader, PrefixLoader
+from sqlalchemy.dialects.postgresql import insert
+
+from ztnms.core.auth import SessionInfo
+from ztnms.core.config import Settings, get_settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.logging import get_logger
+from ztnms.core.models import ModuleState
+from ztnms.core.modules import LoadedModules, load_modules
+from ztnms.core.roles import UserRole
+from ztnms.web.deps import (
+    CSRF_FIELD,
+    LoginRequiredError,
+    PasswordChangeRequiredError,
+    current_session,
+)
+from ztnms.web.state import CORE_PERMISSIONS, WebState
+
+WEB_DIR = Path(__file__).resolve().parent
+log = get_logger("ztnms.web")
+
+
+@dataclass(frozen=True, slots=True)
+class NavItem:
+    label: str
+    path: str
+    min_role: UserRole
+
+
+# Core menu; module entries are appended after these.
+CORE_MENU: list[NavItem] = [NavItem("Inicio", "/", UserRole.VIEWER)]
+
+
+def app_version() -> str:
+    try:
+        return version("ztnms")
+    except PackageNotFoundError:  # pragma: no cover - running from a source tree without install
+        return "0.0.0+unknown"
+
+
+def build_templates(modules: LoadedModules) -> Jinja2Templates:
+    module_loaders = {
+        m.name: FileSystemLoader(str(m.templates)) for m in modules.modules if m.templates
+    }
+    templates = Jinja2Templates(
+        env=_jinja_env(
+            ChoiceLoader(
+                [FileSystemLoader(str(WEB_DIR / "templates")), PrefixLoader(module_loaders)]
+            )
+        )
+    )
+    return templates
+
+
+def _jinja_env(loader: Any) -> Any:
+    from jinja2 import Environment, select_autoescape
+
+    return Environment(
+        loader=loader, autoescape=select_autoescape(["html", "xml"]), auto_reload=False
+    )
+
+
+def nav_for(state: WebState, role: UserRole) -> list[NavItem]:
+    items = [i for i in CORE_MENU if role.at_least(i.min_role)]
+    items += [
+        NavItem(entry.label, entry.path, entry.min_role)
+        for _, entry in state.modules.menu
+        if role.at_least(entry.min_role)
+    ]
+    return items
+
+
+def render(
+    request: Request,
+    template: str,
+    info: SessionInfo | None = None,
+    *,
+    status_code: int = 200,
+    **context: Any,
+) -> Response:
+    state: WebState = request.app.state.zt
+    role = UserRole(info.user.role) if info else None
+    ctx = {
+        "request": request,
+        "user": info.user if info else None,
+        "role": role,
+        "nav": nav_for(state, role) if role else [],
+        "csrf_token": info.session.csrf_token if info else "",
+        "csrf_field": CSRF_FIELD,
+        "version": state.version,
+        "path": request.url.path,
+        **context,
+    }
+    return state.templates.TemplateResponse(request, template, ctx, status_code=status_code)
+
+
+async def _record_module_state(state: WebState) -> None:
+    async with state.session_factory() as db:
+        for m in state.modules.modules:
+            stmt = insert(ModuleState).values(name=m.name, version=m.version)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[ModuleState.name],
+                set_={"version": m.version, "last_seen_at": stmt.excluded.last_seen_at},
+            )
+            await db.execute(stmt)
+        await db.commit()
+
+
+def _security_headers(response: Response) -> None:
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    )
+
+
+def create_app(settings: Settings | None = None, modules: LoadedModules | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    modules = modules if modules is not None else load_modules(settings.module_names)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = create_engine(settings)
+        state = WebState(
+            settings=settings,
+            modules=modules,
+            engine=engine,
+            session_factory=create_session_factory(engine),
+            templates=build_templates(modules),
+            version=app_version(),
+            permissions={**CORE_PERMISSIONS, **modules.permissions},
+        )
+        app.state.zt = state
+        try:
+            await _record_module_state(state)
+        except Exception as exc:  # DB may still be migrating; /health/ready reports it
+            log.warning("module_state_not_recorded", error=type(exc).__name__)
+        log.info("web_started", version=state.version, modules=list(modules.names))
+        yield
+        await engine.dispose()
+
+    app = FastAPI(
+        title="zt-nms",
+        version=app_version(),
+        lifespan=lifespan,
+        docs_url="/api/docs",
+        redoc_url=None,
+        openapi_url="/api/openapi.json",
+    )
+
+    @app.middleware("http")
+    async def headers_mw(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        _security_headers(response)
+        return response
+
+    @app.exception_handler(LoginRequiredError)
+    async def login_required(request: Request, _exc: LoginRequiredError) -> Response:
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": "No autenticado."}, status_code=401)
+        target = quote(request.url.path, safe="/")
+        if request.headers.get("HX-Request"):
+            return Response(status_code=401, headers={"HX-Redirect": f"/login?next={target}"})
+        return RedirectResponse(f"/login?next={target}", status_code=303)
+
+    @app.exception_handler(PasswordChangeRequiredError)
+    async def password_change(request: Request, _exc: PasswordChangeRequiredError) -> Response:
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": "Debe cambiar su contraseña."}, status_code=403)
+        return RedirectResponse("/account/password", status_code=303)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> Response:
+        if request.url.path.startswith("/api/") or request.headers.get("HX-Request"):
+            return JSONResponse(
+                {"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers
+            )
+        info = getattr(request.state, "session_info", None)
+        return render(
+            request,
+            "error.html",
+            info,
+            status_code=exc.status_code,
+            status=exc.status_code,
+            detail=exc.detail,
+        )
+
+    app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
+
+    from ztnms.web.routes import auth_pages, health
+
+    app.include_router(health.router)
+    app.include_router(auth_pages.router)
+
+    for m in modules.modules:
+        if m.router is not None:
+            app.include_router(
+                m.router(), prefix=f"/m/{m.name}", dependencies=[Depends(current_session)]
+            )
+        if m.api_router is not None:
+            app.include_router(
+                m.api_router(), prefix=f"/api/v1/{m.name}", dependencies=[Depends(current_session)]
+            )
+
+    return app

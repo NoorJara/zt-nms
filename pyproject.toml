@@ -79,3 +79,7 @@ markers = [
     "integration: requires `make up` (database) and/or `make lab-up` (snmpsim lab)",
 ]
 addopts = "-ra --strict-markers"
+filterwarnings = [
+    # starlette suggests httpx2 for its TestClient; httpx 0.28 works fine for our tests.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

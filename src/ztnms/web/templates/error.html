@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error {{ status }}{% endblock %}
+{% block content %}
+<section class="card narrow-card">
+  <h1>{% if status == 403 %}Acceso denegado{% elif status == 404 %}No encontrado{% else %}Error {{ status }}{% endif %}</h1>
+  <p>{{ detail }}</p>
+  <p><a href="/">Volver al inicio</a></p>
+</section>
+{% endblock %}
