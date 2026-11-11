@@ -57,7 +57,16 @@ def _is_foreign(change: object) -> bool:
         and "alembic_version" not in text
         and not any(
             t in text
-            for t in ("app_user", "user_session", "document", "module_state", "app_setting")
+            for t in (
+                "app_user",
+                "user_session",
+                "document",
+                "module_state",
+                "app_setting",
+                "snmp_credential",
+                "site",
+                "node",
+            )
         )
     )
 

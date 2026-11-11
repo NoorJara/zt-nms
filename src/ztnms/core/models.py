@@ -12,6 +12,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -19,7 +20,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ztnms.core.db import Base
@@ -96,3 +97,78 @@ class AppSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+# --- inventory (M2) -------------------------------------------------------------------------------
+
+
+class SnmpCredential(Base):
+    """Reusable SNMP credential profile (v2c community or v3 USM user). Secrets are encrypted."""
+
+    __tablename__ = "snmp_credential"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    version: Mapped[str] = mapped_column(String(8))  # v2c | v3
+    username: Mapped[str | None] = mapped_column(String(32))
+    security_level: Mapped[str | None] = mapped_column(String(16))
+    auth_protocol: Mapped[str | None] = mapped_column(String(16))
+    priv_protocol: Mapped[str | None] = mapped_column(String(16))
+    context_name: Mapped[str | None] = mapped_column(String(32))
+    # Fernet(JSON {"community"} | {"auth_key", "priv_key"}); never logged, never shown.
+    secret_enc: Mapped[bytes] = mapped_column(LargeBinary)
+    use_for_traps: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Site(Base):
+    __tablename__ = "site"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    region: Mapped[str | None] = mapped_column(String(120))
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    snmp_credential_id: Mapped[int | None] = mapped_column(
+        ForeignKey("snmp_credential.id", ondelete="RESTRICT")
+    )
+    cli_method: Mapped[str | None] = mapped_column(String(8))
+    cli_port: Mapped[int | None] = mapped_column(Integer)
+    attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Node(Base):
+    __tablename__ = "node"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    origin: Mapped[str] = mapped_column(
+        String(16), default="discovered", server_default="discovered"
+    )
+    verification: Mapped[str] = mapped_column(
+        String(16), default="confirmed", server_default="confirmed"
+    )
+    site_id: Mapped[int] = mapped_column(ForeignKey("site.id", ondelete="RESTRICT"), index=True)
+    mgmt_ip: Mapped[str] = mapped_column(INET, unique=True)
+    sys_name: Mapped[str | None] = mapped_column(String(255))
+    sys_object_id: Mapped[str | None] = mapped_column(String(255))
+    vendor: Mapped[str | None] = mapped_column(String(64))
+    family: Mapped[str | None] = mapped_column(String(64))
+    model: Mapped[str | None] = mapped_column(String(128))
+    os: Mapped[str | None] = mapped_column(String(64))
+    os_version: Mapped[str | None] = mapped_column(String(64))
+    role: Mapped[str] = mapped_column(String(16))
+    profile_id: Mapped[str | None] = mapped_column(String(64))
+    snmp_credential_id: Mapped[int | None] = mapped_column(
+        ForeignKey("snmp_credential.id", ondelete="RESTRICT"), index=True
+    )
+    cli_method: Mapped[str | None] = mapped_column(String(8))
+    cli_port: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_discovery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
