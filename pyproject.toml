@@ -38,6 +38,8 @@ dev = [
 ]
 # Lab-only tooling. Never shipped in the product image.
 lab = [
+    # pysnmp needs it for SNMPv3 AES/DES but does not declare it ("Ciphering services not available").
+    "cryptography>=50,<51",
     # snmpsim 1.2.2 imports pysmi without declaring it (upstream packaging bug).
     "pysmi>=2.0,<3",
     "snmpsim>=1.2.2,<2",

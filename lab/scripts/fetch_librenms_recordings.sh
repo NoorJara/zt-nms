@@ -10,8 +10,19 @@ DEST="$(cd "$(dirname "$0")/.." && pwd)/recordings/librenms"
 
 # file  sha256
 FILES=(
+  # Huawei (priority vendor): NE8000, NE40E/CX600-class, NE05E access, S-series and CE switches
   "vrp_ne8000-m8.snmprec 3decb9e7eea574238f7e37d557bd7ad169d6cb626b61f033bde8f51cca1e8677"
-  "iosxe_asr920.snmprec  c815e45aad8cbf4832cfe7ce780e90d979abd56b60301029b66cff8a948e35e5"
+  "vrp_ne.snmprec ad826199c8cc1bd90c9edeaf7338434691351a5d2bc4c47aecb60b3400da80ca"
+  "vrp_ne05e.snmprec 192ead3b2ffb2a1db40051c6542d83dc8683437bc2f318e22102a1ba4fb42fff"
+  "vrp_5720.snmprec d7e3492d32b2956df40b655a0b4e50737af4fb45ec99b4a66a2a9a956180176a"
+  "vrp_ce12804-entity.snmprec de5f7e63070e9100a067f8e0a315c450eaf9f61b3ba1d7bfea8f429b7ddaa88a"
+  # Cisco
+  "iosxe_asr920.snmprec c815e45aad8cbf4832cfe7ce780e90d979abd56b60301029b66cff8a948e35e5"
+  # Raisecom
+  "raisecom-ros.snmprec 42d4943c336263a620cd49210917aa2354c519ece475365baac877e9204c2d57"
+  # Ericsson: IPOS router (SSR 8020) and MINI-LINK TN
+  "ericsson-ipos_ssr8020.snmprec 2f636c55611bc78fef4d0950aa7f381c13531b8b590637ad07ff83bc26d3adb4"
+  "ericsson-tn_tn.snmprec 0ef6a305d75d7fe86fe81e37d708baa74e7691ebc8cb106dd5de4595137f9232"
 )
 
 mkdir -p "$DEST"

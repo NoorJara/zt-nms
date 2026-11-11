@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Start snmpsim with one IP and one community per simulated node.
+# Start snmpsim with one IP, one community and one independent SNMP engine per simulated node.
 #
 # /etc/zt-lab/nodes.conf lines: <ip> <community> <recording path relative to /recordings>
 #
-# snmpsim maps SNMPv1/v2c community -> data file "<data-dir>/<community>.snmprec", so each node is
-# reached with ITS OWN IP + ITS OWN community. Limitation (snmpsim 1.2.2): every IP answers every
-# community, so a wrong IP/community pair returns another node's data. Always use the pair listed
-# in nodes.conf. (Per-IP selection in snmpsim only works for v2c through md5-named directories,
-# which is undocumented and fragile; see docs/LAB.md.)
+# Each node gets its own engine (--v3-engine-id auto ...) with its own data dir and endpoint, so a node
+# answers only on its own IP and only to its own community (verified in M2). SNMPv3 nodes are served by
+# zt-lab-snmpd-v3 instead: snmpsim 1.2.2 drops v3 requests with an empty context (see docs/LAB.md).
 set -euo pipefail
 
 NODES_CONF="${NODES_CONF:-/etc/zt-lab/nodes.conf}"
@@ -17,10 +15,10 @@ IFACE="${IFACE:-eth0}"
 
 rm -rf -- "${DATA_DIR:?}" "${CACHE_DIR:?}"
 mkdir -p "$DATA_DIR" "$CACHE_DIR"
-endpoints=()
+engines=()
 declare -A seen=()
 n=0
-while read -r ip community recording; do
+while read -r ip community recording v3spec; do
   [[ -z "${ip:-}" || "$ip" == \#* ]] && continue
   src="/recordings/$recording"
   [[ -f "$src" ]] || { echo "missing recording: $src (run make lab-fetch)" >&2; exit 1; }
@@ -32,8 +30,19 @@ while read -r ip community recording; do
   # Gratuitous ARP: the container MAC changes on every re-create, and peers (the host bridge)
   # would otherwise keep the old MAC cached for this secondary IP and drop the first packets.
   arping -q -U -c 2 -I "$IFACE" "$ip" || true
-  cp "$src" "$DATA_DIR/$community.snmprec"
-  endpoints+=("--agent-udpv4-endpoint=$ip:161")
+  mkdir -p "$DATA_DIR/node$n"
+  cp "$src" "$DATA_DIR/node$n/$community.snmprec"
+  engines+=(--v3-engine-id auto --data-dir="$DATA_DIR/node$n" "--agent-udpv4-endpoint=$ip:161")
+  # Optional 4th column v3:<user>:<auth>:<auth-key>:<priv>:<priv-key> adds a v3 user to this engine.
+  # snmpsim answers v3 only with an explicit context name (= the community); used to test the
+  # Reeder AES-192/256 ("-C") variants, which net-snmp's snmpd does not implement.
+  if [[ -n "${v3spec:-}" && "$v3spec" != \#* ]]; then
+    IFS=: read -r tag v3user v3auth v3authkey v3priv v3privkey <<<"$v3spec"
+    [[ "$tag" == "v3" ]] || { echo "bad v3 spec for $ip: $v3spec" >&2; exit 1; }
+    engines+=(--v3-user="$v3user" --v3-auth-proto="$v3auth" --v3-auth-key="$v3authkey"
+              --v3-priv-proto="$v3priv" --v3-priv-key="$v3privkey")
+    echo "        v3 user $v3user ($v3auth/$v3priv, context '$community')"
+  fi
   echo "node $n: $ip community=$community recording=$recording"
   n=$((n + 1))
 done < "$NODES_CONF"
@@ -42,7 +51,6 @@ done < "$NODES_CONF"
 chown -R nobody:nogroup "$DATA_DIR" "$CACHE_DIR"
 
 exec snmpsim-command-responder \
-  --data-dir="$DATA_DIR" \
   --cache-dir="$CACHE_DIR" \
   --process-user=nobody --process-group=nogroup \
-  "${endpoints[@]}" "$@"
+  "$@" "${engines[@]}"

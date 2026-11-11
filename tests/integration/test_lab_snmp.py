@@ -1,8 +1,9 @@
-"""The simulated lab (``make lab-up``) answers SNMP on every node in lab/snmpsim/nodes.conf."""
+"""The simulated lab (``make lab-up``): v2c nodes (snmpsim) and the SNMPv3 node (net-snmp)."""
 
 import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pysnmp.hlapi.v3arch.asyncio import (
@@ -12,27 +13,44 @@ from pysnmp.hlapi.v3arch.asyncio import (
     ObjectType,
     SnmpEngine,
     UdpTransportTarget,
+    UsmUserData,
     bulk_walk_cmd,
     get_cmd,
+    usmAesBlumenthalCfb192Protocol,
+    usmAesBlumenthalCfb256Protocol,
+    usmAesCfb128Protocol,
+    usmAesCfb192Protocol,
+    usmAesCfb256Protocol,
+    usmHMAC192SHA256AuthProtocol,
+    usmHMAC256SHA384AuthProtocol,
+    usmHMAC384SHA512AuthProtocol,
+    usmHMACSHAAuthProtocol,
 )
 
-NODES_CONF = Path(__file__).parents[2] / "lab" / "snmpsim" / "nodes.conf"
-
+LAB = Path(__file__).parents[2] / "lab"
 SYS_DESCR = "1.3.6.1.2.1.1.1.0"
 SYS_OBJECT_ID = "1.3.6.1.2.1.1.2.0"
 IF_HC_IN_OCTETS_ETH0 = "1.3.6.1.2.1.31.1.1.1.6.2"
+V3_NODE = "172.31.10.21"
 
-# Expected enterprise subtree of sysObjectID per lab community (ARCHITECTURE section 4.2).
-EXPECTED_ENTERPRISE = {
-    "zt-huawei-vrp": "1.3.6.1.4.1.2011.",
-    "zt-cisco-iosxe": "1.3.6.1.4.1.9.",
-    "zt-generic": "1.3.6.1.4.1.8072.",
+# Expected sysObjectID per lab community (identity of each recording).
+EXPECTED_OID = {
+    "zt-huawei-ne8000": "1.3.6.1.4.1.2011.2.360.1.9",
+    "zt-huawei-ne40e": "1.3.6.1.4.1.2011.2.62.30",
+    "zt-huawei-ne05e": "1.3.6.1.4.1.2011.2.297.14",
+    "zt-huawei-s5720": "1.3.6.1.4.1.2011.2.23.291",
+    "zt-huawei-ce12800": "1.3.6.1.4.1.2011.2.239.1",
+    "zt-cisco-iosxe": "1.3.6.1.4.1.9.1.2102",
+    "zt-raisecom-ros": "1.3.6.1.4.1.8886.23.191",
+    "zt-ericsson-ipos": "1.3.6.1.4.1.193.218.1.17",
+    "zt-ericsson-tn": "1.3.6.1.4.1.193.81.1.1.3",
+    "zt-generic": "1.3.6.1.4.1.8072.3.2.10",
 }
 
 
 def lab_nodes() -> list[tuple[str, str]]:
     nodes = []
-    for line in NODES_CONF.read_text().splitlines():
+    for line in (LAB / "snmpsim" / "nodes.conf").read_text().splitlines():
         parts = line.split()
         if parts and not parts[0].startswith("#"):
             nodes.append((parts[0], parts[1]))
@@ -46,31 +64,46 @@ async def engine() -> AsyncIterator[SnmpEngine]:
     eng.close_dispatcher()
 
 
-async def snmp_get(engine: SnmpEngine, ip: str, community: str, *oids: str) -> dict[str, object]:
-    target = await UdpTransportTarget.create((ip, 161), timeout=2, retries=1)
+async def raw_get(
+    engine: SnmpEngine, ip: str, auth: Any, *oids: str, context: str = "", wait: float = 2
+) -> tuple[str | None, dict[str, object]]:
+    """Return (error, values). error is None on success."""
+    target = await UdpTransportTarget.create((ip, 161), timeout=wait, retries=1)
     err_ind, err_status, _, var_binds = await get_cmd(
         engine,
-        CommunityData(community, mpModel=1),
+        auth,
         target,
-        ContextData(),
+        ContextData(contextName=context),
         *(ObjectType(ObjectIdentity(oid)) for oid in oids),
     )
     if err_ind:
-        pytest.fail(f"{ip} ({community}): {err_ind}. Is the lab up? Run `make lab-up`.")
-    assert not err_status, f"{ip}: {err_status.prettyPrint()}"
-    return {str(name): value for name, value in var_binds}
+        return str(err_ind), {}
+    if err_status:
+        return err_status.prettyPrint(), {}
+    return None, {str(name): value for name, value in var_binds}
 
 
-def test_lab_has_the_three_m0_nodes() -> None:
-    assert {c for _, c in lab_nodes()} == set(EXPECTED_ENTERPRISE)
-    assert all(ip.startswith("172.31.10.") for ip, _ in lab_nodes())
+async def v2c_get(engine: SnmpEngine, ip: str, community: str, *oids: str) -> dict[str, object]:
+    err, values = await raw_get(engine, ip, CommunityData(community, mpModel=1), *oids)
+    if err:
+        pytest.fail(f"{ip} ({community}): {err}. Is the lab up? Run `make lab-up`.")
+    return values
+
+
+# --- v2c nodes (snmpsim, one engine per node) --------------------------------------------------
+
+
+def test_lab_inventory() -> None:
+    assert {c for _, c in lab_nodes()} == set(EXPECTED_OID)
+    assert (
+        sum(c.startswith("zt-huawei") for _, c in lab_nodes()) >= 5
+    )  # Huawei is the priority vendor
 
 
 @pytest.mark.parametrize(("ip", "community"), lab_nodes())
 async def test_node_identity(engine: SnmpEngine, ip: str, community: str) -> None:
-    values = await snmp_get(engine, ip, community, SYS_OBJECT_ID, SYS_DESCR)
-    sys_object_id = str(values[SYS_OBJECT_ID])
-    assert sys_object_id.startswith(EXPECTED_ENTERPRISE[community])
+    values = await v2c_get(engine, ip, community, SYS_OBJECT_ID, SYS_DESCR)
+    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID[community]
     assert str(values[SYS_DESCR])
 
 
@@ -85,8 +118,9 @@ async def test_node_is_walkable(engine: SnmpEngine, ip: str, community: str) -> 
         ContextData(),
         0,
         25,
-        ObjectType(ObjectIdentity("1.3.6.1.2.1.2")),  # interfaces subtree (ifTable)
+        ObjectType(ObjectIdentity("1.3.6.1.2.1")),
         lexicographicMode=False,
+        maxRows=60,
     ):
         assert not err_ind, err_ind
         assert not err_status, err_status
@@ -94,27 +128,174 @@ async def test_node_is_walkable(engine: SnmpEngine, ip: str, community: str) -> 
     assert count > 0
 
 
+async def test_each_ip_answers_only_its_own_community(engine: SnmpEngine) -> None:
+    (ip_a, _), (_, community_b) = lab_nodes()[0], lab_nodes()[1]
+    err, _ = await raw_get(
+        engine, ip_a, CommunityData(community_b, mpModel=1), SYS_OBJECT_ID, wait=0.5
+    )
+    assert err is not None  # timeout: strict per-IP isolation (one snmpsim engine per node)
+
+
 async def test_generic_counters_advance(engine: SnmpEngine) -> None:
     ip = next(ip for ip, c in lab_nodes() if c == "zt-generic")
-    first = int(single_value(await snmp_get(engine, ip, "zt-generic", IF_HC_IN_OCTETS_ETH0)))
+    first = int(
+        (await v2c_get(engine, ip, "zt-generic", IF_HC_IN_OCTETS_ETH0))[IF_HC_IN_OCTETS_ETH0]
+    )  # type: ignore[call-overload]
     await asyncio.sleep(1.1)
-    second = int(single_value(await snmp_get(engine, ip, "zt-generic", IF_HC_IN_OCTETS_ETH0)))
+    second = int(
+        (await v2c_get(engine, ip, "zt-generic", IF_HC_IN_OCTETS_ETH0))[IF_HC_IN_OCTETS_ETH0]
+    )  # type: ignore[call-overload]
     assert second > first
 
 
-async def test_unknown_community_gets_no_answer(engine: SnmpEngine) -> None:
-    ip, _ = lab_nodes()[0]
-    target = await UdpTransportTarget.create((ip, 161), timeout=0.5, retries=0)
-    err_ind, *_ = await get_cmd(
+# --- SNMPv3 node (net-snmp snmpd proxying the Raisecom ROS recording) -------------------------
+
+V3_OK = [
+    ("ztv3-noauth", None, None, None, None),
+    ("ztv3-sha", usmHMACSHAAuthProtocol, "zt-lab-auth-sha1", None, None),
+    (
+        "ztv3-sha256-aes128",
+        usmHMAC192SHA256AuthProtocol,
+        "zt-lab-auth-256",
+        usmAesCfb128Protocol,
+        "zt-lab-priv-128",
+    ),
+    (
+        "ztv3-sha384-aes192",
+        usmHMAC256SHA384AuthProtocol,
+        "zt-lab-auth-384",
+        usmAesBlumenthalCfb192Protocol,
+        "zt-lab-priv-192",
+    ),
+    (
+        "ztv3-sha512-aes256",
+        usmHMAC384SHA512AuthProtocol,
+        "zt-lab-auth-512",
+        usmAesBlumenthalCfb256Protocol,
+        "zt-lab-priv-256",
+    ),
+    (
+        "ztv3-sha-aes256",
+        usmHMACSHAAuthProtocol,
+        "zt-lab-auth-sha256b",
+        usmAesBlumenthalCfb256Protocol,
+        "zt-lab-priv-sha256b",
+    ),
+]
+
+
+def usm(user: str, auth: Any, auth_key: str | None, priv: Any, priv_key: str | None) -> UsmUserData:
+    kwargs: dict[str, Any] = {}
+    if auth is not None:
+        kwargs["authProtocol"] = auth
+    if priv is not None:
+        kwargs["privProtocol"] = priv
+    return UsmUserData(user, auth_key, priv_key, **kwargs)
+
+
+@pytest.mark.parametrize("user", V3_OK, ids=[u[0] for u in V3_OK])
+async def test_v3_node_answers_every_level_and_protocol(
+    engine: SnmpEngine, user: tuple[Any, ...]
+) -> None:
+    err, values = await raw_get(engine, V3_NODE, usm(*user), SYS_OBJECT_ID)
+    assert err is None, err
+    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID["zt-raisecom-ros"]  # proxied identity
+
+
+async def test_v3_node_proxies_lldp(engine: SnmpEngine) -> None:
+    target = await UdpTransportTarget.create((V3_NODE, 161), timeout=2, retries=1)
+    rows = 0
+    async for err_ind, _, _, var_binds in bulk_walk_cmd(
         engine,
-        CommunityData("not-a-lab-community", mpModel=1),
+        usm(*V3_OK[0]),
         target,
         ContextData(),
-        ObjectType(ObjectIdentity(SYS_OBJECT_ID)),
+        0,
+        25,
+        ObjectType(ObjectIdentity("1.0.8802.1.1.2.1.4")),
+        lexicographicMode=False,
+    ):
+        assert not err_ind
+        rows += len(var_binds)
+    assert rows > 0
+
+
+async def test_v3_wrong_key_is_an_authentication_error(engine: SnmpEngine) -> None:
+    user = (
+        "ztv3-sha512-aes256",
+        usmHMAC384SHA512AuthProtocol,
+        "wrong-password",
+        usmAesBlumenthalCfb256Protocol,
+        "zt-lab-priv-256",
     )
-    assert err_ind  # request timed out
+    err, _ = await raw_get(engine, V3_NODE, usm(*user), SYS_OBJECT_ID)
+    assert err is not None
+    assert "digest" in err.lower()  # pysnmp: "Wrong SNMP PDU digest" (usmStatsWrongDigests)
 
 
-def single_value(values: dict[str, object]) -> object:
-    (value,) = values.values()
-    return value
+async def test_v3_unknown_user(engine: SnmpEngine) -> None:
+    err, _ = await raw_get(
+        engine, V3_NODE, usm("nobody-here", None, None, None, None), SYS_OBJECT_ID
+    )
+    assert err is not None
+    assert "unknown" in err.lower() or "Unknown" in err
+
+
+async def test_v3_node_refuses_v2c(engine: SnmpEngine) -> None:
+    err, _ = await raw_get(
+        engine, V3_NODE, CommunityData("zt-raisecom-ros", mpModel=1), SYS_OBJECT_ID, wait=0.5
+    )
+    assert err is not None
+
+
+# --- AES-192/256 variants: Blumenthal (net-snmp) vs Reeder "-C" (snmpsim, explicit context) ----
+
+
+async def test_aes256_variants_differ_with_sha1(engine: SnmpEngine) -> None:
+    blumenthal = (
+        "ztv3-sha-aes256",
+        usmHMACSHAAuthProtocol,
+        "zt-lab-auth-sha256b",
+        usmAesBlumenthalCfb256Protocol,
+        "zt-lab-priv-sha256b",
+    )
+    reeder_on_blumenthal = (*blumenthal[:3], usmAesCfb256Protocol, blumenthal[4])
+    ok, _ = await raw_get(engine, V3_NODE, usm(*blumenthal), SYS_OBJECT_ID)
+    bad, _ = await raw_get(engine, V3_NODE, usm(*reeder_on_blumenthal), SYS_OBJECT_ID, wait=1)
+    assert ok is None
+    assert bad is not None
+
+    reeder = (
+        "ztv3-sha-aes256c",
+        usmHMACSHAAuthProtocol,
+        "zt-lab-auth-r256",
+        usmAesCfb256Protocol,
+        "zt-lab-priv-r256",
+    )
+    blumenthal_on_reeder = (*reeder[:3], usmAesBlumenthalCfb256Protocol, reeder[4])
+    ok, _ = await raw_get(engine, "172.31.10.13", usm(*reeder), SYS_OBJECT_ID, context="zt-generic")
+    bad, _ = await raw_get(
+        engine,
+        "172.31.10.13",
+        usm(*blumenthal_on_reeder),
+        SYS_OBJECT_ID,
+        context="zt-generic",
+        wait=1,
+    )
+    assert ok is None, ok
+    assert bad is not None
+
+
+async def test_aes192_reeder_node(engine: SnmpEngine) -> None:
+    reeder = (
+        "ztv3-sha-aes192c",
+        usmHMACSHAAuthProtocol,
+        "zt-lab-auth-r192",
+        usmAesCfb192Protocol,
+        "zt-lab-priv-r192",
+    )
+    err, values = await raw_get(
+        engine, "172.31.10.16", usm(*reeder), SYS_OBJECT_ID, context="zt-ericsson-tn"
+    )
+    assert err is None, err
+    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID["zt-ericsson-tn"]

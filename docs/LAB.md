@@ -25,31 +25,57 @@ Cuando exista un walk real (anonimizado), se agrega a `lab/recordings/real/` y p
 
 ## Uso rápido
 ```bash
-make lab-up     # descarga grabaciones fijadas, construye zt-lab/snmpsim, recrea el contenedor y espera "healthy"
-snmpwalk -v2c -c zt-huawei-vrp 172.31.10.11 system
+make lab-up     # descarga grabaciones fijadas, construye imágenes, recrea contenedores y espera "healthy"
+snmpwalk -v2c -c zt-huawei-ne8000 172.31.10.11 system
+snmpget -v3 -l authPriv -u ztv3-sha512-aes256 -a SHA-512 -A zt-lab-auth-512 -x AES-256 -X zt-lab-priv-256 \
+        172.31.10.21 sysDescr.0
 make lab-down   # elimina SOLO el proyecto compose zt-lab
 ```
-Nodos actuales (`lab/snmpsim/nodes.conf`):
 
-| IP | Comunidad | Grabación | sysObjectID |
+Nodos v2c (`lab/snmpsim/nodes.conf`, cada IP responde **solo** a su comunidad):
+
+| IP | Comunidad | Grabación | Equipo | sysObjectID |
+|---|---|---|---|---|
+| .11 | `zt-huawei-ne8000` | `librenms/vrp_ne8000-m8` | Huawei NetEngine 8000 M8, VRP 8.200 | 2011.2.360.1.9 |
+| .17 | `zt-huawei-ne40e` | `librenms/vrp_ne` | Huawei NE40E/CX600 (tarjetas `CX68…`; `sysDescr` sin versión) | 2011.2.62.30 |
+| .18 | `zt-huawei-ne05e` | `librenms/vrp_ne05e` | Huawei NE05E-SQ (acceso, clase ATN), VRP 8.220 | 2011.2.297.14 |
+| .19 | `zt-huawei-s5720` | `librenms/vrp_5720` | Huawei switch S5720, VRP 5.170 | 2011.2.23.291 |
+| .20 | `zt-huawei-ce12800` | `librenms/vrp_ce12804-entity` | Huawei switch CE12800, VRP 8.150 | 2011.2.239.1 |
+| .12 | `zt-cisco-iosxe` | `librenms/iosxe_asr920` | Cisco ASR920, IOS-XE | 9.1.2102 |
+| .14 | `zt-raisecom-ros` | `librenms/raisecom-ros` | Raisecom RAX711 (ROS), con LLDP | 8886.23.191 |
+| .15 | `zt-ericsson-ipos` | `librenms/ericsson-ipos_ssr8020` | Ericsson SSR 8020 (IPOS) | 193.218.1.17 |
+| .16 | `zt-ericsson-tn` | `librenms/ericsson-tn_tn` | Ericsson MINI-LINK TN | 193.81.1.1.3 |
+| .13 | `zt-generic` | `synthetic/generic-linux` | net-snmp Linux, contadores que avanzan | 8072.3.2.10 |
+
+(OIDs abreviados: prefijo `1.3.6.1.4.1.`.) No hay grabación pública de un ATN ni de un CX "puros": sus reglas de
+fingerprint quedan marcadas "sin validar con grabación" hasta tener un walk real anonimizado.
+
+Nodo SNMPv3 (`zt-lab-snmpd-v3`, 172.31.10.21): net-snmp `snmpd` real que **solo habla v3** (contexto vacío, como
+los equipos) y reenvía por proxy v2c los datos del nodo Raisecom ROS (.14), así tiene identidad y datos reales.
+Usuarios (`lab/snmpd-v3/v3-users.conf`, datos de prueba, no secretos):
+
+| Usuario | Nivel | Auth | Priv |
 |---|---|---|---|
-| 172.31.10.11 | `zt-huawei-vrp` | `librenms/vrp_ne8000-m8.snmprec` (NE8000 M8, VRP 8) | 1.3.6.1.4.1.2011.2.360.1.9 |
-| 172.31.10.12 | `zt-cisco-iosxe` | `librenms/iosxe_asr920.snmprec` (ASR920, IOS-XE) | 1.3.6.1.4.1.9.1.2102 |
-| 172.31.10.13 | `zt-generic` | `synthetic/generic-linux.snmprec` (net-snmp Linux, contadores que avanzan) | 1.3.6.1.4.1.8072.3.2.10 |
+| `ztv3-noauth` | noAuthNoPriv | — | — |
+| `ztv3-sha` | authNoPriv | SHA-1 | — |
+| `ztv3-sha256-aes128` | authPriv | SHA-256 | AES-128 |
+| `ztv3-sha384-aes192` | authPriv | SHA-384 | AES-192 (Blumenthal) |
+| `ztv3-sha512-aes256` | authPriv | SHA-512 | AES-256 (Blumenthal) |
+| `ztv3-sha-aes256` | authPriv | SHA-1 | AES-256 (Blumenthal) |
 
-Para agregar un nodo: una línea `<ip> <comunidad> <grabación>` en `nodes.conf` (IP en 172.31.10.2–127,
-comunidad única) y `make lab-up`.
+Variantes **Reeder ("-C")** de AES-192/256 (las que usan muchos Cisco): net-snmp no las implementa, así que se
+prueban contra snmpsim con **contexto explícito** (= la comunidad): `ztv3-sha-aes256c` en .13 (contexto
+`zt-generic`) y `ztv3-sha-aes192c` en .16 (contexto `zt-ericsson-tn`), ambos con SHA-1.
+
+Para agregar un nodo v2c: una línea `<ip> <comunidad> <grabación>` en `nodes.conf` (IP en .2–.127, comunidad
+única) y `make lab-up`.
 
 ## Capa 1 — snmpsim (identidad de vendor y volumen)
 - Paquete `snmpsim` (lextudio) 1.2.2. Responde con datos de archivos `.snmprec` (`OID|tipo|valor`).
   Las versiones de la imagen salen de `uv.lock` (grupo `lab`, `make lab-requirements`, con hashes).
-- Un nodo simulado = **una IP de laboratorio + una comunidad propia + un archivo `.snmprec`**.
-  snmpsim selecciona el archivo por comunidad (`<comunidad>.snmprec`); la IP la asigna el entrypoint
-  como IP secundaria del contenedor.
-- **Limitación conocida:** todas las IPs responden a todas las comunidades del laboratorio; un par
-  IP/comunidad equivocado devuelve datos de otro nodo. Siempre usar el par de `nodes.conf`.
-  (snmpsim 1.2.2 solo permite elegir archivo por IP en v2c mediante directorios con nombres md5,
-  un mecanismo no documentado; se descartó por frágil — ADR-006.)
+- Un nodo simulado = **una IP + una comunidad + un archivo `.snmprec` + un motor SNMP propio** de snmpsim
+  (`--v3-engine-id auto --data-dir … --agent-udpv4-endpoint …` por nodo). Así cada IP responde solo a su
+  comunidad: la limitación de M0 (cualquier IP respondía a cualquier comunidad) quedó resuelta en M2.
 - Contenedor `zt-lab-snmpsim` en la red Docker `zt-lab-sim` (172.31.10.0/24), una IP por nodo simulado.
   Docker asigna IPs dinámicas solo en .128–.255; .2–.127 quedan para nodos simulados.
 - Detalles verificados en M0:
@@ -60,6 +86,13 @@ comunidad única) y `make lab-up`.
   - `make lab-up` siempre recrea el contenedor y el índice de snmpsim se reconstruye en cada arranque,
     para que un cambio en `nodes.conf` o en una grabación no quede oculto por la caché.
   - snmpsim 1.2.2 importa `pysmi` sin declararlo como dependencia; se agregó al grupo `lab`.
+- Detalles verificados en M2:
+  - pysnmp necesita `cryptography` para AES pero no la declara (error "Ciphering services not available");
+    se agregó al grupo `lab`.
+  - snmpsim autentica v3 pero descarta peticiones con **contexto vacío** → el nodo v3 usa net-snmp.
+  - Las variantes Reeder y Blumenthal de AES-192/256 solo difieren con hash corto (SHA-1, y SHA-224 para
+    AES-256): con SHA-256/384/512 la clave ya alcanza y ambas funcionan. Por eso los usuarios de prueba de
+    variantes usan SHA-1.
 - Contadores que avanzan: usar los módulos de variación de snmpsim (`numeric`) para `ifHCInOctets` etc.
 - Fuentes de grabaciones:
   - `lab/recordings/librenms/`: subconjunto de `tests/snmpsim/*.snmprec` de LibreNMS (walks reales).
@@ -76,10 +109,11 @@ comunidad única) y `make lab-up`.
 - Objetivo inicial: 30–50 nodos (mezcla de los cuatro vendors + genéricos).
 
 ## SNMPv3 en el laboratorio (desde M2)
-El laboratorio debe tener al menos un nodo simulado respondiendo por SNMPv3 (ADR-019), con usuarios que cubran
-los niveles `noAuthNoPriv`/`authNoPriv`/`authPriv` y los protocolos SHA-1/SHA-2 y AES-128/192/256.
-Verificado: snmpsim 1.2.2 autentica v3 pero **descarta las peticiones con contexto vacío** (las que usan los
-equipos reales); por eso los nodos v3 se implementan con otro agente (ver plan de M2).
+Nodo `zt-lab-snmpd-v3` (ver "Uso rápido"): `debian:trixie-slim` + net-snmp 5.9.4. Solo inicializa los módulos
+del framework SNMP (USM, VACM, engine) y `proxy`; las MIB de datos vienen del nodo snmpsim por proxy en `.1.0`
+y `.1.3` (incluye LLDP-MIB). Diferencia esperada con el walk directo: solo el grupo `snmpEngine`, que es el del
+agente real. No acepta v1/v2c. Variante de AES que usa **Huawei VRP: sin confirmar** (se verificará con un
+equipo real; el perfil de credencial permite elegir la variante).
 
 ## Capa 2 — containerlab + FRRouting (red viva)
 - Topología `lab/topologies/core.clab.yml`, nombre de lab `zt-lab`, red de gestión propia
