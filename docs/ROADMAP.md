@@ -19,12 +19,13 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M2 | SNMP v2c + fingerprint (alta de nodo en la web) | ⬜ |
 | M3 | Base de MIBs compilada | ⬜ |
 | M4 | Discovery dirigido + catálogo en la web | ⬜ |
-| M5 | Adaptador CLI (SSH/Telnet) + topología LLDP/CDP + sugerencias de alta | ⬜ |
+| M5 | CLI (SSH/Telnet) + topología LLDP/CDP propia + sugerencias de alta + vista web de topología | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
 | M7 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
 | M8 | Alertas + receptor de traps v1/v2c | ⬜ |
 | M9 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
-| M10 | IA + RAG (activable; agente usa validadores) | ⬜ |
+| M10 | Conectores de datos externos (opcional) | ⬜ |
+| M11 | IA + RAG (activable; agente usa validadores) | ⬜ |
 | Backlog | SNMPv3 · transporte de microondas · perfiles solo con walks reales | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
@@ -89,8 +90,8 @@ re-discovery detecta interfaz nueva/eliminada; regla de instalabilidad cumplida.
 ## M5 — Adaptador CLI + topología LLDP/CDP
 - Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);
   ADR Netmiko vs Scrapli. Advertencia de Telnet en la UI.
-- Topología LLDP por SNMP (principal), CDP (complemento), CLI (alternativa) e importador de la base LLDP del
-  usuario; precedencia, `needs_review`, sugerencias de alta; refresco 12 h, bajo demanda y por `lldpRemTablesChange`.
+- Topología LLDP **propia**: SNMP (principal), CDP (complemento) y CLI (alternativa); precedencia,
+  `needs_review`, sugerencias de alta (la base LLDP del usuario llega como conector en M10); refresco 12 h, bajo demanda y por `lldpRemTablesChange`.
 - **Vista web de topología** (ARCHITECTURE §9.1): Cytoscape.js vendorizado; enlaces con el nombre de
   interfaz normalizado en ambos extremos; panel de enlace con ambos extremos lado a lado (los campos de
   potencia/errores/validación quedan "sin datos" hasta que lleguen sus capas); panel de nodo; color por
@@ -135,7 +136,20 @@ como evento; regla de instalabilidad cumplida.
 **Terminado cuando:** la topología del lab (física y lógica) se descubre sola y refleja un enlace caído;
 regla de instalabilidad cumplida.
 
-## M10 — IA + RAG (parte del producto, activable)
+## M10 — Conectores de datos externos (opcional)
+- Módulo `connectors` (ARCHITECTURE §10): MySQL, PostgreSQL, SQLite, CSV/Excel; solo lectura; credenciales
+  cifradas; ADR de drivers.
+- Flujo web: conectar → explorar con vista previa → mapear a sitio/nodo/enlace/inventario → simular → importar;
+  mapeos guardados, importación única o programada; exportar/importar paquete para servidores sin acceso.
+- Contraste con lo descubierto: confirmado / importado no verificado / conflicto (gana lo descubierto,
+  diferencia a revisión). Caso de uso: base LLDP del usuario (muestra anonimizada).
+**Terminado cuando:** una base de prueba (MySQL y SQLite del lab, y un CSV) se mapea e importa desde la web;
+la simulación coincide con el resultado real; un dato que coincide queda confirmado, uno nuevo queda "no
+verificado" y uno contradictorio no pisa lo descubierto y aparece en revisión; el conector nunca escribe en
+la fuente (probado con usuario de solo lectura); zt-nms funciona igual con el módulo desactivado; regla de
+instalabilidad cumplida.
+
+## M11 — IA + RAG (parte del producto, activable)
 - Activable con `ZTNMS_AI_ENABLED`; con IA desactivada todo lo demás funciona igual.
 - RAG sobre: MIBs, eventos y alertas con sus etiquetas (ack, causa raíz, falso positivo), inventario y
   topología, y documentos subidos (M1).
@@ -153,4 +167,4 @@ agente puede escribir; regla de instalabilidad cumplida.
 - SNMPv3 (el modelo ya guarda `version` en `snmp_credential`).
 - Transporte de microondas: Huawei RTN 950/980, gama de microondas Ericsson (LibreNMS tiene la grabación `ericsson-ml`).
 - Perfiles que solo se pueden validar con walks reales anonimizados.
-- Importadores Zabbix/PRTG; LDAP; NETCONF/gNMI y northbound de gestores de vendor (como adaptadores de fuente).
+- Conectores para inventarios Zabbix/PRTG; LDAP; NETCONF/gNMI y northbound de gestores de vendor (como adaptadores de fuente).

@@ -166,3 +166,16 @@ almacenado o en vivo (SNMP/CLI, solo lectura, con límites). Validaciones inicia
 MPLS. Funcionan sin IA; en el hito de IA el agente las usa como herramientas. Aporta la capa de estado (ADR-014).
 **Consecuencias:** el roadmap se renumera: M6 validadores, M7 poller, M8 alertas + traps, M9 topología
 multi-fuente, M10 IA + RAG. Como M6 llega antes que el poller, sus métricas se toman en vivo hasta M7.
+
+## ADR-017 · 2026-11-11 · aceptada · Conectores de datos externos opcionales; zt-nms autosuficiente
+**Contexto:** el usuario tiene bases propias (p. ej. LLDP) con datos útiles, pero zt-nms no debe depender
+de nada externo para funcionar.
+**Decisión:** módulo opcional `connectors` (M10): MySQL, PostgreSQL, SQLite y CSV/Excel, solo lectura,
+credenciales cifradas. Flujo web conectar → explorar → mapear → simular → importar, con mapeos guardados y
+ejecución única o programada, y paquete exportable para servidores sin acceso a la fuente. Lo importado entra
+como "no verificado" y se contrasta: coincide → confirmado; nuevo → importado no verificado; contradice →
+gana lo descubierto y la diferencia va a revisión. Precedencia: descubierto (SNMP > CLI) > importado.
+Trazabilidad completa; columnas sin destino a JSONB. No es un ETL general. Tablas `external_source`,
+`import_mapping`, `import_run` y además `import_discrepancy` (para la revisión de conflictos).
+**Consecuencias:** reemplaza el "importador de la base LLDP del usuario" de M5 (ADR-012): pasa a ser un caso
+de uso de los conectores en M10. `node` y `link` suman `origin` y `verification`. IA + RAG pasa a M11.

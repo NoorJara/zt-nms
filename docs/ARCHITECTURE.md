@@ -17,8 +17,9 @@ elegir con un clic qué recolectar y cada cuánto.
 - Topología automática (LLDP/CDP, vecindades OSPF/BGP/LDP, sesiones MPLS).
 - Instalación offline en otro servidor, web con usuarios y roles (prioridad principal, ADR-008).
 - Acceso CLI por nodo (SSH/Telnet) solo lectura, para datos que SNMP no da (§5.1).
-- IA + RAG como parte del producto, activable por configuración (§6.6, M10).
-- Importadores opcionales desde Zabbix/PRTG (futuro, ver §10).
+- IA + RAG como parte del producto, activable por configuración (§6.6, M11).
+- **Autosuficiencia:** zt-nms descubre y recolecta todo por sí mismo. Las bases externas (MySQL,
+  PostgreSQL, SQLite, CSV/Excel) son solo respaldo o referencia opcional mediante conectores (§10, M10).
 
 **Fuera del alcance (por ahora)**
 - Gráficos estilo dashboard general (solo gráficos puntuales de condiciones específicas).
@@ -70,7 +71,7 @@ src/ztnms/
     topology/    recolectores de vecindad, construcción del grafo, versionado temporal
     validators/  validaciones declarativas (enlace, nodo, sitio, MPLS) con evidencia
     ai/          (opcional) embeddings, RAG, agente de solo lectura
-    importers/   importadores (base LLDP del usuario; a futuro Zabbix/PRTG)
+    connectors/  conectores de datos externos de solo lectura (MySQL, PostgreSQL, SQLite, CSV/Excel)
 profiles/      perfiles declarativos YAML por vendor/familia (datos, no código)
 validations/   definiciones YAML de validaciones (datos, no código; §7.1)
 ```
@@ -119,7 +120,7 @@ Interfaz mínima (Protocol en `core`): `kind`, `capabilities` (identify, invento
 ### 3.3 Almacenamiento de documentos
 Desde M1 el núcleo guarda documentos subidos por los usuarios (manuales, runbooks, procedimientos) en la
 BD (tabla `document`, §6.7), con metadatos y control de acceso por rol. Aún no se indexan: el módulo `ai`
-(M10) los procesa más adelante.
+(M11) los procesa más adelante.
 
 ### 3.4 Capas (overlays) de topología
 Punto de extensión del manifiesto, definido desde M1 aunque ningún módulo lo use todavía. Un módulo puede
@@ -240,7 +241,7 @@ Principios para que la IA/ML pueda alimentarse del histórico:
 | Tabla | Campos clave |
 |---|---|
 | `site` | id, name, region, lat, lon, cli_method, cli_port, cli_credential_id (NULL = heredar global), attrs JSONB |
-| `node` | id, site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = usar la comunidad por defecto), cli_method (ssh/telnet/none, NULL = heredar), cli_port, cli_credential_id (NULL = heredar), status, created_at, last_discovery_at, attrs JSONB |
+| `node` | id, origin (discovered/imported), verification (confirmed/unverified/conflict), site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = usar la comunidad por defecto), cli_method (ssh/telnet/none, NULL = heredar), cli_port, cli_credential_id (NULL = heredar), status, created_at, last_discovery_at, attrs JSONB |
 | `snmp_credential` | id, name, version (`v2c`; `v1`/`v3` reservados), secret_enc (bytea, Fernet: la comunidad; en v3 guardará usuario/claves), use_for_traps (bool), created_at |
 | `cli_credential` | id, name, username, secret_enc (bytea, Fernet: contraseña y contraseña de enable), created_at |
 | `app_setting` | key (PK), value JSONB, updated_by, updated_at — valores operativos editables por el admin (p. ej. `snmp.default_credential_id`) |
@@ -282,7 +283,7 @@ con excepciones por nodo en `thresholds_override`.
 ### 6.5 Topología
 | Tabla | Campos clave |
 |---|---|
-| `link` | id, a_node_id, a_component_id, b_node_id, b_component_id, kind (physical/lldp/cdp/ospf/bgp/ldp/pw), source (fuente ganadora), confidence, last_seen_at, needs_review (bool), attrs JSONB, valid_from, valid_to |
+| `link` | id, origin (discovered/imported), verification (confirmed/unverified/conflict), a_node_id, a_component_id, b_node_id, b_component_id, kind (physical/lldp/cdp/ospf/bgp/ldp/pw), source (fuente ganadora), confidence, last_seen_at, needs_review (bool), attrs JSONB, valid_from, valid_to |
 | `link_observation` | id, link_id, source (lldp_snmp/cdp_snmp/cli/imported), seen_at, local_port, remote_chassis_id, remote_port_id, remote_sys_name, remote_mgmt_ip, raw JSONB |
 | `node_suggestion` | id, mgmt_ip, sys_name, chassis_id, seen_from_node_id, seen_from_port, source, first_seen_at, last_seen_at, status (pending/added/ignored), decided_by |
 
@@ -294,7 +295,7 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   CDP (`cdpCacheTable`) como complemento en equipos Cisco.
 - Fuente alternativa: CLI (SSH/Telnet según el nodo, §5.1), p. ej. `display lldp neighbor` /
   `show lldp neighbors detail`, para equipos donde LLDP-MIB falta o viene incompleta.
-- Fuente importada: base LLDP existente del usuario (módulo `importers`, §10).
+- Fuente importada (opcional, M10): base LLDP existente del usuario vía conectores (módulo `connectors`, §10).
 - **Precedencia por enlace:** LLDP por SNMP > CLI > importado. Cada fuente deja una `link_observation`
   con su hora; el `link` guarda la fuente ganadora y `last_seen_at`. Si dos fuentes vigentes discrepan
   (otro vecino u otro puerto), el enlace se marca `needs_review` y se muestra para revisión; no se decide solo.
@@ -304,7 +305,7 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   `lldpRemTablesChange` dispara una recolección anticipada del nodo (con antirrebote).
 - Un enlace que deja de verse no se borra: se cierra su `valid_to` (historia para IA y auditoría).
 
-### 6.6 IA + RAG (módulo `ai`, activable, M10)
+### 6.6 IA + RAG (módulo `ai`, activable, M11)
 | Tabla | Campos clave |
 |---|---|
 | `doc_chunk` | id, source (mib/document/event/alert/inventory/topology), ref (id de origen), text, metadata JSONB (node_id, site_id, time, severity, labels…), embedding VECTOR(n), embed_model, created_at |
@@ -446,16 +447,37 @@ respaldo o referencia opcional (§10, ADR-017).
   Potencias, errores y estado de validación llegan después como capas (§3.4) de validadores (M6) y poller
   (M7), sin rehacer la vista. Los campos del panel sin capa activa se muestran como "sin datos".
 
-## 10. Importadores
-### 10.1 Base LLDP del usuario (M5)
-Importador de la base LLDP existente del usuario. El esquema se define cuando el usuario entregue una
-muestra anonimizada. Normaliza a `link_observation` con `source = imported` y genera
-`node_suggestion` para equipos que no estén dados de alta. Tiene la menor precedencia (§6.5).
+## 10. Conectores de datos externos (módulo `connectors`, M10, opcional)
+**Principio: zt-nms es autosuficiente.** Descubre y recolecta todo por sí mismo, como si no existiera nada
+afuera. Las bases externas son solo **respaldo o referencia opcional**, nunca una dependencia: si un dato
+útil existe en otro lado, se trae, se evalúa si aplica y recién ahí entra a la BD.
 
-### 10.2 Zabbix/PRTG (futuro)
-Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la API de Zabbix
-(`host.get`, `item.get`, `trigger.get`) o PRTG (API v1 `sensortree` + v2), los normaliza en tablas
-`legacy_*` y alimenta las recomendaciones del catálogo. No es necesario para el MVP.
+- **Fuentes:** MySQL, PostgreSQL, SQLite y archivos CSV/Excel subidos. **Solo lectura** sobre la fuente
+  (usuario de lectura recomendado; el conector solo ejecuta `SELECT` sobre las tablas mapeadas).
+  Credenciales cifradas con Fernet. Drivers a elegir con ADR en M10.
+- **Flujo web:** conectar → explorar tablas con vista previa → mapear columnas a entidades (sitio, nodo,
+  enlace, inventario) → **simular** (muestra qué se crearía, confirmaría o entraría en conflicto) → importar.
+  Mapeos guardados; importación única o programada.
+- **Lo importado entra como "no verificado"** y se contrasta con lo descubierto:
+  - coincide → `confirmed`;
+  - aporta algo que zt-nms no ve → se agrega con `origin = imported`, `verification = unverified`;
+  - contradice → **gana lo descubierto** y la diferencia queda en `import_discrepancy` para revisión.
+- **Precedencia general:** descubierto por zt-nms (SNMP > CLI) > importado. Un dato importado nunca pisa uno
+  descubierto; cuando zt-nms descubre algo que estaba importado, pasa a `confirmed` o `conflict`.
+- **Trazabilidad:** cada dato importado guarda fuente, mapeo y fecha; columnas sin destino → atributos JSONB.
+- **Servidor sin acceso a la fuente:** exportar un paquete (CSV/JSON + mapeo) donde sí hay acceso e
+  importarlo en el servidor de zt-nms.
+- **Alcance acotado:** no es un ETL general (sin transformaciones arbitrarias ni escritura en la fuente).
+
+| Tabla | Campos clave |
+|---|---|
+| `external_source` | id, name, kind (mysql/postgresql/sqlite/csv/excel), conn_enc (bytea, Fernet), file_document_id (CSV/Excel), created_by, created_at |
+| `import_mapping` | id, source_id, name, entity (site/node/link/inventory), source_table, column_map JSONB, match_keys JSONB, schedule, version |
+| `import_run` | id, mapping_id, mode (simulate/import), started_at, finished_at, counts JSONB (created/confirmed/unverified/conflict), status |
+| `import_discrepancy` | id, run_id, entity, entity_id, field, imported_value, discovered_value, status (open/accepted/dismissed), decided_by |
+
+Casos de uso previstos: base LLDP existente del usuario (esquema a definir con su muestra anonimizada;
+alimenta `link_observation` con `source = imported` y `node_suggestion`); a futuro, inventarios de Zabbix/PRTG.
 
 ## 11. Despliegue
 
@@ -495,5 +517,5 @@ respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guí
 ## 13. Decisiones abiertas
 - Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M2).
 - Librería CLI: Netmiko vs Scrapli (ADR en M5).
-- Modelo de embeddings y LLM para RAG y dónde corre (GPU local / Ollama externo / API) — M10.
+- Modelo de embeddings y LLM para RAG y dónde corre (GPU local / Ollama externo / API) — M11.
 - AGE vs networkx para consultas de grafo grandes.
