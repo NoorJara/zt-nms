@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Sitios{% endblock %}
+{% block content %}
+<h1>Sitios</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">Sitio guardado.</p>{% endif %}
+<section class="card table-wrap">
+  {% if sites %}
+  <table class="table">
+    <thead><tr><th>Sitio</th><th>Región</th><th>Perfil SNMP</th><th>CLI</th><th>Nodos</th><th></th></tr></thead>
+    <tbody>
+    {% for s in sites %}
+    <tr>
+      <td><a href="/inventory/nodes?site={{ s.id }}">{{ s.name }}</a></td>
+      <td>{{ s.region or '—' }}</td>
+      <td>{% if s.snmp_credential_id %}{{ cred_names.get(s.snmp_credential_id) }}{% else %}<span class="muted">hereda por defecto{% if default_id %} ({{ cred_names.get(default_id) }}){% endif %}</span>{% endif %}</td>
+      <td class="small">{{ s.cli_method or 'hereda' }}{% if s.cli_port %}:{{ s.cli_port }}{% endif %}</td>
+      <td>{{ counts.get(s.id, 0) }}</td>
+      <td>{% if can_edit %}<a href="/inventory/sites/{{ s.id }}">Editar</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No hay sitios todavía.</p>{% endif %}
+</section>
+{% if can_edit %}
+<section class="card">
+  <h2>{% if editing %}Editar «{{ editing.name }}»{% else %}Nuevo sitio{% endif %}</h2>
+  <form method="post" action="/inventory/sites" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+    <div class="row">
+      <label>Nombre <input name="name" required maxlength="120" value="{{ editing.name if editing else '' }}"></label>
+      <label>Región <input name="region" maxlength="120" value="{{ editing.region or '' if editing else '' }}"></label>
+    </div>
+    <div class="row">
+      <label>Perfil SNMP del sitio
+        <select name="snmp_credential_id">
+          <option value="">(heredar el perfil por defecto)</option>
+          {% for c in credentials %}<option value="{{ c.id }}"{% if editing and editing.snmp_credential_id == c.id %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>Método CLI por defecto
+        <select name="cli_method"><option value="">(heredar global)</option>{% for m in enums.cli %}<option value="{{ m.value }}"{% if editing and editing.cli_method == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select>
+      </label>
+      <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ editing.cli_port or '' if editing else '' }}"></label>
+    </div>
+    <p class="muted small">Cambiar el perfil SNMP del sitio cambia cómo se consultan todos sus nodos sin perfil propio
+      (por ejemplo, migrar de v2c a v3). Use "Re-identificar" en cada nodo para verificarlo.</p>
+    <div class="row"><button type="submit" class="primary">Guardar sitio</button>{% if editing %}<a href="/inventory/sites">Cancelar</a>{% endif %}</div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

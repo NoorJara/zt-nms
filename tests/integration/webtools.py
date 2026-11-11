@@ -9,12 +9,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 
 from ztnms.core import auth
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AppUser, Document
+from ztnms.core.models import AppSetting, AppUser, Document, Node, Site, SnmpCredential
 from ztnms.core.modules import LoadedModules
 from ztnms.core.roles import UserRole
 from ztnms.web.app import create_app
@@ -45,6 +45,17 @@ async def _cleanup(settings: Settings) -> None:
     try:
         async with create_session_factory(engine)() as db:
             await db.execute(delete(Document).where(Document.title.like(f"{PREFIX}%")))
+            tw_sites = select(Site.id).where(Site.name.like(f"{PREFIX}%"))
+            await db.execute(delete(Node).where(Node.site_id.in_(tw_sites)))
+            await db.execute(delete(Site).where(Site.name.like(f"{PREFIX}%")))
+            tw_creds = select(SnmpCredential.id).where(SnmpCredential.name.like(f"{PREFIX}%"))
+            await db.execute(
+                delete(AppSetting).where(
+                    AppSetting.key == "snmp.default_credential_id",
+                    AppSetting.value.in_(select(func.to_jsonb(tw_creds.subquery().c.id))),
+                )
+            )
+            await db.execute(delete(SnmpCredential).where(SnmpCredential.name.like(f"{PREFIX}%")))
             await db.execute(delete(AppUser).where(AppUser.username.like(f"{PREFIX}%")))
             await db.commit()
     finally:

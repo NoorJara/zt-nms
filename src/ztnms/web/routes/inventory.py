@@ -1,0 +1,301 @@
+"""Inventory pages: SNMP credential profiles (admin), sites and nodes."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy import func, select
+
+from ztnms.core import auth
+from ztnms.core import inventory as inv
+from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.logging import get_logger
+from ztnms.core.models import Node, Site, SnmpCredential
+from ztnms.core.roles import UserRole
+from ztnms.web.app import render
+from ztnms.web.deps import CSRF, DB, get_state, require_permission
+
+router = APIRouter(prefix="/inventory")
+log = get_logger("ztnms.inventory")
+
+Viewer = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.view"))]
+Editor = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.edit"))]
+CredAdmin = Annotated[auth.SessionInfo, Depends(require_permission("core.credentials.manage"))]
+
+
+def _box(request: Request) -> SecretBox:
+    try:
+        return SecretBox(get_state(request).settings.secret_key)
+    except CryptoError as exc:
+        raise HTTPException(500, f"Credenciales no disponibles: {exc}") from None
+
+
+def _opt_int(value: Any) -> int | None:
+    return int(value) if value not in (None, "") else None
+
+
+def _opt_enum(cls: Any, value: Any) -> Any:
+    return cls(value) if value not in (None, "") else None
+
+
+async def _form(request: Request) -> dict[str, str]:
+    return {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+
+
+def _can(request: Request, info: auth.SessionInfo, perm: str) -> bool:
+    return UserRole(info.user.role).at_least(get_state(request).permissions[perm])
+
+
+def _module_active(request: Request, name: str) -> bool:
+    return get_state(request).modules.get(name) is not None
+
+
+async def credential_choices(db: DB) -> list[SnmpCredential]:
+    return list((await db.execute(select(SnmpCredential).order_by(SnmpCredential.name))).scalars())
+
+
+# --- credential profiles (admin) ----------------------------------------------------------------
+
+
+async def _credentials_page(
+    request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
+) -> Response:
+    creds = await credential_choices(db)
+    usage = {c.id: await inv.credential_usage(db, c.id) for c in creds}
+    return render(
+        request,
+        "inventory/credentials.html",
+        info,
+        credentials=creds,
+        usage=usage,
+        default_id=await inv.get_default_credential_id(db),
+        snmp_active=_module_active(request, "snmp"),
+        enums=_enums(),
+        status_code=status_code,
+        **ctx,
+    )
+
+
+def _enums() -> dict[str, list[Any]]:
+    return {
+        "versions": list(inv.SnmpVersion),
+        "levels": list(inv.SecurityLevel),
+        "auth": list(inv.AuthProtocol),
+        "priv": list(inv.PrivProtocol),
+        "roles": list(inv.NodeRole),
+        "cli": list(inv.CliMethod),
+    }
+
+
+def _credential_fields(form: dict[str, str]) -> dict[str, Any]:
+    return {
+        "name": form.get("name", ""),
+        "version": inv.SnmpVersion(form.get("version") or "v2c"),
+        "community": form.get("community") or None,
+        "username": form.get("username") or None,
+        "security_level": _opt_enum(inv.SecurityLevel, form.get("security_level")),
+        "auth_protocol": _opt_enum(inv.AuthProtocol, form.get("auth_protocol")),
+        "auth_key": form.get("auth_key") or None,
+        "priv_protocol": _opt_enum(inv.PrivProtocol, form.get("priv_protocol")),
+        "priv_key": form.get("priv_key") or None,
+        "context_name": form.get("context_name", ""),
+    }
+
+
+@router.get("/credentials")
+async def credentials(request: Request, db: DB, info: CredAdmin) -> Response:
+    return await _credentials_page(request, db, info)
+
+
+@router.get("/credentials/{cred_id}")
+async def credential_edit(request: Request, db: DB, info: CredAdmin, cred_id: int) -> Response:
+    cred = await db.get(SnmpCredential, cred_id)
+    if cred is None:
+        raise HTTPException(404, "Perfil no encontrado.")
+    return await _credentials_page(request, db, info, editing=cred)
+
+
+@router.post("/credentials", dependencies=[CSRF])
+async def credential_save(request: Request, db: DB, info: CredAdmin) -> Response:
+    form = await _form(request)
+    cred_id = _opt_int(form.get("id"))
+    existing = await db.get(SnmpCredential, cred_id) if cred_id else None
+    if cred_id and existing is None:
+        raise HTTPException(404, "Perfil no encontrado.")
+    try:
+        async with db.begin_nested():
+            cred = await inv.save_credential(
+                db, _box(request), credential=existing, **_credential_fields(form)
+            )
+            if form.get("make_default"):
+                await inv.set_default_credential(db, cred.id, user_id=info.user.id)
+    except (inv.InventoryError, ValueError) as exc:
+        return await _credentials_page(
+            request, db, info, error=str(exc), editing=existing, status_code=400
+        )
+    await db.commit()
+    log.info("credential_saved", by=info.user.id, credential_id=cred.id, version=cred.version)
+    return RedirectResponse("/inventory/credentials?saved=1", status_code=303)
+
+
+@router.post("/credentials/default", dependencies=[CSRF])
+async def credential_default(request: Request, db: DB, info: CredAdmin) -> Response:
+    form = await _form(request)
+    try:
+        await inv.set_default_credential(
+            db, _opt_int(form.get("credential_id")), user_id=info.user.id
+        )
+    except inv.InventoryError as exc:
+        return await _credentials_page(request, db, info, error=str(exc), status_code=400)
+    await db.commit()
+    log.info("default_credential_set", by=info.user.id, credential_id=form.get("credential_id"))
+    return RedirectResponse("/inventory/credentials?saved=1", status_code=303)
+
+
+@router.post("/credentials/{cred_id}/delete", dependencies=[CSRF])
+async def credential_delete(request: Request, db: DB, info: CredAdmin, cred_id: int) -> Response:
+    cred = await db.get(SnmpCredential, cred_id)
+    if cred is None:
+        raise HTTPException(404, "Perfil no encontrado.")
+    try:
+        async with db.begin_nested():
+            await inv.delete_credential(db, cred)
+    except inv.InventoryError as exc:
+        return await _credentials_page(request, db, info, error=str(exc), status_code=400)
+    await db.commit()
+    log.info("credential_deleted", by=info.user.id, credential_id=cred_id)
+    return RedirectResponse("/inventory/credentials", status_code=303)
+
+
+# --- sites --------------------------------------------------------------------------------------
+
+
+async def _sites_page(
+    request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
+) -> Response:
+    sites = list((await db.execute(select(Site).order_by(Site.name))).scalars())
+    counts = dict(
+        (await db.execute(select(Node.site_id, func.count()).group_by(Node.site_id))).all()
+    )
+    creds = await credential_choices(db)
+    return render(
+        request,
+        "inventory/sites.html",
+        info,
+        sites=sites,
+        counts=counts,
+        credentials=creds,
+        cred_names={c.id: f"{c.name} ({c.version})" for c in creds},
+        default_id=await inv.get_default_credential_id(db),
+        can_edit=_can(request, info, "core.inventory.edit"),
+        enums=_enums(),
+        status_code=status_code,
+        **ctx,
+    )
+
+
+@router.get("/sites")
+async def sites(request: Request, db: DB, info: Viewer) -> Response:
+    return await _sites_page(request, db, info)
+
+
+@router.get("/sites/{site_id}")
+async def site_edit(request: Request, db: DB, info: Editor, site_id: int) -> Response:
+    site = await db.get(Site, site_id)
+    if site is None:
+        raise HTTPException(404, "Sitio no encontrado.")
+    return await _sites_page(request, db, info, editing=site)
+
+
+@router.post("/sites", dependencies=[CSRF])
+async def site_save(request: Request, db: DB, info: Editor) -> Response:
+    form = await _form(request)
+    site_id = _opt_int(form.get("id"))
+    existing = await db.get(Site, site_id) if site_id else None
+    if site_id and existing is None:
+        raise HTTPException(404, "Sitio no encontrado.")
+    try:
+        async with db.begin_nested():
+            site = await inv.save_site(
+                db,
+                site=existing,
+                name=form.get("name", ""),
+                region=form.get("region", ""),
+                snmp_credential_id=_opt_int(form.get("snmp_credential_id")),
+                cli_method=_opt_enum(inv.CliMethod, form.get("cli_method")),
+                cli_port=_opt_int(form.get("cli_port")),
+            )
+    except (inv.InventoryError, ValueError) as exc:
+        return await _sites_page(
+            request, db, info, error=str(exc), editing=existing, status_code=400
+        )
+    await db.commit()
+    log.info(
+        "site_saved", by=info.user.id, site_id=site.id, snmp_credential_id=site.snmp_credential_id
+    )
+    return RedirectResponse("/inventory/sites?saved=1", status_code=303)
+
+
+# --- nodes --------------------------------------------------------------------------------------
+
+
+@router.get("/nodes")
+async def nodes(request: Request, db: DB, info: Viewer, site: int | None = None) -> Response:
+    stmt = (
+        select(Node, Site.name)
+        .join(Site, Site.id == Node.site_id)
+        .order_by(Site.name, Node.mgmt_ip)
+    )
+    if site is not None:
+        stmt = stmt.where(Node.site_id == site)
+    rows = (await db.execute(stmt)).all()
+    sites_ = list((await db.execute(select(Site).order_by(Site.name))).scalars())
+    return render(
+        request,
+        "inventory/nodes.html",
+        info,
+        rows=rows,
+        sites=sites_,
+        site_filter=site,
+        can_add=_module_active(request, "discovery") and _can(request, info, "core.inventory.edit"),
+    )
+
+
+@router.get("/nodes/{node_id}")
+async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    site = await db.get(Site, node.site_id)
+    found = await inv.effective_credential(
+        db, node_cred_id=node.snmp_credential_id, site_id=node.site_id
+    )
+    effective = (
+        {"name": found[0].name, "version": found[0].version, "source": found[1]} if found else None
+    )
+    return render(
+        request,
+        "inventory/node.html",
+        info,
+        node=node,
+        site=site,
+        effective=effective,
+        fp=(node.attrs or {}).get("fingerprint", {}),
+        snmp=(node.attrs or {}).get("snmp", {}),
+        can_edit=_can(request, info, "core.inventory.edit"),
+        can_identify=_module_active(request, "discovery")
+        and _can(request, info, "core.inventory.edit"),
+    )
+
+
+@router.post("/nodes/{node_id}/delete", dependencies=[CSRF])
+async def node_delete(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    await db.delete(node)
+    await db.commit()
+    log.info("node_deleted", by=info.user.id, node_id=node_id)
+    return RedirectResponse("/inventory/nodes", status_code=303)

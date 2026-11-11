@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Nodos{% endblock %}
+{% block content %}
+<h1>Nodos</h1>
+<form method="get" action="/inventory/nodes" class="row">
+  <label>Sitio
+    <select name="site"><option value="">(todos)</option>{% for s in sites %}<option value="{{ s.id }}"{% if site_filter == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+  </label>
+  <button type="submit">Filtrar</button>
+  {% if can_add %}<a class="button-link" href="/m/discovery/nodes/new">+ Agregar nodo</a>{% endif %}
+</form>
+<section class="card table-wrap">
+  {% if rows %}
+  <table class="table">
+    <thead><tr><th>IP</th><th>Nombre</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>Sitio</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for n, site_name in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
+    <tr>
+      <td><a href="/inventory/nodes/{{ n.id }}">{{ n.mgmt_ip }}</a></td>
+      <td>{{ n.sys_name or '—' }}</td>
+      <td>{{ n.vendor or '—' }}</td>
+      <td>{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} <span class="muted small" title="regla sin validar con grabación">(sin validar)</span>{% endif %}</td>
+      <td>{{ n.model or '—' }}</td>
+      <td>{{ n.os or '' }} {{ n.os_version or '' }}{% if fp.get('os_release') %} <span class="small muted">{{ fp.get('os_release') }}</span>{% endif %}</td>
+      <td class="small">{{ sn.get('version', '—') }}</td>
+      <td>{{ site_name }}</td>
+      <td><span class="status status-{{ n.status }}">{{ n.status }}</span></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No hay nodos{% if site_filter %} en este sitio{% endif %}.</p>{% endif %}
+</section>
+{% endblock %}

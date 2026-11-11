@@ -17,6 +17,9 @@ CORE_PERMISSIONS: dict[str, UserRole] = {
     "core.documents.view": UserRole.VIEWER,
     "core.documents.upload": UserRole.OPERATOR,
     "core.documents.delete": UserRole.OPERATOR,
+    "core.inventory.view": UserRole.VIEWER,
+    "core.inventory.edit": UserRole.OPERATOR,
+    "core.credentials.manage": UserRole.ADMIN,
 }
 
 

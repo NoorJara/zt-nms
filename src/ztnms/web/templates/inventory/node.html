@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block content %}
+<h1>{{ node.sys_name or node.mgmt_ip }} <span class="status status-{{ node.status }}">{{ node.status }}</span></h1>
+{% if request.query_params.get('added') %}<p class="alert ok">Nodo agregado.</p>{% endif %}
+{% if request.query_params.get('identified') %}<p class="alert ok">Nodo re-identificado.</p>{% endif %}
+{% if node.last_error %}<p class="alert error" role="alert">{{ node.last_error }}</p>{% endif %}
+<section class="card">
+  <dl class="kv">
+    <dt>IP de gestión</dt><dd>{{ node.mgmt_ip }}</dd>
+    <dt>Sitio</dt><dd><a href="/inventory/nodes?site={{ site.id }}">{{ site.name }}</a></dd>
+    <dt>Rol</dt><dd>{{ node.role }}</dd>
+    <dt>Vendor</dt><dd>{{ node.vendor or '—' }}</dd>
+    <dt>Familia</dt><dd>{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} <span class="muted small">(regla por convención de nombres, sin validar con grabación)</span>{% endif %}</dd>
+    <dt>Modelo</dt><dd>{{ node.model or '—' }}</dd>
+    <dt>Sistema operativo</dt><dd>{{ node.os or '—' }} {{ node.os_version or '' }}</dd>
+    <dt>Release</dt><dd>{{ fp.get('os_release') or '—' }}</dd>
+    <dt>Plataforma</dt><dd>{{ fp.get('platform') or '—' }}</dd>
+    <dt>Perfil de identificación</dt><dd><code>{{ node.profile_id or '—' }}</code></dd>
+    <dt>sysObjectID</dt><dd><code>{{ node.sys_object_id or '—' }}</code></dd>
+    <dt>sysDescr</dt><dd class="small pre">{{ fp.get('sys_descr') or '—' }}</dd>
+    <dt>Credencial SNMP</dt><dd>{% if effective %}«{{ effective.name }}» ({{ effective.version }}, {{ {'node': 'propia del nodo', 'site': 'heredada del sitio', 'default': 'perfil por defecto'}[effective.source] }}){% else %}<span class="muted">ninguna aplicable</span>{% endif %}
+      {% if snmp %}<br><span class="muted small">Última consulta: {{ snmp.get('version') }} con «{{ snmp.get('profile') }}» · {{ (snmp.get('checked_at') or '')[:19] | replace('T', ' ') }}</span>{% endif %}</dd>
+    <dt>CLI</dt><dd>{{ node.cli_method or 'hereda' }}{% if node.cli_port %}:{{ node.cli_port }}{% endif %}{% if node.cli_method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}</dd>
+  </dl>
+</section>
+<div class="row">
+  {% if can_identify %}
+  <form method="post" action="/m/discovery/nodes/{{ node.id }}/identify" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="primary">Re-identificar</button>
+  </form>
+  {% endif %}
+  {% if can_edit %}
+  <form method="post" action="/inventory/nodes/{{ node.id }}/delete" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar nodo</button>
+  </form>
+  {% endif %}
+  <a href="/inventory/nodes">Volver a nodos</a>
+</div>
+{% endblock %}

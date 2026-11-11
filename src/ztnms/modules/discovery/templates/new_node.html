@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Agregar nodo{% endblock %}
+{% block content %}
+<h1>Agregar nodo</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if not sites %}
+<p class="alert warn">Primero cree un <a href="/inventory/sites">sitio</a>.</p>
+{% else %}
+<section class="card narrow-card wide">
+  <form method="post" action="/m/discovery/nodes/new" class="form" id="node-form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <div class="row">
+      <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
+      <label>Sitio
+        <select name="site_id" required>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+      </label>
+      <label>Rol
+        <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <div class="row">
+      <label>Perfil SNMP
+        <select name="snmp_credential_id">
+          <option value="">(heredar del sitio / por defecto{% if default %}: {{ default.name }}{% endif %})</option>
+          {% for c in credentials %}<option value="{{ c.id }}"{% if form.get('snmp_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>Acceso CLI
+        <select name="cli_method"><option value="">(heredar)</option>{% for m in cli_methods %}<option value="{{ m.value }}"{% if form.get('cli_method') == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select>
+      </label>
+      <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ form.get('cli_port', '') }}" placeholder="22 / 23"></label>
+    </div>
+    <p class="muted small">Telnet viaja en texto plano: se permite, pero el nodo quedará marcado. La CLI se usa a partir de M5, solo lectura.</p>
+    <div class="row">
+      <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">Probar credenciales</button>
+      <span id="test-busy" class="htmx-indicator muted small">probando…</span>
+      <button type="submit" class="primary">Agregar e identificar</button>
+    </div>
+    <div id="test-result"></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
