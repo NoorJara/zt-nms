@@ -5,6 +5,13 @@ zt-nms es un NMS (Network Management System) **zero-template** para redes de tra
 Se agrega un nodo (IP + perfil SNMP v2c/v3) → el sistema lo identifica, descubre lo que expone y
 le muestra al operador un catálogo para elegir qué monitorear. No hay templates.
 
+**Principio rector — sin templates (ADR-024):** zt-nms funciona como LibreNMS/PRTG (el equipo se identifica y se
+descubre solo) con la visión amplia de Zabbix (discovery de red, alertas, escala, flexibilidad). Los **perfiles**
+describen CÓMO entender un equipo; el **catálogo** muestra lo que el equipo realmente tiene; las **políticas**
+solo dicen CÓMO y CUÁNDO recolectar. **Ninguna política ni configuración puede contener listas de OIDs o
+métricas por tipo de equipo** (lo verifica `tests/unit/test_zero_template.py`). Núcleo bien estructurado y todo
+lo demás como módulos que se agregan de a poco, sin rehacer lo existente.
+
 Esta VM (`ia-rag`) es **solo desarrollo y laboratorio**. El producto final se instala en otro servidor
 con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 

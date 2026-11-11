@@ -17,9 +17,9 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M0 | Esqueleto + BD + laboratorio mínimo | ✅ 2026-11-11 |
 | M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ✅ 2026-11-11 |
 | M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ✅ 2026-11-11 |
-| M3 | Base de conocimiento: MIBs + documentos con texto completo (propuesto) | ⬜ |
-| M4 | Discovery dirigido + catálogo en la web | ⬜ |
-| M5 | CLI (SSH/Telnet) + topología LLDP/CDP propia + sugerencias de alta + vista web de topología | ⬜ |
+| M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ⬜ |
+| M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ⬜ |
+| M5 | CLI + topología LLDP/CDP + vista web + escaneo de rangos y candidatos | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
 | M7 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
 | M8 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |
@@ -105,7 +105,7 @@ instalabilidad cumplida.
 
 ## M3 — Base de conocimiento: MIBs compiladas + documentos con texto completo
 - Pipeline pysmi → JSON → tablas `mib_module/mib_object/mib_notification`.
-- **(Propuesto, a confirmar — ADR-020)** Documentos: metadatos de aplicabilidad (vendor, familia/modelo,
+- **(Confirmado por el usuario — ADR-020)** Documentos: metadatos de aplicabilidad (vendor, familia/modelo,
   versión de software, tipo: configuración/alarmas/troubleshooting), extracción de texto por página (PDF,
   Word, HTML, texto) en el rol `worker`, **OCR offline con Tesseract** para PDF escaneados, evaluación de
   `.hdx`/`.chm` de Huawei, y **búsqueda de texto completo** (PostgreSQL) filtrable por metadatos con
@@ -123,15 +123,28 @@ respaldo programado se crea, respeta la retención y se restaura en un entorno l
 un HTML de prueba quedan buscables y la búsqueda devuelve documento y página correctos filtrando por
 vendor/versión/tipo; el OCR funciona sin internet; regla de instalabilidad cumplida.
 
-## M4 — Discovery dirigido + catálogo en la web
-- Parte `discover` de los perfiles YAML de M2 (escritos nuevos; LibreNMS solo como referencia, ADR-007).
-  **Prioridad: Huawei** (la red objetivo es mayormente Huawei: NE40E/NE8000, ATN/CX, switches S/CE),
-  **luego Cisco, Raisecom y Ericsson**.
-- Walks dirigidos con sondeo de existencia y presupuesto. Catálogo por categorías, recomendados.
-- Web: catálogo por nodo con checkboxes e intervalos; re-discovery bajo demanda.
+## M4 — Incorporación de nodos: políticas, pipeline, alta masiva, discovery y catálogo
+- **Políticas** heredables global → sitio → rol → nodo (ARCHITECTURE §4.8): perfil SNMP, método CLI, etapas de
+  discovery, frecuencias, modo del catálogo (preguntar / activar recomendados) e intervalo por categoría.
+  Esquema sin listas de OIDs/métricas (test de ADR-024 extendido al esquema de políticas).
+- **Pipeline de incorporación** (§4.9) en el rol `worker`, con `pipeline_stages` en el contrato de módulos;
+  estado por etapa y nodo en la web con reintento. Etapas de M4: identificar, descubrir, catálogo.
+- **Pista de vendor/modelo** en el alta (§4.1): verificación, aviso de discrepancia, uso de la pista mientras
+  el nodo no responde.
+- **Alta masiva** (pegar lista o CSV) con vista previa y detección de duplicados; candidatos (`node_candidate`).
+- **Discovery** (§4.3): base genérica de MIBs estándar para todo equipo + parte `discover` de los perfiles YAML
+  (escritos nuevos; LibreNMS solo como referencia, ADR-007). **Prioridad: Huawei** (NE40E/NE8000, ATN/CX,
+  switches S/CE; ATN/CX validados con walks reales anonimizados), **luego Cisco, Raisecom y Ericsson**.
+- **Catálogo** (§4.4): categorías con conteos (Base, Interfaces con filtros, Ópticas con umbrales del
+  transceptor, MPLS, LLDP), "activar recomendados", selección por ítem/categoría, intervalo por categoría.
+- Re-discovery periódico por política y bajo demanda.
 - **Exportación de inventario** (ADR-023): nodos, sitios, componentes e interfaces a CSV y Excel, con filtros.
-**Terminado cuando:** cada nodo del lab produce su catálogo; ningún discovery supera su presupuesto;
-re-discovery detecta interfaz nueva/eliminada; el inventario del lab se exporta a CSV y Excel y se abre bien; regla de instalabilidad cumplida.
+**Terminado cuando:** cada nodo del lab produce su catálogo con conteos por categoría, incluso un nodo sin
+perfil de vendor (solo base genérica); ningún discovery supera su presupuesto; con política "automático" los
+recomendados se activan solos y con "preguntar" no se activa nada; una política de sitio/rol cambia las etapas
+que corren; un CSV de 50 nodos del lab se importa con vista previa y detecta duplicados; el pipeline muestra el
+estado de cada etapa por nodo y permite reintentar; una pista de vendor errónea genera aviso de discrepancia;
+re-discovery detecta interfaz nueva/eliminada; el inventario se exporta a CSV y Excel; regla de instalabilidad cumplida.
 
 ## M5 — Adaptador CLI + topología LLDP/CDP
 - Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);
@@ -142,8 +155,13 @@ re-discovery detecta interfaz nueva/eliminada; el inventario del lab se exporta 
   interfaz normalizado en ambos extremos; panel de enlace con ambos extremos lado a lado (los campos de
   potencia/errores/validación quedan "sin datos" hasta que lleguen sus capas); panel de nodo; color por
   estado (gris sin datos); filtros por sitio/vendor/rol, búsqueda por nombre/IP, resaltado de problemas.
+- **Escaneo de rangos** (ARCHITECTURE §4.7): rangos del admin, ping + GET SNMP probando perfiles, ejecución
+  programada con límite de velocidad, reglas de acción (agregar automáticamente o sugerir); comparte la
+  bandeja de **candidatos** con los vecinos LLDP desconocidos. Etapas de pipeline de M5: LLDP y topología.
 - Laboratorio: LLDP coherente en snmpsim, CLI de prueba SSH/Telnet en `zt-lab`.
-**Terminado cuando:** la topología LLDP del lab se descubre sola por SNMP y por CLI y se ve en la web con
+**Terminado cuando:** un escaneo del rango del laboratorio encuentra sus nodos respetando el límite de
+velocidad, una regla agrega automáticamente los que cumplen y deja el resto como sugerencia; la topología LLDP
+del lab se descubre sola por SNMP y por CLI y se ve en la web con
 los nombres de interfaz de ambos extremos; una discrepancia queda marcada para revisión y se resalta en el
 mapa; un vecino desconocido aparece como sugerencia; filtros y búsqueda funcionan; la vista funciona sin
 capas y con una capa de prueba; los parsers pasan sus fixtures; ningún comando fuera de la lista permitida

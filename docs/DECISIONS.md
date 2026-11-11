@@ -219,7 +219,7 @@ v2c a v3 = cambiar el perfil. El alta de nodo ofrece **"Probar credenciales"**. 
 "SNMP solo v2c" y "SNMPv3 en el backlog". MD5 y DES no se ofrecen (inseguros). La variante de AES-192/256
 (Blumenthal vs. la extendida por Cisco) y el agente v3 del laboratorio se definen en el plan de M2.
 
-## ADR-020 · 2026-11-11 · aceptada (hito del texto completo: propuesta) · Manuales de vendor como fuente principal del RAG
+## ADR-020 · 2026-11-11 · aceptada (M3 confirmado por el usuario) · Manuales de vendor como fuente principal del RAG
 **Contexto:** el conocimiento operativo útil (configuración, alarmas, troubleshooting) está en los manuales de
 los vendors, sobre todo de Huawei. Deben servir antes de tener IA y, después, ser la base del RAG.
 **Decisión:**
@@ -288,4 +288,49 @@ con el primer hito que activa el rol `worker`.
 **Consecuencias:** M3 y M8 crecen; si M3 resulta grande se puede partir (MIBs / documentos y operación) sin
 cambiar el orden del resto. Telegram y Teams necesitan salida a internet: en servidores aislados se usan SMTP
 o webhook internos. Los canales guardan secretos cifrados como las credenciales SNMP.
+
+## ADR-024 · 2026-11-11 · aceptada · Principio rector: sin templates (perfiles, catálogo, políticas)
+**Contexto:** el riesgo de todo NMS es terminar con "templates" disfrazados (listas de métricas por tipo de
+equipo) que hay que mantener a mano.
+**Decisión:** zt-nms funciona como LibreNMS/PRTG (el equipo se identifica y se descubre solo) con la visión
+amplia de Zabbix. **Perfiles** = cómo entender un equipo; **catálogo** = lo que el equipo realmente tiene;
+**políticas** = solo cómo y cuándo recolectar. Ninguna política ni configuración puede contener listas de OIDs
+o métricas por tipo de equipo. Principio general: núcleo estructurado y todo lo demás como módulos que se
+agregan sin rehacer lo existente. Queda en CLAUDE.md y ARCHITECTURE §0.
+**Consecuencias:** `tests/unit/test_zero_template.py` falla si un artefacto de configuración (env, compose,
+empaquetado, políticas, validaciones) contiene OIDs, si la configuración por entorno tiene campos de
+OIDs/métricas o no escalares, y —desde M4— si el esquema de políticas admite OIDs o métricas.
+
+## ADR-025 · 2026-11-11 · aceptada · Flujo de alta y catálogo
+**Decisión:** (ARCHITECTURE §4.1–4.6)
+- Alta manual con **pista opcional** de vendor/modelo: si el equipo responde se verifica con
+  `sysObjectID`/`sysDescr`, se avisa la discrepancia y se usa lo detectado; si no responde, se usa la pista
+  (marcada como no verificada) hasta poder verificar.
+- **Base genérica** de MIBs estándar para todo equipo (IF-MIB, ENTITY, ENTITY-SENSOR, LLDP, y BGP/OSPF/MPLS/PW
+  cuando existan); el perfil de vendor **suma** lo propietario. Ningún equipo queda sin monitoreo por no tener
+  perfil.
+- **Catálogo** por categorías con conteos (Base, Interfaces con filtros up/tráfico/vecino LLDP, Ópticas con
+  umbrales del transceptor, MPLS: LDP/LSP/PW/BGP VPN, LLDP); "activar recomendados"; selección por ítem y
+  categoría; intervalo por categoría.
+- **Modo del catálogo** por política: preguntar, o activar recomendados automáticamente (catálogo para
+  excepciones).
+**Consecuencias:** implementación en M4 (la pista y el modo dependen de las políticas y del pipeline).
+
+## ADR-026 · 2026-11-11 · aceptada (asignación de hitos: propuesta) · Incorporación de nodos: candidatos, políticas y pipeline
+**Decisión:** (ARCHITECTURE §4.7–4.9)
+- Fuentes de candidatos: alta manual, **alta masiva** (lista/CSV con vista previa y duplicados), **escaneo de
+  rangos** (ping + GET SNMP probando perfiles, programado, con límite de velocidad y reglas de acción: agregar
+  automáticamente o sugerir), **vecinos LLDP desconocidos** y **conectores externos**. Todas alimentan el mismo
+  pipeline (`node_candidate`).
+- **Políticas** heredables global → sitio → rol → nodo: perfil SNMP, método CLI, etapas de discovery,
+  frecuencias, modo del catálogo. Solo cómo y cuándo (ADR-024).
+- **Pipeline de incorporación** en el rol `worker`: identificar → descubrir → catálogo → LLDP → topología →
+  validación inicial, solo las etapas que pide la política. Cada etapa la aporta un módulo con
+  `pipeline_stages` en el manifiesto (contrato de módulos, como `topology_layers`), así crece con los hitos.
+  Estado por nodo y etapa en la web, con reintento.
+- **Hitos propuestos:** M4 = políticas + pipeline base (identificar, descubrir, catálogo) + pista + alta masiva +
+  catálogo; M5 = escaneo de rangos + bandeja común de candidatos (junto con los vecinos LLDP desconocidos) y
+  etapas LLDP/topología; M6 = etapa de validación inicial; M10 = conectores como fuente de candidatos.
+**Consecuencias:** M4 crece y pasa a llamarse "Incorporación"; el escaneo va en M5 porque comparte la bandeja de
+sugerencias con LLDP. En desarrollo, el escaneo solo apunta a rangos del laboratorio (regla de red).
 

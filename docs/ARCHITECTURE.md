@@ -2,6 +2,18 @@
 
 Versión 0.2 · 2026-11-11 · Estado: base aprobada; cambios pre-M1 aplicados (ADR-007 a ADR-013)
 
+## 0. Principio rector: sin templates (ADR-024)
+zt-nms **no tiene templates**. Funciona como LibreNMS/PRTG (el equipo se identifica y se descubre solo) con la
+visión amplia de Zabbix (discovery de red, alertas, escala, flexibilidad). Tres piezas, con roles separados:
+- **Perfiles** (`profiles/*.yaml`): describen **cómo entender** un equipo (cómo reconocerlo, qué tablas tiene
+  sentido mirar y cómo interpretarlas). No dicen qué monitorear.
+- **Catálogo**: muestra **lo que el equipo realmente tiene**, descubierto en vivo.
+- **Políticas**: dicen solo **cómo y cuándo** recolectar (perfil de credencial, método CLI, etapas de
+  discovery, frecuencia, modo del catálogo).
+**Ninguna política ni configuración puede contener listas de OIDs o de métricas por tipo de equipo.** Un test
+lo verifica (`tests/unit/test_zero_template.py`). Principio general: núcleo bien estructurado y todo lo demás
+como módulos que se agregan de a poco, sin rehacer lo existente.
+
 ## 1. Objetivo y alcance
 
 zt-nms monitorea redes de transporte multi-vendor **sin templates**: el operador agrega un nodo, el
@@ -102,6 +114,7 @@ Contrato simple, no un framework. Cada módulo es un paquete `ztnms.modules.<nom
 | `permissions` | permisos que define el módulo y rol mínimo por defecto (`admin`/`operador`/`lectura`) |
 | `settings` | opcional: clase pydantic con prefijo `ZTNMS_<NOMBRE>_` |
 | `topology_layers` | opcional: capas que el módulo aporta al mapa de topología (§3.4) |
+| `pipeline_stages` | opcional: etapas del pipeline de incorporación que aporta el módulo (§4.9; desde M4) |
 
 Funcionamiento:
 - `ZTNMS_MODULES` (lista separada por comas) define los módulos activos. El cargador (`core/modules.py`)
@@ -171,14 +184,16 @@ elegida por el usuario (por defecto la de validadores, si está activa).
 
 ## 4. Flujo zero-template
 
-### 4.1 Alta de nodo
-Entrada: IP, sitio, rol (PE, P, agregación, acceso, transporte) y, opcionalmente, un **perfil de credencial
-SNMP** propio (v2c o v3). Herencia: nodo → sitio → perfil por defecto (`app_setting snmp.default_credential_id`,
-editable por el admin). Migrar la red de v2c a v3 = cambiar el perfil por defecto o el del sitio.
-El formulario ofrece **"Probar credenciales"**: un GET de `sysObjectID.0`/`sysDescr.0` con el perfil efectivo
-que informa éxito, timeout, usuario desconocido, fallo de autenticación o de descifrado, sin guardar nada.
-Además el operador elige el **método de acceso CLI** del nodo (`ssh`, `telnet` o `none`) y su puerto;
-si no lo indica, se hereda del sitio y, si el sitio no lo define, del valor global (§5.1).
+### 4.1 Alta de nodo y pista de vendor/modelo (ADR-025)
+Entrada: IP, sitio, rol (PE, P, agregación, acceso, transporte), opcionalmente un **perfil de credencial
+SNMP** propio (v2c o v3; herencia por política, §4.8) y opcionalmente una **pista** de vendor/modelo.
+- Si el equipo responde, zt-nms **verifica** con `sysObjectID`/`sysDescr` (§4.2). Si lo detectado no coincide
+  con la pista, **avisa la discrepancia** en el nodo y **usa lo detectado**.
+- Si todavía no responde, usa la pista (perfil y familia "supuestos", marcados como no verificados) hasta poder
+  verificar; el nodo queda `unreachable` con el motivo y se re-intenta según su política.
+- El formulario ofrece **"Probar credenciales"** (GET de `sysObjectID.0`/`sysDescr.0` con el perfil efectivo,
+  sin guardar) y el **método de acceso CLI** (`ssh`/`telnet`/`none`, heredable; §5.1).
+Otras formas de entrada (masiva, escaneo de rangos, vecinos LLDP, conectores) se describen en §4.7.
 
 ### 4.2 Fingerprint (1–2 PDUs, módulo `discovery`)
 1. `GET sysObjectID.0, sysDescr.0, sysName.0, sysUpTime.0` con el perfil de credencial efectivo.
@@ -195,28 +210,81 @@ si no lo indica, se hereda del sitio y, si el sitio no lo define, del valor glob
 El motor no conoce vendors: todo está en los YAML (`ZTNMS_PROFILES_DIR`, en la imagen `/opt/ztnms/profiles`).
 Se relee en cada identificación: editar un perfil no requiere reiniciar.
 
-### 4.3 Discovery dirigido (no hay walk ciego del árbol completo)
-El perfil define **qué tablas consultar** y en qué orden, con presupuesto (máx. PDUs, máx. segundos):
-- Siempre: `ifTable/ifXTable` (columnas necesarias, no la tabla completa), `ENTITY-MIB` (inventario),
-  `ENTITY-SENSOR-MIB` si existe.
-- Según perfil: CPU/memoria/temperatura propietarias, DOM óptico, MPLS (LSR/LDP/TE/L3VPN/PW), BGP4,
-  OSPF, BFD, LLDP/CDP.
-- Sondeo de existencia: un `GETNEXT` sobre la raíz de cada tabla antes de recorrerla. Si no existe, se salta.
-- Walks con `GetBulk` (max-repetitions adaptativo), una consulta concurrente por nodo.
+### 4.3 Discovery: base genérica + lo propietario del perfil (ADR-025)
+- **Base genérica siempre**: MIBs estándar que cualquier equipo puede exponer — SNMPv2-MIB (system),
+  IF-MIB (ifTable/ifXTable), ENTITY-MIB, ENTITY-SENSOR-MIB, LLDP-MIB, y cuando existan BGP4-MIB, OSPF-MIB,
+  MPLS-*-STD-MIB, PW-STD-MIB. **Ningún equipo queda sin monitoreo por falta de perfil.**
+- El **perfil de vendor suma** lo propietario: CPU/memoria/temperatura, ópticas (DDM) y MPLS propietario,
+  con su interpretación (índices, unidades, escalas, umbrales que reporta el transceptor).
+- Sondeo de existencia: un `GETNEXT` sobre la raíz de cada tabla antes de recorrerla; si no existe, se salta.
+- Walks con GetBulk (max-repetitions adaptativo), una consulta concurrente por nodo, **presupuesto** por nodo
+  (máx. PDUs y segundos) y solo las columnas necesarias, nunca el árbol completo.
+- Las etapas que corren (interfaces, protocolos, ópticas, MPLS, LLDP) las decide la política del nodo (§4.8).
 
-### 4.4 Catálogo
-El resultado se normaliza en ítems de catálogo agrupados por categoría:
-`base` (CPU, memoria, uptime, temperatura) · `interfaces` · `optics` · `mpls` · `routing` · `inventory`.
-Cada ítem trae: métrica, instancia (ej. `Gi0/0/1`), OID, tipo (gauge/counter32/counter64/enum),
-unidad, intervalo sugerido y si viene **recomendado** (según el perfil y, a futuro, según el uso real
-en la flota). Filtro por defecto: interfaces `adminStatus=up` y físicas/subinterfaces relevantes.
+### 4.4 Catálogo (ADR-025)
+Lo encontrado se normaliza en ítems agrupados por **categoría con conteos**:
 
-### 4.5 Activación
-El operador marca ítems e intervalo → se crean `monitored_item` → el poller los toma en el siguiente ciclo.
+| Categoría | Contenido | Filtros |
+|---|---|---|
+| Base | CPU, memoria, temperatura, uptime, sensores | — |
+| Interfaces | tráfico, errores, descartes, estado, velocidad | solo `up`, con tráfico, con vecino LLDP, físicas/subinterfaces |
+| Ópticas | Tx/Rx DDM, temperatura/bias del transceptor, con los **umbrales que reporta el propio transceptor** | solo con DDM |
+| MPLS | LDP (sesiones), LSP/túneles TE, pseudowires, BGP VPN (VRFs, peers VPNv4) | — |
+| LLDP | vecinos por puerto | — |
+
+Cada ítem trae: métrica, instancia (ej. `GE0/1/0`), cómo leerla (OID/tabla descubierta en ESTE equipo), tipo
+(gauge/counter32/counter64/enum), unidad, intervalo sugerido y si es **recomendado** (lo indica el perfil para
+su categoría y, a futuro, el uso real en la flota). En la web: **"Activar recomendados"**, selección por ítem y
+por categoría, e **intervalo por categoría** (sobrescribible por ítem).
+
+### 4.5 Activación y modo del catálogo
+Dos modos, elegidos por la política (§4.8):
+- **Preguntar**: el operador elige en el catálogo; se crean `monitored_item` solo para lo marcado.
+- **Activar recomendados automáticamente**: al terminar el discovery se crean los `monitored_item` de los ítems
+  recomendados; el catálogo queda para excepciones (agregar o quitar).
+El poller toma los ítems activos en su siguiente ciclo.
 
 ### 4.6 Re-discovery
-Periódico (por defecto 24 h) y bajo demanda: detecta interfaces nuevas, desaparecidas o renumeradas
-(cambio de `ifIndex` se resuelve por `ifName` + `ifAlias`).
+Periódico (frecuencia por política; por defecto 24 h) y bajo demanda: detecta interfaces nuevas, desaparecidas
+o renumeradas (un cambio de `ifIndex` se resuelve por `ifName` + `ifAlias`). En modo automático, lo nuevo
+recomendado se activa solo; lo desaparecido se marca, no se borra (historia).
+
+### 4.7 Incorporación de nodos: fuentes de candidatos (ADR-026)
+Todas las fuentes producen **candidatos** que entran al **mismo pipeline** (§4.9):
+- **Alta manual** (§4.1).
+- **Alta masiva**: pegar una lista o subir un CSV (`ip, nombre, sitio, rol, vendor/modelo (pista),
+  perfil`); **vista previa** con validación y **detección de duplicados** (IP ya existente o repetida) antes de
+  confirmar.
+- **Escaneo de rangos** (estilo *network discovery* de Zabbix): rangos IP definidos por el admin; ping + GET
+  SNMP de `sysObjectID`/`sysDescr` probando los perfiles de credencial indicados para el rango; ejecución
+  programada con **límite de velocidad** (pps y concurrencia); **reglas de acción**: agregar automáticamente
+  (p. ej. vendor + rango → sitio, rol y política) o dejar como **sugerencia** para aprobar. En desarrollo solo
+  contra rangos del laboratorio (regla de red de CLAUDE.md).
+- **Vecinos LLDP desconocidos** (§6.5, `node_suggestion`).
+- **Conectores externos** (§10): lo importado entra como candidato "no verificado".
+Tabla `node_candidate` (fuente, IP, datos propuestos, estado pendiente/aprobado/rechazado/agregado, regla que lo
+generó, decidido por). `node_suggestion` de §6.5 es un caso de candidato.
+
+### 4.8 Políticas (ADR-026)
+Heredables **global → sitio → rol → nodo** (gana la más específica, campo por campo). Una política define
+**solo cómo y cuándo**, nunca qué OIDs o métricas:
+- perfil de credencial SNMP y método CLI (`ssh`/`telnet`/`none`, puerto);
+- **etapas de discovery** que corren: identificar, interfaces, protocolos (BGP/OSPF), ópticas, MPLS, LLDP;
+- frecuencia de re-discovery y de refresco de topología;
+- **modo del catálogo**: preguntar / activar recomendados automáticamente; intervalo por categoría.
+Tabla `policy` (alcance global/sitio/rol/nodo, campos JSONB validados por un esquema que **no admite** listas
+de OIDs ni de métricas) y vista de la política efectiva de cada nodo con el origen de cada valor.
+
+### 4.9 Pipeline de incorporación (ADR-026)
+Al entrar un nodo por cualquier fuente pasa, en el rol `worker`, **solo por las etapas que indica su política**:
+`identificar → descubrir (interfaces/protocolos/ópticas/MPLS) → catálogo (y activación según modo) → LLDP →
+topología → validación inicial`.
+- **Cada etapa la aporta un módulo** mediante el contrato de módulos (`pipeline_stages` en el manifiesto:
+  nombre, orden, dependencias, función async idempotente). El pipeline crece con los hitos sin rehacerse:
+  M2 aporta *identificar*, M4 *descubrir* y *catálogo*, M5 *LLDP* y *topología*, M6 *validación inicial*.
+- Estado por nodo y etapa (`node_stage`: pendiente / en curso / ok / falló con motivo / omitida por política,
+  hora, duración, intentos); la web lo muestra por nodo y permite **reintentar** una etapa o todo.
+- Una etapa que falla no bloquea las independientes; las dependientes quedan "pendiente (bloqueada por X)".
 
 ## 5. Perfiles de vendor (reemplazan a los templates)
 Un perfil **no** es un template: no dice qué monitorear, dice **cómo entender** al equipo. Archivo YAML por
