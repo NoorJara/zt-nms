@@ -64,9 +64,9 @@ async def create(
 ) -> Response:
     temp = auth.generate_password()
     try:
-        user = await auth.create_user(db, username, temp, role, must_change_password=True)
+        async with db.begin_nested():  # savepoint: errors do not expire loaded objects
+            user = await auth.create_user(db, username, temp, role, must_change_password=True)
     except auth.AuthError as exc:
-        await db.rollback()
         return await _page(request, db, info, error=str(exc), status_code=400)
     await db.commit()
     log.info("user_created", by=info.user.id, user_id=user.id, role=role.value)
@@ -92,9 +92,9 @@ async def update(
             status_code=400,
         )
     try:
-        await auth.update_user(db, user, role=role, active=active)
+        async with db.begin_nested():
+            await auth.update_user(db, user, role=role, active=active)
     except auth.AuthError as exc:
-        await db.rollback()
         return await _page(request, db, info, error=str(exc), status_code=400)
     await db.commit()
     log.info("user_updated", by=info.user.id, user_id=user.id, role=role.value, active=active)

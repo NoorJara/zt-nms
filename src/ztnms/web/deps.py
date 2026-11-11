@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
 
@@ -17,6 +18,17 @@ from ztnms.web.state import WebState
 SESSION_COOKIE = "ztnms_session"
 CSRF_FIELD = "csrf_token"
 CSRF_HEADER = "X-CSRF-Token"
+
+
+@dataclass(frozen=True, slots=True)
+class Viewer:
+    """Immutable snapshot of the logged-in user for templates (never an ORM object)."""
+
+    user_id: int
+    username: str
+    role: UserRole
+    must_change_password: bool
+    csrf_token: str
 
 
 class LoginRequiredError(Exception):
@@ -56,6 +68,17 @@ async def optional_session(request: Request, db: DB) -> auth.SessionInfo | None:
     )
     await db.commit()  # persist last_seen_at / deletion of expired sessions
     request.state.session_info = info
+    request.state.viewer = (
+        Viewer(
+            user_id=info.user.id,
+            username=info.user.username,
+            role=UserRole(info.user.role),
+            must_change_password=info.user.must_change_password,
+            csrf_token=info.session.csrf_token,
+        )
+        if info
+        else None
+    )
     return info
 
 

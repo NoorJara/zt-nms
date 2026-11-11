@@ -29,6 +29,7 @@ from ztnms.web.deps import (
     CSRF_FIELD,
     LoginRequiredError,
     PasswordChangeRequiredError,
+    Viewer,
     current_session,
 )
 from ztnms.web.state import CORE_PERMISSIONS, WebState
@@ -47,6 +48,7 @@ class NavItem:
 # Core menu; module entries are appended after these.
 CORE_MENU: list[NavItem] = [
     NavItem("Inicio", "/", UserRole.VIEWER),
+    NavItem("Documentos", "/documents", UserRole.VIEWER),
     NavItem("Usuarios", "/admin/users", UserRole.ADMIN),
 ]
 
@@ -98,14 +100,15 @@ def render(
     status_code: int = 200,
     **context: Any,
 ) -> Response:
+    """Render a page. User data comes from the request's immutable :class:`Viewer` snapshot."""
     state: WebState = request.app.state.zt
-    role = UserRole(info.user.role) if info else None
+    viewer: Viewer | None = getattr(request.state, "viewer", None) if info is not None else None
     ctx = {
         "request": request,
-        "user": info.user if info else None,
-        "role": role,
-        "nav": nav_for(state, role) if role else [],
-        "csrf_token": info.session.csrf_token if info else "",
+        "user": viewer,
+        "role": viewer.role if viewer else None,
+        "nav": nav_for(state, viewer.role) if viewer else [],
+        "csrf_token": viewer.csrf_token if viewer else "",
         "csrf_field": CSRF_FIELD,
         "version": state.version,
         "path": request.url.path,
@@ -212,11 +215,12 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
 
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
-    from ztnms.web.routes import auth_pages, health, users
+    from ztnms.web.routes import auth_pages, documents, health, users
 
     app.include_router(health.router)
     app.include_router(auth_pages.router)
     app.include_router(users.router)
+    app.include_router(documents.router)
 
     for m in modules.modules:
         if m.router is not None:

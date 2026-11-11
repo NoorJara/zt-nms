@@ -122,3 +122,12 @@ def test_disable_and_reset_password(client: TestClient, settings: Settings) -> N
         },
     )
     assert r.status_code == 400  # disabled users cannot log in
+
+
+def test_errors_render_without_breaking_the_session(client: TestClient, settings: Settings) -> None:
+    admin = make_user(settings, UserRole.ADMIN)
+    token = login(client, admin)
+    r = client.post("/admin/users", data={"csrf_token": token, "username": admin, "role": "viewer"})
+    assert r.status_code == 400
+    assert "ya existe" in r.text
+    assert admin in r.text  # page rendered with the current user after the error
