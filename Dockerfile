@@ -23,10 +23,13 @@ LABEL org.opencontainers.image.title="zt-nms" \
 RUN groupadd --system --gid 10001 ztnms \
  && useradd --system --uid 10001 --gid ztnms --home-dir /nonexistent --shell /usr/sbin/nologin ztnms
 COPY --from=build /opt/venv /opt/venv
+# Vendor/family profiles: YAML data, editable without rebuilding code (ZTNMS_PROFILES_DIR).
+COPY profiles /opt/ztnms/profiles
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    ZTNMS_IMAGE_VERSION=${ZTNMS_VERSION}
+    ZTNMS_IMAGE_VERSION=${ZTNMS_VERSION} \
+    ZTNMS_PROFILES_DIR=/opt/ztnms/profiles
 USER 10001:10001
 EXPOSE 8480
 ENTRYPOINT ["ztnms"]

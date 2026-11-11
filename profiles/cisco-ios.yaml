@@ -1,0 +1,12 @@
+id: cisco-ios
+vendor: Cisco
+os: IOS
+priority: 50
+description: Cisco IOS clásico (sin recording en el laboratorio todavía).
+match:
+  sys_object_id_prefix: ["1.3.6.1.4.1.9"]
+  sys_descr_regex: ["Cisco IOS Software", "IOS \\(tm\\)", "Internetwork Operating System"]
+  sys_descr_not_regex: ["IOS-XE", "IOSXE", "LINUX_IOSD", "CAT3K_CAA", "IOS XR"]
+extract:
+  - {from: sys_descr, regex: "Software \\((?P<platform>[\\w-]+)\\),\\s*Version"}
+  - {from: sys_descr, regex: "Version (?P<os_version>[\\w.()]+?),"}

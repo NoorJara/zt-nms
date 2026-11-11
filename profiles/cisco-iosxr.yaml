@@ -1,0 +1,10 @@
+id: cisco-iosxr
+vendor: Cisco
+os: IOS-XR
+priority: 50
+description: Cisco IOS-XR (ASR9000, NCS) — sin recording en el laboratorio todavía.
+match:
+  sys_object_id_prefix: ["1.3.6.1.4.1.9"]
+  sys_descr_regex: ["IOS XR"]
+extract:
+  - {from: sys_descr, regex: "Version (?P<os_version>[\\d.]+\\w*)"}

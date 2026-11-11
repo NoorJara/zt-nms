@@ -1,0 +1,15 @@
+# Fallback: any SNMP device not recognised by a more specific profile (MIB-II only).
+id: generic
+os: null
+priority: 0
+description: Equipo SNMP genérico (MIB-II). El vendor se deduce del número de enterprise (IANA).
+enterprises:
+  9: Cisco
+  193: Ericsson
+  2011: Huawei
+  2636: Juniper
+  3902: ZTE
+  6527: Nokia
+  8072: net-snmp
+  8886: Raisecom
+  25506: H3C

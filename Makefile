@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down
+.PHONY: help setup test test-unit profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -16,6 +16,9 @@ test: ## Run all tests (integration tests need `make up` + `make lab-up`)
 
 test-unit: ## Run tests that need no infrastructure
 	uv run pytest -m "not integration"
+
+profiles-check: ## Validate every vendor profile against its test recordings (no code involved)
+	uv run python -m ztnms.modules.discovery.validate profiles lab/recordings
 
 lint: ## ruff (lint + format check) and mypy
 	uv run ruff check .

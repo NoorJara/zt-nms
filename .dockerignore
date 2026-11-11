@@ -3,5 +3,6 @@
 !pyproject.toml
 !uv.lock
 !src/
+!profiles/
 src/**/__pycache__
 src/**/*.pyc

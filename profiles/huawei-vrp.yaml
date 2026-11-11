@@ -1,0 +1,76 @@
+# Huawei devices running VRP (priority vendor of the target network).
+# Written for zt-nms from public sysDescr/sysObjectID conventions; validated with lab recordings.
+id: huawei-vrp
+vendor: Huawei
+os: VRP
+priority: 50
+description: Routers y switches Huawei con VRP (familias NE8000, NE40E/CX600, NE05E/NE08E, ATN, S, CE, AR).
+match:
+  sys_object_id_prefix: ["1.3.6.1.4.1.2011"]
+  sys_descr_regex: ["Versatile Routing Platform", "\\bVRP\\b"]
+extract:
+  # VRP 8: last line "HUAWEI <model>" (e.g. "HUAWEI NetEngine 8000 M8", "HUAWEICE12804")
+  - {from: sys_descr, regex: "(?m)^\\s*(?-i:HUAWEI)\\s?(?P<model>[A-Za-z][\\w-]*(?: [\\w-]+)*?)\\s*$"}
+  # VRP 5 switches: first line is the exact model (e.g. "S5720-56C-PWR-EI-AC")
+  - {from: sys_descr, regex: "\\A\\W*(?P<model>[A-Z][A-Z0-9][\\w-]+)\\s+Huawei Versatile"}
+  # "Version 8.200 (NetEngine 8000 V800R012C10SPC300)": VRP version, product line and release
+  - {from: sys_descr, regex: "Version (?P<os_version>\\d+\\.\\d+)\\s*\\((?P<model>[^()]*?)\\s+(?P<os_release>V\\d{3}R\\d{3}\\w*)\\)"}
+families:
+  # First match wins: specific product lines before broad switch/router patterns.
+  - id: ne8000
+    label: NetEngine 8000
+    match:
+      any:
+        - {sys_descr_regex: ["NetEngine 8000", "\\bNE8000"]}
+        - {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.360"]}
+  - id: ne40e
+    label: NE40E / CX600
+    # 2011.2.62 validated with a real recording whose sysDescr has no model (ENTITY-MIB shows CX68 boards).
+    match:
+      any:
+        - {sys_descr_regex: ["\\bNE40E", "NetEngine 40E", "\\bCX600"]}
+        - {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.62"]}
+  - id: ne05e-ne08e
+    label: NE05E / NE08E (acceso)
+    match:
+      any:
+        - {sys_descr_regex: ["\\bNE0[58]E"]}
+        - {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.297"]}
+  - id: atn
+    label: ATN (acceso)
+    validated: false  # no public recording yet: confirm with an anonymised real walk
+    match: {sys_descr_regex: ["\\bATN\\s?\\d{3}"]}
+  - id: cx
+    label: CX (metro)
+    validated: false
+    match: {sys_descr_regex: ["\\bCX\\d{3}"]}
+  - id: s-switch
+    label: Switch serie S
+    match:
+      any:
+        - {sys_descr_regex: ["\\bS\\d{4}"]}
+        - {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.23"]}
+  - id: ce-switch
+    label: Switch CloudEngine (CE)
+    match:
+      any:
+        - {sys_descr_regex: ["\\bCE\\d{4,5}"]}
+        - {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.239"]}
+  - id: ar
+    label: Router AR
+    validated: false
+    match:
+      any:
+        - {sys_descr_regex: ["\\bAR\\d{3,4}"]}
+        - {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.224"]}
+validation:
+  - recording: librenms/vrp_ne8000-m8.snmprec
+    expect: {family: ne8000, model: NetEngine 8000 M8, os_version: "8.200", os_release: V800R012C10SPC300}
+  - recording: librenms/vrp_ne.snmprec
+    expect: {family: ne40e, model: null, os_version: null}
+  - recording: librenms/vrp_ne05e.snmprec
+    expect: {family: ne05e-ne08e, model: NE05E-SQ, os_version: "8.220", os_release: V800R022C00SPC600}
+  - recording: librenms/vrp_5720.snmprec
+    expect: {family: s-switch, model: S5720-56C-PWR-EI-AC, os_version: "5.170", os_release: V200R010C00SPC600}
+  - recording: librenms/vrp_ce12804-entity.snmprec
+    expect: {family: ce-switch, model: CE12804, os_version: "8.150", os_release: V200R002C50SPC800}

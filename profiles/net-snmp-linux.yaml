@@ -1,0 +1,13 @@
+id: net-snmp-linux
+vendor: Linux (net-snmp)
+os: Linux
+priority: 50
+description: Servidores/appliances Linux con net-snmp.
+match:
+  sys_object_id_prefix: ["1.3.6.1.4.1.8072.3.2"]
+  sys_descr_regex: ["^\\W*Linux"]
+extract:
+  - {from: sys_descr, regex: "^\\W*Linux \\S+ (?P<os_version>\\S+)"}
+validation:
+  - recording: synthetic/generic-linux.snmprec
+    expect: {os: Linux, os_version: 6.1.0-28-amd64}

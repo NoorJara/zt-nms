@@ -1,0 +1,15 @@
+id: cisco-iosxe
+vendor: Cisco
+os: IOS-XE
+priority: 50
+description: Cisco IOS-XE (ASR900/ASR1000/ISR4000/Catalyst 9000...).
+match:
+  sys_object_id_prefix: ["1.3.6.1.4.1.9"]
+  sys_descr_regex: ["IOS-XE", "IOSXE", "LINUX_IOSD", "CAT3K_CAA"]
+extract:
+  - {from: sys_descr, regex: "(?P<model>\\b[A-Z]{2,4}\\d{3,4}[A-Z]?)\\s+Software"}
+  - {from: sys_descr, regex: "\\((?P<platform>[\\w-]+)\\),\\s*Version"}
+  - {from: sys_descr, regex: "Version (?P<os_version>[\\w.()]+?),"}
+validation:
+  - recording: librenms/iosxe_asr920.snmprec
+    expect: {model: ASR920, os_version: 17.6.2, platform: PPC_LINUX_IOSD-UNIVERSALK9_NPE-M}

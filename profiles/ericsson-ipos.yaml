@@ -1,0 +1,15 @@
+id: ericsson-ipos
+vendor: Ericsson
+os: IPOS
+priority: 50
+description: Ericsson IPOS (Router 6000, SSR 8000).
+match:
+  sys_object_id_prefix: ["1.3.6.1.4.1.193.218"]
+  sys_descr_regex: ["IPOS"]
+extract:
+  - {from: sys_descr, regex: "IPOS-(?P<os_version>[\\d.]+\\w*)"}
+models:
+  1.3.6.1.4.1.193.218.1.17: SSR 8020
+validation:
+  - recording: librenms/ericsson-ipos_ssr8020.snmprec
+    expect: {model: SSR 8020, os_version: 18.1.1.9.98p30}
