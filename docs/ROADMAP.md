@@ -39,7 +39,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 - Decisiones de implementación: ADR-006.
 
 ## M1 — Cliente SNMP + fingerprint
-- `snmp/`: get, getbulk, walk acotado (máx. PDUs y segundos), v2c y v3, timeouts y reintentos.
+- `snmp/`: get, getbulk, walk acotado (máx. PDUs y segundos), v2c, timeouts y reintentos.
 - `discovery/fingerprint.py`: sysObjectID/sysDescr → vendor, familia, SO, versión, perfil.
 - Benchmark: 50 nodos simulados, consulta de 20 OIDs cada uno → informe de tiempo y CPU (decide librería SNMP).
 **Terminado cuando:** fingerprint correcto en todos los nodos del laboratorio; tests con snmpsim;
@@ -68,7 +68,7 @@ documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos.
 
 ## M5 — Alertas + receptor de traps
 - Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz).
-- `trapd` v2c/v3, decodificación con mibdb, deduplicación, vínculo a nodo.
+- `trapd` v1/v2c, decodificación con mibdb, deduplicación, vínculo a nodo, `unknown_source`.
 **Terminado cuando:** escenarios del lab (enlace caído, BGP caído, CPU alta) generan la alerta correcta
 y la cierran al recuperarse; ráfaga de 1.000 traps sin pérdida significativa.
 

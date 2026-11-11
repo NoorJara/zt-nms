@@ -81,3 +81,16 @@ Es un contrato simple, no un framework de plugins (sin entry points, sin carga d
 **Consecuencias:** los paquetes del esqueleto M0 se reubican bajo `ztnms/modules/` en M1. Desactivar un
 módulo no borra datos. Los módulos de terceros quedan fuera del alcance (podrían usar entry points a futuro).
 
+## ADR-010 · 2026-11-11 · aceptada · SNMP solo v2c; traps v1 y v2c
+**Contexto:** las redes objetivo usan SNMP v2c; v3 agrega complejidad (usuarios, claves, engine IDs) sin
+uso inmediato. Algunos equipos todavía envían traps v1.
+**Decisión:** todas las consultas usan SNMP v2c. Credencial = comunidad: una comunidad por defecto que
+configura el admin (guardada cifrada en BD, referenciada desde `app_setting`) y opción de sobrescribirla
+por nodo. El receptor acepta traps v1 y v2c, valida comunidad e IP de origen; un origen desconocido se
+guarda como evento `unknown_source` y una comunidad inválida como `invalid_community`, nunca se descartan.
+SNMPv3 pasa al backlog; `snmp_credential.version` se mantiene para agregarlo sin migraciones disruptivas.
+Los valores operativos (como la comunidad por defecto) viven en BD y se editan desde la web; la
+configuración de despliegue sigue siendo solo por variables de entorno.
+**Consecuencias:** ADR-006 mencionaba "v3 con contextos" como alternativa del laboratorio: queda descartada.
+El benchmark de librería SNMP pasa a M2.
+

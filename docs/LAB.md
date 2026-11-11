@@ -87,9 +87,10 @@ comunidad única) y `make lab-up`.
 - Cada router envía traps a la IP del `zt-trapd` del laboratorio (puerto 1162).
 
 ## Capa 3 — generador de traps
-- `lab/traps/send_trap.py` (pysnmp): envía traps v2c/v3 definidos en YAML
+- `lab/traps/send_trap.py` (pysnmp): envía traps **v1 y v2c** definidos en YAML
   (`linkDown`, `linkUp`, `bgpBackwardTransition`, alarmas Huawei/Cisco de ejemplo).
 - Modo ráfaga para probar deduplicación y pérdida UDP.
+- Casos negativos: comunidad inválida y origen desconocido (deben quedar como evento, nunca descartarse).
 
 ## Opcional — imágenes de vendor reales
 Cisco Catalyst 8000v / XRd / CML requieren licencia o registro. Fuera del alcance inicial.

@@ -9,10 +9,11 @@ sistema lo identifica (fingerprint), descubre lo que expone y presenta un catál
 elegir con un clic qué recolectar y cada cuánto.
 
 **Dentro del alcance**
-- Descubrimiento SNMP v2c/v3 dirigido por vendor (Cisco, Huawei, Ericsson, Raisecom, genérico MIB-II).
+- Descubrimiento **SNMP v2c** dirigido por vendor (Cisco, Huawei, Ericsson, Raisecom, genérico MIB-II).
+  SNMPv3 está en el backlog; el modelo de datos ya guarda la versión para agregarlo sin romper nada.
 - Base de MIBs compilada propia (estándar + propietarias), sin `snmptranslate`.
 - Polling programado, almacenamiento de series de tiempo, umbrales y alertas.
-- Receptor de traps v2c/v3 con traducción de OIDs y vínculo al nodo.
+- Receptor de traps **v1 y v2c** con traducción de OIDs y vínculo al nodo.
 - Topología automática (LLDP/CDP, vecindades OSPF/BGP/LDP, sesiones MPLS).
 - Módulos opcionales: ML (baselines/anomalías), RAG e IA, activables por configuración.
 - Importadores opcionales desde Zabbix/PRTG (futuro, ver §10).
@@ -118,7 +119,9 @@ BD (tabla `document`, §6.7), con metadatos y control de acceso por rol. Aún no
 ## 4. Flujo zero-template
 
 ### 4.1 Alta de nodo
-Entrada: IP, versión SNMP + credenciales, sitio, rol (PE, P, agregación, acceso, transporte).
+Entrada: IP, sitio, rol (PE, P, agregación, acceso, transporte) y, opcionalmente, una comunidad SNMP
+propia. Todos los nodos se consultan con **SNMP v2c**; si el nodo no trae comunidad propia se usa la
+comunidad por defecto configurada por el administrador.
 
 ### 4.2 Fingerprint (barato, 1–3 PDUs)
 1. `GET sysObjectID.0, sysDescr.0, sysName.0, sysUpTime.0`.
@@ -183,8 +186,9 @@ Principios para que la IA/ML pueda alimentarse del histórico:
 | Tabla | Campos clave |
 |---|---|
 | `site` | id, name, region, lat, lon, attrs JSONB |
-| `node` | id, site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, credential_id, status, created_at, last_discovery_at, attrs JSONB |
-| `snmp_credential` | id, name, version, secret_enc (bytea, Fernet), created_at |
+| `node` | id, site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = usar la comunidad por defecto), status, created_at, last_discovery_at, attrs JSONB |
+| `snmp_credential` | id, name, version (`v2c`; `v1`/`v3` reservados), secret_enc (bytea, Fernet: la comunidad; en v3 guardará usuario/claves), use_for_traps (bool), created_at |
+| `app_setting` | key (PK), value JSONB, updated_by, updated_at — valores operativos editables por el admin (p. ej. `snmp.default_credential_id`) |
 | `node_component` | id, node_id, kind (interface/optic/cpu/sensor/lsp/pw/bgp_peer…), key (ej. ifName), index (OID index actual), name, attrs JSONB, valid_from, valid_to |
 | `catalog_item` | id, node_id, component_id, metric_key, oid, value_type, unit, category, recommended, suggested_interval_s, discovered_at, attrs JSONB |
 | `monitored_item` | id, catalog_item_id, interval_s, enabled, created_by, created_at, thresholds_override JSONB |
@@ -255,10 +259,15 @@ texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
 
 ## 8. Receptor de traps
 
-- UDP 162 (en el laboratorio 1162). v2c y v3 (usuarios v3 configurados en BD).
+- UDP 162 (en el laboratorio 1162). Acepta **SNMPv1 y v2c** (algunos equipos envían v1); los traps v1 se
+  normalizan al formato v2c (RFC 3584: `snmpTrapOID` derivado de enterprise/generic/specific).
 - Decodifica `snmpTrapOID` y varbinds con `mibdb` → nombre legible + valores con enums.
-- Vincula al nodo por IP origen o por `snmpTrapAddress`. Trap de nodo desconocido → evento `unknown_source`.
-- Deduplicación por `dedup_key` en ventana corta (tormentas de traps).
+- **Validación:** la comunidad debe ser una de las `snmp_credential` con `use_for_traps`, y la IP de origen
+  (o `snmpTrapAddress` / `agent-addr` en v1) debe corresponder a un nodo conocido.
+  - Origen desconocido → evento `unknown_source` con el trap completo en `payload`. **Nunca se descarta.**
+  - Comunidad inválida → evento `invalid_community` (sin guardar la comunidad recibida en claro).
+- Deduplicación por `dedup_key` en ventana corta (tormentas de traps) y límite de tasa por origen; lo que
+  se agrega se cuenta, no se pierde en silencio.
 - Traps conocidos (`linkDown/linkUp`, BGP `backwardTransition`, alarmas Huawei/Cisco) actualizan estado
   del componente además de generar evento.
 
@@ -300,9 +309,10 @@ Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la 
 ## 12. Seguridad
 - zt-nms es **solo lectura**: no implementa `SET` ni comandos de configuración.
 - Credenciales cifradas (Fernet), clave solo en entorno. Logs sin secretos.
+- SNMP v2c viaja en texto plano: se recomienda una red de gestión aislada. SNMPv3 queda en el backlog.
 - Postgres sin puerto expuesto fuera del host salvo configuración explícita.
 
 ## 13. Decisiones abiertas
-- Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M1).
+- Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M2).
 - Modelo de embeddings para RAG y dónde corre (GPU local / Ollama externo / API).
 - AGE vs networkx para consultas de grafo grandes.
