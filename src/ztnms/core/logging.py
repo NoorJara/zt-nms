@@ -51,12 +51,26 @@ def redact_secrets(
     return event_dict
 
 
+class _CurrentStdout:
+    """File-like proxy that always writes to the *current* ``sys.stdout``.
+
+    Binding the logger to the stdout object of configuration time breaks when that object is later
+    replaced or closed (test capture, embedded runners).
+    """
+
+    def write(self, data: str) -> int:
+        return sys.stdout.write(data)
+
+    def flush(self) -> None:
+        sys.stdout.flush()
+
+
 def configure_logging(
     level: str = "INFO", *, role: str | None = None, stream: TextIO | None = None
 ) -> None:
     """Configure structlog (and stdlib logging) to emit one JSON object per line."""
     numeric_level = logging.getLevelNamesMapping()[level.upper()]
-    out = stream if stream is not None else sys.stdout
+    out: TextIO = stream if stream is not None else _CurrentStdout()  # type: ignore[assignment]
 
     shared: list[structlog.types.Processor] = [
         structlog.contextvars.merge_contextvars,
