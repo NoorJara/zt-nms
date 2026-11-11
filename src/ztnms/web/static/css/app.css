@@ -45,3 +45,9 @@ form.inline { display: inline; margin: 0; }
 .status-on { color: var(--ok); } .status-off { color: var(--muted); }
 .footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 1rem; }
 .login h1 { font-size: 1.6rem; }
+.test-result { margin-top: .75rem; padding: .7rem .85rem; border-radius: 4px; border: 1px solid var(--border); }
+.test-result.ok { background: var(--ok-bg); border-color: #b9dfc4; }
+.test-result.error { background: var(--err-bg); border-color: #f2c4c0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: .5rem 0 0; }
+.kv dt { color: var(--muted); font-size: .85rem; } .kv dd { margin: 0; word-break: break-word; }
+.badge-err { display: inline-block; padding: 0 .4em; border-radius: 3px; background: var(--err); color: #fff; font-size: .78rem; }
