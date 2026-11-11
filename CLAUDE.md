@@ -51,7 +51,8 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 - Código, nombres, comentarios y docstrings en **inglés**. Documentación en `docs/` en **español**.
 - Configuración SOLO por variables de entorno (`ZTNMS_*`, ver `.env.example`). Nada de IPs/rutas fijas.
 - SNMP **solo v2c** para consultas; traps v1 y v2c. SNMPv3 en backlog (ADR-010).
-- Credenciales SNMP cifradas en BD (Fernet, clave en `ZTNMS_SECRET_KEY`). Nunca en logs ni en git.
+- Credenciales SNMP y CLI cifradas en BD (Fernet, clave en `ZTNMS_SECRET_KEY`). Nunca en logs ni en git.
+- CLI de equipos (SSH/Telnet) **solo lectura**: únicamente comandos de la lista permitida del perfil (ADR-011).
 - Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
 - Logs estructurados (JSON) con `structlog`.
 
@@ -75,8 +76,9 @@ Esta VM comparte host con otros proyectos del usuario.
    - Todos los recursos del proyecto usan prefijo `zt-` / proyecto compose `zt-nms` / lab `zt-lab`.
    - Antes de borrar cualquier contenedor, volumen o red, lista y confirma que es `zt-*`.
 2. **No `docker compose down -v`** (borra datos) sin confirmación explícita del usuario.
-3. **Red:** SNMP/traps solo contra el laboratorio (redes `zt-*`, `127.0.0.0/8`). Prohibido `snmpset`
-   y cualquier escaneo hacia `192.168.0.0/24` u otras redes reales salvo instrucción explícita.
+3. **Red:** SNMP/traps **y SSH/Telnet** solo contra el laboratorio (contenedores `zt-lab*`, redes `zt-*`,
+   `127.0.0.0/8`). Prohibido `snmpset`, conexiones SSH/Telnet y cualquier escaneo hacia `192.168.0.0/24` u
+   otras redes reales salvo instrucción explícita. Esto aplica también a los tests y al adaptador CLI.
 4. **Puertos ocupados:** no usar 11434 (Ollama). Puertos asignados a zt-nms en esta VM:
    web `8480`, Postgres `127.0.0.1:5433`, traps lab `1162/udp`.
 5. **sudo** solo para: apt, containerlab, sysctl. Cualquier otro uso, pregunta primero.

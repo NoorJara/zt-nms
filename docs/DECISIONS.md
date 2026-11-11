@@ -94,3 +94,15 @@ configuración de despliegue sigue siendo solo por variables de entorno.
 **Consecuencias:** ADR-006 mencionaba "v3 con contextos" como alternativa del laboratorio: queda descartada.
 El benchmark de librería SNMP pasa a M2.
 
+## ADR-011 · 2026-11-11 · aceptada · Acceso CLI por nodo (SSH o Telnet), solo lectura
+**Contexto:** parte de la información (vecinos LLDP/CDP en algunos equipos, otros datos) no está en SNMP o
+viene incompleta. Muchos equipos de transporte solo ofrecen Telnet.
+**Decisión:** cada nodo tiene un método CLI elegido por el operador (`ssh`, `telnet` o `none`) y puerto
+(22/23 por defecto), heredable nodo → sitio → global. Credenciales CLI (usuario, contraseña, enable)
+cifradas con Fernet. La CLI es solo lectura: lista permitida de comandos por familia definida en los
+perfiles, nunca modo configuración. Timeouts, reintentos y límites de sesiones por nodo y globales.
+Telnet se permite con advertencia en la UI. La librería (Netmiko/Scrapli) se elige con ADR en M5.
+**Consecuencias:** el laboratorio necesita contenedores `zt-lab` con una CLI de prueba (SSH y Telnet).
+Durante el desarrollo, SSH/Telnet solo hacia contenedores `zt-lab` (regla 3 de CLAUDE.md). El permiso
+`deny` de `ssh`/`telnet` en `.claude/settings.json` se mantiene: las pruebas usan la librería desde pytest.
+

@@ -122,6 +122,8 @@ BD (tabla `document`, §6.7), con metadatos y control de acceso por rol. Aún no
 Entrada: IP, sitio, rol (PE, P, agregación, acceso, transporte) y, opcionalmente, una comunidad SNMP
 propia. Todos los nodos se consultan con **SNMP v2c**; si el nodo no trae comunidad propia se usa la
 comunidad por defecto configurada por el administrador.
+Además el operador elige el **método de acceso CLI** del nodo (`ssh`, `telnet` o `none`) y su puerto;
+si no lo indica, se hereda del sitio y, si el sitio no lo define, del valor global (§5.1).
 
 ### 4.2 Fingerprint (barato, 1–3 PDUs)
 1. `GET sysObjectID.0, sysDescr.0, sysName.0, sysUpTime.0`.
@@ -174,6 +176,30 @@ recommend: [hwEntityCpuUsage, hwEntityMemUsage]
 Los nombres de tablas y objetos del ejemplo son ilustrativos: cada perfil real se valida contra la MIB
 compilada y contra un walk (real o de laboratorio) antes de marcarlo como estable.
 
+### 5.1 Acceso CLI (SSH/Telnet), solo lectura
+Algunos datos no salen por SNMP o salen mal (inicialmente vecinos LLDP/CDP; después otros
+`show`/`display` que se definan). El adaptador de fuente `cli` (§3.2) los obtiene por CLI:
+- **Método por nodo:** `ssh` (puerto 22 por defecto), `telnet` (23) o `none`. Herencia:
+  nodo → sitio → global (`app_setting cli.default_method`, `cli.default_port_ssh`, `cli.default_port_telnet`).
+- **Credenciales CLI:** usuario, contraseña y, si aplica, contraseña de `enable`, cifradas con Fernet igual
+  que las comunidades (`cli_credential`), con el mismo esquema de herencia. Nunca en logs.
+- **Solo lectura con lista permitida:** cada perfil declara los comandos permitidos para su familia
+  (solo `show`/`display` y equivalentes). El adaptador rechaza cualquier comando fuera de la lista, nunca
+  entra a modo configuración y no expone una consola libre. `enable` solo si el perfil lo exige para un
+  comando de lectura.
+  ```yaml
+  cli:
+    prompt_regex: '<[\w.-]+>|\[[\w.-]+\]'
+    allowed:
+      lldp_neighbors: "display lldp neighbor"
+  ```
+- **Límites:** timeout por comando, reintentos y sesiones concurrentes por nodo (defecto 1) y globales
+  (`ZTNMS_CLI_*`).
+- **Telnet** viaja en texto plano: la UI lo permite pero muestra una advertencia en el nodo.
+- Librería (Netmiko vs Scrapli) se decide con un ADR en M5, probando contra el laboratorio.
+- Las salidas se interpretan con parsers propios por familia, probados con fixtures de salidas reales
+  anonimizadas en `tests/`.
+
 ## 6. Modelo de datos (PostgreSQL)
 
 Principios para que la IA/ML pueda alimentarse del histórico:
@@ -185,9 +211,10 @@ Principios para que la IA/ML pueda alimentarse del histórico:
 ### 6.1 Inventario y catálogo
 | Tabla | Campos clave |
 |---|---|
-| `site` | id, name, region, lat, lon, attrs JSONB |
-| `node` | id, site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = usar la comunidad por defecto), status, created_at, last_discovery_at, attrs JSONB |
+| `site` | id, name, region, lat, lon, cli_method, cli_port, cli_credential_id (NULL = heredar global), attrs JSONB |
+| `node` | id, site_id, mgmt_ip, sys_name, sys_object_id, vendor, model, os, os_version, role, profile_id, snmp_credential_id (NULL = usar la comunidad por defecto), cli_method (ssh/telnet/none, NULL = heredar), cli_port, cli_credential_id (NULL = heredar), status, created_at, last_discovery_at, attrs JSONB |
 | `snmp_credential` | id, name, version (`v2c`; `v1`/`v3` reservados), secret_enc (bytea, Fernet: la comunidad; en v3 guardará usuario/claves), use_for_traps (bool), created_at |
+| `cli_credential` | id, name, username, secret_enc (bytea, Fernet: contraseña y contraseña de enable), created_at |
 | `app_setting` | key (PK), value JSONB, updated_by, updated_at — valores operativos editables por el admin (p. ej. `snmp.default_credential_id`) |
 | `node_component` | id, node_id, kind (interface/optic/cpu/sensor/lsp/pw/bgp_peer…), key (ej. ifName), index (OID index actual), name, attrs JSONB, valid_from, valid_to |
 | `catalog_item` | id, node_id, component_id, metric_key, oid, value_type, unit, category, recommended, suggested_interval_s, discovered_at, attrs JSONB |
@@ -308,11 +335,14 @@ Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la 
 
 ## 12. Seguridad
 - zt-nms es **solo lectura**: no implementa `SET` ni comandos de configuración.
+- CLI: solo comandos de la lista permitida del perfil; nunca modo configuración; sin consola libre.
+  Telnet permitido con advertencia visible.
 - Credenciales cifradas (Fernet), clave solo en entorno. Logs sin secretos.
 - SNMP v2c viaja en texto plano: se recomienda una red de gestión aislada. SNMPv3 queda en el backlog.
 - Postgres sin puerto expuesto fuera del host salvo configuración explícita.
 
 ## 13. Decisiones abiertas
 - Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M2).
+- Librería CLI: Netmiko vs Scrapli (ADR en M5).
 - Modelo de embeddings para RAG y dónde corre (GPU local / Ollama externo / API).
 - AGE vs networkx para consultas de grafo grandes.
