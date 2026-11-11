@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit lint fmt image up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down
+.PHONY: help setup test test-unit lint fmt image bundle up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -45,6 +45,9 @@ logs: ## Follow logs of the app containers
 
 migrate: ## Apply migrations of the core and the active modules (from the host)
 	uv run ztnms migrate
+
+bundle: ## Build the offline bundle dist/zt-nms-$(VERSION)-offline.tar.gz
+	scripts/build_bundle.sh $(VERSION)
 
 create-admin: ## Create an admin in the dev stack if none exists (prints a one-time password)
 	$(COMPOSE) run --rm --no-deps zt-migrate create-admin --if-none

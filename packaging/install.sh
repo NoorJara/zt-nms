@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# zt-nms offline installer / updater. Run from the extracted bundle directory:
+#
+#   sudo ./install.sh                         # interactive install or update in /opt/zt-nms
+#   sudo ./install.sh --non-interactive       # no prompts; a one-time admin password is printed
+#   ./install.sh --dir /srv/zt-nms --web-port 8480 --admin-user admin
+#
+# Fresh install: checks requirements, generates .env (random DB password and ZTNMS_SECRET_KEY),
+# loads images, starts the stack and creates the first admin (must change the password).
+# Update: keeps .env and the data volume, adds new .env keys, backs up the database (pg_dump)
+# before migrating, loads the new images and restarts. Nothing is downloaded.
+set -euo pipefail
+
+BUNDLE="$(cd "$(dirname "$0")" && pwd)"
+TARGET="/opt/zt-nms"
+INTERACTIVE=1
+ADMIN_USER="admin"
+WEB_PORT=""
+PROJECT="zt-nms"
+
+usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dir) TARGET="$2"; shift 2 ;;
+    --non-interactive) INTERACTIVE=0; shift ;;
+    --admin-user) ADMIN_USER="$2"; shift 2 ;;
+    --web-port) WEB_PORT="$2"; shift 2 ;;
+    -h|--help) usage 0 ;;
+    *) echo "unknown option: $1" >&2; usage 2 ;;
+  esac
+done
+[[ -t 0 ]] || INTERACTIVE=0
+
+VERSION="$(cat "$BUNDLE/VERSION")"
+DB_IMAGE="$(cat "$BUNDLE/images/DB_IMAGE")"
+compose() { docker compose -p "$PROJECT" --project-directory "$TARGET" -f "$TARGET/docker-compose.yml" "$@"; }
+env_get() { sed -n "s/^$1=\([^#]*\).*/\1/p" "$TARGET/.env" | tail -1 | tr -d ' "'"'"; }
+random_string() { tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$1" || true; }
+
+# --- 1. requirements ---------------------------------------------------------------------------
+say "zt-nms $VERSION — comprobando requisitos"
+command -v docker >/dev/null || die "Docker no está instalado (ver INSTALL.md, 'Requisitos')."
+docker info >/dev/null 2>&1 || die "No se puede usar Docker (¿servicio detenido o falta sudo / grupo docker?)."
+docker compose version >/dev/null 2>&1 || die "Falta el plugin 'docker compose' v2."
+(cd "$BUNDLE" && sha256sum --quiet -c SHA256SUMS) || die "El bundle está dañado (SHA256SUMS no coincide)."
+
+UPDATE=0
+OLD_VERSION=""
+if [[ -f "$TARGET/.env" ]]; then
+  UPDATE=1
+  OLD_VERSION="$(cat "$TARGET/VERSION" 2>/dev/null || echo desconocida)"
+  say "Instalación existente en $TARGET (versión $OLD_VERSION): se actualizará a $VERSION"
+else
+  say "Instalación nueva en $TARGET"
+fi
+
+port_in_use() {
+  local port="$1"
+  if command -v ss >/dev/null; then ss -ltnH "sport = :$port" 2>/dev/null | grep -q .; else return 1; fi
+}
+
+# --- 2. configuration --------------------------------------------------------------------------
+mkdir -p "$TARGET/backups"
+if [[ $UPDATE -eq 0 ]]; then
+  [[ -n "$WEB_PORT" ]] || WEB_PORT=8480
+  port_in_use "$WEB_PORT" && die "El puerto $WEB_PORT ya está en uso. Use --web-port."
+  port_in_use 5433 && die "El puerto 127.0.0.1:5433 (PostgreSQL de zt-nms) ya está en uso."
+  umask 077
+  sed -e "s|^ZTNMS_DB_PASSWORD=.*|ZTNMS_DB_PASSWORD=$(random_string 32)|" \
+      -e "s|^ZTNMS_WEB_PORT=.*|ZTNMS_WEB_PORT=$WEB_PORT|" \
+      -e "s|^ZTNMS_ENV=.*|ZTNMS_ENV=prod|" \
+      "$BUNDLE/.env.example" > "$TARGET/.env"
+  umask 022
+else
+  # Add keys introduced by this version, never overwrite existing values.
+  added=0
+  while IFS= read -r line; do
+    key="${line%%=*}"
+    [[ "$line" =~ ^ZTNMS_[A-Z0-9_]+= ]] || continue
+    grep -q "^$key=" "$TARGET/.env" && continue
+    [[ $added -eq 0 ]] && printf '\n# --- agregado al actualizar a %s ---\n' "$VERSION" >> "$TARGET/.env"
+    echo "$line" >> "$TARGET/.env"
+    added=$((added + 1))
+  done < "$BUNDLE/.env.example"
+  [[ $added -gt 0 ]] && echo "   $added variable(s) nuevas agregadas a $TARGET/.env"
+fi
+chmod 600 "$TARGET/.env"
+
+# --- 3. images ---------------------------------------------------------------------------------
+say "Cargando imágenes (sin internet)"
+gunzip -c "$BUNDLE/images/zt-db.tar.gz" | docker load
+gunzip -c "$BUNDLE/images/zt-nms.tar.gz" | docker load
+
+if [[ -z "$(env_get ZTNMS_SECRET_KEY)" ]]; then
+  key="$(docker run --rm --network none --entrypoint python "zt-nms:$VERSION" \
+    -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+  sed -i "s|^ZTNMS_SECRET_KEY=.*|ZTNMS_SECRET_KEY=$key|" "$TARGET/.env"
+  echo "   ZTNMS_SECRET_KEY generada (guárdela en un lugar seguro junto a los respaldos)."
+fi
+
+# --- 4. backup before update -------------------------------------------------------------------
+if [[ $UPDATE -eq 1 ]]; then
+  say "Respaldando la base de datos antes de migrar"
+  compose up -d --wait zt-db
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  dump="$TARGET/backups/ztnms-$OLD_VERSION-$stamp.dump"
+  compose exec -T zt-db pg_dump -U "$(env_get ZTNMS_DB_USER)" -d "$(env_get ZTNMS_DB_NAME)" -Fc > "$dump" \
+    || die "Falló el respaldo; no se continuó con la actualización."
+  [[ -s "$dump" ]] || die "El respaldo quedó vacío; no se continuó."
+  echo "   Respaldo: $dump ($(du -h "$dump" | cut -f1))"
+fi
+
+# --- 5. start ----------------------------------------------------------------------------------
+cp "$BUNDLE/docker-compose.yml" "$TARGET/docker-compose.yml"
+cp "$BUNDLE/INSTALL.md" "$TARGET/INSTALL.md"
+say "Iniciando zt-nms $VERSION (las migraciones corren solas)"
+if ! compose up -d --wait --remove-orphans; then
+  compose logs --no-color --tail 50 zt-migrate zt-api >&2 || true
+  die "zt-nms no quedó sano. Revise los logs: docker compose -p $PROJECT logs"
+fi
+echo "$VERSION" > "$TARGET/VERSION"
+
+# --- 6. first admin ----------------------------------------------------------------------------
+say "Usuario administrador"
+if [[ $UPDATE -eq 1 ]]; then
+  # Updates never touch users; this only creates one if somehow none is active.
+  compose run --rm --no-deps -T zt-migrate create-admin --if-none --username "$ADMIN_USER"
+elif [[ $INTERACTIVE -eq 1 ]]; then
+  read -r -p "Nombre del administrador [$ADMIN_USER]: " answer
+  ADMIN_USER="${answer:-$ADMIN_USER}"
+  while true; do
+    read -r -s -p "Contraseña (vacío = generar una temporal): " pw1; echo
+    [[ -z "$pw1" ]] && break
+    read -r -s -p "Repita la contraseña: " pw2; echo
+    [[ "$pw1" == "$pw2" ]] && break
+    echo "No coinciden, intente de nuevo."
+  done
+  if [[ -n "${pw1:-}" ]]; then
+    printf '%s\n' "$pw1" | compose run --rm --no-deps -T zt-migrate create-admin --if-none \
+      --username "$ADMIN_USER" --password-stdin
+  else
+    compose run --rm --no-deps -T zt-migrate create-admin --if-none --username "$ADMIN_USER"
+  fi
+else
+  compose run --rm --no-deps -T zt-migrate create-admin --if-none --username "$ADMIN_USER"
+fi
+
+port="$(env_get ZTNMS_WEB_PORT)"
+ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+say "Listo: zt-nms $VERSION"
+echo "   Web:      http://${ip:-<ip-del-servidor>}:${port:-8480}/"
+echo "   Datos:    volumen Docker zt-nms_pgdata · configuración: $TARGET/.env"
+echo "   Comandos: cd $TARGET && docker compose -p $PROJECT ps | logs | down"
