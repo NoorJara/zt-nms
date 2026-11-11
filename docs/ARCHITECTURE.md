@@ -124,10 +124,27 @@ registran la fuente (`source`) de cada dato. Ningún otro módulo depende de có
 Interfaz mínima (Protocol en `core`): `kind`, `capabilities` (identify, inventory, metrics, neighbors…),
 `identify(node)` y `collect(node, request)` que devuelve observaciones normalizadas.
 
-### 3.3 Almacenamiento de documentos
+### 3.3 Documentos: almacenamiento, texto completo y RAG
 Desde M1 el núcleo guarda documentos subidos por los usuarios (manuales, runbooks, procedimientos) en la
-BD (tabla `document`, §6.7), con metadatos y control de acceso por rol. Aún no se indexan: el módulo `ai`
-(M11) los procesa más adelante.
+BD (tabla `document`, §6.7), con control de acceso por rol. Los **manuales de vendor son la fuente
+principal del RAG** (ADR-020), por eso cada documento lleva metadatos de aplicabilidad:
+`vendor`, `family`/`model`, `sw_version` (p. ej. VRP V800R012) y `doc_type`
+(`configuration`/`alarms`/`troubleshooting`/`other`), además de idioma.
+
+Paso intermedio (propuesto en M3): **extracción de texto y búsqueda de texto completo** con PostgreSQL
+(`tsvector` + índice GIN) sobre los documentos, **página por página** para poder citar documento y página,
+sin IA:
+- Formatos: PDF (texto), Word (`.docx`), HTML y texto plano. **OCR offline con Tesseract** para PDF
+  escaneados (páginas sin texto). Evaluar conversión de paquetes de documentación Huawei (`.hdx`) y
+  ayuda compilada `.chm` a HTML.
+- La extracción corre en el rol `worker` (no bloquea la subida); estado por documento
+  (pendiente/extraído/OCR/error) y número de páginas.
+- La búsqueda filtra por metadatos (vendor, familia, versión, tipo) y, desde la ficha de un nodo,
+  propone los filtros de su fingerprint.
+
+En M11 el módulo `ai` agrega **embeddings sobre esa misma base** (`doc_chunk` referencia la página de
+`document_page`): búsqueda híbrida texto completo + vector, filtrada por el fingerprint del nodo
+consultado, y respuestas que **citan documento y página**.
 
 ### 3.4 Capas (overlays) de topología
 Punto de extensión del manifiesto, definido desde M1 aunque ningún módulo lo use todavía. Un módulo puede
@@ -317,12 +334,15 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 ### 6.6 IA + RAG (módulo `ai`, activable, M11)
 | Tabla | Campos clave |
 |---|---|
-| `doc_chunk` | id, source (mib/document/event/alert/inventory/topology), ref (id de origen), text, metadata JSONB (node_id, site_id, time, severity, labels…), embedding VECTOR(n), embed_model, created_at |
+| `doc_chunk` | id, source (mib/document/event/alert/inventory/topology), ref (id de origen; para documentos, `document_page.id`), text, metadata JSONB (node_id, site_id, time, severity, labels…), embedding VECTOR(n), embed_model, created_at |
 | `ai_query_log` | id, user_id, question, answer, sources JSONB (referencias citadas), backend, model, created_at |
 
-- Fuentes del RAG: MIBs, eventos y alertas **con sus etiquetas** (ack, causa raíz, falso positivo),
+- **Fuente principal: manuales de vendor** (§3.3), filtrados por los metadatos que coinciden con el
+  fingerprint del nodo consultado (vendor, familia/modelo, versión de software, tipo de documento); cada
+  respuesta cita documento y página.
+- Otras fuentes del RAG: MIBs, eventos y alertas **con sus etiquetas** (ack, causa raíz, falso positivo),
   inventario y topología, y documentos subidos (§6.7).
-- Búsqueda: similitud pgvector **combinada con filtros SQL** sobre `metadata` (nodo, sitio, rango de tiempo,
+- Búsqueda **híbrida**: texto completo de PostgreSQL (la base de §3.3) + similitud pgvector, **combinada con filtros SQL** sobre `metadata` (nodo, sitio, rango de tiempo,
   severidad, tipo de fuente).
 - Backend de embeddings y LLM configurable (`ZTNMS_AI_BACKEND`): GPU local, Ollama externo o API.
   Nunca se usa el contenedor `ollama-general` de la VM de desarrollo salvo configuración explícita del usuario.
@@ -335,7 +355,8 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 ### 6.7 Núcleo: documentos y módulos
 | Tabla | Campos clave |
 |---|---|
-| `document` | id, title, filename, content_type, size_bytes, sha256 (único), content (bytea), tags JSONB, uploaded_by, uploaded_at, indexed_at (NULL hasta que `ai` lo procese) |
+| `document` | id, title, filename, content_type, size_bytes, sha256 (único), content (bytea), tags JSONB, uploaded_by, uploaded_at, **vendor, family, model, sw_version, doc_type, language** (aplicabilidad, ADR-020), extract_status (pending/done/ocr/error), pages, extracted_at, indexed_at (NULL hasta que `ai` lo procese) |
+| `document_page` | id, document_id, page_no, text, tsv (`tsvector`, índice GIN, config según `language`), ocr (bool) — texto por página para búsqueda y citas |
 | `module_state` | name (PK), version, enabled_at, last_seen_at — qué módulos estuvieron activos y con qué versión |
 | `app_user` | id, username (único), password_hash (argon2id), role (admin/operador/lectura), active, must_change_password, created_at, last_login_at |
 | `user_session` | id, token_hash (sha256 del token de la cookie), user_id, created_at, expires_at, last_seen_at, ip, user_agent |

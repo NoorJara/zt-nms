@@ -17,7 +17,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M0 | Esqueleto + BD + laboratorio mínimo | ✅ 2026-11-11 |
 | M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ✅ 2026-11-11 |
 | M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ⬜ |
-| M3 | Base de MIBs compilada | ⬜ |
+| M3 | Base de conocimiento: MIBs + documentos con texto completo (propuesto) | ⬜ |
 | M4 | Discovery dirigido + catálogo en la web | ⬜ |
 | M5 | CLI (SSH/Telnet) + topología LLDP/CDP propia + sugerencias de alta + vista web de topología | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
@@ -88,13 +88,20 @@ defecto de v2c a v3 cambia cómo se consultan los nodos que lo heredan; credenci
 logs; ADR del benchmark; actualización desde el bundle 0.1.0 con cambio de esquema real; regla de
 instalabilidad cumplida.
 
-## M3 — Base de MIBs compilada
+## M3 — Base de conocimiento: MIBs compiladas + documentos con texto completo
 - Pipeline pysmi → JSON → tablas `mib_module/mib_object/mib_notification`.
+- **(Propuesto, a confirmar — ADR-020)** Documentos: metadatos de aplicabilidad (vendor, familia/modelo,
+  versión de software, tipo: configuración/alarmas/troubleshooting), extracción de texto por página (PDF,
+  Word, HTML, texto) en el rol `worker`, **OCR offline con Tesseract** para PDF escaneados, evaluación de
+  `.hdx`/`.chm` de Huawei, y **búsqueda de texto completo** (PostgreSQL) filtrable por metadatos con
+  resultado documento + página. Sin IA.
 - Set inicial: MIB-II, IF-MIB, ENTITY-MIB, ENTITY-SENSOR-MIB, IP-MIB, BGP4-MIB, OSPF-MIB, MPLS-*-STD-MIB,
   LLDP-MIB, CISCO-CDP-MIB, SNMPv2-MIB + Cisco/Huawei/Raisecom/Ericsson que se consigan.
 - Resolución OID↔nombre por prefijo más largo, enums, índices de tabla. MIBs compiladas incluidas en el bundle.
 **Terminado cuando:** traduce ida y vuelta los OIDs de todas las grabaciones del lab; reporte de MIBs
-que fallan al compilar sin detener el pipeline; regla de instalabilidad cumplida.
+que fallan al compilar sin detener el pipeline; un manual PDF con texto, uno escaneado (OCR), un `.docx` y
+un HTML de prueba quedan buscables y la búsqueda devuelve documento y página correctos filtrando por
+vendor/versión/tipo; el OCR funciona sin internet; regla de instalabilidad cumplida.
 
 ## M4 — Discovery dirigido + catálogo en la web
 - Formato de perfiles YAML + perfiles `generic`, `cisco-ios`, `cisco-iosxe`, `cisco-iosxr`, `huawei-vrp`,
@@ -168,16 +175,20 @@ instalabilidad cumplida.
 
 ## M11 — IA + RAG (parte del producto, activable)
 - Activable con `ZTNMS_AI_ENABLED`; con IA desactivada todo lo demás funciona igual.
-- RAG sobre: MIBs, eventos y alertas con sus etiquetas (ack, causa raíz, falso positivo), inventario y
-  topología, y documentos subidos (M1).
-- Búsqueda con pgvector combinada con filtros SQL (nodo, sitio, tiempo, severidad, tipo de fuente).
+- **Fuente principal: manuales de vendor** con metadatos (vendor, familia/modelo, versión de software, tipo);
+  el RAG filtra por esos metadatos según el fingerprint del nodo consultado y **cita documento y página**.
+- Otras fuentes: MIBs, eventos y alertas con sus etiquetas (ack, causa raíz, falso positivo), inventario y
+  topología.
+- Embeddings sobre la base de texto por página de M3; búsqueda híbrida texto completo + pgvector,
+  combinada con filtros SQL (nodo, sitio, tiempo, severidad, tipo de fuente, metadatos del documento).
 - Backend de embeddings y LLM configurable: GPU local, Ollama externo o API. **Nunca** usar el contenedor
   `ollama-general` de esta VM salvo que el usuario lo configure explícitamente.
 - Agente con herramientas de solo lectura (consultas SQL acotadas, estado de nodo, topología, documentos,
   **validadores** como herramientas) que **cita sus fuentes**; explica resultados de validadores y nunca
   inventa chequeos.
 **Terminado cuando:** con IA desactivada todo funciona igual (tests sin IA pasan); con IA activa responde
-preguntas sobre eventos, inventario y documentos del lab citando los datos usados; ninguna herramienta del
+preguntas sobre eventos, inventario y documentos del lab citando los datos usados (documento y página en
+el caso de manuales, filtrados por el fingerprint del nodo); ninguna herramienta del
 agente puede escribir; regla de instalabilidad cumplida.
 
 ## Backlog

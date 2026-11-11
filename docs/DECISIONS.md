@@ -219,3 +219,20 @@ v2c a v3 = cambiar el perfil. El alta de nodo ofrece **"Probar credenciales"**. 
 "SNMP solo v2c" y "SNMPv3 en el backlog". MD5 y DES no se ofrecen (inseguros). La variante de AES-192/256
 (Blumenthal vs. la extendida por Cisco) y el agente v3 del laboratorio se definen en el plan de M2.
 
+## ADR-020 · 2026-11-11 · aceptada (hito del texto completo: propuesta) · Manuales de vendor como fuente principal del RAG
+**Contexto:** el conocimiento operativo útil (configuración, alarmas, troubleshooting) está en los manuales de
+los vendors, sobre todo de Huawei. Deben servir antes de tener IA y, después, ser la base del RAG.
+**Decisión:**
+- Cada documento lleva **metadatos de aplicabilidad**: vendor, familia/modelo, versión de software y tipo
+  (configuración, alarmas, troubleshooting), más idioma.
+- **Extracción de texto por página**: PDF, Word, HTML y texto; **OCR offline con Tesseract** para PDF
+  escaneados; se evaluará convertir `.hdx` (paquetes HedEx de Huawei) y `.chm` a HTML.
+- **Búsqueda de texto completo** con PostgreSQL (`tsvector` + GIN) sobre `document_page`, filtrable por
+  metadatos y con resultado documento + página. **Hito propuesto: M3**, que pasa a ser "Base de conocimiento:
+  MIBs + documentos" (a confirmar por el usuario).
+- En **M11** el RAG agrega embeddings **sobre esa misma base** (búsqueda híbrida), filtra por los metadatos que
+  coinciden con el fingerprint del nodo consultado y **cita documento y página**.
+**Consecuencias:** nuevas columnas en `document` y tabla `document_page` (migración en M3). La imagen suma
+Tesseract y sus datos de idioma (inglés y español), lo que aumenta su tamaño: se medirá y anotará. La
+extracción corre en el rol `worker`, que se activa en el compose desde ese hito.
+
