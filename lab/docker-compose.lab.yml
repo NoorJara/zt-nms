@@ -1,0 +1,35 @@
+# zt-nms simulated lab. Compose project: zt-lab. LAB ONLY — never deployed to production.
+# `make lab-down` removes only this project's resources.
+name: zt-lab
+
+services:
+  zt-lab-snmpsim:
+    build: ./snmpsim
+    image: zt-lab/snmpsim:1.2.2
+    container_name: zt-lab-snmpsim
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]          # to add one secondary IP per simulated node
+    volumes:
+      - ./recordings:/recordings:ro
+      - ./snmpsim/nodes.conf:/etc/zt-lab/nodes.conf:ro
+    networks:
+      zt-lab-sim:
+        ipv4_address: 172.31.10.10
+    healthcheck:
+      # Healthy when every node in nodes.conf answers an SNMP GET (see snmpsim/healthcheck.py).
+      test: ["CMD", "python", "/usr/local/bin/zt-snmpsim-healthcheck"]
+      interval: 5s
+      timeout: 15s
+      retries: 3
+      start_period: 90s
+      start_interval: 3s
+
+networks:
+  zt-lab-sim:
+    name: zt-lab-sim
+    ipam:
+      config:
+        - subnet: 172.31.10.0/24
+          gateway: 172.31.10.1
+          # Docker assigns dynamic IPs only from .128-.255; .2-.127 are reserved for simulated nodes.
+          ip_range: 172.31.10.128/25

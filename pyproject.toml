@@ -29,6 +29,8 @@ dev = [
 ]
 # Lab-only tooling. Never shipped in the product image.
 lab = [
+    # snmpsim 1.2.2 imports pysmi without declaring it (upstream packaging bug).
+    "pysmi>=2.0,<3",
     "snmpsim>=1.2.2,<2",
 ]
 
@@ -42,7 +44,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "ASYNC", "S", "RUF", "N", "C4", "PT"]
-ignore = []
+# S508: SNMPv1/v2c is a product requirement (ARCHITECTURE section 1), not an accident.
+ignore = ["S508"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]

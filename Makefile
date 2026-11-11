@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit lint fmt up down migrate
+.PHONY: help setup test test-unit lint fmt up down migrate lab-fetch lab-requirements lab-up lab-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -38,3 +38,19 @@ down: ## Stop the zt-nms stack (keeps data volumes; never uses -v)
 
 migrate: ## Apply database migrations (alembic upgrade head)
 	uv run alembic upgrade head
+
+# --- Simulated lab (compose project zt-lab, see docs/LAB.md) --------------------------------
+LAB_COMPOSE := docker compose -p zt-lab -f lab/docker-compose.lab.yml
+
+lab-fetch: ## Download pinned third-party lab recordings (LibreNMS, GPL, lab-only)
+	lab/scripts/fetch_librenms_recordings.sh
+
+lab-requirements: ## Export the lab group pins from uv.lock for the snmpsim image
+	uv export --only-group lab --no-emit-project --no-header --no-annotate --quiet \
+		-o lab/snmpsim/requirements.txt
+
+lab-up: lab-fetch lab-requirements ## (Re)build and (re)create the lab and wait until healthy
+	$(LAB_COMPOSE) up -d --build --force-recreate --wait
+
+lab-down: ## Stop and remove ONLY the zt-lab compose project
+	$(LAB_COMPOSE) down
