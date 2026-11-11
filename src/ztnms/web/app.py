@@ -54,6 +54,12 @@ CORE_MENU: list[NavItem] = [
 
 
 def app_version() -> str:
+    """Release version: baked into the image (ZTNMS_IMAGE_VERSION) or the package version."""
+    import os
+
+    baked = os.environ.get("ZTNMS_IMAGE_VERSION")
+    if baked:
+        return baked
     try:
         return version("ztnms")
     except PackageNotFoundError:  # pragma: no cover - running from a source tree without install

@@ -1,0 +1,7 @@
+# Only what the image needs: pyproject, lock and src/.
+*
+!pyproject.toml
+!uv.lock
+!src/
+src/**/__pycache__
+src/**/*.pyc

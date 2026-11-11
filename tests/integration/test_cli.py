@@ -1,0 +1,48 @@
+"""ztnms CLI against the dev database."""
+
+import io
+import sys
+
+import pytest
+
+from tests.integration.webtools import PREFIX, cleanup
+from ztnms.cli import main
+from ztnms.core.config import Settings
+
+
+def test_check_ready(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check-ready"]) == 0
+    assert "ready" in capsys.readouterr().out
+
+
+def test_create_admin_with_stdin_password(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    name = f"{PREFIX}cliadmin"
+    monkeypatch.setattr(sys, "stdin", io.StringIO("clave-por-stdin-123\n"))
+    try:
+        assert main(["create-admin", "--username", name, "--password-stdin"]) == 0
+        out = capsys.readouterr().out
+        assert name in out
+        assert "clave-por-stdin-123" not in out  # a given password is never echoed
+        # Second time fails cleanly (duplicate), --if-none is a no-op when admins exist.
+        monkeypatch.setattr(sys, "stdin", io.StringIO("clave-por-stdin-123\n"))
+        assert main(["create-admin", "--username", name, "--password-stdin"]) == 1
+        assert main(["create-admin", "--username", f"{PREFIX}other", "--if-none"]) == 0
+        assert "no se creó otro" in capsys.readouterr().out
+    finally:
+        cleanup(settings)
+
+
+def test_unknown_module_is_a_clear_startup_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ztnms.core import config
+
+    monkeypatch.setenv("ZTNMS_MODULES", "about,nope")
+    config.get_settings.cache_clear()
+    try:
+        assert main(["check-ready"]) == 2
+        assert "nope" in capsys.readouterr().err
+    finally:
+        config.get_settings.cache_clear()

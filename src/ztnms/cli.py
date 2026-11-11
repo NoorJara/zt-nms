@@ -1,43 +1,191 @@
-"""Command line entry point: ``ztnms <command>`` (also the container entry point)."""
+"""Command line entry point: ``ztnms <command>`` (also the container entry point).
+
+Commands:
+  run            run the process for ZTNMS_ROLE (api | migrate | poller | trapd | worker)
+  migrate        apply migrations of the core and the active modules
+  create-admin   create an admin user (password printed once, or read from stdin)
+  check-ready    exit 0 if the database is reachable and migrations are up to date
+"""
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 from collections.abc import Sequence
 
-from ztnms.core.config import get_settings
+from ztnms.core.config import Role, Settings, get_settings
 from ztnms.core.logging import configure_logging, get_logger
-from ztnms.core.modules import ModuleLoadError, load_modules
+from ztnms.core.modules import (
+    LoadedModules,
+    ModuleLoadError,
+    ProcessRole,
+    WorkerContext,
+    load_modules,
+)
+
+log = get_logger("ztnms.cli")
 
 
-def cmd_migrate(_args: argparse.Namespace) -> int:
+def cmd_migrate(settings: Settings, modules: LoadedModules, _args: argparse.Namespace) -> int:
     from ztnms.core.migrations import upgrade
 
-    settings = get_settings()
-    modules = load_modules(settings.module_names)
     branches = upgrade(settings, modules)
-    get_logger("ztnms.migrate").info("migrations_applied", branches=branches)
+    log.info("migrations_applied", branches=branches)
     return 0
+
+
+def _run_api(settings: Settings, modules: LoadedModules) -> int:
+    import uvicorn
+
+    from ztnms.web.app import create_app
+
+    app = create_app(settings, modules)
+    uvicorn.run(
+        app,
+        host=settings.web_bind,
+        port=settings.web_port,
+        proxy_headers=True,
+        forwarded_allow_ips="*" if settings.web_https else "127.0.0.1",
+        log_config=None,  # keep our JSON logging
+        access_log=False,
+    )
+    return 0
+
+
+async def _run_workers(settings: Settings, modules: LoadedModules, role: ProcessRole) -> int:
+    specs = modules.workers_for(role)
+    if not specs:
+        log.info("no_workers_for_role", role=role.value, modules=list(modules.names))
+        await asyncio.Event().wait()  # stay up so the container is not restarted in a loop
+        return 0
+    tasks: list[asyncio.Task[None]] = [
+        asyncio.create_task(
+            spec.factory(WorkerContext(module=m.name, settings=settings)), name=spec.name
+        )
+        for m, spec in specs
+    ]
+    log.info("workers_started", role=role.value, workers=[t.get_name() for t in tasks])
+    done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+    for task in done:
+        if task.exception():
+            log.error("worker_failed", worker=task.get_name(), error=repr(task.exception()))
+            return 1
+    return 0
+
+
+def cmd_run(settings: Settings, modules: LoadedModules, args: argparse.Namespace) -> int:
+    role = Role(args.role) if args.role else settings.role
+    if role is Role.API:
+        return _run_api(settings, modules)
+    if role is Role.MIGRATE:
+        return cmd_migrate(settings, modules, args)
+    return asyncio.run(_run_workers(settings, modules, ProcessRole(role.value)))
+
+
+async def _create_admin(
+    settings: Settings, username: str, password: str | None, if_none: bool
+) -> int:
+    from ztnms.core import auth
+    from ztnms.core.db import create_engine, create_session_factory
+    from ztnms.core.roles import UserRole
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            if if_none and await auth.count_active_admins(db) > 0:
+                print("Ya existe un administrador activo; no se creó otro.")
+                return 0
+            generated = password is None
+            secret = password if password is not None else auth.generate_password()
+            try:
+                await auth.create_user(
+                    db, username, secret, UserRole.ADMIN, must_change_password=True
+                )
+            except auth.AuthError as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                return 1
+            await db.commit()
+    finally:
+        await engine.dispose()
+    log.info("admin_created", username=username)
+    # Printed (never logged) so the installer can show it once.
+    print(f"Usuario administrador: {username}")
+    if generated:
+        print(f"Contraseña temporal:   {secret}")
+    print("Deberá cambiar la contraseña en el primer ingreso.")
+    return 0
+
+
+def cmd_create_admin(settings: Settings, _modules: LoadedModules, args: argparse.Namespace) -> int:
+    password = sys.stdin.readline().rstrip("\n") if args.password_stdin else None
+    return asyncio.run(_create_admin(settings, args.username, password, args.if_none))
+
+
+async def _check_ready(settings: Settings, modules: LoadedModules) -> int:
+    from sqlalchemy import text
+
+    from ztnms.core.db import create_engine
+    from ztnms.core.migrations import migration_status
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        status = await migration_status(engine, settings, modules)
+    except Exception as exc:
+        print(f"not ready: database unreachable ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    finally:
+        await engine.dispose()
+    if not status.up_to_date:
+        print(f"not ready: pending migrations {list(status.pending)}", file=sys.stderr)
+        return 1
+    print("ready")
+    return 0
+
+
+def cmd_check_ready(settings: Settings, modules: LoadedModules, _args: argparse.Namespace) -> int:
+    return asyncio.run(_check_ready(settings, modules))
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ztnms", description="zt-nms command line")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser(
-        "migrate", help="apply migrations of the core and the active modules"
-    ).set_defaults(func=cmd_migrate)
+
+    run = sub.add_parser("run", help="run the process for ZTNMS_ROLE")
+    run.add_argument("--role", choices=[r.value for r in Role], help="override ZTNMS_ROLE")
+    run.set_defaults(func=cmd_run)
+
+    sub.add_parser("migrate", help="apply core and active-module migrations").set_defaults(
+        func=cmd_migrate
+    )
+
+    admin = sub.add_parser("create-admin", help="create an admin user (must change password)")
+    admin.add_argument("--username", default="admin")
+    admin.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
+    admin.add_argument(
+        "--if-none", action="store_true", help="do nothing if an active admin exists"
+    )
+    admin.set_defaults(func=cmd_create_admin)
+
+    sub.add_parser("check-ready", help="exit 0 if DB is reachable and migrated").set_defaults(
+        func=cmd_check_ready
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = get_settings()
-    configure_logging(settings.log_level, role=settings.role.value)
+    role_label = args.command if args.command != "run" else (args.role or settings.role.value)
+    configure_logging(settings.log_level, role=role_label)
     try:
-        code: int = args.func(args)
+        modules = load_modules(settings.module_names)
+        code: int = args.func(settings, modules, args)
     except ModuleLoadError as exc:
-        get_logger("ztnms").error("module_load_failed", error=str(exc))
+        log.error("module_load_failed", error=str(exc))
+        print(f"Error de módulos: {exc}", file=sys.stderr)
         return 2
     return code
 

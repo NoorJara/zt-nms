@@ -1,0 +1,33 @@
+# zt-nms — single image, one role per container (ZTNMS_ROLE: api | migrate | poller | trapd | worker).
+# Build:  docker build --build-arg ZTNMS_VERSION=0.1.0 -t zt-nms:0.1.0 .
+
+FROM ghcr.io/astral-sh/uv:0.13.5 AS uv
+
+FROM python:3.12.15-slim-trixie AS build
+COPY --from=uv /uv /bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /src
+# Dependencies first (cached layer), then the project itself.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY src ./src
+RUN uv sync --frozen --no-dev --no-editable
+
+FROM python:3.12.15-slim-trixie AS runtime
+ARG ZTNMS_VERSION=dev
+LABEL org.opencontainers.image.title="zt-nms" \
+      org.opencontainers.image.version="${ZTNMS_VERSION}"
+RUN groupadd --system --gid 10001 ztnms \
+ && useradd --system --uid 10001 --gid ztnms --home-dir /nonexistent --shell /usr/sbin/nologin ztnms
+COPY --from=build /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    ZTNMS_IMAGE_VERSION=${ZTNMS_VERSION}
+USER 10001:10001
+EXPOSE 8480
+ENTRYPOINT ["ztnms"]
+CMD ["run"]

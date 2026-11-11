@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib
 import re
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -60,7 +60,7 @@ class WorkerContext:
     settings: Any
 
 
-WorkerFactory = Callable[[WorkerContext], Awaitable[None]]
+WorkerFactory = Callable[[WorkerContext], Coroutine[Any, Any, None]]
 
 
 @dataclass(frozen=True, slots=True)

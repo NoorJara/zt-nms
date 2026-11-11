@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit lint fmt up down migrate lab-fetch lab-requirements lab-up lab-down
+.PHONY: help setup test test-unit lint fmt image up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -27,17 +27,27 @@ fmt: ## Auto-format and auto-fix
 	uv run ruff check --fix .
 
 # --- Application stack (compose project zt-nms) ---------------------------------------------
-COMPOSE := docker compose -p zt-nms -f docker-compose.yml
+COMPOSE := docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml
+VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 
-up: ## Start the zt-nms stack and wait until zt-db is healthy
+image: ## Build the product image zt-nms:$(VERSION)
+	docker build --build-arg ZTNMS_VERSION=$(VERSION) -t zt-nms:$(VERSION) .
+
+up: ## Build zt-nms:dev and start db + migrate + api; wait until healthy (web on :8480)
 	@test -f .env || { echo "missing .env: cp .env.example .env and fill it in"; exit 1; }
-	$(COMPOSE) up -d --wait
+	$(COMPOSE) up -d --build --wait zt-db zt-migrate zt-api
 
 down: ## Stop the zt-nms stack (keeps data volumes; never uses -v)
 	$(COMPOSE) down
 
-migrate: ## Apply migrations of the core and the active modules
+logs: ## Follow logs of the app containers
+	$(COMPOSE) logs -f zt-migrate zt-api
+
+migrate: ## Apply migrations of the core and the active modules (from the host)
 	uv run ztnms migrate
+
+create-admin: ## Create an admin in the dev stack if none exists (prints a one-time password)
+	$(COMPOSE) run --rm --no-deps zt-migrate create-admin --if-none
 
 # --- Simulated lab (compose project zt-lab, see docs/LAB.md) --------------------------------
 LAB_COMPOSE := docker compose -p zt-lab -f lab/docker-compose.lab.yml

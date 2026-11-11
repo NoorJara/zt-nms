@@ -1,12 +1,28 @@
-# zt-nms application stack. Compose project: zt-nms (all resources prefixed zt-).
-# M0: database only. App roles (api/poller/trapd/worker/migrate) are added in later milestones.
-# Values come from .env (see .env.example). Never `docker compose down -v` without confirmation.
+# zt-nms product stack. Compose project: zt-nms (all resources prefixed zt-).
+# This file is shipped in the offline bundle: images only, never pulled (pull_policy: never).
+# Development adds docker-compose.dev.yml (builds zt-nms:dev). Settings come from .env.
+# Never `docker compose down -v` without confirmation: it deletes the database volume.
 name: zt-nms
+
+x-app: &app
+  image: zt-nms:${ZTNMS_VERSION:-dev}
+  pull_policy: never
+  env_file: .env
+  environment: &app-env
+    # Inside the compose network the database is always zt-db:5432
+    # (.env keeps the host-side view used by developer tools).
+    ZTNMS_DB_HOST: zt-db
+    ZTNMS_DB_PORT: "5432"
+  networks: [zt-nms]
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
 
 services:
   zt-db:
     # PostgreSQL 16.15 + TimescaleDB 2.31.0 + pgvector 0.8.7 (verified in M0).
     image: timescale/timescaledb-ha:pg16.15-ts2.31.0
+    pull_policy: never
     container_name: zt-db
     restart: unless-stopped
     command: ["postgres", "-c", "timescaledb.telemetry_level=off"]
@@ -27,6 +43,40 @@ services:
       timeout: 5s
       retries: 20
       start_period: 20s
+
+  zt-migrate:
+    <<: *app
+    container_name: zt-migrate
+    command: ["migrate"]
+    environment:
+      <<: *app-env
+      ZTNMS_ROLE: migrate
+    restart: "no"
+    depends_on:
+      zt-db:
+        condition: service_healthy
+
+  zt-api:
+    <<: *app
+    container_name: zt-api
+    command: ["run"]
+    environment:
+      <<: *app-env
+      ZTNMS_ROLE: api
+      ZTNMS_WEB_BIND: 0.0.0.0
+      ZTNMS_WEB_PORT: "8480"  # inside the container; the host port is ZTNMS_WEB_PORT below
+    restart: unless-stopped
+    ports:
+      - "${ZTNMS_WEB_BIND:-0.0.0.0}:${ZTNMS_WEB_PORT:-8480}:8480"
+    depends_on:
+      zt-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8480/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
 
 volumes:
   pgdata:
