@@ -1,0 +1,11 @@
+Cisco IOS XR Software, Version 7.9.2
+Copyright (c) 2013-2026 by Cisco Systems, Inc.
+
+Build Information:
+ Built By     : ingunawa
+ Built On     : Sun Jul  2 13:13:47 PDT 2023
+ Version      : 7.9.2
+ Location     : /opt/cisco/XR/packages/
+
+cisco ASR9K () processor
+System uptime is 2 days 3 hours 11 minutes

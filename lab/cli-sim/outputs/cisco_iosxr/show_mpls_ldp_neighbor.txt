@@ -1,0 +1,28 @@
+
+Peer LDP Identifier: 198.18.0.10:0
+  TCP connection: 198.18.0.10:646 - 198.18.0.2:38412
+  Graceful Restart: No
+  Session Holdtime: 180 sec
+  State: Oper; Msgs sent/rcvd: 3422/3419; Downstream-Unsolicited
+  Up time: 2d03h
+  LDP Discovery Sources:
+    IPv4: (1)
+      GigabitEthernet0/0/0/1
+    IPv6: (0)
+  Addresses bound to this peer:
+    IPv4: (2)
+      198.18.0.10    198.18.1.6
+
+Peer LDP Identifier: 198.18.0.1:0
+  TCP connection: 198.18.0.1:21011 - 198.18.0.2:646
+  Graceful Restart: No
+  Session Holdtime: 180 sec
+  State: Oper; Msgs sent/rcvd: 3610/3608; Downstream-Unsolicited
+  Up time: 2d03h
+  LDP Discovery Sources:
+    IPv4: (1)
+      GigabitEthernet0/0/0/0
+    IPv6: (0)
+  Addresses bound to this peer:
+    IPv4: (2)
+      198.18.0.1     198.18.1.9

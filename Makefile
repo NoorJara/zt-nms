@@ -79,6 +79,8 @@ lab-fetch: ## Download pinned third-party lab recordings (LibreNMS, GPL, lab-onl
 lab-requirements: ## Export the lab group pins from uv.lock for the snmpsim image
 	uv export --only-group lab --no-emit-project --no-header --no-annotate --quiet \
 		-o lab/snmpsim/requirements.txt
+	uv export --only-group labcli --no-emit-project --no-header --no-annotate --quiet \
+		-o lab/cli-sim/requirements.txt
 
 lab-up: lab-fetch lab-requirements ## (Re)build and (re)create the lab and wait until healthy
 	$(LAB_COMPOSE) up -d --build --force-recreate --wait

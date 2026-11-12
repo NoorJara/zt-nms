@@ -1,0 +1,13 @@
+Huawei Versatile Routing Platform Software
+VRP (R) software, Version 8.180 (ATN 910C-B V300R005C10SPC200)
+Copyright (C) 2000-2026 Huawei Technologies Co., Ltd.
+HUAWEI ATN 910C-B uptime is 1 day, 12 hours, 0 minute
+Patch Version: V300R005SPH010
+
+ATN 910C-B version information:
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+CXP 2 uptime is 1 day, 11 hours, 58 minutes
+  StartupTime 2026/11/10   14:00:10
+  SDRAM Memory Size   : 4096 M bytes
+  FLASH Memory Size   : 64  M bytes
+  CFCARD Memory Size  : 1907 M bytes

@@ -1,0 +1,5 @@
+
+IPv4 Sessions
+NeighAddr                              LD/RD         RH/RS     State     Int
+198.18.1.13                          4097/4101       Up        Up        Gi0/0/1
+198.18.1.17                          4098/0          Down      Down      Gi0/0/2

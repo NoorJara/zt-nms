@@ -49,6 +49,27 @@ services:
       retries: 6
       start_period: 10s
 
+  zt-lab-cli:
+    # Simulated CLI devices (SSH + Telnet): Huawei VRP, Cisco IOS XR and IOS XE personas with synthetic
+    # read-only outputs. Refuses and logs anything that is not a read command. See docs/LAB.md.
+    build: ./cli-sim
+    image: zt-lab/cli-sim:1.0.0
+    container_name: zt-lab-cli
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]          # one secondary IP per simulated device
+    volumes:
+      - ./cli-sim/devices.conf:/etc/zt-lab/devices.conf:ro
+      - ./cli-sim/outputs:/outputs:ro
+    networks:
+      zt-lab-sim:
+        ipv4_address: 172.31.10.100
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/zt-lab-cli.ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
 networks:
   zt-lab-sim:
     name: zt-lab-sim

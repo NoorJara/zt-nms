@@ -54,6 +54,10 @@ lab = [
     "pysmi>=2.0,<3",
     "snmpsim>=1.2.2,<2",
 ]
+# Lab-only: SSH server of the simulated CLI device (lab/cli-sim). Never shipped in the product.
+labcli = [
+    "asyncssh>=2.21,<3",
+]
 
 [tool.uv]
 default-groups = ["dev"]

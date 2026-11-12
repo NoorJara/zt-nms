@@ -1,0 +1,10 @@
+ LDP Session(s) in Public Network
+ Codes: LAM(Label Advertisement Mode), SsnAge Unit(DDDD:HH:MM)
+ An asterisk (*) before a session means the session is being deleted.
+--------------------------------------------------------------------------
+ PeerID             Status      LAM  SsnRole  SsnAge       KASent/Rcv
+--------------------------------------------------------------------------
+ 198.18.0.1:0       Operational DU   Passive  0001:11:52   8610/8611
+ 198.18.0.2:0       Operational DU   Passive  0001:11:50   8602/8604
+--------------------------------------------------------------------------
+TOTAL: 2 Session(s) Found.

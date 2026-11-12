@@ -1,0 +1,8 @@
+    Peer LDP Ident: 198.18.0.1:0; Local LDP Ident 198.18.0.20:0
+        TCP connection: 198.18.0.1.646 - 198.18.0.20.42311
+        State: Oper; Msgs sent/rcvd: 5120/5131; Downstream
+        Up time: 3d04h
+        LDP discovery sources:
+          GigabitEthernet0/0/1, Src IP addr: 198.18.1.13
+        Addresses bound to peer LDP Ident:
+          198.18.0.1      198.18.1.13

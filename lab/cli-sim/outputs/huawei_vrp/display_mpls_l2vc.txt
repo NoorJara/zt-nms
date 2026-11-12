@@ -1,0 +1,57 @@
+ Total LDP VC : 2     1 up       1 down
+
+ *client interface       : GigabitEthernet0/2/1.100 is up
+  Administrator PW       : no
+  session state          : up
+  AC status              : up
+  VC state               : up
+  Label state            : 0
+  Token state            : 0
+  VC ID                  : 100
+  VC type                : VLAN
+  destination            : 198.18.0.1
+  local VC label         : 48121        remote VC label      : 48087
+  control word           : disable
+  remote control word    : disable
+  forwarding entry       : exist
+  local group ID         : 0
+  remote group ID        : 0
+  local AC OAM State     : up
+  local PSN OAM State    : up
+  local forwarding state : forwarding
+  local status code      : 0x0 (forwarding)
+  remote AC OAM state    : up
+  remote PSN OAM state   : up
+  remote forwarding state: forwarding
+  remote status code     : 0x0 (forwarding)
+  local VC MTU           : 1500         remote VC MTU        : 1500
+  tunnel policy name     : --
+  PW template name       : --
+  primary or secondary   : primary
+  create time            : 1 days, 11 hours, 50 minutes, 3 seconds
+  up time                : 1 days, 11 hours, 48 minutes, 41 seconds
+  last change time       : 1 days, 11 hours, 48 minutes, 41 seconds
+  VC last up time        : 2026/11/10 14:12:22
+  VC total up time       : 1 days, 11 hours, 48 minutes, 41 seconds
+
+ *client interface       : GigabitEthernet0/2/2 is up
+  Administrator PW       : no
+  session state          : up
+  AC status              : up
+  VC state               : down
+  Label state            : 0
+  Token state            : 0
+  VC ID                  : 200
+  VC type                : Ethernet
+  destination            : 198.18.0.2
+  local VC label         : 48122        remote VC label      : 0
+  control word           : disable
+  remote control word    : none
+  forwarding entry       : not exist
+  local group ID         : 0
+  remote group ID        : 0
+  local VC MTU           : 1500         remote VC MTU        : 0
+  primary or secondary   : primary
+  create time            : 1 days, 11 hours, 50 minutes, 3 seconds
+  up time                : 0 days, 0 hours, 0 minutes, 0 seconds
+  last change time       : 1 days, 11 hours, 50 minutes, 3 seconds
