@@ -43,10 +43,10 @@ def test_collect_matches_device_output_and_anonymizes(
     anon = tmp_path / "anon"
     mapping = tmp_path / "mapping.json"
     assert (
-        cli_anon.main([str(out), "-o", str(anon), "--map", str(mapping), "--name", "zt-agg1-sim"])
+        cli_anon.main([str(out), "-o", str(anon), "--map", str(mapping), "--name", "zt-xr-sim"])
         == 0
     )
-    assert "zt-agg1-sim" not in (anon / "lldp_neighbor_brief.txt").read_text()
+    assert "zt-xr-sim" not in (anon / "lldp_neighbor_brief.txt").read_text()
     assert "ztlab" not in (out / "collect.meta").read_text()
     assert _password() not in (out / "collect.meta").read_text()
 

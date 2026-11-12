@@ -248,3 +248,16 @@ estándar) genera `lab/recordings/synthetic/huawei-atn-sim.snmprec`: un ATN **in
 sin datos reales) que expone cada categoría del catálogo. `--variant rediscovery` produce el mismo equipo tras un
 cambio (una interfaz menos, una nueva y el `Eth-Trunk1` renumerado) para probar el re-discovery sin red. No sirve
 para validar la familia ATN (`validated: false` hasta tener un walk real anonimizado).
+
+### zt-lab-cli: LLDP (M5/E6, ADR-033)
+Los tres equipos simulados se ven entre sí (si A ve a B, B ve a A) y `zt-atn-sim` tiene además un vecino desconocido:
+
+| Equipo | Interfaz local | Vecino | Interfaz del vecino |
+|---|---|---|---|
+| zt-atn-sim (VRP, .101) | GE0/0/1 | zt-xr-sim | GigabitEthernet0/0/0/1 |
+| zt-atn-sim | GE0/0/2 | zt-xe-sim | GigabitEthernet0/0/1 |
+| zt-atn-sim | GE0/0/3 | zt-ext-sim (no está en zt-nms, .250) | Ethernet1/1 |
+| zt-xr-sim (IOS XR, .102) | Gi0/0/0/2 | zt-xe-sim | Gi0/0/2 |
+
+Comandos: `display lldp neighbor` (también `… detail` y `… brief`) en VRP; `show lldp neighbors detail` en IOS XR / XE.
+Salidas en `lab/cli-sim/outputs/<persona>/`; el contenedor las lee al vuelo (no hace falta reconstruirlo).

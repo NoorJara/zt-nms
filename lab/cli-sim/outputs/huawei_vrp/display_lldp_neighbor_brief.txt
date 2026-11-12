@@ -1,3 +1,4 @@
 Local Intf       Neighbor Dev             Neighbor Intf             Exptime(s)
-GE0/2/0          zt-agg1-sim              GigabitEthernet0/1/0      107
-GE0/2/1          zt-agg2-sim              GigabitEthernet0/1/1      112
+GE0/0/1          zt-xr-sim                GigabitEthernet0/0/0/1    107
+GE0/0/2          zt-xe-sim                GigabitEthernet0/0/1      112
+GE0/0/3          zt-ext-sim               Ethernet1/1               98

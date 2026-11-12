@@ -1,0 +1,47 @@
+GigabitEthernet0/0/1 has 1 neighbor(s):
+
+Neighbor index    :1
+Chassis type      :MAC address
+Chassis ID        :00e0-fc10-0102
+Port ID type      :Interface name
+Port ID           :GigabitEthernet0/0/0/1
+Port description  :GigabitEthernet0/0/0/1 to zt-atn-sim
+System name       :zt-xr-sim
+System description:Synthetic LLDP neighbour of the zt-lab-cli simulator
+System capabilities supported :bridge,router
+System capabilities enabled   :router
+Management address type       :ipv4
+Management address            :172.31.10.102
+Expired time      :107s
+
+GigabitEthernet0/0/2 has 1 neighbor(s):
+
+Neighbor index    :1
+Chassis type      :MAC address
+Chassis ID        :00e0-fc10-0103
+Port ID type      :Interface name
+Port ID           :GigabitEthernet0/0/1
+Port description  :GigabitEthernet0/0/1 to zt-atn-sim
+System name       :zt-xe-sim
+System description:Synthetic LLDP neighbour of the zt-lab-cli simulator
+System capabilities supported :bridge,router
+System capabilities enabled   :router
+Management address type       :ipv4
+Management address            :172.31.10.103
+Expired time      :112s
+
+GigabitEthernet0/0/3 has 1 neighbor(s):
+
+Neighbor index    :1
+Chassis type      :MAC address
+Chassis ID        :00e0-fc10-0250
+Port ID type      :Interface name
+Port ID           :Ethernet1/1
+Port description  :uplink to unknown device
+System name       :zt-ext-sim
+System description:Synthetic LLDP neighbour of the zt-lab-cli simulator
+System capabilities supported :bridge,router
+System capabilities enabled   :router
+Management address type       :ipv4
+Management address            :172.31.10.250
+Expired time      :98s
