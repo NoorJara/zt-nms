@@ -12,6 +12,8 @@ dependencies = [
     "cryptography>=50,<51",
     "fastapi>=0.162.4,<0.163",
     "jinja2>=3.1.6,<4",
+    # Excel export of the inventory (ADR-031 D6): pure Python, works offline.
+    "openpyxl>=3.1.5,<4",
     "pydantic-settings>=2.16,<3",
     # PDF text extraction and page rendering for OCR (PDFium, no system libraries). 5.15 is < 2 weeks old.
     "pypdfium2>=5.14.0,<5.15",
@@ -40,6 +42,7 @@ dev = [
     "pytest>=9.2,<10",
     "pytest-asyncio>=1.4,<2",
     "ruff>=0.17,<0.18",
+    "types-openpyxl>=3.1.5.20261017,<3.1.5.20261018",  # >= 2 weeks old (pin)
     "types-pyyaml>=6.0.12.20261030,<6.0.12.20261031",  # >= 2 weeks old (pin)
 ]
 # Lab-only tooling. Never shipped in the product image.

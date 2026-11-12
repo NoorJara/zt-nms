@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
@@ -9,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
-from ztnms.core import audit, auth, pipeline
+from ztnms.core import audit, auth, export, pipeline
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
 from ztnms.core.catalog import catalog_counts
@@ -300,14 +301,23 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
 
 
 @router.get("/nodes")
-async def nodes(request: Request, db: DB, info: Viewer, site: int | None = None) -> Response:
-    stmt = (
+async def nodes(
+    request: Request,
+    db: DB,
+    info: Viewer,
+    site: str = "",
+    vendor: str = "",
+    role: str = "",
+) -> Response:
+    flt = export.Filter(
+        site_id=_opt_int(site) if site.isdigit() else None, vendor=vendor, role=role
+    )
+    stmt = flt.apply(
         select(Node, Site.name)
         .join(Site, Site.id == Node.site_id)
         .order_by(Site.name, Node.mgmt_ip)
     )
-    if site is not None:
-        stmt = stmt.where(Node.site_id == site)
+    vendors = sorted(v for (v,) in await db.execute(select(Node.vendor).distinct()) if v)
     rows = (await db.execute(stmt)).all()
     sites_ = list((await db.execute(select(Site).order_by(Site.name))).scalars())
     stages = get_state(request).modules.pipeline_stages
@@ -337,8 +347,55 @@ async def nodes(request: Request, db: DB, info: Viewer, site: int | None = None)
         catalog_items=items,
         rows=rows,
         sites=sites_,
-        site_filter=site,
+        site_filter=flt.site_id,
+        vendor_filter=vendor,
+        role_filter=role,
+        vendors=vendors,
+        roles=list(inv.NodeRole),
+        export_query=urlencode(
+            {k: v for k, v in (("site", site), ("vendor", vendor), ("role", role)) if v}
+        ),
         can_add=_module_active(request, "discovery") and _can(request, info, "core.inventory.edit"),
+    )
+
+
+def _export_filter(site: str, vendor: str, role: str) -> export.Filter:
+    return export.Filter(site_id=int(site) if site.isdigit() else None, vendor=vendor, role=role)
+
+
+@router.get("/export.csv")
+async def export_csv(
+    db: DB,
+    _info: Viewer,
+    what: str = "nodes",
+    site: str = "",
+    vendor: str = "",
+    role: str = "",
+) -> Response:
+    """One table (nodes, sites, components or interfaces) as CSV, with the list filters."""
+    if what not in export.BUILDERS:
+        raise HTTPException(400, f"Tabla desconocida; use una de: {', '.join(export.SHEETS)}.")
+    table = await export.BUILDERS[what](db, _export_filter(site, vendor, role))
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M")
+    return Response(
+        export.to_csv(table),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="inventario-{what}-{stamp}.csv"'},
+    )
+
+
+@router.get("/export.xlsx")
+async def export_xlsx(
+    db: DB, _info: Viewer, site: str = "", vendor: str = "", role: str = ""
+) -> Response:
+    """The whole inventory as one Excel workbook (one sheet per table), with the list filters."""
+    flt = _export_filter(site, vendor, role)
+    tables = [(name, await export.BUILDERS[name](db, flt)) for name in export.SHEETS]
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M")
+    return Response(
+        export.to_xlsx(tables),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="inventario-{stamp}.xlsx"'},
     )
 
 
