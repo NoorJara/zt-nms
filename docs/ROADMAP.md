@@ -195,7 +195,11 @@ salidas de `zt-lab-cli` por SSH y Telnet y rechaza un comando fuera de su lista,
   QEMU. Limitación conocida: los OID de VRP virtualizado no se validaron.
 - `HUAWEI-ENTITY-EXTENT-MIB` no compila (`HUAWEI-MIB` de la referencia: símbolo duplicado), así que `hw_entity_state`
   y `hw_optical` quedan sin verificar de nombre de MIB (sí contra grabaciones).
-- Decisiones: ADR-031 (M4), ADR-029 (herramientas CLI).
+- Instalación limpia 0.4.0: **PASS** (`make test-install`). Actualización 0.3.0 → 0.4.0 (migración 0009): **PASS**
+  (`make test-upgrade`, datos conservados, respaldo previo OK). `make lint` y `make test` (378 tests) pasan. El e2e de
+  instalación espera ahora al `zt-worker` (la identificación es asíncrona desde M4). El bundle (1,1 GB) no contiene
+  imágenes de vendor, `lab/` ni LibreNMS.
+- Decisiones: ADR-031 (M4), ADR-029 (herramientas CLI), ADR-032 (lab VRP).
 
 ## M5 — Adaptador CLI + topología LLDP/CDP
 - Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);

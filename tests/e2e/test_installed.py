@@ -161,7 +161,13 @@ def check_inventory(admin: httpx.Client, csrf: str) -> None:
         },
     )
     assert r.status_code == 303, r.text
-    node = admin.get(r.headers["location"]).text
+    # since M4 the identification runs in zt-worker (onboarding pipeline): wait for its result
+    node = ""
+    for _ in range(40):
+        node = admin.get(r.headers["location"]).text
+        if "status-unreachable" in node:
+            break
+        time.sleep(3)
     assert "status-unreachable" in node
     assert "perfil por defecto" in node
 
