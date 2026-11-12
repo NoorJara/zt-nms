@@ -10,6 +10,9 @@ Regla: un hito a la vez. Un hito se cierra solo cuando cumple **todos** sus crit
 
 Ambas pruebas se automatizan (`make test-install`, `make test-upgrade`) y su resultado se anota al cerrar el hito.
 
+Desde ADR-030 el servidor MCP es M7 y los hitos siguientes se corrieron un número (poller M8 … IA M12);
+los ADR anteriores conservan la numeración vieja.
+
 Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 
 | Hito | Nombre | Estado |
@@ -20,12 +23,13 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ✅ 2026-11-12 |
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ⬜ |
 | M5 | CLI + topología LLDP/CDP + vista web + escaneo de rangos y candidatos | ⬜ |
-| M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
-| M7 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
-| M8 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |
-| M9 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
-| M10 | Conectores de datos externos (opcional) | ⬜ |
-| M11 | IA + RAG (activable; agente usa validadores) | ⬜ |
+| M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia, SNMP + CLI | ⬜ |
+| M7 | Servidor MCP (herramientas de solo lectura, tokens por usuario) | ⬜ |
+| M8 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
+| M9 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |
+| M10 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
+| M11 | Conectores de datos externos (opcional) | ⬜ |
+| M12 | IA + RAG (activable; agente con el mismo registro de herramientas que MCP) | ⬜ |
 | Backlog | microondas · perfiles con walks reales · BD más liviana · `.hdx` · ZIP de manuales | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
@@ -165,18 +169,31 @@ vendor/versión/tipo; el OCR funciona sin internet; regla de instalabilidad cump
   transceptor, MPLS, LLDP), "activar recomendados", selección por ítem/categoría, intervalo por categoría.
 - Re-discovery periódico por política y bajo demanda.
 - **Exportación de inventario** (ADR-023): nodos, sitios, componentes e interfaces a CSV y Excel, con filtros.
+- **Herramientas de muestras CLI (ADR-029)**, para que el operador junte salidas reales mientras avanzan M4–M6:
+  `tools/collect_cli.py` (solo Python estándar; SSH con el cliente OpenSSH del sistema vía pty, Telnet propio;
+  **lista cerrada** de comandos `display`/`show` por vendor más los de sesión para quitar la paginación;
+  rechaza cualquier otro; pausas, timeouts y secretos nunca en `argv`) y `tools/anonymize_cli.py` (mismo
+  `mapping.json` que los walks: IPs, nombres, prompts, descripciones, números de serie; verificación de fugas).
+  Probadas contra un equipo simulado `zt-lab-cli` (SSH + Telnet con prompts y salidas de prueba) que M5 reutiliza.
 **Terminado cuando:** cada nodo del lab produce su catálogo con conteos por categoría, incluso un nodo sin
 perfil de vendor (solo base genérica); ningún discovery supera su presupuesto; con política "automático" los
 recomendados se activan solos y con "preguntar" no se activa nada; una política de sitio/rol cambia las etapas
 que corren; un CSV de 50 nodos del lab se importa con vista previa y detecta duplicados; el pipeline muestra el
 estado de cada etapa por nodo y permite reintentar; una pista de vendor errónea genera aviso de discrepancia;
-re-discovery detecta interfaz nueva/eliminada; el inventario se exporta a CSV y Excel; regla de instalabilidad cumplida.
+re-discovery detecta interfaz nueva/eliminada; el inventario se exporta a CSV y Excel; el recolector CLI saca las
+salidas de `zt-lab-cli` por SSH y Telnet y rechaza un comando fuera de su lista, y el anonimizador no deja fugas
+(código 2 si queda un valor original); regla de instalabilidad cumplida.
 
 ## M5 — Adaptador CLI + topología LLDP/CDP
 - Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);
   ADR Netmiko vs Scrapli. Advertencia de Telnet en la UI.
+- **Lista permitida con clave, parser y parámetros tipados** (ARCHITECTURE §5.1, ADR-029): cada comando del
+  perfil tiene una clave; los parámetros (p. ej. una interfaz) solo aceptan valores del inventario del nodo,
+  nunca texto libre; comandos de sesión (quitar paginación) declarados aparte. **Marco de parsers** por
+  vendor/familia (funciones puras texto → registros tipados), fixtures versionados sintéticos + muestras reales
+  anonimizadas fuera de git (como los walks). Parsers de M5: vecinos LLDP/CDP.
 - Topología LLDP **propia**: SNMP (principal), CDP (complemento) y CLI (alternativa); precedencia,
-  `needs_review`, sugerencias de alta (la base LLDP del usuario llega como conector en M10); refresco 12 h, bajo demanda y por `lldpRemTablesChange`.
+  `needs_review`, sugerencias de alta (la base LLDP del usuario llega como conector en M11); refresco 12 h, bajo demanda y por `lldpRemTablesChange`.
 - **Vista web de topología** (ARCHITECTURE §9.1): Cytoscape.js vendorizado; enlaces con el nombre de
   interfaz normalizado en ambos extremos; panel de enlace con ambos extremos lado a lado (los campos de
   potencia/errores/validación quedan "sin datos" hasta que lleguen sus capas); panel de nodo; color por
@@ -184,7 +201,8 @@ re-discovery detecta interfaz nueva/eliminada; el inventario se exporta a CSV y 
 - **Escaneo de rangos** (ARCHITECTURE §4.7): rangos del admin, ping + GET SNMP probando perfiles, ejecución
   programada con límite de velocidad, reglas de acción (agregar automáticamente o sugerir); comparte la
   bandeja de **candidatos** con los vecinos LLDP desconocidos. Etapas de pipeline de M5: LLDP y topología.
-- Laboratorio: LLDP coherente en snmpsim, CLI de prueba SSH/Telnet en `zt-lab`.
+- Laboratorio: LLDP coherente en snmpsim; el equipo simulado `zt-lab-cli` (M4) suma prompts y salidas por
+  familia (Huawei VRP, Cisco IOS XR/IOS XE) para LLDP y, en M6, MPLS/BFD/ópticas.
 **Terminado cuando:** un escaneo del rango del laboratorio encuentra sus nodos respetando el límite de
 velocidad, una regla agrega automáticamente los que cumplen y deja el resto como sugerencia; la topología LLDP
 del lab se descubre sola por SNMP y por CLI y se ve en la web con
@@ -196,15 +214,54 @@ llega al equipo; regla de instalabilidad cumplida.
 ## M6 — Validadores
 - Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección
   desde lo almacenado o en vivo (SNMP/CLI, solo lectura, con límites), historial `validation_run/result`.
+- **Validadores SNMP + CLI (ADR-029):** cada dato (`fact`) de una validación declara su fuente SNMP y, por
+  vendor/familia, el comando CLI (clave de la lista permitida del perfil) y el parser de su salida. **Regla:
+  lo que SNMP entrega bien se lee por SNMP; CLI solo si SNMP no lo da o el perfil lo marca como poco
+  confiable (con motivo y prueba).** La evidencia dice qué fuente se usó.
+- **Prioridad Huawei para MPLS:** parsers de `display mpls ldp session`, `display mpls l2vc` /
+  `display l2vpn`, `display bfd session all`, `display interface brief`, `display transceiver verbose`; luego
+  Cisco: `show mpls ldp neighbor`, `show l2vpn xconnect` / `show xconnect all`, `show bfd neighbors`.
+  Cada parser pasa sus fixtures sintéticos y, cuando el operador las aporte, las salidas reales anonimizadas.
 - Validaciones iniciales: enlace P2P, nodo, sitio, MPLS. Umbrales de ópticas por tipo (`validations/optics.yaml`).
 - Botón "Validar" en nodo, sitio y enlace; API; reporte exportable (HTML/JSON/CSV).
 - Capa de estado para la topología (§3.4): color verde/amarillo/rojo/gris en el mapa.
 **Terminado cuando:** en el lab, cada validación inicial da OK sobre la red sana y detecta su falla
 (enlace caído, óptica fuera de rango simulada, vecino LLDP incoherente, sesión BGP/LDP caída) con evidencia
 (valor, umbral, fuente, timestamp); funcionan con IA apagada; agregar una validación nueva = solo un YAML
-(probado); el mapa se colorea por la capa de estado; regla de instalabilidad cumplida.
+(probado); el mapa se colorea por la capa de estado; la validación MPLS del lab usa SNMP donde hay datos y CLI
+(contra `zt-lab-cli`) solo para lo que SNMP no da, y la evidencia lo indica; una validación que referencia un
+comando ausente de la lista permitida del perfil no carga (error con archivo y campo); los parsers Huawei y
+Cisco pasan sus fixtures; regla de instalabilidad cumplida.
 
-## M7 — Poller + series de tiempo
+## M7 — Servidor MCP (módulo `mcp`, activable)
+- **Registro de herramientas de solo lectura** en el contrato de módulos (campo `tools`, ARCHITECTURE §3.5):
+  cada módulo aporta las suyas con entrada/salida tipadas, permiso y rol mínimo. Es el mismo registro que
+  usará el agente de IA en M12 (las mismas capacidades, una sola implementación).
+- Herramientas iniciales: estado de nodos y sitios (identificación, pipeline, catálogo, última validación),
+  ejecutar un validador y leer su resultado, topología LLDP (vecinos de un nodo, enlaces de un sitio), buscar y
+  resolver en MIBs, buscar en manuales (documento + página), y **ejecutar en vivo un comando CLI de la lista
+  permitida** del perfil del nodo (por clave y parámetros tipados, vía el adaptador `cli`; salida en texto y,
+  si hay parser, estructurada).
+- **Nunca** comandos de configuración ni modo config; no existe herramienta de escritura (un test falla si se
+  registra una). Cambios de configuración serían otro módulo, con aprobación humana por cambio: fuera de alcance.
+- Transporte HTTP de MCP (*Streamable HTTP*) en el rol `api` (`/mcp`, mismo puerto que la web); librería con
+  ADR al empezar el hito.
+- **Tokens por usuario** (`api_token`: hash, prefijo visible, nombre, vencimiento, último uso, revocación),
+  creados en la web y mostrados una sola vez; el token tiene el rol de su usuario (los mismos de la web; un
+  usuario desactivado invalida sus tokens). Sirven también para la API REST.
+- **Cada llamada en la auditoría** (usuario, herramienta, argumentos sin secretos, resultado, duración).
+  **Límites:** llamadas por minuto por token, sesiones CLI concurrentes del MCP (además de los límites del
+  adaptador por nodo y globales) y comandos CLI por minuto (`ZTNMS_MCP_*`).
+- Se activa con `ZTNMS_MODULES` (`mcp`); las herramientas visibles dependen de los módulos activos.
+**Terminado cuando:** un cliente MCP de prueba lista y llama las herramientas con un token; un token de
+`lectura` no puede ejecutar CLI en vivo ni validadores en vivo, uno de `operador` sí; un token revocado o
+vencido es rechazado; un comando fuera de la lista permitida o un parámetro que no está en el inventario del
+nodo nunca llega al equipo (probado contra `zt-lab-cli`); cada llamada aparece en la auditoría; los límites de
+frecuencia y de sesiones CLI se cumplen bajo carga; con el módulo desactivado `/mcp` no existe y todo lo demás
+funciona igual; regla de instalabilidad cumplida.
+
+
+## M8 — Poller + series de tiempo
 - Scheduler, lotes, tasas de contadores con wrap/reinicio, escritura por COPY, hypertables y agregados.
 - Activación de ítems del catálogo desde la web y la API.
 - **Auto-monitoreo de zt-nms** (ADR-023): lag y duración de ciclos del poller, consultas en vuelo, timeouts,
@@ -215,7 +272,7 @@ y muestran; prueba puntual de 500 nodos simulados
 documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos; la capa de potencias/errores se ve
 en el panel de enlace de la topología; los validadores usan lo almacenado; regla de instalabilidad cumplida.
 
-## M8 — Alertas + receptor de traps v1/v2c
+## M9 — Alertas + receptor de traps v1/v2c
 - Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz/falso positivo).
 - `trapd` v1/v2c y **v3** (traps e informs, usuarios de los perfiles de credencial), validación de comunidad e IP, `unknown_source`/`invalid_community`, decodificación con
   mibdb, deduplicación, vínculo a nodo.
@@ -232,14 +289,14 @@ como evento; una alerta llega por correo y webhook de prueba del laboratorio (y 
 una ventana de mantenimiento silencia la alerta de su nodo/sitio y no la de otros; un poller detenido genera
 la alerta de auto-monitoreo; el reporte de disponibilidad del lab coincide con los incidentes simulados; regla de instalabilidad cumplida.
 
-## M9 — Topología multi-fuente
+## M10 — Topología multi-fuente
 - containerlab con `zt-lab/frr-snmp` (FRR + snmpd + lldpd AgentX); vecindades OSPF/BGP/LDP y sesiones MPLS
   como enlaces lógicos sobre la topología física; consulta de impacto.
 - Guía de dimensionamiento validada.
 **Terminado cuando:** la topología del lab (física y lógica) se descubre sola y refleja un enlace caído;
 regla de instalabilidad cumplida.
 
-## M10 — Conectores de datos externos (opcional)
+## M11 — Conectores de datos externos (opcional)
 - Módulo `connectors` (ARCHITECTURE §10): MySQL, PostgreSQL, SQLite, CSV/Excel; solo lectura; credenciales
   cifradas; ADR de drivers.
 - Flujo web: conectar → explorar con vista previa → mapear a sitio/nodo/enlace/inventario → simular → importar;
@@ -252,7 +309,7 @@ verificado" y uno contradictorio no pisa lo descubierto y aparece en revisión; 
 la fuente (probado con usuario de solo lectura); zt-nms funciona igual con el módulo desactivado; regla de
 instalabilidad cumplida.
 
-## M11 — IA + RAG (parte del producto, activable)
+## M12 — IA + RAG (parte del producto, activable)
 - Activable con `ZTNMS_AI_ENABLED`; con IA desactivada todo lo demás funciona igual.
 - **Fuente principal: manuales de vendor** con metadatos (vendor, familia/modelo, versión de software, tipo);
   el RAG filtra por esos metadatos según el fingerprint del nodo consultado y **cita documento y página**.
@@ -262,8 +319,8 @@ instalabilidad cumplida.
   combinada con filtros SQL (nodo, sitio, tiempo, severidad, tipo de fuente, metadatos del documento).
 - Backend de embeddings y LLM configurable: GPU local, Ollama externo o API. **Nunca** usar el contenedor
   `ollama-general` de esta VM salvo que el usuario lo configure explícitamente.
-- Agente con herramientas de solo lectura (consultas SQL acotadas, estado de nodo, topología, documentos,
-  **validadores** como herramientas) que **cita sus fuentes**; explica resultados de validadores y nunca
+- Agente con herramientas de solo lectura **del mismo registro que el servidor MCP (M7)** (consultas SQL
+  acotadas, estado de nodo, topología, documentos, **validadores**, CLI en vivo de la lista permitida) que **cita sus fuentes**; explica resultados de validadores y nunca
   inventa chequeos.
 **Terminado cuando:** con IA desactivada todo funciona igual (tests sin IA pasan); con IA activa responde
 preguntas sobre eventos, inventario y documentos del lab citando los datos usados (documento y página en
@@ -277,5 +334,5 @@ agente puede escribir; regla de instalabilidad cumplida.
 - Documentos Huawei `.hdx` (HedEx): implementar cuando haya una muestra (ADR-028).
 - Subir un ZIP con varios manuales (un documento por archivo, mismos metadatos) y sugerir vendor/familia/versión
   leyendo la portada del manual (ADR-028).
-- Búsqueda entre idiomas (consulta en español sobre manuales en inglés): con la búsqueda semántica de M11.
+- Búsqueda entre idiomas (consulta en español sobre manuales en inglés): con la búsqueda semántica de M12.
 - Conectores para inventarios Zabbix/PRTG; LDAP; NETCONF/gNMI y northbound de gestores de vendor (como adaptadores de fuente).

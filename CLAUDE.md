@@ -63,14 +63,16 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 ## Convenciones
 - Código, nombres, comentarios y docstrings en **inglés**. Documentación en `docs/` en **español**.
 - Configuración SOLO por variables de entorno (`ZTNMS_*`, ver `.env.example`). Nada de IPs/rutas fijas.
-- SNMP **v2c y v3** para consultas (perfiles de credencial reutilizables); traps v1/v2c, v3 en M8 (ADR-019).
+- SNMP **v2c y v3** para consultas (perfiles de credencial reutilizables); traps v1/v2c, v3 en M9 (ADR-019).
 - Credenciales SNMP y CLI cifradas en BD (Fernet, clave en `ZTNMS_SECRET_KEY`). Nunca en logs ni en git.
 - CLI de equipos (SSH/Telnet) **solo lectura**: únicamente comandos de la lista permitida del perfil (ADR-011).
 - Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
 - Logs estructurados (JSON) con `structlog`.
 - **zt-nms es autosuficiente:** descubre todo por sí mismo. Bases externas solo como respaldo opcional vía
   conectores de **solo lectura**; lo importado entra "no verificado" y nunca pisa lo descubierto (ADR-017).
-- IA + RAG (M11) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
+- Servidor MCP (M7, ADR-030) y agente de IA usan el mismo registro de herramientas **de solo lectura**; ninguna
+  herramienta escribe ni entra a modo configuración; CLI solo por clave de la lista permitida.
+- IA + RAG (M12) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
   `ollama-general` salvo que el usuario lo configure explícitamente (ADR-013).
 
 ## Comandos

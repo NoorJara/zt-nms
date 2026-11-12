@@ -29,9 +29,9 @@ elegir con un clic qué recolectar y cada cuánto.
 - Topología automática (LLDP/CDP, vecindades OSPF/BGP/LDP, sesiones MPLS).
 - Instalación offline en otro servidor, web con usuarios y roles (prioridad principal, ADR-008).
 - Acceso CLI por nodo (SSH/Telnet) solo lectura, para datos que SNMP no da (§5.1).
-- IA + RAG como parte del producto, activable por configuración (§6.6, M11).
+- IA + RAG como parte del producto, activable por configuración (§6.6, M12).
 - **Autosuficiencia:** zt-nms descubre y recolecta todo por sí mismo. Las bases externas (MySQL,
-  PostgreSQL, SQLite, CSV/Excel) son solo respaldo o referencia opcional mediante conectores (§10, M10).
+  PostgreSQL, SQLite, CSV/Excel) son solo respaldo o referencia opcional mediante conectores (§10, M11).
 
 **Fuera del alcance (por ahora)**
 - Gráficos estilo dashboard general (solo gráficos puntuales de condiciones específicas).
@@ -84,7 +84,8 @@ src/ztnms/
     alerting/    reglas de umbral por tipo de métrica, máquina de estados, histéresis, notificaciones
     topology/    recolectores de vecindad, construcción del grafo, versionado temporal
     validators/  validaciones declarativas (enlace, nodo, sitio, MPLS) con evidencia
-    ai/          (opcional) embeddings, RAG, agente de solo lectura
+    mcp/         (opcional) servidor MCP: expone el registro de herramientas de solo lectura (§9.2)
+    ai/          (opcional) embeddings, RAG, agente de solo lectura (usa el mismo registro de herramientas)
     connectors/  conectores de datos externos de solo lectura (MySQL, PostgreSQL, SQLite, CSV/Excel)
 profiles/      perfiles declarativos YAML por vendor/familia (datos, no código)
 mibs/ietf/     MIBs estándar IETF/IANA incluidas (texto + SHA256SUMS; se compilan en el build de la imagen)
@@ -119,6 +120,7 @@ Contrato simple, no un framework. Cada módulo es un paquete `ztnms.modules.<nom
 | `settings` | opcional: clase pydantic con prefijo `ZTNMS_<NOMBRE>_` |
 | `topology_layers` | opcional: capas que el módulo aporta al mapa de topología (§3.4) |
 | `pipeline_stages` | opcional: etapas del pipeline de incorporación que aporta el módulo (§4.9; desde M4) |
+| `tools` | opcional: herramientas **de solo lectura** que el módulo aporta al registro común que usan el servidor MCP y el agente de IA (§3.5; desde M7) |
 | `post_migrate` | opcional: carga idempotente de datos semilla que corre `ztnms migrate` tras las migraciones (p. ej. `mibdb` carga las MIBs estándar incluidas solo si cambiaron) |
 
 Funcionamiento:
@@ -178,7 +180,7 @@ documento y página, sin IA:
 - La búsqueda filtra por metadatos (vendor, familia, versión, tipo) y, desde la ficha de un nodo,
   propone los filtros de su fingerprint.
 
-En M11 el módulo `ai` agrega **embeddings sobre esa misma base** (`doc_chunk` referencia la página de
+En M12 el módulo `ai` agrega **embeddings sobre esa misma base** (`doc_chunk` referencia la página de
 `document_page`): búsqueda híbrida texto completo + vector, filtrada por el fingerprint del nodo
 consultado, y respuestas que **citan documento y página**.
 
@@ -204,6 +206,26 @@ Reglas: la vista de topología pide a cada capa activa solo los elementos visibl
 capas de los módulos activos; sin capas funciona con lo básico (enlaces LLDP y nombres de interfaz). Una capa
 que falla o tarda se omite con aviso, nunca rompe el mapa. El color del elemento sale de la capa de estado
 elegida por el usuario (por defecto la de validadores, si está activa).
+
+### 3.5 Registro de herramientas de solo lectura (ADR-030, desde M7)
+Las capacidades que un cliente automático puede usar (servidor MCP §9.2 en M7; agente de IA §6.6 en M12) se
+definen **una sola vez**, como herramientas que aporta cada módulo en el campo `tools` del manifiesto.
+Cada herramienta (`Tool`, dataclass en `core/tools.py`) declara:
+
+| Campo | Contenido |
+|---|---|
+| `name`, `description` | `<módulo>.<herramienta>` y texto para el cliente (en inglés) |
+| `input_model`, `output_model` | modelos pydantic: el esquema JSON que ve el cliente sale de ahí; no hay argumentos libres |
+| `permission`, `min_role` | permiso del módulo (`<módulo>.…`) y rol mínimo, resueltos igual que en la web |
+| `cost` | `query` (lee la BD), `live_snmp` o `live_cli` (toca un equipo): define qué límites aplican |
+| `handler` | función async `(ctx, input) -> output`; `ctx` trae usuario, sesión de BD de **solo lectura** y límites |
+
+Reglas: **no existen herramientas de escritura** — el registro rechaza cualquier `cost` que no sea de lectura y
+un test recorre todas las herramientas registradas; la sesión de BD del handler es `READ ONLY`. Lo que viene
+de equipos, manuales y MIBs se devuelve marcado como **dato** (`source`, `untrusted: true`), nunca como
+instrucción para el cliente. Herramientas iniciales (M7): `inventory.node_status`, `inventory.site_status`,
+`validators.run`, `validators.get_run`, `topology.lldp_neighbors`, `topology.site_links`, `mibdb.resolve`,
+`mibdb.search`, `documents.search`, `cli.list_commands`, `cli.run`. Solo se registran las de módulos activos.
 
 ## 4. Flujo zero-template
 
@@ -356,15 +378,35 @@ Algunos datos no salen por SNMP o salen mal (inicialmente vecinos LLDP/CDP; desp
   ```yaml
   cli:
     prompt_regex: '<[\w.-]+>|\[[\w.-]+\]'
-    allowed:
-      lldp_neighbors: "display lldp neighbor"
+    session_setup: ["screen-length 0 temporary"]   # solo para quitar paginación; nunca entra a config
+    allowed:                                       # clave -> comando de lectura, parser y parámetros tipados
+      lldp_neighbors:   {command: "display lldp neighbor", parser: huawei_vrp.lldp_neighbor}
+      mpls_ldp_session: {command: "display mpls ldp session", parser: huawei_vrp.mpls_ldp_session}
+      mpls_l2vc:        {command: "display mpls l2vc", parser: huawei_vrp.mpls_l2vc}
+      bfd_sessions:     {command: "display bfd session all", parser: huawei_vrp.bfd_session}
+      interface_brief:  {command: "display interface brief", parser: huawei_vrp.interface_brief}
+      transceiver:      {command: "display transceiver interface {ifname} verbose",
+                         parser: huawei_vrp.transceiver_verbose, params: {ifname: interface}}
   ```
+- **Clave, parser y parámetros (ADR-029):** quien pide un comando (validador, herramienta MCP) nombra la
+  **clave**, nunca el texto. Los parámetros tienen tipo (`interface` = un nombre de interfaz del inventario de
+  ESE nodo; `vrf`, `peer_ip`… igual) y se validan antes de armar el comando: no hay texto libre ni
+  caracteres de control/separadores. El esquema del perfil exige que cada comando empiece por un verbo de
+  lectura de la familia (`display`/`show`) y que `session_setup` solo contenga comandos de paginación
+  conocidos (`screen-length 0 temporary`, `terminal length 0`). Cada lote de comandos pasa por la misma
+  función de verificación justo antes de enviarse.
 - **Límites:** timeout por comando, reintentos y sesiones concurrentes por nodo (defecto 1) y globales
   (`ZTNMS_CLI_*`).
 - **Telnet** viaja en texto plano: la UI lo permite pero muestra una advertencia en el nodo.
 - Librería (Netmiko vs Scrapli) se decide con un ADR en M5, probando contra el laboratorio.
-- Las salidas se interpretan con parsers propios por familia, probados con fixtures de salidas reales
-  anonimizadas en `tests/`.
+- Las salidas se interpretan con **parsers** propios por vendor/familia (`modules/cli/parsers/`, funciones
+  puras texto → registros pydantic con el mismo esquema que produce el colector SNMP del mismo dato). Pruebas:
+  fixtures **sintéticos** versionados en `tests/fixtures/cli/` (escritos para el formato, sin datos reales) y
+  **salidas reales anonimizadas** fuera de git (`lab/cli-samples/real/` + `cases.yaml`, como los walks; sin
+  ellas el test queda *skipped*). Un parser ante una salida que no reconoce devuelve error de parseo con la
+  línea, nunca datos inventados.
+- **Muestras reales:** `tools/collect_cli.py` (lista cerrada de comandos de lectura por vendor, Python estándar)
+  y `tools/anonymize_cli.py` (mismo `mapping.json` que `anonymize_walk.py`, verificación de fugas) — LAB.md.
 
 ## 6. Modelo de datos (PostgreSQL)
 
@@ -438,7 +480,7 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   CDP (`cdpCacheTable`) como complemento en equipos Cisco.
 - Fuente alternativa: CLI (SSH/Telnet según el nodo, §5.1), p. ej. `display lldp neighbor` /
   `show lldp neighbors detail`, para equipos donde LLDP-MIB falta o viene incompleta.
-- Fuente importada (opcional, M10): base LLDP existente del usuario vía conectores (módulo `connectors`, §10).
+- Fuente importada (opcional, M11): base LLDP existente del usuario vía conectores (módulo `connectors`, §10).
 - **Precedencia por enlace:** LLDP por SNMP > CLI > importado. Cada fuente deja una `link_observation`
   con su hora; el `link` guarda la fuente ganadora y `last_seen_at`. Si dos fuentes vigentes discrepan
   (otro vecino u otro puerto), el enlace se marca `needs_review` y se muestra para revisión; no se decide solo.
@@ -448,7 +490,7 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   `lldpRemTablesChange` dispara una recolección anticipada del nodo (con antirrebote).
 - Un enlace que deja de verse no se borra: se cierra su `valid_to` (historia para IA y auditoría).
 
-### 6.6 IA + RAG (módulo `ai`, activable, M11)
+### 6.6 IA + RAG (módulo `ai`, activable, M12)
 | Tabla | Campos clave |
 |---|---|
 | `doc_chunk` | id, source (mib/document/event/alert/inventory/topology), ref (id de origen; para documentos, `document_page.id`), text, metadata JSONB (node_id, site_id, time, severity, labels…), embedding VECTOR(n), embed_model, created_at |
@@ -463,8 +505,9 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   severidad, tipo de fuente).
 - Backend de embeddings y LLM configurable (`ZTNMS_AI_BACKEND`): GPU local, Ollama externo o API.
   Nunca se usa el contenedor `ollama-general` de la VM de desarrollo salvo configuración explícita del usuario.
-- Agente con herramientas **de solo lectura** (consultas SQL acotadas y parametrizadas, estado de nodo,
-  topología, búsqueda de documentos, **validadores** §7.1) que **cita sus fuentes** en cada respuesta.
+- Agente con herramientas **de solo lectura** del **registro común** (§3.5, el mismo que expone el servidor
+  MCP: consultas SQL acotadas y parametrizadas, estado de nodo, topología, búsqueda de documentos,
+  **validadores** §7.1, CLI en vivo de la lista permitida) que **cita sus fuentes** en cada respuesta.
   Para diagnosticar usa los validadores y explica su resultado; nunca inventa chequeos propios.
 - Fuente adicional del RAG: historial de validaciones (`validation_run`/`validation_result`).
 - Con `ZTNMS_AI_ENABLED=false` el módulo no se carga y todo lo demás funciona igual.
@@ -479,6 +522,7 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 | `module_state` | name (PK), version, enabled_at, last_seen_at — qué módulos estuvieron activos y con qué versión |
 | `app_user` | id, username (único), password_hash (argon2id), role (admin/operador/lectura), active, must_change_password, created_at, last_login_at |
 | `user_session` | id, token_hash (sha256 del token de la cookie), user_id, created_at, expires_at, last_seen_at, ip, user_agent |
+| `api_token` | id, user_id, name, prefix (visible), token_hash (sha256), created_at, expires_at, last_used_at, last_ip, revoked_at — para MCP y la API REST; el rol es el del usuario (M7, ADR-030) |
 
 Tamaño máximo por documento configurable (`ZTNMS_DOCS_MAX_MB`, por defecto 200: un manual de vendor puede
 superar 90 MB; hasta 20 000 páginas). Tipos permitidos: PDF, texto, Markdown, HTML, Office/OpenDocument y
@@ -536,8 +580,26 @@ interfaz Z"; el sistema reúne datos, evalúa reglas y entrega un diagnóstico c
     ópticas fuera de rango.
   - *Sitio:* todos los nodos del sitio + sus uplinks validados como P2P.
   - *MPLS:* vecinos LDP, sesiones BGP VPNv4/VPN, BFD, pseudowires/LSP, interfaces MPLS con vecino LLDP coherente.
-- **Fuente de datos:** por defecto lo último almacenado; **modo en vivo** opcional (SNMP v2c o CLI según el
-  nodo), solo lectura, con los límites de concurrencia de cada adaptador. Antes de que exista el poller (M7),
+- **Datos SNMP + CLI (ADR-029):** cada dato (`fact`) que una validación reúne declara su fuente SNMP y, por
+  vendor/familia, el comando CLI (clave de la lista permitida del perfil, §5.1) y el parser:
+  ```yaml
+  collect:
+    ldp_sessions:
+      snmp: mpls_ldp_session            # colector SNMP registrado (MPLS-LDP-STD-MIB o la tabla del perfil)
+      cli:
+        huawei-vrp:   {command: mpls_ldp_session, parser: huawei_vrp.mpls_ldp_session}
+        cisco-iosxr:  {command: mpls_ldp_neighbor, parser: cisco_iosxr.mpls_ldp_neighbor}
+  ```
+  **Regla: lo que SNMP entrega bien se lee por SNMP; CLI solo para lo que SNMP no da o da mal.** Orden: SNMP si
+  el nodo expone el dato (según su discovery) → CLI si no lo expone, o si su perfil marca ese dato como poco
+  confiable por SNMP (`snmp_unreliable: {ldp_sessions: "<motivo>"}`, con un caso de prueba que lo demuestre)
+  → `SIN DATOS`. El selector de familia es `perfil` o `perfil/familia` (gana el más específico). Al cargar,
+  se verifica que cada `command` exista en la lista permitida de esa familia y que el parser esté registrado;
+  si no, la validación no carga (error con archivo y campo). Las validaciones no contienen OIDs ni texto de
+  comandos, solo claves (test de ADR-024 extendido). La evidencia registra la fuente (`snmp`/`cli`/`stored`)
+  y, para CLI, la clave del comando.
+- **Fuente de datos:** por defecto lo último almacenado; **modo en vivo** opcional (SNMP v2c/v3 o CLI según la
+  regla anterior), solo lectura, con los límites de concurrencia de cada adaptador. Antes de que exista el poller (M8),
   las métricas se obtienen en vivo.
 - **Resultado:** cada chequeo = `OK` / `ADVERTENCIA` / `FALLA` (o `SIN DATOS`) + evidencia (valor, umbral,
   fuente, timestamp). Historial en `validation_run`/`validation_result` (§6.8) para comparar antes/después
@@ -550,7 +612,7 @@ interfaz Z"; el sistema reúne datos, evalúa reglas y entrega un diagnóstico c
 
 - UDP 162 (en el laboratorio 1162). Acepta **SNMPv1 y v2c** (algunos equipos envían v1); los traps v1 se
   normalizan al formato v2c (RFC 3584: `snmpTrapOID` derivado de enterprise/generic/specific).
-  **Traps/informs SNMPv3** se agregan en M8 con los mismos perfiles de credencial (ADR-019).
+  **Traps/informs SNMPv3** se agregan en M9 con los mismos perfiles de credencial (ADR-019).
 - Decodifica `snmpTrapOID` y varbinds con `mibdb` → nombre legible + valores con enums.
 - **Validación:** la comunidad debe ser una de las `snmp_credential` con `use_for_traps`, y la IP de origen
   (o `snmpTrapAddress` / `agent-addr` en v1) debe corresponder a un nodo conocido.
@@ -600,16 +662,38 @@ respaldo o referencia opcional (§10, ADR-017).
 - Disposición guardada por usuario (posiciones de nodos) para que el mapa no cambie entre visitas.
 - **Entrega progresiva:** en M5 se ve la topología LLDP con nombres de interfaz y estado oper/admin.
   Potencias, errores y estado de validación llegan después como capas (§3.4) de validadores (M6) y poller
-  (M7), sin rehacer la vista. Los campos del panel sin capa activa se muestran como "sin datos".
+  (M8), sin rehacer la vista. Los campos del panel sin capa activa se muestran como "sin datos".
 
-## 10. Conectores de datos externos (módulo `connectors`, M10, opcional)
+### 9.2 Servidor MCP (módulo `mcp`, M7, activable — ADR-030)
+Permite que clientes MCP (asistentes de IA externos, scripts) usen zt-nms con las **mismas capacidades** que
+el agente de IA interno, sin que zt-nms dependa de un LLM.
+- **Transporte:** MCP sobre HTTP (*Streamable HTTP*) en el rol `api`, ruta `/mcp`, mismo puerto que la web
+  (detrás del mismo HTTPS si lo hay). Sin estado de servidor más allá de la sesión MCP. Librería con ADR en M7.
+- **Herramientas:** las del registro común (§3.5) de los módulos activos, filtradas por el rol del token.
+- **Autenticación:** `Authorization: Bearer <token>`. Tokens por usuario (`api_token`, §6.7) creados desde la
+  web (perfil del usuario; el admin puede revocar los de cualquiera), mostrados una vez, guardados como hash,
+  con vencimiento. El rol es el del usuario (`admin`/`operador`/`lectura`), igual que en la web. Ejecutar un
+  validador en vivo o un comando CLI requiere `operador`; consultar, `lectura`.
+- **CLI en vivo:** `cli.run(node, command_key, params)` pasa por el adaptador `cli` (§5.1): clave de la lista
+  permitida del perfil del nodo, parámetros tipados contra el inventario, misma verificación antes de enviar,
+  límites del adaptador. Devuelve el texto y, si hay parser, los registros. **Nunca** comandos de
+  configuración ni modo config; no hay consola libre. Un futuro módulo de cambios de configuración sería
+  aparte, con aprobación humana por cambio, y queda fuera de alcance.
+- **Auditoría:** cada llamada (también las de lectura y las rechazadas) queda en `audit_log` con usuario,
+  token (prefijo), herramienta, argumentos sin secretos, resultado (ok/denegado/limitado/error) y duración.
+- **Límites** (`ZTNMS_MCP_*`): llamadas por minuto por token, sesiones CLI concurrentes abiertas por el MCP
+  (además de los límites del adaptador por nodo y globales), comandos CLI por minuto por token y tamaño
+  máximo de respuesta. Al superarlos responde error de límite sin tocar el equipo.
+- Con `mcp` fuera de `ZTNMS_MODULES`, `/mcp` no existe y los tokens siguen sirviendo para la API REST.
+
+## 10. Conectores de datos externos (módulo `connectors`, M11, opcional)
 **Principio: zt-nms es autosuficiente.** Descubre y recolecta todo por sí mismo, como si no existiera nada
 afuera. Las bases externas son solo **respaldo o referencia opcional**, nunca una dependencia: si un dato
 útil existe en otro lado, se trae, se evalúa si aplica y recién ahí entra a la BD.
 
 - **Fuentes:** MySQL, PostgreSQL, SQLite y archivos CSV/Excel subidos. **Solo lectura** sobre la fuente
   (usuario de lectura recomendado; el conector solo ejecuta `SELECT` sobre las tablas mapeadas).
-  Credenciales cifradas con Fernet. Drivers a elegir con ADR en M10.
+  Credenciales cifradas con Fernet. Drivers a elegir con ADR en M11.
 - **Flujo web:** conectar → explorar tablas con vista previa → mapear columnas a entidades (sitio, nodo,
   enlace, inventario) → **simular** (muestra qué se crearía, confirmaría o entraría en conflicto) → importar.
   Mapeos guardados; importación única o programada.
@@ -661,7 +745,7 @@ estándar compiladas van dentro de la imagen). En el servidor destino:
 admin. Actualizar = nuevo bundle sobre el mismo directorio: conserva `.env` y el volumen de datos,
 respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guía en `docs/INSTALL.md`.
 
-### 11.3 Dimensionamiento orientativo (a validar en M9)
+### 11.3 Dimensionamiento orientativo (a validar en M10)
 | Nodos | vCPU | RAM | Disco (30 d crudo) |
 |---|---|---|---|
 | ≤ 500 | 4 | 8 GB | 100 GB |
@@ -670,7 +754,10 @@ respalda la BD (`pg_dump`) antes de migrar, y las migraciones corren solas. Guí
 
 ## 12. Seguridad
 - zt-nms es **solo lectura**: no implementa `SET` ni comandos de configuración.
-- CLI: solo comandos de la lista permitida del perfil; nunca modo configuración; sin consola libre.
+- CLI: solo comandos de la lista permitida del perfil, por clave y con parámetros tipados contra el
+  inventario; nunca modo configuración; sin consola libre (tampoco por MCP).
+- MCP y API: tokens por usuario con el rol del usuario, guardados como hash, revocables; cada llamada
+  auditada; límites de frecuencia y de sesiones CLI. Ninguna herramienta escribe.
   Telnet permitido con advertencia visible.
 - Credenciales cifradas (Fernet), clave solo en entorno. Logs sin secretos.
 - SNMP v2c viaja en texto plano: se recomienda una red de gestión aislada o migrar a SNMPv3 `authPriv`
@@ -685,14 +772,15 @@ Componentes que un NMS en producción necesita, con su hito:
 | Auditoría | M3 | Tabla append-only `audit_log` (time, user_id, username, ip, action, object_type, object_id, summary, before/after JSONB **sin secretos**: campos con nombre de secreto se enmascaran y las credenciales solo dicen si cambió el secreto). Se escribe desde todas las rutas que modifican datos, ingresos y pruebas SNMP (helper `web.audit`, misma transacción); un trigger rechaza UPDATE/DELETE/TRUNCATE salvo la purga de retención (`ZTNMS_AUDIT_RETENTION_DAYS`, tarea del `worker`). Solo admin la ve, con filtros y CSV. |
 | Respaldos programados | M3 | Servicio `zt-backup` con la imagen de la BD (ADR-027 D2; `pg_dump` siempre de la misma versión): `pg_dump -Fc` diario a la hora `ZTNMS_BACKUP_TIME` (`ZTNMS_TZ`) y "respaldar ahora" desde la web, en un **directorio del host** (`ZTNMS_BACKUP_DIR`, archivos 600), retención de `ZTNMS_BACKUP_KEEP` correctos, registro `backup_run` y latido en `app_setting`; restauración con `packaging/zt-restore.sh` (INSTALL.md §6), probada sobre un servidor borrado en `make test-install`. |
 | Exportación de inventario | M4 | CSV y Excel (`.xlsx`) de nodos, sitios, componentes e interfaces con los filtros de la vista. |
-| Auto-monitoreo | M7 | Nodo interno `zt-nms`: lag/duración de ciclos del poller, consultas en vuelo, timeouts, tareas pendientes del worker, tamaño/conexiones de la BD, edad del último respaldo. Página de estado. |
-| Notificaciones | M8 | `notification_channel` (email SMTP, Telegram, Teams, webhook JSON; secretos cifrados con Fernet), `notification_rule` (severidad, sitio, tipo de alerta, horario), `notification_log` (envíos, reintentos, errores). Sin internet: SMTP o webhook internos. |
-| Ventanas de mantenimiento | M8 | `maintenance_window` (alcance nodo/sitio, inicio/fin, recurrencia, motivo, autor). Silencia alertas y notificaciones; los eventos se guardan marcados `in_maintenance` (útil para IA y disponibilidad). |
-| Alerta de auto-monitoreo | M8 | Reglas sobre las métricas del nodo `zt-nms` con los mismos canales. |
-| Reportes de disponibilidad | M8 | Disponibilidad por nodo/sitio en un período desde los intervalos de alerta (descontando mantenimiento), exportable a CSV/Excel/HTML. |
+| Auto-monitoreo | M8 | Nodo interno `zt-nms`: lag/duración de ciclos del poller, consultas en vuelo, timeouts, tareas pendientes del worker, tamaño/conexiones de la BD, edad del último respaldo. Página de estado. |
+| Notificaciones | M9 | `notification_channel` (email SMTP, Telegram, Teams, webhook JSON; secretos cifrados con Fernet), `notification_rule` (severidad, sitio, tipo de alerta, horario), `notification_log` (envíos, reintentos, errores). Sin internet: SMTP o webhook internos. |
+| Ventanas de mantenimiento | M9 | `maintenance_window` (alcance nodo/sitio, inicio/fin, recurrencia, motivo, autor). Silencia alertas y notificaciones; los eventos se guardan marcados `in_maintenance` (útil para IA y disponibilidad). |
+| Alerta de auto-monitoreo | M9 | Reglas sobre las métricas del nodo `zt-nms` con los mismos canales. |
+| Reportes de disponibilidad | M9 | Disponibilidad por nodo/sitio en un período desde los intervalos de alerta (descontando mantenimiento), exportable a CSV/Excel/HTML. |
 
 ## 13. Decisiones abiertas
 - Librería SNMP definitiva: pysnmp 7 vs alternativa con mejor rendimiento (benchmark en M2).
-- Librería CLI: Netmiko vs Scrapli (ADR en M5).
-- Modelo de embeddings y LLM para RAG y dónde corre (GPU local / Ollama externo / API) — M11.
+- Librería CLI: Netmiko vs Scrapli (ADR en M5); parsers propios vs TextFSM (ADR en M5, recomendación: propios).
+- Librería del servidor MCP (SDK oficial `mcp` u otra) y versión de protocolo — ADR en M7.
+- Modelo de embeddings y LLM para RAG y dónde corre (GPU local / Ollama externo / API) — M12.
 - AGE vs networkx para consultas de grafo grandes.

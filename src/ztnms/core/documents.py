@@ -2,7 +2,7 @@
 
 Each document carries applicability metadata (vendor, family, model, software version, type,
 language; ADR-020). Its text is extracted page by page by the worker (``doc_index``) for full-text
-search; the AI module (M11) adds embeddings later (``indexed_at``).
+search; the AI module (M12) adds embeddings later (``indexed_at``).
 """
 
 from __future__ import annotations

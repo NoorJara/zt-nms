@@ -383,3 +383,59 @@ traducción no hay forma; queda para la búsqueda semántica de M11).
 **Consecuencias / propuestas (no implementadas):** subir un ZIP con varios manuales (los volúmenes vienen así)
 creando un documento por archivo con los mismos metadatos; sugerir vendor/familia/versión leyendo la portada
 («HUAWEI NetEngine40E V800R022C00SPC600»).
+
+## ADR-029 · 2026-11-12 · aceptada · Validadores con SNMP + CLI; parsers por vendor/familia; muestras CLI reales
+**Contexto:** parte de lo que valida MPLS no sale por SNMP o sale mal según vendor/versión (sesiones LDP, L2VC,
+BFD; umbrales de ópticas). El usuario pide que las validaciones puedan usar comandos CLI de solo lectura, con
+prioridad Huawei, y parsers probados con salidas reales anonimizadas.
+**Decisión:** (ARCHITECTURE §5.1 y §7.1)
+- Cada dato (`fact`) de una validación declara su fuente SNMP y, por vendor/familia (`perfil` o
+  `perfil/familia`), el comando CLI y el parser de su salida. El comando se nombra por **clave** de la lista
+  permitida del perfil; el texto del comando vive solo en el perfil (una sola lista permitida). Al cargar se
+  verifica que la clave exista para esa familia y que el parser esté registrado.
+- **Regla: lo que SNMP entrega bien se lee por SNMP; CLI solo para lo que SNMP no da o da mal.** "Da mal" se
+  declara en el perfil (`snmp_unreliable`, con motivo y caso de prueba), nunca en la validación ni en la política.
+  La evidencia registra la fuente usada.
+- La lista permitida pasa a entradas `{command, parser, params}` con parámetros tipados (p. ej. `interface`,
+  validado contra el inventario del nodo) y `session_setup` solo para quitar paginación. El esquema exige verbos
+  de lectura (`display`/`show`).
+- Parsers propios en Python (funciones puras → registros pydantic con el mismo esquema que el colector SNMP del
+  dato), por vendor/familia. Prioridad Huawei MPLS: `display mpls ldp session`, `display mpls l2vc` /
+  `display l2vpn`, `display bfd session all`, `display interface brief`, `display transceiver verbose`; luego
+  Cisco `show mpls ldp neighbor`, `show l2vpn xconnect` / `show xconnect all`, `show bfd neighbors`. TextFSM /
+  ntc-templates se evalúan en el ADR de librería CLI de M5 (recomendación: propios, la cobertura Huawei es pobre).
+- Pruebas: fixtures sintéticos versionados (escritos para el formato, sin datos reales ni texto copiado de
+  manuales) + salidas reales anonimizadas **fuera de git** (`lab/cli-samples/real/`, como los walks), test
+  *skipped* si faltan.
+- `tools/collect_cli.py` (Python estándar: OpenSSH del sistema vía pty y Telnet propio; lista cerrada de
+  comandos de lectura por vendor + comandos de paginación; secretos por variable de entorno o pregunta sin eco)
+  y `tools/anonymize_cli.py` (mismo `mapping.json` que los walks, así IPs y nombres coinciden entre walk y CLI;
+  verificación de fugas con código 2). Se prueban contra el equipo simulado `zt-lab-cli`.
+- Hitos: herramientas + `zt-lab-cli` en M4 (para juntar muestras temprano); formato de lista permitida, marco de
+  parsers y parsers LLDP/CDP en M5; `collect` SNMP+CLI y parsers MPLS/BFD/interfaces/ópticas en M6.
+**Consecuencias:** los perfiles crecen con `cli.allowed` estructurado y `snmp_unreliable`; el test de ADR-024 se
+extiende a validaciones (sin OIDs ni texto de comandos). El usuario debe correr el recolector en su red para que
+los parsers Huawei queden validados con salidas reales.
+
+## ADR-030 · 2026-11-12 · aceptada · Servidor MCP y registro común de herramientas de solo lectura (nuevo M7)
+**Contexto:** el usuario quiere exponer a clientes MCP las mismas capacidades del agente de IA: estado de
+nodos/sitios, validadores, topología LLDP, búsqueda en MIBs y manuales, y comandos CLI de solo lectura en vivo.
+**Decisión:** (ARCHITECTURE §3.5 y §9.2)
+- **Registro común de herramientas** en el contrato de módulos (campo `tools`): entrada/salida pydantic,
+  permiso y rol mínimo, costo (`query`/`live_snmp`/`live_cli`), sesión de BD `READ ONLY`. Lo usan el servidor MCP
+  y, en M12, el agente de IA: una sola implementación. No existen herramientas de escritura (test).
+- Módulo `mcp` activable con `ZTNMS_MODULES`: MCP sobre HTTP en el rol `api` (`/mcp`, mismo puerto). Librería y
+  versión de protocolo con ADR al iniciar el hito.
+- Tokens por usuario (`api_token`, hash, vencimiento, revocación) con el rol del usuario; sirven también para la
+  API REST. CLI en vivo y validadores en vivo: `operador`; consultas: `lectura`.
+- CLI en vivo solo por clave de la lista permitida y parámetros tipados, vía el adaptador `cli`; nunca comandos de
+  configuración ni modo config. Un módulo de cambios con aprobación humana por cambio queda fuera de alcance.
+- Cada llamada (incluidas las de lectura y las rechazadas) en `audit_log`; límites de frecuencia por token, de
+  sesiones CLI concurrentes del MCP y de comandos CLI por minuto (`ZTNMS_MCP_*`).
+- **Hito: se adelanta a M7**, justo después de validadores (M6): para entonces existen CLI (M5), validadores,
+  topología LLDP, MIBs y manuales (M3), que es todo lo que expone. No depende del poller ni de la IA.
+  Los hitos siguientes se corren un número: poller M8, alertas + traps M9, topología multi-fuente M10,
+  conectores M11, IA + RAG M12. Los ADR anteriores conservan la numeración vieja.
+**Consecuencias:** M12 (IA) reutiliza las herramientas en vez de definir las suyas. Las respuestas con texto de
+equipos, manuales o MIBs se marcan como datos no confiables para el cliente. La auditoría crece con lecturas del
+MCP (la retención existente aplica).

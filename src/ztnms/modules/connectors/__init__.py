@@ -1,1 +1,1 @@
-"""Read-only external data connectors. Implemented in M10."""
+"""Read-only external data connectors. Implemented in M11."""
