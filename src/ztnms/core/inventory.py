@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import AppSetting, Node, Site, SnmpCredential
+from ztnms.core.models import AppSetting, Node, Policy, Site, SnmpCredential
 
 DEFAULT_CREDENTIAL_KEY = "snmp.default_credential_id"
 MIN_USM_KEY_LENGTH = 8  # RFC 3414: passwords shorter than 8 octets are not allowed
@@ -99,7 +99,7 @@ class SnmpProfile:
 @dataclass(frozen=True, slots=True)
 class EffectiveProfile:
     profile: SnmpProfile
-    source: str  # "node" | "site" | "default"
+    source: str  # "node" | "role" | "site" | "default"
 
 
 # --- validation ---------------------------------------------------------------------------------
@@ -335,13 +335,23 @@ async def set_default_credential(
 
 
 async def effective_credential(
-    db: AsyncSession, *, node_cred_id: int | None, site_id: int | None
+    db: AsyncSession, *, node_cred_id: int | None, site_id: int | None, role: str | None = None
 ) -> tuple[SnmpCredential, str] | None:
-    """Resolve node -> site -> default. Returns (credential, source) or None if nothing applies."""
+    """Resolve node -> role policy -> site -> default (ARCHITECTURE 4.8: the most specific wins).
+    Returns (credential, source) or None if nothing applies."""
     if node_cred_id is not None:
         cred = await db.get(SnmpCredential, node_cred_id)
         if cred is not None:
             return cred, "node"
+    if role:
+        pol = (
+            await db.execute(select(Policy).where(Policy.scope == "role", Policy.role == role))
+        ).scalar_one_or_none()
+        role_cred = (pol.settings or {}).get("snmp_credential_id") if pol else None
+        if role_cred is not None:
+            cred = await db.get(SnmpCredential, int(role_cred))
+            if cred is not None:
+                return cred, "role"
     if site_id is not None:
         site = await db.get(Site, site_id)
         if site is not None and site.snmp_credential_id is not None:
@@ -357,9 +367,14 @@ async def effective_credential(
 
 
 async def effective_profile(
-    db: AsyncSession, box: SecretBox, *, node_cred_id: int | None, site_id: int | None
+    db: AsyncSession,
+    box: SecretBox,
+    *,
+    node_cred_id: int | None,
+    site_id: int | None,
+    role: str | None = None,
 ) -> EffectiveProfile | None:
-    found = await effective_credential(db, node_cred_id=node_cred_id, site_id=site_id)
+    found = await effective_credential(db, node_cred_id=node_cred_id, site_id=site_id, role=role)
     if found is None:
         return None
     cred, source = found

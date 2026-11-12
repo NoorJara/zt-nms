@@ -38,7 +38,7 @@ async def identify_node(
     now = datetime.now(UTC)
     node.last_discovery_at = now
     eff = await inv.effective_profile(
-        db, box, node_cred_id=node.snmp_credential_id, site_id=node.site_id
+        db, box, node_cred_id=node.snmp_credential_id, site_id=node.site_id, role=node.role
     )
     attrs = dict(node.attrs or {})
     if eff is None:

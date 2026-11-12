@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 
 from ztnms.core import audit, auth
 from ztnms.core import inventory as inv
+from ztnms.core import policy as pol
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, Site, SnmpCredential
@@ -326,8 +327,9 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         raise HTTPException(404, "Nodo no encontrado.")
     site = await db.get(Site, node.site_id)
     found = await inv.effective_credential(
-        db, node_cred_id=node.snmp_credential_id, site_id=node.site_id
+        db, node_cred_id=node.snmp_credential_id, site_id=node.site_id, role=node.role
     )
+    eff_policy = await pol.effective_policy(db, node, get_state(request).settings)
     effective = (
         {"name": found[0].name, "version": found[0].version, "source": found[1]} if found else None
     )
@@ -345,6 +347,8 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         node=node,
         site=site,
         effective=effective,
+        policy=eff_policy,
+        policy_fields=pol.FIELD_LABELS,
         fp=(node.attrs or {}).get("fingerprint", {}),
         snmp=(node.attrs or {}).get("snmp", {}),
         can_edit=_can(request, info, "core.inventory.edit"),

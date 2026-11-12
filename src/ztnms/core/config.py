@@ -73,6 +73,12 @@ class Settings(BaseSettings):
 
     trap_port: Port = 1162
 
+    # Discovery budget CEILINGS (ADR-031 D4): policies can only lower them.
+    discovery_max_pdus: int = Field(default=2000, ge=10)
+    discovery_max_seconds: int = Field(default=120, ge=5)
+    discovery_max_parallel: int = Field(default=20, ge=1)
+    discovery_max_repetitions: int = Field(default=25, ge=1, le=100)
+
     # Comma-separated active modules (ARCHITECTURE section 3.1).
     modules: str = "about,snmp,discovery,mibdb"
 

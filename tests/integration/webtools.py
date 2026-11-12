@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select
 from ztnms.core import auth
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AppSetting, AppUser, Document, Node, Site, SnmpCredential
+from ztnms.core.models import AppSetting, AppUser, Document, Node, Policy, Site, SnmpCredential
 from ztnms.core.modules import LoadedModules
 from ztnms.core.roles import UserRole
 from ztnms.web.app import create_app
@@ -56,6 +56,7 @@ async def _cleanup(settings: Settings) -> None:
                 )
             )
             await db.execute(delete(SnmpCredential).where(SnmpCredential.name.like(f"{PREFIX}%")))
+            await db.execute(delete(Policy).where(Policy.scope.in_(("global", "role"))))
             await db.execute(delete(AppUser).where(AppUser.username.like(f"{PREFIX}%")))
             await db.commit()
     finally:

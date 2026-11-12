@@ -56,6 +56,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/credentials/{cred_id}/delete"): "credential.delete",
     ("POST", "/inventory/sites"): "site.create",
     ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
+    ("POST", "/inventory/policies/{scope}/{key}"): "policy.save",
+    ("POST", "/inventory/policies/{scope}/{key}/delete"): "policy.delete",
     ("POST", "/m/snmp/test"): "snmp.test",
     ("POST", "/api/v1/snmp/test"): "snmp.test",
     ("POST", "/m/discovery/nodes/new"): "node.create",
@@ -187,6 +189,12 @@ def test_every_write_action_is_audited_without_secrets(
     site = create_site(web, token, f"{PREFIX}Sitio auditado", cred)
     create_site(web, token, f"{PREFIX}Sitio auditado", v3, site_id=site)
     create_site(web, token, f"{PREFIX}Sitio auditado", cred, site_id=site)
+    r = web.post(
+        f"/inventory/policies/site/{site}",
+        data={"csrf_token": token, "catalog_mode": "auto", "discovery_max_pdus": "300"},
+    )
+    assert r.status_code == 303, r.text
+    web.post(f"/inventory/policies/site/{site}/delete", data={"csrf_token": token})
     node = add_node(web, token, "172.31.10.13", site, None)
     web.post(f"/m/discovery/nodes/{node}/identify", data={"csrf_token": token})
     web.post(

@@ -4,7 +4,6 @@ Profiles say HOW to understand a device, the catalog shows what the device reall
 policies/configuration only say HOW and WHEN to collect. No policy or configuration may contain
 lists of OIDs or metrics per device type."""
 
-import importlib.util
 import re
 import typing
 from enum import Enum
@@ -70,16 +69,17 @@ def test_environment_configuration_is_scalar_and_has_no_metric_fields() -> None:
 
 
 def test_policy_schema_admits_no_oids_or_metrics() -> None:
-    """Active from M4, when the policy schema exists (ztnms.core.policy)."""
-    if importlib.util.find_spec("ztnms.core.policy") is None:
-        pytest.skip("policy schema arrives in M4 (ARCHITECTURE §4.8)")
-    from ztnms.core import policy  # type: ignore[attr-defined]  # pragma: no cover
+    from ztnms.core import policy
 
-    model = policy.PolicySettings  # pragma: no cover
-    for name in model.model_fields:  # pragma: no cover
+    model = policy.PolicySettings
+    assert model.model_config.get("extra") == "forbid"
+    for name, field in model.model_fields.items():
         assert not FORBIDDEN_NAMES.search(name), (
             f"policy field {name!r} would make policies templates"
         )
+        # scalars only: a list/dict field could smuggle a per-device selection
+        assert "list" not in str(field.annotation), name
+        assert "dict" not in str(field.annotation), name
 
 
 def test_profiles_do_not_select_what_to_monitor() -> None:

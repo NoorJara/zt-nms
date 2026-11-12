@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+<p class="muted">Vacío / «heredar» = toma el valor del alcance menos específico.
+{% if scope.value in ('site', 'node') %}El perfil SNMP y el método CLI de un {{ scope.label }} se editan en su ficha.{% endif %}</p>
+<form method="post" action="/inventory/policies/{{ scope.value }}/{{ key }}" class="form">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  {% for group, fields in groups.items() %}
+  <section class="card">
+    <h2>{{ group }}</h2>
+    <div class="row wrap">
+    {% for name, label, help in fields %}
+      {% set v = values.get(name) %}
+      <label>{{ label }}{% if help %} <span class="muted small">({{ help }})</span>{% endif %}
+      {% if name.startswith('discover_') %}
+        <select name="{{ name }}">
+          <option value="inherit">(heredar)</option>
+          <option value="on"{% if v == true or v == 'on' %} selected{% endif %}>sí</option>
+          <option value="off"{% if v == false or v == 'off' %} selected{% endif %}>no</option>
+        </select>
+      {% elif name == 'catalog_mode' %}
+        <select name="{{ name }}">
+          <option value="">(heredar)</option>
+          {% for m in modes %}<option value="{{ m.value }}"{% if v == m.value %} selected{% endif %}>{{ {'ask': 'preguntar', 'auto': 'activar recomendados automáticamente'}[m.value] }}</option>{% endfor %}
+        </select>
+      {% elif name == 'snmp_credential_id' %}
+        <select name="{{ name }}">
+          <option value="">(heredar)</option>
+          {% for c in credentials %}<option value="{{ c.id }}"{% if v == c.id or v == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
+        </select>
+      {% elif name == 'cli_method' %}
+        <select name="{{ name }}">
+          <option value="">(heredar)</option>
+          {% for m in ('ssh', 'telnet', 'none') %}<option value="{{ m }}"{% if v == m %} selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select>
+      {% else %}
+        <input name="{{ name }}" inputmode="decimal" value="{{ v if v is not none else '' }}" placeholder="{% if ceilings.get(name) %}máx. {{ ceilings[name] }}{% else %}heredar{% endif %}">
+      {% endif %}
+      </label>
+    {% endfor %}
+    </div>
+    {% if group == 'Presupuesto' %}<p class="muted small">Primer discovery contra una red real, sugerido: PDUs {{ conservative.discovery_max_pdus }},
+      segundos {{ conservative.discovery_max_seconds }}, nodos en paralelo {{ conservative.discovery_parallel }},
+      max-repetitions {{ conservative.snmp_max_repetitions }}, timeout {{ conservative.snmp_timeout_s }} s.</p>{% endif %}
+  </section>
+  {% endfor %}
+  <div class="row"><button type="submit" class="primary">Guardar política</button><a href="/inventory/policies">Volver</a></div>
+</form>
+{% if scope.value != 'global' %}
+<form method="post" action="/inventory/policies/{{ scope.value }}/{{ key }}/delete" class="inline">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar política (heredar todo)</button>
+</form>
+{% endif %}
+{% endblock %}

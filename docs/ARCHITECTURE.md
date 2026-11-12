@@ -319,6 +319,16 @@ Heredables **global → sitio → rol → nodo** (gana la más específica, camp
 - **modo del catálogo**: preguntar / activar recomendados automáticamente; intervalo por categoría.
 Tabla `policy` (alcance global/sitio/rol/nodo, campos JSONB validados por un esquema que **no admite** listas
 de OIDs ni de métricas) y vista de la política efectiva de cada nodo con el origen de cada valor.
+- **Implementación (M4, `core/policy.py`):** `PolicySettings` (pydantic, `extra=forbid`, solo escalares) con
+  partes de discovery (`discover_base/interfaces/optics/protocols/mpls/lldp`), `rediscovery_hours` (0 = solo
+  bajo demanda), `topology_refresh_hours`, `catalog_mode` (`ask`/`auto`), `interval_<categoría>_s` y el
+  **presupuesto** (`discovery_max_pdus`, `discovery_max_seconds`, `discovery_parallel`, `snmp_max_repetitions`,
+  `snmp_timeout_s`, `snmp_retries`). Los cuatro primeros del presupuesto **solo se pueden bajar**: los techos
+  son `ZTNMS_DISCOVERY_MAX_PDUS/SECONDS/PARALLEL/REPETITIONS` (ADR-031 D4). `discovery_parallel` limita los
+  nodos descubiertos a la vez entre los que comparten el alcance que fijó el valor.
+- Perfil SNMP y método/puerto CLI conservan su lugar (columnas de `node` y `site`, perfil por defecto); una
+  política de **rol** también puede fijarlos. Cadena del perfil SNMP: nodo → rol → sitio → por defecto.
+- Web: *Políticas* (admin), edición por alcance y "Política efectiva" en la ficha del nodo; todo auditado.
 
 ### 4.9 Pipeline de incorporación (ADR-026)
 Al entrar un nodo por cualquier fuente pasa, en el rol `worker`, **solo por las etapas que indica su política**:
