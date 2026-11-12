@@ -1089,6 +1089,7 @@ dev = [
 ]
 lab = [
     { name = "cryptography" },
+    { name = "pysmi" },
     { name = "snmpsim" },
 ]
 
@@ -1122,5 +1123,6 @@ dev = [
 ]
 lab = [
     { name = "cryptography", specifier = ">=50,<51" },
+    { name = "pysmi", specifier = ">=2.0,<3" },
     { name = "snmpsim", specifier = ">=1.2.2,<2" },
 ]

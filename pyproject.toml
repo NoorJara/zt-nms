@@ -44,6 +44,9 @@ dev = [
 lab = [
     # pysnmp needs it for SNMPv3 AES/DES but does not declare it ("Ciphering services not available").
     "cryptography>=50,<51",
+    # snmpsim 1.2.2 imports pysmi without declaring it (upstream packaging bug). Also a product
+    # dependency, but the lab image is built from this group only.
+    "pysmi>=2.0,<3",
     "snmpsim>=1.2.2,<2",
 ]
 
