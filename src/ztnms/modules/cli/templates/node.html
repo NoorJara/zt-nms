@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}CLI · {{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block content %}
+<h1>CLI de {{ node.sys_name or node.mgmt_ip }}</h1>
+<p><a href="/inventory/nodes/{{ node.id }}">← Volver al nodo</a></p>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">Acceso CLI guardado.</p>{% endif %}
+<section class="card">
+  <h2>Acceso CLI</h2>
+  {% if effective %}
+  <p>Efectivo: <strong>{{ effective.method }}</strong>:{{ effective.port }} como <code>{{ effective.username }}</code>
+    <span class="muted small">(credencial {{ {'node': 'propia del nodo', 'site': 'heredada del sitio', 'default': 'por defecto'}[effective.source] }})</span>
+    {% if effective.method == 'telnet' %}<span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}</p>
+  {% else %}<p class="alert warn">{{ problem }}</p>{% endif %}
+  {% if can_edit %}
+  <form method="post" action="/m/cli/nodes/{{ node.id }}/access" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Método
+      <select name="cli_method"><option value="">(heredar)</option>
+        {% for m in ('ssh', 'telnet', 'none') %}<option value="{{ m }}"{% if node.cli_method == m %} selected{% endif %}>{{ m }}</option>{% endfor %}
+      </select></label>
+    <label>Puerto <input name="cli_port" type="number" min="1" max="65535" value="{{ node.cli_port or '' }}"></label>
+    <label>Credencial
+      <select name="cli_credential_id"><option value="">(heredar)</option>
+        {% for c in credentials %}<option value="{{ c.id }}"{% if node.cli_credential_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select></label>
+    <button type="submit">Guardar</button>
+  </form>
+  {% endif %}
+</section>
+{% block console %}{% endblock %}
+{% endblock %}

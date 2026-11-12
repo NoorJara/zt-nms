@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import SecretBox
@@ -75,3 +77,121 @@ async def resolve_access(db: AsyncSession, box: SecretBox, node: Node) -> CliAcc
         credential_id=cred.id,
         source=source,
     )
+
+
+# --- credential management (web, ADR-033) ----------------------------------------------------
+
+_NAME_RE = re.compile(r"^[\w .:/()-]{1,80}$")
+
+
+class CliCredentialError(Exception):
+    """A credential form problem; the message is shown to the operator."""
+
+
+async def save_credential(
+    db: AsyncSession,
+    box: SecretBox,
+    *,
+    credential: CliCredential | None,
+    name: str,
+    username: str,
+    password: str,
+    enable: str = "",
+) -> CliCredential:
+    """Create or edit. When editing, an empty password / enable keeps the stored one."""
+    name, username = name.strip(), username.strip()
+    if not _NAME_RE.match(name):
+        raise CliCredentialError(
+            "El nombre es obligatorio (1 a 80 caracteres: letras, números, . : / ( ) -)."
+        )
+    if not username or len(username) > 64 or any(ord(c) < 33 for c in username):
+        raise CliCredentialError("El usuario es obligatorio (máx. 64, sin espacios).")
+    dup = (
+        await db.execute(
+            select(CliCredential.id).where(func.lower(CliCredential.name) == name.lower())
+        )
+    ).scalar_one_or_none()
+    if dup is not None and (credential is None or dup != credential.id):
+        raise CliCredentialError(f"Ya existe una credencial CLI llamada {name!r}.")
+    if credential is None and not password:
+        raise CliCredentialError("La contraseña es obligatoria.")
+    old = json.loads(box.decrypt(credential.secret_enc)) if credential is not None else {}
+    new_password = password or old.get("password", "")
+    new_enable = enable or old.get("enable", "")
+    if any(ord(c) < 32 for c in new_password + new_enable):
+        raise CliCredentialError("La contraseña no puede tener caracteres de control.")
+    obj = credential or CliCredential()
+    obj.name, obj.username = name, username
+    obj.secret_enc = encrypt_secret(box, new_password, new_enable)
+    if credential is None:
+        db.add(obj)
+    await db.flush()
+    return obj
+
+
+async def credential_usage(db: AsyncSession, cred_id: int) -> dict[str, int]:
+    nodes = (
+        await db.execute(
+            select(func.count()).select_from(Node).where(Node.cli_credential_id == cred_id)
+        )
+    ).scalar_one()
+    sites = (
+        await db.execute(
+            select(func.count()).select_from(Site).where(Site.cli_credential_id == cred_id)
+        )
+    ).scalar_one()
+    default = int(str(await _setting(db, DEFAULT_CREDENTIAL_KEY) or 0)) == cred_id
+    return {"nodes": nodes, "sites": sites, "default": int(default)}
+
+
+async def delete_credential(db: AsyncSession, cred: CliCredential) -> None:
+    use = await credential_usage(db, cred.id)
+    if use["nodes"] or use["sites"] or use["default"]:
+        raise CliCredentialError(
+            f"En uso por {use['nodes']} nodo(s), {use['sites']} sitio(s)"
+            + (" y como credencial por defecto" if use["default"] else "")
+            + ": cámbielos antes de borrarla."
+        )
+    await db.delete(cred)
+    await db.flush()
+
+
+async def set_defaults(
+    db: AsyncSession,
+    *,
+    user_id: int | None,
+    method: str | None,
+    credential_id: int | None,
+    port_ssh: int | None,
+    port_telnet: int | None,
+) -> None:
+    if method not in (None, "", "ssh", "telnet", "none"):
+        raise CliCredentialError("Método CLI inválido.")
+    if credential_id is not None and await db.get(CliCredential, credential_id) is None:
+        raise CliCredentialError("La credencial elegida no existe.")
+    for port in (port_ssh, port_telnet):
+        if port is not None and not 1 <= port <= 65535:
+            raise CliCredentialError("Puerto inválido.")
+    values = {
+        DEFAULT_METHOD_KEY: method or None,
+        DEFAULT_CREDENTIAL_KEY: credential_id,
+        DEFAULT_PORT_KEYS["ssh"]: port_ssh,
+        DEFAULT_PORT_KEYS["telnet"]: port_telnet,
+    }
+    for key, value in values.items():
+        row = await db.get(AppSetting, key)
+        if row is None:
+            row = AppSetting(key=key, description="CLI: valor por defecto")
+            db.add(row)
+        row.value = value
+        row.updated_by = user_id
+    await db.flush()
+
+
+async def read_defaults(db: AsyncSession) -> dict[str, object]:
+    return {
+        "method": await _setting(db, DEFAULT_METHOD_KEY),
+        "credential_id": await _setting(db, DEFAULT_CREDENTIAL_KEY),
+        "port_ssh": await _setting(db, DEFAULT_PORT_KEYS["ssh"]),
+        "port_telnet": await _setting(db, DEFAULT_PORT_KEYS["telnet"]),
+    }

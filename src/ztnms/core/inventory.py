@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import AppSetting, Node, Policy, Site, SnmpCredential
+from ztnms.core.models import AppSetting, CliCredential, Node, Policy, Site, SnmpCredential
 
 DEFAULT_CREDENTIAL_KEY = "snmp.default_credential_id"
 MIN_USM_KEY_LENGTH = 8  # RFC 3414: passwords shorter than 8 octets are not allowed
@@ -393,6 +393,7 @@ async def save_site(
     snmp_credential_id: int | None = None,
     cli_method: CliMethod | None = None,
     cli_port: int | None = None,
+    cli_credential_id: int | None = None,
 ) -> Site:
     name = name.strip()
     if not name or len(name) > 120:
@@ -410,8 +411,11 @@ async def save_site(
     obj.name = name
     obj.region = region.strip() or None
     obj.snmp_credential_id = snmp_credential_id
+    if cli_credential_id is not None and await db.get(CliCredential, cli_credential_id) is None:
+        raise InventoryError("La credencial CLI elegida no existe.")
     obj.cli_method = cli_method.value if cli_method else None
     obj.cli_port = cli_port
+    obj.cli_credential_id = cli_credential_id
     if site is None:
         db.add(obj)
     await db.flush()

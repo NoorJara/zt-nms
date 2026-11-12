@@ -5,10 +5,17 @@ The engine is a library used by other modules (``topology``); the web CLI (E5) a
 
 from pathlib import Path
 
-from ztnms.core.modules import ModuleKind, ModuleManifest
+from ztnms.core.modules import MenuEntry, ModuleKind, ModuleManifest
 from ztnms.core.roles import UserRole
 
 _HERE = Path(__file__).resolve().parent
+
+
+def _pages():  # type: ignore[no-untyped-def]
+    from ztnms.modules.cli.routes import pages
+
+    return pages
+
 
 MODULE = ModuleManifest(
     name="cli",
@@ -16,6 +23,8 @@ MODULE = ModuleManifest(
     description="Motor CLI de solo lectura (SSH/Telnet) con lista cerrada de comandos por perfil.",
     kind=ModuleKind.FEATURE,
     depends_on=("discovery",),
+    router=_pages,
     templates=_HERE / "templates",
-    permissions={"cli.run": UserRole.OPERATOR},
+    menu=(MenuEntry("Credenciales CLI", "/m/cli/", UserRole.ADMIN),),
+    permissions={"cli.run": UserRole.OPERATOR, "cli.manage": UserRole.ADMIN},
 )

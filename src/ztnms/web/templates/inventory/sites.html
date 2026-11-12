@@ -44,6 +44,9 @@
         <select name="cli_method"><option value="">(heredar global)</option>{% for m in enums.cli %}<option value="{{ m.value }}"{% if editing and editing.cli_method == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select>
       </label>
       <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ editing.cli_port or '' if editing else '' }}"></label>
+      <label>Credencial CLI
+        <select name="cli_credential_id"><option value="">(heredar la global)</option>{% for c in cli_credentials %}<option value="{{ c.id }}"{% if editing and editing.cli_credential_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+      </label>
     </div>
     <p class="muted small">Cambiar el perfil SNMP del sitio cambia cómo se consultan todos sus nodos sin perfil propio
       (por ejemplo, migrar de v2c a v3). Use "Re-identificar" en cada nodo para verificarlo.</p>

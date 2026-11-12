@@ -16,7 +16,7 @@ from ztnms.core import policy as pol
 from ztnms.core.catalog import catalog_counts
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import CatalogItem, Node, NodeStage, Site, SnmpCredential
+from ztnms.core.models import CatalogItem, CliCredential, Node, NodeStage, Site, SnmpCredential
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_credential, snap_node, snap_site
@@ -232,6 +232,9 @@ async def _sites_page(
         sites=sites,
         counts=counts,
         credentials=creds,
+        cli_credentials=list(
+            (await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars()
+        ),
         cred_names={c.id: f"{c.name} ({c.version})" for c in creds},
         default_id=await inv.get_default_credential_id(db),
         can_edit=_can(request, info, "core.inventory.edit"),
@@ -272,6 +275,7 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
                 snmp_credential_id=_opt_int(form.get("snmp_credential_id")),
                 cli_method=_opt_enum(inv.CliMethod, form.get("cli_method")),
                 cli_port=_opt_int(form.get("cli_port")),
+                cli_credential_id=_opt_int(form.get("cli_credential_id")),
             )
     except (inv.InventoryError, ValueError) as exc:
         return await _sites_page(
@@ -432,6 +436,10 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         policy_fields=pol.FIELD_LABELS,
         fp=(node.attrs or {}).get("fingerprint", {}),
         snmp=(node.attrs or {}).get("snmp", {}),
+        modules_active={
+            "cli": _module_active(request, "cli"),
+            "topology": _module_active(request, "topology"),
+        },
         can_edit=_can(request, info, "core.inventory.edit"),
         can_identify=_module_active(request, "discovery")
         and _can(request, info, "core.inventory.edit"),

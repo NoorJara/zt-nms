@@ -1,0 +1,201 @@
+"""M5/E2: CLI credentials and per-node access through the web (never shows or audits a secret)."""
+
+import pytest
+from sqlalchemy import delete, select, text
+
+from tests.integration.webtools import (
+    PREFIX,
+    cleanup,
+    client_for,
+    csrf_from,
+    login,
+    make_user,
+    run,
+)
+from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.models import AuditLog, CliCredential, Node
+from ztnms.core.modules import load_modules
+from ztnms.core.roles import UserRole
+
+MODULES = load_modules(["about", "snmp", "discovery", "cli", "topology"])
+SECRET = "S3cret-Pa55-do-not-leak"
+
+
+async def _db_cleanup(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            await db.execute(
+                delete(Node).where(
+                    Node.cli_credential_id.in_(
+                        select(CliCredential.id).where(CliCredential.name.like(f"{PREFIX}%"))
+                    )
+                )
+            )
+            await db.execute(delete(CliCredential).where(CliCredential.name.like(f"{PREFIX}%")))
+            await db.execute(text("DELETE FROM app_setting WHERE key LIKE 'cli.default%'"))
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def settings_clean(settings: Settings):  # type: ignore[no-untyped-def]
+    run(_db_cleanup(settings))
+    yield settings
+    run(_db_cleanup(settings))
+    cleanup(settings)
+
+
+def test_admin_manages_cli_credentials_and_node_access(settings_clean: Settings) -> None:
+    settings = settings_clean
+    admin = make_user(settings, UserRole.ADMIN, tag="cliadm")
+    viewer = make_user(settings, UserRole.VIEWER, tag="cliview")
+    with client_for(settings, MODULES) as client:
+        csrf = login(client, admin)
+        # site + node through the inventory so the node page exists
+        sites = client.get("/inventory/sites")
+        r = client.post(
+            "/inventory/sites",
+            data={"name": f"{PREFIX}clisite", "csrf_token": csrf_from(sites.text)},
+        )
+        assert r.status_code == 303
+        r = client.post(
+            "/m/cli/credentials",
+            data={
+                "name": f"{PREFIX}ops",
+                "username": "ztlab",
+                "password": SECRET,
+                "csrf_token": csrf,
+            },
+        )
+        assert r.status_code == 303, r.text
+        page = client.get("/m/cli/")
+        assert f"{PREFIX}ops" in page.text
+        assert SECRET not in page.text
+        # defaults
+        cred_id = int(page.text.split("/m/cli/credentials/")[1].split('"')[0])
+        r = client.post(
+            "/m/cli/defaults",
+            data={
+                "method": "ssh",
+                "credential_id": str(cred_id),
+                "port_ssh": "22",
+                "csrf_token": csrf,
+            },
+        )
+        assert r.status_code == 303
+        # editing with an empty password keeps the secret
+        r = client.post(
+            "/m/cli/credentials",
+            data={
+                "id": str(cred_id),
+                "name": f"{PREFIX}ops",
+                "username": "ztlab2",
+                "password": "",
+                "csrf_token": csrf,
+            },
+        )
+        assert r.status_code == 303
+
+        # a bad credential is a clean error
+        r = client.post(
+            "/m/cli/credentials",
+            data={"name": "", "username": "u", "password": "p", "csrf_token": csrf},
+        )
+        assert r.status_code == 400
+
+        # the credential cannot be deleted while it is the default
+        r = client.post(f"/m/cli/credentials/{cred_id}/delete", data={"csrf_token": csrf})
+        assert r.status_code == 400
+        assert "en uso" in r.text.lower()
+
+        # viewers cannot even open the credentials page
+        client.cookies.clear()
+        login(client, viewer)
+        assert client.get("/m/cli/").status_code == 403
+
+    async def audit_text() -> str:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                rows = (
+                    await db.execute(select(AuditLog).where(AuditLog.action.like("cli_%")))
+                ).scalars()
+                return " ".join(f"{r.summary} {r.before} {r.after}" for r in rows)
+        finally:
+            await engine.dispose()
+
+    text_ = run(audit_text())
+    assert SECRET not in text_
+
+
+def test_node_access_inherits_and_is_editable(settings_clean: Settings) -> None:
+    from ztnms.core import inventory as inv
+    from ztnms.core.crypto import SecretBox
+    from ztnms.modules.cli.access import CliNotConfiguredError, encrypt_secret, resolve_access
+
+    settings = settings_clean
+    admin = make_user(settings, UserRole.ADMIN, tag="cliacc")
+
+    async def setup() -> tuple[int, int]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                site = await inv.save_site(db, site=None, name=f"{PREFIX}accsite")
+                cred = CliCredential(
+                    name=f"{PREFIX}acc",
+                    username="ops",
+                    secret_enc=encrypt_secret(SecretBox(settings.secret_key), SECRET, "en"),
+                )
+                db.add(cred)
+                await db.flush()
+                node = await inv.create_node(
+                    db, mgmt_ip="172.31.10.201", site_id=site.id, role=inv.NodeRole.PE,
+                    snmp_credential_id=None,
+                )  # fmt: skip
+                await db.commit()
+                return node.id, cred.id
+        finally:
+            await engine.dispose()
+
+    node_id, cred_id = run(setup())
+
+    async def resolve() -> str:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                node = await db.get(Node, node_id)
+                assert node is not None
+                try:
+                    a = await resolve_access(db, SecretBox(settings.secret_key), node)
+                except CliNotConfiguredError as exc:
+                    return f"error: {exc}"
+                return f"{a.method}:{a.port}:{a.username}:{a.source}:{a.enable}"
+        finally:
+            await engine.dispose()
+
+    assert run(resolve()).startswith("error:")  # nothing set anywhere
+    with client_for(settings, MODULES) as client:
+        csrf = login(client, admin)
+        assert "Acceso CLI" in client.get(f"/m/cli/nodes/{node_id}").text
+        r = client.post(
+            f"/m/cli/nodes/{node_id}/access",
+            data={
+                "cli_method": "telnet",
+                "cli_port": "2323",
+                "cli_credential_id": str(cred_id),
+                "csrf_token": csrf,
+            },
+        )
+        assert r.status_code == 303
+        page = client.get(f"/m/cli/nodes/{node_id}")
+        assert "Telnet: texto plano" in page.text
+        assert SECRET not in page.text
+        bad = client.post(
+            f"/m/cli/nodes/{node_id}/access",
+            data={"cli_method": "rsh", "csrf_token": csrf},
+        )
+        assert bad.status_code == 400
+    assert run(resolve()) == "telnet:2323:ops:node:en"

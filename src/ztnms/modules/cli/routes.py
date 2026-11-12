@@ -1,0 +1,241 @@
+"""Pages of the ``cli`` module: CLI credentials and defaults (admin), per-node access and the
+read-only web console (E5)."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy import select
+
+from ztnms.core import auth
+from ztnms.core.crypto import SecretBox
+from ztnms.core.models import CliCredential, Node, Site
+from ztnms.core.roles import UserRole
+from ztnms.modules.cli import access
+from ztnms.web.app import render
+from ztnms.web.audit import audit_action
+from ztnms.web.deps import CSRF, DB, get_state, require_permission
+
+Admin = Annotated[auth.SessionInfo, Depends(require_permission("cli.manage"))]
+Operator = Annotated[auth.SessionInfo, Depends(require_permission("cli.run"))]
+
+pages = APIRouter()
+
+
+def _int(value: Any) -> int | None:
+    return int(value) if value not in (None, "") else None
+
+
+async def _form(request: Request) -> dict[str, str]:
+    return {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+
+
+async def _credentials_page(
+    request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
+) -> Response:
+    creds = list((await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars())
+    usage = {c.id: await access.credential_usage(db, c.id) for c in creds}
+    return render(
+        request,
+        "cli/credentials.html",
+        info,
+        credentials=creds,
+        usage=usage,
+        defaults=await access.read_defaults(db),
+        status_code=status_code,
+        **ctx,
+    )
+
+
+@pages.get("/")
+async def credentials(request: Request, db: DB, info: Admin) -> Response:
+    return await _credentials_page(request, db, info)
+
+
+@pages.get("/credentials/{cred_id}")
+async def credential_edit(request: Request, db: DB, info: Admin, cred_id: int) -> Response:
+    cred = await db.get(CliCredential, cred_id)
+    if cred is None:
+        raise HTTPException(404, "Credencial no encontrada.")
+    return await _credentials_page(request, db, info, editing=cred)
+
+
+@pages.post("/credentials", dependencies=[CSRF])
+async def credential_save(request: Request, db: DB, info: Admin) -> Response:
+    form = await _form(request)
+    cred_id = _int(form.get("id"))
+    existing = await db.get(CliCredential, cred_id) if cred_id else None
+    if cred_id and existing is None:
+        raise HTTPException(404, "Credencial no encontrada.")
+    try:
+        async with db.begin_nested():
+            cred = await access.save_credential(
+                db,
+                SecretBox(get_state(request).settings.secret_key),
+                credential=existing,
+                name=form.get("name", ""),
+                username=form.get("username", ""),
+                password=form.get("password", ""),
+                enable=form.get("enable", ""),
+            )
+    except access.CliCredentialError as exc:
+        return await _credentials_page(
+            request, db, info, error=str(exc), editing=existing, status_code=400
+        )
+    await audit_action(
+        request,
+        db,
+        "cli_credential.create" if existing is None else "cli_credential.update",
+        object_type="cli_credential",
+        object_id=cred.id,
+        summary=f"Credencial CLI {cred.name} guardada",
+        after={
+            "name": cred.name,
+            "username": cred.username,
+            "secret_changed": bool(form.get("password") or form.get("enable")),
+        },
+    )
+    await db.commit()
+    return RedirectResponse("/m/cli/?saved=1", status_code=303)
+
+
+@pages.post("/credentials/{cred_id}/delete", dependencies=[CSRF])
+async def credential_delete(request: Request, db: DB, info: Admin, cred_id: int) -> Response:
+    cred = await db.get(CliCredential, cred_id)
+    if cred is None:
+        raise HTTPException(404, "Credencial no encontrada.")
+    name = cred.name
+    try:
+        async with db.begin_nested():
+            await access.delete_credential(db, cred)
+    except access.CliCredentialError as exc:
+        return await _credentials_page(request, db, info, error=str(exc), status_code=400)
+    await audit_action(
+        request,
+        db,
+        "cli_credential.delete",
+        object_type="cli_credential",
+        object_id=cred_id,
+        summary=f"Credencial CLI {name} borrada",
+    )
+    await db.commit()
+    return RedirectResponse("/m/cli/?saved=1", status_code=303)
+
+
+@pages.post("/defaults", dependencies=[CSRF])
+async def defaults_save(request: Request, db: DB, info: Admin) -> Response:
+    form = await _form(request)
+    try:
+        async with db.begin_nested():
+            await access.set_defaults(
+                db,
+                user_id=info.user.id,
+                method=form.get("method") or None,
+                credential_id=_int(form.get("credential_id")),
+                port_ssh=_int(form.get("port_ssh")),
+                port_telnet=_int(form.get("port_telnet")),
+            )
+    except (access.CliCredentialError, ValueError) as exc:
+        return await _credentials_page(request, db, info, error=str(exc), status_code=400)
+    await audit_action(
+        request,
+        db,
+        "cli_defaults.update",
+        summary="Valores CLI por defecto actualizados",
+        after={k: form.get(k) for k in ("method", "credential_id", "port_ssh", "port_telnet")},
+    )
+    await db.commit()
+    return RedirectResponse("/m/cli/?saved=1", status_code=303)
+
+
+# --- per-node access ----------------------------------------------------------------------------
+
+
+async def node_page(
+    request: Request,
+    db: DB,
+    info: auth.SessionInfo,
+    node: Node,
+    *,
+    status_code: int = 200,
+    **ctx: Any,
+) -> Response:
+    site = await db.get(Site, node.site_id)
+    creds = list((await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars())
+    state = get_state(request)
+    try:
+        eff = await access.resolve_access(db, SecretBox(state.settings.secret_key), node)
+        effective: dict[str, Any] | None = {
+            "method": eff.method,
+            "port": eff.port,
+            "username": eff.username,
+            "source": eff.source,
+        }
+        problem = None
+    except access.CliNotConfiguredError as exc:
+        effective, problem = None, str(exc)
+    can_edit = UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"])
+    return render(
+        request,
+        "cli/node.html",
+        info,
+        node=node,
+        site=site,
+        credentials=creds,
+        effective=effective,
+        problem=problem,
+        can_edit=can_edit,
+        status_code=status_code,
+        **ctx,
+    )
+
+
+@pages.get("/nodes/{node_id}")
+async def node_access(request: Request, db: DB, info: Operator, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    return await node_page(request, db, info, node)
+
+
+@pages.post("/nodes/{node_id}/access", dependencies=[CSRF])
+async def node_access_save(request: Request, db: DB, info: Operator, node_id: int) -> Response:
+    state = get_state(request)
+    if not UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]):
+        raise HTTPException(403, "Sin permiso para editar el inventario.")
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = await _form(request)
+    method = form.get("cli_method") or None
+    port = _int(form.get("cli_port"))
+    cred_id = _int(form.get("cli_credential_id"))
+    if method not in (None, "ssh", "telnet", "none"):
+        return await node_page(request, db, info, node, error="Método inválido.", status_code=400)
+    if port is not None and not 1 <= port <= 65535:
+        return await node_page(request, db, info, node, error="Puerto inválido.", status_code=400)
+    if cred_id is not None and await db.get(CliCredential, cred_id) is None:
+        return await node_page(
+            request, db, info, node, error="La credencial no existe.", status_code=400
+        )
+    before = {
+        "cli_method": node.cli_method,
+        "cli_port": node.cli_port,
+        "cli_credential_id": node.cli_credential_id,
+    }
+    node.cli_method, node.cli_port, node.cli_credential_id = method, port, cred_id
+    after = {"cli_method": method, "cli_port": port, "cli_credential_id": cred_id}
+    await audit_action(
+        request,
+        db,
+        "node.cli_access",
+        object_type="node",
+        object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: acceso CLI actualizado",
+        before=before,
+        after=after,
+    )
+    await db.commit()
+    return RedirectResponse(f"/m/cli/nodes/{node.id}?saved=1", status_code=303)
