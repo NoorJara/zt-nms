@@ -52,6 +52,16 @@ echo "==> Restaurando"
 # --exit-on-error is not used: the dump re-creates extensions that already exist (harmless notices).
 compose exec -T zt-db pg_restore -U "$USER_" -d "$DB" --no-owner < "$DUMP" 2> restore.log || true
 psql_admin -d "$DB" -c "SELECT timescaledb_post_restore()" >/dev/null
+# A zt-backup dump contains its own backup_run row still 'running' (the dump is taken inside that
+# run): it is exactly the backup just restored, so record it as such instead of "interrupted".
+base="$(basename "$DUMP")"
+if [[ "$base" =~ ^zt-backup-[0-9]{8}-[0-9]{6}-[0-9]+-(scheduled|manual)\.dump$ ]]; then
+  psql_admin -d "$DB" -v f="$base" -v s="$(stat -c %s "$DUMP")" <<'SQL' >/dev/null
+UPDATE backup_run SET status = 'ok', filename = :'f', size_bytes = (:'s')::bigint,
+       finished_at = COALESCE(finished_at, now()), error = NULL
+WHERE status = 'running';
+SQL
+fi
 if grep -E "^pg_restore: error" restore.log | grep -v -E "already exists|must be owner of extension" >/dev/null; then
   echo "pg_restore informó errores (ver $DIR/restore.log):" >&2
   grep -E "^pg_restore: error" restore.log | grep -v -E "already exists|must be owner of extension" | head -5 >&2

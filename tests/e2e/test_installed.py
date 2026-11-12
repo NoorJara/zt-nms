@@ -7,13 +7,17 @@ import json
 import os
 import re
 import secrets
+import time
 from pathlib import Path
 
 import httpx
 
+from tests import docgen
+
 CSRF_RE = re.compile(r'name="(?:csrf_token|login_csrf)" value="([^"]+)"')
 TEMP_RE = re.compile(r'<code class="secret">([^<]+)</code>')
-DOC = b"%PDF-1.4\n% zt-nms e2e\n" + secrets.token_bytes(4096)
+DOC_WORD = f"ZTUPGRADE{secrets.token_hex(3).upper()}"
+DOC = docgen.text_pdf([f"Manual e2e. {DOC_WORD} appears on the first page of this manual."])
 
 
 def _csrf(html: str) -> str:
@@ -174,7 +178,7 @@ def test_fresh_install(base_url: str) -> None:
     assert ready["status"] == "ok"
     assert ready["checks"] == {"database": "ok", "migrations": "ok"}
 
-    admin, _, csrf = login_and_set_password(
+    admin, admin_new, csrf = login_and_set_password(
         base_url, os.environ["ZTNMS_E2E_ADMIN"], os.environ["ZTNMS_E2E_PASSWORD"]
     )
     users = create_users(admin, csrf)
@@ -192,6 +196,164 @@ def test_fresh_install(base_url: str) -> None:
     assert about["version"] == ready["version"]
 
     check_inventory(admin, _csrf(admin.get("/").text))
+    tag = check_documents(op, op_csrf)
+    check_mibs(admin, _csrf(admin.get("/").text))
+    backup = check_backups(admin, _csrf(admin.get("/").text))
+    check_audit(admin)
+    if os.environ.get("ZTNMS_E2E_STATE"):  # for test_restored_install
+        state = {"admin_password": admin_new, "doc_id": doc_id, "backup": backup, "tag": tag}
+        _state_file().write_text(json.dumps(state))
+
+
+# --- M3: documents, MIBs, backups, audit ----------------------------------------------------
+
+
+def wait_for(fn, what: str, timeout: float = 240):  # type: ignore[no-untyped-def]
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = fn()
+        if value:
+            return value
+        time.sleep(3)
+    raise AssertionError(f"timeout waiting for {what}")
+
+
+def search(c: httpx.Client, **params: str) -> list[tuple[str, int]]:
+    page = c.get("/documents/search", params=params)
+    assert page.status_code == 200, page.text
+    return [
+        (t, int(n))
+        for t, n in re.findall(
+            r'<a href="/documents/\d+/pages/\d+\?q=[^"]*">([^<]+?) —\s*(?:pág\.|sección) (\d+)',
+            page.text,
+        )
+    ]
+
+
+def extracted(c: httpx.Client, title: str) -> bool:
+    page = c.get("/documents").text
+    row = re.search(rf">{re.escape(title)}</a>.*?</tr>", page, re.S)
+    return bool(row) and "extrayendo" not in row.group(0)  # type: ignore[union-attr]
+
+
+def check_documents(c: httpx.Client, csrf: str) -> str:
+    """PDF with text, scanned PDF (OCR, no internet), .docx and HTML: right document and page."""
+    # Letters only: OCR may confuse digits with letters (Tesseract 5 read "9C4A" as "9CAA").
+    tag = "".join(secrets.choice("BCDFGHJKLMNPRSTVWXZ") for _ in range(4))
+    docs = {
+        f"e2e-pdf-{tag}": ("guia.pdf", docgen.text_pdf(["Intro page of the guide.",
+                           f"ZTPDF{tag} LDP configuration on the interface."]),
+                           {"vendor": "Huawei", "sw_version": "V800R022C00",
+                            "doc_type": "configuration"}),
+        f"e2e-scan-{tag}": ("scan.pdf", docgen.scanned_pdf(["Alarm guide", f"ZTSCAN{tag} alarm"]),
+                            {"vendor": "Huawei", "sw_version": "V800R021C10",
+                             "doc_type": "alarms"}),
+        f"e2e-docx-{tag}": ("guia.docx", docgen.docx(["Overview", f"ZTDOCX{tag} LDP sessions"]),
+                            {"vendor": "Cisco", "doc_type": "configuration"}),
+        f"e2e-html-{tag}": ("ayuda.html", docgen.html("Ayuda", [f"ZTHTML{tag} configuración"]),
+                            {"vendor": "Huawei", "doc_type": "runbook"}),
+    }  # fmt: skip
+    for title, (name, data, meta) in docs.items():
+        r = c.post("/documents", data={"csrf_token": csrf, "title": title, **meta},
+                   files={"file": (name, data, "application/octet-stream")})  # fmt: skip
+        assert r.status_code == 200, r.text
+    for title in docs:
+        wait_for(lambda t=title: extracted(c, t), f"text extraction of {title}")
+    assert search(c, q=f"ZTPDF{tag}") == [(f"e2e-pdf-{tag}", 2)]
+    assert search(c, q=f"ZTSCAN{tag}") == [(f"e2e-scan-{tag}", 2)]  # OCR inside the server
+    assert search(c, q=f"ZTDOCX{tag}") == [(f"e2e-docx-{tag}", 2)]
+    assert search(c, q=f"ZTHTML{tag} configuracion") == [(f"e2e-html-{tag}", 1)]
+    assert search(c, q=f"ZTPDF{tag}", sw_version="V800R021") == []
+    assert search(c, q=f"ZTSCAN{tag}", vendor="Huawei", doc_type="alarms") == [
+        (f"e2e-scan-{tag}", 2)
+    ]
+    return tag
+
+
+ACME = b"""ZT-E2E-MIB DEFINITIONS ::= BEGIN
+IMPORTS MODULE-IDENTITY, OBJECT-TYPE, enterprises, Integer32 FROM SNMPv2-SMI;
+ztE2e MODULE-IDENTITY LAST-UPDATED "202611110000Z" ORGANIZATION "zt" CONTACT-INFO "-"
+    DESCRIPTION "e2e" ::= { enterprises 99998 }
+ztE2eTemp OBJECT-TYPE SYNTAX Integer32 UNITS "C" MAX-ACCESS read-only STATUS current
+    DESCRIPTION "temperature" ::= { ztE2e 1 }
+END
+"""
+
+
+def check_mibs(admin: httpx.Client, csrf: str) -> None:
+    """Shipped IETF set resolves; a vendor MIB uploaded in the web is compiled by the worker."""
+    r = admin.get("/api/v1/mibdb/resolve", params={"oid": "1.3.6.1.2.1.2.2.1.8.3"})
+    assert r.json()["label"] == "IF-MIB::ifOperStatus.3", r.text
+    r = admin.post("/m/mibdb/imports/upload", data={"csrf_token": csrf},
+                   files={"files": ("zt-e2e.mib", ACME, "text/plain")})  # fmt: skip
+    assert r.status_code == 303, r.text
+    imp = r.headers["location"].rsplit("/", 1)[1]
+    done = wait_for(
+        lambda: (j := admin.get(f"/api/v1/mibdb/imports/{imp}").json())["status"] == "done" and j,
+        "MIB import",
+    )
+    assert done["summary"]["compiled"] == 1
+    temp = wait_for(
+        lambda: admin.get("/api/v1/mibdb/resolve", params={"oid": "1.3.6.1.4.1.99998.1.0"}).json(),
+        "resolver reload",
+    )
+    assert temp["label"] in ("ZT-E2E-MIB::ztE2eTemp.0", "SNMPv2-SMI::enterprises.99998.1.0")
+    wait_for(
+        lambda: (
+            admin.get("/api/v1/mibdb/resolve", params={"oid": "1.3.6.1.4.1.99998.1.0"}).json()[
+                "label"
+            ]
+            == "ZT-E2E-MIB::ztE2eTemp.0"
+        ),
+        "resolver cache refresh",
+        timeout=30,
+    )
+
+
+def check_backups(admin: httpx.Client, csrf: str) -> str:
+    """The scheduled backup (time moved to 00:00 by the test script) and a manual one succeed."""
+    page = wait_for(
+        lambda: (t := admin.get("/admin/backups").text).count("correcto") >= 1 and t,
+        "scheduled backup",
+    )
+    assert "programado" in page
+    r = admin.post("/admin/backups/run", data={"csrf_token": csrf})
+    assert r.status_code == 303, r.text
+    page = wait_for(
+        lambda: (t := admin.get("/admin/backups").text).count(">correcto<") >= 2 and t,
+        "manual backup",
+    )
+    files = re.findall(r"zt-backup-\d{8}-\d{6}-\d+-(?:manual|scheduled)\.dump", page)
+    assert files
+    return files[0]
+
+
+def check_audit(admin: httpx.Client) -> None:
+    page = admin.get("/admin/audit").text
+    for action in ("auth.login", "document.upload", "mib.import", "backup.request",
+                   "credential.create", "user.create"):  # fmt: skip
+        assert action in page, f"{action} not in the audit log"
+    for method in ("PUT", "PATCH", "DELETE"):
+        assert admin.request(method, "/admin/audit").status_code in (404, 405)
+
+
+# --- restore in a clean environment -------------------------------------------------------
+
+
+def test_restored_install(base_url: str) -> None:
+    """After wiping the server and restoring the backup: same users, documents, search, audit."""
+    state = json.loads(_state_file().read_text())
+    admin = client(base_url)
+    r = login(admin, os.environ["ZTNMS_E2E_ADMIN"], state["admin_password"])
+    assert r.status_code == 303, "the admin of the backup cannot log in after the restore"
+    dl = admin.get(f"/documents/{state['doc_id']}/download")
+    assert dl.status_code == 200
+    # OCR text came back with the database
+    assert search(admin, q=f"ZTSCAN{state['tag']}") == [(f"e2e-scan-{state['tag']}", 2)]
+    assert state["backup"] in admin.get("/admin/backups").text
+    assert "document.upload" in admin.get("/admin/audit").text
+    creds = admin.get("/inventory/credentials").text
+    assert "e2e-v3-" in creds  # encrypted credentials readable: same ZTNMS_SECRET_KEY
 
 
 # --- upgrade ----------------------------------------------------------------------------------
@@ -212,6 +374,7 @@ def test_seed_before_upgrade(base_url: str) -> None:
         "users": {role: [users[role][0], passwords[role]] for role in users},
         "doc_id": doc_id,
         "doc_sha256": hashlib.sha256(DOC).hexdigest(),
+        "doc_word": DOC_WORD,
         "old_version": old_version,
     }
     _state_file().write_text(json.dumps(state))
@@ -243,3 +406,11 @@ def test_data_after_upgrade(base_url: str) -> None:
 
     # New schema (0003 inventory) works on the upgraded database; new modules were enabled.
     check_inventory(admin, _csrf(admin.get("/").text))
+
+    # M3 on upgraded data: the document uploaded before the update is extracted and searchable,
+    # the shipped MIBs are loaded and the audit log records the new actions.
+    wait_for(lambda: extracted(admin, "manual e2e"), "extraction of the pre-update document")
+    assert search(admin, q=state["doc_word"]) == [("manual e2e", 1)]
+    r = admin.get("/api/v1/mibdb/resolve", params={"name": "IF-MIB::ifDescr.1"})
+    assert r.json()["oid"] == "1.3.6.1.2.1.2.2.1.2.1", r.text
+    assert "auth.login" in admin.get("/admin/audit").text

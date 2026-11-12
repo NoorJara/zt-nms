@@ -134,7 +134,10 @@ if [[ -z "$(env_get ZTNMS_SECRET_KEY)" ]]; then
 fi
 
 # --- 4. backup before update -------------------------------------------------------------------
-if [[ $UPDATE -eq 1 ]]; then
+if [[ $UPDATE -eq 1 && ! -f "$TARGET/docker-compose.yml" ]]; then
+  # Only .env was copied here (restoring on a new server): there is no previous database to save.
+  say "Se encontró $TARGET/.env sin instalación previa: se conserva (restauración en servidor nuevo)"
+elif [[ $UPDATE -eq 1 ]]; then
   say "Respaldando la base de datos antes de migrar"
   compose up -d --wait zt-db
   stamp="$(date +%Y%m%d-%H%M%S)"

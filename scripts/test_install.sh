@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Clean installation test (ROADMAP rule a): install ONLY the bundle on an isolated server without
-# internet, then run the end-to-end checks from this host against it.
+# internet, then run the end-to-end checks from this host against it. Since M3 it also proves that a
+# backup made by zt-backup restores on a WIPED server (disaster recovery: the operator keeps the
+# backup file and .env, reinstalls the bundle and runs packaging/zt-restore.sh).
 #   scripts/test_install.sh dist/zt-nms-<version>-offline.tar.gz [--keep]
 set -euo pipefail
 source "$(dirname "$0")/testenv.sh"
 
 BUNDLE="${1:?usage: test_install.sh <bundle.tar.gz> [--keep]}"
 KEEP="${2:-}"
-[[ "$KEEP" == "--keep" ]] || trap testenv_cleanup EXIT
+STATE="$(mktemp -d)"
+trap 'rm -rf -- "$STATE"; [[ "$KEEP" == "--keep" ]] || testenv_cleanup' EXIT
+NAME="$(basename "$BUNDLE" -offline.tar.gz)"
+in_server() { docker exec "$TEST_CONTAINER" bash -c "$*"; }
 
 testenv_start
 out="$(testenv_install "$BUNDLE" | tee /dev/stderr)"
@@ -15,8 +20,33 @@ admin_pw="$(sed -n 's/^Contraseña temporal: *//p' <<<"$out" | tail -1)"
 [[ -n "$admin_pw" ]] || { echo "installer did not print a one-time admin password" >&2; exit 1; }
 testenv_wait_ready
 
+log "moving the daily backup to 00:00 so the scheduled backup runs now"
+in_server "cd /opt/zt-nms && sed -i 's/^ZTNMS_BACKUP_TIME=.*/ZTNMS_BACKUP_TIME=00:00/' .env \
+  && docker compose -p zt-nms up -d --wait zt-backup >/dev/null"
+
 log "end-to-end checks against http://$(testenv_ip):8480"
 ZTNMS_E2E_URL="http://$(testenv_ip):8480" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_PASSWORD="$admin_pw" \
+  ZTNMS_E2E_STATE="$STATE" \
   uv run pytest -q -p no:cacheprovider -m e2e tests/e2e/test_installed.py -k "fresh"
 
-log "PASS: clean installation of $(basename "$BUNDLE")"
+log "backup files on the server"
+in_server "ls -l /opt/zt-nms/backups/"
+in_server "test -z \"\$(find /opt/zt-nms/backups -name 'zt-backup-*.dump' -perm /077)\"" \
+  || { echo "backup files are readable by other users" >&2; exit 1; }
+backup="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['backup'])" "$STATE/state.json")"
+
+log "disaster recovery: wipe the server, keep only $backup and .env"
+in_server "mkdir -p /root/dr && cp /opt/zt-nms/.env /root/dr/.env && cp /opt/zt-nms/backups/$backup /root/dr/ \
+  && cd /opt/zt-nms && docker compose -p zt-nms down -v >/dev/null 2>&1 && cd / && rm -rf /opt/zt-nms"
+in_server "! docker volume ls -q | grep -q zt-nms_pgdata" || { echo "data volume survived the wipe" >&2; exit 1; }
+in_server "mkdir -p /opt/zt-nms && cp /root/dr/.env /opt/zt-nms/.env"
+in_server "cd /root/bundles/$NAME && ./install.sh --non-interactive" >/dev/null
+testenv_wait_ready
+in_server "cd /opt/zt-nms && ./packaging/zt-restore.sh --yes /root/dr/$backup"
+testenv_wait_ready
+
+log "checks after the restore"
+ZTNMS_E2E_URL="http://$(testenv_ip):8480" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_STATE="$STATE" \
+  uv run pytest -q -p no:cacheprovider -m e2e tests/e2e/test_installed.py -k "restored"
+
+log "PASS: clean installation of $(basename "$BUNDLE"), scheduled backup and restore on a wiped server"
