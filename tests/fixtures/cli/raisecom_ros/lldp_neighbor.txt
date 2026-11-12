@@ -1,0 +1,21 @@
+Port: gigaethernet1/1/1
+Neighbor index: 1
+Chassis ID subtype: MAC address
+Chassis ID: 000E.5E12.3456
+Port ID subtype: Interface name
+Port ID: gigaethernet1/1/2
+Port description: uplink to RC-B
+System name: RC-B
+Management address: 10.20.30.2
+TTL: 120
+
+Port: gigaethernet1/1/4
+Neighbor index: 1
+Chassis ID subtype: MAC address
+Chassis ID: 000e.5e99.0001
+Port ID subtype: MAC address
+Port ID: 000e.5e99.0004
+Port description: customer-edge
+System name: -
+Management address: -
+TTL: 90

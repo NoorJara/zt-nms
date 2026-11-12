@@ -1,0 +1,37 @@
+Capability codes:
+        (R) Router, (B) Bridge, (T) Telephone, (C) DOCSIS Cable Device
+        (W) WLAN Access Point, (P) Repeater, (S) Station, (O) Other
+
+------------------------------------------------
+Local Interface: GigabitEthernet0/0/0/1
+Chassis id: 00e0.fc10.0101
+Port id: GigabitEthernet0/0/1
+Port Description: GigabitEthernet0/0/1 to zt-xr-sim
+System Name: zt-atn-sim
+
+System Description: 
+Synthetic LLDP neighbour of the zt-lab-cli simulator
+
+Time remaining: 102 seconds
+System Capabilities: B,R
+Enabled Capabilities: R
+Management Addresses:
+  IPv4 address: 172.31.10.101
+
+------------------------------------------------
+Local Interface: GigabitEthernet0/0/0/2
+Chassis id: 00e0.fc10.0103
+Port id: GigabitEthernet0/0/2
+Port Description: GigabitEthernet0/0/2 to zt-xr-sim
+System Name: zt-xe-sim
+
+System Description: 
+Synthetic LLDP neighbour of the zt-lab-cli simulator
+
+Time remaining: 99 seconds
+System Capabilities: B,R
+Enabled Capabilities: R
+Management Addresses:
+  IPv4 address: 172.31.10.103
+
+Total entries displayed: 2
