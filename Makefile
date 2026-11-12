@@ -41,15 +41,16 @@ VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 image: ## Build the product image zt-nms:$(VERSION)
 	docker build --build-arg ZTNMS_VERSION=$(VERSION) -t zt-nms:$(VERSION) .
 
-up: ## Build zt-nms:dev and start db + migrate + api + worker; wait until healthy (web on :8480)
+up: ## Build zt-nms:dev and start db + migrate + api + worker + backup; wait until healthy (web on :8480)
 	@test -f .env || { echo "missing .env: cp .env.example .env and fill it in"; exit 1; }
-	$(COMPOSE) up -d --build --wait zt-db zt-migrate zt-api zt-worker
+	@mkdir -p backups
+	$(COMPOSE) up -d --build --wait zt-db zt-migrate zt-api zt-worker zt-backup
 
 down: ## Stop the zt-nms stack (keeps data volumes; never uses -v)
 	$(COMPOSE) down
 
 logs: ## Follow logs of the app containers
-	$(COMPOSE) logs -f zt-migrate zt-api zt-worker
+	$(COMPOSE) logs -f zt-migrate zt-api zt-worker zt-backup
 
 migrate: ## Apply migrations of the core and the active modules (from the host)
 	uv run ztnms migrate

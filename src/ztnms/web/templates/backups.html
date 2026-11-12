@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Respaldos{% endblock %}
+{% block content %}
+<h1>Respaldos de la base de datos</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if queued %}<p class="alert ok">Respaldo solicitado: el servicio lo ejecuta en menos de un minuto. Recargue la página para ver el resultado.</p>{% endif %}
+{% if not st.service_alive %}
+<p class="alert error" role="alert">El servicio <code>zt-backup</code> no está respondiendo
+  {%- if st.heartbeat_at %} (última señal {{ st.heartbeat_at.strftime('%Y-%m-%d %H:%M') }} UTC){% endif %}.
+  Revise <code>docker compose -p zt-nms ps zt-backup</code> y sus logs.</p>
+{% elif st.writable is false %}
+<p class="alert error" role="alert">El directorio de respaldos no es escribible por el servicio (uid 1000). Vea INSTALL.md, «Respaldos».</p>
+{% elif st.last_ok_stale %}
+<p class="alert warn" role="status">No hay un respaldo correcto en las últimas 26 horas.</p>
+{% endif %}
+<section class="card">
+  <h2>Programación</h2>
+  <dl class="kv">
+    <dt>Respaldo diario</dt><dd>{{ config.time }} ({{ config.tz }})</dd>
+    <dt>Se conservan</dt><dd>{{ config.keep }} respaldos correctos</dd>
+    <dt>Directorio del servidor</dt><dd><code>{{ config.dir }}</code></dd>
+    <dt>Último correcto</dt><dd>{% if st.last_ok %}{{ st.last_ok.finished_at.strftime('%Y-%m-%d %H:%M') }} UTC · <code>{{ st.last_ok.filename }}</code>{% else %}—{% endif %}</dd>
+  </dl>
+  <p class="muted small">Se cambia en <code>.env</code> (<code>ZTNMS_BACKUP_TIME</code>, <code>ZTNMS_BACKUP_KEEP</code>,
+    <code>ZTNMS_BACKUP_DIR</code>, <code>ZTNMS_TZ</code>) y se aplica con <code>docker compose up -d</code>.
+    Restaurar: <code>./packaging/zt-restore.sh backups/&lt;archivo&gt;.dump</code> (INSTALL.md). Copie los respaldos fuera del servidor.</p>
+  <form method="post" action="/admin/backups/run" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button type="submit" class="primary"{% if st.pending %} disabled{% endif %}>Respaldar ahora</button>
+  </form>
+</section>
+<section class="card table-wrap">
+  <h2>Últimas ejecuciones</h2>
+  <table class="table">
+    <thead><tr><th>Solicitado</th><th>Tipo</th><th>Estado</th><th>Archivo</th><th>Tamaño</th><th>Detalle</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+    <tr>
+      <td class="small nowrap">{{ r.requested_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>{{ 'programado' if r.kind == 'scheduled' else 'manual' }}</td>
+      <td><span class="status status-{{ {'ok': 'ok', 'error': 'unreachable', 'pruned': 'new'}.get(r.status, 'new') }}">{{ {'requested': 'pendiente', 'running': 'en curso', 'ok': 'correcto', 'error': 'error', 'pruned': 'eliminado por retención'}.get(r.status, r.status) }}</span></td>
+      <td class="small"><code>{{ r.filename or '' }}</code></td>
+      <td class="small">{% if r.size_bytes %}{{ (r.size_bytes / 1048576) | round(1) }} MB{% endif %}</td>
+      <td class="small">{{ r.error or '' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">Todavía no hay respaldos.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

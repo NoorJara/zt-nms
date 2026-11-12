@@ -65,6 +65,8 @@ ignore = ["S508"]
 "src/ztnms/migrations/**" = ["N999"]
 # Lab/dev scripts call docker and other tools on purpose.
 "scripts/**" = ["S603", "S607", "ASYNC240"]
+# Runs the zt-backup script and pg_restore in throw-away containers on purpose.
+"tests/integration/test_backups.py" = ["S603", "S607", "ASYNC221", "ASYNC240"]
 
 [tool.mypy]
 python_version = "3.12"

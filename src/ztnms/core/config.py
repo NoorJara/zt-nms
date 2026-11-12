@@ -82,6 +82,12 @@ class Settings(BaseSettings):
     docs_max_mb: int = Field(default=50, ge=1, le=1024)
     audit_retention_days: int = Field(default=365, ge=30)
 
+    # zt-backup service (shown by the web; the service reads the same variables).
+    backup_time: str = Field(default="02:30", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    backup_keep: int = Field(default=7, ge=1, le=999)
+    backup_dir: str = "./backups"
+    tz: str = "UTC"
+
     retention_raw_days: int = Field(default=30, ge=1)
     retention_1h_days: int = Field(default=365, ge=1)
 

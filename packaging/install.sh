@@ -65,7 +65,13 @@ port_in_use() {
 }
 
 # --- 2. configuration --------------------------------------------------------------------------
-mkdir -p "$TARGET/backups"
+mkdir -p "$TARGET/backups" "$TARGET/packaging"
+# zt-backup runs as uid 1000 (postgres in the database image) and writes here.
+if [[ "$(id -u)" -eq 0 ]]; then
+  chown 1000:1000 "$TARGET/backups" && chmod 0750 "$TARGET/backups"
+elif [[ "$(stat -c %u "$TARGET/backups")" != 1000 ]]; then
+  echo "   AVISO: $TARGET/backups debe ser escribible por uid 1000 (ejecute como root o: sudo chown 1000:1000 $TARGET/backups)"
+fi
 if [[ $UPDATE -eq 0 ]]; then
   [[ -n "$WEB_PORT" ]] || WEB_PORT=8480
   port_in_use "$WEB_PORT" && die "El puerto $WEB_PORT ya está en uso. Use --web-port."
@@ -134,9 +140,10 @@ fi
 # --- 5. start ----------------------------------------------------------------------------------
 cp "$BUNDLE/docker-compose.yml" "$TARGET/docker-compose.yml"
 cp "$BUNDLE/INSTALL.md" "$TARGET/INSTALL.md"
+install -m 0755 "$BUNDLE/packaging/zt-backup.sh" "$BUNDLE/packaging/zt-restore.sh" "$TARGET/packaging/"
 say "Iniciando zt-nms $VERSION (las migraciones corren solas)"
 if ! compose up -d --wait --remove-orphans; then
-  compose logs --no-color --tail 50 zt-migrate zt-api zt-worker >&2 || true
+  compose logs --no-color --tail 50 zt-migrate zt-api zt-worker zt-backup >&2 || true
   die "zt-nms no quedó sano. Revise los logs: docker compose -p $PROJECT logs"
 fi
 echo "$VERSION" > "$TARGET/VERSION"
@@ -172,4 +179,6 @@ ip="$( { hostname -I 2>/dev/null || true; } | awk '{print $1}')"
 say "Listo: zt-nms $VERSION"
 echo "   Web:      http://${ip:-<ip-del-servidor>}:${port:-8480}/"
 echo "   Datos:    volumen Docker zt-nms_pgdata · configuración: $TARGET/.env"
+btime="$(env_get ZTNMS_BACKUP_TIME || true)"
+echo "   Respaldos: $TARGET/backups (diario a las ${btime:-02:30}) · restaurar: ./packaging/zt-restore.sh"
 echo "   Comandos: cd $TARGET && docker compose -p $PROJECT ps | logs | down"

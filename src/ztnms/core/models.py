@@ -5,12 +5,13 @@ ARCHITECTURE section 6.7. Module tables live in each module's own migrations bra
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -193,3 +194,27 @@ class AuditLog(Base):
     summary: Mapped[str] = mapped_column(Text, default="", server_default="")
     before: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     after: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+
+
+class BackupRun(Base):
+    """One database backup made by the ``zt-backup`` service (ADR-027 D2).
+
+    The web only inserts ``requested`` rows ("respaldar ahora"); ``zt-backup`` (pg_dump in the
+    database image) runs them and the daily schedule, and prunes old files (status ``pruned``).
+    """
+
+    __tablename__ = "backup_run"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # scheduled | manual
+    status: Mapped[str] = mapped_column(String(16), index=True)  # requested|running|ok|error|pruned
+    scheduled_for: Mapped[date | None] = mapped_column(Date, unique=True)
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    filename: Mapped[str | None] = mapped_column(String(255))
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    error: Mapped[str | None] = mapped_column(Text)

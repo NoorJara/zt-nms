@@ -98,6 +98,39 @@ services:
       retries: 3
       start_period: 20s
 
+  zt-backup:
+    # Daily pg_dump with retention + "Respaldar ahora" (ADR-027 D2). Same image as zt-db, so pg_dump
+    # always matches the server version. Files go to a HOST directory (ZTNMS_BACKUP_DIR) so they can
+    # be copied off the server; it must be writable by uid 1000 (install.sh prepares it).
+    image: timescale/timescaledb-ha:pg16.15-ts2.31.0
+    pull_policy: never
+    container_name: zt-backup
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/opt/zt-nms/zt-backup.sh"]
+    environment:
+      ZTNMS_DB_NAME: ${ZTNMS_DB_NAME:?set ZTNMS_DB_NAME in .env}
+      ZTNMS_DB_USER: ${ZTNMS_DB_USER:?set ZTNMS_DB_USER in .env}
+      ZTNMS_DB_PASSWORD: ${ZTNMS_DB_PASSWORD:?set ZTNMS_DB_PASSWORD in .env}
+      ZTNMS_BACKUP_TIME: ${ZTNMS_BACKUP_TIME:-02:30}
+      ZTNMS_BACKUP_KEEP: ${ZTNMS_BACKUP_KEEP:-7}
+      TZ: ${ZTNMS_TZ:-UTC}
+    volumes:
+      - ./packaging/zt-backup.sh:/opt/zt-nms/zt-backup.sh:ro
+      - ${ZTNMS_BACKUP_DIR:-./backups}:/backups
+    networks: [zt-nms]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      zt-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/zt-backup.alive -mmin -3 2>/dev/null)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 volumes:
   pgdata:
     name: zt-nms_pgdata

@@ -4,8 +4,8 @@
 #   scripts/build_bundle.sh [version]      (default: version from pyproject.toml)
 #
 # Contents: docker images (docker save), docker-compose.yml with the image tag fixed, .env.example,
-# install.sh, INSTALL.md, VERSION and SHA256SUMS. The target server needs Docker + Compose only;
-# nothing is downloaded during installation.
+# install.sh, packaging/zt-backup.sh + zt-restore.sh, INSTALL.md, VERSION and SHA256SUMS.
+# The target server needs Docker + Compose only; nothing is downloaded during installation.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +30,8 @@ grep -q "image: zt-nms:$VERSION" "$STAGE/docker-compose.yml" || { echo "image ta
 cp .env.example "$STAGE/.env.example"
 cp packaging/install.sh "$STAGE/install.sh"
 chmod 0755 "$STAGE/install.sh"
+mkdir -p "$STAGE/packaging"
+install -m 0755 packaging/zt-backup.sh packaging/zt-restore.sh "$STAGE/packaging/"
 cp docs/INSTALL.md "$STAGE/INSTALL.md"
 echo "$VERSION" > "$STAGE/VERSION"
 echo "$DB_IMAGE" > "$STAGE/images/DB_IMAGE"

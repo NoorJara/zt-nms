@@ -57,6 +57,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/snmp/test"): "snmp.test",
     ("POST", "/m/discovery/nodes/new"): "node.create",
     ("POST", "/m/discovery/nodes/{node_id}/identify"): "node.identify",
+    ("POST", "/admin/backups/run"): "backup.request",
 }
 SECRETS = ("zt-generic", "zt-lab-auth-512", "zt-lab-priv-256", PASSWORD, "Nueva-clave-456")
 
@@ -99,6 +100,18 @@ async def _doc_id(settings: Settings, title: str) -> int:
             return (
                 await db.execute(select(Document.id).where(Document.title == title))
             ).scalar_one()
+    finally:
+        await engine.dispose()
+
+
+async def _clear_backup_requests(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            await db.execute(
+                text("DELETE FROM backup_run WHERE status IN ('requested', 'running')")
+            )
+            await db.commit()
     finally:
         await engine.dispose()
 
@@ -172,6 +185,8 @@ def test_every_write_action_is_audited_without_secrets(web: TestClient, settings
     web.post("/api/v1/snmp/test", json={"ip": "172.31.10.21", **V3_FIELDS})
     web.post(f"/inventory/nodes/{node}/delete", data={"csrf_token": token})
     web.post(f"/inventory/credentials/{v3}/delete", data={"csrf_token": token})
+    run(_clear_backup_requests(settings))
+    assert web.post("/admin/backups/run", data={"csrf_token": token}).status_code == 303
     web.post("/logout", data={"csrf_token": token})
 
     # password change by a user who must change it

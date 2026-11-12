@@ -54,6 +54,7 @@ CORE_MENU: list[NavItem] = [
     NavItem("Credenciales SNMP", "/inventory/credentials", UserRole.ADMIN),
     NavItem("Usuarios", "/admin/users", UserRole.ADMIN),
     NavItem("Auditoría", "/admin/audit", UserRole.ADMIN),
+    NavItem("Respaldos", "/admin/backups", UserRole.ADMIN),
 ]
 
 
@@ -225,7 +226,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
 
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
-    from ztnms.web.routes import audit, auth_pages, documents, health, inventory, users
+    from ztnms.web.routes import audit, auth_pages, backups, documents, health, inventory, users
 
     app.include_router(health.router)
     app.include_router(auth_pages.router)
@@ -233,6 +234,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(documents.router)
     app.include_router(inventory.router)
     app.include_router(audit.router)
+    app.include_router(backups.router)
 
     for m in modules.modules:
         if m.router is not None:
