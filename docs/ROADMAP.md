@@ -22,7 +22,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ✅ 2026-11-11 |
 | M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ✅ 2026-11-12 |
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
-| M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | 🟨 codificado; falta cierre (bundle/instalación/actualización) |
+| M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ✅ 2026-11-12 |
 | M5b | Vista web de topología (Cytoscape.js) | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia, SNMP + CLI | ⬜ |
 | M7 | Servidor MCP (herramientas de solo lectura, tokens por usuario) | ⬜ |
@@ -222,6 +222,18 @@ Orden: E6 → E2 → E5 → E3 → E1. **LLDP se descubre solo por CLI (SSH/Teln
 el LLDP del lab se descubre por CLI por SSH y Telnet con matching correcto y vecino desconocido visible; el validador
 muestra ambos lados de un enlace P2P del lab y detecta una interfaz caída; la CLI web audita cada comando; el dashboard
 se refresca solo y sus contadores filtran el inventario; regla de instalabilidad cumplida (0.4.0→0.5.0, tag `v0.5.0`).
+
+**Cierre de M5 (v0.5.0, 2026-11-12):**
+- Entregado: E6 (LLDP coherente en `zt-lab-cli`), E2 (motor CLI SSH+Telnet, lista cerrada por perfil, credenciales CLI cifradas con
+  herencia nodo→sitio→defecto, parsers LLDP Huawei/Cisco XE/XR/Raisecom, tabla `lldp_neighbor`, etapa y refresco periódico),
+  E5 (consola CLI web por menú de claves, auditada), E3 (validador de sitio/nodo, `GET /api/v1/validate/site|node`), E1 (panel de
+  inicio con contadores que filtran, servidor, eventos, HTMX 30 s) y chequeo de estado por `sysUpTime`. Migración 0010.
+- Instalación limpia 0.5.0: **PASS**. Actualización 0.4.0 → 0.5.0: **PASS**. La primera instalación limpia falló por `asyncssh`
+  ausente de la imagen (solo estaba en el grupo del laboratorio): corregido y con test (`test_runtime_dependencies.py`).
+- Limitaciones conocidas: parser Raisecom sin salida real (`validated: false`); Ericsson sin parser; claves SSH no verificadas;
+  RAM en % solo si el equipo reporta `mem.usage`; errores/potencias del panel de inicio «sin datos» hasta M8; el validador no usa
+  `scale_from` (sensores con escala SI) en vivo.
+- Decisiones: ADR-033.
 
 ## M5b — Vista web de topología
 Cytoscape.js vendorizado, grafo desde `lldp_neighbor`, layout force-directed, panel de enlace (ambos extremos,

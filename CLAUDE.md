@@ -17,10 +17,8 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Último hito cerrado:** M4 (tag `v0.4.0`, 2026-11-12). **M5 (v0.5.0) en cierre:** E6 simulador LLDP, E2 motor CLI + LLDP por CLI,
-  E5 CLI web, E3 validador sitio/nodo, E1 panel de inicio + chequeo de estado: codificados y con tests; falta el cierre
-  (bundle, `make test-install`, `make test-upgrade OLD=dist/zt-nms-0.4.0-offline.tar.gz`, tag).
-- **Hito siguiente:** M5b (vista web de topología con Cytoscape.js, pestaña «Topología»). Esperar plan/aprobación si cambia el alcance.
+- **Último hito cerrado:** M5 (tag `v0.5.0`, 2026-11-12). Instalación limpia y actualización 0.4.0→0.5.0: PASS.
+- **Hito siguiente:** M5b (vista web de topología con Cytoscape.js, pestaña «Topología»); arranca ya, aprobado en ADR-033.
 - **ADR-033 manda en M5:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Validador mínimo en M5 (M6 lo reemplaza por el motor de reglas).
 - **Pendientes fuera de hito:**
