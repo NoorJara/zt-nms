@@ -22,7 +22,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ✅ 2026-11-11 |
 | M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ✅ 2026-11-12 |
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
-| M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ⬜ |
+| M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | 🟨 codificado; falta cierre (bundle/instalación/actualización) |
 | M5b | Vista web de topología (Cytoscape.js) | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia, SNMP + CLI | ⬜ |
 | M7 | Servidor MCP (herramientas de solo lectura, tokens por usuario) | ⬜ |

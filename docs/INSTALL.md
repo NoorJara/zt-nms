@@ -105,6 +105,13 @@ En una actualización `install.sh`:
 - desde 0.4.0: migración 0009 (políticas, inventario descubierto, catálogo, candidatos, etapas); no hay módulos nuevos
   (`ZTNMS_MODULES` sigue igual) y las políticas por defecto se crean solas.
 
+- desde 0.5.0: migración 0010 (credenciales CLI, vecinos LLDP, eventos, estado de nodos); módulos nuevos `cli`,
+  `topology` y `validators`: si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.4.0 el instalador lo actualiza solo
+  a `about,snmp,discovery,mibdb,cli,topology,validators`; si lo personalizó, se respeta y se informa. Para usar la
+  CLI: Credenciales CLI (pestaña «CLI») y el método por sitio o nodo. Los nodos existentes aparecen «sin monitorear»
+  hasta el primer chequeo (≤ 5 min). **La CLI solo lee** (`display`/`show` de la lista permitida del perfil); Telnet
+  viaja en texto plano. Las claves SSH de los equipos no se verifican (endurecimiento pendiente).
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms
@@ -115,7 +122,7 @@ docker compose -p zt-nms down        # detener (los datos quedan en el volumen)
 docker compose -p zt-nms up -d       # volver a iniciar
 ```
 Configuración: edite `/opt/zt-nms/.env` y ejecute `docker compose -p zt-nms up -d`.
-Módulos activos: `ZTNMS_MODULES` (en 0.4.0: `about,snmp,discovery,mibdb`; `discovery` requiere `snmp`). Al actualizar,
+Módulos activos: `ZTNMS_MODULES` (en 0.5.0: `about,snmp,discovery,mibdb,cli,topology,validators`; `discovery` requiere `snmp`, `topology` requiere `discovery` y `cli`, `validators` requiere `topology`). Al actualizar,
 si el valor seguía siendo el de fábrica de la versión anterior, el instalador lo actualiza solo; si lo
 personalizó, se respeta y se informa qué módulos nuevos hay.
 Perfiles de vendor: `/opt/ztnms/profiles` dentro de la imagen (`ZTNMS_PROFILES_DIR`); la API

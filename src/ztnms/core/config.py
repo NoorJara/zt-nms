@@ -88,7 +88,7 @@ class Settings(BaseSettings):
     event_retention_days: int = Field(default=90, ge=1)
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
-    modules: str = "about,snmp,discovery,mibdb"
+    modules: str = "about,snmp,discovery,mibdb,cli,topology,validators"
 
     web_bind: str = "0.0.0.0"  # noqa: S104 - the web UI is meant to be reachable on the LAN
     web_https: bool = False  # mark the session cookie Secure (behind an HTTPS reverse proxy)

@@ -17,16 +17,22 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Último hito cerrado:** M4 (tag `v0.4.0`, 2026-11-12). Instalación limpia y actualización 0.3.0→0.4.0: PASS.
-- **Hito siguiente:** M5 (adaptador CLI + topología LLDP/CDP). Esperar plan y aprobación antes de codificar.
+- **Último hito cerrado:** M4 (tag `v0.4.0`, 2026-11-12). **M5 (v0.5.0) en cierre:** E6 simulador LLDP, E2 motor CLI + LLDP por CLI,
+  E5 CLI web, E3 validador sitio/nodo, E1 panel de inicio + chequeo de estado: codificados y con tests; falta el cierre
+  (bundle, `make test-install`, `make test-upgrade OLD=dist/zt-nms-0.4.0-offline.tar.gz`, tag).
+- **Hito siguiente:** M5b (vista web de topología con Cytoscape.js, pestaña «Topología»). Esperar plan/aprobación si cambia el alcance.
+- **ADR-033 manda en M5:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
+  de la lista permitida (menú, sin texto libre). Validador mínimo en M5 (M6 lo reemplaza por el motor de reglas).
 - **Pendientes fuera de hito:**
-  - Lab VRP virtualizado (`docs/plans/lab-vrp.md`, ADR-032): las imágenes VDI `NE40E.img`/`CX.img` no llegan al prompt con
-    vrnetlab (sin salida serie con virtio ni IDE). Necesita qcow2 oficial u otra configuración QEMU. Dejado: imágenes
-    `zt-lab/huawei_vrp:ne40e-lab|cx`, `lab/vrp/`, `make lab-vrp-up/down`. Perfiles Huawei validados solo con grabaciones.
-  - `HUAWEI-ENTITY-EXTENT-MIB` no compila (HUAWEI-MIB de la referencia, símbolo duplicado): `hw_entity_state` y `hw_optical` sin verificar de nombre.
-- **Decisiones vigentes:** ADR-031 (M4), ADR-032 (lab VRP intento); sin reglas iptables; imágenes VRP y clon vrnetlab
-  (`lab/reference/vrnetlab`) nunca a git ni al bundle; chequeo mínimo 32 GB para el lab VRP.
-- **Dev `.env`:** M4 no agrega módulos; `ZTNMS_MODULES=about,snmp,discovery,mibdb` sigue igual.
+  - Lab VRP virtualizado (`docs/plans/lab-vrp.md`, ADR-032): NO intentar (instrucción del usuario); usar snmpsim + `zt-lab-cli`.
+  - `HUAWEI-ENTITY-EXTENT-MIB` no compila (símbolo duplicado): `hw_entity_state` y `hw_optical` sin verificar de nombre.
+  - Parser LLDP Raisecom con fixtures sintéticos (`validated: false`); Ericsson sin parser hasta tener una muestra real.
+  - Claves SSH de equipos no verificadas (known-hosts TOFU pendiente). Escaneo de rangos, candidatos desde vecinos
+    desconocidos y CDP pasan a después de M5b.
+- **Decisiones vigentes:** ADR-031 (M4), ADR-032 (lab VRP), ADR-033 (M5/M5b); sin reglas iptables; imágenes VRP y clon vrnetlab
+  nunca a git ni al bundle.
+- **Dev `.env`:** M5 agrega `cli`, `topology`, `validators`:
+  `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators` (el `.env` de desarrollo se edita a mano; correr `make migrate`).
 
 ## Documentos que mandan (leer antes de codificar)
 - `docs/ARCHITECTURE.md` — componentes, modelo de datos, contratos. **Es la fuente de verdad.**
@@ -76,7 +82,7 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 ## Convenciones
 - Código, nombres, comentarios y docstrings en **inglés**. Documentación en `docs/` en **español**.
 - Configuración SOLO por variables de entorno (`ZTNMS_*`, ver `.env.example`). Nada de IPs/rutas fijas.
-- SNMP **v2c y v3** para consultas (perfiles de credencial reutilizables); traps v1/v2c, v3 en M9 (ADR-019).
+- LLDP solo por CLI (ADR-033). SNMP **v2c y v3** para consultas (perfiles de credencial reutilizables); traps v1/v2c, v3 en M9 (ADR-019).
 - Credenciales SNMP y CLI cifradas en BD (Fernet, clave en `ZTNMS_SECRET_KEY`). Nunca en logs ni en git.
 - CLI de equipos (SSH/Telnet) **solo lectura**: únicamente comandos de la lista permitida del perfil (ADR-011).
 - Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
