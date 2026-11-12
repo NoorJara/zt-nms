@@ -526,14 +526,11 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 ("si cae X, ¿qué sitios quedan aislados?") se hacen en Python. Apache AGE queda como opción futura (ADR).
 
 **Topología física por LLDP (prioridad alta, M5).**
-- Fuente principal: LLDP-MIB por SNMP (`lldpRemTable`, `lldpLocPortTable`, `lldpRemManAddrTable`);
-  CDP (`cdpCacheTable`) como complemento en equipos Cisco.
-- Fuente alternativa: CLI (SSH/Telnet según el nodo, §5.1), p. ej. `display lldp neighbor` /
-  `show lldp neighbors detail`, para equipos donde LLDP-MIB falta o viene incompleta.
+- **Fuente única (ADR-033): CLI** (SSH/Telnet según el nodo, §5.1), p. ej. `display lldp neighbor` /
+  `show lldp neighbors detail`. **LLDP nunca se descubre por SNMP**; SNMP queda para métricas.
 - Fuente importada (opcional, M11): base LLDP existente del usuario vía conectores (módulo `connectors`, §10).
-- **Precedencia por enlace:** LLDP por SNMP > CLI > importado. Cada fuente deja una `link_observation`
-  con su hora; el `link` guarda la fuente ganadora y `last_seen_at`. Si dos fuentes vigentes discrepan
-  (otro vecino u otro puerto), el enlace se marca `needs_review` y se muestra para revisión; no se decide solo.
+- Cada recolección deja una `link_observation` (`source = cli`) con su hora; el `link` guarda `last_seen_at`. Si dos
+  fuentes vigentes discrepan (otro vecino u otro puerto), el enlace se marca `needs_review`; no se decide solo.
 - **Vecinos desconocidos:** un vecino LLDP/CDP cuya IP de gestión o chassis no corresponde a un nodo genera
   una **sugerencia de alta** (`node_suggestion`) que el operador acepta (crea el nodo) o ignora.
 - **Refresco:** cada 12 h por defecto (`ZTNMS_TOPOLOGY_LLDP_REFRESH_H`) y bajo demanda por nodo; el trap

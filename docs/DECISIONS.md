@@ -470,3 +470,36 @@ muda con virtio e IDE, 5–10 min). Por instrucción del usuario, M4 se cierra v
 grabaciones SNMP del simulador. Sin reglas iptables; red `zt-lab-vrp-mgmt` `--internal`.
 **Consecuencias:** limitación conocida (OIDs de VRP virtualizado sin validar); pendiente conseguir qcow2 oficial u
 otra configuración QEMU. Los artefactos de terceros (clon vrnetlab, imágenes) quedan fuera de git y del bundle.
+
+
+## ADR-033 · 2026-11-12 · aceptada · Alcance de M5/M5b: LLDP solo por CLI, validador mínimo, dashboard y CLI web
+**Contexto:** el usuario redefinió M5 (dashboard, LLDP por CLI, validador de sitio/nodo, topología web, CLI web,
+LLDP en el simulador). Chocaba con ARCHITECTURE §6.5 (SNMP > CLI), con "fuera de alcance: dashboard" y con M6.
+**Decisión:** (aprobadas por el usuario: D1–D6 del plan)
+- **LLDP se descubre SOLO por CLI (SSH o Telnet), nunca por SNMP.** La fuente de vecindades es el comando
+  `display lldp …` / `show lldp …` del perfil. SNMP se usa para métricas (potencias, interfaces, CPU, MPLS), nunca
+  para vecindades. Esto reemplaza la precedencia "SNMP > CLI > importado" de §6.5; `link_observation.source`
+  conserva el valor `cli` y los valores futuros (`imported`, M11) no cambian el esquema.
+- **Split:** M5 (v0.5.0) = E6 simulador, E2 motor CLI + LLDP, E5 CLI web, E3 validador de sitio/nodo, E1 dashboard.
+  M5b (v0.6.0) = E4 topología web (Cytoscape.js). Escaneo de rangos, candidatos y CDP salen de M5 y pasan al backlog
+  inmediato tras M5b. `site.lat/lon` ya existe; no hay mapa geográfico todavía.
+- **D1 estado de nodos:** chequeo liviano en el `worker`, SNMP GET de `sysUpTime` cada 5 min
+  (`ZTNMS_STATUS_CHECK_S=300`). UP responde; DOWN no responde en 2 intentos; WARNING responde con reinicio reciente o
+  con una etapa de pipeline fallida; "sin monitorear" sin credencial SNMP. No guarda series (el poller es M8).
+- **D2** El validador lee **en vivo** (SNMP/CLI con presupuesto y timeout) y no guarda lecturas. El dashboard muestra
+  "sin datos" en errores y potencias hasta M8; nunca cifras inventadas. El "dashboard" es un panel de contadores,
+  no gráficos de series: no contradice el fuera de alcance.
+- **D3 CLI web:** solo claves de la lista permitida del perfil con parámetros tipados (menú), nunca texto libre
+  (ADR-011/029). Rol mínimo `operator`; cada ejecución va a `audit_log`.
+- **D4** Raisecom: parser con fixtures sintéticos y `validated: false`. Ericsson: sin parser hasta tener una muestra real.
+- **D5** Telnet con cliente propio (sin dependencia nueva); SSH con `asyncssh` (ya dependencia). Ambos son transportes
+  de primera clase del motor CLI. Sin Netmiko ni Scrapli (ADR-029 ya fija lista cerrada y parsers propios).
+- **D6** El validador de M5 es mínimo (lecturas en vivo, umbrales en `validations/optics.yaml`); M6 lo reemplaza por
+  `validators.run` con motor de reglas e historial, y conserva la API `GET /api/v1/validate/...`.
+- Comando LLDP de Huawei: la clave `lldp_neighbors` usa `display lldp neighbor` (en VRP ya es el detalle por puerto,
+  como en `tools/collect_cli.py`); el simulador responde también a `display lldp neighbor detail`. Cisco:
+  `show lldp neighbors detail`.
+- Módulos: `cli` (motor y terminal web), `topology` (LLDP y, en M5b, mapa), `validators` (validador mínimo). El
+  dashboard vive en `about` (sin manifiesto propio: no hay motivo para desactivarlo). La tabla `event` y el campo
+  `status` del nodo son del núcleo (como `node_stage`).
+**Consecuencias:** `ZTNMS_MODULES` crece con `cli,topology,validators`; migración 0010; Cytoscape.js se vendoriza en M5b.

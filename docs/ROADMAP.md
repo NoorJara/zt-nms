@@ -22,7 +22,8 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ✅ 2026-11-11 |
 | M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ✅ 2026-11-12 |
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
-| M5 | CLI + topología LLDP/CDP + vista web + escaneo de rangos y candidatos | ⬜ |
+| M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ⬜ |
+| M5b | Vista web de topología (Cytoscape.js) | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia, SNMP + CLI | ⬜ |
 | M7 | Servidor MCP (herramientas de solo lectura, tokens por usuario) | ⬜ |
 | M8 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
@@ -201,32 +202,32 @@ salidas de `zt-lab-cli` por SSH y Telnet y rechaza un comando fuera de su lista,
   imágenes de vendor, `lab/` ni LibreNMS.
 - Decisiones: ADR-031 (M4), ADR-029 (herramientas CLI), ADR-032 (lab VRP).
 
-## M5 — Adaptador CLI + topología LLDP/CDP
-- Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);
-  ADR Netmiko vs Scrapli. Advertencia de Telnet en la UI.
-- **Lista permitida con clave, parser y parámetros tipados** (ARCHITECTURE §5.1, ADR-029): cada comando del
-  perfil tiene una clave; los parámetros (p. ej. una interfaz) solo aceptan valores del inventario del nodo,
-  nunca texto libre; comandos de sesión (quitar paginación) declarados aparte. **Marco de parsers** por
-  vendor/familia (funciones puras texto → registros tipados), fixtures versionados sintéticos + muestras reales
-  anonimizadas fuera de git (como los walks). Parsers de M5: vecinos LLDP/CDP.
-- Topología LLDP **propia**: SNMP (principal), CDP (complemento) y CLI (alternativa); precedencia,
-  `needs_review`, sugerencias de alta (la base LLDP del usuario llega como conector en M11); refresco 12 h, bajo demanda y por `lldpRemTablesChange`.
-- **Vista web de topología** (ARCHITECTURE §9.1): Cytoscape.js vendorizado; enlaces con el nombre de
-  interfaz normalizado en ambos extremos; panel de enlace con ambos extremos lado a lado (los campos de
-  potencia/errores/validación quedan "sin datos" hasta que lleguen sus capas); panel de nodo; color por
-  estado (gris sin datos); filtros por sitio/vendor/rol, búsqueda por nombre/IP, resaltado de problemas.
-- **Escaneo de rangos** (ARCHITECTURE §4.7): rangos del admin, ping + GET SNMP probando perfiles, ejecución
-  programada con límite de velocidad, reglas de acción (agregar automáticamente o sugerir); comparte la
-  bandeja de **candidatos** con los vecinos LLDP desconocidos. Etapas de pipeline de M5: LLDP y topología.
-- Laboratorio: LLDP coherente en snmpsim; el equipo simulado `zt-lab-cli` (M4) suma prompts y salidas por
-  familia (Huawei VRP, Cisco IOS XR/IOS XE) para LLDP y, en M6, MPLS/BFD/ópticas.
-**Terminado cuando:** un escaneo del rango del laboratorio encuentra sus nodos respetando el límite de
-velocidad, una regla agrega automáticamente los que cumplen y deja el resto como sugerencia; la topología LLDP
-del lab se descubre sola por SNMP y por CLI y se ve en la web con
-los nombres de interfaz de ambos extremos; una discrepancia queda marcada para revisión y se resalta en el
-mapa; un vecino desconocido aparece como sugerencia; filtros y búsqueda funcionan; la vista funciona sin
-capas y con una capa de prueba; los parsers pasan sus fixtures; ningún comando fuera de la lista permitida
-llega al equipo; regla de instalabilidad cumplida.
+## M5 — Motor CLI + LLDP por CLI + validador + CLI web + dashboard (ADR-033)
+Orden: E6 → E2 → E5 → E3 → E1. **LLDP se descubre solo por CLI (SSH/Telnet), nunca por SNMP.**
+- **E6 Laboratorio:** `zt-lab-cli` responde `display lldp neighbor` (y `… detail`) y `show lldp neighbors detail` con
+  vecindades coherentes entre los tres equipos simulados (si A ve a B, B ve a A), más un vecino desconocido.
+- **E2 Motor CLI + LLDP** (módulos `cli` y `topology`): sesión SSH (asyncssh) y Telnet propio, solo lectura, lista
+  permitida por perfil (clave + parámetros tipados, ADR-029), límites de sesiones, auditoría. Parsers LLDP Huawei VRP,
+  Cisco IOS XE/XR, Raisecom (sintético, `validated: false`); Ericsson sin parser. Tabla `lldp_neighbor`, matching por
+  chassis_id / IP de gestión / sysName, etapa `lldp` periódica (`ZTNMS_TOPOLOGY_LLDP_REFRESH_H`, 12 h) y refresco por nodo.
+- **E5 CLI web:** menú de claves permitidas por nodo, salida monoespaciada, rol `operator`, advertencia de Telnet,
+  cada ejecución en `audit_log`.
+- **E3 Validador de sitio/nodo** (módulo `validators`, mínimo): `GET /api/v1/validate/site/{site}` y `/node/{id}`,
+  lecturas SNMP en vivo (CPU, RAM, uptime, oper/admin, ópticas, CRC/drops, MPLS descubierto) de ambos extremos de cada
+  vecindad LLDP; semáforo OK/DEGRADADO/DOWN con umbrales en `validations/optics.yaml`; pestaña "Validador".
+- **E1 Dashboard** (en `about`): contadores de nodos (con filtro), interfaces ("sin datos" en errores/potencias hasta M8),
+  servidor (CPU/RAM/disco/uptime), eventos; HTMX cada 30 s. Estado de nodo por chequeo `sysUpTime` cada 5 min
+  (`ZTNMS_STATUS_CHECK_S`); tabla `event`; migración 0010.
+**Terminado cuando:** los parsers pasan sus fixtures; ningún comando fuera de la lista llega al equipo (ni por la web);
+el LLDP del lab se descubre por CLI por SSH y Telnet con matching correcto y vecino desconocido visible; el validador
+muestra ambos lados de un enlace P2P del lab y detecta una interfaz caída; la CLI web audita cada comando; el dashboard
+se refresca solo y sus contadores filtran el inventario; regla de instalabilidad cumplida (0.4.0→0.5.0, tag `v0.5.0`).
+
+## M5b — Vista web de topología
+Cytoscape.js vendorizado, grafo desde `lldp_neighbor`, layout force-directed, panel de enlace (ambos extremos,
+potencias, errores, estado) y de nodo, colores por estado, filtros por sitio/vendor/estado. `site.lat/lon` se expone en
+el endpoint de grafo; el mapa geográfico queda para un hito posterior. Pendientes tras M5b: escaneo de rangos,
+candidatos desde vecinos desconocidos, CDP.
 
 ## M6 — Validadores
 - Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección
