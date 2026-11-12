@@ -9,6 +9,7 @@
   {% if doc.pages and page.page_no < doc.pages %}<a href="/documents/{{ doc.id }}/pages/{{ page.page_no + 1 }}{% if q %}?q={{ q | urlencode }}{% endif %}">siguiente →</a> · {% endif %}
   <a href="/documents/{{ doc.id }}/download">descargar el original</a>
   {% if page.ocr %} · <span class="status">texto obtenido con OCR</span>{% endif %}</p>
+{% if page.title %}<p><strong>{{ page.title }}</strong></p>{% endif %}
 {% if doc.filename.lower().endswith('.pdf') %}<p class="small"><a href="/documents/{{ doc.id }}/view#page={{ page.page_no }}" target="_blank" rel="noopener">Abrir el PDF en esta página</a></p>{% endif %}
 <section class="card"><pre class="desc">{% if marked %}{% set segs = marked %}{% include "_segments.html" %}{% else %}{{ page.text }}{% endif %}</pre></section>
 {% endblock %}

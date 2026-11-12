@@ -5,28 +5,34 @@ its number so search results can cite "document, page". PDF pages without a text
 ``needs_ocr`` (scanned manuals); the OCR step fills them in.
 
 Formats: PDF (pypdfium2), Word ``.docx`` and OpenDocument ``.odt`` (standard library: zip + XML,
-page breaks as written by the editor), HTML and plain text. Other formats are stored only.
+page breaks as written by the editor), HTML, plain text and compiled HTML help ``.chm`` (unpacked
+with the 7-Zip binary; one section per topic, in table-of-contents order, titled with its TOC
+path). Other formats are stored only.
 """
 
 from __future__ import annotations
 
 import io
 import re
+import shutil
+import subprocess
+import tempfile
 import zipfile
-from collections.abc import Iterator
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import ClassVar
 from xml.etree import ElementTree as ET
 
-MAX_PAGES = 5000
+MAX_PAGES = 20_000  # the NE40E Feature Description alone has 5672 pages
 MAX_XML_BYTES = 256 * 1024 * 1024
 MAX_PAGE_CHARS = 200_000
 SECTION_CHARS = 6000  # HTML/text without real pages: cut into sections of about this size
 MIN_TEXT_CHARS = 25  # fewer visible characters than this: the PDF page is an image (OCR)
 
-EXTRACTABLE = {".pdf", ".docx", ".odt", ".html", ".htm", ".txt", ".md", ".csv"}
+EXTRACTABLE = {".pdf", ".docx", ".odt", ".html", ".htm", ".txt", ".md", ".csv", ".chm"}
+CHM_TIMEOUT_S = 600
+CHM_MAX_TOPICS = 50_000
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _TEXT_NS = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
@@ -43,6 +49,7 @@ class Page:
     number: int  # 1-based position in the document
     text: str
     label: str | None = None  # printed page label of a PDF ("iv", "12-3"), when it differs
+    title: str | None = None  # section title (CHM topic path in the table of contents)
     needs_ocr: bool = False
     ocr: bool = False
 
@@ -73,6 +80,8 @@ def extract(filename: str, data: bytes) -> list[Page]:
         return extract_docx(data)
     if ext == ".odt":
         return extract_odt(data)
+    if ext == ".chm":
+        return extract_chm(data)
     if ext in (".html", ".htm"):
         return sections(html_text(_decode(data)))
     if ext in (".txt", ".md", ".csv"):
@@ -275,9 +284,108 @@ def html_text(html: str) -> str:
     return "".join(parser.parts)
 
 
-def iter_html_files(names: list[str]) -> Iterator[str]:
-    """HTML members of a help package, in a stable order (used by the .chm/.hdx evaluation)."""
-    yield from sorted(n for n in names if extension(n) in (".htm", ".html"))
+# --- compiled HTML help (.chm) -----------------------------------------------------------------
+
+
+class _Toc(HTMLParser):
+    """Table of contents (.hhc sitemap): ordered (title path, local file) entries."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.depth = 0
+        self.path: list[str] = []
+        self.items: list[tuple[str, str]] = []
+        self._obj: dict[str, str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = {k: v or "" for k, v in attrs}
+        if tag == "ul":
+            self.depth += 1
+        elif tag == "object" and a.get("type", "").lower() == "text/sitemap":
+            self._obj = {}
+        elif tag == "param" and self._obj is not None:
+            self._obj[a.get("name", "").lower()] = a.get("value", "")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "ul":
+            self.depth = max(0, self.depth - 1)
+        elif tag == "object" and self._obj is not None:
+            name = " ".join(self._obj.get("name", "").split())
+            self.path = [*self.path[: max(0, self.depth - 1)], name]
+            local = self._obj.get("local", "")
+            if local:
+                self.items.append((" \u203a ".join(p for p in self.path if p), local))
+            self._obj = None
+
+
+def _inside(root: Path, rel: str) -> Path | None:
+    target = (root / rel.split("#", 1)[0].split("?", 1)[0].replace("\\", "/")).resolve()
+    return target if root in target.parents and target.is_file() else None
+
+
+def chm_topics(root: Path) -> list[tuple[str, Path]]:
+    """Topics in table-of-contents order (all HTML files, sorted, when there is no .hhc)."""
+    root = root.resolve()
+    hhc = next(iter(sorted(root.glob("*.hhc"))), None)
+    topics: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    if hhc is not None:
+        toc = _Toc()
+        toc.feed(hhc.read_bytes().decode("utf-8", "replace"))
+        for title, local in toc.items:
+            path = _inside(root, local)
+            if path is not None and path not in seen:
+                seen.add(path)
+                topics.append((title, path))
+    if not topics:
+        for path in sorted(root.rglob("*.htm*")):
+            if path.is_file() and not path.is_symlink():
+                topics.append((path.stem, path))
+    return topics[:CHM_MAX_TOPICS]
+
+
+def _drop_boilerplate(texts: list[str]) -> list[str]:
+    """Remove lines repeated in most topics (copyright, 'Next topic >', navigation)."""
+    if len(texts) < 20:
+        return texts
+    counts: dict[str, int] = {}
+    for t in texts:
+        for line in set(t.split("\n")):
+            if line:
+                counts[line] = counts.get(line, 0) + 1
+    common = {line for line, n in counts.items() if n > len(texts) // 2}
+    return [tidy("\n".join(ln for ln in t.split("\n") if ln not in common)) for t in texts]
+
+
+def extract_chm(data: bytes) -> list[Page]:
+    if not data.startswith(b"ITSF"):
+        raise ExtractionError("El archivo no es una ayuda compilada .chm válida.")
+    if shutil.which("7z") is None:
+        raise ExtractionError("No se puede leer .chm: falta 7-Zip en el servidor.")
+    with tempfile.TemporaryDirectory(prefix="ztnms-chm-") as tmp:
+        src = Path(tmp) / "doc.chm"
+        out = Path(tmp) / "out"
+        src.write_bytes(data)
+        try:
+            done = subprocess.run(  # noqa: S603 - fixed binary and arguments
+                ["7z", "x", "-y", "-bd", "-snl-", f"-o{out}", str(src)],  # noqa: S607
+                capture_output=True,
+                timeout=CHM_TIMEOUT_S,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise ExtractionError("La ayuda .chm tardó demasiado en descomprimirse.") from None
+        if done.returncode not in (0, 1) or not out.is_dir():  # 1 = warnings
+            raise ExtractionError("No se pudo descomprimir la ayuda .chm.")
+        topics = chm_topics(out)
+        if not topics:
+            raise ExtractionError("La ayuda .chm no contiene temas HTML.")
+        texts = [tidy(html_text(_decode(path.read_bytes()))) for _title, path in topics]
+    texts = _drop_boilerplate(texts)
+    return [
+        Page(i, text, title=title[:500] or None)
+        for i, ((title, _path), text) in enumerate(zip(topics, texts, strict=True), start=1)
+    ]
 
 
 # --- language --------------------------------------------------------------------------------

@@ -34,6 +34,7 @@ ALLOWED_TYPES: dict[str, str] = {
     ".odt": "application/vnd.oasis.opendocument.text",
     ".ods": "application/vnd.oasis.opendocument.spreadsheet",
     ".odp": "application/vnd.oasis.opendocument.presentation",
+    ".chm": "application/vnd.ms-htmlhelp",
 }
 _TEXT = {".txt", ".md", ".csv", ".html", ".htm"}
 _ZIP = {".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"}
@@ -89,6 +90,8 @@ def validate(filename: str, content: bytes, *, max_bytes: int) -> ValidatedFile:
         raise DocumentError("El contenido no es un PDF válido.")
     if ext in _ZIP and not content.startswith(b"PK\x03\x04"):
         raise DocumentError("El contenido no corresponde a un documento Office/OpenDocument.")
+    if ext == ".chm" and not content.startswith(b"ITSF"):
+        raise DocumentError("El contenido no es una ayuda compilada .chm válida.")
     if ext in _OLE and not content.startswith(b"\xd0\xcf\x11\xe0"):
         raise DocumentError("El contenido no corresponde a un documento Office antiguo.")
     if ext in _TEXT:

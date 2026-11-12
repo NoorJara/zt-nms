@@ -43,6 +43,7 @@
   <h2 class="h3"><a href="/documents/{{ h.document_id }}/pages/{{ h.page_no }}?q={{ q | urlencode }}">{{ h.title }} —
     {{ 'pág.' if h.filename.lower().endswith(('.pdf', '.docx', '.odt')) else 'sección' }} {{ h.page_no }}{% if h.label %} ({{ h.label }}){% endif %}</a>
     {% if h.ocr %}<span class="status small">OCR</span>{% endif %}</h2>
+  {% if h.section %}<p class="small">{{ h.section }}</p>{% endif %}
   <p class="small muted">{{ [h.vendor, h.family, h.model, h.sw_version] | select | join(' · ') or 'sin aplicabilidad' }} · {{ doc_types.get(h.doc_type, h.doc_type) }}
     {% if h.filename.lower().endswith('.pdf') %} · <a href="/documents/{{ h.document_id }}/view#page={{ h.page_no }}" target="_blank" rel="noopener">abrir el PDF en la página {{ h.page_no }}</a>{% endif %}</p>
   <p class="snippet">{% set segs = h.segments %}{% include "_segments.html" %}</p>

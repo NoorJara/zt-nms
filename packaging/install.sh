@@ -97,6 +97,12 @@ else
   done < "$BUNDLE/.env.example"
   [[ $added -gt 0 ]] && echo "   $added variable(s) nuevas agregadas a $TARGET/.env"
 
+  # Document size limit: 50 MB (default until 0.2.0) is too small for vendor manuals (~100 MB PDFs).
+  if [[ "$(env_get ZTNMS_DOCS_MAX_MB)" == "50" ]]; then
+    sed -i "s|^ZTNMS_DOCS_MAX_MB=.*|ZTNMS_DOCS_MAX_MB=200|" "$TARGET/.env"
+    echo "   ZTNMS_DOCS_MAX_MB: 50 -> 200 (nuevo valor por defecto de $VERSION)"
+  fi
+
   # Active modules: if the value is exactly a default shipped by an earlier version (never edited),
   # move it to this version's default so new modules are enabled. A customised value is kept.
   new_modules="$(sed -n 's/^ZTNMS_MODULES=\([^#]*\).*/\1/p' "$BUNDLE/.env.example" | tr -d ' ')"

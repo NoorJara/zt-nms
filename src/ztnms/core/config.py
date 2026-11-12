@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     web_bind: str = "0.0.0.0"  # noqa: S104 - the web UI is meant to be reachable on the LAN
     web_https: bool = False  # mark the session cookie Secure (behind an HTTPS reverse proxy)
     session_idle_min: int = Field(default=480, ge=5)
-    docs_max_mb: int = Field(default=50, ge=1, le=1024)
+    docs_max_mb: int = Field(default=200, ge=1, le=1024)
     audit_retention_days: int = Field(default=365, ge=30)
 
     # zt-backup service (shown by the web; the service reads the same variables).

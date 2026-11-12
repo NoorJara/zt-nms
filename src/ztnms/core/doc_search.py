@@ -52,6 +52,7 @@ class Hit:
     filename: str
     page_no: int
     label: str | None
+    section: str | None
     ocr: bool
     rank: float
     vendor: str | None
@@ -88,7 +89,7 @@ WITH q AS (
          websearch_to_tsquery('ztnms_spanish', :q) AS es,
          websearch_to_tsquery('ztnms_simple', :q) AS si
 ), hits AS (
-  SELECT p.id, p.document_id, p.page_no, p.label, p.ocr, p.text, p.ts_config,
+  SELECT p.id, p.document_id, p.page_no, p.label, p.title, p.ocr, p.text, p.ts_config,
          CASE p.ts_config WHEN 'ztnms_english'::regconfig THEN q.en
                           WHEN 'ztnms_spanish'::regconfig THEN q.es ELSE q.si END AS query,
          p.tsv
@@ -98,7 +99,7 @@ WITH q AS (
       OR (p.ts_config = 'ztnms_simple'::regconfig AND p.tsv @@ q.si))
     {filters}
 )
-SELECT h.document_id, d.title, d.filename, h.page_no, h.label, h.ocr,
+SELECT h.document_id, d.title, d.filename, h.page_no, h.label, h.title AS section, h.ocr,
        ts_rank_cd(h.tsv, h.query) AS rank,
        d.vendor, d.family, d.model, d.sw_version, d.doc_type,
        ts_headline(h.ts_config, translate(h.text, '<>', '\u2039\u203a'), h.query, :headline)
@@ -161,7 +162,8 @@ async def search(
     ).all()
     total = int(rows[0].total) if rows else 0
     hits = [
-        Hit(r.document_id, r.title, r.filename, r.page_no, r.label, r.ocr, float(r.rank),
+        Hit(r.document_id, r.title, r.filename, r.page_no, r.label, r.section, r.ocr,
+            float(r.rank),
             r.vendor, r.family, r.model, r.sw_version, r.doc_type, segments(r.headline))
         for r in rows
     ]  # fmt: skip

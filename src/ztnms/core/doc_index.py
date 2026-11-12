@@ -104,8 +104,8 @@ async def process_document(
         await db.execute(delete(DocumentPage).where(DocumentPage.document_id == doc_id))
         config = ts_config_for(language)
         rows = [
-            {"document_id": doc_id, "page_no": p.number, "label": p.label, "text": p.text,
-             "ocr": p.ocr, "ts_config": config}
+            {"document_id": doc_id, "page_no": p.number, "label": p.label, "title": p.title,
+             "text": p.text, "ocr": p.ocr, "ts_config": config}
             for p in pages
         ]  # fmt: skip
         for i in range(0, len(rows), 500):

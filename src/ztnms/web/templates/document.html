@@ -40,7 +40,7 @@
   <h2>Páginas ({{ pages | length }})</h2>
   <table class="table"><tbody>{% for p in pages %}
     <tr><td class="nowrap"><a href="/documents/{{ doc.id }}/pages/{{ p[0] }}">{{ 'Pág.' if doc.filename.lower().endswith(('.pdf', '.docx', '.odt')) else 'Sección' }} {{ p[0] }}</a>{% if p[1] %} <span class="muted small">({{ p[1] }})</span>{% endif %}{% if p[2] %} <span class="status small">OCR</span>{% endif %}</td>
-      <td class="small muted">{{ p[3] }}…</td></tr>
+      <td class="small">{% if p[4] %}<strong>{{ p[4] }}</strong><br>{% endif %}<span class="muted">{{ p[3] }}…</span></td></tr>
   {% endfor %}</tbody></table>
 </section>
 {% endif %}

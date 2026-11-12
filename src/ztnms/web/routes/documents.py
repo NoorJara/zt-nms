@@ -220,7 +220,7 @@ async def _detail(
     pages = (
         await db.execute(
             select(DocumentPage.page_no, DocumentPage.label, DocumentPage.ocr,
-                   func.left(DocumentPage.text, 160))
+                   func.left(DocumentPage.text, 160), DocumentPage.title)
             .where(DocumentPage.document_id == doc.id)
             .order_by(DocumentPage.page_no)
             .limit(2000)

@@ -25,8 +25,10 @@ ARG ZTNMS_VERSION=dev
 LABEL org.opencontainers.image.title="zt-nms" \
       org.opencontainers.image.version="${ZTNMS_VERSION}"
 # Offline OCR for scanned manuals (ADR-027 D3): Tesseract with English and Spanish models.
+# 7-Zip unpacks compiled HTML help (.chm) manuals (ADR-028).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa \
+        7zip \
  && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 ztnms \
  && useradd --system --uid 10001 --gid ztnms --home-dir /nonexistent --shell /usr/sbin/nologin ztnms

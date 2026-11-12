@@ -354,3 +354,29 @@ sugerencias con LLDP. En desarrollo, el escaneo solo apunta a rangos del laborat
 - **D6** M3 es un solo hito. Manuales oficiales en `lab/samples-docs/` solo para evaluar `.hdx`/`.chm`.
 **Consecuencias:** imagen más grande (Tesseract, medido al cerrar); pysmi pasa a dependencia del producto
 (nunca descarga MIBs: solo lee archivos locales).
+
+## ADR-028 · 2026-11-11 · aceptada · Manuales Huawei reales: `.chm` soportado, `.hdx` pendiente, límites
+**Contexto:** evaluación (commit 9 de M3) con manuales oficiales del usuario en `lab/samples-docs/` (fuera de
+git y del bundle): NE40E V800R022C00 Configuration Guide (23 PDF por volumen, hasta 23 MB y 3602 páginas),
+NE40E V800R024C00 Feature Description (un PDF de 91,7 MB y 5672 páginas), Troubleshooting Guide en `.chm`
+(16 MB, 1614 temas), guías de instalación y un brochure. No hubo `.hdx`.
+**Resultados:** extracción de 11 701 páginas/temas en 31 s (sin OCR: todos tienen capa de texto); las
+etiquetas de página del PDF coinciden con la numeración impresa (p. ej. página física 1001 = «959»), por eso
+se citan ambas. Búsquedas reales («LDP session down», `"route-distinguisher"`, «BGP VPNv4 peer Idle»,
+«ping vpn-instance») responden en 7–104 ms con el documento y la página correctos; el filtro por versión
+V800R022 deja solo esos volúmenes. Consultas en español sobre manuales en inglés no encuentran nada (sin
+traducción no hay forma; queda para la búsqueda semántica de M11).
+**Decisión:**
+- **`.chm` soportado:** el worker lo descomprime con 7-Zip (paquete `7zip` de Debian en la imagen, 6,9 MB),
+  recorre los temas en el orden del índice `.hhc` y guarda cada tema como una sección con su ruta de títulos
+  (`document_page.title`, migración 0008); se quitan las líneas repetidas en más de la mitad de los temas
+  (copyright, «Next topic»). Rutas fuera de la carpeta descomprimida se ignoran.
+- **`.hdx` (HedEx):** sin muestra no se implementa; hipótesis a verificar: paquete comprimido de HTML con
+  índice, que encajaría en el mismo camino que `.chm`. Queda en el backlog hasta tener un archivo real.
+- **Límites:** `ZTNMS_DOCS_MAX_MB` por defecto 200 (antes 50; el instalador sube el valor viejo si no se
+  editó) y hasta 20 000 páginas por documento.
+- `<` y `>` se indexan como `‹ ›`: los prompts y parámetros de la CLI (`<HUAWEI>`, `<interface-type>`)
+  quedan buscables y se ven igual.
+**Consecuencias / propuestas (no implementadas):** subir un ZIP con varios manuales (los volúmenes vienen así)
+creando un documento por archivo con los mismos metadatos; sugerir vendor/familia/versión leyendo la portada
+(«HUAWEI NetEngine40E V800R022C00SPC600»).

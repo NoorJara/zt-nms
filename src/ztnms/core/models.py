@@ -108,6 +108,7 @@ class DocumentPage(Base):
     document_id: Mapped[int] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"))
     page_no: Mapped[int] = mapped_column(Integer)
     label: Mapped[str | None] = mapped_column(String(32))
+    title: Mapped[str | None] = mapped_column(String(500))  # section title (.chm topic path)
     text: Mapped[str] = mapped_column(Text)
     ocr: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # PostgreSQL regconfig of the document language (core.doc_index.ts_config_for).
