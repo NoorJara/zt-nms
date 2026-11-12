@@ -1,0 +1,9 @@
+{% if result.error %}
+<p class="alert error" role="alert">{{ result.error }}</p>
+{% else %}
+<div class="terminal-wrap">
+  <div class="terminal-head small muted">{{ result.node }} · <code>{{ result.command }}</code> · {{ result.seconds }} s</div>
+  <pre class="terminal">{{ result.output }}</pre>
+  {% if result.truncated %}<p class="muted small">Salida recortada a 200 000 caracteres.</p>{% endif %}
+</div>
+{% endif %}

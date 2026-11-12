@@ -78,3 +78,10 @@ h2.h3 { font-size: 1.05rem; margin: 0 0 .2rem; }
 label.item { display: inline-flex; margin: .1rem .6rem .1rem 0; }
 label.item.rec { font-weight: 600; }
 input.interval { width: 4.5rem; padding: .1rem .3rem; }
+
+/* Read-only CLI console (M5/E5): a terminal-looking block; the device's text is always escaped. */
+.terminal-wrap { margin-top: 1rem; }
+.terminal-head { padding: .35rem .6rem; background: var(--surface); border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; }
+pre.terminal { margin: 0; padding: .75rem; max-height: 32rem; overflow: auto; background: #0e1116; color: #d6e2d6; font: .85rem/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--border); border-radius: 0 0 6px 6px; white-space: pre; }
+.htmx-indicator { opacity: 0; transition: opacity .2s; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }

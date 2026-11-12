@@ -10,12 +10,13 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
 from ztnms.core import auth
+from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, Node, Site
 from ztnms.core.roles import UserRole
-from ztnms.modules.cli import access
+from ztnms.modules.cli import access, service
 from ztnms.web.app import render
-from ztnms.web.audit import audit_action
+from ztnms.web.audit import actor, audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 Admin = Annotated[auth.SessionInfo, Depends(require_permission("cli.manage"))]
@@ -150,6 +151,65 @@ async def defaults_save(request: Request, db: DB, info: Admin) -> Response:
     return RedirectResponse("/m/cli/?saved=1", status_code=303)
 
 
+def _spec(node: Node) -> CliSpec | None:
+    from ztnms.modules.discovery.service import catalog
+
+    profile = catalog().get(node.profile_id or "")
+    return profile.cli if profile else None
+
+
+MAX_SHOWN = 200_000
+
+
+@pages.post("/nodes/{node_id}/run", dependencies=[CSRF])
+async def node_run(request: Request, db: DB, info: Operator, node_id: int) -> Response:
+    """Run ONE allowed command key (never free text; ADR-029) and show its output as a terminal."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = await _form(request)
+    key = form.get("key", "")
+    params = {k[2:]: v for k, v in form.items() if k.startswith("p_")}
+    spec = _spec(node)
+    result: dict[str, Any] = {"key": key}
+    status = 200
+    if spec is None:
+        result["error"] = "El perfil de este equipo no define comandos CLI."
+        status = 400
+    else:
+        item = spec.allowed.get(key)
+        try:
+            if item is None or not item.web:
+                raise CliRefusedError(f"command key {key!r} is not in the allowed list")
+            results = await service.run_commands(
+                db,
+                get_state(request).settings,
+                node,
+                spec,
+                [key],
+                params={key: params},
+                actor=actor(request),
+            )
+            await db.commit()
+            r = results[0]
+            result.update(command=r.command, ok=r.ok, seconds=round(r.seconds, 1))
+            if r.ok:
+                text = r.output
+                result["output"] = text[:MAX_SHOWN]
+                result["truncated"] = len(text) > MAX_SHOWN
+            else:
+                result["error"] = r.error
+                status = 502
+        except access.CliNotConfiguredError as exc:
+            result["error"] = str(exc)
+            status = 400
+        except CliRefusedError as exc:
+            result["error"] = f"Rechazado: {exc}"
+            status = 400
+    result["node"] = node.sys_name or str(node.mgmt_ip)
+    return render(request, "cli/_result.html", info, result=result, status_code=status)
+
+
 # --- per-node access ----------------------------------------------------------------------------
 
 
@@ -177,6 +237,16 @@ async def node_page(
     except access.CliNotConfiguredError as exc:
         effective, problem = None, str(exc)
     can_edit = UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"])
+    spec = _spec(node)
+    menu = []
+    if spec is not None:
+        interfaces = sorted(await service.interface_names(db, node.id))
+        menu = [
+            {"key": k, "command": i.command, "why": i.why, "params": i.params}
+            for k, i in spec.allowed.items()
+            if i.web
+        ]
+        ctx.setdefault("interfaces", interfaces)
     return render(
         request,
         "cli/node.html",
@@ -187,6 +257,8 @@ async def node_page(
         effective=effective,
         problem=problem,
         can_edit=can_edit,
+        menu=menu,
+        has_spec=spec is not None,
         status_code=status_code,
         **ctx,
     )

@@ -28,5 +28,28 @@
   </form>
   {% endif %}
 </section>
-{% block console %}{% endblock %}
+<section class="card">
+  <h2>Consola de solo lectura</h2>
+  <p class="muted small">Solo comandos <code>display</code>/<code>show</code> de la lista permitida del perfil del equipo, elegidos de este menú
+    (no hay texto libre). Cada ejecución queda en la auditoría con quién, cuándo, nodo y comando.</p>
+  {% if effective and effective.method == 'telnet' %}<p class="alert warn">Este nodo usa <strong>Telnet</strong>: la sesión viaja en texto plano.</p>{% endif %}
+  {% if has_spec and menu %}
+  <form hx-post="/m/cli/nodes/{{ node.id }}/run" hx-target="#console-out" hx-indicator="#console-busy" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Comando
+      <select name="key" id="cli-key" onchange="document.querySelectorAll('.cli-param').forEach(e => e.hidden = e.dataset.key !== this.value)">
+        {% for m in menu %}<option value="{{ m.key }}">{{ m.command }}{% if m.why %} — {{ m.why }}{% endif %}</option>{% endfor %}
+      </select></label>
+    {% for m in menu %}{% for pname, ptype in m.params.items() %}
+    <label class="cli-param" data-key="{{ m.key }}"hidden>{{ pname }}
+      <select name="p_{{ pname }}">{% for i in interfaces %}<option>{{ i }}</option>{% endfor %}</select></label>
+    {% endfor %}{% endfor %}
+    <button type="submit" class="primary">Ejecutar</button>
+    <span id="console-busy" class="htmx-indicator muted small">ejecutando…</span>
+  </form>
+  <div id="console-out" aria-live="polite"></div>
+  <script>document.querySelectorAll('.cli-param').forEach(e => e.hidden = e.dataset.key !== document.getElementById('cli-key').value);</script>
+  {% elif has_spec %}<p class="muted">Sin comandos para consola.</p>
+  {% else %}<p class="muted">El perfil de este equipo no define comandos CLI (por ejemplo Ericsson, hasta tener una muestra real).</p>{% endif %}
+</section>
 {% endblock %}

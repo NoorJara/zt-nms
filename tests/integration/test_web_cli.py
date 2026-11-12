@@ -199,3 +199,94 @@ def test_node_access_inherits_and_is_editable(settings_clean: Settings) -> None:
         )
         assert bad.status_code == 400
     assert run(resolve()) == "telnet:2323:ops:node:en"
+
+
+async def _lab_node_ids(settings: Settings) -> dict[str, int]:
+    from tests.integration import cli_lab
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        fac = create_session_factory(engine)
+        async with fac() as db:
+            await cli_lab.clean(db)
+        return await cli_lab.lab_nodes(fac, settings, method="telnet")
+    finally:
+        await engine.dispose()
+
+
+async def _lab_clean(settings: Settings) -> None:
+    from tests.integration import cli_lab
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            await cli_lab.clean(db)
+    finally:
+        await engine.dispose()
+
+
+def test_web_console_runs_only_menu_keys_and_audits_each_command(settings_clean: Settings) -> None:
+    from tests.integration import cli_lab
+
+    settings = settings_clean
+    ids = run(_lab_node_ids(settings))
+    operator = make_user(settings, UserRole.OPERATOR, tag="clirun")
+    viewer = make_user(settings, UserRole.VIEWER, tag="cliro")
+    node = ids["zt-atn-sim"]
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, operator)
+            page = client.get(f"/m/cli/nodes/{node}")
+            assert page.status_code == 200
+            assert "display lldp neighbor" in page.text  # the menu offers the profile's commands
+            assert "system-view" not in page.text
+            ok = client.post(
+                f"/m/cli/nodes/{node}/run", data={"key": "lldp_neighbors", "csrf_token": csrf}
+            )
+            assert ok.status_code == 200, ok.text
+            assert "zt-xr-sim" in ok.text
+            assert "terminal" in ok.text
+            for bad in ("system-view", "display version | include x", "reboot", ""):
+                r = client.post(f"/m/cli/nodes/{node}/run", data={"key": bad, "csrf_token": csrf})
+                assert r.status_code == 400, bad
+                assert "Rechazado" in r.text
+            # a typed parameter must be an interface of THIS node (the lab node has none stored)
+            r = client.post(
+                f"/m/cli/nodes/{node}/run",
+                data={
+                    "key": "transceiver_interface",
+                    "p_ifname": "GigabitEthernet0/0/1",
+                    "csrf_token": csrf,
+                },
+            )
+            assert r.status_code == 400
+            # without the token nothing runs
+            assert (
+                client.post(f"/m/cli/nodes/{node}/run", data={"key": "version"}).status_code == 403
+            )
+
+            client.cookies.clear()
+            csrf_v = login(client, viewer)
+            denied = client.post(
+                f"/m/cli/nodes/{node}/run", data={"key": "version", "csrf_token": csrf_v}
+            )
+            assert denied.status_code == 403
+        assert cli_lab.forbidden_log() == ""
+
+        async def audited() -> list[str]:
+            engine = create_engine(settings, pool_size=1)
+            try:
+                async with create_session_factory(engine)() as db:
+                    rows = (
+                        await db.execute(select(AuditLog).where(AuditLog.action == "cli.run"))
+                    ).scalars()
+                    return [f"{r.username}|{r.summary}" for r in rows]
+            finally:
+                await engine.dispose()
+
+        entries = run(audited())
+        assert any(
+            e.startswith(f"{operator}|") and "display lldp neighbor -> ok" in e for e in entries
+        ), entries
+    finally:
+        run(_lab_clean(settings))
