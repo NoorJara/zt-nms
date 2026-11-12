@@ -533,7 +533,7 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
   fuentes vigentes discrepan (otro vecino u otro puerto), el enlace se marca `needs_review`; no se decide solo.
 - **Vecinos desconocidos:** un vecino LLDP/CDP cuya IP de gestión o chassis no corresponde a un nodo genera
   una **sugerencia de alta** (`node_suggestion`) que el operador acepta (crea el nodo) o ignora.
-- **Refresco:** cada 12 h por defecto (`ZTNMS_TOPOLOGY_LLDP_REFRESH_H`) y bajo demanda por nodo; el trap
+- **Refresco:** cada 12 h por defecto (política `topology_refresh_hours`) y bajo demanda por nodo; el trap
   `lldpRemTablesChange` dispara una recolección anticipada del nodo (con antirrebote).
 - Un enlace que deja de verse no se borra: se cierra su `valid_to` (historia para IA y auditoría).
 

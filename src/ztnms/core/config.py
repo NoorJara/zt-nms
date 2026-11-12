@@ -84,7 +84,6 @@ class Settings(BaseSettings):
     cli_command_timeout_s: float = Field(default=30.0, gt=0)
     cli_max_sessions: int = Field(default=8, ge=1)
     cli_per_node: int = Field(default=1, ge=1)
-    topology_lldp_refresh_h: float = Field(default=12.0, gt=0)
     status_check_s: int = Field(default=300, ge=30)
     event_retention_days: int = Field(default=90, ge=1)
 

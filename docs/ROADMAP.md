@@ -209,7 +209,7 @@ Orden: E6 → E2 → E5 → E3 → E1. **LLDP se descubre solo por CLI (SSH/Teln
 - **E2 Motor CLI + LLDP** (módulos `cli` y `topology`): sesión SSH (asyncssh) y Telnet propio, solo lectura, lista
   permitida por perfil (clave + parámetros tipados, ADR-029), límites de sesiones, auditoría. Parsers LLDP Huawei VRP,
   Cisco IOS XE/XR, Raisecom (sintético, `validated: false`); Ericsson sin parser. Tabla `lldp_neighbor`, matching por
-  chassis_id / IP de gestión / sysName, etapa `lldp` periódica (`ZTNMS_TOPOLOGY_LLDP_REFRESH_H`, 12 h) y refresco por nodo.
+  chassis_id / IP de gestión / sysName, etapa `lldp` periódica (política `topology_refresh_hours`, 12 h por defecto) y refresco por nodo.
 - **E5 CLI web:** menú de claves permitidas por nodo, salida monoespaciada, rol `operator`, advertencia de Telnet,
   cada ejecución en `audit_log`.
 - **E3 Validador de sitio/nodo** (módulo `validators`, mínimo): `GET /api/v1/validate/site/{site}` y `/node/{id}`,
