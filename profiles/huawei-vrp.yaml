@@ -66,11 +66,58 @@ families:
 validation:
   - recording: librenms/vrp_ne8000-m8.snmprec
     expect: {family: ne8000, model: NetEngine 8000 M8, os_version: "8.200", os_release: V800R012C10SPC300}
+    discover: {base: 10, interfaces: 152, optics: 36}
   - recording: librenms/vrp_ne.snmprec
     expect: {family: ne40e, model: null, os_version: null}
+    discover: {interfaces: 280, protocols: 50}
   - recording: librenms/vrp_ne05e.snmprec
     expect: {family: ne05e-ne08e, model: NE05E-SQ, os_version: "8.220", os_release: V800R022C00SPC600}
   - recording: librenms/vrp_5720.snmprec
     expect: {family: s-switch, model: S5720-56C-PWR-EI-AC, os_version: "5.170", os_release: V200R010C00SPC600}
+    discover: {base: 4, interfaces: 520, optics: 12, protocols: 2, lldp: 5}
   - recording: librenms/vrp_ce12804-entity.snmprec
     expect: {family: ce-switch, model: CE12804, os_version: "8.150", os_release: V200R002C50SPC800}
+  - recording: synthetic/huawei-atn-sim.snmprec   # synthetic (lab/scripts/gen_huawei_atn_sim.py)
+    expect: {family: atn, model: ATN 910C-B, os_version: "8.180", os_release: V300R005C10SPC200}
+    discover: {base: 4, interfaces: 64, optics: 12, protocols: 3, mpls: 7, lldp: 2}
+# How to read Huawei's own tables (HUAWEI-ENTITY-EXTENT-MIB; numeric OIDs, names are labels).
+# Rows are indexed by entPhysicalIndex: instances take the ENTITY-MIB name (@entity) of the base.
+discover:
+  - id: hw_entity_state
+    part: base
+    label: HUAWEI-ENTITY-EXTENT-MIB hwEntityStateTable
+    entry: 1.3.6.1.4.1.2011.5.25.31.1.1.1.1
+    columns: {cpu: 5, mem: 7, temp: 11}
+    key: "{@entity|_index}"
+    readings:
+      - {metric: cpu.usage, column: cpu, type: gauge, unit: "%", category: base, recommended: true,
+         when: [{column: cpu, op: gt, value: 0}]}
+      - {metric: mem.usage, column: mem, type: gauge, unit: "%", category: base, recommended: true,
+         when: [{column: mem, op: gt, value: 0}]}
+      - {metric: sensor.temperature, column: temp, type: gauge, unit: C, category: base,
+         invalid: [2147483647], when: [{column: temp, op: gt, value: 0}]}
+
+  - id: hw_optical
+    part: optics
+    label: HUAWEI-ENTITY-EXTENT-MIB hwOpticalModuleInfoTable
+    entry: 1.3.6.1.4.1.2011.5.25.31.1.1.3.1
+    # VRP 8: powers and thresholds in dBm x 100. -1 = no module (seen on VRP 5 switches).
+    columns: {temp: 5, bias: 7, rx: 8, tx: 9, rx_low: 13, rx_high: 14, tx_low: 15, tx_high: 16,
+              rx_low_warn: 20, rx_high_warn: 21, tx_low_warn: 22, tx_high_warn: 23,
+              vendor_name: 24, part_number: 25}
+    key: "{@entity|_index}"
+    filter: [{column: tx, op: ne, value: -1}]
+    component: {kind: optic, attrs: [vendor_name, part_number]}
+    readings:
+      - {metric: optic.rx_power, column: rx, type: gauge, unit: dBm, scale: 0.01, category: optics,
+         recommended: true, invalid: [2147483647, -2147483648],
+         thresholds: {alarm_low: rx_low, alarm_high: rx_high, warn_low: rx_low_warn,
+                      warn_high: rx_high_warn}}
+      - {metric: optic.tx_power, column: tx, type: gauge, unit: dBm, scale: 0.01, category: optics,
+         recommended: true, invalid: [2147483647, -2147483648],
+         thresholds: {alarm_low: tx_low, alarm_high: tx_high, warn_low: tx_low_warn,
+                      warn_high: tx_high_warn}}
+      - {metric: optic.temperature, column: temp, type: gauge, unit: C, category: optics,
+         invalid: [2147483647]}
+      - {metric: optic.bias, column: bias, type: gauge, unit: uA, category: optics,
+         invalid: [2147483647]}

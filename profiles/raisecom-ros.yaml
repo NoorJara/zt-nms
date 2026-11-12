@@ -14,3 +14,28 @@ extract:
 validation:
   - recording: librenms/raisecom-ros.snmprec
     expect: {model: RAX711-C-R, os_version: 6.2.0}
+    discover: {base: 2, interfaces: 52, lldp: 2}
+# How to read Raisecom ROS tables (ROSMGMT-SYSTEM-MIB / ROSMGMT-MEMORY-MIB; numeric OIDs).
+discover:
+  - id: ros_cpu
+    part: base
+    label: ROSMGMT-SYSTEM-MIB rosMgmtCpuUtilizationTable (1 minuto)
+    entry: 1.3.6.1.4.1.8886.60.1.1.1.2.1.1.1
+    # index = period.cpu; period 3 = oneMin
+    columns: {util: 3}
+    key: "cpu {_index.1}"
+    filter: [{column: _index.0, op: eq, value: 3}]
+    readings:
+      - {metric: cpu.usage, column: util, type: gauge, unit: "%", category: base,
+         recommended: true}
+
+  - id: ros_memory
+    part: base
+    label: ROSMGMT-MEMORY-MIB
+    entry: 1.3.6.1.4.1.8886.60.1.3.1.1
+    scalar: true
+    columns: {total: 1, util: 3}
+    key: memory
+    readings:
+      - {metric: mem.usage, column: util, type: gauge, unit: "%", category: base,
+         recommended: true}

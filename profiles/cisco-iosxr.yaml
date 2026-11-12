@@ -8,3 +8,57 @@ match:
   sys_descr_regex: ["IOS XR"]
 extract:
   - {from: sys_descr, regex: "Version (?P<os_version>[\\d.]+\\w*)"}
+# How to read Cisco's own tables (numeric OIDs; MIB names are labels). Not yet confirmed with a
+# recording that has them (the lab ASR920 recording has none): validate with a real walk.
+discover:
+  - id: cisco_cpu
+    part: base
+    label: CISCO-PROCESS-MIB cpmCPUTotalTable
+    entry: 1.3.6.1.4.1.9.9.109.1.1.1.1
+    columns: {cpu_5min: 8}
+    key: "cpu {_index}"
+    readings:
+      - {metric: cpu.usage, column: cpu_5min, type: gauge, unit: "%", category: base,
+         recommended: true}
+
+  - id: cisco_mempool
+    part: base
+    label: CISCO-ENHANCED-MEMPOOL-MIB cempMemPoolTable
+    entry: 1.3.6.1.4.1.9.9.221.1.1.1.1
+    columns: {name: 3, used: 18, free: 20}
+    key: "{name|_index}"
+    readings:
+      - {metric: mem.used, column: used, type: gauge, unit: bytes, category: base,
+         recommended: true, thresholds: {free: free}}
+
+  - id: cisco_sensor_env
+    part: base
+    label: CISCO-ENTITY-SENSOR-MIB entSensorValueTable (ambiente)
+    entry: 1.3.6.1.4.1.9.9.91.1.1.1.1
+    columns: {type: 1, scale: 2, precision: 3, value: 4, status: 5}
+    key: "{@entity|_index}"
+    filter: [{column: status, op: eq, value: 1}, {column: type, op: in, value: [3, 4, 5, 6, 8, 10]}]
+    readings:
+      - column: value
+        type: gauge
+        scale_from: [scale, precision]
+        metric_from:
+          column: type
+          map:
+            3: {metric: sensor.voltage, unit: V, category: base}
+            4: {metric: sensor.voltage, unit: V, category: base}
+            5: {metric: sensor.current, unit: A, category: base}
+            6: {metric: sensor.power, unit: W, category: base}
+            8: {metric: sensor.temperature, unit: C, category: base}
+            10: {metric: sensor.fan, unit: rpm, category: base}
+
+  - id: cisco_sensor_optics
+    part: optics
+    label: CISCO-ENTITY-SENSOR-MIB entSensorValueTable (dBm)
+    entry: 1.3.6.1.4.1.9.9.91.1.1.1.1
+    columns: {type: 1, scale: 2, precision: 3, value: 4, status: 5}
+    key: "{@entity|_index}"
+    filter: [{column: status, op: eq, value: 1}, {column: type, op: eq, value: 14}]
+    readings:
+      - {metric: optic.power, column: value, type: gauge, unit: dBm, category: optics,
+         recommended: true, scale_from: [scale, precision]}

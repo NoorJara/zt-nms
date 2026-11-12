@@ -1,4 +1,5 @@
-"""Onboarding pipeline stages of the ``discovery`` module (ARCHITECTURE 4.9).
+"""Onboarding pipeline stages of the ``discovery`` module (ARCHITECTURE 4.9): identify, discover,
+catalog.
 
 ``identify`` (M2 fingerprint) also checks the operator's vendor/model hint (ADR-025): a hint that
 disagrees with what the device says raises a visible warning and the detected values win; while the
@@ -15,7 +16,12 @@ from ztnms.core import inventory as inv
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.models import Node
 from ztnms.core.modules import StageContext, StageOutcome, StageStatus
+from ztnms.core.policy import Category
+from ztnms.modules.discovery.engine import Budget, discover
 from ztnms.modules.discovery.service import catalog, identify_node
+from ztnms.modules.discovery.spec import load_base
+from ztnms.modules.discovery.store import activate, catalog_counts, store_result
+from ztnms.modules.snmp.client import SnmpClient, SnmpError
 
 
 def _norm(value: str | None) -> str:
@@ -107,3 +113,110 @@ async def identify_stage(ctx: StageContext) -> StageOutcome:
         if hint and hint.get("mismatch"):
             result["hint_mismatch"] = hint["mismatch"]
         return StageOutcome(StageStatus.OK, None, result)
+
+
+def _parts(policy: Any) -> set[str]:
+    return {c.value for c in Category if policy.part_enabled(c)}
+
+
+async def discover_stage(ctx: StageContext) -> StageOutcome:
+    """Walk the generic base + the node's profile tables within the policy budget; store
+    components and catalog items (with re-discovery differences)."""
+    try:
+        box = SecretBox(ctx.settings.secret_key)
+    except CryptoError as exc:
+        return StageOutcome(StageStatus.FAILED, f"credenciales no disponibles: {exc}")
+    parts = _parts(ctx.policy)
+    if not parts:
+        return StageOutcome(StageStatus.SKIPPED, "todas las partes de discovery están apagadas")
+    async with ctx.db() as db:
+        node = await db.get(Node, ctx.node_id)
+        if node is None:
+            return StageOutcome(StageStatus.FAILED, "el nodo ya no existe")
+        cat = catalog()
+        profile = cat.get(node.profile_id or "") or cat.get("generic")
+        tables = load_base(cat.source) + (list(profile.discover) if profile else [])
+        eff = await inv.effective_profile(
+            db, box, node_cred_id=node.snmp_credential_id, site_id=node.site_id, role=node.role
+        )
+        if eff is None:
+            return StageOutcome(StageStatus.FAILED, "no hay perfil SNMP aplicable")
+        budget = Budget(
+            max_pdus=int(ctx.policy.get("discovery_max_pdus")),
+            max_seconds=float(ctx.policy.get("discovery_max_seconds")),
+            max_repetitions=int(ctx.policy.get("snmp_max_repetitions")),
+        )
+        try:
+            async with SnmpClient(
+                str(node.mgmt_ip),
+                eff.profile,
+                timeout=float(ctx.policy.get("snmp_timeout_s") or 3.0),
+                retries=int(ctx.policy.get("snmp_retries") or 0),
+            ) as client:
+                result = await discover(client, tables, enabled_parts=parts, budget=budget)
+        except SnmpError as exc:
+            return StageOutcome(StageStatus.FAILED, exc.message)
+        summary = await store_result(db, node.id, result, ctx.policy)
+        attrs = dict(node.attrs or {})
+        attrs["discovery"] = {
+            "at": datetime.now(UTC).isoformat(),
+            "pdus": result.pdus,
+            "max_pdus": budget.max_pdus,
+            "seconds": result.seconds,
+            "max_seconds": budget.max_seconds,
+            "incomplete": result.incomplete,
+            "tables": result.tables,
+            "parts": sorted(parts),
+            "profile": profile.id if profile else None,
+        }
+        node.attrs = attrs
+        node.last_discovery_at = datetime.now(UTC)
+        await db.commit()
+    total = sum(summary["counts"].values())
+    text = f"{total} ítems, {len(result.components)} componentes, {result.pdus} PDUs"
+    changes = []
+    if summary["new_components"]:
+        changes.append(f"+{len(summary['new_components'])} nuevos")
+    if summary["gone_components"]:
+        changes.append(f"-{len(summary['gone_components'])} desaparecidos")
+    if summary["renumbered"]:
+        changes.append(f"{len(summary['renumbered'])} renumerados")
+    if changes:
+        text += " · " + ", ".join(changes)
+    skipped = sorted({c.value for c in Category} - parts)
+    if skipped:
+        text += " · omitido por política: " + ", ".join(skipped)
+    return StageOutcome(
+        StageStatus.OK,
+        f"incompleto: {result.incomplete}" if result.incomplete else None,
+        {
+            "summary": text,
+            "counts": summary["counts"],
+            "new_components": summary["new_components"][:50],
+            "gone_components": summary["gone_components"][:50],
+            "renumbered": summary["renumbered"][:50],
+            "pdus": result.pdus,
+            "incomplete": result.incomplete,
+        },
+    )
+
+
+async def catalog_stage(ctx: StageContext) -> StageOutcome:
+    """Activate per the catalog mode and report counts per category."""
+    async with ctx.db() as db:
+        node = await db.get(Node, ctx.node_id)
+        if node is None:
+            return StageOutcome(StageStatus.FAILED, "el nodo ya no existe")
+        created = await activate(db, node.id, ctx.policy)
+        counts = await catalog_counts(db, node.id)
+        await db.commit()
+    mode = ctx.policy.catalog_mode.value
+    parts = ", ".join(f"{k} {v['total']}" for k, v in sorted(counts.items()) if v["total"])
+    text = f"modo {'automático' if mode == 'auto' else 'preguntar'}: {created} activados"
+    if parts:
+        text += f" · {parts}"
+    return StageOutcome(
+        StageStatus.OK,
+        None,
+        {"summary": text, "activated": created, "mode": mode, "counts": counts},
+    )

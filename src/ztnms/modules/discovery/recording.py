@@ -8,6 +8,7 @@ serves. Supports the tags fingerprinting needs (strings, hex strings, OIDs, numb
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -35,7 +36,21 @@ def _decode(tag: str, value: str) -> str | int | None:
         return value
 
 
+def _key(oid: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in oid.split(".") if p.isdigit())
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedWalk:
+    rows: list[tuple[str, str | int | None]]
+    pdus: int
+    complete: bool
+
+
 class RecordingAgent:
+    """GET and bounded GETBULK walks over a recording; PDUs are counted like a real agent would
+    need them (one per ``max_repetitions`` rows, plus the one that leaves the subtree)."""
+
     def __init__(self, path: Path) -> None:
         self.path = path
         self._data: dict[str, str | int | None] = {}
@@ -43,6 +58,28 @@ class RecordingAgent:
             parts = line.split("|", 2)
             if len(parts) == 3:
                 self._data[parts[0].lstrip(".")] = _decode(parts[1], parts[2])
+        self._sorted = sorted(self._data, key=_key)
+        self.pdus = 0
 
     async def get(self, oids: Sequence[str]) -> Mapping[str, str | int | None]:
+        self.pdus += 1
         return {oid: self._data.get(oid.lstrip(".")) for oid in oids}
+
+    async def walk(
+        self,
+        root: str,
+        *,
+        max_pdus: int = 50,
+        max_seconds: float = 20.0,
+        max_repetitions: int = 25,
+    ) -> RecordedWalk:
+        root = root.strip(".")
+        prefix = root + "."
+        rows = [(o, self._data[o]) for o in self._sorted if o.startswith(prefix)]
+        needed = len(rows) // max(1, max_repetitions) + 1
+        if needed > max_pdus:
+            kept = rows[: max_pdus * max_repetitions]
+            self.pdus += max_pdus
+            return RecordedWalk(kept, max_pdus, False)
+        self.pdus += needed
+        return RecordedWalk(rows, needed, True)

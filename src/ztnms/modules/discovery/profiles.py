@@ -17,7 +17,8 @@ Fingerprint part of the format (discovery tables come in M4)::
     families: [{id, label, match, validated}]   # first match wins
     models: {<sysObjectID>: <model name>}        # fallback when no model was extracted
     enterprises: {<number>: <vendor>}            # generic profiles: vendor by enterprise number
-    validation: [{recording: <path>, expect: {field: value}}]
+    validation: [{recording: <path>, expect: {field: value}, discover: {category: count}}]
+    discover: [<table spec>]                     # vendor tables (see spec.py); base in base/*.yaml
 
 MatchSpec (all present keys must hold): ``sys_object_id`` (exact, any of), ``sys_object_id_prefix``
 (any of), ``sys_descr_regex`` (any of), ``sys_descr_not_regex`` (none of), ``probe_exists`` /
@@ -35,6 +36,8 @@ from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from ztnms.modules.discovery.spec import TableSpec
 
 EXTRACT_FIELDS = frozenset({"os_version", "os_release", "model", "platform"})
 BASE_SOURCES = frozenset({"sys_descr", "sys_name", "sys_object_id"})
@@ -137,6 +140,8 @@ class Validation(BaseModel):
 
     recording: str  # relative to lab/recordings/
     expect: dict[str, str | None]
+    # Optional: catalog counts per category expected from this recording (make profiles-check).
+    discover: dict[str, int] | None = None
 
 
 class Profile(BaseModel):
@@ -154,6 +159,17 @@ class Profile(BaseModel):
     models: dict[str, str] = Field(default_factory=dict)
     enterprises: dict[int, str] = Field(default_factory=dict)
     validation: list[Validation] = Field(default_factory=list)
+    # How to read this vendor's own tables (spec.py); the generic base is in profiles/base/.
+    discover: list[TableSpec] = Field(default_factory=list)
+
+    @field_validator("discover")
+    @classmethod
+    def _discover_ids(cls, tables: list[TableSpec]) -> list[TableSpec]:
+        ids = [t.id for t in tables]
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        if dup:
+            raise ValueError(f"duplicate discover table id(s) {dup}")
+        return tables
 
     @field_validator("probes")
     @classmethod

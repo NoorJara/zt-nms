@@ -104,6 +104,7 @@ Nodos v2c (`lab/snmpsim/nodes.conf`, cada IP responde **solo** a su comunidad):
 | .15 | `zt-ericsson-ipos` | `librenms/ericsson-ipos_ssr8020` | Ericsson SSR 8020 (IPOS) | 193.218.1.17 |
 | .16 | `zt-ericsson-tn` | `librenms/ericsson-tn_tn` | Ericsson MINI-LINK TN | 193.81.1.1.3 |
 | .13 | `zt-generic` | `synthetic/generic-linux` | net-snmp Linux, contadores que avanzan | 8072.3.2.10 |
+| .22 | `zt-huawei-atn-sim` | `synthetic/huawei-atn-sim` | **Sintético** (escrito para zt-nms): Huawei ATN 910C-B con todas las categorías del catálogo (interfaces, ópticas con umbrales, CPU/memoria, LLDP, BGP, OSPF, LDP, TE, PW, VRF) | 2011.2.999.1 |
 
 (OIDs abreviados: prefijo `1.3.6.1.4.1.`.) No hay grabación pública de un ATN ni de un CX "puros": sus reglas de
 fingerprint quedan marcadas "sin validar con grabación" hasta tener un walk real anonimizado.
@@ -240,3 +241,10 @@ que no compila hace fallar el build de la imagen.
 **Manuales de muestra** (`lab/samples-docs/`, fuera de git y del bundle): manuales oficiales Huawei del
 usuario, usados solo para evaluar formatos y rendimiento (ADR-028). Los tests versionados generan sus propios
 documentos (`tests/docgen.py`: PDF con texto, PDF "escaneado", `.docx`, `.odt`, HTML) y un `.chm` sintético.
+
+## Nodo sintético para discovery y catálogo (M4)
+Las grabaciones públicas casi no traen MPLS ni LLDP coherente. `lab/scripts/gen_huawei_atn_sim.py` (solo Python
+estándar) genera `lab/recordings/synthetic/huawei-atn-sim.snmprec`: un ATN **inventado** (direcciones 198.18.0.0/15,
+sin datos reales) que expone cada categoría del catálogo. `--variant rediscovery` produce el mismo equipo tras un
+cambio (una interfaz menos, una nueva y el `Eth-Trunk1` renumerado) para probar el re-discovery sin red. No sirve
+para validar la familia ATN (`validated: false` hasta tener un walk real anonimizado).

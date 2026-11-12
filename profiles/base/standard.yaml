@@ -1,0 +1,193 @@
+# Generic discovery (ARCHITECTURE 4.3, ADR-031 D3): standard MIBs that ANY device may expose, walked
+# for every node before the vendor profile's own tables. Nothing here selects what to monitor: each
+# table is probed first and only what the device really has reaches its catalog.
+# OIDs are numeric (the MIB name is a label): the engine never needs the MIB files.
+# Interface types used below (IANAifType): 1 other, 6 ethernetCsmacd, 23 ppp, 24 softwareLoopback,
+# 53 propVirtual, 62 fastEther, 69 fastEtherFX, 117 gigabitEthernet.
+discover:
+  - id: system
+    part: base
+    label: SNMPv2-MIB system
+    entry: 1.3.6.1.2.1.1
+    scalar: true
+    columns: {uptime: 3}
+    key: system
+    readings:
+      - {metric: sys.uptime, column: uptime, type: gauge, unit: s, scale: 0.01, category: base,
+         recommended: true}
+
+  - id: if_table
+    part: interfaces
+    label: IF-MIB ifTable + ifXTable
+    entry: 1.3.6.1.2.1.2.2.1
+    columns: {descr: 2, type: 3, mtu: 4, speed: 5, admin: 7, oper: 8, in_octets: 10,
+              in_discards: 13, in_errors: 14, out_octets: 16, out_discards: 19, out_errors: 20}
+    also:
+      - entry: 1.3.6.1.2.1.31.1.1.1
+        columns: {name: 1, hc_in: 6, hc_out: 10, high_speed: 15, alias: 18}
+    key: "{name|descr}"
+    publish: ifname
+    component: {kind: interface, attrs: [descr, alias, type, admin, oper, high_speed, speed, mtu,
+                                         hc_in, in_octets]}
+    readings:
+      - {metric: if.in_octets, column: hc_in, fallback: in_octets, type: counter64,
+         fallback_type: counter32, unit: octets, category: interfaces,
+         recommended_when: [{column: oper, op: eq, value: 1}, {column: type, op: not_in,
+                                                                value: [1, 23, 24, 53]}]}
+      - {metric: if.out_octets, column: hc_out, fallback: out_octets, type: counter64,
+         fallback_type: counter32, unit: octets, category: interfaces,
+         recommended_when: [{column: oper, op: eq, value: 1}, {column: type, op: not_in,
+                                                                value: [1, 23, 24, 53]}]}
+      - {metric: if.in_errors, column: in_errors, type: counter32, unit: packets,
+         category: interfaces, recommended_when: [{column: oper, op: eq, value: 1},
+                                                  {column: type, op: in, value: [6, 62, 69, 117]}]}
+      - {metric: if.out_errors, column: out_errors, type: counter32, unit: packets,
+         category: interfaces, recommended_when: [{column: oper, op: eq, value: 1},
+                                                  {column: type, op: in, value: [6, 62, 69, 117]}]}
+      - {metric: if.in_discards, column: in_discards, type: counter32, unit: packets,
+         category: interfaces}
+      - {metric: if.out_discards, column: out_discards, type: counter32, unit: packets,
+         category: interfaces}
+      - {metric: if.oper_status, column: oper, type: enum, category: interfaces,
+         recommended_when: [{column: admin, op: eq, value: 1}]}
+      - {metric: if.speed, column: high_speed, type: gauge, unit: Mbps, category: interfaces}
+
+  - id: entity
+    part: base
+    label: ENTITY-MIB entPhysicalTable
+    entry: 1.3.6.1.2.1.47.1.1.1.1
+    columns: {descr: 2, class: 5, name: 7, serial: 11, model: 13}
+    key: "{name|descr|_index}"
+    publish: entity
+    component: {kind: entity, attrs: [descr, class, serial, model]}
+
+  - id: entity_sensor
+    part: base
+    label: ENTITY-SENSOR-MIB entPhySensorTable
+    entry: 1.3.6.1.2.1.99.1.1.1
+    columns: {type: 1, scale: 2, precision: 3, value: 4, status: 5}
+    key: "{@entity|_index}"
+    filter: [{column: status, op: eq, value: 1}]
+    readings:
+      - column: value
+        type: gauge
+        scale_from: [scale, precision]
+        metric_from:
+          column: type
+          map:
+            3: {metric: sensor.voltage, unit: V, category: base}
+            4: {metric: sensor.voltage, unit: V, category: base}
+            5: {metric: sensor.current, unit: A, category: base}
+            6: {metric: sensor.power, unit: W, category: base}
+            8: {metric: sensor.temperature, unit: C, category: base}
+            10: {metric: sensor.fan, unit: rpm, category: base}
+
+  - id: hr_processor
+    part: base
+    label: HOST-RESOURCES-MIB hrProcessorTable
+    entry: 1.3.6.1.2.1.25.3.3.1
+    columns: {load: 2}
+    key: "cpu {_index}"
+    readings:
+      - {metric: cpu.usage, column: load, type: gauge, unit: "%", category: base,
+         recommended: true}
+
+  - id: hr_storage_ram
+    part: base
+    label: HOST-RESOURCES-MIB hrStorageTable (RAM)
+    entry: 1.3.6.1.2.1.25.2.3.1
+    columns: {type: 2, descr: 3, units: 4, size: 5, used: 6}
+    key: "{descr|_index}"
+    filter: [{column: type, op: eq, value: "1.3.6.1.2.1.25.2.1.2"}]
+    readings:
+      - {metric: mem.used, column: used, type: gauge, unit: units, category: base,
+         recommended: true, thresholds: {size: size}}
+
+  - id: lldp_local
+    part: lldp
+    label: LLDP-MIB lldpLocPortTable
+    entry: 1.0.8802.1.1.2.1.3.7.1
+    columns: {port_id: 3, port_desc: 4}
+    key: "{port_id|port_desc}"
+    publish: lldp_port
+
+  - id: lldp_remote
+    part: lldp
+    label: LLDP-MIB lldpRemTable
+    entry: 1.0.8802.1.1.2.1.4.1.1
+    columns: {chassis_id: 5, port_id: 7, port_desc: 8, sys_name: 9}
+    key: "{@lldp_port:1|_index.1} > {sys_name|chassis_id}"
+    component:
+      kind: lldp_neighbor
+      attrs: [sys_name, chassis_id, port_id, port_desc]
+      extra: {local_port: "{@lldp_port:1|@ifname:1}"}
+    readings:
+      - {metric: lldp.neighbor, column: sys_name, fallback: chassis_id, type: text,
+         fallback_type: text, category: lldp, recommended: true}
+
+  - id: bgp_peer
+    part: protocols
+    label: BGP4-MIB bgpPeerTable
+    entry: 1.3.6.1.2.1.15.3.1
+    columns: {state: 2, admin: 3, remote_addr: 7, remote_as: 9}
+    key: "{remote_addr|_index}"
+    component: {kind: bgp_peer, attrs: [remote_as, admin]}
+    readings:
+      - {metric: bgp.peer_state, column: state, type: enum, category: protocols,
+         recommended_when: [{column: admin, op: eq, value: 2}]}
+
+  - id: ospf_neighbor
+    part: protocols
+    label: OSPF-MIB ospfNbrTable
+    entry: 1.3.6.1.2.1.14.10.1
+    columns: {ip: 1, rtr_id: 3, state: 6}
+    key: "{rtr_id|_index} ({ip})"
+    component: {kind: ospf_neighbor, attrs: [rtr_id, ip]}
+    readings:
+      - {metric: ospf.neighbor_state, column: state, type: enum, category: protocols,
+         recommended: true}
+
+  - id: ldp_session
+    part: mpls
+    label: MPLS-LDP-STD-MIB mplsLdpSessionTable
+    entry: 1.3.6.1.2.1.10.166.4.1.3.3.1
+    columns: {state: 2}
+    key: "ldp {_index}"
+    component: {kind: ldp_session}
+    readings:
+      - {metric: mpls.ldp_session_state, column: state, type: enum, category: mpls,
+         recommended: true}
+
+  - id: te_tunnel
+    part: mpls
+    label: MPLS-TE-STD-MIB mplsTunnelTable
+    entry: 1.3.6.1.2.1.10.166.3.2.2.1
+    columns: {name: 5, role: 10, admin: 34, oper: 35}
+    key: "{name|_index}"
+    component: {kind: te_tunnel, attrs: [role, admin]}
+    readings:
+      - {metric: mpls.tunnel_oper_status, column: oper, type: enum, category: mpls,
+         recommended_when: [{column: admin, op: eq, value: 1}]}
+
+  - id: pseudowire
+    part: mpls
+    label: PW-STD-MIB pwTable
+    entry: 1.3.6.1.2.1.10.246.1.2.1
+    columns: {peer: 9, pw_id: 12, name: 32, descr: 33, admin: 37, oper: 38}
+    key: "{name|_index} (pw-id {pw_id})"
+    component: {kind: pseudowire, attrs: [pw_id, peer, descr, admin]}
+    readings:
+      - {metric: mpls.pw_oper_status, column: oper, type: enum, category: mpls,
+         recommended_when: [{column: admin, op: eq, value: 1}]}
+
+  - id: l3vpn_vrf
+    part: mpls
+    label: MPLS-L3VPN-STD-MIB mplsL3VpnVrfTable
+    entry: 1.3.6.1.2.1.10.166.11.1.2.2.1
+    columns: {descr: 3, rd: 4, oper: 6, active_ifs: 7}
+    key: "{_index_str}"
+    component: {kind: vrf, attrs: [rd, descr]}
+    readings:
+      - {metric: mpls.vrf_oper_status, column: oper, type: enum, category: mpls,
+         recommended: true}
+      - {metric: mpls.vrf_active_interfaces, column: active_ifs, type: gauge, category: mpls}

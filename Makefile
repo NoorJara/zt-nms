@@ -21,7 +21,7 @@ bench-snmp: ## SNMP client benchmark (50 lab nodes, v2c and v3) -> docs/bench/sn
 	uv run python scripts/bench_snmp.py --nodes 50 --cycles 20 --out docs/bench/snmp-m2.md
 
 profiles-check: ## Validate every vendor profile against its test recordings (no code involved)
-	uv run python -m ztnms.modules.discovery.validate profiles lab/recordings
+	uv run python -m ztnms.modules.discovery.validate profiles lab/recordings --check-mib-names
 
 lint: ## ruff (lint + format check) and mypy
 	uv run ruff check .

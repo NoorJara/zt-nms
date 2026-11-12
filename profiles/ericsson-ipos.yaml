@@ -13,3 +13,16 @@ models:
 validation:
   - recording: librenms/ericsson-ipos_ssr8020.snmprec
     expect: {model: SSR 8020, os_version: 18.1.1.9.98p30}
+# How to read Ericsson IPOS tables (ERICSSON-ROUTER-CPU-METER-MIB; numeric OIDs). Not present in the
+# lab recording: validate with a real walk.
+discover:
+  - id: eri_cpu
+    part: base
+    label: ERICSSON-ROUTER-CPU-METER-MIB
+    entry: 1.3.6.1.4.1.193.218.2.6.1
+    scalar: true
+    columns: {avg_1min: 2, avg_5min: 3}
+    key: cpu
+    readings:
+      - {metric: cpu.usage, column: avg_5min, type: gauge, unit: "%", category: base,
+         recommended: true}

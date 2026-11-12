@@ -33,6 +33,18 @@ async def _identify(ctx: StageContext) -> StageOutcome:
     return await identify_stage(ctx)
 
 
+async def _discover(ctx: StageContext) -> StageOutcome:
+    from ztnms.modules.discovery.stages import discover_stage
+
+    return await discover_stage(ctx)
+
+
+async def _catalog(ctx: StageContext) -> StageOutcome:
+    from ztnms.modules.discovery.stages import catalog_stage
+
+    return await catalog_stage(ctx)
+
+
 MODULE = ModuleManifest(
     name="discovery",
     version="1.0.0",
@@ -44,5 +56,9 @@ MODULE = ModuleManifest(
     templates=_HERE / "templates",
     menu=(MenuEntry("Agregar nodo", "/m/discovery/nodes/new", UserRole.OPERATOR),),
     permissions={"discovery.add_node": UserRole.OPERATOR},
-    pipeline_stages=(PipelineStage("identify", "Identificar", 10, _identify),),
+    pipeline_stages=(
+        PipelineStage("identify", "Identificar", 10, _identify),
+        PipelineStage("discover", "Descubrir", 20, _discover, depends_on=("identify",)),
+        PipelineStage("catalog", "Catálogo", 30, _catalog, depends_on=("discover",)),
+    ),
 )

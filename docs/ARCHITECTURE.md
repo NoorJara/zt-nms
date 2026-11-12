@@ -265,6 +265,23 @@ Se relee en cada identificación: editar un perfil no requiere reiniciar.
 - Walks con GetBulk (max-repetitions adaptativo), una consulta concurrente por nodo, **presupuesto** por nodo
   (máx. PDUs y segundos) y solo las columnas necesarias, nunca el árbol completo.
 - Las etapas que corren (interfaces, protocolos, ópticas, MPLS, LLDP) las decide la política del nodo (§4.8).
+- **Implementación (M4, ADR-031 D2/D3):** un solo motor declarativo (`modules/discovery/engine.py`) recorre
+  primero la base genérica (`profiles/base/standard.yaml`: system, IF-MIB, ENTITY-MIB, ENTITY-SENSOR-MIB,
+  HOST-RESOURCES, LLDP-MIB, BGP4-MIB, OSPF-MIB, MPLS-LDP/TE/L3VPN-STD-MIB, PW-STD-MIB) y luego la sección
+  `discover` del perfil del nodo. Cada tabla declara entrada (OID numérico; el nombre de la MIB es etiqueta),
+  columnas, clave/instancia (plantillas con `{a|b}`, `_index`, `_index.N`, `_index_str` y búsquedas publicadas por
+  tablas anteriores como `@ifname` o `@entity`), filtros, componente y `readings` (métrica, tipo, unidad,
+  categoría, recomendado o `recommended_when`, escala, valores inválidos y **umbrales que reporta el equipo**).
+  Sondeo de existencia = GETBULK de 1 PDU con max-repetitions 1. Presupuesto PDUs/segundos/max-repetitions de
+  la política; al agotarse el resultado queda «incompleto» con la tabla donde se detuvo. Un timeout en tres
+  tablas corta el discovery. Las interfaces reciben banderas derivadas `up`, `physical`, `traffic` y
+  `lldp_neighbor` para los filtros del catálogo.
+- Persistencia (`store.py`): componentes por (tipo, clave) — un índice SNMP distinto es renumeración —, ítems
+  por (métrica, instancia); lo que deja de verse se cierra (`valid_to` / `gone_at`) solo si su tabla se leyó
+  completa en esta pasada. `make profiles-check` compara además los conteos por categoría de cada grabación
+  (`discover:` en el caso de validación) y, con `--check-mib-names`, que la etiqueta MIB de cada tabla
+  corresponda a su OID cuando la MIB está disponible localmente.
+- Etapas del pipeline: **identificar → descubrir → catálogo** (la última activa según el modo).
 
 ### 4.4 Catálogo (ADR-025)
 Lo encontrado se normaliza en ítems agrupados por **categoría con conteos**:

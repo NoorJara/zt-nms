@@ -11,3 +11,4 @@ extract:
 validation:
   - recording: synthetic/generic-linux.snmprec
     expect: {os: Linux, os_version: 6.1.0-28-amd64}
+    discover: {base: 1, interfaces: 8}
