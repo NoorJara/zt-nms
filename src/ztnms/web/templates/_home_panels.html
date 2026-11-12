@@ -3,7 +3,7 @@
 {%- endmacro %}
 {% macro meter(pct) -%}
 {% if pct is none %}<span class="muted">n/d</span>{% else %}
-<span class="meter" role="img" aria-label="{{ pct }}%"><span class="meter-bar {{ 'meter-hot' if pct >= 90 else ('meter-warm' if pct >= 75 else '') }}" style="width: {{ [pct, 100] | min }}%"></span></span> {{ '%.0f' | format(pct) }}%
+<meter class="meter" min="0" max="100" low="75" high="90" optimum="10" value="{{ pct }}" aria-label="{{ pct }}%">{{ pct }}%</meter> {{ '%.0f' | format(pct) }}%
 {%- endif %}
 {%- endmacro %}
 <div class="grid-2">

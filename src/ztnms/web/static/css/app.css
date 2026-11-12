@@ -104,8 +104,7 @@ a.tile:hover { border-color: currentColor; }
 .tile-n { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
 .tile-l { font-size: .78rem; opacity: .8; }
 .tile-ok .tile-n { color: #1f7a3a; } .tile-down .tile-n { color: #b42318; } .tile-warn .tile-n { color: #b7791f; } .tile-na .tile-n { color: #667085; }
-.meter { display: inline-block; width: 8rem; height: .6rem; vertical-align: middle; background: var(--border); border-radius: 3px; overflow: hidden; }
-.meter-bar { display: block; height: 100%; background: #1f7a3a; } .meter-warm { background: #b7791f; } .meter-hot { background: #b42318; }
+.meter { width: 8rem; height: .7rem; vertical-align: middle; }
 ul.events { list-style: none; margin: 0; padding: 0; max-height: 16rem; overflow: auto; }
 ul.events li { padding: .25rem 0; border-bottom: 1px solid var(--border); }
 .ev-kind { font-weight: 600; margin: 0 .35rem; } .ev-error { border-left: 3px solid #b42318; padding-left: .4rem; } .ev-warn { border-left: 3px solid #b7791f; padding-left: .4rem; }

@@ -22,9 +22,13 @@ def test_vendored_assets_match_recorded_hashes() -> None:
 
 def test_templates_have_no_inline_scripts_or_styles() -> None:
     """The CSP forbids inline scripts/styles; keep templates compatible with it."""
-    templates = Path(ztnms.web.__file__).parent / "templates"
-    for tpl in templates.rglob("*.html"):
+    web = Path(ztnms.web.__file__).parent
+    modules = web.parent / "modules"
+    found = [*(web / "templates").rglob("*.html"), *modules.glob("*/templates/**/*.html")]
+    assert any("modules" in str(f) for f in found), "module templates are not being checked"
+    for tpl in found:
         text = tpl.read_text()
-        assert not re.search(r"<script(?![^>]*\bsrc=)", text), tpl.name
-        assert "<style" not in text, tpl.name
-        assert " style=" not in text, tpl.name
+        assert not re.search(r"<script(?![^>]*\bsrc=)", text), tpl
+        assert "<style" not in text, tpl
+        assert " style=" not in text, tpl
+        assert not re.search(r"\son[a-z]+=", text), f"inline event handler in {tpl}"

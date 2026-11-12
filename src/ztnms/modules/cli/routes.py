@@ -189,8 +189,10 @@ async def node_run(request: Request, db: DB, info: Operator, node_id: int) -> Re
         raise HTTPException(404, "Nodo no encontrado.")
     form = await _form(request)
     key = form.get("key", "")
-    params = {k[2:]: v for k, v in form.items() if k.startswith("p_")}
     spec = _spec(node)
+    declared = spec.allowed[key].params if spec is not None and key in spec.allowed else {}
+    # only the parameters the chosen command declares; an empty value counts as missing
+    params = {k[2:]: v for k, v in form.items() if k.startswith("p_") and k[2:] in declared and v}
     result: dict[str, Any] = {"key": key}
     status = 200
     if spec is None:
