@@ -28,7 +28,9 @@ OcrFn = Callable[[bytes, list[doc_extract.Page]], list[doc_extract.Page]]
 
 
 def _ocr_hook() -> OcrFn | None:
-    return None  # OCR (Tesseract) is wired in the next step
+    from ztnms.core import doc_ocr
+
+    return doc_ocr.ocr_pages if doc_ocr.available() else None
 
 
 def run_extraction(filename: str, data: bytes, ocr: OcrFn | None) -> list[doc_extract.Page]:

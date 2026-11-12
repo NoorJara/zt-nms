@@ -1,5 +1,6 @@
 """Documents with applicability metadata and page-by-page text extraction by the worker task."""
 
+import shutil
 from collections.abc import Iterator
 
 import pytest
@@ -112,3 +113,18 @@ def test_viewer_cannot_edit_and_bad_metadata_is_rejected(
     )
     assert r.status_code == 400
     assert "Tipo de documento" in r.text
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+def test_scanned_pdf_is_read_with_ocr(web: TestClient, settings: Settings) -> None:
+    from ztnms.core.doc_ocr import ocr_pages
+
+    token = login(web, make_user(settings, UserRole.OPERATOR))
+    scan = docgen.scanned_pdf(["Alarm handling\nZTOCRWORD appears only in the image"])
+    upload(web, token, f"{PREFIX}scan", "escaneado.pdf", scan, doc_type="alarms")
+    run(_drain(settings, ocr=ocr_pages))
+    doc = run(_docs(settings))[f"{PREFIX}scan"]
+    assert (doc.extract_status, doc.pages, doc.ocr_pages) == ("ocr", 1, 1)
+    page = web.get(f"/documents/{doc.id}/pages/1").text
+    assert "ZTOCRWORD" in page
+    assert "texto obtenido con OCR" in page

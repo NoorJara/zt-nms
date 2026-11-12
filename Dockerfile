@@ -24,6 +24,10 @@ FROM python:3.12.15-slim-trixie AS runtime
 ARG ZTNMS_VERSION=dev
 LABEL org.opencontainers.image.title="zt-nms" \
       org.opencontainers.image.version="${ZTNMS_VERSION}"
+# Offline OCR for scanned manuals (ADR-027 D3): Tesseract with English and Spanish models.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 ztnms \
  && useradd --system --uid 10001 --gid ztnms --home-dir /nonexistent --shell /usr/sbin/nologin ztnms
 COPY --from=build /opt/venv /opt/venv
