@@ -492,7 +492,9 @@ LLDP en el simulador). Chocaba con ARCHITECTURE §6.5 (SNMP > CLI), con "fuera d
 - **D3 CLI web:** solo claves de la lista permitida del perfil con parámetros tipados (menú), nunca texto libre
   (ADR-011/029). Rol mínimo `operator`; cada ejecución va a `audit_log`.
 - **D4** Raisecom: parser con fixtures sintéticos y `validated: false`. Ericsson: sin parser hasta tener una muestra real.
-- **D5** Telnet con cliente propio (sin dependencia nueva); SSH con `asyncssh` (ya dependencia). Ambos son transportes
+- **D5** Telnet con cliente propio (sin dependencia nueva); SSH con `asyncssh`. (Corrección del cierre: `asyncssh` estaba solo en el grupo
+  de laboratorio y NO era dependencia del producto; la instalación limpia lo detectó y pasó a `[project].dependencies`.
+  `tests/unit/test_runtime_dependencies.py` verifica ahora que todo import de `src/` esté declarado.) Ambos son transportes
   de primera clase del motor CLI. Sin Netmiko ni Scrapli (ADR-029 ya fija lista cerrada y parsers propios).
 - **D6** El validador de M5 es mínimo (lecturas en vivo, umbrales en `validations/optics.yaml`); M6 lo reemplaza por
   `validators.run` con motor de reglas e historial, y conserva la API `GET /api/v1/validate/...`.
