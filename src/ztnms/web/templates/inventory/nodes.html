@@ -12,7 +12,7 @@
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>IP</th><th>Nombre</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>Sitio</th><th>Estado</th></tr></thead>
+    <thead><tr><th>IP</th><th>Nombre</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>Sitio</th><th>Estado</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
     <tbody>
     {% for n, site_name in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
     <tr>
@@ -25,6 +25,8 @@
       <td class="small">{{ sn.get('version', '—') }}</td>
       <td>{{ site_name }}</td>
       <td><span class="status status-{{ n.status }}">{{ n.status }}</span></td>
+      <td>{% set ps = pipeline_state.get(n.id, 'none') %}{% if ps != 'none' %}<span class="stage stage-{{ ps }}">{{ {'pending': 'pendiente', 'running': 'en curso', 'ok': 'ok', 'failed': 'falló', 'blocked': 'bloqueada'}[ps] }}</span>{% else %}—{% endif %}</td>
+      <td>{% if catalog_items.get(n.id) %}<a href="/inventory/nodes/{{ n.id }}/catalog">{{ catalog_items[n.id] }} ítems</a>{% else %}—{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

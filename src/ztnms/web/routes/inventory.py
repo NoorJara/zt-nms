@@ -12,9 +12,10 @@ from sqlalchemy import func, select
 from ztnms.core import audit, auth, pipeline
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
+from ztnms.core.catalog import catalog_counts
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Node, Site, SnmpCredential
+from ztnms.core.models import CatalogItem, Node, NodeStage, Site, SnmpCredential
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_credential, snap_node, snap_site
@@ -309,10 +310,31 @@ async def nodes(request: Request, db: DB, info: Viewer, site: int | None = None)
         stmt = stmt.where(Node.site_id == site)
     rows = (await db.execute(stmt)).all()
     sites_ = list((await db.execute(select(Site).order_by(Site.name))).scalars())
+    stages = get_state(request).modules.pipeline_stages
+    ids = [n.id for n, _ in rows]
+    by_node: dict[int, dict[str, Any]] = {}
+    if ids:
+        for st in (await db.execute(select(NodeStage).where(NodeStage.node_id.in_(ids)))).scalars():
+            by_node.setdefault(st.node_id, {})[st.stage] = st
+    items = (
+        dict(
+            (
+                await db.execute(
+                    select(CatalogItem.node_id, func.count())
+                    .where(CatalogItem.node_id.in_(ids), CatalogItem.gone_at.is_(None))
+                    .group_by(CatalogItem.node_id)
+                )
+            ).all()
+        )
+        if ids
+        else {}
+    )
     return render(
         request,
         "inventory/nodes.html",
         info,
+        pipeline_state={i: pipeline.summary(stages, by_node.get(i, {})) for i in ids},
+        catalog_items=items,
         rows=rows,
         sites=sites_,
         site_filter=site,
@@ -348,6 +370,8 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         site=site,
         effective=effective,
         policy=eff_policy,
+        catalog_counts=await catalog_counts(db, node_id),
+        categories=list(pol.Category),
         policy_fields=pol.FIELD_LABELS,
         fp=(node.attrs or {}).get("fingerprint", {}),
         snmp=(node.attrs or {}).get("snmp", {}),

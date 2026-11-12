@@ -298,6 +298,13 @@ Cada ítem trae: métrica, instancia (ej. `GE0/1/0`), cómo leerla (OID/tabla de
 (gauge/counter32/counter64/enum), unidad, intervalo sugerido y si es **recomendado** (lo indica el perfil para
 su categoría y, a futuro, el uso real en la flota). En la web: **"Activar recomendados"**, selección por ítem y
 por categoría, e **intervalo por categoría** (sobrescribible por ítem).
+- **Implementación (M4):** página *Catálogo* del nodo (`/inventory/nodes/<id>/catalog`, permiso
+  `core.catalog.manage` = operador): pestañas por categoría con total / recomendados / activos, ítems agrupados
+  por instancia con el valor y los umbrales leídos en el discovery, filtros de interfaces (up, con tráfico, con
+  vecino LLDP, físicas, subinterfaces); acciones sobre lo mostrado: guardar selección, activar recomendados,
+  activar o desactivar la categoría, intervalo de la categoría o por ítem. Desactivar deja un
+  `monitored_item` con `enabled=false`, así el modo automático nunca reactiva lo que el operador apagó. La
+  lista de nodos muestra el estado de incorporación y cuántos ítems tiene cada catálogo.
 
 ### 4.5 Activación y modo del catálogo
 Dos modos, elegidos por la política (§4.8):

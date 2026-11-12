@@ -19,11 +19,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core.catalog import catalog_counts
 from ztnms.core.models import CatalogItem, MonitoredItem, NodeComponent
 from ztnms.core.policy import CatalogMode, EffectivePolicy
 from ztnms.modules.discovery.engine import DiscoveryResult
 
 READ_OK = ("found", "absent")
+__all__ = ["activate", "catalog_counts", "store_result"]
 
 
 def _jsonable(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -171,22 +173,3 @@ async def activate(
         created += 1
     await db.flush()
     return created
-
-
-async def catalog_counts(db: AsyncSession, node_id: int) -> dict[str, dict[str, int]]:
-    """Per category: total items, recommended, monitored (enabled), gone."""
-    out: dict[str, dict[str, int]] = {}
-    rows = await db.execute(
-        select(CatalogItem, MonitoredItem.enabled)
-        .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
-        .where(CatalogItem.node_id == node_id)
-    )
-    for item, enabled in rows:
-        c = out.setdefault(item.category, {"total": 0, "recommended": 0, "monitored": 0, "gone": 0})
-        if item.gone_at is not None:
-            c["gone"] += 1
-            continue
-        c["total"] += 1
-        c["recommended"] += int(item.recommended)
-        c["monitored"] += int(bool(enabled))
-    return out

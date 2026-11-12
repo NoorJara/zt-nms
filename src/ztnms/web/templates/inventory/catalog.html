@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Catálogo — {{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block content %}
+<h1>Catálogo de <a href="/inventory/nodes/{{ node.id }}">{{ node.sys_name or node.mgmt_ip }}</a></h1>
+{% if request.query_params.get('saved') %}{% set s = request.query_params.get('saved').split('-') %}<p class="alert ok">Guardado: {{ s[0] }} activados, {{ s[1] }} desactivados.</p>{% endif %}
+<p class="muted">Lo que <strong>este equipo</strong> tiene, según su último discovery{% if discovery.get('at') %} ({{ discovery.at[:19] | replace('T', ' ') }}, {{ discovery.pdus }} PDUs){% endif %}.
+  Modo de la política: <strong>{{ 'activar recomendados automáticamente' if policy.catalog_mode.value == 'auto' else 'preguntar' }}</strong>.
+  Lo activado se consulta desde el poller (M8).</p>
+{% if discovery.get('incomplete') %}<p class="alert warn">Discovery incompleto: {{ discovery.incomplete }}. Suba el presupuesto en la política si hace falta.</p>{% endif %}
+{% if not categories %}
+<p class="alert warn">Sin catálogo todavía: el nodo no se ha descubierto (ver «Incorporación» en su ficha).</p>
+{% else %}
+<nav class="tabs row">
+  {% for c in categories %}{% set n = counts[c.value] %}
+  <a href="?category={{ c.value }}"{% if c.value == current %} class="active"{% endif %}>{{ c.label }} <span class="muted small">{{ n.total }} · rec. {{ n.recommended }} · activos {{ n.monitored }}</span></a>
+  {% endfor %}
+</nav>
+{% if current == 'interfaces' %}
+<form method="get" class="row small">
+  <input type="hidden" name="category" value="interfaces">
+  <label class="check"><input type="checkbox" name="up" value="1"{% if 'up' in filters %} checked{% endif %}> solo up</label>
+  <label class="check"><input type="checkbox" name="traffic" value="1"{% if 'traffic' in filters %} checked{% endif %}> con tráfico</label>
+  <label class="check"><input type="checkbox" name="lldp" value="1"{% if 'lldp' in filters %} checked{% endif %}> con vecino LLDP</label>
+  <label class="check"><input type="checkbox" name="physical" value="1"{% if 'physical' in filters %} checked{% endif %}> físicas</label>
+  <label class="check"><input type="checkbox" name="sub" value="1"{% if 'sub' in filters %} checked{% endif %}> subinterfaces</label>
+  <button type="submit">Filtrar</button>
+</form>
+{% endif %}
+<form method="post" action="/inventory/nodes/{{ node.id }}/catalog/{{ current }}" class="form">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+  <section class="card table-wrap">
+    <p class="muted small">{{ rows | length }} instancia(s) mostradas{% if filters %} con filtros{% endif %}. Las acciones solo afectan lo mostrado.</p>
+    <table class="table compact">
+      <thead><tr><th>Instancia</th><th>Ítems (marcado = monitorear; ★ recomendado)</th></tr></thead>
+      <tbody>
+      {% for instance, attrs, items in rows %}
+      <tr>
+        <td class="nowrap">{{ instance }}
+          {% if attrs %}<br><span class="muted small">{% if attrs.get('alias') %}{{ attrs.alias }} · {% endif %}{% if 'up' in attrs %}{{ 'up' if attrs.up else 'down' }}{% endif %}{% if attrs.get('physical') %} · física{% endif %}{% if attrs.get('traffic') %} · tráfico{% endif %}{% if attrs.get('lldp_neighbor') %} · LLDP{% endif %}{% if attrs.get('vendor_name') %}{{ attrs.vendor_name }} {{ attrs.get('part_number') or '' }}{% endif %}</span>{% endif %}
+        </td>
+        <td>
+          {% for item, mon in items %}
+          <input type="hidden" name="shown" value="{{ item.id }}">
+          <label class="check item{% if item.recommended %} rec{% endif %}" title="{{ item.oid }} · {{ item.value_type }}{% if item.unit %} · {{ item.unit }}{% endif %}">
+            <input type="checkbox" name="item" value="{{ item.id }}"{% if mon and mon.enabled %} checked{% endif %}{% if not can_manage %} disabled{% endif %}>
+            {{ item.metric_key }}{% if item.recommended %} ★{% endif %}
+            {% if item.attrs.get('value_at_discovery') is not none %}<span class="muted small">{{ item.attrs.value_at_discovery }}{{ ' ' ~ item.unit if item.unit else '' }}</span>{% endif %}
+            {% if item.attrs.get('thresholds') %}<span class="muted small">[{% for k, v in item.attrs.thresholds.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}]</span>{% endif %}
+            {% if can_manage %}<input class="interval" name="interval_{{ item.id }}" inputmode="numeric" size="5" placeholder="{{ mon.interval_s if mon else item.suggested_interval_s }}" title="intervalo (s) de este ítem">{% endif %}
+          </label>
+          {% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% if can_manage %}
+  <div class="row">
+    <label>Intervalo de la categoría (s) <input name="category_interval" inputmode="numeric" size="6" placeholder="{{ policy.interval_for(current) }}"></label>
+    <button type="submit" name="action" value="save" class="primary">Guardar selección</button>
+    <button type="submit" name="action" value="recommended">Activar recomendados</button>
+    <button type="submit" name="action" value="all">Activar toda la categoría</button>
+    <button type="submit" name="action" value="none" class="danger">Desactivar la categoría</button>
+  </div>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}

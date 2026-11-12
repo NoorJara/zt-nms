@@ -72,3 +72,9 @@ h2.h3 { font-size: 1.05rem; margin: 0 0 .2rem; }
 .stage-ok{background:#e3f4e8;color:#1d6b35}.stage-failed{background:#fde4e4;color:#9b1c1c}
 .stage-blocked{background:#fff1d6;color:#8a5a00}.stage-pending,.stage-running{background:#e6eefc;color:#1f4fa3}
 .stage-skipped{background:#eee;color:#555}
+.tabs { gap: .3rem; flex-wrap: wrap; margin: .5rem 0; }
+.tabs a { padding: .3rem .7rem; border: 1px solid var(--border); border-radius: 4px; text-decoration: none; }
+.tabs a.active { border-color: var(--accent); font-weight: 600; }
+label.item { display: inline-flex; margin: .1rem .6rem .1rem 0; }
+label.item.rec { font-weight: 600; }
+input.interval { width: 4.5rem; padding: .1rem .3rem; }

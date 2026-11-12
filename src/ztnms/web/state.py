@@ -21,6 +21,7 @@ CORE_PERMISSIONS: dict[str, UserRole] = {
     "core.inventory.edit": UserRole.OPERATOR,
     "core.credentials.manage": UserRole.ADMIN,
     "core.policies.manage": UserRole.ADMIN,
+    "core.catalog.manage": UserRole.OPERATOR,
     "core.audit.view": UserRole.ADMIN,
     "core.backups.manage": UserRole.ADMIN,
 }
