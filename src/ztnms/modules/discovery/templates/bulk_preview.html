@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Alta masiva — vista previa{% endblock %}
+{% block content %}
+<h1>Alta masiva: vista previa</h1>
+{% if request.query_params.get('done') %}<p class="alert ok">{{ counts.added }} nodos agregados; su incorporación corre en segundo plano (ver <a href="/inventory/nodes">Nodos</a>).</p>{% endif %}
+<p><strong>{{ counts.pending }}</strong> por agregar · <strong>{{ counts.duplicate }}</strong> duplicados · <strong>{{ counts.invalid }}</strong> con error
+  {% if counts.added %}· {{ counts.added }} agregados{% endif %}{% if counts.rejected %}· {{ counts.rejected }} descartados{% endif %}</p>
+{% if counts.pending %}
+<div class="row">
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/confirm" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    {% if create_sites %}<input type="hidden" name="create_sites" value="1">{% endif %}
+    <button type="submit" class="primary">Agregar {{ counts.pending }} nodos</button>
+  </form>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/discard" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Descartar</button>
+  </form>
+</div>
+{% else %}<p><a href="/m/discovery/bulk">Nueva carga</a></p>{% endif %}
+<section class="card table-wrap">
+  <table class="table compact">
+    <thead><tr><th>Línea</th><th>IP</th><th>Nombre</th><th>Sitio</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.line_no }}</td>
+      <td>{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.mgmt_ip }}</a>{% else %}{{ r.mgmt_ip or r.data.get('ip') }}{% endif %}</td>
+      <td>{{ r.data.get('name') or '' }}</td>
+      <td>{{ r.data.get('site') or '(por defecto)' }}</td>
+      <td>{{ r.data.get('role') or '' }}</td>
+      <td class="small">{{ r.data.get('hint_vendor') or '' }} {{ r.data.get('hint_model') or '' }}</td>
+      <td class="small">{{ r.data.get('credential') or '(heredado)' }}</td>
+      <td><span class="stage stage-{{ {'pending': 'pending', 'added': 'ok', 'invalid': 'failed', 'duplicate': 'blocked', 'rejected': 'skipped'}[r.status] }}">{{ {'pending': 'se agregará', 'added': 'agregado', 'invalid': 'error', 'duplicate': 'duplicado', 'rejected': 'descartado'}[r.status] }}</span>
+        {% if r.problem %}<span class="small"> {{ r.problem }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -333,6 +333,11 @@ Todas las fuentes producen **candidatos** que entran al **mismo pipeline** (§4.
 - **Conectores externos** (§10): lo importado entra como candidato "no verificado".
 Tabla `node_candidate` (fuente, IP, datos propuestos, estado pendiente/aprobado/rechazado/agregado, regla que lo
 generó, decidido por). `node_suggestion` de §6.5 es un caso de candidato.
+- **Implementación (M4, `core/candidates.py`):** *Alta masiva* (`/m/discovery/bulk`): lista pegada o CSV (hasta
+  5000 líneas, 2 MB; encabezado opcional con alias; separador coma, punto y coma o tabulador). La vista previa
+  crea solo candidatos (`pending` / `invalid` con motivo / `duplicate`: IP ya existente o repetida en la lista);
+  confirmar crea los nodos válidos (y los sitios que falten, si se pidió), encola su pipeline y deja cada
+  candidato `added` con su nodo; descartar los deja `rejected`. Todo auditado.
 
 ### 4.8 Políticas (ADR-026)
 Heredables **global → sitio → rol → nodo** (gana la más específica, campo por campo). Una política define

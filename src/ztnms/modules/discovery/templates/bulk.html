@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Alta masiva{% endblock %}
+{% block content %}
+<h1>Alta masiva de nodos</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if request.query_params.get('discarded') %}<p class="alert ok">Carga descartada: no se agregó nada.</p>{% endif %}
+<p class="muted">Pegue una lista o suba un CSV. Columnas (el encabezado es opcional; separador coma, punto y coma o tabulador):
+  <code>{{ columns | join(', ') }}</code>. Solo <code>ip</code> es obligatoria: lo demás toma los valores por defecto de abajo.
+  <code>vendor</code> y <code>modelo</code> son una pista que se verifica; <code>perfil</code> es el nombre de un perfil SNMP.
+  Nada se agrega hasta confirmar la vista previa.</p>
+<section class="card">
+  <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Lista
+      <textarea name="list" rows="10" placeholder="ip,nombre,sitio,rol,vendor,modelo,perfil&#10;10.0.0.1,pe1,Sitio Norte,PE,Huawei,NE40E,&#10;10.0.0.2">{{ form.get('list', '') }}</textarea>
+    </label>
+    <label>…o archivo CSV <input type="file" name="file" accept=".csv,.txt,text/csv,text/plain"></label>
+    <div class="row">
+      <label>Sitio por defecto
+        <select name="site_id"><option value="">(ninguno: debe venir en la lista)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+      </label>
+      <label>Rol por defecto
+        <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role', 'otro') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
+      </label>
+      <label class="check"><input type="checkbox" name="create_sites" value="1"{% if form.get('create_sites') %} checked{% endif %}> crear los sitios que no existan</label>
+    </div>
+    <div class="row"><button type="submit" class="primary">Vista previa</button></div>
+  </form>
+</section>
+{% endblock %}

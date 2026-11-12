@@ -64,6 +64,9 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/snmp/test"): "snmp.test",
     ("POST", "/m/discovery/nodes/new"): "node.create",
     ("POST", "/m/discovery/nodes/{node_id}/identify"): "node.identify",
+    ("POST", "/m/discovery/bulk"): "candidate.preview",
+    ("POST", "/m/discovery/bulk/{batch}/confirm"): "candidate.confirm",
+    ("POST", "/m/discovery/bulk/{batch}/discard"): "candidate.reject",
     ("POST", "/admin/backups/run"): "backup.request",
     ("POST", "/m/mibdb/imports/upload"): "mib.import",
     ("POST", "/m/mibdb/imports/folder"): "mib.import",
@@ -211,6 +214,13 @@ def test_every_write_action_is_audited_without_secrets(
         },
     )
     web.post("/api/v1/snmp/test", json={"ip": "172.31.10.21", **V3_FIELDS})
+    for decision in ("confirm", "discard"):
+        r = web.post(
+            "/m/discovery/bulk",
+            data={"csrf_token": token, "list": "198.18.240.1", "site_id": str(site)},
+        )
+        assert r.status_code == 303, r.text
+        web.post(f"{r.headers['location']}/{decision}", data={"csrf_token": token})
     web.post(f"/inventory/nodes/{node}/delete", data={"csrf_token": token})
     web.post(f"/inventory/credentials/{v3}/delete", data={"csrf_token": token})
     r = web.post(

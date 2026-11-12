@@ -54,7 +54,10 @@ MODULE = ModuleManifest(
     router=_pages,
     api_router=_api,
     templates=_HERE / "templates",
-    menu=(MenuEntry("Agregar nodo", "/m/discovery/nodes/new", UserRole.OPERATOR),),
+    menu=(
+        MenuEntry("Agregar nodo", "/m/discovery/nodes/new", UserRole.OPERATOR),
+        MenuEntry("Alta masiva", "/m/discovery/bulk", UserRole.OPERATOR),
+    ),
     permissions={"discovery.add_node": UserRole.OPERATOR},
     pipeline_stages=(
         PipelineStage("identify", "Identificar", 10, _identify),

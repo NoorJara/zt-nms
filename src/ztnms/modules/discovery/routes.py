@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth, pipeline
+from ztnms.core import auth, candidates, pipeline
 from ztnms.core import inventory as inv
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, Site, SnmpCredential
@@ -137,3 +137,129 @@ async def profiles(_request: Request, _info: Adder) -> dict[str, Any]:
             for p in cat.profiles
         ],
     }
+
+
+# --- bulk add (ARCHITECTURE 4.7): paste a list or upload a CSV, preview, confirm -----------------
+
+MAX_BULK_BYTES = 2 * 1024 * 1024
+
+
+async def _bulk_form(
+    request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
+) -> Response:
+    sites = list((await db.execute(select(Site).order_by(Site.name))).scalars())
+    return render(
+        request,
+        "discovery/bulk.html",
+        info,
+        sites=sites,
+        roles=list(inv.NodeRole),
+        columns=candidates.COLUMNS,
+        status_code=status_code,
+        **ctx,
+    )
+
+
+@pages.get("/bulk")
+async def bulk(request: Request, db: DB, info: Adder) -> Response:
+    return await _bulk_form(request, db, info, form={})
+
+
+@pages.post("/bulk", dependencies=[CSRF])
+async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
+    raw = await request.form()
+    form = {k: v for k, v in raw.items() if isinstance(v, str)}
+    text = form.get("list", "")
+    upload = raw.get("file")
+    if upload is not None and not isinstance(upload, str) and upload.filename:
+        data = await upload.read(MAX_BULK_BYTES + 1)
+        if len(data) > MAX_BULK_BYTES:
+            return await _bulk_form(
+                request, db, info, form=form, error="El archivo supera 2 MB.", status_code=400
+            )
+        text = data.decode("utf-8-sig", errors="replace")
+    try:
+        role = inv.NodeRole(form.get("role") or inv.NodeRole.OTHER.value).value
+        async with db.begin_nested():
+            batch = await candidates.preview(
+                db,
+                text,
+                candidates.Defaults(
+                    site_id=_opt_int(form.get("site_id")),
+                    role=role,
+                    create_sites=form.get("create_sites") == "1",
+                ),
+                user_id=info.user.id,
+            )
+    except (candidates.CandidateError, ValueError) as exc:
+        return await _bulk_form(request, db, info, form=form, error=str(exc), status_code=400)
+    rows = await candidates.batch_rows(db, batch)
+    await audit_action(
+        request,
+        db,
+        "candidate.preview",
+        object_type="candidate_batch",
+        object_id=batch,
+        summary=f"Alta masiva: vista previa de {len(rows)} líneas",
+        after={**candidates.counts(rows), "create_sites": form.get("create_sites") == "1"},
+    )
+    await db.commit()
+    suffix = "?create_sites=1" if form.get("create_sites") == "1" else ""
+    return RedirectResponse(f"/m/discovery/bulk/{batch}{suffix}", status_code=303)
+
+
+@pages.get("/bulk/{batch}")
+async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    rows = await candidates.batch_rows(db, batch)
+    if not rows:
+        raise HTTPException(404, "Carga no encontrada.")
+    return render(
+        request,
+        "discovery/bulk_preview.html",
+        info,
+        batch=batch,
+        rows=rows,
+        counts=candidates.counts(rows),
+        create_sites=request.query_params.get("create_sites") == "1",
+    )
+
+
+@pages.post("/bulk/{batch}/confirm", dependencies=[CSRF])
+async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    try:
+        nodes = await candidates.confirm(
+            db, batch, user_id=info.user.id, create_sites=form.get("create_sites") == "1"
+        )
+    except candidates.CandidateError as exc:
+        raise HTTPException(400, str(exc)) from None
+    stages = get_state(request).modules.pipeline_stages
+    for node in nodes:
+        await pipeline.enqueue(db, node.id, stages)
+    await audit_action(
+        request,
+        db,
+        "candidate.confirm",
+        object_type="candidate_batch",
+        object_id=batch,
+        summary=f"Alta masiva: {len(nodes)} nodos agregados (incorporación en cola)",
+        after={"nodes": len(nodes), "ips": [str(n.mgmt_ip) for n in nodes[:200]]},
+    )
+    await db.commit()
+    log.info("bulk_added", by=info.user.id, batch=batch, nodes=len(nodes))
+    return RedirectResponse(f"/m/discovery/bulk/{batch}?done=1", status_code=303)
+
+
+@pages.post("/bulk/{batch}/discard", dependencies=[CSRF])
+async def bulk_discard(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    n = await candidates.reject(db, batch, user_id=info.user.id)
+    await audit_action(
+        request,
+        db,
+        "candidate.reject",
+        object_type="candidate_batch",
+        object_id=batch,
+        summary=f"Alta masiva descartada ({n} candidatos)",
+    )
+    await db.commit()
+    return RedirectResponse("/m/discovery/bulk?discarded=1", status_code=303)
