@@ -1,0 +1,31 @@
+<section class="card" id="pipeline"{% if pipeline_busy %} hx-get="/inventory/nodes/{{ node.id }}/pipeline" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <h2>Incorporación {% if pipeline_busy %}<span class="muted small">(en curso…)</span>{% endif %}</h2>
+  {% if stages %}
+  <table class="table compact">
+    <thead><tr><th>Etapa</th><th>Estado</th><th>Detalle</th><th>Intentos</th><th>Duración</th><th>Terminó</th><th></th></tr></thead>
+    <tbody>
+    {% for st in stages %}{% set r = stage_rows.get(st.name) %}
+    <tr>
+      <td>{{ st.label }}</td>
+      <td>{% if r %}<span class="stage stage-{{ r.status }}">{{ {'pending': 'pendiente', 'running': 'en curso', 'ok': 'ok', 'failed': 'falló', 'skipped': 'omitida', 'blocked': 'bloqueada'}[r.status] }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="small">{{ r.reason or '' if r else '' }}{% if r and r.result.get('hint_mismatch') %}<span class="badge-err">pista: {{ r.result.hint_mismatch }}</span>{% endif %}{% if r and r.result.get('summary') %}{{ r.result.summary }}{% endif %}</td>
+      <td>{{ r.attempts if r else '' }}</td>
+      <td class="small">{% if r and r.duration_ms is not none %}{{ '%.1f' % (r.duration_ms / 1000) }} s{% endif %}</td>
+      <td class="small">{{ r.finished_at.strftime('%Y-%m-%d %H:%M:%S') if r and r.finished_at else '' }}</td>
+      <td>{% if can_edit and r and r.status in ('failed', 'blocked', 'ok', 'skipped') %}
+        <form method="post" action="/inventory/nodes/{{ node.id }}/pipeline/retry" class="inline">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="stage" value="{{ st.name }}">
+          <button type="submit" class="small">{% if r.status in ('failed', 'blocked') %}Reintentar{% else %}Repetir{% endif %}</button>
+        </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if can_edit %}
+  <form method="post" action="/inventory/nodes/{{ node.id }}/pipeline/retry" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="stage" value="all">
+    <button type="submit">Re-descubrir todo ahora</button>
+  </form>
+  {% endif %}
+  {% else %}<p class="muted">No hay etapas: active el módulo «discovery».</p>{% endif %}
+</section>

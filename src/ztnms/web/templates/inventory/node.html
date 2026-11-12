@@ -2,8 +2,11 @@
 {% block title %}{{ node.sys_name or node.mgmt_ip }}{% endblock %}
 {% block content %}
 <h1>{{ node.sys_name or node.mgmt_ip }} <span class="status status-{{ node.status }}">{{ node.status }}</span></h1>
-{% if request.query_params.get('added') %}<p class="alert ok">Nodo agregado.</p>{% endif %}
-{% if request.query_params.get('identified') %}<p class="alert ok">Nodo re-identificado.</p>{% endif %}
+{% if request.query_params.get('added') %}<p class="alert ok">Nodo agregado: la incorporación corre en segundo plano.</p>{% endif %}
+{% if request.query_params.get('identified') or request.query_params.get('queued') %}<p class="alert ok">En cola: el progreso se ve en «Incorporación».</p>{% endif %}
+{% set hint = (node.attrs or {}).get('hint') %}
+{% if hint and hint.get('mismatch') %}<p class="alert warn" role="alert">La pista no coincide con el equipo: {{ hint.mismatch }}. Se usa lo detectado.</p>{% endif %}
+{% if hint and hint.get('used') %}<p class="alert warn">El equipo no respondió: vendor/modelo mostrados son la pista del operador, sin verificar.</p>{% endif %}
 {% if node.last_error %}<p class="alert error" role="alert">{{ node.last_error }}</p>{% endif %}
 <section class="card">
   <dl class="kv">
@@ -25,6 +28,7 @@
     <dt>CLI</dt><dd>{{ node.cli_method or 'hereda' }}{% if node.cli_port %}:{{ node.cli_port }}{% endif %}{% if node.cli_method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}</dd>
   </dl>
 </section>
+{% include "inventory/_pipeline.html" %}
 <section class="card">
   <h2>Política efectiva</h2>
   <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → sitio → rol → nodo).
@@ -41,7 +45,7 @@
 <div class="row">
   {% if can_identify %}
   <form method="post" action="/m/discovery/nodes/{{ node.id }}/identify" class="inline">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="primary">Re-identificar</button>
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Re-identificar</button>
   </form>
   {% endif %}
   {% if can_edit %}

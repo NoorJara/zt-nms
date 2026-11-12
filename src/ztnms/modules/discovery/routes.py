@@ -8,12 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import audit, auth
+from ztnms.core import auth, pipeline
 from ztnms.core import inventory as inv
-from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, Site, SnmpCredential
-from ztnms.modules.discovery.service import identify_node
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_node
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -24,15 +22,14 @@ Adder = Annotated[auth.SessionInfo, Depends(require_permission("discovery.add_no
 pages = APIRouter()
 
 
-def _box(request: Request) -> SecretBox:
-    try:
-        return SecretBox(get_state(request).settings.secret_key)
-    except CryptoError as exc:
-        raise HTTPException(500, f"Credenciales no disponibles: {exc}") from None
-
-
 def _opt_int(value: Any) -> int | None:
     return int(value) if value not in (None, "") else None
+
+
+async def _vendors() -> list[str]:
+    from ztnms.modules.discovery.service import catalog
+
+    return sorted({p.vendor for p in catalog().profiles if p.vendor})
 
 
 async def _form_page(
@@ -51,6 +48,7 @@ async def _form_page(
         default=default,
         roles=list(inv.NodeRole),
         cli_methods=list(inv.CliMethod),
+        vendors=await _vendors(),
         status_code=status_code,
         **ctx,
     )
@@ -74,21 +72,23 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 snmp_credential_id=_opt_int(form.get("snmp_credential_id")),
                 cli_method=inv.CliMethod(form["cli_method"]) if form.get("cli_method") else None,
                 cli_port=_opt_int(form.get("cli_port")),
+                hint_vendor=form.get("hint_vendor"),
+                hint_model=form.get("hint_model"),
             )
     except (inv.InventoryError, ValueError) as exc:
         return await _form_page(request, db, info, form=form, error=str(exc), status_code=400)
-    await identify_node(db, _box(request), node)
+    queued = await pipeline.enqueue(db, node.id, get_state(request).modules.pipeline_stages)
     await audit_action(
         request,
         db,
         "node.create",
         object_type="node",
         object_id=node.id,
-        summary=f"Nodo {node.mgmt_ip} agregado ({node.status})",
+        summary=f"Nodo {node.mgmt_ip} agregado (incorporación en cola: {', '.join(queued)})",
         after=snap_node(node),
     )
     await db.commit()
-    log.info("node_added", by=info.user.id, node_id=node.id, status=node.status)
+    log.info("node_added", by=info.user.id, node_id=node.id, stages=queued)
     return RedirectResponse(f"/inventory/nodes/{node.id}?added=1", status_code=303)
 
 
@@ -97,21 +97,19 @@ async def reidentify(request: Request, db: DB, info: Adder, node_id: int) -> Res
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
-    before = snap_node(node)
-    await identify_node(db, _box(request), node)
-    old, new = audit.changes(before, snap_node(node))
+    queued = await pipeline.enqueue(
+        db, node.id, get_state(request).modules.pipeline_stages, only=["identify"]
+    )
     await audit_action(
         request,
         db,
         "node.identify",
         object_type="node",
         object_id=node.id,
-        summary=f"Nodo {node.mgmt_ip} re-identificado ({node.status})",
-        before=old,
-        after=new,
+        summary=f"Nodo {node.mgmt_ip}: re-identificación en cola ({', '.join(queued)})",
     )
     await db.commit()
-    log.info("node_reidentified", by=info.user.id, node_id=node.id, status=node.status)
+    log.info("node_reidentify_queued", by=info.user.id, node_id=node.id)
     return RedirectResponse(f"/inventory/nodes/{node.id}?identified=1", status_code=303)
 
 

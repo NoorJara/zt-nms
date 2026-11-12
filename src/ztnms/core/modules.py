@@ -122,6 +122,50 @@ class TopologyLayer:
 PostMigrateHook = Callable[["async_sessionmaker[AsyncSession]", Any], Awaitable[None]]
 
 
+# --- Onboarding pipeline stages (ARCHITECTURE section 4.9) -------------------------------------
+
+
+class StageStatus(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    OK = "ok"
+    FAILED = "failed"
+    SKIPPED = "skipped"  # turned off by the node's policy
+    BLOCKED = "blocked"  # a stage it depends on failed
+
+
+@dataclass(frozen=True, slots=True)
+class StageContext:
+    """What a stage receives. ``policy`` is the node's ``core.policy.EffectivePolicy``."""
+
+    node_id: int
+    db: async_sessionmaker[AsyncSession]
+    settings: Any
+    policy: Any
+
+
+@dataclass(frozen=True, slots=True)
+class StageOutcome:
+    status: StageStatus  # OK, FAILED or SKIPPED
+    reason: str | None = None
+    result: Mapping[str, Any] = field(default_factory=dict)
+
+
+StageRunner = Callable[[StageContext], Awaitable[StageOutcome]]
+
+
+@dataclass(frozen=True, slots=True)
+class PipelineStage:
+    """One idempotent stage. ``enabled(policy)`` False -> skipped "por política"."""
+
+    name: str  # unique across modules, e.g. "identify"
+    label: str  # Spanish, for the web
+    order: int  # execution order (lower first)
+    run: StageRunner
+    depends_on: tuple[str, ...] = ()
+    enabled: Callable[[Any], bool] | None = None
+
+
 # --- Manifest ---------------------------------------------------------------------------------
 
 
@@ -144,6 +188,8 @@ class ModuleManifest:
     topology_layers: tuple[TopologyLayer, ...] = ()
     # Idempotent seed data loaded by `ztnms migrate` after all migrations (e.g. built-in MIBs).
     post_migrate: PostMigrateHook | None = None
+    # Onboarding pipeline stages this module contributes (ARCHITECTURE 4.9; from M4).
+    pipeline_stages: tuple[PipelineStage, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +216,12 @@ class LoadedModules:
     @property
     def topology_layers(self) -> tuple[TopologyLayer, ...]:
         return tuple(layer for m in self.modules for layer in m.topology_layers)
+
+    @property
+    def pipeline_stages(self) -> tuple[PipelineStage, ...]:
+        """Stages of the active modules in execution order."""
+        stages = [st for m in self.modules for st in m.pipeline_stages]
+        return tuple(sorted(stages, key=lambda st: (st.order, st.name)))
 
     def workers_for(self, role: ProcessRole) -> tuple[tuple[ModuleManifest, WorkerSpec], ...]:
         return tuple((m, w) for m in self.modules for w in m.workers if w.process_role is role)
@@ -259,6 +311,19 @@ def load_modules(names: Iterable[str]) -> LoadedModules:
         manifests[name] = manifest
 
     ordered = _dependency_order(manifests)
+
+    stage_names = [st.name for m in ordered for st in m.pipeline_stages]
+    dup = {n for n in stage_names if stage_names.count(n) > 1}
+    if dup:
+        raise ModuleLoadError(f"duplicate pipeline stage(s) {sorted(dup)}")
+    for m in ordered:
+        for st in m.pipeline_stages:
+            for dep in st.depends_on:
+                if dep not in stage_names:
+                    raise ModuleLoadError(
+                        f"module {m.name!r}: stage {st.name!r} depends on stage {dep!r}, "
+                        "which no active module provides"
+                    )
 
     seen_layers: set[str] = set()
     for m in ordered:

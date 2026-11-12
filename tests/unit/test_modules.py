@@ -176,3 +176,33 @@ def test_real_about_module_loads() -> None:
     assert about.migrations is not None
     assert module_migration_dirs()["about"] == about.migrations
     assert [e.path for _, e in loaded.menu] == ["/m/about/"]
+
+
+async def _stage(_ctx: Any) -> Any:  # pragma: no cover - never run here
+    return None
+
+
+def test_pipeline_stages_are_ordered_and_checked(register: Register) -> None:
+    from ztnms.core.modules import PipelineStage
+    from ztnms.core.pipeline import dependents
+
+    a = PipelineStage("st_a", "A", 10, _stage)
+    b = PipelineStage("st_b", "B", 20, _stage, depends_on=("st_a",))
+    c = PipelineStage("st_c", "C", 30, _stage, depends_on=("st_b",))
+    register(manifest("zt_s1", pipeline_stages=(c, a)), None)
+    register(manifest("zt_s2", pipeline_stages=(b,)), None)
+    loaded = load_modules(["zt_s1", "zt_s2"])
+    assert [s.name for s in loaded.pipeline_stages] == ["st_a", "st_b", "st_c"]
+    assert dependents(loaded.pipeline_stages, ["st_a"]) == {"st_a", "st_b", "st_c"}
+    assert dependents(loaded.pipeline_stages, ["st_b"]) == {"st_b", "st_c"}
+    with pytest.raises(ModuleLoadError, match="depends on stage 'st_b'"):
+        load_modules(["zt_s1"])
+
+
+def test_duplicate_pipeline_stage(register: Register) -> None:
+    from ztnms.core.modules import PipelineStage
+
+    register(manifest("zt_d1", pipeline_stages=(PipelineStage("x", "X", 1, _stage),)), None)
+    register(manifest("zt_d2", pipeline_stages=(PipelineStage("x", "X", 2, _stage),)), None)
+    with pytest.raises(ModuleLoadError, match="duplicate pipeline stage"):
+        load_modules(["zt_d1", "zt_d2"])

@@ -340,6 +340,17 @@ topología → validación inicial`.
 - Estado por nodo y etapa (`node_stage`: pendiente / en curso / ok / falló con motivo / omitida por política,
   hora, duración, intentos); la web lo muestra por nodo y permite **reintentar** una etapa o todo.
 - Una etapa que falla no bloquea las independientes; las dependientes quedan "pendiente (bloqueada por X)".
+- **Implementación (M4, `core/pipeline.py`):** `node_stage` es estado y cola a la vez; el alta, la
+  re-identificación, el reintento y el re-discovery solo encolan (`pending` + aviso por el bus, canal
+  `pipeline`); la tarea `pipeline` del rol `worker` reclama cada etapa con un `UPDATE … WHERE status='pending'`
+  atómico, la corre con tiempo máximo (presupuesto + 60 s) y guarda estado, motivo, intentos, duración y un
+  resumen. Etapas apagadas por la política quedan `skipped` («omitida por política»); las que dependen de una
+  fallida, `blocked`. Al arrancar, las `running` interrumpidas vuelven a `pending`. Concurrencia: techo
+  `ZTNMS_DISCOVERY_MAX_PARALLEL` y `discovery_parallel` de la política entre los nodos del alcance que lo fijó.
+  Re-discovery: cada 10 min se encolan los nodos cuyo `rediscovery_hours` venció. Se asume **un** contenedor
+  `zt-worker` (la reclamación atómica evita dobles ejecuciones, no reparte carga).
+- El alta individual es asíncrona: la ficha del nodo muestra «Incorporación» con refresco HTMX mientras haya
+  etapas en curso, y botones de reintento por etapa o completo (auditados).
 
 ## 5. Perfiles de vendor (reemplazan a los templates)
 Un perfil **no** es un template: no dice qué monitorear, dice **cómo entender** al equipo. Archivo YAML por

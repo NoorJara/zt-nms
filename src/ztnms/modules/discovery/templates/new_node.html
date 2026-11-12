@@ -30,11 +30,22 @@
       </label>
       <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ form.get('cli_port', '') }}" placeholder="22 / 23"></label>
     </div>
+    <div class="row">
+      <label>Pista de vendor <span class="muted small">(opcional)</span>
+        <input name="hint_vendor" list="vendor-list" maxlength="64" value="{{ form.get('hint_vendor', '') }}" placeholder="Huawei">
+        <datalist id="vendor-list">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
+      </label>
+      <label>Pista de modelo <span class="muted small">(opcional)</span>
+        <input name="hint_model" maxlength="128" value="{{ form.get('hint_model', '') }}" placeholder="ATN 910C">
+      </label>
+    </div>
+    <p class="muted small">La pista se verifica contra lo que dice el equipo: si no coincide se avisa y gana lo detectado;
+      mientras el equipo no responda, se muestra la pista.</p>
     <p class="muted small">Telnet viaja en texto plano: se permite, pero el nodo quedará marcado. La CLI se usa a partir de M5, solo lectura.</p>
     <div class="row">
       <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">Probar credenciales</button>
       <span id="test-busy" class="htmx-indicator muted small">probando…</span>
-      <button type="submit" class="primary">Agregar e identificar</button>
+      <button type="submit" class="primary">Agregar e incorporar</button>
     </div>
     <div id="test-result"></div>
   </form>

@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 
 from ztnms.core.logging import get_logger
-from ztnms.core.modules import ProcessRole, WorkerContext, WorkerSpec
+from ztnms.core.modules import LoadedModules, ProcessRole, WorkerContext, WorkerSpec
 
 CORE_MODULE = "core"
 AUDIT_PURGE_EVERY_S = 6 * 3600
@@ -39,9 +39,17 @@ async def document_extraction(ctx: WorkerContext) -> None:
     await extraction_worker(ctx)
 
 
-def core_workers() -> tuple[WorkerSpec, ...]:
-    """Core tasks of the worker role."""
+def core_workers(modules: LoadedModules | None = None) -> tuple[WorkerSpec, ...]:
+    """Core tasks of the worker role. The onboarding pipeline runs the stages of ``modules``."""
+    active = modules or LoadedModules(())
+
+    async def pipeline(ctx: WorkerContext) -> None:
+        from ztnms.core.pipeline import pipeline_worker
+
+        await pipeline_worker(ctx, active)
+
     return (
         WorkerSpec("audit_retention", ProcessRole.WORKER, audit_retention),
         WorkerSpec("documents", ProcessRole.WORKER, document_extraction),
+        WorkerSpec("pipeline", ProcessRole.WORKER, pipeline),
     )

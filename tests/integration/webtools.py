@@ -108,3 +108,26 @@ def login(client: TestClient, username: str, password: str = PASSWORD) -> str:
     landing = client.get(r.headers["location"])
     assert landing.status_code == 200, landing.text
     return csrf_from(landing.text)
+
+
+def drain(
+    settings: Settings | None = None, modules: tuple[str, ...] = ("snmp", "discovery")
+) -> None:
+    """Run the onboarding pipeline in-process until nothing is pending (the web only queues it;
+    in production the zt-worker container runs it)."""
+    from ztnms.core.modules import load_modules
+    from ztnms.core.pipeline import Scheduler
+
+    cfg = settings or Settings()
+
+    async def _run() -> None:
+        engine = create_engine(cfg, pool_size=5)
+        try:
+            sched = Scheduler(
+                create_session_factory(engine), cfg, load_modules(modules).pipeline_stages
+            )
+            await asyncio.wait_for(sched.drain(), timeout=300)
+        finally:
+            await engine.dispose()
+
+    run(_run())

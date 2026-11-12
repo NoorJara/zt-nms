@@ -427,6 +427,8 @@ async def create_node(
     snmp_credential_id: int | None,
     cli_method: CliMethod | None = None,
     cli_port: int | None = None,
+    hint_vendor: str | None = None,
+    hint_model: str | None = None,
 ) -> Node:
     ip = normalize_ip(mgmt_ip)
     if (
@@ -446,6 +448,8 @@ async def create_node(
         snmp_credential_id=snmp_credential_id,
         cli_method=cli_method.value if cli_method else None,
         cli_port=cli_port,
+        hint_vendor=(hint_vendor or "").strip()[:64] or None,
+        hint_model=(hint_model or "").strip()[:128] or None,
         status=NodeStatus.NEW.value,
         attrs={},
     )

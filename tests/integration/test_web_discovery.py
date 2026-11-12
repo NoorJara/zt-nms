@@ -8,7 +8,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.integration.webtools import PREFIX, cleanup, client_for, login, make_user
+from tests.integration.webtools import PREFIX, cleanup, client_for, drain, login, make_user
 from ztnms.core.config import Settings
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
@@ -111,6 +111,7 @@ def add_node(c: TestClient, token: str, ip: str, site_id: int, cred_id: int | No
         },
     )
     assert r.status_code == 303, r.text
+    drain()
     return _id_after_post(r.headers["location"])
 
 
@@ -186,6 +187,7 @@ def test_migrating_a_site_from_v2c_to_v3_changes_only_the_profile(
     create_site(web, token, f"{PREFIX}Sitio migrado", v3, site_id=site)
     r = web.post(f"/m/discovery/nodes/{node_id}/identify", data={"csrf_token": token})
     assert r.status_code == 303
+    drain()
     page = web.get(f"/inventory/nodes/{node_id}").text
     assert "status-ok" in page
     assert "Última consulta: v3" in page

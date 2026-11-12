@@ -56,6 +56,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/credentials/{cred_id}/delete"): "credential.delete",
     ("POST", "/inventory/sites"): "site.create",
     ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
+    ("POST", "/inventory/nodes/{node_id}/pipeline/retry"): "node.pipeline_retry",
     ("POST", "/inventory/policies/{scope}/{key}"): "policy.save",
     ("POST", "/inventory/policies/{scope}/{key}/delete"): "policy.delete",
     ("POST", "/m/snmp/test"): "snmp.test",
@@ -197,6 +198,7 @@ def test_every_write_action_is_audited_without_secrets(
     web.post(f"/inventory/policies/site/{site}/delete", data={"csrf_token": token})
     node = add_node(web, token, "172.31.10.13", site, None)
     web.post(f"/m/discovery/nodes/{node}/identify", data={"csrf_token": token})
+    web.post(f"/inventory/nodes/{node}/pipeline/retry", data={"csrf_token": token, "stage": "all"})
     web.post(
         "/m/snmp/test",
         data={

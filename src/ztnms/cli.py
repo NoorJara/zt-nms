@@ -78,14 +78,15 @@ async def _run_workers(settings: Settings, modules: LoadedModules, role: Process
     from ztnms.core.workers import CORE_MODULE, core_workers
 
     specs: list[tuple[str, WorkerSpec]] = [
-        (CORE_MODULE, w) for w in core_workers() if w.process_role is role
+        (CORE_MODULE, w) for w in core_workers(modules) if w.process_role is role
     ]
     specs += [(m.name, w) for m, w in modules.workers_for(role)]
     if not specs:
         log.info("no_workers_for_role", role=role.value, modules=list(modules.names))
         await asyncio.Event().wait()  # stay up so the container is not restarted in a loop
         return 0
-    engine = create_engine(settings, pool_size=max(2, len(specs)))
+    # the onboarding pipeline runs up to ZTNMS_DISCOVERY_MAX_PARALLEL nodes, one session each
+    engine = create_engine(settings, pool_size=len(specs) + settings.discovery_max_parallel + 2)
     bus = PgBus(settings)
     factory = create_session_factory(engine)
     tasks: list[asyncio.Task[None]] = [

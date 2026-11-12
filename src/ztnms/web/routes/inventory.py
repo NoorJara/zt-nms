@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
-from ztnms.core import audit, auth
+from ztnms.core import audit, auth, pipeline
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
 from ztnms.core.crypto import CryptoError, SecretBox
@@ -354,7 +354,57 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         can_edit=_can(request, info, "core.inventory.edit"),
         can_identify=_module_active(request, "discovery")
         and _can(request, info, "core.inventory.edit"),
+        **await _pipeline_ctx(request, db, node_id),
     )
+
+
+async def _pipeline_ctx(request: Request, db: DB, node_id: int) -> dict[str, Any]:
+    stages = get_state(request).modules.pipeline_stages
+    rows = await pipeline.node_stages(db, node_id)
+    return {
+        "stages": stages,
+        "stage_rows": rows,
+        "pipeline_busy": any(r.status in pipeline.ACTIVE for r in rows.values()),
+    }
+
+
+@router.get("/nodes/{node_id}/pipeline")
+async def node_pipeline(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
+    """HTMX partial: stage table, refreshed while something is pending or running."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    return render(
+        request,
+        "inventory/_pipeline.html",
+        info,
+        node=node,
+        can_edit=_can(request, info, "core.inventory.edit"),
+        **await _pipeline_ctx(request, db, node_id),
+    )
+
+
+@router.post("/nodes/{node_id}/pipeline/retry", dependencies=[CSRF])
+async def node_pipeline_retry(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    """Retry one stage (and the stages that depend on it) or the whole pipeline."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    stage = (await _form(request)).get("stage", "all")
+    stages = get_state(request).modules.pipeline_stages
+    if stage != "all" and stage not in {s.name for s in stages}:
+        raise HTTPException(400, "Etapa desconocida.")
+    queued = await pipeline.enqueue(db, node_id, stages, only=None if stage == "all" else [stage])
+    await audit_action(
+        request,
+        db,
+        "node.pipeline_retry",
+        object_type="node",
+        object_id=node_id,
+        summary=f"Nodo {node.mgmt_ip}: reintento de {', '.join(queued) or 'nada'}",
+    )
+    await db.commit()
+    return RedirectResponse(f"/inventory/nodes/{node_id}?queued=1", status_code=303)
 
 
 @router.post("/nodes/{node_id}/delete", dependencies=[CSRF])
