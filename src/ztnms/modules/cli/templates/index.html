@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}CLI{% endblock %}
+{% block content %}
+<h1>CLI de solo lectura</h1>
+<p class="muted">Elija un nodo para abrir su consola: solo comandos <code>display</code>/<code>show</code> de la lista permitida de su perfil, cada
+ejecución auditada. {% if can_manage %}<a href="/m/cli/credentials">Credenciales CLI y valores por defecto</a>{% endif %}</p>
+<form method="get" class="row">
+  <label>Buscar <input name="q" value="{{ q }}" placeholder="nodo, IP o sitio"></label>
+  <button type="submit">Filtrar</button>
+</form>
+<section class="card table-wrap">
+  {% if rows %}
+  <table class="table">
+    <thead><tr><th>Sitio</th><th>Nodo</th><th>IP</th><th>Vendor</th><th>CLI</th><th></th></tr></thead>
+    <tbody>
+    {% for n, site in rows %}
+    <tr>
+      <td>{{ site }}</td>
+      <td>{{ n.sys_name or '—' }}</td>
+      <td>{{ n.mgmt_ip }}</td>
+      <td>{{ n.vendor or '—' }}</td>
+      <td class="small">{{ n.cli_method or 'hereda' }}{% if n.cli_method == 'telnet' %} <span class="badge-err">texto plano</span>{% endif %}</td>
+      <td><a href="/m/cli/nodes/{{ n.id }}">Abrir consola</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Ningún nodo coincide.</p>{% endif %}
+</section>
+{% endblock %}

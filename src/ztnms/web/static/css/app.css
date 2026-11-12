@@ -85,3 +85,13 @@ input.interval { width: 4.5rem; padding: .1rem .3rem; }
 pre.terminal { margin: 0; padding: .75rem; max-height: 32rem; overflow: auto; background: #0e1116; color: #d6e2d6; font: .85rem/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--border); border-radius: 0 0 6px 6px; white-space: pre; }
 .htmx-indicator { opacity: 0; transition: opacity .2s; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
+
+/* Validator tree and level badges (M5/E3): colour is never the only signal (the text is shown too). */
+.lv { display: inline-block; padding: 0 .45rem; border-radius: 3px; font-size: .78rem; font-weight: 600; }
+.lv-ok { background: #1f7a3a; color: #fff; }
+.lv-warn { background: #b7791f; color: #fff; }
+.lv-down { background: #b42318; color: #fff; }
+.lv-na { background: #667085; color: #fff; }
+ul.tree, ul.tree ul { list-style: none; padding-left: 1.25rem; border-left: 1px solid var(--border); }
+ul.tree { border-left: 0; padding-left: 0; }
+ul.tree li { margin: .35rem 0; }

@@ -71,7 +71,7 @@ def test_admin_manages_cli_credentials_and_node_access(settings_clean: Settings)
             },
         )
         assert r.status_code == 303, r.text
-        page = client.get("/m/cli/")
+        page = client.get("/m/cli/credentials")
         assert f"{PREFIX}ops" in page.text
         assert SECRET not in page.text
         # defaults
@@ -114,7 +114,7 @@ def test_admin_manages_cli_credentials_and_node_access(settings_clean: Settings)
         # viewers cannot even open the credentials page
         client.cookies.clear()
         login(client, viewer)
-        assert client.get("/m/cli/").status_code == 403
+        assert client.get("/m/cli/credentials").status_code == 403
 
     async def audit_text() -> str:
         engine = create_engine(settings, pool_size=1)

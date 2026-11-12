@@ -4,6 +4,7 @@
 !uv.lock
 !src/
 !profiles/
+!validations/
 !mibs/ietf/
 src/**/__pycache__
 src/**/*.pyc

@@ -256,7 +256,9 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
             )
         if m.api_router is not None:
             app.include_router(
-                m.api_router(), prefix=f"/api/v1/{m.name}", dependencies=[Depends(current_session)]
+                m.api_router(),
+                prefix=f"/api/v1/{m.api_prefix or m.name}",
+                dependencies=[Depends(current_session)],
             )
 
     return app

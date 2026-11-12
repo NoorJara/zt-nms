@@ -1,0 +1,66 @@
+{% macro badge(level) -%}
+<span class="lv lv-{{ {'OK': 'ok', 'DEGRADADO': 'warn', 'DOWN': 'down', 'UP': 'ok', 'WARNING': 'warn'}.get(level, 'na') }}">{{ level }}</span>
+{%- endmacro %}
+{% macro dbm(v) %}{% if v is none %}—{% else %}{{ '%.1f' | format(v) }} dBm{% endif %}{% endmacro %}
+{% macro side(e) -%}
+  {% if not e.monitored %}<span class="muted">{{ e.interface }} (no monitoreado)</span>
+  {% else %}{{ e.node }} <code>{{ e.interface }}</code>{% endif %}
+{%- endmacro %}
+
+{% if kind == 'empty' %}
+{% elif kind == 'none' %}
+<p class="alert warn">Nada coincide con «{{ q }}». Pruebe con el nombre de un sitio, el nombre de un nodo o su IP.</p>
+{% elif kind == 'choices' %}
+<section class="card">
+  <h2>¿Cuál de estos?</h2>
+  <ul>
+    {% for s in found.sites %}<li>Sitio <a href="/m/validators/?q={{ s | urlencode }}">{{ s }}</a></li>{% endfor %}
+    {% for id, name in found.nodes %}<li>Nodo <a href="/m/validators/?q={{ name | urlencode }}">{{ name }}</a></li>{% endfor %}
+  </ul>
+</section>
+{% else %}
+<section class="card validation">
+  <h2>{% if data.scope == 'site' %}SITIO {{ data.site.name }}{% else %}NODO {{ data.nodes[0].name }}{% endif %} — Estado: {{ badge(data.status) }}</h2>
+  <p class="muted small">{{ data.source }} · {{ data.generated_at[:19] | replace('T', ' ') }} UTC</p>
+  <ul class="tree">
+  {% for n in data.nodes %}
+    <li>
+      <strong>{{ n.name }}</strong>
+      <span class="muted">({{ n.vendor or '?' }}{% if n.model %} {{ n.model }}{% endif %})</span> — {{ badge(n.status) }}
+      {% if n.reachable %}, CPU {{ '%.0f%%' | format(n.cpu_percent) if n.cpu_percent is not none else 'n/d' }},
+        RAM {{ '%.0f%%' | format(n.ram_percent) if n.ram_percent is not none else 'n/d' }},
+        uptime {{ (n.uptime_s // 86400) ~ ' d ' ~ ((n.uptime_s % 86400) // 3600) ~ ' h' if n.uptime_s is not none else 'n/d' }}
+      {% else %}<span class="muted">({{ n.error }})</span>{% endif %}
+      {% if n.reasons %}<div class="small muted">{{ n.reasons | join(' · ') }}</div>{% endif %}
+      <ul>
+      {% for l in n.links %}
+        <li>
+          <code>{{ l.local.interface }}</code> ↔ {{ side(l.remote) }} <span class="muted small">(LLDP{% if l.lldp_state == 'stale' %}, perdido{% endif %})</span>
+          — {{ l.local.oper or '?' }}/{{ l.remote.oper or '?' }} (admin {{ l.local.admin or '?' }}/{{ l.remote.admin or '?' }}) {{ badge(l.level) }}
+          <ul>
+            <li>Local: Tx {{ dbm(l.local.tx_dbm) }} / Rx {{ dbm(l.local.rx_dbm) }}
+              {% if l.local.rx_level %}{{ badge(l.local.rx_level) }}{% endif %}
+              {% for note in l.local.notes %}<span class="small muted"> · {{ note }}</span>{% endfor %}</li>
+            <li>Remoto: Tx {{ dbm(l.remote.tx_dbm) }} / Rx {{ dbm(l.remote.rx_dbm) }}
+              {% if l.remote.rx_level %}{{ badge(l.remote.rx_level) }}{% endif %}
+              {% for note in l.remote.notes %}<span class="small muted"> · {{ note }}</span>{% endfor %}</li>
+            <li class="small">Errores locales {{ l.local.errors.get('if.in_errors', 'n/d') }} in / {{ l.local.errors.get('if.out_errors', 'n/d') }} out,
+              descartes {{ l.local.errors.get('if.in_discards', 'n/d') }} / {{ l.local.errors.get('if.out_discards', 'n/d') }}
+              {% if l.local.errors_growing %}<span class="lv lv-warn">en aumento</span>{% endif %}
+              · remotos {{ l.remote.errors.get('if.in_errors', 'n/d') if l.remote.errors else 'n/d' }} in / {{ l.remote.errors.get('if.out_errors', 'n/d') if l.remote.errors else 'n/d' }} out
+              {% if l.remote.errors_growing %}<span class="lv lv-warn">en aumento</span>{% endif %}</li>
+          </ul>
+        </li>
+      {% else %}
+        <li class="muted">Sin vecinos LLDP conocidos (el nodo necesita CLI configurada: <a href="/m/cli/nodes/{{ n.id }}">acceso CLI</a>).</li>
+      {% endfor %}
+      {% if n.mpls.discovered %}
+        <li>MPLS: {% for k, label in (('ldp_sessions', 'sesiones LDP'), ('tunnels', 'túneles'), ('pseudowires', 'pseudowires')) %}{% set g = n.mpls[k] %}{% if g %}{{ label }} {{ g.up }} activos, {{ g.down }} caídos{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}
+          {{ badge('OK' if n.mpls.down_total == 0 else 'DEGRADADO') }}</li>
+      {% else %}<li class="muted">MPLS: sin datos descubiertos.</li>{% endif %}
+      </ul>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}

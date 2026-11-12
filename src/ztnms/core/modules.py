@@ -179,6 +179,7 @@ class ModuleManifest:
     # Page routes (HTMX), mounted at /m/<name>; REST routes mounted at /api/v1/<name>.
     router: Callable[[], APIRouter] | None = None
     api_router: Callable[[], APIRouter] | None = None
+    api_prefix: str | None = None  # REST prefix under /api/v1 when it differs from the name
     templates: Path | None = None
     menu: tuple[MenuEntry, ...] = ()
     migrations: Path | None = None  # Alembic versions dir; branch label = name

@@ -1,0 +1,17 @@
+# Thresholds of the site/node validator (ADR-033; M6 replaces the validator with the rules engine
+# and keeps this file as data). Never a list of what to monitor: only the limits to judge what
+# the device really reports. Optical power in dBm.
+# When a transceiver reports its OWN alarm/warning limits, those win; these are the fallback.
+optical_power:
+  rx: {degraded_below: -20.0, down_below: -30.0, degraded_above: -1.0, down_above: 3.0}
+  tx: {degraded_below: -9.0, down_below: -20.0, degraded_above: 3.0, down_above: 6.0}
+load:
+  cpu_warn_percent: 85
+  mem_warn_percent: 90
+errors:
+  # Counters are read twice this many seconds apart: only errors that GROW are a degradation.
+  sample_seconds: 3
+live:
+  max_items_per_node: 400
+  parallel_nodes: 5
+  deadline_seconds: 30

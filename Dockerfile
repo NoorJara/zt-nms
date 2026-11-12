@@ -35,6 +35,8 @@ RUN groupadd --system --gid 10001 ztnms \
 COPY --from=build /opt/venv /opt/venv
 # Vendor/family profiles: YAML data, editable without rebuilding code (ZTNMS_PROFILES_DIR).
 COPY profiles /opt/ztnms/profiles
+# Validator thresholds (data, not code; ZTNMS_VALIDATIONS_DIR).
+COPY validations /opt/ztnms/validations
 # Shipped MIB sources (dependencies of imported vendor MIBs) and their compiled snapshot.
 COPY --from=build /opt/ztnms/mibs /opt/ztnms/mibs
 ENV PATH=/opt/venv/bin:$PATH \
@@ -42,6 +44,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     ZTNMS_IMAGE_VERSION=${ZTNMS_VERSION} \
     ZTNMS_PROFILES_DIR=/opt/ztnms/profiles \
+    ZTNMS_VALIDATIONS_DIR=/opt/ztnms/validations \
     ZTNMS_MIBS_DIR=/opt/ztnms/mibs
 USER 10001:10001
 EXPOSE 8480

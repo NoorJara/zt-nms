@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from ztnms.core import auth
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
@@ -51,6 +51,26 @@ async def _credentials_page(
 
 
 @pages.get("/")
+async def picker(request: Request, db: DB, info: Operator, q: str = "") -> Response:
+    """The CLI tab: pick a node to open its read-only console."""
+    stmt = (
+        select(Node, Site.name)
+        .join(Site, Site.id == Node.site_id)
+        .order_by(Site.name, Node.sys_name)
+    )
+    if q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Node.sys_name.ilike(like), func.text(Node.mgmt_ip).like(like), Site.name.ilike(like)
+            )
+        )
+    rows = (await db.execute(stmt.limit(200))).all()
+    can_manage = UserRole(info.user.role).at_least(get_state(request).permissions["cli.manage"])
+    return render(request, "cli/index.html", info, rows=rows, q=q, can_manage=can_manage)
+
+
+@pages.get("/credentials")
 async def credentials(request: Request, db: DB, info: Admin) -> Response:
     return await _credentials_page(request, db, info)
 
@@ -99,7 +119,7 @@ async def credential_save(request: Request, db: DB, info: Admin) -> Response:
         },
     )
     await db.commit()
-    return RedirectResponse("/m/cli/?saved=1", status_code=303)
+    return RedirectResponse("/m/cli/credentials?saved=1", status_code=303)
 
 
 @pages.post("/credentials/{cred_id}/delete", dependencies=[CSRF])
@@ -122,7 +142,7 @@ async def credential_delete(request: Request, db: DB, info: Admin, cred_id: int)
         summary=f"Credencial CLI {name} borrada",
     )
     await db.commit()
-    return RedirectResponse("/m/cli/?saved=1", status_code=303)
+    return RedirectResponse("/m/cli/credentials?saved=1", status_code=303)
 
 
 @pages.post("/defaults", dependencies=[CSRF])
@@ -148,7 +168,7 @@ async def defaults_save(request: Request, db: DB, info: Admin) -> Response:
         after={k: form.get(k) for k in ("method", "credential_id", "port_ssh", "port_telnet")},
     )
     await db.commit()
-    return RedirectResponse("/m/cli/?saved=1", status_code=303)
+    return RedirectResponse("/m/cli/credentials?saved=1", status_code=303)
 
 
 def _spec(node: Node) -> CliSpec | None:

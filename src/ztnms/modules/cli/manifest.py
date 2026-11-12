@@ -25,6 +25,6 @@ MODULE = ModuleManifest(
     depends_on=("discovery",),
     router=_pages,
     templates=_HERE / "templates",
-    menu=(MenuEntry("Credenciales CLI", "/m/cli/", UserRole.ADMIN),),
+    menu=(MenuEntry("CLI", "/m/cli/", UserRole.OPERATOR),),
     permissions={"cli.run": UserRole.OPERATOR, "cli.manage": UserRole.ADMIN},
 )
