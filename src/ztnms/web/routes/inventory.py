@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -330,10 +331,17 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
     effective = (
         {"name": found[0].name, "version": found[0].version, "source": found[1]} if found else None
     )
+    manuals = None
+    if node.vendor:
+        from ztnms.core.doc_search import SearchFilter, count_for
+
+        flt = SearchFilter(vendor=node.vendor, family=node.family or "")
+        manuals = {"count": await count_for(db, flt), "query": urlencode(flt.as_params())}
     return render(
         request,
         "inventory/node.html",
         info,
+        manuals=manuals,
         node=node,
         site=site,
         effective=effective,

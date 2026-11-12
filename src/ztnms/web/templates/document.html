@@ -7,7 +7,7 @@
 {% if request.query_params.get('saved') %}<p class="alert ok">Metadatos guardados.</p>{% endif %}
 <section class="card">
   <dl class="kv">
-    <dt>Archivo</dt><dd>{{ doc.filename }} · {{ (doc.size_bytes / 1024) | round(1) }} KB · <a href="/documents/{{ doc.id }}/download">Descargar</a></dd>
+    <dt>Archivo</dt><dd>{{ doc.filename }} · {{ (doc.size_bytes / 1024) | round(1) }} KB · <a href="/documents/{{ doc.id }}/download">Descargar</a>{% if doc.content_type == 'application/pdf' %} · <a href="/documents/{{ doc.id }}/view" target="_blank" rel="noopener">Ver PDF</a>{% endif %}</dd>
     <dt>Texto</dt><dd>{% set d = doc %}{% include "_doc_status.html" %}{% if doc.extract_error %} <span class="small">{{ doc.extract_error }}</span>{% endif %}
       {% if doc.extracted_at %}<span class="muted small"> · extraído {{ doc.extracted_at.strftime('%Y-%m-%d %H:%M') }} UTC · idioma {{ languages.get(doc.language, doc.language) }}</span>{% endif %}</dd>
   </dl>

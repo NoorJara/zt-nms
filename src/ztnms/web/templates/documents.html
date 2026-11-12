@@ -2,6 +2,10 @@
 {% block title %}Documentos{% endblock %}
 {% block content %}
 <h1>Documentos</h1>
+<form method="get" action="/documents/search" class="row">
+  <label>Buscar en los documentos <input name="q" maxlength="300" size="40" placeholder="mpls ldp, potencia óptica…"></label>
+  <button type="submit" class="primary">Buscar</button>
+</form>
 <p class="muted">Manuales de vendor, runbooks y procedimientos. Se guardan en la base de datos y su texto se
   extrae página por página (con OCR para PDF escaneados) para buscarlo. Indique a qué equipo y versión aplica cada uno.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}

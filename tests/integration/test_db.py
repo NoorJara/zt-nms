@@ -36,8 +36,16 @@ async def test_core_migrations_up_to_date(engine: AsyncEngine, settings: Setting
 
 async def test_orm_models_match_database(engine: AsyncEngine) -> None:
     """Models and migrations must not drift (alembic autogenerate finds nothing to do)."""
+    import importlib
+
     from alembic.autogenerate import compare_metadata
     from alembic.runtime.migration import MigrationContext
+
+    from ztnms.core.modules import MODULES_DIR
+
+    for d in MODULES_DIR.iterdir():  # every module's tables belong to the metadata
+        if (d / "models.py").is_file():
+            importlib.import_module(f"ztnms.modules.{d.name}.models")
 
     def diff(conn: Connection) -> list[object]:
         ctx = MigrationContext.configure(conn)

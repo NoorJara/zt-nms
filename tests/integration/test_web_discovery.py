@@ -134,6 +134,7 @@ def test_every_lab_vendor_is_identified_from_the_web(web: TestClient, settings: 
         if version:
             assert version in page, ip
         assert community not in page  # secrets never shown
+        assert f"/documents/search?vendor={vendor.split(' ')[0]}" in page  # manuals for this node
 
     v3 = create_credential(web, token, f"{PREFIX}v3-sha512-aes256", **V3_FIELDS)
     node_id = add_node(web, token, "172.31.10.21", site, v3)

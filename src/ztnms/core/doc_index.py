@@ -41,6 +41,14 @@ def run_extraction(filename: str, data: bytes, ocr: OcrFn | None) -> list[doc_ex
     return pages
 
 
+TS_CONFIGS = {"en": "ztnms_english", "es": "ztnms_spanish"}
+
+
+def ts_config_for(language: str) -> str:
+    """PostgreSQL text search configuration for a document language (migration 0007)."""
+    return TS_CONFIGS.get(language, "ztnms_simple")
+
+
 async def claim_next(factory: async_sessionmaker[AsyncSession]) -> int | None:
     async with factory() as db:
         row = (
@@ -94,9 +102,10 @@ async def process_document(
         language = doc_extract.guess_language("\n".join(p.text for p in pages[:200]))
     async with factory() as db:
         await db.execute(delete(DocumentPage).where(DocumentPage.document_id == doc_id))
+        config = ts_config_for(language)
         rows = [
             {"document_id": doc_id, "page_no": p.number, "label": p.label, "text": p.text,
-             "ocr": p.ocr}
+             "ocr": p.ocr, "ts_config": config}
             for p in pages
         ]  # fmt: skip
         for i in range(0, len(rows), 500):

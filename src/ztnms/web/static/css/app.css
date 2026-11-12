@@ -65,3 +65,6 @@ label.check { flex-direction: row; align-items: center; gap: .4rem; font-weight:
 .nowrap { white-space: nowrap; }
 details code { word-break: break-all; }
 pre.desc { white-space: pre-wrap; font-family: inherit; font-size: .9rem; margin: 0; }
+mark { background: var(--warn-bg, #fff3bf); color: inherit; padding: 0 .1em; }
+.snippet { margin: .3rem 0 0; }
+h2.h3 { font-size: 1.05rem; margin: 0 0 .2rem; }

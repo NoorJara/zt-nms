@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Buscar en documentos{% endblock %}
+{% block content %}
+<p class="small"><a href="/documents">Documentos</a></p>
+<h1>Buscar en documentos</h1>
+<section class="card">
+  <form method="get" action="/documents/search" class="row">
+    <label>Buscar <input name="q" value="{{ q }}" maxlength="300" size="40" autofocus
+      placeholder='mpls ldp, "potencia óptica", hwOpticalRxPowerLow -cisco'></label>
+    <label>Vendor <input name="vendor" value="{{ f.vendor }}" maxlength="64" list="s-vendor"></label>
+    <label>Familia <input name="family" value="{{ f.family }}" maxlength="64" list="s-family"></label>
+    <label>Modelo <input name="model" value="{{ f.model }}" maxlength="128" list="s-model"></label>
+    <label>Versión <input name="sw_version" value="{{ f.sw_version }}" maxlength="64" list="s-sw" placeholder="V800R022"></label>
+    <label>Tipo <select name="doc_type"><option value="">(todos)</option>{% for k, v in doc_types.items() %}<option value="{{ k }}"{% if f.doc_type == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Idioma <select name="language"><option value="">(todos)</option>{% for k, v in languages.items() if k != 'auto' %}<option value="{{ k }}"{% if f.language == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <button type="submit" class="primary">Buscar</button>
+  </form>
+  <datalist id="s-vendor">{% for v in suggest.vendor %}<option value="{{ v }}">{% endfor %}</datalist>
+  <datalist id="s-family">{% for v in suggest.family %}<option value="{{ v }}">{% endfor %}</datalist>
+  <datalist id="s-model">{% for v in suggest.model %}<option value="{{ v }}">{% endfor %}</datalist>
+  <datalist id="s-sw">{% for v in suggest.sw_version %}<option value="{{ v }}">{% endfor %}</datalist>
+  <p class="muted small">Palabras sueltas buscan todas; "entre comillas" busca la frase; <code>or</code> alterna; <code>-palabra</code> excluye.
+    Las tildes no importan. La versión coincide por prefijo (V800R022 encuentra V800R022C00).
+    {% if pending %}<br>{{ pending }} documento(s) todavía en extracción: aparecerán cuando termine.{% endif %}</p>
+</section>
+{% if not q and applicable %}
+<section class="card table-wrap">
+  <h2>Documentos que aplican ({{ applicable | length }})</h2>
+  <table class="table"><tbody>{% for d in applicable %}
+    <tr><td><a href="/documents/{{ d.id }}">{{ d.title }}</a></td>
+      <td class="small">{{ [d.vendor, d.family, d.model, d.sw_version] | select | join(' · ') }}</td>
+      <td class="small">{{ doc_types.get(d.doc_type, d.doc_type) }}</td><td class="small">{{ d.pages or '' }}</td></tr>
+  {% endfor %}</tbody></table>
+  <p class="muted small">Escriba arriba qué busca para encontrar la página exacta dentro de estos documentos.</p>
+</section>
+{% elif not q and f.as_params() %}
+<p class="alert warn">No hay documentos para esos filtros.</p>
+{% endif %}
+{% if q %}
+<p class="muted small">{{ total }} página(s) encontradas{% if pages > 1 %} · página {{ page }} de {{ pages }}{% endif %}</p>
+{% for h in hits %}
+<section class="card">
+  <h2 class="h3"><a href="/documents/{{ h.document_id }}/pages/{{ h.page_no }}?q={{ q | urlencode }}">{{ h.title }} —
+    {{ 'pág.' if h.filename.lower().endswith(('.pdf', '.docx', '.odt')) else 'sección' }} {{ h.page_no }}{% if h.label %} ({{ h.label }}){% endif %}</a>
+    {% if h.ocr %}<span class="status small">OCR</span>{% endif %}</h2>
+  <p class="small muted">{{ [h.vendor, h.family, h.model, h.sw_version] | select | join(' · ') or 'sin aplicabilidad' }} · {{ doc_types.get(h.doc_type, h.doc_type) }}
+    {% if h.filename.lower().endswith('.pdf') %} · <a href="/documents/{{ h.document_id }}/view#page={{ h.page_no }}" target="_blank" rel="noopener">abrir el PDF en la página {{ h.page_no }}</a>{% endif %}</p>
+  <p class="snippet">{% set segs = h.segments %}{% include "_segments.html" %}</p>
+</section>
+{% else %}
+<p class="alert warn">Sin resultados para «{{ q }}» con esos filtros.</p>
+{% endfor %}
+{% if pages > 1 %}
+<nav class="row">
+  {% if page > 1 %}<a class="button-link" href="/documents/search?{{ query }}&page={{ page - 1 }}">← Anterior</a>{% endif %}
+  {% if page < pages %}<a class="button-link" href="/documents/search?{{ query }}&page={{ page + 1 }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

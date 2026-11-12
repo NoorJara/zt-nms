@@ -4,15 +4,15 @@ reprocess, delete. Text extraction runs in the worker (``core.doc_index``)."""
 from __future__ import annotations
 
 from typing import Annotated
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
-from ztnms.core import audit, auth, documents
+from ztnms.core import audit, auth, doc_search, documents
 from ztnms.core.bus import notify
-from ztnms.core.doc_index import CHANNEL
+from ztnms.core.doc_index import CHANNEL, ts_config_for
 from ztnms.core.logging import get_logger
 from ztnms.core.models import AppUser, Document, DocumentPage
 from ztnms.core.roles import UserRole
@@ -56,6 +56,39 @@ async def _page(
         suggest=await documents.suggestions(db),
         status_code=status_code,
         **ctx,
+    )
+
+
+@router.get("/search")
+async def search_page(
+    request: Request, db: DB, info: Viewer, q: str = "", page: int = 1
+) -> Response:
+    f = doc_search.SearchFilter.from_params(dict(request.query_params))
+    hits, total = await doc_search.search(db, q, f, page=page) if q.strip() else ([], 0)
+    applicable = await doc_search.documents_for(db, f) if not q.strip() and f.as_params() else []
+    pending = (
+        await db.execute(
+            select(func.count())
+            .select_from(Document)
+            .where(Document.extract_status.in_(("pending", "processing")))
+        )
+    ).scalar_one()
+    return render(
+        request,
+        "documents_search.html",
+        info,
+        q=q.strip()[:300],
+        f=f,
+        hits=hits,
+        total=total,
+        page=max(page, 1),
+        pages=max(1, (total + doc_search.PAGE_SIZE - 1) // doc_search.PAGE_SIZE),
+        query=urlencode({"q": q.strip()[:300], **f.as_params()}),
+        doc_types=documents.DOC_TYPES,
+        languages=documents.LANGUAGES,
+        suggest=await documents.suggestions(db),
+        pending=pending,
+        applicable=applicable,
     )
 
 
@@ -227,6 +260,15 @@ async def update_metadata(request: Request, db: DB, info: Uploader, doc_id: int)
     doc.title = (form.get("title") or doc.title).strip()[:200] or doc.title
     doc.tags = documents.normalize_tags(form.get("tags", ""))
     after = {f: getattr(doc, f) for f in (*documents.META_FIELDS, "title", "tags")}
+    if after["language"] != before["language"] and doc.language != "auto":
+        await db.execute(
+            update(DocumentPage)
+            .where(DocumentPage.document_id == doc.id)
+            .values(ts_config=ts_config_for(doc.language))
+        )
+    elif doc.language == "auto" and before["language"] != "auto":
+        doc.extract_status = documents.initial_status(doc.filename)  # re-detect the language
+        await notify(db, CHANNEL, str(doc.id))
     old, new = audit.changes(before, after)
     await audit_action(
         request,
@@ -274,4 +316,27 @@ async def page_text(
     ).scalar_one_or_none()
     if page is None:
         raise HTTPException(404, "Página no encontrada.")
-    return render(request, "document_page.html", info, doc=doc, page=page, q=q[:200])
+    marked = await doc_search.highlight_page(db, page.id, q) if q.strip() else None
+    return render(request, "document_page.html", info, doc=doc, page=page, q=q[:200], marked=marked)
+
+
+@router.get("/{doc_id}/view")
+async def view_pdf(db: DB, info: Viewer, doc_id: int) -> Response:
+    """PDF shown inline (the browser viewer opens it at #page=N). Only PDFs: any other type is
+    always a download, so uploaded HTML never runs in our origin."""
+    found = await documents.get_content(db, doc_id)
+    if found is None:
+        raise HTTPException(404, "Documento no encontrado.")
+    doc, content = found
+    if doc.content_type != "application/pdf" or not content.startswith(b"%PDF-"):
+        raise HTTPException(404, "Solo los PDF se pueden ver en el navegador.")
+    log.info("document_viewed", user_id=info.user.id, document_id=doc.id)
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )

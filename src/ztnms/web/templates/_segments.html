@@ -1,0 +1,2 @@
+{#- Highlighted text: every segment is escaped; hits are wrapped in <mark>. -#}
+{%- for t, hit in segs -%}{% if hit %}<mark>{{ t }}</mark>{% else %}{{ t }}{% endif %}{%- endfor -%}
