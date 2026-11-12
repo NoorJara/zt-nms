@@ -1,0 +1,160 @@
+"""Data of the home panel (ADR-033 E1). Everything is read from what zt-nms already stores plus the
+server's own /proc; nothing here talks to a network device.
+
+Interface errors and degraded optical power have no stored data until the poller (M8): they are
+reported as ``None`` (the page says "sin datos"), never as an invented number."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ztnms.core.models import Event, Node, NodeComponent
+
+STATUSES = ("up", "down", "warning", "unmonitored")
+STARTED = time.time()
+
+
+async def node_counts(db: AsyncSession) -> dict[str, int]:
+    rows = dict(
+        (await db.execute(select(Node.mon_status, func.count()).group_by(Node.mon_status))).all()
+    )
+    out = {s: int(rows.get(s, 0)) for s in STATUSES}
+    out["total"] = sum(out.values())
+    return out
+
+
+async def interface_counts(db: AsyncSession) -> dict[str, int | None]:
+    base = (
+        select(func.count())
+        .select_from(NodeComponent)
+        .where(NodeComponent.kind == "interface", NodeComponent.valid_to.is_(None))
+    )
+    total = (await db.execute(base)).scalar_one()
+    # "active" = operationally up at the last discovery (the poller of M8 will keep it live)
+    active = (await db.execute(base.where(NodeComponent.attrs["oper"].astext == "1"))).scalar_one()
+    return {
+        "total": int(total),
+        "active": int(active),
+        "with_errors": None,
+        "degraded_optics": None,
+    }
+
+
+async def recent_events(db: AsyncSession, limit: int = 15) -> list[dict[str, Any]]:
+    rows = await db.execute(
+        select(Event, Node.sys_name, Node.mgmt_ip)
+        .outerjoin(Node, Node.id == Event.node_id)
+        .order_by(Event.at.desc(), Event.id.desc())
+        .limit(limit)
+    )
+    return [
+        {
+            "at": e.at,
+            "kind": e.kind,
+            "severity": e.severity,
+            "message": e.message,
+            "node_id": e.node_id,
+            "node": name or (str(ip) if ip else None),
+        }
+        for e, name, ip in rows.all()
+    ]
+
+
+# --- the zt-nms server itself (as seen from its container) ------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ServerInfo:
+    cpu_percent: float | None
+    ram_percent: float | None
+    ram_used_mb: int | None
+    ram_total_mb: int | None
+    disk_percent: float | None
+    disk_free_gb: float | None
+    uptime_s: int | None
+    app_uptime_s: int
+    cpus: int
+    scope: str  # "contenedor" when cgroup limits apply, else "servidor"
+
+
+def _read(path: str) -> str | None:
+    try:
+        with open(path, encoding="ascii") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def _cpu_times() -> tuple[int, int] | None:
+    line = (_read("/proc/stat") or "").split("\n", 1)[0].split()
+    if len(line) < 5 or line[0] != "cpu":
+        return None
+    nums = [int(x) for x in line[1:]]
+    idle = nums[3] + (nums[4] if len(nums) > 4 else 0)
+    return sum(nums), idle
+
+
+def _meminfo() -> dict[str, int]:
+    out: dict[str, int] = {}
+    for line in (_read("/proc/meminfo") or "").split("\n"):
+        key, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            out[key] = int(parts[0])  # kB
+    return out
+
+
+def _cgroup_memory() -> tuple[int, int] | None:
+    """(used, limit) bytes from cgroup v2 when the container has a memory limit."""
+    limit = (_read("/sys/fs/cgroup/memory.max") or "max").strip()
+    used = (_read("/sys/fs/cgroup/memory.current") or "").strip()
+    if limit.isdigit() and used.isdigit() and int(limit) < 1 << 50:
+        return int(used), int(limit)
+    return None
+
+
+async def server_info(sample_s: float = 0.25, disk_path: str = "/") -> ServerInfo:
+    a = _cpu_times()
+    await asyncio.sleep(sample_s)
+    b = _cpu_times()
+    cpu = None
+    if a and b and b[0] > a[0]:
+        cpu = round(100.0 * (1 - (b[1] - a[1]) / (b[0] - a[0])), 1)
+    mem = _meminfo()
+    cg = _cgroup_memory()
+    if cg:
+        used_kb, total_kb, scope = cg[0] // 1024, cg[1] // 1024, "contenedor"
+    elif mem.get("MemTotal"):
+        total_kb = mem["MemTotal"]
+        used_kb = total_kb - mem.get("MemAvailable", mem.get("MemFree", 0))
+        scope = "servidor"
+    else:
+        used_kb = total_kb = 0
+        scope = "servidor"
+    try:
+        du = shutil.disk_usage(disk_path)
+        disk_pct: float | None = round(100.0 * du.used / du.total, 1) if du.total else None
+        disk_free: float | None = round(du.free / 1e9, 1)
+    except OSError:
+        disk_pct = disk_free = None
+    up_raw = (_read("/proc/uptime") or "").split()
+    return ServerInfo(
+        cpu_percent=cpu,
+        ram_percent=round(100.0 * used_kb / total_kb, 1) if total_kb else None,
+        ram_used_mb=used_kb // 1024 if total_kb else None,
+        ram_total_mb=total_kb // 1024 if total_kb else None,
+        disk_percent=disk_pct,
+        disk_free_gb=disk_free,
+        uptime_s=int(float(up_raw[0])) if up_raw else None,
+        app_uptime_s=int(time.time() - STARTED),
+        cpus=os.cpu_count() or 1,
+        scope=scope,
+    )

@@ -12,6 +12,9 @@
   <label>Rol
     <select name="role"><option value="">(todos)</option>{% for r in roles %}<option value="{{ r.value }}"{% if role_filter == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
   </label>
+  <label>Monitoreo
+    <select name="status"><option value="">(todos)</option>{% for v, l in (('up', 'UP'), ('down', 'DOWN'), ('warning', 'WARNING'), ('unmonitored', 'sin monitorear')) %}<option value="{{ v }}"{% if status_filter == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  </label>
   <button type="submit">Filtrar</button>
   {% if can_add %}<a class="button-link" href="/m/discovery/nodes/new">+ Agregar nodo</a> <a href="/m/discovery/bulk">Alta masiva</a>{% endif %}
 </form>
@@ -24,7 +27,7 @@
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>IP</th><th>Nombre</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>Sitio</th><th>Estado</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
+    <thead><tr><th>IP</th><th>Nombre</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>Sitio</th><th>Estado</th><th>Monitoreo</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
     <tbody>
     {% for n, site_name in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
     <tr>
@@ -37,6 +40,7 @@
       <td class="small">{{ sn.get('version', '—') }}</td>
       <td>{{ site_name }}</td>
       <td><span class="status status-{{ n.status }}">{{ n.status }}</span></td>
+      <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}" title="{{ n.mon_detail or '' }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span></td>
       <td>{% set ps = pipeline_state.get(n.id, 'none') %}{% if ps != 'none' %}<span class="stage stage-{{ ps }}">{{ {'pending': 'pendiente', 'running': 'en curso', 'ok': 'ok', 'failed': 'falló', 'blocked': 'bloqueada'}[ps] }}</span>{% else %}—{% endif %}</td>
       <td>{% if catalog_items.get(n.id) %}<a href="/inventory/nodes/{{ n.id }}/catalog">{{ catalog_items[n.id] }} ítems</a>{% else %}—{% endif %}</td>
     </tr>

@@ -1,0 +1,192 @@
+"""Node reachability check (ADR-033 D1): one SNMP GET of ``sysUpTime`` per node every
+``ZTNMS_STATUS_CHECK_S`` seconds. It is NOT the poller (M8): it keeps no series, only the node's
+current ``mon_status``:
+
+* ``up``          answers, no recent reboot and no failed pipeline stage;
+* ``warning``     answers but rebooted within the last hour, or a pipeline stage failed;
+* ``down``        did not answer twice in a row (one lost check keeps the previous state);
+* ``unmonitored`` no SNMP credential applies.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ztnms.core import inventory as inv
+from ztnms.core.config import Settings
+from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.events import emit, purge
+from ztnms.core.inventory import SnmpProfile
+from ztnms.core.logging import get_logger
+from ztnms.core.models import Node, NodeStage
+from ztnms.core.modules import WorkerContext
+from ztnms.modules.snmp.client import SnmpClient, SnmpError
+
+log = get_logger("ztnms.status")
+SYS_UPTIME = "1.3.6.1.2.1.1.3.0"
+RECENT_REBOOT_TICKS = 3600 * 100  # TimeTicks are 1/100 s
+DOWN_AFTER_FAILURES = 2
+PARALLEL = 20
+LABELS = {"up": "UP", "down": "DOWN", "warning": "WARNING", "unmonitored": "sin monitorear"}
+
+
+@dataclass(frozen=True, slots=True)
+class Next:
+    status: str
+    fail_count: int
+    reason: str | None = None
+
+
+def next_status(
+    *,
+    previous: str,
+    fail_count: int,
+    answered: bool,
+    ticks: int | None,
+    previous_ticks: int | None,
+    stage_failed: bool,
+) -> Next:
+    """The state machine, pure (unit tested)."""
+    if not answered:
+        fails = fail_count + 1
+        if fails >= DOWN_AFTER_FAILURES:
+            return Next("down", fails, "no responde por SNMP")
+        return Next(previous if previous != "unmonitored" else "unmonitored", fails)
+    rebooted = ticks is not None and previous_ticks is not None and ticks < previous_ticks
+    if rebooted or (ticks is not None and ticks < RECENT_REBOOT_TICKS):
+        return Next("warning", 0, "reinicio reciente")
+    if stage_failed:
+        return Next("warning", 0, "una etapa de incorporación falló")
+    return Next("up", 0)
+
+
+async def _get_ticks(node: Node, profile: SnmpProfile, wait_s: float) -> int | None:
+    async with SnmpClient(str(node.mgmt_ip), profile, timeout=wait_s, retries=0) as client:
+        got = await client.get([SYS_UPTIME])
+    value = next(iter(got.values()), None)
+    return (
+        int(value)
+        if isinstance(value, int) or (isinstance(value, str) and value.isdigit())
+        else None
+    )
+
+
+async def check_all(
+    factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> dict[str, int]:
+    """One round over every node. Returns counts per resulting status."""
+    box = SecretBox(settings.secret_key)
+    jobs: list[tuple[int, SnmpProfile]] = []
+    async with factory() as db:
+        nodes = list((await db.execute(select(Node))).scalars())
+        failed = {
+            r for (r,) in (
+                await db.execute(select(NodeStage.node_id).where(NodeStage.status == "failed"))
+            ).all()
+        }  # fmt: skip
+        for node in nodes:
+            try:
+                eff = await inv.effective_profile(
+                    db,
+                    box,
+                    node_cred_id=node.snmp_credential_id,
+                    site_id=node.site_id,
+                    role=node.role,
+                )
+            except CryptoError:
+                eff = None
+            if eff is None:
+                await _apply(
+                    db, node, answered=False, ticks=None, unmonitored=True, stage_failed=False
+                )
+            else:
+                jobs.append((node.id, eff.profile))
+        await db.commit()
+    sem = asyncio.Semaphore(PARALLEL)
+
+    async def one(node_id: int, profile: SnmpProfile) -> tuple[int, int | None, bool]:
+        async with factory() as db:
+            node = await db.get(Node, node_id)
+        if node is None:
+            return node_id, None, False
+        async with sem:
+            try:
+                return node_id, await _get_ticks(node, profile, 2.0), True
+            except (SnmpError, TimeoutError, OSError):
+                return node_id, None, False
+
+    results = await asyncio.gather(*(one(i, p) for i, p in jobs))
+    async with factory() as db:
+        for node_id, ticks, answered in results:
+            found = await db.get(Node, node_id)
+            if found is not None:
+                await _apply(
+                    db, found, answered=answered, ticks=ticks, unmonitored=False,
+                    stage_failed=node_id in failed,
+                )  # fmt: skip
+        await purge(db, settings.event_retention_days)
+        await db.commit()
+        counts: dict[str, int] = {}
+        for node in (await db.execute(select(Node))).scalars():
+            counts[node.mon_status] = counts.get(node.mon_status, 0) + 1
+    return counts
+
+
+async def _apply(
+    db: AsyncSession,
+    node: Node,
+    *,
+    answered: bool,
+    ticks: int | None,
+    unmonitored: bool,
+    stage_failed: bool,
+) -> None:
+    now = datetime.now(UTC)
+    previous = node.mon_status
+    if unmonitored:
+        new = Next("unmonitored", 0, "sin credencial SNMP")
+    else:
+        new = next_status(
+            previous=previous,
+            fail_count=node.mon_fail_count,
+            answered=answered,
+            ticks=ticks,
+            previous_ticks=node.mon_uptime_ticks,
+            stage_failed=stage_failed,
+        )
+    node.mon_fail_count = new.fail_count
+    node.mon_status_at = now
+    node.mon_detail = new.reason
+    if answered:
+        node.mon_last_ok_at = now
+        node.mon_uptime_ticks = ticks
+    if new.status != previous:
+        node.mon_status = new.status
+        severity = {"down": "error", "warning": "warn"}.get(new.status, "info")
+        name = node.sys_name or str(node.mgmt_ip)
+        text = f"{name}: {LABELS.get(previous, previous)} → {LABELS[new.status]}"
+        await emit(
+            db,
+            "status",
+            text + (f" ({new.reason})" if new.reason else ""),
+            node_id=node.id,
+            severity=severity,
+        )
+
+
+async def status_check(ctx: WorkerContext) -> None:
+    if ctx.db is None:
+        raise RuntimeError("the status_check worker needs the database")
+    interval = int(ctx.settings.status_check_s)
+    while True:
+        try:
+            counts = await check_all(ctx.db, ctx.settings)
+            log.info("status_check_done", **counts)
+        except Exception as exc:  # keep the worker alive
+            log.warning("status_check_failed", error=type(exc).__name__)
+        await asyncio.sleep(interval)

@@ -500,6 +500,15 @@ LLDP en el simulador). Chocaba con ARCHITECTURE §6.5 (SNMP > CLI), con "fuera d
   como en `tools/collect_cli.py`); el simulador responde también a `display lldp neighbor detail`. Cisco:
   `show lldp neighbors detail`.
 - Módulos: `cli` (motor y terminal web), `topology` (LLDP y, en M5b, mapa), `validators` (validador mínimo). El
-  dashboard vive en `about` (sin manifiesto propio: no hay motivo para desactivarlo). La tabla `event` y el campo
+  panel de inicio es parte del núcleo web (la pestaña «Inicio» es del núcleo; no tiene manifiesto propio). El módulo `validators` publica su API en `/api/v1/validate/…` (campo `api_prefix` del manifiesto). La tabla `event` y el campo
   `status` del nodo son del núcleo (como `node_stage`).
 **Consecuencias:** `ZTNMS_MODULES` crece con `cli,topology,validators`; migración 0010; Cytoscape.js se vendoriza en M5b.
+- **Aclaración del usuario (2026-11-12):** LLDP se descubre SOLO por CLI (SSH o Telnet). SNMP se usa para métricas
+  (potencias, interfaces, CPU, MPLS), nunca como fuente de vecindades. Pestañas al cerrar M5: Inicio, Nodos, Sitios,
+  Validador, CLI, Documentos, Credenciales SNMP, Usuarios, Auditoría, Respaldos, MIBs, Acerca de, Agregar nodo (y las
+  ya existentes Políticas y Alta masiva); M5b agrega Topología. «Vecinos LLDP» no es una pestaña: se llega desde el nodo.
+- **Implementación:** `cli_credential` no existía en M4 (solo método/puerto): la migración 0010 la crea junto con
+  `lldp_neighbor`, `event` y el estado de alcanzabilidad del nodo (`mon_*`). El refresco LLDP usa la política
+  `topology_refresh_hours` (12 h por defecto), no una variable de entorno aparte. Las claves SSH del equipo no se
+  verifican en M5 (known-hosts con confianza en el primer uso queda como endurecimiento pendiente). El validador
+  no calcula RAM en % cuando solo existe `mem.used` en bytes (sin dato de memoria libre en vivo): muestra n/d.

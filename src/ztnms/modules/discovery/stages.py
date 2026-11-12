@@ -14,6 +14,7 @@ from typing import Any
 
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.events import emit
 from ztnms.core.models import Node
 from ztnms.core.modules import StageContext, StageOutcome, StageStatus
 from ztnms.core.policy import Category
@@ -171,6 +172,13 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
         }
         node.attrs = attrs
         node.last_discovery_at = datetime.now(UTC)
+        await emit(
+            db,
+            "discovery",
+            f"Discovery de {node.sys_name or node.mgmt_ip}: {len(result.components)} componentes",
+            node_id=node.id,
+            severity="warn" if result.incomplete else "info",
+        )
         await db.commit()
     total = sum(summary["counts"].values())
     text = f"{total} ítems, {len(result.components)} componentes, {result.pdus} PDUs"

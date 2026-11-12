@@ -7,8 +7,11 @@ from ztnms.core.modules import (
     ModuleKind,
     ModuleManifest,
     PipelineStage,
+    ProcessRole,
     StageContext,
     StageOutcome,
+    WorkerContext,
+    WorkerSpec,
 )
 from ztnms.core.roles import UserRole
 
@@ -45,6 +48,12 @@ async def _catalog(ctx: StageContext) -> StageOutcome:
     return await catalog_stage(ctx)
 
 
+async def _status(ctx: WorkerContext) -> None:
+    from ztnms.modules.discovery.status import status_check
+
+    await status_check(ctx)
+
+
 MODULE = ModuleManifest(
     name="discovery",
     version="1.0.0",
@@ -59,6 +68,7 @@ MODULE = ModuleManifest(
         MenuEntry("Alta masiva", "/m/discovery/bulk", UserRole.OPERATOR),
     ),
     permissions={"discovery.add_node": UserRole.OPERATOR},
+    workers=(WorkerSpec("status_check", ProcessRole.WORKER, _status),),
     pipeline_stages=(
         PipelineStage("identify", "Identificar", 10, _identify),
         PipelineStage("discover", "Descubrir", 20, _discover, depends_on=("identify",)),

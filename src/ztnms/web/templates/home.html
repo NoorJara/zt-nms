@@ -3,11 +3,14 @@
 {% block content %}
 {% if request.query_params.get('changed') %}<p class="alert ok">Contraseña actualizada.</p>{% endif %}
 <h1>Inicio</h1>
-<p class="muted">Bienvenido, {{ user.username }}. Su rol es <strong>{{ role.label }}</strong>.</p>
+<p class="muted small">{{ user.username }} · rol <strong>{{ role.label }}</strong> · se actualiza solo cada 30 s</p>
+<div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML">
+  {% include "_home_panels.html" %}
+</div>
 <section class="card">
   <h2>Módulos activos</h2>
   {% if modules %}
-  <table class="table">
+  <table class="table compact">
     <thead><tr><th>Módulo</th><th>Versión</th><th>Descripción</th></tr></thead>
     <tbody>
     {% for m in modules %}<tr><td>{{ m.name }}</td><td>{{ m.version }}</td><td>{{ m.description }}</td></tr>{% endfor %}

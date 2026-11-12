@@ -1,0 +1,57 @@
+{% macro tile(label, value, href, cls='') -%}
+<a class="tile {{ cls }}" href="{{ href }}"><span class="tile-n">{{ value }}</span><span class="tile-l">{{ label }}</span></a>
+{%- endmacro %}
+{% macro meter(pct) -%}
+{% if pct is none %}<span class="muted">n/d</span>{% else %}
+<span class="meter" role="img" aria-label="{{ pct }}%"><span class="meter-bar {{ 'meter-hot' if pct >= 90 else ('meter-warm' if pct >= 75 else '') }}" style="width: {{ [pct, 100] | min }}%"></span></span> {{ '%.0f' | format(pct) }}%
+{%- endif %}
+{%- endmacro %}
+<div class="grid-2">
+<section class="card">
+  <h2>Nodos</h2>
+  <div class="tiles">
+    {{ tile('Total', nodes.total, '/inventory/nodes') }}
+    {{ tile('UP', nodes.up, '/inventory/nodes?status=up', 'tile-ok') }}
+    {{ tile('DOWN', nodes.down, '/inventory/nodes?status=down', 'tile-down') }}
+    {{ tile('WARNING', nodes.warning, '/inventory/nodes?status=warning', 'tile-warn') }}
+    {{ tile('Sin monitorear', nodes.unmonitored, '/inventory/nodes?status=unmonitored', 'tile-na') }}
+  </div>
+  <p class="muted small">Estado por chequeo SNMP de <code>sysUpTime</code> (cada 5 min por defecto).</p>
+</section>
+<section class="card">
+  <h2>Interfaces</h2>
+  <div class="tiles">
+    {{ tile('Total', interfaces.total, '/inventory/nodes') }}
+    {{ tile('Activas', interfaces.active, '/inventory/nodes', 'tile-ok') }}
+    <span class="tile tile-na" title="Disponible con el poller (M8)"><span class="tile-n">{{ interfaces.with_errors if interfaces.with_errors is not none else 'sin datos' }}</span><span class="tile-l">Con errores</span></span>
+    <span class="tile tile-na" title="Disponible con el poller (M8)"><span class="tile-n">{{ interfaces.degraded_optics if interfaces.degraded_optics is not none else 'sin datos' }}</span><span class="tile-l">Potencias degradadas</span></span>
+  </div>
+  <p class="muted small">«Activas»: operativas en el último discovery. Errores y potencias llegan con el poller (M8); mientras tanto, use el <a href="/m/validators/">Validador</a> para leerlas en vivo.</p>
+</section>
+</div>
+<div class="grid-2">
+<section class="card">
+  <h2>Servidor zt-nms</h2>
+  <table class="table compact"><tbody>
+    <tr><th>CPU</th><td>{{ meter(server.cpu_percent) }} <span class="muted small">({{ server.cpus }} núcleos)</span></td></tr>
+    <tr><th>RAM</th><td>{{ meter(server.ram_percent) }} <span class="muted small">{% if server.ram_total_mb %}{{ server.ram_used_mb }} / {{ server.ram_total_mb }} MB{% endif %}</span></td></tr>
+    <tr><th>Disco</th><td>{{ meter(server.disk_percent) }} <span class="muted small">{% if server.disk_free_gb is not none %}{{ server.disk_free_gb }} GB libres{% endif %}</span></td></tr>
+    <tr><th>Uptime</th><td>{% if server.uptime_s is not none %}{{ server.uptime_s // 86400 }} d {{ (server.uptime_s % 86400) // 3600 }} h{% else %}n/d{% endif %}
+      <span class="muted small">· aplicación {{ server.app_uptime_s // 3600 }} h {{ (server.app_uptime_s % 3600) // 60 }} min</span></td></tr>
+  </tbody></table>
+  <p class="muted small">Visto desde el {{ server.scope }} donde corre la web.</p>
+</section>
+<section class="card">
+  <h2>Últimos eventos</h2>
+  {% if events %}
+  <ul class="events">
+    {% for e in events %}
+    <li class="ev-{{ e.severity }}"><span class="muted small">{{ e.at.strftime('%m-%d %H:%M') }}</span>
+      <span class="ev-kind">{{ {'node_added': 'Nodo', 'discovery': 'Discovery', 'status': 'Estado', 'lldp': 'LLDP'}.get(e.kind, e.kind) }}</span>
+      {% if e.node_id %}<a href="/inventory/nodes/{{ e.node_id }}">{{ e.message }}</a>{% else %}{{ e.message }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Sin eventos todavía.</p>{% endif %}
+</section>
+</div>
+<p class="muted small">Actualizado {{ now.strftime('%H:%M:%S') }} UTC</p>

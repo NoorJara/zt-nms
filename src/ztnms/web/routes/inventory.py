@@ -312,6 +312,7 @@ async def nodes(
     site: str = "",
     vendor: str = "",
     role: str = "",
+    status: str = "",
 ) -> Response:
     flt = export.Filter(
         site_id=_opt_int(site) if site.isdigit() else None, vendor=vendor, role=role
@@ -321,6 +322,10 @@ async def nodes(
         .join(Site, Site.id == Node.site_id)
         .order_by(Site.name, Node.mgmt_ip)
     )
+    if status in ("up", "down", "warning", "unmonitored"):
+        stmt = stmt.where(Node.mon_status == status)
+    else:
+        status = ""
     vendors = sorted(v for (v,) in await db.execute(select(Node.vendor).distinct()) if v)
     rows = (await db.execute(stmt)).all()
     sites_ = list((await db.execute(select(Site).order_by(Site.name))).scalars())
@@ -354,6 +359,7 @@ async def nodes(
         site_filter=flt.site_id,
         vendor_filter=vendor,
         role_filter=role,
+        status_filter=status,
         vendors=vendors,
         roles=list(inv.NodeRole),
         export_query=urlencode(

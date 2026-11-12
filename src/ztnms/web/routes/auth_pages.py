@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import secrets
-from typing import Annotated
+from datetime import UTC, datetime
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import RedirectResponse
@@ -91,10 +92,34 @@ async def logout(request: Request, db: DB, info: CurrentSession) -> Response:
     return response
 
 
+async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, Any]:
+    from ztnms.core import dashboard
+
+    return {
+        "nodes": await dashboard.node_counts(db),
+        "interfaces": await dashboard.interface_counts(db),
+        "events": await dashboard.recent_events(db),
+        "server": await dashboard.server_info(),
+        "now": datetime.now(UTC),
+    }
+
+
 @router.get("/")
-async def home(request: Request, info: CurrentSession) -> Response:
+async def home(request: Request, db: DB, info: CurrentSession) -> Response:
     state = get_state(request)
-    return render(request, "home.html", info, modules=state.modules.modules)
+    return render(
+        request,
+        "home.html",
+        info,
+        modules=state.modules.modules,
+        **await _panels(request, db, info),
+    )
+
+
+@router.get("/ui/home/panels")
+async def home_panels(request: Request, db: DB, info: CurrentSession) -> Response:
+    """HTMX fragment, refreshed by the home page every 30 s."""
+    return render(request, "_home_panels.html", info, **await _panels(request, db, info))
 
 
 @router.get("/account/password")
