@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Importar MIBs{% endblock %}
+{% block content %}
+<p class="small"><a href="/m/mibdb/">MIBs</a></p>
+<h1>Importar MIBs de vendor</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+<p class="muted">Las MIBs de los fabricantes no vienen con zt-nms: se importan en cada instalación. La compilación
+  corre en segundo plano; las dependencias entre archivos se resuelven por el nombre del módulo, sin importar
+  cómo se llamen los archivos. Los módulos que esperaban una dependencia se recompilan cuando llega.</p>
+<section class="card">
+  <h2>Subir archivos o un ZIP</h2>
+  <form method="post" action="/m/mibdb/imports/upload" enctype="multipart/form-data" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Archivos (.mib, .my, .txt… o un .zip) <input type="file" name="files" multiple required></label>
+    <button type="submit" class="primary">Importar</button>
+  </form>
+  <p class="muted small">Máximo {{ max_mb }} MB por envío.</p>
+</section>
+<section class="card">
+  <h2>Desde una carpeta del servidor</h2>
+  {% if folders %}
+  <form method="post" action="/m/mibdb/imports/folder" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Carpeta
+      <select name="folder">{% for f in folders %}<option>{{ f }}</option>{% endfor %}</select></label>
+    <button type="submit" class="primary">Importar carpeta</button>
+  </form>
+  {% else %}
+  <p class="muted">No hay carpetas en el directorio de importación del servidor.</p>
+  {% endif %}
+  <p class="muted small">Copie las MIBs en <code>mibs-import/&lt;carpeta&gt;</code> dentro del directorio de instalación
+    (se ve como <code>{{ import_dir }}</code> en los contenedores). Ver INSTALL.md, «Cargar MIBs».</p>
+</section>
+<section class="card table-wrap">
+  <h2>Importaciones</h2>
+  <table class="table">
+    <thead><tr><th>#</th><th>Fecha</th><th>Origen</th><th>Estado</th><th>Resultado</th></tr></thead>
+    <tbody>{% for i in imports %}
+      <tr><td><a href="/m/mibdb/imports/{{ i.id }}">{{ i.id }}</a></td>
+        <td class="small nowrap">{{ i.requested_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td class="small">{{ i.kind }}: {{ i.label }}</td>
+        <td><span class="status {{ 'status-ok' if i.status == 'done' else 'status-error' if i.status == 'error' else '' }}">{{ {'pending': 'en cola', 'running': 'compilando', 'done': 'terminada', 'error': 'error'}.get(i.status, i.status) }}</span></td>
+        <td class="small">{% if i.summary %}{{ i.summary.compiled }} compilados, {{ i.summary.partial }} parciales, {{ i.summary.failed }} fallidos, {{ i.summary.missing }} sin dependencias, {{ i.summary.unchanged }} sin cambios{% elif i.error %}{{ i.error }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Todavía no hay importaciones.</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endblock %}

@@ -64,3 +64,4 @@ label.check { flex-direction: row; align-items: center; gap: .4rem; font-weight:
 .htmx-indicator { display: none; } .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline; }
 .nowrap { white-space: nowrap; }
 details code { word-break: break-all; }
+pre.desc { white-space: pre-wrap; font-family: inherit; font-size: .9rem; margin: 0; }

@@ -59,6 +59,9 @@ services:
   zt-api:
     <<: *app
     container_name: zt-api
+    volumes: &mib-import
+      # Server folder with vendor MIBs to import (web: MIBs > Importar). Read-only.
+      - ${ZTNMS_MIBS_IMPORT_DIR:-./mibs-import}:/import:ro
     command: ["run"]
     environment:
       <<: *app-env
@@ -82,6 +85,7 @@ services:
     # Background tasks: document text extraction/OCR, MIB compilation, audit retention (ARCHITECTURE §2).
     <<: *app
     container_name: zt-worker
+    volumes: *mib-import
     command: ["run"]
     environment:
       <<: *app-env

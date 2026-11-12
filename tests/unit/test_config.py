@@ -71,12 +71,15 @@ def test_env_example_is_valid(monkeypatch: pytest.MonkeyPatch) -> None:
 
     example = Path(__file__).parents[2] / ".env.example"
     s = Settings(_env_file=example)  # type: ignore[call-arg]
+    from ztnms.modules.mibdb.imports import MibdbSettings
+
     known = {f"ZTNMS_{name.upper()}" for name in Settings.model_fields}
+    known |= {f"ZTNMS_MIBDB_{name.upper()}" for name in MibdbSettings.model_fields}
     declared = {
         line.split("=", 1)[0].strip()
         for line in example.read_text().splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     }
-    # DB_HOST_PORT is consumed only by docker compose (port publishing), not by the app.
-    assert declared - known == {"ZTNMS_DB_HOST_PORT"}
+    # Consumed only by docker compose (port publishing, host folder mounted at /import).
+    assert declared - known == {"ZTNMS_DB_HOST_PORT", "ZTNMS_MIBS_IMPORT_DIR"}
     assert s.env is Environment.DEV

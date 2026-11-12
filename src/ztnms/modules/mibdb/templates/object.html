@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ obj.name }} · MIBs{% endblock %}
+{% block content %}
+<p class="small"><a href="/m/mibdb/">MIBs</a> › <a href="/m/mibdb/modules/{{ module.id }}">{{ module.name }}</a></p>
+<h1>{{ module.name }}::{{ obj.name }}</h1>
+<section class="card">
+  <dl class="kv">
+    {% if obj.oid %}<dt>OID</dt><dd><code>{{ obj.oid }}</code></dd>{% endif %}
+    <dt>Clase</dt><dd>{{ obj.kind }}{% if obj.nodetype %} · {{ obj.nodetype }}{% endif %}</dd>
+    {% if obj.syntax_type %}<dt>Sintaxis</dt><dd>{{ obj.syntax_type }}{% if obj.syntax_module %} <span class="muted small">({{ obj.syntax_module }})</span>{% endif %}{% if resolved and resolved.base_type %} → {{ resolved.base_type }}{% endif %}</dd>{% endif %}
+    {% if obj.access %}<dt>Acceso</dt><dd>{{ obj.access }}</dd>{% endif %}
+    {% if obj.units %}<dt>Unidades</dt><dd>{{ obj.units }}</dd>{% endif %}
+    {% if resolved and resolved.display_hint %}<dt>Formato</dt><dd><code>{{ resolved.display_hint }}</code></dd>{% endif %}
+    {% if obj.status %}<dt>Estado</dt><dd>{{ obj.status }}</dd>{% endif %}
+    {% if resolved and resolved.enum %}<dt>Valores</dt><dd>{% for k, v in resolved.enum.items() %}{{ k }}({{ v }}){% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+    {% if obj.index_cols %}<dt>Índice</dt><dd>{% for c in obj.index_cols %}{{ c.module }}::{{ c.object }}{% if c.implied %} (IMPLIED){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+    {% if obj.augments %}<dt>Extiende</dt><dd>{{ obj.augments }}</dd>{% endif %}
+  </dl>
+  {% if obj.description %}<h2>Descripción</h2><pre class="desc">{{ obj.description }}</pre>{% endif %}
+</section>
+{% if children %}
+<section class="card table-wrap">
+  <h2>Debajo de este nodo</h2>
+  <table class="table"><tbody>{% for c in children %}
+    <tr><td><a href="/m/mibdb/objects/{{ c[0] }}">{{ c[1] }}</a></td><td class="small"><code>{{ c[2] }}</code></td><td class="small">{{ c[3] or '' }}</td></tr>
+  {% endfor %}</tbody></table>
+</section>
+{% endif %}
+{% endblock %}

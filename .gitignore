@@ -28,3 +28,5 @@ mapping*.json
 lab/samples-docs/
 # respaldos de la BD del stack de desarrollo (zt-backup)
 backups/
+# carpeta de importación de MIBs del stack de desarrollo
+mibs-import/

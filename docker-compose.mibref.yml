@@ -1,0 +1,12 @@
+# Development only (never in the bundle): the LibreNMS reference MIBs (vendor/IETF files, lab-only,
+# never in git or the bundle; CLAUDE.md) as an import folder: web MIBs > Importar > librenms-reference/...
+# `make up` adds this file automatically when lab/reference/librenms/mibs exists.
+services:
+  zt-api:
+    volumes:
+      - ./mibs-import:/import:ro
+      - ./lab/reference/librenms/mibs:/import/librenms-reference:ro
+  zt-worker:
+    volumes:
+      - ./mibs-import:/import:ro
+      - ./lab/reference/librenms/mibs:/import/librenms-reference:ro

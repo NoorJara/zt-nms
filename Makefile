@@ -35,7 +35,9 @@ fmt: ## Auto-format and auto-fix
 # --- Application stack (compose project zt-nms) ---------------------------------------------
 # When the lab is up, also attach zt-api to it (dev only, see docker-compose.labnet.yml).
 LABNET := $(shell docker network inspect zt-lab-sim >/dev/null 2>&1 && echo "-f docker-compose.labnet.yml")
-COMPOSE := docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml $(LABNET)
+# Dev only: offer the LibreNMS reference MIBs as an import folder (never in git/bundle).
+MIBREF := $(shell test -d lab/reference/librenms/mibs && echo "-f docker-compose.mibref.yml")
+COMPOSE := docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml $(LABNET) $(MIBREF)
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 
 image: ## Build the product image zt-nms:$(VERSION)
@@ -43,7 +45,7 @@ image: ## Build the product image zt-nms:$(VERSION)
 
 up: ## Build zt-nms:dev and start db + migrate + api + worker + backup; wait until healthy (web on :8480)
 	@test -f .env || { echo "missing .env: cp .env.example .env and fill it in"; exit 1; }
-	@mkdir -p backups
+	@mkdir -p backups mibs-import $(if $(MIBREF),mibs-import/librenms-reference)
 	$(COMPOSE) up -d --build --wait zt-db zt-migrate zt-api zt-worker zt-backup
 
 down: ## Stop the zt-nms stack (keeps data volumes; never uses -v)

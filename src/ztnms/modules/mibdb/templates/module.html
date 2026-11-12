@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ module.name }} · MIBs{% endblock %}
+{% block content %}
+<p class="small"><a href="/m/mibdb/">MIBs</a> › <a href="/m/mibdb/modules">Módulos</a></p>
+<h1>{{ module.name }}</h1>
+<section class="card">
+  <dl class="kv">
+    <dt>Origen</dt><dd>{{ 'incluido con zt-nms' if module.origin == 'builtin' else 'importado en esta instalación' }}</dd>
+    <dt>Estado</dt><dd>{{ 'completo' if module.status == 'compiled' else 'parcial' }}{% if module.missing %} · falta: {{ module.missing | join(', ') }}{% endif %}</dd>
+    {% if module.last_updated %}<dt>Última actualización</dt><dd>{{ module.last_updated }}</dd>{% endif %}
+    {% if module.organization %}<dt>Organización</dt><dd>{{ module.organization }}</dd>{% endif %}
+    {% if source %}<dt>Archivo</dt><dd><code>{{ source.filename }}</code></dd>{% endif %}
+    <dt>Compilado</dt><dd>{{ module.compiled_at.strftime('%Y-%m-%d %H:%M') }} UTC</dd>
+  </dl>
+</section>
+<section class="card table-wrap">
+  <h2>Objetos ({{ objects | length }})</h2>
+  <table class="table">
+    <thead><tr><th>Nombre</th><th>OID</th><th>Clase</th><th>Sintaxis</th><th>Acceso</th></tr></thead>
+    <tbody>{% for o in objects %}
+      <tr><td><a href="/m/mibdb/objects/{{ o[0] }}">{{ o[1] }}</a></td><td class="small"><code>{{ o[2] or '' }}</code></td>
+        <td class="small">{{ o[4] or o[3] }}</td><td class="small">{{ o[5] or '' }}</td><td class="small">{{ o[6] or '' }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% if notifications %}
+<section class="card table-wrap">
+  <h2>Notificaciones (traps)</h2>
+  <table class="table"><tbody>{% for n in notifications %}
+    <tr><td>{{ n[0] }}</td><td class="small"><code>{{ n[1] }}</code></td><td class="small">{{ n[2] | join(', ') }}</td></tr>
+  {% endfor %}</tbody></table>
+</section>
+{% endif %}
+{% endblock %}

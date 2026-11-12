@@ -67,7 +67,7 @@ port_in_use() {
 }
 
 # --- 2. configuration --------------------------------------------------------------------------
-mkdir -p "$TARGET/backups" "$TARGET/packaging"
+mkdir -p "$TARGET/backups" "$TARGET/packaging" "$TARGET/mibs-import"
 # zt-backup runs as uid 1000 (postgres in the database image) and writes here.
 if [[ "$(id -u)" -eq 0 ]]; then
   chown 1000:1000 "$TARGET/backups" && chmod 0750 "$TARGET/backups"

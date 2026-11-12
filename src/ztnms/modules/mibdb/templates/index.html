@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}MIBs{% endblock %}
+{% block content %}
+<h1>Base de MIBs</h1>
+<p class="muted">{{ counts.get('builtin', 0) }} módulos estándar incluidos · {{ counts.get('imported', 0) }} importados ·
+  {{ objects }} objetos.
+  <a href="/m/mibdb/modules">Ver módulos</a>{% if pending %} · <a href="/m/mibdb/modules#problemas">{{ pending }} con problemas</a>{% endif %}
+  {% if can_import %} · <a href="/m/mibdb/imports">Importar MIBs</a>{% endif %}</p>
+<section class="card">
+  <form method="get" action="/m/mibdb/" class="row">
+    <label>OID o nombre <input name="q" value="{{ q }}" maxlength="200" size="50"
+      placeholder="1.3.6.1.2.1.2.2.1.2.3, IF-MIB::ifDescr.3, hwEntityCpuUsage"></label>
+    <button type="submit" class="primary">Buscar</button>
+  </form>
+</section>
+{% if q %}
+  {% if resolved %}
+  <section class="card">
+    <h2>Resolución</h2>
+    <dl class="kv">
+      <dt>OID</dt><dd><code>{{ resolved.oid }}</code></dd>
+      <dt>Nombre</dt><dd><code>{{ resolved.label }}</code>{% if resolved.instance %} <span class="muted small">(instancia {{ resolved.instance }})</span>{% endif %}</dd>
+      <dt>Tipo</dt><dd>{{ resolved.kind }}{% if resolved.nodetype %} · {{ resolved.nodetype }}{% endif %}{% if resolved.syntax %} · {{ resolved.syntax }}{% endif %}{% if resolved.base_type and resolved.base_type != resolved.syntax %} ({{ resolved.base_type }}){% endif %}</dd>
+      {% if resolved.units %}<dt>Unidades</dt><dd>{{ resolved.units }}</dd>{% endif %}
+      {% if resolved.enum %}<dt>Valores</dt><dd>{% for k, v in resolved.enum.items() %}{{ k }}({{ v }}){% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+      {% if resolved.index %}<dt>Índice</dt><dd>{{ resolved.index | join(', ') }}</dd>{% endif %}
+    </dl>
+    {% if resolved.id %}<p><a href="/m/mibdb/objects/{{ resolved.id }}">Ver detalle</a></p>{% endif %}
+  </section>
+  {% else %}
+  <p class="alert warn">No se pudo resolver «{{ q }}».</p>
+  {% endif %}
+  {% if rows %}
+  <section class="card table-wrap">
+    <h2>Coincidencias</h2>
+    <table class="table">
+      <thead><tr><th>Módulo</th><th>Nombre</th><th>OID</th><th>Tipo</th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr><td class="small">{{ r[5] }}</td><td><a href="/m/mibdb/objects/{{ r[0] }}">{{ r[1] }}</a></td>
+          <td class="small"><code>{{ r[2] }}</code></td><td class="small">{{ r[4] or r[3] }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </section>
+  {% endif %}
+{% endif %}
+{% endblock %}

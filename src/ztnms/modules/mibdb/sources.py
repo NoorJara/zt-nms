@@ -119,6 +119,55 @@ def split_modules(text: str) -> list[tuple[str, str]]:
     return [(names[i], text[bounds[i] : bounds[i + 1]]) for i in range(len(names))]
 
 
+_DEF_RE = re.compile(
+    r"^([ \t]*)([A-Za-z][A-Za-z0-9-]*)([ \t]+(?:OBJECT[ \t]+IDENTIFIER|OBJECT-TYPE|OBJECT-IDENTITY|"
+    r"MODULE-IDENTITY|NOTIFICATION-TYPE|TRAP-TYPE|OBJECT-GROUP|NOTIFICATION-GROUP|"
+    r"MODULE-COMPLIANCE|AGENT-CAPABILITIES|TEXTUAL-CONVENTION)\b|[ \t]*::=)"
+)
+# SMI clause keywords that also start lines ("SYNTAX OBJECT IDENTIFIER"): never symbol names.
+_KEYWORDS = frozenset(
+    {
+        "SYNTAX", "ACCESS", "MAX-ACCESS", "MIN-ACCESS", "STATUS", "DESCRIPTION", "REFERENCE",
+        "INDEX", "AUGMENTS", "DEFVAL", "UNITS", "OBJECT", "OBJECTS", "WRITE-SYNTAX", "VARIABLES",
+        "ENTERPRISE", "CREATION-REQUIRES", "SEQUENCE", "MODULE", "GROUP", "DISPLAY-HINT",
+        "LAST-UPDATED", "ORGANIZATION", "CONTACT-INFO", "REVISION", "MANDATORY-GROUPS",
+        "SUPPORTS", "INCLUDES", "VARIATION", "PRODUCT-RELEASE", "NOTIFICATIONS", "BEGIN", "END",
+        "IMPORTS", "EXPORTS", "FROM",
+    }
+)  # fmt: skip
+
+
+def dedupe_definitions(text: str) -> tuple[str, list[str]]:
+    """Rename repeated definitions of the same symbol inside one module (``X`` -> ``X-ztdup2``).
+
+    Real vendor MIBs contain them (HUAWEI-MIB defines some product OIDs twice); net-snmp tolerates
+    it, pysmi rejects the whole module, and then every module importing it fails too. References
+    keep pointing to the first definition. Returns the text and the renamed symbols (report).
+    """
+    seen: dict[str, int] = {}
+    renamed: list[str] = []
+    lines = text.split("\n")
+    in_description = False
+    for i, line in enumerate(lines):
+        code = line.split("--", 1)[0]
+        if code.count('"') % 2 == 1:
+            in_description = not in_description
+            continue
+        if in_description:
+            continue
+        m = _DEF_RE.match(code)
+        if not m or m.group(2) in _KEYWORDS:
+            continue
+        name = m.group(2)
+        seen[name] = seen.get(name, 0) + 1
+        if seen[name] > 1:
+            new = f"{name}-ztdup{seen[name]}"  # ASN.1 identifiers allow '-', not '_'
+
+            lines[i] = line[: m.start(2)] + new + line[m.end(2) :]
+            renamed.append(name)
+    return "\n".join(lines), renamed
+
+
 def module_imports(text: str) -> frozenset[str]:
     match = _IMPORTS_RE.search(_strip_comments(text))
     if not match:

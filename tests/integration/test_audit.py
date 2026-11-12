@@ -4,6 +4,7 @@ and nobody can edit or delete them (append-only trigger; only the retention purg
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -35,7 +36,7 @@ from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.web.app import create_app
 
-MODULES = ["about", "snmp", "discovery"]
+MODULES = ["about", "snmp", "discovery", "mibdb"]
 
 # Every write route of the web -> the audit action(s) it must record. A new write route without
 # an entry here fails test_every_write_route_is_listed: add the route's audit call and list it.
@@ -58,7 +59,11 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/nodes/new"): "node.create",
     ("POST", "/m/discovery/nodes/{node_id}/identify"): "node.identify",
     ("POST", "/admin/backups/run"): "backup.request",
+    ("POST", "/m/mibdb/imports/upload"): "mib.import",
+    ("POST", "/m/mibdb/imports/folder"): "mib.import",
 }
+# POST routes that change nothing (they take a body too large for a query string).
+READ_ONLY_POST = {("POST", "/api/v1/mibdb/resolve")}
 SECRETS = ("zt-generic", "zt-lab-auth-512", "zt-lab-priv-256", PASSWORD, "Nueva-clave-456")
 
 
@@ -74,7 +79,7 @@ def write_routes(settings: Settings) -> set[tuple[str, str]]:
 
 
 def test_every_write_route_is_listed(settings: Settings) -> None:
-    routes = write_routes(settings)
+    routes = write_routes(settings) - READ_ONLY_POST
     assert routes, "could not enumerate routes"
     assert routes == set(AUDITED), (
         f"unlisted: {sorted(routes - set(AUDITED))}; stale: {sorted(set(AUDITED) - routes)}"
@@ -124,7 +129,11 @@ def web(settings: Settings) -> Iterator[TestClient]:
     cleanup(settings)
 
 
-def test_every_write_action_is_audited_without_secrets(web: TestClient, settings: Settings) -> None:
+def test_every_write_action_is_audited_without_secrets(
+    web: TestClient, settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "vendor").mkdir()
+    monkeypatch.setenv("ZTNMS_MIBDB_IMPORT_DIR", str(tmp_path))
     admin = make_user(settings, UserRole.ADMIN)
     # failed login, then login
     page = web.get("/login")
@@ -185,6 +194,14 @@ def test_every_write_action_is_audited_without_secrets(web: TestClient, settings
     web.post("/api/v1/snmp/test", json={"ip": "172.31.10.21", **V3_FIELDS})
     web.post(f"/inventory/nodes/{node}/delete", data={"csrf_token": token})
     web.post(f"/inventory/credentials/{v3}/delete", data={"csrf_token": token})
+    r = web.post(
+        "/m/mibdb/imports/upload",
+        data={"csrf_token": token},
+        files={"files": ("x.mib", b"X-MIB DEFINITIONS ::= BEGIN\nEND\n", "text/plain")},
+    )
+    assert r.status_code == 303, r.text
+    r = web.post("/m/mibdb/imports/folder", data={"csrf_token": token, "folder": "vendor"})
+    assert r.status_code == 303, r.text
     run(_clear_backup_requests(settings))
     assert web.post("/admin/backups/run", data={"csrf_token": token}).status_code == 303
     web.post("/logout", data={"csrf_token": token})

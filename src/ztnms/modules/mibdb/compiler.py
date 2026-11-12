@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ztnms.modules.mibdb.sources import BUILTIN_MACRO_MODULES, MibText
+from ztnms.modules.mibdb.sources import BUILTIN_MACRO_MODULES, MibText, dedupe_definitions
 
 COMPILED = "compiled"  # compiled, every import found
 PARTIAL = "partial"  # compiled, but some imported modules are missing (some types unresolved)
@@ -29,6 +29,7 @@ class ModuleResult:
     error: str = ""
     missing: list[str] = field(default_factory=list)
     data: dict[str, Any] | None = None
+    notes: list[str] = field(default_factory=list)  # automatic fixes applied to the source
 
 
 def _known_names(dirs: Iterable[Path]) -> set[str]:
@@ -59,10 +60,17 @@ def compile_modules(
     available |= {n.upper() for n in available}
     out: dict[str, str] = {}
 
+    notes: dict[str, list[str]] = {}
     with tempfile.TemporaryDirectory(prefix="ztnms-mib-") as tmp:
         stage = Path(tmp)
         for name, mib in sources.items():
-            (stage / name).write_text(mib.text, encoding="utf-8")
+            fixed, renamed = dedupe_definitions(mib.text)
+            if renamed:
+                notes[name] = [
+                    "símbolo definido más de una vez (se usó la primera definición): "
+                    + ", ".join(sorted(set(renamed)))
+                ]
+            (stage / name).write_text(fixed, encoding="utf-8")
         compiler = MibCompiler(
             SmiStarParser(),
             JsonCodeGen(),
@@ -90,10 +98,13 @@ def compile_modules(
                 PARTIAL if missing else COMPILED,
                 missing=missing,
                 data=json.loads(out[name]),
+                notes=notes.get(name, []),
             )
         elif label == "failed":
             error = str(getattr(status, "error", "") or "error de compilación")
-            results[name] = ModuleResult(name, FAILED, error=error[:500], missing=missing)
+            results[name] = ModuleResult(
+                name, FAILED, error=error[:500], missing=missing, notes=notes.get(name, [])
+            )
         elif missing:
             results[name] = ModuleResult(
                 name, MISSING_DEPS, error="faltan módulos: " + ", ".join(missing), missing=missing
