@@ -15,6 +15,20 @@ lo demás como módulos que se agregan de a poco, sin rehacer lo existente.
 Esta VM (`ia-rag`) es **solo desarrollo y laboratorio**. El producto final se instala en otro servidor
 con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
+## Estado actual
+_Actualizar al final de CADA sesión y después de cada commit importante._
+- **Último hito cerrado:** M3 (tag `v0.3.0`).
+- **Hito en curso:** M4 (incorporación de nodos). Último commit: `24875bd` (simulador CLI `zt-lab-cli` + `tools/collect_cli.py`).
+- **Pendiente de M4:**
+  1. Laboratorio VRP (`docs/plans/lab-vrp.md`): `lab/vrp/topology.yml`, `make lab-vrp-up/down`, red `zt-lab-vrp-mgmt`.
+     Verificado: containerlab 0.83.0 y `/dev/kvm` presentes; **no hay** imagen docker vrnetlab (las `.img` de
+     `lab/vendor-images/` son qcow2 de 8 GB) ni qemu en el host: falta definir cómo construir la imagen.
+  2. Validar perfiles Huawei contra el lab VRP (limitaciones de VRP virtualizado → documentarlas).
+  3. Cerrar M4: tag `v0.4.0`, bundle, `make test-install`, `make test-upgrade OLD=<bundle 0.3.0>`.
+- **Decisiones aprobadas (lab VRP):** D1 containerlab kind huawei_vrp; D2 topología en `lab/vrp/` + targets make, capturas/logs fuera de git;
+  D3 validar OIDs y documentar limitaciones. Sin reglas iptables; CX con un solo intento (si falla, 3 nodos);
+  chequeo de memoria mínimo 32 GB; imágenes VRP nunca a git ni al bundle.
+
 ## Documentos que mandan (leer antes de codificar)
 - `docs/ARCHITECTURE.md` — componentes, modelo de datos, contratos. **Es la fuente de verdad.**
 - `docs/ROADMAP.md` — hitos y criterios de "terminado". Trabaja SOLO en el hito activo.
