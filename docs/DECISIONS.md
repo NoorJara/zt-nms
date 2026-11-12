@@ -439,3 +439,25 @@ nodos/sitios, validadores, topología LLDP, búsqueda en MIBs y manuales, y coma
 **Consecuencias:** M12 (IA) reutiliza las herramientas en vez de definir las suyas. Las respuestas con texto de
 equipos, manuales o MIBs se marcan como datos no confiables para el cliente. La auditoría crece con lecturas del
 MCP (la retención existente aplica).
+
+## ADR-031 · 2026-11-12 · aceptada · Decisiones de implementación del hito M4
+**Decisión:** (aprobadas por el usuario: D1–D5, D7; D6 cambiada)
+- **D1** Inventario descubierto (`node_component`), catálogo (`catalog_item`, `monitored_item`), políticas
+  (`policy`), candidatos (`node_candidate`) y etapas (`node_stage`) son tablas del **núcleo** (migración 0009):
+  las usan discovery, poller, topología y validadores. Las interfaces son `node_component` de tipo `interface`.
+- **D2** La parte `discover` de los perfiles usa **OIDs numéricos**; el nombre de la MIB es solo etiqueta. Las
+  MIBs de vendor no viajan en el bundle, así que el discovery no depende de ellas.
+- **D3** Un solo motor de discovery declarativo con funciones de interpretación registradas por nombre (escala de
+  sensores, potencia óptica). La base genérica de MIBs estándar también es un YAML (`profiles/base/`), recorrida
+  por el mismo motor para todo equipo.
+- **D4** Presupuesto de discovery por nodo (PDUs, segundos), nodos en paralelo y `max-repetitions` **en la
+  política** (bajables por sitio/rol/nodo), con techos globales en el entorno (`ZTNMS_DISCOVERY_*`): la política
+  nunca supera el techo. Por defecto 2000 PDUs, 120 s, 20 nodos en paralelo, max-repetitions 25. Valores
+  conservadores sugeridos para la primera vez contra una red real en INSTALL.md.
+- **D5** En M4 se crean `monitored_item` (activación), pero nadie los consulta hasta el poller (M8).
+- **D6 (cambiada por el usuario)** Excel con **openpyxl** como dependencia de runtime (Python puro, dentro de la
+  imagen, sin internet), no un generador propio.
+- **D7** Herramientas de muestras CLI y equipo simulado `zt-lab-cli` en M4 (ADR-029).
+- ATN/CX se cierran con `validated: false`; la validación con walks reales pasa al backlog (si llegan walks a
+  `lab/recordings/real/` antes del cierre, se usan).
+- El alta individual pasa por el pipeline (asíncrona en el `worker`); la web muestra el progreso por etapa.

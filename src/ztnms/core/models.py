@@ -218,7 +218,158 @@ class Node(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_discovery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Operator's vendor/model hint (ADR-025): checked against the fingerprint.
+    hint_vendor: Mapped[str | None] = mapped_column(String(64))
+    hint_model: Mapped[str | None] = mapped_column(String(128))
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+# --- M4: policies, onboarding pipeline, discovered inventory and catalog (ADR-026, ADR-031) ------
+
+
+class Policy(Base):
+    """How and when to collect, inherited global -> site -> role -> node (ARCHITECTURE 4.8).
+
+    ``settings`` is validated by ``core.policy.PolicySettings``: never lists of OIDs or metrics.
+    """
+
+    __tablename__ = "policy"
+    __table_args__ = (
+        Index("uq_policy_global", "scope", unique=True, postgresql_where="scope = 'global'"),
+        Index("uq_policy_site", "site_id", unique=True),
+        Index("uq_policy_role", "role", unique=True),
+        Index("uq_policy_node", "node_id", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(8))  # global | site | role | node
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("site.id", ondelete="CASCADE"))
+    role: Mapped[str | None] = mapped_column(String(16))
+    node_id: Mapped[int | None] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class NodeCandidate(Base):
+    """A node proposed by some source (bulk add now; range scan, LLDP, connectors later)."""
+
+    __tablename__ = "node_candidate"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch: Mapped[str] = mapped_column(String(36), index=True)
+    source: Mapped[str] = mapped_column(String(16))  # manual | bulk | scan | lldp | connector
+    line_no: Mapped[int | None] = mapped_column(Integer)
+    mgmt_ip: Mapped[str | None] = mapped_column(INET)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    status: Mapped[str] = mapped_column(
+        String(16), index=True
+    )  # pending|rejected|added|invalid|duplicate
+    problem: Mapped[str | None] = mapped_column(Text)
+    node_id: Mapped[int | None] = mapped_column(ForeignKey("node.id", ondelete="SET NULL"))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NodeStage(Base):
+    """State of one onboarding pipeline stage for one node (ARCHITECTURE 4.9). It is also the queue:
+    the worker claims ``pending`` rows with ``FOR UPDATE SKIP LOCKED``."""
+
+    __tablename__ = "node_stage"
+
+    node_id: Mapped[int] = mapped_column(
+        ForeignKey("node.id", ondelete="CASCADE"), primary_key=True
+    )
+    stage: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # pending | running | ok | failed | skipped | blocked
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    reason: Mapped[str | None] = mapped_column(Text)
+    queued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+class NodeComponent(Base):
+    """Something a node really has (interface, optic, CPU, sensor, peer, PW...). A component that
+    disappears is closed (``valid_to``), never deleted: history for re-discovery and the AI."""
+
+    __tablename__ = "node_component"
+    __table_args__ = (
+        Index(
+            "uq_node_component_current",
+            "node_id",
+            "kind",
+            "key",
+            unique=True,
+            postgresql_where="valid_to IS NULL",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    key: Mapped[str] = mapped_column(String(255))  # stable identity (ifName, entity name, peer...)
+    snmp_index: Mapped[str | None] = mapped_column(String(128))  # current table index
+    name: Mapped[str | None] = mapped_column(String(255))
+    attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CatalogItem(Base):
+    """One thing that can be monitored on THIS node, as discovered (ARCHITECTURE 4.4)."""
+
+    __tablename__ = "catalog_item"
+    __table_args__ = (
+        UniqueConstraint(
+            "node_id", "metric_key", "instance", name="uq_catalog_item_node_id_metric_key_instance"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"), index=True)
+    component_id: Mapped[int | None] = mapped_column(
+        ForeignKey("node_component.id", ondelete="SET NULL")
+    )
+    category: Mapped[str] = mapped_column(String(16))  # base|interfaces|optics|protocols|mpls|lldp
+    metric_key: Mapped[str] = mapped_column(String(64))
+    instance: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    oid: Mapped[str] = mapped_column(String(255))
+    value_type: Mapped[str] = mapped_column(String(16))  # gauge | counter32 | counter64 | enum
+    unit: Mapped[str | None] = mapped_column(String(16))
+    recommended: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    suggested_interval_s: Mapped[int] = mapped_column(Integer)
+    discovered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+class MonitoredItem(Base):
+    """A catalog item chosen for monitoring (polled from M8)."""
+
+    __tablename__ = "monitored_item"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    catalog_item_id: Mapped[int] = mapped_column(
+        ForeignKey("catalog_item.id", ondelete="CASCADE"), unique=True
+    )
+    interval_s: Mapped[int] = mapped_column(Integer)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    origin: Mapped[str] = mapped_column(String(8))  # auto | manual
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    thresholds_override: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class AuditLog(Base):
