@@ -1,0 +1,286 @@
+"""Audit log (M3, ADR-023): every write route of the web leaves an entry, entries hold no secrets,
+and nobody can edit or delete them (append-only trigger; only the retention purge deletes)."""
+
+import json
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from tests.integration.test_web_discovery import (
+    V3_FIELDS,
+    add_node,
+    create_credential,
+    create_site,
+)
+from tests.integration.webtools import (
+    PASSWORD,
+    PREFIX,
+    cleanup,
+    client_for,
+    csrf_from,
+    login,
+    make_user,
+    run,
+)
+from ztnms.core import audit
+from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.models import AuditLog, Document
+from ztnms.core.modules import load_modules
+from ztnms.core.roles import UserRole
+from ztnms.web.app import create_app
+
+MODULES = ["about", "snmp", "discovery"]
+
+# Every write route of the web -> the audit action(s) it must record. A new write route without
+# an entry here fails test_every_write_route_is_listed: add the route's audit call and list it.
+AUDITED: dict[tuple[str, str], str] = {
+    ("POST", "/login"): "auth.login",
+    ("POST", "/logout"): "auth.logout",
+    ("POST", "/account/password"): "auth.password_change",
+    ("POST", "/admin/users"): "user.create",
+    ("POST", "/admin/users/{user_id}"): "user.update",
+    ("POST", "/admin/users/{user_id}/reset-password"): "user.reset_password",
+    ("POST", "/documents"): "document.upload",
+    ("POST", "/documents/{doc_id}/delete"): "document.delete",
+    ("POST", "/inventory/credentials"): "credential.create",
+    ("POST", "/inventory/credentials/default"): "credential.default",
+    ("POST", "/inventory/credentials/{cred_id}/delete"): "credential.delete",
+    ("POST", "/inventory/sites"): "site.create",
+    ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
+    ("POST", "/m/snmp/test"): "snmp.test",
+    ("POST", "/api/v1/snmp/test"): "snmp.test",
+    ("POST", "/m/discovery/nodes/new"): "node.create",
+    ("POST", "/m/discovery/nodes/{node_id}/identify"): "node.identify",
+}
+SECRETS = ("zt-generic", "zt-lab-auth-512", "zt-lab-priv-256", PASSWORD, "Nueva-clave-456")
+
+
+def write_routes(settings: Settings) -> set[tuple[str, str]]:
+    app = create_app(settings, load_modules(MODULES))
+    found: set[tuple[str, str]] = set()
+    for inc in app.routes:
+        contexts = getattr(inc, "effective_route_contexts", None)
+        for ctx in contexts() if contexts else []:
+            for method in set(ctx.methods or ()) - {"GET", "HEAD"}:
+                found.add((method, ctx.path))
+    return found
+
+
+def test_every_write_route_is_listed(settings: Settings) -> None:
+    routes = write_routes(settings)
+    assert routes, "could not enumerate routes"
+    assert routes == set(AUDITED), (
+        f"unlisted: {sorted(routes - set(AUDITED))}; stale: {sorted(set(AUDITED) - routes)}"
+    )
+
+
+async def _entries(settings: Settings, usernames: set[str]) -> list[AuditLog]:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            rows = await db.execute(
+                select(AuditLog).where(AuditLog.username.in_(usernames)).order_by(AuditLog.id)
+            )
+            return list(rows.scalars())
+    finally:
+        await engine.dispose()
+
+
+async def _doc_id(settings: Settings, title: str) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            return (
+                await db.execute(select(Document.id).where(Document.title == title))
+            ).scalar_one()
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def web(settings: Settings) -> Iterator[TestClient]:
+    cleanup(settings)
+    with client_for(settings, load_modules(MODULES)) as c:
+        yield c
+    cleanup(settings)
+
+
+def test_every_write_action_is_audited_without_secrets(web: TestClient, settings: Settings) -> None:
+    admin = make_user(settings, UserRole.ADMIN)
+    # failed login, then login
+    page = web.get("/login")
+    web.post(
+        "/login",
+        data={"username": admin, "password": "mala", "login_csrf": csrf_from(page.text)},
+    )
+    token = login(web, admin)
+
+    # users
+    other = f"{PREFIX}aud_{datetime.now(UTC):%H%M%S%f}"
+    web.post("/admin/users", data={"csrf_token": token, "username": other, "role": "viewer"})
+    users_page = web.get("/admin/users").text
+    import re
+
+    uid = re.search(rf'{other}.*?action="/admin/users/(\d+)"', users_page, re.S)
+    assert uid
+    user_id = uid.group(1)
+    web.post(
+        f"/admin/users/{user_id}",
+        data={"csrf_token": token, "role": "operator", "active": "true"},
+    )
+    web.post(f"/admin/users/{user_id}/reset-password", data={"csrf_token": token})
+
+    # documents
+    title = f"{PREFIX}auditoria-doc"
+    r = web.post(
+        "/documents",
+        data={"csrf_token": token, "title": title},
+        files={"file": ("nota.txt", b"texto de prueba de auditoria", "text/plain")},
+    )
+    assert r.status_code == 200, r.text
+    doc_id = run(_doc_id(settings, title))
+    web.post(f"/documents/{doc_id}/delete", data={"csrf_token": token})
+
+    # credentials, sites, nodes (the node is identified against the lab)
+    cred = create_credential(web, token, f"{PREFIX}aud-v2c", version="v2c", community="zt-generic")
+    create_credential(  # update: change the community (only "changed" is recorded)
+        web, token, f"{PREFIX}aud-v2c", version="v2c", community="zt-generic", id=str(cred)
+    )
+    v3 = create_credential(web, token, f"{PREFIX}aud-v3", **V3_FIELDS)
+    web.post("/inventory/credentials/default", data={"csrf_token": token, "credential_id": cred})
+    web.post("/inventory/credentials/default", data={"csrf_token": token, "credential_id": ""})
+    site = create_site(web, token, f"{PREFIX}Sitio auditado", cred)
+    create_site(web, token, f"{PREFIX}Sitio auditado", v3, site_id=site)
+    create_site(web, token, f"{PREFIX}Sitio auditado", cred, site_id=site)
+    node = add_node(web, token, "172.31.10.13", site, None)
+    web.post(f"/m/discovery/nodes/{node}/identify", data={"csrf_token": token})
+    web.post(
+        "/m/snmp/test",
+        data={
+            "csrf_token": token,
+            "ip": "172.31.10.13",
+            "version": "v2c",
+            "community": "zt-generic",
+        },
+    )
+    web.post("/api/v1/snmp/test", json={"ip": "172.31.10.21", **V3_FIELDS})
+    web.post(f"/inventory/nodes/{node}/delete", data={"csrf_token": token})
+    web.post(f"/inventory/credentials/{v3}/delete", data={"csrf_token": token})
+    web.post("/logout", data={"csrf_token": token})
+
+    # password change by a user who must change it
+    changer = make_user(settings, UserRole.VIEWER, must_change=True)
+    page = web.get("/login")
+    r = web.post(
+        "/login",
+        data={"username": changer, "password": PASSWORD, "login_csrf": csrf_from(page.text)},
+    )
+    form = web.get("/account/password").text
+    web.post(
+        "/account/password",
+        data={
+            "csrf_token": csrf_from(form),
+            "current_password": PASSWORD,
+            "new_password": "Nueva-clave-456",
+            "confirm_password": "Nueva-clave-456",
+        },
+    )
+
+    rows = run(_entries(settings, {admin, changer}))
+    actions = {r.action for r in rows}
+    expected = set(AUDITED.values()) | {
+        "auth.login_failed",
+        "credential.update",
+        "site.update",
+    }
+    assert expected <= actions, f"missing: {sorted(expected - actions)}"
+
+    for row in rows:
+        blob = json.dumps([row.summary, row.before, row.after], ensure_ascii=False)
+        for secret in SECRETS:
+            assert secret not in blob, f"{row.action} leaks a secret: {blob}"
+
+    by_action = {r.action: r for r in rows}
+    upd = by_action["user.update"]
+    assert upd.before == {"role": "viewer"}
+    assert upd.after == {"role": "operator"}
+    assert by_action["credential.update"].after["credencial_cambiada"] is True
+    assert by_action["document.delete"].before["title"] == title
+    site_update = [r for r in rows if r.action == "site.update"]
+    assert site_update[0].after == {"snmp_credential_id": v3}
+    assert by_action["node.delete"].before["mgmt_ip"] == "172.31.10.13"
+
+
+def test_audit_page_is_admin_only_and_exports_csv(web: TestClient, settings: Settings) -> None:
+    token = login(web, make_user(settings, UserRole.OPERATOR))
+    assert web.get("/admin/audit").status_code == 403
+    assert web.get("/admin/audit.csv").status_code == 403
+    web.post("/logout", data={"csrf_token": token})
+    admin = make_user(settings, UserRole.ADMIN)
+    login(web, admin)
+    page = web.get(f"/admin/audit?username={admin}")
+    assert page.status_code == 200
+    assert "auth.login" in page.text
+    # no route can change or delete entries
+    for method in ("PUT", "PATCH", "DELETE"):
+        assert web.request(method, "/admin/audit").status_code in (404, 405)
+    csv_r = web.get(f"/admin/audit.csv?username={admin}&action=auth.")
+    assert csv_r.status_code == 200
+    assert csv_r.headers["content-type"].startswith("text/csv")
+    lines = csv_r.text.lstrip("﻿").splitlines()
+    assert lines[0].startswith("fecha_utc,usuario")
+    assert any("auth.login" in line for line in lines[1:])
+
+
+async def test_entries_cannot_be_edited_or_deleted(engine: AsyncEngine) -> None:
+    factory = create_session_factory(engine)
+    async with factory() as db:
+        await audit.record(db, audit.SYSTEM, "test.append_only", summary=f"{PREFIX}inmutable")
+        await db.commit()
+        row_id = (
+            await db.execute(
+                select(AuditLog.id).where(AuditLog.summary == f"{PREFIX}inmutable").limit(1)
+            )
+        ).scalar_one()
+    for stmt in (
+        "UPDATE audit_log SET summary = 'x' WHERE id = :i",
+        "DELETE FROM audit_log WHERE id = :i",
+        "TRUNCATE audit_log",
+    ):
+        async with factory() as db:
+            with pytest.raises(DBAPIError, match="append-only"):
+                await db.execute(text(stmt), {"i": row_id})
+            await db.rollback()
+
+
+async def test_retention_purge_deletes_only_old_entries(engine: AsyncEngine) -> None:
+    factory = create_session_factory(engine)
+    old = datetime.now(UTC) - timedelta(days=4000)
+    async with factory() as db:
+        db.add(AuditLog(action="test.old", summary=f"{PREFIX}viejo", at=old))
+        await audit.record(db, audit.SYSTEM, "test.new", summary=f"{PREFIX}nuevo")
+        await db.commit()
+    async with factory() as db:
+        deleted = await audit.purge(db, 3650)
+        await db.commit()
+    assert deleted >= 1
+    async with factory() as db:
+        left = set(
+            (
+                await db.execute(
+                    select(AuditLog.summary).where(AuditLog.summary.like(f"{PREFIX}%"))
+                )
+            ).scalars()
+        )
+        purge_logged = (
+            await db.execute(select(AuditLog.id).where(AuditLog.action == "audit.purge"))
+        ).first()
+    assert f"{PREFIX}viejo" not in left
+    assert f"{PREFIX}nuevo" in left
+    assert purge_logged is not None

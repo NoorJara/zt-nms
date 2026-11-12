@@ -7,11 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from sqlalchemy import select
 
-from ztnms.core import auth
+from ztnms.core import audit, auth
 from ztnms.core.logging import get_logger
 from ztnms.core.models import AppUser
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
+from ztnms.web.audit import audit_action, snap_user
 from ztnms.web.deps import CSRF, DB, require_permission
 
 router = APIRouter(prefix="/admin/users")
@@ -68,6 +69,15 @@ async def create(
             user = await auth.create_user(db, username, temp, role, must_change_password=True)
     except auth.AuthError as exc:
         return await _page(request, db, info, error=str(exc), status_code=400)
+    await audit_action(
+        request,
+        db,
+        "user.create",
+        object_type="user",
+        object_id=user.id,
+        summary=f"Usuario {user.username} creado con rol {role.value}",
+        after=snap_user(user),
+    )
     await db.commit()
     log.info("user_created", by=info.user.id, user_id=user.id, role=role.value)
     return await _page(request, db, info, temp_user=user.username, temp_password=temp)
@@ -91,11 +101,23 @@ async def update(
             error="No puede quitarse su propio rol de admin ni desactivarse.",
             status_code=400,
         )
+    before = snap_user(user)
     try:
         async with db.begin_nested():
             await auth.update_user(db, user, role=role, active=active)
     except auth.AuthError as exc:
         return await _page(request, db, info, error=str(exc), status_code=400)
+    old, new = audit.changes(before, snap_user(user))
+    await audit_action(
+        request,
+        db,
+        "user.update",
+        object_type="user",
+        object_id=user.id,
+        summary=f"Usuario {user.username} actualizado",
+        before=old,
+        after=new,
+    )
     await db.commit()
     log.info("user_updated", by=info.user.id, user_id=user.id, role=role.value, active=active)
     return await _page(request, db, info, message=f"Usuario {user.username} actualizado.")
@@ -106,6 +128,14 @@ async def reset_password(request: Request, db: DB, info: Manager, user_id: int) 
     user = await _get_user(db, user_id)
     temp = auth.generate_password()
     await auth.set_password(db, user, temp, must_change=True)
+    await audit_action(
+        request,
+        db,
+        "user.reset_password",
+        object_type="user",
+        object_id=user.id,
+        summary=f"Contraseña temporal generada para {user.username}",
+    )
     await db.commit()
     log.info("user_password_reset", by=info.user.id, user_id=user.id)
     return await _page(request, db, info, temp_user=user.username, temp_password=temp)

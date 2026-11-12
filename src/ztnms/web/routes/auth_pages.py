@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from ztnms.core import auth
 from ztnms.core.logging import get_logger
 from ztnms.web.app import render
+from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, SESSION_COOKIE, CurrentSession, get_state, optional_session
 
 router = APIRouter()
@@ -53,11 +54,22 @@ async def login_submit(
     try:
         user = await auth.authenticate(db, username, password)
     except auth.AuthError as exc:
-        await db.commit()  # persist failed-attempt counter / lockout
+        await audit_action(
+            request,
+            db,
+            "auth.login_failed",
+            username=username,
+            object_type="user",
+            summary=str(exc)[:200],
+        )
+        await db.commit()  # persist failed-attempt counter / lockout and the audit entry
         log.info("login_failed", username=username[:64], ip=_client_ip(request))
         return _login_error(request, str(exc), next)
     token, _ = await auth.create_session(
         db, user, ip=_client_ip(request), user_agent=request.headers.get("user-agent")
+    )
+    await audit_action(
+        request, db, "auth.login", username=user.username, object_type="user", object_id=user.id
     )
     await db.commit()
     log.info("login_ok", user_id=user.id, ip=_client_ip(request))
@@ -71,6 +83,7 @@ async def login_submit(
 @router.post("/logout", dependencies=[CSRF])
 async def logout(request: Request, db: DB, info: CurrentSession) -> Response:
     await auth.revoke_session(db, request.cookies.get(SESSION_COOKIE))
+    await audit_action(request, db, "auth.logout", object_type="user", object_id=info.user.id)
     await db.commit()
     log.info("logout", user_id=info.user.id)
     response = RedirectResponse("/login", status_code=303)
@@ -116,6 +129,14 @@ async def password_submit(
     # set_password revoked every session: open a fresh one for this browser.
     token, _ = await auth.create_session(
         db, user, ip=_client_ip(request), user_agent=request.headers.get("user-agent")
+    )
+    await audit_action(
+        request,
+        db,
+        "auth.password_change",
+        object_type="user",
+        object_id=user.id,
+        summary="El usuario cambió su contraseña",
     )
     await db.commit()
     log.info("password_changed", user_id=user.id)

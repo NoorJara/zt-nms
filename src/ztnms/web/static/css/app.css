@@ -62,3 +62,5 @@ label.check { flex-direction: row; align-items: center; gap: .4rem; font-weight:
 .button-link { padding: .45rem .9rem; border: 1px solid var(--accent); border-radius: 4px; text-decoration: none; }
 .narrow-card.wide { max-width: 900px; }
 .htmx-indicator { display: none; } .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: inline; }
+.nowrap { white-space: nowrap; }
+details code { word-break: break-all; }

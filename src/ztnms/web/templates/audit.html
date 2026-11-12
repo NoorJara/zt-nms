@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Auditoría{% endblock %}
+{% block content %}
+<h1>Auditoría</h1>
+<p class="muted">Registro de solo lectura de quién hizo qué. Nadie puede editarlo ni borrarlo desde la web;
+  las entradas más antiguas que la retención se eliminan solas.</p>
+<section class="card">
+  <form method="get" action="/admin/audit" class="row">
+    <label>Usuario
+      <select name="username"><option value="">(todos)</option>
+        {% for u in choices.usernames %}<option{% if u == params.username %} selected{% endif %}>{{ u }}</option>{% endfor %}
+      </select></label>
+    <label>Acción (prefijo) <input name="action" value="{{ params.action }}" maxlength="64" placeholder="node., auth.login"></label>
+    <label>Objeto
+      <select name="object_type"><option value="">(todos)</option>
+        {% for t in choices.object_types %}<option{% if t == params.object_type %} selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select></label>
+    <label>Texto <input name="q" value="{{ params.q }}" maxlength="100"></label>
+    <label>Desde <input type="date" name="since" value="{{ params.since }}"></label>
+    <label>Hasta <input type="date" name="until" value="{{ params.until }}"></label>
+    <button type="submit" class="primary">Filtrar</button>
+    <a class="button-link" href="/admin/audit.csv{% if query %}?{{ query }}{% endif %}">Exportar CSV</a>
+  </form>
+</section>
+<p class="muted small">{{ total }} entradas · página {{ page }} de {{ pages }} · horas en UTC</p>
+<section class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>IP</th><th>Acción</th><th>Objeto</th><th>Resumen</th><th>Cambios</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td class="small nowrap">{{ r.at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+      <td>{{ r.username or '—' }}</td>
+      <td class="small">{{ r.ip or '' }}</td>
+      <td><code>{{ r.action }}</code></td>
+      <td class="small">{{ r.object_type or '' }}{% if r.object_id %} #{{ r.object_id }}{% endif %}</td>
+      <td>{{ r.summary }}</td>
+      <td class="small">
+        {% if r.before is not none or r.after is not none %}
+        <details><summary>ver</summary>
+          {% if r.before is not none %}<div><strong>antes</strong> <code>{{ r.before | tojson }}</code></div>{% endif %}
+          {% if r.after is not none %}<div><strong>después</strong> <code>{{ r.after | tojson }}</code></div>{% endif %}
+        </details>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">Sin entradas.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if pages > 1 %}
+<nav class="row">
+  {% if page > 1 %}<a class="button-link" href="/admin/audit?page={{ page - 1 }}{% if query %}&{{ query }}{% endif %}">← Anterior</a>{% endif %}
+  {% if page < pages %}<a class="button-link" href="/admin/audit?page={{ page + 1 }}{% if query %}&{{ query }}{% endif %}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

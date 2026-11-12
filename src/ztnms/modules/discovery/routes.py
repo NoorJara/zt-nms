@@ -8,13 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth
+from ztnms.core import audit, auth
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, Site, SnmpCredential
 from ztnms.modules.discovery.service import identify_node
 from ztnms.web.app import render
+from ztnms.web.audit import audit_action, snap_node
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 log = get_logger("ztnms.discovery")
@@ -77,6 +78,15 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
     except (inv.InventoryError, ValueError) as exc:
         return await _form_page(request, db, info, form=form, error=str(exc), status_code=400)
     await identify_node(db, _box(request), node)
+    await audit_action(
+        request,
+        db,
+        "node.create",
+        object_type="node",
+        object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip} agregado ({node.status})",
+        after=snap_node(node),
+    )
     await db.commit()
     log.info("node_added", by=info.user.id, node_id=node.id, status=node.status)
     return RedirectResponse(f"/inventory/nodes/{node.id}?added=1", status_code=303)
@@ -87,7 +97,19 @@ async def reidentify(request: Request, db: DB, info: Adder, node_id: int) -> Res
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
+    before = snap_node(node)
     await identify_node(db, _box(request), node)
+    old, new = audit.changes(before, snap_node(node))
+    await audit_action(
+        request,
+        db,
+        "node.identify",
+        object_type="node",
+        object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip} re-identificado ({node.status})",
+        before=old,
+        after=new,
+    )
     await db.commit()
     log.info("node_reidentified", by=info.user.id, node_id=node.id, status=node.status)
     return RedirectResponse(f"/inventory/nodes/{node.id}?identified=1", status_code=303)

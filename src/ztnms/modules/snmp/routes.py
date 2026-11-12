@@ -11,6 +11,7 @@ from ztnms.core import auth
 from ztnms.core import inventory as inv
 from ztnms.modules.snmp.service import check_profile, resolve_for_test, secret_box
 from ztnms.web.app import render
+from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 Tester = Annotated[auth.SessionInfo, Depends(require_permission("snmp.test"))]
@@ -57,7 +58,19 @@ async def _run(request: Request, db: DB, data: dict[str, Any]) -> dict[str, obje
         adhoc=_adhoc(data),
     )
     result = await check_profile(ip, profile, source=source)
-    return result.as_dict()
+    out = result.as_dict()
+    # A test sends SNMP to a device on behalf of a user: it is audited like a write action.
+    await audit_action(
+        request,
+        db,
+        "snmp.test",
+        object_type="ip",
+        object_id=ip,
+        summary=f"Prueba SNMP a {ip} ({source}): {out.get('kind')}",
+        after={"ok": out.get("ok"), "kind": out.get("kind"), "source": source},
+    )
+    await db.commit()
+    return out
 
 
 pages = APIRouter()

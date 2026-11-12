@@ -14,6 +14,7 @@ from ztnms.core.logging import get_logger
 from ztnms.core.models import AppUser, Document
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
+from ztnms.web.audit import audit_action, snap_document
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 router = APIRouter(prefix="/documents")
@@ -93,6 +94,15 @@ async def upload(
             )
     except documents.DocumentError as exc:
         return await _page(request, db, info, error=str(exc), status_code=400)
+    await audit_action(
+        request,
+        db,
+        "document.upload",
+        object_type="document",
+        object_id=doc.id,
+        summary=f"Documento «{doc.title}» subido",
+        after=snap_document(doc),
+    )
     await db.commit()
     log.info("document_uploaded", user_id=info.user.id, document_id=doc.id, size=doc.size_bytes)
     return await _page(request, db, info, message=f"Documento «{doc.title}» guardado.")
@@ -122,10 +132,19 @@ async def download(db: DB, info: Viewer, doc_id: int) -> Response:
 
 
 @router.post("/{doc_id}/delete", dependencies=[CSRF])
-async def delete(db: DB, info: Deleter, doc_id: int) -> Response:
+async def delete(request: Request, db: DB, info: Deleter, doc_id: int) -> Response:
     doc = await db.get(Document, doc_id)
     if doc is None:
         raise HTTPException(404, "Documento no encontrado.")
+    await audit_action(
+        request,
+        db,
+        "document.delete",
+        object_type="document",
+        object_id=doc.id,
+        summary=f"Documento «{doc.title}» eliminado",
+        before=snap_document(doc),
+    )
     await db.delete(doc)
     await db.commit()
     log.info("document_deleted", user_id=info.user.id, document_id=doc_id)

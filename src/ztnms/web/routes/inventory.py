@@ -8,13 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
-from ztnms.core import auth
+from ztnms.core import audit, auth
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, Site, SnmpCredential
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
+from ztnms.web.audit import audit_action, snap_credential, snap_node, snap_site
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 router = APIRouter(prefix="/inventory")
@@ -124,6 +125,9 @@ async def credential_save(request: Request, db: DB, info: CredAdmin) -> Response
     existing = await db.get(SnmpCredential, cred_id) if cred_id else None
     if cred_id and existing is None:
         raise HTTPException(404, "Perfil no encontrado.")
+    before = snap_credential(existing) if existing else None
+    old_secret = existing.secret_enc if existing else None
+    old_default = await inv.get_default_credential_id(db)
     try:
         async with db.begin_nested():
             cred = await inv.save_credential(
@@ -135,6 +139,23 @@ async def credential_save(request: Request, db: DB, info: CredAdmin) -> Response
         return await _credentials_page(
             request, db, info, error=str(exc), editing=existing, status_code=400
         )
+    after = snap_credential(cred)
+    if before is not None:
+        before, after = audit.changes(before, after)
+    after["credencial_cambiada"] = old_secret is None or cred.secret_enc != old_secret
+    new_default = await inv.get_default_credential_id(db)
+    if new_default != old_default:
+        after["por_defecto"] = True
+    await audit_action(
+        request,
+        db,
+        "credential.create" if existing is None else "credential.update",
+        object_type="snmp_credential",
+        object_id=cred.id,
+        summary=f"Perfil SNMP {cred.name} ({cred.version}) guardado",
+        before=before,
+        after=after,
+    )
     await db.commit()
     log.info("credential_saved", by=info.user.id, credential_id=cred.id, version=cred.version)
     return RedirectResponse("/inventory/credentials?saved=1", status_code=303)
@@ -143,12 +164,22 @@ async def credential_save(request: Request, db: DB, info: CredAdmin) -> Response
 @router.post("/credentials/default", dependencies=[CSRF])
 async def credential_default(request: Request, db: DB, info: CredAdmin) -> Response:
     form = await _form(request)
+    old_default = await inv.get_default_credential_id(db)
+    new_id = _opt_int(form.get("credential_id"))
     try:
-        await inv.set_default_credential(
-            db, _opt_int(form.get("credential_id")), user_id=info.user.id
-        )
+        await inv.set_default_credential(db, new_id, user_id=info.user.id)
     except inv.InventoryError as exc:
         return await _credentials_page(request, db, info, error=str(exc), status_code=400)
+    await audit_action(
+        request,
+        db,
+        "credential.default",
+        object_type="snmp_credential",
+        object_id=new_id,
+        summary="Perfil SNMP por defecto cambiado",
+        before={"credential_id": old_default},
+        after={"credential_id": new_id},
+    )
     await db.commit()
     log.info("default_credential_set", by=info.user.id, credential_id=form.get("credential_id"))
     return RedirectResponse("/inventory/credentials?saved=1", status_code=303)
@@ -159,11 +190,21 @@ async def credential_delete(request: Request, db: DB, info: CredAdmin, cred_id: 
     cred = await db.get(SnmpCredential, cred_id)
     if cred is None:
         raise HTTPException(404, "Perfil no encontrado.")
+    before = snap_credential(cred)
     try:
         async with db.begin_nested():
             await inv.delete_credential(db, cred)
     except inv.InventoryError as exc:
         return await _credentials_page(request, db, info, error=str(exc), status_code=400)
+    await audit_action(
+        request,
+        db,
+        "credential.delete",
+        object_type="snmp_credential",
+        object_id=cred_id,
+        summary=f"Perfil SNMP {before['name']} eliminado",
+        before=before,
+    )
     await db.commit()
     log.info("credential_deleted", by=info.user.id, credential_id=cred_id)
     return RedirectResponse("/inventory/credentials", status_code=303)
@@ -216,6 +257,7 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
     existing = await db.get(Site, site_id) if site_id else None
     if site_id and existing is None:
         raise HTTPException(404, "Sitio no encontrado.")
+    before = snap_site(existing) if existing else None
     try:
         async with db.begin_nested():
             site = await inv.save_site(
@@ -231,6 +273,19 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
         return await _sites_page(
             request, db, info, error=str(exc), editing=existing, status_code=400
         )
+    after = snap_site(site)
+    if before is not None:
+        before, after = audit.changes(before, after)
+    await audit_action(
+        request,
+        db,
+        "site.create" if existing is None else "site.update",
+        object_type="site",
+        object_id=site.id,
+        summary=f"Sitio {site.name} guardado",
+        before=before,
+        after=after,
+    )
     await db.commit()
     log.info(
         "site_saved", by=info.user.id, site_id=site.id, snmp_credential_id=site.snmp_credential_id
@@ -295,6 +350,15 @@ async def node_delete(request: Request, db: DB, info: Editor, node_id: int) -> R
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
+    await audit_action(
+        request,
+        db,
+        "node.delete",
+        object_type="node",
+        object_id=node_id,
+        summary=f"Nodo {node.mgmt_ip} ({node.sys_name or 'sin nombre'}) eliminado",
+        before=snap_node(node),
+    )
     await db.delete(node)
     await db.commit()
     log.info("node_deleted", by=info.user.id, node_id=node_id)

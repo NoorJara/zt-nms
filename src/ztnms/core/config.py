@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     web_https: bool = False  # mark the session cookie Secure (behind an HTTPS reverse proxy)
     session_idle_min: int = Field(default=480, ge=5)
     docs_max_mb: int = Field(default=50, ge=1, le=1024)
+    audit_retention_days: int = Field(default=365, ge=30)
 
     retention_raw_days: int = Field(default=30, ge=1)
     retention_1h_days: int = Field(default=365, ge=1)
