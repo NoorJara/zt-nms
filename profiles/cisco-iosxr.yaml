@@ -62,3 +62,22 @@ discover:
     readings:
       - {metric: optic.power, column: value, type: gauge, unit: dBm, category: optics,
          recommended: true, scale_from: [scale, precision]}
+
+# Closed list of read-only CLI commands (ARCHITECTURE 5.1, ADR-029). Callers name the KEY, never the text.
+cli:
+  read_verb: show
+  prompt_regex: 'RP/\S+:[\w.\-]+#\s*$'
+  config_prompt_regex: '\(config[^)]*\)#\s*$'
+  more_regex: '\s*--\s?More\s?--\s*$'
+  quit: exit
+  session_setup: ["terminal length 0"]
+  allowed:
+    version:         {command: "show version", why: "software version and platform"}
+    lldp_neighbors:  {command: "show lldp neighbors detail", parser: cisco_iosxr.lldp_neighbor, why: "LLDP neighbours (detail)"}
+    lldp_neighbor_brief: {command: "show lldp neighbors", why: "LLDP neighbours (summary)"}
+    interfaces_brief: {command: "show interfaces brief", why: "state of every interface"}
+    ospf_neighbor:   {command: "show ospf neighbor", why: "OSPF adjacencies"}
+    mpls_ldp_neighbor: {command: "show mpls ldp neighbor", why: "LDP sessions (detail)"}
+    mpls_ldp_neighbor_brief: {command: "show mpls ldp neighbor brief", why: "LDP sessions (summary)"}
+    l2vpn_xconnect:  {command: "show l2vpn xconnect", why: "pseudowires / cross-connects"}
+    bfd_session:     {command: "show bfd session", why: "BFD sessions"}

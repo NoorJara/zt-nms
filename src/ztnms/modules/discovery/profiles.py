@@ -19,6 +19,7 @@ Fingerprint part of the format (discovery tables come in M4)::
     enterprises: {<number>: <vendor>}            # generic profiles: vendor by enterprise number
     validation: [{recording: <path>, expect: {field: value}, discover: {category: count}}]
     discover: [<table spec>]                     # vendor tables (see spec.py); base in base/*.yaml
+    cli: {read_verb, prompt_regex, ..., allowed: {key: {command, parser, params}}}  # cli_spec.py
 
 MatchSpec (all present keys must hold): ``sys_object_id`` (exact, any of), ``sys_object_id_prefix``
 (any of), ``sys_descr_regex`` (any of), ``sys_descr_not_regex`` (none of), ``probe_exists`` /
@@ -37,6 +38,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from ztnms.core.cli_spec import CliSpec
 from ztnms.modules.discovery.spec import TableSpec
 
 EXTRACT_FIELDS = frozenset({"os_version", "os_release", "model", "platform"})
@@ -161,6 +163,8 @@ class Profile(BaseModel):
     validation: list[Validation] = Field(default_factory=list)
     # How to read this vendor's own tables (spec.py); the generic base is in profiles/base/.
     discover: list[TableSpec] = Field(default_factory=list)
+    # Closed list of read-only CLI commands for this family (ARCHITECTURE 5.1, core/cli_spec.py).
+    cli: CliSpec | None = None
 
     @field_validator("discover")
     @classmethod

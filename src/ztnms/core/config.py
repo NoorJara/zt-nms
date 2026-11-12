@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     discovery_max_parallel: int = Field(default=20, ge=1)
     discovery_max_repetitions: int = Field(default=25, ge=1, le=100)
 
+    # CLI (SSH/Telnet, read-only) limits (ARCHITECTURE 5.1, ADR-033).
+    cli_connect_timeout_s: float = Field(default=10.0, gt=0)
+    cli_command_timeout_s: float = Field(default=30.0, gt=0)
+    cli_max_sessions: int = Field(default=8, ge=1)
+    cli_per_node: int = Field(default=1, ge=1)
+    topology_lldp_refresh_h: float = Field(default=12.0, gt=0)
+    status_check_s: int = Field(default=300, ge=30)
+    event_retention_days: int = Field(default=90, ge=1)
+
     # Comma-separated active modules (ARCHITECTURE section 3.1).
     modules: str = "about,snmp,discovery,mibdb"
 

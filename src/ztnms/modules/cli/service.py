@@ -1,0 +1,186 @@
+"""Run allowed commands on a node: limits, session, audit (ADR-011, ADR-029, ADR-033 D3).
+
+The entry point takes command KEYS of the node's profile, never text. ``interface`` parameters must
+be interfaces of that very node (from the inventory). Concurrency is bounded per node and globally
+(``ZTNMS_CLI_PER_NODE``, ``ZTNMS_CLI_MAX_SESSIONS``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+import structlog
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ztnms.core.audit import Actor, record
+from ztnms.core.cli_spec import CliRefusedError, CliSpec, build_command
+from ztnms.core.config import Settings
+from ztnms.core.crypto import SecretBox
+from ztnms.core.models import Node, NodeComponent
+from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_access
+from ztnms.modules.cli.session import CliError, CliSession
+from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
+
+log = structlog.get_logger()
+
+
+@dataclass(frozen=True, slots=True)
+class CommandResult:
+    key: str
+    command: str
+    ok: bool
+    output: str = ""
+    error: str = ""
+    seconds: float = 0.0
+
+
+class _Limits:
+    """Process-wide semaphores, created lazily inside the running loop."""
+
+    def __init__(self) -> None:
+        self._global: asyncio.Semaphore | None = None
+        self._global_size = 0
+        self._nodes: dict[int, asyncio.Semaphore] = {}
+
+    def global_sem(self, size: int) -> asyncio.Semaphore:
+        if self._global is None or self._global_size != size:
+            self._global, self._global_size = asyncio.Semaphore(size), size
+        return self._global
+
+    def node_sem(self, node_id: int, size: int) -> asyncio.Semaphore:
+        return self._nodes.setdefault(node_id, asyncio.Semaphore(size))
+
+
+_LIMITS = _Limits()
+
+
+def reset_limits() -> None:
+    """For tests: forget semaphores bound to a closed event loop."""
+    global _LIMITS
+    _LIMITS = _Limits()
+
+
+async def interface_names(db: AsyncSession, node_id: int) -> set[str]:
+    rows = await db.execute(
+        select(NodeComponent.key, NodeComponent.name).where(
+            NodeComponent.node_id == node_id,
+            NodeComponent.kind == "interface",
+            NodeComponent.valid_to.is_(None),
+        )
+    )
+    names: set[str] = set()
+    for key, name in rows.all():
+        names.update(v for v in (key, name) if v)
+    return names
+
+
+async def _open(access: CliAccess, settings: Settings, host: str) -> Transport:
+    if access.method == "ssh":
+        return await SshTransport.open(
+            host, access.port, access.username, access.password, settings.cli_connect_timeout_s
+        )
+    return await TelnetTransport.open(host, access.port, settings.cli_connect_timeout_s)
+
+
+async def check_params(
+    db: AsyncSession,
+    spec: CliSpec,
+    node: Node,
+    key: str,
+    params: Mapping[str, str] | None,
+) -> None:
+    """Interface parameters must be interfaces of THIS node (no free text)."""
+    item = spec.allowed.get(key)
+    if item is None:
+        raise CliRefusedError(f"command key {key!r} is not in the allowed list")
+    if "interface" in item.params.values():
+        known = await interface_names(db, node.id)
+        for name, ptype in item.params.items():
+            if ptype == "interface" and (params or {}).get(name) not in known:
+                raise CliRefusedError(f"{name!r} is not an interface of this node")
+
+
+async def run_commands(
+    db: AsyncSession,
+    settings: Settings,
+    node: Node,
+    spec: CliSpec,
+    keys: Sequence[str],
+    *,
+    params: Mapping[str, Mapping[str, str]] | None = None,
+    actor: Actor | None = None,
+    audit: bool = True,
+) -> list[CommandResult]:
+    """Run ``keys`` (in order) in ONE session. Never raises for a failed command: the result says
+    why. Raises ``CliNotConfiguredError`` / ``CliRefusedError`` before touching the network."""
+    params = params or {}
+    plan: list[tuple[str, str]] = []
+    for key in keys:
+        await check_params(db, spec, node, key, params.get(key))
+        plan.append((key, build_command(spec, key, dict(params.get(key) or {}))))
+    box = SecretBox(settings.secret_key)
+    access = await resolve_access(db, box, node)
+    host = str(node.mgmt_ip)
+    results: list[CommandResult] = []
+    async with (
+        _LIMITS.node_sem(node.id, settings.cli_per_node),
+        _LIMITS.global_sem(settings.cli_max_sessions),
+    ):
+        session: CliSession | None = None
+        try:
+            transport = await _open(access, settings, host)
+            session = CliSession(
+                transport,
+                spec,
+                command_timeout=settings.cli_command_timeout_s,
+                login_timeout=settings.cli_connect_timeout_s,
+            )
+            await session.login(access.username, access.password, telnet=access.method == "telnet")
+            for key, command in plan:
+                started = time.monotonic()
+                try:
+                    out = await session.run(key, dict(params.get(key) or {}))
+                    results.append(
+                        CommandResult(key, command, True, out, seconds=time.monotonic() - started)
+                    )
+                except CliError as exc:
+                    results.append(CommandResult(key, command, False, error=str(exc)))
+                    break  # the session state is unknown after a timeout
+        except CliRefusedError as exc:
+            results.append(CommandResult("", "", False, error=str(exc)))
+        except (CliError, OSError, TimeoutError, EOFError, ConnectionError) as exc:
+            error = str(exc) or type(exc).__name__
+            results = [CommandResult(k, c, False, error=error) for k, c in plan]
+        except Exception as exc:  # asyncssh errors etc.: never leak a stack trace to the web
+            results = [CommandResult(k, c, False, error=type(exc).__name__) for k, c in plan]
+        finally:
+            if session is not None:
+                await session.close()
+    if audit:
+        await record(
+            db,
+            actor or Actor(None, "sistema"),
+            "cli.run",
+            object_type="node",
+            object_id=node.id,
+            summary=f"{host} ({access.method}): "
+            + ", ".join(f"{r.command or r.key} -> {'ok' if r.ok else 'error'}" for r in results),
+            after={"keys": list(keys), "transport": access.method},
+        )
+    log.info("cli_run", node_id=node.id, transport=access.method, commands=len(results))
+    return results
+
+
+__all__ = [
+    "CliNotConfiguredError",
+    "CliRefusedError",
+    "CommandResult",
+    "check_params",
+    "interface_names",
+    "reset_limits",
+    "run_commands",
+]

@@ -39,3 +39,16 @@ discover:
     readings:
       - {metric: mem.usage, column: util, type: gauge, unit: "%", category: base,
          recommended: true}
+
+# Closed list of read-only CLI commands (ARCHITECTURE 5.1, ADR-029). Callers name the KEY, never the text.
+# The LLDP parser is written from the documented format only (no real output yet): validated=false.
+cli:
+  read_verb: show
+  prompt_regex: '(?m)^[\w.\-]+[>#]\s*$'
+  config_prompt_regex: '\(config[^)]*\)#\s*$'
+  more_regex: '\s*-{2,}\s*More\s*-{2,}\s*$|\s*--\s?More\s?--\s*$'
+  quit: exit
+  session_setup: ["terminal length 0"]
+  allowed:
+    version:         {command: "show version", why: "software version and model"}
+    lldp_neighbors:  {command: "show lldp remote detail", parser: raisecom_ros.lldp_neighbor, why: "LLDP neighbours (detail)"}

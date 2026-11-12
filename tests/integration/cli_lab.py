@@ -1,0 +1,98 @@
+"""Shared helpers: the three simulated CLI devices of zt-lab-cli as nodes of the test database."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ztnms.core import inventory as inv
+from ztnms.core.config import Settings
+from ztnms.core.crypto import SecretBox
+from ztnms.core.models import CliCredential, Node, Site
+from ztnms.modules.cli.access import encrypt_secret
+
+LAB = Path(__file__).parents[2] / "lab" / "cli-sim"
+SITE = "tc-cli"
+
+
+@dataclass(frozen=True, slots=True)
+class LabDevice:
+    ip: str
+    persona: str
+    hostname: str
+    user: str
+    password: str
+    profile: str
+
+
+PROFILES = {"huawei_vrp": "huawei-vrp", "cisco_iosxr": "cisco-iosxr", "cisco_iosxe": "cisco-iosxe"}
+
+
+def lab_devices() -> list[LabDevice]:
+    out = []
+    for line in (LAB / "devices.conf").read_text().splitlines():
+        parts = line.split()
+        if parts and not parts[0].startswith("#"):
+            ip, persona, host, user, password = parts[:5]
+            out.append(LabDevice(ip, persona, host, user, password, PROFILES[persona]))
+    return out
+
+
+async def clean(db: AsyncSession) -> None:
+    sites = select(Site.id).where(Site.name.like(f"{SITE}%"))
+    await db.execute(delete(Node).where(Node.site_id.in_(sites)))
+    await db.execute(delete(Site).where(Site.name.like(f"{SITE}%")))
+    await db.execute(delete(CliCredential).where(CliCredential.name.like(f"{SITE}%")))
+    await db.execute(text("DELETE FROM event WHERE kind LIKE 'tc_%'"))
+    await db.commit()
+
+
+async def lab_nodes(
+    fac: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    *,
+    method: str = "ssh",
+    site: str = SITE,
+) -> dict[str, int]:
+    """Create the three lab devices as nodes (hostname -> node id) with their CLI credential."""
+    box = SecretBox(settings.secret_key)
+    ids: dict[str, int] = {}
+    async with fac() as db:
+        site_row = await inv.save_site(db, site=None, name=site)
+        for dev in lab_devices():
+            cred = CliCredential(
+                name=f"{SITE}-{dev.hostname}",
+                username=dev.user,
+                secret_enc=encrypt_secret(box, dev.password, None),
+            )
+            db.add(cred)
+            await db.flush()
+            node = await inv.create_node(
+                db,
+                mgmt_ip=dev.ip,
+                site_id=site_row.id,
+                role=inv.NodeRole.PE,
+                snmp_credential_id=None,
+                cli_method=inv.CliMethod(method),
+            )
+            node.cli_credential_id = cred.id
+            node.sys_name = dev.hostname
+            node.profile_id = dev.profile
+            node.vendor = {"huawei-vrp": "Huawei"}.get(dev.profile, "Cisco")
+            ids[dev.hostname] = node.id
+        await db.commit()
+    return ids
+
+
+def forbidden_log() -> str:
+    """What zt-lab-cli refused (anything that is not a read command): must stay empty."""
+    docker = shutil.which("docker") or "docker"
+    cmd = [docker, "exec", "zt-lab-cli", "sh", "-c", "cat /var/log/zt-lab-cli/forbidden.log 2>&1"]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+    out = proc.stdout.strip()
+    return "" if out.startswith("cat:") else out

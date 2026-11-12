@@ -121,3 +121,26 @@ discover:
          invalid: [2147483647]}
       - {metric: optic.bias, column: bias, type: gauge, unit: uA, category: optics,
          invalid: [2147483647]}
+
+# Closed list of read-only CLI commands (ARCHITECTURE 5.1, ADR-029). Callers name the KEY, never the text.
+cli:
+  read_verb: display
+  prompt_regex: '<[\w.\-/:]+>\s*$'
+  config_prompt_regex: '\[[~*]?[\w.\-/:]+\]\s*$'
+  more_regex: '\s*-{2,}\s*More\s*-{2,}\s*$'
+  quit: quit
+  session_setup: ["screen-length 0 temporary"]
+  allowed:
+    version:            {command: "display version", why: "software version and model"}
+    device:             {command: "display device", why: "boards and their status"}
+    interface_brief:    {command: "display interface brief", why: "state and errors of every interface"}
+    lldp_neighbors:     {command: "display lldp neighbor", parser: huawei_vrp.lldp_neighbor, why: "LLDP neighbours (detail per port)"}
+    lldp_neighbor_brief: {command: "display lldp neighbor brief", why: "LLDP neighbours (summary)"}
+    ospf_peer_brief:    {command: "display ospf peer brief", why: "OSPF adjacencies"}
+    mpls_ldp_session:   {command: "display mpls ldp session", why: "LDP sessions"}
+    mpls_ldp_peer:      {command: "display mpls ldp peer", why: "LDP peers"}
+    mpls_l2vc:          {command: "display mpls l2vc", why: "LDP pseudowires (detail)"}
+    mpls_l2vc_brief:    {command: "display mpls l2vc brief", why: "LDP pseudowires (summary)"}
+    bfd_session_all:    {command: "display bfd session all", why: "BFD sessions"}
+    transceiver_verbose: {command: "display transceiver verbose", why: "optics with DDM"}
+    transceiver_interface: {command: "display transceiver interface {ifname} verbose", params: {ifname: interface}, why: "optics of one interface"}

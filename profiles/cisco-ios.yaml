@@ -64,3 +64,23 @@ discover:
     readings:
       - {metric: optic.power, column: value, type: gauge, unit: dBm, category: optics,
          recommended: true, scale_from: [scale, precision]}
+
+# Closed list of read-only CLI commands (ARCHITECTURE 5.1, ADR-029). Callers name the KEY, never the text.
+cli:
+  read_verb: show
+  prompt_regex: '(?m)^[\w.\-]+[>#]\s*$'
+  config_prompt_regex: '\(config[^)]*\)#\s*$'
+  more_regex: '\s*--\s?More\s?--\s*$'
+  quit: exit
+  session_setup: ["terminal length 0"]
+  allowed:
+    version:         {command: "show version", why: "software version and platform"}
+    lldp_neighbors:  {command: "show lldp neighbors detail", parser: cisco_iosxe.lldp_neighbor, why: "LLDP neighbours (detail)"}
+    lldp_neighbor_brief: {command: "show lldp neighbors", why: "LLDP neighbours (summary)"}
+    ip_interface_brief: {command: "show ip interface brief", why: "state of every interface"}
+    ip_ospf_neighbor: {command: "show ip ospf neighbor", why: "OSPF adjacencies"}
+    mpls_ldp_neighbor: {command: "show mpls ldp neighbor", why: "LDP sessions"}
+    xconnect_all:    {command: "show xconnect all", why: "pseudowires / cross-connects"}
+    mpls_l2transport_vc: {command: "show mpls l2transport vc", why: "pseudowires (AToM)"}
+    bfd_neighbors:   {command: "show bfd neighbors", why: "BFD sessions"}
+    interfaces_transceiver: {command: "show interfaces transceiver detail", why: "optics with DOM"}

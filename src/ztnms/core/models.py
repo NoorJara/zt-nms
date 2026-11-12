@@ -171,6 +171,22 @@ class SnmpCredential(Base):
     )
 
 
+class CliCredential(Base):
+    """Reusable CLI (SSH/Telnet) credential: user + password (+ enable). Secrets are encrypted."""
+
+    __tablename__ = "cli_credential"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    username: Mapped[str] = mapped_column(String(64))
+    # Fernet(JSON {"password", "enable"}); never logged, never shown.
+    secret_enc: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class Site(Base):
     __tablename__ = "site"
 
@@ -184,6 +200,9 @@ class Site(Base):
     )
     cli_method: Mapped[str | None] = mapped_column(String(8))
     cli_port: Mapped[int | None] = mapped_column(Integer)
+    cli_credential_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cli_credential.id", ondelete="RESTRICT")
+    )
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -214,7 +233,19 @@ class Node(Base):
     )
     cli_method: Mapped[str | None] = mapped_column(String(8))
     cli_port: Mapped[int | None] = mapped_column(Integer)
+    cli_credential_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cli_credential.id", ondelete="RESTRICT"), index=True
+    )
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
+    # Reachability (ADR-033 D1): up | down | warning | unmonitored. Written by the status check.
+    mon_status: Mapped[str] = mapped_column(
+        String(16), default="unmonitored", server_default="unmonitored", index=True
+    )
+    mon_status_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mon_last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mon_uptime_ticks: Mapped[int | None] = mapped_column(BigInteger)
+    mon_fail_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    mon_detail: Mapped[str | None] = mapped_column(Text)
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_discovery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -415,3 +446,56 @@ class BackupRun(Base):
     filename: Mapped[str | None] = mapped_column(String(255))
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+# --- M5: LLDP neighbourhoods (by CLI only, ADR-033) and operational events -----------------------
+
+
+class LldpNeighbor(Base):
+    """One LLDP neighbour seen by the CLI of ``node_id`` on ``local_if``. Never deleted: a neighbour
+    that stops appearing becomes ``stale`` (history for validators and the map)."""
+
+    __tablename__ = "lldp_neighbor"
+    __table_args__ = (
+        UniqueConstraint(
+            "node_id", "local_if", "remote_chassis_id", "remote_port_id", name="uq_lldp_neighbor"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"), index=True)
+    local_if: Mapped[str] = mapped_column(String(128))
+    remote_chassis_id: Mapped[str] = mapped_column(String(128))  # normalized MAC when it is one
+    remote_port_id: Mapped[str] = mapped_column(String(255))
+    remote_port_desc: Mapped[str | None] = mapped_column(String(255))
+    remote_if: Mapped[str] = mapped_column(String(255))  # best interface name of the far end
+    remote_sys_name: Mapped[str | None] = mapped_column(String(255))
+    remote_mgmt_ip: Mapped[str | None] = mapped_column(INET)
+    remote_node_id: Mapped[int | None] = mapped_column(
+        ForeignKey("node.id", ondelete="SET NULL"), index=True
+    )
+    state: Mapped[str] = mapped_column(String(8), default="active", server_default="active")
+    misses: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+class Event(Base):
+    """Operational event shown on the home panel (node added, discovery, status change...)."""
+
+    __tablename__ = "event"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    severity: Mapped[str] = mapped_column(String(8), default="info", server_default="info")
+    node_id: Mapped[int | None] = mapped_column(ForeignKey("node.id", ondelete="SET NULL"))
+    message: Mapped[str] = mapped_column(Text)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
