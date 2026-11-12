@@ -1,8 +1,9 @@
-# Only what the image needs: pyproject, lock and src/.
+# Only what the image needs: pyproject, lock, src/, profiles/ and the shipped MIBs.
 *
 !pyproject.toml
 !uv.lock
 !src/
 !profiles/
+!mibs/ietf/
 src/**/__pycache__
 src/**/*.pyc

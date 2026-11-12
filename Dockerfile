@@ -15,6 +15,10 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
+# Standard MIBs (IETF/IANA): compiled here so a broken module fails the build, not the install.
+COPY mibs/ietf /opt/ztnms/mibs/ietf
+RUN /opt/venv/bin/python -m ztnms.modules.mibdb.store build /opt/ztnms/mibs/ietf \
+        /opt/ztnms/mibs/ietf-compiled.json
 
 FROM python:3.12.15-slim-trixie AS runtime
 ARG ZTNMS_VERSION=dev
@@ -25,11 +29,14 @@ RUN groupadd --system --gid 10001 ztnms \
 COPY --from=build /opt/venv /opt/venv
 # Vendor/family profiles: YAML data, editable without rebuilding code (ZTNMS_PROFILES_DIR).
 COPY profiles /opt/ztnms/profiles
+# Shipped MIB sources (dependencies of imported vendor MIBs) and their compiled snapshot.
+COPY --from=build /opt/ztnms/mibs /opt/ztnms/mibs
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     ZTNMS_IMAGE_VERSION=${ZTNMS_VERSION} \
-    ZTNMS_PROFILES_DIR=/opt/ztnms/profiles
+    ZTNMS_PROFILES_DIR=/opt/ztnms/profiles \
+    ZTNMS_MIBS_DIR=/opt/ztnms/mibs
 USER 10001:10001
 EXPOSE 8480
 ENTRYPOINT ["ztnms"]

@@ -15,11 +15,15 @@ from ztnms.core import config
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine
 from ztnms.core.migrations import upgrade
-from ztnms.core.modules import load_modules
+from ztnms.core.modules import MODULES_DIR, load_modules
 
 TEST_DB = "ztnms_test"
 # Environment variables win over .env, so every Settings() in the test session uses the test DB.
 os.environ["ZTNMS_DB_NAME"] = TEST_DB
+
+
+def installed_modules() -> list[str]:
+    return sorted(d.name for d in MODULES_DIR.iterdir() if (d / "manifest.py").is_file())
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -57,7 +61,8 @@ def test_database() -> Iterator[None]:
         pytest.fail(
             f"cannot reach zt-db at {settings.db_host}:{settings.db_port} ({exc}). Run `make up`."
         )
-    upgrade(settings, load_modules(settings.module_names))
+    # The test database has the tables of EVERY installed module, whatever the dev .env enables.
+    upgrade(settings, load_modules(installed_modules()))
     yield
     config.get_settings.cache_clear()
 

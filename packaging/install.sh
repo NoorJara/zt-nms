@@ -17,8 +17,10 @@ INTERACTIVE=1
 ADMIN_USER="admin"
 WEB_PORT=""
 PROJECT="zt-nms"
-# Defaults of ZTNMS_MODULES shipped by earlier versions (case pattern). Extend it on every release.
-PREVIOUS_DEFAULT_MODULES_PATTERN="about"  # 0.1.0
+# Defaults of ZTNMS_MODULES shipped by earlier versions (extglob case pattern). Extend it on every
+# release: 0.1.0 = about, 0.2.0 = about,snmp,discovery.
+shopt -s extglob
+PREVIOUS_DEFAULT_MODULES_PATTERN="@(about|about,snmp,discovery)"
 
 usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
 say() { printf '\n==> %s\n' "$*"; }
