@@ -30,3 +30,6 @@ lab/samples-docs/
 backups/
 # carpeta de importación de MIBs del stack de desarrollo
 mibs-import/
+
+# Vendor VM images for the VRP lab (never in git nor in the bundle)
+lab/vendor-images/
