@@ -1,4 +1,5 @@
-"""Document pages: list, upload, download, delete."""
+"""Document pages: list, upload (with applicability metadata), detail, page text, download,
+reprocess, delete. Text extraction runs in the worker (``core.doc_index``)."""
 
 from __future__ import annotations
 
@@ -7,11 +8,13 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from ztnms.core import auth, documents
+from ztnms.core import audit, auth, documents
+from ztnms.core.bus import notify
+from ztnms.core.doc_index import CHANNEL
 from ztnms.core.logging import get_logger
-from ztnms.core.models import AppUser, Document
+from ztnms.core.models import AppUser, Document, DocumentPage
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_document
@@ -48,6 +51,9 @@ async def _page(
         can_delete=role.at_least(perms["core.documents.delete"]),
         max_mb=get_state(request).settings.docs_max_mb,
         accept=",".join(sorted(documents.ALLOWED_TYPES)),
+        doc_types=documents.DOC_TYPES,
+        languages=documents.LANGUAGES,
+        suggest=await documents.suggestions(db),
         status_code=status_code,
         **ctx,
     )
@@ -66,6 +72,12 @@ async def upload(
     file: Annotated[UploadFile, File()],
     title: Annotated[str, Form()] = "",
     tags: Annotated[str, Form()] = "",
+    vendor: Annotated[str, Form()] = "",
+    family: Annotated[str, Form()] = "",
+    model: Annotated[str, Form()] = "",
+    sw_version: Annotated[str, Form()] = "",
+    doc_type: Annotated[str, Form()] = "other",
+    language: Annotated[str, Form()] = "auto",
 ) -> Response:
     max_bytes = get_state(request).settings.docs_max_mb * 1024 * 1024
     data = bytearray()
@@ -91,6 +103,14 @@ async def upload(
                 tags=tags,
                 uploaded_by=info.user.id,
                 max_bytes=max_bytes,
+                metadata={
+                    "vendor": vendor,
+                    "family": family,
+                    "model": model,
+                    "sw_version": sw_version,
+                    "doc_type": doc_type,
+                    "language": language,
+                },
             )
     except documents.DocumentError as exc:
         return await _page(request, db, info, error=str(exc), status_code=400)
@@ -103,6 +123,7 @@ async def upload(
         summary=f"Documento «{doc.title}» subido",
         after=snap_document(doc),
     )
+    await notify(db, CHANNEL, str(doc.id))
     await db.commit()
     log.info("document_uploaded", user_id=info.user.id, document_id=doc.id, size=doc.size_bytes)
     return await _page(request, db, info, message=f"Documento «{doc.title}» guardado.")
@@ -149,3 +170,108 @@ async def delete(request: Request, db: DB, info: Deleter, doc_id: int) -> Respon
     await db.commit()
     log.info("document_deleted", user_id=info.user.id, document_id=doc_id)
     return RedirectResponse("/documents", status_code=303)
+
+
+async def _get(db: DB, doc_id: int) -> Document:
+    doc = await db.get(Document, doc_id)
+    if doc is None:
+        raise HTTPException(404, "Documento no encontrado.")
+    return doc
+
+
+async def _detail(
+    request: Request, db: DB, info: auth.SessionInfo, doc: Document, **ctx: object
+) -> Response:
+    perms = get_state(request).permissions
+    role = UserRole(info.user.role)
+    pages = (
+        await db.execute(
+            select(DocumentPage.page_no, DocumentPage.label, DocumentPage.ocr,
+                   func.left(DocumentPage.text, 160))
+            .where(DocumentPage.document_id == doc.id)
+            .order_by(DocumentPage.page_no)
+            .limit(2000)
+        )
+    ).all()  # fmt: skip
+    return render(
+        request,
+        "document.html",
+        info,
+        doc=doc,
+        pages=pages,
+        doc_types=documents.DOC_TYPES,
+        languages=documents.LANGUAGES,
+        suggest=await documents.suggestions(db),
+        can_edit=role.at_least(perms["core.documents.upload"]),
+        status_code=int(str(ctx.pop("status_code", 200))),
+        **ctx,
+    )
+
+
+@router.get("/{doc_id}")
+async def detail(request: Request, db: DB, info: Viewer, doc_id: int) -> Response:
+    return await _detail(request, db, info, await _get(db, doc_id))
+
+
+@router.post("/{doc_id}/metadata", dependencies=[CSRF])
+async def update_metadata(request: Request, db: DB, info: Uploader, doc_id: int) -> Response:
+    doc = await _get(db, doc_id)
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    before = {f: getattr(doc, f) for f in (*documents.META_FIELDS, "title", "tags")}
+    try:
+        values = documents.clean_metadata(form)
+    except documents.DocumentError as exc:
+        return await _detail(request, db, info, doc, error=str(exc), status_code=400)
+    for key, value in values.items():
+        setattr(doc, key, value)
+    doc.title = (form.get("title") or doc.title).strip()[:200] or doc.title
+    doc.tags = documents.normalize_tags(form.get("tags", ""))
+    after = {f: getattr(doc, f) for f in (*documents.META_FIELDS, "title", "tags")}
+    old, new = audit.changes(before, after)
+    await audit_action(
+        request,
+        db,
+        "document.update",
+        object_type="document",
+        object_id=doc.id,
+        summary=f"Metadatos de «{doc.title}» actualizados",
+        before=old,
+        after=new,
+    )
+    await db.commit()
+    return RedirectResponse(f"/documents/{doc.id}?saved=1", status_code=303)
+
+
+@router.post("/{doc_id}/reprocess", dependencies=[CSRF])
+async def reprocess(request: Request, db: DB, info: Uploader, doc_id: int) -> Response:
+    doc = await _get(db, doc_id)
+    doc.extract_status = documents.initial_status(doc.filename)
+    doc.extract_error = None
+    await audit_action(
+        request,
+        db,
+        "document.reprocess",
+        object_type="document",
+        object_id=doc.id,
+        summary=f"Extracción de texto de «{doc.title}» solicitada de nuevo",
+    )
+    await notify(db, CHANNEL, str(doc.id))
+    await db.commit()
+    return RedirectResponse(f"/documents/{doc.id}", status_code=303)
+
+
+@router.get("/{doc_id}/pages/{page_no}")
+async def page_text(
+    request: Request, db: DB, info: Viewer, doc_id: int, page_no: int, q: str = ""
+) -> Response:
+    doc = await _get(db, doc_id)
+    page = (
+        await db.execute(
+            select(DocumentPage).where(
+                DocumentPage.document_id == doc_id, DocumentPage.page_no == page_no
+            )
+        )
+    ).scalar_one_or_none()
+    if page is None:
+        raise HTTPException(404, "Página no encontrada.")
+    return render(request, "document_page.html", info, doc=doc, page=page, q=q[:200])

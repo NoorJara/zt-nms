@@ -1,6 +1,8 @@
 """Uploaded documents stored in the database (ARCHITECTURE sections 3.3 and 6.7).
 
-Documents are not indexed yet; the AI module (M11) processes them later (``indexed_at``).
+Each document carries applicability metadata (vendor, family, model, software version, type,
+language; ADR-020). Its text is extracted page by page by the worker (``doc_index``) for full-text
+search; the AI module (M11) adds embeddings later (``indexed_at``).
 """
 
 from __future__ import annotations
@@ -36,6 +38,19 @@ ALLOWED_TYPES: dict[str, str] = {
 _TEXT = {".txt", ".md", ".csv", ".html", ".htm"}
 _ZIP = {".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"}
 _OLE = {".doc", ".xls", ".ppt"}
+
+
+DOC_TYPES: dict[str, str] = {
+    "configuration": "Configuración",
+    "alarms": "Alarmas",
+    "troubleshooting": "Troubleshooting",
+    "installation": "Instalación / hardware",
+    "product": "Producto / descripción",
+    "runbook": "Procedimiento interno",
+    "other": "Otro",
+}
+LANGUAGES: dict[str, str] = {"auto": "Detectar", "es": "Español", "en": "Inglés", "simple": "Otro"}
+META_FIELDS = ("vendor", "family", "model", "sw_version", "doc_type", "language")
 
 
 class DocumentError(Exception):
@@ -98,6 +113,28 @@ def normalize_tags(raw: str) -> list[str]:
     return list(tags)[:20]
 
 
+def clean_metadata(raw: dict[str, str]) -> dict[str, str | None]:
+    """Validate the applicability fields of a form (free text trimmed, enums checked)."""
+    out: dict[str, str | None] = {}
+    for key, size in (("vendor", 64), ("family", 64), ("model", 128), ("sw_version", 64)):
+        value = " ".join((raw.get(key) or "").split())[:size]
+        out[key] = value or None
+    doc_type = raw.get("doc_type") or "other"
+    language = raw.get("language") or "auto"
+    if doc_type not in DOC_TYPES:
+        raise DocumentError("Tipo de documento inválido.")
+    if language not in LANGUAGES:
+        raise DocumentError("Idioma inválido.")
+    out["doc_type"], out["language"] = doc_type, language
+    return out
+
+
+def initial_status(filename: str) -> str:
+    from ztnms.core.doc_extract import can_extract
+
+    return "pending" if can_extract(filename) else "unsupported"
+
+
 async def store(
     db: AsyncSession,
     *,
@@ -107,6 +144,7 @@ async def store(
     tags: str,
     uploaded_by: int | None,
     max_bytes: int,
+    metadata: dict[str, str] | None = None,
 ) -> Document:
     checked = validate(filename, content, max_bytes=max_bytes)
     existing = (
@@ -125,6 +163,8 @@ async def store(
         content=content,
         tags=normalize_tags(tags),
         uploaded_by=uploaded_by,
+        extract_status=initial_status(checked.filename),
+        **clean_metadata(metadata or {}),
     )
     db.add(doc)
     await db.flush()
@@ -142,3 +182,22 @@ async def get_content(db: AsyncSession, doc_id: int) -> tuple[Document, bytes] |
         return None
     content = (await db.execute(select(Document.content).where(Document.id == doc_id))).scalar_one()
     return doc, content
+
+
+async def suggestions(db: AsyncSession) -> dict[str, list[str]]:
+    """Values already used (documents and inventory) to suggest in the metadata forms."""
+    from ztnms.core.models import Node
+
+    out: dict[str, list[str]] = {}
+    for key, cols in (
+        ("vendor", (Document.vendor, Node.vendor)),
+        ("family", (Document.family, Node.family)),
+        ("model", (Document.model, Node.model)),
+        ("sw_version", (Document.sw_version, Node.os_version)),
+    ):
+        values: set[str] = set()
+        for col in cols:
+            rows = await db.execute(select(col).where(col.is_not(None)).distinct().limit(500))
+            values.update(v for v in rows.scalars() if v)
+        out[key] = sorted(values)
+    return out

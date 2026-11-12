@@ -49,6 +49,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/admin/users/{user_id}/reset-password"): "user.reset_password",
     ("POST", "/documents"): "document.upload",
     ("POST", "/documents/{doc_id}/delete"): "document.delete",
+    ("POST", "/documents/{doc_id}/metadata"): "document.update",
+    ("POST", "/documents/{doc_id}/reprocess"): "document.reprocess",
     ("POST", "/inventory/credentials"): "credential.create",
     ("POST", "/inventory/credentials/default"): "credential.default",
     ("POST", "/inventory/credentials/{cred_id}/delete"): "credential.delete",
@@ -167,6 +169,11 @@ def test_every_write_action_is_audited_without_secrets(
     )
     assert r.status_code == 200, r.text
     doc_id = run(_doc_id(settings, title))
+    web.post(
+        f"/documents/{doc_id}/metadata",
+        data={"csrf_token": token, "title": title, "vendor": "Huawei", "doc_type": "alarms"},
+    )
+    web.post(f"/documents/{doc_id}/reprocess", data={"csrf_token": token})
     web.post(f"/documents/{doc_id}/delete", data={"csrf_token": token})
 
     # credentials, sites, nodes (the node is identified against the lab)

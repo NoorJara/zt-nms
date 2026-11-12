@@ -19,6 +19,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import INET, JSONB
@@ -75,6 +76,35 @@ class Document(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Applicability (ADR-020): which equipment and software the document is about.
+    vendor: Mapped[str | None] = mapped_column(String(64))
+    family: Mapped[str | None] = mapped_column(String(64))
+    model: Mapped[str | None] = mapped_column(String(128))
+    sw_version: Mapped[str | None] = mapped_column(String(64))
+    doc_type: Mapped[str] = mapped_column(String(24), default="other", server_default="other")
+    language: Mapped[str] = mapped_column(String(8), default="auto", server_default="auto")
+    # Text extraction (worker): pending | processing | done | ocr | error | unsupported
+    extract_status: Mapped[str] = mapped_column(
+        String(16), default="pending", server_default="pending", index=True
+    )
+    extract_error: Mapped[str | None] = mapped_column(Text)
+    pages: Mapped[int | None] = mapped_column(Integer)
+    ocr_pages: Mapped[int | None] = mapped_column(Integer)
+    extracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentPage(Base):
+    """Extracted text of one page (or section) of a document, for full-text search and citations."""
+
+    __tablename__ = "document_page"
+    __table_args__ = (UniqueConstraint("document_id", "page_no", name="uq_document_page_doc_page"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"))
+    page_no: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str | None] = mapped_column(String(32))
+    text: Mapped[str] = mapped_column(Text)
+    ocr: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class ModuleState(Base):

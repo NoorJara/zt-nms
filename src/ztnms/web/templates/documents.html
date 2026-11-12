@@ -2,7 +2,8 @@
 {% block title %}Documentos{% endblock %}
 {% block content %}
 <h1>Documentos</h1>
-<p class="muted">Manuales, runbooks y procedimientos. Se guardan en la base de datos; la búsqueda con IA llegará en un hito posterior.</p>
+<p class="muted">Manuales de vendor, runbooks y procedimientos. Se guardan en la base de datos y su texto se
+  extrae página por página (con OCR para PDF escaneados) para buscarlo. Indique a qué equipo y versión aplica cada uno.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if message %}<p class="alert ok">{{ message }}</p>{% endif %}
 {% if can_upload %}
@@ -13,6 +14,7 @@
     <label>Archivo <input type="file" name="file" required accept="{{ accept }}"></label>
     <label>Título <input name="title" maxlength="200" placeholder="(nombre del archivo)"></label>
     <label>Etiquetas <input name="tags" maxlength="400" placeholder="huawei, runbook"></label>
+    {% include "_doc_meta_fields.html" %}
     <button type="submit" class="primary">Subir</button>
   </form>
   <p class="muted small">Máximo {{ max_mb }} MB. PDF, texto, Markdown, CSV, HTML y Office/OpenDocument.</p>
@@ -21,14 +23,15 @@
 <section class="card table-wrap">
   {% if documents %}
   <table class="table">
-    <thead><tr><th>Título</th><th>Archivo</th><th>Tamaño</th><th>Etiquetas</th><th>Subido</th><th></th></tr></thead>
+    <thead><tr><th>Título</th><th>Aplica a</th><th>Tipo</th><th>Texto</th><th>Tamaño</th><th>Subido</th><th></th></tr></thead>
     <tbody>
     {% for d in documents %}
     <tr>
-      <td>{{ d.title }}</td>
-      <td class="small">{{ d.filename }}</td>
+      <td><a href="/documents/{{ d.id }}">{{ d.title }}</a><div class="small muted">{{ d.filename }}{% if d.tags %} · {{ d.tags | join(', ') }}{% endif %}</div></td>
+      <td class="small">{{ [d.vendor, d.family, d.model, d.sw_version] | select | join(' · ') or '—' }}</td>
+      <td class="small">{{ doc_types.get(d.doc_type, d.doc_type) }}</td>
+      <td class="small">{% include "_doc_status.html" %}</td>
       <td class="small">{{ (d.size_bytes / 1024) | round(1) }} KB</td>
-      <td class="small">{{ d.tags | join(', ') }}</td>
       <td class="small muted">{{ d.uploaded_at.strftime('%Y-%m-%d %H:%M') }}{% if d.uploaded_by in uploaders %} · {{ uploaders[d.uploaded_by] }}{% endif %}</td>
       <td>
         <a href="/documents/{{ d.id }}/download">Descargar</a>

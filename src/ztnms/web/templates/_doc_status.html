@@ -1,0 +1,6 @@
+{%- set st = d.extract_status -%}
+{%- if st == 'done' -%}<span class="status status-ok">{{ d.pages or 0 }} págs.</span>
+{%- elif st == 'ocr' -%}<span class="status status-ok">{{ d.pages }} págs. ({{ d.ocr_pages }} con OCR)</span>
+{%- elif st in ('pending', 'processing') -%}<span class="status">extrayendo…</span>
+{%- elif st == 'unsupported' -%}<span class="muted">sin texto (formato)</span>
+{%- else -%}<span class="status status-error" title="{{ d.extract_error or '' }}">error</span>{%- endif -%}

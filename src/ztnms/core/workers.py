@@ -33,6 +33,15 @@ async def audit_retention(ctx: WorkerContext) -> None:
         await asyncio.sleep(AUDIT_PURGE_EVERY_S)
 
 
+async def document_extraction(ctx: WorkerContext) -> None:
+    from ztnms.core.doc_index import extraction_worker
+
+    await extraction_worker(ctx)
+
+
 def core_workers() -> tuple[WorkerSpec, ...]:
     """Core tasks of the worker role."""
-    return (WorkerSpec("audit_retention", ProcessRole.WORKER, audit_retention),)
+    return (
+        WorkerSpec("audit_retention", ProcessRole.WORKER, audit_retention),
+        WorkerSpec("documents", ProcessRole.WORKER, document_extraction),
+    )
