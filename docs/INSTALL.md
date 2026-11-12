@@ -9,7 +9,7 @@ imágenes Docker, `docker-compose.yml`, `install.sh` y esta guía. El servidor *
 |---|---|---|
 | SO | Linux x86_64 (Debian 12/13, Ubuntu 22.04/24.04, Rocky/Alma 9) | con systemd |
 | CPU / RAM | 4 vCPU / 8 GB | ver dimensionamiento en `ARCHITECTURE.md` §11.3 |
-| Disco | 40 GB libres para empezar (imágenes ≈ 6 GB) | el volumen `zt-nms_pgdata` crece con el historial |
+| Disco | 40 GB libres para empezar (imágenes ≈ 6 GB) | el volumen `zt-nms_pgdata` crece con el historial y los documentos; reserve espacio para los respaldos (`backups/`) |
 | Docker | Docker Engine ≥ 24 con el plugin **docker compose v2** | `docker compose version` debe responder |
 | Puertos | `8480/tcp` (web, configurable) · `127.0.0.1:5433` (PostgreSQL, solo local) | más adelante: `162/udp` (traps) |
 
@@ -20,9 +20,9 @@ instálelo desde paquetes `.deb`/`.rpm` descargados previamente (fuera del alcan
 
 ```bash
 # 1) copiar el bundle al servidor (scp, USB...) y verificarlo
-sha256sum -c zt-nms-0.2.0-offline.tar.gz.sha256
-tar xzf zt-nms-0.2.0-offline.tar.gz
-cd zt-nms-0.2.0
+sha256sum -c zt-nms-0.3.0-offline.tar.gz.sha256
+tar xzf zt-nms-0.3.0-offline.tar.gz
+cd zt-nms-0.3.0
 
 # 2) instalar (por defecto en /opt/zt-nms)
 sudo ./install.sh
@@ -30,9 +30,12 @@ sudo ./install.sh
 
 `install.sh`:
 1. comprueba Docker, Compose, la integridad del bundle (`SHA256SUMS`) y que los puertos estén libres;
-2. crea `/opt/zt-nms/.env` con una contraseña de BD y una `ZTNMS_SECRET_KEY` **aleatorias** (permisos 600);
+2. crea `/opt/zt-nms/.env` con una contraseña de BD y una `ZTNMS_SECRET_KEY` **aleatorias** (permisos 600),
+   y los directorios `backups/` (escribible por el uid 1000 del servicio de respaldos) y `mibs-import/`;
 3. carga las imágenes (`docker load`), sin descargar nada;
-4. levanta `zt-db` → `zt-migrate` (aplica migraciones y termina) → `zt-api`, y espera a que estén sanos;
+4. levanta `zt-db` → `zt-migrate` (aplica migraciones, carga las MIBs estándar incluidas y termina) →
+   `zt-api` (web), `zt-worker` (extracción de texto/OCR de documentos, compilación de MIBs, tareas
+   periódicas) y `zt-backup` (respaldos programados), y espera a que estén sanos;
 5. crea el **primer administrador**: pide nombre y contraseña, o genera una contraseña temporal y la muestra
    **una sola vez** (modo `--non-interactive`). En el primer ingreso se exige cambiarla.
 
@@ -46,27 +49,59 @@ Al terminar muestra la URL, por ejemplo `http://10.0.0.20:8480/`.
 ## 3. Primer ingreso
 1. Abra `http://<servidor>:8480/` e ingrese con el administrador. Se pedirá cambiar la contraseña.
 2. **Usuarios** → cree usuarios con rol `admin`, `operador` o `lectura` (cada uno recibe una contraseña temporal).
-3. **Documentos** → suba manuales o runbooks (PDF, texto, Office…; máx. `ZTNMS_DOCS_MAX_MB`).
-4. **Credenciales SNMP** (admin) → cree un perfil v2c (comunidad) o v3 (usuario, nivel, SHA/SHA-2, AES) y
+3. **Documentos** → suba manuales o runbooks (PDF, Word `.docx`, OpenDocument `.odt`, HTML, texto y ayuda
+   compilada `.chm`; máx. `ZTNMS_DOCS_MAX_MB`, 200 MB por defecto) indicando a qué equipo aplican (vendor,
+   familia, modelo, versión de software) y el tipo (configuración, alarmas, troubleshooting…). El texto se
+   extrae en segundo plano página por página; los PDF escaneados pasan por **OCR** (sin internet).
+   **Buscar en los documentos** devuelve documento y página, filtrando por esos datos; desde la ficha de un
+   nodo, *Manuales para este equipo* abre la búsqueda ya filtrada.
+4. **MIBs** → busque un OID o un nombre (`1.3.6.1.2.1.2.2.1.8.3`, `IF-MIB::ifOperStatus.3`). Las MIBs estándar
+   vienen incluidas; las de los fabricantes se cargan una vez por instalación (sección 3.1).
+5. **Credenciales SNMP** (admin) → cree un perfil v2c (comunidad) o v3 (usuario, nivel, SHA/SHA-2, AES) y
    márquelo como **perfil por defecto**. Los secretos se guardan cifrados y no se vuelven a mostrar.
-5. **Sitios** → cree sitios; cada sitio puede tener su propio perfil SNMP (para migrar un sitio de v2c a v3
+6. **Sitios** → cree sitios; cada sitio puede tener su propio perfil SNMP (para migrar un sitio de v2c a v3
    basta con cambiar su perfil y usar *Re-identificar* en sus nodos).
-6. **Agregar nodo** → IP, sitio, rol y (opcional) perfil propio; *Probar credenciales* antes de guardar. El nodo
+7. **Agregar nodo** → IP, sitio, rol y (opcional) perfil propio; *Probar credenciales* antes de guardar. El nodo
    se identifica al guardarlo (vendor, familia, modelo, versión). Si no responde se guarda igual con el motivo.
-7. **Acerca de** → versión, módulos activos, estado de migraciones e historial de versiones.
-8. Salud para monitoreo externo: `GET /health` (vivo) y `GET /health/ready` (BD y migraciones al día).
+8. **Auditoría** (admin) → quién hizo qué: ingresos, altas, cambios y bajas con el antes/después (sin
+   secretos); filtros y exportación CSV. Nadie puede editarla ni borrarla desde la web; se conservan
+   `ZTNMS_AUDIT_RETENTION_DAYS` días (365).
+9. **Respaldos** (admin) → estado del respaldo diario, últimas ejecuciones y *Respaldar ahora* (sección 6).
+10. **Acerca de** → versión, módulos activos, estado de migraciones e historial de versiones.
+11. Salud para monitoreo externo: `GET /health` (vivo) y `GET /health/ready` (BD y migraciones al día).
+
+### 3.1 Cargar las MIBs de los fabricantes (una vez por instalación)
+zt-nms trae compiladas las MIBs estándar (IETF/IANA: SNMPv2, IF-MIB, ENTITY, ENTITY-SENSOR, IP, BGP4, OSPF,
+MPLS-*-STD, PW-STD, BRIDGE…). Las de cada fabricante (Huawei, Cisco, Raisecom, Ericsson…) y LLDP-MIB (IEEE)
+**no se distribuyen** con el producto (licencia): se importan en cada servidor.
+
+1. Consiga los paquetes de MIBs del fabricante (portal de soporte; suelen venir en un ZIP).
+2. Opción A — **subir en la web**: *MIBs* → *Importar MIBs* → elija el ZIP o varios archivos (máx.
+   `ZTNMS_MIBDB_MAX_UPLOAD_MB`, 200 MB).
+   Opción B — **carpeta del servidor** (paquetes grandes): copie las MIBs en `/opt/zt-nms/mibs-import/<carpeta>/`
+   (se ve como `/import` dentro de los contenedores, solo lectura; otra ruta con `ZTNMS_MIBS_IMPORT_DIR`) y
+   elíjala en *Importar MIBs* → *Desde una carpeta del servidor*.
+3. La compilación corre en segundo plano: el detalle de la importación muestra cuántos módulos compilaron, cuáles
+   fallaron y por qué (sintaxis, «falta el módulo X»). Los nombres de archivo no importan: las dependencias
+   se resuelven por el nombre del módulo. Si faltaba una dependencia, importe el módulo que falta: los que lo
+   esperaban se recompilan solos. Reimportar lo mismo no cambia nada («sin cambios»).
+4. Recomendado para redes Huawei: el paquete completo de MIBs del producto (incluye `HUAWEI-MIB`,
+   `HUAWEI-ENTITY-EXTENT-MIB`…) y `LLDP-MIB`.
 
 ## 4. Actualización
 Copie el bundle nuevo, extráigalo y ejecute **el mismo comando**:
 ```bash
-tar xzf zt-nms-0.2.0-offline.tar.gz && cd zt-nms-0.2.0
+tar xzf zt-nms-0.3.0-offline.tar.gz && cd zt-nms-0.3.0
 sudo ./install.sh
 ```
 En una actualización `install.sh`:
 - conserva `.env` y agrega solo las variables nuevas (nunca cambia valores existentes);
 - **respalda la base** con `pg_dump` en `/opt/zt-nms/backups/ztnms-<versión-anterior>-<fecha>.dump` antes de migrar
   (si el respaldo falla, no continúa);
-- carga las imágenes nuevas y reinicia; `zt-migrate` aplica las migraciones; usuarios, documentos e historial se conservan.
+- carga las imágenes nuevas y reinicia; `zt-migrate` aplica las migraciones; usuarios, documentos e historial se conservan;
+- desde 0.3.0: los documentos subidos antes se procesan solos (texto, OCR) y quedan buscables; si
+  `ZTNMS_DOCS_MAX_MB` seguía en 50 (valor anterior de fábrica) pasa a 200; se agregan los servicios
+  `zt-worker` y `zt-backup`.
 
 ## 5. Operación
 ```bash
@@ -78,25 +113,46 @@ docker compose -p zt-nms down        # detener (los datos quedan en el volumen)
 docker compose -p zt-nms up -d       # volver a iniciar
 ```
 Configuración: edite `/opt/zt-nms/.env` y ejecute `docker compose -p zt-nms up -d`.
-Módulos activos: `ZTNMS_MODULES` (en 0.2.0: `about,snmp,discovery`; `discovery` requiere `snmp`). Al actualizar,
+Módulos activos: `ZTNMS_MODULES` (en 0.3.0: `about,snmp,discovery,mibdb`; `discovery` requiere `snmp`). Al actualizar,
 si el valor seguía siendo el de fábrica de la versión anterior, el instalador lo actualiza solo; si lo
 personalizó, se respeta y se informa qué módulos nuevos hay.
 Perfiles de vendor: `/opt/ztnms/profiles` dentro de la imagen (`ZTNMS_PROFILES_DIR`); la API
 `GET /api/v1/discovery/profiles` lista los cargados.
 
 ## 6. Respaldo y restauración
-Respaldo manual (además del automático de cada actualización):
+**Respaldos programados.** El servicio `zt-backup` hace un `pg_dump` diario de toda la base (usuarios,
+inventario, credenciales cifradas, documentos, MIBs importadas, auditoría) en `/opt/zt-nms/backups/`
+(`zt-backup-<fecha>-<n>-scheduled.dump`, permisos 600) y conserva los últimos N correctos. En la web,
+*Respaldos* muestra el estado y permite *Respaldar ahora* (`…-manual.dump`). Configuración en `.env`:
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `ZTNMS_BACKUP_TIME` | `02:30` | hora del respaldo diario (HH:MM) |
+| `ZTNMS_TZ` | `UTC` | zona horaria de esa hora (ej. `America/Santiago`) |
+| `ZTNMS_BACKUP_KEEP` | `7` | respaldos correctos que se conservan (los más viejos se borran) |
+| `ZTNMS_BACKUP_DIR` | `./backups` | directorio del servidor (escribible por uid 1000) |
+
+Aplique cambios con `docker compose -p zt-nms up -d`. **Copie los respaldos fuera del servidor** (y `.env`):
+un respaldo que vive solo en el mismo disco no sirve ante la pérdida del servidor. Los respaldos que hace
+`install.sh` antes de cada actualización (`ztnms-<versión>-<fecha>.dump`) nunca se borran solos.
+
+**Restaurar** (reemplaza la base actual por la del respaldo; pide escribir RESTAURAR):
 ```bash
 cd /opt/zt-nms
-docker compose -p zt-nms exec -T zt-db pg_dump -U ztnms -d ztnms -Fc > backups/manual-$(date +%F).dump
+sudo ./packaging/zt-restore.sh backups/zt-backup-20261111-023000-12-scheduled.dump
 ```
-Restauración (sobre una instalación de la **misma versión**):
+Detiene la aplicación, recrea la base con el procedimiento de TimescaleDB, restaura y vuelve a iniciar; si el
+respaldo es de una versión anterior, las migraciones lo actualizan solas. Requiere la misma
+`ZTNMS_SECRET_KEY` que cuando se hizo el respaldo (las credenciales están cifradas con ella).
+
+**Recuperar en un servidor nuevo** (servidor perdido): instale Docker, copie el respaldo y el `.env` guardados,
+y:
 ```bash
-docker compose -p zt-nms stop zt-api
-docker compose -p zt-nms exec -T zt-db pg_restore -U ztnms -d ztnms --clean --if-exists < backups/<archivo>.dump
-docker compose -p zt-nms start zt-api
+sudo mkdir -p /opt/zt-nms && sudo cp .env /opt/zt-nms/.env      # el .env del servidor original
+tar xzf zt-nms-0.3.0-offline.tar.gz && cd zt-nms-0.3.0 && sudo ./install.sh   # conserva ese .env
+cd /opt/zt-nms && sudo ./packaging/zt-restore.sh /ruta/al/respaldo.dump
 ```
-Respalde también `/opt/zt-nms/.env`.
+(Esto es lo que verifica `make test-install`: borra el servidor de prueba por completo, reinstala y restaura.)
 
 ## 7. Desinstalación
 - Detener y quitar contenedores **conservando los datos**: `docker compose -p zt-nms down`.
@@ -108,6 +164,11 @@ Respalde también `/opt/zt-nms/.env`.
 | `install.sh` dice que el puerto está en uso | otro servicio usa 8480 → `--web-port 8580` |
 | `zt-api` no queda sano | `docker compose -p zt-nms logs zt-migrate zt-api`; `GET /health/ready` muestra qué falla |
 | `Error de módulos` al iniciar | un nombre inválido en `ZTNMS_MODULES` |
+| *Respaldos* dice que el servicio no responde | `docker compose -p zt-nms ps zt-backup` y `logs zt-backup` |
+| *Respaldos* dice que el directorio no es escribible | `sudo chown 1000:1000 /opt/zt-nms/backups` (o el de `ZTNMS_BACKUP_DIR`) |
+| Un documento queda «extrayendo…» mucho tiempo | PDF muy grandes o escaneados tardan (OCR ≈ segundos por página); `logs zt-worker` |
+| Un documento queda en «error» | el detalle del documento dice el motivo (PDF protegido, archivo dañado…); *Volver a extraer el texto* |
+| Una MIB de vendor «falta dependencia» | importe el módulo indicado; los que lo esperaban se recompilan solos |
 | Olvidé la contraseña del admin | otro admin usa *Restablecer contraseña*; si no hay ninguno: `docker compose -p zt-nms run --rm --no-deps -T zt-migrate create-admin --username admin2` |
 
 ## 9. Prueba de instalación en una VM limpia de Proxmox
@@ -125,12 +186,16 @@ Procedimiento para validar un bundle en un entorno real **sin internet**:
 4. **Cortar internet** de la VM: en Proxmox → *Firewall* de la VM, activar con política de salida `DROP` y permitir
    solo su subred de gestión; o quitar la puerta de enlace (`sudo ip route del default`). Verifique:
    `curl -m 5 https://example.com` debe fallar.
-5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-0.2.0-offline.tar.gz* usuario@<ip-vm>:~`.
+5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-0.3.0-offline.tar.gz* usuario@<ip-vm>:~`.
 6. **Instalar**: pasos de la sección 2. Anote la contraseña temporal si usó `--non-interactive`.
 7. **Verificar** desde su navegador: `http://<ip-vm>:8480/` → ingreso y cambio de contraseña; crear un usuario
-   de cada rol y entrar con cada uno (lectura no ve *Usuarios* ni puede subir documentos); subir y descargar un
-   documento; *Acerca de* muestra la versión y "migraciones al día"; `curl http://<ip-vm>:8480/health/ready`.
+   de cada rol y entrar con cada uno (lectura no ve *Usuarios* ni puede subir documentos); subir un manual PDF
+   (y uno escaneado) y buscar una palabra de una página concreta; importar un ZIP de MIBs del fabricante;
+   *Respaldos* → *Respaldar ahora*; *Auditoría* muestra lo hecho; *Acerca de* muestra la versión y
+   "migraciones al día"; `curl http://<ip-vm>:8480/health/ready`.
 8. **Probar la actualización**: copie un bundle más nuevo, ejecute `sudo ./install.sh` desde él y confirme que
    usuarios y documentos siguen ahí, que *Acerca de* muestra ambas versiones en el historial y que existe el
    respaldo en `/opt/zt-nms/backups/`.
-9. Para repetir desde cero: *Rollback* al snapshot `limpia-con-docker`.
+9. **Probar la restauración**: copie un respaldo de *Respaldos* y `.env` fuera de la VM, vuelva al snapshot y
+   siga «Recuperar en un servidor nuevo» (sección 6).
+10. Para repetir desde cero: *Rollback* al snapshot `limpia-con-docker`.

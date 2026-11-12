@@ -352,8 +352,11 @@ sugerencias con LLDP. En desarrollo, el escaneo solo apunta a rangos del laborat
   idempotentes). Documentos, auditoría y respaldos son núcleo.
 - **D5** Tesseract instalado en la VM de desarrollo para que `make test` cubra el OCR.
 - **D6** M3 es un solo hito. Manuales oficiales en `lab/samples-docs/` solo para evaluar `.hdx`/`.chm`.
-**Consecuencias:** imagen más grande (Tesseract, medido al cerrar); pysmi pasa a dependencia del producto
-(nunca descarga MIBs: solo lee archivos locales).
+**Consecuencias:** imagen 361 → 510 MB (capa Tesseract 106 MB; 7-Zip 7 MB por ADR-028; pypdfium2 8 MB);
+pysmi pasa a dependencia del producto (nunca descarga MIBs: solo lee archivos locales). Al implementar se
+agregaron: el hook `post_migrate` (D4), la corrección de definiciones repetidas en MIBs de vendor (HUAWEI-MIB),
+la restauración en servidor nuevo (el instalador conserva un `.env` copiado) y que un dump restaurado registre
+su propia ejecución como correcta.
 
 ## ADR-028 · 2026-11-11 · aceptada · Manuales Huawei reales: `.chm` soportado, `.hdx` pendiente, límites
 **Contexto:** evaluación (commit 9 de M3) con manuales oficiales del usuario en `lab/samples-docs/` (fuera de

@@ -219,3 +219,24 @@ Cisco Catalyst 8000v / XRd / CML requieren licencia o registro. Fuera del alcanc
 ## Reglas
 - Todo recurso del laboratorio lleva prefijo `zt-lab`. `make lab-down` borra SOLO esos recursos.
 - El laboratorio nunca apunta a redes reales.
+
+## Base de conocimiento (M3) en desarrollo
+
+**Herramientas de la VM** (instaladas con apt para que `make test` cubra lo mismo que la imagen):
+`tesseract-ocr`, `tesseract-ocr-eng`, `tesseract-ocr-spa` (OCR) y `p7zip-full` (solo para evaluar `.chm` a
+mano; la imagen usa el paquete `7zip` de Debian). Sin Tesseract los tests de OCR se saltan con el motivo.
+
+**MIBs de la referencia LibreNMS** (MIBs de fabricantes/IETF, no código de LibreNMS; CLAUDE.md): cuando existe
+`lab/reference/librenms/mibs`, `make up` agrega `docker-compose.mibref.yml`, que la ofrece como carpeta de
+importación `librenms-reference/` en *MIBs → Importar MIBs → Desde una carpeta del servidor*. Prioridad para
+la instancia de desarrollo: `huawei`, luego estándar, `cisco`, `raisecom`, `ericsson`; `LLDP-MIB` está en la
+raíz de la referencia (súbalo como archivo). Nunca van a git ni al bundle. `tests/integration/test_mib_roundtrip.py`
+las importa en la BD de pruebas (si existen) y reporta la cobertura por vendor.
+
+**MIBs estándar incluidas:** `mibs/ietf/MODULES` lista los módulos; `scripts/fetch_ietf_mibs.sh` los descarga
+del espejo de pysnmp (nunca de LibreNMS) y regenera `SHA256SUMS`. Revise el diff antes de commitear: un módulo
+que no compila hace fallar el build de la imagen.
+
+**Manuales de muestra** (`lab/samples-docs/`, fuera de git y del bundle): manuales oficiales Huawei del
+usuario, usados solo para evaluar formatos y rendimiento (ADR-028). Los tests versionados generan sus propios
+documentos (`tests/docgen.py`: PDF con texto, PDF "escaneado", `.docx`, `.odt`, HTML) y un `.chm` sintético.

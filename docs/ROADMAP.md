@@ -17,7 +17,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M0 | Esqueleto + BD + laboratorio mínimo | ✅ 2026-11-11 |
 | M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ✅ 2026-11-11 |
 | M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ✅ 2026-11-11 |
-| M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ⬜ |
+| M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ✅ 2026-11-12 |
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ⬜ |
 | M5 | CLI + topología LLDP/CDP + vista web + escaneo de rangos y candidatos | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia | ⬜ |
@@ -26,7 +26,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M9 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
 | M10 | Conectores de datos externos (opcional) | ⬜ |
 | M11 | IA + RAG (activable; agente usa validadores) | ⬜ |
-| Backlog | transporte de microondas · perfiles solo con walks reales · imagen de BD más liviana | — |
+| Backlog | microondas · perfiles con walks reales · BD más liviana · `.hdx` · ZIP de manuales | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
 - Estructura `src/ztnms/` según ARCHITECTURE §3, `pyproject.toml` (uv), `ruff`, `mypy`, `pytest`, `Makefile`.
@@ -112,16 +112,42 @@ instalabilidad cumplida.
   resultado documento + página. Sin IA.
 - Set inicial: MIB-II, IF-MIB, ENTITY-MIB, ENTITY-SENSOR-MIB, IP-MIB, BGP4-MIB, OSPF-MIB, MPLS-*-STD-MIB,
   LLDP-MIB, CISCO-CDP-MIB, SNMPv2-MIB + Cisco/Huawei/Raisecom/Ericsson que se consigan.
-- Resolución OID↔nombre por prefijo más largo, enums, índices de tabla. MIBs compiladas incluidas en el bundle.
+  **Ajuste (ADR-027 D1):** en el bundle solo las IETF/IANA; las de vendor (y LLDP-MIB, CISCO-CDP-MIB) se
+  importan en cada instalación con **importación masiva** (archivos, ZIP o carpeta del servidor; compilación en
+  segundo plano, dependencias entre archivos, reporte compiló/falló y por qué).
+- Resolución OID↔nombre por prefijo más largo, enums, índices de tabla. MIBs estándar compiladas en la imagen.
 - **Operación (ADR-023):** **auditoría** (registro append-only de quién hizo qué: altas, bajas, cambios de
   usuarios, credenciales, sitios, nodos, documentos; vista web para admin, exportable) y **respaldos
-  programados de la BD** con retención (rol `worker`, `pg_dump` diario, N copias, estado visible en la web).
+  programados de la BD** con retención (servicio `zt-backup` con la imagen de la BD — ADR-027 D2 —, `pg_dump`
+  diario, N copias, estado visible en la web).
 **Terminado cuando:** traduce ida y vuelta los OIDs de todas las grabaciones del lab; reporte de MIBs
 que fallan al compilar sin detener el pipeline; cada acción de escritura de la web queda en la auditoría
 (usuario, acción, objeto, antes/después sin secretos) y nadie puede editarla ni borrarla desde la web; un
 respaldo programado se crea, respeta la retención y se restaura en un entorno limpio; un manual PDF con texto, uno escaneado (OCR), un `.docx` y
 un HTML de prueba quedan buscables y la búsqueda devuelve documento y página correctos filtrando por
 vendor/versión/tipo; el OCR funciona sin internet; regla de instalabilidad cumplida.
+
+**Cierre M3 (2026-11-12):**
+- MIBs: 61 módulos IETF/IANA versionados (`mibs/ietf`, origen + sha256, nunca de LibreNMS) compilados en el
+  build de la imagen y cargados por `post_migrate`. **Todos los OIDs de todas las grabaciones del lab** se
+  traducen ida y vuelta (test); en ramas estándar 11 437/11 437 resuelven a su objeto. Con las MIBs de vendor
+  importadas desde la referencia (solo desarrollo): Huawei 6937/6937, Raisecom 241/241, LLDP 134/134,
+  Ericsson 1200/1240 a nivel de objeto.
+- Importación masiva con reporte por módulo; las definiciones repetidas de HUAWEI-MIB se corrigen y se informan
+  (Huawei de la referencia: 11 → 226 de 240 compilan; las 14 restantes tienen errores reales de la MIB).
+- Auditoría append-only (trigger) en **todas** las rutas de escritura, logins y pruebas SNMP, sin secretos;
+  un test recorre las rutas y falla si una nueva no audita. Página admin con filtros y CSV.
+- Respaldos: `zt-backup` (programado + "respaldar ahora", retención, archivos 600, latido); **restauración en
+  un servidor borrado** con `packaging/zt-restore.sh` probada en `make test-install`.
+- Documentos: metadatos de aplicabilidad, extracción por página (PDF, `.docx`, `.odt`, HTML, texto y `.chm`),
+  OCR Tesseract eng+spa sin internet, búsqueda PostgreSQL con documento + página (+ etiqueta impresa) y
+  filtros; enlace "Manuales para este equipo" desde el nodo. Evaluado con manuales NE40E reales: 11 701
+  páginas/temas en 31 s, búsquedas de 7–104 ms (ADR-028). `.hdx`: sin muestra, pendiente.
+- Bus LISTEN/NOTIFY real y servicio `zt-worker`. Imagen 361 → 510 MB (Tesseract 106 MB, 7-Zip 7 MB).
+- Instalación limpia 0.3.0: **PASS** (incluye OCR sin internet, respaldo programado y restauración).
+  Actualización 0.2.0 → 0.3.0 con migraciones 0004–0008: **PASS** (datos conservados; el documento subido en
+  0.2.0 queda buscable; `mibdb` activado; límite de documentos 50 → 200 MB). `make lint` y `make test` pasan.
+- Decisiones: ADR-027 (implementación) y ADR-028 (manuales reales, `.chm`, límites).
 
 ## M4 — Incorporación de nodos: políticas, pipeline, alta masiva, discovery y catálogo
 - **Políticas** heredables global → sitio → rol → nodo (ARCHITECTURE §4.8): perfil SNMP, método CLI, etapas de
@@ -248,4 +274,8 @@ agente puede escribir; regla de instalabilidad cumplida.
 - Transporte de microondas: Huawei RTN 950/980, gama de microondas Ericsson (LibreNMS tiene la grabación `ericsson-ml`).
 - Perfiles que solo se pueden validar con walks reales anonimizados.
 - Evaluar una imagen de BD más liviana para reducir el bundle (hoy ~1 GB por `timescaledb-ha`).
+- Documentos Huawei `.hdx` (HedEx): implementar cuando haya una muestra (ADR-028).
+- Subir un ZIP con varios manuales (un documento por archivo, mismos metadatos) y sugerir vendor/familia/versión
+  leyendo la portada del manual (ADR-028).
+- Búsqueda entre idiomas (consulta en español sobre manuales en inglés): con la búsqueda semántica de M11.
 - Conectores para inventarios Zabbix/PRTG; LDAP; NETCONF/gNMI y northbound de gestores de vendor (como adaptadores de fuente).

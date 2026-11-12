@@ -69,13 +69,15 @@ hiciera falta, la interfaz `bus` (§6) permite cambiar la implementación.
 
 ```
 src/ztnms/
-  core/        config (env), logging, db, crypto (Fernet), bus (NOTIFY), modules (cargador + contrato),
-               auth (usuarios, roles, sesiones), inventory (sitios, nodos, credenciales), documents
+  core/        config (env), logging, db, crypto (Fernet), bus (LISTEN/NOTIFY), modules (cargador + contrato),
+               workers (tareas del núcleo), auth (usuarios, roles, sesiones), inventory (sitios, nodos,
+               credenciales), documents + doc_extract/doc_ocr/doc_index/doc_search (texto y búsqueda),
+               audit (registro append-only), backups (estado de zt-backup)
   web/         aplicación FastAPI: login, layout, menú, /health; monta las rutas de los módulos activos
   modules/
     snmp/        adaptador de fuente SNMP v2c (pysnmp 7): get, getbulk, walk acotado, timeouts, presupuesto
     cli/         adaptador de fuente CLI (SSH/Telnet), solo lectura con lista permitida de comandos
-    mibdb/       compilación pysmi→JSON, carga a BD, resolución OID↔nombre, enums, índices
+    mibdb/       compilación pysmi→JSON, carga a BD, importación de MIBs de vendor, resolución OID↔nombre
     discovery/   fingerprint, walkers dirigidos por perfil, constructor de catálogo
     poller/      scheduler, ejecución por lotes, cálculo de tasas, escritura por lotes (COPY)
     trapd/       receptor UDP v1/v2c, decodificación, deduplicación, eventos
@@ -85,6 +87,7 @@ src/ztnms/
     ai/          (opcional) embeddings, RAG, agente de solo lectura
     connectors/  conectores de datos externos de solo lectura (MySQL, PostgreSQL, SQLite, CSV/Excel)
 profiles/      perfiles declarativos YAML por vendor/familia (datos, no código)
+mibs/ietf/     MIBs estándar IETF/IANA incluidas (texto + SHA256SUMS; se compilan en el build de la imagen)
 validations/   definiciones YAML de validaciones (datos, no código; §7.1)
 ```
 Las migraciones viven en el paquete (`src/ztnms/migrations/`, rama Alembic `core`) para viajar en la imagen;
@@ -93,7 +96,8 @@ y las ramas de los módulos activos; Alembic conoce las ramas de todos los módu
 desactivado no rompa las migraciones.
 
 Regla de dependencias: `core` no depende de nadie; `web` depende de `core`; un módulo depende de `core`
-y solo de los módulos que declara en `depends_on`. Ningún módulo importa `web`. `ai` solo lee datos y
+y solo de los módulos que declara en `depends_on`. La lógica de un módulo no importa `web`; solo sus rutas
+usan los utilitarios de `web` (`render`, `deps`, `audit`). `ai` solo lee datos y
 nunca es requisito de otro módulo.
 
 ### 3.1 Contrato de módulos (manifiesto)
@@ -115,6 +119,7 @@ Contrato simple, no un framework. Cada módulo es un paquete `ztnms.modules.<nom
 | `settings` | opcional: clase pydantic con prefijo `ZTNMS_<NOMBRE>_` |
 | `topology_layers` | opcional: capas que el módulo aporta al mapa de topología (§3.4) |
 | `pipeline_stages` | opcional: etapas del pipeline de incorporación que aporta el módulo (§4.9; desde M4) |
+| `post_migrate` | opcional: carga idempotente de datos semilla que corre `ztnms migrate` tras las migraciones (p. ej. `mibdb` carga las MIBs estándar incluidas solo si cambiaron) |
 
 Funcionamiento:
 - `ZTNMS_MODULES` (lista separada por comas) define los módulos activos. El cargador (`core/modules.py`)
@@ -127,7 +132,13 @@ Funcionamiento:
 - Los permisos se resuelven por rol; un módulo no implementa autenticación propia. Los permisos de un
   módulo empiezan con `<nombre>.`; el núcleo define los suyos (`core.users.manage`, `core.documents.*`).
 - Las plantillas de un módulo se referencian con su prefijo (`<nombre>/pagina.html`) y extienden `base.html`.
-- Ejemplo de referencia: el módulo `about` (M1) usa páginas, API, plantillas, menú, permiso y rama de migraciones.
+- Ejemplo de referencia: el módulo `about` (M1) usa páginas, API, plantillas, menú, permiso y rama de migraciones;
+  `mibdb` (M3) además usa `workers` (rol `worker`), `post_migrate` y su propio `settings` (`ZTNMS_MIBDB_*`).
+- Los workers reciben `WorkerContext` con `settings`, una fábrica de sesiones de BD (`db`) y el bus (`bus`).
+  El núcleo también tiene tareas propias del rol `worker` (`core/workers.py`: extracción de documentos,
+  retención de auditoría) que corren junto a las de los módulos.
+- Toda ruta web que escribe (núcleo o módulo) registra la acción en la auditoría con `web.audit.audit_action`
+  en la misma transacción; un test recorre todas las rutas de escritura y falla si alguna no lo hace (§12.1).
 
 ### 3.2 Adaptadores de fuente
 Un módulo `kind = source_adapter` obtiene información de los equipos por un medio concreto: SNMP (M2),
@@ -141,17 +152,29 @@ Interfaz mínima (Protocol en `core`): `kind`, `capabilities` (identify, invento
 Desde M1 el núcleo guarda documentos subidos por los usuarios (manuales, runbooks, procedimientos) en la
 BD (tabla `document`, §6.7), con control de acceso por rol. Los **manuales de vendor son la fuente
 principal del RAG** (ADR-020), por eso cada documento lleva metadatos de aplicabilidad:
-`vendor`, `family`/`model`, `sw_version` (p. ej. VRP V800R012) y `doc_type`
-(`configuration`/`alarms`/`troubleshooting`/`other`), además de idioma.
+`vendor`, `family`/`model`, `sw_version` (p. ej. VRP V800R022C00) y `doc_type`
+(`configuration`/`alarms`/`troubleshooting`/`installation`/`product`/`runbook`/`other`), además de idioma
+(`auto` = se detecta al extraer). Las sugerencias de vendor/familia/modelo/versión salen del inventario y
+de los documentos existentes.
 
-Paso intermedio (propuesto en M3): **extracción de texto y búsqueda de texto completo** con PostgreSQL
-(`tsvector` + índice GIN) sobre los documentos, **página por página** para poder citar documento y página,
-sin IA:
-- Formatos: PDF (texto), Word (`.docx`), HTML y texto plano. **OCR offline con Tesseract** para PDF
-  escaneados (páginas sin texto). Evaluar conversión de paquetes de documentación Huawei (`.hdx`) y
-  ayuda compilada `.chm` a HTML.
-- La extracción corre en el rol `worker` (no bloquea la subida); estado por documento
-  (pendiente/extraído/OCR/error) y número de páginas.
+**Extracción de texto y búsqueda de texto completo (M3, ADR-027/028)**, página por página para citar
+documento y página, sin IA:
+- Formatos: PDF (pypdfium2; se guarda también la etiqueta impresa de la página, p. ej. «959»), Word `.docx`
+  y OpenDocument `.odt` (biblioteca estándar, saltos de página del editor; se rechazan DTD/entidades XML),
+  HTML (sin scripts/estilos), texto, y ayuda compilada **`.chm`** (7-Zip; un tema = una sección, en el orden
+  del índice `.hhc` y con su ruta de títulos; se quita la navegación repetida). Texto/HTML sin páginas se
+  cortan en secciones. `.hdx` pendiente de una muestra (ADR-028). Otros formatos se guardan sin texto.
+- **OCR offline** con el binario Tesseract (eng+spa) de la imagen para páginas PDF sin capa de texto
+  (render a 300 dpi con pypdfium2; una página que falla no detiene las demás).
+- La extracción corre en el rol `worker` (`core/doc_index.py`), despertada por el bus (canal `documents`) y
+  cada 60 s; estado por documento (pendiente/procesando/extraído/OCR/error/sin formato) y número de páginas.
+  Los documentos de versiones anteriores se procesan solos tras actualizar.
+- Búsqueda (`core/doc_search.py`): configuraciones `ztnms_english`/`ztnms_spanish`/`ztnms_simple` (= las de
+  PostgreSQL + `unaccent`), columna generada `tsv` con índice GIN; la consulta (`websearch_to_tsquery`:
+  palabras, "frases", `or`, `-exclusión`) se interpreta con la configuración del idioma de cada página. `<` y
+  `>` se indexan como `‹ ›` para que los parámetros de CLI (`<interface-type>`) no se pierdan como etiquetas.
+  Resultados: documento, página (y etiqueta impresa o tema), fragmentos resaltados (escapados) y enlace al
+  PDF en `#page=N`.
 - La búsqueda filtra por metadatos (vendor, familia, versión, tipo) y, desde la ficha de un nodo,
   propone los filtros de su fingerprint.
 
@@ -366,11 +389,17 @@ Principios para que la IA/ML pueda alimentarse del histórico:
 ### 6.2 MIBs
 | Tabla | Campos clave |
 |---|---|
-| `mib_module` | id, name, source_file, vendor, compiled_at, revision |
-| `mib_object` | oid (PK, texto), module_id, name, syntax, value_type, access, units, description, enum_values JSONB, index_cols JSONB, parent_table |
-| `mib_notification` | oid, module_id, name, objects JSONB, description |
+| `mib_module` | id, name (único), origin (builtin = IETF incluidas / imported = de la instalación), status (compiled/partial), missing JSONB, source_sha256, last_updated, organization, objects, compiled_at |
+| `mib_object` | id, module_id, name, oid (NULL en convenciones textuales), kind, nodetype (scalar/table/row/column), syntax_type, syntax_module, base_type, access, units, status, display_hint, enum_values JSONB, index_cols JSONB, augments, description |
+| `mib_notification` | id, module_id, name, oid, objects JSONB, description |
+| `mib_source` | id, module_name (único), filename, sha256, content (texto de la MIB importada), import_id, status (pending/compiled/partial/failed/missing), error, missing JSONB |
+| `mib_import` | id, kind (files/zip/folder), label, payload (ZIP, se borra al terminar), requested_by, status, summary JSONB (conteos, problemas, archivos ignorados, duplicados), error |
 
-Búsqueda de OID con índice `text_pattern_ops` y resolución por **prefijo más largo** (para instancias).
+Resolución en memoria por proceso (`modules/mibdb/resolver.py`) por **prefijo más largo** (instancias),
+recargada cuando cambia `app_setting['mibdb.generation']`. Si dos módulos definen el mismo OID gana el SMIv2
+con `LAST-UPDATED` más reciente (IF-MIB sobre RFC1213-MIB). Las fuentes se identifican por la cabecera
+`DEFINITIONS ::= BEGIN` (no por el nombre de archivo), las definiciones repetidas dentro de un módulo se
+renombran y se informan (HUAWEI-MIB), y pysmi corre con `ignoreErrors` y `genTexts`.
 
 ### 6.3 Series de tiempo (TimescaleDB)
 | Tabla | Campos clave |
@@ -443,14 +472,17 @@ El grafo se arma en memoria (networkx) desde los `link` vigentes. Consultas de i
 ### 6.7 Núcleo: documentos y módulos
 | Tabla | Campos clave |
 |---|---|
-| `document` | id, title, filename, content_type, size_bytes, sha256 (único), content (bytea), tags JSONB, uploaded_by, uploaded_at, **vendor, family, model, sw_version, doc_type, language** (aplicabilidad, ADR-020), extract_status (pending/done/ocr/error), pages, extracted_at, indexed_at (NULL hasta que `ai` lo procese) |
-| `document_page` | id, document_id, page_no, text, tsv (`tsvector`, índice GIN, config según `language`), ocr (bool) — texto por página para búsqueda y citas |
+| `document` | id, title, filename, content_type, size_bytes, sha256 (único), content (bytea), tags JSONB, uploaded_by, uploaded_at, **vendor, family, model, sw_version, doc_type, language** (aplicabilidad, ADR-020), extract_status (pending/processing/done/ocr/error/unsupported), extract_error, pages, ocr_pages, extracted_at, indexed_at (NULL hasta que `ai` lo procese) |
+| `document_page` | id, document_id, page_no, label (etiqueta impresa del PDF), title (tema de un `.chm`), text, ocr (bool), ts_config (regconfig del idioma), tsv (`tsvector` generado, índice GIN) — texto por página para búsqueda y citas |
+| `audit_log` | id, at, user_id, username, ip, action, object_type, object_id, summary, before/after JSONB — append-only (trigger), §12.1 |
+| `backup_run` | id, kind (scheduled/manual), status (requested/running/ok/error/pruned), scheduled_for (único), requested_by, requested_at, started_at, finished_at, filename, size_bytes, error |
 | `module_state` | name (PK), version, enabled_at, last_seen_at — qué módulos estuvieron activos y con qué versión |
 | `app_user` | id, username (único), password_hash (argon2id), role (admin/operador/lectura), active, must_change_password, created_at, last_login_at |
 | `user_session` | id, token_hash (sha256 del token de la cookie), user_id, created_at, expires_at, last_seen_at, ip, user_agent |
 
-Tamaño máximo por documento configurable (`ZTNMS_DOCS_MAX_MB`, por defecto 50). Tipos permitidos: PDF,
-texto, Markdown, HTML, Office. Los documentos viajan en el respaldo de la BD.
+Tamaño máximo por documento configurable (`ZTNMS_DOCS_MAX_MB`, por defecto 200: un manual de vendor puede
+superar 90 MB; hasta 20 000 páginas). Tipos permitidos: PDF, texto, Markdown, HTML, Office/OpenDocument y
+`.chm`. Los documentos viajan en el respaldo de la BD.
 
 ### 6.8 Validaciones (módulo `validators`)
 | Tabla | Campos clave |
@@ -610,6 +642,8 @@ alimenta `link_observation` con `source = imported` y `node_suggestion`); a futu
 | `zt-db` | `timescale/timescaledb-ha:pg16.15-ts2.31.0` (incluye pgvector 0.8.7; verificado en M0, ADR-006) | volumen `zt-nms_pgdata` |
 | `zt-migrate` | `zt-nms:<ver>` rol `migrate` | corre Alembic (núcleo + módulos activos) y termina; `zt-api` espera a que termine bien |
 | `zt-api` | `zt-nms:<ver>` rol `api` | puerto web (8480); healthcheck sobre `/health/ready` |
+| `zt-worker` | `zt-nms:<ver>` rol `worker` | desde M3: extracción de texto/OCR (Tesseract, 7-Zip en la imagen), compilación de MIBs importadas, retención de auditoría; luego alertas, topología, discovery, IA. `/tmp` tmpfs de 1 GB |
+| `zt-backup` | la misma imagen de `zt-db` | `pg_dump -Fc` diario + "respaldar ahora" (script `packaging/zt-backup.sh` montado); escribe en el directorio del host `ZTNMS_BACKUP_DIR` (ADR-027 D2) |
 
 Contenedores de la app: usuario no root (uid 10001), sistema de archivos de solo lectura, `no-new-privileges`,
 `pull_policy: never` (las imágenes vienen del bundle). Dentro de la red de compose la BD es siempre
@@ -617,11 +651,11 @@ Contenedores de la app: usuario no root (uid 10001), sistema de archivos de solo
 Desarrollo: `docker-compose.dev.yml` agrega el `build` (imagen `zt-nms:dev`).
 | `zt-poller` | `zt-nms:<ver>` rol `poller` | escalable |
 | `zt-trapd` | `zt-nms:<ver>` rol `trapd` | UDP 162 |
-| `zt-worker` | `zt-nms:<ver>` rol `worker` | alertas, topología, discovery, IA |
 
 ### 11.2 Instalación offline
 `make bundle` genera `zt-nms-<ver>-offline.tar.gz` con: imágenes (`docker save`), `docker-compose.yml`,
-`.env.example`, `install.sh`, perfiles, MIBs compiladas y `INSTALL.md` (desde M1). En el servidor destino:
+`.env.example`, `install.sh`, `packaging/zt-backup.sh` y `zt-restore.sh` e `INSTALL.md` (los perfiles y las MIBs
+estándar compiladas van dentro de la imagen). En el servidor destino:
 `install.sh` verifica requisitos (Docker, Compose, puertos), genera `.env` (contraseña de BD y
 `ZTNMS_SECRET_KEY` aleatorias) si no existe, hace `docker load`, `docker compose up -d` y crea el primer
 admin. Actualizar = nuevo bundle sobre el mismo directorio: conserva `.env` y el volumen de datos,
@@ -648,8 +682,8 @@ Componentes que un NMS en producción necesita, con su hito:
 
 | Componente | Hito | Diseño |
 |---|---|---|
-| Auditoría | M3 | Tabla append-only `audit_log` (time, user_id, username, ip, action, object_type, object_id, summary, before/after JSONB **sin secretos**). Se escribe desde las rutas que modifican datos (núcleo y módulos, helper común). Solo admin la ve; no se edita ni borra desde la web; retención configurable. |
-| Respaldos programados | M3 | Tarea del rol `worker`: `pg_dump -Fc` diario a un volumen `zt-nms_backups`, retención de N copias (`ZTNMS_BACKUP_*`), registro `backup_run` y estado en la web; restauración documentada en INSTALL.md. |
+| Auditoría | M3 | Tabla append-only `audit_log` (time, user_id, username, ip, action, object_type, object_id, summary, before/after JSONB **sin secretos**: campos con nombre de secreto se enmascaran y las credenciales solo dicen si cambió el secreto). Se escribe desde todas las rutas que modifican datos, ingresos y pruebas SNMP (helper `web.audit`, misma transacción); un trigger rechaza UPDATE/DELETE/TRUNCATE salvo la purga de retención (`ZTNMS_AUDIT_RETENTION_DAYS`, tarea del `worker`). Solo admin la ve, con filtros y CSV. |
+| Respaldos programados | M3 | Servicio `zt-backup` con la imagen de la BD (ADR-027 D2; `pg_dump` siempre de la misma versión): `pg_dump -Fc` diario a la hora `ZTNMS_BACKUP_TIME` (`ZTNMS_TZ`) y "respaldar ahora" desde la web, en un **directorio del host** (`ZTNMS_BACKUP_DIR`, archivos 600), retención de `ZTNMS_BACKUP_KEEP` correctos, registro `backup_run` y latido en `app_setting`; restauración con `packaging/zt-restore.sh` (INSTALL.md §6), probada sobre un servidor borrado en `make test-install`. |
 | Exportación de inventario | M4 | CSV y Excel (`.xlsx`) de nodos, sitios, componentes e interfaces con los filtros de la vista. |
 | Auto-monitoreo | M7 | Nodo interno `zt-nms`: lag/duración de ciclos del poller, consultas en vuelo, timeouts, tareas pendientes del worker, tamaño/conexiones de la BD, edad del último respaldo. Página de estado. |
 | Notificaciones | M8 | `notification_channel` (email SMTP, Telegram, Teams, webhook JSON; secretos cifrados con Fernet), `notification_rule` (severidad, sitio, tipo de alerta, horario), `notification_log` (envíos, reintentos, errores). Sin internet: SMTP o webhook internos. |
