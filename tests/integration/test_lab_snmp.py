@@ -40,6 +40,7 @@ EXPECTED_OID = {
     "zt-huawei-ne05e": "1.3.6.1.4.1.2011.2.297.14",
     "zt-huawei-s5720": "1.3.6.1.4.1.2011.2.23.291",
     "zt-huawei-ce12800": "1.3.6.1.4.1.2011.2.239.1",
+    "zt-huawei-atn-sim": "1.3.6.1.4.1.2011.2.999.1",  # synthetic (gen_huawei_atn_sim.py)
     "zt-cisco-iosxe": "1.3.6.1.4.1.9.1.2102",
     "zt-raisecom-ros": "1.3.6.1.4.1.8886.23.191",
     "zt-ericsson-ipos": "1.3.6.1.4.1.193.218.1.17",

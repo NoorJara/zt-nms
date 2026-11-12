@@ -70,7 +70,7 @@ async def test_worker_runner_gives_db_and_bus_to_core_tasks(
             await db.commit()
 
     monkeypatch.setattr(
-        workers, "core_workers", lambda: (WorkerSpec("t", ProcessRole.WORKER, task),)
+        workers, "core_workers", lambda _modules: (WorkerSpec("t", ProcessRole.WORKER, task),)
     )
     with contextlib.suppress(TimeoutError):
         async with asyncio.timeout(20):

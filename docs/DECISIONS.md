@@ -461,3 +461,12 @@ MCP (la retención existente aplica).
 - ATN/CX se cierran con `validated: false`; la validación con walks reales pasa al backlog (si llegan walks a
   `lab/recordings/real/` antes del cierre, se usan).
 - El alta individual pasa por el pipeline (asíncrona en el `worker`); la web muestra el progreso por etapa.
+
+## ADR-032 · 2026-11-12 · aceptada · Laboratorio VRP virtualizado (intento) y cierre de M4 sin él
+**Contexto:** el plan `docs/plans/lab-vrp.md` (D1–D3) pedía 4 VRP (NE40E×3, CX) con containerlab + vrnetlab.
+**Decisión:** se construyó la imagen vrnetlab desde los `.img` (VDI → qcow2) y se dejó versionada la topología,
+los targets `make lab-vrp-up/down` y el chequeo de ≥ 32 GB; **ninguna VM arrancó** hasta el prompt (consola serie
+muda con virtio e IDE, 5–10 min). Por instrucción del usuario, M4 se cierra validando los perfiles Huawei con las
+grabaciones SNMP del simulador. Sin reglas iptables; red `zt-lab-vrp-mgmt` `--internal`.
+**Consecuencias:** limitación conocida (OIDs de VRP virtualizado sin validar); pendiente conseguir qcow2 oficial u
+otra configuración QEMU. Los artefactos de terceros (clon vrnetlab, imágenes) quedan fuera de git y del bundle.

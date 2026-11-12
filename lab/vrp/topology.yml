@@ -1,0 +1,33 @@
+# zt-lab-vrp — Huawei VRP virtual routers (vrnetlab, QEMU inside the container). LAB ONLY.
+# Chain PE1–P–PE2 (MPLS core) + CX as access on PE1. Nodes: zt-vrp-pe1/p/pe2 (NE40E), zt-vrp-cx (CX600, ONE attempt).
+# Management network zt-lab-vrp-mgmt is created by lab/scripts/vrp_lab.sh with --internal (no internet, no host
+# network). No iptables rules are added. Images are built locally from lab/vendor-images (never in git/bundle).
+name: zt-lab-vrp
+prefix: ""          # container name = node name, so every Docker resource keeps the zt- prefix
+
+mgmt:
+  network: zt-lab-vrp-mgmt
+  ipv4-subnet: 172.31.20.0/24
+
+topology:
+  defaults:
+    kind: huawei_vrp
+    image: zt-lab/huawei_vrp:ne40e-lab
+  nodes:
+    zt-vrp-pe1:
+      mgmt-ipv4: 172.31.20.11
+      startup-config: config/pe1.cfg
+    zt-vrp-p:
+      mgmt-ipv4: 172.31.20.12
+      startup-config: config/p.cfg
+    zt-vrp-pe2:
+      mgmt-ipv4: 172.31.20.13
+      startup-config: config/pe2.cfg
+    zt-vrp-cx:
+      mgmt-ipv4: 172.31.20.14
+      image: zt-lab/huawei_vrp:ne40e-cx
+      startup-config: config/cx.cfg
+  links:
+    - endpoints: ["zt-vrp-pe1:eth1", "zt-vrp-p:eth1"]
+    - endpoints: ["zt-vrp-p:eth2", "zt-vrp-pe2:eth1"]
+    - endpoints: ["zt-vrp-cx:eth1", "zt-vrp-pe1:eth2"]

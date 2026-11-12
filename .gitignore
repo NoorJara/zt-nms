@@ -33,3 +33,8 @@ mibs-import/
 
 # Vendor VM images for the VRP lab (never in git nor in the bundle)
 lab/vendor-images/
+
+# VRP lab captures and logs (lab/vrp, docs/plans/lab-vrp.md D2)
+lab/vrp/captures/
+lab/vrp/logs/
+lab/vrp/clab-*/

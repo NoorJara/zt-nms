@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit bench-snmp profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down
+.PHONY: help setup test test-unit bench-snmp profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-vrp-up lab-vrp-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -84,6 +84,12 @@ lab-requirements: ## Export the lab group pins from uv.lock for the snmpsim imag
 
 lab-up: lab-fetch lab-requirements ## (Re)build and (re)create the lab and wait until healthy
 	$(LAB_COMPOSE) up -d --build --force-recreate --wait
+
+lab-vrp-up: ## Bring up the Huawei VRP lab (containerlab+vrnetlab, ~16 GB RAM, needs sudo for containerlab)
+	lab/scripts/vrp_lab.sh up
+
+lab-vrp-down: ## Destroy ONLY the zt-lab-vrp lab and its management network
+	lab/scripts/vrp_lab.sh down
 
 lab-down: ## Stop and remove ONLY the zt-lab compose project
 	$(LAB_COMPOSE) down

@@ -21,7 +21,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M1 | Instalable mínimo: imagen con roles, web con usuarios, módulos, documentos, bundle offline | ✅ 2026-11-11 |
 | M2 | SNMP v2c/v3 + fingerprint (alta de nodo en la web) | ✅ 2026-11-11 |
 | M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ✅ 2026-11-12 |
-| M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ⬜ |
+| M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
 | M5 | CLI + topología LLDP/CDP + vista web + escaneo de rangos y candidatos | ⬜ |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia, SNMP + CLI | ⬜ |
 | M7 | Servidor MCP (herramientas de solo lectura, tokens por usuario) | ⬜ |
@@ -183,6 +183,19 @@ estado de cada etapa por nodo y permite reintentar; una pista de vendor errónea
 re-discovery detecta interfaz nueva/eliminada; el inventario se exporta a CSV y Excel; el recolector CLI saca las
 salidas de `zt-lab-cli` por SSH y Telnet y rechaza un comando fuera de su lista, y el anonimizador no deja fugas
 (código 2 si queda un valor original); regla de instalabilidad cumplida.
+
+**Cierre de M4 (v0.4.0, 2026-11-12):**
+- Entregado: políticas heredables, pipeline en el `worker` (identificar → descubrir → catálogo), pista de vendor,
+  alta masiva con vista previa, motor de discovery declarativo con base genérica + perfiles Huawei/Cisco/Raisecom/
+  Ericsson, catálogo web, re-discovery, exportación CSV/Excel, `tools/collect_cli.py` y `tools/anonymize_cli.py`
+  (probados contra `zt-lab-cli` por SSH y Telnet; rechazan comandos fuera de la lista y no dejan fugas), migración 0009.
+- Perfiles Huawei: validados con las grabaciones del simulador (`make profiles-check`, 11/11 casos, 6 de `huawei-vrp`).
+- **Laboratorio VRP virtualizado (`docs/plans/lab-vrp.md`): no operativo.** Imágenes VDI de NE40E/CX no llegan al
+  prompt con vrnetlab (virtio ni IDE; sin salida por consola serie). Pendiente: qcow2 oficial u otra configuración
+  QEMU. Limitación conocida: los OID de VRP virtualizado no se validaron.
+- `HUAWEI-ENTITY-EXTENT-MIB` no compila (`HUAWEI-MIB` de la referencia: símbolo duplicado), así que `hw_entity_state`
+  y `hw_optical` quedan sin verificar de nombre de MIB (sí contra grabaciones).
+- Decisiones: ADR-031 (M4), ADR-029 (herramientas CLI).
 
 ## M5 — Adaptador CLI + topología LLDP/CDP
 - Módulo `cli` (SSH/Telnet por nodo, solo lectura, lista permitida por perfil, límites de sesiones);

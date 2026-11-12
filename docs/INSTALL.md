@@ -20,9 +20,9 @@ instálelo desde paquetes `.deb`/`.rpm` descargados previamente (fuera del alcan
 
 ```bash
 # 1) copiar el bundle al servidor (scp, USB...) y verificarlo
-sha256sum -c zt-nms-0.3.0-offline.tar.gz.sha256
-tar xzf zt-nms-0.3.0-offline.tar.gz
-cd zt-nms-0.3.0
+sha256sum -c zt-nms-0.4.0-offline.tar.gz.sha256
+tar xzf zt-nms-0.4.0-offline.tar.gz
+cd zt-nms-0.4.0
 
 # 2) instalar (por defecto en /opt/zt-nms)
 sudo ./install.sh
@@ -91,7 +91,7 @@ MPLS-*-STD, PW-STD, BRIDGE…). Las de cada fabricante (Huawei, Cisco, Raisecom,
 ## 4. Actualización
 Copie el bundle nuevo, extráigalo y ejecute **el mismo comando**:
 ```bash
-tar xzf zt-nms-0.3.0-offline.tar.gz && cd zt-nms-0.3.0
+tar xzf zt-nms-0.4.0-offline.tar.gz && cd zt-nms-0.4.0
 sudo ./install.sh
 ```
 En una actualización `install.sh`:
@@ -102,6 +102,8 @@ En una actualización `install.sh`:
 - desde 0.3.0: los documentos subidos antes se procesan solos (texto, OCR) y quedan buscables; si
   `ZTNMS_DOCS_MAX_MB` seguía en 50 (valor anterior de fábrica) pasa a 200; se agregan los servicios
   `zt-worker` y `zt-backup`.
+- desde 0.4.0: migración 0009 (políticas, inventario descubierto, catálogo, candidatos, etapas); no hay módulos nuevos
+  (`ZTNMS_MODULES` sigue igual) y las políticas por defecto se crean solas.
 
 ## 5. Operación
 ```bash
@@ -113,7 +115,7 @@ docker compose -p zt-nms down        # detener (los datos quedan en el volumen)
 docker compose -p zt-nms up -d       # volver a iniciar
 ```
 Configuración: edite `/opt/zt-nms/.env` y ejecute `docker compose -p zt-nms up -d`.
-Módulos activos: `ZTNMS_MODULES` (en 0.3.0: `about,snmp,discovery,mibdb`; `discovery` requiere `snmp`). Al actualizar,
+Módulos activos: `ZTNMS_MODULES` (en 0.4.0: `about,snmp,discovery,mibdb`; `discovery` requiere `snmp`). Al actualizar,
 si el valor seguía siendo el de fábrica de la versión anterior, el instalador lo actualiza solo; si lo
 personalizó, se respeta y se informa qué módulos nuevos hay.
 Perfiles de vendor: `/opt/ztnms/profiles` dentro de la imagen (`ZTNMS_PROFILES_DIR`); la API
@@ -149,7 +151,7 @@ respaldo es de una versión anterior, las migraciones lo actualizan solas. Requi
 y:
 ```bash
 sudo mkdir -p /opt/zt-nms && sudo cp .env /opt/zt-nms/.env      # el .env del servidor original
-tar xzf zt-nms-0.3.0-offline.tar.gz && cd zt-nms-0.3.0 && sudo ./install.sh   # conserva ese .env
+tar xzf zt-nms-0.4.0-offline.tar.gz && cd zt-nms-0.4.0 && sudo ./install.sh   # conserva ese .env
 cd /opt/zt-nms && sudo ./packaging/zt-restore.sh /ruta/al/respaldo.dump
 ```
 (Esto es lo que verifica `make test-install`: borra el servidor de prueba por completo, reinstala y restaura.)
@@ -186,7 +188,7 @@ Procedimiento para validar un bundle en un entorno real **sin internet**:
 4. **Cortar internet** de la VM: en Proxmox → *Firewall* de la VM, activar con política de salida `DROP` y permitir
    solo su subred de gestión; o quitar la puerta de enlace (`sudo ip route del default`). Verifique:
    `curl -m 5 https://example.com` debe fallar.
-5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-0.3.0-offline.tar.gz* usuario@<ip-vm>:~`.
+5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-0.4.0-offline.tar.gz* usuario@<ip-vm>:~`.
 6. **Instalar**: pasos de la sección 2. Anote la contraseña temporal si usó `--non-interactive`.
 7. **Verificar** desde su navegador: `http://<ip-vm>:8480/` → ingreso y cambio de contraseña; crear un usuario
    de cada rol y entrar con cada uno (lectura no ve *Usuarios* ni puede subir documentos); subir un manual PDF
