@@ -87,8 +87,10 @@ def test_display_name_from_the_form_wins_over_sysname(settings: Settings) -> Non
             assert (b.sys_name, b.label) == ("sysname-b", "sysname-b")
 
             page = c.get(f"/inventory/nodes/{a.id}")
-            assert "<h1>Mi router de prueba" in page.text
-            assert "<h1>sysname-b" in c.get(f"/inventory/nodes/{b.id}").text
+            assert '<span id="node-label">Mi router de prueba</span>' in page.text
+            assert (
+                '<span id="node-label">sysname-b</span>' in c.get(f"/inventory/nodes/{b.id}").text
+            )
             listing = c.get("/inventory/nodes", params={"pop": "TNM1"})
             assert "Mi router de prueba" in listing.text
             assert "sysname-a" in listing.text  # the discovered name is still visible, smaller
