@@ -101,6 +101,26 @@ async def _live_problems(db: AsyncSession) -> tuple[int | None, int | None]:
     return errors, degraded
 
 
+async def poller_health(db: AsyncSession) -> dict[str, Any] | None:
+    """The poller's own health (ADR-023) from its cycle records; None if it never ran."""
+    row = (
+        (
+            await db.execute(
+                text(
+                    "SELECT at, nodes, items, samples, errors, duration_ms, lag_s, "
+                    "EXTRACT(EPOCH FROM (now() - at)) AS age_s "
+                    "FROM poller_cycle ORDER BY at DESC LIMIT 1"
+                )
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        return None
+    return {**dict(row), "alive": row["age_s"] < 300}
+
+
 async def recent_events(db: AsyncSession, limit: int = 15) -> list[dict[str, Any]]:
     rows = await db.execute(
         select(Event, Node.sys_name, Node.mgmt_ip)

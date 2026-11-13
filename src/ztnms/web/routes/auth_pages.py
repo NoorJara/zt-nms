@@ -100,6 +100,7 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
         "interfaces": await dashboard.interface_counts(db),
         "events": await dashboard.recent_events(db),
         "server": await dashboard.server_info(),
+        "poller": await dashboard.poller_health(db),
         "now": datetime.now(UTC),
     }
 

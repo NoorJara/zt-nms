@@ -39,6 +39,19 @@
   <a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a>
   {% else %}<p class="muted">Sin catálogo todavía.</p>{% endif %}
 </section>
+{% set dtables = ((node.attrs or {}).get('discovery') or {}).get('tables') or {} %}
+{% if dtables %}
+<section class="card">
+  <h2>Diagnóstico del discovery</h2>
+  <p class="muted small">Qué tablas SNMP respondió este equipo y cuáles no (útil en la primera prueba contra un equipo real: una tabla «no la expone» no es un error).</p>
+  <table class="table compact"><tbody>
+  {% for tid, st in dtables.items() | sort %}
+    <tr><td><code>{{ tid }}</code></td>
+      <td>{% if st == 'found' %}<span class="lv lv-ok">respondió</span>{% elif st == 'absent' %}<span class="lv lv-na">el equipo no la expone</span>{% elif st == 'skipped' %}<span class="lv lv-na">omitida por política</span>{% elif st == 'partial' or st == 'not_reached' %}<span class="lv lv-warn">{{ 'incompleta (presupuesto)' if st == 'partial' else 'no se llegó (presupuesto)' }}</span>{% else %}<span class="lv lv-down">{{ st }}</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
 <section class="card">
   <h2>Política efectiva</h2>
   <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → sitio → rol → nodo).
