@@ -80,6 +80,10 @@ def test_env_example_is_valid(monkeypatch: pytest.MonkeyPatch) -> None:
         for line in example.read_text().splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     }
-    # Consumed only by docker compose (port publishing, host folder mounted at /import).
-    assert declared - known == {"ZTNMS_DB_HOST_PORT", "ZTNMS_MIBS_IMPORT_DIR"}
+    # Consumed only by docker compose: published ports (DB, trap receiver) and the /import folder.
+    assert declared - known == {
+        "ZTNMS_DB_HOST_PORT",
+        "ZTNMS_MIBS_IMPORT_DIR",
+        "ZTNMS_TRAP_HOST_PORT",
+    }
     assert s.env is Environment.DEV

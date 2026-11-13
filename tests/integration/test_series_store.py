@@ -3,11 +3,13 @@
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
+import asyncpg
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from ztnms.core import series
+from ztnms.core.config import Settings
 from ztnms.core.db import create_session_factory
 
 ITEM = 910001  # ids that cannot collide with real catalog items of other tests
@@ -51,16 +53,32 @@ async def test_numeric_series_round_trip_and_bucketing(
         assert await series.read_series(db, ITEM + 99, timedelta(hours=1), now=now) == []
 
 
-async def test_long_ranges_read_the_hourly_aggregate_in_real_time(
-    fac: async_sessionmaker[AsyncSession],
+async def test_long_ranges_read_the_hourly_aggregate(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:
+    """Long ranges read ``sample_1h``. Data inserted BEHIND the aggregate's watermark (a backfill)
+    is only visible after a refresh, which the background policy does every 30 minutes; here it is
+    done by hand, outside a transaction as TimescaleDB requires."""
     now = datetime.now(UTC).replace(microsecond=0)
     async with fac() as db:
         for hours in range(48, 0, -1):
             await series.write_samples(db, now - timedelta(hours=hours), [(ITEM, 10.0 + hours)])
         await db.commit()
+    conn = await asyncpg.connect(
+        host=settings.db_host,
+        port=settings.db_port,
+        user=settings.db_user,
+        password=settings.db_password.get_secret_value(),
+        database=settings.db_name,
+    )
+    try:
+        await conn.execute(
+            "CALL refresh_continuous_aggregate('sample_1h', now() - interval '3 days', now())"
+        )
+    finally:
+        await conn.close()
+    async with fac() as db:
         pts = await series.read_series(db, ITEM, timedelta(days=7), now=now)
-        # the aggregate was never materialized yet: real-time aggregation still answers
         assert len(pts) >= 40
         assert all(p.low is not None and p.high is not None for p in pts)
         assert min(p.value for p in pts) <= 12.0
