@@ -1,0 +1,7 @@
+Interface : GigabitEthernet0/0/0/2
+Admin State : up
+Operational state : up
+SFP info:
+  Type : 1000BASE-LX
+  Tx Power : -2.0 dBm
+  Rx Power : -7.6 dBm

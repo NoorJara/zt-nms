@@ -1,4 +1,6 @@
-"""Pages and API of the ``topology`` module: LLDP neighbours (found by CLI, ADR-033)."""
+"""Pages and API of the ``topology`` module: the network graph (M5b) and the LLDP neighbour list.
+
+LLDP is learned ONLY by CLI (ADR-033). The graph is a graph of the network, not a map."""
 
 from __future__ import annotations
 
@@ -11,6 +13,7 @@ from sqlalchemy.orm import aliased
 
 from ztnms.core import auth, pipeline
 from ztnms.core.models import LldpNeighbor, Node, Site
+from ztnms.modules.topology import graph as graph_mod
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -20,6 +23,95 @@ Refresher = Annotated[auth.SessionInfo, Depends(require_permission("topology.ref
 
 pages = APIRouter()
 api = APIRouter()
+
+
+def _filters(site: str, vendor: str, status: str, isolated: str) -> graph_mod.Filters:
+    return graph_mod.Filters(
+        site=site.strip(),
+        vendor=vendor.strip(),
+        status=status if status in graph_mod.STATUSES else "",
+        isolated=isolated in ("1", "true", "on"),
+    )
+
+
+@api.get("/graph")
+async def graph_api(
+    db: DB,
+    _info: Reader,
+    site: str = "",
+    vendor: str = "",
+    status: str = "",
+    isolated: str = "",
+) -> dict[str, Any]:
+    """Cytoscape JSON (``elements.nodes`` / ``elements.edges``) of the LLDP network graph."""
+    return await graph_mod.build_graph(db, _filters(site, vendor, status, isolated))
+
+
+@pages.get("/")
+async def graph_page(request: Request, db: DB, info: Reader) -> Response:
+    return render(request, "topology/graph.html", info)
+
+
+# --- detail panels (HTMX fragments; the live readings reuse the validator) --------------------
+
+
+def _validators_active(request: Request) -> bool:
+    return get_state(request).modules.get("validators") is not None
+
+
+@pages.get("/panel/node/{node_id}")
+async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    site = await db.get(Site, node.site_id)
+    rows = await neighbours(db, node_id=node_id, state="active")
+    live: dict[str, Any] | None = None
+    if _validators_active(request) and request.query_params.get("live"):
+        from ztnms.modules.validators import service
+
+        live = (await service.validate_node(db, get_state(request).settings, node_id))["nodes"][0]
+    return render(
+        request,
+        "topology/_panel_node.html",
+        info,
+        node=node,
+        site=site,
+        rows=rows,
+        live=live,
+        validators=_validators_active(request),
+    )
+
+
+@pages.get("/panel/link/{neighbour_id}")
+async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) -> Response:
+    row = await db.get(LldpNeighbor, neighbour_id)
+    if row is None:
+        raise HTTPException(404, "Enlace no encontrado.")
+    node = await db.get(Node, row.node_id)
+    remote = await db.get(Node, row.remote_node_id) if row.remote_node_id else None
+    live: dict[str, Any] | None = None
+    if _validators_active(request) and node is not None:
+        from ztnms.modules.validators import service
+
+        result = await service.validate_nodes(
+            db, get_state(request).settings, [node], link_ids={neighbour_id}, include_stale=True
+        )
+        links = result["nodes"][0]["links"]
+        live = links[0] if links else None
+    return render(
+        request,
+        "topology/_panel_link.html",
+        info,
+        row=row,
+        node=node,
+        remote=remote,
+        live=live,
+        validators=_validators_active(request),
+    )
+
+
+# --- neighbour list -----------------------------------------------------------------------------
 
 
 async def neighbours(
@@ -64,7 +156,7 @@ async def neighbours(
     return out
 
 
-@pages.get("/")
+@pages.get("/neighbours")
 async def list_page(
     request: Request,
     db: DB,
@@ -104,7 +196,7 @@ async def refresh(request: Request, db: DB, info: Refresher, node_id: int) -> Re
         summary=f"Nodo {node.mgmt_ip}: refresco LLDP en cola ({', '.join(queued)})",
     )
     await db.commit()
-    return RedirectResponse(f"/m/topology/?node_id={node.id}&queued=1", status_code=303)
+    return RedirectResponse(f"/m/topology/neighbours?node_id={node.id}&queued=1", status_code=303)
 
 
 @api.get("/lldp")

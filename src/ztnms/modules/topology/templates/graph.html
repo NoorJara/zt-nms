@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Topología{% endblock %}
+{% block head %}
+  <script src="/static/vendor/cytoscape-3.30.2.min.js" defer></script>
+  <script src="/static/js/topology.js" defer></script>
+{% endblock %}
+{% block content %}
+<h1>Topología de red</h1>
+<p class="muted">Grafo de los vecinos <strong>LLDP descubiertos por CLI</strong> (no es un mapa geográfico). Pulse un nodo o un enlace para ver su detalle;
+el enlace se lee en vivo por SNMP en ambos extremos. <a href="/m/topology/neighbours">Ver como lista</a></p>
+<form id="topo-filters" class="row" autocomplete="off">
+  <label>Sitio <select name="site"><option value="">(todos)</option></select></label>
+  <label>Vendor <select name="vendor"><option value="">(todos)</option></select></label>
+  <label>Estado
+    <select name="status"><option value="">(todos)</option>
+      <option value="up">UP</option><option value="warning">WARNING</option><option value="down">DOWN</option><option value="unmonitored">sin monitorear</option>
+    </select></label>
+  <label>Disposición
+    <select name="layout"><option value="cose">Automática (fuerzas)</option><option value="concentric">Concéntrica</option><option value="circle">Círculo</option><option value="grid">Cuadrícula</option></select></label>
+  <label class="check"><input type="checkbox" name="isolated" value="1"> Mostrar nodos sin vecinos</label>
+  <span id="topo-status" class="muted small" role="status"></span>
+</form>
+<p class="small legend">
+  <span class="lv lv-ok">UP / enlace OK</span> <span class="lv lv-warn">WARNING / enlace dudoso</span> <span class="lv lv-down">DOWN</span>
+  <span class="lv lv-na">sin monitorear / sin datos</span> · rombo punteado = vecino que no está en zt-nms · línea punteada = perdido o visto por un solo extremo
+</p>
+<div class="topo-layout">
+  <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
+  <aside id="detail" class="card topo-detail" aria-live="polite"><p class="muted">Seleccione un nodo o un enlace.</p></aside>
+</div>
+<p id="topo-empty" class="muted" hidden>Todavía no hay enlaces LLDP. Se descubren por CLI: el nodo necesita método y credencial CLI (pestaña «CLI»).</p>
+{% endblock %}

@@ -83,4 +83,5 @@ cli:
     xconnect_all:    {command: "show xconnect all", why: "pseudowires / cross-connects"}
     mpls_l2transport_vc: {command: "show mpls l2transport vc", why: "pseudowires (AToM)"}
     bfd_neighbors:   {command: "show bfd neighbors", why: "BFD sessions"}
-    interfaces_transceiver: {command: "show interfaces transceiver detail", why: "optics with DOM"}
+    interfaces_transceiver: {command: "show interfaces transceiver detail", why: "optics with DOM (all)"}
+    interface_transceiver: {command: "show interfaces {ifname} transceiver detail", params: {ifname: interface}, why: "optics of one interface"}

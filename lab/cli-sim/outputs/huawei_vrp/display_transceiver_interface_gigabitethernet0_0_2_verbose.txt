@@ -1,0 +1,22 @@
+GigabitEthernet0/0/2 transceiver information:
+-------------------------------------------------------------
+Common information:
+  Transceiver Type               :1000_BASE_LX_SFP
+  Connector Type                 :LC
+  Wavelength(nm)                 :1310
+  Transfer Distance(m)           :10000(9um)
+  Digital Diagnostic Monitoring  :YES
+  Vendor Name                    :HUAWEI
+  Vendor Part Number             :34060286
+-------------------------------------------------------------
+Diagnostic information:
+  Temperature(Celsius)           :38.00
+  Voltage(V)                     :3.29
+  Bias Current(mA)               :6.20
+  RX Power(dBM)                  :-22.40
+  RX Power High Threshold(dBM)   :0.50
+  RX Power Low  Threshold(dBM)   :-23.00
+  TX Power(dBM)                  :-3.10
+  TX Power High Threshold(dBM)   :5.00
+  TX Power Low  Threshold(dBM)   :-9.00
+-------------------------------------------------------------

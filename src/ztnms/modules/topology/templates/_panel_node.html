@@ -1,0 +1,22 @@
+<h3>{{ node.sys_name or node.mgmt_ip }}</h3>
+<p class="small">
+  <span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(node.mon_status, node.mon_status) }}</span>
+  {{ node.mgmt_ip }} · {{ node.vendor or '?' }}{% if node.model %} {{ node.model }}{% endif %}{% if site %} · sitio {{ site.name }}{% endif %}
+  {% if node.mon_detail %}<br><span class="muted">{{ node.mon_detail }}</span>{% endif %}
+</p>
+{% if live %}
+<p class="small">En vivo: {{ live.status }}{% if live.reachable %} · CPU {{ '%.0f%%' | format(live.cpu_percent) if live.cpu_percent is not none else 'n/d' }} · RAM {{ '%.0f%%' | format(live.ram_percent) if live.ram_percent is not none else 'n/d' }}{% if live.uptime_s is not none %} · uptime {{ live.uptime_s // 86400 }} d{% endif %}{% else %} · {{ live.error }}{% endif %}</p>
+{% if live.reasons %}<p class="small muted">{{ live.reasons | join(' · ') }}</p>{% endif %}
+{% endif %}
+<h4>Vecinos LLDP ({{ rows | length }})</h4>
+{% if rows %}
+<table class="table compact"><tbody>
+{% for r in rows %}
+<tr><td><code>{{ r.local_if }}</code></td><td>→ {{ r.remote_node or r.remote_sys_name or r.chassis_id }} <code>{{ r.remote_if }}</code></td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p class="muted small">Sin vecinos activos.</p>{% endif %}
+<p class="small">
+  {% if validators and not live %}<a href="#" hx-get="/m/topology/panel/node/{{ node.id }}?live=1" hx-target="#detail">Leer estado en vivo</a> ·{% endif %}
+  <a href="/inventory/nodes/{{ node.id }}">Ficha del nodo</a>{% if validators %} · <a href="/m/validators/?q={{ node.sys_name or node.mgmt_ip }}">Validador</a>{% endif %}
+</p>

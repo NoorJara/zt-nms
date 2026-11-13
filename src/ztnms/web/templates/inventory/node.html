@@ -27,7 +27,7 @@
     <dt>Manuales</dt><dd>{% if manuals %}<a href="/documents/search?{{ manuals.query }}">Manuales para este equipo ({{ manuals.count }})</a>{% else %}<span class="muted">sin vendor identificado</span>{% endif %}</dd>
     <dt>CLI</dt><dd>{{ node.cli_method or 'hereda' }}{% if node.cli_port %}:{{ node.cli_port }}{% endif %}{% if node.cli_method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}
       {% if modules_active.get('cli') %}<br><a href="/m/cli/nodes/{{ node.id }}">Acceso CLI y consola de solo lectura</a>{% endif %}
-      {% if modules_active.get('topology') %} · <a href="/m/topology/?node_id={{ node.id }}">Vecinos LLDP</a>{% endif %}</dd>
+      {% if modules_active.get('topology') %} · <a href="/m/topology/neighbours?node_id={{ node.id }}">Vecinos LLDP</a>{% endif %}</dd>
   </dl>
 </section>
 {% include "inventory/_pipeline.html" %}

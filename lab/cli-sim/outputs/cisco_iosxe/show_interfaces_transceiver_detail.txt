@@ -1,0 +1,17 @@
+GigabitEthernet0/0/1
+        Optical Transceiver: SFP-GE-L (1000BASE-LX)
+        Temperature: 36.5 C
+        Voltage: 3.30 V
+        Tx Power: -2.1 dBm
+        Rx Power: -8.4 dBm
+        Tx Power thresholds: alarm -9.0 / 3.0 dBm, warning -8.0 / 2.0 dBm
+        Rx Power thresholds: alarm -24.0 / 0.0 dBm, warning -22.0 / -1.0 dBm
+
+GigabitEthernet0/0/2
+        Optical Transceiver: SFP-GE-L (1000BASE-LX)
+        Temperature: 36.5 C
+        Voltage: 3.30 V
+        Tx Power: -2.4 dBm
+        Rx Power: -7.9 dBm
+        Tx Power thresholds: alarm -9.0 / 3.0 dBm, warning -8.0 / 2.0 dBm
+        Rx Power thresholds: alarm -24.0 / 0.0 dBm, warning -22.0 / -1.0 dBm

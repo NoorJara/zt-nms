@@ -184,18 +184,18 @@ async def plan(
     limits: Limits,
     *,
     include_stale: bool = False,
+    link_ids: set[int] | None = None,
 ) -> tuple[dict[int, NodePlan], list[LinkPlan], dict[int, list[NodeComponent]]]:
     scope_ids = {n.id for n in scope_nodes}
     state = ("active",) if not include_stale else ("active", "stale")
-    neighbours = list(
-        (
-            await db.execute(
-                select(LldpNeighbor)
-                .where(LldpNeighbor.node_id.in_(scope_ids), LldpNeighbor.state.in_(state))
-                .order_by(LldpNeighbor.node_id, LldpNeighbor.local_if)
-            )
-        ).scalars()
+    stmt = (
+        select(LldpNeighbor)
+        .where(LldpNeighbor.node_id.in_(scope_ids), LldpNeighbor.state.in_(state))
+        .order_by(LldpNeighbor.node_id, LldpNeighbor.local_if)
     )
+    if link_ids is not None:
+        stmt = stmt.where(LldpNeighbor.id.in_(link_ids))
+    neighbours = list((await db.execute(stmt)).scalars())
     all_ids = scope_ids | {n.remote_node_id for n in neighbours if n.remote_node_id}
     nodes: dict[int, Node] = {n.id: n for n in scope_nodes}
     for missing in all_ids - set(nodes):
@@ -204,7 +204,10 @@ async def plan(
             nodes[node.id] = node
     comps = await _components(db, set(nodes))
     indexes = {nid: _if_index(c) for nid, c in comps.items()}
-    plans = {nid: NodePlan(n, full=nid in scope_ids) for nid, n in nodes.items()}
+    # a single-link reading skips CPU/RAM/MPLS: only the interface ends are read
+    plans = {
+        nid: NodePlan(n, full=nid in scope_ids and link_ids is None) for nid, n in nodes.items()
+    }
 
     links: list[LinkPlan] = []
     for n in neighbours:
@@ -308,6 +311,14 @@ def _end_view(
             "node": None,
             "interface": ep.if_name,
             "monitored": False,
+            "rx_dbm": None,
+            "tx_dbm": None,
+            "rx_level": None,
+            "tx_level": None,
+            "errors": {},
+            "errors_growing": None,
+            "admin": None,
+            "oper": None,
             "level": Level.UNKNOWN.value,
             "notes": ["vecino no monitoreado en zt-nms"],
         }
@@ -318,6 +329,15 @@ def _end_view(
         "node": p.node.sys_name or str(p.node.mgmt_ip),
         "interface": ep.if_name,
         "monitored": True,
+        # always present (None when the interface has no optics): templates never see a gap
+        "rx_dbm": None,
+        "tx_dbm": None,
+        "rx_level": None,
+        "tx_level": None,
+        "errors": {},
+        "errors_growing": None,
+        "admin": None,
+        "oper": None,
     }
     if ep.comp is None:
         view.update(level=Level.UNKNOWN.value, notes=["interfaz no encontrada en el inventario"])
@@ -460,10 +480,11 @@ async def validate_nodes(
     reader: Reader = snmp_reader,
     limits: Limits | None = None,
     include_stale: bool = False,
+    link_ids: set[int] | None = None,
 ) -> dict[str, Any]:
     limits = limits or load_limits()
     plans, link_plans, comps = await plan(
-        db, settings, scope_nodes, limits, include_stale=include_stale
+        db, settings, scope_nodes, limits, include_stale=include_stale, link_ids=link_ids
     )
     sem = asyncio.Semaphore(limits.live.parallel_nodes)
 

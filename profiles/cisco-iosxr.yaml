@@ -81,3 +81,4 @@ cli:
     mpls_ldp_neighbor_brief: {command: "show mpls ldp neighbor brief", why: "LDP sessions (summary)"}
     l2vpn_xconnect:  {command: "show l2vpn xconnect", why: "pseudowires / cross-connects"}
     bfd_session:     {command: "show bfd session", why: "BFD sessions"}
+    controllers_phy: {command: "show controllers {ifname} phy", params: {ifname: interface}, why: "optics / PHY of one interface"}

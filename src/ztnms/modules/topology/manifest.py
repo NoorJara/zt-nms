@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from ztnms.core.modules import (
+    MenuEntry,
     ModuleKind,
     ModuleManifest,
     PipelineStage,
@@ -51,8 +52,7 @@ MODULE = ModuleManifest(
     router=_pages,
     api_router=_api,
     templates=_HERE / "templates",
-    # No tab of its own (ADR-033): neighbours are reached from the node page and the validator;
-    # M5b adds the "Topología" tab.
+    menu=(MenuEntry("Topología", "/m/topology/", UserRole.VIEWER),),
     permissions={
         "topology.view": UserRole.VIEWER,
         "topology.refresh": UserRole.OPERATOR,

@@ -1,7 +1,7 @@
 {% macro badge(level) -%}
 <span class="lv lv-{{ {'OK': 'ok', 'DEGRADADO': 'warn', 'DOWN': 'down', 'UP': 'ok', 'WARNING': 'warn'}.get(level, 'na') }}">{{ level }}</span>
 {%- endmacro %}
-{% macro dbm(v) %}{% if v is none %}—{% else %}{{ '%.1f' | format(v) }} dBm{% endif %}{% endmacro %}
+{% macro dbm(v) %}{% if v is none or v is undefined %}—{% else %}{{ '%.1f' | format(v) }} dBm{% endif %}{% endmacro %}
 {% macro side(e) -%}
   {% if not e.monitored %}<span class="muted">{{ e.interface }} (no monitoreado)</span>
   {% else %}{{ e.node }} <code>{{ e.interface }}</code>{% endif %}

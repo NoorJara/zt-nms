@@ -292,3 +292,82 @@ def test_web_console_runs_only_menu_keys_and_audits_each_command(settings_clean:
         ), entries
     finally:
         run(_lab_clean(settings))
+
+
+def test_web_console_optics_commands_with_a_typed_interface(settings_clean: Settings) -> None:
+    """E5: the optics commands are in the menu; the interface must be one of THIS node's."""
+    from tests.integration import cli_lab
+    from ztnms.core.models import NodeComponent
+
+    settings = settings_clean
+    ids = run(_lab_node_ids(settings))
+    operator = make_user(settings, UserRole.OPERATOR, tag="clioptic")
+
+    async def add_interfaces() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                for host, names in (
+                    ("zt-atn-sim", ["GigabitEthernet0/0/1", "GigabitEthernet0/0/2"]),
+                    ("zt-xe-sim", ["GigabitEthernet0/0/1"]),
+                    ("zt-xr-sim", ["GigabitEthernet0/0/0/1"]),
+                ):
+                    for n in names:
+                        db.add(
+                            NodeComponent(
+                                node_id=ids[host], kind="interface", key=n, snmp_index="1", attrs={}
+                            )
+                        )
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    run(add_interfaces())
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, operator)
+            cases = (
+                ("zt-atn-sim", "transceiver_interface", "GigabitEthernet0/0/2", "-22.40"),
+                ("zt-xe-sim", "interface_transceiver", "GigabitEthernet0/0/1", "Rx Power: -8.4"),
+                ("zt-xr-sim", "controllers_phy", "GigabitEthernet0/0/0/1", "Rx Power : -8.0"),
+            )
+            for host, key, interface, expect in cases:
+                page = client.get(f"/m/cli/nodes/{ids[host]}")
+                assert key in page.text, (host, key)  # in the menu
+                r = client.post(
+                    f"/m/cli/nodes/{ids[host]}/run",
+                    data={"key": key, "p_ifname": interface, "csrf_token": csrf},
+                )
+                assert r.status_code == 200, (host, r.text[:300])
+                assert expect in r.text, (host, r.text[:300])
+            # the whole-device optics command needs no parameter
+            r = client.post(
+                f"/m/cli/nodes/{ids['zt-atn-sim']}/run",
+                data={"key": "transceiver_verbose", "csrf_token": csrf},
+            )
+            assert r.status_code == 200
+            assert "GigabitEthernet0/0/3 transceiver information" in r.text
+            # an interface that is not in the node's inventory is refused before the network
+            r = client.post(
+                f"/m/cli/nodes/{ids['zt-atn-sim']}/run",
+                data={
+                    "key": "transceiver_interface",
+                    "p_ifname": "GigabitEthernet0/0/3",
+                    "csrf_token": csrf,
+                },
+            )
+            assert r.status_code == 400
+            assert "Rechazado" in r.text
+            # a parameter on a command that declares none is ignored, never forwarded
+            r = client.post(
+                f"/m/cli/nodes/{ids['zt-atn-sim']}/run",
+                data={
+                    "key": "version",
+                    "p_ifname": "GigabitEthernet0/0/1; reload",
+                    "csrf_token": csrf,
+                },
+            )
+            assert r.status_code == 200
+        assert cli_lab.forbidden_log() == ""
+    finally:
+        run(_lab_clean(settings))
