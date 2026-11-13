@@ -48,8 +48,14 @@ def core_workers(modules: LoadedModules | None = None) -> tuple[WorkerSpec, ...]
 
         await pipeline_worker(ctx, active)
 
+    async def import_jobs(ctx: WorkerContext) -> None:
+        from ztnms.core.import_jobs import import_job_worker
+
+        await import_job_worker(ctx, active)
+
     return (
         WorkerSpec("audit_retention", ProcessRole.WORKER, audit_retention),
         WorkerSpec("documents", ProcessRole.WORKER, document_extraction),
         WorkerSpec("pipeline", ProcessRole.WORKER, pipeline),
+        WorkerSpec("import_jobs", ProcessRole.WORKER, import_jobs),
     )

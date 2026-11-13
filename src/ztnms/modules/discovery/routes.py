@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth, candidates, pipeline, pops, xlsx_reader
+from ztnms.core import auth, candidates, import_jobs, pipeline, pops, xlsx_reader
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
@@ -391,6 +391,28 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
 @pages.post("/bulk/{batch}/confirm", dependencies=[CSRF])
 async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    rows = await candidates.batch_rows(db, batch)
+    mapped = any((r.data or {}).get("kind") for r in rows)
+    if mapped:
+        # an Excel import can be thousands of rows: the worker runs it in the background
+        try:
+            job = await import_jobs.create_job(
+                db, batch, user_id=info.user.id, discover=form.get("discover") == "1"
+            )
+        except candidates.CandidateError as exc:
+            raise HTTPException(400, str(exc)) from None
+        await audit_action(
+            request,
+            db,
+            "candidate.confirm",
+            object_type="candidate_batch",
+            object_id=batch,
+            summary=f"Importación confirmada: {job.total} filas en cola"
+            + (" (con discovery escalonado)" if job.discover else " (sin lanzar discovery)"),
+            after={"rows": job.total, "discovery": job.discover, **candidates.counts(rows)},
+        )
+        await db.commit()
+        return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)
     try:
         nodes = await candidates.confirm(
             db, batch, user_id=info.user.id, create_sites=form.get("create_sites") == "1"
@@ -398,17 +420,12 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     except candidates.CandidateError as exc:
         raise HTTPException(400, str(exc)) from None
     stages = get_state(request).modules.pipeline_stages
-    rows = await candidates.batch_rows(db, batch)
-    mapped = any((r.data or {}).get("kind") for r in rows)
-    discover = form.get("discover") == "1" if mapped else True  # Excel imports ask first
+    discover = True
     if discover:
         for node in nodes:
             await pipeline.enqueue(db, node.id, stages)
     after: dict[str, Any] = {"nodes": len(nodes), "discovery_queued": discover}
-    if mapped:
-        after.update(candidates.counts(rows))  # counts only: no IPs, no names
-    else:
-        after["ips"] = [str(n.mgmt_ip) for n in nodes[:200]]
+    after["ips"] = [str(n.mgmt_ip) for n in nodes[:200]]
     await audit_action(
         request,
         db,
@@ -424,6 +441,34 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     await db.commit()
     log.info("bulk_added", by=info.user.id, batch=batch, nodes=len(nodes))
     return RedirectResponse(f"/m/discovery/bulk/{batch}?done=1", status_code=303)
+
+
+@pages.get("/bulk/{batch}/progress")
+async def bulk_progress(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    job = await import_jobs.latest_job(db, batch)
+    if job is None:
+        raise HTTPException(404, "No hay una importación en curso para esta carga.")
+    page = (
+        "discovery/_bulk_progress.html"
+        if request.headers.get("HX-Request") == "true"
+        else "discovery/bulk_progress.html"
+    )
+    return render(request, page, info, batch=batch, job=import_jobs.job_dict(job))
+
+
+@pages.post("/bulk/{batch}/cancel", dependencies=[CSRF])
+async def bulk_cancel(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    if await import_jobs.request_cancel(db, batch):
+        await audit_action(
+            request,
+            db,
+            "candidate.reject",
+            object_type="candidate_batch",
+            object_id=batch,
+            summary="Importación: cancelación solicitada (lo ya creado se conserva)",
+        )
+    await db.commit()
+    return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)
 
 
 @pages.post("/bulk/{batch}/discard", dependencies=[CSRF])

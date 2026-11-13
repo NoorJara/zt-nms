@@ -537,6 +537,13 @@ def _pop_diff(site: Site, new: dict[str, Any]) -> list[str]:
     return diff
 
 
+async def confirm_rows(
+    db: AsyncSession, rows: list[NodeCandidate], *, user_id: int | None
+) -> list[Node]:
+    """Confirm one chunk of pending candidates of a mapped import (used by the background job)."""
+    return await _confirm_import(db, rows, user_id=user_id, now=datetime.now(UTC))
+
+
 async def _confirm_import(
     db: AsyncSession, rows: list[NodeCandidate], *, user_id: int | None, now: datetime
 ) -> list[Node]:

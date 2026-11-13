@@ -81,6 +81,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/map/{upload_id}"): "candidate.preview",
     ("POST", "/m/discovery/bulk/{batch}/confirm"): "candidate.confirm",
     ("POST", "/m/discovery/bulk/{batch}/discard"): "candidate.reject",
+    ("POST", "/m/discovery/bulk/{batch}/cancel"): "candidate.reject",
     ("POST", "/admin/backups/run"): "backup.request",
     ("POST", "/m/mibdb/imports/upload"): "mib.import",
     ("POST", "/m/mibdb/imports/folder"): "mib.import",

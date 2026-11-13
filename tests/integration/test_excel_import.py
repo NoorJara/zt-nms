@@ -212,6 +212,11 @@ def test_excel_import_flow(settings: Settings) -> None:
                 preview_url.split("?")[0] + "/confirm", data={"csrf_token": csrf_from(prev.text)}
             )
             assert confirm.status_code == 303, confirm.text
+            assert confirm.headers["location"].endswith("/progress")  # runs in the background
+            assert run(_drain_jobs(settings)) == ["done"]
+            progress = c.get(confirm.headers["location"])
+            assert "Terminada" in progress.text
+            assert "6</strong> nodos creados" in progress.text
             state = run(_state(settings))
             nodes = state["nodes"]
             assert isinstance(nodes, dict)
@@ -261,6 +266,7 @@ def test_excel_import_flow(settings: Settings) -> None:
                 ).status_code
                 == 303
             )
+            assert run(_drain_jobs(settings)) == ["done"]
             assert run(_state(settings))["nodes"]["198.18.79.1"][0] == "TXA102"  # type: ignore[index]
 
             # POP-only import (no nodes), with an existing POP left untouched
@@ -280,6 +286,7 @@ def test_excel_import_flow(settings: Settings) -> None:
                 ).status_code
                 == 303
             )
+            assert run(_drain_jobs(settings)) == ["done"]
             state5 = run(_state(settings))
             assert "TXB001" in state5["pops"]  # type: ignore[operator]
             assert state5["pops"]["TXB001"].tipo == "RAN-5G"  # type: ignore[index]
@@ -312,5 +319,25 @@ async def _community_leak(settings: Settings) -> int:
                         )
                     ).scalar_one()
             return int(found)
+    finally:
+        await engine.dispose()
+
+
+async def _drain_jobs(settings: Settings) -> list[str]:
+    """What the worker does: claim and run every queued import job; returns their final status."""
+    from ztnms.core import import_jobs
+    from ztnms.core.models import ImportJob
+
+    engine = create_engine(settings, pool_size=2)
+    factory = create_session_factory(engine)
+    done: list[str] = []
+    try:
+        while (job_id := await import_jobs.claim(factory)) is not None:
+            await import_jobs.run_job(factory, job_id, [], concurrency=5, poll_s=0.01)
+            async with factory() as db:
+                job = await db.get(ImportJob, job_id)
+                assert job is not None
+                done.append(job.status)
+        return done
     finally:
         await engine.dispose()
