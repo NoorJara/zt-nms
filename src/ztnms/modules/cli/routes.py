@@ -240,7 +240,7 @@ async def node_run(request: Request, db: DB, info: Operator, node_id: int) -> Re
         except CliRefusedError as exc:
             result["error"] = f"Rechazado: {exc}"
             status = 400
-    result["node"] = node.sys_name or str(node.mgmt_ip)
+    result["node"] = node.label
     return render(request, "cli/_result.html", info, result=result, status_code=status)
 
 

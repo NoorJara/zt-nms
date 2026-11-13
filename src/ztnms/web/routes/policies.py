@@ -48,7 +48,7 @@ async def _target_label(db: DB, scope: pol.Scope, target: dict[str, Any]) -> str
     node = await db.get(Node, target["node_id"])
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
-    return f"Nodo {node.sys_name or node.mgmt_ip}"
+    return f"Nodo {node.label}"
 
 
 @router.get("")
@@ -58,7 +58,7 @@ async def policies(request: Request, db: DB, info: Manager) -> Response:
     node_ids = [p.node_id for p in rows if p.node_id]
     nodes = (
         {
-            n.id: n.sys_name or str(n.mgmt_ip)
+            n.id: n.label
             for n in (await db.execute(select(Node).where(Node.id.in_(node_ids)))).scalars()
         }
         if node_ids

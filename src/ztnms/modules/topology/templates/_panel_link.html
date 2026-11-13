@@ -3,7 +3,7 @@
 {%- endmacro %}
 {% macro dbm(v) %}{% if v is none or v is undefined %}—{% else %}{{ '%.1f' | format(v) }} dBm{% endif %}{% endmacro %}
 <h3>{{ row.local_if }} ↔ {{ row.remote_if }}</h3>
-<p class="small muted">{{ node.sys_name or node.mgmt_ip if node else '?' }} ↔ {{ (remote.sys_name or remote.mgmt_ip) if remote else (row.remote_sys_name or row.remote_chassis_id) }}
+<p class="small muted">{{ node.label if node else '?' }} ↔ {{ (remote.label) if remote else (row.remote_sys_name or row.remote_chassis_id) }}
   · LLDP {{ 'activo' if row.state == 'active' else 'perdido' }} · visto {{ row.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
 {% if live %}
 <p>{{ badge(live.level) }} <span class="small muted">lectura SNMP en vivo de ambos extremos</span></p>

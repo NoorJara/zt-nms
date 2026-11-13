@@ -182,7 +182,7 @@ async def save_catalog(
         object_type="node",
         object_id=node_id,
         summary=(
-            f"Catálogo de {node.sys_name or node.mgmt_ip} ({category}): {activated} activados, "
+            f"Catálogo de {node.label} ({category}): {activated} activados, "
             f"{deactivated} desactivados, {changed} intervalos cambiados"
         ),
         after={

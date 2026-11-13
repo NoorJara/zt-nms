@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}{{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block title %}{{ node.label }}{% endblock %}
 {% block content %}
-<h1>{{ node.sys_name or node.mgmt_ip }} <span class="status status-{{ node.status }}">{{ node.status }}</span></h1>
+<h1>{{ node.label }} <span class="status status-{{ node.status }}">{{ node.status }}</span></h1>
 {% if request.query_params.get('added') %}<p class="alert ok">Nodo agregado: la incorporación corre en segundo plano.</p>{% endif %}
 {% if request.query_params.get('identified') or request.query_params.get('queued') %}<p class="alert ok">En cola: el progreso se ve en «Incorporación».</p>{% endif %}
 {% set hint = (node.attrs or {}).get('hint') %}

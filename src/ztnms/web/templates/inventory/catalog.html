@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Catálogo — {{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block title %}Catálogo — {{ node.label }}{% endblock %}
 {% block content %}
-<h1>Catálogo de <a href="/inventory/nodes/{{ node.id }}">{{ node.sys_name or node.mgmt_ip }}</a></h1>
+<h1>Catálogo de <a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></h1>
 {% if request.query_params.get('saved') %}{% set s = request.query_params.get('saved').split('-') %}<p class="alert ok">Guardado: {{ s[0] }} activados, {{ s[1] }} desactivados.</p>{% endif %}
 <p class="muted">Lo que <strong>este equipo</strong> tiene, según su último discovery{% if discovery.get('at') %} ({{ discovery.at[:19] | replace('T', ' ') }}, {{ discovery.pdus }} PDUs){% endif %}.
   Modo de la política: <strong>{{ 'activar recomendados automáticamente' if policy.catalog_mode.value == 'auto' else 'preguntar' }}</strong>.

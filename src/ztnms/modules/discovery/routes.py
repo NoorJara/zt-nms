@@ -121,6 +121,7 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 cli_port=_opt_int(form.get("cli_port")),
                 hint_vendor=form.get("hint_vendor"),
                 hint_model=form.get("hint_model"),
+                display_name=form.get("display_name"),
             )
     except (inv.InventoryError, pops.PopError, ValueError) as exc:
         return await _form_page(request, db, info, form=form, error=str(exc), status_code=400)

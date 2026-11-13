@@ -326,7 +326,7 @@ def _end_view(
     live = lives.get(ep.node_id, NodeLive(False, "sin lectura"))
     view: dict[str, Any] = {
         "node_id": p.node.id,
-        "node": p.node.sys_name or str(p.node.mgmt_ip),
+        "node": p.node.label,
         "interface": ep.if_name,
         "monitored": True,
         # always present (None when the interface has no optics): templates never see a gap
@@ -436,7 +436,7 @@ def _node_view(
     )
     return {
         "id": p.node.id,
-        "name": p.node.sys_name or str(p.node.mgmt_ip),
+        "name": p.node.label,
         "mgmt_ip": str(p.node.mgmt_ip),
         "vendor": p.node.vendor,
         "model": p.node.model,

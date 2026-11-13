@@ -175,7 +175,7 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
         await emit(
             db,
             "discovery",
-            f"Discovery de {node.sys_name or node.mgmt_ip}: {len(result.components)} componentes",
+            f"Discovery de {node.label}: {len(result.components)} componentes",
             node_id=node.id,
             severity="warn" if result.incomplete else "info",
         )

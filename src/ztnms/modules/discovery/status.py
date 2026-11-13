@@ -192,7 +192,7 @@ async def apply_status(
     if new.status != previous:
         node.mon_status = new.status
         severity = {"down": "error", "warning": "warn"}.get(new.status, "info")
-        name = node.sys_name or str(node.mgmt_ip)
+        name = node.label
         text = f"{name}: {LABELS.get(previous, previous)} → {LABELS[new.status]}"
         await emit(
             db,

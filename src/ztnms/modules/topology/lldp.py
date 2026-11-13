@@ -208,8 +208,7 @@ async def collect_node(
             await emit(
                 db,
                 "lldp",
-                f"{node.sys_name or node.mgmt_ip}: {summary.new} vecinos nuevos, "
-                f"{summary.gone} perdidos",
+                f"{node.label}: {summary.new} vecinos nuevos, {summary.gone} perdidos",
                 node_id=node.id,
                 data={"new": summary.new, "gone": summary.gone},
             )

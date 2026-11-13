@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ instance }} · {{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block title %}{{ instance }} · {{ node.label }}{% endblock %}
 {% block content %}
 <h1>{{ instance or category }}</h1>
-<p><a href="/inventory/nodes/{{ node.id }}/data?range={{ range_key }}">← Datos de {{ node.sys_name or node.mgmt_ip }}</a></p>
+<p><a href="/inventory/nodes/{{ node.id }}/data?range={{ range_key }}">← Datos de {{ node.label }}</a></p>
 <form method="get" class="row">
   <input type="hidden" name="category" value="{{ category }}"><input type="hidden" name="instance" value="{{ instance }}">
   <label>Período

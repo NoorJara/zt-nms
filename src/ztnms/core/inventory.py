@@ -430,6 +430,7 @@ async def create_node(
     cli_port: int | None = None,
     hint_vendor: str | None = None,
     hint_model: str | None = None,
+    display_name: str | None = None,
 ) -> Node:
     ip = normalize_ip(mgmt_ip)
     if (
@@ -451,6 +452,7 @@ async def create_node(
         cli_port=cli_port,
         hint_vendor=(hint_vendor or "").strip()[:64] or None,
         hint_model=(hint_model or "").strip()[:128] or None,
+        display_name=(display_name or "").strip()[:255] or None,
         status=NodeStatus.NEW.value,
         attrs={},
     )

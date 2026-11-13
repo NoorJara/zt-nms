@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_cli_chain.html" import chain_selects %}
-{% block title %}CLI · {{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block title %}CLI · {{ node.label }}{% endblock %}
 {% block content %}
-<h1>CLI de {{ node.sys_name or node.mgmt_ip }}</h1>
+<h1>CLI de {{ node.label }}</h1>
 <p><a href="/inventory/nodes/{{ node.id }}">← Volver al nodo</a></p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">Acceso CLI guardado.</p>{% endif %}

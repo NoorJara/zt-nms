@@ -114,7 +114,7 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
                     "status": "external",
                     "seen_by": [],
                 },
-            )["seen_by"].append(nodes[r.node_id].sys_name or str(nodes[r.node_id].mgmt_ip))
+            )["seen_by"].append(nodes[r.node_id].label)
         key = frozenset({(a, canon_if(r.local_if)), (b, canon_if(r.remote_if))})
         edge = edges.get(key)
         if edge is None:
@@ -157,7 +157,7 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
                         "pop": ln.matched,
                         "seen_by": [],
                     },
-                )["seen_by"].append(n.sys_name or str(n.mgmt_ip))
+                )["seen_by"].append(n.label)
             if frozenset({a, b}) in lldp_pairs:
                 continue  # LLDP knows this adjacency: the inferred one adds nothing
             edges[frozenset({(a, f"d{ln.id}"), (b, "")})] = _Edge(
@@ -180,7 +180,7 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
                 "data": {
                     "id": gid,
                     "node_id": n.id,
-                    "label": n.sys_name or str(n.mgmt_ip),
+                    "label": n.label,
                     "mgmt_ip": str(n.mgmt_ip),
                     "vendor": n.vendor,
                     "model": n.model,

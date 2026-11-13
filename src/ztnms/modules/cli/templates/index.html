@@ -16,7 +16,7 @@ ejecución auditada. {% if can_manage %}<a href="/m/cli/credentials">Credenciale
     {% for n, site in rows %}
     <tr>
       <td>{{ site }}</td>
-      <td>{{ n.sys_name or '—' }}</td>
+      <td>{{ n.display_name or n.sys_name or '—' }}</td>
       <td>{{ n.mgmt_ip }}</td>
       <td>{{ n.vendor or '—' }}</td>
       <td class="small">{{ n.cli_method or 'hereda' }}{% if n.cli_method == 'telnet' %} <span class="badge-err">texto plano</span>{% endif %}</td>

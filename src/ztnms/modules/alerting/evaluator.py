@@ -189,7 +189,7 @@ class Evaluator:
             self.pending.get(key),
             now,
         )
-        label = node.sys_name or str(node.mgmt_ip)
+        label = node.label
         await self._apply(db, stats, key, decision, current_alert, open_alerts, node, item,
                           mon.last_value, mon.last_text, label)  # fmt: skip
 
@@ -278,7 +278,7 @@ class Evaluator:
                 Current(current_alert.severity) if current_alert else None,
                 self.pending.get(key), now,
             )  # fmt: skip
-            label = node.sys_name or str(node.mgmt_ip)
+            label = node.label
             await self._apply(
                 db, stats, key, decision, current_alert, open_alerts, node,
                 _VirtualItem(), None, node.mon_status, label,

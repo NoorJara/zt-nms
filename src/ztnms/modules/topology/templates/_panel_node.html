@@ -1,4 +1,4 @@
-<h3>{{ node.sys_name or node.mgmt_ip }}</h3>
+<h3>{{ node.label }}</h3>
 <p class="small">
   <span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(node.mon_status, node.mon_status) }}</span>
   {{ node.mgmt_ip }} · {{ node.vendor or '?' }}{% if node.model %} {{ node.model }}{% endif %}{% if site %} · sitio {{ site.name }}{% endif %}

@@ -97,6 +97,7 @@ def snap_node(node: Node) -> dict[str, Any]:
         (
             "mgmt_ip",
             "sys_name",
+            "display_name",
             "site_id",
             "role",
             "vendor",

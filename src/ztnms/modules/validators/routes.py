@@ -49,7 +49,11 @@ async def _find(db: DB, q: str) -> tuple[str, Any]:
         (
             await db.execute(
                 select(Node).where(
-                    or_(func.lower(Node.sys_name) == q.lower(), func.text(Node.mgmt_ip) == q)
+                    or_(
+                        func.lower(Node.sys_name) == q.lower(),
+                        func.lower(Node.display_name) == q.lower(),
+                        func.text(Node.mgmt_ip) == q,
+                    )
                 )
             )
         )
@@ -64,7 +68,13 @@ async def _find(db: DB, q: str) -> tuple[str, Any]:
         (
             await db.execute(
                 select(Node)
-                .where(or_(Node.sys_name.ilike(like), func.text(Node.mgmt_ip).like(like)))
+                .where(
+                    or_(
+                        Node.sys_name.ilike(like),
+                        Node.display_name.ilike(like),
+                        func.text(Node.mgmt_ip).like(like),
+                    )
+                )
                 .limit(20)
             )
         )
@@ -75,7 +85,7 @@ async def _find(db: DB, q: str) -> tuple[str, Any]:
         return "none", None
     return "choices", {
         "sites": [s.name for s in sites],
-        "nodes": [(n.id, n.sys_name or str(n.mgmt_ip), str(n.mgmt_ip)) for n in nodes],
+        "nodes": [(n.id, n.label, str(n.mgmt_ip)) for n in nodes],
     }
 
 

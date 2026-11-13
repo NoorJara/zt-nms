@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Datos · {{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block title %}Datos · {{ node.label }}{% endblock %}
 {% block content %}
-<h1>Datos de {{ node.sys_name or node.mgmt_ip }}</h1>
+<h1>Datos de {{ node.label }}</h1>
 <p><a href="/inventory/nodes/{{ node.id }}">← Volver al nodo</a> · <a href="/inventory/nodes/{{ node.id }}/catalog">Catálogo (qué monitorear)</a></p>
 <form method="get" class="row">
   <label>Período

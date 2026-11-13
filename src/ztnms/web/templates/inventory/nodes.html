@@ -36,7 +36,7 @@
     {% for n, site_name, nemonico, site_attrs in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
     <tr>
       <td><a href="/inventory/nodes/{{ n.id }}">{{ n.mgmt_ip }}</a></td>
-      <td>{{ n.sys_name or '—' }}</td>
+      <td>{{ n.display_name or n.sys_name or '—' }}{% if n.display_name and n.sys_name and n.display_name != n.sys_name %}<br><span class="muted small" title="sysName descubierto">{{ n.sys_name }}</span>{% endif %}</td>
       <td>{{ n.vendor or '—' }}</td>
       <td>{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} <span class="muted small" title="regla sin validar con grabación">(sin validar)</span>{% endif %}</td>
       <td>{{ n.model or '—' }}</td>

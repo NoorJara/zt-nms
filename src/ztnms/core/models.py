@@ -282,6 +282,8 @@ class Node(Base):
     site_id: Mapped[int] = mapped_column(ForeignKey("site.id", ondelete="RESTRICT"), index=True)
     mgmt_ip: Mapped[str] = mapped_column(INET, unique=True)
     sys_name: Mapped[str | None] = mapped_column(String(255))
+    # The name the operator gave the node (add-node form); the UI prefers it to ``sys_name``.
+    display_name: Mapped[str | None] = mapped_column(Text)
     sys_object_id: Mapped[str | None] = mapped_column(String(255))
     vendor: Mapped[str | None] = mapped_column(String(64))
     family: Mapped[str | None] = mapped_column(String(64))
@@ -313,8 +315,10 @@ class Node(Base):
     hint_model: Mapped[str | None] = mapped_column(String(128))
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
 
-
-# --- M4: policies, onboarding pipeline, discovered inventory and catalog (ADR-026, ADR-031) ------
+    @property
+    def label(self) -> str:
+        """What the UI calls this node: the operator's name, else sysName, else the IP."""
+        return self.display_name or self.sys_name or str(self.mgmt_ip)
 
 
 class Policy(Base):
