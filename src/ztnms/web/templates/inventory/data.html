@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Datos · {{ node.sys_name or node.mgmt_ip }}{% endblock %}
+{% block content %}
+<h1>Datos de {{ node.sys_name or node.mgmt_ip }}</h1>
+<p><a href="/inventory/nodes/{{ node.id }}">← Volver al nodo</a> · <a href="/inventory/nodes/{{ node.id }}/catalog">Catálogo (qué monitorear)</a></p>
+<form method="get" class="row">
+  <label>Período
+    <select name="range">{% for k, r in ranges.items() %}<option value="{{ k }}"{% if k == range_key %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
+  </label>
+  <button type="submit">Ver</button>
+  <span class="muted small">{{ rows_total }} ítems activos{% if errors %} · <span class="lv lv-warn">{{ errors }} con error de lectura</span>{% endif %}
+    {% if last_poll %} · última lectura {{ last_poll.strftime('%Y-%m-%d %H:%M:%S') }} UTC{% endif %}</span>
+</form>
+{% if not rows_total %}
+<section class="card">
+  <p>Todavía no hay nada activado para este nodo.</p>
+  <p class="muted small">Si el discovery ya terminó, abra el <a href="/inventory/nodes/{{ node.id }}/catalog">catálogo</a> y marque lo que quiere monitorear
+    (con la política en modo automático los recomendados se activan solos). Las primeras lecturas aparecen en uno o dos ciclos del poller (por defecto 5 minutos).</p>
+</section>
+{% else %}
+{% if base_charts %}
+<section class="card">
+  <h2>Equipo</h2>
+  <div class="charts">
+  {% for c in base_charts %}
+    <figure class="chart-box"><figcaption>{{ c.title }}</figcaption>{{ c.svg }}{% if c.legend %}{{ c.legend }}{% endif %}</figure>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% for cat in categories %}
+<section class="card table-wrap">
+  <h2>{{ cat.label }}</h2>
+  <table class="table compact">
+    <thead><tr><th>Instancia</th><th>Valores actuales</th><th></th></tr></thead>
+    <tbody>
+    {% for g in by_cat[cat.value] %}
+    <tr>
+      <td class="nowrap">{{ g.instance or '—' }}</td>
+      <td>
+        {% for r in g.rows %}
+        <span class="kv-inline" title="{{ r.item.oid }}{% if r.mon.last_at %} · {{ r.mon.last_at.strftime('%H:%M:%S') }} UTC{% endif %}">
+          <span class="muted small">{{ r.item.metric_key }}</span>
+          {% if r.mon.last_error %}<span class="lv lv-warn" title="{{ r.mon.last_error }}">error</span>
+          {% else %}{% set h = health(r) %}<strong class="{{ 'state-ok-text' if h == 'ok' else ('state-bad-text' if h == 'bad' else '') }}">{{ display_value(r) }}</strong>{% endif %}
+        </span>
+        {% endfor %}
+      </td>
+      <td><a href="/inventory/nodes/{{ node.id }}/data/instance?category={{ cat.value }}&amp;instance={{ g.instance | urlencode }}&amp;range={{ range_key }}">Gráficos</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

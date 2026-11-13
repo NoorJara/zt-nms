@@ -1,8 +1,8 @@
 """Data of the home panel (ADR-033 E1). Everything is read from what zt-nms already stores plus the
 server's own /proc; nothing here talks to a network device.
 
-Interface errors and degraded optical power have no stored data until the poller (M8): they are
-reported as ``None`` (the page says "sin datos"), never as an invented number."""
+Interface errors and degraded optics come from the poller's last readings (M6). When nothing is
+being polled they are ``None`` (the page says "sin datos"), never an invented number."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.models import Event, Node, NodeComponent
@@ -38,14 +38,67 @@ async def interface_counts(db: AsyncSession) -> dict[str, int | None]:
         .where(NodeComponent.kind == "interface", NodeComponent.valid_to.is_(None))
     )
     total = (await db.execute(base)).scalar_one()
-    # "active" = operationally up at the last discovery (the poller of M8 will keep it live)
+    # "active" = operationally up at the last discovery
     active = (await db.execute(base.where(NodeComponent.attrs["oper"].astext == "1"))).scalar_one()
+    errors, degraded = await _live_problems(db)
     return {
         "total": int(total),
         "active": int(active),
-        "with_errors": None,
-        "degraded_optics": None,
+        "with_errors": errors,
+        "degraded_optics": degraded,
     }
+
+
+FRESH = "interval '30 minutes'"  # a reading older than this is not "now"
+ERROR_METRICS = "('if.in_errors', 'if.out_errors', 'if.in_discards', 'if.out_discards')"
+OPTIC_METRICS = "('optic.rx_power', 'optic.tx_power')"
+_JOIN = "FROM monitored_item m JOIN catalog_item c ON c.id = m.catalog_item_id "
+_LIVE = f"WHERE m.enabled AND c.gone_at IS NULL AND m.last_at > now() - {FRESH} "
+
+
+async def _live_problems(db: AsyncSession) -> tuple[int | None, int | None]:
+    """From the poller's last readings: interfaces whose error/discard rate is above zero, and
+    optics outside their own (discovered) warning limits. None when nothing is being polled, so
+    the page says "sin datos" instead of an invented zero."""
+    seen = (
+        await db.execute(
+            text(
+                f"SELECT count(*) FILTER (WHERE c.metric_key IN {ERROR_METRICS}), "
+                f"count(*) FILTER (WHERE c.metric_key IN {OPTIC_METRICS}) {_JOIN}{_LIVE}"
+            )
+        )
+    ).one()
+    errors: int | None = None
+    if seen[0]:
+        errors = int(
+            (
+                await db.execute(
+                    text(
+                        f"SELECT count(DISTINCT (c.node_id, c.instance)) {_JOIN}{_LIVE}"
+                        f"AND m.last_value > 0 AND c.metric_key IN {ERROR_METRICS}"
+                    )
+                )
+            ).scalar_one()
+        )
+    degraded: int | None = None
+    if seen[1]:
+        limit_low = "(c.attrs->'thresholds'->>'warn_low')::float8"
+        limit_high = "(c.attrs->'thresholds'->>'warn_high')::float8"
+        degraded = int(
+            (
+                await db.execute(
+                    text(
+                        f"SELECT count(DISTINCT (c.node_id, c.instance)) {_JOIN}{_LIVE}"
+                        f"AND c.metric_key IN {OPTIC_METRICS} AND "
+                        f"((c.attrs->'thresholds'->>'warn_low' IS NOT NULL "
+                        f"  AND m.last_value < {limit_low}) "
+                        f"OR (c.attrs->'thresholds'->>'warn_high' IS NOT NULL "
+                        f"  AND m.last_value > {limit_high}))"
+                    )
+                )
+            ).scalar_one()
+        )
+    return errors, degraded
 
 
 async def recent_events(db: AsyncSession, limit: int = 15) -> list[dict[str, Any]]:

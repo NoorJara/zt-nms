@@ -116,3 +116,26 @@ ul.events li { padding: .25rem 0; border-bottom: 1px solid var(--border); }
 .legend .lv { margin-right: .35rem; }
 @media (max-width: 60rem) { .topo-layout { grid-template-columns: 1fr; } .topo-canvas { height: 26rem; } }
 
+/* Data view charts (M6): colours only through classes (the CSP forbids inline styles). */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 1rem; }
+.chart-box { margin: 0; }
+.chart-box figcaption { font-weight: 600; margin-bottom: .2rem; }
+svg.chart { width: 100%; height: auto; display: block; }
+.chart-bg { fill: var(--surface); stroke: var(--border); }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-label { fill: currentColor; font-size: 10px; opacity: .75; }
+.chart-empty { fill: currentColor; opacity: .6; font-size: 13px; }
+.chart-line { fill: none; stroke-width: 1.6; }
+.chart-band { opacity: .15; stroke: none; }
+.chart-dot { stroke: none; }
+.series-0 { stroke: #175cd3; fill: #175cd3; } .series-1 { stroke: #b54708; fill: #b54708; } .series-2 { stroke: #1f7a3a; fill: #1f7a3a; }
+.series-3 { stroke: #7a2e9e; fill: #7a2e9e; } .series-4 { stroke: #b42318; fill: #b42318; } .series-5 { stroke: #0e7490; fill: #0e7490; }
+path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, path.chart-line.series-3, path.chart-line.series-4, path.chart-line.series-5 { fill: none; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: .75rem; font-size: .8rem; margin-top: .2rem; }
+.legend-item { display: inline-flex; align-items: center; gap: .3rem; }
+.swatch { display: inline-block; width: .8rem; height: .25rem; border: 0; }
+.swatch.series-0 { background: #175cd3; } .swatch.series-1 { background: #b54708; } .swatch.series-2 { background: #1f7a3a; }
+.swatch.series-3 { background: #7a2e9e; } .swatch.series-4 { background: #b42318; } .swatch.series-5 { background: #0e7490; }
+.state-ok { fill: #1f7a3a; } .state-bad { fill: #b42318; } .state-text { fill: #fff; font-size: 11px; font-weight: 600; }
+.state-ok-text { color: #1f7a3a; } .state-bad-text { color: #b42318; }
+.kv-inline { display: inline-block; margin-right: 1rem; }

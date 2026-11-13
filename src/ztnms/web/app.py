@@ -232,6 +232,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         auth_pages,
         backups,
         catalog,
+        data,
         documents,
         health,
         inventory,
@@ -246,6 +247,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(policies.router)
     app.include_router(catalog.router)
     app.include_router(inventory.router)
+    app.include_router(data.router)
     app.include_router(audit.router)
     app.include_router(backups.router)
 

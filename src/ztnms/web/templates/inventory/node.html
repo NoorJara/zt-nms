@@ -32,7 +32,8 @@
 </section>
 {% include "inventory/_pipeline.html" %}
 <section class="card">
-  <h2>Catálogo</h2>
+  <h2>Catálogo y datos</h2>
+  <p><a class="button-link" href="/inventory/nodes/{{ node.id }}/data">Ver datos recolectados</a></p>
   {% if catalog_counts %}
   <p>{% for c in categories %}{% set n = catalog_counts.get(c.value) %}{% if n and n.total %}<a href="/inventory/nodes/{{ node.id }}/catalog?category={{ c.value }}">{{ c.label }}</a> {{ n.total }} <span class="muted small">(rec. {{ n.recommended }}, activos {{ n.monitored }})</span>{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p>
   <a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a>

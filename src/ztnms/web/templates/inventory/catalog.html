@@ -45,6 +45,7 @@
           <label class="check item{% if item.recommended %} rec{% endif %}" title="{{ item.oid }} · {{ item.value_type }}{% if item.unit %} · {{ item.unit }}{% endif %}">
             <input type="checkbox" name="item" value="{{ item.id }}"{% if mon and mon.enabled %} checked{% endif %}{% if not can_manage %} disabled{% endif %}>
             {{ item.metric_key }}{% if item.recommended %} ★{% endif %}
+            {% if mon and mon.last_error %}<span class="lv lv-warn" title="{{ mon.last_error }}">error</span>{% elif mon and mon.last_at %}<strong class="small" title="última lectura {{ mon.last_at.strftime('%H:%M:%S') }} UTC">= {{ mon.last_text or ('%.4g' | format(mon.last_value)) }}</strong>{% endif %}
             {% if item.attrs.get('value_at_discovery') is not none %}<span class="muted small">{{ item.attrs.value_at_discovery }}{{ ' ' ~ item.unit if item.unit else '' }}</span>{% endif %}
             {% if item.attrs.get('thresholds') %}<span class="muted small">[{% for k, v in item.attrs.thresholds.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}]</span>{% endif %}
             {% if can_manage %}<input class="interval" name="interval_{{ item.id }}" inputmode="numeric" size="5" placeholder="{{ mon.interval_s if mon else item.suggested_interval_s }}" title="intervalo (s) de este ítem">{% endif %}
