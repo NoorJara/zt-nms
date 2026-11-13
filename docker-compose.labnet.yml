@@ -1,10 +1,15 @@
-# Development only (never in the bundle): attach zt-api and zt-worker to the simulated lab network so
-# the web (credential tests) and the onboarding pipeline (worker) can query lab nodes. `make up` adds
-# this file automatically when the zt-lab-sim network exists.
+# Development only (never in the bundle): attach the services that talk to devices to the simulated
+# lab network: the web (credential tests), the worker (onboarding pipeline), the poller (SNMP
+# collection) and the trap receiver (lab devices send traps to it). `make up` adds this file
+# automatically when the zt-lab-sim network exists.
 services:
   zt-api:
     networks: [zt-nms, zt-lab-sim]
   zt-worker:
+    networks: [zt-nms, zt-lab-sim]
+  zt-poller:
+    networks: [zt-nms, zt-lab-sim]
+  zt-trapd:
     networks: [zt-nms, zt-lab-sim]
 
 networks:
