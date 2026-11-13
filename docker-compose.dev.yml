@@ -13,3 +13,5 @@ services:
     image: zt-nms:dev
   zt-poller:
     image: zt-nms:dev
+  zt-trapd:
+    image: zt-nms:dev

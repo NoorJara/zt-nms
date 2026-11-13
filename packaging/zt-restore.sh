@@ -38,7 +38,7 @@ if [[ $YES -ne 1 ]]; then
 fi
 
 echo "==> Deteniendo la aplicación (la base de datos sigue arriba)"
-compose stop zt-api zt-worker zt-poller zt-backup >/dev/null 2>&1 || true
+compose stop zt-api zt-worker zt-poller zt-trapd zt-backup >/dev/null 2>&1 || true
 compose up -d --wait zt-db
 
 psql_admin() { compose exec -T zt-db psql -X -q -v ON_ERROR_STOP=1 -U "$USER_" "$@"; }

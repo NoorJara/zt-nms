@@ -1,0 +1,325 @@
+# ruff: noqa: E501
+"""M7: the trap receiver against the real database and a real UDP socket on loopback: source and
+community checks, de-duplication, link traps opening/closing alerts, informs, garbage, and the burst
+(1000 traps in 10 s, >= 99 % received). Traps are sent from 127.0.0.1, so the test node has that IP."""
+
+import asyncio
+import importlib.util
+import socket
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from ztnms.core import inventory as inv
+from ztnms.core.config import Settings
+from ztnms.core.crypto import SecretBox
+from ztnms.core.db import create_session_factory
+from ztnms.core.models import Alert, Node, NodeComponent, Site
+from ztnms.modules.alerting import service
+from ztnms.modules.alerting.trapd import Datagram, Server, TrapPipeline
+
+_spec = importlib.util.spec_from_file_location(
+    "trapgen", Path(__file__).parents[2] / "lab" / "traps" / "trapgen.py"
+)
+assert _spec is not None
+assert _spec.loader is not None
+gen = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gen)
+
+SITE = "tt-traps"
+COMMUNITY = "zt-trap-lab"
+NODE_IP = "127.0.0.1"
+
+
+@pytest.fixture
+async def fac(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    f = create_session_factory(engine)
+
+    async def clean() -> None:
+        async with f() as db:
+            sites = select(Site.id).where(Site.name.like("tt-%"))
+            await db.execute(
+                text(
+                    "DELETE FROM alert WHERE node_id IN (SELECT id FROM node WHERE site_id IN (SELECT id FROM site WHERE name LIKE 'tt-%')) OR dedup_key LIKE 'trap:%'"
+                )
+            )
+            await db.execute(
+                text(
+                    "DELETE FROM alert_event WHERE kind LIKE 'trap%' OR node_id IN (SELECT id FROM node WHERE site_id IN (SELECT id FROM site WHERE name LIKE 'tt-%'))"
+                )
+            )
+            await db.execute(delete(Node).where(Node.site_id.in_(sites)))
+            await db.execute(delete(Site).where(Site.name.like("tt-%")))
+            await db.execute(text("DELETE FROM snmp_credential WHERE name LIKE 'tt-%'"))
+            await db.commit()
+
+    await clean()
+    yield f
+    await clean()
+
+
+async def _node(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, *, trap_credential: bool = True
+) -> int:
+    async with fac() as db:
+        site = await inv.save_site(db, site=None, name=SITE)
+        if trap_credential:
+            await inv.save_credential(
+                db, SecretBox(settings.secret_key), credential=None, name="tt-trap",
+                version=inv.SnmpVersion.V2C, community=COMMUNITY, use_for_traps=True,
+            )  # fmt: skip
+        node = await inv.create_node(
+            db, mgmt_ip=NODE_IP, site_id=site.id, role=inv.NodeRole.PE, snmp_credential_id=None
+        )
+        node.sys_name = "pe-trap"
+        db.add(
+            NodeComponent(
+                node_id=node.id,
+                kind="interface",
+                key="GigabitEthernet0/0/3",
+                snmp_index="3",
+                attrs={},
+            )
+        )
+        await db.commit()
+        return node.id
+
+
+def dgram(
+    community: str = COMMUNITY,
+    ip: str = NODE_IP,
+    ifindex: int = 3,
+    up: bool = False,
+    inform: bool = False,
+) -> Datagram:
+    trap = gen.STD_TRAPS["linkUp" if up else "linkDown"]
+    data = gen.build_v2c(community, trap, gen.link_varbinds(ifindex, up=up), inform=inform)
+    return Datagram(data, ip, 40000, time.time())
+
+
+async def _events(fac: async_sessionmaker[AsyncSession], kind: str) -> list[dict]:  # type: ignore[type-arg]
+    async with fac() as db:
+        rows = await db.execute(
+            text("SELECT message, payload FROM alert_event WHERE kind = :k ORDER BY time, id"),
+            {"k": kind},
+        )
+        return [{"message": m, **p} for m, p in rows.all()]
+
+
+async def test_trusted_link_down_makes_an_event_and_an_alert_and_link_up_closes_it(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    node_id = await _node(fac, settings)
+    pipe = TrapPipeline(fac, settings)
+    await pipe.process([dgram()])
+    events = await _events(fac, "trap")
+    assert len(events) == 1
+    assert "pe-trap" in events[0]["message"]
+    assert events[0]["trap_oid"] == gen.STD_TRAPS["linkDown"]
+    assert events[0]["source"] == NODE_IP
+    assert COMMUNITY not in str(events[0])  # the community is never stored
+    assert any(v["value"] == "2" for v in events[0]["varbinds"])
+    async with fac() as db:
+        alert = (await db.execute(select(Alert).where(Alert.node_id == node_id))).scalar_one()
+        assert (alert.source, alert.severity, alert.state) == ("trap", "critical", "active")
+        assert "GigabitEthernet0/0/3" in alert.title  # ifIndex 3 mapped to the interface name
+    # the same trap again, inside the window: counted, not repeated
+    pipe.settings = settings
+    await pipe.process([dgram()])
+    assert len(await _events(fac, "trap")) == 1
+    assert pipe.stats.duplicates == 1
+    # linkUp closes the alert
+    await pipe.process([dgram(up=True)])
+    async with fac() as db:
+        alert = (await db.execute(select(Alert).where(Alert.node_id == node_id))).scalar_one()
+        assert alert.state == "resolved"
+        assert alert.resolved_by == "auto"
+
+
+async def test_untrusted_traffic_is_recorded_never_acted_on(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    node_id = await _node(fac, settings)
+    pipe = TrapPipeline(fac, settings)
+    await pipe.process(
+        [
+            dgram(community="wrong"),  # known node, bad community
+            dgram(ip="10.99.99.99"),  # valid community, unknown source
+            dgram(community="wrong", ip="10.99.99.98"),  # both bad
+            Datagram(b"\x00garbage", "10.99.99.97", 1, time.time()),
+            Datagram(gen.build_v1(COMMUNITY), NODE_IP, 1, time.time()),
+        ]
+    )
+    rejected = await _events(fac, "trap_rejected")
+    reasons = sorted(e["reason"] for e in rejected)
+    assert reasons == [
+        "invalid_community",
+        "malformed",
+        "unknown_source",
+        "unknown_source",
+        "unsupported_version",
+    ]
+    assert not await _events(fac, "trap")  # nothing untrusted became a trap event
+    async with fac() as db:
+        assert (await db.execute(select(Alert).where(Alert.node_id == node_id))).first() is None
+    assert all(COMMUNITY not in str(e) and "wrong" not in str(e) for e in rejected)
+
+
+async def test_untrusted_flood_is_rate_limited_and_the_loss_is_reported(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    small = Settings(trap_rejected_per_source_min=5, trap_rejected_global_min=8)
+    pipe = TrapPipeline(fac, small)
+    await pipe.process(
+        [dgram(ip="10.99.99.1") for _ in range(100)] + [dgram(ip=f"10.98.0.{i}") for i in range(30)]
+    )
+    rejected = await _events(fac, "trap_rejected")
+    assert len(rejected) == 8  # the global cap protects the log
+    await pipe.flush()
+    summary = [e for e in await _events(fac, "trap_rejected") if e.get("reason") == "rate_limited"]
+    assert summary
+    assert summary[0]["suppressed"] == 122  # nothing lost silently: the count is recorded
+
+
+async def test_repeats_become_one_summary_event(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    clock = [1000.0]
+    pipe = TrapPipeline(fac, Settings(trap_dedup_s=30), clock=lambda: clock[0])
+    await pipe.process([dgram() for _ in range(25)])
+    assert len(await _events(fac, "trap")) == 1
+    clock[0] += 31
+    assert await pipe.flush() == 1
+    repeat = await _events(fac, "trap_repeat")
+    assert repeat[0]["count"] == 24
+    clock[0] += 1
+    await pipe.process([dgram()])  # a new window: a new event
+    assert len(await _events(fac, "trap")) == 2
+
+
+async def test_without_a_trap_credential_everything_is_invalid_community(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings, trap_credential=False)
+    pipe = TrapPipeline(fac, settings)
+    await pipe.process([dgram()])
+    assert [e["reason"] for e in await _events(fac, "trap_rejected")] == ["invalid_community"]
+
+
+async def test_overlap_with_the_poller_alert_is_not_double_alerted(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    node_id = await _node(fac, settings)
+    async with fac() as db:
+        comp = (
+            await db.execute(select(NodeComponent).where(NodeComponent.node_id == node_id))
+        ).scalar_one()
+        await db.execute(
+            text(
+                "INSERT INTO catalog_item (node_id, component_id, category, metric_key, instance, oid, value_type, suggested_interval_s, attrs) VALUES (:n, :c, 'interfaces', 'if.oper_status', 'GigabitEthernet0/0/3', '1.3.6.1.2.1.2.2.1.8.3', 'enum', 300, '{}')"
+            ),
+            {"n": node_id, "c": comp.id},
+        )
+        item_id = (
+            await db.execute(text("SELECT id FROM catalog_item WHERE node_id = :n"), {"n": node_id})
+        ).scalar_one()
+        await service.open_alert(
+            db,
+            dedup_key=f"item:{item_id}:if.oper_status",
+            source="rule",
+            severity="critical",
+            title="Interfaz caída",
+            node_id=node_id,
+            item_id=item_id,
+        )
+        await db.commit()
+    await TrapPipeline(fac, settings).process([dgram()])
+    async with fac() as db:
+        alerts = (await db.execute(select(Alert).where(Alert.node_id == node_id))).scalars().all()
+        assert [a.source for a in alerts] == ["rule"]  # the trap is an event; no second alert
+    assert len(await _events(fac, "trap")) == 1
+
+
+async def test_real_udp_socket_inform_is_answered_and_garbage_does_not_kill_the_server(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    server = Server(fac, settings, port=0)
+    await server.start("127.0.0.1")
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(3)
+        sock.sendto(b"not snmp at all", ("127.0.0.1", server.bound_port))
+        sock.sendto(dgram(inform=True).data, ("127.0.0.1", server.bound_port))
+        loop = asyncio.get_running_loop()
+        reply, _ = await loop.run_in_executor(
+            None, sock.recvfrom, 4096
+        )  # the INFORM is acknowledged
+        assert COMMUNITY.encode() in reply
+        await server.drain()
+        assert len(await _events(fac, "trap")) == 1
+        assert [e["reason"] for e in await _events(fac, "trap_rejected")] == ["malformed"]
+        sock.close()
+    finally:
+        await server.stop()
+
+
+async def test_burst_of_1000_traps_in_10_seconds_loses_less_than_1_percent(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    server = Server(fac, Settings(trap_dedup_s=0), port=0)  # no de-dup: count every trap
+    await server.start("127.0.0.1")
+    try:
+        payloads = [
+            gen.build_v2c(COMMUNITY, gen.STD_TRAPS["linkDown"], gen.link_varbinds(1 + i, up=False))
+            for i in range(1000)
+        ]
+        loop = asyncio.get_running_loop()
+        started = time.monotonic()
+        await loop.run_in_executor(
+            None, lambda: gen.send(("127.0.0.1", server.bound_port), payloads, per_second=100)
+        )
+        elapsed = time.monotonic() - started
+        await server.drain(60)
+        got = len(await _events(fac, "trap"))
+        stats = server.pipeline.stats
+        assert elapsed >= 9.0  # it really was spread over ~10 s
+        assert got + stats.duplicates >= 990, (got, stats)
+        assert stats.queue_dropped == 0
+    finally:
+        await server.stop()
+
+
+async def test_unpaced_burst_shows_the_real_margin(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """Worst case: 2000 traps sent back to back (no pacing at all). UDP gives no guarantee; this
+    documents the margin of the receiver on this machine and fails below 99 %."""
+    await _node(fac, settings)
+    server = Server(fac, Settings(trap_dedup_s=0), port=0)
+    await server.start("127.0.0.1")
+    try:
+        payloads = [
+            gen.build_v2c(COMMUNITY, gen.STD_TRAPS["linkDown"], gen.link_varbinds(1 + i, up=False))
+            for i in range(2000)
+        ]
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(
+            None, lambda: gen.send(("127.0.0.1", server.bound_port), payloads)
+        )
+        await server.drain(60)
+        got = len(await _events(fac, "trap"))
+        stats = server.pipeline.stats
+        print(
+            f"UNPACED events={got}/2000 received={stats.received} queue_dropped={stats.queue_dropped}"
+        )
+        assert got >= 1980
+    finally:
+        await server.stop()

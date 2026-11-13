@@ -49,13 +49,13 @@ image: ## Build the product image zt-nms:$(VERSION)
 up: ## Build zt-nms:dev and start db + migrate + api + worker + backup; wait until healthy (web on :8480)
 	@test -f .env || { echo "missing .env: cp .env.example .env and fill it in"; exit 1; }
 	@mkdir -p backups mibs-import $(if $(MIBREF),mibs-import/librenms-reference)
-	$(COMPOSE) up -d --build --wait zt-db zt-migrate zt-api zt-worker zt-poller zt-backup
+	$(COMPOSE) up -d --build --wait zt-db zt-migrate zt-api zt-worker zt-poller zt-trapd zt-backup
 
 down: ## Stop the zt-nms stack (keeps data volumes; never uses -v)
 	$(COMPOSE) down
 
 logs: ## Follow logs of the app containers
-	$(COMPOSE) logs -f zt-migrate zt-api zt-worker zt-poller zt-backup
+	$(COMPOSE) logs -f zt-migrate zt-api zt-worker zt-poller zt-trapd zt-backup
 
 migrate: ## Apply migrations of the core and the active modules (from the host)
 	uv run ztnms migrate

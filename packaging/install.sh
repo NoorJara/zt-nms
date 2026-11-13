@@ -155,7 +155,7 @@ cp "$BUNDLE/INSTALL.md" "$TARGET/INSTALL.md"
 install -m 0755 "$BUNDLE/packaging/zt-backup.sh" "$BUNDLE/packaging/zt-restore.sh" "$TARGET/packaging/"
 say "Iniciando zt-nms $VERSION (las migraciones corren solas)"
 if ! compose up -d --wait --remove-orphans; then
-  compose logs --no-color --tail 50 zt-migrate zt-api zt-worker zt-poller zt-backup >&2 || true
+  compose logs --no-color --tail 50 zt-migrate zt-api zt-worker zt-poller zt-trapd zt-backup >&2 || true
   die "zt-nms no quedó sano. Revise los logs: docker compose -p $PROJECT logs"
 fi
 echo "$VERSION" > "$TARGET/VERSION"

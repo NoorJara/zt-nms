@@ -18,6 +18,8 @@ dependencies = [
     "markupsafe>=3,<4",
     # Excel export of the inventory (ADR-031 D6): pure Python, works offline.
     "openpyxl>=3.1.5,<4",
+    # BER decoding of SNMP traps (M7); already installed as a dependency of pysnmp.
+    "pyasn1>=0.6.1,<0.7",
     "pydantic-settings>=2.16,<3",
     # PDF text extraction and page rendering for OCR (PDFium, no system libraries). 5.15 is < 2 weeks old.
     "pypdfium2>=5.14.0,<5.15",
@@ -96,8 +98,8 @@ module = ["ztnms.core.*"]
 strict = true
 
 [[tool.mypy.overrides]]
-# pysnmp, asyncpg, pysmi and pypdfium2 ship no type information.
-module = ["pysnmp.*", "asyncpg.*", "pysmi.*", "pypdfium2.*"]
+# pysnmp (and its pyasn1), asyncpg, pysmi and pypdfium2 ship no type information.
+module = ["pysnmp.*", "pyasn1.*", "asyncpg.*", "pysmi.*", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

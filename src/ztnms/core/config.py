@@ -72,6 +72,13 @@ class Settings(BaseSettings):
     poller_shard: str = "0/1"
 
     trap_port: Port = 1162
+    trap_bind: str = "0.0.0.0"  # noqa: S104 - the receiver must listen on the management network
+    trap_dedup_s: int = Field(
+        default=30, ge=0, le=3600
+    )  # identical traps inside this window count up
+    trap_rejected_per_source_min: int = Field(default=20, ge=1)  # events kept per untrusted source
+    trap_rejected_global_min: int = Field(default=200, ge=1)  # ... and in total, per minute
+    trap_queue_max: int = Field(default=50000, ge=100)  # datagrams waiting to be processed
 
     # Discovery budget CEILINGS (ADR-031 D4): policies can only lower them.
     discovery_max_pdus: int = Field(default=2000, ge=10)

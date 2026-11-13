@@ -13,6 +13,12 @@ async def _evaluate(ctx: WorkerContext) -> None:
     await evaluate(ctx)
 
 
+async def _trapd(ctx: WorkerContext) -> None:
+    from ztnms.modules.alerting.trapd_worker import trapd
+
+    await trapd(ctx)
+
+
 MODULE = ModuleManifest(
     name="alerting",
     version="1.0.0",
@@ -20,5 +26,8 @@ MODULE = ModuleManifest(
     kind=ModuleKind.FEATURE,
     depends_on=("discovery",),
     templates=_HERE / "templates",
-    workers=(WorkerSpec("evaluator", ProcessRole.WORKER, _evaluate),),
+    workers=(
+        WorkerSpec("evaluator", ProcessRole.WORKER, _evaluate),
+        WorkerSpec("trapd", ProcessRole.TRAPD, _trapd),
+    ),
 )
