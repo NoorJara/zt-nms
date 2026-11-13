@@ -210,7 +210,7 @@ async def test_identify_stage_checks_the_hint(
             credential=None,
             name=f"{SITE}-cred",
             version=inv.SnmpVersion.V2C,
-            community="zt-huawei-ne8000",
+            community="zt-huawei",
         )
         wrong = await inv.create_node(
             db,

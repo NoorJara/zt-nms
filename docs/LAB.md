@@ -84,27 +84,30 @@ Cuando exista un walk real (anonimizado), se agrega a `lab/recordings/real/` y p
 ## Uso rápido
 ```bash
 make lab-up     # descarga grabaciones fijadas, construye imágenes, recrea contenedores y espera "healthy"
-snmpwalk -v2c -c zt-huawei-ne8000 172.31.10.11 system
+snmpwalk -v2c -c zt-huawei 172.31.10.11 system
 snmpget -v3 -l authPriv -u ztv3-sha512-aes256 -a SHA-512 -A zt-lab-auth-512 -x AES-256 -X zt-lab-priv-256 \
         172.31.10.21 sysDescr.0
 make lab-down   # elimina SOLO el proyecto compose zt-lab
 ```
 
-Nodos v2c (`lab/snmpsim/nodes.conf`, cada IP responde **solo** a su comunidad):
+Nodos v2c (`lab/snmpsim/nodes.conf`). La comunidad es **una por familia de vendor** (`zt-huawei`, `zt-huawei-sw` para el switch,
+`zt-cisco`, `zt-raisecom`, `zt-ericsson`, `zt-generic`); cada IP sigue respondiendo solo a la comunidad de su entrada. Las
+credenciales SNMP `lab-*` correspondientes y su asignación a los nodos se siembran en la BD de desarrollo con `make lab-seed`
+(`NODES=1` crea además los nodos que falten); es una herramienta de laboratorio, no parte del producto:
 
 | IP | Comunidad | Grabación | Equipo | sysObjectID |
 |---|---|---|---|---|
-| .11 | `zt-huawei-ne8000` | `librenms/vrp_ne8000-m8` | Huawei NetEngine 8000 M8, VRP 8.200 | 2011.2.360.1.9 |
-| .17 | `zt-huawei-ne40e` | `librenms/vrp_ne` | Huawei NE40E/CX600 (tarjetas `CX68…`; `sysDescr` sin versión) | 2011.2.62.30 |
-| .18 | `zt-huawei-ne05e` | `librenms/vrp_ne05e` | Huawei NE05E-SQ (acceso, clase ATN), VRP 8.220 | 2011.2.297.14 |
-| .19 | `zt-huawei-s5720` | `librenms/vrp_5720` | Huawei switch S5720, VRP 5.170 | 2011.2.23.291 |
-| .20 | `zt-huawei-ce12800` | `librenms/vrp_ce12804-entity` | Huawei switch CE12800, VRP 8.150 | 2011.2.239.1 |
-| .12 | `zt-cisco-iosxe` | `librenms/iosxe_asr920` | Cisco ASR920, IOS-XE | 9.1.2102 |
-| .14 | `zt-raisecom-ros` | `librenms/raisecom-ros` | Raisecom RAX711 (ROS), con LLDP | 8886.23.191 |
-| .15 | `zt-ericsson-ipos` | `librenms/ericsson-ipos_ssr8020` | Ericsson SSR 8020 (IPOS) | 193.218.1.17 |
-| .16 | `zt-ericsson-tn` | `librenms/ericsson-tn_tn` | Ericsson MINI-LINK TN | 193.81.1.1.3 |
+| .11 | `zt-huawei` | `librenms/vrp_ne8000-m8` | Huawei NetEngine 8000 M8, VRP 8.200 | 2011.2.360.1.9 |
+| .17 | `zt-huawei` | `librenms/vrp_ne` | Huawei NE40E/CX600 (tarjetas `CX68…`; `sysDescr` sin versión) | 2011.2.62.30 |
+| .18 | `zt-huawei` | `librenms/vrp_ne05e` | Huawei NE05E-SQ (acceso, clase ATN), VRP 8.220 | 2011.2.297.14 |
+| .19 | `zt-huawei-sw` | `librenms/vrp_5720` | Huawei switch S5720, VRP 5.170 | 2011.2.23.291 |
+| .20 | `zt-huawei` | `librenms/vrp_ce12804-entity` | Huawei switch CE12800, VRP 8.150 | 2011.2.239.1 |
+| .12 | `zt-cisco` | `librenms/iosxe_asr920` | Cisco ASR920, IOS-XE | 9.1.2102 |
+| .14 | `zt-raisecom` | `librenms/raisecom-ros` | Raisecom RAX711 (ROS), con LLDP | 8886.23.191 |
+| .15 | `zt-ericsson` | `librenms/ericsson-ipos_ssr8020` | Ericsson SSR 8020 (IPOS) | 193.218.1.17 |
+| .16 | `zt-ericsson` | `librenms/ericsson-tn_tn` | Ericsson MINI-LINK TN | 193.81.1.1.3 |
 | .13 | `zt-generic` | `synthetic/generic-linux` | net-snmp Linux, contadores que avanzan | 8072.3.2.10 |
-| .22 | `zt-huawei-atn-sim` | `synthetic/huawei-atn-sim` | **Sintético** (escrito para zt-nms): Huawei ATN 910C-B con todas las categorías del catálogo (interfaces, ópticas con umbrales, CPU/memoria, LLDP, BGP, OSPF, LDP, TE, PW, VRF) | 2011.2.999.1 |
+| .22 | `zt-huawei` | `synthetic/huawei-atn-sim` | **Sintético** (escrito para zt-nms): Huawei ATN 910C-B con todas las categorías del catálogo (interfaces, ópticas con umbrales, CPU/memoria, LLDP, BGP, OSPF, LDP, TE, PW, VRF) | 2011.2.999.1 |
 
 (OIDs abreviados: prefijo `1.3.6.1.4.1.`.) No hay grabación pública de un ATN ni de un CX "puros": sus reglas de
 fingerprint quedan marcadas "sin validar con grabación" hasta tener un walk real anonimizado.
@@ -124,7 +127,7 @@ Usuarios (`lab/snmpd-v3/v3-users.conf`, datos de prueba, no secretos):
 
 Variantes **Reeder ("-C")** de AES-192/256 (las que usan muchos Cisco): net-snmp no las implementa, así que se
 prueban contra snmpsim con **contexto explícito** (= la comunidad): `ztv3-sha-aes256c` en .13 (contexto
-`zt-generic`) y `ztv3-sha-aes192c` en .16 (contexto `zt-ericsson-tn`), ambos con SHA-1.
+`zt-generic`) y `ztv3-sha-aes192c` en .16 (contexto `zt-ericsson`), ambos con SHA-1.
 
 La web de desarrollo (`zt-api`, en la red `zt-nms`) alcanza el laboratorio porque `make up` agrega
 `docker-compose.labnet.yml` cuando existe la red `zt-lab-sim` (solo desarrollo). Benchmark: `make bench-snmp`

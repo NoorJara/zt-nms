@@ -22,8 +22,8 @@ while read -r ip community recording v3spec; do
   [[ -z "${ip:-}" || "$ip" == \#* ]] && continue
   src="/recordings/$recording"
   [[ -f "$src" ]] || { echo "missing recording: $src (run make lab-fetch)" >&2; exit 1; }
-  [[ -z "${seen[$community]:-}" ]] || { echo "duplicate community: $community" >&2; exit 1; }
-  seen[$community]=1
+  [[ -z "${seen[$ip]:-}" ]] || { echo "duplicate ip: $ip" >&2; exit 1; }
+  seen[$ip]=1
   if ! ip -4 addr show dev "$IFACE" | grep -qw "inet $ip"; then
     ip addr add "$ip/24" dev "$IFACE"
   fi

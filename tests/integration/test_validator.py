@@ -266,11 +266,11 @@ async def test_real_snmp_reading_of_two_lab_nodes_over_an_lldp_link(
         site = await inv.save_site(db, site=None, name=SITE)
         ids = []
         for ip, community in (
-            ("172.31.10.22", "zt-huawei-atn-sim"),
-            ("172.31.10.11", "zt-huawei-ne8000"),
+            ("172.31.10.22", "zt-huawei"),
+            ("172.31.10.11", "zt-huawei"),
         ):
             cred = await inv.save_credential(
-                db, box, credential=None, name=f"tv-{community}", version=inv.SnmpVersion.V2C,
+                db, box, credential=None, name=f"tv-{ip}", version=inv.SnmpVersion.V2C,
                 community=community,
             )  # fmt: skip
             node = await inv.create_node(

@@ -64,7 +64,7 @@ SHA512_AES256 = v3(
 
 
 async def test_v2c_get_and_walk_budget() -> None:
-    profile = profile_from_fields(name="hw", version=SnmpVersion.V2C, community="zt-huawei-s5720")
+    profile = profile_from_fields(name="hw", version=SnmpVersion.V2C, community="zt-huawei-sw")
     async with SnmpClient("172.31.10.19", profile) as client:
         values = await client.get(["1.3.6.1.2.1.1.2.0", "1.3.6.1.2.1.1.99.0"])
         assert values["1.3.6.1.2.1.1.2.0"] == "1.3.6.1.4.1.2011.2.23.291"
@@ -130,7 +130,7 @@ async def test_reeder_variants_with_context() -> None:
         "zt-lab-auth-r192",
         PrivProtocol.AES192C,
         "zt-lab-priv-r192",
-        context_name="zt-ericsson-tn",
+        context_name="zt-ericsson",
     )
     assert (await check_profile("172.31.10.13", p256, source="adhoc")).ok
     assert (await check_profile("172.31.10.16", p192, source="adhoc")).ok
@@ -259,12 +259,12 @@ def test_page_fragment_and_permissions(web: TestClient, settings: Settings) -> N
             "csrf_token": token,
             "ip": "172.31.10.11",
             "version": "v2c",
-            "community": "zt-huawei-ne8000",
+            "community": "zt-huawei",
         },
     )
     assert r.status_code == 200
     assert "Credenciales OK" in r.text
-    assert "zt-huawei-ne8000" not in r.text  # the community is never echoed back
+    assert "zt-huawei" not in r.text  # the community is never echoed back
     r = web.post("/m/snmp/test", data={"ip": V3, "version": "v2c", "community": "x"})
     assert r.status_code == 403  # CSRF required
 

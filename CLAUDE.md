@@ -95,7 +95,7 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
   conectores de **solo lectura**; lo importado entra "no verificado" y nunca pisa lo descubierto (ADR-017).
 - Servidor MCP (M10, ADR-037; antes M7) y agente de IA usan el mismo registro de herramientas **de solo lectura**; ninguna
   herramienta escribe ni entra a modo configuración; CLI solo por clave de la lista permitida.
-- IA + RAG (M12) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
+- IA + RAG (M13) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
   `ollama-general` salvo que el usuario lo configure explícitamente (ADR-013).
 
 ## Comandos

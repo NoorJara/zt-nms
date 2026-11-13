@@ -50,7 +50,7 @@ def _collect(tmp: Path, host: str, env: dict[str, str], *args: str) -> Path:
 @pytest.mark.parametrize(
     ("host", "env", "args", "expected"),
     [
-        ("172.31.10.11", {"ZTW_COMMUNITY": "zt-huawei-ne8000"}, (), ("huawei-vrp", "ne8000")),
+        ("172.31.10.11", {"ZTW_COMMUNITY": "zt-huawei"}, (), ("huawei-vrp", "ne8000")),
         (
             "172.31.10.21",
             {"ZTW_AUTH_PASS": "zt-lab-auth-512", "ZTW_PRIV_PASS": "zt-lab-priv-256"},

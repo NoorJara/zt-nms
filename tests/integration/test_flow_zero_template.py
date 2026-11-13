@@ -27,7 +27,7 @@ from ztnms.modules.poller.worker import Poller
 
 MODULES = load_modules(["about", "snmp", "discovery", "poller"])
 IP = "172.31.10.22"  # lab Huawei ATN (snmpsim)
-COMMUNITY = "zt-huawei-atn-sim"
+COMMUNITY = "zt-huawei"
 
 
 async def _cleanup(settings: Settings) -> None:

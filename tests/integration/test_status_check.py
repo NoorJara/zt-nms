@@ -41,7 +41,7 @@ async def test_status_machine_over_the_lab(
         site = await inv.save_site(db, site=None, name="ts-site")
         good_cred = await inv.save_credential(
             db, box, credential=None, name="ts-good", version=inv.SnmpVersion.V2C,
-            community="zt-huawei-atn-sim",
+            community="zt-huawei",
         )  # fmt: skip
         bad_cred = await inv.save_credential(
             db, box, credential=None, name="ts-bad", version=inv.SnmpVersion.V2C,

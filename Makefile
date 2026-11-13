@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-vrp-up lab-vrp-down
+.PHONY: help setup test test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-seed lab-vrp-up lab-vrp-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -87,6 +87,9 @@ lab-requirements: ## Export the lab group pins from uv.lock for the snmpsim imag
 
 lab-up: lab-fetch lab-requirements ## (Re)build and (re)create the lab and wait until healthy
 	$(LAB_COMPOSE) up -d --build --force-recreate --wait
+
+lab-seed: ## Seed the DEV db with the lab SNMP credentials and bind them to the lab nodes (add NODES=1 to create missing nodes)
+	uv run python lab/scripts/seed_lab.py $(if $(NODES),--add-nodes)
 
 lab-vrp-up: ## Bring up the Huawei VRP lab (containerlab+vrnetlab, ~16 GB RAM, needs sudo for containerlab)
 	lab/scripts/vrp_lab.sh up

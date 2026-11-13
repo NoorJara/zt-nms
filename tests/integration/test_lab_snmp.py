@@ -33,19 +33,19 @@ SYS_OBJECT_ID = "1.3.6.1.2.1.1.2.0"
 IF_HC_IN_OCTETS_ETH0 = "1.3.6.1.2.1.31.1.1.1.6.2"
 V3_NODE = "172.31.10.21"
 
-# Expected sysObjectID per lab community (identity of each recording).
+# Expected sysObjectID per lab node IP (communities are shared per vendor family).
 EXPECTED_OID = {
-    "zt-huawei-ne8000": "1.3.6.1.4.1.2011.2.360.1.9",
-    "zt-huawei-ne40e": "1.3.6.1.4.1.2011.2.62.30",
-    "zt-huawei-ne05e": "1.3.6.1.4.1.2011.2.297.14",
-    "zt-huawei-s5720": "1.3.6.1.4.1.2011.2.23.291",
-    "zt-huawei-ce12800": "1.3.6.1.4.1.2011.2.239.1",
-    "zt-huawei-atn-sim": "1.3.6.1.4.1.2011.2.999.1",  # synthetic (gen_huawei_atn_sim.py)
-    "zt-cisco-iosxe": "1.3.6.1.4.1.9.1.2102",
-    "zt-raisecom-ros": "1.3.6.1.4.1.8886.23.191",
-    "zt-ericsson-ipos": "1.3.6.1.4.1.193.218.1.17",
-    "zt-ericsson-tn": "1.3.6.1.4.1.193.81.1.1.3",
-    "zt-generic": "1.3.6.1.4.1.8072.3.2.10",
+    "172.31.10.11": "1.3.6.1.4.1.2011.2.360.1.9",
+    "172.31.10.17": "1.3.6.1.4.1.2011.2.62.30",
+    "172.31.10.18": "1.3.6.1.4.1.2011.2.297.14",
+    "172.31.10.19": "1.3.6.1.4.1.2011.2.23.291",
+    "172.31.10.20": "1.3.6.1.4.1.2011.2.239.1",
+    "172.31.10.22": "1.3.6.1.4.1.2011.2.999.1",  # synthetic (gen_huawei_atn_sim.py)
+    "172.31.10.12": "1.3.6.1.4.1.9.1.2102",
+    "172.31.10.14": "1.3.6.1.4.1.8886.23.191",
+    "172.31.10.15": "1.3.6.1.4.1.193.218.1.17",
+    "172.31.10.16": "1.3.6.1.4.1.193.81.1.1.3",
+    "172.31.10.13": "1.3.6.1.4.1.8072.3.2.10",
 }
 
 
@@ -95,7 +95,7 @@ async def v2c_get(engine: SnmpEngine, ip: str, community: str, *oids: str) -> di
 
 
 def test_lab_inventory() -> None:
-    assert {c for _, c in lab_nodes()} == set(EXPECTED_OID)
+    assert {ip for ip, _ in lab_nodes()} == set(EXPECTED_OID)
     assert (
         sum(c.startswith("zt-huawei") for _, c in lab_nodes()) >= 5
     )  # Huawei is the priority vendor
@@ -104,7 +104,7 @@ def test_lab_inventory() -> None:
 @pytest.mark.parametrize(("ip", "community"), lab_nodes())
 async def test_node_identity(engine: SnmpEngine, ip: str, community: str) -> None:
     values = await v2c_get(engine, ip, community, SYS_OBJECT_ID, SYS_DESCR)
-    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID[community]
+    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID[ip]
     assert str(values[SYS_DESCR])
 
 
@@ -130,7 +130,8 @@ async def test_node_is_walkable(engine: SnmpEngine, ip: str, community: str) -> 
 
 
 async def test_each_ip_answers_only_its_own_community(engine: SnmpEngine) -> None:
-    (ip_a, _), (_, community_b) = lab_nodes()[0], lab_nodes()[1]
+    ip_a, community_a = lab_nodes()[0]
+    community_b = next(c for _, c in lab_nodes() if c != community_a)  # another vendor family
     err, _ = await raw_get(
         engine, ip_a, CommunityData(community_b, mpModel=1), SYS_OBJECT_ID, wait=0.5
     )
@@ -200,7 +201,7 @@ async def test_v3_node_answers_every_level_and_protocol(
 ) -> None:
     err, values = await raw_get(engine, V3_NODE, usm(*user), SYS_OBJECT_ID)
     assert err is None, err
-    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID["zt-raisecom-ros"]  # proxied identity
+    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID["172.31.10.14"]  # proxied identity
 
 
 async def test_v3_node_proxies_lldp(engine: SnmpEngine) -> None:
@@ -244,7 +245,7 @@ async def test_v3_unknown_user(engine: SnmpEngine) -> None:
 
 async def test_v3_node_refuses_v2c(engine: SnmpEngine) -> None:
     err, _ = await raw_get(
-        engine, V3_NODE, CommunityData("zt-raisecom-ros", mpModel=1), SYS_OBJECT_ID, wait=0.5
+        engine, V3_NODE, CommunityData("zt-raisecom", mpModel=1), SYS_OBJECT_ID, wait=0.5
     )
     assert err is not None
 
@@ -296,7 +297,7 @@ async def test_aes192_reeder_node(engine: SnmpEngine) -> None:
         "zt-lab-priv-r192",
     )
     err, values = await raw_get(
-        engine, "172.31.10.16", usm(*reeder), SYS_OBJECT_ID, context="zt-ericsson-tn"
+        engine, "172.31.10.16", usm(*reeder), SYS_OBJECT_ID, context="zt-ericsson"
     )
     assert err is None, err
-    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID["zt-ericsson-tn"]
+    assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID["172.31.10.16"]

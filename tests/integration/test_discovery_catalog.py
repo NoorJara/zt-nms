@@ -29,7 +29,7 @@ from ztnms.modules.discovery.store import catalog_counts, store_result
 
 SITE = "td-discovery"
 ROOT = Path(__file__).resolve().parents[2]
-ATN = ("172.31.10.22", "zt-huawei-atn-sim")
+ATN = ("172.31.10.22", "zt-huawei")
 STAGES = load_modules(["snmp", "discovery"]).pipeline_stages
 
 
@@ -81,7 +81,7 @@ async def _add(
                 db,
                 box,
                 credential=None,
-                name=f"{SITE}-{community}",
+                name=f"{SITE}-{ip}",
                 version=inv.SnmpVersion.V2C,
                 community=community,
             )

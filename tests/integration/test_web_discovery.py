@@ -17,31 +17,31 @@ from ztnms.core.roles import UserRole
 LAB_V2C = [
     (
         "172.31.10.11",
-        "zt-huawei-ne8000",
+        "zt-huawei",
         ("Huawei", "NetEngine 8000", "NetEngine 8000 M8", "VRP", "8.200"),
     ),
-    ("172.31.10.17", "zt-huawei-ne40e", ("Huawei", "NE40E / CX600", None, "VRP", None)),
+    ("172.31.10.17", "zt-huawei", ("Huawei", "NE40E / CX600", None, "VRP", None)),
     (
         "172.31.10.18",
-        "zt-huawei-ne05e",
+        "zt-huawei",
         ("Huawei", "NE05E / NE08E (acceso)", "NE05E-SQ", "VRP", "8.220"),
     ),
     (
         "172.31.10.19",
-        "zt-huawei-s5720",
+        "zt-huawei-sw",
         ("Huawei", "Switch serie S", "S5720-56C-PWR-EI-AC", "VRP", "5.170"),
     ),
     (
         "172.31.10.20",
-        "zt-huawei-ce12800",
+        "zt-huawei",
         ("Huawei", "Switch CloudEngine (CE)", "CE12804", "VRP", "8.150"),
     ),
-    ("172.31.10.12", "zt-cisco-iosxe", ("Cisco", None, "ASR920", "IOS-XE", "17.6.2")),
-    ("172.31.10.14", "zt-raisecom-ros", ("Raisecom", None, "RAX711-C-R", "ROS", "6.2.0")),
-    ("172.31.10.15", "zt-ericsson-ipos", ("Ericsson", None, "SSR 8020", "IPOS", "18.1.1.9.98p30")),
+    ("172.31.10.12", "zt-cisco", ("Cisco", None, "ASR920", "IOS-XE", "17.6.2")),
+    ("172.31.10.14", "zt-raisecom", ("Raisecom", None, "RAX711-C-R", "ROS", "6.2.0")),
+    ("172.31.10.15", "zt-ericsson", ("Ericsson", None, "SSR 8020", "IPOS", "18.1.1.9.98p30")),
     (
         "172.31.10.16",
-        "zt-ericsson-tn",
+        "zt-ericsson",
         ("Ericsson", "Microondas", "MINI-LINK TN", "MINI-LINK TN", None),
     ),
     ("172.31.10.13", "zt-generic", ("Linux (net-snmp)", None, None, "Linux", "6.1.0-28-amd64")),
@@ -171,9 +171,7 @@ def test_migrating_a_site_from_v2c_to_v3_changes_only_the_profile(
     web: TestClient, settings: Settings
 ) -> None:
     token = login(web, make_user(settings, UserRole.ADMIN))
-    v2c = create_credential(
-        web, token, f"{PREFIX}red-v2c", version="v2c", community="zt-raisecom-ros"
-    )
+    v2c = create_credential(web, token, f"{PREFIX}red-v2c", version="v2c", community="zt-raisecom")
     v3 = create_credential(web, token, f"{PREFIX}red-v3", **V3_FIELDS)
     site = create_site(web, token, f"{PREFIX}Sitio migrado", v2c)
 

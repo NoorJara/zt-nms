@@ -30,9 +30,7 @@ def test_catalog_page_and_selection(web: TestClient, settings: Settings) -> None
     token = login(web, make_user(settings, UserRole.OPERATOR))
     web.cookies.clear()
     admin = login(web, make_user(settings, UserRole.ADMIN))
-    cred = create_credential(
-        web, admin, f"{PREFIX}atn", version="v2c", community="zt-huawei-atn-sim"
-    )
+    cred = create_credential(web, admin, f"{PREFIX}atn", version="v2c", community="zt-huawei")
     site = create_site(web, admin, f"{PREFIX}Sitio catálogo", cred)
     node = add_node(web, admin, "172.31.10.22", site, None)
     web.cookies.clear()

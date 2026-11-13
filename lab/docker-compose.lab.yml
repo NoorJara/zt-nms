@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
     environment:
       PROXY_TARGET: 172.31.10.14
-      PROXY_COMMUNITY: zt-raisecom-ros
+      PROXY_COMMUNITY: zt-raisecom
     volumes:
       - ./snmpd-v3/v3-users.conf:/etc/zt-lab/v3-users.conf:ro
     networks:

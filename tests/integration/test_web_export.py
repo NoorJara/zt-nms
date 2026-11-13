@@ -31,9 +31,7 @@ def _csv(body: bytes) -> list[list[str]]:
 
 def test_export_csv_and_excel_with_filters(web: TestClient, settings: Settings) -> None:
     token = login(web, make_user(settings, UserRole.ADMIN))
-    atn = create_credential(
-        web, token, f"{PREFIX}x-atn", version="v2c", community="zt-huawei-atn-sim"
-    )
+    atn = create_credential(web, token, f"{PREFIX}x-atn", version="v2c", community="zt-huawei")
     gen = create_credential(web, token, f"{PREFIX}x-gen", version="v2c", community="zt-generic")
     site_a = create_site(web, token, f"{PREFIX}Export A")
     site_b = create_site(web, token, f"{PREFIX}Export B")
