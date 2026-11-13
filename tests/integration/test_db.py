@@ -60,12 +60,12 @@ async def test_orm_models_match_database(engine: AsyncEngine) -> None:
 
 # Time-series tables are raw SQL hypertables (migration 0012), not ORM models: their indexes and
 # the continuous aggregate belong to TimescaleDB.
-SERIES_TABLES = ("sample", "sample_status", "sample_1h")
+SERIES_TABLES = ("sample", "sample_status", "sample_1h", "alert_event")
 
 
 def _is_foreign(change: object) -> bool:
     text = repr(change)
-    if "remove_index" in text and any(t in text for t in SERIES_TABLES):
+    if ("remove_index" in text or "remove_table" in text) and any(t in text for t in SERIES_TABLES):
         return True
     return (
         "remove_table" in text

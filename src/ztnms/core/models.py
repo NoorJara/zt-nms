@@ -537,3 +537,84 @@ class PollerCycle(Base):
     errors: Mapped[int] = mapped_column(Integer)
     duration_ms: Mapped[int] = mapped_column(Integer)
     lag_s: Mapped[float] = mapped_column(Float)
+
+
+# --- M7: alert rules, alerts and labels (the append-only ``alert_event`` hypertable is raw SQL) --
+
+
+class AlertRule(Base):
+    """An operator-defined rule or override. Built-in defaults and vendor rules are YAML files."""
+
+    __tablename__ = "alert_rule"
+    __table_args__ = (Index("ix_alert_rule_metric", "metric_key", "scope_kind", "scope_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    metric_key: Mapped[str] = mapped_column(String(64))
+    scope_kind: Mapped[str] = mapped_column(String(8), default="global", server_default="global")
+    scope_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    op: Mapped[str] = mapped_column(String(12))  # gt | lt | not_healthy
+    trigger: Mapped[float | None] = mapped_column(Float)
+    recover: Mapped[float | None] = mapped_column(Float)
+    for_s: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    severity: Mapped[str] = mapped_column(String(8))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Alert(Base):
+    """Current state of one alert: active -> acknowledged -> resolved. Everything that happened to
+    it is in ``alert_event`` (append-only)."""
+
+    __tablename__ = "alert"
+    __table_args__ = (
+        Index(
+            "uq_alert_open_dedup",
+            "dedup_key",
+            unique=True,
+            postgresql_where="state <> 'resolved'",
+        ),
+        Index("ix_alert_state", "state", "severity"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dedup_key: Mapped[str] = mapped_column(String(160))
+    source: Mapped[str] = mapped_column(String(8))  # rule | trap
+    rule_key: Mapped[str | None] = mapped_column(String(120))
+    node_id: Mapped[int | None] = mapped_column(
+        ForeignKey("node.id", ondelete="SET NULL"), index=True
+    )
+    item_id: Mapped[int | None] = mapped_column(Integer)
+    severity: Mapped[str] = mapped_column(String(8))
+    state: Mapped[str] = mapped_column(String(14), default="active", server_default="active")
+    title: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    value: Mapped[float | None] = mapped_column(Float)
+    opened_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    acked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acked_by: Mapped[str | None] = mapped_column(String(64))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[str | None] = mapped_column(String(64))
+    root_cause: Mapped[str | None] = mapped_column(String(300))
+
+
+class AlertLabel(Base):
+    """Ack / root cause / note / false positive on an alert, with author and time."""
+
+    __tablename__ = "alert_label"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alert.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    value: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    author: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
