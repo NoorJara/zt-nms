@@ -53,8 +53,10 @@ def test_series_schema_up_and_down(settings: Settings) -> None:
             run(
                 scratch,
                 "INSERT INTO sample (time, item_id, value) VALUES "
-                "(now() - interval '10 minutes', 7, 10), (now() - interval '5 minutes', 7, 20), "
-                "(now() - interval '5 minutes', 8, 5)",
+                # inside the PREVIOUS full hour: both samples share one 1 h bucket near an hour edge
+                "(date_trunc('hour', now()) - interval '50 minutes', 7, 10), "
+                "(date_trunc('hour', now()) - interval '40 minutes', 7, 20), "
+                "(date_trunc('hour', now()) - interval '40 minutes', 8, 5)",
             )
         )
         # real-time aggregation: the 1 h view answers with data that was never materialized
