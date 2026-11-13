@@ -14,7 +14,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import inventory as inv
@@ -76,6 +76,28 @@ async def _get_ticks(node: Node, profile: SnmpProfile, wait_s: float) -> int | N
     )
 
 
+async def poller_covered_nodes(db: AsyncSession) -> set[int]:
+    """Nodes whose state the poller maintains (M6): they have active items AND a poller is alive
+    (it recorded a cycle in the last 5 minutes). Otherwise this check keeps covering them."""
+    alive = (
+        await db.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM poller_cycle WHERE at > now() - interval '5 minutes')"
+            )
+        )
+    ).scalar_one()
+    if not alive:
+        return set()
+    rows = await db.execute(
+        text(
+            "SELECT DISTINCT c.node_id FROM monitored_item m "
+            "JOIN catalog_item c ON c.id = m.catalog_item_id "
+            "WHERE m.enabled AND c.gone_at IS NULL"
+        )
+    )
+    return {int(r) for (r,) in rows.all()}
+
+
 async def check_all(
     factory: async_sessionmaker[AsyncSession], settings: Settings
 ) -> dict[str, int]:
@@ -84,6 +106,8 @@ async def check_all(
     jobs: list[tuple[int, SnmpProfile]] = []
     async with factory() as db:
         nodes = list((await db.execute(select(Node))).scalars())
+        covered = await poller_covered_nodes(db)
+        nodes = [n for n in nodes if n.id not in covered]
         failed = {
             r for (r,) in (
                 await db.execute(select(NodeStage.node_id).where(NodeStage.status == "failed"))
@@ -101,7 +125,7 @@ async def check_all(
             except CryptoError:
                 eff = None
             if eff is None:
-                await _apply(
+                await apply_status(
                     db, node, answered=False, ticks=None, unmonitored=True, stage_failed=False
                 )
             else:
@@ -125,7 +149,7 @@ async def check_all(
         for node_id, ticks, answered in results:
             found = await db.get(Node, node_id)
             if found is not None:
-                await _apply(
+                await apply_status(
                     db, found, answered=answered, ticks=ticks, unmonitored=False,
                     stage_failed=node_id in failed,
                 )  # fmt: skip
@@ -137,7 +161,7 @@ async def check_all(
     return counts
 
 
-async def _apply(
+async def apply_status(
     db: AsyncSession,
     node: Node,
     *,

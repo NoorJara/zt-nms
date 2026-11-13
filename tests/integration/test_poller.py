@@ -1,0 +1,310 @@
+"""M6: the poller against the real database with a fake SNMP reader (exact values): scheduling by
+interval, counters to rates (wrap, reset, reboot), states written only on change, last values,
+errors, node state, shards, cycle statistics."""
+
+from collections.abc import AsyncIterator
+from typing import Any
+
+import pytest
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from ztnms.core import inventory as inv
+from ztnms.core.config import Settings
+from ztnms.core.db import create_session_factory
+from ztnms.core.models import (
+    CatalogItem,
+    MonitoredItem,
+    Node,
+    PollerCycle,
+    Site,
+)
+from ztnms.modules.poller import runner
+from ztnms.modules.poller.worker import Poller
+
+SITE = "tp-poll"
+CPU = "1.3.6.1.4.1.9999.1"
+IN_OCT = "1.3.6.1.2.1.31.1.1.1.6.1"
+IN32 = "1.3.6.1.2.1.2.2.1.10.1"
+OPER = "1.3.6.1.2.1.2.2.1.8.1"
+RX = "1.3.6.1.4.1.9999.8.1"
+UPTIME = runner.SYS_UPTIME
+
+
+@pytest.fixture
+async def fac(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    f = create_session_factory(engine)
+
+    async def clean() -> None:
+        async with f() as db:
+            sites = select(Site.id).where(Site.name.like("tp-%"))
+            await db.execute(
+                text(
+                    "DELETE FROM sample WHERE item_id IN (SELECT id FROM catalog_item "
+                    "WHERE node_id IN (SELECT id FROM node WHERE site_id IN "
+                    "(SELECT id FROM site WHERE name LIKE 'tp-%')))"
+                )
+            )
+            await db.execute(
+                text(
+                    "DELETE FROM sample_status WHERE item_id IN (SELECT id FROM catalog_item "
+                    "WHERE node_id IN (SELECT id FROM node WHERE site_id IN "
+                    "(SELECT id FROM site WHERE name LIKE 'tp-%')))"
+                )
+            )
+            await db.execute(delete(Node).where(Node.site_id.in_(sites)))
+            await db.execute(delete(Site).where(Site.name.like("tp-%")))
+            await db.execute(delete(PollerCycle))
+            await db.commit()
+
+    await clean()
+    yield f
+    await clean()
+
+
+async def _node(
+    db: AsyncSession, ip: str, items: list[tuple[str, str, str, dict[str, Any]]], interval: int = 60
+) -> tuple[Node, dict[str, int]]:
+    """items: (metric_key, oid, value_type, attrs). Returns the node and metric -> catalog id."""
+    site = (await db.execute(select(Site).where(Site.name == SITE))).scalar_one_or_none()
+    if site is None:
+        site = await inv.save_site(db, site=None, name=SITE)
+    node = await inv.create_node(
+        db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE, snmp_credential_id=None
+    )
+    ids: dict[str, int] = {}
+    for metric, oid, vtype, attrs in items:
+        ci = CatalogItem(
+            node_id=node.id, category="x", metric_key=metric, instance=oid, oid=oid,
+            value_type=vtype, suggested_interval_s=interval, attrs=attrs,
+        )  # fmt: skip
+        db.add(ci)
+        await db.flush()
+        db.add(
+            MonitoredItem(catalog_item_id=ci.id, interval_s=interval, enabled=True, origin="auto")
+        )
+        ids[metric + oid[-2:]] = ci.id
+        ids[metric] = ci.id
+    await db.flush()
+    return node, ids
+
+
+class FakeDevice:
+    """A scripted SNMP agent: set ``values`` between polls."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, dict[str, Any]] = {}
+        self.calls = 0
+
+    async def __call__(self, job: runner.NodeJob) -> runner.Reading:
+        self.calls += 1
+        values = self.values.get(job.host)
+        if values is None:
+            return runner.Reading(False, "tiempo de espera agotado")
+        return runner.Reading(True, None, dict(values))
+
+
+async def _due_now(fac: async_sessionmaker[AsyncSession]) -> None:
+    async with fac() as db:
+        await db.execute(
+            text("UPDATE monitored_item SET last_polled_at = now() - interval '1 hour'")
+        )
+        await db.commit()
+
+
+async def _poll(p: Poller, fac: async_sessionmaker[AsyncSession]) -> int:
+    await _due_now(fac)
+    started = await p.tick()
+    await p.drain()
+    return started
+
+
+async def _samples(fac: async_sessionmaker[AsyncSession], item_id: int) -> list[float]:
+    async with fac() as db:
+        rows = await db.execute(
+            text("SELECT value FROM sample WHERE item_id = :i ORDER BY time"), {"i": item_id}
+        )
+        return [r for (r,) in rows.all()]
+
+
+async def test_gauges_counters_states_and_last_values(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        node, ids = await _node(
+            db,
+            "172.31.10.231",
+            [
+                ("cpu.usage", CPU, "gauge", {}),
+                ("optic.rx_power", RX, "gauge", {"scale": 0.01, "invalid": [2147483647]}),
+                ("if.in_octets", IN_OCT, "counter64", {}),
+                ("if.oper_status", OPER, "enum", {}),
+            ],
+        )
+        await db.commit()
+    dev = FakeDevice()
+    p = Poller(fac, settings, reader=dev)
+    dev.values["172.31.10.231"] = {
+        UPTIME: 600_000, CPU: 34, RX: -820, IN_OCT: 1_000_000, OPER: 1,
+    }  # fmt: skip
+    assert await _poll(p, fac) == 1
+    assert await _samples(fac, ids["cpu.usage"]) == [34.0]
+    assert await _samples(fac, ids["optic.rx_power"]) == [-8.2]  # scaled by the catalog
+    assert await _samples(fac, ids["if.in_octets"]) == []  # first counter sample: baseline only
+
+    dev.values["172.31.10.231"] = {
+        UPTIME: 606_000, CPU: 40, RX: 2147483647, IN_OCT: 1_000_000 + 6_000 * 100, OPER: 1,
+    }  # fmt: skip
+    import asyncio
+
+    await asyncio.sleep(1.1)  # the rate needs elapsed time
+    await _poll(p, fac)
+    assert await _samples(fac, ids["cpu.usage"]) == [34.0, 40.0]
+    assert await _samples(fac, ids["optic.rx_power"]) == [-8.2]  # the "no module" marker is skipped
+    rate = (await _samples(fac, ids["if.in_octets"]))[0]
+    assert rate > 0
+
+    dev.values["172.31.10.231"][OPER] = 2  # the interface goes down
+    await _poll(p, fac)
+    await _poll(p, fac)  # a second poll with the same state writes nothing new
+    async with fac() as db:
+        states = (
+            await db.execute(
+                text("SELECT value_text FROM sample_status WHERE item_id = :i ORDER BY time"),
+                {"i": ids["if.oper_status"]},
+            )
+        ).all()
+        assert [s[0] for s in states] == ["up", "down"]  # written only on change
+        rows = (
+            await db.execute(
+                select(MonitoredItem).join(CatalogItem).where(CatalogItem.node_id == node.id)
+            )
+        ).scalars()
+        by_metric = {
+            (await db.get(CatalogItem, m.catalog_item_id)).metric_key: m  # type: ignore[union-attr]
+            for m in rows
+        }
+        assert by_metric["cpu.usage"].last_value == 40.0
+        assert by_metric["if.oper_status"].last_text == "down"
+        assert by_metric["optic.rx_power"].last_error == "sin dato (valor inválido del equipo)"
+        assert by_metric["cpu.usage"].last_polled_at is not None
+        refreshed = await db.get(Node, node.id)
+        assert refreshed is not None
+        assert refreshed.mon_status in ("up", "warning")  # the poller keeps the node state
+        assert refreshed.mon_last_ok_at is not None
+
+
+async def test_counter_wrap_reset_and_reboot_over_polls(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    import asyncio
+
+    async with fac() as db:
+        _node_row, ids = await _node(
+            db,
+            "172.31.10.232",
+            [("if.in_octets", IN32, "counter32", {}), ("if.out_octets", IN_OCT, "counter64", {})],
+        )
+        await db.commit()
+    dev = FakeDevice()
+    p = Poller(fac, settings, reader=dev)
+    host = "172.31.10.232"
+    big = 2**32 - 500
+    dev.values[host] = {UPTIME: 1_000_000, IN32: big, IN_OCT: 5_000_000}
+    await _poll(p, fac)
+    await asyncio.sleep(1.05)
+    dev.values[host] = {UPTIME: 1_000_100, IN32: 1_500, IN_OCT: 5_000_000 + 2_000}  # 32-bit wrap
+    await _poll(p, fac)
+    wrapped = await _samples(fac, ids["if.in_octets"])
+    assert len(wrapped) == 1
+    assert 1_900 < wrapped[0] * 1.05 < 2_300  # (1500 + 500) octets over ~1.05 s
+
+    await asyncio.sleep(1.05)
+    dev.values[host] = {UPTIME: 1_000_200, IN32: 3_000, IN_OCT: 100}  # 64-bit decrease = reset
+    await _poll(p, fac)
+    assert len(await _samples(fac, ids["if.in_octets"])) == 2
+    assert len(await _samples(fac, ids["if.out_octets"])) == 1  # nothing for the reset
+
+    await asyncio.sleep(1.05)
+    dev.values[host] = {UPTIME: 50, IN32: 9_999_999, IN_OCT: 900}  # rebooted: uptime went back
+    await _poll(p, fac)
+    assert len(await _samples(fac, ids["if.in_octets"])) == 2  # discarded, baseline restarted
+    assert len(await _samples(fac, ids["if.out_octets"])) == 1
+
+
+async def test_unreachable_node_errors_down_state_and_cycle_stats(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        node, _ids = await _node(db, "172.31.10.233", [("cpu.usage", CPU, "gauge", {})])
+        await db.commit()
+    dev = FakeDevice()  # no values: the node does not answer
+    p = Poller(fac, settings, reader=dev)
+    await _poll(p, fac)
+    await _poll(p, fac)
+    async with fac() as db:
+        item = (await db.execute(select(MonitoredItem))).scalars().first()
+        assert item is not None
+        assert item.last_error == "tiempo de espera agotado"
+        n = await db.get(Node, node.id)
+        assert n is not None
+        assert n.mon_status == "down"  # two lost checks, like the sysUpTime check
+    await p.flush_stats()
+    async with fac() as db:
+        cycles = (await db.execute(select(PollerCycle))).scalars().all()
+        assert len(cycles) == 1
+        c = cycles[0]
+        assert (c.nodes, c.errors) == (2, 2)
+        assert c.lag_s >= 0
+    dev.values["172.31.10.233"] = {UPTIME: 900_000, CPU: 5}  # it comes back
+    await _poll(p, fac)
+    async with fac() as db:
+        n = await db.get(Node, node.id)
+        assert n is not None
+        assert n.mon_status == "up"
+
+
+async def test_only_due_items_are_polled_and_disabled_or_gone_are_skipped(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        _n, ids = await _node(
+            db,
+            "172.31.10.234",
+            [("cpu.usage", CPU, "gauge", {}), ("mem.usage", RX, "gauge", {})],
+            interval=3600,
+        )
+        await db.commit()
+    dev = FakeDevice()
+    dev.values["172.31.10.234"] = {UPTIME: 900_000, CPU: 1, RX: 2}
+    p = Poller(fac, settings, reader=dev)
+    assert await p.tick() == 1  # never polled: due
+    await p.drain()
+    assert await p.tick() == 0  # an hour interval: not due again
+    async with fac() as db:
+        mon = (await db.execute(select(MonitoredItem))).scalars().all()
+        mine = [m for m in mon if m.catalog_item_id in ids.values()]
+        mine[0].enabled = False
+        gone = await db.get(CatalogItem, mine[1].catalog_item_id)
+        assert gone is not None
+        gone.gone_at = __import__("datetime").datetime.now(__import__("datetime").UTC)
+        await db.commit()
+    assert await _poll(p, fac) == 0  # one disabled, one gone from the device: nothing to do
+
+
+async def test_shards_split_the_nodes(fac: async_sessionmaker[AsyncSession]) -> None:
+    async with fac() as db:
+        a, _ = await _node(db, "172.31.10.235", [("cpu.usage", CPU, "gauge", {})])
+        b, _ = await _node(db, "172.31.10.236", [("cpu.usage", CPU, "gauge", {})])
+        await db.commit()
+    mine = {a.id % 2: a.id, b.id % 2: b.id}
+    seen: dict[int, set[int]] = {}
+    for idx in (0, 1):
+        s = Settings(poller_shard=f"{idx}/2")
+        async with fac() as db:
+            jobs = await runner.plan(db, s)
+        seen[idx] = {j.node_id for j in jobs if j.node_id in (a.id, b.id)}
+    assert seen[0] | seen[1] == {a.id, b.id}
+    assert seen[0] & seen[1] == set()
+    if len(mine) == 2:  # the two nodes landed on different shards
+        assert all(len(v) == 1 for v in seen.values())

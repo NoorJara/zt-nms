@@ -291,6 +291,8 @@ def _items_for_row(
         attrs: dict[str, Any] = {"table": table.id}
         if reading.scale is not None:
             attrs["scale"] = reading.scale
+        if reading.invalid:
+            attrs["invalid"] = sorted(reading.invalid)
         if reading.scale_from:
             attrs["scale_from"] = {
                 k: row.get(c)

@@ -1,0 +1,307 @@
+"""Poller engine (M6, ADR-035): plan what is due, read it per node over SNMP, store the samples.
+
+Nothing here knows a vendor or a metric: it reads the OIDs the catalog recorded at discovery
+(``catalog_item.oid``) for the items the operator activated (``monitored_item``). The database is
+used only in ``plan`` and ``store`` (a session is never shared between concurrent reads)."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ztnms.core import inventory as inv
+from ztnms.core import series
+from ztnms.core.config import Settings
+from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.models import Node, NodeStage
+from ztnms.core.series_enums import state_name
+from ztnms.modules.discovery.status import apply_status
+from ztnms.modules.poller.interpret import Prev, counter_rate, scaled
+from ztnms.modules.snmp.client import SnmpClient, SnmpError
+
+SYS_UPTIME = "1.3.6.1.2.1.1.3.0"  # read with every job: reboot detection and node state
+PDU_SIZE = 20
+Value = int | str | None
+
+
+@dataclass(frozen=True, slots=True)
+class PollItem:
+    monitored_id: int
+    item_id: int  # catalog_item.id: the series key
+    oid: str
+    vtype: str  # gauge | counter32 | counter64 | enum | text
+    metric: str
+    attrs: dict[str, Any]
+    lag_s: float = 0.0
+
+
+@dataclass(slots=True)
+class NodeJob:
+    node_id: int
+    host: str
+    profile: Any  # inv.SnmpProfile | None
+    items: list[PollItem]
+    timeout_s: float
+    retries: int
+    lag_s: float = 0.0
+
+
+@dataclass(slots=True)
+class Reading:
+    """What the device answered for one job (no interpretation yet)."""
+
+    ok: bool
+    error: str | None = None
+    values: dict[str, Value] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class JobResult:
+    node_id: int
+    answered: bool
+    error: str | None
+    uptime_ticks: int | None
+    numeric: list[tuple[int, float]] = field(default_factory=list)  # (item_id, value)
+    states: list[tuple[int, int, str, str]] = field(default_factory=list)  # item, mon, metric, text
+    last: list[tuple[int, float | None, str | None, str | None]] = field(default_factory=list)
+    errors: int = 0
+    duration_ms: int = 0
+    lag_s: float = 0.0
+
+
+Reader = Callable[[NodeJob], Awaitable[Reading]]
+
+
+def norm_oid(oid: str) -> str:
+    return oid.strip().lstrip(".")
+
+
+async def snmp_reader(job: NodeJob) -> Reading:
+    if job.profile is None:
+        return Reading(False, "sin credencial SNMP")
+    oids = [SYS_UPTIME, *sorted({norm_oid(i.oid) for i in job.items})]
+    values: dict[str, Value] = {}
+    try:
+        async with SnmpClient(
+            job.host, job.profile, timeout=job.timeout_s, retries=job.retries
+        ) as client:
+            for i in range(0, len(oids), PDU_SIZE):
+                got = await client.get(oids[i : i + PDU_SIZE])
+                values.update({norm_oid(k): v for k, v in got.items()})
+    except SnmpError as exc:
+        return Reading(False, exc.message)
+    except (TimeoutError, OSError):
+        return Reading(False, "tiempo de espera agotado")
+    return Reading(True, None, values)
+
+
+# --- plan ---------------------------------------------------------------------------------------
+
+DUE_SQL = text(
+    """
+    SELECT m.id AS monitored_id, c.id AS item_id, c.node_id, c.oid, c.value_type, c.metric_key,
+           c.attrs,
+           COALESCE(EXTRACT(EPOCH FROM (now() - (m.last_polled_at
+                    + m.interval_s * interval '1 second'))), 0) AS lag_s
+    FROM monitored_item m
+    JOIN catalog_item c ON c.id = m.catalog_item_id
+    JOIN node n ON n.id = c.node_id
+    WHERE m.enabled AND c.gone_at IS NULL
+      AND (n.id % :total) = :idx
+      AND (m.last_polled_at IS NULL
+           OR m.last_polled_at + m.interval_s * interval '1 second' <= now())
+    ORDER BY c.node_id, c.id
+    """
+)
+
+
+async def plan(
+    db: AsyncSession, settings: Settings, *, skip_nodes: set[int] | None = None
+) -> list[NodeJob]:
+    """One job per node with everything that is due for it now (this shard's nodes only)."""
+    shard = settings.shard
+    rows = (await db.execute(DUE_SQL, {"total": shard.total, "idx": shard.index})).mappings().all()
+    by_node: dict[int, list[PollItem]] = {}
+    for r in rows:
+        if skip_nodes and r["node_id"] in skip_nodes:
+            continue
+        by_node.setdefault(r["node_id"], []).append(
+            PollItem(
+                r["monitored_id"],
+                r["item_id"],
+                r["oid"],
+                r["value_type"],
+                r["metric_key"],
+                dict(r["attrs"] or {}),
+                max(0.0, float(r["lag_s"])),
+            )
+        )
+    if not by_node:
+        return []
+    box = SecretBox(settings.secret_key)
+    jobs: list[NodeJob] = []
+    for node_id, items in by_node.items():
+        node = await db.get(Node, node_id)
+        if node is None:
+            continue
+        try:
+            eff = await inv.effective_profile(
+                db,
+                box,
+                node_cred_id=node.snmp_credential_id,
+                site_id=node.site_id,
+                role=node.role,
+            )
+        except CryptoError:
+            eff = None
+        jobs.append(
+            NodeJob(
+                node_id,
+                str(node.mgmt_ip),
+                eff.profile if eff else None,
+                items,
+                settings.poller_timeout_s,
+                settings.poller_retries,
+                lag_s=max(i.lag_s for i in items),
+            )
+        )
+    return jobs
+
+
+# --- interpret ----------------------------------------------------------------------------------
+
+
+class Baselines:
+    """Previous raw counter values, per item, in memory (the first sample after a restart only sets
+    the baseline)."""
+
+    def __init__(self) -> None:
+        self._prev: dict[int, Prev] = {}
+
+    def rate(
+        self, item_id: int, raw: int, at: float, uptime: int | None, bits: int
+    ) -> float | None:
+        rate, new = counter_rate(self._prev.get(item_id), raw, at, uptime, bits)
+        self._prev[item_id] = new
+        return rate
+
+
+def _int(value: Value) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def interpret(job: NodeJob, reading: Reading, baselines: Baselines, now_epoch: float) -> JobResult:
+    res = JobResult(job.node_id, reading.ok, reading.error, None, lag_s=job.lag_s)
+    if not reading.ok:
+        res.errors = len(job.items)
+        res.last = [
+            (i.monitored_id, None, None, (reading.error or "sin respuesta")[:200])
+            for i in job.items
+        ]
+        return res
+    res.uptime_ticks = _int(reading.values.get(SYS_UPTIME))
+    for it in job.items:
+        raw = reading.values.get(norm_oid(it.oid))
+        if raw is None:
+            res.errors += 1
+            res.last.append((it.monitored_id, None, None, "el equipo no devolvió valor"))
+            continue
+        if it.vtype in ("counter32", "counter64"):
+            n = _int(raw)
+            if n is None:
+                res.errors += 1
+                res.last.append((it.monitored_id, None, None, "valor no numérico"))
+                continue
+            rate = baselines.rate(
+                it.item_id, n, now_epoch, res.uptime_ticks, 32 if it.vtype == "counter32" else 64
+            )
+            if rate is None:
+                res.last.append((it.monitored_id, None, None, None))  # baseline only
+            else:
+                res.numeric.append((it.item_id, rate))
+                res.last.append((it.monitored_id, rate, None, None))
+        elif it.vtype == "enum":
+            code = _int(raw)
+            if code is None:
+                res.errors += 1
+                res.last.append((it.monitored_id, None, None, "valor no numérico"))
+                continue
+            name = state_name(it.metric, code)
+            res.states.append((it.item_id, it.monitored_id, it.metric, name))
+            res.last.append((it.monitored_id, float(code), name, None))
+        elif it.vtype == "text":
+            txt = str(raw)[:200]
+            res.states.append((it.item_id, it.monitored_id, it.metric, txt))
+            res.last.append((it.monitored_id, None, txt[:64], None))
+        else:  # gauge
+            value = scaled(it.attrs, raw)
+            if value is None:
+                res.errors += 1
+                res.last.append(
+                    (it.monitored_id, None, None, "sin dato (valor inválido del equipo)")
+                )
+                continue
+            res.numeric.append((it.item_id, value))
+            res.last.append((it.monitored_id, value, None, None))
+    return res
+
+
+# --- store --------------------------------------------------------------------------------------
+
+
+async def store(
+    factory: async_sessionmaker[AsyncSession], res: JobResult, at: datetime
+) -> tuple[int, int]:
+    """Write one node's results. Returns (numeric samples, state changes written)."""
+    async with factory() as db:
+        await series.write_samples(db, at, res.numeric)
+        previous = await series.last_status(db, [s[0] for s in res.states])
+        changed = [(i, name) for i, _m, _metric, name in res.states if previous.get(i) != name]
+        await series.write_status(db, at, changed)
+        await series.update_last(db, at, res.last)
+        node = await db.get(Node, res.node_id)
+        if node is not None:
+            failed = (
+                await db.execute(
+                    select(NodeStage.node_id).where(
+                        NodeStage.node_id == res.node_id, NodeStage.status == "failed"
+                    )
+                )
+            ).first() is not None
+            await apply_status(
+                db,
+                node,
+                answered=res.answered,
+                ticks=res.uptime_ticks,
+                unmonitored=False,
+                stage_failed=failed,
+            )
+        await db.commit()
+    return len(res.numeric), len(changed)
+
+
+async def run_job(
+    factory: async_sessionmaker[AsyncSession],
+    job: NodeJob,
+    reader: Reader,
+    baselines: Baselines,
+) -> JobResult:
+    started = time.monotonic()
+    reading = await reader(job)
+    res = interpret(job, reading, baselines, time.time())
+    res.duration_ms = int((time.monotonic() - started) * 1000)
+    await store(factory, res, datetime.now(UTC))
+    return res
+
+
+def split_chunks(items: Sequence[PollItem], size: int = PDU_SIZE) -> list[list[PollItem]]:
+    return [list(items[i : i + size]) for i in range(0, len(items), size)]
