@@ -71,6 +71,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
     ("POST", "/inventory/nodes/{node_id}/name"): "node.rename",
     ("POST", "/inventory/nodes/{node_id}/edit"): "node.update",
+    ("POST", "/inventory/nodes/{node_id}/rediscover"): "node.identify",
+    ("POST", "/api/v1/discovery/nodes/{node_id}/discover"): "node.identify",
     ("POST", "/inventory/nodes/{node_id}/pipeline/retry"): "node.pipeline_retry",
     ("POST", "/inventory/nodes/{node_id}/catalog/{category}"): "catalog.update",
     ("POST", "/inventory/policies/{scope}/{key}"): "policy.save",

@@ -153,3 +153,7 @@ path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, pa
 .icon-btn { border: 0; background: none; cursor: pointer; font-size: 1rem; padding: 0 .3rem; color: #175cd3; }
 .icon-btn:hover { text-decoration: underline; }
 #home-if-table:empty { display: none; }
+.rediscover { display: flex; align-items: center; gap: .6rem; margin: -.3rem 0 1rem; }
+.spinner { width: 1rem; height: 1rem; border: 2px solid var(--border); border-top-color: #175cd3; border-radius: 50%; display: inline-block; animation: zt-spin .8s linear infinite; }
+@keyframes zt-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

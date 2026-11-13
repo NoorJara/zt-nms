@@ -164,6 +164,31 @@ async def reidentify(request: Request, db: DB, info: Adder, node_id: int) -> Res
 api = APIRouter()
 
 
+@api.post("/nodes/{node_id}/discover", dependencies=[CSRF])
+async def discover_now(request: Request, db: DB, info: Adder, node_id: int) -> dict[str, Any]:
+    """Queue a full re-discovery of the node now (identify and every stage that depends on it).
+    Idempotent: if one is already pending or running nothing is queued again."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    stages = get_state(request).modules.pipeline_stages
+    rows = await pipeline.node_stages(db, node.id)
+    busy = any(r.status in pipeline.ACTIVE for r in rows.values())
+    queued: list[str] = []
+    if not busy:
+        queued = await pipeline.enqueue(db, node.id, stages, only=["identify"])
+        await audit_action(
+            request,
+            db,
+            "node.identify",
+            object_type="node",
+            object_id=node.id,
+            summary=f"Nodo {node.mgmt_ip}: re-descubrimiento en cola ({', '.join(queued)})",
+        )
+        await db.commit()
+    return {"node_id": node.id, "queued": queued, "already_running": busy}
+
+
 @api.get("/profiles")
 async def profiles(_request: Request, _info: Adder) -> dict[str, Any]:
     """Loaded vendor profiles (from ZTNMS_PROFILES_DIR), with families and validation status."""

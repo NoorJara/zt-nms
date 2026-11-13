@@ -2,6 +2,7 @@
 {% block title %}{{ node.label }}{% endblock %}
 {% block content %}
 <h1 id="node-name">{% include "inventory/_node_name.html" %}</h1>
+{% include "inventory/_rediscover.html" %}
 {% if request.query_params.get('added') %}<p class="alert ok">Nodo agregado: la incorporación corre en segundo plano.</p>{% endif %}
 {% if request.query_params.get('identified') or request.query_params.get('queued') %}<p class="alert ok">En cola: el progreso se ve en «Incorporación».</p>{% endif %}
 {% set hint = (node.attrs or {}).get('hint') %}
@@ -81,11 +82,6 @@
   </table>
 </section>
 <div class="row">
-  {% if can_identify %}
-  <form method="post" action="/m/discovery/nodes/{{ node.id }}/identify" class="inline">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Re-identificar</button>
-  </form>
-  {% endif %}
   {% if can_edit %}
   <form method="post" action="/inventory/nodes/{{ node.id }}/delete" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar nodo</button>

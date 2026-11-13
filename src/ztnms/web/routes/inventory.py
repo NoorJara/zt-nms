@@ -717,6 +717,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         info,
         manuals=manuals,
         status_tiles=await node_status.status_tiles(db, node_id),
+        **await _rediscover_ctx(request, db, node),
         **(await _edit_ctx(db, node) if _can(request, info, "core.inventory.edit") else {}),
         **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),
         node=node,
@@ -762,6 +763,82 @@ async def node_pipeline(request: Request, db: DB, info: Viewer, node_id: int) ->
         node=node,
         can_edit=_can(request, info, "core.inventory.edit"),
         **await _pipeline_ctx(request, db, node_id),
+    )
+
+
+async def _rediscover_ctx(
+    request: Request, db: DB, node: Node, was: bool = False
+) -> dict[str, Any]:
+    stages = get_state(request).modules.pipeline_stages
+    rows = await pipeline.node_stages(db, node.id)
+    running = [s.label for s in stages if s.name in rows and rows[s.name].status in pipeline.ACTIVE]
+    done = [r.finished_at for r in rows.values() if r.finished_at is not None]
+    return {
+        "rd_busy": bool(running),
+        "rd_stage": running[0] if running else "",
+        "rd_failed": any(r.status in ("failed", "blocked") for r in rows.values()),
+        "rd_last": max(done) if done else None,
+        "rd_has_stages": bool(stages),
+        "rd_was_busy": was,
+    }
+
+
+@router.get("/nodes/{node_id}/rediscover")
+async def node_rediscover_state(
+    request: Request, db: DB, info: Viewer, node_id: int, was: int = 0
+) -> Response:
+    """HTMX poll of the "Re-descubrir" button: spinner while the node's stages are pending or
+    running; when they finish after a run this page started (``was=1``) the page reloads."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    ctx = await _rediscover_ctx(request, db, node, bool(was))
+    resp = render(
+        request,
+        "inventory/_rediscover.html",
+        info,
+        node=node,
+        can_identify=_module_active(request, "discovery")
+        and _can(request, info, "core.inventory.edit"),
+        **ctx,
+    )
+    if was and not ctx["rd_busy"]:
+        resp.headers["HX-Refresh"] = "true"  # finished: show the new data without a manual reload
+    return resp
+
+
+@router.post("/nodes/{node_id}/rediscover", dependencies=[CSRF])
+async def node_rediscover(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    """Queue a full re-discovery now (identify + everything that depends on it). A run that is
+    already pending or running is not queued twice."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    stages = get_state(request).modules.pipeline_stages
+    ctx = await _rediscover_ctx(request, db, node)
+    queued: list[str] = []
+    if stages and not ctx["rd_busy"]:
+        queued = await pipeline.enqueue(db, node.id, stages, only=["identify"])
+        await audit_action(
+            request,
+            db,
+            "node.identify",
+            object_type="node",
+            object_id=node.id,
+            summary=f"Nodo {node.mgmt_ip}: re-descubrimiento en cola ({', '.join(queued)})",
+        )
+        await db.commit()
+    ctx = await _rediscover_ctx(request, db, node, was=bool(queued) or ctx["rd_busy"])
+    if request.headers.get("HX-Request") != "true":
+        return RedirectResponse(f"/inventory/nodes/{node_id}?queued=1", status_code=303)
+    return render(
+        request,
+        "inventory/_rediscover.html",
+        info,
+        node=node,
+        can_identify=_module_active(request, "discovery")
+        and _can(request, info, "core.inventory.edit"),
+        **ctx,
     )
 
 

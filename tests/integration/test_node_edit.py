@@ -344,3 +344,103 @@ def test_edit_ip_pop_role_credential_and_cli(settings: Settings) -> None:
     finally:
         cleanup(settings)
         run(_wipe_edit(settings))
+
+
+# --- "Re-descubrir" button -----------------------------------------------------------------------
+
+
+def test_rediscover_button_spinner_and_api(settings: Settings) -> None:
+    from sqlalchemy import update
+
+    from ztnms.core.models import NodeStage
+
+    run(_wipe(settings))
+    node_id = run(_seed(settings))
+    operator = make_user(settings, UserRole.OPERATOR, tag="rdop")
+    viewer = make_user(settings, UserRole.VIEWER, tag="rdvw")
+
+    async def stages(status: str | None = None) -> list[tuple[str, str]]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                if status:
+                    await db.execute(
+                        update(NodeStage).where(NodeStage.node_id == node_id).values(status=status)
+                    )
+                    await db.commit()
+                rows = (
+                    await db.execute(select(NodeStage).where(NodeStage.node_id == node_id))
+                ).scalars()
+                return sorted((s.stage, s.status) for s in rows)
+        finally:
+            await engine.dispose()
+
+    try:
+        with client_for(settings, MODULES) as c:
+            token = login(c, operator)
+            page = c.get(f"/inventory/nodes/{node_id}")
+            assert 'id="rediscover"' in page.text
+            assert "Re-descubrir" in page.text
+            assert "Discovery en curso" not in page.text  # nothing is running
+            assert run(stages()) == []
+            hx = {"HX-Request": "true"}
+            url = f"/inventory/nodes/{node_id}/rediscover"
+            started = c.post(url, data={"csrf_token": token}, headers=hx)
+            assert started.status_code == 200
+            assert "Discovery en curso" in started.text  # feedback straight away
+            assert 'class="spinner"' in started.text
+            assert f'hx-get="/inventory/nodes/{node_id}/rediscover?was=1"' in started.text  # polls
+            assert 'hx-trigger="every 2s"' in started.text
+            queued = run(stages())
+            assert {s for s, st in queued} >= {"identify", "discover", "catalog"}
+            assert all(st == "pending" for _s, st in queued)
+            # pressing again while it runs does not queue a second run
+            again = c.post(url, data={"csrf_token": token}, headers=hx)
+            assert "Discovery en curso" in again.text
+            assert run(stages()) == queued
+            # the poll: still running -> spinner, no reload
+            poll = c.get(f"{url}?was=1", headers=hx)
+            assert "Discovery en curso" in poll.text
+            assert "hx-refresh" not in {k.lower() for k in poll.headers}
+            # finished -> the poll tells HTMX to reload the page, and the button is back
+            run(stages("ok"))
+            done = c.get(f"{url}?was=1", headers=hx)
+            assert done.headers.get("HX-Refresh") == "true"
+            assert "Re-descubrir" in done.text
+            assert "Discovery en curso" not in done.text
+            assert (
+                "HX-Refresh" not in c.get(url, headers=hx).headers
+            )  # a plain look does not reload
+            # the JSON API (idempotent) and the plain-form fallback
+            api = f"/api/v1/discovery/nodes/{node_id}/discover"
+            first = c.post(api, headers={"X-CSRF-Token": token})
+            assert first.status_code == 200
+            assert first.json()["already_running"] is False
+            assert "identify" in first.json()["queued"]
+            second = c.post(api, headers={"X-CSRF-Token": token})
+            assert second.json() == {"node_id": node_id, "queued": [], "already_running": True}
+            run(stages("ok"))
+            assert c.post(url, data={"csrf_token": token}).status_code == 303
+            assert (
+                c.post(
+                    "/inventory/nodes/99999999/rediscover", data={"csrf_token": token}
+                ).status_code
+                == 404
+            )
+            assert (
+                c.post(
+                    "/api/v1/discovery/nodes/99999999/discover", headers={"X-CSRF-Token": token}
+                ).status_code
+                == 404
+            )
+            assert c.post(api).status_code == 403  # CSRF token required
+
+            c.cookies.clear()
+            tv = login(c, viewer)
+            vp = c.get(f"/inventory/nodes/{node_id}")
+            assert "↻ Re-descubrir" not in vp.text  # a viewer has no button
+            assert c.post(url, data={"csrf_token": tv}).status_code == 403
+            assert c.post(api, headers={"X-CSRF-Token": tv}).status_code == 403
+    finally:
+        cleanup(settings)
+        run(_wipe(settings))
