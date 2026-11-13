@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 
-from ztnms.core import audit, auth, export, pipeline, pops
+from ztnms.core import audit, auth, export, node_interfaces, pipeline, pops
 from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
@@ -501,6 +501,29 @@ async def export_xlsx(
     )
 
 
+async def _interfaces_ctx(db: DB, node_id: int, flt: str) -> dict[str, Any]:
+    summ = await node_interfaces.summary(db, node_id)
+    current = node_interfaces.normalize_filter(flt)
+    return {
+        "node_id": node_id,
+        "if_filter": current,
+        "if_counts": summ.counts(),
+        "if_rows": node_interfaces.apply_filter(summ.rows, current),
+    }
+
+
+@router.get("/nodes/{node_id}/interfaces")
+async def node_interfaces_fragment(
+    request: Request, db: DB, info: Viewer, node_id: int, filter: str = ""
+) -> Response:
+    """HTMX fragment: the interface table (filtered) plus the counters, which keep their numbers
+    and only move the highlight (out-of-band swap)."""
+    if await db.get(Node, node_id) is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    ctx = await _interfaces_ctx(db, node_id, filter)
+    return render(request, "inventory/_interfaces_fragment.html", info, **ctx)
+
+
 @router.get("/nodes/{node_id}")
 async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
     node = await db.get(Node, node_id)
@@ -525,6 +548,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         "inventory/node.html",
         info,
         manuals=manuals,
+        **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),
         node=node,
         site=site,
         effective=effective,

@@ -101,6 +101,7 @@ ul.tree li { margin: .35rem 0; }
 .tiles { display: flex; flex-wrap: wrap; gap: .6rem; }
 .tile { display: flex; flex-direction: column; min-width: 5.5rem; padding: .55rem .8rem; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: inherit; background: var(--surface); }
 a.tile:hover { border-color: currentColor; }
+.tile-selected { border-width: 2px; border-color: #175cd3; background: #eff4ff; }
 .tile-n { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
 .tile-l { font-size: .78rem; opacity: .8; }
 .tile-ok .tile-n { color: #1f7a3a; } .tile-down .tile-n { color: #b42318; } .tile-warn .tile-n { color: #b7791f; } .tile-na .tile-n { color: #667085; }

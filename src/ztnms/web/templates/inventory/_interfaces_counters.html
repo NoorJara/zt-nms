@@ -1,0 +1,18 @@
+{# The four counters are links: they filter the table below. The number never changes with the
+   filter; the selected one is highlighted and clicking it again (or "Total") clears the filter. #}
+{% macro counter(key, label, title) -%}
+{% set n = if_counts[key] %}
+{% set on = (if_filter == key) or (key == 'all' and if_filter == 'all') %}
+{% set target = 'all' if (on or key == 'all') else key %}
+<a class="tile{% if on and key != 'all' %} tile-selected{% endif %}{% if key == 'errors' %}{{ ' tile-na' if n is none else (' tile-warn' if n else ' tile-ok') }}{% elif key == 'degraded_power' %}{{ ' tile-na' if n is none else (' tile-warn' if n else ' tile-ok') }}{% elif key == 'active' %} tile-ok{% endif %}"
+   href="/inventory/nodes/{{ node_id }}?ifilter={{ target }}#interfaces"
+   hx-get="/inventory/nodes/{{ node_id }}/interfaces?filter={{ target }}" hx-target="#if-table" hx-swap="innerHTML"
+   {% if on and key != 'all' %}aria-pressed="true"{% else %}aria-pressed="false"{% endif %} title="{{ title }}">
+  <span class="tile-n">{{ n if n is not none else 'sin datos' }}</span><span class="tile-l">{{ label }}</span></a>
+{%- endmacro %}
+<div class="tiles" id="if-counters"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {{ counter('all', 'Total', 'Todas las interfaces (quita el filtro)') }}
+  {{ counter('active', 'Activas', 'Operativas en el último discovery') }}
+  {{ counter('errors', 'Con errores', 'Errores o descartes en aumento (última lectura del poller)') }}
+  {{ counter('degraded_power', 'Potencias degradadas', 'Ópticas fuera de sus límites de aviso (última lectura del poller)') }}
+</div>
