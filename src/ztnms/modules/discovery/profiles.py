@@ -20,6 +20,7 @@ Fingerprint part of the format (discovery tables come in M4)::
     validation: [{recording: <path>, expect: {field: value}, discover: {category: count}}]
     discover: [<table spec>]                     # vendor tables (see spec.py); base in base/*.yaml
     cli: {read_verb, prompt_regex, ..., allowed: {key: {command, parser, params}}}  # cli_spec.py
+    alerts: [{id, metric, op, trigger, recover, for_s, severity}]   # core/alert_rules.py (M7)
 
 MatchSpec (all present keys must hold): ``sys_object_id`` (exact, any of), ``sys_object_id_prefix``
 (any of), ``sys_descr_regex`` (any of), ``sys_descr_not_regex`` (none of), ``probe_exists`` /
@@ -38,6 +39,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.cli_spec import CliSpec
 from ztnms.modules.discovery.spec import TableSpec
 
@@ -165,6 +167,8 @@ class Profile(BaseModel):
     discover: list[TableSpec] = Field(default_factory=list)
     # Closed list of read-only CLI commands for this family (ARCHITECTURE 5.1, core/cli_spec.py).
     cli: CliSpec | None = None
+    # Alert rules of this family (core/alert_rules.py): they judge values, never pick what to watch.
+    alerts: list[RuleSpec] = Field(default_factory=list)
 
     @field_validator("discover")
     @classmethod

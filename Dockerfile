@@ -37,6 +37,8 @@ COPY --from=build /opt/venv /opt/venv
 COPY profiles /opt/ztnms/profiles
 # Validator thresholds (data, not code; ZTNMS_VALIDATIONS_DIR).
 COPY validations /opt/ztnms/validations
+# Default alert rules (data, not code; ZTNMS_ALERTS_DIR).
+COPY alerts /opt/ztnms/alerts
 # Shipped MIB sources (dependencies of imported vendor MIBs) and their compiled snapshot.
 COPY --from=build /opt/ztnms/mibs /opt/ztnms/mibs
 ENV PATH=/opt/venv/bin:$PATH \
@@ -45,6 +47,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     ZTNMS_IMAGE_VERSION=${ZTNMS_VERSION} \
     ZTNMS_PROFILES_DIR=/opt/ztnms/profiles \
     ZTNMS_VALIDATIONS_DIR=/opt/ztnms/validations \
+    ZTNMS_ALERTS_DIR=/opt/ztnms/alerts \
     ZTNMS_MIBS_DIR=/opt/ztnms/mibs
 USER 10001:10001
 EXPOSE 8480

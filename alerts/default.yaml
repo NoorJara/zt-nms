@@ -1,0 +1,59 @@
+# Default alert rules (M7, ADR-036). They judge a KIND of metric (metric_key), never a device or a
+# vendor, and contain no OIDs. A vendor profile (`alerts:`), the transceiver's own limits and the
+# operator's rules refine these: the most specific rule for the same severity and direction wins.
+# trigger = limit that opens the alert; recover = the (looser) limit that closes it (hysteresis);
+# for_s = how long the breach must last before it opens.
+rules:
+  # --- the node itself (reachability, from the poller) --------------------------------------
+  - {id: node-down, metric: node.status, op: not_healthy, severity: critical,
+     title: "Nodo sin respuesta"}
+
+  # --- load ----------------------------------------------------------------------------------
+  - {id: cpu-high, metric: cpu.usage, op: gt, trigger: 85, recover: 75, for_s: 300,
+     severity: warning, title: "CPU alta"}
+  - {id: cpu-critical, metric: cpu.usage, op: gt, trigger: 95, recover: 90, for_s: 300,
+     severity: critical, title: "CPU crítica"}
+  - {id: mem-high, metric: mem.usage, op: gt, trigger: 90, recover: 85, for_s: 300,
+     severity: warning, title: "Memoria alta"}
+  - {id: mem-critical, metric: mem.usage, op: gt, trigger: 97, recover: 94, for_s: 300,
+     severity: critical, title: "Memoria crítica"}
+  - {id: temp-high, metric: sensor.temperature, op: gt, trigger: 70, recover: 65, for_s: 300,
+     severity: warning, title: "Temperatura alta"}
+  - {id: temp-critical, metric: sensor.temperature, op: gt, trigger: 85, recover: 80, for_s: 120,
+     severity: critical, title: "Temperatura crítica"}
+
+  # --- interfaces ----------------------------------------------------------------------------
+  - {id: if-down, metric: if.oper_status, op: not_healthy, severity: critical,
+     title: "Interfaz caída"}
+  - {id: if-errors-in, metric: if.in_errors, op: gt, trigger: 1, recover: 0, for_s: 600,
+     severity: warning, title: "Errores de entrada"}
+  - {id: if-errors-out, metric: if.out_errors, op: gt, trigger: 1, recover: 0, for_s: 600,
+     severity: warning, title: "Errores de salida"}
+
+  # --- optics: fallback limits (a transceiver that reports its own limits uses those) ---------
+  - {id: optic-rx-low, metric: optic.rx_power, op: lt, trigger: -20, recover: -19, for_s: 300,
+     severity: warning, title: "Potencia Rx baja"}
+  - {id: optic-rx-lost, metric: optic.rx_power, op: lt, trigger: -30, recover: -28, for_s: 0,
+     severity: critical, title: "Potencia Rx perdida"}
+  - {id: optic-rx-high, metric: optic.rx_power, op: gt, trigger: -1, recover: -2, for_s: 300,
+     severity: warning, title: "Potencia Rx alta"}
+  - {id: optic-tx-low, metric: optic.tx_power, op: lt, trigger: -9, recover: -8, for_s: 300,
+     severity: warning, title: "Potencia Tx baja"}
+  - {id: optic-tx-high, metric: optic.tx_power, op: gt, trigger: 3, recover: 2, for_s: 300,
+     severity: warning, title: "Potencia Tx alta"}
+  - {id: optic-temp-high, metric: optic.temperature, op: gt, trigger: 70, recover: 65, for_s: 300,
+     severity: warning, title: "Temperatura del transceptor alta"}
+
+  # --- protocols and MPLS (a session that is not in its healthy state) -----------------------
+  - {id: bgp-down, metric: bgp.peer_state, op: not_healthy, severity: critical,
+     title: "Sesión BGP caída"}
+  - {id: ospf-down, metric: ospf.neighbor_state, op: not_healthy, severity: critical,
+     title: "Vecino OSPF caído"}
+  - {id: ldp-down, metric: mpls.ldp_session_state, op: not_healthy, severity: critical,
+     title: "Sesión LDP caída"}
+  - {id: pw-down, metric: mpls.pw_oper_status, op: not_healthy, severity: critical,
+     title: "Pseudowire caído"}
+  - {id: tunnel-down, metric: mpls.tunnel_oper_status, op: not_healthy, severity: warning,
+     title: "Túnel MPLS caído"}
+  - {id: vrf-down, metric: mpls.vrf_oper_status, op: not_healthy, severity: warning,
+     title: "VRF caída"}

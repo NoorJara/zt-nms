@@ -25,6 +25,7 @@ CONFIG_GLOBS = [
     "packaging/**/*",
     "policies/**/*",
     "validations/**/*",
+    "alerts/**/*",
     "src/**/*.yaml",
     "src/**/*.yml",
     "src/**/*.json",
