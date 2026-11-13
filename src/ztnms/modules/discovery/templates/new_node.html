@@ -3,21 +3,27 @@
 {% block content %}
 <h1>Agregar nodo</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if not sites %}
-<p class="alert warn">Primero cree un <a href="/inventory/sites">sitio</a>.</p>
-{% else %}
 <section class="card narrow-card wide">
   <form method="post" action="/m/discovery/nodes/new" class="form" id="node-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
       <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
-      <label>Sitio
-        <select name="site_id" required>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+      <label>POP <span class="muted small">(nemónico; escriba para buscar)</span>
+        <input name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
+        <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
       </label>
       <label>Rol
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
     </div>
+    <details{% if form.get('create_pop') %} open{% endif %}>
+      <summary>¿El POP no existe todavía? Crearlo aquí</summary>
+      <div class="row">
+        <label class="check"><input type="checkbox" name="create_pop" value="1"{% if form.get('create_pop') %} checked{% endif %}> crear el POP con ese nemónico</label>
+        <label>Nombre del POP <input name="pop_name" maxlength="120" value="{{ form.get('pop_name', '') }}" placeholder="(por defecto, el nemónico)"></label>
+        <label>Tipo <select name="pop_tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if form.get('pop_tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+      </div>
+    </details>
     <input type="hidden" name="version" value="v2c">
     <div class="row">
       <label>Community SNMP v2c <span class="muted small">(la red usa v2c: basta esto)</span>
@@ -59,5 +65,4 @@
     <div id="test-result"></div>
   </form>
 </section>
-{% endif %}
 {% endblock %}

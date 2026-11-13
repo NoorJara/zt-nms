@@ -49,7 +49,7 @@ class NavItem:
 CORE_MENU: list[NavItem] = [
     NavItem("Inicio", "/", UserRole.VIEWER),
     NavItem("Nodos", "/inventory/nodes", UserRole.VIEWER),
-    NavItem("Sitios", "/inventory/sites", UserRole.VIEWER),
+    NavItem("POPs", "/inventory/pops", UserRole.VIEWER),
     NavItem("Documentos", "/documents", UserRole.VIEWER),
     NavItem("Credenciales SNMP", "/inventory/credentials", UserRole.ADMIN),
     NavItem("Políticas", "/inventory/policies", UserRole.ADMIN),
@@ -253,6 +253,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         policies,
         users,
     )
+    from ztnms.web.routes import pops as pops_routes
 
     app.include_router(health.router)
     app.include_router(auth_pages.router)
@@ -261,6 +262,8 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(policies.router)
     app.include_router(catalog.router)
     app.include_router(inventory.router)
+    app.include_router(pops_routes.pops_router)
+    app.include_router(pops_routes.sites_alias_router)  # old name of the same API
     app.include_router(data.router)
     app.include_router(audit.router)
     app.include_router(backups.router)

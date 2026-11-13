@@ -73,7 +73,22 @@ def snap_credential(cred: SnmpCredential) -> dict[str, Any]:
 
 
 def snap_site(site: Site) -> dict[str, Any]:
-    return _pick(site, ("name", "region", "snmp_credential_id", "cli_method", "cli_port"))
+    return _pick(
+        site,
+        (
+            "name",
+            "nemonico",
+            "tipo",
+            "region",
+            "direccion",
+            "comuna",
+            "lat",
+            "lon",
+            "snmp_credential_id",
+            "cli_method",
+            "cli_port",
+        ),
+    )
 
 
 def snap_node(node: Node) -> dict[str, Any]:

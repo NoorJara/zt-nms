@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth, candidates, pipeline
+from ztnms.core import auth, candidates, pipeline, pops
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
@@ -40,7 +40,14 @@ async def _vendors() -> list[str]:
 async def _form_page(
     request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
 ) -> Response:
-    sites = list((await db.execute(select(Site).order_by(Site.name))).scalars())
+    # type-to-search list of POPs (the field is a text box with suggestions, not a 10,000-line menu)
+    sites = list(
+        (
+            await db.execute(
+                select(Site).where(Site.nemonico.is_not(None)).order_by(Site.nemonico).limit(5000)
+            )
+        ).scalars()
+    )
     creds = list((await db.execute(select(SnmpCredential).order_by(SnmpCredential.name))).scalars())
     default_id = await inv.get_default_credential_id(db)
     default = next((c for c in creds if c.id == default_id), None)
@@ -49,6 +56,7 @@ async def _form_page(
         "discovery/new_node.html",
         info,
         sites=sites,
+        pop_types=await pops.type_codes(db),
         credentials=creds,
         default=default,
         roles=list(inv.NodeRole),
@@ -57,6 +65,26 @@ async def _form_page(
         status_code=status_code,
         **ctx,
     )
+
+
+async def _resolve_pop(db: Any, form: dict[str, str]) -> int:
+    """The POP of a new node: ``pop`` (mnemonic, maybe created here) or the legacy ``site_id``."""
+    legacy = _opt_int(form.get("site_id"))
+    code = pops.validate_nemonico(form.get("pop", ""))
+    if code is None:
+        if legacy:
+            return legacy
+        raise inv.InventoryError("Indique el POP (nemónico) del nodo.")
+    site = await pops.by_nemonico(db, code)
+    if site is not None:
+        return int(site.id)
+    if form.get("create_pop") != "1":
+        raise inv.InventoryError(
+            f"El POP {code} no existe. Márquelo en «Crearlo aquí» para crearlo con el nodo."
+        )
+    site = await inv.save_site(db, site=None, name=form.get("pop_name", "").strip() or code)
+    await pops.apply_fields(db, site, nemonico=code, tipo=form.get("pop_tipo", ""))
+    return int(site.id)
 
 
 @pages.get("/nodes/new")
@@ -82,10 +110,11 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                     community=form["community"],
                 )
                 cred_id = created.id
+            site_id = await _resolve_pop(db, form)
             node = await inv.create_node(
                 db,
                 mgmt_ip=form.get("mgmt_ip", ""),
-                site_id=_opt_int(form.get("site_id")) or 0,
+                site_id=site_id,
                 role=inv.NodeRole(form.get("role") or inv.NodeRole.OTHER.value),
                 snmp_credential_id=cred_id,
                 cli_method=inv.CliMethod(form["cli_method"]) if form.get("cli_method") else None,
@@ -93,7 +122,7 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 hint_vendor=form.get("hint_vendor"),
                 hint_model=form.get("hint_model"),
             )
-    except (inv.InventoryError, ValueError) as exc:
+    except (inv.InventoryError, pops.PopError, ValueError) as exc:
         return await _form_page(request, db, info, form=form, error=str(exc), status_code=400)
     queued = await pipeline.enqueue(db, node.id, get_state(request).modules.pipeline_stages)
     await audit_action(

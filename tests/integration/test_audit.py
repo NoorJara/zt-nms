@@ -55,6 +55,17 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/credentials/default"): "credential.default",
     ("POST", "/inventory/credentials/{cred_id}/delete"): "credential.delete",
     ("POST", "/inventory/sites"): "site.create",
+    ("POST", "/inventory/pops"): "site.create",
+    ("POST", "/api/v1/pops"): "site.create",
+    ("PUT", "/api/v1/pops/{nemonico}"): "site.update",
+    ("DELETE", "/api/v1/pops/{nemonico}"): "site.delete",
+    ("POST", "/api/v1/pops/types"): "pop_type.create",
+    ("DELETE", "/api/v1/pops/types/{code}"): "pop_type.delete",
+    ("POST", "/api/v1/sites"): "site.create",
+    ("PUT", "/api/v1/sites/{nemonico}"): "site.update",
+    ("DELETE", "/api/v1/sites/{nemonico}"): "site.delete",
+    ("POST", "/api/v1/sites/types"): "pop_type.create",
+    ("DELETE", "/api/v1/sites/types/{code}"): "pop_type.delete",
     ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
     ("POST", "/inventory/nodes/{node_id}/pipeline/retry"): "node.pipeline_retry",
     ("POST", "/inventory/nodes/{node_id}/catalog/{category}"): "catalog.update",
@@ -231,6 +242,11 @@ def test_every_write_action_is_audited_without_secrets(
     assert r.status_code == 303, r.text
     r = web.post("/m/mibdb/imports/folder", data={"csrf_token": token, "folder": "vendor"})
     assert r.status_code == 303, r.text
+    hdr = {"X-CSRF-Token": token}  # POPs API (ADR-037): create, type add/remove, delete
+    assert web.post("/api/v1/pops", headers=hdr, json={"nemonico": "TPAUD1"}).status_code == 201
+    assert web.post("/api/v1/pops/types", headers=hdr, json={"code": "TPAUD-T"}).status_code == 201
+    assert web.delete("/api/v1/pops/types/TPAUD-T", headers=hdr).status_code == 204
+    assert web.delete("/api/v1/pops/TPAUD1", headers=hdr).status_code == 204
     run(_clear_backup_requests(settings))
     assert web.post("/admin/backups/run", data={"csrf_token": token}).status_code == 303
     web.post("/logout", data={"csrf_token": token})

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
-from ztnms.core import audit, auth, export, pipeline
+from ztnms.core import audit, auth, export, pipeline, pops
 from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
@@ -40,6 +40,10 @@ def _box(request: Request) -> SecretBox:
 
 def _opt_int(value: Any) -> int | None:
     return int(value) if value not in (None, "") else None
+
+
+def _opt_float(value: Any) -> float | None:
+    return float(str(value).replace(",", ".")) if value not in (None, "") else None
 
 
 def _opt_enum(cls: Any, value: Any) -> Any:
@@ -221,10 +225,19 @@ async def credential_delete(request: Request, db: DB, info: CredAdmin, cred_id: 
 async def _sites_page(
     request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
 ) -> Response:
-    sites = list((await db.execute(select(Site).order_by(Site.name))).scalars())
-    counts = dict(
-        (await db.execute(select(Node.site_id, func.count()).group_by(Node.site_id))).all()
+    qp = request.query_params
+    page = await pops.list_pops(
+        db,
+        q=qp.get("q", ""),
+        tipo=qp.get("tipo", ""),
+        page=int(qp["page"]) if qp.get("page", "").isdigit() else 1,
+        per_page=50,
     )
+    sites = [s for s, _ in page.rows]
+    counts = {s.id: n for s, n in page.rows}
+    editing = ctx.get("editing")
+    if editing is not None and editing not in sites:
+        sites.append(editing)  # the one being edited is always listed, wherever the page is
     creds = await credential_choices(db)
     return render(
         request,
@@ -232,6 +245,8 @@ async def _sites_page(
         info,
         sites=sites,
         counts=counts,
+        pop_page=page,
+        pop_types=await pops.type_codes(db),
         credentials=creds,
         cli_credentials=list(
             (await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars()
@@ -246,11 +261,13 @@ async def _sites_page(
     )
 
 
+@router.get("/pops")
 @router.get("/sites")
 async def sites(request: Request, db: DB, info: Viewer) -> Response:
     return await _sites_page(request, db, info)
 
 
+@router.get("/pops/{site_id}")
 @router.get("/sites/{site_id}")
 async def site_edit(request: Request, db: DB, info: Editor, site_id: int) -> Response:
     site = await db.get(Site, site_id)
@@ -259,6 +276,7 @@ async def site_edit(request: Request, db: DB, info: Editor, site_id: int) -> Res
     return await _sites_page(request, db, info, editing=site)
 
 
+@router.post("/pops", dependencies=[CSRF])
 @router.post("/sites", dependencies=[CSRF])
 async def site_save(request: Request, db: DB, info: Editor) -> Response:
     form = await _form(request)
@@ -269,14 +287,28 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
     before = snap_site(existing) if existing else None
     try:
         async with db.begin_nested():
+            code = pops.validate_nemonico(form.get("nemonico", ""))
+            name = form.get("name", "").strip() or code or ""
             site = await inv.save_site(
                 db,
                 site=existing,
-                name=form.get("name", ""),
+                name=name,
                 region=form.get("region", ""),
                 snmp_credential_id=_opt_int(form.get("snmp_credential_id")),
                 cli_method=_opt_enum(inv.CliMethod, form.get("cli_method")),
                 cli_port=_opt_int(form.get("cli_port")),
+            )
+            await pops.apply_fields(
+                db,
+                site,
+                nemonico=code,
+                tipo=form.get("tipo", ""),
+                direccion=form.get("direccion", ""),
+                comuna=form.get("comuna", ""),
+                lat=_opt_float(form.get("lat")),
+                lon=_opt_float(form.get("lon")),
+                # the POP routes demand a mnemonic for a new POP; legacy /sites stays lenient
+                require_nemonico=existing is None and request.url.path.endswith("/pops"),
             )
             await pool.set_chain(
                 db,
@@ -284,7 +316,7 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
                 site.id,
                 [_opt_int(form.get(f"cred_{i}")) for i in (1, 2, 3)],
             )
-    except (inv.InventoryError, pool.CliCredentialsError, ValueError) as exc:
+    except (inv.InventoryError, pool.CliCredentialsError, pops.PopError, ValueError) as exc:
         return await _sites_page(
             request, db, info, error=str(exc), editing=existing, status_code=400
         )
@@ -297,7 +329,7 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
         "site.create" if existing is None else "site.update",
         object_type="site",
         object_id=site.id,
-        summary=f"Sitio {site.name} guardado",
+        summary=f"POP {site.nemonico or site.name} guardado",
         before=before,
         after=after,
     )
@@ -305,7 +337,7 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
     log.info(
         "site_saved", by=info.user.id, site_id=site.id, snmp_credential_id=site.snmp_credential_id
     )
-    return RedirectResponse("/inventory/sites?saved=1", status_code=303)
+    return RedirectResponse("/inventory/pops?saved=1", status_code=303)
 
 
 # --- nodes --------------------------------------------------------------------------------------
@@ -320,15 +352,18 @@ async def nodes(
     vendor: str = "",
     role: str = "",
     status: str = "",
+    nopop: str = "",
 ) -> Response:
     flt = export.Filter(
         site_id=_opt_int(site) if site.isdigit() else None, vendor=vendor, role=role
     )
     stmt = flt.apply(
-        select(Node, Site.name)
-        .join(Site, Site.id == Node.site_id)
-        .order_by(Site.name, Node.mgmt_ip)
+        select(Node, Site.name, Site.nemonico, Site.attrs)
+        .outerjoin(Site, Site.id == Node.site_id)
+        .order_by(Site.nemonico.nulls_last(), Site.name, Node.mgmt_ip)
     )
+    if nopop == "1":
+        stmt = stmt.where(pops.without_pop_clause())
     if status in ("up", "down", "warning", "unmonitored"):
         stmt = stmt.where(Node.mon_status == status)
     else:
@@ -337,7 +372,7 @@ async def nodes(
     rows = (await db.execute(stmt)).all()
     sites_ = list((await db.execute(select(Site).order_by(Site.name))).scalars())
     stages = get_state(request).modules.pipeline_stages
-    ids = [n.id for n, _ in rows]
+    ids = [r[0].id for r in rows]
     by_node: dict[int, dict[str, Any]] = {}
     if ids:
         for st in (await db.execute(select(NodeStage).where(NodeStage.node_id.in_(ids)))).scalars():
@@ -364,6 +399,7 @@ async def nodes(
         rows=rows,
         sites=sites_,
         site_filter=flt.site_id,
+        nopop=nopop == "1",
         vendor_filter=vendor,
         role_filter=role,
         status_filter=status,

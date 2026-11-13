@@ -3,9 +3,10 @@
 {% block content %}
 <h1>Nodos</h1>
 <form method="get" action="/inventory/nodes" class="row">
-  <label>Sitio
-    <select name="site"><option value="">(todos)</option>{% for s in sites %}<option value="{{ s.id }}"{% if site_filter == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+  <label>POP
+    <select name="site"><option value="">(todos)</option>{% for s in sites %}<option value="{{ s.id }}"{% if site_filter == s.id %} selected{% endif %}>{{ s.nemonico or s.name }}{% if s.nemonico and s.name != s.nemonico %} — {{ s.name }}{% endif %}</option>{% endfor %}</select>
   </label>
+  <label class="check"><input type="checkbox" name="nopop" value="1"{% if nopop %} checked{% endif %}> sin POP</label>
   <label>Vendor
     <select name="vendor"><option value="">(todos)</option>{% for v in vendors %}<option value="{{ v }}"{% if vendor_filter == v %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
   </label>
@@ -27,9 +28,9 @@
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>IP</th><th>Nombre</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>Sitio</th><th>Estado</th><th>Monitoreo</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
+    <thead><tr><th>IP</th><th>Nombre</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>POP</th><th>Estado</th><th>Monitoreo</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
     <tbody>
-    {% for n, site_name in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
+    {% for n, site_name, nemonico, site_attrs in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
     <tr>
       <td><a href="/inventory/nodes/{{ n.id }}">{{ n.mgmt_ip }}</a></td>
       <td>{{ n.sys_name or '—' }}</td>
@@ -38,7 +39,7 @@
       <td>{{ n.model or '—' }}</td>
       <td>{{ n.os or '' }} {{ n.os_version or '' }}{% if fp.get('os_release') %} <span class="small muted">{{ fp.get('os_release') }}</span>{% endif %}</td>
       <td class="small">{{ sn.get('version', '—') }}</td>
-      <td>{{ site_name }}</td>
+      <td>{% if nemonico and not (site_attrs or {}).get('nemonico_provisional') %}<strong>{{ nemonico }}</strong>{% else %}<span class="muted" title="sin nemónico confirmado">{{ site_name }}</span>{% endif %}</td>
       <td><span class="status status-{{ n.status }}">{{ n.status }}</span></td>
       <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}" title="{{ n.mon_detail or '' }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span></td>
       <td>{% set ps = pipeline_state.get(n.id, 'none') %}{% if ps != 'none' %}<span class="stage stage-{{ ps }}">{{ {'pending': 'pendiente', 'running': 'en curso', 'ok': 'ok', 'failed': 'falló', 'blocked': 'bloqueada'}[ps] }}</span>{% else %}—{% endif %}</td>
