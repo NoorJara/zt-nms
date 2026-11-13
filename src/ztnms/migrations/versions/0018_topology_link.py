@@ -34,8 +34,15 @@ def upgrade() -> None:
         sa.Column("evidence", sa.String(255), nullable=False),
         sa.Column("matched", sa.String(20), nullable=False),  # the mnemonic found
         sa.Column("confidence", sa.Float, nullable=False),
-        sa.Column("first_seen_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.Column("last_seen_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "first_seen_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.Column(
+            "last_seen_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_topology_link"),
         sa.ForeignKeyConstraint(
             ["node_id"], ["node.id"], name="fk_topology_link_node_id", ondelete="CASCADE"

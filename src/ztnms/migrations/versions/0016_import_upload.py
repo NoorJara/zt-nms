@@ -32,7 +32,9 @@ def upgrade() -> None:
         sa.Column("columns", postgresql.JSONB, nullable=False),
         sa.Column("rows", postgresql.JSONB, nullable=False),
         sa.Column("row_count", sa.Integer, nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_import_upload"),
         sa.ForeignKeyConstraint(
             ["user_id"], ["app_user.id"], name="fk_import_upload_user_id", ondelete="SET NULL"

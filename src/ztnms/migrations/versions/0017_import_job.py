@@ -37,7 +37,9 @@ def upgrade() -> None:
         sa.Column("discover_cursor", sa.Integer, nullable=False, server_default="0"),
         sa.Column("discovered", sa.Integer, nullable=False, server_default="0"),
         sa.Column("message", sa.String(300)),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.Column("started_at", sa.DateTime(timezone=True)),
         sa.Column("heartbeat_at", sa.DateTime(timezone=True)),
         sa.Column("finished_at", sa.DateTime(timezone=True)),
