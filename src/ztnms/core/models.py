@@ -207,12 +207,31 @@ class CliCredentialLink(Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class PopType(Base):
+    """Editable list of POP types (``site.tipo`` references ``code``)."""
+
+    __tablename__ = "pop_type"
+
+    code: Mapped[str] = mapped_column(String(50), primary_key=True)
+    label: Mapped[str] = mapped_column(String(80))
+    sort: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+
+
 class Site(Base):
+    """A site. In the UI and the API it is called POP (ADR-037); the table keeps its name."""
+
     __tablename__ = "site"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120), unique=True)
+    # POP (ADR-037): a site is a physical point of presence identified by a unique mnemonic
+    nemonico: Mapped[str | None] = mapped_column(String(20), unique=True)
+    tipo: Mapped[str | None] = mapped_column(
+        ForeignKey("pop_type.code", onupdate="CASCADE", ondelete="RESTRICT")
+    )
     region: Mapped[str | None] = mapped_column(String(120))
+    direccion: Mapped[str | None] = mapped_column(String(300))
+    comuna: Mapped[str | None] = mapped_column(String(100))
     lat: Mapped[float | None] = mapped_column(Float)
     lon: Mapped[float | None] = mapped_column(Float)
     snmp_credential_id: Mapped[int | None] = mapped_column(
