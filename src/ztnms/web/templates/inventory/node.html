@@ -30,6 +30,7 @@
       {% if modules_active.get('topology') %} · <a href="/m/topology/neighbours?node_id={{ node.id }}">Vecinos LLDP</a>{% endif %}</dd>
   </dl>
 </section>
+{% set tiles = status_tiles %}{% include "inventory/_node_status.html" %}
 {% include "inventory/_pipeline.html" %}
 <section class="card" id="interfaces">
   <h2>Interfaces</h2>

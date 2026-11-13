@@ -1,0 +1,11 @@
+<section class="card" id="node-status" hx-get="/inventory/nodes/{{ node_id }}/status" hx-trigger="every 30s" hx-swap="outerHTML">
+  <h2>Estado actual</h2>
+  <div class="tiles">
+    {% for t in tiles %}
+    <span class="tile tile-{{ t.state }}" title="{{ t.detail or ('Sin lectura reciente: el dato no existe en este nodo, no está en monitoreo o el poller no lo leyó en los últimos 15 min') }}"{% if t.state == 'na' %} aria-label="{{ t.label }}: no disponible"{% endif %}>
+      <span class="tile-n">{{ t.text }}</span><span class="tile-l">{{ t.label }}</span></span>
+    {% endfor %}
+  </div>
+  <p class="muted small">Últimas lecturas del poller (se actualizan solas cada 30 s). «N/A» = ese dato no existe para el nodo o no se está monitoreando;
+    <a href="/inventory/nodes/{{ node_id }}/catalog">actívelo en el catálogo</a>. Colores: verde normal, amarillo aviso, rojo crítico.</p>
+</section>

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 
-from ztnms.core import audit, auth, export, node_interfaces, pipeline, pops
+from ztnms.core import audit, auth, export, node_interfaces, node_status, pipeline, pops
 from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
@@ -512,6 +512,15 @@ async def _interfaces_ctx(db: DB, node_id: int, flt: str) -> dict[str, Any]:
     }
 
 
+@router.get("/nodes/{node_id}/status")
+async def node_status_fragment(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
+    """HTMX fragment: the node's current CPU / RAM / uptime / temperature (polled values)."""
+    if await db.get(Node, node_id) is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    tiles = await node_status.status_tiles(db, node_id)
+    return render(request, "inventory/_node_status.html", info, node_id=node_id, tiles=tiles)
+
+
 @router.get("/nodes/{node_id}/interfaces")
 async def node_interfaces_fragment(
     request: Request, db: DB, info: Viewer, node_id: int, filter: str = ""
@@ -548,6 +557,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         "inventory/node.html",
         info,
         manuals=manuals,
+        status_tiles=await node_status.status_tiles(db, node_id),
         **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),
         node=node,
         site=site,
