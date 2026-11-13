@@ -655,3 +655,20 @@ El transporte del medio (MW, FO) no es parte de zt-nms hoy: vendrá de Neo4j (AD
 **Consecuencias:** migración 0015 (tipos + reglas); la UI muestra el tipo y permite filtrarlo; la importación asigna el tipo solo si el
 archivo lo trae (nunca lo inventa).
 
+## ADR-041 · 2026-11-13 · aceptada · Enlaces inferidos de la descripción de las interfaces (kind `descriptor`)
+**Contexto:** hay equipos (o vendors/roles enteros) que no dan LLDP, y sin vecinos no hay topología. Los operadores suelen nombrar los
+puertos por lo que hay al otro lado («UPLINK a ZM982»). ADR-033 fija que el LLDP se descubre solo por CLI; esto no es LLDP.
+**Decisión:**
+- Para los nodos **sin vecinos LLDP activos** (ni vistos por ellos ni como extremo remoto de otro), se leen el `ifAlias` y el `ifDescr` que
+  el discovery ya guardó en `node_component` (no se consulta nada a la red) y se buscan tokens con el patrón `ZTNMS_DESCRIPTOR_PATTERN`
+  (grupo 1 = candidato; por defecto letras+dígitos). Un candidato solo cuenta si es el **nemónico de un POP que existe**.
+- Se crea un enlace en `topology_link` con `kind = 'descriptor'` y `confidence` < 1 (alias 0,5; descr 0,3; LLDP = 1 por definición), con
+  el texto original como `evidence`. Si el POP tiene un solo nodo el extremo es ese nodo; si tiene varios, el enlace llega hasta el POP.
+- Nunca se enlazan: puertos que nombran dos POPs distintos (ambiguos), el propio POP del nodo, loopbacks y tokens que no son un POP.
+- **LLDP manda:** en cuanto el nodo (o su vecino) tiene LLDP activo, sus enlaces inferidos se borran, y un enlace inferido no se dibuja entre
+  dos nodos que LLDP ya une. Son datos derivados: se recalculan (etapa `descriptors` al incorporar, y cada `ZTNMS_DESCRIPTOR_EVERY_S`).
+- Se dibujan distinto (violeta a trazos, POP como hexágono) y se pueden ocultar; el panel dice que es una inferencia, con su confianza y su texto.
+- Configurable: `ZTNMS_DESCRIPTOR_PATTERN` (validado: sin cuantificadores anidados), `ZTNMS_DESCRIPTOR_FIELDS`, `ZTNMS_DESCRIPTOR_EVERY_S`.
+**Consecuencias:** migración 0018 (`topology_link`); una etapa nueva (`descriptors`) en el módulo `topology`; el validador no usa estos enlaces
+(solo LLDP, que tiene evidencia de ambos extremos). Un alias desactualizado produce un enlace falso: por eso la confianza baja y la leyenda.
+

@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core.models import LldpNeighbor, Node, Site
+from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
 from ztnms.modules.cli.parsers.lldp import canon_if
 
 STATUSES = ("up", "down", "warning", "unmonitored")
@@ -26,6 +26,7 @@ class Filters:
     vendor: str = ""
     status: str = ""
     isolated: bool = False  # also draw nodes that have no LLDP neighbour
+    hide_inferred: bool = False  # hide the links inferred from interface descriptions (ADR-041)
 
 
 @dataclass(slots=True)
@@ -38,6 +39,10 @@ class _Edge:
     directions: set[str] = field(default_factory=set)  # which ends reported it
     active: bool = False
     last_seen: str = ""
+    kind: str = "lldp"  # lldp | descriptor
+    confidence: float = 1.0  # LLDP is certain by definition
+    link_id: int = 0  # topology_link.id for inferred links
+    evidence: str = ""
 
 
 def _node_id(node_id: int) -> str:
@@ -119,6 +124,47 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
         edge.active = edge.active or r.state == "active"
         edge.last_seen = max(edge.last_seen, r.last_seen_at.isoformat())
 
+    lldp_pairs = {frozenset({e.a, e.b}) for e in edges.values()}
+    pop_nodes: dict[str, dict[str, Any]] = {}
+    if not flt.hide_inferred:
+        for ln in (
+            await db.execute(select(TopologyLink).order_by(TopologyLink.node_id, TopologyLink.id))
+        ).scalars():
+            n = nodes.get(ln.node_id)
+            if n is None:
+                continue
+            remote_known = ln.remote_node_id in nodes if ln.remote_node_id else False
+            if n.id not in scope and not (remote_known and ln.remote_node_id in scope):
+                continue
+            a = _node_id(ln.node_id)
+            if remote_known and ln.remote_node_id is not None:
+                b = _node_id(ln.remote_node_id)
+                if ln.node_id not in scope:
+                    context.add(ln.node_id)
+                if ln.remote_node_id not in scope:
+                    context.add(ln.remote_node_id)
+            else:
+                if flt.status or flt.vendor:
+                    continue
+                site = sites.get(ln.remote_site_id)
+                b = f"p{ln.remote_site_id}"
+                pop_nodes.setdefault(
+                    b,
+                    {
+                        "id": b,
+                        "label": (site.nemonico if site else ln.matched) or ln.matched,
+                        "status": "pop",
+                        "pop": ln.matched,
+                        "seen_by": [],
+                    },
+                )["seen_by"].append(n.sys_name or str(n.mgmt_ip))
+            if frozenset({a, b}) in lldp_pairs:
+                continue  # LLDP knows this adjacency: the inferred one adds nothing
+            edges[frozenset({(a, f"d{ln.id}"), (b, "")})] = _Edge(
+                a, b, ln.local_if, "", [ln.id], {a}, True, ln.last_seen_at.isoformat(),
+                "descriptor", ln.confidence, ln.id, ln.evidence,
+            )  # fmt: skip
+
     linked = {e.a for e in edges.values()} | {e.b for e in edges.values()}
     out_nodes: list[dict[str, Any]] = []
     status_of: dict[str, str] = {}
@@ -150,10 +196,38 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
     for gid, g in ghosts.items():
         status_of[gid] = "external"
         out_nodes.append({"data": g, "classes": "external"})
+    for gid, g in pop_nodes.items():
+        if gid in linked:
+            status_of[gid] = "pop"
+            out_nodes.append({"data": g, "classes": "pop"})
 
     out_edges: list[dict[str, Any]] = []
     for e in edges.values():
         if e.a not in status_of or e.b not in status_of:
+            continue
+        if e.kind == "descriptor":
+            out_edges.append(
+                {
+                    "data": {
+                        "id": f"d{e.link_id}",
+                        "link_id": e.link_id,
+                        "neighbour_id": 0,
+                        "kind": "descriptor",
+                        "confidence": e.confidence,
+                        "source": e.a,
+                        "target": e.b,
+                        "source_if": e.a_if,
+                        "target_if": "",
+                        "label": f"{e.a_if} ≈ {e.evidence[:30]}",
+                        "state": "inferred",
+                        "evidence": e.evidence,
+                        "lldp_active": False,
+                        "both_sides": False,
+                        "last_seen": e.last_seen,
+                    },
+                    "classes": "inferred descriptor",
+                }
+            )
             continue
         both = len(e.directions) == 2
         state = edge_state(
@@ -174,6 +248,8 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
                     "target_if": e.b_if,
                     "label": f"{e.a_if} ↔ {e.b_if}",
                     "state": state,
+                    "kind": "lldp",
+                    "confidence": 1.0,
                     "lldp_active": e.active,
                     "both_sides": both,
                     "last_seen": e.last_seen,

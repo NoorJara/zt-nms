@@ -43,6 +43,18 @@ async def _refresh(ctx: WorkerContext) -> None:
     await lldp_refresh(ctx)
 
 
+async def _descriptors_stage(ctx: StageContext) -> StageOutcome:
+    from ztnms.modules.topology.stage import descriptors_stage
+
+    return await descriptors_stage(ctx)
+
+
+async def _descriptors_worker(ctx: WorkerContext) -> None:
+    from ztnms.modules.topology.worker import descriptor_refresh
+
+    await descriptor_refresh(ctx)
+
+
 MODULE = ModuleManifest(
     name="topology",
     version="1.0.0",
@@ -57,7 +69,10 @@ MODULE = ModuleManifest(
         "topology.view": UserRole.VIEWER,
         "topology.refresh": UserRole.OPERATOR,
     },
-    workers=(WorkerSpec("lldp_refresh", ProcessRole.WORKER, _refresh),),
+    workers=(
+        WorkerSpec("lldp_refresh", ProcessRole.WORKER, _refresh),
+        WorkerSpec("descriptor_links", ProcessRole.WORKER, _descriptors_worker),
+    ),
     pipeline_stages=(
         PipelineStage(
             "lldp",
@@ -66,6 +81,14 @@ MODULE = ModuleManifest(
             _lldp,
             depends_on=("identify",),
             enabled=lambda policy: policy.part_enabled(Category.LLDP),
+        ),
+        # links inferred from interface descriptions, only for nodes without LLDP (ADR-041)
+        PipelineStage(
+            "descriptors",
+            "Enlaces por descripción",
+            50,
+            _descriptors_stage,
+            depends_on=("discover",),
         ),
     ),
 )

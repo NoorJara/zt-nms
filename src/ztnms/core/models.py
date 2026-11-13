@@ -382,6 +382,34 @@ class ImportUpload(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class TopologyLink(Base):
+    """A link inferred from an interface description (ADR-041); derived data, confidence < 1."""
+
+    __tablename__ = "topology_link"
+    __table_args__ = (
+        UniqueConstraint("node_id", "local_if", "remote_site_id", "kind", name="uq_topology_link"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"), index=True)
+    local_if: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(16), default="descriptor", server_default="descriptor")
+    remote_site_id: Mapped[int] = mapped_column(
+        ForeignKey("site.id", ondelete="CASCADE"), index=True
+    )
+    remote_node_id: Mapped[int | None] = mapped_column(ForeignKey("node.id", ondelete="SET NULL"))
+    source_field: Mapped[str] = mapped_column(String(8))
+    evidence: Mapped[str] = mapped_column(String(255))
+    matched: Mapped[str] = mapped_column(String(20))
+    confidence: Mapped[float] = mapped_column(Float)
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class ImportJob(Base):
     """A confirmed mapped import running in the background (progress for the web page)."""
 

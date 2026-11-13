@@ -14,3 +14,13 @@ async def lldp_stage(ctx: StageContext) -> StageOutcome:
     except RuntimeError as exc:
         return StageOutcome(StageStatus.FAILED, str(exc))
     return StageOutcome(StageStatus.OK, None, summary.as_dict())
+
+
+async def descriptors_stage(ctx: StageContext) -> StageOutcome:
+    """Links inferred from interface descriptions (ADR-041): only for nodes with no LLDP."""
+    from ztnms.modules.topology import descriptors
+
+    async with ctx.db() as db:
+        stats = await descriptors.rebuild(db, ctx.settings, node_ids=[ctx.node_id])
+        await db.commit()
+    return StageOutcome(StageStatus.OK, None, stats)

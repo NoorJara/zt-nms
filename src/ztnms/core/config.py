@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     import_max_mb: int = Field(default=20, ge=1, le=200)
     import_max_rows: int = Field(default=50_000, ge=100, le=500_000)
     import_discovery_concurrency: int = Field(default=5, ge=1, le=100)
+    # Links inferred from interface descriptions (ADR-041): which text to read and how often.
+    descriptor_pattern: str = r"(?<![A-Za-z0-9])([A-Za-z]{1,6}[0-9]{1,5})(?![A-Za-z0-9])"
+    descriptor_fields: str = "alias,descr"
+    descriptor_every_s: int = Field(default=3600, ge=60)
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
     modules: str = "about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting"
@@ -134,6 +138,29 @@ class Settings(BaseSettings):
         if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise ValueError(f"invalid log level: {value!r}")
         return level
+
+    @field_validator("descriptor_pattern")
+    @classmethod
+    def _check_descriptor_pattern(cls, value: str) -> str:
+        import re
+
+        if not value or len(value) > 300:
+            raise ValueError("ZTNMS_DESCRIPTOR_PATTERN must be 1..300 characters")
+        if re.search(r"\([^)]*[+*][^)]*\)\s*[+*{]", value):  # nested quantifiers: catastrophic
+            raise ValueError("ZTNMS_DESCRIPTOR_PATTERN has nested quantifiers (unsafe)")
+        try:
+            re.compile(value)
+        except re.error as exc:
+            raise ValueError(f"ZTNMS_DESCRIPTOR_PATTERN is not a valid regex: {exc}") from None
+        return value
+
+    @field_validator("descriptor_fields")
+    @classmethod
+    def _check_descriptor_fields(cls, value: str) -> str:
+        fields = [f.strip() for f in value.split(",") if f.strip()]
+        if not fields or any(f not in {"alias", "descr"} for f in fields):
+            raise ValueError("ZTNMS_DESCRIPTOR_FIELDS: use alias, descr or both (comma separated)")
+        return ",".join(fields)
 
     @field_validator("poller_shard")
     @classmethod

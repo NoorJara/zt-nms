@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var COLORS = { up: "#1f7a3a", down: "#b42318", warning: "#b7791f", unmonitored: "#667085", external: "#98a2b3" };
-  var EDGE = { ok: "#1f7a3a", warn: "#b7791f", down: "#b42318", unknown: "#98a2b3" };
+  var EDGE = { ok: "#1f7a3a", warn: "#b7791f", down: "#b42318", unknown: "#98a2b3", inferred: "#7a5af8" };
   var cy = null;
   var form = document.getElementById("topo-filters");
   var detail = document.getElementById("detail");
@@ -70,6 +70,14 @@
     detail.appendChild(p);
   }
 
+  function popPanel(d) {
+    detail.textContent = "";
+    var h = document.createElement("h3"); h.textContent = "POP " + d.label; detail.appendChild(h);
+    var p = document.createElement("p"); p.className = "muted";
+    p.textContent = "Punto de presencia con varios equipos (o ninguno monitoreado): lo nombran las interfaces de " + (d.seen_by || []).join(", ") + ". Enlaces inferidos por descripción, no por LLDP.";
+    detail.appendChild(p);
+  }
+
   function ajax(url, label) {
     setDetailText(label);
     window.htmx.ajax("GET", url, { target: "#detail", swap: "innerHTML" });
@@ -86,12 +94,14 @@
           label: "data(label)", color: "#344054", "font-size": 11, "text-valign": "bottom", "text-margin-y": 4,
           width: 26, height: 26, "border-width": 2, "border-color": "#fff" } },
         { selector: "node.external", style: { shape: "diamond", "background-color": "#fff", "border-color": "#98a2b3", "border-width": 2, "border-style": "dashed" } },
+        { selector: "node.pop", style: { shape: "hexagon", "background-color": "#eef4ff", "border-color": "#7a5af8", "border-width": 2, "border-style": "dashed" } },
         { selector: "node.context", style: { opacity: 0.55 } },
         { selector: "node.down", style: { shape: "round-rectangle" } },
         { selector: "edge", style: {
           width: 3, "curve-style": "bezier", "line-color": function (e) { return EDGE[e.data("state")] || EDGE.unknown; },
           "target-arrow-shape": "none" } },
         { selector: "edge.stale", style: { "line-style": "dashed" } },
+        { selector: "edge.descriptor", style: { "line-style": "dashed", width: 2, "line-dash-pattern": [4, 4] } },
         { selector: "edge.oneway", style: { "line-style": "dotted" } },
         { selector: ":selected", style: { "border-color": "#175cd3", "border-width": 4, "overlay-opacity": 0.08 } }
       ]
@@ -99,9 +109,14 @@
     cy.on("tap", "node", function (evt) {
       var d = evt.target.data();
       if (d.status === "external") { externalPanel(d); return; }
+      if (d.status === "pop") { popPanel(d); return; }
       ajax("/m/topology/panel/node/" + d.node_id, "Cargando nodo…");
     });
     cy.on("tap", "edge", function (evt) {
+      if (evt.target.data("kind") === "descriptor") {
+        ajax("/m/topology/panel/descriptor/" + evt.target.data("link_id"), "Cargando enlace inferido…");
+        return;
+      }
       ajax("/m/topology/panel/link/" + evt.target.data("neighbour_id"), "Leyendo el enlace en vivo (SNMP, unos segundos)…");
     });
     form.addEventListener("change", function (e) { if (e.target.name === "layout") { layout(); } else { load(); } });

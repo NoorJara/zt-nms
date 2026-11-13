@@ -65,3 +65,22 @@ async def lldp_refresh(ctx: WorkerContext) -> None:
         except Exception as exc:  # keep the worker alive
             log.warning("lldp_refresh_failed", error=type(exc).__name__)
         await asyncio.sleep(CHECK_EVERY_S)
+
+
+async def descriptor_refresh(ctx: WorkerContext) -> None:
+    """Every ``ZTNMS_DESCRIPTOR_EVERY_S``: recompute the links inferred from interface descriptions
+    for all nodes (new POPs, new aliases and new LLDP neighbours change them). No network I/O."""
+    from ztnms.modules.topology import descriptors
+
+    if ctx.db is None:
+        raise RuntimeError("the descriptor_links worker needs the database")
+    while True:
+        try:
+            async with ctx.db() as db:
+                stats = await descriptors.rebuild(db, ctx.settings)
+                await db.commit()
+            if stats["links"] or stats["removed"]:
+                log.info("descriptor_links_updated", **stats)
+        except Exception as exc:  # keep the worker alive; retried next cycle
+            log.warning("descriptor_links_failed", error=type(exc).__name__)
+        await asyncio.sleep(ctx.settings.descriptor_every_s)

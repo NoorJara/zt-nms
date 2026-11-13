@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
 from ztnms.core import auth, pipeline
-from ztnms.core.models import LldpNeighbor, Node, Site
+from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
 from ztnms.modules.topology import graph as graph_mod
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -25,8 +25,11 @@ pages = APIRouter()
 api = APIRouter()
 
 
-def _filters(site: str, vendor: str, status: str, isolated: str) -> graph_mod.Filters:
+def _filters(
+    site: str, vendor: str, status: str, isolated: str, hide_inferred: str = ""
+) -> graph_mod.Filters:
     return graph_mod.Filters(
+        hide_inferred=hide_inferred in ("1", "true", "on"),
         site=site.strip(),
         vendor=vendor.strip(),
         status=status if status in graph_mod.STATUSES else "",
@@ -42,9 +45,11 @@ async def graph_api(
     vendor: str = "",
     status: str = "",
     isolated: str = "",
+    hide_inferred: str = "",
 ) -> dict[str, Any]:
-    """Cytoscape JSON (``elements.nodes`` / ``elements.edges``) of the LLDP network graph."""
-    return await graph_mod.build_graph(db, _filters(site, vendor, status, isolated))
+    """Cytoscape JSON of the network graph: LLDP links (kind ``lldp``, confidence 1) and links
+    inferred from interface descriptions (kind ``descriptor``, confidence below 1)."""
+    return await graph_mod.build_graph(db, _filters(site, vendor, status, isolated, hide_inferred))
 
 
 @pages.get("/")
@@ -80,6 +85,25 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         rows=rows,
         live=live,
         validators=_validators_active(request),
+    )
+
+
+@pages.get("/panel/descriptor/{link_id}")
+async def descriptor_panel(request: Request, db: DB, info: Reader, link_id: int) -> Response:
+    link = await db.get(TopologyLink, link_id)
+    if link is None:
+        raise HTTPException(404, "Enlace no encontrado.")
+    node = await db.get(Node, link.node_id)
+    site = await db.get(Site, link.remote_site_id)
+    remote = await db.get(Node, link.remote_node_id) if link.remote_node_id else None
+    return render(
+        request,
+        "topology/_panel_descriptor.html",
+        info,
+        link=link,
+        node=node,
+        site=site,
+        remote=remote,
     )
 
 
