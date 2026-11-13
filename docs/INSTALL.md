@@ -134,6 +134,21 @@ En una actualización `install.sh`:
     conteo de alertas por severidad, sin nombres. En ntfy.sh público cualquiera que conozca el topic puede leer los avisos: use un servidor
     propio o un token. Sin esas variables no se envía nada.
 
+- desde 0.9.0 (M8, ADR-037/040/041): migraciones 0014 a 0018 (POPs, tipos y reglas de nemónico, carga de Excel, trabajos de importación,
+  enlaces inferidos). **No hay módulo nuevo**: `ZTNMS_MODULES` no cambia. Variables nuevas (opcionales, ver `.env.example`):
+  `ZTNMS_IMPORT_MAX_MB` (20), `ZTNMS_IMPORT_MAX_ROWS` (50000), `ZTNMS_IMPORT_DISCOVERY_CONCURRENCY` (5), `ZTNMS_DESCRIPTOR_PATTERN`,
+  `ZTNMS_DESCRIPTOR_FIELDS`, `ZTNMS_DESCRIPTOR_EVERY_S`.
+  - **POPs:** un sitio es un POP con un **nemónico único** (`ZM982`); los sitios que ya existían reciben uno provisional (derivado del
+    nombre, marcado «provisional»: confírmelo o corríjalo en «POPs»). Tipos de sitio editables (RE, POP, NOC, DATACENTER, CORE, …).
+    API `/api/v1/pops` (y `/api/v1/sites`, el nombre anterior).
+  - **Importar desde Excel (.xlsx):** «Alta masiva» → suba el archivo (no se guarda) → asigne columnas (no existe «community»: las credenciales
+    SNMP se eligen aparte) → vista previa obligatoria (POPs nuevos, nodos nuevos, ya existentes, conflictos) → confirmar. Corre en segundo
+    plano con avance; «lanzar el discovery» es opcional y va escalonado (`ZTNMS_IMPORT_DISCOVERY_CONCURRENCY` a la vez). Las reglas que
+    sacan el nemónico del hostname son datos editables en «POPs → Reglas de nemónico». Medición con 10.000 filas: `docs/bench/import-m8.md`.
+  - **Nodos sin LLDP:** si la descripción de una interfaz nombra el nemónico de un POP conocido, se dibuja un enlace «inferido» (violeta,
+    confianza menor que LLDP); desaparece en cuanto el nodo aprende vecinos LLDP.
+  - `make check-env` (desarrollo) compara `ZTNMS_MODULES` con la lista de fábrica sin tocar el `.env`.
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms
@@ -144,7 +159,7 @@ docker compose -p zt-nms down        # detener (los datos quedan en el volumen)
 docker compose -p zt-nms up -d       # volver a iniciar
 ```
 Configuración: edite `/opt/zt-nms/.env` y ejecute `docker compose -p zt-nms up -d`.
-Módulos activos: `ZTNMS_MODULES` (en 0.8.0: `about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting`; `discovery` requiere `snmp`, `topology` requiere `discovery` y `cli`, `validators` requiere `topology`). Al actualizar,
+Módulos activos: `ZTNMS_MODULES` (en 0.8.0 y 0.9.0: `about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting`; `discovery` requiere `snmp`, `topology` requiere `discovery` y `cli`, `validators` requiere `topology`). Al actualizar,
 si el valor seguía siendo el de fábrica de la versión anterior, el instalador lo actualiza solo; si lo
 personalizó, se respeta y se informa qué módulos nuevos hay.
 Perfiles de vendor: `/opt/ztnms/profiles` dentro de la imagen (`ZTNMS_PROFILES_DIR`); la API

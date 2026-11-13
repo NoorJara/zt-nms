@@ -16,7 +16,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M5 | Alertas + receptor de traps | ✅ |
 | M6 | UI de operación | ✅ |
 | M7 | Topología + laboratorio completo + empaquetado offline | ✅ |
-| M8 | Modelo POP/Sitio + importación masiva Excel | 🟨 |
+| M8 | Modelo POP/Sitio + importación masiva Excel | ✅ 2026-11-13 |
 | M9 | NMS Self-Health + métricas internas del sistema | ⬜ |
 | M10 | Discovery completo por vendor profile + selección masiva | ⬜ |
 | M11 | Perfiles de transporte (óptico, microondas, DWDM) | ⬜ |
@@ -69,8 +69,8 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 - `make bundle` (instalación offline) + guía de dimensionamiento.
 - Cache-busting con hash de contenido en CSS/JS.
 
-## M8 — Modelo POP/Sitio + importación masiva Excel 🟨
-> **v0.9.0** · En curso (Claude Code commits 1–11)
+## M8 — Modelo POP/Sitio + importación masiva Excel ✅
+> **v0.9.0** · Cerrado 2026-11-13 (ADR-037, ADR-040, ADR-041 en `docs/DECISIONS.md`)
 - ADR de POP: POP = nemónico = sitio físico. 1 POP → N nodos. Servicios MPLS no pertenecen a un POP.
 - Migración aditiva: campos `nemonico`, `tipo`, `direccion`, `comuna` en tabla `site`.
 - API/UI: `/api/v1/pops` (con `/sites` como alias), pestaña «POPs», selector de POP en alta de nodo.
