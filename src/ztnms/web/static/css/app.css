@@ -115,7 +115,8 @@ ul.events li { padding: .25rem 0; border-bottom: 1px solid var(--border); }
 .topo-detail { min-height: 34rem; max-height: calc(100vh - 8rem); overflow: auto; resize: vertical; margin-bottom: 0;
   overflow-wrap: anywhere; }  /* all the neighbours stay reachable: scroll, drag the corner to enlarge, long names wrap */
 .topo-detail table td { vertical-align: top; }
-.topo-detail table td:first-child { white-space: nowrap; }
+.topo-detail table { table-layout: auto; }
+.topo-detail table th, .topo-detail table td { padding: .3rem .4rem; }
 .legend .lv { margin-right: .35rem; }
 @media (max-width: 60rem) { .topo-layout { grid-template-columns: 1fr; } .topo-canvas { height: 26rem; } }
 

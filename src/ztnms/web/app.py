@@ -89,9 +89,23 @@ def build_templates(modules: LoadedModules) -> Jinja2Templates:
 def _jinja_env(loader: Any) -> Any:
     from jinja2 import Environment, select_autoescape
 
-    return Environment(
+    env = Environment(
         loader=loader, autoescape=select_autoescape(["html", "xml"]), auto_reload=False
     )
+    env.globals["asset_v"] = _asset_version()
+    return env
+
+
+def _asset_version() -> str:
+    """Short hash of the app CSS/JS: the browser re-fetches them as soon as they change."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    for rel in ("css/app.css", "js/topology.js"):
+        path = WEB_DIR / "static" / rel
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
 
 
 def nav_for(state: WebState, role: UserRole) -> list[NavItem]:

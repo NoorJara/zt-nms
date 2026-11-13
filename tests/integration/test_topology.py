@@ -1,6 +1,7 @@
 """M5b/E4+E6: the network graph, end to end with the lab: LLDP is learned BY CLI from zt-lab-cli
 (never SNMP), stored, and drawn as Cytoscape JSON; filters, detail panels and XSS safety."""
 
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -206,7 +207,8 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
             page = client.get("/m/topology/")
             assert page.status_code == 200
             assert "cytoscape-3.30.2.min.js" in page.text
-            assert "/static/js/topology.js" in page.text
+            assert re.search(r"/static/js/topology\.js\?v=[0-9a-f]{10}", page.text)
+            assert re.search(r"/static/css/app\.css\?v=[0-9a-f]{10}", page.text)  # cache-busting
             assert 'class="topo-canvas"' in page.text
             assert ">Topología<" in client.get("/").text  # the tab
             body = client.get("/api/v1/topology/graph", params={"site": cli_lab.SITE}).json()
@@ -225,6 +227,9 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
             assert "<img src=x" not in node_panel.text  # device-controlled text is escaped
             assert "&lt;img" in node_panel.text
             assert "Vecinos LLDP" in node_panel.text
+            # a full table: local interface, neighbour, remote interface
+            assert "Interfaz local" in node_panel.text
+            assert "Interfaz remota" in node_panel.text
             link_panel = client.get(f"/m/topology/panel/link/{neighbour_id}")
             assert link_panel.status_code == 200
             assert "GigabitEthernet0/0/" in link_panel.text

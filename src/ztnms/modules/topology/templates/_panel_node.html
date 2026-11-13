@@ -10,9 +10,16 @@
 {% endif %}
 <h4>Vecinos LLDP ({{ rows | length }})</h4>
 {% if rows %}
-<table class="table compact"><tbody>
+<table class="table compact">
+<thead><tr><th>Interfaz local</th><th>Vecino</th><th>Interfaz remota</th></tr></thead>
+<tbody>
 {% for r in rows %}
-<tr><td><code>{{ r.local_if }}</code></td><td>→ {{ r.remote_node or r.remote_sys_name or r.chassis_id }} <code>{{ r.remote_if }}</code></td></tr>
+{# the row is stored from the point of view of the node that saw it: orient it to the node shown #}
+{% if r.node_id == node.id %}
+<tr><td><code>{{ r.local_if }}</code></td><td>{{ r.remote_node or r.remote_sys_name or r.chassis_id }}</td><td><code>{{ r.remote_if }}</code></td></tr>
+{% else %}
+<tr><td><code>{{ r.remote_if }}</code></td><td>{{ r.node }} <span class="muted small">(lo ve a este nodo)</span></td><td><code>{{ r.local_if }}</code></td></tr>
+{% endif %}
 {% endfor %}
 </tbody></table>
 {% else %}<p class="muted small">Sin vecinos activos.</p>{% endif %}
