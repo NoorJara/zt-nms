@@ -32,6 +32,14 @@
 </section>
 {% set tiles = status_tiles %}{% include "inventory/_node_status.html" %}
 {% include "inventory/_pipeline.html" %}
+{% if can_edit %}
+<section class="card" id="node-edit-card">
+  <details>
+    <summary><strong>Editar nodo</strong> <span class="muted small">(IP, POP, rol, credencial SNMP, acceso CLI)</span></summary>
+    <div id="node-edit">{% include "inventory/_node_edit.html" %}</div>
+  </details>
+</section>
+{% endif %}
 <section class="card" id="interfaces">
   <h2>Interfaces</h2>
   {% set oob = False %}{% include "inventory/_interfaces_counters.html" %}

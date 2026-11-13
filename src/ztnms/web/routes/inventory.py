@@ -571,6 +571,106 @@ async def node_name_save(request: Request, db: DB, info: Editor, node_id: int) -
     return RedirectResponse(f"/inventory/nodes/{node_id}", status_code=303)
 
 
+async def _edit_ctx(db: DB, node: Node) -> dict[str, Any]:
+    pops_q = select(Site).where(Site.nemonico.is_not(None)).order_by(Site.nemonico).limit(5000)
+    return {
+        "node_site": await db.get(Site, node.site_id),
+        "credentials": await credential_choices(db),
+        "roles": list(inv.NodeRole),
+        "cli_methods": list(inv.CliMethod),
+        "pop_options": list((await db.execute(pops_q)).scalars()),
+    }
+
+
+async def _edit_form(
+    request: Request, db: DB, info: auth.SessionInfo, node: Node, **ctx: Any
+) -> Response:
+    return render(
+        request, "inventory/_node_edit.html", info, node=node, **await _edit_ctx(db, node), **ctx
+    )
+
+
+@router.get("/nodes/{node_id}/edit")
+async def node_edit_form(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    return await _edit_form(request, db, info, node)
+
+
+@router.post("/nodes/{node_id}/edit", dependencies=[CSRF])
+async def node_edit_save(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    """Change IP, POP, role, SNMP credential and CLI access of a node. A new IP or a new SNMP
+    credential queues the node for re-identification (the old fingerprint may not be valid)."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = await _form(request)
+    htmx = request.headers.get("HX-Request") == "true"
+    before = snap_node(node)
+    old_ip, old_cred = str(node.mgmt_ip), node.snmp_credential_id
+    try:
+        async with db.begin_nested():
+            ip = inv.normalize_ip(form.get("mgmt_ip", "") or old_ip)
+            if ip != old_ip:
+                taken = (
+                    await db.execute(select(Node.id).where(Node.mgmt_ip == ip, Node.id != node.id))
+                ).scalar_one_or_none()
+                if taken is not None:
+                    raise inv.InventoryError(f"Ya existe otro nodo con la IP {ip}.")
+                node.mgmt_ip = ip
+            code = pops.validate_nemonico(form.get("pop", ""))
+            if code is not None:
+                target = await pops.by_nemonico(db, code)
+                if target is None:
+                    raise inv.InventoryError(f"El POP {code} no existe (créelo en «POPs»).")
+                node.site_id = target.id
+            node.role = inv.NodeRole(form.get("role") or node.role).value
+            cred_id = _opt_int(form.get("snmp_credential_id"))
+            if cred_id is not None and await db.get(SnmpCredential, cred_id) is None:
+                raise inv.InventoryError("El perfil SNMP elegido no existe.")
+            node.snmp_credential_id = cred_id
+            method = _opt_enum(inv.CliMethod, form.get("cli_method"))
+            port = _opt_int(form.get("cli_port"))
+            if port is not None and not 1 <= port <= 65535:
+                raise inv.InventoryError("Puerto CLI inválido.")
+            node.cli_method = method.value if method else None
+            node.cli_port = port
+            await db.flush()
+    except (inv.InventoryError, pops.PopError, ValueError) as exc:
+        await db.rollback()
+        node = await db.get(Node, node_id) or node
+        message = str(exc)
+        if htmx:
+            return await _edit_form(request, db, info, node, error=message, form=form)
+        return await _edit_form(request, db, info, node, error=message, form=form, status_code=400)
+    queued: list[str] = []
+    changed_probe = str(node.mgmt_ip) != old_ip or node.snmp_credential_id != old_cred
+    if changed_probe:
+        stages = get_state(request).modules.pipeline_stages
+        if stages:
+            queued = await pipeline.enqueue(db, node.id, stages, only=["identify"])
+    after = snap_node(node)
+    before, after = audit.changes(before, after)
+    await audit_action(
+        request,
+        db,
+        "node.update",
+        object_type="node",
+        object_id=node.id,
+        summary=f"Nodo {old_ip} editado"
+        + (f" (re-incorporación en cola: {', '.join(queued)})" if queued else ""),
+        before=before,
+        after={**after, "rediscovery_queued": bool(queued)},
+    )
+    await db.commit()
+    log.info("node_edited", by=info.user.id, node_id=node.id, rediscovery=bool(queued))
+    target_url = f"/inventory/nodes/{node.id}?saved=1" + ("&queued=1" if queued else "")
+    if htmx:
+        return Response(status_code=204, headers={"HX-Redirect": target_url})
+    return RedirectResponse(target_url, status_code=303)
+
+
 @router.get("/nodes/{node_id}/status")
 async def node_status_fragment(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
     """HTMX fragment: the node's current CPU / RAM / uptime / temperature (polled values)."""
@@ -617,6 +717,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         info,
         manuals=manuals,
         status_tiles=await node_status.status_tiles(db, node_id),
+        **(await _edit_ctx(db, node) if _can(request, info, "core.inventory.edit") else {}),
         **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),
         node=node,
         site=site,

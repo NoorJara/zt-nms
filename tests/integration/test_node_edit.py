@@ -144,3 +144,203 @@ def test_inline_rename(settings: Settings) -> None:
     finally:
         cleanup(settings)
         run(_wipe(settings))
+
+
+# --- edit IP, POP, role, SNMP credential and CLI access ---------------------------------------
+
+
+async def _edit_state(settings: Settings, node_id: int) -> dict[str, object]:
+    from ztnms.core.models import NodeStage
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            node = await db.get(Node, node_id)
+            assert node is not None
+            site = await db.get(Site, node.site_id)
+            stages = (
+                await db.execute(select(NodeStage).where(NodeStage.node_id == node_id))
+            ).scalars()
+            return {
+                "ip": str(node.mgmt_ip),
+                "pop": site.nemonico if site else None,
+                "role": node.role,
+                "cred": node.snmp_credential_id,
+                "cli": (node.cli_method, node.cli_port),
+                "queued": sorted(s.stage for s in stages if s.status == "pending"),
+            }
+    finally:
+        await engine.dispose()
+
+
+async def _seed_edit(settings: Settings) -> tuple[int, int]:
+    from ztnms.core import pops
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            a = await inv.save_site(db, site=None, name="tne-pop-a")
+            await pops.apply_fields(db, a, nemonico="TNE1")
+            b = await inv.save_site(db, site=None, name="tne-pop-b")
+            await pops.apply_fields(db, b, nemonico="TNE2")
+            n1 = await inv.create_node(
+                db,
+                mgmt_ip="198.18.85.10",
+                site_id=a.id,
+                role=inv.NodeRole.OTHER,
+                snmp_credential_id=None,
+            )
+            n2 = await inv.create_node(
+                db,
+                mgmt_ip="198.18.85.11",
+                site_id=a.id,
+                role=inv.NodeRole.OTHER,
+                snmp_credential_id=None,
+            )
+            await db.commit()
+            return n1.id, n2.id
+    finally:
+        await engine.dispose()
+
+
+async def _wipe_edit(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            sites = select(Site.id).where(Site.nemonico.like("TNE%"))
+            await db.execute(delete(Node).where(Node.site_id.in_(sites)))
+            await db.execute(delete(Site).where(Site.nemonico.like("TNE%")))
+            from sqlalchemy import text
+
+            await db.execute(text("DELETE FROM snmp_credential WHERE name LIKE 'tne-%'"))
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+def test_edit_ip_pop_role_credential_and_cli(settings: Settings) -> None:
+    from ztnms.core.crypto import SecretBox
+
+    run(_wipe_edit(settings))
+    n1, n2 = run(_seed_edit(settings))
+
+    async def make_cred() -> int:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                cred = await inv.save_credential(
+                    db,
+                    SecretBox(settings.secret_key),
+                    credential=None,
+                    name="tne-cred",
+                    version=inv.SnmpVersion.V2C,
+                    community="synthetic-not-a-secret",
+                )
+                await db.commit()
+                return cred.id
+        finally:
+            await engine.dispose()
+
+    cred_id = run(make_cred())
+    operator = make_user(settings, UserRole.OPERATOR, tag="edop")
+    viewer = make_user(settings, UserRole.VIEWER, tag="edvw")
+    try:
+        with client_for(settings, MODULES) as c:
+            token = login(c, operator)
+            page = c.get(f"/inventory/nodes/{n1}")
+            assert f'action="/inventory/nodes/{n1}/edit"' in page.text  # the edit panel
+            for field in ("mgmt_ip", "pop", "role", "snmp_credential_id", "cli_method", "cli_port"):
+                assert f'name="{field}"' in page.text
+            url = f"/inventory/nodes/{n1}/edit"
+            base = {"csrf_token": token, "mgmt_ip": "198.18.85.10", "pop": "", "role": "otro",
+                    "snmp_credential_id": "", "cli_method": "", "cli_port": ""}  # fmt: skip
+            hx = {"HX-Request": "true"}
+
+            # role + POP + CLI only: saved, and NO re-discovery (the IP and credential are the same)
+            r = c.post(
+                url,
+                data={**base, "pop": "tne2", "role": "PE", "cli_method": "ssh", "cli_port": "2222"},
+                headers=hx,
+            )
+            assert r.status_code == 204
+            assert r.headers["HX-Redirect"].startswith(f"/inventory/nodes/{n1}")
+            s = run(_edit_state(settings, n1))
+            assert (s["pop"], s["role"], s["cli"], s["queued"]) == ("TNE2", "PE", ("ssh", 2222), [])
+
+            # a new SNMP credential queues the node for re-identification
+            r = c.post(
+                url,
+                data={
+                    **base,
+                    "role": "PE",
+                    "pop": "",
+                    "snmp_credential_id": str(cred_id),
+                    "cli_method": "ssh",
+                    "cli_port": "2222",
+                },
+                headers=hx,
+            )
+            assert r.status_code == 204
+            s = run(_edit_state(settings, n1))
+            assert s["cred"] == cred_id
+            assert "identify" in s["queued"]  # type: ignore[operator]
+            assert s["pop"] == "TNE2"  # an empty POP field means "do not change it"
+
+            # a new IP: saved and queued; the audit trail has it (no secrets)
+            r = c.post(
+                url,
+                data={
+                    **base,
+                    "mgmt_ip": "198.18.85.20",
+                    "role": "PE",
+                    "snmp_credential_id": str(cred_id),
+                },
+                headers=hx,
+            )
+            assert r.status_code == 204
+            assert run(_edit_state(settings, n1))["ip"] == "198.18.85.20"
+
+            # duplicate IP, bad IP, unknown POP, bad port: refused with the reason, nothing changes
+            before = run(_edit_state(settings, n1))
+            for change, message in (
+                ({"mgmt_ip": "198.18.85.11"}, "Ya existe otro nodo"),
+                ({"mgmt_ip": "no-es-ip"}, "inválida"),
+                ({"pop": "NOEXISTE9"}, "no existe"),
+                ({"pop": "mal codigo"}, "Nemónico inválido"),
+                ({"cli_port": "70000"}, "Puerto CLI"),
+            ):
+                data = {
+                    **base,
+                    "mgmt_ip": "198.18.85.20",
+                    "role": "PE",
+                    "snmp_credential_id": str(cred_id),
+                    **change,
+                }
+                bad = c.post(url, data=data, headers=hx)
+                assert bad.status_code == 200, change  # HTMX: the form comes back with the error
+                assert message in bad.text, (change, bad.text[:200])
+                plain = c.post(url, data=data)
+                assert plain.status_code == 400, change
+            assert run(_edit_state(settings, n1)) == before
+            # the other node is untouched, and a plain (no JavaScript) save redirects
+            assert run(_edit_state(settings, n2))["ip"] == "198.18.85.11"
+            ok = c.post(
+                url,
+                data={
+                    **base,
+                    "mgmt_ip": "198.18.85.20",
+                    "role": "P",
+                    "snmp_credential_id": str(cred_id),
+                },
+            )
+            assert ok.status_code == 303
+            assert c.post("/inventory/nodes/99999999/edit", data=base).status_code == 404
+            assert c.post(url, data={**base, "csrf_token": "bad"}).status_code == 403
+
+            c.cookies.clear()
+            tv = login(c, viewer)
+            assert '/edit"' not in c.get(f"/inventory/nodes/{n1}").text.replace("/name/edit", "")
+            assert c.post(url, data={**base, "csrf_token": tv}).status_code == 403
+    finally:
+        cleanup(settings)
+        run(_wipe_edit(settings))

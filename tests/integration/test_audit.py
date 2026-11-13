@@ -70,6 +70,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("DELETE", "/api/v1/sites/types/{code}"): "pop_type.delete",
     ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
     ("POST", "/inventory/nodes/{node_id}/name"): "node.rename",
+    ("POST", "/inventory/nodes/{node_id}/edit"): "node.update",
     ("POST", "/inventory/nodes/{node_id}/pipeline/retry"): "node.pipeline_retry",
     ("POST", "/inventory/nodes/{node_id}/catalog/{category}"): "catalog.update",
     ("POST", "/inventory/policies/{scope}/{key}"): "policy.save",
@@ -242,6 +243,11 @@ def test_every_write_action_is_audited_without_secrets(
         data={"csrf_token": token, "display_name": "Nombre auditado"},
     )
     assert renamed.status_code == 303, renamed.text
+    edited = web.post(
+        f"/inventory/nodes/{node}/edit",
+        data={"csrf_token": token, "mgmt_ip": "172.31.10.13", "role": "otro"},
+    )
+    assert edited.status_code == 303, edited.text
     web.post(f"/inventory/nodes/{node}/delete", data={"csrf_token": token})
     web.post(f"/inventory/credentials/{v3}/delete", data={"csrf_token": token})
     r = web.post(
