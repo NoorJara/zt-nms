@@ -3,9 +3,11 @@
 {% block content %}
 <h1>Nodos</h1>
 <form method="get" action="/inventory/nodes" class="row">
-  <label>POP
-    <select name="site"><option value="">(todos)</option>{% for s in sites %}<option value="{{ s.id }}"{% if site_filter == s.id %} selected{% endif %}>{{ s.nemonico or s.name }}{% if s.nemonico and s.name != s.nemonico %} — {{ s.name }}{% endif %}</option>{% endfor %}</select>
+  <label>Buscar <input name="q" value="{{ q }}" placeholder="IP, nombre, modelo o vendor"></label>
+  <label>POP <input name="pop" list="pop-filter" maxlength="20" autocomplete="off" value="{{ pop_filter }}" placeholder="nemónico">
+    <datalist id="pop-filter">{% for s in sites %}<option value="{{ s.nemonico }}">{{ s.name }}</option>{% endfor %}</datalist>
   </label>
+  {% if site_filter and not pop_filter %}<input type="hidden" name="site" value="{{ site_filter }}"><span class="small">POP #{{ site_filter }} · <a href="/inventory/nodes">quitar</a></span>{% endif %}
   <label class="check"><input type="checkbox" name="nopop" value="1"{% if nopop %} checked{% endif %}> sin POP</label>
   <label>Vendor
     <select name="vendor"><option value="">(todos)</option>{% for v in vendors %}<option value="{{ v }}"{% if vendor_filter == v %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
@@ -25,6 +27,7 @@
   <a href="/inventory/export.csv?what=sites&amp;{{ export_query }}">sitios</a>,
   <a href="/inventory/export.csv?what=components&amp;{{ export_query }}">componentes</a>,
   <a href="/inventory/export.csv?what=interfaces&amp;{{ export_query }}">interfaces</a></p>
+<p class="small muted">{{ total }} nodos{% if total > per_page %} · página {{ page }} de {{ pages }}{% endif %}</p>
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
@@ -48,6 +51,15 @@
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="muted">No hay nodos{% if site_filter %} en este sitio{% endif %}.</p>{% endif %}
+  {% else %}<p class="muted">No hay nodos{% if site_filter or pop_filter or q %} con estos filtros{% endif %}.</p>{% endif %}
+  {% if pages > 1 %}
+  <nav class="small" aria-label="Paginación">
+    {% if page > 1 %}<a href="/inventory/nodes?{{ list_query }}{{ '&amp;' if list_query }}page=1">« primera</a> ·
+      <a href="/inventory/nodes?{{ list_query }}{{ '&amp;' if list_query }}page={{ page - 1 }}">anterior</a> ·{% endif %}
+    página {{ page }} de {{ pages }}
+    {% if page < pages %}· <a href="/inventory/nodes?{{ list_query }}{{ '&amp;' if list_query }}page={{ page + 1 }}">siguiente</a> ·
+      <a href="/inventory/nodes?{{ list_query }}{{ '&amp;' if list_query }}page={{ pages }}">última »</a>{% endif %}
+  </nav>
+  {% endif %}
 </section>
 {% endblock %}

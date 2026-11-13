@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from ztnms.core import audit, auth, export, pipeline, pops
 from ztnms.core import cli_credentials as pool
@@ -353,10 +353,20 @@ async def nodes(
     role: str = "",
     status: str = "",
     nopop: str = "",
+    pop: str = "",
+    q: str = "",
+    page: int = 1,
+    per_page: int = 50,
 ) -> Response:
-    flt = export.Filter(
-        site_id=_opt_int(site) if site.isdigit() else None, vendor=vendor, role=role
-    )
+    per_page = max(10, min(per_page, 500))
+    page = max(1, page)
+    code = pops.normalize_nemonico(pop)
+    site_id = _opt_int(site) if site.isdigit() else None
+    if code:  # a mnemonic names one POP: resolve it so the list and the exports share the filter
+        found = await pops.by_nemonico(db, code)
+        site_id = found.id if found else -1  # unknown mnemonic -> empty list
+        site = str(site_id) if found else ""
+    flt = export.Filter(site_id=site_id, vendor=vendor, role=role)
     stmt = flt.apply(
         select(Node, Site.name, Site.nemonico, Site.attrs)
         .outerjoin(Site, Site.id == Node.site_id)
@@ -364,13 +374,30 @@ async def nodes(
     )
     if nopop == "1":
         stmt = stmt.where(pops.without_pop_clause())
+    if q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                func.text(Node.mgmt_ip).like(like),
+                Node.sys_name.ilike(like),
+                Node.model.ilike(like),
+                Node.vendor.ilike(like),
+            )
+        )
     if status in ("up", "down", "warning", "unmonitored"):
         stmt = stmt.where(Node.mon_status == status)
     else:
         status = ""
     vendors = sorted(v for (v,) in await db.execute(select(Node.vendor).distinct()) if v)
-    rows = (await db.execute(stmt)).all()
-    sites_ = list((await db.execute(select(Site).order_by(Site.name))).scalars())
+    total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one())
+    rows = (await db.execute(stmt.limit(per_page).offset((page - 1) * per_page))).all()
+    pop_options = list(
+        (
+            await db.execute(
+                select(Site).where(Site.nemonico.is_not(None)).order_by(Site.nemonico).limit(5000)
+            )
+        ).scalars()
+    )
     stages = get_state(request).modules.pipeline_stages
     ids = [r[0].id for r in rows]
     by_node: dict[int, dict[str, Any]] = {}
@@ -397,7 +424,13 @@ async def nodes(
         pipeline_state={i: pipeline.summary(stages, by_node.get(i, {})) for i in ids},
         catalog_items=items,
         rows=rows,
-        sites=sites_,
+        sites=pop_options,
+        pop_filter=code or "",
+        q=q.strip(),
+        page=page,
+        per_page=per_page,
+        total=total,
+        pages=max(1, (total + per_page - 1) // per_page),
         site_filter=flt.site_id,
         nopop=nopop == "1",
         vendor_filter=vendor,
@@ -405,6 +438,22 @@ async def nodes(
         status_filter=status,
         vendors=vendors,
         roles=list(inv.NodeRole),
+        list_query=urlencode(
+            {
+                k: v
+                for k, v in (
+                    ("site", site),
+                    ("pop", code or ""),
+                    ("nopop", nopop),
+                    ("q", q.strip()),
+                    ("vendor", vendor),
+                    ("role", role),
+                    ("status", status),
+                    ("per_page", str(per_page) if per_page != 50 else ""),
+                )
+                if v
+            }
+        ),
         export_query=urlencode(
             {k: v for k, v in (("site", site), ("vendor", vendor), ("role", role)) if v}
         ),
