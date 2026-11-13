@@ -415,6 +415,12 @@ class MonitoredItem(Base):
     created_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     thresholds_override: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Last reading, written by the poller (M6) so pages need not query the hypertable.
+    last_value: Mapped[float | None] = mapped_column(Float)
+    last_text: Mapped[str | None] = mapped_column(String(64))  # state name for enums
+    last_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(200))
+    last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuditLog(Base):
@@ -513,3 +519,21 @@ class Event(Base):
     node_id: Mapped[int | None] = mapped_column(ForeignKey("node.id", ondelete="SET NULL"))
     message: Mapped[str] = mapped_column(Text)
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+class PollerCycle(Base):
+    """One scheduling cycle of a poller shard: the poller's own health (ADR-023, M6)."""
+
+    __tablename__ = "poller_cycle"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    shard: Mapped[str] = mapped_column(String(16))
+    nodes: Mapped[int] = mapped_column(Integer)
+    items: Mapped[int] = mapped_column(Integer)
+    samples: Mapped[int] = mapped_column(Integer)
+    errors: Mapped[int] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    lag_s: Mapped[float] = mapped_column(Float)
