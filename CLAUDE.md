@@ -18,7 +18,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
 - **Último hito cerrado:** M6 (tag `v0.7.0`, 2026-11-13: poller + series + vista de datos). Instalación limpia y actualización 0.6.0→0.7.0: PASS.
-- **Hito en curso:** M7 (v0.8.0, alertas + eventos + traps v2c, ADR-036); luego M7b (canales, mantenimiento, disponibilidad), M8 (validadores con reglas) y M9 (MCP).
+- **Hito en curso:** M7 (v0.8.0, alertas + eventos + traps v2c, ADR-036) codificado y con tests; falta el cierre (suite completa, bundle, instalación y actualización 0.7.0→0.8.0). Luego M7b (canales, mantenimiento, disponibilidad), M8 (validadores con reglas) y M9 (MCP).
 - **Pendiente de M6:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`).
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
@@ -31,7 +31,7 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
     desconocidos y CDP pasan a después de M5b.
 - **Decisiones vigentes:** ADR-031 (M4), ADR-032 (lab VRP), ADR-033 (M5/M5b); sin reglas iptables; imágenes VRP y clon vrnetlab
   nunca a git ni al bundle.
-- **Dev `.env`:** M6 agrega el módulo `poller`: `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators,poller` (a mano). Tras actualizar: `make migrate` y `make up` (levanta también `zt-poller`).
+- **Dev `.env`:** M7 agrega el módulo `alerting`: `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting` (a mano). Tras actualizar: `make migrate` y `make up` (levanta también `zt-trapd`). ntfy (opcional): `ZTNMS_NTFY_URL`/`ZTNMS_NTFY_TOPIC`/`ZTNMS_NTFY_TOKEN` solo en el `.env`, nunca en git.
 
 ## Documentos que mandan (leer antes de codificar)
 - `docs/ARCHITECTURE.md` — componentes, modelo de datos, contratos. **Es la fuente de verdad.**

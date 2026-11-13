@@ -122,6 +122,18 @@ En una actualización `install.sh`:
   «Ver datos recolectados» de cada nodo. Retención por `ZTNMS_RETENTION_RAW_DAYS` (30) y `ZTNMS_RETENTION_1H_DAYS` (365); varios pollers con
   `ZTNMS_POLLER_SHARD=<índice>/<total>`.
 
+- desde 0.8.0: migración 0013 (reglas, alertas, etiquetas y registro de eventos de solo anexado) y módulo nuevo `alerting` + servicio
+  `zt-trapd` (si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.7.0 el instalador agrega `alerting`; si lo personalizó, agréguelo a mano).
+  - **Alertas:** pestaña «Alertas». Reglas por defecto en `alerts/default.yaml` (dentro de la imagen), editables por el admin (reglas
+    propias globales, por nodo o por ítem). Se evalúan solas tras cada ronda del poller; se cierran solas al recuperarse (histéresis).
+    Calibre los umbrales con su red real: los de fábrica salen de simulaciones.
+  - **Traps v2c:** los equipos deben enviar al servidor, puerto UDP `ZTNMS_TRAP_HOST_PORT` (1162 por defecto; **162 en producción**).
+    Solo se aceptan communities de un **perfil SNMP marcado «para traps»** y desde la IP de un nodo registrado; el resto queda como evento
+    «rechazado» (con límite por minuto). Para ráfagas grandes suba el buffer UDP del servidor: `sysctl -w net.core.rmem_max=8388608`.
+  - **ntfy (opcional):** defina `ZTNMS_NTFY_URL` y `ZTNMS_NTFY_TOPIC` (y `ZTNMS_NTFY_TOKEN` si su servidor lo pide) en `.env`; envía solo el
+    conteo de alertas por severidad, sin nombres. En ntfy.sh público cualquiera que conozca el topic puede leer los avisos: use un servidor
+    propio o un token. Sin esas variables no se envía nada.
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms
@@ -132,7 +144,7 @@ docker compose -p zt-nms down        # detener (los datos quedan en el volumen)
 docker compose -p zt-nms up -d       # volver a iniciar
 ```
 Configuración: edite `/opt/zt-nms/.env` y ejecute `docker compose -p zt-nms up -d`.
-Módulos activos: `ZTNMS_MODULES` (en 0.7.0: `about,snmp,discovery,mibdb,cli,topology,validators,poller`; `discovery` requiere `snmp`, `topology` requiere `discovery` y `cli`, `validators` requiere `topology`). Al actualizar,
+Módulos activos: `ZTNMS_MODULES` (en 0.8.0: `about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting`; `discovery` requiere `snmp`, `topology` requiere `discovery` y `cli`, `validators` requiere `topology`). Al actualizar,
 si el valor seguía siendo el de fábrica de la versión anterior, el instalador lo actualiza solo; si lo
 personalizó, se respeta y se informa qué módulos nuevos hay.
 Perfiles de vendor: `/opt/ztnms/profiles` dentro de la imagen (`ZTNMS_PROFILES_DIR`); la API

@@ -201,6 +201,9 @@ def test_fresh_install(base_url: str) -> None:
     assert about["migrations"]["up_to_date"]
     assert about["version"] == ready["version"]
 
+    modules = {m["name"] for m in about["modules"]}
+    assert {"poller", "alerting"} <= modules  # M6/M7 are active in the default installation
+    check_alerting(admin)
     check_inventory(admin, _csrf(admin.get("/").text))
     tag = check_documents(op, op_csrf)
     check_mibs(admin, _csrf(admin.get("/").text))
@@ -209,6 +212,19 @@ def test_fresh_install(base_url: str) -> None:
     if os.environ.get("ZTNMS_E2E_STATE"):  # for test_restored_install
         state = {"admin_password": admin_new, "doc_id": doc_id, "backup": backup, "tag": tag}
         _state_file().write_text(json.dumps(state))
+
+
+def check_alerting(admin: httpx.Client) -> None:
+    """M7 on an installed system: the alerts pages and API answer, the rules are the shipped
+    defaults, and the home panel shows the alert counters."""
+    api = admin.get("/api/v1/alerting/alerts")
+    assert api.status_code == 200
+    assert set(api.json()["counts"]) == {"critical", "warning", "info", "acknowledged"}
+    page = admin.get("/m/alerting/rules")
+    assert page.status_code == 200
+    assert "cpu.usage" in page.text  # alerts/default.yaml travelled in the image
+    assert admin.get("/m/alerting/traps").status_code == 200
+    assert "Alertas activas" in admin.get("/ui/home/panels").text
 
 
 # --- M3: documents, MIBs, backups, audit ----------------------------------------------------

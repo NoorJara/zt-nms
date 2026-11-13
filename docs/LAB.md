@@ -202,10 +202,11 @@ equipo real; el perfil de credencial permite elegir la variante).
 - **Traps:** el generador incluye `lldpRemTablesChange` para probar la recolección anticipada.
 
 ## Capa 3 — generador de traps
-- `lab/traps/send_trap.py` (pysnmp): envía traps **v1 y v2c** definidos en YAML
-  (`linkDown`, `linkUp`, `bgpBackwardTransition`, `lldpRemTablesChange`, alarmas Huawei/Cisco de ejemplo).
-- Modo ráfaga para probar deduplicación y pérdida UDP.
-- Casos negativos: comunidad inválida y origen desconocido (deben quedar como evento, nunca descartarse).
+- `lab/traps/trapgen.py` (pysnmp de bajo nivel, M7): `linkDown`, `linkUp`, `coldStart`, informs y **ráfagas** (`burst --count 1000 --seconds 10`).
+  Solo envía a `127.0.0.0/8` y a las redes `zt-lab`: rechaza cualquier otro destino.
+- Casos negativos: comunidad inválida y origen desconocido (quedan como evento «rechazado», nunca como alerta).
+- Los tests de `zt-trapd` envían desde `127.0.0.1` a un socket real y miden la pérdida (≥ 99 % de 1.000 traps en 10 s; sin pausas, 2.000 de 2.000
+  en este equipo con `rmem_max` de 25 MB).
 
 ## Opcional — imágenes de vendor reales
 Cisco Catalyst 8000v / XRd / CML requieren licencia o registro. Fuera del alcance inicial.
