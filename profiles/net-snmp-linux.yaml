@@ -12,3 +12,14 @@ validation:
   - recording: synthetic/generic-linux.snmprec
     expect: {os: Linux, os_version: 6.1.0-28-amd64}
     discover: {base: 1, interfaces: 8}
+# How to read net-snmp's own tables (numeric OIDs; MIB names are labels).
+discover:
+  - id: lm_temp
+    part: base
+    label: LM-SENSORS-MIB lmTempSensorsTable (milli-grados C)
+    entry: 1.3.6.1.4.1.2021.13.16.2.1
+    columns: {device: 2, value: 3}
+    key: "{device|_index}"
+    readings:
+      - {metric: sensor.temperature, column: value, type: gauge, unit: C, scale: 0.001,
+         category: base, recommended: true, when: [{column: value, op: gt, value: 0}]}

@@ -335,3 +335,67 @@ async def test_synthetic_cpu_memory_and_uptime_overlays(engine: SnmpEngine) -> N
     linux = await v2c_get(engine, "172.31.10.13", "zt-generic", load, size, used)
     assert int(linux[load]) == 12
     assert int(linux[used]) * 100 // int(linux[size]) == 45
+
+
+async def test_synthetic_temperature_overlays_are_served(engine: SnmpEngine) -> None:
+    envmon = "1.3.6.1.4.1.9.9.13.1.3.1"
+    cisco = await v2c_get(
+        engine, "172.31.10.12", "zt-cisco", f"{envmon}.2.1", f"{envmon}.3.1", f"{envmon}.3.2"
+    )
+    assert str(cisco[f"{envmon}.2.1"]) == "CPU temperature"
+    assert (int(cisco[f"{envmon}.3.1"]), int(cisco[f"{envmon}.3.2"])) == (42, 35)
+    lm = "1.3.6.1.4.1.2021.13.16.2.1"
+    linux = await v2c_get(engine, "172.31.10.13", "zt-generic", f"{lm}.2.1", f"{lm}.3.1")
+    assert str(linux[f"{lm}.2.1"]) == "CPU"
+    assert int(linux[f"{lm}.3.1"]) == 48000  # milli-degrees
+
+
+async def test_temperature_is_discovered_and_recommended_on_the_lab_nodes() -> None:
+    """The profiles read the new tables: the synthetic temperatures show up as recommended items
+    (offline: the overlay is merged over the recording, then the real discovery engine runs)."""
+    import importlib.util
+    import shutil
+    import tempfile
+
+    from ztnms.modules.discovery.engine import Budget, discover
+    from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
+    from ztnms.modules.discovery.recording import RecordingAgent
+    from ztnms.modules.discovery.spec import load_base
+
+    root = LAB / "recordings"
+    spec = importlib.util.spec_from_file_location(
+        "merge_overlay", LAB / "snmpsim" / "merge_overlay.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    merge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(merge)
+    catalog = load_catalog(default_profiles_dir())
+    cases = (
+        (
+            "172.31.10.12",
+            "librenms/iosxe_asr920.snmprec",
+            "cisco-iosxe",
+            {"CPU temperature": 42.0, "Intake temperature": 35.0},
+        ),
+        ("172.31.10.13", "synthetic/generic-linux.snmprec", "net-snmp-linux", {"CPU": 48.0}),
+    )
+    for ip, rec, profile_id, expected in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            merged = Path(tmp) / "node.snmprec"
+            shutil.copy(root / rec, merged)
+            merge.main(merged, root / "overlays" / f"{ip}.snmprec")
+            tables = load_base(catalog.source) + list(catalog.get(profile_id).discover)
+            res = await discover(
+                RecordingAgent(merged),
+                tables,
+                enabled_parts={"base"},
+                budget=Budget(max_pdus=100_000, max_seconds=60, max_repetitions=25),
+            )
+        temps = {
+            i.instance: (i.attrs.get("value_at_discovery"), i.recommended)
+            for i in res.items
+            if i.metric_key == "sensor.temperature"
+        }
+        assert {k: v[0] for k, v in temps.items()} == expected, ip
+        assert all(v[1] for v in temps.values()), ip  # recommended: on by default
