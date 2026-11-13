@@ -1,0 +1,15 @@
+{# The node's name with an inline editor (HTMX). Empty name = go back to the discovered sysName. #}
+{% if editing_name %}
+<form class="inline" hx-post="/inventory/nodes/{{ node.id }}/name" hx-target="#node-name" hx-swap="innerHTML" method="post" action="/inventory/nodes/{{ node.id }}/name">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input name="display_name" maxlength="255" value="{{ node.display_name or '' }}" placeholder="{{ node.sys_name or node.mgmt_ip }}" aria-label="Nombre del nodo" autofocus>
+  <button type="submit" class="primary">Guardar</button>
+  <button type="button" hx-get="/inventory/nodes/{{ node.id }}/name" hx-target="#node-name" hx-swap="innerHTML">Cancelar</button>
+  {% if name_error %}<span class="alert error" role="alert">{{ name_error }}</span>{% endif %}
+  <span class="muted small">Vacío = usar el sysName del equipo{% if node.sys_name %} («{{ node.sys_name }}»){% endif %}.</span>
+</form>
+{% else %}
+<span id="node-label">{{ node.label }}</span>
+{% if can_edit %}<button type="button" class="icon-btn" title="Cambiar el nombre" aria-label="Cambiar el nombre del nodo" hx-get="/inventory/nodes/{{ node.id }}/name/edit" hx-target="#node-name" hx-swap="innerHTML">✎</button>{% endif %}
+<span class="status status-{{ node.status }}">{{ node.status }}</span>
+{% endif %}

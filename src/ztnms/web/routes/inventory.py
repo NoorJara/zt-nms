@@ -512,6 +512,65 @@ async def _interfaces_ctx(db: DB, node_id: int, flt: str) -> dict[str, Any]:
     }
 
 
+async def _name_fragment(
+    request: Request, db: DB, info: auth.SessionInfo, node: Node, **ctx: Any
+) -> Response:
+    return render(
+        request,
+        "inventory/_node_name.html",
+        info,
+        node=node,
+        can_edit=_can(request, info, "core.inventory.edit"),
+        **ctx,
+    )
+
+
+@router.get("/nodes/{node_id}/name")
+async def node_name_show(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    return await _name_fragment(request, db, info, node)
+
+
+@router.get("/nodes/{node_id}/name/edit")
+async def node_name_edit(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    return await _name_fragment(request, db, info, node, editing_name=True)
+
+
+@router.post("/nodes/{node_id}/name", dependencies=[CSRF])
+async def node_name_save(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    """Set (or clear) the name the operator gives the node; cleared = the discovered sysName."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    name = (await _form(request)).get("display_name", "").strip()
+    if len(name) > 255:
+        return await _name_fragment(
+            request, db, info, node, editing_name=True, name_error="Máximo 255 caracteres."
+        )
+    before = {"display_name": node.display_name}
+    node.display_name = name or None
+    await audit_action(
+        request,
+        db,
+        "node.rename",
+        object_type="node",
+        object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: nombre "
+        + ("cambiado" if name else "quitado (vuelve al sysName)"),
+        before=before,
+        after={"display_name": node.display_name},
+    )
+    await db.commit()
+    if request.headers.get("HX-Request") == "true":
+        return await _name_fragment(request, db, info, node)
+    return RedirectResponse(f"/inventory/nodes/{node_id}", status_code=303)
+
+
 @router.get("/nodes/{node_id}/status")
 async def node_status_fragment(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
     """HTMX fragment: the node's current CPU / RAM / uptime / temperature (polled values)."""

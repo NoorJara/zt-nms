@@ -149,3 +149,6 @@ path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, pa
 .subtabs { display: flex; gap: 1rem; margin: .25rem 0 1rem; border-bottom: 1px solid var(--border); }
 .subtabs a { padding: .4rem .2rem; text-decoration: none; color: inherit; border-bottom: 2px solid transparent; }
 .subtabs a.active { border-bottom-color: currentColor; font-weight: 600; }
+
+.icon-btn { border: 0; background: none; cursor: pointer; font-size: 1rem; padding: 0 .3rem; color: #175cd3; }
+.icon-btn:hover { text-decoration: underline; }
