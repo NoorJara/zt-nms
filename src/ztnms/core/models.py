@@ -418,7 +418,9 @@ class ImportJob(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     batch: Mapped[str] = mapped_column(String(36), index=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
-    status: Mapped[str] = mapped_column(String(12), default="queued", server_default="queued")
+    status: Mapped[str] = mapped_column(
+        String(12), default="queued", server_default="queued", index=True
+    )
     phase: Mapped[str] = mapped_column(String(12), default="create", server_default="create")
     discover: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
