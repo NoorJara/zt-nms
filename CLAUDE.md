@@ -18,7 +18,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
 - **Último hito cerrado:** M6 (tag `v0.7.0`, 2026-11-13: poller + series + vista de datos). Instalación limpia y actualización 0.6.0→0.7.0: PASS.
-- **Hito siguiente:** M7 (validadores con motor de reglas; antes M6). Esperar plan y aprobación antes de codificar.
+- **Hito en curso:** M7 (v0.8.0, alertas + eventos + traps v2c, ADR-036); luego M7b (canales, mantenimiento, disponibilidad), M8 (validadores con reglas) y M9 (MCP).
 - **Pendiente de M6:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`).
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
@@ -88,7 +88,7 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 - Logs estructurados (JSON) con `structlog`.
 - **zt-nms es autosuficiente:** descubre todo por sí mismo. Bases externas solo como respaldo opcional vía
   conectores de **solo lectura**; lo importado entra "no verificado" y nunca pisa lo descubierto (ADR-017).
-- Servidor MCP (M7, ADR-030) y agente de IA usan el mismo registro de herramientas **de solo lectura**; ninguna
+- Servidor MCP (M9, ADR-030; antes M7) y agente de IA usan el mismo registro de herramientas **de solo lectura**; ninguna
   herramienta escribe ni entra a modo configuración; CLI solo por clave de la lista permitida.
 - IA + RAG (M12) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
   `ollama-general` salvo que el usuario lo configure explícitamente (ADR-013).

@@ -545,3 +545,23 @@ flujo antes del motor de reglas.
 `sysUpTime` (ADR-033 D1) queda para nodos sin ítems activos. El discovery sigue validado solo con grabaciones del simulador: la primera
 prueba en red real debe hacerse con el diagnóstico de discovery.
 
+## ADR-036 · 2026-11-13 · aceptada · M7 = alertas, eventos y traps v2c; renumeración y reparto de alcance
+**Contexto:** el usuario pidió alertas y receptor de traps como siguiente hito, antes del motor de reglas de los validadores. Eso es el
+«M9» del ROADMAP vigente.
+**Decisión:** (aprobadas por el usuario: D1–D5 y las respuestas 1–5)
+- **Renumeración:** M7 = alertas, eventos y traps v2c; **M7b** = el resto del antiguo M9 (canales de notificación, mantenimiento,
+  disponibilidad, alerta de auto-monitoreo, traps v1/v3); M8 = validadores con motor de reglas (antes M7); M9 = servidor MCP (antes M8);
+  M10–M12 sin cambio. Las referencias antiguas en ARCHITECTURE y en ADR anteriores conservan la numeración de su fecha.
+- **Datos:** `event` (M5) sigue siendo el feed operativo del panel de inicio. Alertas y traps usan `alert_rule`, `alert` (fila mutable con el
+  estado) y `alert_event` (hypertable append-only con todo lo ocurrido): un estado cambia, por eso no vive en la tabla append-only.
+- **Reglas:** por tipo de métrica (`metric_key`), no por equipo; precedencia ítem > perfil de vendor (`alerts:`, que no contiene OID ni elige qué
+  monitorear) > YAML de datos por defecto; las ópticas usan primero los límites del propio transceptor. Solo alertan los ítems activados.
+  Se evalúan en un worker de `alerting` despertado por el poller (bus) al terminar cada ronda: módulos desacoplados.
+- **Traps:** solo v2c; se aceptan únicamente communities de perfiles marcados «para traps» desde IP de un nodo conocido; el resto se registra
+  como evento con límite de frecuencia. Criterio de la ráfaga: ≥ 99 % de 1.000 traps en 10 s (UDP no garantiza entrega: se mide y se informa).
+- **ntfy (opcional, apagado por defecto):** URL, topic y token solo por variables de entorno (`ZTNMS_NTFY_*`), **nunca en el repositorio, en
+  `.env.example` ni en logs**; mensaje con conteos por severidad, sin nombres de nodos ni sitios; el topic público de ntfy.sh no tiene
+  autenticación (quien conozca el nombre lee los avisos): se recomienda ntfy autoalojado o un token. Las pruebas nunca envían a internet.
+- **Benchmark de 1 hora del poller** (pendiente de M6): se hace en paralelo, no bloquea M7.
+**Consecuencias:** migración 0013, módulo `alerting`, servicio `zt-trapd` (compose, instalador, bundle), versión 0.8.0.
+

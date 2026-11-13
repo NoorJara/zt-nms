@@ -25,9 +25,10 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ✅ 2026-11-12 |
 | M5b | Vista web de topología (Cytoscape.js) + pool de credenciales CLI + v2c limpio (ADR-034) | ✅ 2026-11-13 |
 | M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | ✅ 2026-11-13 |
-| M7 | Validadores con motor de reglas (enlace, nodo, sitio, MPLS), evidencia e historial, SNMP + CLI (antes M6) | ⬜ |
-| M8 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M7) | ⬜ |
-| M9 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |
+| M7 | Alertas, eventos y receptor de traps v2c (`alerting`, `zt-trapd`) + notificación ntfy opcional (ADR-036) | 🟨 en curso |
+| M7b | Notificaciones por canales, ventanas de mantenimiento, disponibilidad, alerta de auto-monitoreo, traps v1/v3 (resto del antiguo M9) | ⬜ |
+| M8 | Validadores con motor de reglas (enlace, nodo, sitio, MPLS), evidencia e historial, SNMP + CLI (antes M7) | ⬜ |
+| M9 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M8) | ⬜ |
 | M10 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
 | M11 | Conectores de datos externos (opcional) | ⬜ |
 | M12 | IA + RAG (activable; agente con el mismo registro de herramientas que MCP) | ⬜ |
@@ -288,7 +289,32 @@ nodos simulados a 60 s sin atraso durante 1 h; auto-monitoreo visible; regla de 
 - Decisiones: ADR-035.
 
 
-## M7 — Validadores (antes M6; ADR-035)
+## M7 — Alertas, eventos y receptor de traps v2c (v0.8.0, ADR-036)
+Módulo `alerting` + servicio `zt-trapd` (rol `trapd`). Solo lectura sobre la red; SNMP v2c.
+- **Motor de reglas:** regla = `metric_key` + condición + umbral de disparo + umbral de recuperación (histéresis) + duración mínima +
+  severidad. Por tipo de métrica, nunca por equipo. Precedencia: anulación en un ítem > sección `alerts:` del perfil de vendor > valores por
+  defecto en un YAML de datos; las ópticas usan primero los límites del propio transceptor. Solo alerta lo que el operador activó.
+  Un worker evalúa despertado por el poller al cerrar cada ronda.
+- **Eventos y alertas:** `alert_rule`, `alert` (estado actual: active → acknowledged → resolved, con resolución automática) y `alert_event`
+  (hypertable append-only: umbral, trap, ack, resolución, nota). Etiquetas: severidad, ack manual con autor, causa raíz, nota.
+- **`zt-trapd`:** receptor v2c (UDP 1162; 162 en producción), solo communities de los perfiles marcados «para traps» e IP conocida (si no:
+  evento `invalid_community`/`unknown_source` con límite de frecuencia), decodificación con mibdb, deduplicación en ventana configurable,
+  vínculo al nodo por IP, pares `linkDown`/`linkUp` abren y cierran la alerta de interfaz.
+- **Web:** pestaña «Alertas» (activas, historial, filtros por severidad/nodo/sitio, ack, línea de tiempo), sección «Traps» y conteo por
+  severidad en el panel de inicio.
+- **Notificación ntfy** (opcional, apagada por defecto): `ZTNMS_NTFY_URL`/`ZTNMS_NTFY_TOPIC`/token opcional solo por entorno, mensaje con
+  conteos por severidad y sin nombres; las pruebas usan un servidor HTTP local.
+**Terminado cuando:** enlace caído, CPU alta y potencia degradada del laboratorio abren la alerta correcta y la cierran solos al recuperarse;
+ráfaga de 1.000 traps en 10 s con ≥ 99 % recibido; trap de origen desconocido o community inválida queda como evento; ack desde la web;
+suite, lint y mypy en verde; regla de instalabilidad cumplida (0.7.0 → 0.8.0, tag `v0.8.0`).
+
+## M7b — Notificaciones por canales, mantenimiento y disponibilidad (resto del antiguo M9)
+- Canales de notificación (correo SMTP, Telegram, Teams, webhook JSON) con reglas por severidad/sitio/tipo, reintentos y registro de envíos.
+- Ventanas de mantenimiento (silencian alertas y notificaciones por nodo o sitio; los eventos se registran marcados «en mantenimiento»).
+- Reportes de disponibilidad por sitio y nodo desde los estados de alerta; alerta de auto-monitoreo (lag del poller, BD, respaldo vencido).
+- Traps v1 y v3 (traps e informs, usuarios de los perfiles de credencial).
+
+## M8 — Validadores con motor de reglas (antes M7; ADR-036)
 - Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección
   desde lo almacenado o en vivo (SNMP/CLI, solo lectura, con límites), historial `validation_run/result`.
 - **Validadores SNMP + CLI (ADR-029):** cada dato (`fact`) de una validación declara su fuente SNMP y, por
@@ -310,7 +336,7 @@ nodos simulados a 60 s sin atraso durante 1 h; auto-monitoreo visible; regla de 
 comando ausente de la lista permitida del perfil no carga (error con archivo y campo); los parsers Huawei y
 Cisco pasan sus fixtures; regla de instalabilidad cumplida.
 
-## M8 — Servidor MCP (antes M7; ADR-035) (módulo `mcp`, activable)
+## M9 — Servidor MCP (antes M8; ADR-036) (módulo `mcp`, activable)
 - **Registro de herramientas de solo lectura** en el contrato de módulos (campo `tools`, ARCHITECTURE §3.5):
   cada módulo aporta las suyas con entrada/salida tipadas, permiso y rol mínimo. Es el mismo registro que
   usará el agente de IA en M12 (las mismas capacidades, una sola implementación).
@@ -337,23 +363,6 @@ nodo nunca llega al equipo (probado contra `zt-lab-cli`); cada llamada aparece e
 frecuencia y de sesiones CLI se cumplen bajo carga; con el módulo desactivado `/mcp` no existe y todo lo demás
 funciona igual; regla de instalabilidad cumplida.
 
-
-## M9 — Alertas + receptor de traps v1/v2c
-- Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz/falso positivo).
-- `trapd` v1/v2c y **v3** (traps e informs, usuarios de los perfiles de credencial), validación de comunidad e IP, `unknown_source`/`invalid_community`, decodificación con
-  mibdb, deduplicación, vínculo a nodo.
-- **Notificaciones** (ADR-023): canales correo (SMTP), Telegram, Microsoft Teams y webhook genérico (JSON);
-  reglas de envío por severidad/sitio/tipo; reintentos y registro de envíos; secretos de canal cifrados.
-  Funciona sin internet con SMTP o webhook internos (Telegram/Teams requieren salida a internet).
-- **Ventanas de mantenimiento**: silenciar alertas y notificaciones por nodo o sitio en un período (único o
-  recurrente); los eventos se siguen registrando marcados "en mantenimiento".
-- **Alerta del auto-monitoreo** (lag del poller, BD, respaldo vencido) con las mismas notificaciones.
-- **Reportes de disponibilidad** por sitio y por nodo (período elegido) desde los estados de alerta, exportables.
-**Terminado cuando:** escenarios del lab (enlace caído, BGP caído, CPU alta) generan la alerta correcta y la
-cierran al recuperarse; ráfaga de 1.000 traps sin pérdida significativa; traps de origen desconocido quedan
-como evento; una alerta llega por correo y webhook de prueba del laboratorio (y Telegram/Teams con un mock);
-una ventana de mantenimiento silencia la alerta de su nodo/sitio y no la de otros; un poller detenido genera
-la alerta de auto-monitoreo; el reporte de disponibilidad del lab coincide con los incidentes simulados; regla de instalabilidad cumplida.
 
 ## M10 — Topología multi-fuente
 - containerlab con `zt-lab/frr-snmp` (FRR + snmpd + lldpd AgentX); vecindades OSPF/BGP/LDP y sesiones MPLS
