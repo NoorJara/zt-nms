@@ -10,5 +10,5 @@
   <span id="val-busy" class="htmx-indicator muted small">leyendo equipos…</span>
 </form>
 <div id="validation" aria-live="polite"
-  {% if q %}hx-get="/m/validators/result?q={{ q | urlencode }}" hx-trigger="load"{% endif %}></div>
+  {% if load %}hx-get="{{ load }}" hx-trigger="load"{% endif %}></div>
 {% endblock %}

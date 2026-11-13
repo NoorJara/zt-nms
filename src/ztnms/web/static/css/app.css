@@ -110,9 +110,12 @@ ul.events li { padding: .25rem 0; border-bottom: 1px solid var(--border); }
 .ev-kind { font-weight: 600; margin: 0 .35rem; } .ev-error { border-left: 3px solid #b42318; padding-left: .4rem; } .ev-warn { border-left: 3px solid #b7791f; padding-left: .4rem; }
 
 /* Topology graph (M5b) */
-.topo-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; }
+.topo-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 28rem); gap: 1rem; align-items: start; }
 .topo-canvas { height: 34rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
-.topo-detail { max-height: 34rem; overflow: auto; margin-bottom: 0; }
+.topo-detail { min-height: 34rem; max-height: calc(100vh - 8rem); overflow: auto; resize: vertical; margin-bottom: 0;
+  overflow-wrap: anywhere; }  /* all the neighbours stay reachable: scroll, drag the corner to enlarge, long names wrap */
+.topo-detail table td { vertical-align: top; }
+.topo-detail table td:first-child { white-space: nowrap; }
 .legend .lv { margin-right: .35rem; }
 @media (max-width: 60rem) { .topo-layout { grid-template-columns: 1fr; } .topo-canvas { height: 26rem; } }
 

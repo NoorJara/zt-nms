@@ -32,3 +32,14 @@ def test_templates_have_no_inline_scripts_or_styles() -> None:
         assert "<style" not in text, tpl
         assert " style=" not in text, tpl
         assert not re.search(r"\son[a-z]+=", text), f"inline event handler in {tpl}"
+
+
+def test_topology_side_panel_scrolls_and_can_be_enlarged() -> None:
+    """The LLDP panel never cuts the list: it scrolls, wraps long names and can be enlarged."""
+    css = (Path(__file__).parents[2] / "src/ztnms/web/static/css/app.css").read_text()
+    rule = next(line for line in css.splitlines() if line.startswith(".topo-detail {"))
+    block = css[css.index(rule) :].split("}", 1)[0]
+    assert "overflow: auto" in block
+    assert "resize: vertical" in block
+    assert "overflow-wrap: anywhere" in block
+    assert "calc(100vh" in block

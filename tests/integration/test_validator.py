@@ -2,6 +2,7 @@
 BOTH ends of each link. The live reader is replaced by a fake with exact values; the plan,
 matching and judgement are the real code."""
 
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -326,6 +327,9 @@ def test_validate_api_and_page(settings: Settings) -> None:
             async with create_session_factory(engine)() as db:
                 site = await inv.save_site(db, site=None, name="tv-API")
                 await _node(db, site, "api-node", "172.31.10.231", ["GE0/0/1"])
+                # two nodes with the same sysName: the "which one?" list must still lead to a result
+                await _node(db, site, "dup-name", "172.31.10.232", ["GE0/0/1"])
+                await _node(db, site, "dup-name", "172.31.10.233", ["GE0/0/1"])
                 await db.commit()
         finally:
             await engine.dispose()
@@ -349,6 +353,23 @@ def test_validate_api_and_page(settings: Settings) -> None:
             assert html.status_code == 200
             assert "SITIO tv-API" in html.text
             assert "Validador" in client.get("/m/validators/").text
+            # partial search -> list; clicking a choice (by id / site) loads the validation
+            choices = client.get("/m/validators/result", params={"q": "dup-na"})
+            assert "¿Cuál de estos?" in choices.text
+            links = re.findall(r'href="(/m/validators/\?node_id=\d+)"', choices.text)
+            assert len(links) == 2  # both same-named nodes are offered, each with its own id
+            for link in links:
+                page = client.get(link)  # the full page the click opens...
+                assert page.status_code == 200
+                frag = re.search(r'hx-get="([^"]+)" hx-trigger="load"', page.text)
+                assert frag is not None  # ...auto-loads exactly that node
+                loaded = client.get(frag.group(1).replace("&amp;", "&"))
+                assert "NODO dup-name" in loaded.text
+                assert "¿Cuál de estos?" not in loaded.text
+            site_choices = client.get("/m/validators/result", params={"q": "tv-AP"})
+            assert 'href="/m/validators/?site=tv-API"' in site_choices.text
+            site_page = client.get("/m/validators/", params={"site": "tv-API"})
+            assert 'hx-get="/m/validators/result?site=tv-API"' in site_page.text
             nothing = client.get("/m/validators/result", params={"q": "zzz-nothing"})
             assert "Nada coincide" in nothing.text
             tabs = client.get("/").text

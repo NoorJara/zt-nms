@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, or_, select
@@ -74,22 +75,54 @@ async def _find(db: DB, q: str) -> tuple[str, Any]:
         return "none", None
     return "choices", {
         "sites": [s.name for s in sites],
-        "nodes": [(n.id, n.sys_name or str(n.mgmt_ip)) for n in nodes],
+        "nodes": [(n.id, n.sys_name or str(n.mgmt_ip), str(n.mgmt_ip)) for n in nodes],
     }
 
 
 @pages.get("/")
-async def search_page(request: Request, db: DB, info: Reader, q: str = "") -> Response:
-    return render(request, "validators/index.html", info, q=q)
+async def search_page(
+    request: Request,
+    db: DB,
+    info: Reader,
+    q: str = "",
+    node_id: int | None = None,
+    site: str = "",
+) -> Response:
+    # a choice from the "which one?" list arrives as node_id / site (unambiguous: two nodes can
+    # share a sysName); the fragment is then loaded with exactly that parameter
+    if node_id is not None:
+        load = f"/m/validators/result?node_id={node_id}"
+    elif site:
+        load = f"/m/validators/result?site={quote(site)}"
+    elif q:
+        load = f"/m/validators/result?q={quote(q)}"
+    else:
+        load = ""
+    return render(request, "validators/index.html", info, q=q, load=load)
 
 
 @pages.get("/result")
-async def result(request: Request, db: DB, info: Reader, q: str = "") -> Response:
+async def result(
+    request: Request,
+    db: DB,
+    info: Reader,
+    q: str = "",
+    node_id: int | None = None,
+    site: str = "",
+) -> Response:
     """HTMX fragment: the validation tree for a site or a node, or the list of matches."""
+    settings = get_state(request).settings
+    if node_id is not None:
+        if await db.get(Node, node_id) is None:
+            return render(request, "validators/_result.html", info, kind="none", q=str(node_id))
+        data = await service.validate_node(db, settings, node_id)
+        return render(request, "validators/_result.html", info, kind="validation", data=data)
+    if site:
+        data = await service.validate_site(db, settings, site)
+        return render(request, "validators/_result.html", info, kind="validation", data=data)
     if not q.strip():
         return render(request, "validators/_result.html", info, kind="empty")
     kind, found = await _find(db, q)
-    settings = get_state(request).settings
     if kind == "site":
         data = await service.validate_site(db, settings, found)
         return render(request, "validators/_result.html", info, kind="validation", data=data)

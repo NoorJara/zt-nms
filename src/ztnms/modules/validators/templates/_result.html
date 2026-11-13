@@ -14,8 +14,8 @@
 <section class="card">
   <h2>¿Cuál de estos?</h2>
   <ul>
-    {% for s in found.sites %}<li>Sitio <a href="/m/validators/?q={{ s | urlencode }}">{{ s }}</a></li>{% endfor %}
-    {% for id, name in found.nodes %}<li>Nodo <a href="/m/validators/?q={{ name | urlencode }}">{{ name }}</a></li>{% endfor %}
+    {% for s in found.sites %}<li>Sitio <a href="/m/validators/?site={{ s | urlencode }}">{{ s }}</a></li>{% endfor %}
+    {% for id, name, ip in found.nodes %}<li>Nodo <a href="/m/validators/?node_id={{ id }}">{{ name }}</a> <span class="muted small">{{ ip }}</span></li>{% endfor %}
   </ul>
 </section>
 {% else %}
