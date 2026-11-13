@@ -12,6 +12,8 @@ from typing import Protocol
 
 import asyncssh
 
+from ztnms.modules.cli.errors import CliAuthError
+
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
 T_ECHO, T_SGA = 1, 3
 
@@ -42,20 +44,23 @@ class SshTransport:
     ) -> SshTransport:
         # Host keys are not verified in M5 (lab and management networks, ADR-033); a known-hosts
         # store (trust on first use) is a planned hardening. Only password authentication is used.
-        conn = await asyncio.wait_for(
-            asyncssh.connect(
-                host,
-                port,
-                username=username,
-                password=password,
-                known_hosts=None,
-                client_keys=None,
-                agent_path=None,
-                preferred_auth=["password", "keyboard-interactive"],
-                login_timeout=wait_s,
-            ),
-            wait_s + 2,
-        )
+        try:
+            conn = await asyncio.wait_for(
+                asyncssh.connect(
+                    host,
+                    port,
+                    username=username,
+                    password=password,
+                    known_hosts=None,
+                    client_keys=None,
+                    agent_path=None,
+                    preferred_auth=["password", "keyboard-interactive"],
+                    login_timeout=wait_s,
+                ),
+                wait_s + 2,
+            )
+        except asyncssh.PermissionDenied:
+            raise CliAuthError("autenticación rechazada") from None
         proc = await conn.create_process(term_type="vt100", term_size=(200, 50), encoding="utf-8")
         return cls(conn, proc)
 

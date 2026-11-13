@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
 from ztnms.core import audit, auth, export, pipeline
+from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
 from ztnms.core.catalog import catalog_counts
@@ -235,6 +236,7 @@ async def _sites_page(
         cli_credentials=list(
             (await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars()
         ),
+        site_chains={s.id: await pool.chain(db, "site", s.id) for s in sites},
         cred_names={c.id: f"{c.name} ({c.version})" for c in creds},
         default_id=await inv.get_default_credential_id(db),
         can_edit=_can(request, info, "core.inventory.edit"),
@@ -275,9 +277,14 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
                 snmp_credential_id=_opt_int(form.get("snmp_credential_id")),
                 cli_method=_opt_enum(inv.CliMethod, form.get("cli_method")),
                 cli_port=_opt_int(form.get("cli_port")),
-                cli_credential_id=_opt_int(form.get("cli_credential_id")),
             )
-    except (inv.InventoryError, ValueError) as exc:
+            await pool.set_chain(
+                db,
+                "site",
+                site.id,
+                [_opt_int(form.get(f"cred_{i}")) for i in (1, 2, 3)],
+            )
+    except (inv.InventoryError, pool.CliCredentialsError, ValueError) as exc:
         return await _sites_page(
             request, db, info, error=str(exc), editing=existing, status_code=400
         )

@@ -18,8 +18,17 @@
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
     </div>
+    <input type="hidden" name="version" value="v2c">
     <div class="row">
-      <label>Perfil SNMP
+      <label>Community SNMP v2c <span class="muted small">(la red usa v2c: basta esto)</span>
+        <input name="community" type="password" autocomplete="off" value="" placeholder="community">
+      </label>
+      <label>Guardar como perfil <span class="muted small">(opcional; si queda vacío: v2c-&lt;IP&gt;)</span>
+        <input name="community_name" maxlength="80" value="{{ form.get('community_name', '') }}">
+      </label>
+    </div>
+    <div class="row">
+      <label>…o un perfil SNMP ya existente
         <select name="snmp_credential_id">
           <option value="">(heredar del sitio / por defecto{% if default %}: {{ default.name }}{% endif %})</option>
           {% for c in credentials %}<option value="{{ c.id }}"{% if form.get('snmp_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}

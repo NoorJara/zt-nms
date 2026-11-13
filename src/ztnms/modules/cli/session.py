@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 
 from ztnms.core.cli_spec import CliRefusedError, CliSpec, build_command, guard_line
+from ztnms.modules.cli.errors import CliAuthError, CliError
 from ztnms.modules.cli.transport import Transport
 
 MAX_OUTPUT = 5 * 1024 * 1024
@@ -21,10 +22,6 @@ _PASS_RE = re.compile(r"(?i)password\s*:\s*$")
 _FAIL_RE = re.compile(
     r"(?i)(permission denied|authentication fail|rejected|login invalid|invalid)[^\n]*$"
 )
-
-
-class CliError(Exception):
-    """Connection, login or timeout problem (never carries a secret)."""
 
 
 class CliSession:
@@ -81,7 +78,7 @@ class CliSession:
             if which == 0:
                 break
             if which == 3 or (which == 1 and sent_password):
-                raise CliError("authentication failed")
+                raise CliAuthError("autenticación rechazada")
             if which == 2 and telnet:
                 await self.t.write(username + self.t.eol)
             elif which == 1:

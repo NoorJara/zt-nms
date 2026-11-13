@@ -187,6 +187,26 @@ class CliCredential(Base):
     )
 
 
+class CliCredentialLink(Base):
+    """Ordered use of named CLI credential sets by a node, a site or the default (ADR-034).
+
+    The engine tries a scope's credentials in ``position`` order and moves to the next only when
+    authentication fails. ``scope_id`` is 0 for the default.
+    """
+
+    __tablename__ = "cli_credential_link"
+    __table_args__ = (
+        UniqueConstraint("scope", "scope_id", "credential_id", name="uq_cli_credential_link"),
+        Index("ix_cli_credential_link_scope", "scope", "scope_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(8))  # node | site | default
+    scope_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    credential_id: Mapped[int] = mapped_column(ForeignKey("cli_credential.id", ondelete="RESTRICT"))
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
 class Site(Base):
     __tablename__ = "site"
 
@@ -200,9 +220,6 @@ class Site(Base):
     )
     cli_method: Mapped[str | None] = mapped_column(String(8))
     cli_port: Mapped[int | None] = mapped_column(Integer)
-    cli_credential_id: Mapped[int | None] = mapped_column(
-        ForeignKey("cli_credential.id", ondelete="RESTRICT")
-    )
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -233,9 +250,6 @@ class Node(Base):
     )
     cli_method: Mapped[str | None] = mapped_column(String(8))
     cli_port: Mapped[int | None] = mapped_column(Integer)
-    cli_credential_id: Mapped[int | None] = mapped_column(
-        ForeignKey("cli_credential.id", ondelete="RESTRICT"), index=True
-    )
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
     # Reachability (ADR-033 D1): up | down | warning | unmonitored. Written by the status check.
     mon_status: Mapped[str] = mapped_column(

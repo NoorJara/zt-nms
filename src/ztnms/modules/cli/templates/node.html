@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_cli_chain.html" import chain_selects %}
 {% block title %}CLI · {{ node.sys_name or node.mgmt_ip }}{% endblock %}
 {% block content %}
 <h1>CLI de {{ node.sys_name or node.mgmt_ip }}</h1>
@@ -8,8 +9,9 @@
 <section class="card">
   <h2>Acceso CLI</h2>
   {% if effective %}
-  <p>Efectivo: <strong>{{ effective.method }}</strong>:{{ effective.port }} como <code>{{ effective.username }}</code>
-    <span class="muted small">(credencial {{ {'node': 'propia del nodo', 'site': 'heredada del sitio', 'default': 'por defecto'}[effective.source] }})</span>
+  <p>Efectivo: <strong>{{ effective.method }}</strong>:{{ effective.port }} · credenciales, en orden:
+    {% for s in effective.sets %}<code>{{ s.name }}</code> <span class="muted small">({{ s.username }})</span>{% if not loop.last %} → {% endif %}{% endfor %}
+    <span class="muted small">(lista {{ {'node': 'propia del nodo', 'site': 'heredada del sitio', 'default': 'por defecto'}[effective.source] }}; la siguiente se prueba solo si el equipo rechaza la anterior)</span>
     {% if effective.method == 'telnet' %}<span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}</p>
   {% else %}<p class="alert warn">{{ problem }}</p>{% endif %}
   {% if can_edit %}
@@ -20,10 +22,7 @@
         {% for m in ('ssh', 'telnet', 'none') %}<option value="{{ m }}"{% if node.cli_method == m %} selected{% endif %}>{{ m }}</option>{% endfor %}
       </select></label>
     <label>Puerto <input name="cli_port" type="number" min="1" max="65535" value="{{ node.cli_port or '' }}"></label>
-    <label>Credencial
-      <select name="cli_credential_id"><option value="">(heredar)</option>
-        {% for c in credentials %}<option value="{{ c.id }}"{% if node.cli_credential_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
-      </select></label>
+    {{ chain_selects(credentials, chain_ids, '(heredar del sitio / por defecto)') }}
     <button type="submit">Guardar</button>
   </form>
   {% endif %}

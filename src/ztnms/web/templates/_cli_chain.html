@@ -1,0 +1,9 @@
+{% macro chain_selects(credentials, selected, blank) -%}
+{% for slot in (1, 2, 3) %}
+<label>{{ 'Credencial CLI preferida' if slot == 1 else 'Si falla, probar con (' ~ slot ~ ')' }}
+  <select name="cred_{{ slot }}"><option value="">{{ blank if slot == 1 else '—' }}</option>
+    {% for c in credentials %}<option value="{{ c.id }}"{% if selected|length >= slot and selected[slot - 1] == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+  </select>
+</label>
+{% endfor %}
+{%- endmacro %}

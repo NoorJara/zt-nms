@@ -514,3 +514,18 @@ LLDP en el simulador). Chocaba con ARCHITECTURE §6.5 (SNMP > CLI), con "fuera d
   `topology_refresh_hours` (12 h por defecto), no una variable de entorno aparte. Las claves SSH del equipo no se
   verifican en M5 (known-hosts con confianza en el primer uso queda como endurecimiento pendiente). El validador
   no calcula RAM en % cuando solo existe `mem.used` en bytes (sin dato de memoria libre en vivo): muestra n/d.
+
+## ADR-034 · 2026-11-13 · aceptada · Pool de credenciales CLI con fallback y alta SNMP v2c limpia (M5b)
+**Contexto:** la red real usa solo SNMP v2c; las credenciales CLI de M5 eran una por nodo/sitio/defecto, y cambiar una contraseña obligaba
+a tocar cada nodo.
+**Decisión:** (pedida por el usuario)
+- Cada `cli_credential` es un **set con nombre** reutilizable (p. ej. «ATN-produccion»). Nodo, sitio y valor por defecto apuntan a una
+  **lista ordenada** (hasta 5; la web ofrece 3) en `cli_credential_link` (migración 0011; reemplaza `node/site.cli_credential_id` y
+  el ajuste por defecto, migrando sus datos a la posición 0). Herencia: lista del nodo → del sitio → por defecto.
+- **Fallback:** el motor prueba el siguiente set **solo si el equipo rechaza la autenticación** (`CliAuthError`); cualquier otro error
+  (conexión, tiempo) corta. La auditoría registra el nombre del set usado, nunca secretos.
+- Cambiar la contraseña de un set se hace en un solo lugar (Credenciales CLI) y vale para todos los nodos que lo usan; no se puede
+  borrar un set en uso. Los vínculos huérfanos (nodo/sitio borrado) se purgan al contar el uso.
+- Alta SNMP: el formulario de nodo pide solo la **community v2c** (crea el perfil `v2c-<IP>` o el nombre indicado); v3 sigue existiendo
+  plegado en la página de perfiles.
+

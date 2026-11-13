@@ -28,6 +28,10 @@ def _adhoc(form: dict[str, Any]) -> dict[str, object] | None:
     version = form.get("version")
     if not version:
         return None
+    if version == "v2c" and not form.get("community"):
+        return (
+            None  # a form that carries only the version (no secret) means "use the chosen profile"
+        )
 
     def enum(cls: Any, key: str) -> Any:
         raw = form.get(key)

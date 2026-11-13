@@ -21,8 +21,9 @@ from ztnms.core.cli_spec import CliRefusedError, CliSpec, build_command
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Node, NodeComponent
-from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_access
-from ztnms.modules.cli.session import CliError, CliSession
+from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_accesses
+from ztnms.modules.cli.errors import CliAuthError, CliError
+from ztnms.modules.cli.session import CliSession
 from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
 
 log = structlog.get_logger()
@@ -123,7 +124,8 @@ async def run_commands(
         await check_params(db, spec, node, key, params.get(key))
         plan.append((key, build_command(spec, key, dict(params.get(key) or {}))))
     box = SecretBox(settings.secret_key)
-    access = await resolve_access(db, box, node)
+    accesses = await resolve_accesses(db, box, node)
+    access = accesses[0]
     host = str(node.mgmt_ip)
     results: list[CommandResult] = []
     async with (
@@ -132,14 +134,32 @@ async def run_commands(
     ):
         session: CliSession | None = None
         try:
-            transport = await _open(access, settings, host)
-            session = CliSession(
-                transport,
-                spec,
-                command_timeout=settings.cli_command_timeout_s,
-                login_timeout=settings.cli_connect_timeout_s,
-            )
-            await session.login(access.username, access.password, telnet=access.method == "telnet")
+            for candidate in accesses:
+                try:
+                    transport = await _open(candidate, settings, host)
+                    session = CliSession(
+                        transport,
+                        spec,
+                        command_timeout=settings.cli_command_timeout_s,
+                        login_timeout=settings.cli_connect_timeout_s,
+                    )
+                    await session.login(
+                        candidate.username, candidate.password, telnet=candidate.method == "telnet"
+                    )
+                    access = candidate
+                    break
+                except CliAuthError:
+                    # Wrong set for this device: close and try the next one (fallback, ADR-034).
+                    if session is not None:
+                        await session.close()
+                        session = None
+                    continue
+            else:
+                raise CliAuthError(
+                    f"autenticación rechazada con {len(accesses)} credencial(es): "
+                    + ", ".join(a.credential_name for a in accesses)
+                )
+            assert session is not None  # noqa: S101 - set when the loop broke out
             for key, command in plan:
                 started = time.monotonic()
                 try:
@@ -169,7 +189,11 @@ async def run_commands(
             object_id=node.id,
             summary=f"{host} ({access.method}): "
             + ", ".join(f"{r.command or r.key} -> {'ok' if r.ok else 'error'}" for r in results),
-            after={"keys": list(keys), "transport": access.method},
+            after={
+                "commands": list(keys),
+                "transport": access.method,
+                "credential_set": access.credential_name,
+            },
         )
     log.info("cli_run", node_id=node.id, transport=access.method, commands=len(results))
     return results

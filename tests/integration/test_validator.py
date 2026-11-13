@@ -356,3 +356,18 @@ def test_validate_api_and_page(settings: Settings) -> None:
             assert ">CLI<" not in tabs  # a viewer has no CLI tab
     finally:
         cleanup(settings)
+
+        async def drop() -> None:
+            from ztnms.core.db import create_engine
+
+            engine = create_engine(settings, pool_size=1)
+            try:
+                async with create_session_factory(engine)() as db:
+                    sites = select(Site.id).where(Site.name.like("tv-%"))
+                    await db.execute(delete(Node).where(Node.site_id.in_(sites)))
+                    await db.execute(delete(Site).where(Site.name.like("tv-%")))
+                    await db.commit()
+            finally:
+                await engine.dispose()
+
+        run(drop())

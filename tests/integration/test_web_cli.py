@@ -12,6 +12,7 @@ from tests.integration.webtools import (
     make_user,
     run,
 )
+from ztnms.core import cli_credentials as pool
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import AuditLog, CliCredential, Node
@@ -26,13 +27,14 @@ async def _db_cleanup(settings: Settings) -> None:
     engine = create_engine(settings, pool_size=1)
     try:
         async with create_session_factory(engine)() as db:
+            await db.execute(text("DELETE FROM cli_credential_link WHERE scope = 'default'"))
             await db.execute(
-                delete(Node).where(
-                    Node.cli_credential_id.in_(
-                        select(CliCredential.id).where(CliCredential.name.like(f"{PREFIX}%"))
-                    )
+                text(
+                    "DELETE FROM cli_credential_link WHERE credential_id IN "
+                    "(SELECT id FROM cli_credential WHERE name LIKE 'tw_%')"
                 )
             )
+            await pool.purge_orphans(db)
             await db.execute(delete(CliCredential).where(CliCredential.name.like(f"{PREFIX}%")))
             await db.execute(text("DELETE FROM app_setting WHERE key LIKE 'cli.default%'"))
             await db.commit()
@@ -44,8 +46,8 @@ async def _db_cleanup(settings: Settings) -> None:
 def settings_clean(settings: Settings):  # type: ignore[no-untyped-def]
     run(_db_cleanup(settings))
     yield settings
+    cleanup(settings)  # nodes and sites first: their credential links become orphans
     run(_db_cleanup(settings))
-    cleanup(settings)
 
 
 def test_admin_manages_cli_credentials_and_node_access(settings_clean: Settings) -> None:
@@ -80,7 +82,7 @@ def test_admin_manages_cli_credentials_and_node_access(settings_clean: Settings)
             "/m/cli/defaults",
             data={
                 "method": "ssh",
-                "credential_id": str(cred_id),
+                "cred_1": str(cred_id),
                 "port_ssh": "22",
                 "csrf_token": csrf,
             },
@@ -185,7 +187,7 @@ def test_node_access_inherits_and_is_editable(settings_clean: Settings) -> None:
             data={
                 "cli_method": "telnet",
                 "cli_port": "2323",
-                "cli_credential_id": str(cred_id),
+                "cred_1": str(cred_id),
                 "csrf_token": csrf,
             },
         )

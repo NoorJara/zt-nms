@@ -146,7 +146,7 @@ async def test_stage_skips_nodes_without_cli_and_profiles_without_lldp(
         b = await db.get(Node, ids["zt-xr-sim"])
         assert a is not None
         assert b is not None
-        a.cli_method, a.cli_credential_id = "none", None
+        a.cli_method = "none"
         b.profile_id = "ericsson-ipos"  # no CLI block: no parser until a real sample exists
         await db.commit()
     for name in ("zt-atn-sim", "zt-xr-sim"):

@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tests.integration import cli_lab
+from ztnms.core import cli_credentials as pool
 from ztnms.core.audit import Actor
 from ztnms.core.cli_spec import CliRefusedError
 from ztnms.core.config import Settings
@@ -91,7 +92,7 @@ async def test_wrong_password_is_a_clean_error_without_secrets(
         from ztnms.core.models import CliCredential
         from ztnms.modules.cli.access import encrypt_secret
 
-        cred = await db.get(CliCredential, node.cli_credential_id)
+        cred = await db.get(CliCredential, (await pool.chain(db, "node", node.id))[0])
         assert cred is not None
         cred.secret_enc = encrypt_secret(SecretBox(settings.secret_key), "wrong-pass", None)
         await db.commit()

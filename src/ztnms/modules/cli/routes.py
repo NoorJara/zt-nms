@@ -10,6 +10,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 
 from ztnms.core import auth
+from ztnms.core import cli_credentials as pool
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, Node, Site
@@ -27,6 +28,14 @@ pages = APIRouter()
 
 def _int(value: Any) -> int | None:
     return int(value) if value not in (None, "") else None
+
+
+SLOTS = (1, 2, 3)
+
+
+def _chain_ids(form: dict[str, str]) -> list[int | None]:
+    """cred_1..cred_3: the ordered credential sets chosen in a form (first = preferred)."""
+    return [_int(form.get(f"cred_{i}")) for i in SLOTS]
 
 
 async def _form(request: Request) -> dict[str, str]:
@@ -154,7 +163,7 @@ async def defaults_save(request: Request, db: DB, info: Admin) -> Response:
                 db,
                 user_id=info.user.id,
                 method=form.get("method") or None,
-                credential_id=_int(form.get("credential_id")),
+                credential_ids=_chain_ids(form),
                 port_ssh=_int(form.get("port_ssh")),
                 port_telnet=_int(form.get("port_telnet")),
             )
@@ -165,7 +174,10 @@ async def defaults_save(request: Request, db: DB, info: Admin) -> Response:
         db,
         "cli_defaults.update",
         summary="Valores CLI por defecto actualizados",
-        after={k: form.get(k) for k in ("method", "credential_id", "port_ssh", "port_telnet")},
+        after={
+            k: form.get(k)
+            for k in ("method", "cred_1", "cred_2", "cred_3", "port_ssh", "port_telnet")
+        },
     )
     await db.commit()
     return RedirectResponse("/m/cli/credentials?saved=1", status_code=303)
@@ -248,12 +260,12 @@ async def node_page(
     creds = list((await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars())
     state = get_state(request)
     try:
-        eff = await access.resolve_access(db, SecretBox(state.settings.secret_key), node)
+        accs = await access.resolve_accesses(db, SecretBox(state.settings.secret_key), node)
         effective: dict[str, Any] | None = {
-            "method": eff.method,
-            "port": eff.port,
-            "username": eff.username,
-            "source": eff.source,
+            "method": accs[0].method,
+            "port": accs[0].port,
+            "source": accs[0].source,
+            "sets": [{"name": a.credential_name, "username": a.username} for a in accs],
         }
         problem = None
     except access.CliNotConfiguredError as exc:
@@ -276,6 +288,7 @@ async def node_page(
         node=node,
         site=site,
         credentials=creds,
+        chain_ids=await pool.chain(db, "node", node.id),
         effective=effective,
         problem=problem,
         can_edit=can_edit,
@@ -305,22 +318,21 @@ async def node_access_save(request: Request, db: DB, info: Operator, node_id: in
     form = await _form(request)
     method = form.get("cli_method") or None
     port = _int(form.get("cli_port"))
-    cred_id = _int(form.get("cli_credential_id"))
     if method not in (None, "ssh", "telnet", "none"):
         return await node_page(request, db, info, node, error="Método inválido.", status_code=400)
     if port is not None and not 1 <= port <= 65535:
         return await node_page(request, db, info, node, error="Puerto inválido.", status_code=400)
-    if cred_id is not None and await db.get(CliCredential, cred_id) is None:
-        return await node_page(
-            request, db, info, node, error="La credencial no existe.", status_code=400
-        )
     before = {
         "cli_method": node.cli_method,
         "cli_port": node.cli_port,
-        "cli_credential_id": node.cli_credential_id,
+        "credential_sets": await pool.chain(db, "node", node.id),
     }
-    node.cli_method, node.cli_port, node.cli_credential_id = method, port, cred_id
-    after = {"cli_method": method, "cli_port": port, "cli_credential_id": cred_id}
+    try:
+        sets = await pool.set_chain(db, "node", node.id, _chain_ids(form))
+    except pool.CliCredentialsError as exc:
+        return await node_page(request, db, info, node, error=str(exc), status_code=400)
+    node.cli_method, node.cli_port = method, port
+    after = {"cli_method": method, "cli_port": port, "credential_sets": sets}
     await audit_action(
         request,
         db,

@@ -10,11 +10,11 @@ from dataclasses import dataclass, field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import cli_credentials as pool
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import AppSetting, CliCredential, Node, Site
 
 DEFAULT_METHOD_KEY = "cli.default_method"
-DEFAULT_CREDENTIAL_KEY = "cli.default_credential_id"
 DEFAULT_PORT_KEYS = {"ssh": "cli.default_port_ssh", "telnet": "cli.default_port_telnet"}
 DEFAULT_PORTS = {"ssh": 22, "telnet": 23}
 
@@ -31,7 +31,8 @@ class CliAccess:
     password: str = field(repr=False)
     enable: str | None = field(default=None, repr=False)
     credential_id: int | None = None
-    source: str = "node"  # where the credential came from: node | site | default
+    source: str = "node"  # where the list came from: node | site | default
+    credential_name: str = ""
 
 
 def encrypt_secret(box: SecretBox, password: str, enable: str | None) -> bytes:
@@ -43,7 +44,8 @@ async def _setting(db: AsyncSession, key: str) -> object:
     return None if row is None else row.value
 
 
-async def resolve_access(db: AsyncSession, box: SecretBox, node: Node) -> CliAccess:
+async def resolve_accesses(db: AsyncSession, box: SecretBox, node: Node) -> list[CliAccess]:
+    """Method, port and the ORDERED credential sets to try (node -> site -> default, ADR-034)."""
     site = await db.get(Site, node.site_id)
     method = node.cli_method or (site.cli_method if site else None)
     if not method:
@@ -57,26 +59,32 @@ async def resolve_access(db: AsyncSession, box: SecretBox, node: Node) -> CliAcc
     if not port:
         configured = await _setting(db, DEFAULT_PORT_KEYS[method])
         port = int(str(configured)) if configured else DEFAULT_PORTS[method]
+    creds, source = await pool.effective_chain(db, node.id, node.site_id)
+    if not creds:
+        raise CliNotConfiguredError(
+            "El nodo no tiene credenciales CLI (ni propias, ni del sitio, ni por defecto)."
+        )
+    out = []
+    for cred in creds:
+        secret = json.loads(box.decrypt(cred.secret_enc))
+        out.append(
+            CliAccess(
+                method=method,
+                port=int(port),
+                username=cred.username,
+                password=secret.get("password", ""),
+                enable=secret.get("enable") or None,
+                credential_id=cred.id,
+                source=source,
+                credential_name=cred.name,
+            )
+        )
+    return out
 
-    cred_id, source = node.cli_credential_id, "node"
-    if cred_id is None and site is not None and site.cli_credential_id is not None:
-        cred_id, source = site.cli_credential_id, "site"
-    if cred_id is None:
-        default = await _setting(db, DEFAULT_CREDENTIAL_KEY)
-        cred_id, source = (int(str(default)) if default else None), "default"
-    cred = await db.get(CliCredential, cred_id) if cred_id is not None else None
-    if cred is None:
-        raise CliNotConfiguredError("El nodo no tiene credencial CLI (nodo, sitio ni por defecto).")
-    secret = json.loads(box.decrypt(cred.secret_enc))
-    return CliAccess(
-        method=method,
-        port=int(port),
-        username=cred.username,
-        password=secret.get("password", ""),
-        enable=secret.get("enable") or None,
-        credential_id=cred.id,
-        source=source,
-    )
+
+async def resolve_access(db: AsyncSession, box: SecretBox, node: Node) -> CliAccess:
+    """The first (preferred) access, for display."""
+    return (await resolve_accesses(db, box, node))[0]
 
 
 # --- credential management (web, ADR-033) ----------------------------------------------------
@@ -130,27 +138,16 @@ async def save_credential(
 
 
 async def credential_usage(db: AsyncSession, cred_id: int) -> dict[str, int]:
-    nodes = (
-        await db.execute(
-            select(func.count()).select_from(Node).where(Node.cli_credential_id == cred_id)
-        )
-    ).scalar_one()
-    sites = (
-        await db.execute(
-            select(func.count()).select_from(Site).where(Site.cli_credential_id == cred_id)
-        )
-    ).scalar_one()
-    default = int(str(await _setting(db, DEFAULT_CREDENTIAL_KEY) or 0)) == cred_id
-    return {"nodes": nodes, "sites": sites, "default": int(default)}
+    return await pool.usage(db, cred_id)
 
 
 async def delete_credential(db: AsyncSession, cred: CliCredential) -> None:
     use = await credential_usage(db, cred.id)
-    if use["nodes"] or use["sites"] or use["default"]:
+    if use["node"] or use["site"] or use["default"]:
         raise CliCredentialError(
-            f"En uso por {use['nodes']} nodo(s), {use['sites']} sitio(s)"
-            + (" y como credencial por defecto" if use["default"] else "")
-            + ": cámbielos antes de borrarla."
+            f"En uso por {use['node']} nodo(s), {use['site']} sitio(s)"
+            + (" y en la lista por defecto" if use["default"] else "")
+            + ": quítela de esas listas antes de borrarla."
         )
     await db.delete(cred)
     await db.flush()
@@ -161,20 +158,21 @@ async def set_defaults(
     *,
     user_id: int | None,
     method: str | None,
-    credential_id: int | None,
+    credential_ids: list[int | None],
     port_ssh: int | None,
     port_telnet: int | None,
 ) -> None:
     if method not in (None, "", "ssh", "telnet", "none"):
         raise CliCredentialError("Método CLI inválido.")
-    if credential_id is not None and await db.get(CliCredential, credential_id) is None:
-        raise CliCredentialError("La credencial elegida no existe.")
     for port in (port_ssh, port_telnet):
         if port is not None and not 1 <= port <= 65535:
             raise CliCredentialError("Puerto inválido.")
+    try:
+        await pool.set_chain(db, "default", 0, credential_ids)
+    except pool.CliCredentialsError as exc:
+        raise CliCredentialError(str(exc)) from None
     values = {
         DEFAULT_METHOD_KEY: method or None,
-        DEFAULT_CREDENTIAL_KEY: credential_id,
         DEFAULT_PORT_KEYS["ssh"]: port_ssh,
         DEFAULT_PORT_KEYS["telnet"]: port_telnet,
     }
@@ -191,7 +189,7 @@ async def set_defaults(
 async def read_defaults(db: AsyncSession) -> dict[str, object]:
     return {
         "method": await _setting(db, DEFAULT_METHOD_KEY),
-        "credential_id": await _setting(db, DEFAULT_CREDENTIAL_KEY),
+        "credential_ids": await pool.chain(db, "default", 0),
         "port_ssh": await _setting(db, DEFAULT_PORT_KEYS["ssh"]),
         "port_telnet": await _setting(db, DEFAULT_PORT_KEYS["telnet"]),
     }

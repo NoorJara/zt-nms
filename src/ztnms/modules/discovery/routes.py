@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from ztnms.core import auth, candidates, pipeline
 from ztnms.core import inventory as inv
+from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, Site, SnmpCredential
 from ztnms.web.app import render
@@ -20,6 +21,10 @@ log = get_logger("ztnms.discovery")
 Adder = Annotated[auth.SessionInfo, Depends(require_permission("discovery.add_node"))]
 
 pages = APIRouter()
+
+
+def get_box(request: Request) -> SecretBox:
+    return SecretBox(get_state(request).settings.secret_key)
 
 
 def _opt_int(value: Any) -> int | None:
@@ -64,12 +69,25 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
     try:
         async with db.begin_nested():
+            cred_id = _opt_int(form.get("snmp_credential_id"))
+            if form.get("community") and cred_id is None:
+                # The usual flow (v2c): typing only the community creates a reusable profile.
+                ip = inv.normalize_ip(form.get("mgmt_ip", ""))
+                created = await inv.save_credential(
+                    db,
+                    get_box(request),
+                    credential=None,
+                    name=(form.get("community_name") or "").strip() or f"v2c-{ip}",
+                    version=inv.SnmpVersion.V2C,
+                    community=form["community"],
+                )
+                cred_id = created.id
             node = await inv.create_node(
                 db,
                 mgmt_ip=form.get("mgmt_ip", ""),
                 site_id=_opt_int(form.get("site_id")) or 0,
                 role=inv.NodeRole(form.get("role") or inv.NodeRole.OTHER.value),
-                snmp_credential_id=_opt_int(form.get("snmp_credential_id")),
+                snmp_credential_id=cred_id,
                 cli_method=inv.CliMethod(form["cli_method"]) if form.get("cli_method") else None,
                 cli_port=_opt_int(form.get("cli_port")),
                 hint_vendor=form.get("hint_vendor"),

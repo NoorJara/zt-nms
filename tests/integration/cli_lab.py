@@ -10,6 +10,7 @@ from pathlib import Path
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
@@ -47,6 +48,7 @@ async def clean(db: AsyncSession) -> None:
     sites = select(Site.id).where(Site.name.like(f"{SITE}%"))
     await db.execute(delete(Node).where(Node.site_id.in_(sites)))
     await db.execute(delete(Site).where(Site.name.like(f"{SITE}%")))
+    await pool.purge_orphans(db)
     await db.execute(delete(CliCredential).where(CliCredential.name.like(f"{SITE}%")))
     await db.execute(text("DELETE FROM event WHERE kind LIKE 'tc_%'"))
     await db.commit()
@@ -80,7 +82,7 @@ async def lab_nodes(
                 snmp_credential_id=None,
                 cli_method=inv.CliMethod(method),
             )
-            node.cli_credential_id = cred.id
+            await pool.set_chain(db, "node", node.id, [cred.id])
             node.sys_name = dev.hostname
             node.profile_id = dev.profile
             node.vendor = {"huawei-vrp": "Huawei"}.get(dev.profile, "Cisco")
