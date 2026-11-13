@@ -54,9 +54,6 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
     try:
         with client_for(settings, MODULES) as client:
             csrf = login(client, admin)
-            form = client.get("/m/discovery/nodes/new")
-            assert form.status_code == 200
-            assert "Community SNMP v2c" in form.text
             site = client.post(
                 "/inventory/sites",
                 data={
@@ -65,6 +62,9 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
                 },
             )
             assert site.status_code == 303
+            form = client.get("/m/discovery/nodes/new")
+            assert form.status_code == 200
+            assert "Community SNMP v2c" in form.text
             site_id = str(run(_site_id(settings)))
             r = client.post(
                 "/m/discovery/nodes/new",
