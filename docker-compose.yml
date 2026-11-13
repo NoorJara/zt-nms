@@ -102,6 +102,26 @@ services:
       retries: 3
       start_period: 20s
 
+  zt-poller:
+    # SNMP collection of the items the operator activated in the catalog (M6, ADR-035). Scale out with
+    # more copies and ZTNMS_POLLER_SHARD=<index>/<total> (nodes are split by node_id % total).
+    <<: *app
+    container_name: zt-poller
+    command: ["run"]
+    environment:
+      <<: *app-env
+      ZTNMS_ROLE: poller
+    restart: unless-stopped
+    depends_on:
+      zt-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "ztnms", "check-ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
   zt-backup:
     # Daily pg_dump with retention + "Respaldar ahora" (ADR-027 D2). Same image as zt-db, so pg_dump
     # always matches the server version. Files go to a HOST directory (ZTNMS_BACKUP_DIR) so they can

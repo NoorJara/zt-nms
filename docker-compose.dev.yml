@@ -11,3 +11,5 @@ services:
     image: zt-nms:dev
   zt-worker:
     image: zt-nms:dev
+  zt-poller:
+    image: zt-nms:dev

@@ -133,7 +133,7 @@ BUILTIN: dict[str, Any] = {
     "discover_lldp": True,
     "rediscovery_hours": 24,
     "topology_refresh_hours": 12,
-    "catalog_mode": CatalogMode.ASK.value,
+    "catalog_mode": CatalogMode.AUTO.value,  # ADR-035 D3: recommended items start by themselves
     "interval_base_s": 300,
     "interval_interfaces_s": 300,
     "interval_optics_s": 300,
@@ -190,7 +190,7 @@ class EffectivePolicy:
 
     @property
     def catalog_mode(self) -> CatalogMode:
-        return CatalogMode(self.get("catalog_mode") or CatalogMode.ASK.value)
+        return CatalogMode(self.get("catalog_mode") or CatalogMode.AUTO.value)
 
     def parallel_key(self) -> str:
         """Scope whose ``discovery_parallel`` applies: nodes sharing it share the limit."""

@@ -84,9 +84,9 @@ def test_unknown_module() -> None:
 
 
 def test_package_without_manifest() -> None:
-    # ztnms.modules.poller exists but has no manifest.py yet (implemented in M8).
+    # ztnms.modules.alerting exists but has no manifest.py yet (implemented in M9).
     with pytest.raises(ModuleLoadError, match="has no manifest"):
-        load_modules(["poller"])
+        load_modules(["alerting"])
 
 
 @pytest.mark.parametrize("bad", ["A", "1x", "a-b", "x" * 40])

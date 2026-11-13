@@ -18,9 +18,10 @@ ADMIN_USER="admin"
 WEB_PORT=""
 PROJECT="zt-nms"
 # Defaults of ZTNMS_MODULES shipped by earlier versions (extglob case pattern). Extend it on every
-# release: 0.1.0 = about, 0.2.0 = about,snmp,discovery, 0.3.0/0.4.0 = about,snmp,discovery,mibdb.
+# release: 0.1.0 = about, 0.2.0 = about,snmp,discovery, 0.3.0/0.4.0 = about,snmp,discovery,mibdb,
+# 0.5.0/0.6.0 = about,snmp,discovery,mibdb,cli,topology,validators.
 shopt -s extglob
-PREVIOUS_DEFAULT_MODULES_PATTERN="@(about|about,snmp,discovery|about,snmp,discovery,mibdb)"
+PREVIOUS_DEFAULT_MODULES_PATTERN="@(about|about,snmp,discovery|about,snmp,discovery,mibdb|about,snmp,discovery,mibdb,cli,topology,validators)"
 
 usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
 say() { printf '\n==> %s\n' "$*"; }
@@ -154,7 +155,7 @@ cp "$BUNDLE/INSTALL.md" "$TARGET/INSTALL.md"
 install -m 0755 "$BUNDLE/packaging/zt-backup.sh" "$BUNDLE/packaging/zt-restore.sh" "$TARGET/packaging/"
 say "Iniciando zt-nms $VERSION (las migraciones corren solas)"
 if ! compose up -d --wait --remove-orphans; then
-  compose logs --no-color --tail 50 zt-migrate zt-api zt-worker zt-backup >&2 || true
+  compose logs --no-color --tail 50 zt-migrate zt-api zt-worker zt-poller zt-backup >&2 || true
   die "zt-nms no quedó sano. Revise los logs: docker compose -p $PROJECT logs"
 fi
 echo "$VERSION" > "$TARGET/VERSION"
