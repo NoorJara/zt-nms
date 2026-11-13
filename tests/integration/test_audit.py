@@ -56,6 +56,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/credentials/{cred_id}/delete"): "credential.delete",
     ("POST", "/inventory/sites"): "site.create",
     ("POST", "/inventory/pops"): "site.create",
+    ("POST", "/inventory/pops/rules"): "pop_rule.save",
+    ("POST", "/inventory/pops/rules/{rule_id}/delete"): "pop_rule.delete",
     ("POST", "/api/v1/pops"): "site.create",
     ("PUT", "/api/v1/pops/{nemonico}"): "site.update",
     ("DELETE", "/api/v1/pops/{nemonico}"): "site.delete",
@@ -247,6 +249,21 @@ def test_every_write_action_is_audited_without_secrets(
     assert web.post("/api/v1/pops/types", headers=hdr, json={"code": "TPAUD-T"}).status_code == 201
     assert web.delete("/api/v1/pops/types/TPAUD-T", headers=hdr).status_code == 204
     assert web.delete("/api/v1/pops/TPAUD1", headers=hdr).status_code == 204
+    rule = {
+        "csrf_token": token,
+        "name": "tpaud-rule",
+        "strategy": "last_segment",
+        "separator": "-",
+        "segment_from_end": "1",
+        "validate_pattern": "^[A-Z]+[0-9]+$",
+        "enabled": "1",
+    }
+    assert web.post("/inventory/pops/rules", data=rule).status_code == 303
+    rid = run(_rule_id(settings, "tpaud-rule"))
+    assert (
+        web.post(f"/inventory/pops/rules/{rid}/delete", data={"csrf_token": token}).status_code
+        == 303
+    )
     run(_clear_backup_requests(settings))
     assert web.post("/admin/backups/run", data={"csrf_token": token}).status_code == 303
     web.post("/logout", data={"csrf_token": token})
@@ -361,3 +378,15 @@ async def test_retention_purge_deletes_only_old_entries(engine: AsyncEngine) -> 
     assert f"{PREFIX}viejo" not in left
     assert f"{PREFIX}nuevo" in left
     assert purge_logged is not None
+
+
+async def _rule_id(settings: Settings, name: str) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            row = (
+                await db.execute(text("SELECT id FROM nemonico_rule WHERE name = :n"), {"n": name})
+            ).one()
+            return int(row[0])
+    finally:
+        await engine.dispose()

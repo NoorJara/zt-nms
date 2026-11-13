@@ -11,6 +11,7 @@
   <label>Tipo <select name="tipo"><option value="">(todos)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if request.query_params.get('tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
   <button type="submit">Filtrar</button>
   <span class="muted small">{{ pop_page.total }} POPs</span>
+  <a href="/inventory/pops/rules">Reglas de nemónico</a>
 </form>
 <section class="card table-wrap">
   {% if sites %}

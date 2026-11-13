@@ -217,6 +217,32 @@ class PopType(Base):
     sort: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
 
 
+class NemonicoRule(Base):
+    """How to extract a POP mnemonic from a hostname for devices of a vendor/role (ADR-037/040).
+
+    Editable data: the engine (``core/nemonico_rules.py``) is generic. ``strategy``:
+    ``last_segment`` (N-th hostname segment from the end), ``regex`` (group ``pop``) or
+    ``column_only`` (the hostname does not carry the POP: it must come from a file column).
+    """
+
+    __tablename__ = "nemonico_rule"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+    name: Mapped[str] = mapped_column(String(120))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    match_vendor: Mapped[str | None] = mapped_column(String(64))
+    match_role: Mapped[str | None] = mapped_column(String(32))
+    strategy: Mapped[str] = mapped_column(String(16))
+    separator: Mapped[str] = mapped_column(String(4), default="-", server_default="-")
+    segment_from_end: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    pattern: Mapped[str | None] = mapped_column(String(200))
+    validate_pattern: Mapped[str] = mapped_column(
+        String(200), default="^[A-Z]{1,6}[0-9]{1,5}$", server_default="^[A-Z]{1,6}[0-9]{1,5}$"
+    )
+    notes: Mapped[str | None] = mapped_column(String(300))
+
+
 class Site(Base):
     """A site. In the UI and the API it is called POP (ADR-037); the table keeps its name."""
 

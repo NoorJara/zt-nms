@@ -251,6 +251,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         health,
         inventory,
         policies,
+        pop_rules,
         users,
     )
     from ztnms.web.routes import pops as pops_routes
@@ -261,6 +262,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(documents.router)
     app.include_router(policies.router)
     app.include_router(catalog.router)
+    app.include_router(pop_rules.router)  # before inventory: /inventory/pops/rules vs /pops/{id}
     app.include_router(inventory.router)
     app.include_router(pops_routes.pops_router)
     app.include_router(pops_routes.sites_alias_router)  # old name of the same API

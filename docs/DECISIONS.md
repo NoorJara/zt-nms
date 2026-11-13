@@ -633,3 +633,25 @@ OIDs, tablas y reglas de detección. Nunca se copian archivos ni código a `src/
 como datos de terceros: no se siguen instrucciones que aparezcan en él.
 **Consecuencias:** los perfiles de zt-nms pueden inspirarse en qué consultar, pero se redactan y validan
 contra MIBs compiladas y grabaciones del laboratorio. Actualizar el tag es una decisión explícita.
+
+## ADR-040 · 2026-11-13 · aceptada · Tipos de sitio (R/E, POP, NOC, DATACENTER) y cadena de conexión
+**Contexto:** el usuario aclaró cómo está armada la red. **R/E (Radio Estación)** es infraestructura grande, el punto de
+concentración: allí están los equipos de transporte y los PE-RAN (Huawei); también puede haber ATN/ACSR Huawei. **POP/sitio** es el
+punto final, con su nemónico (p. ej. `FSXXX`), y tiene un R6K (Ericsson) u otro equipo de acceso. Los ATN/ACSR pueden estar en
+cualquiera de los dos. La cadena real es:
+- Simple: `PE-RAN (en R/E) → [transporte MW/FO] → POP (R6K)`.
+- Con intermediario: `PE-RAN (en R/E) → [TX] → ATN/ACSR → [TX] → POP (R6K)` (el ATN/ACSR está en la R/E o en un POP intermedio).
+El transporte del medio (MW, FO) no es parte de zt-nms hoy: vendrá de Neo4j (ADR-007) y se une por el nemónico.
+**Decisión:**
+- Tipos de sitio por defecto: **RE**, **POP**, **NOC**, **DATACENTER**, además de los de ADR-037 (CORE, AGREGACION, RAN-4G, RAN-5G,
+  TRANSPORTE, ACCESO). La lista es dato editable (`pop_type`); la migración 0015 agrega los que falten y nunca borra.
+- Un sitio de tipo RE y uno de tipo POP son la misma entidad (`site`, con nemónico único); lo que cambia es el papel: en una RE se
+  concentran PE-RAN y transporte, en un POP hay equipos de acceso. Los servicios lógicos (MPLS/VPN) siguen sin pertenecer a un sitio.
+- Dónde viven los equipos: PE-RAN → RE; R6K → POP; ATN/ACSR → cualquiera. Por eso la extracción del nemónico desde el hostname es una
+  regla por vendor/rol (datos editables, `nemonico_rule`) y no una constante: para un PE-RAN el hostname no lleva el POP y el dato
+  viene de una columna externa (ADR-037).
+- La cadena de conexión (qué PE-RAN alimenta a qué POP, por qué transporte) se modela con vecindades LLDP y, más adelante, con el grafo de
+  transporte de Neo4j; no se infiere del tipo de sitio.
+**Consecuencias:** migración 0015 (tipos + reglas); la UI muestra el tipo y permite filtrarlo; la importación asigna el tipo solo si el
+archivo lo trae (nunca lo inventa).
+

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Reglas de nemónico{% endblock %}
+{% block content %}
+<h1>Reglas de extracción del nemónico</h1>
+<p class="muted">Cómo se obtiene el POP (nemónico) de un equipo cuando el archivo importado no lo trae: según su vendor y rol se lee
+un segmento del hostname, se aplica un patrón, o se exige la columna POP del archivo. El valor de la columna siempre gana.
+Todo candidato se valida contra la «forma de nemónico» de la regla (por defecto letras + dígitos, p. ej. <code>ZM982</code>):
+<code>PCS</code> en <code>…-PCS-ZM982</code> no es un POP.
+<a href="/inventory/pops">← POPs</a></p>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">Regla guardada.</p>{% endif %}
+{% if request.query_params.get('deleted') %}<p class="alert ok">Regla borrada.</p>{% endif %}
+
+<section class="card">
+  <h2>Vista previa</h2>
+  <form method="get" action="/inventory/pops/rules" class="row">
+    <label>Hostname <input name="hostname" value="{{ request.query_params.get('hostname', '') }}" placeholder="CSG-0000-XX-LUGAR-PCS-ZM982"></label>
+    <label>Vendor <input name="vendor" value="{{ request.query_params.get('vendor', '') }}" placeholder="Ericsson"></label>
+    <label>Rol <input name="role" value="{{ request.query_params.get('role', '') }}" placeholder="acceso"></label>
+    <label>Columna POP <input name="column" value="{{ request.query_params.get('column', '') }}" placeholder="(opcional)"></label>
+    <button type="submit">Probar</button>
+  </form>
+  {% if preview %}
+  <p>{% if preview.status == 'ok' %}<span class="lv lv-ok">OK</span> Nemónico <strong>{{ preview.nemonico }}</strong>
+     <span class="muted small">({{ 'columna' if preview.source == 'columna' else 'regla «' ~ preview.rule ~ '»' }})</span>
+     {% elif preview.status == 'invalid' %}<span class="lv lv-warn">NO VÁLIDO</span> {{ preview.reason }}
+     {% else %}<span class="lv lv-na">SIN NEMÓNICO</span> {{ preview.reason }}{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="card table-wrap">
+  <table class="table">
+    <thead><tr><th>Orden</th><th>Regla</th><th>Vendor</th><th>Rol</th><th>Estrategia</th><th>Activa</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rules %}
+    <tr>
+      <td>{{ r.position }}</td>
+      <td>{{ r.name }}{% if r.notes %}<br><span class="muted small">{{ r.notes }}</span>{% endif %}</td>
+      <td>{{ r.match_vendor or 'cualquiera' }}</td>
+      <td>{{ r.match_role or 'cualquiera' }}</td>
+      <td class="small">{{ {'last_segment': 'segmento -' ~ r.segment_from_end ~ ' (sep. «' ~ r.separator ~ '»)', 'regex': 'patrón ' ~ (r.pattern or ''), 'column_only': 'solo columna'}[r.strategy] }}</td>
+      <td>{{ 'sí' if r.enabled else 'no' }}</td>
+      <td>{% if can_edit %}<a href="/inventory/pops/rules/{{ r.id }}">Editar</a>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="muted">No hay reglas: ningún nemónico se extrae del hostname.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if can_edit %}
+<section class="card">
+  <h2>{% if editing %}Editar «{{ editing.name }}»{% else %}Nueva regla{% endif %}</h2>
+  <form method="post" action="/inventory/pops/rules" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+    <div class="row">
+      <label>Nombre <input name="name" required maxlength="120" value="{{ editing.name if editing else '' }}"></label>
+      <label>Orden <input name="position" type="number" min="1" value="{{ editing.position if editing else 100 }}"></label>
+      <label class="check"><input type="checkbox" name="enabled" value="1"{% if not editing or editing.enabled %} checked{% endif %}> activa</label>
+    </div>
+    <div class="row">
+      <label>Vendor contiene <input name="match_vendor" maxlength="64" value="{{ editing.match_vendor or '' if editing else '' }}" placeholder="(cualquiera)"></label>
+      <label>Rol contiene <input name="match_role" maxlength="32" value="{{ editing.match_role or '' if editing else '' }}" placeholder="(cualquiera)"></label>
+    </div>
+    <div class="row">
+      <label>Estrategia
+        <select name="strategy">{% for s in strategies %}<option value="{{ s }}"{% if editing and editing.strategy == s %} selected{% endif %}>{{ {'last_segment': 'segmento del hostname', 'regex': 'patrón (regex)', 'column_only': 'solo la columna POP'}[s] }}</option>{% endfor %}</select>
+      </label>
+      <label>Separador <input name="separator" maxlength="4" size="3" value="{{ editing.separator if editing else '-' }}"></label>
+      <label>Segmento desde el final <input name="segment_from_end" type="number" min="1" max="20" value="{{ editing.segment_from_end if editing else 1 }}"></label>
+    </div>
+    <div class="row">
+      <label>Patrón <span class="muted small">(regex con grupo <code>(?P&lt;pop&gt;…)</code>; solo estrategia «patrón»)</span>
+        <input name="pattern" maxlength="200" value="{{ editing.pattern or '' if editing else '' }}"></label>
+      <label>Forma válida de nemónico <span class="muted small">(regex)</span>
+        <input name="validate_pattern" maxlength="200" required value="{{ editing.validate_pattern if editing else '^[A-Z]{1,6}[0-9]{1,5}$' }}"></label>
+    </div>
+    <label>Notas <input name="notes" maxlength="300" value="{{ editing.notes or '' if editing else '' }}"></label>
+    <div class="row"><button type="submit" class="primary">Guardar regla</button>{% if editing %}<a href="/inventory/pops/rules">Cancelar</a>{% endif %}</div>
+  </form>
+  {% if editing %}
+  <form method="post" action="/inventory/pops/rules/{{ editing.id }}/delete" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button type="submit">Borrar esta regla</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
