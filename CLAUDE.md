@@ -17,10 +17,11 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Último hito cerrado:** M5 (tag `v0.5.0`, 2026-11-12). Instalación limpia y actualización 0.4.0→0.5.0: PASS.
-- **Hito siguiente:** M5b (vista web de topología con Cytoscape.js, pestaña «Topología»); arranca ya, aprobado en ADR-033.
-- **ADR-033 manda en M5:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
-  de la lista permitida (menú, sin texto libre). Validador mínimo en M5 (M6 lo reemplaza por el motor de reglas).
+- **Último hito cerrado:** M5b (tag `v0.6.0`, 2026-11-13); antes M5 (`v0.5.0`). Instalación limpia y actualización 0.5.0→0.6.0: ver ROADMAP.
+- **Hito siguiente:** M6 (validadores con motor de reglas, evidencia e historial). Esperar plan y aprobación antes de codificar.
+- **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
+  de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
+  Validador mínimo (M6 lo reemplaza por el motor de reglas). El front-end del grafo no se ejecutó en un navegador (sin Node en la VM).
 - **Pendientes fuera de hito:**
   - Lab VRP virtualizado (`docs/plans/lab-vrp.md`, ADR-032): NO intentar (instrucción del usuario); usar snmpsim + `zt-lab-cli`.
   - `HUAWEI-ENTITY-EXTENT-MIB` no compila (símbolo duplicado): `hw_entity_state` y `hw_optical` sin verificar de nombre.
@@ -29,8 +30,7 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
     desconocidos y CDP pasan a después de M5b.
 - **Decisiones vigentes:** ADR-031 (M4), ADR-032 (lab VRP), ADR-033 (M5/M5b); sin reglas iptables; imágenes VRP y clon vrnetlab
   nunca a git ni al bundle.
-- **Dev `.env`:** M5 agrega `cli`, `topology`, `validators`:
-  `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators` (el `.env` de desarrollo se edita a mano; correr `make migrate`).
+- **Dev `.env`:** sin módulos nuevos en M5b; `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators` (a mano). Tras actualizar: `make migrate` y `make up`.
 
 ## Documentos que mandan (leer antes de codificar)
 - `docs/ARCHITECTURE.md` — componentes, modelo de datos, contratos. **Es la fuente de verdad.**

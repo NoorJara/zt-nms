@@ -112,6 +112,9 @@ En una actualización `install.sh`:
   hasta el primer chequeo (≤ 5 min). **La CLI solo lee** (`display`/`show` de la lista permitida del perfil); Telnet
   viaja en texto plano. Las claves SSH de los equipos no se verifican (endurecimiento pendiente).
 
+- desde 0.6.0: migración 0011 (pool de credenciales CLI): la credencial CLI única de cada nodo, sitio y la por defecto pasa a la
+  posición 1 de su lista; no hay módulos nuevos. Pestaña «Topología» (grafo LLDP). El alta de nodo pide solo la community v2c.
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms

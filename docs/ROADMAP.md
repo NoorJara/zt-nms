@@ -23,7 +23,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M3 | Base de conocimiento: MIBs + documentos con texto completo + auditoría y respaldos | ✅ 2026-11-12 |
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
 | M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ✅ 2026-11-12 |
-| M5b | Vista web de topología (Cytoscape.js) | ⬜ |
+| M5b | Vista web de topología (Cytoscape.js) + pool de credenciales CLI + v2c limpio (ADR-034) | ✅ 2026-11-13 |
 | M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia, SNMP + CLI | ⬜ |
 | M7 | Servidor MCP (herramientas de solo lectura, tokens por usuario) | ⬜ |
 | M8 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
@@ -235,11 +235,22 @@ se refresca solo y sus contadores filtran el inventario; regla de instalabilidad
   `scale_from` (sensores con escala SI) en vivo.
 - Decisiones: ADR-033.
 
-## M5b — Vista web de topología
-Cytoscape.js vendorizado, grafo desde `lldp_neighbor`, layout force-directed, panel de enlace (ambos extremos,
-potencias, errores, estado) y de nodo, colores por estado, filtros por sitio/vendor/estado. `site.lat/lon` se expone en
-el endpoint de grafo; el mapa geográfico queda para un hito posterior. Pendientes tras M5b: escaneo de rangos,
-candidatos desde vecinos desconocidos, CDP.
+## M5b — Vista web de topología, pool de credenciales CLI y alta v2c (v0.6.0, ADR-034)
+- **Topología (E4):** Cytoscape.js 3.30.2 vendorizado (hash en `VENDOR.md`), `GET /api/v1/topology/graph` en formato Cytoscape JSON,
+  disposición automática por fuerzas (otras: concéntrica, círculo, cuadrícula), filtros por sitio/vendor/estado, colores por estado
+  (nodo: chequeo `sysUpTime`; enlace: estado de sus extremos y del LLDP), vecinos desconocidos como rombos punteados, paneles de nodo y
+  de enlace (el enlace se lee en vivo por SNMP en ambos extremos reutilizando el validador). Es un grafo de red, **no un mapa**:
+  `site.lat/lon` ya viajan en los datos del nodo para un hito posterior.
+- **Pool de credenciales CLI:** sets con nombre reutilizables, lista ordenada con fallback por nodo/sitio/defecto, un solo cambio de
+  contraseña actualiza todos los nodos del set; migración 0011 (conserva los datos de 0.5.0).
+- **SNMP v2c limpio:** el alta de nodo pide solo la community; v3 sigue existiendo, plegado.
+- **E5:** comandos de ópticas en el menú CLI (Huawei, Cisco IOS XE y XR) con interfaz tipada del inventario. **E6:** el simulador
+  responde ópticas coherentes con el LLDP.
+**Terminado cuando:** el grafo del laboratorio (LLDP aprendido por CLI por SSH y Telnet) muestra 3 enlaces P2P vistos por ambos extremos
+y 1 vecino desconocido; filtros y paneles funcionan; el fallback de credenciales solo avanza ante un rechazo de autenticación; la
+migración 0011 conserva y revierte los datos; regla de instalabilidad cumplida (0.5.0 → 0.6.0, tag `v0.6.0`).
+**Limitación conocida:** el front-end del grafo (JS + Cytoscape) no se pudo ejecutar en el entorno de desarrollo (sin navegador ni
+Node); se probaron el API, los fragmentos y el cableado estático. Conviene mirarlo una vez en un navegador.
 
 ## M6 — Validadores
 - Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección
