@@ -38,6 +38,7 @@ async def _seed(settings: Settings) -> dict[str, int]:
                 ("full", "198.18.83.1"),
                 ("bare", "198.18.83.2"),
                 ("stale", "198.18.83.3"),
+                ("pool", "198.18.83.4"),
             ):
                 node = await inv.create_node(
                     db,
@@ -58,6 +59,7 @@ async def _seed(settings: Settings) -> dict[str, int]:
                 age_min: int = 0,
                 thresholds: dict | None = None,
                 enabled: bool = True,
+                v0: float | None = None,
             ):  # type: ignore[no-untyped-def,type-arg]
                 item = CatalogItem(
                     node_id=ids[tag],
@@ -67,7 +69,10 @@ async def _seed(settings: Settings) -> dict[str, int]:
                     oid="1.3",
                     value_type="gauge",
                     suggested_interval_s=60,
-                    attrs={"thresholds": thresholds} if thresholds else {},
+                    attrs={
+                        **({"thresholds": thresholds} if thresholds else {}),
+                        **({"value_at_discovery": v0} if v0 is not None else {}),
+                    },
                 )
                 db.add(item)
                 await db.flush()
@@ -100,6 +105,18 @@ async def _seed(settings: Settings) -> dict[str, int]:
                 40,
                 thresholds={"warn_high": 50, "alarm_high": 60},
             )
+            await poll(
+                "pool", "mem.used", "Physical memory", 1843200, thresholds={"size": 4096000}
+            )  # 45 %
+            await poll(
+                "pool",
+                "mem.used",
+                "Processor",
+                1610612736,
+                thresholds={"free": 536870912},
+                v0=1610612736,
+            )  # 75 % of used + free
+            await poll("pool", "cpu.usage", "cpu 1", 12)
             await poll("stale", "cpu.usage", "board", 10, age_min=60)  # an old reading is not "now"
             await poll("stale", "mem.usage", "frame", 10, enabled=False)  # not monitored
             await db.commit()
@@ -152,6 +169,10 @@ def test_status_card_values_severity_and_na(settings: Settings) -> None:
                 assert na == dict.fromkeys(
                     ("CPU", "RAM", "Uptime", "Temperatura"), ("na", "N/A")
                 ), tag
+            pool = _tiles(c.get(f"/inventory/nodes/{ids['pool']}/status").text)
+            # RAM reported as "used": 75 % of the Cisco pool is the worst of the two pools
+            assert pool["RAM"] == ("ok", "75%")
+            assert pool["CPU"] == ("ok", "12%")
             assert c.get("/inventory/nodes/99999999/status").status_code == 404
     finally:
         cleanup(settings)

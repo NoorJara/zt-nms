@@ -317,3 +317,21 @@ async def test_synthetic_optical_overlays_are_served(engine: SnmpEngine) -> None
     )
     assert int(cisco[f"{sens}.1.900004"]) == 14  # dBm sensor
     assert int(cisco[f"{sens}.4.900004"]) == -254
+
+
+async def test_synthetic_cpu_memory_and_uptime_overlays(engine: SnmpEngine) -> None:
+    """The ASR920 and Linux lab nodes expose CPU, memory and uptime (their recordings had none)."""
+    cpu = "1.3.6.1.4.1.9.9.109.1.1.1.1.8.1"
+    pool_used = "1.3.6.1.4.1.9.9.221.1.1.1.1.18.1.1"
+    pool_free = "1.3.6.1.4.1.9.9.221.1.1.1.1.20.1.1"
+    cisco = await v2c_get(
+        engine, "172.31.10.12", "zt-cisco", cpu, pool_used, pool_free, "1.3.6.1.2.1.1.3.0"
+    )
+    assert int(cisco[cpu]) == 23
+    assert int(cisco[pool_used]) * 100 // (int(cisco[pool_used]) + int(cisco[pool_free])) == 75
+    assert int(cisco["1.3.6.1.2.1.1.3.0"]) > 3_600_000  # sysUpTime: hours of uptime, advancing
+    load = "1.3.6.1.2.1.25.3.3.1.2.196608"
+    size, used = "1.3.6.1.2.1.25.2.3.1.5.1", "1.3.6.1.2.1.25.2.3.1.6.1"
+    linux = await v2c_get(engine, "172.31.10.13", "zt-generic", load, size, used)
+    assert int(linux[load]) == 12
+    assert int(linux[used]) * 100 // int(linux[size]) == 45

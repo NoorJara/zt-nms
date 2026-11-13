@@ -21,6 +21,7 @@ LEVELS = {  # generic levels when the device gives none: (warning, critical)
     "mem": (90.0, 97.0),
     "temp": (65.0, 80.0),  # degrees Celsius
 }
+MEM_USED = "mem.used"  # RAM reported as "used" (HOST-RESOURCES, Cisco mempool): % = used / total
 METRICS = {
     "cpu": "cpu.usage",
     "mem": "mem.usage",
@@ -52,6 +53,18 @@ def severity(key: str, value: float, thresholds: dict[str, Any] | None = None) -
     return "warn" if value >= warn else "ok"
 
 
+def _total(thresholds: dict[str, Any] | None, used_at_discovery: Any) -> float | None:
+    """Size of a memory pool: ``size`` (HOST-RESOURCES) or used + free as seen at discovery (the
+    total of a pool is constant, only the split moves)."""
+    if not thresholds:
+        return None
+    if thresholds.get("size"):
+        return float(thresholds["size"])
+    if thresholds.get("free") is not None and used_at_discovery is not None:
+        return float(used_at_discovery) + float(thresholds["free"])
+    return None
+
+
 def format_uptime(seconds: float) -> str:
     s = int(seconds)
     days, rest = divmod(s, 86400)
@@ -66,17 +79,25 @@ async def status_tiles(db: AsyncSession, node_id: int) -> list[Tile]:
     rows = (
         await db.execute(
             text(
-                "SELECT c.metric_key, c.instance, m.last_value, c.attrs->'thresholds' AS th "
+                "SELECT c.metric_key, c.instance, m.last_value, c.attrs->'thresholds' AS th, "
+                "c.attrs->'value_at_discovery' AS v0 "
                 "FROM monitored_item m JOIN catalog_item c ON c.id = m.catalog_item_id "
                 "WHERE c.node_id = :n AND m.enabled AND c.gone_at IS NULL "
                 "AND c.metric_key = ANY(:keys) AND m.last_value IS NOT NULL "
                 "AND m.last_at > now() - make_interval(mins => :fresh)"
             ),
-            {"n": node_id, "keys": list(METRICS.values()), "fresh": FRESH_MIN},
+            {"n": node_id, "keys": [*METRICS.values(), MEM_USED], "fresh": FRESH_MIN},
         )
     ).all()
     by_metric: dict[str, list[tuple[str, float, dict[str, Any] | None]]] = {}
-    for metric, instance, value, th in rows:
+    for metric, instance, value, th, v0 in rows:
+        if metric == MEM_USED:  # RAM as bytes/units used: turn it into a percentage when the
+            total = _total(th, v0)  # pool size is known (it does not change between readings)
+            if total:
+                by_metric.setdefault(METRICS["mem"], []).append(
+                    (instance or "", min(100.0, float(value) / total * 100.0), None)
+                )
+            continue
         by_metric.setdefault(metric, []).append((instance or "", float(value), th))
     tiles: list[Tile] = []
     for key, metric in METRICS.items():

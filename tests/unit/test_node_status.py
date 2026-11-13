@@ -25,3 +25,11 @@ def test_uptime_format() -> None:
     assert ns.format_uptime(60 * 45) == "45 min"
     assert ns.format_uptime(3600 * 5 + 60 * 7) == "5 h 7 min"
     assert ns.format_uptime(86400 * 31 + 3600 * 3) == "31 d 3 h"
+
+
+def test_pool_total_from_size_or_used_plus_free() -> None:
+    assert ns._total({"size": 4096000}, 1000) == 4096000.0  # HOST-RESOURCES
+    assert ns._total({"free": 500}, 1500) == 2000.0  # Cisco pool: used + free at discovery
+    assert ns._total({"free": 500}, None) is None
+    assert ns._total({}, 10) is None
+    assert ns._total(None, 10) is None
