@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var COLORS = { up: "#1f7a3a", down: "#b42318", warning: "#b7791f", unmonitored: "#667085", external: "#98a2b3" };
-  var EDGE = { ok: "#1f7a3a", warn: "#b7791f", down: "#b42318", unknown: "#98a2b3", inferred: "#7a5af8" };
+  var EDGE = { ok: "#1f7a3a", warn: "#b7791f", degraded: "#e8590c", down: "#b42318", unknown: "#98a2b3", inferred: "#7a5af8" };
   var cy = null;
   var form = document.getElementById("topo-filters");
   var detail = document.getElementById("detail");
@@ -94,6 +94,7 @@
           label: "data(label)", color: "#344054", "font-size": 11, "text-valign": "bottom", "text-margin-y": 4,
           width: 26, height: 26, "border-width": 2, "border-color": "#fff" } },
         { selector: "node.external", style: { shape: "diamond", "background-color": "#fff", "border-color": "#98a2b3", "border-width": 2, "border-style": "dashed" } },
+        { selector: "node.external.broken", style: { "border-color": "#b42318", "background-color": "#fee4e2", "border-width": 3 } },
         { selector: "node.pop", style: { shape: "hexagon", "background-color": "#eef4ff", "border-color": "#7a5af8", "border-width": 2, "border-style": "dashed" } },
         { selector: "node.context", style: { opacity: 0.55 } },
         { selector: "node.down", style: { shape: "round-rectangle" } },
@@ -103,9 +104,23 @@
         { selector: "edge.stale", style: { "line-style": "dashed" } },
         { selector: "edge.descriptor", style: { "line-style": "dashed", width: 2, "line-dash-pattern": [4, 4] } },
         { selector: "edge.oneway", style: { "line-style": "dotted" } },
+        { selector: "edge.degraded", style: { width: 4 } },
+        { selector: "edge.down", style: { width: 6, "line-style": "solid" } },
+        { selector: "edge.down.oneway", style: { "line-style": "dotted" } },
         { selector: ":selected", style: { "border-color": "#175cd3", "border-width": 4, "overlay-opacity": 0.08 } }
       ]
     });
+    var tip = document.getElementById("cy-tip");
+    cy.on("mouseover", "edge", function (evt) {
+      var text = evt.target.data("tip");
+      if (!tip || !text) { return; }
+      tip.textContent = text;  // device-derived text: never HTML
+      var box = document.getElementById("cy").getBoundingClientRect();
+      tip.style.left = (box.left + window.scrollX + evt.renderedPosition.x + 12) + "px";
+      tip.style.top = (box.top + window.scrollY + evt.renderedPosition.y + 12) + "px";
+      tip.hidden = false;
+    });
+    cy.on("mouseout", "edge", function () { if (tip) { tip.hidden = true; } });
     cy.on("tap", "node", function (evt) {
       var d = evt.target.data();
       if (d.status === "external") { externalPanel(d); return; }

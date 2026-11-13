@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
 from ztnms.modules.cli.parsers.lldp import canon_if
+from ztnms.modules.topology import health
 
 STATUSES = ("up", "down", "warning", "unmonitored")
 
@@ -64,7 +65,10 @@ def edge_state(a_status: str, b_status: str, *, active: bool, both_sides: bool, 
     return "ok"
 
 
-async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
+async def build_graph(
+    db: AsyncSession, flt: Filters, limits: health.Limits | None = None
+) -> dict[str, Any]:
+    limits = limits or health.Limits()
     sites = {s.id: s for s in (await db.execute(select(Site))).scalars()}
     nodes = {n.id: n for n in (await db.execute(select(Node))).scalars()}
     rows = list(
@@ -193,9 +197,33 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
                 + (" context" if nid in context and nid not in scope else ""),
             }
         )
+    # State of every LLDP link from its two ends (operStatus, Rx power): see health.py
+    ends = await health.load_ends(
+        db,
+        {int(x[1:]) for e in edges.values() if e.kind == "lldp" for x in (e.a, e.b) if x[0] == "n"},
+    )
+    broken_ghosts: set[str] = set()
+    link_health: dict[int, tuple[health.Health, str, str]] = {}
+    for e in edges.values():
+        if e.kind != "lldp" or e.a not in status_of or (e.b not in status_of and e.b not in ghosts):
+            continue
+        a_node = int(e.a[1:]) if e.a[0] == "n" else None
+        b_node = int(e.b[1:]) if e.b[0] == "n" else None
+        h = health.combine(
+            [
+                health.end_health(ends, a_node, e.a_if, limits),
+                health.end_health(ends, b_node, e.b_if, limits),
+            ]
+        )
+        link_health[min(e.neighbour_ids)] = (h, e.a, e.b)
+        if h.level == "down" and e.b[0] == "x":
+            broken_ghosts.add(e.b)  # a one-ended link whose local port is down or dark
     for gid, g in ghosts.items():
         status_of[gid] = "external"
-        out_nodes.append({"data": g, "classes": "external"})
+        broken = gid in broken_ghosts
+        out_nodes.append(
+            {"data": {**g, "broken": broken}, "classes": "external" + (" broken" if broken else "")}
+        )
     for gid, g in pop_nodes.items():
         if gid in linked:
             status_of[gid] = "pop"
@@ -237,6 +265,23 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
             both_sides=both or e.b.startswith("x"),
             known=not e.b.startswith("x"),
         )
+        h, _a, _b = link_health.get(min(e.neighbour_ids), (health.Health("na", ""), "", ""))
+        node_down = "down" in (status_of[e.a], status_of[e.b])
+        # priority: red (down / no light) > orange (degraded) > the old green / amber / grey
+        if h.level == "down" or node_down:
+            state = "down"
+        elif h.level == "degraded":
+            state = "degraded"
+        status = {"down": "DOWN", "degraded": "DEGRADADO", "ok": "OK", "warn": "DUDOSO"}.get(
+            state, "SIN DATOS"
+        )
+        if state == "ok" and h.level == "na":
+            status = "OK"  # reachable nodes, LLDP seen from both ends, but no port data yet
+        reason = h.reason or (
+            "un nodo del enlace no responde por SNMP" if node_down and h.level != "down" else ""
+        )
+        headline = h.headline() if h.level in ("down", "degraded") else status
+        tip = f"{headline} — {reason}" if reason else headline
         out_edges.append(
             {
                 "data": {
@@ -248,6 +293,8 @@ async def build_graph(db: AsyncSession, flt: Filters) -> dict[str, Any]:
                     "target_if": e.b_if,
                     "label": f"{e.a_if} ↔ {e.b_if}",
                     "state": state,
+                    "health": {**health.as_dict(h), "status": status, "headline": headline},
+                    "tip": f"{e.a_if} ↔ {e.b_if}: {tip}",
                     "kind": "lldp",
                     "confidence": 1.0,
                     "lldp_active": e.active,

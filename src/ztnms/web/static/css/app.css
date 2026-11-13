@@ -157,3 +157,5 @@ path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, pa
 .spinner { width: 1rem; height: 1rem; border: 2px solid var(--border); border-top-color: #175cd3; border-radius: 50%; display: inline-block; animation: zt-spin .8s linear infinite; }
 @keyframes zt-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.lv-degraded { background: #fff1e6; color: #c2410c; border: 1px solid #fdba74; }
+.cy-tip { position: absolute; z-index: 10; max-width: 24rem; padding: .35rem .55rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: .85rem; pointer-events: none; }

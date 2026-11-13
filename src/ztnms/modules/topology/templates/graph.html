@@ -24,8 +24,11 @@ el enlace se lee en vivo por SNMP en ambos extremos. <a href="/m/topology/neighb
 <p class="small legend">
   <span class="lv lv-ok">UP / enlace OK</span> <span class="lv lv-warn">WARNING / enlace dudoso</span> <span class="lv lv-down">DOWN</span>
   <span class="lv lv-na">sin monitorear / sin datos</span> · rombo punteado = vecino que no está en zt-nms · línea punteada = perdido o visto por un solo extremo ·
+  <span class="lv lv-down">rojo continuo grueso = enlace DOWN o sin luz</span>
+  <span class="lv lv-degraded">naranja = potencia Rx degradada</span> (verde = OK, gris = sin datos; con el vecino fuera de zt-nms, rombo y línea punteada rojos si el puerto local está caído o sin luz) ·
   <span class="lv lv-warn">línea violeta a trazos = inferido de la descripción de la interfaz (confianza menor que LLDP)</span>, hexágono = POP
 </p>
+<div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
 <div class="topo-layout">
   <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
   <aside id="detail" class="card topo-detail" aria-live="polite"><p class="muted">Seleccione un nodo o un enlace.</p></aside>

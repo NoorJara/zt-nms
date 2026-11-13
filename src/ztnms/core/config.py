@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     descriptor_pattern: str = r"(?<![A-Za-z0-9])([A-Za-z]{1,6}[0-9]{1,5})(?![A-Za-z0-9])"
     descriptor_fields: str = "alias,descr"
     descriptor_every_s: int = Field(default=3600, ge=60)
+    # Topology link colours: Rx below the warning level = degraded (orange); below the dead level
+    # there is no light and the link counts as broken (red), like an operStatus down.
+    topology_rx_warn_dbm: float = Field(default=-25.0, le=0)
+    topology_rx_dead_dbm: float = Field(default=-35.0, le=0)
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
     modules: str = "about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting"

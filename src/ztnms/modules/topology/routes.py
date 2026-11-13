@@ -14,6 +14,7 @@ from sqlalchemy.orm import aliased
 from ztnms.core import auth, pipeline
 from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
 from ztnms.modules.topology import graph as graph_mod
+from ztnms.modules.topology import health as health_mod
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -23,6 +24,11 @@ Refresher = Annotated[auth.SessionInfo, Depends(require_permission("topology.ref
 
 pages = APIRouter()
 api = APIRouter()
+
+
+def _limits(request: Request) -> health_mod.Limits:
+    settings = get_state(request).settings
+    return health_mod.Limits(settings.topology_rx_warn_dbm, settings.topology_rx_dead_dbm)
 
 
 def _filters(
@@ -39,6 +45,7 @@ def _filters(
 
 @api.get("/graph")
 async def graph_api(
+    request: Request,
     db: DB,
     _info: Reader,
     site: str = "",
@@ -49,7 +56,9 @@ async def graph_api(
 ) -> dict[str, Any]:
     """Cytoscape JSON of the network graph: LLDP links (kind ``lldp``, confidence 1) and links
     inferred from interface descriptions (kind ``descriptor``, confidence below 1)."""
-    return await graph_mod.build_graph(db, _filters(site, vendor, status, isolated, hide_inferred))
+    return await graph_mod.build_graph(
+        db, _filters(site, vendor, status, isolated, hide_inferred), _limits(request)
+    )
 
 
 @pages.get("/")
@@ -114,6 +123,15 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
         raise HTTPException(404, "Enlace no encontrado.")
     node = await db.get(Node, row.node_id)
     remote = await db.get(Node, row.remote_node_id) if row.remote_node_id else None
+    # state of the link from stored data (operStatus + Rx of both ends), as the graph colours it
+    limits = _limits(request)
+    ends = await health_mod.load_ends(db, [n for n in (row.node_id, row.remote_node_id) if n])
+    link_state = health_mod.combine(
+        [
+            health_mod.end_health(ends, row.node_id, row.local_if, limits),
+            health_mod.end_health(ends, row.remote_node_id, row.remote_if, limits),
+        ]
+    )
     live: dict[str, Any] | None = None
     if _validators_active(request) and node is not None:
         from ztnms.modules.validators import service
@@ -130,6 +148,7 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
         row=row,
         node=node,
         remote=remote,
+        link_state=link_state,
         live=live,
         validators=_validators_active(request),
     )
