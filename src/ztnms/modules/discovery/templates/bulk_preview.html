@@ -3,14 +3,21 @@
 {% block content %}
 <h1>Alta masiva: vista previa</h1>
 {% if request.query_params.get('done') %}<p class="alert ok">{{ counts.added }} nodos agregados; su incorporación corre en segundo plano (ver <a href="/inventory/nodes">Nodos</a>).</p>{% endif %}
-<p><strong>{{ counts.pending }}</strong> por agregar · <strong>{{ counts.duplicate }}</strong> duplicados · <strong>{{ counts.invalid }}</strong> con error
+<p><strong>{{ counts.pending }}</strong> por agregar · <strong>{{ counts.duplicate }}</strong> duplicados · {% if counts.conflict %}<strong>{{ counts.conflict }}</strong> en conflicto · {% endif %}<strong>{{ counts.invalid }}</strong> con error
   {% if counts.added %}· {{ counts.added }} agregados{% endif %}{% if counts.rejected %}· {{ counts.rejected }} descartados{% endif %}</p>
+{% if mapped %}
+<p class="small">POPs nuevos a crear: <strong>{{ summary.new_pops }}</strong> · {{ 'POPs' if mode == 'pops' else 'nodos' }} nuevos: <strong>{{ summary.create }}</strong>
+  · a actualizar: <strong>{{ summary.update }}</strong>.
+  Estados: {% for k, l in (('', 'todos'), ('pending', 'por agregar'), ('duplicate', 'duplicados'), ('conflict', 'conflictos'), ('invalid', 'errores'), ('added', 'agregados')) %}
+  {% if status_filter == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?status={{ k }}&amp;mode={{ mode }}&amp;discover={{ 1 if discover else 0 }}">{{ l }}</a>{% endif %}{{ ' ·' if not loop.last }}{% endfor %}</p>
+{% endif %}
 {% if counts.pending %}
 <div class="row">
   <form method="post" action="/m/discovery/bulk/{{ batch }}/confirm" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% if create_sites %}<input type="hidden" name="create_sites" value="1">{% endif %}
-    <button type="submit" class="primary">Agregar {{ counts.pending }} nodos</button>
+    {% if mapped and mode != 'pops' %}<label class="check"><input type="checkbox" name="discover" value="1"{% if discover %} checked{% endif %}> lanzar el discovery de los nodos nuevos (escalonado; apagado = solo crear)</label>{% endif %}
+    <button type="submit" class="primary">{% if mapped %}Importar {{ counts.pending }} filas{% else %}Agregar {{ counts.pending }} nodos{% endif %}</button>
   </form>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/discard" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Descartar</button>
@@ -19,22 +26,27 @@
 {% else %}<p><a href="/m/discovery/bulk">Nueva carga</a></p>{% endif %}
 <section class="card table-wrap">
   <table class="table compact">
-    <thead><tr><th>Línea</th><th>IP</th><th>Nombre</th><th>Sitio</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>Línea</th><th>IP</th><th>Nombre</th><th>{{ 'POP' if mapped else 'Sitio' }}</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
       <td>{{ r.line_no }}</td>
       <td>{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.mgmt_ip }}</a>{% else %}{{ r.mgmt_ip or r.data.get('ip') }}{% endif %}</td>
       <td>{{ r.data.get('name') or '' }}</td>
-      <td>{{ r.data.get('site') or '(por defecto)' }}</td>
+      <td>{% if mapped %}{% if r.data.get('nemonico') %}<strong>{{ r.data.nemonico }}</strong>{% if r.data.get('pop_new') %} <span class="muted small">(nuevo)</span>{% endif %}{% else %}<span class="muted">sin POP</span>{% endif %}{% else %}{{ r.data.get('site') or '(por defecto)' }}{% endif %}</td>
       <td>{{ r.data.get('role') or '' }}</td>
       <td class="small">{{ r.data.get('hint_vendor') or '' }} {{ r.data.get('hint_model') or '' }}</td>
-      <td class="small">{{ r.data.get('credential') or '(heredado)' }}</td>
-      <td><span class="stage stage-{{ {'pending': 'pending', 'added': 'ok', 'invalid': 'failed', 'duplicate': 'blocked', 'rejected': 'skipped'}[r.status] }}">{{ {'pending': 'se agregará', 'added': 'agregado', 'invalid': 'error', 'duplicate': 'duplicado', 'rejected': 'descartado'}[r.status] }}</span>
-        {% if r.problem %}<span class="small"> {{ r.problem }}</span>{% endif %}</td>
+      <td class="small">{% if r.data.get('credential_id') %}asignado{% else %}{{ r.data.get('credential') or '(heredado)' }}{% endif %}</td>
+      <td><span class="stage stage-{{ {'pending': 'pending', 'added': 'ok', 'invalid': 'failed', 'duplicate': 'blocked', 'conflict': 'failed', 'rejected': 'skipped'}[r.status] }}">{{ {'pending': ('se actualizará' if r.data.get('action') == 'update' else 'se agregará'), 'added': 'agregado', 'invalid': 'error', 'duplicate': 'duplicado', 'conflict': 'conflicto', 'rejected': 'descartado'}[r.status] }}</span>
+        {% if r.problem %}<span class="small"> {{ r.problem }}</span>{% endif %}
+        {% for n in r.data.get('notes', []) %}<span class="small muted"> · {{ n }}</span>{% endfor %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
+  {% if pages > 1 %}<p class="small">{{ total }} filas · página {{ page }} de {{ pages }}
+    {% set q = '?status=' ~ status_filter ~ '&mode=' ~ mode ~ '&discover=' ~ (1 if discover else 0) %}
+    {% if page > 1 %}· <a href="/m/discovery/bulk/{{ batch }}{{ q }}&amp;page={{ page - 1 }}">anterior</a>{% endif %}
+    {% if page < pages %}· <a href="/m/discovery/bulk/{{ batch }}{{ q }}&amp;page={{ page + 1 }}">siguiente</a>{% endif %}</p>{% endif %}
 </section>
 {% endblock %}

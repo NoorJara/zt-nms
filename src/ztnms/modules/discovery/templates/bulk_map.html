@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Importar Excel — columnas{% endblock %}
+{% block content %}
+<h1>Importar Excel: asignar columnas</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+<p class="muted">Hoja «{{ up.sheet }}»: {{ up.row_count }} filas, {{ up.columns | length }} columnas. El archivo no se guardó: solo se
+  conservan estas celdas hasta la vista previa. Asigne cada dato a su columna; lo que no asigne se ignora. Nada se crea hasta confirmar la vista previa.</p>
+{% if secret_columns %}<p class="alert warn">Las columnas {{ secret_columns | join(', ') }} parecen contener credenciales: <strong>se ignoran</strong>
+  (las credenciales SNMP se eligen aparte, nunca desde un archivo).</p>{% endif %}
+<section class="card table-wrap">
+  <h2>Primeras filas</h2>
+  <table class="table compact">
+    <thead><tr>{% for c in up.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in sample %}<tr>{% for cell in r %}<td class="small">{{ cell[:60] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</section>
+<form method="post" action="/m/discovery/bulk/map/{{ up.id }}" class="form">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <section class="card">
+    <h2>Qué importar</h2>
+    <div class="row">
+      <label class="check"><input type="radio" name="mode" value="nodes" checked> Nodos (y sus POPs)</label>
+      <label class="check"><input type="radio" name="mode" value="pops"> Solo POPs (sin nodos)</label>
+    </div>
+    <h2>Columnas</h2>
+    <div class="row">
+      {% for key, label in targets.items() %}
+      <label>{{ label }}
+        <select name="map_{{ key }}"><option value="">(no importar)</option>
+          {% for c in up.columns %}{% set low = c | lower %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="card">
+    <h2>Opciones</h2>
+    <div class="row">
+      <label class="check"><input type="checkbox" name="extract" value="1" checked> si la columna POP está vacía, extraer el nemónico del hostname con las
+        <a href="/inventory/pops/rules">reglas de nemónico</a> (se valida y se muestra en la vista previa)</label>
+    </div>
+    <div class="row">
+      <label>Si el nodo / POP ya existe
+        <select name="on_existing"><option value="skip">saltarlo (no tocar nada)</option><option value="update">actualizarlo (mover de POP / completar datos vacíos)</option></select>
+      </label>
+      <label>Rol por defecto
+        <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == 'otro' %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
+      </label>
+    </div>
+    <div class="row"><button type="submit" class="primary">Vista previa</button> <a href="/m/discovery/bulk">Cancelar</a></div>
+  </section>
+</form>
+{% endblock %}

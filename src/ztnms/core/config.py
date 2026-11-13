@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     ntfy_topic: str = ""
     ntfy_token: SecretStr = SecretStr("")
     ntfy_min_interval_s: int = Field(default=300, ge=30)
+    # Excel import (M8): limits of an uploaded workbook and how many onboardings run at once.
+    import_max_mb: int = Field(default=20, ge=1, le=200)
+    import_max_rows: int = Field(default=50_000, ge=100, le=500_000)
+    import_discovery_concurrency: int = Field(default=5, ge=1, le=100)
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
     modules: str = "about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting"

@@ -365,6 +365,23 @@ class NodeCandidate(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ImportUpload(Base):
+    """Cells of an uploaded workbook while the operator maps its columns (the file itself is never
+    stored). Deleted when the preview is built; stale ones are purged on the next upload."""
+
+    __tablename__ = "import_upload"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    sha256: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sheet: Mapped[str] = mapped_column(String(120))
+    columns: Mapped[list[str]] = mapped_column(JSONB)
+    rows: Mapped[list[list[str]]] = mapped_column(JSONB)
+    row_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class NodeStage(Base):
     """State of one onboarding pipeline stage for one node (ARCHITECTURE 4.9). It is also the queue:
     the worker claims ``pending`` rows with ``FOR UPDATE SKIP LOCKED``."""

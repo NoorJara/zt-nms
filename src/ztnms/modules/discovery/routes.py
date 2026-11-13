@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth, candidates, pipeline, pops
+from ztnms.core import auth, candidates, pipeline, pops, xlsx_reader
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Node, Site, SnmpCredential
+from ztnms.core.models import ImportUpload, Node, Site, SnmpCredential
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_node
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -207,6 +207,108 @@ async def _bulk_form(
     )
 
 
+async def _stage_workbook(
+    request: Request, db: DB, info: auth.SessionInfo, upload: Any, form: dict[str, str]
+) -> Response:
+    """An uploaded Excel file: parsed in memory (never stored), then the operator maps columns."""
+    settings = get_state(request).settings
+    limit = settings.import_max_mb * 1024 * 1024
+    data = await upload.read(limit + 1)
+    try:
+        sheet = xlsx_reader.read_workbook(
+            data, max_bytes=limit, max_rows=settings.import_max_rows, sheet=form.get("sheet", "")
+        )
+    except xlsx_reader.XlsxError as exc:
+        return await _bulk_form(request, db, info, form=form, error=str(exc), status_code=400)
+    del data  # the file is not kept: only its cells go to the staging table
+    upload_id = await candidates.stage_upload(db, sheet, user_id=info.user.id)
+    await audit_action(
+        request,
+        db,
+        "candidate.upload",
+        object_type="import_upload",
+        object_id=upload_id,
+        summary=f"Excel recibido: {len(sheet.rows)} filas, {len(sheet.columns)} columnas",
+        after={"rows": len(sheet.rows), "columns": len(sheet.columns), "sha256": sheet.sha256},
+    )
+    await db.commit()
+    return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}", status_code=303)
+
+
+@pages.get("/bulk/map/{upload_id}")
+async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Response:
+    up = await db.get(ImportUpload, upload_id)
+    if up is None:
+        raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
+    return render(
+        request,
+        "discovery/bulk_map.html",
+        info,
+        up=up,
+        sample=up.rows[:5],
+        targets=candidates.TARGETS,
+        guess=candidates.guess_mapping(up.columns),
+        roles=list(inv.NodeRole),
+        secret_columns=[
+            c for c in up.columns if any(w in c.lower() for w in candidates.SECRET_WORDS)
+        ],
+    )
+
+
+@pages.post("/bulk/map/{upload_id}", dependencies=[CSRF])
+async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) -> Response:
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    up = await db.get(ImportUpload, upload_id)
+    if up is None:
+        raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
+    mapping = {
+        t: int(form[f"map_{t}"])
+        for t in candidates.TARGETS
+        if form.get(f"map_{t}", "").isdigit() and int(form[f"map_{t}"]) < len(up.columns)
+    }
+    options = candidates.ImportOptions(
+        mode="pops" if form.get("mode") == "pops" else "nodes",
+        extract=form.get("extract") == "1",
+        on_existing="update" if form.get("on_existing") == "update" else "skip",
+        default_role=form.get("role") or inv.NodeRole.OTHER.value,
+        discover=form.get("discover") == "1",
+        mapping=mapping,
+    )
+    try:
+        async with db.begin_nested():
+            batch, summary = await candidates.preview_mapped(
+                db, upload_id, options, user_id=info.user.id
+            )
+    except candidates.CandidateError as exc:
+        return render(
+            request,
+            "discovery/bulk_map.html",
+            info,
+            up=up,
+            sample=up.rows[:5],
+            targets=candidates.TARGETS,
+            guess=mapping,
+            roles=list(inv.NodeRole),
+            secret_columns=[],
+            error=str(exc),
+            status_code=400,
+        )
+    await audit_action(
+        request,
+        db,
+        "candidate.preview",
+        object_type="candidate_batch",
+        object_id=batch,
+        summary=f"Importación Excel: vista previa de {summary['rows']} filas",
+        after=dict(summary),  # counts and the file hash, never row contents
+    )
+    await db.commit()
+    return RedirectResponse(
+        f"/m/discovery/bulk/{batch}?mode={options.mode}&discover={int(options.discover)}",
+        status_code=303,
+    )
+
+
 @pages.get("/bulk")
 async def bulk(request: Request, db: DB, info: Adder) -> Response:
     return await _bulk_form(request, db, info, form={})
@@ -219,6 +321,8 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
     text = form.get("list", "")
     upload = raw.get("file")
     if upload is not None and not isinstance(upload, str) and upload.filename:
+        if upload.filename.lower().endswith((".xlsx", ".xlsm")):
+            return await _stage_workbook(request, db, info, upload, form)
         data = await upload.read(MAX_BULK_BYTES + 1)
         if len(data) > MAX_BULK_BYTES:
             return await _bulk_form(
@@ -260,14 +364,27 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
     rows = await candidates.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
+    qp = request.query_params
+    shown = [r for r in rows if not qp.get("status") or r.status == qp["status"]]
+    per_page = 100
+    page = max(1, int(qp["page"])) if qp.get("page", "").isdigit() else 1
+    mapped = any((r.data or {}).get("kind") for r in rows)
     return render(
         request,
         "discovery/bulk_preview.html",
         info,
         batch=batch,
-        rows=rows,
+        rows=shown[(page - 1) * per_page : page * per_page],
         counts=candidates.counts(rows),
-        create_sites=request.query_params.get("create_sites") == "1",
+        mapped=mapped,
+        summary=candidates.import_summary(rows) if mapped else {},
+        status_filter=qp.get("status", ""),
+        page=page,
+        pages=max(1, (len(shown) + per_page - 1) // per_page),
+        total=len(shown),
+        discover=qp.get("discover") == "1",
+        mode=qp.get("mode", "nodes"),
+        create_sites=qp.get("create_sites") == "1",
     )
 
 
@@ -281,16 +398,28 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     except candidates.CandidateError as exc:
         raise HTTPException(400, str(exc)) from None
     stages = get_state(request).modules.pipeline_stages
-    for node in nodes:
-        await pipeline.enqueue(db, node.id, stages)
+    rows = await candidates.batch_rows(db, batch)
+    mapped = any((r.data or {}).get("kind") for r in rows)
+    discover = form.get("discover") == "1" if mapped else True  # Excel imports ask first
+    if discover:
+        for node in nodes:
+            await pipeline.enqueue(db, node.id, stages)
+    after: dict[str, Any] = {"nodes": len(nodes), "discovery_queued": discover}
+    if mapped:
+        after.update(candidates.counts(rows))  # counts only: no IPs, no names
+    else:
+        after["ips"] = [str(n.mgmt_ip) for n in nodes[:200]]
     await audit_action(
         request,
         db,
         "candidate.confirm",
         object_type="candidate_batch",
         object_id=batch,
-        summary=f"Alta masiva: {len(nodes)} nodos agregados (incorporación en cola)",
-        after={"nodes": len(nodes), "ips": [str(n.mgmt_ip) for n in nodes[:200]]},
+        summary=(
+            f"Alta masiva: {len(nodes)} nodos agregados"
+            + (" (incorporación en cola)" if discover else " (sin lanzar discovery)")
+        ),
+        after=after,
     )
     await db.commit()
     log.info("bulk_added", by=info.user.id, batch=batch, nodes=len(nodes))

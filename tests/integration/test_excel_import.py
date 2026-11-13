@@ -1,0 +1,316 @@
+"""M8/D3: Excel import end to end (synthetic data only, IPs in 198.18.79.0/24).
+
+upload, map columns, preview (nothing created), confirm; idempotent; updates; POP-only; no community
+mapping; the audit keeps counts and a file hash, never row contents.
+"""
+
+import io
+import re
+
+import openpyxl
+from sqlalchemy import delete, func, select, text
+
+from tests.integration.webtools import cleanup, client_for, csrf_from, login, make_user, run
+from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.models import AuditLog, ImportUpload, Node, NodeCandidate, NodeStage, Site
+from ztnms.core.modules import load_modules
+from ztnms.core.roles import UserRole
+
+MODULES = load_modules(["about", "snmp", "discovery"])
+HEADER = [
+    "IP_NOC",
+    "HOSTNAME",
+    "EQUIPO_POP",
+    "VENDOR",
+    "ROL",
+    "COMUNIDAD_SNMP",
+    "LAT",
+    "LON",
+    "COMUNA",
+]
+ROWS = [
+    # ip, hostname, pop column, vendor, role, community (must be ignored), lat, lon, comuna
+    [
+        "198.18.79.1",
+        "CSG-0000-XX-LUGAR-PCS-TXA101",
+        "",
+        "Ericsson",
+        "acceso",
+        "secret-one",
+        -33.4,
+        -70.6,
+        "Lugar A",
+    ],
+    [
+        "198.18.79.2",
+        "CSG-0000-XX-OTRO-PCS-TXA102",
+        "",
+        "Ericsson",
+        "acceso",
+        "secret-two",
+        -33.5,
+        -70.7,
+        "Lugar B",
+    ],
+    [
+        "198.18.79.3",
+        "PE-RAN-CIUDAD-001",
+        "TXRE001",
+        "Huawei",
+        "PE",
+        "secret-three",
+        -33.6,
+        -70.8,
+        "Ciudad",
+    ],
+    ["198.18.79.4", "CAB1-ATN-LUGAR-TXA101", "", "Huawei", "acceso", "", None, None, ""],
+    ["198.18.79.5", "RTR-SIN-NEMONICO", "", "Cisco", "P", "", None, None, ""],
+    ["198.18.79.6", "CSG-0000-XX-MAL-ZM982-PCS", "", "Ericsson", "acceso", "", None, None, ""],
+    ["no-es-ip", "x", "TXA999", "Huawei", "PE", "", None, None, ""],
+    ["198.18.79.1", "REPETIDA", "", "Ericsson", "acceso", "", None, None, ""],
+]
+SECRETS = ("secret-one", "secret-two", "secret-three")
+
+
+def xlsx(rows: list[list[object]], header: list[str] = HEADER) -> bytes:
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(header)
+    for r in rows:
+        ws.append(r)
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+async def _wipe(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            await db.execute(delete(Node).where(text("host(mgmt_ip) LIKE '198.18.79.%'")))
+            await db.execute(
+                delete(Site).where(
+                    Site.nemonico.like("TX%") | (Site.name == "SIN-POP") | Site.name.like("TX%")
+                )
+            )
+            await db.execute(delete(NodeCandidate).where(NodeCandidate.source == "xlsx"))
+            await db.execute(delete(ImportUpload))
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+async def _state(settings: Settings) -> dict[str, object]:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            nodes = (
+                await db.execute(
+                    select(func.host(Node.mgmt_ip), Site.nemonico, Site.name, Node.attrs)
+                    .join(Site, Site.id == Node.site_id)
+                    .where(text("host(node.mgmt_ip) LIKE '198.18.79.%'"))
+                )
+            ).all()
+            return {
+                "nodes": {ip: (nem, name, attrs) for ip, nem, name, attrs in nodes},
+                "pops": {
+                    s.nemonico: s
+                    for s in (
+                        await db.execute(select(Site).where(Site.nemonico.like("TX%")))
+                    ).scalars()
+                },
+                "stages": (
+                    await db.execute(
+                        select(func.count())
+                        .select_from(NodeStage)
+                        .join(Node, Node.id == NodeStage.node_id)
+                        .where(text("host(node.mgmt_ip) LIKE '198.18.79.%'"))
+                    )
+                ).scalar_one(),
+                "staged": (
+                    await db.execute(select(func.count()).select_from(ImportUpload))
+                ).scalar_one(),
+                "audit": [
+                    (a.action, str(a.after), a.summary)
+                    for a in (
+                        await db.execute(
+                            select(AuditLog)
+                            .where(
+                                AuditLog.action.in_(
+                                    ("candidate.upload", "candidate.preview", "candidate.confirm")
+                                )
+                            )
+                            .order_by(AuditLog.id.desc())
+                            .limit(8)
+                        )
+                    ).scalars()
+                ],
+            }
+    finally:
+        await engine.dispose()
+
+
+def _upload(c, token: str, data: bytes):  # type: ignore[no-untyped-def]
+    return c.post(
+        "/m/discovery/bulk",
+        data={"csrf_token": token},
+        files={"file": ("inventario.xlsx", data, "application/octet-stream")},
+    )
+
+
+def _map(c, upload_url: str, **overrides: str):  # type: ignore[no-untyped-def]
+    page = c.get(upload_url)
+    assert page.status_code == 200, page.text
+    token = csrf_from(page.text)
+    form = {
+        "csrf_token": token,
+        "mode": "nodes",
+        "extract": "1",
+        "on_existing": "skip",
+        "role": "otro",
+    }
+    # the page proposes a mapping: take its selected options as the operator would
+    for sel in re.finditer(r'<select name="(map_\w+)">(.*?)</select>', page.text, re.S):
+        chosen = re.search(r'<option value="(\d+)" selected', sel.group(2))
+        if chosen:
+            form[sel.group(1)] = chosen.group(1)
+    form.update(overrides)
+    return page, c.post(upload_url, data=form)
+
+
+def test_excel_import_flow(settings: Settings) -> None:
+    run(_wipe(settings))
+    operator = make_user(settings, UserRole.OPERATOR, tag="xlop")
+    try:
+        with client_for(settings, MODULES) as c:
+            token = login(c, operator)
+            r = _upload(c, token, xlsx(ROWS))
+            assert r.status_code == 303, r.text
+            upload_url = r.headers["location"]
+            assert "/bulk/map/" in upload_url
+            page, mapped = _map(c, upload_url)
+            # the proposal maps the obvious columns and NEVER the community column
+            assert "COMUNIDAD_SNMP" in page.text  # shown in the sample...
+            assert "map_" in page.text
+            assert "parecen contener credenciales" in page.text  # ...but flagged and ignored
+            assert not re.search(r'<option value="5"', page.text)  # not offered as a choice
+            assert mapped.status_code == 303, mapped.text
+            preview_url = mapped.headers["location"]
+            prev = c.get(preview_url)
+            assert prev.status_code == 200
+            state = run(_state(settings))
+            assert state["nodes"] == {}  # the preview creates nothing
+            assert state["pops"] == {}
+            assert state["staged"] == 0  # the staged cells are gone once the preview exists
+            assert "POPs nuevos a crear: <strong>3</strong>" in prev.text
+            for needle in ("se agregará", "error", "duplicado", "sin POP", "nemónico dudoso"):
+                assert needle in prev.text, needle
+            # confirm, without launching discovery
+            confirm = c.post(
+                preview_url.split("?")[0] + "/confirm", data={"csrf_token": csrf_from(prev.text)}
+            )
+            assert confirm.status_code == 303, confirm.text
+            state = run(_state(settings))
+            nodes = state["nodes"]
+            assert isinstance(nodes, dict)
+            assert nodes["198.18.79.1"][0] == "TXA101"  # last segment of an access hostname
+            assert nodes["198.18.79.2"][0] == "TXA102"
+            assert nodes["198.18.79.3"][0] == "TXRE001"  # PE: from the file's column
+            assert nodes["198.18.79.4"][0] == "TXA101"  # same POP, second node
+            assert nodes["198.18.79.5"][:2] == (None, "SIN-POP")  # no rule: the holding site
+            assert nodes["198.18.79.6"][:2] == (None, "SIN-POP")  # "PCS" is not a mnemonic
+            assert len(nodes) == 6  # invalid IP and the repeated one were not created
+            pops = state["pops"]
+            assert isinstance(pops, dict)
+            assert set(pops) == {"TXA101", "TXA102", "TXRE001"}
+            assert pops["TXA101"].comuna == "Lugar A"  # filled from the file
+            assert (pops["TXA101"].lat, pops["TXA101"].lon) == (-33.4, -70.6)
+            assert state["stages"] == 0  # "lanzar discovery" was off: nothing queued
+            # the audit has counts and the file hash, never rows, IPs or communities
+            blob = " ".join(f"{a[0]} {a[1]} {a[2]}" for a in state["audit"])  # type: ignore[attr-defined]
+            assert "198.18.79" not in blob
+            assert not any(s in blob for s in SECRETS)
+            assert "sha256" in blob
+            # the community column never reached the database
+            assert run(_community_leak(settings)) == 0
+
+            # idempotent: the same file again changes nothing and proposes nothing
+            r2 = _upload(c, token, xlsx(ROWS))
+            _, again = _map(c, r2.headers["location"])
+            prev2 = c.get(again.headers["location"])
+            assert "<strong>0</strong> por agregar" in prev2.text
+            assert "en conflicto" not in prev2.text
+            state2 = run(_state(settings))
+            assert len(state2["nodes"]) == 6  # type: ignore[arg-type]
+
+            # a node that exists with another POP: conflict, then "update" moves it
+            moved = [["198.18.79.1", "x", "TXA102", "Ericsson", "acceso", "", None, None, ""]]
+            r3 = _upload(c, token, xlsx(moved))
+            _, skip = _map(c, r3.headers["location"], on_existing="skip")
+            assert "en conflicto" in c.get(skip.headers["location"]).text
+            r4 = _upload(c, token, xlsx(moved))
+            _, upd = _map(c, r4.headers["location"], on_existing="update")
+            p4 = c.get(upd.headers["location"])
+            assert "se actualizará" in p4.text
+            assert (
+                c.post(
+                    upd.headers["location"].split("?")[0] + "/confirm",
+                    data={"csrf_token": csrf_from(p4.text)},
+                ).status_code
+                == 303
+            )
+            assert run(_state(settings))["nodes"]["198.18.79.1"][0] == "TXA102"  # type: ignore[index]
+
+            # POP-only import (no nodes), with an existing POP left untouched
+            pop_rows = [
+                ["TXB001", "Pop B", "RAN-5G", -33.1, -70.1, "Comuna B"],
+                ["TXA102", "", "", None, None, ""],
+            ]
+            hdr = ["POP", "NOMBRE", "TIPO", "LAT", "LON", "COMUNA"]
+            r5 = _upload(c, token, xlsx(pop_rows, hdr))
+            _, pm = _map(c, r5.headers["location"], mode="pops")
+            p5 = c.get(pm.headers["location"])
+            assert "POPs nuevos a crear: <strong>1</strong>" in p5.text
+            assert (
+                c.post(
+                    pm.headers["location"].split("?")[0] + "/confirm",
+                    data={"csrf_token": csrf_from(p5.text)},
+                ).status_code
+                == 303
+            )
+            state5 = run(_state(settings))
+            assert "TXB001" in state5["pops"]  # type: ignore[operator]
+            assert state5["pops"]["TXB001"].tipo == "RAN-5G"  # type: ignore[index]
+            assert len(state5["nodes"]) == 6  # type: ignore[arg-type]
+
+            # hostile / wrong files are refused with a message, nothing staged
+            assert _upload(c, token, b"PK\x03\x04junk").status_code == 400
+            assert _upload(c, token, b"a,b\n1,2\n").status_code == 400
+            assert run(_state(settings))["staged"] == 0
+            # a viewer cannot import
+            c.cookies.clear()
+            tv = login(c, make_user(settings, UserRole.VIEWER, tag="xlvw"))
+            assert _upload(c, tv, xlsx(ROWS)).status_code == 403
+    finally:
+        cleanup(settings)
+        run(_wipe(settings))
+
+
+async def _community_leak(settings: Settings) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            found = 0
+            for table in ("node", "node_candidate", "snmp_credential", "site", "audit_log"):
+                for secret in SECRETS:
+                    found += (
+                        await db.execute(
+                            text(f"SELECT count(*) FROM {table} t WHERE t::text LIKE :p"),  # noqa: S608
+                            {"p": f"%{secret}%"},
+                        )
+                    ).scalar_one()
+            return int(found)
+    finally:
+        await engine.dispose()

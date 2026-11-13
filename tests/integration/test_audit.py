@@ -78,6 +78,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/nodes/new"): "node.create",
     ("POST", "/m/discovery/nodes/{node_id}/identify"): "node.identify",
     ("POST", "/m/discovery/bulk"): "candidate.preview",
+    ("POST", "/m/discovery/bulk/map/{upload_id}"): "candidate.preview",
     ("POST", "/m/discovery/bulk/{batch}/confirm"): "candidate.confirm",
     ("POST", "/m/discovery/bulk/{batch}/discard"): "candidate.reject",
     ("POST", "/admin/backups/run"): "backup.request",
