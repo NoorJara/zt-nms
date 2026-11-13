@@ -1,0 +1,24 @@
+{% if page.rows %}
+<table class="table compact">
+  <thead><tr><th>Nodo</th><th>POP</th><th>Interfaz</th><th>Alias / descripción</th><th>Oper</th><th>Errores</th><th>Potencia</th></tr></thead>
+  <tbody>
+  {% for g in page.rows %}{% set r = g.row %}
+  <tr>
+    <td><a href="/inventory/nodes/{{ g.node_id }}?ifilter={{ iffilter }}#interfaces">{{ g.node }}</a></td>
+    <td>{{ g.pop or '—' }}</td>
+    <td><code>{{ r.name }}</code></td>
+    <td class="small">{{ r.alias or r.descr or '—' }}</td>
+    <td><span class="lv lv-{{ 'ok' if r.oper == 1 else ('down' if r.oper == 2 else 'na') }}">{{ {1: 'up', 2: 'down', 5: 'dormant', 7: 'lowerLayerDown'}.get(r.oper, '?') }}</span></td>
+    <td>{% if r.errors %}<span class="lv lv-warn">sí</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+    <td>{% if r.degraded_power %}<span class="lv lv-warn">degradada</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="small muted">{{ page.total }} interfaces{% if iffilter != 'all' %} ({{ {'active': 'activas', 'errors': 'con errores', 'degraded_power': 'con potencia degradada'}[iffilter] }}){% endif %}
+  {% set pages = ((page.total - 1) // page.per_page) + 1 %}
+  {% if pages > 1 %} · página {{ page.page }} de {{ pages }}
+    {% if page.page > 1 %}· <a href="/inventory/interfaces?filter={{ iffilter }}&amp;page={{ page.page - 1 }}" hx-get="/inventory/interfaces/table?filter={{ iffilter }}&amp;page={{ page.page - 1 }}" hx-target="#home-if-table" hx-swap="innerHTML">anterior</a>{% endif %}
+    {% if page.page < pages %}· <a href="/inventory/interfaces?filter={{ iffilter }}&amp;page={{ page.page + 1 }}" hx-get="/inventory/interfaces/table?filter={{ iffilter }}&amp;page={{ page.page + 1 }}" hx-target="#home-if-table" hx-swap="innerHTML">siguiente</a>{% endif %}{% endif %}</p>
+{% elif iffilter in ('errors', 'degraded_power') %}<p class="muted">Ninguna interfaz con este problema en las últimas lecturas del poller (o todavía no hay ítems de ese tipo en monitoreo).</p>
+{% else %}<p class="muted">No hay interfaces descubiertas.</p>{% endif %}

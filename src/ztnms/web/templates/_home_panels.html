@@ -32,12 +32,7 @@
 </section>
 <section class="card">
   <h2>Interfaces</h2>
-  <div class="tiles">
-    {{ tile('Total', interfaces.total, '/inventory/nodes') }}
-    {{ tile('Activas', interfaces.active, '/inventory/nodes', 'tile-ok') }}
-    <span class="tile {{ 'tile-na' if interfaces.with_errors is none else ('tile-warn' if interfaces.with_errors else 'tile-ok') }}" title="Interfaces con errores o descartes en aumento (última lectura del poller)"><span class="tile-n">{{ interfaces.with_errors if interfaces.with_errors is not none else 'sin datos' }}</span><span class="tile-l">Con errores</span></span>
-    <span class="tile {{ 'tile-na' if interfaces.degraded_optics is none else ('tile-warn' if interfaces.degraded_optics else 'tile-ok') }}" title="Ópticas fuera de sus límites de aviso (última lectura del poller)"><span class="tile-n">{{ interfaces.degraded_optics if interfaces.degraded_optics is not none else 'sin datos' }}</span><span class="tile-l">Potencias degradadas</span></span>
-  </div>
+  {% set oob = False %}{% include "_if_tiles.html" %}
   <p class="muted small">«Activas»: operativas en el último discovery. Errores y potencias salen de las últimas lecturas del poller; «sin datos» = todavía no hay ítems activos de ese tipo. El <a href="/m/validators/">Validador</a> las lee en vivo.</p>
 </section>
 </div>

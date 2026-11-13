@@ -150,3 +150,116 @@ def apply_filter(rows: list[IfRow], name: str) -> list[IfRow]:
     if name == "degraded_power":
         return [r for r in rows if r.degraded_power]
     return rows
+
+
+# --- All nodes (home page counters) ---------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class GlobalRow:
+    node_id: int
+    node: str
+    pop: str | None
+    row: IfRow
+
+
+@dataclass(slots=True)
+class GlobalPage:
+    rows: list[GlobalRow]
+    total: int
+    page: int
+    per_page: int
+
+
+async def _bad_pairs(db: AsyncSession) -> tuple[set[tuple[int, str]], set[tuple[int, str]]]:
+    """(node_id, interface) pairs whose last fresh reading is an error / a degraded optic.
+
+    The same definitions as the per-node summary, for every node at once (only polled items)."""
+    live = (
+        await db.execute(
+            text(
+                "SELECT c.node_id, c.metric_key, c.instance, m.last_value, c.attrs->'thresholds' "
+                "FROM monitored_item m JOIN catalog_item c ON c.id = m.catalog_item_id "
+                "WHERE m.enabled AND c.gone_at IS NULL AND m.last_value IS NOT NULL "
+                "AND m.last_at > now() - interval '30 minutes' "
+                "AND c.metric_key = ANY(:keys)"
+            ),
+            {"keys": sorted(ERROR_KEYS | OPTIC_KEYS)},
+        )
+    ).all()
+    errors: set[tuple[int, str]] = set()
+    optics: set[tuple[int, str]] = set()
+    for node_id, metric, instance, value, thresholds in live:
+        if metric in ERROR_KEYS and value > 0:
+            errors.add((node_id, (instance or "").lower()))
+        elif metric in OPTIC_KEYS and thresholds and _outside(float(value), thresholds):
+            optics.add((node_id, (instance or "").split(" ")[0].lower()))
+    return errors, optics
+
+
+async def global_page(
+    db: AsyncSession, flt: str, *, page: int = 1, per_page: int = 50
+) -> GlobalPage:
+    """Interfaces of ALL nodes for one filter (all, active, errors, degraded_power), paginated."""
+    flt = normalize_filter(flt)
+    per_page = max(10, min(per_page, 500))
+    page = max(1, page)
+    errors, optics = await _bad_pairs(db)
+    where = "c.kind = 'interface' AND c.valid_to IS NULL"
+    params: dict[str, Any] = {}
+    if flt == "active":
+        where += " AND c.attrs->>'oper' = '1'"
+    elif flt in ("errors", "degraded_power"):
+        pairs = errors if flt == "errors" else optics
+        if not pairs:
+            return GlobalPage([], 0, page, per_page)
+        where += (
+            " AND (c.node_id, lower(c.key)) IN (SELECT * FROM unnest(CAST(:nodes AS int[]), "
+            "CAST(:names AS text[])))"
+        )
+        params["nodes"] = [n for n, _i in pairs]
+        params["names"] = [i for _n, i in pairs]
+    total = int(
+        (
+            await db.execute(
+                text(f"SELECT count(*) FROM node_component c WHERE {where}"),  # noqa: S608
+                params,
+            )
+        ).scalar_one()
+    )
+    found = (
+        await db.execute(
+            text(
+                "SELECT c.node_id, c.key, c.attrs, n.display_name, n.sys_name, host(n.mgmt_ip), "  # noqa: S608
+                "s.nemonico FROM node_component c JOIN node n ON n.id = c.node_id "
+                "LEFT JOIN site s ON s.id = n.site_id "
+                f"WHERE {where} ORDER BY coalesce(n.display_name, n.sys_name, host(n.mgmt_ip)), "
+                "c.key LIMIT :lim OFFSET :off"
+            ),
+            {**params, "lim": per_page, "off": (page - 1) * per_page},
+        )
+    ).all()
+    rows: list[GlobalRow] = []
+    for node_id, key, attrs, display, sysname, ip, pop in found:
+        attrs = attrs or {}
+        low = key.lower()
+        oper = _int(attrs.get("oper"))
+        rows.append(
+            GlobalRow(
+                node_id=node_id,
+                node=display or sysname or ip,
+                pop=pop,
+                row=IfRow(
+                    name=key,
+                    alias=str(attrs.get("alias") or ""),
+                    descr=str(attrs.get("descr") or ""),
+                    admin=_int(attrs.get("admin")),
+                    oper=oper,
+                    speed_mbps=None,
+                    active=oper == 1,
+                    errors=True if (node_id, low) in errors else None,
+                    degraded_power=True if (node_id, low) in optics else None,
+                ),
+            )
+        )
+    return GlobalPage(rows, total, page, per_page)

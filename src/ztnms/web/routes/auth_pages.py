@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import RedirectResponse
 
-from ztnms.core import auth
+from ztnms.core import auth, node_interfaces
 from ztnms.core.logging import get_logger
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -98,6 +98,10 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
     return {
         "nodes": await dashboard.node_counts(db),
         "interfaces": await dashboard.interface_counts(db),
+        # the interface filter the operator picked (kept across the 30 s refresh of the panels)
+        "iffilter": node_interfaces.normalize_filter(request.query_params.get("iffilter"))
+        if request.query_params.get("iffilter")
+        else "",
         "events": await dashboard.recent_events(db),
         "server": await dashboard.server_info(),
         "poller": await dashboard.poller_health(db),

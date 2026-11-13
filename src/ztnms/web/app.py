@@ -249,6 +249,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         data,
         documents,
         health,
+        interfaces,
         inventory,
         policies,
         pop_rules,
@@ -263,6 +264,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(policies.router)
     app.include_router(catalog.router)
     app.include_router(pop_rules.router)  # before inventory: /inventory/pops/rules vs /pops/{id}
+    app.include_router(interfaces.router)  # before inventory: /inventory/interfaces vs /nodes
     app.include_router(inventory.router)
     app.include_router(pops_routes.pops_router)
     app.include_router(pops_routes.sites_alias_router)  # old name of the same API

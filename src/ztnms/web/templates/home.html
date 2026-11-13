@@ -4,9 +4,10 @@
 {% if request.query_params.get('changed') %}<p class="alert ok">Contraseña actualizada.</p>{% endif %}
 <h1>Inicio</h1>
 <p class="muted small">{{ user.username }} · rol <strong>{{ role.label }}</strong> · se actualiza solo cada 30 s</p>
-<div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML">
+<div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>
+<div id="home-if-table" aria-live="polite" class="card"></div>
 <section class="card">
   <h2>Módulos activos</h2>
   {% if modules %}

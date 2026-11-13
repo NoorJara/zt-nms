@@ -1,0 +1,18 @@
+{# Global interface counters (home page): each one is a link that filters the table below it. The
+   numbers never change with the filter; the selected one is highlighted; the same click clears it. #}
+{% macro iftile(key, label, n, base_cls, title) -%}
+{% set on = (iffilter == key and key != 'all') %}
+{% set target = 'all' if (on or key == 'all') else key %}
+{% set cls = 'tile-na' if n is none else base_cls %}
+<a class="tile {{ cls }}{% if on %} tile-selected{% endif %}" href="/inventory/interfaces?filter={{ target }}"
+   hx-get="/inventory/interfaces/table?filter={{ target }}" hx-target="#home-if-table" hx-swap="innerHTML"
+   aria-pressed="{{ 'true' if on else 'false' }}" title="{{ title }}">
+  <span class="tile-n">{{ n if n is not none else 'sin datos' }}</span><span class="tile-l">{{ label }}</span></a>
+{%- endmacro %}
+<div class="tiles" id="home-if-counters"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {{ iftile('all', 'Total', interfaces.total, '', 'Todas las interfaces (quita el filtro)') }}
+  {{ iftile('active', 'Activas', interfaces.active, 'tile-ok', 'Operativas en el último discovery') }}
+  {{ iftile('errors', 'Con errores', interfaces.with_errors, 'tile-warn' if interfaces.with_errors else 'tile-ok', 'Interfaces con errores o descartes en aumento (última lectura del poller)') }}
+  {{ iftile('degraded_power', 'Potencias degradadas', interfaces.degraded_optics, 'tile-warn' if interfaces.degraded_optics else 'tile-ok', 'Ópticas fuera de sus límites de aviso (última lectura del poller)') }}
+</div>
+<input type="hidden" id="home-if-filter" name="iffilter" value="{{ iffilter if iffilter != 'all' else '' }}"{% if oob %} hx-swap-oob="true"{% endif %}>
