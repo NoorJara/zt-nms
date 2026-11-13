@@ -24,7 +24,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
 | M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ✅ 2026-11-12 |
 | M5b | Vista web de topología (Cytoscape.js) + pool de credenciales CLI + v2c limpio (ADR-034) | ✅ 2026-11-13 |
-| M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | 🟨 en curso |
+| M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | 🟨 codificado; en cierre (instalaciones y suite) |
 | M7 | Validadores con motor de reglas (enlace, nodo, sitio, MPLS), evidencia e historial, SNMP + CLI (antes M6) | ⬜ |
 | M8 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M7) | ⬜ |
 | M9 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |

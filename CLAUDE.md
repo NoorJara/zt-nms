@@ -17,8 +17,8 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Último hito cerrado:** M5b (tag `v0.6.0`, 2026-11-13); antes M5 (`v0.5.0`). Instalación limpia y actualización 0.5.0→0.6.0: PASS.
-- **Hito siguiente:** M6 (validadores con motor de reglas, evidencia e historial). Esperar plan y aprobación antes de codificar.
+- **Último hito cerrado:** M5b (tag `v0.6.0`). **M6 (v0.7.0, poller + series + vista de datos, ADR-035) en cierre:** codificado y con tests; falta bundle/instalación/actualización 0.6.0→0.7.0 y la suite completa.
+- **Hito siguiente:** M7 (validadores con motor de reglas; antes M6). Esperar plan y aprobación antes de codificar.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
   Validador mínimo (M6 lo reemplaza por el motor de reglas). El front-end del grafo no se ejecutó en un navegador (sin Node en la VM).
@@ -30,7 +30,7 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
     desconocidos y CDP pasan a después de M5b.
 - **Decisiones vigentes:** ADR-031 (M4), ADR-032 (lab VRP), ADR-033 (M5/M5b); sin reglas iptables; imágenes VRP y clon vrnetlab
   nunca a git ni al bundle.
-- **Dev `.env`:** sin módulos nuevos en M5b; `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators` (a mano). Tras actualizar: `make migrate` y `make up`.
+- **Dev `.env`:** M6 agrega el módulo `poller`: `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators,poller` (a mano). Tras actualizar: `make migrate` y `make up` (levanta también `zt-poller`).
 
 ## Documentos que mandan (leer antes de codificar)
 - `docs/ARCHITECTURE.md` — componentes, modelo de datos, contratos. **Es la fuente de verdad.**

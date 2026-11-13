@@ -1,6 +1,6 @@
 [project]
 name = "ztnms"
-version = "0.6.0"
+version = "0.7.0"
 description = "Zero-template NMS for multi-vendor transport networks"
 authors = [{ name = "macjara" }]
 requires-python = ">=3.12,<3.13"

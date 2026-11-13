@@ -49,6 +49,24 @@ from ztnms.core.modules import load_modules  # noqa: E402
 from ztnms.modules.poller.worker import Poller  # noqa: E402
 
 
+def numeric_oids(root: Path, candidates: list[str]) -> list[str]:
+    """Keep only OIDs whose recorded value is numeric (a gauge of text would be a bench error)."""
+    numeric = {
+        "2",
+        "65",
+        "66",
+        "67",
+        "70",
+    }  # snmprec: Integer, Counter32, Gauge32, TimeTicks, Counter64
+    keep: set[str] = set()
+    for rec in root.rglob("*.snmprec"):
+        for line in rec.read_text(errors="replace").splitlines():
+            parts = line.split("|", 2)
+            if len(parts) == 3 and parts[1] in numeric:
+                keep.add(parts[0])
+    return [o for o in candidates if o in keep]
+
+
 async def admin(settings: Settings, sql: str) -> None:
     conn = await asyncpg.connect(
         host=settings.db_host,
@@ -92,7 +110,7 @@ async def main(args: argparse.Namespace) -> int:
                     db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE,
                     snmp_credential_id=cred.id,
                 )  # fmt: skip
-                for n, oid in enumerate(oids):
+                for n, oid in enumerate(numeric_oids(args.recording_root, oids)):
                     ci = CatalogItem(
                         node_id=node.id, category="base", metric_key=f"bench.m{n}", instance=str(n),
                         oid=oid, value_type="gauge", suggested_interval_s=args.interval, attrs={},
@@ -132,19 +150,32 @@ async def main(args: argparse.Namespace) -> int:
             durations.append(float(dur))
             errors += int(err)
             samples += int(smp)
+        async with fac() as db:
+            kinds = (
+                await db.execute(
+                    text(
+                        "SELECT COALESCE(last_error, 'ok') AS e, count(*) FROM monitored_item "
+                        "GROUP BY 1 ORDER BY 2 DESC LIMIT 6"
+                    )
+                )
+            ).all()
+        breakdown = "; ".join(f"{e}: {n}" for e, n in kinds)
         elapsed = time.monotonic() - started
         cpu = (time.process_time() - cpu0) / elapsed * 100
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
-        expected = args.nodes * 20 * args.cycles
+        async with fac() as db:
+            n_items = (await db.execute(text("SELECT count(*) FROM monitored_item"))).scalar_one()
+        expected = n_items * args.cycles
         sample_pct = 100 * total / max(expected, 1)
         report = f"""# Poller benchmark (M6)
 
 Generado {datetime.now(UTC):%Y-%m-%d %H:%M} UTC en `{platform.node()}` (laboratorio, no producción).
 
-- Nodos simulados: **{args.nodes}** x 20 ítems activos (snmpsim, una sesión SNMP v2c por nodo y ronda)
+- Nodos simulados: **{args.nodes}** con **{n_items}** ítems activos en total (snmpsim, una sesión SNMP v2c por nodo y ronda)
 - Intervalo: **{args.interval} s**, rondas: **{args.cycles}** ({elapsed / 60:.1f} min)
 - Muestras escritas: **{total}** de ~{expected} esperadas ({sample_pct:.0f} %);
   errores de lectura: **{errors}**
+- Último estado de los ítems: {breakdown}
 - Atraso máximo (segundos de retraso respecto del vencimiento de un ítem):
   **{max(lags, default=0):.1f} s** (mediana {statistics.median(lags) if lags else 0:.1f} s)
 - Duración media de la lectura de un nodo: **{statistics.mean(durations) if durations else 0:.0f} ms**
@@ -168,4 +199,5 @@ if __name__ == "__main__":
     ap.add_argument("--interval", type=int, default=60)
     ap.add_argument("--cycles", type=int, default=5)
     ap.add_argument("--out", default="docs/bench/poller-m6.md")
+    ap.add_argument("--recording-root", type=Path, default=ROOT / "lab" / "recordings")
     sys.exit(asyncio.run(main(ap.parse_args())))

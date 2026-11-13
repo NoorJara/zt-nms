@@ -115,6 +115,13 @@ En una actualización `install.sh`:
 - desde 0.6.0: migración 0011 (pool de credenciales CLI): la credencial CLI única de cada nodo, sitio y la por defecto pasa a la
   posición 1 de su lista; no hay módulos nuevos. Pestaña «Topología» (grafo LLDP). El alta de nodo pide solo la community v2c.
 
+- desde 0.7.0: migración 0012 (series de tiempo: `sample`, `sample_status`, agregado `sample_1h`, últimos valores, ciclos del poller) y
+  módulo nuevo `poller` + servicio `zt-poller` (si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.6.0 el instalador agrega `poller`;
+  si lo personalizó, agréguelo a mano). **El catálogo pasa a modo «automático» por defecto:** al terminar un discovery (y en cada
+  re-discovery) se activan solos los ítems recomendados; lo que usted haya desactivado a mano no se reactiva. Los datos se ven en
+  «Ver datos recolectados» de cada nodo. Retención por `ZTNMS_RETENTION_RAW_DAYS` (30) y `ZTNMS_RETENTION_1H_DAYS` (365); varios pollers con
+  `ZTNMS_POLLER_SHARD=<índice>/<total>`.
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms
@@ -125,7 +132,7 @@ docker compose -p zt-nms down        # detener (los datos quedan en el volumen)
 docker compose -p zt-nms up -d       # volver a iniciar
 ```
 Configuración: edite `/opt/zt-nms/.env` y ejecute `docker compose -p zt-nms up -d`.
-Módulos activos: `ZTNMS_MODULES` (en 0.5.0: `about,snmp,discovery,mibdb,cli,topology,validators`; `discovery` requiere `snmp`, `topology` requiere `discovery` y `cli`, `validators` requiere `topology`). Al actualizar,
+Módulos activos: `ZTNMS_MODULES` (en 0.7.0: `about,snmp,discovery,mibdb,cli,topology,validators,poller`; `discovery` requiere `snmp`, `topology` requiere `discovery` y `cli`, `validators` requiere `topology`). Al actualizar,
 si el valor seguía siendo el de fábrica de la versión anterior, el instalador lo actualiza solo; si lo
 personalizó, se respeta y se informa qué módulos nuevos hay.
 Perfiles de vendor: `/opt/ztnms/profiles` dentro de la imagen (`ZTNMS_PROFILES_DIR`); la API
