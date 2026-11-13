@@ -25,7 +25,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ✅ 2026-11-12 |
 | M5b | Vista web de topología (Cytoscape.js) + pool de credenciales CLI + v2c limpio (ADR-034) | ✅ 2026-11-13 |
 | M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | ✅ 2026-11-13 |
-| M7 | Alertas, eventos y receptor de traps v2c (`alerting`, `zt-trapd`) + notificación ntfy opcional (ADR-036) | 🟨 en curso |
+| M7 | Alertas, eventos y receptor de traps v2c (`alerting`, `zt-trapd`) + notificación ntfy opcional (ADR-036) | ✅ 2026-11-13 |
 | M7b | Notificaciones por canales, ventanas de mantenimiento, disponibilidad, alerta de auto-monitoreo, traps v1/v3 (resto del antiguo M9) | ⬜ |
 | M8 | Validadores con motor de reglas (enlace, nodo, sitio, MPLS), evidencia e historial, SNMP + CLI (antes M7) | ⬜ |
 | M9 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M8) | ⬜ |
@@ -307,6 +307,26 @@ Módulo `alerting` + servicio `zt-trapd` (rol `trapd`). Solo lectura sobre la re
 **Terminado cuando:** enlace caído, CPU alta y potencia degradada del laboratorio abren la alerta correcta y la cierran solos al recuperarse;
 ráfaga de 1.000 traps en 10 s con ≥ 99 % recibido; trap de origen desconocido o community inválida queda como evento; ack desde la web;
 suite, lint y mypy en verde; regla de instalabilidad cumplida (0.7.0 → 0.8.0, tag `v0.8.0`).
+
+**Cierre de M7 (v0.8.0, 2026-11-13):**
+- Entregado: migración 0013 (`alert_rule`, `alert`, `alert_label`, hypertable `alert_event` de solo anexado); motor de reglas con histéresis,
+  duración mínima y escalado; reglas por defecto en `alerts/default.yaml` (datos, sin OID), sección `alerts:` de los perfiles, límites propios del
+  transceptor y reglas del operador (global/nodo/ítem) editables desde la web; evaluador despertado por el poller; alerta de nodo caído;
+  `zt-trapd` (v2c, informs, verificación de community y origen, eventos «rechazados» con límite por minuto, deduplicación, vínculo al nodo,
+  linkDown/linkUp abren y cierran alertas sin duplicar las del poller); pestaña «Alertas» (activas, historial, detalle con línea de tiempo, ack,
+  etiquetas, resolución manual, traps decodificados, reglas), API de solo lectura y conteo por severidad en el inicio; ntfy opcional (apagado
+  por defecto, solo conteos, sin nombres, token por entorno).
+- Suite completa: **529 pasados**, 0 fallos. Instalación limpia 0.8.0: **PASS**. Actualización 0.7.0 → 0.8.0 (migración 0013): **PASS**, datos
+  conservados y `alerting` agregado a `ZTNMS_MODULES` por el instalador.
+- Ráfagas medidas contra un socket UDP real en loopback: 1.000 traps en 10 s sin pérdida (criterio ≥ 99 %) y 2.000 sin pausas, 2.000 de 2.000.
+  Dependen del buffer UDP del kernel (aquí `net.core.rmem_max` = 25 MB); en un servidor con el valor de fábrica conviene subirlo (ver INSTALL).
+- **Verificación manual pendiente:** enviar un trap UDP real desde el host al puerto publicado de `zt-trapd` del stack vivo
+  (`lab/traps/trapgen.py`, con `uv run`). No se hizo: el `.env` de desarrollo tenía los módulos viejos y `zt-trapd` arrancó sin workers.
+  Los tests usan el receptor en proceso con un socket real, no el contenedor publicado.
+- Otros pendientes: la ntfy nunca se probó contra un servidor real (solo uno local; no se envió nada a internet ni se usó el topic);
+  benchmark de 1 hora del poller y los 12 s por nodo (M6) siguen sin hacerse; los umbrales por defecto salen de simulaciones, no de la red real;
+  el contenido de `alerts/default.yaml` y los gráficos/grafo nunca se vieron en un navegador (sin Node/navegador en la VM).
+- Decisiones: ADR-036.
 
 ## M7b — Notificaciones por canales, mantenimiento y disponibilidad (resto del antiguo M9)
 - Canales de notificación (correo SMTP, Telegram, Teams, webhook JSON) con reglas por severidad/sitio/tipo, reintentos y registro de envíos.

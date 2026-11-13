@@ -17,9 +17,9 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Último hito cerrado:** M6 (tag `v0.7.0`, 2026-11-13: poller + series + vista de datos). Instalación limpia y actualización 0.6.0→0.7.0: PASS.
-- **Hito en curso:** M7 (v0.8.0, alertas + eventos + traps v2c, ADR-036) codificado y con tests; falta el cierre (suite completa, bundle, instalación y actualización 0.7.0→0.8.0). Luego M7b (canales, mantenimiento, disponibilidad), M8 (validadores con reglas) y M9 (MCP).
-- **Pendiente de M6:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`).
+- **Último hito cerrado:** M7 (tag `v0.8.0`, 2026-11-13: alertas + eventos + traps v2c). Instalación limpia y actualización 0.7.0→0.8.0: PASS.
+- **Hito siguiente:** M7b (canales de notificación, ventanas de mantenimiento, disponibilidad, traps v1/v3), luego M8 (validadores con reglas) y M9 (MCP). Esperar plan y aprobación antes de codificar.
+- **Pendientes de M6/M7:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`); verificación manual de un trap UDP real contra `zt-trapd` del stack vivo; ntfy sin probar contra un servidor real.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
   Validador mínimo (M6 lo reemplaza por el motor de reglas). El front-end del grafo no se ejecutó en un navegador (sin Node en la VM).
@@ -81,7 +81,7 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 ## Convenciones
 - Código, nombres, comentarios y docstrings en **inglés**. Documentación en `docs/` en **español**.
 - Configuración SOLO por variables de entorno (`ZTNMS_*`, ver `.env.example`). Nada de IPs/rutas fijas.
-- LLDP solo por CLI (ADR-033). SNMP **v2c y v3** para consultas (perfiles de credencial reutilizables); traps v1/v2c, v3 en M9 (ADR-019).
+- LLDP solo por CLI (ADR-033). SNMP **v2c y v3** para consultas (perfiles de credencial reutilizables); traps v2c desde M7 (ADR-036), v1/v3 en M7b (ADR-019).
 - Credenciales SNMP y CLI cifradas en BD (Fernet, clave en `ZTNMS_SECRET_KEY`). Nunca en logs ni en git.
 - CLI de equipos (SSH/Telnet) **solo lectura**: únicamente comandos de la lista permitida del perfil (ADR-011).
 - Tipado estático (`mypy --strict` en módulos core), formato/lint con `ruff`.
