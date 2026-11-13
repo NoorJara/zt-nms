@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import inventory as inv
 from ztnms.core import series
+from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.models import Node, NodeStage
@@ -268,6 +269,7 @@ async def store(
         changed = [(i, name) for i, _m, _metric, name in res.states if previous.get(i) != name]
         await series.write_status(db, at, changed)
         await series.update_last(db, at, res.last)
+        await notify(db, "poller_round", str(res.node_id))  # wakes the alert evaluator on commit
         node = await db.get(Node, res.node_id)
         if node is not None:
             failed = (

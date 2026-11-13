@@ -86,9 +86,10 @@ class Settings(BaseSettings):
     cli_per_node: int = Field(default=1, ge=1)
     status_check_s: int = Field(default=300, ge=30)
     event_retention_days: int = Field(default=90, ge=1)
+    alert_retention_days: int = Field(default=365, ge=7)
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
-    modules: str = "about,snmp,discovery,mibdb,cli,topology,validators,poller"
+    modules: str = "about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting"
 
     web_bind: str = "0.0.0.0"  # noqa: S104 - the web UI is meant to be reachable on the LAN
     web_https: bool = False  # mark the session cookie Secure (behind an HTTPS reverse proxy)

@@ -108,3 +108,16 @@ def spec_rules(specs: Sequence[RuleSpec], metric: str, *, source: str, prefix: s
         for s in specs
         if s.metric == metric and s.enabled
     ]
+
+
+def apply_layer(
+    current: Sequence[Rule], rules: Sequence[Rule], disabled: set[tuple[str, str]] | None = None
+) -> list[Rule]:
+    """One more (more specific) layer on top of ``current``: its rules replace their slots and its
+    tombstones (disabled operator rules) remove theirs. A later layer may define the slot again."""
+    slots = {slot(r): r for r in current}
+    for rule in rules:
+        slots[slot(rule)] = rule
+    for gone in disabled or set():
+        slots.pop(gone, None)
+    return sorted(slots.values(), key=lambda r: r.key)

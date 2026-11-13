@@ -19,9 +19,9 @@ WEB_PORT=""
 PROJECT="zt-nms"
 # Defaults of ZTNMS_MODULES shipped by earlier versions (extglob case pattern). Extend it on every
 # release: 0.1.0 = about, 0.2.0 = about,snmp,discovery, 0.3.0/0.4.0 = about,snmp,discovery,mibdb,
-# 0.5.0/0.6.0 = about,snmp,discovery,mibdb,cli,topology,validators.
+# 0.5.0/0.6.0 = about,snmp,discovery,mibdb,cli,topology,validators, 0.7.0 = ...,poller.
 shopt -s extglob
-PREVIOUS_DEFAULT_MODULES_PATTERN="@(about|about,snmp,discovery|about,snmp,discovery,mibdb|about,snmp,discovery,mibdb,cli,topology,validators)"
+PREVIOUS_DEFAULT_MODULES_PATTERN="@(about|about,snmp,discovery|about,snmp,discovery,mibdb|about,snmp,discovery,mibdb,cli,topology,validators|about,snmp,discovery,mibdb,cli,topology,validators,poller)"
 
 usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
 say() { printf '\n==> %s\n' "$*"; }

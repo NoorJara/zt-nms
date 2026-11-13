@@ -2,9 +2,16 @@
 
 from pathlib import Path
 
-from ztnms.core.modules import ModuleKind, ModuleManifest
+from ztnms.core.modules import ModuleKind, ModuleManifest, ProcessRole, WorkerContext, WorkerSpec
 
 _HERE = Path(__file__).resolve().parent
+
+
+async def _evaluate(ctx: WorkerContext) -> None:
+    from ztnms.modules.alerting.worker import evaluate
+
+    await evaluate(ctx)
+
 
 MODULE = ModuleManifest(
     name="alerting",
@@ -13,4 +20,5 @@ MODULE = ModuleManifest(
     kind=ModuleKind.FEATURE,
     depends_on=("discovery",),
     templates=_HERE / "templates",
+    workers=(WorkerSpec("evaluator", ProcessRole.WORKER, _evaluate),),
 )
