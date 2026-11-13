@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Reglas de alertas{% endblock %}
+{% block content %}
+<h1>Alertas</h1>
+{% set section = 'rules' %}{% include "alerting/_tabs.html" %}
+{% if problem %}<p class="alert error" role="alert">{{ problem }}</p>{% endif %}
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">Cambios guardados.</p>{% endif %}
+<p class="muted">Cada regla juzga un <strong>tipo de métrica</strong>, nunca un equipo. Se abre al cruzar el umbral de disparo y se cierra al cruzar el de recuperación (histéresis) tras la duración mínima.
+Precedencia, de menor a mayor: valores por defecto → límites propios del transceptor → sección <code>alerts:</code> del perfil del vendor → reglas del operador (global, nodo, ítem). Una regla más específica reemplaza a la de su misma severidad y dirección.</p>
+<section class="card table-wrap">
+  <h2>Valores por defecto</h2>
+  <table class="table compact">
+    <thead><tr><th>Métrica</th><th>Regla</th><th>Severidad</th><th>Abre</th><th>Cierra</th><th>Duración</th></tr></thead>
+    <tbody>
+    {% for r in defaults %}
+    <tr><td><code>{{ r.metric }}</code></td><td>{{ r.title or r.id }}</td>
+      <td><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(r.severity, 'na') }}">{{ r.severity }}</span></td>
+      <td>{% if r.op == 'not_healthy' %}estado no sano{% else %}{{ '>' if r.op == 'gt' else '<' }} {{ r.trigger }}{% endif %}</td>
+      <td>{% if r.op != 'not_healthy' %}{{ r.recover if r.recover is not none else r.trigger }}{% else %}—{% endif %}</td>
+      <td>{{ r.for_s }} s</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card table-wrap">
+  <h2>Reglas del operador</h2>
+  {% if custom %}
+  <table class="table compact">
+    <thead><tr><th>Nombre</th><th>Métrica</th><th>Ámbito</th><th>Regla</th><th>Severidad</th><th></th></tr></thead>
+    <tbody>
+    {% for r in custom %}
+    <tr><td>{{ r.name }}</td><td><code>{{ r.metric_key }}</code></td>
+      <td>{{ {'global': 'global', 'node': 'nodo #' ~ r.scope_id, 'item': 'ítem #' ~ r.scope_id}[r.scope_kind] }}</td>
+      <td>{% if not r.enabled %}<span class="lv lv-na">desactiva esta severidad</span>{% elif r.op == 'not_healthy' %}estado no sano{% else %}{{ '>' if r.op == 'gt' else '<' }} {{ r.trigger }} (cierra {{ r.recover if r.recover is not none else r.trigger }}) · {{ r.for_s }} s{% endif %}</td>
+      <td><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(r.severity, 'na') }}">{{ r.severity }}</span></td>
+      <td>{% if can_edit %}<form method="post" action="/m/alerting/rules/{{ r.id }}/delete" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar</button></form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Sin reglas propias: rigen los valores por defecto.</p>{% endif %}
+</section>
+{% if can_edit %}
+<section class="card">
+  <h2>Nueva regla</h2>
+  <form method="post" action="/m/alerting/rules" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <div class="row">
+      <label>Nombre <input name="name" required maxlength="120"></label>
+      <label>Métrica <input name="metric" required placeholder="cpu.usage" list="metric-list"></label>
+      <label>Condición <select name="op"><option value="gt">mayor que</option><option value="lt">menor que</option><option value="not_healthy">estado no sano</option></select></label>
+      <label>Severidad <select name="severity">{% for s in severities %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="row">
+      <label>Abre en <input name="trigger" type="number" step="any"></label>
+      <label>Cierra en (opcional) <input name="recover" type="number" step="any"></label>
+      <label>Duración mínima (s) <input name="for_s" type="number" min="0" value="0"></label>
+      <label>Ámbito <select name="scope"><option value="global">global</option><option value="node">un nodo</option><option value="item">un ítem</option></select></label>
+      <label>Id (nodo o ítem) <input name="scope_id" type="number" min="1"></label>
+      <label>Efecto <select name="enabled"><option value="1">crear la regla</option><option value="0">desactivar esta severidad/dirección</option></select></label>
+    </div>
+    <datalist id="metric-list">{% for m in ('cpu.usage', 'mem.usage', 'sensor.temperature', 'if.oper_status', 'if.in_errors', 'optic.rx_power', 'optic.tx_power', 'bgp.peer_state', 'node.status') %}<option value="{{ m }}">{% endfor %}</datalist>
+    <button type="submit" class="primary">Guardar regla</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

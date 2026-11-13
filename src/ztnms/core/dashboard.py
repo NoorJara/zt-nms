@@ -121,6 +121,28 @@ async def poller_health(db: AsyncSession) -> dict[str, Any] | None:
     return {**dict(row), "alive": row["age_s"] < 300}
 
 
+async def alert_counts(db: AsyncSession) -> dict[str, int]:
+    """Open alerts: unacknowledged by severity, and how many are acknowledged (M7)."""
+    rows: dict[str, int] = dict(
+        (
+            await db.execute(
+                text(
+                    "SELECT severity, count(*) FROM alert WHERE state = 'active' GROUP BY severity"
+                )
+            )
+        ).all()
+    )
+    acked = (
+        await db.execute(text("SELECT count(*) FROM alert WHERE state = 'acknowledged'"))
+    ).scalar_one()
+    return {
+        "critical": int(rows.get("critical", 0)),
+        "warning": int(rows.get("warning", 0)),
+        "info": int(rows.get("info", 0)),
+        "acknowledged": int(acked),
+    }
+
+
 async def recent_events(db: AsyncSession, limit: int = 15) -> list[dict[str, Any]]:
     rows = await db.execute(
         select(Event, Node.sys_name, Node.mgmt_ip)

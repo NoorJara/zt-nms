@@ -139,3 +139,8 @@ path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, pa
 .state-ok { fill: #1f7a3a; } .state-bad { fill: #b42318; } .state-text { fill: #fff; font-size: 11px; font-weight: 600; }
 .state-ok-text { color: #1f7a3a; } .state-bad-text { color: #b42318; }
 .kv-inline { display: inline-block; margin-right: 1rem; }
+
+/* Alerts sub-navigation (M7) */
+.subtabs { display: flex; gap: 1rem; margin: .25rem 0 1rem; border-bottom: 1px solid var(--border); }
+.subtabs a { padding: .4rem .2rem; text-decoration: none; color: inherit; border-bottom: 2px solid transparent; }
+.subtabs a.active { border-bottom-color: currentColor; font-weight: 600; }

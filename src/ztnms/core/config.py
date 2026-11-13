@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     status_check_s: int = Field(default=300, ge=30)
     event_retention_days: int = Field(default=90, ge=1)
     alert_retention_days: int = Field(default=365, ge=7)
+    # Optional ntfy notification (M7): off unless BOTH url and topic are set. Counts only.
+    ntfy_url: str = ""
+    ntfy_topic: str = ""
+    ntfy_token: SecretStr = SecretStr("")
+    ntfy_min_interval_s: int = Field(default=300, ge=30)
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
     modules: str = "about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting"

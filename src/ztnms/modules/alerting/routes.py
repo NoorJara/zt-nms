@@ -1,0 +1,424 @@
+"""Pages and API of the ``alerting`` module: active alerts and history, alert detail with ack and
+labels, the trap log, and the rules (defaults read-only, the operator's editable)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from pydantic import ValidationError
+from sqlalchemy import func, or_, select, text
+
+from ztnms.core import auth
+from ztnms.core.alert_rules import RuleSpec
+from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
+from ztnms.modules.alerting import rules as ar
+from ztnms.modules.alerting import service
+from ztnms.web.app import render
+from ztnms.web.audit import audit_action
+from ztnms.web.deps import CSRF, DB, get_state, require_permission
+
+Viewer = Annotated[auth.SessionInfo, Depends(require_permission("alerting.view"))]
+Acker = Annotated[auth.SessionInfo, Depends(require_permission("alerting.ack"))]
+RuleAdmin = Annotated[auth.SessionInfo, Depends(require_permission("alerting.rules"))]
+
+pages = APIRouter()
+api = APIRouter()
+SEVERITIES = ("critical", "warning", "info")
+TRAP_KINDS = ("trap", "trap_rejected", "trap_repeat")
+PAGE = 100
+
+
+def _int(value: Any) -> int | None:
+    return int(value) if str(value or "").strip().lstrip("-").isdigit() else None
+
+
+async def _form(request: Request) -> dict[str, str]:
+    return {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+
+
+def _can(request: Request, info: auth.SessionInfo, perm: str) -> bool:
+    from ztnms.core.roles import UserRole
+
+    return UserRole(info.user.role).at_least(get_state(request).permissions[perm])
+
+
+async def list_alerts(
+    db: DB,
+    *,
+    view: str = "active",
+    severity: str = "",
+    node: str = "",
+    site: str = "",
+    limit: int = PAGE,
+) -> list[dict[str, Any]]:
+    stmt = (
+        select(Alert, Node.sys_name, Node.mgmt_ip, Site.name)
+        .outerjoin(Node, Node.id == Alert.node_id)
+        .outerjoin(Site, Site.id == Node.site_id)
+    )
+    if view == "history":
+        stmt = stmt.where(Alert.state == "resolved").order_by(Alert.resolved_at.desc())
+    else:
+        stmt = stmt.where(Alert.state.in_(service.OPEN_STATES)).order_by(
+            text("CASE alert.severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END"),
+            Alert.opened_at.desc(),
+        )
+    if severity in SEVERITIES:
+        stmt = stmt.where(Alert.severity == severity)
+    if site:
+        stmt = stmt.where(Site.name == site)
+    if node.strip():
+        like = f"%{node.strip()}%"
+        stmt = stmt.where(or_(Node.sys_name.ilike(like), func.text(Node.mgmt_ip).like(like)))
+    rows = (await db.execute(stmt.limit(limit))).all()
+    return [
+        {
+            "id": a.id,
+            "severity": a.severity,
+            "state": a.state,
+            "title": a.title,
+            "source": a.source,
+            "node_id": a.node_id,
+            "node": name or (str(ip) if ip else None),
+            "site": site_name,
+            "value": a.value,
+            "opened_at": a.opened_at,
+            "last_seen_at": a.last_seen_at,
+            "acked_by": a.acked_by,
+            "resolved_at": a.resolved_at,
+            "resolved_by": a.resolved_by,
+            "root_cause": a.root_cause,
+        }
+        for a, name, ip, site_name in rows
+    ]
+
+
+async def counts(db: DB) -> dict[str, int]:
+    rows = dict(
+        (
+            await db.execute(
+                select(Alert.severity, func.count())
+                .where(Alert.state == "active")
+                .group_by(Alert.severity)
+            )
+        ).all()
+    )
+    acked = (
+        await db.execute(
+            select(func.count()).select_from(Alert).where(Alert.state == "acknowledged")
+        )
+    ).scalar_one()
+    return {**{s: int(rows.get(s, 0)) for s in SEVERITIES}, "acknowledged": int(acked)}
+
+
+@pages.get("/")
+async def alerts_page(
+    request: Request,
+    db: DB,
+    info: Viewer,
+    view: str = "active",
+    severity: str = "",
+    node: str = "",
+    site: str = "",
+) -> Response:
+    view = view if view in ("active", "history") else "active"
+    sites = [s for (s,) in (await db.execute(select(Site.name).order_by(Site.name))).all()]
+    return render(
+        request,
+        "alerting/alerts.html",
+        info,
+        rows=await list_alerts(db, view=view, severity=severity, node=node, site=site),
+        counts=await counts(db),
+        view=view,
+        severity=severity,
+        node=node,
+        site=site,
+        sites=sites,
+        severities=SEVERITIES,
+        can_ack=_can(request, info, "alerting.ack"),
+    )
+
+
+@pages.get("/alert/{alert_id}")
+async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> Response:
+    alert = await db.get(Alert, alert_id)
+    if alert is None:
+        raise HTTPException(404, "Alerta no encontrada.")
+    node = await db.get(Node, alert.node_id) if alert.node_id else None
+    labels = (
+        (
+            await db.execute(
+                select(AlertLabel)
+                .where(AlertLabel.alert_id == alert_id)
+                .order_by(AlertLabel.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    events = (
+        (
+            await db.execute(
+                text(
+                    "SELECT time, kind, severity, message, author, payload FROM alert_event "
+                    "WHERE alert_id = :a ORDER BY time, id"
+                ),
+                {"a": alert_id},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return render(
+        request,
+        "alerting/alert.html",
+        info,
+        alert=alert,
+        node=node,
+        labels=labels,
+        events=events,
+        label_kinds=service.LABEL_KINDS,
+        can_ack=_can(request, info, "alerting.ack"),
+        error=request.query_params.get("error"),
+    )
+
+
+async def _act(
+    request: Request, db: DB, info: auth.SessionInfo, alert_id: int, action: str
+) -> Response:
+    alert = await db.get(Alert, alert_id)
+    if alert is None:
+        raise HTTPException(404, "Alerta no encontrada.")
+    form = await _form(request)
+    user = info.user.username
+    try:
+        if action == "ack":
+            await service.acknowledge(db, alert, user, form.get("note", ""))
+        elif action == "resolve":
+            await service.resolve(db, alert, by=user, reason="resuelta a mano")
+        else:
+            await service.add_label(db, alert, form.get("kind", ""), form.get("value", ""), user)
+    except service.AlertError as exc:
+        await db.rollback()
+        return RedirectResponse(f"/m/alerting/alert/{alert_id}?error={exc}", status_code=303)
+    await audit_action(
+        request,
+        db,
+        f"alert.{action}",
+        object_type="alert",
+        object_id=alert_id,
+        summary=f"Alerta #{alert_id}: {action}",
+        after={"title": alert.title, "severity": alert.severity},
+    )
+    await db.commit()
+    back = form.get("back") or f"/m/alerting/alert/{alert_id}"
+    return RedirectResponse(
+        back if back.startswith("/m/alerting/") else f"/m/alerting/alert/{alert_id}",
+        status_code=303,
+    )
+
+
+@pages.post("/alert/{alert_id}/ack", dependencies=[CSRF])
+async def ack(request: Request, db: DB, info: Acker, alert_id: int) -> Response:
+    return await _act(request, db, info, alert_id, "ack")
+
+
+@pages.post("/alert/{alert_id}/resolve", dependencies=[CSRF])
+async def resolve(request: Request, db: DB, info: Acker, alert_id: int) -> Response:
+    return await _act(request, db, info, alert_id, "resolve")
+
+
+@pages.post("/alert/{alert_id}/label", dependencies=[CSRF])
+async def label(request: Request, db: DB, info: Acker, alert_id: int) -> Response:
+    return await _act(request, db, info, alert_id, "label")
+
+
+# --- traps --------------------------------------------------------------------------------------
+
+
+async def trap_rows(
+    db: DB, *, kind: str = "", node: str = "", hours: int = 24
+) -> list[dict[str, Any]]:
+    kinds = (kind,) if kind in TRAP_KINDS else TRAP_KINDS
+    since = datetime.now(UTC) - timedelta(hours=hours)
+    rows = (
+        (
+            await db.execute(
+                text(
+                    "SELECT e.time, e.kind, e.severity, e.message, e.payload, e.node_id, "
+                    "n.sys_name, n.mgmt_ip FROM alert_event e LEFT JOIN node n ON n.id = e.node_id "
+                    "WHERE e.kind = ANY(CAST(:k AS text[])) AND e.time >= :s "
+                    "AND (:q = '' OR n.sys_name ILIKE :like OR CAST(n.mgmt_ip AS text) LIKE :like "
+                    "     OR e.payload->>'source' LIKE :like) "
+                    "ORDER BY e.time DESC, e.id DESC LIMIT 200"
+                ),
+                {"k": list(kinds), "s": since, "q": node.strip(), "like": f"%{node.strip()}%"},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    return [
+        {
+            **dict(r),
+            "node": r["sys_name"] or (str(r["mgmt_ip"]) if r["mgmt_ip"] else None),
+            "varbinds": (r["payload"] or {}).get("varbinds") or [],
+        }
+        for r in rows
+    ]
+
+
+@pages.get("/traps")
+async def traps_page(
+    request: Request, db: DB, info: Viewer, kind: str = "", node: str = "", hours: int = 24
+) -> Response:
+    hours = min(max(hours, 1), 24 * 30)
+    return render(
+        request,
+        "alerting/traps.html",
+        info,
+        rows=await trap_rows(db, kind=kind, node=node, hours=hours),
+        kind=kind,
+        node=node,
+        hours=hours,
+        kinds=TRAP_KINDS,
+        counts=await counts(db),
+    )
+
+
+# --- rules ----------------------------------------------------------------------------------------
+
+
+@pages.get("/rules")
+async def rules_page(request: Request, db: DB, info: Viewer) -> Response:
+    try:
+        defaults = ar.load_defaults()
+        problem = None
+    except ar.RulesFileError as exc:
+        defaults, problem = [], str(exc)
+    custom = (
+        (await db.execute(select(AlertRule).order_by(AlertRule.metric_key, AlertRule.id)))
+        .scalars()
+        .all()
+    )
+    can_edit = _can(request, info, "alerting.rules")
+    return render(
+        request,
+        "alerting/rules.html",
+        info,
+        defaults=defaults,
+        custom=custom,
+        problem=problem,
+        can_edit=can_edit,
+        counts=await counts(db),
+        error=request.query_params.get("error"),
+        severities=SEVERITIES,
+    )
+
+
+@pages.post("/rules", dependencies=[CSRF])
+async def rule_create(request: Request, db: DB, info: RuleAdmin) -> Response:
+    f = await _form(request)
+    scope = f.get("scope", "global")
+    scope_id = _int(f.get("scope_id")) or 0
+    if scope not in ("global", "node", "item") or (scope != "global" and not scope_id):
+        return RedirectResponse(
+            "/m/alerting/rules?error=Ámbito inválido (nodo e ítem piden un id).", status_code=303
+        )
+    enabled = f.get("enabled", "1") == "1"
+    try:
+        spec = RuleSpec(
+            id="x" + "".join(c for c in f.get("name", "regla").lower() if c.isalnum())[:30]
+            or "xregla",
+            metric=f.get("metric", "").strip(),
+            op=f.get("op", ""),
+            trigger=float(f["trigger"]) if f.get("trigger") else None,
+            recover=float(f["recover"]) if f.get("recover") else None,
+            for_s=int(f.get("for_s") or 0),
+            severity=f.get("severity", ""),
+        )
+    except (ValidationError, ValueError) as exc:
+        msg = (
+            str(exc).splitlines()[1]
+            if isinstance(exc, ValidationError) and len(str(exc).splitlines()) > 1
+            else str(exc)
+        )
+        return RedirectResponse(f"/m/alerting/rules?error={msg[:200]}", status_code=303)
+    rule = AlertRule(
+        name=(f.get("name") or spec.id)[:120],
+        metric_key=spec.metric,
+        scope_kind=scope,
+        scope_id=scope_id if scope != "global" else 0,
+        op=spec.op,
+        trigger=spec.trigger,
+        recover=spec.recover,
+        for_s=spec.for_s,
+        severity=spec.severity,
+        enabled=enabled,
+        created_by=info.user.id,
+    )
+    db.add(rule)
+    await db.flush()
+    await audit_action(
+        request,
+        db,
+        "alert_rule.create",
+        object_type="alert_rule",
+        object_id=rule.id,
+        summary=f"Regla «{rule.name}» ({rule.metric_key}, {scope}) "
+        + ("creada" if enabled else "creada como desactivación"),
+        after={
+            "metric": rule.metric_key,
+            "op": rule.op,
+            "trigger": rule.trigger,
+            "severity": rule.severity,
+            "scope": scope,
+        },
+    )
+    await db.commit()
+    return RedirectResponse("/m/alerting/rules?saved=1", status_code=303)
+
+
+@pages.post("/rules/{rule_id}/delete", dependencies=[CSRF])
+async def rule_delete(request: Request, db: DB, info: RuleAdmin, rule_id: int) -> Response:
+    rule = await db.get(AlertRule, rule_id)
+    if rule is None:
+        raise HTTPException(404, "Regla no encontrada.")
+    name = rule.name
+    await db.delete(rule)
+    await audit_action(
+        request,
+        db,
+        "alert_rule.delete",
+        object_type="alert_rule",
+        object_id=rule_id,
+        summary=f"Regla «{name}» borrada",
+    )
+    await db.commit()
+    return RedirectResponse("/m/alerting/rules?saved=1", status_code=303)
+
+
+# --- API (read only) ------------------------------------------------------------------------------
+
+
+@api.get("/alerts")
+async def alerts_api(
+    db: DB, _info: Viewer, view: str = "active", severity: str = "", node: str = "", site: str = ""
+) -> dict[str, Any]:
+    return {
+        "counts": await counts(db),
+        "alerts": await list_alerts(db, view=view, severity=severity, node=node, site=site),
+    }
+
+
+@api.get("/traps")
+async def traps_api(
+    db: DB, _info: Viewer, kind: str = "", node: str = "", hours: int = 24
+) -> dict[str, Any]:
+    rows = await trap_rows(db, kind=kind, node=node, hours=min(max(hours, 1), 720))
+    return {
+        "traps": [{k: v for k, v in r.items() if k not in ("sys_name", "mgmt_ip")} for r in rows]
+    }

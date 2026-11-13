@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Alertas{% endblock %}
+{% block content %}
+<h1>Alertas</h1>
+{% set section = view %}{% include "alerting/_tabs.html" %}
+<p class="small">
+  <span class="lv lv-down">{{ counts.critical }} críticas</span> <span class="lv lv-warn">{{ counts.warning }} avisos</span>
+  <span class="lv lv-na">{{ counts.info }} informativas</span> · {{ counts.acknowledged }} reconocidas
+</p>
+<form method="get" class="row">
+  <input type="hidden" name="view" value="{{ view }}">
+  <label>Severidad
+    <select name="severity"><option value="">(todas)</option>{% for s in severities %}<option value="{{ s }}"{% if s == severity %} selected{% endif %}>{{ {'critical': 'crítica', 'warning': 'aviso', 'info': 'informativa'}[s] }}</option>{% endfor %}</select></label>
+  <label>Sitio
+    <select name="site"><option value="">(todos)</option>{% for s in sites %}<option value="{{ s }}"{% if s == site %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Nodo <input name="node" value="{{ node }}" placeholder="nombre o IP"></label>
+  <button type="submit">Filtrar</button>
+</form>
+<section class="card table-wrap">
+  {% if rows %}
+  <table class="table">
+    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>Sitio</th><th>Desde</th>{% if view == 'history' %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
+    <tbody>
+    {% for a in rows %}
+    <tr>
+      <td><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(a.severity, 'na') }}">{{ {'critical': 'CRÍTICA', 'warning': 'AVISO', 'info': 'INFO'}[a.severity] }}</span></td>
+      <td><a href="/m/alerting/alert/{{ a.id }}">{{ a.title }}</a>{% if a.source == 'trap' %} <span class="muted small">(trap)</span>{% endif %}
+        {% if a.root_cause %}<br><span class="muted small">Causa: {{ a.root_cause }}</span>{% endif %}</td>
+      <td>{% if a.node_id %}<a href="/inventory/nodes/{{ a.node_id }}">{{ a.node }}</a>{% else %}—{% endif %}</td>
+      <td>{{ a.site or '—' }}</td>
+      <td class="small nowrap">{{ a.opened_at.strftime('%m-%d %H:%M') }}</td>
+      {% if view == 'history' %}<td class="small nowrap">{{ a.resolved_at.strftime('%m-%d %H:%M') if a.resolved_at else '—' }} · {{ a.resolved_by or '' }}</td>
+      {% else %}<td>{% if a.state == 'acknowledged' %}<span class="lv lv-ok">reconocida</span> <span class="small muted">{{ a.acked_by }}</span>{% else %}<span class="lv lv-warn">activa</span>{% endif %}</td>{% endif %}
+      <td>{% if view != 'history' and a.state == 'active' and can_ack %}
+        <form method="post" action="/m/alerting/alert/{{ a.id }}/ack" class="inline">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="back" value="/m/alerting/">
+          <button type="submit">Reconocer</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">{% if view == 'history' %}Todavía no hay alertas resueltas.{% else %}Sin alertas activas. Todo en rango normal según las reglas.{% endif %}</p>{% endif %}
+</section>
+{% endblock %}

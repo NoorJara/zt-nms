@@ -101,6 +101,8 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
         "events": await dashboard.recent_events(db),
         "server": await dashboard.server_info(),
         "poller": await dashboard.poller_health(db),
+        "alerts": await dashboard.alert_counts(db),
+        "alerting_active": get_state(request).modules.get("alerting") is not None,
         "now": datetime.now(UTC),
     }
 

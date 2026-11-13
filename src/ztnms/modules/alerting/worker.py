@@ -11,6 +11,8 @@ from sqlalchemy import text
 from ztnms.core.logging import get_logger
 from ztnms.core.modules import WorkerContext
 from ztnms.modules.alerting.evaluator import Evaluator
+from ztnms.modules.alerting.notify import Notifier
+from ztnms.modules.alerting.notify import enabled as ntfy_enabled
 
 log = get_logger("ztnms.alerting")
 CHANNEL = "poller_round"
@@ -39,11 +41,14 @@ async def evaluate(ctx: WorkerContext) -> None:
     except Exception as exc:  # the log still works without the policy
         log.warning("alert_retention_failed", error=type(exc).__name__)
     ev = Evaluator(ctx.db)
+    notifier = Notifier(ctx.db, ctx.settings)
+    log.info("ntfy", enabled=ntfy_enabled(ctx.settings))  # whether, never where
     log.info("evaluator_ready", rules=len(ev.defaults))
     async for _wakeup in ctx.bus.wakeups(CHANNEL, interval=30):
         try:
             await asyncio.sleep(COALESCE_S)
             stats = await ev.run_once()
+            await notifier.tick()
             if stats.opened or stats.resolved or stats.changed:
                 log.info(
                     "alerts_changed",

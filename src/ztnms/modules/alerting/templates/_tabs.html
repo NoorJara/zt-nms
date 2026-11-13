@@ -1,0 +1,6 @@
+<nav class="subtabs" aria-label="Secciones de alertas">
+  <a href="/m/alerting/"{% if section == 'active' %} class="active"{% endif %}>Activas{% if counts %} <span class="lv lv-{{ 'down' if counts.critical else ('warn' if counts.warning else 'na') }}">{{ counts.critical + counts.warning + counts.info }}</span>{% endif %}</a>
+  <a href="/m/alerting/?view=history"{% if section == 'history' %} class="active"{% endif %}>Historial</a>
+  <a href="/m/alerting/traps"{% if section == 'traps' %} class="active"{% endif %}>Traps</a>
+  <a href="/m/alerting/rules"{% if section == 'rules' %} class="active"{% endif %}>Reglas</a>
+</nav>

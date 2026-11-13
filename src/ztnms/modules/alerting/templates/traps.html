@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Traps{% endblock %}
+{% block content %}
+<h1>Alertas</h1>
+{% set section = 'traps' %}{% include "alerting/_tabs.html" %}
+<p class="muted">Traps SNMP v2c recibidos por <code>zt-trapd</code>, decodificados con las MIBs importadas. Solo se aceptan communities de perfiles marcados «para traps»
+desde equipos conocidos; el resto queda como <em>rechazado</em> (con límite por minuto). La community nunca se guarda.</p>
+<form method="get" class="row">
+  <label>Tipo <select name="kind"><option value="">(todos)</option>{% for k in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ {'trap': 'recibidos', 'trap_rejected': 'rechazados', 'trap_repeat': 'repeticiones'}[k] }}</option>{% endfor %}</select></label>
+  <label>Nodo u origen <input name="node" value="{{ node }}" placeholder="nombre o IP"></label>
+  <label>Últimas horas <input name="hours" type="number" min="1" max="720" value="{{ hours }}"></label>
+  <button type="submit">Filtrar</button>
+</form>
+<section class="card table-wrap">
+  {% if rows %}
+  <table class="table compact">
+    <thead><tr><th>Hora (UTC)</th><th>Tipo</th><th>Nodo / origen</th><th>Trap</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td class="small nowrap">{{ r.time.strftime('%m-%d %H:%M:%S') }}</td>
+      <td>{% if r.kind == 'trap' %}<span class="lv lv-ok">recibido</span>{% elif r.kind == 'trap_rejected' %}<span class="lv lv-na">rechazado</span>{% else %}<span class="lv lv-na">repetido</span>{% endif %}</td>
+      <td>{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.node }}</a>{% else %}{{ r.payload.get('source') or '—' }}{% endif %}</td>
+      <td>{{ r.message }}
+        {% if r.varbinds %}<details><summary class="small muted">{{ r.varbinds | length }} variables</summary>
+          <table class="table compact">{% for v in r.varbinds %}<tr><td class="small"><code>{{ v.name or v.oid }}</code></td><td class="small">{{ v.value }}</td></tr>{% endfor %}</table></details>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Ningún trap en este período. Los equipos deben enviar a este servidor (UDP, puerto de <code>zt-trapd</code>) con una community de un perfil marcado «para traps».</p>{% endif %}
+</section>
+{% endblock %}

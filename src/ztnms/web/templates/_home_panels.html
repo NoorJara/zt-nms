@@ -6,6 +6,18 @@
 <meter class="meter" min="0" max="100" low="75" high="90" optimum="10" value="{{ pct }}" aria-label="{{ pct }}%">{{ pct }}%</meter> {{ '%.0f' | format(pct) }}%
 {%- endif %}
 {%- endmacro %}
+{% if alerting_active %}
+<section class="card">
+  <h2>Alertas activas</h2>
+  <div class="tiles">
+    {{ tile('Críticas', alerts.critical, '/m/alerting/?severity=critical', 'tile-down' if alerts.critical else 'tile-ok') }}
+    {{ tile('Avisos', alerts.warning, '/m/alerting/?severity=warning', 'tile-warn' if alerts.warning else 'tile-ok') }}
+    {{ tile('Informativas', alerts.info, '/m/alerting/?severity=info', 'tile-na') }}
+    {{ tile('Reconocidas', alerts.acknowledged, '/m/alerting/', 'tile-na') }}
+  </div>
+  <p class="muted small">Sin reconocer, por severidad. <a href="/m/alerting/">Ver alertas</a> · <a href="/m/alerting/traps">traps recibidos</a></p>
+</section>
+{% endif %}
 <div class="grid-2">
 <section class="card">
   <h2>Nodos</h2>
