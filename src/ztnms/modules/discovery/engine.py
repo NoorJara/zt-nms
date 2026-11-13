@@ -279,6 +279,7 @@ def _items_for_row(
         if raw is None or (_num(raw) is not None and int(_num(raw) or 0) in reading.invalid):
             continue
         metric, unit, category = reading.metric, reading.unit, reading.category
+        type_recommended = False
         if reading.metric_from is not None:
             mapped = reading.metric_from.map.get(
                 int(_num(row.get(reading.metric_from.column)) or -1)
@@ -286,6 +287,7 @@ def _items_for_row(
             if mapped is None:
                 continue
             metric, unit, category = mapped.metric, mapped.unit or unit, mapped.category
+            type_recommended = mapped.recommended
         if metric is None or category is None:  # pragma: no cover - the spec guarantees both
             continue
         attrs: dict[str, Any] = {"table": table.id}
@@ -306,8 +308,13 @@ def _items_for_row(
         thresholds = {k: v for k, v in thresholds.items() if v is not None}
         if thresholds:
             attrs["thresholds"] = thresholds
-        recommended = reading.recommended or (
-            bool(reading.recommended_when) and all(check(c, row) for c in reading.recommended_when)
+        recommended = (
+            reading.recommended
+            or type_recommended
+            or (
+                bool(reading.recommended_when)
+                and all(check(c, row) for c in reading.recommended_when)
+            )
         )
         items.append(
             ItemDraft(

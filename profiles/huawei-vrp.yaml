@@ -95,7 +95,7 @@ discover:
       - {metric: mem.usage, column: mem, type: gauge, unit: "%", category: base, recommended: true,
          when: [{column: mem, op: gt, value: 0}]}
       - {metric: sensor.temperature, column: temp, type: gauge, unit: C, category: base,
-         invalid: [2147483647], when: [{column: temp, op: gt, value: 0}]}
+         recommended: true, invalid: [2147483647], when: [{column: temp, op: gt, value: 0}]}
 
   - id: hw_optical
     part: optics

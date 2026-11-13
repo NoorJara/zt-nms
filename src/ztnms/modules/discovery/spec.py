@@ -122,6 +122,7 @@ class TypeMapping(BaseModel):
     metric: str = Field(pattern=r"^[a-z][a-z0-9_.]{1,63}$")
     unit: str | None = None
     category: Category
+    recommended: bool = False  # this type alone is recommended (e.g. temperature among sensors)
 
 
 class MetricFrom(BaseModel):

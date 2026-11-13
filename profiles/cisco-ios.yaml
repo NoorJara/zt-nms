@@ -51,7 +51,7 @@ discover:
             4: {metric: sensor.voltage, unit: V, category: base}
             5: {metric: sensor.current, unit: A, category: base}
             6: {metric: sensor.power, unit: W, category: base}
-            8: {metric: sensor.temperature, unit: C, category: base}
+            8: {metric: sensor.temperature, unit: C, category: base, recommended: true}
             10: {metric: sensor.fan, unit: rpm, category: base}
 
   - id: cisco_sensor_optics

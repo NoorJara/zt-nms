@@ -86,3 +86,32 @@ def test_spec_rejects_unknown_columns_and_bad_oids() -> None:
         parse_tables([base], "test")
     ok = parse_tables([{**base, "publish": "xx"}], "test")
     assert isinstance(ok[0], TableSpec)
+
+
+def test_temperature_is_recommended_for_huawei_and_cisco_but_not_other_sensors() -> None:
+    """Temperature is on by default (it shows in the node's status card); a fan or a voltage that
+    comes from the same table is not: the recommendation is per sensor TYPE (metric_from map)."""
+    from ztnms.modules.discovery.engine import _items_for_row
+    from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
+
+    catalog = load_catalog(default_profiles_dir())
+    for pid in ("cisco-iosxe", "cisco-ios", "cisco-iosxr"):
+        table = next(t for t in catalog.get(pid).discover if t.id == "cisco_sensor_env")
+        rows = {
+            8: {"type": 8, "scale": 9, "precision": 0, "value": 41, "status": 1},  # temperature
+            3: {"type": 3, "scale": 9, "precision": 0, "value": 12, "status": 1},  # voltage
+            10: {"type": 10, "scale": 9, "precision": 0, "value": 3000, "status": 1},  # fan
+        }
+        got = {
+            it.metric_key: it.recommended
+            for t, row in rows.items()
+            for it in _items_for_row(table, str(t), row, f"sensor {t}", None)
+        }
+        assert got == {"sensor.temperature": True, "sensor.voltage": False, "sensor.fan": False}, (
+            pid
+        )
+    hw = next(t for t in catalog.get("huawei-vrp").discover if t.id == "hw_entity_state")
+    row = {"cpu": 10, "mem": 20, "temp": 45}
+    items = {it.metric_key: it.recommended for it in _items_for_row(hw, "1", row, "board", None)}
+    assert items["sensor.temperature"] is True
+    assert items["cpu.usage"] is True
