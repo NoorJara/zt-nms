@@ -18,7 +18,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
 - **Último hito cerrado:** M7 (tag `v0.8.0`, 2026-11-13: alertas + eventos + traps v2c). Instalación limpia y actualización 0.7.0→0.8.0: PASS.
-- **Hito siguiente:** M7b (canales de notificación, ventanas de mantenimiento, disponibilidad, traps v1/v3), luego M8 (validadores con reglas) y M9 (MCP). Esperar plan y aprobación antes de codificar.
+- **Hito en curso:** M8 = POP (sitio con nemónico) + importación masiva Excel (v0.9.0, ADR-037; plan aprobado). Después: M7b (canales, mantenimiento, disponibilidad, traps v1/v3), M9 validadores con reglas, M10 MCP.
 - **Pendientes de M6/M7:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`); verificación manual de un trap UDP real contra `zt-trapd` del stack vivo; ntfy sin probar contra un servidor real.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
@@ -32,6 +32,11 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
 - **Decisiones vigentes:** ADR-031 (M4), ADR-032 (lab VRP), ADR-033 (M5/M5b); sin reglas iptables; imágenes VRP y clon vrnetlab
   nunca a git ni al bundle.
 - **Dev `.env`:** M7 agrega el módulo `alerting`: `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting` (a mano). Tras actualizar: `make migrate` y `make up` (levanta también `zt-trapd`). ntfy (opcional): `ZTNMS_NTFY_URL`/`ZTNMS_NTFY_TOPIC`/`ZTNMS_NTFY_TOKEN` solo en el `.env`, nunca en git.
+
+## Datos de empresa
+Los datos de la empresa (Excel con nodos reales, diccionario de BD de producción como netmon, cualquier dato de la red de producción)
+**NO entran al repo ni a los tests**; solo sirven como referencia de diseño. Los tests usan filas sintéticas con IPs `198.18.0.0/15`; el
+descubrimiento automático queda apagado salvo contra el laboratorio. No acceder a la base netmon.
 
 ## Documentos que mandan (leer antes de codificar)
 - `docs/ARCHITECTURE.md` — componentes, modelo de datos, contratos. **Es la fuente de verdad.**
@@ -88,7 +93,7 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 - Logs estructurados (JSON) con `structlog`.
 - **zt-nms es autosuficiente:** descubre todo por sí mismo. Bases externas solo como respaldo opcional vía
   conectores de **solo lectura**; lo importado entra "no verificado" y nunca pisa lo descubierto (ADR-017).
-- Servidor MCP (M9, ADR-030; antes M7) y agente de IA usan el mismo registro de herramientas **de solo lectura**; ninguna
+- Servidor MCP (M10, ADR-037; antes M7) y agente de IA usan el mismo registro de herramientas **de solo lectura**; ninguna
   herramienta escribe ni entra a modo configuración; CLI solo por clave de la lista permitida.
 - IA + RAG (M12) es activable; con IA desactivada todo funciona igual. Backend configurable; **nunca** usar
   `ollama-general` salvo que el usuario lo configure explícitamente (ADR-013).

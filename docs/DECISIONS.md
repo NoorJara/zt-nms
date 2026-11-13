@@ -565,3 +565,28 @@ prueba en red real debe hacerse con el diagnóstico de discovery.
 - **Benchmark de 1 hora del poller** (pendiente de M6): se hace en paralelo, no bloquea M7.
 **Consecuencias:** migración 0013, módulo `alerting`, servicio `zt-trapd` (compose, instalador, bundle), versión 0.8.0.
 
+## ADR-037 · 2026-11-13 · aceptada · M8 = POP (sitio con nemónico) e importación masiva; renumeración
+**Contexto:** en la red real un sitio es un POP: ubicación física con un nemónico único (p. ej. `ZM982`). Hasta ahora `site.name` era texto
+libre. Hay unos 6.500 nodos y 8.000–10.000 POPs por importar desde Excel. (El prompt original citaba «ADR-006», que ya existe.)
+**Decisión:** (aprobadas por el usuario)
+- **POP = nemónico = sitio físico**, 1 POP → N nodos, nodo sin POP permitido (puede faltar). Los servicios lógicos (MPLS, VPN, túneles, LSP)
+  **no pertenecen a un POP**: cruzan varios; las alertas y los datos cuelgan del nodo.
+- **Aditivo, sin renombrar:** la tabla `site` y `node.site_id` se mantienen; se agregan `nemonico` (único, normalizado a `[A-Z0-9_-]`,
+  máx. 20), `tipo` (lista validada y editable), `region`, `direccion`, `comuna`. `lat`/`lon` ya existen (validados ±90/±180). La UI y la API
+  dicen «POP» (`/api/v1/pops`); `/api/v1/sites` sigue funcionando. Los ámbitos `site` guardados como datos (políticas, credenciales CLI,
+  auditoría) no cambian.
+- **Importación:** se extiende la alta masiva de `core/candidates.py` (no hay módulo paralelo). `.xlsx` leído en `read_only` con límites, el
+  archivo **no se guarda**; la columna de community no se puede mapear; vista previa obligatoria; idempotente; auditoría solo con conteos y
+  hash del archivo. Se puede importar solo POPs.
+- **Extracción de nemónico:** reglas como datos editables (patrón por vendor/rol), con validación del segmento y vista previa; no hay reglas
+  en el código. El nemónico puede venir de una columna externa.
+- **Escala:** paginación, importación en segundo plano con progreso, descubrimiento automático escalonado con límite de concurrencia
+  (`ZTNMS_IMPORT_*`), opcional. Límites por defecto: 20 MB, 50.000 filas, 5 descubrimientos concurrentes.
+- **`.env`:** `make check-env` compara `ZTNMS_MODULES` con el valor de fábrica e imprime la línea; **nada reescribe el `.env`** (se respeta la
+  personalización). El instalador solo actualiza valores que coinciden con un valor de fábrica anterior.
+- **Datos de empresa:** los Excel reales, el diccionario de netmon y datos de producción **no entran al repositorio ni a los tests**; los
+  tests usan filas sintéticas con IPs `198.18.0.0/15` y el descubrimiento automático apagado salvo contra el laboratorio.
+- **Renumeración:** M8 = POP/importación (v0.9.0); validadores M9; MCP M10; topología multi-fuente M11; conectores M12; IA M13. M7b sigue
+  pendiente. Los ADR anteriores conservan la numeración de su fecha.
+- **Lab:** communities del snmpsim por familia de vendor; credenciales SNMP del lab se siembran con un script de lab (no migración).
+**Consecuencias:** migración aditiva 0014, sin módulo nuevo (`ZTNMS_MODULES` no cambia), versión 0.9.0.

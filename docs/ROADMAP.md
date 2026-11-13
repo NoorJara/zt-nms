@@ -27,11 +27,12 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | ✅ 2026-11-13 |
 | M7 | Alertas, eventos y receptor de traps v2c (`alerting`, `zt-trapd`) + notificación ntfy opcional (ADR-036) | ✅ 2026-11-13 |
 | M7b | Notificaciones por canales, ventanas de mantenimiento, disponibilidad, alerta de auto-monitoreo, traps v1/v3 (resto del antiguo M9) | ⬜ |
-| M8 | Validadores con motor de reglas (enlace, nodo, sitio, MPLS), evidencia e historial, SNMP + CLI (antes M7) | ⬜ |
-| M9 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M8) | ⬜ |
-| M10 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
-| M11 | Conectores de datos externos (opcional) | ⬜ |
-| M12 | IA + RAG (activable; agente con el mismo registro de herramientas que MCP) | ⬜ |
+| M8 | POP (sitio con nemónico) + importación masiva Excel + paginación y descubrimiento escalonado (v0.9.0, ADR-037) | 🟨 |
+| M9 | Validadores con motor de reglas (enlace, nodo, POP, MPLS), evidencia e historial, SNMP + CLI (antes M8) | ⬜ |
+| M10 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M9) | ⬜ |
+| M11 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) (antes M10) | ⬜ |
+| M12 | Conectores de datos externos (opcional) (antes M11) | ⬜ |
+| M13 | IA + RAG (activable; agente con el mismo registro de herramientas que MCP) (antes M12) | ⬜ |
 | Backlog | microondas · perfiles con walks reales · BD más liviana · `.hdx` · ZIP de manuales | — |
 
 ## M0 — Esqueleto del repo y laboratorio mínimo
@@ -334,7 +335,18 @@ suite, lint y mypy en verde; regla de instalabilidad cumplida (0.7.0 → 0.8.0, 
 - Reportes de disponibilidad por sitio y nodo desde los estados de alerta; alerta de auto-monitoreo (lag del poller, BD, respaldo vencido).
 - Traps v1 y v3 (traps e informs, usuarios de los perfiles de credencial).
 
-## M8 — Validadores con motor de reglas (antes M7; ADR-036)
+## M8 — POP (sitio con nemónico) + importación masiva Excel (v0.9.0, ADR-037)
+- **Parte 1, correcciones del laboratorio:** communities del snmpsim por familia de vendor, credenciales SNMP del lab sembradas con
+  `make lab-seed` (solo lab), potencias ópticas sintéticas en snmpsim y verificación en vivo del validador.
+- **POP = nemónico = sitio físico** (aditivo sobre la tabla `site`: `nemonico` único, `tipo`, `region`, `direccion`, `comuna`).
+  API `/api/v1/pops` (alias de `/sites`), pestaña «POPs», nodos sin POP visibles (LEFT JOIN, filtro «sin POP»).
+- **Importación masiva** extendiendo `core/candidates.py`: `.xlsx` (sin guardar el archivo), mapeo de columnas (nunca community),
+  importación de solo POPs, extracción de nemónico con reglas editables, vista previa obligatoria, idempotencia, auditoría con conteos.
+- **Escala:** paginación de nodos, importación en segundo plano con progreso, descubrimiento escalonado con límite; tests de 1.000 y 10.000 filas.
+- `make check-env` (compara `ZTNMS_MODULES`, no reescribe el `.env`) y regla de datos de empresa en CLAUDE.md.
+**Terminado cuando:** criterios del prompt de M8 cumplidos, `make test` pasa, bundle + instalación limpia + actualización 0.8.0→0.9.0, tag v0.9.0.
+
+## M9 — Validadores con motor de reglas (antes M8; ADR-036, renumerado por ADR-037)
 - Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección
   desde lo almacenado o en vivo (SNMP/CLI, solo lectura, con límites), historial `validation_run/result`.
 - **Validadores SNMP + CLI (ADR-029):** cada dato (`fact`) de una validación declara su fuente SNMP y, por
@@ -356,7 +368,7 @@ suite, lint y mypy en verde; regla de instalabilidad cumplida (0.7.0 → 0.8.0, 
 comando ausente de la lista permitida del perfil no carga (error con archivo y campo); los parsers Huawei y
 Cisco pasan sus fixtures; regla de instalabilidad cumplida.
 
-## M9 — Servidor MCP (antes M8; ADR-036) (módulo `mcp`, activable)
+## M10 — Servidor MCP (antes M9; ADR-037) (módulo `mcp`, activable)
 - **Registro de herramientas de solo lectura** en el contrato de módulos (campo `tools`, ARCHITECTURE §3.5):
   cada módulo aporta las suyas con entrada/salida tipadas, permiso y rol mínimo. Es el mismo registro que
   usará el agente de IA en M12 (las mismas capacidades, una sola implementación).
@@ -384,14 +396,14 @@ frecuencia y de sesiones CLI se cumplen bajo carga; con el módulo desactivado `
 funciona igual; regla de instalabilidad cumplida.
 
 
-## M10 — Topología multi-fuente
+## M11 — Topología multi-fuente (antes M10)
 - containerlab con `zt-lab/frr-snmp` (FRR + snmpd + lldpd AgentX); vecindades OSPF/BGP/LDP y sesiones MPLS
   como enlaces lógicos sobre la topología física; consulta de impacto.
 - Guía de dimensionamiento validada.
 **Terminado cuando:** la topología del lab (física y lógica) se descubre sola y refleja un enlace caído;
 regla de instalabilidad cumplida.
 
-## M11 — Conectores de datos externos (opcional)
+## M12 — Conectores de datos externos (opcional) (antes M11)
 - Módulo `connectors` (ARCHITECTURE §10): MySQL, PostgreSQL, SQLite, CSV/Excel; solo lectura; credenciales
   cifradas; ADR de drivers.
 - Flujo web: conectar → explorar con vista previa → mapear a sitio/nodo/enlace/inventario → simular → importar;
@@ -404,7 +416,7 @@ verificado" y uno contradictorio no pisa lo descubierto y aparece en revisión; 
 la fuente (probado con usuario de solo lectura); zt-nms funciona igual con el módulo desactivado; regla de
 instalabilidad cumplida.
 
-## M12 — IA + RAG (parte del producto, activable)
+## M13 — IA + RAG (parte del producto, activable) (antes M12)
 - Activable con `ZTNMS_AI_ENABLED`; con IA desactivada todo lo demás funciona igual.
 - **Fuente principal: manuales de vendor** con metadatos (vendor, familia/modelo, versión de software, tipo);
   el RAG filtra por esos metadatos según el fingerprint del nodo consultado y **cita documento y página**.
