@@ -265,3 +265,17 @@ Los tres equipos simulados se ven entre sí (si A ve a B, B ve a A) y `zt-atn-si
 
 Comandos: `display lldp neighbor` (también `… detail` y `… brief`) en VRP; `show lldp neighbors detail` en IOS XR / XE.
 Salidas en `lab/cli-sim/outputs/<persona>/`; el contenedor las lee al vuelo (no hace falta reconstruirlo).
+
+## Potencias ópticas sintéticas y validador (M8 / L3–L4)
+
+- **Overlays sintéticos** (`lab/recordings/overlays/<ip>.snmprec`, versionados porque todo en ellos es inventado): el arranque del snmpsim
+  los fusiona sobre la grabación del nodo (`lab/snmpsim/merge_overlay.py`, ordena por OID). `.11` (NE8000): potencias Rx/Tx de los 9
+  transceptores entre -3,5 y -14,2 dBm, y **un enlace débil a propósito (`GigabitEthernet0/8/7`, Rx -25,5 dBm, por debajo del límite de
+  alarma del propio transceptor)**. `.12` (ASR920): 4 sensores `CISCO-ENTITY-SENSOR-MIB` tipo dBm (uno débil, -25,4 dBm); es la primera
+  vez que `cisco_sensor_optics` se confirma con una grabación (los sensores salen como `optic.power`, sin dirección Rx/Tx: el validador
+  hoy solo evalúa `optic.rx_power`/`optic.tx_power`, es decir, ópticas Huawei).
+- **Ericsson:** las grabaciones de `.15` y `.16` no tienen OIDs de DOM/óptica (solo módulos de energía); no hay MIB de óptica que simular.
+- **Enlaces con óptica en ambos extremos:** los nodos SNMP no tienen CLI, así que `make lab-seed LINKS=1` inserta filas LLDP de laboratorio
+  (`raw.lab_fixture`) entre `.11` y `.22` (ATN sintético); ver `lab/scripts/seed_lab.py`. Verificación en vivo del validador: ambos extremos
+  muestran Rx/Tx numéricos y el enlace débil sale DOWN.
+- Flujo completo en el stack de desarrollo: `make lab-seed NODES=1 ONLY=172.31.10.22 REDISCOVER=1 LINKS=1`.

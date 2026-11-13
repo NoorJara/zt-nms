@@ -301,3 +301,19 @@ async def test_aes192_reeder_node(engine: SnmpEngine) -> None:
     )
     assert err is None, err
     assert str(values[SYS_OBJECT_ID]) == EXPECTED_OID["172.31.10.16"]
+
+
+async def test_synthetic_optical_overlays_are_served(engine: SnmpEngine) -> None:
+    """L3: made-up DOM values on the NE8000 (one weak Rx) and entity sensors on the ASR920."""
+    hw = "1.3.6.1.4.1.2011.5.25.31.1.1.3.1"
+    values = await v2c_get(
+        engine, "172.31.10.11", "zt-huawei", f"{hw}.8.17305864", f"{hw}.9.17305864"
+    )
+    assert int(values[f"{hw}.8.17305864"]) == -2550  # -25.5 dBm: the weak link
+    assert int(values[f"{hw}.9.17305864"]) == -500
+    sens = "1.3.6.1.4.1.9.9.91.1.1.1.1"
+    cisco = await v2c_get(
+        engine, "172.31.10.12", "zt-cisco", f"{sens}.1.900004", f"{sens}.4.900004"
+    )
+    assert int(cisco[f"{sens}.1.900004"]) == 14  # dBm sensor
+    assert int(cisco[f"{sens}.4.900004"]) == -254

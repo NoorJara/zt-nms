@@ -32,6 +32,11 @@ while read -r ip community recording v3spec; do
   arping -q -U -c 2 -I "$IFACE" "$ip" || true
   mkdir -p "$DATA_DIR/node$n"
   cp "$src" "$DATA_DIR/node$n/$community.snmprec"
+  # Optional synthetic overlay (made-up values merged over the recording, e.g. optical power).
+  if [[ -f "/recordings/overlays/$ip.snmprec" ]]; then
+    python /usr/local/bin/zt-merge-overlay "$DATA_DIR/node$n/$community.snmprec" "/recordings/overlays/$ip.snmprec"
+    echo "        overlay /recordings/overlays/$ip.snmprec merged"
+  fi
   engines+=(--v3-engine-id auto --data-dir="$DATA_DIR/node$n" "--agent-udpv4-endpoint=$ip:161")
   # Optional 4th column v3:<user>:<auth>:<auth-key>:<priv>:<priv-key> adds a v3 user to this engine.
   # snmpsim answers v3 only with an explicit context name (= the community); used to test the

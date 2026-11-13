@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 
 COPY entrypoint.sh /usr/local/bin/zt-snmpsim-entrypoint
 COPY healthcheck.py /usr/local/bin/zt-snmpsim-healthcheck
+COPY merge_overlay.py /usr/local/bin/zt-merge-overlay
 RUN chmod 0755 /usr/local/bin/zt-snmpsim-entrypoint /usr/local/bin/zt-snmpsim-healthcheck
 
 # Recordings and nodes.conf are mounted read-only at runtime (/recordings, /etc/zt-lab).

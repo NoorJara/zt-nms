@@ -88,8 +88,8 @@ lab-requirements: ## Export the lab group pins from uv.lock for the snmpsim imag
 lab-up: lab-fetch lab-requirements ## (Re)build and (re)create the lab and wait until healthy
 	$(LAB_COMPOSE) up -d --build --force-recreate --wait
 
-lab-seed: ## Seed the DEV db with the lab SNMP credentials and bind them to the lab nodes (add NODES=1 to create missing nodes)
-	uv run python lab/scripts/seed_lab.py $(if $(NODES),--add-nodes)
+lab-seed: ## Seed the DEV db with the lab SNMP credentials and bind them to the lab nodes (NODES=1 ONLY=ip,ip REDISCOVER=1 LINKS=1)
+	uv run python lab/scripts/seed_lab.py $(if $(NODES),--add-nodes) $(if $(ONLY),--only $(ONLY)) $(if $(REDISCOVER),--rediscover) $(if $(LINKS),--links)
 
 lab-vrp-up: ## Bring up the Huawei VRP lab (containerlab+vrnetlab, ~16 GB RAM, needs sudo for containerlab)
 	lab/scripts/vrp_lab.sh up

@@ -7,6 +7,10 @@
 * assigns each credential to the lab nodes already in the database (matched by management IP);
 * with ``--add-nodes`` it also creates the missing lab nodes (site ``lab-snmpsim``) and queues the
   onboarding pipeline for them;
+* ``--only IP[,IP]`` limits ``--add-nodes`` to those lab IPs; ``--rediscover`` queues the pipeline
+  again for the lab nodes already present (e.g. after changing a recording);
+* ``--links`` adds LLDP rows between the SNMP lab nodes .11 (NE8000) and .22 (ATN) so the validator
+  has links with optical power on both ends (no CLI exists for these nodes; lab fixtures);
 * removes the old per-node ``v2c-172.31.10.*`` credentials once nothing uses them.
 
 Only IPs of the simulated lab (172.31.10.0/24) are touched. These communities are lab fixtures,
@@ -18,14 +22,14 @@ import argparse
 import asyncio
 import ipaddress
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from ztnms.core import inventory as inv
 from ztnms.core import pipeline
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import Node, Site, SnmpCredential
+from ztnms.core.models import LldpNeighbor, Node, Site, SnmpCredential
 from ztnms.core.modules import load_modules
 
 LAB_NET = ipaddress.ip_network("172.31.10.0/24")
@@ -54,7 +58,49 @@ NODES = {
 }
 
 
-async def main(add_nodes: bool) -> None:
+# (node ip, local interface, remote ip, remote interface); both ends carry optics in the recordings
+LINKS = [
+    ("172.31.10.11", "GigabitEthernet0/8/0", "172.31.10.22", "GigabitEthernet0/2/0"),
+    ("172.31.10.11", "GigabitEthernet0/8/1", "172.31.10.22", "GigabitEthernet0/2/1"),
+    ("172.31.10.11", "GigabitEthernet0/8/7", "172.31.10.22", "GigabitEthernet0/2/2"),  # weak Rx
+]
+
+
+async def _links(db, nodes: dict[str, Node]) -> int:  # type: ignore[no-untyped-def]
+    count = 0
+    await db.execute(
+        delete(LldpNeighbor).where(LldpNeighbor.raw["lab_fixture"].astext == "true")
+    )  # re-create the fixtures from LINKS
+    for a_ip, a_if, b_ip, b_if in LINKS:
+        a, b = nodes.get(a_ip), nodes.get(b_ip)
+        if a is None or b is None:
+            continue
+        for here, here_if, there, there_if in ((a, a_if, b, b_if), (b, b_if, a, a_if)):
+            chassis = f"02:00:00:00:{there.id:02x}:00"
+            found = (
+                await db.execute(
+                    select(LldpNeighbor).where(
+                        LldpNeighbor.node_id == here.id,
+                        LldpNeighbor.local_if == here_if,
+                        LldpNeighbor.remote_chassis_id == chassis,
+                        LldpNeighbor.remote_port_id == there_if,
+                    )
+                )
+            ).scalar_one_or_none()
+            if found is None:
+                db.add(
+                    LldpNeighbor(
+                        node_id=here.id, local_if=here_if, remote_chassis_id=chassis,
+                        remote_port_id=there_if, remote_if=there_if,
+                        remote_sys_name=f"lab-node-{there.id}", remote_mgmt_ip=there.mgmt_ip,
+                        remote_node_id=there.id, state="active", raw={"lab_fixture": True},
+                    )
+                )  # fmt: skip
+                count += 1
+    return count
+
+
+async def main(add_nodes: bool, only: set[str] | None, rediscover: bool, links: bool) -> None:
     if not all(ipaddress.ip_address(ip) in LAB_NET for ip in NODES):
         raise SystemExit("refusing: a node is outside the simulated lab network")
     settings = Settings()
@@ -75,7 +121,7 @@ async def main(add_nodes: bool) -> None:
         site_id: int | None = None
         for ip, (cred_name, role) in NODES.items():
             node = (await db.execute(select(Node).where(Node.mgmt_ip == ip))).scalar_one_or_none()
-            if node is None and add_nodes:
+            if node is None and add_nodes and (only is None or ip in only):
                 if site_id is None:
                     site = (
                         await db.execute(select(Site).where(Site.name == "lab-snmpsim"))
@@ -89,10 +135,17 @@ async def main(add_nodes: bool) -> None:
                 )  # fmt: skip
                 await pipeline.enqueue(db, node.id, stages)
                 created += 1
-            elif node is not None and node.snmp_credential_id != creds[cred_name].id:
-                node.snmp_credential_id = creds[cred_name].id
-                assigned += 1
+            elif node is not None:
+                if node.snmp_credential_id != creds[cred_name].id:
+                    node.snmp_credential_id = creds[cred_name].id
+                    assigned += 1
+                if rediscover:
+                    await pipeline.enqueue(db, node.id, stages)
         await db.flush()
+        n_links = 0
+        if links:
+            by_ip = {n.mgmt_ip: n for n in (await db.execute(select(Node))).scalars() if n.mgmt_ip}
+            n_links = await _links(db, {str(ip): n for ip, n in by_ip.items()})
         removed = 0
         old = await db.execute(
             select(SnmpCredential).where(SnmpCredential.name.like("v2c-172.31.10.%"))
@@ -106,11 +159,16 @@ async def main(add_nodes: bool) -> None:
     await engine.dispose()
     print(
         f"credentials ok ({len(CREDENTIALS)}), reassigned nodes: {assigned}, "
-        f"created nodes: {created}, old credentials removed: {removed}"
+        f"created nodes: {created}, old credentials removed: {removed}, links added: {n_links}"
     )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--add-nodes", action="store_true", help="create the missing lab nodes")
-    asyncio.run(main(parser.parse_args().add_nodes))
+    parser.add_argument("--only", help="comma-separated lab IPs for --add-nodes")
+    parser.add_argument("--rediscover", action="store_true", help="queue the pipeline again")
+    parser.add_argument("--links", action="store_true", help="add LLDP fixtures .11 <-> .22")
+    a = parser.parse_args()
+    only = {x.strip() for x in a.only.split(",")} if a.only else None
+    asyncio.run(main(a.add_nodes, only, a.rediscover, a.links))
