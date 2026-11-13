@@ -529,3 +529,19 @@ a tocar cada nodo.
 - Alta SNMP: el formulario de nodo pide solo la **community v2c** (crea el perfil `v2c-<IP>` o el nombre indicado); v3 sigue existiendo
   plegado en la página de perfiles.
 
+## ADR-035 · 2026-11-13 · aceptada · M6 = poller, series de tiempo y vista de datos; el motor de reglas pasa a M7
+**Contexto:** el flujo «agregar nodo → fingerprint → discovery → catálogo → activar → ver datos» funcionaba hasta el paso 4. Activar creaba
+el `monitored_item` pero nadie lo consultaba (el módulo `poller` era un stub) y no había dónde ver datos. El usuario pidió completar ese
+flujo antes del motor de reglas.
+**Decisión:** (aprobadas por el usuario: D1–D5 recomendados)
+- **D1** Renumeración: M6 = poller + series + vista de datos (antes M8); M7 = validadores con motor de reglas (antes M6); M8 = servidor MCP
+  (antes M7). M9–M12 no cambian. Los ADR anteriores conservan su numeración de entonces.
+- **D2** Gráficos como **SVG generado en el servidor** (sin librería JS, compatible con la CSP y verificable sin navegador).
+- **D3** Modo del catálogo por defecto **«automático»**: los recomendados se activan al terminar el discovery.
+- **D4** Se activan solos los ítems que el perfil marca como recomendados (estado, tráfico, errores, CPU, memoria, ópticas de interfaces
+  activas), con el intervalo sugerido (300 s).
+- **D5** Retención: crudo 30 días, agregado de 1 h por 365 días (`ZTNMS_RETENTION_*`).
+**Consecuencias:** nueva migración 0012 (hypertables), servicio `zt-poller` en compose/instalador/bundle, versión 0.7.0. El chequeo de
+`sysUpTime` (ADR-033 D1) queda para nodos sin ítems activos. El discovery sigue validado solo con grabaciones del simulador: la primera
+prueba en red real debe hacerse con el diagnóstico de discovery.
+

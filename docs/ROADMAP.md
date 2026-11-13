@@ -24,9 +24,9 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
 | M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ✅ 2026-11-12 |
 | M5b | Vista web de topología (Cytoscape.js) + pool de credenciales CLI + v2c limpio (ADR-034) | ✅ 2026-11-13 |
-| M6 | Validadores (enlace, nodo, sitio, MPLS) con evidencia, SNMP + CLI | ⬜ |
-| M7 | Servidor MCP (herramientas de solo lectura, tokens por usuario) | ⬜ |
-| M8 | Poller + series de tiempo (capa de potencias/errores) | ⬜ |
+| M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | 🟨 en curso |
+| M7 | Validadores con motor de reglas (enlace, nodo, sitio, MPLS), evidencia e historial, SNMP + CLI (antes M6) | ⬜ |
+| M8 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M7) | ⬜ |
 | M9 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |
 | M10 | Topología multi-fuente (vecindades IGP/BGP/LDP/MPLS) | ⬜ |
 | M11 | Conectores de datos externos (opcional) | ⬜ |
@@ -253,7 +253,24 @@ migración 0011 conserva y revierte los datos; regla de instalabilidad cumplida 
 **Limitación conocida:** el front-end del grafo (JS + Cytoscape) no se pudo ejecutar en el entorno de desarrollo (sin navegador ni
 Node); se probaron el API, los fragmentos y el cableado estático. Conviene mirarlo una vez en un navegador.
 
-## M6 — Validadores
+## M6 — Poller + series de tiempo + vista de datos (antes M8; ADR-035)
+Objetivo: que un operador agregue un nodo (IP + community v2c), vea su catálogo, active lo que quiera y **vea datos**, sin tocar un template.
+- **Esquema de series (migración 0012):** `sample` (hypertable: tiempo, ítem, valor), `sample_status` (enums, solo al cambiar), agregado
+  continuo `sample_1h`; compresión y retención por `ZTNMS_RETENTION_RAW_DAYS` (30) y `ZTNMS_RETENTION_1H_DAYS` (365).
+- **Módulo `poller` (rol `poller`):** toma los `monitored_item` activos, agrupa por nodo e intervalo, lee por SNMP con los OID del catálogo
+  (sin templates), contadores a tasa/s con wrap 32/64 y reinicio, escala del catálogo, límites por nodo y global, shard `node_id % N`,
+  escritura por lotes. Marca el estado del nodo según responda o no (reemplaza al chequeo de `sysUpTime` en nodos con ítems activos).
+  Servicio `zt-poller` en compose, instalador y bundle.
+- **Vista de datos:** pestaña «Datos» del nodo con valor actual y gráficos SVG generados en el servidor (1 h, 6 h, 24 h, 7 d); catálogo con
+  último valor y última lectura; panel de inicio con errores y potencias degradadas reales.
+- **Catálogo en modo automático por defecto** (los recomendados se activan al terminar el discovery), con intervalos sugeridos de 300 s.
+- **Auto-monitoreo de zt-nms** (ADR-023): lag y duración de ciclos del poller, consultas en vuelo, timeouts, tamaño de la BD.
+- Diagnóstico de primer discovery contra red real: qué tablas respondió el equipo y cuáles no.
+**Terminado cuando:** alta con community desde la web, el pipeline corre solo, los recomendados se activan, el poller escribe muestras y la
+vista de datos las muestra (prueba punta a punta en el laboratorio); tasas verificadas contra valores conocidos con wrap y reinicio; 50
+nodos simulados a 60 s sin atraso durante 1 h; auto-monitoreo visible; regla de instalabilidad cumplida (0.6.0 → 0.7.0).
+
+## M7 — Validadores (antes M6; ADR-035)
 - Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección
   desde lo almacenado o en vivo (SNMP/CLI, solo lectura, con límites), historial `validation_run/result`.
 - **Validadores SNMP + CLI (ADR-029):** cada dato (`fact`) de una validación declara su fuente SNMP y, por
@@ -275,7 +292,7 @@ Node); se probaron el API, los fragmentos y el cableado estático. Conviene mira
 comando ausente de la lista permitida del perfil no carga (error con archivo y campo); los parsers Huawei y
 Cisco pasan sus fixtures; regla de instalabilidad cumplida.
 
-## M7 — Servidor MCP (módulo `mcp`, activable)
+## M8 — Servidor MCP (antes M7; ADR-035) (módulo `mcp`, activable)
 - **Registro de herramientas de solo lectura** en el contrato de módulos (campo `tools`, ARCHITECTURE §3.5):
   cada módulo aporta las suyas con entrada/salida tipadas, permiso y rol mínimo. Es el mismo registro que
   usará el agente de IA en M12 (las mismas capacidades, una sola implementación).
@@ -302,17 +319,6 @@ nodo nunca llega al equipo (probado contra `zt-lab-cli`); cada llamada aparece e
 frecuencia y de sesiones CLI se cumplen bajo carga; con el módulo desactivado `/mcp` no existe y todo lo demás
 funciona igual; regla de instalabilidad cumplida.
 
-
-## M8 — Poller + series de tiempo
-- Scheduler, lotes, tasas de contadores con wrap/reinicio, escritura por COPY, hypertables y agregados.
-- Activación de ítems del catálogo desde la web y la API.
-- **Auto-monitoreo de zt-nms** (ADR-023): lag y duración de ciclos del poller, consultas en vuelo, timeouts,
-  colas/tareas del worker, tamaño y conexiones de la BD, último respaldo; guardado como el nodo interno
-  `zt-nms` y visible en una página de estado.
-**Terminado cuando:** 50 nodos a 60 s sin atraso durante 1 h; las métricas propias de zt-nms se registran
-y muestran; prueba puntual de 500 nodos simulados
-documentada (CPU, RAM, lag); tasas verificadas contra valores conocidos; la capa de potencias/errores se ve
-en el panel de enlace de la topología; los validadores usan lo almacenado; regla de instalabilidad cumplida.
 
 ## M9 — Alertas + receptor de traps v1/v2c
 - Reglas por tipo de métrica, estados con histéresis, eventos append-only, etiquetas (ack/causa raíz/falso positivo).
