@@ -99,7 +99,8 @@ async def test_every_lab_node_gets_a_catalog_within_budget(
     factory: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:
     nodes = [(ip, community) for ip, community, _ in LAB_V2C] + [ATN]
-    _, ids = await _add(factory, settings, nodes)
+    # the built-in default is automatic (ADR-035 D3): ask explicitly to test "nothing activated"
+    _, ids = await _add(factory, settings, nodes, site_settings={"catalog_mode": "ask"})
     async with factory() as db:
         for node_id in ids:
             node = await db.get(Node, node_id)
@@ -115,7 +116,7 @@ async def test_every_lab_node_gets_a_catalog_within_budget(
             disc = node.attrs["discovery"]
             assert disc["pdus"] <= disc["max_pdus"]
             assert disc["seconds"] <= disc["max_seconds"]
-            # mode "ask" (default): nothing activated
+            # mode "ask" (set explicitly): nothing activated
             n = (
                 await db.execute(
                     select(MonitoredItem.id).join(CatalogItem).where(CatalogItem.node_id == node_id)
@@ -167,6 +168,18 @@ async def test_every_lab_node_gets_a_catalog_within_budget(
         assert ge0.attrs["lldp_neighbor"] is True
         assert ge0.attrs["physical"] is True
         assert ge0.attrs["up"] is True
+
+
+async def test_builtin_default_is_automatic_and_activates_recommended_items(
+    factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """ADR-035 D3: with no policy at all, the recommended items start by themselves."""
+    _, ids = await _add(factory, settings, [ATN])
+    async with factory() as db:
+        counts = await catalog_counts(db, ids[0])
+        recommended = sum(c["recommended"] for c in counts.values())
+        assert recommended > 0
+        assert sum(c["monitored"] for c in counts.values()) == recommended
 
 
 async def test_auto_mode_activates_recommended_and_policy_turns_parts_off(

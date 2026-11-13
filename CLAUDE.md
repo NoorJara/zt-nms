@@ -17,8 +17,9 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Último hito cerrado:** M5b (tag `v0.6.0`). **M6 (v0.7.0, poller + series + vista de datos, ADR-035) en cierre:** codificado y con tests; falta bundle/instalación/actualización 0.6.0→0.7.0 y la suite completa.
+- **Último hito cerrado:** M6 (tag `v0.7.0`, 2026-11-13: poller + series + vista de datos). Instalación limpia y actualización 0.6.0→0.7.0: PASS.
 - **Hito siguiente:** M7 (validadores con motor de reglas; antes M6). Esperar plan y aprobación antes de codificar.
+- **Pendiente de M6:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`).
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
   Validador mínimo (M6 lo reemplaza por el motor de reglas). El front-end del grafo no se ejecutó en un navegador (sin Node en la VM).

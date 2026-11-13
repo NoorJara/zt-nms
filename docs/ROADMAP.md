@@ -24,7 +24,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M4 | Incorporación: políticas, pipeline, alta masiva, discovery base + perfil, catálogo | ✅ 2026-11-12 |
 | M5 | Motor CLI + LLDP por CLI + validador sitio/nodo + CLI web + dashboard de inicio (ADR-033) | ✅ 2026-11-12 |
 | M5b | Vista web de topología (Cytoscape.js) + pool de credenciales CLI + v2c limpio (ADR-034) | ✅ 2026-11-13 |
-| M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | 🟨 codificado; en cierre (instalaciones y suite) |
+| M6 | Poller + series de tiempo + vista de datos: completa el flujo «agregar nodo → catálogo → activar → ver datos» (ADR-035) | ✅ 2026-11-13 |
 | M7 | Validadores con motor de reglas (enlace, nodo, sitio, MPLS), evidencia e historial, SNMP + CLI (antes M6) | ⬜ |
 | M8 | Servidor MCP (herramientas de solo lectura, tokens por usuario) (antes M7) | ⬜ |
 | M9 | Alertas + traps v1/v2c/v3 + notificaciones, mantenimiento y disponibilidad | ⬜ |
@@ -269,6 +269,24 @@ Objetivo: que un operador agregue un nodo (IP + community v2c), vea su catálogo
 **Terminado cuando:** alta con community desde la web, el pipeline corre solo, los recomendados se activan, el poller escribe muestras y la
 vista de datos las muestra (prueba punta a punta en el laboratorio); tasas verificadas contra valores conocidos con wrap y reinicio; 50
 nodos simulados a 60 s sin atraso durante 1 h; auto-monitoreo visible; regla de instalabilidad cumplida (0.6.0 → 0.7.0).
+
+**Cierre de M6 (v0.7.0, 2026-11-13):**
+- Entregado: migración 0012 (hypertables `sample`/`sample_status`, agregado continuo `sample_1h` en tiempo real, últimos valores, ciclos del
+  poller); módulo `poller` y servicio `zt-poller` (compose, instalador, restauración); tasas de contadores con wrap 32/64, reinicio y reboot;
+  estados guardados solo al cambiar; estado del nodo mantenido por el poller; vista de datos con gráficos SVG del servidor (sin librería JS);
+  catálogo con último valor; panel de inicio con errores/ópticas reales y salud del poller; diagnóstico de discovery por nodo; catálogo en
+  modo automático por defecto. Prueba punta a punta con el laboratorio y el lector SNMP real: alta con solo la community → fingerprint →
+  discovery → recomendados activados → poller → datos visibles.
+- Suite completa: **474 pasados**, 0 fallos (dos pruebas se ajustaron al modo automático por defecto y se agregó una que lo fija).
+- Instalación limpia 0.7.0: **PASS**. Actualización 0.6.0 → 0.7.0 (migración 0012): **PASS**, datos conservados.
+- **Benchmark (`docs/bench/poller-m6.md`, 3 rondas de 60 s, 50 nodos simulados):** 711/711 muestras, 0 errores, atraso máx. 1,5 s,
+  CPU ~23 % de un núcleo, 230 MB. **No cumple todavía lo prometido:** el objetivo era 1 hora sin atraso (solo se midieron 3 min) y la
+  lectura de un nodo tardó 12 s de media para ~5 ítems (probable costo de crear una sesión SNMP por nodo y ronda, más el simulador en el
+  mismo host; sin confirmar). Queda como pendiente medir 1 h y perfilar ese tiempo antes de escalar.
+- Limitaciones conocidas: el front-end del grafo de M5b y los gráficos no se vieron en un navegador (sin Node/navegador en la VM; los SVG se
+  verifican como XML); p95 del agregado de 1 h no incluido (avg/min/max/n); el discovery sigue validado solo con grabaciones del simulador.
+- Decisiones: ADR-035.
+
 
 ## M7 — Validadores (antes M6; ADR-035)
 - Módulo `validators` (ARCHITECTURE §7.1): definiciones YAML, mini-lenguaje de reglas seguro, recolección

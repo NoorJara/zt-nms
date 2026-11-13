@@ -36,13 +36,13 @@ async def test_inheritance_field_by_field_with_origin(db: AsyncSession, settings
         db, mgmt_ip="198.18.200.1", site_id=site.id, role=NodeRole.ACCESS, snmp_credential_id=None
     )
     eff = await pol.effective_policy(db, node, settings)
-    assert eff.get("catalog_mode") == "ask"
+    assert eff.get("catalog_mode") == "auto"  # ADR-035 D3: automatic by default
     assert eff.origin("catalog_mode") == "builtin"
     assert eff.get("discovery_max_pdus") == settings.discovery_max_pdus
     assert eff.origin("discovery_max_pdus") == "env"
 
     await pol.save_policy(
-        db, pol.Scope.GLOBAL, {"catalog_mode": "auto", "rediscovery_hours": 48}, user_id=None
+        db, pol.Scope.GLOBAL, {"catalog_mode": "ask", "rediscovery_hours": 48}, user_id=None
     )
     await pol.save_policy(
         db,
@@ -66,7 +66,7 @@ async def test_inheritance_field_by_field_with_origin(db: AsyncSession, settings
         node_id=node.id,
     )
     eff = await pol.effective_policy(db, node, settings)
-    assert (eff.get("catalog_mode"), eff.origin("catalog_mode")) == ("auto", "global")
+    assert (eff.get("catalog_mode"), eff.origin("catalog_mode")) == ("ask", "global")
     assert (eff.get("rediscovery_hours"), eff.origin("rediscovery_hours")) == (12, "site")
     # role is more specific than site
     assert (eff.get("discover_optics"), eff.origin("discover_optics")) == (True, "role")
