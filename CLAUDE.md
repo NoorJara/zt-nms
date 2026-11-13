@@ -108,6 +108,9 @@ make lab-up       # levanta laboratorio (snmpsim + containerlab) — ver docs/LA
 make lab-down     # baja SOLO el laboratorio de zt-nms
 make test         # pytest (unit + integración; requiere make up y make lab-up)
 make lint         # ruff + mypy
+make check-env    # compara ZTNMS_MODULES de ./.env con la lista de fábrica e imprime la línea exacta (solo lee esa línea; no escribe)
+make test-volume  # importación de 1.000 y 10.000 filas sintéticas con tiempo y memoria (~5 min; docs/bench/import-m8.md)
+make lab-seed     # credenciales SNMP del lab + asignación a los nodos (NODES=1 ONLY=ip REDISCOVER=1 LINKS=1)
 make profiles-check # valida todos los perfiles YAML contra sus grabaciones de prueba
 make bench-snmp   # benchmark del cliente SNMP (50 nodos de laboratorio temporales)
 make bundle       # bundle offline dist/zt-nms-<versión>-offline.tar.gz

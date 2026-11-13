@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup test test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-seed lab-vrp-up lab-vrp-down
+.PHONY: help setup check-env test test-volume test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-seed lab-vrp-up lab-vrp-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -59,6 +59,12 @@ logs: ## Follow logs of the app containers
 
 migrate: ## Apply migrations of the core and the active modules (from the host)
 	uv run ztnms migrate
+
+check-env: ## Compare ZTNMS_MODULES of ./.env with the factory list and print the exact line (reads only that line; never writes)
+	uv run python scripts/check_env.py --env $(or $(ENV),.env)
+
+test-volume: ## Import of 1,000 and 10,000 synthetic rows with time and memory (about 5 minutes)
+	ZTNMS_TEST_VOLUME=1 uv run pytest tests/integration/test_import_volume.py -s -q
 
 test-install: ## Clean-install test of dist/zt-nms-$(VERSION)-offline.tar.gz on an isolated server
 	scripts/test_install.sh dist/zt-nms-$(VERSION)-offline.tar.gz
