@@ -17,7 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Último hito cerrado:** M5b (tag `v0.6.0`, 2026-11-13); antes M5 (`v0.5.0`). Instalación limpia y actualización 0.5.0→0.6.0: ver ROADMAP.
+- **Último hito cerrado:** M5b (tag `v0.6.0`, 2026-11-13); antes M5 (`v0.5.0`). Instalación limpia y actualización 0.5.0→0.6.0: PASS.
 - **Hito siguiente:** M6 (validadores con motor de reglas, evidencia e historial). Esperar plan y aprobación antes de codificar.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.

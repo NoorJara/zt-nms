@@ -249,6 +249,7 @@ se refresca solo y sus contadores filtran el inventario; regla de instalabilidad
 **Terminado cuando:** el grafo del laboratorio (LLDP aprendido por CLI por SSH y Telnet) muestra 3 enlaces P2P vistos por ambos extremos
 y 1 vecino desconocido; filtros y paneles funcionan; el fallback de credenciales solo avanza ante un rechazo de autenticación; la
 migración 0011 conserva y revierte los datos; regla de instalabilidad cumplida (0.5.0 → 0.6.0, tag `v0.6.0`).
+- **Cierre (2026-11-13):** instalación limpia 0.6.0: **PASS**; actualización 0.5.0 → 0.6.0 (migración 0011): **PASS**, datos conservados. Suite: 442 pasados + 1 corregido (test de alta v2c).
 **Limitación conocida:** el front-end del grafo (JS + Cytoscape) no se pudo ejecutar en el entorno de desarrollo (sin navegador ni
 Node); se probaron el API, los fragmentos y el cableado estático. Conviene mirarlo una vez en un navegador.
 
