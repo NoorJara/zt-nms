@@ -12,7 +12,7 @@ git clone --depth 1 --branch 26.10.2 https://github.com/librenms/librenms.git la
 Sirve para consultar qué OIDs/tablas y reglas de detección usa cada OS
 (`resources/definitions/os_detection/*.yaml`, `resources/definitions/os_discovery/*.yaml`;
 hay `vrp`, `ios`, `iosxe`, `iosxr`, `raisecom`, `raisecom-ros`, `ericsson-ipos`, `ericsson-tn`,
-`ericsson-ml`, `ericsson-6600`). Licencia GPLv3: **nunca** se copia nada al producto (ADR-007).
+`ericsson-ml`, `ericsson-6600`). Licencia GPLv3: **nunca** se copia nada al producto (ADR-039).
 
 ## Walks reales anonimizados (pruebas de regresión)
 Herramientas en `tools/` para sacar walks de **equipos reales** (prioridad Huawei ATN/CX, que no tienen
