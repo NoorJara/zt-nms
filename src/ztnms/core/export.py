@@ -60,6 +60,7 @@ async def nodes_table(db: AsyncSession, flt: Filter) -> Table:
     head = [
         "IP",
         "Nombre",
+        "sysName",
         "Sitio",
         "Rol",
         "Vendor",
@@ -80,7 +81,8 @@ async def nodes_table(db: AsyncSession, flt: Filter) -> Table:
         rows.append(
             [
                 str(n.mgmt_ip),
-                n.sys_name or "",
+                n.display_name or n.sys_name or "",  # the operator's name, else the sysName
+                n.sys_name or "",  # as discovered, kept as a reference
                 site,
                 n.role,
                 n.vendor or "",
@@ -153,7 +155,7 @@ async def components_table(db: AsyncSession, flt: Filter) -> Table:
         rows.append(
             [
                 str(n.mgmt_ip),
-                n.sys_name or "",
+                n.display_name or n.sys_name or "",
                 site,
                 c.kind,
                 c.name or c.key,
@@ -192,7 +194,7 @@ async def interfaces_table(db: AsyncSession, flt: Filter) -> Table:
         rows.append(
             [
                 str(n.mgmt_ip),
-                n.sys_name or "",
+                n.display_name or n.sys_name or "",
                 site,
                 c.key,
                 a.get("descr") or "",

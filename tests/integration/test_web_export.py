@@ -44,9 +44,9 @@ def test_export_csv_and_excel_with_filters(web: TestClient, settings: Settings) 
     assert r.status_code == 200
     assert "attachment" in r.headers["content-disposition"]
     rows = _csv(r.content)
-    assert rows[0][:5] == ["IP", "Nombre", "Sitio", "Rol", "Vendor"]
+    assert rows[0][:6] == ["IP", "Nombre", "sysName", "Sitio", "Rol", "Vendor"]
     assert [row[0] for row in rows[1:]] == ["172.31.10.22"]
-    assert rows[1][4] == "Huawei"
+    assert rows[1][rows[0].index("Vendor")] == "Huawei"
 
     ifaces = _csv(web.get(f"/inventory/export.csv?what=interfaces&site={site_a}").content)
     names = {row[3] for row in ifaces[1:]}
