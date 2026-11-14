@@ -100,13 +100,13 @@ def test_sync_copies_the_graphs_coordinates_without_replacing_the_operators(
     assert coords["set"] >= 2  # ZL010 and ZL015 had none
     assert coords["manual"] >= 1  # ZL011 is the operator's
     assert coords["updated"] >= 1  # ZL001 had the ones of an older source
-    # lab graph: "Lugar ficticio 10" is at (-33.0 - 10/50, -70.0 - 10/40)
+    # lab graph: invented places spread over central Chile (see lab/scripts/seed_neo4j.py)
     lat, lon, src = run(_coords(settings, ids["ZL010"]))
-    assert (lat, lon) == (pytest.approx(-33.2), pytest.approx(-70.25))
+    assert (lat, lon) == (pytest.approx(-34.115), pytest.approx(-70.83))
     assert src == f"datasource:{PREFIX}lab"
     assert run(_coords(settings, ids["ZL011"])) == (-20.5, -69.5, None)  # untouched, still manual
     lat, lon, src = run(_coords(settings, ids["ZL001"]))
-    assert (lat, lon) == (pytest.approx(-33.02), pytest.approx(-70.025))
+    assert (lat, lon) == (pytest.approx(-33.4489), pytest.approx(-70.6693))
     assert src == f"datasource:{PREFIX}lab"
     assert run(_coords(settings, ids["TNOGRAF"])) == (None, None, None)  # not in the graph
     again = run(_sync(settings))["snapshot"]["coords"]  # type: ignore[index]

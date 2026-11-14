@@ -34,17 +34,31 @@ PASSWORD_ENV = "ZT_LAB_NEO4J_PASSWORD"  # noqa: S105
 DEFAULT_PASSWORD = "zt-lab-neo4j-pw"  # noqa: S105  # the password of the lab container, not a secret
 
 # --- places ---------------------------------------------------------------------------------------
-PLACES = {
-    f"ZL{n:03d}": (
-        f"Lugar ficticio {n}",
-        ("Región Ficticia A" if n <= 8 else "Región Ficticia B"),
-        f"Comuna Ficticia {n}",
-        -33.0 - n / 50,
-        -70.0 - n / 40,
-        "ACTIVO" if n != 13 else "PLANIFICADO",
-    )
-    for n in range(1, 16)
+# INVENTED sites placed in plausible geography of central Chile (Santiago, the coast to Valparaiso and the
+# south), so the map shows a real spread and plausible hop lengths (microwave hops 15-30 km, fibre longer).
+# They are not real sites. nemo -> (lat, lon, region)
+COORDS: dict[str, tuple[float, float, str]] = {
+    "ZL001": (-33.4489, -70.6693, "Región Ficticia A"),  # core, Santiago centre
+    "ZL002": (-33.3860, -70.7990, "Región Ficticia A"),  # west of the core
+    "ZL003": (-33.6170, -70.5840, "Región Ficticia A"),  # south of the core
+    "ZL004": (-33.0458, -71.6197, "Región Ficticia B"),  # coast (fibre from ZL002)
+    "ZL005": (-33.2750, -70.9650, "Región Ficticia A"),  # Huawei chain, towards the north-west
+    "ZL006": (-33.2100, -71.1450, "Región Ficticia A"),
+    "ZL007": (-33.1180, -71.2900, "Región Ficticia B"),
+    "ZL008": (-32.9970, -71.4100, "Región Ficticia B"),
+    "ZL009": (-33.8650, -70.7100, "Región Ficticia A"),  # Ericsson chain, towards the south
+    "ZL010": (-34.1150, -70.8300, "Región Ficticia A"),
+    "ZL011": (-34.3600, -70.7400, "Región Ficticia A"),
+    "ZL012": (-32.9100, -71.5000, "Región Ficticia B"),  # Aviat chain along the coast
+    "ZL013": (-32.7700, -71.4400, "Región Ficticia B"),
+    "ZL014": (-32.6100, -71.3900, "Región Ficticia B"),
+    "ZL015": (-35.4300, -71.6500, "Región Ficticia C"),  # isolated, far south
 }
+PLACES = {
+    nemo: (f"Lugar ficticio {int(nemo[2:])}", region, f"Comuna Ficticia {int(nemo[2:])}", lat, lon,
+           "ACTIVO" if nemo != "ZL013" else "PLANIFICADO")
+    for nemo, (lat, lon, region) in COORDS.items()
+}  # fmt: skip
 
 # --- hosts: name -> (nemo, ip, ip_gestion, brand, model, tech, tipo_equipo, agg) -------------------
 H: dict[

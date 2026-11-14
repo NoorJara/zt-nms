@@ -140,3 +140,27 @@ async def test_the_client_cannot_write_to_the_lab_graph(lab_neo4j: str) -> None:
         await rows(lab_neo4j, "CREATE (:Intruso {x: 1})")
     after = (await rows(lab_neo4j, "MATCH (n) RETURN count(n) AS n"))[0]["n"]
     assert before == after
+
+
+async def test_the_places_are_spread_over_the_map_not_on_a_line(lab_neo4j: str) -> None:
+    pts = {
+        r["nemo"]: (r["lat"], r["lon"])
+        for r in await rows(
+            lab_neo4j, "MATCH (s:Lugar) RETURN s.nemo AS nemo, s.latitud AS lat, s.longitud AS lon"
+        )
+    }
+    assert len(pts) == 15
+    assert len(set(pts.values())) == 15  # all different
+    lats, lons = [p[0] for p in pts.values()], [p[1] for p in pts.values()]
+    assert max(lats) - min(lats) > 2.0  # a real spread north-south...
+    assert max(lons) - min(lons) > 0.8  # ...and east-west
+
+    # not collinear: some place sits well off the line between the two most distant ones
+    (ax, ay), (bx, by) = pts["ZL014"], pts["ZL015"]
+    off = max(
+        abs((by - ay) * (x - ax) - (bx - ax) * (y - ay))
+        / (((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5)
+        for x, y in pts.values()
+    )
+    assert off > 0.3  # degrees away from that line
+    assert all(-90 < lat < 0 and -80 < lon < -60 for lat, lon in pts.values())  # inside Chile's box

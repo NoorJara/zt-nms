@@ -291,7 +291,7 @@ Se levanta con el resto del lab (`make lab-up`) o solo con `docker compose -p zt
 **Todos los datos son ficticios.** El grafo lo escribe `lab/scripts/seed_neo4j.py` (`make lab-seed-neo4j`): 15 lugares (`ZL001`…`ZL015`,
 «Lugar ficticio N»), 43 hosts, 40 puertos, 16 radios, 16 `TOPOLOGY_LINK`, 3 `RadioLink` directos, 5 servicios y 4 VLAN, todo inventado.
 Reproduce la **estructura** y los **valores observados** del grafo externo (etiquetas, relaciones, `tech`, `tipo_equipo`, `link_types`,
-`route_roles`, `port_type`, `lag_class`, nulos y cadenas vacías), no datos de la red real. Cada nodo lleva `ficticio = true`.
+`route_roles`, `port_type`, `lag_class`, nulos y cadenas vacías), no datos de la red real. Cada nodo lleva `ficticio = true`. Las **coordenadas son inventadas pero repartidas** en una geografía plausible del centro de Chile (Santiago, la costa hasta Valparaíso y el sur), con saltos de microondas de ~15–30 km, para que el mapa no muestre una línea recta; no son sitios reales.
 
 | Qué trae | Dónde |
 |---|---|

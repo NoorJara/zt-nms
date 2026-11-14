@@ -23,7 +23,7 @@ async def with_client(uri: str, fn: Any, schema: Schema = S) -> Any:
 async def test_place_by_nemonic_and_the_hosts_of_a_place(lab_neo4j: str) -> None:
     place = await with_client(lab_neo4j, lambda c, s: q.site(c, s, "ZL010"))
     assert place["name"] == "Lugar ficticio 10"
-    assert place["lat"] == pytest.approx(-33.2)
+    assert place["lat"] == pytest.approx(-34.115)
     assert await with_client(lab_neo4j, lambda c, s: q.site(c, s, "NOPE")) is None
     hosts = await with_client(lab_neo4j, lambda c, s: q.hosts_of_site(c, s, "ZL010"))
     assert [h["name"] for h in hosts] == ["zl010-er1", "zl010-er2", "zl010-ran1", "zl010-rp1"]
@@ -246,7 +246,7 @@ async def test_overview_gives_every_place_with_its_equipment_and_the_links_betwe
     ov = await with_client(lab_neo4j, lambda c, s: q.overview(c, s))
     places = {p["nemo"]: p for p in ov["places"]}
     assert len(places) == 15
-    assert places["ZL010"]["lat"] == pytest.approx(-33.2)
+    assert places["ZL010"]["lat"] == pytest.approx(-34.115)
     assert [h["name"] for h in places["ZL010"]["hosts"]][:2] == ["zl010-er1", "zl010-er2"]
     assert places["ZL015"]["hosts"]  # a place with null/empty hosts is still a place
     links = {(g["a"], g["b"], g["kind"], tuple(g["techs"])): g for g in ov["links"]}
