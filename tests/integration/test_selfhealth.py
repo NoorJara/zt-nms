@@ -228,3 +228,66 @@ def test_the_internal_node_is_never_a_network_node(settings: Settings) -> None:
     finally:
         cleanup(settings)
         run(_wipe(settings))
+
+
+def test_database_metrics(settings: Settings) -> None:
+    import asyncio
+
+    async def go() -> None:
+        engine = create_engine(settings, pool_size=3)
+        factory = create_session_factory(engine)
+        try:
+            async with factory() as db:
+                base = await metrics.gather_db(db, settings)
+                await db.execute(text("DELETE FROM sample WHERE item_id = 987654321"))
+                await db.execute(
+                    text(
+                        "INSERT INTO sample (time, item_id, value) "
+                        "SELECT now(), 987654321, g FROM generate_series(1, 25) g"
+                    )
+                )
+                await db.commit()
+            async with factory() as db:
+                after = await metrics.gather_db(db, settings)
+                assert (
+                    after["system.db.samples_per_min"][0] - base["system.db.samples_per_min"][0]
+                    >= 25
+                )
+                assert after["system.db.hypertable_bytes"][0] > 0  # the hypertables have chunks
+                assert (
+                    after["system.db.size_bytes"][0] >= after["system.db.hypertable_bytes"][0] * 0.5
+                )
+                conns, pct = (
+                    after["system.db.connections"][0],
+                    after["system.db.connections_pct"][0],
+                )
+                assert conns >= 1
+                assert 0 < pct < 100
+                async with db.bind.connect() as conn:  # type: ignore[union-attr]
+                    max_conns = (
+                        await conn.execute(text("SELECT current_setting('max_connections')::int"))
+                    ).scalar_one()
+                assert abs(pct - 100.0 * conns / max_conns) < 5  # connections over max_connections
+                assert all(k.startswith("system.db.") for k in after)
+
+                # a query running for more than a second is counted while it runs
+                async def slow() -> None:
+                    async with factory() as other:
+                        await other.execute(text("SELECT pg_sleep(2.5)"))
+
+                task = asyncio.create_task(slow())
+                await asyncio.sleep(1.6)
+                async with factory() as probe:
+                    during = await metrics.gather_db(probe, settings)
+                await task
+                assert during["system.db.slow_queries"][0] >= 1
+                async with factory() as probe:
+                    idle = await metrics.gather_db(probe, settings)
+                assert idle["system.db.slow_queries"][0] == 0
+        finally:
+            async with factory() as db:
+                await db.execute(text("DELETE FROM sample WHERE item_id = 987654321"))
+                await db.commit()
+            await engine.dispose()
+
+    run(go())

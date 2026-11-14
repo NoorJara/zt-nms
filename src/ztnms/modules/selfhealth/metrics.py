@@ -81,7 +81,45 @@ async def gather_poller(db: AsyncSession, settings: Settings) -> Metrics:
     }
 
 
-GATHERERS = (gather_poller,)
+async def gather_db(db: AsyncSession, settings: Settings) -> Metrics:
+    """Database: sample inserts per minute, hypertable size, connections, slow queries."""
+    inserted = (
+        await db.execute(
+            text("SELECT count(*) FROM sample WHERE time > now() - interval '1 minute'")
+        )
+    ).scalar_one()
+    hyper = (
+        await db.execute(
+            text(
+                "SELECT coalesce(sum(hypertable_size(format('%I.%I', hypertable_schema, "
+                "hypertable_name)::regclass)), 0) FROM timescaledb_information.hypertables"
+            )
+        )
+    ).scalar_one()
+    conns, max_conns, slow = (
+        await db.execute(
+            text(
+                "SELECT (SELECT count(*) FROM pg_stat_activity "
+                " WHERE datname = current_database()), "
+                "current_setting('max_connections')::int, "
+                "(SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                " AND state = 'active' AND pid <> pg_backend_pid() "
+                " AND now() - query_start > interval '1 second')"
+            )
+        )
+    ).one()
+    size = (await db.execute(text("SELECT pg_database_size(current_database())"))).scalar_one()
+    return {
+        "system.db.samples_per_min": (_f(inserted), "1/min"),
+        "system.db.hypertable_bytes": (_f(hyper), "bytes"),
+        "system.db.size_bytes": (_f(size), "bytes"),
+        "system.db.connections": (_f(conns), None),
+        "system.db.connections_pct": (round(100.0 * conns / max(max_conns, 1), 1), "%"),
+        "system.db.slow_queries": (_f(slow), None),
+    }
+
+
+GATHERERS = (gather_poller, gather_db)
 
 
 async def gather_all(db: AsyncSession, settings: Settings) -> Metrics:
