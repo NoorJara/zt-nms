@@ -15,6 +15,7 @@ from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
 from ztnms.core.catalog import catalog_counts
+from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import CatalogItem, CliCredential, Node, NodeStage, Site, SnmpCredential
@@ -700,6 +701,18 @@ async def node_interfaces_fragment(
     return render(request, "inventory/_interfaces_fragment.html", info, **ctx)
 
 
+def _rediscovery_text(policy: pol.EffectivePolicy, settings: Settings) -> str:
+    valued = policy.values["rediscovery_hours"]
+    seconds = (
+        settings.rediscovery_interval_s
+        if valued.origin == "builtin"
+        else int(valued.value or 0) * 3600
+    )
+    if seconds <= 0:
+        return "solo bajo demanda"
+    return f"{seconds // 3600} h" if seconds % 3600 == 0 else f"{seconds} s"
+
+
 @router.get("/nodes/{node_id}")
 async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
     node = await db.get(Node, node_id)
@@ -734,6 +747,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         policy=eff_policy,
         catalog_counts=await catalog_counts(db, node_id),
         categories=list(pol.Category),
+        rediscovery_text=_rediscovery_text(eff_policy, get_state(request).settings),
         policy_fields=pol.FIELD_LABELS,
         fp=(node.attrs or {}).get("fingerprint", {}),
         snmp=(node.attrs or {}).get("snmp", {}),

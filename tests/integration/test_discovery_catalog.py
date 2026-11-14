@@ -296,3 +296,107 @@ async def test_rediscovery_detects_new_removed_and_renumbered_interfaces(
         )
         assert old
         assert all(i.gone_at is not None for i in old)
+
+
+async def test_rediscovery_reports_changes_and_bound_policies_activate_new_items(
+    factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """M10/4: a policy bound to the role activates what the first discovery finds; a second
+    discovery reports what changed (diff in the node, event ``discovery.change``) and activates,
+    through the binding, only what is new. The lab recordings are not touched: the change is made
+    in the database between the two runs."""
+    from ztnms.core import monpolicy as mp
+    from ztnms.core.models import Event, MonitoringPolicy
+
+    async with factory() as db:
+        await db.execute(delete(MonitoringPolicy).where(MonitoringPolicy.name == "td-bound"))
+        policy = await mp.create_policy(
+            db,
+            "td-bound",
+            "",
+            [{"category": "interfaces", "match": {"select": "all"}}],
+            user_id=None,
+        )
+        await mp.add_binding(db, policy.id, "role", "PE")
+        await db.commit()
+    try:
+        _, ids = await _add(
+            factory, settings, [ATN], site_settings={"catalog_mode": "ask"}
+        )  # nothing activated by the mode: whatever is active came from the bound policy
+        node_id = ids[0]
+        async with factory() as db:
+            first = (
+                (
+                    await db.execute(
+                        select(MonitoredItem)
+                        .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+                        .where(CatalogItem.node_id == node_id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert first
+            assert {m.origin for m in first} == {"policy"}
+            node = await db.get(Node, node_id)
+            assert node is not None
+            assert "rediscovery" not in (node.attrs or {})  # the first discovery is not a diff
+
+            # change the world between the runs: one interface vanishes from the database (so the
+            # next walk finds it "new") and an optic that the device no longer has is on record
+            iface = (
+                (
+                    await db.execute(
+                        select(NodeComponent).where(
+                            NodeComponent.node_id == node_id,
+                            NodeComponent.kind == "interface",
+                            NodeComponent.valid_to.is_(None),
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            assert iface is not None
+            removed_key = iface.key
+            table = (iface.attrs or {}).get("_table")
+            await db.execute(delete(CatalogItem).where(CatalogItem.component_id == iface.id))
+            await db.delete(iface)
+            db.add(
+                NodeComponent(
+                    node_id=node_id, kind="optic", key="GONE-SFP", snmp_index="9999",
+                    name="GONE-SFP", attrs={"_table": table},
+                )
+            )  # fmt: skip
+            await pipeline.enqueue(db, node_id, STAGES, only=["discover"])
+            await db.commit()
+        await pipeline.Scheduler(factory, settings, STAGES).drain()
+
+        async with factory() as db:
+            node = await db.get(Node, node_id)
+            assert node is not None
+            re = (node.attrs or {}).get("rediscovery")
+            assert re, "the second discovery stores its diff in the node"
+            diff = re["diff"]
+            assert removed_key in diff["interfaces"]["new"]
+            assert diff["changed"]
+            assert diff["activated"] >= 1  # the returning interface's items, via the binding
+            events = (
+                (
+                    await db.execute(
+                        select(Event).where(
+                            Event.node_id == node_id, Event.kind == "discovery.change"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(events) == 1
+            assert "1 interfaces nuevas" in events[0].message
+            assert "1 ópticas retiradas" in events[0].message
+            assert events[0].data["interfaces"]["new"] == diff["interfaces"]["new"]
+    finally:
+        async with factory() as db:
+            await db.execute(delete(MonitoringPolicy).where(MonitoringPolicy.name == "td-bound"))
+            await db.commit()

@@ -245,3 +245,33 @@ async def test_identify_stage_checks_the_hint(
         await db.execute(delete(Node).where(Node.site_id == site.id))
         await db.execute(text("DELETE FROM snmp_credential WHERE name = :n"), {"n": f"{SITE}-cred"})
         await db.commit()
+
+
+async def test_rediscovery_interval_comes_from_the_environment_unless_a_policy_sets_it(
+    factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """M10: ZTNMS_REDISCOVERY_INTERVAL_S is the default; a policy with hours wins; 0 = off."""
+    (node,) = await _nodes(factory, 1)
+    async with factory() as db:
+        await db.execute(delete(NodeStage).where(NodeStage.node_id == node))
+        await db.execute(
+            update(Node)
+            .where(Node.id == node)
+            .values(last_discovery_at=datetime.now(UTC) - timedelta(hours=2))
+        )
+        await db.commit()
+    hourly = settings.model_copy(update={"rediscovery_interval_s": 3600})
+    daily = settings.model_copy(update={"rediscovery_interval_s": 86400})
+    off = settings.model_copy(update={"rediscovery_interval_s": 0})
+    await pipeline.schedule_rediscovery(factory, daily, STAGES[:1])
+    assert await _rows(factory, node) == {}  # 2 h < 24 h
+    await pipeline.schedule_rediscovery(factory, off, STAGES[:1])
+    assert await _rows(factory, node) == {}  # 0 = only on demand
+    await pipeline.schedule_rediscovery(factory, hourly, STAGES[:1])
+    assert "a" in await _rows(factory, node)  # 2 h >= 1 h
+    async with factory() as db:  # a policy that sets the hours beats the environment
+        await db.execute(delete(NodeStage).where(NodeStage.node_id == node))
+        await pol.save_policy(db, pol.Scope.GLOBAL, {"rediscovery_hours": 48}, user_id=None)
+        await db.commit()
+    await pipeline.schedule_rediscovery(factory, hourly, STAGES[:1])
+    assert await _rows(factory, node) == {}

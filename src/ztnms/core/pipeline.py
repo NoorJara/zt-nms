@@ -334,7 +334,8 @@ async def schedule_rediscovery(
     settings: Settings,
     stages: Sequence[PipelineStage],
 ) -> int:
-    """Queue every node whose policy's ``rediscovery_hours`` elapsed since its last discovery."""
+    """Queue every node whose re-discovery interval elapsed since its last discovery: the policy's
+    ``rediscovery_hours`` when one sets it, else ``ZTNMS_REDISCOVERY_INTERVAL_S`` (M10)."""
     queued = 0
     now = datetime.now(UTC)
     async with factory() as db:
@@ -348,10 +349,16 @@ async def schedule_rediscovery(
         )
         for node in nodes:
             policy = await pol.effective_policy(db, node, settings)
-            hours = int(policy.get("rediscovery_hours") or 0)
-            if hours <= 0 or node.last_discovery_at is None:
+            # A policy that sets the hours wins; otherwise ZTNMS_REDISCOVERY_INTERVAL_S (M10).
+            valued = policy.values["rediscovery_hours"]
+            seconds = (
+                settings.rediscovery_interval_s
+                if valued.origin == "builtin"
+                else int(valued.value or 0) * 3600
+            )
+            if seconds <= 0 or node.last_discovery_at is None:
                 continue
-            if now - node.last_discovery_at >= timedelta(hours=hours):
+            if now - node.last_discovery_at >= timedelta(seconds=seconds):
                 await enqueue(db, node.id, stages)
                 queued += 1
         await db.commit()

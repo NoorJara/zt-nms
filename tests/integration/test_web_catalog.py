@@ -45,6 +45,8 @@ def test_catalog_page_and_selection(web: TestClient, settings: Settings) -> None
 
     page = web.get(f"/inventory/nodes/{node}").text
     assert "Catálogo" in page
+    assert "Último re-discovery" in page  # M10: the section exists even before a second discovery
+    assert "Todavía no hubo un segundo discovery" in page
     assert f"/inventory/nodes/{node}/catalog?category=mpls" in page
     html = web.get(f"/inventory/nodes/{node}/catalog?category=interfaces").text
     assert "Interfaces" in html
@@ -106,3 +108,51 @@ def test_catalog_page_and_selection(web: TestClient, settings: Settings) -> None
         data={"csrf_token": viewer, "action": "all", "shown": shown},
     )
     assert denied.status_code == 403
+
+
+def test_node_detail_shows_the_last_rediscovery_diff(web: TestClient, settings: Settings) -> None:
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from tests.integration.webtools import run
+    from ztnms.core.db import create_engine, create_session_factory
+    from ztnms.core.models import Node
+    from ztnms.modules.discovery.diff import build_diff
+
+    admin = login(web, make_user(settings, UserRole.ADMIN))
+    cred = create_credential(web, admin, f"{PREFIX}rdc", version="v2c", community="zt-huawei")
+    site = create_site(web, admin, f"{PREFIX}Sitio rediscovery", cred)
+    node = add_node(web, admin, "172.31.10.22", site, None)
+    diff = build_diff(
+        ["interface:Eth9/9", "vrf:CLIENTE-NUEVO", "bgp_peer:10.9.9.9"],
+        ["optic:SFP-VIEJA"],
+        [],
+        [],
+        activated=4,
+    )
+
+    async def store() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                row = (await db.execute(select(Node).where(Node.id == node))).scalar_one()
+                row.attrs = {
+                    **(row.attrs or {}),
+                    "rediscovery": {"at": datetime.now(UTC).isoformat(), "diff": diff},
+                }
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    run(store())
+    page = web.get(f"/inventory/nodes/{node}").text
+    assert "Último re-discovery" in page
+    assert "hubo cambios" in page
+    assert "Interfaces nuevas" in page
+    assert "Eth9/9" in page
+    assert "VRF nuevas" in page
+    assert "CLIENTE-NUEVO" in page
+    assert "Peers BGP nuevos" in page
+    assert "Ópticas retiradas" in page
+    assert "4 ítem(s) activados por política" in page

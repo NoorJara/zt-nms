@@ -13,11 +13,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ztnms.core import inventory as inv
+from ztnms.core import monpolicy
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.events import emit
 from ztnms.core.models import Node
 from ztnms.core.modules import StageContext, StageOutcome, StageStatus
 from ztnms.core.policy import Category
+from ztnms.modules.discovery.diff import build_diff, describe
 from ztnms.modules.discovery.engine import Budget, discover
 from ztnms.modules.discovery.service import catalog, identify_node
 from ztnms.modules.discovery.spec import load_base
@@ -158,7 +160,23 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
         except SnmpError as exc:
             return StageOutcome(StageStatus.FAILED, exc.message)
         summary = await store_result(db, node.id, result, ctx.policy)
+        # Bound monitoring policies (M10) activate what THIS run discovered, nothing older.
+        activated = (
+            await monpolicy.apply_bindings(db, node, only_items=set(summary["new_item_ids"]))
+            if summary["new_item_ids"]
+            else 0
+        )
+        diff = build_diff(
+            summary["new_components"],
+            summary["gone_components"],
+            summary["renumbered"],
+            summary["renamed"],
+            activated=activated,
+        )
+        summary["activated_by_policy"] = activated
         attrs = dict(node.attrs or {})
+        if not summary["first_run"]:
+            attrs["rediscovery"] = {"at": datetime.now(UTC).isoformat(), "diff": diff}
         attrs["discovery"] = {
             "at": datetime.now(UTC).isoformat(),
             "pdus": result.pdus,
@@ -172,6 +190,14 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
         }
         node.attrs = attrs
         node.last_discovery_at = datetime.now(UTC)
+        if diff["changed"] and not summary["first_run"]:
+            await emit(
+                db,
+                "discovery.change",
+                f"Cambios en {node.label}: {describe(diff)}",
+                node_id=node.id,
+                data=diff,
+            )
         await emit(
             db,
             "discovery",
@@ -189,6 +215,10 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
         changes.append(f"-{len(summary['gone_components'])} desaparecidos")
     if summary["renumbered"]:
         changes.append(f"{len(summary['renumbered'])} renumerados")
+    if summary["renamed"]:
+        changes.append(f"{len(summary['renamed'])} renombrados")
+    if activated:
+        changes.append(f"{activated} activados por política")
     if changes:
         text += " · " + ", ".join(changes)
     skipped = sorted({c.value for c in Category} - parts)

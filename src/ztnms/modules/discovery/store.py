@@ -32,6 +32,27 @@ def _jsonable(attrs: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in attrs.items() if v is None or isinstance(v, str | int | float | bool)}
 
 
+def _renamed(
+    gone: list[NodeComponent], new_idents: list[str], current: dict[tuple[str, str], NodeComponent]
+) -> list[tuple[str, str]]:
+    """Interfaces that vanished and reappeared under another ifName with the SAME non-empty
+    ifAlias: one rename, not one missing plus one new (the operator named the port)."""
+    by_alias: dict[str, list[str]] = {}
+    for row in gone:
+        alias = str((row.attrs or {}).get("alias") or "").strip()
+        if row.kind == "interface" and alias:
+            by_alias.setdefault(alias, []).append(row.key)
+    pairs: list[tuple[str, str]] = []
+    for ident in new_idents:
+        kind, _, key = ident.partition(":")
+        comp = current.get((kind, key))
+        alias = str((comp.attrs or {}).get("alias") or "").strip() if comp else ""
+        olds = by_alias.get(alias) if kind == "interface" and alias else None
+        if olds:
+            pairs.append((olds.pop(0), key))
+    return pairs
+
+
 async def store_result(
     db: AsyncSession, node_id: int, result: DiscoveryResult, policy: EffectivePolicy
 ) -> dict[str, Any]:
@@ -43,6 +64,9 @@ async def store_result(
         "renumbered": [],
         "new_items": 0,
         "gone_items": 0,
+        "renamed": [],  # (old ifName, new ifName) pairs: same ifAlias under a new name
+        "new_item_ids": [],  # catalog items created by THIS run (bound policies apply to them)
+        "first_run": False,
     }
 
     current = {
@@ -56,6 +80,7 @@ async def store_result(
         ).scalars()
     }
     first_run = not current
+    summary["first_run"] = first_run
     seen: set[tuple[str, str]] = set()
     for draft in result.components:
         ident = (draft.kind, draft.key)
@@ -86,12 +111,15 @@ async def store_result(
             row.name = draft.name
             row.attrs = attrs
             row.last_seen_at = now
+    gone_rows: list[NodeComponent] = []
     for ident, row in current.items():
         if ident in seen or row.id is None:
             continue
         if (row.attrs or {}).get("_table") in read_tables:
             row.valid_to = now
             summary["gone_components"].append(f"{row.kind}:{row.key}")
+            gone_rows.append(row)
+    summary["renamed"] = _renamed(gone_rows, summary["new_components"], current)
     await db.flush()
 
     items = {
@@ -101,6 +129,7 @@ async def store_result(
         ).scalars()
     }
     seen_items: set[tuple[str, str]] = set()
+    created_items: list[CatalogItem] = []
     for idraft in result.items:
         ident = (idraft.metric_key, idraft.instance)
         seen_items.add(ident)
@@ -118,6 +147,7 @@ async def store_result(
             )
             db.add(item)
             items[ident] = item
+            created_items.append(item)
             if not first_run:
                 summary["new_items"] += 1
         item.component_id = comp.id if comp is not None else None
@@ -137,6 +167,7 @@ async def store_result(
             old.gone_at = now
             summary["gone_items"] += 1
     await db.flush()
+    summary["new_item_ids"] = [i.id for i in created_items]
     summary["counts"] = result.counts()
     return summary
 

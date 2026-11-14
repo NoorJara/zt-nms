@@ -17,6 +17,7 @@ from ztnms.core.models import Event
 KINDS = {
     "node_added": "Nodo agregado",
     "discovery": "Discovery",
+    "discovery.change": "Cambios de discovery",
     "status": "Cambio de estado",
     "lldp": "Vecinos LLDP",
 }

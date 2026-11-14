@@ -346,7 +346,11 @@ FIELD_LABELS: dict[str, tuple[str, str, str]] = {
     "discover_lldp": ("Discovery", "Vecinos LLDP", ""),
     "discover_environment": ("Discovery", "Environment (fuentes de poder, ventiladores)", ""),
     "discover_alarms": ("Discovery", "Alarmas del equipo", ""),
-    "rediscovery_hours": ("Frecuencias", "Re-discovery cada (h)", "0 = solo bajo demanda"),
+    "rediscovery_hours": (
+        "Frecuencias",
+        "Re-discovery cada (h)",
+        "vacío = ZTNMS_REDISCOVERY_INTERVAL_S; 0 = solo bajo demanda",
+    ),
     "topology_refresh_hours": ("Frecuencias", "Refresco de topología (h)", "se usa desde M5"),
     "catalog_mode": (
         "Catálogo",

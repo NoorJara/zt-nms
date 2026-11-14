@@ -55,6 +55,26 @@
   <a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a>
   {% else %}<p class="muted">Sin catálogo todavía.</p>{% endif %}
 </section>
+{% set rd = (node.attrs or {}).get('rediscovery') %}
+<section class="card" id="rediscovery">
+  <h2>Último re-discovery</h2>
+  {% if rd %}{% set d = rd.diff %}
+  <p class="small muted">{{ rd.at[:19] | replace('T', ' ') }} UTC · {% if d.changed %}hubo cambios{% else %}sin cambios respecto del anterior{% endif %}{% if d.activated %} · {{ d.activated }} ítem(s) activados por política{% endif %}</p>
+  {% if d.changed %}
+  <table class="table compact"><tbody>
+    {% for label, items in (
+      ('Interfaces nuevas', d.interfaces.new), ('Interfaces ausentes', d.interfaces.gone),
+      ('Interfaces renumeradas', d.interfaces.renumbered), ('Interfaces renombradas', d.interfaces.renamed),
+      ('Ópticas insertadas', d.optics.inserted), ('Ópticas retiradas', d.optics.removed),
+      ('VRF nuevas', d.vrfs.new), ('VRF ausentes', d.vrfs.gone),
+      ('Peers BGP nuevos', d.bgp_peers.new), ('Peers BGP ausentes', d.bgp_peers.gone)) %}
+    {% if items %}<tr><th class="nowrap">{{ label }}</th><td>{% for i in items %}<code>{{ i }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
+    {% endfor %}
+    {% if d.other.new or d.other.gone %}<tr><th>Otros componentes</th><td>+{{ d.other.new }} / −{{ d.other.gone }}</td></tr>{% endif %}
+  </tbody></table>
+  {% endif %}
+  {% else %}<p class="muted">Todavía no hubo un segundo discovery: el primero no tiene con qué compararse. Se repite cada {{ rediscovery_text }}.</p>{% endif %}
+</section>
 {% set dtables = ((node.attrs or {}).get('discovery') or {}).get('tables') or {} %}
 {% if dtables %}
 <section class="card">
