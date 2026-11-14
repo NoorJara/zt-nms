@@ -76,6 +76,65 @@ discover:
       - {metric: optic.power, column: value, type: gauge, unit: dBm, category: optics,
          recommended: true, scale_from: [scale, precision]}
 
+  # ---- M10 (10.1): Cisco extensions (CISCO-BGP4-MIB, CISCO-ENTITY-ALARM-MIB).
+  - id: cisco_cbgp_peer2
+    part: protocols
+    label: CISCO-BGP4-MIB cbgpPeer2Table
+    entry: 1.3.6.1.4.1.9.9.187.1.2.5.1
+    columns: {state: 3, admin: 4, remote_as: 11, transitions: 18}
+    key: "{_index}"
+    component: {kind: bgp_peer2, attrs: [remote_as, admin]}
+    readings:
+      - {metric: bgp.peer2_state, column: state, type: enum, category: protocols,
+         recommended_when: [{column: admin, op: eq, value: 2}]}
+      - {metric: bgp.peer2_transitions, column: transitions, type: counter32,
+         category: protocols}
+
+  - id: cisco_entity_alarm
+    part: alarms
+    label: CISCO-ENTITY-ALARM-MIB ceAlarmTable
+    entry: 1.3.6.1.4.1.9.9.138.1.2.5.1
+    columns: {severity: 2}
+    key: "{@entity|_index}"
+    readings:
+      - {metric: alarm.entity_severity, column: severity, type: enum, category: alarms}
+
+  # CISCO-ENVMON-MIB: fans and power supplies (IOS / IOS-XE; XR reports them as entity sensors).
+  - id: cisco_envmon_fan
+    part: environment
+    label: CISCO-ENVMON-MIB ciscoEnvMonFanStatusTable
+    entry: 1.3.6.1.4.1.9.9.13.1.4.1
+    columns: {descr: 2, state: 3}
+    key: "{descr|_index}"
+    filter: [{column: state, op: ne, value: 5}]  # 5 = notPresent
+    component: {kind: fan, attrs: [descr]}
+    readings:
+      - {metric: env.fan_state, column: state, type: enum, category: environment,
+         recommended: true}
+
+  - id: cisco_envmon_supply
+    part: environment
+    label: CISCO-ENVMON-MIB ciscoEnvMonSupplyStatusTable
+    entry: 1.3.6.1.4.1.9.9.13.1.5.1
+    columns: {descr: 2, state: 3}
+    key: "{descr|_index}"
+    filter: [{column: state, op: ne, value: 5}]
+    component: {kind: power_supply, attrs: [descr]}
+    readings:
+      - {metric: env.psu_state, column: state, type: enum, category: environment,
+         recommended: true}
+
+  - id: cisco_pw_vc
+    part: mpls
+    label: CISCO-IETF-PW-MIB cpwVcTable
+    entry: 1.3.6.1.4.1.9.10.106.1.2.1
+    columns: {vc_id: 10, name: 21, descr: 22, admin: 25, oper: 26}
+    key: "{name|_index} (vc-id {vc_id})"
+    component: {kind: pseudowire, attrs: [vc_id, descr, admin]}
+    readings:
+      - {metric: mpls.cpw_oper_status, column: oper, type: enum, category: mpls,
+         recommended_when: [{column: admin, op: eq, value: 1}]}
+
 # Closed list of read-only CLI commands (ARCHITECTURE 5.1, ADR-029). Callers name the KEY, never the text.
 cli:
   read_verb: show

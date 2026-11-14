@@ -122,6 +122,60 @@ discover:
       - {metric: optic.bias, column: bias, type: gauge, unit: uA, category: optics,
          invalid: [2147483647]}
 
+  # ---- M10 (10.1): Huawei VRP extensions (HUAWEI-ENTITY-EXTENT-MIB, HUAWEI-ALARM-MIB, HUAWEI-BGP-VPN-MIB,
+  # HUAWEI-PWE3-MIB). Their MIBs do not compile locally (duplicate symbol, ADR-032): OIDs checked against
+  # the MIB text.
+  - id: hw_fan
+    part: environment
+    label: HUAWEI-ENTITY-EXTENT-MIB hwFanStatusTable
+    entry: 1.3.6.1.4.1.2011.5.25.31.1.1.10.1
+    columns: {present: 6, state: 7, desc: 8, name: 9}
+    key: "{name|desc|_index}"
+    filter: [{column: present, op: eq, value: 1}]
+    component: {kind: fan, attrs: [desc]}
+    readings:
+      - {metric: env.hw_fan_state, column: state, type: enum, category: environment,
+         recommended: true}
+
+  - id: hw_power
+    part: environment
+    label: HUAWEI-ENTITY-EXTENT-MIB hwPwrStatusTable
+    entry: 1.3.6.1.4.1.2011.5.25.31.1.1.18.1
+    columns: {present: 5, state: 6, desc: 9}
+    key: "{desc|_index}"
+    filter: [{column: present, op: eq, value: 1}]
+    component: {kind: power_supply, attrs: [desc]}
+    readings:
+      - {metric: env.hw_psu_state, column: state, type: enum, category: environment,
+         recommended: true}
+
+  - id: hw_alarm_active
+    part: alarms
+    label: HUAWEI-ALARM-MIB hwAlarmActiveTable
+    entry: 1.3.6.1.4.1.2011.5.25.180.1.8.1
+    columns: {alarm_id: 2, para: 3}
+    key: "alarm {_index}"
+    component: {kind: active_alarm, attrs: [alarm_id, para]}
+
+  - id: hw_bgp_peer_af
+    part: protocols
+    label: HUAWEI-BGP-VPN-MIB hwBgpPeerAddrFamilyTable
+    entry: 1.3.6.1.4.1.2011.5.25.177.1.1.1.1
+    columns: {afi: 2, safi: 3, type: 4, vrf: 6}
+    key: "bgp-af {_index}"
+    component: {kind: bgp_peer_af, attrs: [afi, safi, type, vrf]}
+
+  - id: hw_pw_vc
+    part: mpls
+    label: HUAWEI-PWE3-MIB hwPWVcTable
+    entry: 1.3.6.1.4.1.2011.5.25.119.4.1.1.1.1
+    columns: {vc_id: 1, status: 5, in_label: 6, out_label: 7}
+    key: "hw-pw {_index} (vc-id {vc_id})"
+    component: {kind: pseudowire, attrs: [vc_id, in_label, out_label]}
+    readings:
+      - {metric: mpls.hw_pw_status, column: status, type: enum, category: mpls,
+         recommended: true}
+
 # Closed list of read-only CLI commands (ARCHITECTURE 5.1, ADR-029). Callers name the KEY, never the text.
 cli:
   read_verb: display

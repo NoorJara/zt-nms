@@ -55,6 +55,8 @@ class Category(StrEnum):
     PROTOCOLS = "protocols"
     MPLS = "mpls"
     LLDP = "lldp"
+    ENVIRONMENT = "environment"  # power supplies, fans (vendor tables)
+    ALARMS = "alarms"  # vendor alarm tables
 
     @property
     def label(self) -> str:
@@ -65,9 +67,11 @@ CATEGORY_LABELS = {
     Category.BASE: "Base",
     Category.INTERFACES: "Interfaces",
     Category.OPTICS: "Ópticas",
-    Category.PROTOCOLS: "Protocolos (BGP/OSPF)",
-    Category.MPLS: "MPLS",
+    Category.PROTOCOLS: "Routing (BGP/OSPF)",
+    Category.MPLS: "MPLS (LSR, LDP, TE, VPN, PW, BFD)",
     Category.LLDP: "LLDP",
+    Category.ENVIRONMENT: "Environment (fuentes, ventiladores)",
+    Category.ALARMS: "Alarmas",
 }
 
 Interval = Field(default=None, ge=30, le=86400)
@@ -89,6 +93,8 @@ class PolicySettings(BaseModel):
     discover_protocols: bool | None = None
     discover_mpls: bool | None = None
     discover_lldp: bool | None = None
+    discover_environment: bool | None = None
+    discover_alarms: bool | None = None
     # When.
     rediscovery_hours: int | None = Field(default=None, ge=0, le=8760)  # 0 = only on demand
     topology_refresh_hours: int | None = Field(default=None, ge=1, le=8760)  # used from M5
@@ -100,6 +106,8 @@ class PolicySettings(BaseModel):
     interval_protocols_s: int | None = Interval
     interval_mpls_s: int | None = Interval
     interval_lldp_s: int | None = Interval
+    interval_environment_s: int | None = Interval
+    interval_alarms_s: int | None = Interval
     # Discovery budget (lowered only; ceilings in ZTNMS_DISCOVERY_*).
     discovery_max_pdus: int | None = Field(default=None, ge=10, le=1_000_000)
     discovery_max_seconds: int | None = Field(default=None, ge=5, le=86400)
@@ -131,6 +139,8 @@ BUILTIN: dict[str, Any] = {
     "discover_protocols": True,
     "discover_mpls": True,
     "discover_lldp": True,
+    "discover_environment": True,
+    "discover_alarms": True,
     "rediscovery_hours": 24,
     "topology_refresh_hours": 12,
     "catalog_mode": CatalogMode.AUTO.value,  # ADR-035 D3: recommended items start by themselves
@@ -140,6 +150,8 @@ BUILTIN: dict[str, Any] = {
     "interval_protocols_s": 300,
     "interval_mpls_s": 300,
     "interval_lldp_s": 3600,
+    "interval_environment_s": 300,
+    "interval_alarms_s": 300,
     "snmp_timeout_s": 3.0,
     "snmp_retries": 1,
 }
@@ -329,9 +341,11 @@ FIELD_LABELS: dict[str, tuple[str, str, str]] = {
     "discover_base": ("Discovery", "Base (CPU, memoria, temperatura, sensores)", ""),
     "discover_interfaces": ("Discovery", "Interfaces", ""),
     "discover_optics": ("Discovery", "Ópticas", ""),
-    "discover_protocols": ("Discovery", "Protocolos (BGP/OSPF)", ""),
-    "discover_mpls": ("Discovery", "MPLS (LDP, TE, PW, VRF)", ""),
+    "discover_protocols": ("Discovery", "Routing (BGP/OSPF)", ""),
+    "discover_mpls": ("Discovery", "MPLS (LSR, LDP, TE, VPN, PW, BFD)", ""),
     "discover_lldp": ("Discovery", "Vecinos LLDP", ""),
+    "discover_environment": ("Discovery", "Environment (fuentes de poder, ventiladores)", ""),
+    "discover_alarms": ("Discovery", "Alarmas del equipo", ""),
     "rediscovery_hours": ("Frecuencias", "Re-discovery cada (h)", "0 = solo bajo demanda"),
     "topology_refresh_hours": ("Frecuencias", "Refresco de topología (h)", "se usa desde M5"),
     "catalog_mode": (
@@ -345,6 +359,8 @@ FIELD_LABELS: dict[str, tuple[str, str, str]] = {
     "interval_protocols_s": ("Catálogo", "Intervalo Protocolos (s)", ""),
     "interval_mpls_s": ("Catálogo", "Intervalo MPLS (s)", ""),
     "interval_lldp_s": ("Catálogo", "Intervalo LLDP (s)", ""),
+    "interval_environment_s": ("Catálogo", "Intervalo Environment (s)", ""),
+    "interval_alarms_s": ("Catálogo", "Intervalo Alarmas (s)", ""),
     "discovery_max_pdus": ("Presupuesto", "PDUs por nodo", "solo se puede bajar"),
     "discovery_max_seconds": ("Presupuesto", "Segundos por nodo", "solo se puede bajar"),
     "discovery_parallel": ("Presupuesto", "Nodos en paralelo", "solo se puede bajar"),

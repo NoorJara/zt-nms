@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ztnms.core.policy import Category
 from ztnms.modules.discovery.engine import Budget, discover
 from ztnms.modules.discovery.fingerprint import Fingerprint, fingerprint
 from ztnms.modules.discovery.profiles import Catalog, default_profiles_dir, load_catalog
@@ -64,7 +65,7 @@ async def validate_catalog(catalog: Catalog, recordings: Path) -> list[CaseResul
                 res = await discover(
                     RecordingAgent(path),
                     tables,
-                    enabled_parts={"base", "interfaces", "optics", "protocols", "mpls", "lldp"},
+                    enabled_parts={c.value for c in Category},
                     budget=Budget(max_pdus=100_000, max_seconds=60, max_repetitions=25),
                 )
                 counts = res.counts()

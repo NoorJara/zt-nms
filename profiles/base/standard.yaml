@@ -56,10 +56,11 @@ discover:
     part: base
     label: ENTITY-MIB entPhysicalTable
     entry: 1.3.6.1.2.1.47.1.1.1.1
-    columns: {descr: 2, class: 5, name: 7, serial: 11, model: 13}
+    columns: {descr: 2, class: 5, name: 7, hw_rev: 8, fw_rev: 9, sw_rev: 10, serial: 11, mfg: 12,
+              model: 13}
     key: "{name|descr|_index}"
     publish: entity
-    component: {kind: entity, attrs: [descr, class, serial, model]}
+    component: {kind: entity, attrs: [descr, class, serial, model, hw_rev, fw_rev, sw_rev, mfg]}
 
   - id: entity_sensor
     part: base
@@ -191,3 +192,84 @@ discover:
       - {metric: mpls.vrf_oper_status, column: oper, type: enum, category: mpls,
          recommended: true}
       - {metric: mpls.vrf_active_interfaces, column: active_ifs, type: gauge, category: mpls}
+
+  # ---- M10 (10.1): the rest of what a device exposes. Every table is probed first (one GETNEXT at its
+  # root, ADR-024): a device that does not have it costs one PDU and nothing is stored or reported.
+  # Per-row tables of unbounded size (OSPF LSDB) are deliberately NOT walked: the area table carries
+  # the LSA count per area, which is what an operator reads.
+
+  - id: ospf_area
+    part: protocols
+    label: OSPF-MIB ospfAreaTable
+    entry: 1.3.6.1.2.1.14.2.1
+    columns: {spf_runs: 4, abr_count: 5, asbr_count: 6, lsa_count: 7}
+    key: "area {_index}"
+    component: {kind: ospf_area, attrs: [abr_count, asbr_count]}
+    readings:
+      - {metric: ospf.area_lsa_count, column: lsa_count, type: gauge, category: protocols}
+      - {metric: ospf.area_spf_runs, column: spf_runs, type: counter32, category: protocols}
+
+  - id: ldp_entity
+    part: mpls
+    label: MPLS-LDP-STD-MIB mplsLdpEntityTable
+    entry: 1.3.6.1.2.1.10.166.4.1.2.3.1
+    columns: {admin: 4, oper: 5}
+    key: "ldp-entity {_index}"
+    component: {kind: ldp_entity, attrs: [admin]}
+    readings:
+      - {metric: mpls.ldp_entity_state, column: oper, type: enum, category: mpls,
+         recommended_when: [{column: admin, op: eq, value: 1}]}
+
+  - id: ldp_peer
+    part: mpls
+    label: MPLS-LDP-STD-MIB mplsLdpPeerTable
+    entry: 1.3.6.1.2.1.10.166.4.1.3.2.1
+    columns: {dist_method: 2}
+    key: "ldp-peer {_index}"
+    component: {kind: ldp_peer, attrs: [dist_method]}
+
+  - id: lsr_in_segment
+    part: mpls
+    label: MPLS-LSR-STD-MIB mplsInSegmentTable
+    entry: 1.3.6.1.2.1.10.166.2.1.4.1
+    columns: {interface: 2, label: 3, npop: 5, owner: 8}
+    key: "in-segment {_index}"
+    component: {kind: mpls_in_segment, attrs: [interface, label, npop, owner]}
+
+  - id: lsr_out_segment
+    part: mpls
+    label: MPLS-LSR-STD-MIB mplsOutSegmentTable
+    entry: 1.3.6.1.2.1.10.166.2.1.7.1
+    columns: {interface: 2, push_label: 3, top_label: 4, owner: 9}
+    key: "out-segment {_index}"
+    component: {kind: mpls_out_segment, attrs: [interface, push_label, top_label, owner]}
+
+  - id: lsr_xc
+    part: mpls
+    label: MPLS-LSR-STD-MIB mplsXCTable
+    entry: 1.3.6.1.2.1.10.166.2.1.10.1
+    columns: {owner: 6, admin: 9, oper: 10}
+    key: "xc {_index}"
+    component: {kind: mpls_xc, attrs: [owner, admin]}
+    readings:
+      - {metric: mpls.xc_oper_status, column: oper, type: enum, category: mpls,
+         recommended_when: [{column: admin, op: eq, value: 1}]}
+
+  - id: l3vpn_vrf_rt
+    part: mpls
+    label: MPLS-L3VPN-STD-MIB mplsL3VpnVrfRTTable
+    entry: 1.3.6.1.2.1.10.166.11.1.2.3.1
+    columns: {descr: 5}
+    key: "vrf-rt {_index}"
+    component: {kind: vrf_rt, attrs: [descr]}
+
+  - id: bfd_session
+    part: mpls
+    label: BFD-STD-MIB bfdSessTable
+    entry: 1.3.6.1.2.1.222.1.2.1
+    columns: {admin: 9, state: 11, iface: 18}
+    key: "bfd {_index}"
+    component: {kind: bfd_session, attrs: [admin, iface]}
+    readings:
+      - {metric: bfd.session_state, column: state, type: enum, category: mpls,
+         recommended_when: [{column: admin, op: eq, value: 1}]}
