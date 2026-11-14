@@ -94,7 +94,7 @@ def create_site(
     r = c.post("/inventory/sites", data=data)
     assert r.status_code == 303, r.text
     page = c.get("/inventory/sites").text
-    m = re.search(rf"site=(\d+)\">{re.escape(name)}<", page)
+    m = re.search(rf"site=(\d+)\"[^>]*>{re.escape(name)}<", page)  # the link may carry a title
     assert m, f"site {name} not listed"
     return int(m.group(1))
 

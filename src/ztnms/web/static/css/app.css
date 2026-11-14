@@ -184,3 +184,4 @@ form.inline { display: inline; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .prow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .35rem 0; border-bottom: 1px solid var(--border, #e3e6ea); }
 .prow form { margin: 0; }
+.popmap { height: 70vh; min-height: 360px; border: 1px solid var(--border, #cfd6de); border-radius: 6px; margin: .5rem 0 1rem; }

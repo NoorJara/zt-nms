@@ -50,6 +50,7 @@ CORE_MENU: list[NavItem] = [
     NavItem("Inicio", "/", UserRole.VIEWER),
     NavItem("Nodos", "/inventory/nodes", UserRole.VIEWER),
     NavItem("POPs", "/inventory/pops", UserRole.VIEWER),
+    NavItem("Mapa", "/inventory/pops/map", UserRole.VIEWER),
     NavItem("Documentos", "/documents", UserRole.VIEWER),
     NavItem("Credenciales SNMP", "/inventory/credentials", UserRole.ADMIN),
     NavItem("Políticas", "/inventory/policies", UserRole.ADMIN),
@@ -102,7 +103,7 @@ def _asset_version() -> str:
     import hashlib
 
     digest = hashlib.sha256()
-    for rel in ("css/app.css", "js/topology.js", "js/catalog.js"):
+    for rel in ("css/app.css", "js/topology.js", "js/catalog.js", "js/pop_map.js"):
         path = WEB_DIR / "static" / rel
         if path.is_file():
             digest.update(path.read_bytes())
@@ -157,20 +158,44 @@ async def _record_module_state(state: WebState) -> None:
         await db.commit()
 
 
-def _security_headers(response: Response) -> None:
+def tile_origin(template: str) -> str | None:
+    """The origin the browser fetches map tiles from (for the CSP), or None when there is no map
+    base layer. A ``{s}`` subdomain template allows all subdomains of the host."""
+    from urllib.parse import urlsplit
+
+    url = template.strip()
+    if not url:
+        return None
+    parts = urlsplit(url.replace("{s}", "wildcard"))
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    host = parts.hostname
+    if "wildcard" in host:
+        host = "*." + host.split(".", 1)[1] if "." in host else host
+    return f"{parts.scheme}://{host}" + (f":{parts.port}" if parts.port else "")
+
+
+def content_security_policy(tile_url: str = "") -> str:
+    """No inline script or style; images only from the app, data: and the map tile host."""
+    tiles = tile_origin(tile_url)
+    images = "'self' data:" + (f" {tiles}" if tiles else "")
+    return (
+        f"default-src 'self'; img-src {images}; style-src 'self'; script-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    )
+
+
+def _security_headers(response: Response, csp: str) -> None:
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "same-origin")
-    response.headers.setdefault(
-        "Content-Security-Policy",
-        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
-        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-    )
+    response.headers.setdefault("Content-Security-Policy", csp)
 
 
 def create_app(settings: Settings | None = None, modules: LoadedModules | None = None) -> FastAPI:
     settings = settings or get_settings()
     modules = modules if modules is not None else load_modules(settings.module_names)
+    csp = content_security_policy(settings.map_tile_url)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -207,7 +232,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
-        _security_headers(response)
+        _security_headers(response, csp)
         return response
 
     @app.exception_handler(LoginRequiredError)
@@ -255,6 +280,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         inventory,
         monpolicies,
         policies,
+        pop_map,
         pop_rules,
         users,
     )
@@ -268,6 +294,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(monpolicies.router)
     app.include_router(catalog.router)
     app.include_router(pop_rules.router)  # before inventory: /inventory/pops/rules vs /pops/{id}
+    app.include_router(pop_map.router)  # same reason: /inventory/pops/map vs /pops/{id}
     app.include_router(interfaces.router)  # before inventory: /inventory/interfaces vs /nodes
     app.include_router(inventory.router)
     app.include_router(pops_routes.pops_router)

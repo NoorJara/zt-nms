@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     cli_max_sessions: int = Field(default=8, ge=1)
     cli_per_node: int = Field(default=1, ge=1)
     status_check_s: int = Field(default=300, ge=30)
+    # POP map tiles (images, loaded by the browser). Empty = no base map: only the points are drawn.
+    map_tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     rediscovery_interval_s: int = Field(default=86400, ge=0)  # 0 = only on demand (M10)
     event_retention_days: int = Field(default=90, ge=1)
     alert_retention_days: int = Field(default=365, ge=7)

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Mapa de POPs{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="/static/vendor/leaflet-1.9.4.css">
+  <script src="/static/vendor/leaflet-1.9.4.min.js" defer></script>
+  <script src="/static/js/pop_map.js?v={{ asset_v }}" defer></script>
+{% endblock %}
+{% block content %}
+<h1>Mapa de POPs</h1>
+<p class="muted small">Cada punto es un POP, ubicado por sus coordenadas: las que cargó un operador o, si no tiene, las del lugar del grafo externo
+  (se copian al sincronizar la fuente de datos y nunca reemplazan las de un operador). Haga clic en un punto para ver su nemónico y nombre.
+  <a href="/inventory/pops">Volver a la lista</a></p>
+<p class="alert warn" id="map-notice" role="status" hidden>No se pudo cargar el mapa base (¿el navegador no tiene internet?). Se muestran solo los puntos de los POPs.</p>
+<p class="muted small" id="map-summary" aria-live="polite">Cargando…</p>
+<div id="pop-map" class="popmap" data-src="/inventory/pops/map.json" data-tiles="{{ tile_url }}" role="application" aria-label="Mapa de POPs"></div>
+<section class="card" id="map-missing" hidden>
+  <h2>POPs sin coordenadas (<span id="missing-count">0</span>)</h2>
+  <p class="muted small">No aparecen en el mapa. Cargue sus coordenadas en «Editar», o sincronice la fuente de datos si el grafo externo las tiene.</p>
+  <ul id="missing-list" class="small"></ul>
+  <p class="muted small" id="missing-more" hidden></p>
+</section>
+{% endblock %}

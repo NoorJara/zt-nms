@@ -51,6 +51,40 @@ def validate_nemonico(value: str | None) -> str | None:
     return code
 
 
+# A POP whose coordinates came from an external source (not typed by an operator) carries
+# attrs["coords_source"] = "datasource:<name>". Coordinates without it are the operator's own.
+COORDS_SOURCE_KEY = "coords_source"
+COORDS_SOURCE_PREFIX = "datasource:"
+
+
+def coords_are_inherited(site: Site) -> bool:
+    return str((site.attrs or {}).get(COORDS_SOURCE_KEY, "")).startswith(COORDS_SOURCE_PREFIX)
+
+
+def inherit_coords(site: Site, lat: float | None, lon: float | None, source: str) -> str:
+    """Fallback coordinates from an external source. Never overwrites an operator's own: returns
+    ``"set"`` (they were empty), ``"updated"`` (they were inherited and changed), ``"same"``,
+    ``"manual"`` (kept: the operator's) or ``"none"`` (the source has no usable coordinates)."""
+    if lat is None or lon is None:
+        return "none"
+    try:
+        validate_coords(lat, lon)
+    except PopError:
+        return "none"
+    mark = {**(site.attrs or {}), COORDS_SOURCE_KEY: f"{COORDS_SOURCE_PREFIX}{source}"}
+    if site.lat is None and site.lon is None:
+        site.lat, site.lon, site.attrs = lat, lon, mark
+        return "set"
+    if not coords_are_inherited(site):
+        return "manual"
+    if (site.lat, site.lon) == (lat, lon) and site.attrs.get(COORDS_SOURCE_KEY) == mark[
+        COORDS_SOURCE_KEY
+    ]:
+        return "same"
+    site.lat, site.lon, site.attrs = lat, lon, mark
+    return "updated"
+
+
 def validate_coords(lat: float | None, lon: float | None) -> None:
     if lat is not None and not -90 <= lat <= 90:
         raise PopError("La latitud debe estar entre -90 y 90.")
@@ -144,6 +178,9 @@ async def apply_fields(
     new_lat = site.lat if lat is UNSET else lat
     new_lon = site.lon if lon is UNSET else lon
     validate_coords(new_lat, new_lon)
+    if (new_lat, new_lon) != (site.lat, site.lon) and coords_are_inherited(site):
+        # the operator typed other coordinates: from now on they are theirs
+        site.attrs = {k: v for k, v in site.attrs.items() if k != COORDS_SOURCE_KEY}
     site.lat, site.lon = new_lat, new_lon
     await db.flush()
     return site

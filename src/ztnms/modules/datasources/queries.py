@@ -45,6 +45,25 @@ def as_list(value: Any) -> list[str]:
     return [p for p in _SPLIT.split(s) if p] if s else []
 
 
+def coordinate(value: Any, limit: float) -> float | None:
+    """A latitude/longitude as the graph may hold it (number, or text with a decimal comma)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        return None
+    return number if abs(number) <= limit and number == number else None  # NaN is not a place
+
+
+def usable_coords(lat: Any, lon: Any) -> tuple[float | None, float | None]:
+    """Both or neither; (0, 0) is a missing value in disguise, not a place."""
+    la, lo = coordinate(lat, 90.0), coordinate(lon, 180.0)
+    if la is None or lo is None or (la == 0 and lo == 0):
+        return None, None
+    return la, lo
+
+
 def lag_class(value: Any) -> str | None:
     s = text(value)
     return s.lower() if s else None
@@ -141,13 +160,14 @@ async def site(client: GraphClient, schema: Schema, nemo: str) -> dict[str, Any]
     if not rows:
         return None
     s = rows[0]["s"]
+    lat, lon = usable_coords(s.get("lat"), s.get("lon"))
     return {
         "nemo": text(s.get("nemo")),
         "name": text(s.get("name")),
         "region": text(s.get("region")),
         "comuna": text(s.get("comuna")),
-        "lat": s.get("lat"),
-        "lon": s.get("lon"),
+        "lat": lat,
+        "lon": lon,
         "status": text(s.get("status")),
     }
 

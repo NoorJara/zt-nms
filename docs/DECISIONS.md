@@ -829,3 +829,25 @@ equipos TX junto a cada salto (necesita los equipos como nodos monitoreados); ru
 tipo se muestran una por una, sin fusionar; el cruce por `chassis_id`/`lldp_sys_name` y por nemónico del host (no se usan hoy); tipos Zabbix y PRTG (M14).
 **Consecuencias:** dependencia nueva `neo4j` (driver oficial); migración 0023 (`make migrate`); módulo `datasources` en `ZTNMS_MODULES`; servicio de lab
 `zt-lab-neo4j` (puertos solo en 127.0.0.1); `ModuleManifest.extra_api` (un módulo puede colgar rutas REST de varios prefijos, aquí `pops` y `nodes`).
+
+## ADR-046 · 2026-11-14 · aceptada · Mapa de POPs (Leaflet + OpenStreetMap) y coordenadas de respaldo desde el grafo externo
+**Contexto:** el operador quiere ver los POP sobre un mapa de Chile. Los POP que vienen del grafo externo (ADR-045) no tenían coordenadas locales,
+aunque su «Lugar» las tiene (`latitud`/`longitud` en el mapa de esquema).
+**Decisiones:**
+1. **Pestaña «Mapa»** junto a «POPs» (`/inventory/pops/map`; datos en `/inventory/pops/map.json`). Un punto por POP con coordenadas (popup con nemónico,
+   nombre, comuna y origen de las coordenadas); **los POP sin coordenadas se listan aparte** (con su total), nunca se omiten en silencio. Fase 1: solo
+   puntos; los enlaces/topología sobre el mapa quedan para una fase 2.
+2. **Coordenadas de respaldo.** Al sincronizar una fuente, la latitud/longitud del Lugar se copia al POP con el mismo nemónico **solo si el POP no tiene
+   coordenadas o tiene las heredadas antes** (`site.attrs["coords_source"] = "datasource:<fuente>"`). **Las coordenadas de un operador nunca se pisan**:
+   las que no llevan esa marca son suyas, y si el operador cambia a mano unas heredadas, la marca se borra y pasan a ser suyas (guardar el formulario sin
+   cambiar las coordenadas no las convierte en manuales). Se toleran los valores raros del grafo: texto con coma decimal se convierte; fuera de rango,
+   NaN o `(0, 0)` se tratan como «sin coordenadas»; el grafo que pierde unas coordenadas no borra las ya heredadas. Sin migración (usa `attrs`).
+3. **Leaflet 1.9.4 vendorizado** (BSD-2; hash en `VENDOR.md`, verificado por el test existente; idéntico en jsDelivr y unpkg). Los POP se dibujan como
+   `circleMarker` (vectoriales, canvas para miles de puntos): no hace falta ninguna imagen de Leaflet. Todo texto del servidor entra por `textContent`.
+4. **Excepción acotada a «la web no carga nada de internet».** Las **teselas de OpenStreetMap** son imágenes que descarga el **navegador del operador**
+   (no el servidor), configurables con `ZTNMS_MAP_TILE_URL` (por defecto OSM, sin API key; **vacío = sin mapa base**, solo los puntos). La CSP añade ese
+   único host a `img-src` (nada más cambia: sin scripts ni estilos externos). Sin internet en el navegador, el mapa muestra los puntos con un aviso. Cada
+   vista del mapa envía a ese servidor de teselas la IP del navegador y la zona que mira: quien no lo quiera, deja la variable vacía. La atribución a
+   OpenStreetMap se muestra en el mapa.
+**Sin verificar:** el mapa **no se vio en un navegador** (la VM no tiene): se probaron los datos, la página, los archivos servidos y la CSP, no el
+dibujo de Leaflet bajo esa CSP. Las coordenadas del grafo real no se han visto (el lab ficticio sí las trae).

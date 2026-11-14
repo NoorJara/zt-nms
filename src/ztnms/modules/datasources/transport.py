@@ -159,6 +159,33 @@ async def node_views(db: AsyncSession, box: SecretBox, node: Node) -> list[dict[
 # --- the snapshot written by the worker -----------------------------------------------------
 
 
+async def _inherit_coordinates(
+    db: AsyncSession, source: DataSource, results: list[tuple[str, Any]]
+) -> dict[str, int]:
+    """Copy the external place's coordinates to the local POP as a fallback: only where the POP has
+    none, or has the ones inherited earlier. An operator's own coordinates are never replaced."""
+    from sqlalchemy import select
+
+    from ztnms.core import pops
+
+    counts = {"set": 0, "updated": 0, "same": 0, "manual": 0, "none": 0}
+    found = {
+        k.removeprefix("pop:"): v["site"]
+        for k, v in results
+        if k.startswith("pop:") and isinstance(v, dict) and v.get("found")
+    }
+    if not found:
+        return counts
+    sites = (await db.execute(select(Site).where(Site.nemonico.in_(list(found))))).scalars()
+    for site in sites:
+        if site.nemonico is None:
+            continue
+        place = found[site.nemonico]
+        outcome = pops.inherit_coords(site, place.get("lat"), place.get("lon"), source.name)
+        counts[outcome] += 1
+    return counts
+
+
 async def snapshot(
     db: AsyncSession, box: SecretBox, source: DataSource, *, concurrency: int = 6
 ) -> dict[str, Any]:
@@ -203,9 +230,11 @@ async def snapshot(
         await client.close()
     for key, payload in results:
         await cache.store(db, source.id, key, payload, origin="snapshot")
+    coords = await _inherit_coordinates(db, source, results)
     pruned = await cache.prune(db, source.id)
     await db.flush()
     return {
+        "coords": coords,
         "pops": len(nemos),
         "nodes": len(nodes),
         "stored": len(results),

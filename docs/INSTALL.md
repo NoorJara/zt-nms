@@ -163,6 +163,10 @@ En una actualización `install.sh`:
   Neo4j **se configura desde la web** (URI, usuario, contraseña, mapa de esquema); no hay variables `ZTNMS_NEO4J_*`. zt-nms solo lee. Sin fuentes
   configuradas nada cambia. La imagen incluye el driver `neo4j`; el servidor Neo4j es externo (no va en el compose del producto).
 
+- Mapa de POPs (ADR-046): pestaña «Mapa» junto a «POPs». Variable nueva `ZTNMS_MAP_TILE_URL` (opcional; por defecto las teselas de OpenStreetMap, que
+  descarga el navegador del operador: requiere internet **en ese navegador**, no en el servidor). Vacía = sin mapa base, solo los puntos. La CSP permite
+  imágenes solo de ese host. Sin migración.
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms
