@@ -66,6 +66,11 @@ async def gather_poller(db: AsyncSession, settings: Settings) -> Metrics:
             )
         )
     ).scalar_one()
+    monitored = (
+        await db.execute(
+            text("SELECT count(*) FROM monitored_item WHERE enabled AND origin <> 'internal'")
+        )
+    ).scalar_one()
     alive = row["cycles"] > 0
     max_lag = _f(row["max_lag"])
     return {
@@ -77,6 +82,7 @@ async def gather_poller(db: AsyncSession, settings: Settings) -> Metrics:
         "system.poller.active_tasks": (_f(tasks), None),
         "system.poller.max_lag_s": (round(max_lag, 2), "s"),
         "system.poller.lag_cycles": (round(max_lag / CYCLE_S, 2), None),
+        "system.poller.monitored_items": (_f(monitored), None),
         "system.poller.last_cycle_age_s": (round(_f(row["age_s"]) if alive else 9999.0, 1), "s"),
     }
 

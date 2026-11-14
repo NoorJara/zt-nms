@@ -438,3 +438,92 @@ def test_discovery_metrics(settings: Settings) -> None:
             await engine.dispose()
 
     run(go())
+
+
+def test_health_api_status_codes(settings: Settings) -> None:
+    run(_wipe(settings))
+    viewer = make_user(settings, UserRole.VIEWER, tag="hapi")
+
+    async def set_value(metric: str, value: float | None, *, age_s: float | None = None) -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await db.execute(
+                    text(
+                        "UPDATE monitored_item m SET "
+                        "last_value = COALESCE(:v, m.last_value), "
+                        "last_at = CASE WHEN CAST(:age AS float8) IS NULL THEN m.last_at "
+                        "ELSE now() - make_interval(secs => CAST(:age AS float8)) END "
+                        "FROM catalog_item c WHERE c.id = m.catalog_item_id "
+                        "AND m.origin = 'internal' "
+                        "AND (:metric = '*' OR c.metric_key = :metric)"
+                    ),
+                    {"v": value, "metric": metric, "age": age_s},
+                )
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    async def collect() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            await collector.collect_once(create_session_factory(engine), settings)
+        finally:
+            await engine.dispose()
+
+    try:
+        with client_for(settings, MODULES) as c:
+            assert c.get("/api/v1/system/health").status_code in (401, 303)  # needs a session
+            login(c, viewer)
+            nothing = c.get("/api/v1/system/health")  # the collector has not run yet
+            assert nothing.status_code == 200
+            assert nothing.json()["status"] == "unknown"
+
+            run(_cycles(settings, [(0, 4, 1500, 0.2), (1, 4, 1500, 0.1)]))
+            run(collect())
+            ok = c.get("/api/v1/system/health")
+            assert ok.status_code == 200, ok.text
+            body = ok.json()
+            assert body["status"] == "ok"
+            assert set(body["subsystems"]) == {"poller", "db", "trapd", "discovery"}
+            poller = body["subsystems"]["poller"]
+            assert poller["status"] == "ok"
+            assert (
+                poller["metrics"]["nodes_per_cycle"] == 4.0
+            )  # keys without the system.poller. prefix
+            assert {"cycles_per_min", "avg_cycle_ms", "lag_cycles"} <= set(poller["metrics"])
+            assert "connections" in body["subsystems"]["db"]["metrics"]
+            assert "pending" in body["subsystems"]["discovery"]["metrics"]
+            assert body["collector"]["age_s"] < 60
+
+            # a degraded component -> 503, with the reason
+            run(set_value("system.poller.lag_cycles", 3.0))
+            bad = c.get("/api/v1/system/health")
+            assert bad.status_code == 503
+            assert bad.json()["status"] == "degraded"
+            assert bad.json()["subsystems"]["poller"]["status"] == "degraded"
+            assert "ciclos" in bad.json()["subsystems"]["poller"]["reasons"][0]
+            assert bad.json()["subsystems"]["db"]["status"] == "ok"  # the others stay as they were
+            run(set_value("system.poller.lag_cycles", 0.5))
+            run(set_value("system.db.connections_pct", 91.0))
+            db_bad = c.get("/api/v1/system/health")
+            assert db_bad.status_code == 503
+            assert db_bad.json()["subsystems"]["db"]["status"] == "degraded"
+            run(set_value("system.db.connections_pct", 10.0))
+            # the trap receiver silent while nodes could send traps
+            run(set_value("system.trapd.expected_sources", 2.0))
+            run(set_value("system.trapd.silent_s", 900.0))
+            run(set_value("system.trapd.stats_age_s", 10.0))
+            tr = c.get("/api/v1/system/health")
+            assert tr.status_code == 503
+            assert "min" in tr.json()["subsystems"]["trapd"]["reasons"][0]
+            run(set_value("system.trapd.silent_s", 10.0))
+            assert c.get("/api/v1/system/health").status_code == 200  # recovered
+            # the collector itself stopped
+            run(set_value("*", None, age_s=900.0))
+            stale = c.get("/api/v1/system/health")
+            assert stale.status_code == 503
+            assert stale.json()["subsystems"]["collector"]["status"] == "degraded"
+    finally:
+        cleanup(settings)
+        run(_wipe(settings))
