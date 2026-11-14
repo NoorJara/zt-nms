@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import node_interfaces
 from ztnms.core.models import Event, Node, NodeComponent
 
 STATUSES = ("up", "down", "warning", "unmonitored")
@@ -57,9 +58,10 @@ _LIVE = f"WHERE m.enabled AND c.gone_at IS NULL AND m.last_at > now() - {FRESH} 
 
 
 async def _live_problems(db: AsyncSession) -> tuple[int | None, int | None]:
-    """From the poller's last readings: interfaces whose error/discard rate is above zero, and
-    optics outside their own (discovered) warning limits. None when nothing is being polled, so
-    the page says "sin datos" instead of an invented zero."""
+    """From the poller's last readings: UNIQUE interfaces with an error/discard rate above zero, and
+    UNIQUE interfaces whose optic is outside its own (discovered) warning limits (Rx and Tx of one
+    interface count once). The same definition as the tables behind the counters
+    (``node_interfaces``). None when nothing is being polled: "sin datos", not an invented zero."""
     seen = (
         await db.execute(
             text(
@@ -68,37 +70,8 @@ async def _live_problems(db: AsyncSession) -> tuple[int | None, int | None]:
             )
         )
     ).one()
-    errors: int | None = None
-    if seen[0]:
-        errors = int(
-            (
-                await db.execute(
-                    text(
-                        f"SELECT count(DISTINCT (c.node_id, c.instance)) {_JOIN}{_LIVE}"
-                        f"AND m.last_value > 0 AND c.metric_key IN {ERROR_METRICS}"
-                    )
-                )
-            ).scalar_one()
-        )
-    degraded: int | None = None
-    if seen[1]:
-        limit_low = "(c.attrs->'thresholds'->>'warn_low')::float8"
-        limit_high = "(c.attrs->'thresholds'->>'warn_high')::float8"
-        degraded = int(
-            (
-                await db.execute(
-                    text(
-                        f"SELECT count(DISTINCT (c.node_id, c.instance)) {_JOIN}{_LIVE}"
-                        f"AND c.metric_key IN {OPTIC_METRICS} AND "
-                        f"((c.attrs->'thresholds'->>'warn_low' IS NOT NULL "
-                        f"  AND m.last_value < {limit_low}) "
-                        f"OR (c.attrs->'thresholds'->>'warn_high' IS NOT NULL "
-                        f"  AND m.last_value > {limit_high}))"
-                    )
-                )
-            ).scalar_one()
-        )
-    return errors, degraded
+    errors, optics = await node_interfaces.bad_pairs(db)
+    return (len(errors) if seen[0] else None, len(optics) if seen[1] else None)
 
 
 async def poller_health(db: AsyncSession) -> dict[str, Any] | None:

@@ -96,6 +96,10 @@ async def _seed(settings: Settings) -> None:
             await poll(nodes[0], "if.in_errors", "Gi1", 4)  # errors on thi-uno Gi1
             await poll(nodes[0], "if.in_errors", "Gi3", 0)
             await poll(nodes[1], "optic.rx_power", "Gi3", -30.0, {"warn_low": -20.0})  # degraded
+            # Rx AND Tx of the same interface are bad: still ONE interface with an optical problem
+            await poll(nodes[1], "optic.tx_power", "Gi3", -30.0, {"warn_low": -20.0})
+            # a transceiver whose port is not in the node's interface inventory (no "Gi9" row)
+            await poll(nodes[0], "optic.rx_power", "Gi9", -31.0, {"warn_low": -20.0})
             await db.commit()
     finally:
         await engine.dispose()
@@ -146,7 +150,7 @@ def test_home_counters_filter_the_global_interface_table(settings: Settings) -> 
                 "all": {(n, i) for n in both for i in ("Gi1", "Gi2", "Gi3")},
                 "active": {(n, i) for n in both for i in ("Gi1", "Gi3")},
                 "errors": {("thi-uno", "Gi1")},
-                "degraded_power": {("thi-dos", "Gi3")},
+                "degraded_power": {("thi-dos", "Gi3"), ("thi-uno", "Gi9")},
             }
             highlight = {"active": "Activas", "errors": "Con errores"}
             highlight["degraded_power"] = "Potencias degradadas"
@@ -161,6 +165,31 @@ def test_home_counters_filter_the_global_interface_table(settings: Settings) -> 
                 chosen = [v for v in LABELS.values() if _tile(frag.text, v)[1]]
                 assert chosen == ([highlight[flt]] if flt in highlight else [])
 
+            # the counter and the table agree: unique interfaces, one row each (Rx+Tx count once),
+            # also for the port that has readings but no inventory row
+            for flt, key in (("degraded_power", "degraded_optics"), ("errors", "with_errors")):
+                table = c.get(
+                    "/inventory/interfaces/table", params={"filter": flt, "per_page": 500}
+                )
+                m = re.search(r"(\d+) interfaces \(", table.text)
+                assert m, flt
+                assert int(m.group(1)) == real[key], (flt, m.group(1), real[key])
+                assert len(re.findall(r"<code>[^<]+</code>", table.text)) == int(m.group(1))
+            orphan = c.get(
+                "/inventory/interfaces/table", params={"filter": "degraded_power", "per_page": 500}
+            )
+            assert "sin ficha de interfaz" in orphan.text
+            # a node's own page counts the same way: thi-uno has 1 degraded port (the orphan)
+            nid = run(_node_id(settings, "198.18.87.1"))
+            own = c.get(f"/inventory/nodes/{nid}")
+            assert _node_tile(own.text, "Potencias degradadas") == "1"
+            assert _node_tile(own.text, "Total") == "3"  # the inventory is still 3 interfaces
+            frag = c.get(f"/inventory/nodes/{nid}/interfaces", params={"filter": "degraded_power"})
+            assert "Gi9" in frag.text
+            assert (
+                "Gi9"
+                not in c.get(f"/inventory/nodes/{nid}/interfaces", params={"filter": "all"}).text
+            )
             # the same click clears the filter: the selected tile points at filter=all
             on = c.get("/inventory/interfaces/table", params={"filter": "errors"}).text
             clear = (
@@ -182,3 +211,22 @@ def test_home_counters_filter_the_global_interface_table(settings: Settings) -> 
     finally:
         cleanup(settings)
         run(_wipe(settings))
+
+
+async def _node_id(settings: Settings, ip: str) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            return int((await db.execute(select(Node.id).where(Node.mgmt_ip == ip))).scalar_one())
+    finally:
+        await engine.dispose()
+
+
+def _node_tile(html: str, label: str) -> str:
+    m = re.search(
+        r'<a class="tile[^"]*"\s+href="/inventory/nodes/\d+\?ifilter=\w+#interfaces"[^>]*>\s*'
+        rf'<span class="tile-n">([^<]*)</span><span class="tile-l">{label}',
+        html,
+    )
+    assert m, label
+    return m.group(1)
