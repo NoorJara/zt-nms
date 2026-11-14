@@ -389,3 +389,52 @@ def test_the_receiver_writes_its_counters(settings: Settings) -> None:
     assert (data["received"], data["unknown_source"], data["duplicates"]) == (7, 3, 2)
     assert data["last_trap_at"] == 1234.5
     assert "started_at" in data
+
+
+def test_discovery_metrics(settings: Settings) -> None:
+    from ztnms.core import inventory as inv
+    from ztnms.core.models import NodeStage
+
+    async def go() -> None:
+        engine = create_engine(settings, pool_size=1)
+        factory = create_session_factory(engine)
+        try:
+            async with factory() as db:
+                base = await metrics.gather_discovery(db, settings)
+                site = await inv.save_site(db, site=None, name="tsh-disc")
+                nodes = []
+                for i in range(1, 4):
+                    n = await inv.create_node(
+                        db, mgmt_ip=f"198.18.90.{i}", site_id=site.id, role=inv.NodeRole.OTHER,
+                        snmp_credential_id=None,
+                    )  # fmt: skip
+                    nodes.append(n)
+                nodes[2].last_discovery_at = datetime.now(UTC) - timedelta(seconds=120)
+                db.add(
+                    NodeStage(node_id=nodes[0].id, stage="identify", status="pending", result={})
+                )
+                db.add(
+                    NodeStage(node_id=nodes[0].id, stage="discover", status="pending", result={})
+                )
+                db.add(
+                    NodeStage(node_id=nodes[1].id, stage="identify", status="running", result={})
+                )
+                db.add(NodeStage(node_id=nodes[2].id, stage="identify", status="ok", result={}))
+                await db.commit()
+            async with factory() as db:
+                m = await metrics.gather_discovery(db, settings)
+                assert (
+                    m["system.discovery.pending"][0] - base["system.discovery.pending"][0] == 1
+                )  # NODES, not stages
+                assert m["system.discovery.running"][0] - base["system.discovery.running"][0] == 1
+                assert m["system.discovery.last_completed_age_s"][0] < 130
+                assert m["system.discovery.last_completed_ts"][0] > 1.7e9
+                assert all(k.startswith("system.discovery.") for k in m)
+        finally:
+            async with factory() as db:
+                await db.execute(text("DELETE FROM node WHERE host(mgmt_ip) LIKE '198.18.90.%'"))
+                await db.execute(text("DELETE FROM site WHERE name = 'tsh-disc'"))
+                await db.commit()
+            await engine.dispose()
+
+    run(go())

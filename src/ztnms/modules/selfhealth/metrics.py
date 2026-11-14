@@ -183,7 +183,39 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
     return out
 
 
-GATHERERS = (gather_poller, gather_db, gather_trapd)
+async def gather_discovery(db: AsyncSession, settings: Settings) -> Metrics:
+    """Discovery: nodes waiting for it, nodes being discovered now, when the last one finished."""
+    pending, running = (
+        await db.execute(
+            text(
+                "SELECT count(DISTINCT s.node_id) FILTER (WHERE s.status = 'pending'), "
+                "count(DISTINCT s.node_id) FILTER (WHERE s.status = 'running') "
+                "FROM node_stage s JOIN node n ON n.id = s.node_id WHERE n.origin <> 'internal'"
+            )
+        )
+    ).one()
+    last = (
+        await db.execute(
+            text(
+                "SELECT EXTRACT(EPOCH FROM max(last_discovery_at)), "
+                "EXTRACT(EPOCH FROM (now() - max(last_discovery_at))) "
+                "FROM node WHERE origin <> 'internal'"
+            )
+        )
+    ).one()
+    return {
+        "system.discovery.pending": (_f(pending), None),
+        "system.discovery.running": (_f(running), None),
+        # epoch seconds of the last completed discovery (0 = none yet) and how long ago it was
+        "system.discovery.last_completed_ts": (_f(last[0]), "s"),
+        "system.discovery.last_completed_age_s": (
+            round(_f(last[1]), 1) if last[0] else 9999.0,
+            "s",
+        ),
+    }
+
+
+GATHERERS = (gather_poller, gather_db, gather_trapd, gather_discovery)
 
 
 async def gather_all(db: AsyncSession, settings: Settings) -> Metrics:
