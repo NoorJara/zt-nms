@@ -27,7 +27,11 @@ log = get_logger("ztnms.catalog")
 Viewer = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.view"))]
 Manager = Annotated[auth.SessionInfo, Depends(require_permission("core.catalog.manage"))]
 
-FILTERS = ("up", "traffic", "lldp", "physical", "sub")
+FILTERS = ("up", "traffic", "lldp", "physical", "sub", "values")
+# Display order of the groups on the page (the user's M10 order); LLDP goes last.
+ORDER = ("base", "interfaces", "mpls", "optics", "protocols", "environment", "alarms", "lldp")
+INVENTORY_KINDS = ("entity",)
+ALARM_KINDS = ("active_alarm",)
 
 
 async def counts_by_category(db: DB, node_id: int) -> dict[str, dict[str, int]]:
@@ -44,6 +48,28 @@ def _interface_ok(attrs: dict[str, Any], flt: set[str]) -> bool:
     if "physical" in flt and not attrs.get("physical"):
         return False
     return not ("sub" in flt and "." not in str(attrs.get("_key", "")))
+
+
+def _has_values(items: list[tuple[CatalogItem, MonitoredItem | None]]) -> bool:
+    """An optic "with values": a reading at discovery or from the poller."""
+    return any(
+        i.attrs.get("value_at_discovery") is not None
+        or (m is not None and m.last_value is not None)
+        for i, m in items
+    )
+
+
+async def _components(db: DB, node_id: int, kinds: tuple[str, ...]) -> list[NodeComponent]:
+    res = await db.execute(
+        select(NodeComponent)
+        .where(
+            NodeComponent.node_id == node_id,
+            NodeComponent.kind.in_(kinds),
+            NodeComponent.valid_to.is_(None),
+        )
+        .order_by(NodeComponent.id)
+    )
+    return list(res.scalars())
 
 
 async def _rows(
@@ -72,6 +98,8 @@ async def _rows(
         a = attrs.get(instance, {})
         if category == pol.Category.INTERFACES.value and flt and not _interface_ok(a, flt):
             continue
+        if category == pol.Category.OPTICS.value and "values" in flt and not _has_values(items):
+            continue
         out.append((instance, a, items))
     return out
 
@@ -84,10 +112,12 @@ async def node_catalog(
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     counts = await counts_by_category(db, node_id)
-    cats = [c for c in pol.Category if counts.get(c.value, {}).get("total")]
-    current = category if category in {c.value for c in cats} else (cats[0].value if cats else "")
+    by_value = {c.value: c for c in pol.Category}
+    cats = [by_value[v] for v in ORDER if counts.get(v, {}).get("total")]
     flt = {f for f in FILTERS if request.query_params.get(f)}
-    rows = await _rows(db, node_id, current, flt) if current else []
+    sections = [{"category": c, "rows": await _rows(db, node_id, c.value, flt)} for c in cats]
+    inventory = await _components(db, node_id, INVENTORY_KINDS)
+    alarms = await _components(db, node_id, ALARM_KINDS)
     policy = await pol.effective_policy(db, node, get_state(request).settings)
     can_manage = UserRole(info.user.role).at_least(
         get_state(request).permissions["core.catalog.manage"]
@@ -99,8 +129,10 @@ async def node_catalog(
         node=node,
         counts=counts,
         categories=cats,
-        current=current,
-        rows=rows,
+        sections=sections,
+        opened=category,
+        inventory=inventory,
+        alarms=alarms,
         filters=flt,
         policy=policy,
         can_manage=can_manage,

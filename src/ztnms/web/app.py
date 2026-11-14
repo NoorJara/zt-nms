@@ -101,7 +101,7 @@ def _asset_version() -> str:
     import hashlib
 
     digest = hashlib.sha256()
-    for rel in ("css/app.css", "js/topology.js"):
+    for rel in ("css/app.css", "js/topology.js", "js/catalog.js"):
         path = WEB_DIR / "static" / rel
         if path.is_file():
             digest.update(path.read_bytes())

@@ -168,3 +168,8 @@ path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, pa
 .spark { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
 .spark-na { font-size: .7rem; fill: #98a2b3; }
 .reason { color: #b42318; margin: .1rem 0; }
+
+/* Catalog (M10): one collapsible group per category */
+details.cat { margin: .6rem 0; border: 1px solid var(--border, #d0d5dd); border-radius: 6px; padding: .3rem .7rem; }
+details.cat > summary { cursor: pointer; padding: .3rem 0; }
+form.quick { align-items: center; flex-wrap: wrap; gap: .8rem; margin: .6rem 0; }

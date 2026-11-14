@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Catálogo — {{ node.label }}{% endblock %}
+{% block head %}<script src="/static/js/catalog.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Catálogo de <a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></h1>
 {% if request.query_params.get('saved') %}{% set s = request.query_params.get('saved').split('-') %}<p class="alert ok">Guardado: {{ s[0] }} activados, {{ s[1] }} desactivados.</p>{% endif %}
@@ -7,34 +8,33 @@
   Modo de la política: <strong>{{ 'activar recomendados automáticamente' if policy.catalog_mode.value == 'auto' else 'preguntar' }}</strong>.
   Lo activado se consulta desde el poller (M8).</p>
 {% if discovery.get('incomplete') %}<p class="alert warn">Discovery incompleto: {{ discovery.incomplete }}. Suba el presupuesto en la política si hace falta.</p>{% endif %}
-{% if not categories %}
+{% if not categories and not inventory and not alarms %}
 <p class="alert warn">Sin catálogo todavía: el nodo no se ha descubierto (ver «Incorporación» en su ficha).</p>
 {% else %}
-<nav class="tabs row">
-  {% for c in categories %}{% set n = counts[c.value] %}
-  <a href="?category={{ c.value }}"{% if c.value == current %} class="active"{% endif %}>{{ c.label }} <span class="muted small">{{ n.total }} · rec. {{ n.recommended }} · activos {{ n.monitored }}</span></a>
-  {% endfor %}
-</nav>
-{% if current == 'interfaces' %}
-<form method="get" class="row small">
-  <input type="hidden" name="category" value="interfaces">
-  <label class="check"><input type="checkbox" name="up" value="1"{% if 'up' in filters %} checked{% endif %}> solo up</label>
-  <label class="check"><input type="checkbox" name="traffic" value="1"{% if 'traffic' in filters %} checked{% endif %}> con tráfico</label>
+<form method="get" class="row small quick">
+  <input type="hidden" name="category" value="{{ opened }}">
+  <strong>Filtros rápidos:</strong>
+  <label class="check"><input type="checkbox" name="up" value="1"{% if 'up' in filters %} checked{% endif %}> Solo interfaces UP</label>
+  <label class="check"><input type="checkbox" name="traffic" value="1"{% if 'traffic' in filters %} checked{% endif %}> Solo con tráfico &gt; 0</label>
+  <label class="check"><input type="checkbox" name="values" value="1"{% if 'values' in filters %} checked{% endif %}> Solo ópticas con valores</label>
   <label class="check"><input type="checkbox" name="lldp" value="1"{% if 'lldp' in filters %} checked{% endif %}> con vecino LLDP</label>
   <label class="check"><input type="checkbox" name="physical" value="1"{% if 'physical' in filters %} checked{% endif %}> físicas</label>
   <label class="check"><input type="checkbox" name="sub" value="1"{% if 'sub' in filters %} checked{% endif %}> subinterfaces</label>
   <button type="submit">Filtrar</button>
+  {% if filters %}<a href="?category={{ opened }}">Quitar filtros</a>{% endif %}
 </form>
-{% endif %}
-<form method="post" action="/inventory/nodes/{{ node.id }}/catalog/{{ current }}" class="form">
+{% for sec in sections %}{% set c = sec.category %}{% set n = counts[c.value] %}
+<details class="cat" id="cat-{{ c.value }}" data-category="{{ c.value }}"{% if (opened and opened == c.value) or (not opened and loop.first) %} open{% endif %}>
+  <summary><strong>{{ c.label }}</strong> <span class="muted small">{{ n.total }} ítems · ★ {{ n.recommended }} · activos {{ n.monitored }}{% if filters and sec.rows | length != 0 %} · mostradas {{ sec.rows | length }} instancia(s){% endif %}</span></summary>
+<form method="post" action="/inventory/nodes/{{ node.id }}/catalog/{{ c.value }}" class="form" data-catalog-form>
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+  <input type="hidden" name="back" value="{{ request.url.path }}?category={{ c.value }}{% for f in filters %}&amp;{{ f }}=1{% endfor %}">
   <section class="card table-wrap">
-    <p class="muted small">{{ rows | length }} instancia(s) mostradas{% if filters %} con filtros{% endif %}. Las acciones solo afectan lo mostrado.</p>
+    <p class="muted small">{{ sec.rows | length }} instancia(s) mostradas{% if filters %} con filtros{% endif %}. Las acciones solo afectan lo mostrado.</p>
     <table class="table compact">
-      <thead><tr><th>Instancia</th><th>Ítems (marcado = monitorear; ★ recomendado)</th></tr></thead>
+      <thead><tr><th>{% if can_manage %}<input type="checkbox" data-select-all title="Marcar / desmarcar todo lo mostrado" aria-label="Marcar todo en {{ c.label }}">{% endif %} Instancia</th><th>Ítems (marcado = monitorear; ★ recomendado)</th></tr></thead>
       <tbody>
-      {% for instance, attrs, items in rows %}
+      {% for instance, attrs, items in sec.rows %}
       <tr>
         <td class="nowrap">{{ instance }}
           {% if attrs %}<br><span class="muted small">{% if attrs.get('alias') %}{{ attrs.alias }} · {% endif %}{% if 'up' in attrs %}{{ 'up' if attrs.up else 'down' }}{% endif %}{% if attrs.get('physical') %} · física{% endif %}{% if attrs.get('traffic') %} · tráfico{% endif %}{% if attrs.get('lldp_neighbor') %} · LLDP{% endif %}{% if attrs.get('vendor_name') %}{{ attrs.vendor_name }} {{ attrs.get('part_number') or '' }}{% endif %}</span>{% endif %}
@@ -59,7 +59,7 @@
   </section>
   {% if can_manage %}
   <div class="row">
-    <label>Intervalo de la categoría (s) <input name="category_interval" inputmode="numeric" size="6" placeholder="{{ policy.interval_for(current) }}"></label>
+    <label>Intervalo de la categoría (s) <input name="category_interval" inputmode="numeric" size="6" placeholder="{{ policy.interval_for(c.value) }}"></label>
     <button type="submit" name="action" value="save" class="primary">Guardar selección</button>
     <button type="submit" name="action" value="recommended">Activar recomendados</button>
     <button type="submit" name="action" value="all">Activar toda la categoría</button>
@@ -67,5 +67,30 @@
   </div>
   {% endif %}
 </form>
+</details>
+{% endfor %}
+{% if inventory %}
+<details class="cat" id="cat-inventory" data-category="inventory"{% if opened == 'inventory' %} open{% endif %}>
+  <summary><strong>Inventario (ENTITY)</strong> <span class="muted small">{{ inventory | length }} componente(s) · solo lectura</span></summary>
+  <section class="card table-wrap">
+    <table class="table compact">
+      <thead><tr><th>Componente</th><th>Clase</th><th>Modelo</th><th>Serie</th><th>HW</th><th>FW</th><th>SW</th><th>Fabricante</th></tr></thead>
+      <tbody>
+      {% for e in inventory %}{% set a = e.attrs or {} %}
+      <tr><td>{{ e.name or e.key }}{% if a.get('descr') %}<br><span class="muted small">{{ a.descr }}</span>{% endif %}</td><td>{{ a.get('class') or '' }}</td><td>{{ a.get('model') or '' }}</td><td>{{ a.get('serial') or '' }}</td><td>{{ a.get('hw_rev') or '' }}</td><td>{{ a.get('fw_rev') or '' }}</td><td>{{ a.get('sw_rev') or '' }}</td><td>{{ a.get('mfg') or '' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</details>
+{% endif %}
+{% if alarms %}
+<details class="cat" id="cat-active-alarms" data-category="active_alarms"{% if opened == 'alarms' %} open{% endif %}>
+  <summary><strong>Alarmas activas al descubrir</strong> <span class="muted small">{{ alarms | length }} · solo lectura (aparecen y desaparecen, no se muestrean)</span></summary>
+  <section class="card table-wrap"><table class="table compact"><tbody>
+    {% for a in alarms %}<tr><td>{{ a.name or a.key }}</td><td class="muted small">{{ (a.attrs or {}).get('alarm_id') or '' }} {{ (a.attrs or {}).get('para') or '' }}</td></tr>{% endfor %}
+  </tbody></table></section>
+</details>
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -22,6 +22,13 @@ def web(settings: Settings) -> Iterator[TestClient]:
     cleanup(settings)
 
 
+def _section(html: str, category: str) -> str:
+    """The HTML of one category's collapsible group."""
+    m = re.search(rf'<details class="cat" id="cat-{category}".*?</details>', html, re.S)
+    assert m, f"no group for {category}"
+    return m.group(0)
+
+
 def _ids(html: str, name: str) -> list[str]:
     return re.findall(rf'name="{name}" value="(\d+)"', html)
 
@@ -43,17 +50,28 @@ def test_catalog_page_and_selection(web: TestClient, settings: Settings) -> None
     assert "Interfaces" in html
     assert "MPLS" in html
     assert "Ópticas" in html
-    all_ifaces = len(_ids(html, "shown"))
+    all_ifaces = len(_ids(_section(html, "interfaces"), "shown"))
     up_only = web.get(f"/inventory/nodes/{node}/catalog?category=interfaces&up=1&physical=1").text
-    assert "GigabitEthernet0/2/3" not in up_only  # down
-    assert "Eth-Trunk1" not in up_only  # not physical
-    assert 0 < len(_ids(up_only, "shown")) < all_ifaces
+    assert "GigabitEthernet0/2/3" not in _section(up_only, "interfaces")  # down
+    assert "Eth-Trunk1" not in _section(up_only, "interfaces")  # not physical
+    assert 0 < len(_ids(_section(up_only, "interfaces"), "shown")) < all_ifaces
     lldp_only = web.get(f"/inventory/nodes/{node}/catalog?category=interfaces&lldp=1").text
-    assert "GigabitEthernet0/2/0" in lldp_only
-    assert "GigabitEthernet0/2/2" not in lldp_only
+    assert "GigabitEthernet0/2/0" in _section(lldp_only, "interfaces")
+    assert "GigabitEthernet0/2/2" not in _section(lldp_only, "interfaces")
+
+    # M10: all categories on ONE page: collapsible, select-all, quick filters.
+    assert html.count('<details class="cat"') >= 3
+    assert "data-select-all" in html  # the operator can select a whole category
+    assert "Solo interfaces UP" in html
+    assert "Solo con tráfico &gt; 0" in html
+    assert "Solo ópticas con valores" in html
+    assert "★" in html
+    assert "/static/js/catalog.js" in html
+    optics = web.get(f"/inventory/nodes/{node}/catalog?values=1").text
+    assert "Ópticas" in optics
 
     # Activate recommended MPLS items, then deselect one by item.
-    mpls = web.get(f"/inventory/nodes/{node}/catalog?category=mpls").text
+    mpls = _section(web.get(f"/inventory/nodes/{node}/catalog?category=mpls").text, "mpls")
     shown = _ids(mpls, "shown")
     r = web.post(
         f"/inventory/nodes/{node}/catalog/mpls",
@@ -65,7 +83,7 @@ def test_catalog_page_and_selection(web: TestClient, settings: Settings) -> None
         },
     )
     assert r.status_code == 303
-    mpls = web.get(r.headers["location"]).text
+    mpls = _section(web.get(r.headers["location"]).text, "mpls")
     checked = re.findall(r'name="item" value="(\d+)" checked', mpls)
     assert 0 < len(checked) <= len(shown)
     keep = checked[1:]
