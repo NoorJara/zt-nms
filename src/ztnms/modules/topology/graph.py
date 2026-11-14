@@ -65,6 +65,126 @@ def edge_state(a_status: str, b_status: str, *, active: bool, both_sides: bool, 
     return "ok"
 
 
+@dataclass(frozen=True, slots=True)
+class Verdict:
+    """What a link is: colour class, the word the UI shows and WHY (for tooltips and the panel)."""
+
+    state: str  # ok | degraded | down | warn | unknown
+    status: str  # OK | DEGRADADO | DOWN | DUDOSO | SIN DATOS
+    headline: str  # "DEGRADADO (Rx -28.0 dBm)" for degraded, else the status
+    reason: str
+
+
+STATUS_WORD = {
+    "ok": "OK",
+    "degraded": "DEGRADADO",
+    "down": "DOWN",
+    "warn": "DUDOSO",
+    "unknown": "SIN DATOS",
+}
+
+
+def _node_note(node: Node | None, what: str) -> str:
+    if node is None:
+        return ""
+    detail = f" ({node.mon_detail})" if node.mon_detail else ""
+    return f"nodo {node.label} {what}{detail}"
+
+
+def judge(
+    a: Node | None,
+    b: Node | None,
+    a_end: health.Health,
+    b_end: health.Health,
+    *,
+    active: bool,
+    both_sides: bool,
+) -> Verdict:
+    """Colour and reason of an LLDP link. ``b`` is None when the neighbour is not in zt-nms.
+
+    Priority: red (an end is down / has no light, or a node does not answer) > orange (degraded
+    power) > amber (doubtful) > green > grey. A node in WARNING for a reason that is not the link's
+    (a recent reboot, a failed stage) does NOT make a link amber when BOTH ends have real port data
+    and it is healthy: the link is judged by its own ports. WARNING only paints the link amber when
+    there is no port/power data to judge it directly."""
+    h = health.combine([a_end, b_end])
+    stats = {"a": a.mon_status if a else "unmonitored", "b": b.mon_status if b else "external"}
+    if h.level == "down":
+        return Verdict("down", "DOWN", "DOWN", h.reason)
+    down_nodes = [n for n in (a, b) if n is not None and n.mon_status == "down"]
+    if down_nodes:
+        reason = "; ".join(_node_note(n, "DOWN: no responde por SNMP") for n in down_nodes)
+        return Verdict("down", "DOWN", "DOWN", reason)
+    if h.level == "degraded":
+        return Verdict("degraded", "DEGRADADO", h.headline(), h.reason)
+    both_data = a_end.level != "na" and b_end.level != "na" and b is not None
+    base = edge_state(
+        stats["a"], stats["b"], active=active, both_sides=both_sides, known=b is not None
+    )
+    warning_nodes = [n for n in (a, b) if n is not None and n.mon_status == "warning"]
+    unmonitored = [n for n in (a, b) if n is not None and n.mon_status == "unmonitored"]
+    if both_data and h.level == "ok" and not unmonitored:  # (an unmonitored node stays grey)
+        # judged by its own ports: a node WARNING that is not the link's does not colour it
+        reasons = []
+        if not active:
+            reasons.append("LLDP perdido: el vecino dejó de verse")
+        if not both_sides:
+            reasons.append("visto por un solo extremo")
+        if reasons:
+            return Verdict("warn", "DUDOSO", "DUDOSO", "; ".join(reasons))
+        note = "; ".join(_node_note(n, "en WARNING, ajeno al enlace") for n in warning_nodes)
+        return Verdict("ok", "OK", "OK", note)
+    if base == "warn":
+        reasons = [_node_note(n, "en WARNING") for n in warning_nodes]
+        if not active:
+            reasons.append("LLDP perdido: el vecino dejó de verse")
+        if not both_sides:
+            reasons.append("visto por un solo extremo")
+        if warning_nodes:
+            reasons.append("sin datos de puerto ni potencia para juzgar el enlace directamente")
+        return Verdict("warn", "DUDOSO", "DUDOSO", "; ".join(r for r in reasons if r))
+    if base == "unknown":
+        if b is None:
+            why = "vecino fuera de zt-nms: sin datos del otro extremo"
+        else:
+            unmon = [n for n in (a, b) if n is not None and n.mon_status == "unmonitored"]
+            why = (
+                "; ".join(_node_note(n, "sin monitorear") for n in unmon)
+                if unmon
+                else "sin datos de puerto ni potencia"
+            )
+        return Verdict("unknown", "SIN DATOS", "SIN DATOS", why)
+    return Verdict("ok", "OK", "OK", "sin datos de puerto: solo el estado de los nodos y LLDP")
+
+
+async def neighbour_verdict(db: AsyncSession, row: LldpNeighbor, limits: health.Limits) -> Verdict:
+    """The same verdict as the graph, for the link panel (one stored LLDP row)."""
+    a = await db.get(Node, row.node_id)
+    b = await db.get(Node, row.remote_node_id) if row.remote_node_id else None
+    ends = await health.load_ends(db, [n for n in (row.node_id, row.remote_node_id) if n])
+    reverse = (
+        (
+            await db.execute(
+                select(LldpNeighbor.id).where(
+                    LldpNeighbor.node_id == row.remote_node_id,
+                    LldpNeighbor.remote_node_id == row.node_id,
+                )
+            )
+        ).first()
+        is not None
+        if row.remote_node_id
+        else True  # a neighbour outside zt-nms cannot report back: not "seen by one end"
+    )
+    return judge(
+        a,
+        b,
+        health.end_health(ends, row.node_id, row.local_if, limits),
+        health.end_health(ends, row.remote_node_id, row.remote_if, limits),
+        active=row.state == "active",
+        both_sides=reverse,
+    )
+
+
 async def build_graph(
     db: AsyncSession, flt: Filters, limits: health.Limits | None = None
 ) -> dict[str, Any]:
@@ -203,19 +323,16 @@ async def build_graph(
         {int(x[1:]) for e in edges.values() if e.kind == "lldp" for x in (e.a, e.b) if x[0] == "n"},
     )
     broken_ghosts: set[str] = set()
-    link_health: dict[int, tuple[health.Health, str, str]] = {}
+    link_health: dict[int, tuple[health.Health, health.Health]] = {}
     for e in edges.values():
         if e.kind != "lldp" or e.a not in status_of or (e.b not in status_of and e.b not in ghosts):
             continue
         a_node = int(e.a[1:]) if e.a[0] == "n" else None
         b_node = int(e.b[1:]) if e.b[0] == "n" else None
-        h = health.combine(
-            [
-                health.end_health(ends, a_node, e.a_if, limits),
-                health.end_health(ends, b_node, e.b_if, limits),
-            ]
-        )
-        link_health[min(e.neighbour_ids)] = (h, e.a, e.b)
+        a_end = health.end_health(ends, a_node, e.a_if, limits)
+        b_end = health.end_health(ends, b_node, e.b_if, limits)
+        h = health.combine([a_end, b_end])
+        link_health[min(e.neighbour_ids)] = (a_end, b_end)
         if h.level == "down" and e.b[0] == "x":
             broken_ghosts.add(e.b)  # a one-ended link whose local port is down or dark
     for gid, g in ghosts.items():
@@ -258,30 +375,21 @@ async def build_graph(
             )
             continue
         both = len(e.directions) == 2
-        state = edge_state(
-            status_of[e.a],
-            status_of[e.b],
+        a_end, b_end = link_health.get(
+            min(e.neighbour_ids), (health.Health("na", ""), health.Health("na", ""))
+        )
+        verdict = judge(
+            nodes.get(int(e.a[1:])) if e.a[0] == "n" else None,
+            nodes.get(int(e.b[1:])) if e.b[0] == "n" else None,
+            a_end,
+            b_end,
             active=e.active,
             both_sides=both or e.b.startswith("x"),
-            known=not e.b.startswith("x"),
         )
-        h, _a, _b = link_health.get(min(e.neighbour_ids), (health.Health("na", ""), "", ""))
-        node_down = "down" in (status_of[e.a], status_of[e.b])
-        # priority: red (down / no light) > orange (degraded) > the old green / amber / grey
-        if h.level == "down" or node_down:
-            state = "down"
-        elif h.level == "degraded":
-            state = "degraded"
-        status = {"down": "DOWN", "degraded": "DEGRADADO", "ok": "OK", "warn": "DUDOSO"}.get(
-            state, "SIN DATOS"
-        )
-        if state == "ok" and h.level == "na":
-            status = "OK"  # reachable nodes, LLDP seen from both ends, but no port data yet
-        reason = h.reason or (
-            "un nodo del enlace no responde por SNMP" if node_down and h.level != "down" else ""
-        )
-        headline = h.headline() if h.level in ("down", "degraded") else status
-        tip = f"{headline} — {reason}" if reason else headline
+        state, status = verdict.state, verdict.status
+        h = health.combine([a_end, b_end])
+        headline = verdict.headline
+        tip = f"{headline} — {verdict.reason}" if verdict.reason else headline
         out_edges.append(
             {
                 "data": {
@@ -293,7 +401,12 @@ async def build_graph(
                     "target_if": e.b_if,
                     "label": f"{e.a_if} ↔ {e.b_if}",
                     "state": state,
-                    "health": {**health.as_dict(h), "status": status, "headline": headline},
+                    "health": {
+                        **health.as_dict(h),
+                        "status": status,
+                        "headline": headline,
+                        "reason": verdict.reason,
+                    },
                     "tip": f"{e.a_if} ↔ {e.b_if}: {tip}",
                     "kind": "lldp",
                     "confidence": 1.0,

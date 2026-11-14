@@ -178,7 +178,12 @@ def test_home_counters_filter_the_global_interface_table(settings: Settings) -> 
             orphan = c.get(
                 "/inventory/interfaces/table", params={"filter": "degraded_power", "per_page": 500}
             )
-            assert "sin ficha de interfaz" in orphan.text
+            assert "Solo transceptor (no listada en ifTable)" in orphan.text
+            assert "sin ficha" not in orphan.text
+            row = re.search(r"Gi9</code></td>.*?</tr>", orphan.text, re.S)
+            assert row
+            assert "?" not in re.sub(r"<[^>]+>", "", row.group(0))  # Oper is a dash, not "?"
+            assert '<span class="muted">—</span>' in row.group(0)
             # a node's own page counts the same way: thi-uno has 1 degraded port (the orphan)
             nid = run(_node_id(settings, "198.18.87.1"))
             own = c.get(f"/inventory/nodes/{nid}")

@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 FILTERS = ("all", "active", "errors", "degraded_power")
+ORPHAN_NOTE = "Solo transceptor (no listada en ifTable)"
 ERROR_KEYS = frozenset({"if.in_errors", "if.out_errors", "if.in_discards", "if.out_discards"})
 OPTIC_KEYS = frozenset({"optic.rx_power", "optic.tx_power"})
 
@@ -142,7 +143,7 @@ async def summary(db: AsyncSession, node_id: int) -> Summary:
         rows.append(
             IfRow(
                 name=error_bad.get(low) or optic_bad[low],
-                alias="sin ficha de interfaz (el nodo no la lista en su ifTable)",
+                alias=ORPHAN_NOTE,
                 descr="",
                 admin=None,
                 oper=None,
@@ -229,7 +230,7 @@ async def global_page(
 
     ``errors`` / ``degraded_power`` list every interface that has a problem reading, INCLUDING ports
     that have readings (an optic, an error counter) but no row in the node's interface inventory (a
-    transceiver whose port the node's ifTable did not list): they are shown with "sin ficha".
+    transceiver whose port the node's ifTable did not list): shown as "solo transceptor".
     That keeps this table equal to the home counter, which counts unique interfaces."""
     flt = normalize_filter(flt)
     per_page = max(10, min(per_page, 500))
@@ -339,7 +340,7 @@ async def global_page(
                         pop=pop,
                         row=IfRow(
                             name=pairs[(node_id, low)],
-                            alias="sin ficha de interfaz (el nodo no la lista en su ifTable)",
+                            alias=ORPHAN_NOTE,
                             descr="",
                             admin=None,
                             oper=None,

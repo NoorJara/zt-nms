@@ -123,15 +123,8 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
         raise HTTPException(404, "Enlace no encontrado.")
     node = await db.get(Node, row.node_id)
     remote = await db.get(Node, row.remote_node_id) if row.remote_node_id else None
-    # state of the link from stored data (operStatus + Rx of both ends), as the graph colours it
-    limits = _limits(request)
-    ends = await health_mod.load_ends(db, [n for n in (row.node_id, row.remote_node_id) if n])
-    link_state = health_mod.combine(
-        [
-            health_mod.end_health(ends, row.node_id, row.local_if, limits),
-            health_mod.end_health(ends, row.remote_node_id, row.remote_if, limits),
-        ]
-    )
+    # the SAME verdict as the graph colours it with: state, word and why
+    verdict = await graph_mod.neighbour_verdict(db, row, _limits(request))
     live: dict[str, Any] | None = None
     if _validators_active(request) and node is not None:
         from ztnms.modules.validators import service
@@ -148,7 +141,7 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
         row=row,
         node=node,
         remote=remote,
-        link_state=link_state,
+        verdict=verdict,
         live=live,
         validators=_validators_active(request),
     )

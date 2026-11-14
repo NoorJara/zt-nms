@@ -6,7 +6,7 @@
   <tr>
     <td><code>{{ r.name }}</code></td>
     <td class="small">{{ r.alias or r.descr or '—' }}</td>
-    <td>{{ {1: 'up', 2: 'down'}.get(r.admin, '?') }} / <span class="lv lv-{{ 'ok' if r.oper == 1 else ('down' if r.oper == 2 else 'na') }}">{{ {1: 'up', 2: 'down', 5: 'dormant', 7: 'lowerLayerDown'}.get(r.oper, '?') }}</span></td>
+    <td>{% if r.orphan %}<span class="muted">—</span>{% else %}{{ {1: 'up', 2: 'down'}.get(r.admin, '?') }} / <span class="lv lv-{{ 'ok' if r.oper == 1 else ('down' if r.oper == 2 else 'na') }}">{{ {1: 'up', 2: 'down', 5: 'dormant', 7: 'lowerLayerDown'}.get(r.oper, '?') }}</span>{% endif %}</td>
     <td class="small">{% if r.speed_mbps %}{{ r.speed_mbps }} Mb/s{% else %}—{% endif %}</td>
     <td>{% if r.errors is none %}<span class="muted">—</span>{% elif r.errors %}<span class="lv lv-warn">sí</span>{% else %}<span class="lv lv-ok">no</span>{% endif %}</td>
     <td class="small">{% if r.rx is not none or r.tx is not none %}<span class="{{ 'lv lv-warn' if r.degraded_power else '' }}">{{ '%.1f' | format(r.rx) if r.rx is not none else '—' }} / {{ '%.1f' | format(r.tx) if r.tx is not none else '—' }} dBm</span>{% else %}—{% endif %}</td>

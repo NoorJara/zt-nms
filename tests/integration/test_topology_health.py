@@ -60,7 +60,8 @@ async def _build(
                     snmp_credential_id=None,
                 )
                 node.sys_name = f"tth-{tag}"
-                node.mon_status = scenario.get("status", "up")
+                node.mon_status = scenario.get(f"status_{tag}", scenario.get("status", "up"))
+                node.mon_detail = scenario.get(f"detail_{tag}")
                 nodes[tag] = node
             await db.flush()
             now = datetime.now(UTC)
@@ -69,9 +70,10 @@ async def _build(
                 if tag == "a":
                     ifs.append(("Gi2", scenario.get("ghost_oper", 1)))
                 for name, oper in ifs:
+                    attrs = {} if scenario.get("no_ports") else {"oper": oper}
                     db.add(
                         NodeComponent(
-                            node_id=nodes[tag].id, kind="interface", key=name, attrs={"oper": oper}
+                            node_id=nodes[tag].id, kind="interface", key=name, attrs=attrs
                         )
                     )
                 rx = scenario.get(f"rx_{tag}")
@@ -119,7 +121,12 @@ async def _build(
                         last_at=now,
                     )
                 )
-            for here, there, port in (("a", "b", "Gi1"), ("b", "a", "Gi1")):
+            pairs = (
+                (("a", "b", "Gi1"),)
+                if scenario.get("oneway")
+                else (("a", "b", "Gi1"), ("b", "a", "Gi1"))
+            )
+            for here, there, port in pairs:
                 db.add(
                     LldpNeighbor(
                         node_id=nodes[here].id,
@@ -189,6 +196,24 @@ def test_link_colours_follow_the_state_of_the_ends(settings: Settings) -> None:
     check(settings, {"status": "down", **ok}, "down", "DOWN", "no responde")
 
 
+def test_a_warning_node_does_not_paint_a_healthy_link_amber(settings: Settings) -> None:
+    ok = {"rx_a": -8.0, "rx_b": -9.0}
+    detail = {"detail_b": "una etapa de incorporación falló"}
+    # both ends have healthy port data: green, and the tooltip says why a node is in WARNING
+    g = check(settings, {"status_b": "warning", **detail, **ok}, "ok", "OK", "ajeno al enlace")
+    assert "tth-b" in g["graph"]["elements"]["edges"][0]["data"]["tip"]
+    # no port data to judge it: amber, with the reason spelled out
+    amber = check(
+        settings, {"status_b": "warning", "no_ports": True, **detail}, "warn", "DUDOSO",
+        "nodo tth-b en WARNING (una etapa de incorporación falló)",
+    )  # fmt: skip
+    assert "sin datos de puerto" in amber["graph"]["elements"]["edges"][0]["data"]["tip"]
+    # LLDP seen by one end only: amber, and it says so
+    check(settings, {"oneway": True, **ok}, "warn", "DUDOSO", "visto por un solo extremo")
+    # priority is intact: a degraded link is orange even if a node is in WARNING
+    check(settings, {"status_b": "warning", "rx_a": -28.0, "rx_b": -9.0}, "degraded", "DEGRADADO")
+
+
 def test_one_ended_link_turns_red_when_the_local_port_is_broken(settings: Settings) -> None:
     for scenario, broken in (
         ({"ghost_oper": 1, "rx_a": -8.0, "rx_b": -8.0}, False),
@@ -223,6 +248,9 @@ def test_panel_states_the_link_clearly(settings: Settings) -> None:
         ({"rx_a": -28.0, "rx_b": -9.0}, "DEGRADADO (Rx -28.0 dBm)"),
         ({"oper_b": 2, "rx_a": -8.0}, "DOWN"),
         ({"status": "unmonitored"}, "SIN DATOS"),
+        ({"status_b": "warning", "detail_b": "etapa lldp falló", "rx_a": -8.0, "rx_b": -9.0}, "OK"),
+        ({"status_b": "warning", "detail_b": "etapa lldp falló", "no_ports": True}, "DUDOSO"),
+        ({"oneway": True, "rx_a": -8.0, "rx_b": -9.0}, "DUDOSO"),
     )
     try:
         for n, (scenario, expect) in enumerate(cases):
@@ -235,6 +263,11 @@ def test_panel_states_the_link_clearly(settings: Settings) -> None:
                 panel = c.get(f"/m/topology/panel/link/{nb}")
                 assert panel.status_code == 200
                 assert f">{expect}<" in panel.text, (scenario, panel.text[:400])
+                if "detail_b" in scenario:  # the panel gives the same reason as the tooltip
+                    assert "nodo tth-b" in panel.text
+                    assert "etapa lldp falló" in panel.text
+                if scenario.get("oneway"):
+                    assert "visto por un solo extremo" in panel.text
                 if n == 1:  # the graph API carries the same thing
                     body = c.get("/api/v1/topology/graph", params={"site": "tth-a"}).json()
                     edge = next(e for e in body["elements"]["edges"] if e["data"]["kind"] == "lldp")

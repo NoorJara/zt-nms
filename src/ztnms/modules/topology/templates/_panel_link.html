@@ -5,9 +5,9 @@
 <h3>{{ row.local_if }} ↔ {{ row.remote_if }}</h3>
 <p class="small muted">{{ node.label if node else '?' }} ↔ {{ (remote.label) if remote else (row.remote_sys_name or row.remote_chassis_id) }}
   · LLDP {{ 'activo' if row.state == 'active' else 'perdido' }} · visto {{ row.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
-<p class="link-state"><span class="lv lv-{{ {'down': 'down', 'degraded': 'degraded', 'ok': 'ok', 'na': 'na'}[link_state.level] }}">{{ link_state.headline() }}</span>
-  {% if link_state.reason %}<span class="small">{{ link_state.reason }}</span>{% endif %}
-  <span class="muted small">(datos guardados: operStatus y Rx de los dos extremos)</span></p>
+<p class="link-state"><span class="lv lv-{{ {'down': 'down', 'degraded': 'degraded', 'ok': 'ok', 'warn': 'warn', 'unknown': 'na'}[verdict.state] }}">{{ verdict.headline }}</span>
+  {% if verdict.reason %}<span class="small">{{ verdict.reason }}</span>{% endif %}
+  <span class="muted small">(datos guardados: operStatus y Rx de los dos extremos, estado de los nodos y LLDP)</span></p>
 {% if live %}
 <p>{{ badge(live.level) }} <span class="small muted">lectura SNMP en vivo de ambos extremos</span></p>
 <table class="table compact">

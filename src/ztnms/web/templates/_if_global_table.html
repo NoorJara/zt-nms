@@ -8,7 +8,7 @@
     <td>{{ g.pop or '—' }}</td>
     <td><code>{{ r.name }}</code></td>
     <td class="small">{{ r.alias or r.descr or '—' }}</td>
-    <td><span class="lv lv-{{ 'ok' if r.oper == 1 else ('down' if r.oper == 2 else 'na') }}">{{ {1: 'up', 2: 'down', 5: 'dormant', 7: 'lowerLayerDown'}.get(r.oper, '?') }}</span></td>
+    <td>{% if r.oper is none %}<span class="muted">—</span>{% else %}<span class="lv lv-{{ 'ok' if r.oper == 1 else ('down' if r.oper == 2 else 'na') }}">{{ {1: 'up', 2: 'down', 5: 'dormant', 7: 'lowerLayerDown'}.get(r.oper, '?') }}</span>{% endif %}</td>
     <td>{% if r.errors %}<span class="lv lv-warn">sí</span>{% else %}<span class="muted">—</span>{% endif %}</td>
     <td>{% if r.degraded_power %}<span class="lv lv-warn">degradada</span>{% else %}<span class="muted">—</span>{% endif %}</td>
   </tr>
