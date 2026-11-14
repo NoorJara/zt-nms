@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check-env test test-volume test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-seed lab-vrp-up lab-vrp-down
+.PHONY: lab-seed-neo4j help setup check-env test test-volume test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-seed lab-vrp-up lab-vrp-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -96,6 +96,9 @@ lab-up: lab-fetch lab-requirements ## (Re)build and (re)create the lab and wait 
 
 lab-seed: ## Seed the DEV db with the lab SNMP credentials and bind them to the lab nodes (NODES=1 ONLY=ip,ip REDISCOVER=1 LINKS=1)
 	uv run python lab/scripts/seed_lab.py $(if $(NODES),--add-nodes) $(if $(ONLY),--only $(ONLY)) $(if $(REDISCOVER),--rediscover) $(if $(LINKS),--links)
+
+lab-seed-neo4j: ## Load the FICTITIOUS transport graph into zt-lab-neo4j (idempotent; the only writer of Neo4j)
+	uv run python lab/scripts/seed_neo4j.py
 
 lab-vrp-up: ## Bring up the Huawei VRP lab (containerlab+vrnetlab, ~16 GB RAM, needs sudo for containerlab)
 	lab/scripts/vrp_lab.sh up

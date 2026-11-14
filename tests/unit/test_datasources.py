@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+from neo4j import READ_ACCESS
 from neo4j.exceptions import AuthError, ServiceUnavailable
 
 from ztnms.modules.datasources import schema as sch
@@ -172,7 +173,7 @@ async def test_health_and_counts_use_read_sessions_only() -> None:
     counts = await count_labels(client, [("site", "Lugar"), ("host", "Host"), ("vlan", "Vlan")])
     assert counts == {"site": 3, "host": 7, "vlan": 0}
     assert drv.session_kwargs
-    assert all(k["default_access_mode"] == "r" for k in drv.session_kwargs)
+    assert all(k["default_access_mode"] == READ_ACCESS for k in drv.session_kwargs)
 
 
 async def test_a_write_never_reaches_the_driver() -> None:

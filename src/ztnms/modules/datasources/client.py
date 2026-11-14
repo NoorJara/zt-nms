@@ -13,6 +13,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from neo4j import READ_ACCESS
+
 from ztnms.core.logging import get_logger
 
 log = get_logger("ztnms.datasources")
@@ -122,7 +124,7 @@ class GraphClient:
             rows: list[dict[str, Any]] = await result.data()
             return rows
 
-        kwargs: dict[str, Any] = {"default_access_mode": "r"}  # neo4j.READ_ACCESS == "r"
+        kwargs: dict[str, Any] = {"default_access_mode": READ_ACCESS}
         if self._database:
             kwargs["database"] = self._database
         async with self._driver.session(**kwargs) as session:

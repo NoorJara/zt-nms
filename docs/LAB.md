@@ -280,3 +280,33 @@ Salidas en `lab/cli-sim/outputs/<persona>/`; el contenedor las lee al vuelo (no 
   (`raw.lab_fixture`) entre `.11` y `.22` (ATN sintético); ver `lab/scripts/seed_lab.py`. Verificación en vivo del validador: ambos extremos
   muestran Rx/Tx numéricos y el enlace débil sale DOWN.
 - Flujo completo en el stack de desarrollo: `make lab-seed NODES=1 ONLY=172.31.10.22 REDISCOVER=1 LINKS=1`.
+
+## Neo4j de laboratorio con grafo FICTICIO (M12, ADR-045)
+
+`zt-lab-neo4j` es un servidor **Neo4j Community 2026.07** (`neo4j:2026.07-community`, la imagen que coincide con la versión del
+grafo real; sin APOC) en la red del lab (`172.31.10.30`) y con los puertos publicados **solo en `127.0.0.1`**: Bolt `7687`, HTTP `7474`.
+Usuario `neo4j`, contraseña `zt-lab-neo4j-pw` (la del contenedor del lab: no protege nada real). Volumen `zt-lab-neo4j-data`.
+Se levanta con el resto del lab (`make lab-up`) o solo con `docker compose -p zt-lab -f lab/docker-compose.lab.yml up -d zt-lab-neo4j`.
+
+**Todos los datos son ficticios.** El grafo lo escribe `lab/scripts/seed_neo4j.py` (`make lab-seed-neo4j`): 15 lugares (`ZL001`…`ZL015`,
+«Lugar ficticio N»), 43 hosts, 40 puertos, 16 radios, 16 `TOPOLOGY_LINK`, 3 `RadioLink` directos, 5 servicios y 4 VLAN, todo inventado.
+Reproduce la **estructura** y los **valores observados** del grafo externo (etiquetas, relaciones, `tech`, `tipo_equipo`, `link_types`,
+`route_roles`, `port_type`, `lag_class`, nulos y cadenas vacías), no datos de la red real. Cada nodo lleva `ficticio = true`.
+
+| Qué trae | Dónde |
+|---|---|
+| Cadena de microondas **Huawei** (RTN, `MMOO`): Slot + Port + Radio, unida por `TOPOLOGY_LINK` | `ZL005`–`ZL008` |
+| Cadena **Ericsson** (MINI-LINK): Slot + Port + Radio; enlace de **doble banda** `MMOO` + `MMOO_BE` entre los mismos sitios | `ZL009`–`ZL011` (doble banda: `ZL010`↔`ZL011`) |
+| Cadena **Aviat**: sin Slot ni `TOPOLOGY_LINK`; `RadioLink` directo entre hosts, `CONNECTED_BY_ALIAS` y `HAS_SERVICE` | `ZL012`–`ZL014` |
+| Routers/agregadores FO (`AGG_DEVICE`): `ATN`, `R6K`, `PE-RAN`; `Baseband`, `Radio P`, `RAN P` sin `AGG_DEVICE` | `ZL001`–`ZL004` y los sitios de microondas |
+| Enlaces lógicos `SERVICE_VLAN` y `SERVICE_VLAN_L1_TN` además de los físicos (`RADIO`, `FO`) | entre `ZL001`/`ZL004`, `ZL002`/`ZL003`, `ZL005`/`ZL008` |
+| 5 servicios (`svc-001`…`svc-005`) con ruta por `CARRIES_SERVICE`, con `logical_path` y `dual_band_extension` | repartidos por las tres cadenas |
+| Hosts con marca, modelo o `tech` nulos o vacíos; `lag_class` con mayúsculas mezcladas (`master`, `Master`, `SLAVE`, `MAIN`…) | `ZL015` y los puertos |
+
+**Cruce con zt-nms:** algunos hosts usan IP de nodos del lab de zt-nms (`172.31.10.11`, `.15`, `.16`, `.22`, `.23`, `.17`) y los nemónicos
+`ZL001`… sirven para dar de alta POPs de prueba y ver el cruce POP ↔ Lugar y nodo ↔ Host.
+
+**Solo lectura:** el script de siembra es el **único** código del repositorio que escribe en Neo4j, solo acepta destinos del lab
+(`127.0.0.1`, `localhost`, `zt-lab-neo4j`, `172.31.10.30`), solo toca nodos con `ficticio = true` (se puede re-ejecutar) y se niega a
+correr si la base tiene nodos que no son ficticios. zt-nms lee con sesiones `READ` y `execute_read`, y su cliente rechaza antes de la red
+cualquier sentencia que no sea de lectura.

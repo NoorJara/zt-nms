@@ -86,3 +86,32 @@ async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
         )
     yield eng
     await eng.dispose()
+
+
+LAB_NEO4J_URI = "bolt://127.0.0.1:7687"
+LAB_NEO4J_USER = "neo4j"
+LAB_NEO4J_PASSWORD = "zt-lab-neo4j-pw"
+
+
+@pytest.fixture(scope="session")
+def lab_neo4j() -> str:
+    """The fictitious lab graph, (re)loaded once per session by the lab's own idempotent seed
+    script. It is the only code that writes to Neo4j, and only to zt-lab-neo4j; zt-nms reads."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "lab/scripts/seed_neo4j.py"
+    spec = importlib.util.spec_from_file_location("seed_neo4j", path)
+    assert spec is not None
+    assert spec.loader is not None
+    seed = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(seed)
+    seed.check_target(LAB_NEO4J_URI)
+    from neo4j import GraphDatabase
+
+    with (
+        GraphDatabase.driver(LAB_NEO4J_URI, auth=(LAB_NEO4J_USER, LAB_NEO4J_PASSWORD)) as driver,
+        driver.session() as session,
+    ):
+        session.execute_write(seed.seed)
+    return LAB_NEO4J_URI
