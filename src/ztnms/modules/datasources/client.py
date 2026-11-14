@@ -1,0 +1,170 @@
+"""Async, READ-ONLY client of a Neo4j graph (M12, ADR-045).
+
+Only read sessions and ``execute_read`` are used, and every statement goes through
+:func:`assert_read_only` first, so even a bug in a query builder cannot write to the graph. The
+driver is created on first use and recreated once if the connection is lost (reconnection).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from ztnms.core.logging import get_logger
+
+log = get_logger("ztnms.datasources")
+
+SCHEMES = ("bolt", "bolt+s", "bolt+ssc", "neo4j", "neo4j+s", "neo4j+ssc")
+WRITE_WORDS = re.compile(
+    r"\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|LOAD|FOREACH|GRANT|DENY|REVOKE|ALTER|RENAME)\b",
+    re.IGNORECASE,
+)
+CALL = re.compile(r"\bCALL\b\s*([A-Za-z0-9_.]*)", re.IGNORECASE)
+ALLOWED_PROCEDURES = {"dbms.components"}  # the version of the server; standard, no APOC
+_QUOTED = re.compile(r"`[^`]*`|'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
+
+
+class SourceError(Exception):
+    """The source cannot be used: not reachable, refused the login, or the query was refused."""
+
+
+class WriteRefusedError(SourceError):
+    """A statement that is not read-only was handed to the client. Never reaches the network."""
+
+
+def assert_read_only(cypher: str) -> None:
+    """Refuse anything that could change the graph (identifiers and strings are not scanned)."""
+    bare = _QUOTED.sub("", cypher)
+    found = WRITE_WORDS.search(bare)
+    if found:
+        raise WriteRefusedError(f"statement refused (read-only client): {found.group(1).upper()}")
+    for proc in CALL.findall(bare):
+        if proc.lower() not in ALLOWED_PROCEDURES:
+            raise WriteRefusedError(f"procedure refused (read-only client): {proc or '?'}")
+
+
+def check_uri(uri: str) -> str:
+    scheme, sep, rest = uri.partition("://")
+    if not sep or scheme.lower() not in SCHEMES or not rest or any(c.isspace() for c in uri):
+        raise SourceError(f"URI no válida: use uno de {', '.join(s + '://' for s in SCHEMES)}")
+    return uri
+
+
+@dataclass(frozen=True, slots=True)
+class Health:
+    ok: bool
+    version: str | None = None
+    error: str | None = None
+
+
+DriverFactory = Callable[[], Any]
+
+
+class GraphClient:
+    """One source. ``driver_factory`` lets unit tests inject a simulated driver."""
+
+    def __init__(
+        self,
+        uri: str,
+        user: str | None,
+        password: str | None,
+        *,
+        database: str | None = None,
+        timeout_s: float = 10.0,
+        driver_factory: DriverFactory | None = None,
+    ) -> None:
+        self._uri = check_uri(uri)
+        self._auth: tuple[str, str] | None = (user, password or "") if user else None
+        self._password = password or ""
+        self._database = database
+        self._timeout = timeout_s
+        self._factory = driver_factory
+        self._driver: Any | None = None
+
+    def __repr__(self) -> str:
+        return f"GraphClient({self._uri!r})"  # never the credentials
+
+    def _clean(self, exc: BaseException) -> str:
+        text = f"{type(exc).__name__}: {exc}".strip()
+        if self._password:
+            text = text.replace(self._password, "***")
+        return text[:300]
+
+    def _make(self) -> Any:
+        if self._factory is not None:
+            return self._factory()
+        from neo4j import AsyncGraphDatabase
+
+        return AsyncGraphDatabase.driver(
+            self._uri,
+            auth=self._auth,
+            connection_timeout=min(self._timeout, 10.0),
+            max_connection_lifetime=300,
+        )
+
+    async def close(self) -> None:
+        driver, self._driver = self._driver, None
+        if driver is not None:
+            try:
+                await driver.close()
+            except Exception as exc:  # closing a dead driver may fail; nothing to recover
+                log.debug("datasource_close_failed", error=type(exc).__name__)
+
+    async def _once(self, cypher: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        if self._driver is None:
+            self._driver = self._make()
+
+        async def work(tx: Any) -> list[dict[str, Any]]:
+            result = await tx.run(cypher, params)
+            rows: list[dict[str, Any]] = await result.data()
+            return rows
+
+        kwargs: dict[str, Any] = {"default_access_mode": "r"}  # neo4j.READ_ACCESS == "r"
+        if self._database:
+            kwargs["database"] = self._database
+        async with self._driver.session(**kwargs) as session:
+            rows: list[dict[str, Any]] = await asyncio.wait_for(
+                session.execute_read(work), timeout=self._timeout
+            )
+            return rows
+
+    async def read(self, cypher: str, **params: Any) -> list[dict[str, Any]]:
+        """Run a read-only statement. One reconnection attempt when the connection is lost."""
+        assert_read_only(cypher)
+        from neo4j.exceptions import AuthError, Neo4jError, ServiceUnavailable, SessionExpired
+
+        for attempt in (1, 2):
+            try:
+                return await self._once(cypher, params)
+            except (ServiceUnavailable, SessionExpired, OSError, TimeoutError) as exc:
+                await self.close()  # the next attempt builds a new driver
+                if attempt == 2:
+                    raise SourceError(f"sin respuesta: {self._clean(exc)}") from None
+            except AuthError as exc:
+                raise SourceError(f"credenciales rechazadas: {self._clean(exc)}") from None
+            except Neo4jError as exc:
+                raise SourceError(f"consulta rechazada: {self._clean(exc)}") from None
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    async def health(self) -> Health:
+        try:
+            rows = await self.read(
+                "CALL dbms.components() YIELD name, versions RETURN name, versions"
+            )
+        except SourceError as exc:
+            return Health(False, error=str(exc))
+        versions = next((r.get("versions") for r in rows if r.get("name") == "Neo4j Kernel"), None)
+        version = versions[0] if versions else None
+        return Health(True, version=str(version) if version else None)
+
+
+async def count_labels(client: GraphClient, labels: list[tuple[str, str]]) -> dict[str, int]:
+    """Nodes per label (role -> count). Labels come from a validated schema map."""
+    out: dict[str, int] = {}
+    for role, label in labels:
+        rows = await client.read(f"MATCH (n:`{label}`) RETURN count(n) AS c")
+        out[role] = int(rows[0]["c"]) if rows else 0
+    return out

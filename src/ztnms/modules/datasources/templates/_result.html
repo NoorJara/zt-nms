@@ -1,0 +1,11 @@
+{% if ok %}
+<div class="alert ok" role="status">
+  {% if action == 'sync' %}Sincronización hecha.{% else %}Conexión correcta.{% endif %}
+  {% if outcome and outcome.version %}Neo4j <strong>{{ outcome.version }}</strong>.{% endif %}
+  {% if outcome and outcome.counts %}
+  <br>Nodos por etiqueta: {% for role, n in outcome.counts.items() %}<code>{{ role }}</code> {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}
+  {% endif %}
+</div>
+{% else %}
+<div class="alert error" role="alert">Sin respuesta: {{ message or 'sin detalle' }}</div>
+{% endif %}

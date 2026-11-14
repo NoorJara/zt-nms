@@ -1,0 +1,167 @@
+"""Data sources: create, edit, delete, test and status (M12, ADR-045). The secret is encrypted with
+Fernet (``ZTNMS_SECRET_KEY``) and is never returned, logged or audited."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.models import DataSource
+from ztnms.modules.datasources import registry
+from ztnms.modules.datasources.registry import TestOutcome
+
+NAME_MAX = 80
+STATUS_LABELS = {
+    "ok": "conectada",
+    "unreachable": "sin respuesta",
+    "never": "sin probar",
+    "disabled": "desactivada",
+}
+
+
+class SourceFormError(Exception):
+    """Invalid form input; the message is shown to the operator (Spanish)."""
+
+
+@dataclass(frozen=True, slots=True)
+class SourceInput:
+    type: str
+    name: str
+    uri: str
+    username: str | None
+    secret: str | None  # None/"" on edit = keep the stored one
+    schema_text: str
+    cache_ttl_s: int
+    sync_interval_s: int
+    active: bool
+
+
+def status_of(source: DataSource) -> str:
+    """conectada / sin respuesta / sin probar / desactivada (a disabled source is never queried)."""
+    return "disabled" if not source.active else source.last_status
+
+
+def secret_box(secret_key: Any) -> SecretBox:
+    try:
+        return SecretBox(secret_key)
+    except CryptoError as exc:
+        raise SourceFormError(f"Credenciales no disponibles: {exc}") from None
+
+
+def _int(value: Any, label: str, low: int, high: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        raise SourceFormError(f"{label}: debe ser un número entero.") from None
+    if not low <= n <= high:
+        raise SourceFormError(f"{label}: debe estar entre {low} y {high}.")
+    return n
+
+
+def parse_form(form: Any) -> SourceInput:
+    """Form fields -> validated input. The schema map is JSON with only what differs."""
+    return SourceInput(
+        type=str(form.get("type") or "neo4j").strip(),
+        name=str(form.get("name") or "").strip(),
+        uri=str(form.get("uri") or "").strip(),
+        username=(str(form.get("username") or "").strip() or None),
+        secret=(str(form.get("secret") or "") or None),
+        schema_text=str(form.get("schema_map") or "").strip(),
+        cache_ttl_s=_int(form.get("cache_ttl_s") or 300, "TTL de caché (s)", 0, 86400),
+        sync_interval_s=_int(
+            form.get("sync_interval_s") or 21600, "Intervalo de sincronización (s)", 60, 604800
+        ),
+        active=bool(form.get("active")),
+    )
+
+
+def _validated(data: SourceInput) -> tuple[registry.SourceType, str, dict[str, Any]]:
+    if not data.name or len(data.name) > NAME_MAX:
+        raise SourceFormError(f"El nombre es obligatorio (máximo {NAME_MAX} caracteres).")
+    try:
+        stype = registry.get(data.type)
+        uri = stype.validate_uri(data.uri)
+        schema: dict[str, Any] = {}
+        if data.schema_text:
+            try:
+                parsed = json.loads(data.schema_text)
+            except json.JSONDecodeError as exc:
+                raise SourceFormError(f"Mapa de esquema: JSON inválido ({exc.msg}).") from None
+            if not isinstance(parsed, dict):
+                raise SourceFormError("Mapa de esquema: debe ser un objeto JSON.")
+            schema = stype.validate_schema(parsed)
+    except ValueError as exc:
+        raise SourceFormError(str(exc)) from None
+    return stype, uri, schema
+
+
+async def save(
+    db: AsyncSession,
+    box: SecretBox,
+    data: SourceInput,
+    *,
+    source: DataSource | None = None,
+) -> DataSource:
+    _stype, uri, schema = _validated(data)
+    clash = (
+        await db.execute(select(DataSource.id).where(DataSource.name == data.name))
+    ).scalar_one_or_none()
+    if clash is not None and (source is None or clash != source.id):
+        raise SourceFormError("Ya existe una fuente con ese nombre.")
+    if source is None:
+        source = DataSource(type=data.type)
+        db.add(source)
+    source.name = data.name
+    source.uri = uri
+    source.username = data.username
+    if data.secret:
+        source.secret_enc = box.encrypt(data.secret)
+    source.schema_map = schema
+    source.cache_ttl_s = data.cache_ttl_s
+    source.sync_interval_s = data.sync_interval_s
+    source.active = data.active
+    await db.flush()
+    return source
+
+
+def decrypt_secret(box: SecretBox, source: DataSource) -> str | None:
+    return box.decrypt(source.secret_enc) if source.secret_enc else None
+
+
+def snapshot(source: DataSource) -> dict[str, Any]:
+    """Audit snapshot: never the secret, only whether there is one."""
+    return {
+        "type": source.type,
+        "name": source.name,
+        "uri": source.uri,
+        "username": source.username,
+        "has_secret": source.secret_enc is not None,
+        "schema_map": source.schema_map,
+        "cache_ttl_s": source.cache_ttl_s,
+        "sync_interval_s": source.sync_interval_s,
+        "active": source.active,
+    }
+
+
+def record_outcome(source: DataSource, outcome: TestOutcome) -> None:
+    source.last_checked_at = datetime.now(UTC)
+    source.last_status = "ok" if outcome.ok else "unreachable"
+    source.last_error = None if outcome.ok else (outcome.error or "sin detalle")[:300]
+
+
+async def test_source(box: SecretBox, source: DataSource) -> TestOutcome:
+    stype = registry.get(source.type)
+    return await stype.test(source, decrypt_secret(box, source))
+
+
+async def list_sources(db: AsyncSession, *, only_active: bool = False) -> list[DataSource]:
+    stmt = select(DataSource).order_by(DataSource.name)
+    if only_active:
+        stmt = stmt.where(DataSource.active.is_(True))
+    return list((await db.execute(stmt)).scalars())

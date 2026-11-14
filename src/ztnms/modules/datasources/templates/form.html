@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar fuente' if source else 'Nueva fuente' }}{% endblock %}
+{% block content %}
+<h1>{{ 'Editar fuente de datos' if source else 'Nueva fuente de datos' }}</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% set v = values %}
+<section class="card">
+  <form method="post" action="{{ '/m/datasources/' ~ source.id if source else '/m/datasources/' }}" class="stack">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <div class="row">
+      <label>Tipo
+        <select name="type"{% if source %} disabled{% endif %}>{% for key, t in types.items() %}<option value="{{ key }}">{{ t.label }}</option>{% endfor %}</select>
+      </label>
+      {% if source %}<input type="hidden" name="type" value="{{ source.type }}">{% endif %}
+      <label>Nombre <input name="name" maxlength="80" required value="{{ v.get('name', source.name if source else '') }}"></label>
+      <label>URI <input name="uri" required placeholder="bolt://host:7687" value="{{ v.get('uri', source.uri if source else '') }}"></label>
+    </div>
+    <div class="row">
+      <label>Usuario <input name="username" maxlength="80" autocomplete="off" value="{{ v.get('username', source.username if source else '') or '' }}"></label>
+      <label>Contraseña <input name="secret" type="password" autocomplete="new-password" placeholder="{{ '(sin cambios)' if source and source.secret_enc else '' }}"></label>
+      <label>TTL de caché (s) <input name="cache_ttl_s" type="number" min="0" max="86400" value="{{ v.get('cache_ttl_s', source.cache_ttl_s if source else 300) }}"></label>
+      <label>Sincronizar cada (s) <input name="sync_interval_s" type="number" min="60" max="604800" value="{{ v.get('sync_interval_s', source.sync_interval_s if source else 21600) }}"></label>
+      <label><input type="checkbox" name="active" value="1"{% if (v.get('active') if v else (source.active if source else True)) %} checked{% endif %}> Activa</label>
+    </div>
+    <label>Mapa de esquema (JSON; solo lo que difiere del grafo por defecto)
+      <textarea name="schema_map" rows="10" spellcheck="false" placeholder='{"labels": {"site": "Site"}}'>{{ v.get('schema_map', schema_text) }}</textarea>
+    </label>
+    <details><summary class="small">Ver el mapa por defecto completo</summary>
+      <pre class="small">{{ schema_example | tojson(indent=2) }}</pre>
+    </details>
+    <p class="muted small">zt-nms solo lee de la fuente: las sesiones son de lectura y no se envía ninguna sentencia de escritura. La contraseña se guarda cifrada y no se vuelve a mostrar.</p>
+    <div class="row"><button type="submit" class="primary">Guardar</button><a href="/m/datasources/">Cancelar</a></div>
+  </form>
+  {% if source %}
+  <form method="post" action="/m/datasources/{{ source.id }}/delete" class="inline" onsubmit="return confirm('¿Borrar la fuente y su caché?')">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar fuente</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

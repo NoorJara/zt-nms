@@ -31,12 +31,18 @@ from tests.integration.webtools import (
 from ztnms.core import audit
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AuditLog, Document, MonitoringPolicy, MonitoringPolicyBinding
+from ztnms.core.models import (
+    AuditLog,
+    DataSource,
+    Document,
+    MonitoringPolicy,
+    MonitoringPolicyBinding,
+)
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.web.app import create_app
 
-MODULES = ["about", "snmp", "discovery", "mibdb"]
+MODULES = ["about", "snmp", "discovery", "mibdb", "datasources"]
 
 # Every write route of the web -> the audit action(s) it must record. A new write route without
 # an entry here fails test_every_write_route_is_listed: add the route's audit call and list it.
@@ -94,10 +100,22 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/admin/backups/run"): "backup.request",
     ("POST", "/m/mibdb/imports/upload"): "mib.import",
     ("POST", "/m/mibdb/imports/folder"): "mib.import",
+    ("POST", "/m/datasources/"): "datasource.create",
+    ("POST", "/m/datasources/{source_id}"): "datasource.update",
+    ("POST", "/m/datasources/{source_id}/delete"): "datasource.delete",
+    ("POST", "/m/datasources/{source_id}/test"): "datasource.test",
+    ("POST", "/m/datasources/{source_id}/sync"): "datasource.sync",
 }
 # POST routes that change nothing (they take a body too large for a query string).
 READ_ONLY_POST = {("POST", "/api/v1/mibdb/resolve")}
-SECRETS = ("zt-generic", "zt-lab-auth-512", "zt-lab-priv-256", PASSWORD, "Nueva-clave-456")
+SECRETS = (
+    "zt-neo4j-secret-audit",
+    "zt-generic",
+    "zt-lab-auth-512",
+    "zt-lab-priv-256",
+    PASSWORD,
+    "Nueva-clave-456",
+)
 
 
 def write_routes(settings: Settings) -> set[tuple[str, str]]:
@@ -117,6 +135,17 @@ def test_every_write_route_is_listed(settings: Settings) -> None:
     assert routes == set(AUDITED), (
         f"unlisted: {sorted(routes - set(AUDITED))}; stale: {sorted(set(AUDITED) - routes)}"
     )
+
+
+async def _source_id(settings: Settings, name: str) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            return (
+                await db.execute(select(DataSource.id).where(DataSource.name == name))
+            ).scalar_one()
+    finally:
+        await engine.dispose()
 
 
 async def _entries(settings: Settings, usernames: set[str]) -> list[AuditLog]:
@@ -335,6 +364,21 @@ def test_every_write_action_is_audited_without_secrets(
     assert (
         web.post(f"/inventory/pops/rules/{rid}/delete", data={"csrf_token": token}).status_code
         == 303
+    )
+    # external data sources (M12): create, edit, test, sync, delete; the secret is never audited
+    src = {
+        "csrf_token": token, "type": "neo4j", "name": f"{PREFIX}fuente", "uri": "bolt://127.0.0.1:1",
+        "username": "neo4j", "secret": "zt-neo4j-secret-audit", "cache_ttl_s": "60",
+        "sync_interval_s": "3600", "active": "1",
+    }  # fmt: skip
+    assert web.post("/m/datasources/", data=src).status_code == 303
+    src_id = run(_source_id(settings, f"{PREFIX}fuente"))
+    src["cache_ttl_s"] = "120"
+    assert web.post(f"/m/datasources/{src_id}", data=src).status_code == 303
+    assert web.post(f"/m/datasources/{src_id}/test", data={"csrf_token": token}).status_code == 200
+    assert web.post(f"/m/datasources/{src_id}/sync", data={"csrf_token": token}).status_code == 200
+    assert (
+        web.post(f"/m/datasources/{src_id}/delete", data={"csrf_token": token}).status_code == 303
     )
     run(_clear_backup_requests(settings))
     assert web.post("/admin/backups/run", data={"csrf_token": token}).status_code == 303

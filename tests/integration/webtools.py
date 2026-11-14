@@ -17,6 +17,7 @@ from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import (
     AppSetting,
     AppUser,
+    DataSource,
     Document,
     MonitoringPolicy,
     Node,
@@ -54,6 +55,7 @@ async def _cleanup(settings: Settings) -> None:
     try:
         async with create_session_factory(engine)() as db:
             await db.execute(delete(Document).where(Document.title.like(f"{PREFIX}%")))
+            await db.execute(delete(DataSource).where(DataSource.name.like(f"{PREFIX}%")))
             await db.execute(
                 delete(MonitoringPolicy).where(MonitoringPolicy.name.like(f"{PREFIX}%"))
             )

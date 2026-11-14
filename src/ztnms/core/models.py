@@ -797,3 +797,50 @@ class AlertLabel(Base):
     value: Mapped[str] = mapped_column(String(500), default="", server_default="")
     author: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DataSource(Base):
+    """An external, read-only data source (M12, ADR-045). Configured from the web; the type says
+    what it is (today only ``neo4j``). The secret is Fernet-encrypted and never shown or logged."""
+
+    __tablename__ = "data_source"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    type: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    uri: Mapped[str] = mapped_column(String(300))
+    username: Mapped[str | None] = mapped_column(String(80))
+    secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # Names of labels, relationships and properties of the external graph (see datasources.schema).
+    schema_map: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    cache_ttl_s: Mapped[int] = mapped_column(Integer, default=300, server_default="300")
+    sync_interval_s: Mapped[int] = mapped_column(Integer, default=21600, server_default="21600")
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # never | ok | unreachable (the last test or sync)
+    last_status: Mapped[str] = mapped_column(String(16), default="never", server_default="never")
+    last_error: Mapped[str | None] = mapped_column(String(300))
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_sync_summary: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class DataSourceCache(Base):
+    """Answers of an external source, kept in PostgreSQL: a TTL cache of live queries and, when the
+    worker wrote it, a periodic snapshot. A stale entry is still served (with its age) when the
+    source does not answer."""
+
+    __tablename__ = "data_source_cache"
+
+    source_id: Mapped[int] = mapped_column(
+        ForeignKey("data_source.id", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    payload: Mapped[Any] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    origin: Mapped[str] = mapped_column(String(8), default="live", server_default="live")
