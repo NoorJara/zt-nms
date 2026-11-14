@@ -16,3 +16,91 @@ models:
 validation:
   - recording: librenms/ericsson-tn_tn.snmprec
     expect: {model: MINI-LINK TN, family: microwave}
+    discover: {transport_radio: 25}
+  - recording: synthetic/ericsson-minilink-ficticio.snmprec   # FICTITIOUS (M11): carries ACM/capacity
+    expect: {model: MINI-LINK TN, family: microwave}
+    discover: {transport_radio: 23}
+
+# ---- M11 (ADR-044): microwave radio of the MINI-LINK TN. OIDs and scales checked against
+# XF-RADIOLINK-PTP-RADIO-MIB / XF-RADIOLINK-PTP-TERMINAL-MIB (they compile; the DESCRIPTION text of
+# each object gave the unit). Only what the MIBs state is read; what the lab recording does not carry
+# (ACM step, MSE, BER) is not guessed here: see the synthetic node and docs/DECISIONS.md ADR-044.
+discover:
+  - id: xf_radio
+    part: transport_radio
+    label: XF-RADIOLINK-PTP-RADIO-MIB xfRFIFTable + xfRFPowerTable (per radio port, index = ifIndex)
+    entry: 1.3.6.1.4.1.193.81.3.4.3.1.2.1
+    columns: {tx_freq: 1, rx_freq: 2, tx_oper: 7, tx_admin: 8}
+    also:
+      # xfRFCurrentOutputPower: dBm incl. attenuator, 255 = outside the range (Tx off).
+      # xfRFCurrentInputPower: value/10 dBm, domain -99.9 .. -20.0 (so -999 = at or below the floor).
+      - entry: 1.3.6.1.4.1.193.81.3.4.3.1.3.1
+        columns: {tx_power: 1, rx_power: 10}
+    key: "{@ifname|_index}"
+    component: {kind: radio, attrs: [tx_freq, rx_freq]}
+    readings:
+      # Rx of a radio that is not transmitting (off / standby protection path) is not recommended:
+      # it reads the floor (-99.9) by design and would raise a false "Rx lost".
+      - {metric: radio.rx_power, column: rx_power, type: gauge, unit: dBm, scale: 0.1,
+         category: transport_radio,
+         recommended_when: [{column: tx_oper, op: eq, value: 3}]}
+      - {metric: radio.tx_power, column: tx_power, type: gauge, unit: dBm,
+         category: transport_radio, recommended: true, invalid: [255]}
+      - {metric: radio.tx_status, column: tx_oper, type: enum, category: transport_radio,
+         recommended_when: [{column: tx_oper, op: ne, value: 2}]}
+
+  - id: xf_rau
+    part: transport_radio
+    label: XF-RADIOLINK-PTP-RADIO-MIB xfRAUTable (radio unit, index = entPhysicalIndex)
+    entry: 1.3.6.1.4.1.193.81.3.4.3.1.1.1
+    columns: {temp: 8}
+    key: "{@entity|_index}"
+    readings:
+      - {metric: radio.temperature, column: temp, type: gauge, unit: C, category: transport_radio}
+
+  - id: xf_term_perf
+    part: transport_radio
+    label: XF-RADIOLINK-PTP-TERMINAL-MIB xfRLPtpTerminalPerformanceTable (index = ifIndex)
+    entry: 1.3.6.1.4.1.193.81.3.4.1.1.4.1
+    columns: {es: 2, ses: 3, bbe: 4, uas: 5}
+    key: "{@ifname|_index}"
+    readings:
+      - {metric: radio.es, column: es, type: counter32, unit: s, category: transport_radio}
+      - {metric: radio.ses, column: ses, type: counter32, unit: s, category: transport_radio,
+         recommended: true}
+      - {metric: radio.uas, column: uas, type: counter32, unit: s, category: transport_radio,
+         recommended: true}
+      - {metric: radio.bbe, column: bbe, type: counter32, unit: blocks, category: transport_radio}
+
+  - id: xf_term_capacity
+    part: transport_radio
+    label: XF-RADIOLINK-PTP-TERMINAL-MIB xfRLPtpTerminalXTable (bit pipe capacity, Kbps)
+    entry: 1.3.6.1.4.1.193.81.3.4.1.1.14.1
+    columns: {capacity: 7}
+    key: "terminal {_index}"   # index = entLogicalIndex (the terminal), not an ifIndex
+    readings:
+      - {metric: radio.capacity, column: capacity, type: gauge, unit: kbps,
+         category: transport_radio, recommended: true}
+
+  # XF-RADIOLINK-RLT-MIB xfCarrierTerminationTable (index = entLogicalIndex): operational status, the
+  # current and the selected-maximum ACM profile (enum CarrierTermACMIndex) and capacities in Kbps.
+  # NOT in the lab recording of the real TN (older software): only the fictitious node carries it
+  # (ADR-044). ActualLicensedCapacity is the ceiling the selected max ACM allows; the alert rule
+  # "capacity below the ceiling" uses it as the item's own limit (warn_low).
+  - id: xf_carrier
+    part: transport_radio
+    label: XF-RADIOLINK-RLT-MIB xfCarrierTerminationTable (ACM, capacity)
+    entry: 1.3.6.1.4.1.193.81.3.4.5.1.3.1
+    columns: {oper: 3, acm: 7, acm_max: 8, cap_licensed: 12, cap: 13}
+    key: "carrier {_index}"
+    readings:
+      - {metric: radio.carrier_status, column: oper, type: enum, category: transport_radio,
+         recommended: true}
+      - {metric: radio.acm_current, column: acm, type: enum, category: transport_radio,
+         recommended: true}
+      - {metric: radio.acm_selected_max, column: acm_max, type: enum, category: transport_radio}
+      - {metric: radio.capacity_actual, column: cap, type: gauge, unit: kbps,
+         category: transport_radio, recommended: true,
+         thresholds: {warn_low: cap_licensed}}
+      - {metric: radio.capacity_licensed, column: cap_licensed, type: gauge, unit: kbps,
+         category: transport_radio}

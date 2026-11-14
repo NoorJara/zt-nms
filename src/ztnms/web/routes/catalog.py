@@ -29,7 +29,17 @@ Manager = Annotated[auth.SessionInfo, Depends(require_permission("core.catalog.m
 
 FILTERS = ("up", "traffic", "lldp", "physical", "sub", "values")
 # Display order of the groups on the page (the user's M10 order); LLDP goes last.
-ORDER = ("base", "interfaces", "mpls", "optics", "protocols", "environment", "alarms", "lldp")
+ORDER = (
+    "base",
+    "interfaces",
+    "mpls",
+    "optics",
+    "protocols",
+    "environment",
+    "alarms",
+    "transport_radio",
+    "lldp",
+)
 INVENTORY_KINDS = ("entity",)
 ALARM_KINDS = ("active_alarm",)
 

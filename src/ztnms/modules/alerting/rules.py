@@ -21,6 +21,10 @@ from ztnms.core.alert_rules import Rule, RuleSpec
 # The thresholds a transceiver reports about itself (catalog item attrs["thresholds"], dBm).
 DEVICE_LIMIT_KEYS = ("alarm_low", "warn_low", "warn_high", "alarm_high")
 DEVICE_LIMIT_METRICS = ("optic.rx_power", "optic.tx_power")
+# M11: the actual capacity of a radio link against the ceiling the device itself reports (the
+# capacity of the selected maximum ACM profile, item attrs["thresholds"]["warn_low"]). It is a
+# drop in modulation measured by the device's own numbers, not by an assumed order of ACM profiles.
+CAPACITY_METRIC = "radio.capacity_actual"
 DEVICE_HYSTERESIS = 1.0  # dB between the limit that opens and the one that closes
 
 
@@ -68,6 +72,23 @@ def slot(rule: Rule) -> tuple[str, str]:
 def device_rules(metric: str, attrs: Mapping[str, Any]) -> list[Rule]:
     """Rules from limits the transceiver reports about itself (coherent ones only)."""
     limits = attrs.get("thresholds") or {}
+    if metric == CAPACITY_METRIC:
+        ceiling = limits.get("warn_low")
+        if not isinstance(ceiling, int | float) or ceiling <= 0:
+            return []  # the device did not report a ceiling: no rule (the data decides)
+        return [
+            Rule(
+                "device:capacity-below-max",
+                metric,
+                "lt",
+                float(ceiling),
+                float(ceiling),
+                300,
+                "warning",
+                "Modulación por debajo de la máxima (capacidad menor que el techo del equipo)",
+                "device",
+            )
+        ]
     if metric not in DEVICE_LIMIT_METRICS or not all(
         isinstance(limits.get(k), int | float) for k in DEVICE_LIMIT_KEYS
     ):

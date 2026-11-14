@@ -14,7 +14,7 @@ extract:
 validation:
   - recording: librenms/raisecom-ros.snmprec
     expect: {model: RAX711-C-R, os_version: 6.2.0}
-    discover: {base: 2, interfaces: 52, lldp: 2}
+    discover: {base: 2, interfaces: 52, optics: 8, lldp: 2}
 # How to read Raisecom ROS tables (ROSMGMT-SYSTEM-MIB / ROSMGMT-MEMORY-MIB; numeric OIDs).
 discover:
   - id: ros_cpu
@@ -39,6 +39,32 @@ discover:
     readings:
       - {metric: mem.usage, column: util, type: gauge, unit: "%", category: base,
          recommended: true}
+
+  # ---- M11 (ADR-044): optical transceiver DDM of Raisecom ROS. Reuses the `optics` category and the
+  # optic.* metrics. ROSMGMT-OPTICAL-TRANSCEIVER-MIB rosMgmtOpticalTransceiverDDMTable is indexed by
+  # (ifIndex, OpticalParameterType); its DESCRIPTION gives 1/1000 units: temperature (1) in milli-C,
+  # TX bias current (2) in 1/1000 mA (= uA), TX power (3) and RX power (4) in 1/1000 dBm. Only these
+  # four types are read (the MIB lists more; the lab recording carries a fifth that does not match it).
+  - id: ros_optics
+    part: optics
+    label: ROSMGMT-OPTICAL-TRANSCEIVER-MIB rosMgmtOpticalTransceiverDDMTable
+    entry: 1.3.6.1.4.1.8886.60.18.1.2.2.1.1
+    columns: {value: 2, high_alarm: 3, high_warn: 4, low_alarm: 5, low_warn: 6}
+    key: "{@ifname:0|_index.0}"
+    filter: [{column: _index.1, op: in, value: [1, 2, 3, 4]}]
+    readings:
+      - {metric: optic.tx_power, column: value, type: gauge, unit: dBm, scale: 0.001,
+         category: optics, recommended: true, when: [{column: _index.1, op: eq, value: 3}],
+         thresholds: {alarm_low: low_alarm, alarm_high: high_alarm, warn_low: low_warn,
+                      warn_high: high_warn}}
+      - {metric: optic.rx_power, column: value, type: gauge, unit: dBm, scale: 0.001,
+         category: optics, recommended: true, when: [{column: _index.1, op: eq, value: 4}],
+         thresholds: {alarm_low: low_alarm, alarm_high: high_alarm, warn_low: low_warn,
+                      warn_high: high_warn}}
+      - {metric: optic.temperature, column: value, type: gauge, unit: C, scale: 0.001,
+         category: optics, when: [{column: _index.1, op: eq, value: 1}]}
+      - {metric: optic.bias, column: value, type: gauge, unit: uA, category: optics,
+         when: [{column: _index.1, op: eq, value: 2}]}
 
 # Closed list of read-only CLI commands (ARCHITECTURE 5.1, ADR-029). Callers name the KEY, never the text.
 # The LLDP parser is written from the documented format only (no real output yet): validated=false.

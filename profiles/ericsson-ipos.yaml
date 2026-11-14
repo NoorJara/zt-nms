@@ -13,6 +13,7 @@ models:
 validation:
   - recording: librenms/ericsson-ipos_ssr8020.snmprec
     expect: {model: SSR 8020, os_version: 18.1.1.9.98p30}
+    discover: {optics: 62}
 # How to read Ericsson IPOS tables (ERICSSON-ROUTER-CPU-METER-MIB; numeric OIDs). Not present in the
 # lab recording: validate with a real walk.
 discover:
@@ -26,3 +27,27 @@ discover:
     readings:
       - {metric: cpu.usage, column: avg_5min, type: gauge, unit: "%", category: base,
          recommended: true}
+
+  # ---- M11 (ADR-044): optical transceiver DDM of the Ericsson router (SSR/IPOS). Reuses the `optics`
+  # category and the optic.* metrics of Huawei/Cisco (no parallel category). OIDs and units from
+  # ERICSSON-ROUTER-OPTICAL-TRANSCEIVER-MIB: the table is indexed by (ifIndex, parameter type);
+  # powers are milli-dBm, temperature milli-degrees. The bias current (type 4) is NOT read: the MIB says
+  # units of 100 uA but the lab recording would give 3.7 A, so the unit is unverified (ADR-044).
+  - id: eri_optics
+    part: optics
+    label: ERICSSON-ROUTER-OPTICAL-TRANSCEIVER-MIB eriRouterOpticalTransceiverParamTable
+    entry: 1.3.6.1.4.1.193.218.2.50.1.2.1
+    columns: {value: 3, max_alarm: 4, max_warn: 5, min_alarm: 6, min_warn: 7}
+    key: "{@ifname:0|_index.0}"
+    filter: [{column: _index.1, op: in, value: [1, 2, 3]}]
+    readings:
+      - {metric: optic.tx_power, column: value, type: gauge, unit: dBm, scale: 0.001,
+         category: optics, recommended: true, when: [{column: _index.1, op: eq, value: 1}],
+         thresholds: {alarm_low: min_alarm, alarm_high: max_alarm, warn_low: min_warn,
+                      warn_high: max_warn}}
+      - {metric: optic.rx_power, column: value, type: gauge, unit: dBm, scale: 0.001,
+         category: optics, recommended: true, when: [{column: _index.1, op: eq, value: 2}],
+         thresholds: {alarm_low: min_alarm, alarm_high: max_alarm, warn_low: min_warn,
+                      warn_high: max_warn}}
+      - {metric: optic.temperature, column: value, type: gauge, unit: C, scale: 0.001,
+         category: optics, when: [{column: _index.1, op: eq, value: 3}]}

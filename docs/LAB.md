@@ -106,6 +106,7 @@ credenciales SNMP `lab-*` correspondientes y su asignación a los nodos se siemb
 | .14 | `zt-raisecom` | `librenms/raisecom-ros` | Raisecom RAX711 (ROS), con LLDP | 8886.23.191 |
 | .15 | `zt-ericsson` | `librenms/ericsson-ipos_ssr8020` | Ericsson SSR 8020 (IPOS) | 193.218.1.17 |
 | .16 | `zt-ericsson` | `librenms/ericsson-tn_tn` | Ericsson MINI-LINK TN | 193.81.1.1.3 |
+| .23 | `zt-ericsson` | `synthetic/ericsson-minilink-ficticio` | **FICTICIO** (M11, ADR-044): MINI-LINK TN con valores **inventados**; agrega las tablas de modulación adaptativa (ACM) y capacidad que la grabación real del TN no trae (`lab/scripts/gen_ericsson_minilink_ficticio.py`). Prueba que el perfil lee esas tablas, no que un TN real responda así | 193.81.1.1.3 |
 | .13 | `zt-generic` | `synthetic/generic-linux` | net-snmp Linux, contadores que avanzan | 8072.3.2.10 |
 | .22 | `zt-huawei` | `synthetic/huawei-atn-sim` | **Sintético** (escrito para zt-nms): Huawei ATN 910C-B con todas las categorías del catálogo (interfaces, ópticas con umbrales, CPU/memoria, LLDP, BGP, OSPF, LDP, TE, PW, VRF) | 2011.2.999.1 |
 
@@ -274,7 +275,7 @@ Salidas en `lab/cli-sim/outputs/<persona>/`; el contenedor las lee al vuelo (no 
   alarma del propio transceptor)**. `.12` (ASR920): 4 sensores `CISCO-ENTITY-SENSOR-MIB` tipo dBm (uno débil, -25,4 dBm); es la primera
   vez que `cisco_sensor_optics` se confirma con una grabación (los sensores salen como `optic.power`, sin dirección Rx/Tx: el validador
   hoy solo evalúa `optic.rx_power`/`optic.tx_power`, es decir, ópticas Huawei).
-- **Ericsson:** las grabaciones de `.15` y `.16` no tienen OIDs de DOM/óptica (solo módulos de energía); no hay MIB de óptica que simular.
+- **Ericsson:** `.15` (SSR 8020) sí trae DOM de transceptores (ERICSSON-ROUTER-OPTICAL-TRANSCEIVER-MIB) y `.16` (MINI-LINK TN) trae radio (XF-RADIOLINK: potencia Tx/Rx, estado, ES/SES) pero no modulación adaptativa ni capacidad: eso solo está en el nodo ficticio `.23`. (Corrige lo que decía este párrafo hasta M10.)
 - **Enlaces con óptica en ambos extremos:** los nodos SNMP no tienen CLI, así que `make lab-seed LINKS=1` inserta filas LLDP de laboratorio
   (`raw.lab_fixture`) entre `.11` y `.22` (ATN sintético); ver `lab/scripts/seed_lab.py`. Verificación en vivo del validador: ambos extremos
   muestran Rx/Tx numéricos y el enlace débil sale DOWN.

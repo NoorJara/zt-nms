@@ -7,6 +7,14 @@ from __future__ import annotations
 _IF = {1: "up", 2: "down", 3: "testing", 4: "unknown", 5: "dormant", 6: "notPresent",
        7: "lowerLayerDown"}  # fmt: skip
 
+# XF-RADIOLINK-RLT-MIB CarrierTermACMIndex: 36 values, 3 per modulation order (Strong, Std, Light),
+# in the order of the MIB's enumeration (checked against the compiled MIB).
+_ACM = {
+    3 * i + j + 1: f"acm{m}QAM{s}"
+    for i, m in enumerate((4, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384))
+    for j, s in enumerate(("Strong", "Std", "Light"))
+}
+
 ENUMS: dict[str, dict[int, str]] = {
     "if.oper_status": _IF,
     "mpls.tunnel_oper_status": _IF,
@@ -46,6 +54,11 @@ ENUMS: dict[str, dict[int, str]] = {
     "env.hw_psu_state": {1: "supply", 2: "notSupply", 3: "sleep", 4: "unknown"},
     # ALARMS: ceAlarmSeverity (0 = no alarm)
     "alarm.entity_severity": {0: "none", 1: "critical", 2: "major", 3: "minor", 4: "info"},
+    # TRANSPORT_RADIO (M11): XF-RADIOLINK-PTP-RADIO-MIB RFTxOperStatus
+    "radio.tx_status": {1: "other", 2: "txOff", 3: "txOn", 4: "txStandby"},
+    "radio.carrier_status": {1: "other", 2: "down", 3: "up", 4: "degraded", 5: "testing"},
+    "radio.acm_current": _ACM,
+    "radio.acm_selected_max": _ACM,
 }  # fmt: skip
 
 # States that mean "healthy" for each metric (drives the colour of a state in the data view).
@@ -68,6 +81,8 @@ HEALTHY: dict[str, frozenset[str]] = {
     "env.hw_fan_state": frozenset({"normal"}),
     "env.hw_psu_state": frozenset({"supply"}),
     "alarm.entity_severity": frozenset({"none"}),
+    "radio.tx_status": frozenset({"txOn", "txStandby"}),  # standby = the protection path, normal
+    "radio.carrier_status": frozenset({"up"}),
 }
 
 

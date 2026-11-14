@@ -44,6 +44,18 @@ rules:
   - {id: optic-temp-high, metric: optic.temperature, op: gt, trigger: 70, recover: 65, for_s: 300,
      severity: warning, title: "Temperatura del transceptor alta"}
 
+  # --- microwave radio (M11, ADR-044). Rx: the threshold is a starting point, edit it per network.
+  # "Modulation below the maximum" is not here: it comes from the device's own capacity ceiling
+  # (device rule capacity-below-max, only for radios that report it). Protection switchovers: no data yet.
+  - {id: radio-rx-low, metric: radio.rx_power, op: lt, trigger: -75, recover: -72, for_s: 300,
+     severity: warning, title: "Potencia Rx de radio baja"}
+  - {id: radio-rx-lost, metric: radio.rx_power, op: lt, trigger: -90, recover: -85, for_s: 60,
+     severity: critical, title: "Potencia Rx de radio perdida"}
+  - {id: radio-tx-state, metric: radio.tx_status, op: not_healthy, severity: warning,
+     title: "Transmisor de radio apagado"}
+  - {id: radio-carrier-state, metric: radio.carrier_status, op: not_healthy, severity: critical,
+     title: "Portadora de radio caída o degradada"}
+
   # --- protocols and MPLS (a session that is not in its healthy state) -----------------------
   - {id: bgp-down, metric: bgp.peer_state, op: not_healthy, severity: critical,
      title: "Sesión BGP caída"}
