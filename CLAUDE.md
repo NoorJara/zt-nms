@@ -21,7 +21,7 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
 - **M9 (Self-Health, ADR-042) cerrado: tag `v0.10.0`** (2026-11-14; nodo interno `zt-nms-self`, módulo `selfhealth`: colector, API `/api/v1/system/health`, pestaña «Sistema», alerta `system.poller.lag` y 3 eventos). **Sin bundle, instalación limpia ni actualización probados** (diferidos por el usuario; `pyproject` está en 0.11.0 desde el commit `1f2f2b2`). **El `.env` de desarrollo necesita el módulo nuevo:** `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting` (a mano; `make check-env`).
 - **M10 (discovery completo + selección masiva, ADR-043) cerrado 2026-11-14** (commits `45da526`…`f23f3eb`, sin tag ni bundle): perfiles ampliados, catálogo por categorías, políticas de monitoreo (`/policies`, migración 0021), re-discovery con diff (`ZTNMS_REDISCOVERY_INTERVAL_S`). `ZTNMS_MODULES` no cambia.
 - **Versión/tag:** `v0.11.0` (2026-11-14) está sobre el commit `1f2f2b2` (versión en `pyproject`, paquete y lock; cubre M9 + M10). Sin bundle, instalación limpia ni actualización probados.
-- **M11 (perfiles de transporte, ADR-044) parcial, 2026-11-14** (commits `caedab2`, `312b3f7`, `e8d7938`; **sin tag ni bundle**): radio del MINI-LINK TN (categoría `transport_radio`), DDM de Raisecom/Ericsson dentro de `optics`, reglas de alerta de radio, tipo de enlace `transport` en la topología (migración 0022: `make migrate`). **Lo que solo se probó con el nodo FICTICIO `.23`** (valores inventados: modulación adaptativa y capacidad) está marcado en el ADR-044; **pendiente:** `transport_optical`, `transport_protection`, Huawei RTN/OptiX, Cisco coherente, BER/SNR/MSE. Tras cambiar `lab/snmpsim/nodes.conf` hay que reiniciar `zt-lab-snmpsim` (el healthcheck da *unhealthy* hasta entonces). `ZTNMS_MODULES` no cambia.
+- **M11 (perfiles de transporte, ADR-044) parcial, 2026-11-14** (commits `caedab2`, `312b3f7`, `e8d7938`; **tag `v0.12.0`, sin bundle**): radio del MINI-LINK TN (categoría `transport_radio`), DDM de Raisecom/Ericsson dentro de `optics`, reglas de alerta de radio, tipo de enlace `transport` en la topología (migración 0022: `make migrate`). **Lo que solo se probó con el nodo FICTICIO `.23`** (valores inventados: modulación adaptativa y capacidad) está marcado en el ADR-044; **pendiente:** `transport_optical`, `transport_protection`, Huawei RTN/OptiX, Cisco coherente, BER/SNR/MSE. Tras cambiar `lab/snmpsim/nodes.conf` hay que reiniciar `zt-lab-snmpsim` (el healthcheck da *unhealthy* hasta entonces). `ZTNMS_MODULES` no cambia.
 - **Hito siguiente:** M7b (canales de notificación, mantenimiento, disponibilidad, traps v1/v3), luego los de `docs/ROADMAP.md` (M9 self-health…). Esperar plan y aprobación antes de codificar.
 - **Pendientes de M6/M7:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`); verificación manual de un trap UDP real contra `zt-trapd` del stack vivo; ntfy sin probar contra un servidor real.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
@@ -77,6 +77,10 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
    (posiblemente sin internet), con web y usuarios, lo más simple posible. Desde M1, **ningún hito se
    cierra** si (a) el bundle offline no se instala en un entorno limpio y funciona, o (b) actualizar desde
    la versión anterior no conserva los datos (ADR-008).
+
+7. **Cerrar un hito con tag vX.Y.Z** significa: (1) subir la versión a X.Y.Z en `pyproject.toml`,
+   `src/ztnms/__init__.py` y `uv.lock` en un commit aparte; (2) crear el tag anotado sobre ese commit;
+   (3) sin push ni bundle salvo que se pida; (4) mostrar `git log --oneline -6` y el tag.
 
 ## Stack (no cambiar sin ADR)
 - Python 3.12 gestionado con `uv`. Código async (asyncio).
