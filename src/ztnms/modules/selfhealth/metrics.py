@@ -119,7 +119,71 @@ async def gather_db(db: AsyncSession, settings: Settings) -> Metrics:
     }
 
 
-GATHERERS = (gather_poller, gather_db)
+async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
+    """Trap receiver: per-minute rates from its own counter snapshots (``system_stat``), how long
+    it has been silent, and how many nodes could send it traps (a trap-enabled SNMP profile)."""
+    rows = (
+        (
+            await db.execute(
+                text(
+                    "SELECT data, EXTRACT(EPOCH FROM (now() - at)) AS age_s, "
+                    "EXTRACT(EPOCH FROM now()) AS now_s FROM system_stat "
+                    "WHERE source = 'trapd' AND at > now() - interval '15 minutes' "
+                    "ORDER BY at DESC LIMIT 6"
+                )
+            )
+        )
+        .mappings()
+        .all()
+    )
+    expected = (
+        await db.execute(
+            text(
+                "SELECT count(*) FROM node n JOIN snmp_credential c ON c.id = n.snmp_credential_id "
+                "WHERE c.use_for_traps AND n.origin <> 'internal'"
+            )
+        )
+    ).scalar_one()
+    out: Metrics = {"system.trapd.expected_sources": (_f(expected), None)}
+    if not rows:  # no snapshot lately: the receiver is not running (or is not enabled)
+        out.update(
+            {
+                "system.trapd.stats_age_s": (9999.0, "s"),
+                "system.trapd.received_per_min": (0.0, "1/min"),
+                "system.trapd.uncorrelated_per_min": (0.0, "1/min"),
+                "system.trapd.deduplicated_per_min": (0.0, "1/min"),
+                "system.trapd.silent_s": (9999.0, "s"),
+            }
+        )
+        return out
+    latest = rows[0]["data"]
+    # the same process (same start time) -> counters grow: take the oldest snapshot of the window
+    same = [r for r in rows if r["data"].get("started_at") == latest.get("started_at")]
+    oldest = same[-1]
+    minutes = max((float(oldest["age_s"]) - float(rows[0]["age_s"])) / 60.0, 0.0)
+
+    def rate(key: str) -> float:
+        if len(same) < 2 or minutes <= 0:
+            return 0.0
+        return float(round(max(latest.get(key, 0) - oldest["data"].get(key, 0), 0) / minutes, 2))
+
+    last_trap = latest.get("last_trap_at") or latest.get("started_at") or float(rows[0]["now_s"])
+    out.update(
+        {
+            "system.trapd.stats_age_s": (round(float(rows[0]["age_s"]), 1), "s"),
+            "system.trapd.received_per_min": (rate("received"), "1/min"),
+            "system.trapd.uncorrelated_per_min": (rate("unknown_source"), "1/min"),
+            "system.trapd.deduplicated_per_min": (rate("duplicates"), "1/min"),
+            "system.trapd.silent_s": (
+                round(max(float(rows[0]["now_s"]) - float(last_trap), 0.0), 1),
+                "s",
+            ),
+        }
+    )
+    return out
+
+
+GATHERERS = (gather_poller, gather_db, gather_trapd)
 
 
 async def gather_all(db: AsyncSession, settings: Settings) -> Metrics:

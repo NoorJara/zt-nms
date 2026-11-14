@@ -23,7 +23,7 @@ from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Node, NodeComponent, SnmpCredential
+from ztnms.core.models import Node, NodeComponent, SnmpCredential, SystemStat
 from ztnms.modules.alerting import service, traps
 from ztnms.modules.alerting.evaluator import item_key
 
@@ -61,6 +61,8 @@ class Stats:
     alerts_opened: int = 0
     alerts_resolved: int = 0
     events: int = 0
+    unknown_source: int = 0  # traps from an address that is not a node: not correlated
+    last_at: float = 0.0  # when the last datagram arrived (epoch seconds)
 
 
 @dataclass(slots=True)
@@ -87,6 +89,7 @@ class TrapPipeline:
             settings.trap_rejected_per_source_min, settings.trap_rejected_global_min
         )
         self.stats = Stats()
+        self.started = clock()
         self._refreshed = 0.0
 
     # --- caches --------------------------------------------------------------------------------
@@ -129,6 +132,7 @@ class TrapPipeline:
         async with self.factory() as db:
             for dg in batch:
                 self.stats.received += 1
+                self.stats.last_at = self.clock()
                 try:
                     await self._one(db, dg, index, out)
                 except Exception as exc:  # one bad datagram must never stop the batch
@@ -158,6 +162,8 @@ class TrapPipeline:
         self, db: AsyncSession, dg: Datagram, reason: str, node_id: int | None, detail: str = ""
     ) -> None:
         self.stats.rejected += 1
+        if reason == "unknown_source":
+            self.stats.unknown_source += 1
         minute = int(dg.at // 60)
         if not self.limiter.allow(f"{reason}:{dg.ip}", minute):
             return
@@ -282,6 +288,28 @@ class TrapPipeline:
 
     # --- periodic --------------------------------------------------------------------------
 
+    async def write_stats(self) -> None:
+        """One row of counters per minute for the self-health collector (another process)."""
+        s = self.stats
+        async with self.factory() as db:
+            db.add(
+                SystemStat(
+                    source="trapd",
+                    data={
+                        "started_at": self.started,
+                        "received": s.received,
+                        "trusted": s.trusted,
+                        "rejected": s.rejected,
+                        "duplicates": s.duplicates,
+                        "unknown_source": s.unknown_source,
+                        "queue_dropped": s.queue_dropped,
+                        "last_trap_at": s.last_at or None,
+                    },
+                )
+            )
+            await db.execute(text("DELETE FROM system_stat WHERE at < now() - interval '7 days'"))
+            await db.commit()
+
     async def flush(self) -> int:
         """Close expired de-dup windows: repeated traps become ONE summary event."""
         now = self.clock()
@@ -403,6 +431,7 @@ class Server:
                 await self.pipeline.refresh()
                 if time.monotonic() - last_stats >= 60:
                     last_stats = time.monotonic()
+                    await self.pipeline.write_stats()
                     s = self.pipeline.stats
                     log.info(
                         "trapd_stats",

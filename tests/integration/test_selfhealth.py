@@ -291,3 +291,101 @@ def test_database_metrics(settings: Settings) -> None:
             await engine.dispose()
 
     run(go())
+
+
+def test_trapd_metrics_from_its_snapshots(settings: Settings) -> None:
+    from ztnms.core.models import SystemStat
+
+    async def clean() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    async def snapshots(rows: list[tuple[float, dict[str, object]]]) -> None:
+        """(minutes ago, counters) rows as the receiver writes them."""
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                now = datetime.now(UTC)
+                for ago, data in rows:
+                    db.add(SystemStat(source="trapd", at=now - timedelta(minutes=ago), data=data))
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    async def read() -> metrics.Metrics:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                return await metrics.gather_trapd(db, settings)
+        finally:
+            await engine.dispose()
+
+    run(clean())
+    try:
+        silent = run(read())  # no snapshot lately: the receiver is not running
+        assert silent["system.trapd.stats_age_s"][0] == 9999.0
+        assert silent["system.trapd.received_per_min"][0] == 0.0
+        now = datetime.now(UTC).timestamp()
+        run(snapshots([
+            (4, {"started_at": now - 3600, "received": 100, "unknown_source": 10, "duplicates": 4,
+                 "last_trap_at": now - 400}),
+            (0, {"started_at": now - 3600, "received": 140, "unknown_source": 14, "duplicates": 8,
+                 "last_trap_at": now - 20}),
+        ]))  # fmt: skip
+        m = run(read())
+        assert m["system.trapd.received_per_min"][0] == 10.0  # 40 traps in 4 minutes
+        assert m["system.trapd.uncorrelated_per_min"][0] == 1.0  # 4 from unknown sources
+        assert m["system.trapd.deduplicated_per_min"][0] == 1.0
+        assert 15 < m["system.trapd.silent_s"][0] < 40  # last trap 20 s ago
+        assert m["system.trapd.stats_age_s"][0] < 30
+        assert all(k.startswith("system.trapd.") for k in m)
+        # a restart (new started_at) resets the counters: no negative rates
+        run(clean())
+        run(snapshots([
+            (3, {"started_at": now - 3600, "received": 500, "last_trap_at": now - 100}),
+            (0, {"started_at": now - 60, "received": 2, "last_trap_at": now - 30}),
+        ]))  # fmt: skip
+        assert (
+            run(read())["system.trapd.received_per_min"][0] == 0.0
+        )  # one snapshot of this process
+        # never received anything since it started: silence counts from the start
+        run(clean())
+        run(snapshots([(0, {"started_at": now - 900, "received": 0, "last_trap_at": None})]))
+        assert 880 < run(read())["system.trapd.silent_s"][0] < 940
+    finally:
+        run(clean())
+
+
+def test_the_receiver_writes_its_counters(settings: Settings) -> None:
+    from ztnms.modules.alerting.trapd import TrapPipeline
+
+    async def go() -> dict[str, object]:
+        engine = create_engine(settings, pool_size=1)
+        factory = create_session_factory(engine)
+        try:
+            async with factory() as db:
+                await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+                await db.commit()
+            pipe = TrapPipeline(factory, settings)
+            pipe.stats.received, pipe.stats.unknown_source, pipe.stats.duplicates = 7, 3, 2
+            pipe.stats.last_at = 1234.5
+            await pipe.write_stats()
+            async with factory() as db:
+                row = (
+                    await db.execute(text("SELECT data FROM system_stat WHERE source = 'trapd'"))
+                ).scalar_one()
+                await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+                await db.commit()
+                return dict(row)
+        finally:
+            await engine.dispose()
+
+    data = run(go())
+    assert (data["received"], data["unknown_source"], data["duplicates"]) == (7, 3, 2)
+    assert data["last_trap_at"] == 1234.5
+    assert "started_at" in data
