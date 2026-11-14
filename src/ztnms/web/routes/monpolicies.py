@@ -13,17 +13,20 @@ from sqlalchemy import select
 
 from ztnms.core import auth
 from ztnms.core import monpolicy as mp
+from ztnms.core import policy as pol
 from ztnms.core.logging import get_logger
 from ztnms.core.models import MonitoringPolicy, MonitoringPolicyBinding, Node
 from ztnms.core.policy import Category
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
-from ztnms.web.deps import CSRF, DB, require_permission
+from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 router = APIRouter(prefix="/policies")
 log = get_logger("ztnms.monpolicy")
 Viewer = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.view"))]
 Manager = Annotated[auth.SessionInfo, Depends(require_permission("core.monpolicy.manage"))]
+# Overriding a node's own policy is an admin action (same permission as editing it on its page).
+NodePolicy = Annotated[auth.SessionInfo, Depends(require_permission("core.policies.manage"))]
 
 SCOPE_LABELS = {
     "node": "este nodo",
@@ -89,6 +92,71 @@ def _snap(policy: MonitoringPolicy, rules: list[mp.RuleView]) -> dict[str, Any]:
             for r in rules
         ],
     }
+
+
+class _AsNodes:
+    """A form or query string seen as scope_type=nodes (the node_ids are what is selected)."""
+
+    def __init__(self, source: Any) -> None:
+        self._src = source
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return "nodes" if key == "scope_type" else self._src.get(key, default)
+
+    def getlist(self, key: str) -> list[Any]:
+        return list(self._src.getlist(key))
+
+
+# --- «Activar/desactivar un ítem en los seleccionados»: node overrides, no saved policy -----
+
+
+def _item_args(form_or_query: Any) -> tuple[str, bool]:
+    item = str(form_or_query.get("item") or "")
+    if item not in pol.DISCOVER_FIELDS:
+        raise HTTPException(400, "Elija un ítem de Discovery.")
+    value = str(form_or_query.get("value") or "")
+    if value not in ("on", "off"):
+        raise HTTPException(400, "Elija Activar o Desactivar.")
+    return item, value == "on"
+
+
+@router.get("/node-item/preview")
+async def node_item_preview(request: Request, db: DB, info: NodePolicy) -> Response:
+    """How many of the selected nodes would change, before confirming (read-only)."""
+    q = request.query_params
+    item, value = _item_args(q)
+    _, _, ids = await _scope_nodes(db, _AsNodes(q))
+    prev = await pol.preview_bulk_override(db, get_state(request).settings, ids, item, value)
+    return render(
+        request,
+        "_policy_bulk_preview.html",
+        info,
+        prev=prev,
+        label=pol.FIELD_LABELS[item][1],
+        node_ids=ids,
+    )
+
+
+@router.post("/node-item/apply", dependencies=[CSRF])
+async def node_item_apply(request: Request, db: DB, info: NodePolicy) -> Response:
+    form = await request.form()
+    item, value = _item_args(form)
+    _, _, ids = await _scope_nodes(db, _AsNodes(form))
+    written = await pol.apply_bulk_override(db, ids, item, value, user_id=info.user.id)
+    label = pol.FIELD_LABELS[item][1]
+    await audit_action(
+        request,
+        db,
+        "policy.node_bulk",
+        object_type="policy",
+        summary=(
+            f"«{label}» {'activado' if value else 'desactivado'} en {written} nodo(s) "
+            "(anulación de nodo)"
+        ),
+        after={"item": item, "value": value, "nodes": len(ids), "written": written},
+    )
+    await db.commit()
+    return RedirectResponse(f"/inventory/nodes?override_applied={written}", status_code=303)
 
 
 @router.get("")

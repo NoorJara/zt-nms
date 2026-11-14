@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Política del nodo {{ node.label }}{% endblock %}
+{% block content %}
+<h1>Política del nodo {{ node.label }}</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<p class="alert ok" role="status">Presupuesto guardado.</p>{% endif %}
+<p class="muted">Para cada ítem, la pregunta es una: ¿se monitorea o no? Lo que ve es el valor <strong>efectivo</strong> de este nodo.
+  Cada cambio se guarda al instante como una anulación <strong>solo de este nodo</strong>: no cambia la política del POP, del rol, la global ni la de fábrica.
+  El orden de herencia (nodo → rol → POP → global → fábrica) solo se muestra como detalle. · <a href="/inventory/nodes/{{ node.id }}">Volver al nodo</a></p>
+{% for group, intro, rows in sections %}
+<section class="card">
+  <h2>{{ group }}</h2>
+  <p class="muted small">{{ intro }}</p>
+  {% for r in rows %}{% include "_policy_row.html" %}{% endfor %}
+</section>
+{% endfor %}
+<section class="card">
+  <h2>Presupuesto</h2>
+  <p class="muted small">Presupuesto: cuánto puede gastar un discovery de este nodo. Solo se puede bajar respecto del techo del servidor; vacío = hereda.</p>
+  <form method="post" action="/inventory/policies/node/{{ node.id }}/budget" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <div class="row wrap">
+    {% for r in budget %}
+      <label>{{ r.label }}{% if r.help %} <span class="muted small">({{ r.help }})</span>{% endif %}
+        <input name="{{ r.name }}" inputmode="decimal" value="{{ r.value if r.overridden and r.value is not none else '' }}"
+               placeholder="{% if r.ceiling %}máx. {{ r.ceiling }}{% else %}heredar{% endif %}"></label>
+    {% endfor %}
+    </div>
+    <p class="muted small">Primer discovery contra una red real, sugerido: PDUs {{ conservative.discovery_max_pdus }},
+      segundos {{ conservative.discovery_max_seconds }}, nodos en paralelo {{ conservative.discovery_parallel }},
+      max-repetitions {{ conservative.snmp_max_repetitions }}, timeout {{ conservative.snmp_timeout_s }} s.</p>
+    <div class="row"><button type="submit" class="primary">Guardar presupuesto</button></div>
+  </form>
+</section>
+<p class="muted small">El perfil SNMP y el método CLI de un nodo se editan en su ficha.</p>
+{% endblock %}

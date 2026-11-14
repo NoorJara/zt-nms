@@ -1,0 +1,28 @@
+{# One item of a node's policy: a yes/no (or a number) with the effective value; it is saved at once as an
+   override of THIS node. «Volver a heredar» is a separate action, not a third option of the control. #}
+{% set url = '/inventory/policies/node/' ~ node.id ~ '/field/' ~ r.name %}
+<div class="prow" id="row-{{ r.name }}">
+  <form hx-post="{{ url }}" hx-trigger="change" hx-target="#row-{{ r.name }}" hx-swap="outerHTML" class="inline">
+    {% if r.kind == 'bool' %}
+    <input type="hidden" name="value" value="off">
+    <label class="check"><input type="checkbox" name="value" value="on"{% if r.value %} checked{% endif %}> {{ r.label }}</label>
+    {% elif r.kind == 'select' %}
+    <label>{{ r.label }}
+      <select name="value">
+        {% for key, text in {'ask': 'preguntar', 'auto': 'activar recomendados automáticamente'}.items() %}<option value="{{ key }}"{% if r.value == key %} selected{% endif %}>{{ text }}</option>{% endfor %}
+      </select></label>
+    {% else %}
+    <label>{{ r.label }}
+      <input name="value" inputmode="decimal" value="{{ r.value if r.value is not none else '' }}" class="narrow"
+             placeholder="{{ 'sin valor' if r.value is none else '' }}" aria-describedby="help-{{ r.name }}"></label>
+    {% endif %}
+  </form>
+  <span class="muted small" id="help-{{ r.name }}">
+    {% if r.overridden %}propio de este nodo ·
+      <button type="button" class="linkbtn" hx-post="{{ url }}/reset" hx-target="#row-{{ r.name }}" hx-swap="outerHTML">{{ 'Volver a heredar' if r.kind != 'number' and r.kind != 'select' else 'Usar el de la política' }}</button>
+    {% else %}heredado de: {{ r.origin_text }}{% endif %}
+    {% if r.help %}· {{ r.help }}{% endif %}
+    {% if r.clamped %}· limitado por el techo del servidor{% endif %}
+  </span>
+  {% if r.error %}<span class="alert error small" role="alert">{{ r.error }}</span>{% endif %}
+</div>

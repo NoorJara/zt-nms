@@ -274,6 +274,114 @@ async def save_policy(
     return pol
 
 
+# --- per-field overrides of a node (the simple editing of the node policy) -----------------
+# A node's policy row holds only what the node overrides; a field is set or cleared one at a time
+# and the site/role/global/builtin layers are never touched.
+
+DISCOVER_FIELDS = tuple(f for f in PolicySettings.model_fields if f.startswith("discover_"))
+
+
+def _check_field(name: str) -> None:
+    if name not in PolicySettings.model_fields or name in ACCESS_FIELDS:
+        raise PolicyError("Campo de política desconocido.")
+
+
+def parse_override(name: str, raw: str) -> Any | None:
+    """A form value -> the typed value to store. ``None`` (empty) means: go back to inheriting."""
+    _check_field(name)
+    try:
+        return form_to_settings({name: raw.strip()}).get(name)
+    except ValueError:
+        raise PolicyError("Valor numérico inválido.") from None
+
+
+async def set_node_override(
+    db: AsyncSession, node_id: int, name: str, value: Any, *, user_id: int | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Override ONE field at node level. Returns the node's settings before and after."""
+    _check_field(name)
+    current = await get_policy(db, Scope.NODE, node_id=node_id)
+    before = dict(current.settings or {}) if current else {}
+    after = {**before, name: value}
+    saved = await save_policy(db, Scope.NODE, after, user_id=user_id, node_id=node_id)
+    return before, dict(saved.settings)
+
+
+async def clear_node_override(
+    db: AsyncSession, node_id: int, name: str, *, user_id: int | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Back to inheriting ONE field. The node's policy row is removed when nothing is left."""
+    _check_field(name)
+    current = await get_policy(db, Scope.NODE, node_id=node_id)
+    before = dict(current.settings or {}) if current else {}
+    after = {k: v for k, v in before.items() if k != name}
+    if current is None or name not in before:
+        return before, before
+    if after:
+        saved = await save_policy(db, Scope.NODE, after, user_id=user_id, node_id=node_id)
+        return before, dict(saved.settings)
+    await db.delete(current)
+    await db.flush()
+    return before, {}
+
+
+@dataclass(frozen=True, slots=True)
+class BulkOverridePreview:
+    """What turning one Discovery item on/off for a list of nodes would do (nothing is written)."""
+
+    item: str
+    value: bool
+    nodes: int  # selected
+    changes_value: int  # their effective value changes
+    inherited_same: int  # already that value by inheritance: the node override is still stored
+    already_set: int  # already overridden to that value: nothing to do
+
+    @property
+    def to_write(self) -> int:
+        return self.changes_value + self.inherited_same
+
+
+async def preview_bulk_override(
+    db: AsyncSession, settings: Settings, node_ids: list[int], name: str, value: bool
+) -> BulkOverridePreview:
+    if name not in DISCOVER_FIELDS:
+        raise PolicyError("Solo se pueden activar o desactivar ítems de Discovery.")
+    changes = same = done = 0
+    for nid in node_ids:
+        node = await db.get(Node, nid)
+        if node is None:
+            continue
+        own = await get_policy(db, Scope.NODE, node_id=nid)
+        if own is not None and (own.settings or {}).get(name) is value:
+            done += 1
+            continue
+        effective = await effective_policy(db, node, settings)
+        if bool(effective.get(name)) is value:
+            same += 1
+        else:
+            changes += 1
+    return BulkOverridePreview(name, value, len(node_ids), changes, same, done)
+
+
+async def apply_bulk_override(
+    db: AsyncSession, node_ids: list[int], name: str, value: bool, *, user_id: int | None
+) -> int:
+    """Node-level override of one Discovery item for each node. Never creates or edits a saved
+    (site/role/global) policy. Returns how many nodes were written."""
+    if name not in DISCOVER_FIELDS:
+        raise PolicyError("Solo se pueden activar o desactivar ítems de Discovery.")
+    written = 0
+    for nid in node_ids:
+        if await db.get(Node, nid) is None:
+            continue
+        own = await get_policy(db, Scope.NODE, node_id=nid)
+        if own is not None and (own.settings or {}).get(name) is value:
+            continue
+        await set_node_override(db, nid, name, value, user_id=user_id)
+        written += 1
+    return written
+
+
 async def effective_policy(db: AsyncSession, node: Node, settings: Settings) -> EffectivePolicy:
     """Merge builtin/env defaults <- global <- site <- role <- node, field by field."""
     values: dict[str, Valued] = {k: Valued(v, "builtin") for k, v in BUILTIN.items()}

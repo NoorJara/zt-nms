@@ -85,6 +85,10 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/policies/{policy_id}"): "monpolicy.update",
     ("POST", "/policies/{policy_id}/delete"): "monpolicy.delete",
     ("POST", "/policies/apply"): "monpolicy.apply",
+    ("POST", "/policies/node-item/apply"): "policy.node_bulk",
+    ("POST", "/inventory/policies/{scope}/{key}/field/{name}"): "policy.node_set",
+    ("POST", "/inventory/policies/{scope}/{key}/field/{name}/reset"): "policy.node_reset",
+    ("POST", "/inventory/policies/{scope}/{key}/budget"): "policy.node_budget",
     ("POST", "/policies/{policy_id}/bindings/{binding_id}/delete"): "monpolicy.unbind",
     ("POST", "/inventory/policies/{scope}/{key}"): "policy.save",
     ("POST", "/inventory/policies/{scope}/{key}/delete"): "policy.delete",
@@ -308,6 +312,19 @@ def test_every_write_action_is_audited_without_secrets(
         == 303
     )
     assert web.post(f"/policies/{pol_id}/delete", data={"csrf_token": token}).status_code == 303
+    # node policy, simple editing (item, back to inherit, budget) and the bulk item action
+    field = f"/inventory/policies/node/{node}/field/discover_optics"
+    assert web.post(field, data={"csrf_token": token, "value": "off"}).status_code == 200
+    assert web.post(f"{field}/reset", data={"csrf_token": token}).status_code == 200
+    budget = web.post(
+        f"/inventory/policies/node/{node}/budget", data={"csrf_token": token, "snmp_retries": "1"}
+    )
+    assert budget.status_code == 303
+    bulk = web.post(
+        "/policies/node-item/apply",
+        data={"csrf_token": token, "item": "discover_lldp", "value": "off", "node_ids": [node]},
+    )
+    assert bulk.status_code == 303
     web.post(
         "/m/snmp/test",
         data={

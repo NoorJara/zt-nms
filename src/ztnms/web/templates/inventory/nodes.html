@@ -31,6 +31,15 @@
 {% if can_apply %}<p class="small"><button type="button" hx-get="/policies/apply?scope_type=nodes&amp;back=/inventory/nodes" hx-include=".node-pick:checked" hx-target="#modal">Aplicar política a los seleccionados</button>
   {% if vendor_filter %}<button type="button" hx-get="/policies/apply?scope_type=vendor&amp;scope_value={{ vendor_filter | lower }}&amp;back=/inventory/nodes" hx-target="#modal">Aplicar al vendor {{ vendor_filter }}</button>{% endif %}
   {% if role_filter %}<button type="button" hx-get="/policies/apply?scope_type=role&amp;scope_value={{ role_filter }}&amp;back=/inventory/nodes" hx-target="#modal">Aplicar al rol {{ role_filter }}</button>{% endif %}</p>{% endif %}
+{% if can_override %}
+{% if override_applied %}<p class="alert ok" role="status">Anulación aplicada a {{ override_applied }} nodo(s).</p>{% endif %}
+<p class="small" id="node-item-bar">
+  <label>Activar/desactivar un ítem en los seleccionados
+    <select name="item" id="node-item">{% for key, label in discover_items %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+  <button type="button" hx-get="/policies/node-item/preview?value=on" hx-include=".node-pick:checked, #node-item" hx-target="#modal">Activar</button>
+  <button type="button" hx-get="/policies/node-item/preview?value=off" hx-include=".node-pick:checked, #node-item" hx-target="#modal">Desactivar</button>
+  <span class="muted">Anulación de cada nodo; no crea ni cambia ninguna política guardada.</span></p>
+{% endif %}
 <p class="small muted">{{ total }} nodos{% if total > per_page %} · página {{ page }} de {{ pages }}{% endif %}</p>
 <section class="card table-wrap">
   {% if rows %}

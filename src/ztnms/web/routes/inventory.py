@@ -467,6 +467,9 @@ async def nodes(
         ),
         can_add=_module_active(request, "discovery") and _can(request, info, "core.inventory.edit"),
         can_apply=_can(request, info, "core.monpolicy.manage"),
+        can_override=_can(request, info, "core.policies.manage"),
+        discover_items=[(n, pol.FIELD_LABELS[n][1]) for n in pol.DISCOVER_FIELDS],
+        override_applied=request.query_params.get("override_applied", ""),
     )
 
 
