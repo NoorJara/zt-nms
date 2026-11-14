@@ -13,6 +13,9 @@ from ztnms.modules.discovery.profiles import ProfileError, load_catalog
 
 ROOT = Path(__file__).resolve().parents[2]
 VIRTUAL = {"node.status"}  # computed by the evaluator from the node state, not a catalog metric
+INTERNAL_PREFIX = (
+    "system."  # fed by the self-health collector (M9), not produced by a vendor profile
+)
 
 
 def profile_metrics() -> set[str]:
@@ -28,7 +31,9 @@ def test_default_rules_load_and_are_coherent() -> None:
     assert len({s.id for s in specs}) == len(specs)
     known = profile_metrics() | VIRTUAL
     for s in specs:
-        assert s.metric in known, f"{s.id}: no profile produces the metric {s.metric!r}"
+        assert s.metric in known or s.metric.startswith(INTERNAL_PREFIX), (
+            f"{s.id}: no profile produces the metric {s.metric!r}"
+        )
         if s.op == "not_healthy":
             assert s.metric in HEALTHY or s.metric == "node.status", s.id
 
@@ -140,3 +145,15 @@ def test_vendor_profile_alerts_section_is_validated(tmp_path: Path) -> None:
 def test_rule_from_spec_resolves_recover_and_keeps_source() -> None:
     r = Rule.from_spec(spec(recover=None), source="custom", prefix="db")
     assert (r.recover, r.source, r.key) == (85, "custom", "db:r1")
+
+
+def test_the_system_rule_judges_a_collector_metric_and_nothing_else_of_it() -> None:
+    from ztnms.modules.selfhealth import metrics
+
+    system = [s for s in ar.load_defaults() if s.metric.startswith(INTERNAL_PREFIX)]
+    assert [(s.id, s.metric, s.trigger, s.recover) for s in system] == [
+        ("system.poller.lag", "system.poller.lag_cycles", 2, 1)
+    ]
+    # the metric the rule watches is one the collector really produces
+    assert system[0].metric in {"system.poller.lag_cycles"}
+    assert metrics.CYCLE_S == 60.0  # "cycles" are measured against the poller's 60 s cycle
