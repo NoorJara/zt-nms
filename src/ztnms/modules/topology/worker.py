@@ -35,7 +35,7 @@ async def queue_due(
                 await db.execute(select(NodeStage).where(NodeStage.stage == "lldp"))
             ).scalars()
         }
-        for node in (await db.execute(select(Node))).scalars():
+        for node in (await db.execute(select(Node).where(Node.origin != "internal"))).scalars():
             row = rows.get(node.id)
             if row is not None and row.status in pipeline.ACTIVE:
                 continue

@@ -25,7 +25,13 @@ STARTED = time.time()
 
 async def node_counts(db: AsyncSession) -> dict[str, int]:
     rows = dict(
-        (await db.execute(select(Node.mon_status, func.count()).group_by(Node.mon_status))).all()
+        (
+            await db.execute(
+                select(Node.mon_status, func.count())
+                .where(Node.origin != "internal")
+                .group_by(Node.mon_status)
+            )
+        ).all()
     )
     out = {s: int(rows.get(s, 0)) for s in STATUSES}
     out["total"] = sum(out.values())

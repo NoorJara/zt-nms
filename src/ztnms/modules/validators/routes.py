@@ -41,7 +41,11 @@ async def _find(db: DB, q: str) -> tuple[str, Any]:
     """('site', name) | ('node', id) | ('choices', {...}) | ('none', None)."""
     q = q.strip()
     site = (
-        await db.execute(select(Site).where(func.lower(Site.name) == q.lower()))
+        await db.execute(
+            select(Site).where(
+                func.lower(Site.name) == q.lower(), Site.attrs["internal"].astext.is_(None)
+            )
+        )
     ).scalar_one_or_none()
     if site is not None:
         return "site", site.name
@@ -49,11 +53,12 @@ async def _find(db: DB, q: str) -> tuple[str, Any]:
         (
             await db.execute(
                 select(Node).where(
+                    Node.origin != "internal",
                     or_(
                         func.lower(Node.sys_name) == q.lower(),
                         func.lower(Node.display_name) == q.lower(),
                         func.text(Node.mgmt_ip) == q,
-                    )
+                    ),
                 )
             )
         )
@@ -63,17 +68,28 @@ async def _find(db: DB, q: str) -> tuple[str, Any]:
     if len(node) == 1:
         return "node", node[0].id
     like = f"%{q}%"
-    sites = (await db.execute(select(Site).where(Site.name.ilike(like)).limit(20))).scalars().all()
+    sites = (
+        (
+            await db.execute(
+                select(Site)
+                .where(Site.name.ilike(like), Site.attrs["internal"].astext.is_(None))
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
     nodes = (
         (
             await db.execute(
                 select(Node)
                 .where(
+                    Node.origin != "internal",
                     or_(
                         Node.sys_name.ilike(like),
                         Node.display_name.ilike(like),
                         func.text(Node.mgmt_ip).like(like),
-                    )
+                    ),
                 )
                 .limit(20)
             )

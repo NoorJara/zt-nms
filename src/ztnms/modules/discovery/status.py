@@ -105,7 +105,7 @@ async def check_all(
     box = SecretBox(settings.secret_key)
     jobs: list[tuple[int, SnmpProfile]] = []
     async with factory() as db:
-        nodes = list((await db.execute(select(Node))).scalars())
+        nodes = list((await db.execute(select(Node).where(Node.origin != "internal"))).scalars())
         covered = await poller_covered_nodes(db)
         nodes = [n for n in nodes if n.id not in covered]
         failed = {
@@ -156,7 +156,7 @@ async def check_all(
         await purge(db, settings.event_retention_days)
         await db.commit()
         counts: dict[str, int] = {}
-        for node in (await db.execute(select(Node))).scalars():
+        for node in (await db.execute(select(Node).where(Node.origin != "internal"))).scalars():
             counts[node.mon_status] = counts.get(node.mon_status, 0) + 1
     return counts
 

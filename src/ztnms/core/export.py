@@ -33,6 +33,7 @@ class Filter:
     role: str = ""
 
     def apply(self, stmt: Any) -> Any:
+        stmt = stmt.where(Node.origin != "internal")  # never the system's own node
         if self.site_id is not None:
             stmt = stmt.where(Node.site_id == self.site_id)
         if self.vendor:
@@ -107,7 +108,7 @@ async def sites_table(db: AsyncSession, flt: Filter) -> Table:
             await db.execute(flt.apply(select(Node.site_id, func.count()).group_by(Node.site_id)))
         ).all()
     )
-    stmt = select(Site).order_by(Site.name)
+    stmt = select(Site).where(Site.attrs["internal"].astext.is_(None)).order_by(Site.name)
     if flt.site_id is not None:
         stmt = stmt.where(Site.id == flt.site_id)
     rows = [

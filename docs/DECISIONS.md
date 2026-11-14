@@ -672,3 +672,23 @@ puertos por lo que hay al otro lado («UPLINK a ZM982»). ADR-033 fija que el LL
 **Consecuencias:** migración 0018 (`topology_link`); una etapa nueva (`descriptors`) en el módulo `topology`; el validador no usa estos enlaces
 (solo LLDP, que tiene evidencia de ambos extremos). Un alias desactualizado produce un enlace falso: por eso la confianza baja y la leyenda.
 
+## ADR-042 · 2026-11-14 · aceptada · M9 — Self-Health: el nodo interno `zt-nms-self` y el módulo `selfhealth`
+**Contexto:** el operador debe ver si el propio zt-nms está sano (poller, base de datos, traps, discovery), con las mismas series, gráficas y
+motor de alertas que usa para la red, sin agente externo, sin Prometheus/cAdvisor y sin tocar la API de Docker.
+**Decisión:**
+- **Un nodo interno** `zt-nms-self` (`node.origin = 'internal'`, IP de loopback `127.0.0.254`, sitio oculto `zt-nms-self`) y sus ítems
+  (`catalog_item.oid = 'internal:<métrica>'`, `monitored_item.origin = 'internal'`), alimentados por código y escritos en las **mismas
+  hypertables** (`sample`). No es un nodo de red: listas, conteos, exportaciones, topología, búsquedas, chequeo de estado, rediscovery y el
+  poller lo excluyen (`origin <> 'internal'`).
+- **Módulo nuevo `selfhealth`** (worker `collector`, una pasada por minuto; después la pestaña «Sistema» y `/api/v1/system/health`).
+  Entra en la lista de fábrica de `ZTNMS_MODULES`, a continuación de `topology`.
+- **Procesos separados, memoria no compartida:** poller, worker y trapd son contenedores distintos, así que el colector lee lo que esos procesos
+  ya dejan en la base: `poller_cycle` (poller) y la nueva tabla `system_stat` (`zt-trapd` escribe una fila por minuto con sus contadores).
+- **Métricas** `system.<subsistema>.<nombre>` (poller, db, trapd, discovery). Definiciones que difieren de la literalidad del pedido: «tareas
+  activas» = etapas de incorporación + importaciones en curso; «pool de conexiones» = conexiones a la base frente a `max_connections`;
+  «queries lentas» = consultas activas de más de 1 s en el momento de la pasada (sin `pg_stat_statements` no hay histórico del último minuto).
+- **Alertas:** el atraso del poller (`system.poller.lag_cycles` > 2) usa una regla por defecto del motor de alertas, ligada al nodo interno; los
+  otros tres avisos (pico de inalcanzables, presión del pool, trapd en silencio) son **eventos** con anti-rebote.
+**Consecuencias:** migración 0020 (`system_stat`); `ZTNMS_MODULES` de fábrica cambia (el instalador lo actualiza solo si seguía en el valor de la
+versión anterior; en un `.env` personalizado hay que agregar `selfhealth` a mano: `make check-env` imprime la línea).
+

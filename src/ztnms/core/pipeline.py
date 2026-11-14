@@ -339,7 +339,13 @@ async def schedule_rediscovery(
     now = datetime.now(UTC)
     async with factory() as db:
         busy = select(NodeStage.node_id).where(NodeStage.status.in_(ACTIVE))
-        nodes = list((await db.execute(select(Node).where(Node.id.not_in(busy)))).scalars())
+        nodes = list(
+            (
+                await db.execute(
+                    select(Node).where(Node.id.not_in(busy), Node.origin != "internal")
+                )
+            ).scalars()
+        )
         for node in nodes:
             policy = await pol.effective_policy(db, node, settings)
             hours = int(policy.get("rediscovery_hours") or 0)

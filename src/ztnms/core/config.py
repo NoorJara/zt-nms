@@ -113,7 +113,7 @@ class Settings(BaseSettings):
     topology_rx_dead_dbm: float = Field(default=-35.0, le=0)
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
-    modules: str = "about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting"
+    modules: str = "about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting"
 
     web_bind: str = "0.0.0.0"  # noqa: S104 - the web UI is meant to be reachable on the LAN
     web_https: bool = False  # mark the session cookie Secure (behind an HTTPS reverse proxy)

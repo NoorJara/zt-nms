@@ -370,6 +370,7 @@ async def nodes(
     stmt = flt.apply(
         select(Node, Site.name, Site.nemonico, Site.attrs)
         .outerjoin(Site, Site.id == Node.site_id)
+        .where(Node.origin != "internal")  # the system's own node is not a network node
         .order_by(Site.nemonico.nulls_last(), Site.name, Node.mgmt_ip)
     )
     if nopop == "1":
@@ -388,7 +389,13 @@ async def nodes(
         stmt = stmt.where(Node.mon_status == status)
     else:
         status = ""
-    vendors = sorted(v for (v,) in await db.execute(select(Node.vendor).distinct()) if v)
+    vendors = sorted(
+        v
+        for (v,) in await db.execute(
+            select(Node.vendor).where(Node.origin != "internal").distinct()
+        )
+        if v
+    )
     total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one())
     rows = (await db.execute(stmt.limit(per_page).offset((page - 1) * per_page))).all()
     pop_options = list(

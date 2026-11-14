@@ -61,7 +61,11 @@ def short_name(name: str | None) -> str:
 
 async def match_remote(db: AsyncSession, node: Node, rec: LldpRecord) -> int | None:
     """Known node at the far end, or None. Order: learned chassis id, management IP, sysName."""
-    others = (await db.execute(select(Node).where(Node.id != node.id))).scalars().all()
+    others = (
+        (await db.execute(select(Node).where(Node.id != node.id, Node.origin != "internal")))
+        .scalars()
+        .all()
+    )
     by_chassis = [n for n in others if rec.chassis_id in (n.attrs or {}).get("lldp_chassis", [])]
     if len(by_chassis) == 1:
         return by_chassis[0].id

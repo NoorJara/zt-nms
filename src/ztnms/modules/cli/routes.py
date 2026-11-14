@@ -65,6 +65,7 @@ async def picker(request: Request, db: DB, info: Operator, q: str = "") -> Respo
     stmt = (
         select(Node, Site.name)
         .join(Site, Site.id == Node.site_id)
+        .where(Node.origin != "internal")
         .order_by(Site.name, Node.sys_name)
     )
     if q.strip():

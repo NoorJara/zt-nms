@@ -220,7 +220,13 @@ MAX_BULK_BYTES = 2 * 1024 * 1024
 async def _bulk_form(
     request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
 ) -> Response:
-    sites = list((await db.execute(select(Site).order_by(Site.name))).scalars())
+    sites = list(
+        (
+            await db.execute(
+                select(Site).where(Site.attrs["internal"].astext.is_(None)).order_by(Site.name)
+            )
+        ).scalars()
+    )
     return render(
         request,
         "discovery/bulk.html",

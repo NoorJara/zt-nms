@@ -106,10 +106,12 @@ async def rebuild(
     by_nem = {s.nemonico: s for s in sites.values() if s.nemonico}
     known = set(by_nem)
     node_counts: dict[int, list[int]] = defaultdict(list)
-    for nid, sid in await db.execute(select(Node.id, Node.site_id)):
+    for nid, sid in await db.execute(
+        select(Node.id, Node.site_id).where(Node.origin != "internal")
+    ):
         node_counts[sid].append(nid)
     with_lldp = await _lldp_nodes(db)
-    stmt = select(Node.id, Node.site_id)
+    stmt = select(Node.id, Node.site_id).where(Node.origin != "internal")
     if node_ids is not None:
         stmt = stmt.where(Node.id.in_(node_ids))
     nodes = list((await db.execute(stmt)).all())

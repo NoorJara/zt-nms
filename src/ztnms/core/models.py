@@ -316,6 +316,11 @@ class Node(Base):
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
 
     @property
+    def is_internal(self) -> bool:
+        """The internal node ``zt-nms-self`` (the system's own metrics), not a network node."""
+        return self.origin == "internal"
+
+    @property
     def label(self) -> str:
         """What the UI calls this node: the operator's name, else sysName, else the IP."""
         return self.display_name or self.sys_name or str(self.mgmt_ip)
@@ -384,6 +389,18 @@ class ImportUpload(Base):
     rows: Mapped[list[list[str]]] = mapped_column(JSONB)
     row_count: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SystemStat(Base):
+    """A JSON snapshot a process writes about itself (e.g. the trap receiver's counters)."""
+
+    __tablename__ = "system_stat"
+    __table_args__ = (Index("ix_system_stat_source_at", "source", "at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(32))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
 class TopologyLink(Base):

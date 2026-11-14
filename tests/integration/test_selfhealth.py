@@ -1,0 +1,230 @@
+"""M9: the internal node zt-nms-self and the collector (poller metrics first).
+
+The internal node is NOT a network node: it never shows in node lists, counts, exports,
+topology or searches, and nothing ever polls it by SNMP.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import delete, select, text
+
+from tests.integration.webtools import cleanup, client_for, login, make_user, run
+from ztnms.core import dashboard, export, pops, selfnode
+from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.models import CatalogItem, MonitoredItem, Node, PollerCycle, Site
+from ztnms.core.modules import load_modules
+from ztnms.core.roles import UserRole
+from ztnms.modules.poller import runner
+from ztnms.modules.selfhealth import collector, metrics
+from ztnms.modules.topology import graph
+
+MODULES = load_modules(
+    ["about", "snmp", "discovery", "cli", "topology", "validators", "selfhealth"]
+)
+
+
+async def _wipe(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            await db.execute(delete(Node).where(Node.origin == "internal"))
+            await db.execute(delete(Site).where(Site.name == selfnode.SELF_SITE))
+            await db.execute(text("DELETE FROM poller_cycle WHERE shard = 'tsh'"))
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+async def _cycles(settings: Settings, rows: list[tuple[int, int, int, float]]) -> None:
+    """(minutes ago, nodes, duration_ms, lag_s) poller cycles of a made-up shard."""
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            now = datetime.now(UTC)
+            for ago, nodes, duration, lag in rows:
+                db.add(
+                    PollerCycle(
+                        at=now - timedelta(minutes=ago),
+                        shard="tsh",
+                        nodes=nodes,
+                        items=nodes * 10,
+                        samples=nodes * 10,
+                        errors=0,
+                        duration_ms=duration,
+                        lag_s=lag,
+                    )
+                )
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+def test_poller_metrics_from_the_cycle_table(settings: Settings) -> None:
+    run(_wipe(settings))
+
+    async def go() -> metrics.Metrics:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await db.execute(
+                    text("DELETE FROM poller_cycle WHERE at > now() - interval '10 minutes'")
+                )
+                await db.commit()
+                empty = await metrics.gather_poller(db, settings)
+                assert empty["system.poller.cycles_per_min"][0] == 0  # a dead poller reads as dead
+                assert empty["system.poller.last_cycle_age_s"][0] == 9999.0
+                return empty
+        finally:
+            await engine.dispose()
+
+    try:
+        run(go())
+        # 5 cycles in the last 5 minutes: 1/min; avg of 1000..3000 ms = 2000; worst lag 150 s
+        run(_cycles(settings, [(0, 7, 1000, 1.0), (1, 6, 2000, 2.0), (2, 6, 2000, 150.0),
+                               (3, 6, 3000, 0.5), (4, 6, 2000, 0.1)]))  # fmt: skip
+
+        async def read() -> metrics.Metrics:
+            engine = create_engine(settings, pool_size=1)
+            try:
+                async with create_session_factory(engine)() as db:
+                    return await metrics.gather_poller(db, settings)
+            finally:
+                await engine.dispose()
+
+        m = run(read())
+        assert m["system.poller.cycles_per_min"][0] == 1.0
+        assert m["system.poller.avg_cycle_ms"][0] == 2000.0
+        assert m["system.poller.nodes_per_cycle"][0] == 7.0  # the LAST cycle
+        assert m["system.poller.max_lag_s"][0] == 150.0
+        assert m["system.poller.lag_cycles"][0] == 2.5  # 150 s of a 60 s cycle
+        assert m["system.poller.last_cycle_age_s"][0] < 30
+        assert all(k.startswith("system.poller.") for k in m)
+    finally:
+        run(_wipe(settings))
+
+
+def test_collector_writes_samples_of_the_internal_node(settings: Settings) -> None:
+    run(_wipe(settings))
+    run(_cycles(settings, [(0, 4, 1500, 0.2)]))
+
+    async def go() -> tuple[dict[str, float], int, int, int]:
+        engine = create_engine(settings, pool_size=1)
+        factory = create_session_factory(engine)
+        try:
+            first = await collector.collect_once(factory, settings)
+            await collector.collect_once(factory, settings)  # second round: same items, new samples
+            async with factory() as db:
+                nodes = (
+                    (await db.execute(select(Node).where(Node.origin == "internal")))
+                    .scalars()
+                    .all()
+                )
+                assert [n.sys_name for n in nodes] == [
+                    "zt-nms-self"
+                ]  # one node, however many rounds
+                assert nodes[0].is_internal
+                items = (
+                    (
+                        await db.execute(
+                            select(CatalogItem).where(CatalogItem.node_id == nodes[0].id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                assert all(i.metric_key.startswith("system.") for i in items)
+                assert all(i.oid.startswith("internal:") for i in items)  # not an SNMP OID
+                mons = (
+                    (
+                        await db.execute(
+                            select(MonitoredItem)
+                            .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+                            .where(CatalogItem.node_id == nodes[0].id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                assert {m.origin for m in mons} == {"internal"}
+                assert all(m.enabled and m.last_value is not None and m.last_at for m in mons)
+                n_samples = (
+                    await db.execute(
+                        text("SELECT count(*) FROM sample WHERE item_id = ANY(:ids)"),
+                        {"ids": [i.id for i in items]},
+                    )
+                ).scalar_one()
+                return first, len(items), len(mons), int(n_samples)
+        finally:
+            await engine.dispose()
+
+    try:
+        values, items, mons, samples = run(go())
+        assert values["system.poller.nodes_per_cycle"] == 4.0
+        assert items == mons == len(values)
+        assert samples == 2 * len(values)  # one sample per metric per round
+    finally:
+        run(_wipe(settings))
+
+
+def test_the_internal_node_is_never_a_network_node(settings: Settings) -> None:
+    run(_wipe(settings))
+    run(_cycles(settings, [(0, 4, 1500, 0.2)]))
+    viewer = make_user(settings, UserRole.VIEWER, tag="shvw")
+
+    async def prepare() -> dict[str, int]:
+        engine = create_engine(settings, pool_size=1)
+        factory = create_session_factory(engine)
+        try:
+            await collector.collect_once(factory, settings)
+            async with factory() as db:
+                before = await dashboard.node_counts(db)
+                node = await selfnode.ensure_self_node(db)
+                assert node.mon_status == "unmonitored"
+                return {"id": node.id, "total": before["total"]}
+        finally:
+            await engine.dispose()
+
+    try:
+        info = run(prepare())
+
+        async def checks() -> None:
+            engine = create_engine(settings, pool_size=1)
+            try:
+                async with create_session_factory(engine)() as db:
+                    # counts, POP list, exports, topology: none of them see it
+                    assert (await dashboard.node_counts(db))["total"] == info["total"]
+                    assert all(
+                        s.name != "zt-nms-self"
+                        for s, _n in (await pops.list_pops(db, per_page=500)).rows
+                    )
+                    _head, rows = await export.nodes_table(db, export.Filter())
+                    assert all("127.0.0.254" not in r for r in rows)
+                    _h, site_rows = await export.sites_table(db, export.Filter())
+                    assert all(r[0] != "zt-nms-self" for r in site_rows)
+                    g = await graph.build_graph(db, graph.Filters(isolated=True))
+                    assert all(
+                        n["data"].get("mgmt_ip") != "127.0.0.254" for n in g["elements"]["nodes"]
+                    )
+                    # the poller never selects its items (they are fed by code, not by SNMP)
+                    due = (
+                        (await db.execute(runner.DUE_SQL, {"total": 1, "idx": 0})).mappings().all()
+                    )
+                    assert not [r for r in due if r["metric_key"].startswith("system.")]
+            finally:
+                await engine.dispose()
+
+        run(checks())
+        with client_for(settings, MODULES) as c:
+            login(c, viewer)
+            assert "127.0.0.254" not in c.get("/inventory/nodes").text
+            assert "zt-nms-self" not in c.get("/inventory/nodes").text
+            assert "zt-nms-self" not in c.get("/inventory/pops").text
+            assert "zt-nms-self" not in c.get("/api/v1/pops").text
+            found = c.get("/m/validators/result", params={"q": "zt-nms-self"})
+            assert "Nada coincide" in found.text  # not searchable as a node or a site
+            graph_json = c.get("/api/v1/topology/graph", params={"isolated": "1"}).text
+            assert "127.0.0.254" not in graph_json
+    finally:
+        cleanup(settings)
+        run(_wipe(settings))

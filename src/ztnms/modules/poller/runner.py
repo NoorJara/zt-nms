@@ -114,6 +114,7 @@ DUE_SQL = text(
     JOIN catalog_item c ON c.id = m.catalog_item_id
     JOIN node n ON n.id = c.node_id
     WHERE m.enabled AND c.gone_at IS NULL
+      AND m.origin <> 'internal'  -- the system's own metrics are fed by code, never by SNMP
       AND (n.id % :total) = :idx
       AND (m.last_polled_at IS NULL
            OR m.last_polled_at + m.interval_s * interval '1 second' <= now())

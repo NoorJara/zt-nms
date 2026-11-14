@@ -528,7 +528,12 @@ async def validate_site(
     db: AsyncSession, settings: Settings, site: str, **kw: Any
 ) -> dict[str, Any]:
     row = (
-        await db.execute(select(Site).where(func.lower(Site.name) == site.strip().lower()))
+        await db.execute(
+            select(Site).where(
+                func.lower(Site.name) == site.strip().lower(),
+                Site.attrs["internal"].astext.is_(None),
+            )
+        )
     ).scalar_one_or_none()
     if row is None and site.strip().isdigit():
         row = await db.get(Site, int(site))

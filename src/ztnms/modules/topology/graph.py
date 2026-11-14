@@ -190,7 +190,9 @@ async def build_graph(
 ) -> dict[str, Any]:
     limits = limits or health.Limits()
     sites = {s.id: s for s in (await db.execute(select(Site))).scalars()}
-    nodes = {n.id: n for n in (await db.execute(select(Node))).scalars()}
+    nodes = {
+        n.id: n for n in (await db.execute(select(Node).where(Node.origin != "internal"))).scalars()
+    }
     rows = list(
         (
             await db.execute(
@@ -436,6 +438,12 @@ async def build_graph(
 
 async def _status_counts(db: AsyncSession) -> dict[str, int]:
     rows = dict(
-        (await db.execute(select(Node.mon_status, func.count()).group_by(Node.mon_status))).all()
+        (
+            await db.execute(
+                select(Node.mon_status, func.count())
+                .where(Node.origin != "internal")
+                .group_by(Node.mon_status)
+            )
+        ).all()
     )
     return {s: int(rows.get(s, 0)) for s in STATUSES}

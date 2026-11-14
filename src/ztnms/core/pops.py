@@ -172,7 +172,11 @@ async def list_pops(
     counts = (
         select(Node.site_id.label("sid"), func.count().label("n")).group_by(Node.site_id).subquery()
     )
-    stmt = select(Site, func.coalesce(counts.c.n, 0)).outerjoin(counts, counts.c.sid == Site.id)
+    stmt = (
+        select(Site, func.coalesce(counts.c.n, 0))
+        .outerjoin(counts, counts.c.sid == Site.id)
+        .where(Site.attrs["internal"].astext.is_(None))  # the internal site is not a POP
+    )
     if q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(
