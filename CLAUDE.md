@@ -18,6 +18,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
 - **Último hito cerrado:** M8 (tag `v0.9.0`, 2026-11-13: POP = sitio con nemónico, importación masiva Excel, paginación, discovery escalonado, enlaces por descripción). `ZTNMS_MODULES` no cambia (sin módulo nuevo): `about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting`.
+- **M9 (Self-Health, ADR-042) en curso:** código completo en `main` (nodo interno `zt-nms-self`, módulo `selfhealth`: colector, API `/api/v1/system/health`, pestaña «Sistema», alerta `system.poller.lag` y 3 eventos). Falta: bundle, instalación limpia, actualización y tag. **El `.env` de desarrollo necesita el módulo nuevo:** `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting` (a mano; `make check-env`).
 - **Hito siguiente:** M7b (canales de notificación, mantenimiento, disponibilidad, traps v1/v3), luego los de `docs/ROADMAP.md` (M9 self-health…). Esperar plan y aprobación antes de codificar.
 - **Pendientes de M6/M7:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`); verificación manual de un trap UDP real contra `zt-trapd` del stack vivo; ntfy sin probar contra un servidor real.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave

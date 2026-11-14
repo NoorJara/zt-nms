@@ -17,7 +17,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M6 | UI de operación | ✅ |
 | M7 | Topología + laboratorio completo + empaquetado offline | ✅ |
 | M8 | Modelo POP/Sitio + importación masiva Excel | ✅ 2026-11-13 |
-| M9 | NMS Self-Health + métricas internas del sistema | ⬜ |
+| M9 | NMS Self-Health + métricas internas del sistema | 🟨 código completo (ADR-042); falta bundle, instalación limpia, actualización y tag |
 | M10 | Discovery completo por vendor profile + selección masiva | ⬜ |
 | M11 | Perfiles de transporte (óptico, microondas, DWDM) | ⬜ |
 | M12 | Integración Neo4j — capa de transporte externa | ⬜ |

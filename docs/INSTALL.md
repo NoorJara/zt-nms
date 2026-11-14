@@ -149,6 +149,13 @@ En una actualización `install.sh`:
     confianza menor que LLDP); desaparece en cuanto el nodo aprende vecinos LLDP.
   - `make check-env` (desarrollo) compara `ZTNMS_MODULES` con la lista de fábrica sin tocar el `.env`.
 
+- M9 (Self-Health, ADR-042): migración 0020 y **módulo nuevo `selfhealth`** (pestaña «Sistema», `GET /api/v1/system/health`, nodo interno
+  `zt-nms-self`). La lista de fábrica de `ZTNMS_MODULES` pasa a `about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting`:
+  si la suya seguía en el valor de la versión anterior el instalador la actualiza solo; si la personalizó, agregue `selfhealth` a mano
+  (en desarrollo, `make check-env` imprime la línea exacta). El colector corre en el servicio `zt-worker` cada minuto y escribe en las mismas
+  series que los nodos; `zt-trapd` guarda sus contadores por minuto en la tabla `system_stat`. El nodo `zt-nms-self` no es un nodo de red: no
+  aparece en listas, conteos, exportaciones ni topología.
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms
