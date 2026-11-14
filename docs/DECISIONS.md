@@ -772,3 +772,60 @@ repo; si la MIB no está o no compila, la familia no se implementa), no se copia
 cargarlo); `HUAWEI-ENTITY-EXTENT-MIB` **sí compila** con el parche de símbolos duplicados del importador (la nota de CLAUDE.md que decía lo contrario
 estaba desactualizada). El criterio de «terminado» de 11.x se cumple **a medias**: potencia en el TN real y modulación solo en el nodo ficticio; **BER no**.
 La capa de transporte no se vio en un navegador (sin navegador en la VM); se verificó en el JSON del grafo, el HTML y los tests.
+
+
+## ADR-045 · 2026-11-14 · aceptada · M12 — Fuentes de datos externas configurables desde la web e integración Neo4j de solo lectura
+**Contexto:** la red de transporte vive en un grafo Neo4j externo (2026.07, sin APOC: solo Cypher estándar) con sus propios lugares, hosts, puertos,
+radios, enlaces y servicios. El ADR-007 y ARCHITECTURE §7 preveían un módulo `transport` configurado con variables `ZTNMS_NEO4J_*`. Este hito lo
+reemplaza: la fuente se configura **desde la web** y vive en la base. En esta entrega se trabajó **solo contra un Neo4j de laboratorio con datos
+ficticios**; ninguna dirección, credencial ni dato de un Neo4j real entró al repositorio, a los tests ni a la documentación.
+**Decisiones:**
+1. **Fuentes configurables desde la web.** Tabla `data_source` (migración 0023): tipo, nombre, URI, usuario, secreto **cifrado con Fernet**, mapa de esquema
+   (JSON), TTL de caché, intervalo de sincronización, activa, último estado/fecha/error. Pestaña «Fuentes de datos» (solo admin): lista con estado
+   (*conectada / sin respuesta / sin probar / desactivada*), alta y edición, «Probar conexión» (versión y nodos por etiqueta) y «Sincronizar ahora». El
+   secreto no se muestra, no se registra y no entra al audit (solo `has_secret`); editar con la contraseña vacía conserva la guardada. Las rutas de
+   escritura (`datasource.create/update/delete/test/sync`) están en el mapa de auditoría. **Las variables `ZTNMS_NEO4J_*` del ROADMAP ya no existen.**
+2. **Extensible por tipo.** `registry.py` define el tipo de fuente (URI, validación, esquema por defecto, prueba); hoy solo `neo4j`. Zabbix y PRTG
+   (M14) añaden un tipo; la lista, el formulario, el estado y la auditoría son los mismos. El CHECK de la tabla (`type IN ('neo4j')`) se ampliará con
+   su migración. Un módulo nuevo, `datasources` (kind `source_adapter`), entra en la lista de fábrica de `ZTNMS_MODULES`.
+3. **Solo lectura, en tres capas.** (a) Sesiones en modo `READ` y `execute_read`; (b) `assert_read_only` rechaza **antes de la red** cualquier sentencia con
+   `CREATE/MERGE/SET/DELETE/REMOVE/DROP/LOAD/FOREACH…` y cualquier `CALL` salvo `dbms.components` (lo que está entre comillas o acentos graves no se
+   revisa); (c) el código de la aplicación no contiene escrituras. La **única** escritura del repositorio es `lab/scripts/seed_neo4j.py`, que solo acepta
+   destinos del lab, solo toca nodos `ficticio = true` y se niega si la base tiene otros. *Se descubrió probando contra el servidor real del lab que el
+   modo de acceso es `"READ"` y no `"r"`: un doble de prueba no lo habría detectado.*
+4. **Mapa de esquema.** Las consultas se arman desde un mapa (etiquetas, relaciones, propiedades y valores de clasificación de enlaces); por defecto, el del
+   grafo descrito. Un grafo con otra etiqueta de sitio se configura sin tocar código (probado: remapear `Lugar`→`Site`, una propiedad y un tipo de
+   relación). Como Cypher no admite parámetros en etiquetas, relaciones ni propiedades, **cada nombre se valida como identificador y se cita con acentos
+   graves**; un mapa editado desde la web no puede inyectar Cypher (probado con `x) DETACH DELETE (n`, `A|B`, `ip}) //`). Los **valores** viajan siempre como
+   parámetros; lo único interpolado es el tope de saltos del camino, un entero acotado a 1–30.
+5. **Cruce con zt-nms.** POP ↔ Lugar por **nemónico**; nodo ↔ Host por **IP de gestión** (`ip`, y `ip_gestion` en los agregadores) y, si no, por **nombre**
+   (`sys_name` o nombre mostrado, sin distinguir mayúsculas). Si no hay cruce es una respuesta («no se encontró»), no un error.
+6. **Consultas** (`queries.py`): lugar y hosts de un lugar; vecinos recorriendo `TOPOLOGY_LINK` **y** la relación directa `RadioLink` en ambos sentidos;
+   camino más corto entre dos hosts o dos lugares con tope de saltos, **solo enlaces físicos** (`link_types` RADIO/FO más `RadioLink`) y, como parámetro,
+   también lógicos; radios de un host (vacío sin error si la marca no tiene slots); servicios de un host con su ruta ordenada por `route_id` y `hop`. Los
+   `link_types` físicos y lógicos son datos del mapa, no código. Normalización al leer: nulos y cadenas vacías → `None`; listas que llegan como texto →
+   listas; `lag_class` en minúsculas; `route_roles` como lista aunque llegue como texto.
+7. **Diferencias por marca (microondas).** **Huawei y Ericsson** tienen Slot y Port y se conectan por `TOPOLOGY_LINK`. **Aviat** no tiene Slot ni
+   `TOPOLOGY_LINK`: se conecta por la relación directa `RadioLink` entre hosts y usa `CONNECTED_BY_ALIAS` hacia Port y `HAS_SERVICE` hacia el servicio.
+   Las consultas cubren ambas estructuras; los radios de una marca sin slots son una lista vacía y la UI lo dice. Un enlace de **doble banda**
+   (MMOO + MMOO_BE entre los mismos sitios) aparece como dos enlaces. El tipo de equipo del microondas es nulo y se identifica por `tech`.
+8. **Caché y degradación.** Tabla `data_source_cache` (PostgreSQL): TTL por fuente para las consultas en vivo y **snapshot** escrito por el worker cada
+   `sync_interval_s` (prellena todos los POP con nemónico y todos los nodos de zt-nms, incluidos los «sin cruce»). Si la fuente no responde, se sirve la
+   última respuesta guardada **indicando su antigüedad** (y si vino del snapshot); si no hay nada guardado, un aviso. Una fuente que acaba de fallar no se
+   vuelve a consultar durante 30 s (las páginas no se acumulan esperando), y el cliente limita el reintento del driver (por defecto 30 s) a ~1 s. Sin
+   fuentes, con fuentes desactivadas o con Neo4j caído el resto de zt-nms funciona igual: las secciones muestran un aviso.
+9. **Vistas y API.** Página del POP: «Transporte (grafo externo)» (equipos, enlaces con tecnología, tipo y marca físico/lógico, camino hacia un sitio elegible con
+   tope de saltos y opción de incluir lógicos). Detalle del nodo: «En el grafo externo» (Host cruzado, vecinos, radios, servicios con su ruta). Se cargan por
+   HTMX, así que la página no espera a la fuente. API: `GET /api/v1/pops/{nemonico}/transport`, `GET /api/v1/nodes/{id}/graph` y
+   `GET /api/v1/datasources/health` (503 solo si una fuente activa no responde). Todo texto del grafo se escapa (probado con `<script>`).
+**Qué se verificó con qué:** todo con el **grafo ficticio** de `zt-lab-neo4j` (`neo4j:2026.07-community`, 15 lugares, 43 hosts, tres cadenas de microondas
+—Huawei, Ericsson y Aviat—, doble banda, ATN/R6K/PE-RAN, enlaces lógicos y físicos, 5 servicios con ambos `route_roles`, nulos y vacíos). Reproduce la
+**estructura y los valores observados** que se describieron, no el grafo real: que las consultas devuelvan lo mismo sobre los datos reales (nombres de
+propiedades en hosts atípicos, tamaño, rendimiento del camino más corto con miles de nodos) **no está verificado**. Las consultas con APOC ni se usan ni
+se probaron.
+**Queda fuera (M13 y después):** impacto y correlación con MPLS (ruta end-to-end IP + TX, análisis de corte combinado); mostrar el estado/alarmas de los
+equipos TX junto a cada salto (necesita los equipos como nodos monitoreados); rutas alternativas y redundancia (el camino devuelve uno solo);
+`shortestPath` sobre el grafo real puede ser caro con topes de saltos altos (medir allí antes de subir el tope por defecto, 12); varias fuentes del mismo
+tipo se muestran una por una, sin fusionar; el cruce por `chassis_id`/`lldp_sys_name` y por nemónico del host (no se usan hoy); tipos Zabbix y PRTG (M14).
+**Consecuencias:** dependencia nueva `neo4j` (driver oficial); migración 0023 (`make migrate`); módulo `datasources` en `ZTNMS_MODULES`; servicio de lab
+`zt-lab-neo4j` (puertos solo en 127.0.0.1); `ModuleManifest.extra_api` (un módulo puede colgar rutas REST de varios prefijos, aquí `pops` y `nodes`).

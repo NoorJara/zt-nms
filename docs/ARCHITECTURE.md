@@ -318,6 +318,12 @@ El poller, trapd y worker publican sus métricas internas cada ciclo. Se expone 
 
 ## 7. Integración Neo4j — Capa de transporte externa
 
+> **Actualizado por M12 (ADR-045, 2026-11-14):** este diseño original se reemplazó. La integración vive en el módulo `datasources` (no `transport`): la
+> fuente se configura desde la web (tabla `data_source`, secreto Fernet) y **no** con `ZTNMS_NEO4J_*`; el esquema del grafo es un mapa configurable
+> (etiquetas `Lugar`/`Host`/`Port`…, no `Site`/`TxEquipment`); la caché es la tabla `data_source_cache` (no `tx_route_cache` ni Redis); la API es
+> `/api/v1/pops/{nemonico}/transport`, `/api/v1/nodes/{id}/graph` y `/api/v1/datasources/health`. Lo de abajo se conserva como contexto histórico.
+
+
 ### 7.1 Contexto y modelo
 Neo4j contiene el grafo de la **red de transporte** (equipos TX), que viene de otra red o base de datos.
 Este grafo tiene sus propios sitios, equipos (MINI-LINK, OptiX, DWDM), enlaces (MW, FO) y rutas.

@@ -156,6 +156,13 @@ En una actualización `install.sh`:
   series que los nodos; `zt-trapd` guarda sus contadores por minuto en la tabla `system_stat`. El nodo `zt-nms-self` no es un nodo de red: no
   aparece en listas, conteos, exportaciones ni topología.
 
+- M12 (fuentes de datos externas, ADR-045): migración 0023 y **módulo nuevo `datasources`** (pestaña «Fuentes de datos», solo admin; secciones de
+  transporte en el POP y en el nodo). La lista de fábrica de `ZTNMS_MODULES` pasa a
+  `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting`: si la suya seguía en el valor de la versión anterior el
+  instalador la actualiza solo; si la personalizó, agregue `datasources` a mano (en desarrollo, `make check-env` imprime la línea exacta). La fuente
+  Neo4j **se configura desde la web** (URI, usuario, contraseña, mapa de esquema); no hay variables `ZTNMS_NEO4J_*`. zt-nms solo lee. Sin fuentes
+  configuradas nada cambia. La imagen incluye el driver `neo4j`; el servidor Neo4j es externo (no va en el compose del producto).
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms

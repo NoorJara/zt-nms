@@ -20,7 +20,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M9 | NMS Self-Health + métricas internas del sistema | ✅ 2026-11-14 (v0.10.0, ADR-042) |
 | M10 | Discovery completo por vendor profile + selección masiva | ✅ 2026-11-14 (ADR-043; sin bundle/instalación/actualización, diferidos) |
 | M11 | Perfiles de transporte (óptico, microondas, DWDM) | ⬜ |
-| M12 | Integración Neo4j — capa de transporte externa | ⬜ |
+| M12 | Fuentes de datos externas + integración Neo4j (solo lectura) | ✅ 2026-11-14 (ADR-045; sin tag ni bundle) |
 | M13 | Correlación de ruta end-to-end + impacto (IP + TX combinado) | ⬜ |
 | M14 | Importadores Zabbix/PRTG + migración | ⬜ |
 | M15 | IA/ML (anomalías, RAG, agente) | ⬜ |
@@ -198,42 +198,24 @@ con estilo punteado y filtro. **Pendiente** (sin MIB, MIB que no compila o sin d
 `transport_protection` y su regla de conmutación (solo documentada), Huawei RTN/OptiX (las MIB de radio no compilan), Cisco óptica coherente (sin datos),
 Raisecom protección de anillo, **BER/SNR/MSE de radio** (la MIB no lo expone como magnitud medida). El criterio de «terminado» se cumple a medias.
 
-## M12 — Integración Neo4j — capa de transporte externa ⬜
-> **Objetivo:** consultar el grafo de transporte que vive en Neo4j (otra red/BD) y superponerlo
-> sobre la vista de sitio en zt-nms. La unión entre ambos mundos es el nemónico del POP.
-> Ver ADR-007 y ARCHITECTURE §7 para el diseño completo.
+## M12 — Fuentes de datos externas + integración Neo4j (solo lectura) ✅
+> **Hecho en M12 (ADR-045), contra un Neo4j de laboratorio con datos ficticios.** Reemplaza el diseño original (módulo `transport`,
+> variables `ZTNMS_NEO4J_*`, tabla `tx_route_cache`): la fuente se configura **desde la web** y vive en la base.
+- **12.1 Marco de fuentes:** tabla `data_source` (migración 0023, secreto Fernet, mapa de esquema, TTL, intervalo, estado), módulo `datasources` con la
+  pestaña «Fuentes de datos» (alta/edición, *Probar conexión*, *Sincronizar ahora*), extensible por tipo (hoy `neo4j`; Zabbix y PRTG en M14), rutas de
+  escritura auditadas.
+- **12.2 Neo4j de laboratorio:** `zt-lab-neo4j` (`neo4j:2026.07-community`, solo 127.0.0.1) y `lab/scripts/seed_neo4j.py` (idempotente, único escritor,
+  grafo **ficticio** de 15 lugares y 43 hosts con tres cadenas de microondas, doble banda, ATN/R6K/PE-RAN, 5 servicios, nulos y mayúsculas mezcladas).
+- **12.3 Cliente, consultas y caché:** cliente async de solo lectura con reconexión y *health check*; consultas desde el **mapa de esquema** (nombres
+  validados y citados); lugar/hosts, vecinos (`TOPOLOGY_LINK` + `RadioLink`), camino más corto físico por defecto con tope de saltos, radios, servicios por
+  *hop*; cruce POP↔Lugar y nodo↔Host; caché PostgreSQL con TTL, *snapshot* del worker y «último dato con su antigüedad» si la fuente no responde.
+- **12.4 Vistas y API:** «Transporte (grafo externo)» en el POP, «En el grafo externo» en el nodo, `GET /api/v1/pops/{nemonico}/transport`,
+  `GET /api/v1/nodes/{id}/graph`, `GET /api/v1/datasources/health`. Sin fuentes o con Neo4j caído, avisos en vez de fallos.
 
-### 12.1 Módulo `transport/`
-- `client.py`: Neo4jClient async con pool de sesiones, reconexión, health check.
-- `queries.py`: consultas Cypher parametrizadas (solo lectura):
-  * Ruta TX de un sitio (equipos, enlaces, hops hasta el NOC).
-  * Rutas alternativas / redundancia de un sitio.
-  * Estado/alarmas de equipos TX en un sitio.
-  * Vecinos TX de un sitio (sitios directamente conectados por TX).
-- `cache.py`: caché local con TTL (5 min online, snapshot completo cada 6h).
-- `models.py`: dataclasses TxEquipment, TxLink, TxRoute (datos externos, no SQLAlchemy).
-- `sync.py`: worker periódico → snapshot de rutas TX → tabla `tx_route_cache`.
-
-### 12.2 Vista unificada en UI
-- Al consultar un POP, la página muestra dos secciones:
-  * **Capa IP/Datos** (PostgreSQL): nodos, métricas, alertas, topología LLDP/MPLS.
-  * **Capa Transporte** (Neo4j): ruta TX del sitio con hops, equipos, estado de cada hop.
-- Si Neo4j no está configurado o no responde, solo aparece la capa IP (graceful degradation).
-
-### 12.3 API
-- `GET /api/v1/sites/{nemonico}/transport` → ruta TX con hops, equipos, alarmas.
-- `GET /api/v1/sites/{nemonico}` → incluye sección `transport` automáticamente si Neo4j está activo.
-- `GET /api/v1/transport/health` → estado de la conexión a Neo4j y frescura del caché.
-
-### 12.4 Configuración
-- `ZTNMS_NEO4J_URI=bolt://neo4j-host:7687` (si no está, módulo desactivado).
-- `ZTNMS_NEO4J_SECRET_ENC` (credenciales cifradas Fernet).
-- `ZTNMS_NEO4J_CACHE_TTL_S=300` (TTL de caché online).
-- `ZTNMS_NEO4J_SYNC_INTERVAL_S=21600` (snapshot cada 6h).
-
-**Terminado cuando:** al consultar el POP FS792 en zt-nms, se muestra la ruta TX desde Neo4j
-(ej. FS792→MW→ZM431→FO→TA226→NOC); la ruta se cachea y sobrevive a Neo4j offline;
-sin Neo4j configurado todo funciona igual; tests con Neo4j mockeado.
+**Terminado cuando (cumplido con el lab ficticio):** el POP muestra sus equipos, enlaces (físico/lógico) y el camino hacia otro sitio; el resultado se
+cachea y sobrevive a Neo4j caído con su antigüedad; sin fuentes todo funciona igual; tests con Neo4j simulado y contra `zt-lab-neo4j`.
+**Sin verificar:** el grafo real (propiedades atípicas, tamaño, coste de `shortestPath` con miles de nodos). **Fuera → M13:** impacto y correlación con MPLS,
+rutas alternativas, estado de los equipos TX por salto.
 
 ## M13 — Correlación de ruta end-to-end + impacto (IP + TX combinado) ⬜
 > **Objetivo:** ver la ruta completa de un servicio combinando IP/MPLS (local) + transporte (Neo4j).

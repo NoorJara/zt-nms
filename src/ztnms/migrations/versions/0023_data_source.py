@@ -39,8 +39,12 @@ def upgrade() -> None:
         sa.Column("last_checked_at", sa.DateTime(timezone=True)),
         sa.Column("last_sync_at", sa.DateTime(timezone=True)),
         sa.Column("last_sync_summary", postgresql.JSONB(), nullable=False, server_default="{}"),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.CheckConstraint("type IN ('neo4j')", name="ck_data_source_type"),
         sa.CheckConstraint("cache_ttl_s BETWEEN 0 AND 86400", name="ck_data_source_ttl"),
         sa.CheckConstraint("sync_interval_s BETWEEN 60 AND 604800", name="ck_data_source_sync"),
@@ -55,7 +59,9 @@ def upgrade() -> None:
         ),
         sa.Column("key", sa.String(300), primary_key=True),
         sa.Column("payload", postgresql.JSONB(), nullable=False),
-        sa.Column("fetched_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column(
+            "fetched_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("origin", sa.String(8), nullable=False, server_default="live"),
     )
 
