@@ -138,6 +138,7 @@ def render(
         "csrf_token": viewer.csrf_token if viewer else "",
         "csrf_field": CSRF_FIELD,
         "version": state.version,
+        "modules": state.modules.names,  # core pages show a section only if its module is active
         "path": request.url.path,
         **context,
     }
@@ -285,6 +286,10 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
                 m.api_router(),
                 prefix=f"/api/v1/{m.api_prefix or m.name}",
                 dependencies=[Depends(current_session)],
+            )
+        for prefix, factory in m.extra_api:
+            app.include_router(
+                factory(), prefix=f"/api/v1/{prefix}", dependencies=[Depends(current_session)]
             )
 
     return app

@@ -180,6 +180,9 @@ class ModuleManifest:
     router: Callable[[], APIRouter] | None = None
     api_router: Callable[[], APIRouter] | None = None
     api_prefix: str | None = None  # REST prefix under /api/v1 when it differs from the name
+    # More REST routers of the module, each under its own /api/v1/<prefix> (a module that adds a
+    # sub-resource to POPs and nodes: "pops" -> /api/v1/pops/{nemonico}/transport).
+    extra_api: tuple[tuple[str, Callable[[], APIRouter]], ...] = ()
     templates: Path | None = None
     menu: tuple[MenuEntry, ...] = ()
     migrations: Path | None = None  # Alembic versions dir; branch label = name

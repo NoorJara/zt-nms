@@ -27,6 +27,18 @@ def _api():  # type: ignore[no-untyped-def]
     return api
 
 
+def _pops_api():  # type: ignore[no-untyped-def]
+    from ztnms.modules.datasources.routes import pops_api
+
+    return pops_api
+
+
+def _nodes_api():  # type: ignore[no-untyped-def]
+    from ztnms.modules.datasources.routes import nodes_api
+
+    return nodes_api
+
+
 async def _worker(ctx: WorkerContext) -> None:
     from ztnms.modules.datasources.worker import run
 
@@ -43,6 +55,7 @@ MODULE = ModuleManifest(
     depends_on=(),
     router=_pages,
     api_router=_api,
+    extra_api=(("pops", _pops_api), ("nodes", _nodes_api)),
     templates=_HERE / "templates",
     menu=(MenuEntry("Fuentes de datos", "/m/datasources/", UserRole.ADMIN),),
     permissions={

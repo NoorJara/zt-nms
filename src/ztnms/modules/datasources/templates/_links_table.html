@@ -1,0 +1,17 @@
+{% from "datasources/_macros.html" import kind_badge, techs %}
+<table class="table compact">
+  <thead><tr><th>Equipo</th><th></th><th>Equipo remoto</th><th>Sitio</th><th>Tecnología</th><th>Tipo</th><th>Puertos</th></tr></thead>
+  <tbody>
+  {% for ln in links %}
+  <tr>
+    <td>{{ ln.local }}</td>
+    <td class="muted" title="{{ 'sale de este equipo' if ln.outgoing else 'llega a este equipo' }}">{{ '→' if ln.outgoing else '←' }}</td>
+    <td>{{ ln.remote or '—' }}</td>
+    <td>{{ ln.remote_site or '—' }}</td>
+    <td>{{ techs(ln.techs, tech_label) }}{% if ln.line_count and ln.line_count > 1 %} <span class="muted small">×{{ ln.line_count }}</span>{% endif %}</td>
+    <td>{{ kind_badge(ln.kind) }} <span class="small muted">{{ ln.link_types | join(', ') }}</span></td>
+    <td class="small">{{ ln.local_ports | join(', ') or '—' }} → {{ ln.remote_ports | join(', ') or '—' }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>

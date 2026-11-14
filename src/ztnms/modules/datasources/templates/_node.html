@@ -1,0 +1,47 @@
+{% from "datasources/_macros.html" import freshness, host_line, techs %}
+<section class="card" id="graph-section">
+  <h2>En el grafo externo</h2>
+  {% if notice %}
+  <p class="alert warn" role="status">{{ notice }}</p>
+  {% elif not views %}
+  <p class="muted small">No hay fuentes de datos activas.{% if can_manage %} <a href="/m/datasources/">Configurar una fuente</a>.{% endif %}</p>
+  {% endif %}
+  {% for v in views %}
+  {% set src = v.source %}{% set ans = v.node %}
+  {{ freshness(ans, src) }}
+  {% if ans.data is none %}
+  <p class="muted small">No se pudo consultar esta fuente y no hay nada guardado todavía.</p>
+  {% elif not ans.data.found %}
+  <p class="muted small">Este nodo no se encontró en el grafo (ni por IP de gestión <code>{{ node.mgmt_ip }}</code> ni por nombre).</p>
+  {% else %}
+  {% set h = ans.data.host %}
+  <p>{{ host_line(h, tech_label) }} · {{ tech_label(h.tech) }}{% if h.kind %} · {{ h.kind }}{% endif %}
+    <span class="muted small">(cruzado por {{ ans.data.match }})</span></p>
+  <h3>Vecinos ({{ ans.data.links | length }})</h3>
+  {% if ans.data.links %}{% set links = ans.data.links %}{% include "datasources/_links_table.html" %}
+  {% else %}<p class="muted small">Sin vecinos en el grafo.</p>{% endif %}
+  <h3>Radios ({{ ans.data.radios | length }})</h3>
+  {% if ans.data.radios %}
+  <table class="table compact">
+    <thead><tr><th>Slot</th><th>Puerto</th><th>Radio</th><th>Enlace</th><th>Extremo remoto</th></tr></thead>
+    <tbody>{% for r in ans.data.radios %}
+    <tr><td>{{ r.slot or '—' }}{% if r.card %} <span class="muted small">{{ r.card }}</span>{% endif %}</td><td>{{ r.port or '—' }}{% if r.lag_class %} <span class="badge muted">{{ r.lag_class }}</span>{% endif %}</td>
+      <td>{{ r.radio_model or r.radio_id or '—' }}</td><td>{{ r.link_type or '—' }}</td><td>{{ r.far_host or '—' }}{% if r.far_port %} · {{ r.far_port }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted small">Sin radios en el grafo{% if h.brand == 'AVIAT' %} (esta marca no tiene slots){% endif %}.</p>{% endif %}
+  <h3>Servicios ({{ ans.data.services | length }})</h3>
+  {% for sv in ans.data.services %}
+  <details>
+    <summary><strong>{{ sv.uid or '—' }}</strong> <span class="muted small">{{ sv.transport or '' }}{% if sv.agg %} · agregador {{ sv.agg }}{% endif %}</span></summary>
+    {% if sv.route %}
+    <ol class="small">{% for st in sv.route %}
+      <li>ruta {{ st.route_id or '—' }}, salto {{ st.hop if st.hop is not none else '—' }}: {{ st.kind }} <code>{{ st.ref or '—' }}</code>{% if st.host %} en {{ st.host }}{% endif %}
+        {% for role in st.roles %}<span class="badge muted">{{ role }}</span> {% endfor %}</li>
+    {% endfor %}</ol>
+    {% else %}<p class="muted small">Sin ruta registrada.</p>{% endif %}
+  </details>
+  {% else %}<p class="muted small">Sin servicios en el grafo.</p>{% endfor %}
+  {% endif %}
+  {% endfor %}
+</section>

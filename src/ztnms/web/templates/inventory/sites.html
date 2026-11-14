@@ -80,5 +80,14 @@
     <div class="row"><button type="submit" class="primary">Guardar POP</button>{% if editing %}<a href="/inventory/pops">Cancelar</a>{% endif %}</div>
   </form>
 </section>
+{% if editing and "datasources" in modules %}
+{% if editing.nemonico %}
+<div id="transport-section" hx-get="/m/datasources/fragments/pop/{{ editing.nemonico }}" hx-trigger="load" hx-swap="outerHTML">
+  <p class="muted small" aria-live="polite">Cargando transporte (grafo externo)…</p>
+</div>
+{% else %}
+<section class="card"><h2>Transporte (grafo externo)</h2><p class="muted small">El POP no tiene nemónico: es la clave para cruzarlo con el grafo.</p></section>
+{% endif %}
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -213,3 +213,57 @@ async def snapshot(
         "pruned": pruned,
         "first_error": errors[0] if errors else None,
     }
+
+
+# --- JSON of the REST views -------------------------------------------------------------
+
+
+def _state(ans: Answer | None) -> dict[str, Any]:
+    if ans is None:
+        return {}
+    return {"state": ans.state, "age_s": ans.age_s, "error": ans.error, "stored_by": ans.origin}
+
+
+def pop_json(nemo: str, views: list[dict[str, Any]]) -> dict[str, Any]:
+    """The REST body of a POP's transport: one entry per source, each with its state and age."""
+    out = []
+    for v in views:
+        ans: Answer = v["pop"]
+        data = ans.data or {}
+        entry: dict[str, Any] = {
+            "source": v["source"].name,
+            "type": v["source"].type,
+            **_state(ans),
+        }
+        entry.update(
+            found=bool(data.get("found")),
+            site=data.get("site"),
+            hosts=data.get("hosts", []),
+            links=data.get("links", []),
+        )
+        if v["path"] is not None:
+            entry["path"] = {**_state(v["path"]), **(v["path"].data or {})}
+        out.append(entry)
+    return {"nemonico": nemo, "sources": out}
+
+
+def node_json(node_id: int, views: list[dict[str, Any]]) -> dict[str, Any]:
+    out = []
+    for v in views:
+        ans: Answer = v["node"]
+        data = ans.data or {}
+        entry: dict[str, Any] = {
+            "source": v["source"].name,
+            "type": v["source"].type,
+            **_state(ans),
+        }
+        entry.update(
+            found=bool(data.get("found")),
+            match=data.get("match"),
+            host=data.get("host"),
+            links=data.get("links", []),
+            services=data.get("services", []),
+            radios=data.get("radios", []),
+        )
+        out.append(entry)
+    return {"node_id": node_id, "sources": out}

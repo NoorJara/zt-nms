@@ -1,0 +1,68 @@
+{% from "datasources/_macros.html" import freshness, host_line, techs, kind_badge %}
+<section class="card" id="transport-section">
+  <h2>Transporte (grafo externo)</h2>
+  {% if notice %}
+  <p class="alert warn" role="status">{{ notice }}</p>
+  {% elif not views %}
+  <p class="muted small">No hay fuentes de datos activas, así que no hay datos de transporte.
+    {% if can_manage %}<a href="/m/datasources/">Configurar una fuente</a>.{% endif %} El resto de la página no depende de esto.</p>
+  {% endif %}
+  {% for v in views %}
+  {% set src = v.source %}{% set ans = v["pop"] %}
+  {{ freshness(ans, src) }}
+  {% if ans.data is none %}
+  <p class="muted small">No se pudo consultar esta fuente y no hay nada guardado todavía.</p>
+  {% elif not ans.data.found %}
+  <p class="muted small">El POP <code>{{ nemo }}</code> no existe como lugar en esta fuente.</p>
+  {% else %}
+  {% set site = ans.data.site %}
+  <p class="small"><strong>{{ site.name or nemo }}</strong>
+    <span class="muted">{{ [site.region, site.comuna, site.status] | select | join(' · ') }}</span></p>
+  <h3>Equipos del sitio ({{ ans.data.hosts | length }})</h3>
+  {% if ans.data.hosts %}
+  <table class="table compact">
+    <thead><tr><th>Equipo</th><th>Tecnología</th><th>Tipo</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for h in ans.data.hosts %}
+    <tr><td>{{ host_line(h, tech_label) }}</td><td>{{ tech_label(h.tech) }}</td><td>{{ h.kind or '—' }}</td><td><code>{{ h.ip or h.ip_mgmt or '—' }}</code></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted small">El grafo no tiene equipos en este sitio.</p>{% endif %}
+  <h3>Enlaces ({{ ans.data.links | length }})</h3>
+  {% if ans.data.links %}
+  {% set links = ans.data.links %}{% include "datasources/_links_table.html" %}
+  {% else %}<p class="muted small">Sin enlaces registrados para los equipos de este sitio.</p>{% endif %}
+
+  <h3>Camino hacia otro sitio</h3>
+  <form class="row" hx-get="/m/datasources/fragments/pop/{{ nemo }}" hx-target="#transport-section" hx-swap="outerHTML">
+    <label>Sitio destino (nemónico)
+      <input name="to" value="{{ to }}" maxlength="20" list="transport-dest" placeholder="p. ej. ZL004" autocomplete="off">
+      <datalist id="transport-dest">{% for ln in ans.data.links %}{% if ln.remote_site %}<option value="{{ ln.remote_site }}">{% endif %}{% endfor %}</datalist>
+    </label>
+    <label>Saltos máx. <input name="hops" type="number" min="1" max="30" value="{{ hops }}" class="narrow"></label>
+    <label><input type="checkbox" name="logical" value="1"{% if logical %} checked{% endif %}> Incluir enlaces lógicos</label>
+    <button type="submit">Buscar camino</button>
+  </form>
+  {% if v.path is not none %}
+    {{ freshness(v.path, src) if v.path.state in ('stale', 'unavailable') }}
+    {% if v.path.data is none %}
+    <p class="muted small">No se pudo calcular el camino con esta fuente.</p>
+    {% elif not v.path.data.found %}
+    <p class="muted small">No hay camino {{ 'físico ' if not logical }}de <code>{{ nemo }}</code> a <code>{{ to }}</code> en hasta {{ hops }} saltos.</p>
+    {% else %}
+    {% set p = v.path.data %}
+    <p class="small">Camino de <strong>{{ nemo }}</strong> a <strong>{{ to }}</strong>: {{ p.hops }} salto{{ 's' if p.hops != 1 }}
+      ({{ 'físico y lógico' if logical else 'solo enlaces físicos' }}).</p>
+    <ol class="small">
+      {% for h in p.hosts %}
+      <li>{{ h.name }} <span class="muted">({{ p.sites[loop.index0] if p.sites | length == p.hosts | length else h.nemo or '' }})</span>
+        {% if not loop.last %}<br><span class="muted">↓ {{ techs(p.links[loop.index0].techs, tech_label) }} {{ kind_badge(p.links[loop.index0].kind) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+</section>

@@ -9,17 +9,22 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import select
 
 from ztnms.core import auth
-from ztnms.core.models import DataSource
-from ztnms.modules.datasources import registry, service, sync
+from ztnms.core.logging import get_logger
+from ztnms.core.models import DataSource, Node, Site
+from ztnms.modules.datasources import queries, registry, service, sync, transport
 from ztnms.modules.datasources.service import STATUS_LABELS, SourceFormError
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
+log = get_logger("ztnms.datasources")
 pages = APIRouter()
 api = APIRouter()
+pops_api = APIRouter()
+nodes_api = APIRouter()
 Viewer = Annotated[auth.SessionInfo, Depends(require_permission("datasources.view"))]
 Manager = Annotated[auth.SessionInfo, Depends(require_permission("datasources.manage"))]
 
@@ -194,3 +199,112 @@ async def health(db: DB, _info: Viewer) -> JSONResponse:
     down = [r for r in rows if r["status"] == "unreachable"]
     status = "none" if not rows else "degraded" if down else "ok"
     return JSONResponse({"status": status, "sources": rows}, status_code=503 if down else 200)
+
+
+# --- the transport sections (POP page, node page) and their REST ---------------------------------
+
+NOTICE_NO_KEY = "No se puede descifrar la credencial de la fuente (falta ZTNMS_SECRET_KEY)."
+
+
+async def _pop_views(
+    request: Request, db: DB, nemo: str, *, to: str | None, hops: int, logical: bool
+) -> tuple[list[dict[str, Any]], str | None]:
+    """The views and, if something prevents them, a notice. Never raises: the rest of zt-nms must
+    work the same with the source down, not configured or misconfigured."""
+    try:
+        box = service.secret_box(get_state(request).settings.secret_key)
+        return await transport.pop_views(
+            db, box, nemo, path_to=to, max_hops=hops, include_logical=logical
+        ), None
+    except SourceFormError:
+        return [], NOTICE_NO_KEY
+    except Exception as exc:  # a bug or a corrupt row must not break the page
+        log.warning("transport_pop_failed", error=type(exc).__name__)
+        await db.rollback()
+        return [], "La capa de transporte no está disponible en este momento."
+
+
+async def _node_views(
+    request: Request, db: DB, node: Node
+) -> tuple[list[dict[str, Any]], str | None]:
+    try:
+        box = service.secret_box(get_state(request).settings.secret_key)
+        return await transport.node_views(db, box, node), None
+    except SourceFormError:
+        return [], NOTICE_NO_KEY
+    except Exception as exc:
+        log.warning("transport_node_failed", error=type(exc).__name__)
+        await db.rollback()
+        return [], "La capa de transporte no está disponible en este momento."
+
+
+def _view_ctx(request: Request) -> dict[str, Any]:
+    role = getattr(request.state, "viewer", None)
+    return {
+        "tech_label": queries.tech_label,
+        "can_manage": bool(
+            role and role.role.at_least(get_state(request).permissions["datasources.manage"])
+        ),
+    }
+
+
+@pages.get("/fragments/pop/{nemo}")
+async def pop_fragment(
+    request: Request, db: DB, info: Viewer, nemo: str,
+    to: str = "", hops: int = 12, logical: str = "",
+) -> Response:  # fmt: skip
+    """HTMX fragment of the POP page: «Transporte (grafo externo)». ``to`` picks a destination."""
+    dest = to.strip().upper() or None
+    views, notice = await _pop_views(
+        request, db, nemo, to=dest, hops=queries.clamp_hops(hops), logical=bool(logical)
+    )
+    return render(
+        request, "datasources/_pop.html", info, nemo=nemo, views=views, notice=notice,
+        to=dest or "", hops=queries.clamp_hops(hops), logical=bool(logical), **_view_ctx(request),
+    )  # fmt: skip
+
+
+@pages.get("/fragments/node/{node_id}")
+async def node_fragment(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
+    """HTMX fragment of the node page: «En el grafo externo»."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    views, notice = await _node_views(request, db, node)
+    return render(
+        request, "datasources/_node.html", info, node=node, views=views, notice=notice,
+        **_view_ctx(request),
+    )  # fmt: skip
+
+
+@pops_api.get("/{nemonico}/transport")
+async def pop_transport(
+    request: Request, db: DB, _info: Viewer, nemonico: str,
+    to: str | None = None, max_hops: int = 12, include_logical: bool = False,
+) -> JSONResponse:  # fmt: skip
+    """The transport of a POP from the external graph: equipment, links (technology, type, physical
+    or logical) and, with ``to``, the shortest path to another POP (physical links unless
+    ``include_logical``). Each source says if its data is live, cached or stale (and how old)."""
+    site = (await db.execute(select(Site).where(Site.nemonico == nemonico))).scalar_one_or_none()
+    if site is None:
+        raise HTTPException(404, "POP no encontrado.")
+    views, notice = await _pop_views(
+        request, db, nemonico, to=(to or "").strip().upper() or None,
+        hops=queries.clamp_hops(max_hops), logical=include_logical,
+    )  # fmt: skip
+    body = transport.pop_json(nemonico, views)
+    body["notice"] = notice or (None if views else "No hay fuentes de datos activas.")
+    return JSONResponse(body)
+
+
+@nodes_api.get("/{node_id}/graph")
+async def node_graph(request: Request, db: DB, _info: Viewer, node_id: int) -> JSONResponse:
+    """The Host of a node in the external graph (matched by management IP, else by name), with its
+    neighbours, radios and services."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    views, notice = await _node_views(request, db, node)
+    body = transport.node_json(node_id, views)
+    body["notice"] = notice or (None if views else "No hay fuentes de datos activas.")
+    return JSONResponse(body)

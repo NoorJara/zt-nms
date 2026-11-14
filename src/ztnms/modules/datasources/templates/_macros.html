@@ -1,0 +1,29 @@
+{% macro age_text(s) -%}
+{%- if s is none -%}—{%- elif s < 60 -%}hace {{ s }} s{%- elif s < 3600 -%}hace {{ s // 60 }} min{%- elif s < 86400 -%}hace {{ s // 3600 }} h{%- else -%}hace {{ s // 86400 }} d{%- endif -%}
+{%- endmacro %}
+
+{# Where the data comes from and how old it is: never hide that a source is not answering. #}
+{% macro freshness(ans, source) -%}
+<p class="small {{ 'alert warn' if ans.state in ('stale', 'unavailable') else 'muted' }}" {% if ans.state in ('stale', 'unavailable') %}role="status"{% endif %}>
+  Fuente <strong>{{ source.name }}</strong>:
+  {% if ans.state == 'live' %}consultada ahora.
+  {% elif ans.state == 'cache' %}caché, {{ age_text(ans.age_s) }}.
+  {% elif ans.state == 'stale' %}<strong>la fuente no responde</strong>: se muestra el último dato guardado ({{ 'snapshot' if ans.origin == 'snapshot' else 'consulta' }}, {{ age_text(ans.age_s) }}).
+  {% else %}<strong>sin respuesta y sin datos guardados.</strong>{% endif %}
+  {% if ans.error and ans.state in ('stale', 'unavailable') %}<span class="muted">({{ ans.error }})</span>{% endif %}
+</p>
+{%- endmacro %}
+
+{% macro kind_badge(kind) -%}
+<span class="badge {{ 'ok' if kind == 'physical' else 'muted' }}" title="{{ 'Enlace físico (radio o fibra)' if kind == 'physical' else 'Enlace lógico (servicio/VLAN), no es un medio físico' if kind == 'logical' else 'Tipo de enlace no reconocido' }}">{{ 'Físico' if kind == 'physical' else 'Lógico' if kind == 'logical' else 'Sin clasificar' }}</span>
+{%- endmacro %}
+
+{% macro techs(list, tech_label) -%}
+{%- if list -%}{%- for t in list -%}{{ tech_label(t) }}{{ ', ' if not loop.last }}{%- endfor -%}{%- else -%}—{%- endif -%}
+{%- endmacro %}
+
+{% macro host_line(h, tech_label) -%}
+<strong>{{ h.name or '—' }}</strong>
+<span class="muted small">{{ [h.brand, h.model] | select | join(' ') or 'marca/modelo sin datos' }}</span>
+{%- if h.is_agg %} <span class="badge">AGG</span>{% endif %}
+{%- endmacro %}

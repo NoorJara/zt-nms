@@ -60,6 +60,13 @@ def link_class(link_types: list[str], schema: Schema) -> str:
     return "unknown"
 
 
+def tech_label(tech: str | None) -> str:
+    """A readable name for a technology (MMOO -> Microondas); anything unknown is shown as it is."""
+    if not tech:
+        return "—"
+    return TECH_LABELS.get(tech.upper(), tech)
+
+
 def tech_family(tech: str | None, kind: str | None) -> str:
     """microwave / fibre / other. Microwave hosts have no tipo_equipo: tech tells them apart."""
     t = (tech or "").upper()

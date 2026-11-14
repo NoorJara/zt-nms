@@ -32,9 +32,13 @@
     <div class="row"><button type="submit" class="primary">Guardar</button><a href="/m/datasources/">Cancelar</a></div>
   </form>
   {% if source %}
-  <form method="post" action="/m/datasources/{{ source.id }}/delete" class="inline" onsubmit="return confirm('¿Borrar la fuente y su caché?')">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar fuente</button>
-  </form>
+  <details>
+    <summary class="small">Borrar esta fuente</summary>
+    <p class="muted small">Se borran también su caché y su snapshot. No se toca el sistema externo (solo se lee).</p>
+    <form method="post" action="/m/datasources/{{ source.id }}/delete" class="inline">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Sí, borrar la fuente</button>
+    </form>
+  </details>
   {% endif %}
 </section>
 {% endblock %}

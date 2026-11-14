@@ -368,3 +368,55 @@ async def test_a_radio_link_relation_counts_as_radio_and_takes_the_host_tech() -
     assert link["techs"] == ["MMOO"]
     assert link["kind"] == "physical"
     assert link["remote_site"] == "N2"
+
+
+# --- the sections render hostile and incomplete data safely ---------------------------------
+
+
+def _env() -> Any:
+    from ztnms.core.modules import load_modules
+    from ztnms.web.app import build_templates
+
+    return build_templates(load_modules(["about", "datasources"])).env
+
+
+class _Src:
+    name = "lab <b>x</b>"
+    type = "neo4j"
+
+
+def test_graph_text_is_escaped_and_nulls_do_not_break_the_sections() -> None:
+    from ztnms.modules.datasources.cache import Answer
+
+    evil = "<script>alert(1)</script>"
+    host = {"name": evil, "brand": None, "model": None, "tech": None, "kind": None,
+            "ip": None, "ip_mgmt": None, "is_agg": False, "family": "other"}  # fmt: skip
+    link = {"id": "1", "local": evil, "remote": None, "remote_site": None, "outgoing": True,
+            "techs": [], "link_types": [], "local_ports": [], "remote_ports": [],
+            "line_count": None, "kind": "unknown", "remote_host": {}}  # fmt: skip
+    pop = Answer("stale", {"found": True, "site": {"name": evil, "region": None, "comuna": None,
+                 "status": None}, "hosts": [host], "links": [link]}, 4000, "sin respuesta: x",
+                 "snapshot")  # fmt: skip
+    html = _env().get_template("datasources/_pop.html").render(
+        nemo="X1", views=[{"source": _Src(), "pop": pop, "path": None}], notice=None,
+        to="", hops=12, logical=False, can_manage=False, tech_label=q.tech_label,
+    )  # fmt: skip
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+    assert "la fuente no responde" in html
+    assert "snapshot" in html
+    assert "hace 1 h" in html
+    node = Answer("live", {"found": True, "match": "ip", "host": host, "links": [link],
+                           "radios": [], "services": [{"uid": evil, "transport": None, "agg": None,
+                           "route": [{"kind": "port", "ref": None, "host": None, "route_id": None,
+                                      "hop": None, "roles": [], "source": None}]}]}, 0)  # fmt: skip
+
+    class _Node:
+        mgmt_ip = "198.18.0.1"
+
+    html = _env().get_template("datasources/_node.html").render(
+        node=_Node(), views=[{"source": _Src(), "node": node}], notice=None, can_manage=False,
+        tech_label=q.tech_label,
+    )  # fmt: skip
+    assert "<script>" not in html
+    assert "<b>x</b>" not in html
