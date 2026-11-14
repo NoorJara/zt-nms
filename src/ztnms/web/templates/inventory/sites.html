@@ -3,7 +3,7 @@
 {% block title %}POPs{% endblock %}
 {% block content %}
 <h1>POPs</h1>
-<p class="muted small">Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br>El <strong>nombre</strong> lleva a la lista de nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
+<p class="muted small">Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">POP guardado.</p>{% endif %}
 <div id="modal"></div>
@@ -22,7 +22,7 @@
     {% for s in sites %}
     <tr>
       <td>{% if s.nemonico %}<strong>{{ s.nemonico }}</strong>{% if (s.attrs or {}).get('nemonico_provisional') %} <span class="muted small" title="generado a partir del nombre: confírmelo o corríjalo">(provisional)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td><a href="/inventory/nodes?site={{ s.id }}" title="Ver los nodos de este POP" aria-label="Ver los nodos del POP {{ s.name }}">{{ s.name }}</a></td>
+      <td>{{ s.name }}</td>
       <td>{{ s.tipo or '—' }}</td>
       <td>{{ s.region or '—' }}</td>
       <td>{{ s.comuna or '—' }}</td>
@@ -30,7 +30,7 @@
       <td class="small">{% if s.lat is not none and s.lon is not none %}{{ '%.5f' | format(s.lat) }}, {{ '%.5f' | format(s.lon) }}{% else %}—{% endif %}</td>
       <td>{% if s.snmp_credential_id %}{{ cred_names.get(s.snmp_credential_id) }}{% else %}<span class="muted">hereda por defecto{% if default_id %} ({{ cred_names.get(default_id) }}){% endif %}</span>{% endif %}</td>
       <td class="small">{{ s.cli_method or 'hereda' }}{% if s.cli_port %}:{{ s.cli_port }}{% endif %}</td>
-      <td>{{ counts.get(s.id, 0) }}</td>
+      <td>{% set n = counts.get(s.id, 0) %}{% if n %}<a href="/inventory/nodes?site={{ s.id }}" title="Ver los {{ n }} nodo(s) de este POP" aria-label="Ver los {{ n }} nodo(s) del POP {{ s.name }}">{{ n }}</a>{% else %}0{% endif %}</td>
       <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}" title="Editar los datos del POP y ver su transporte (grafo externo)">Editar</a> · <button type="button" class="linkbtn" hx-get="/policies/apply?scope_type=pop&amp;scope_value={{ s.id }}&amp;back=/inventory/pops" hx-target="#modal">Aplicar política</button>{% endif %}</td>
     </tr>
     {% endfor %}
