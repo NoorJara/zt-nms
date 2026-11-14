@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Selección de monitoreo{% endblock %}
+{% block content %}
+<h1>Políticas de selección de monitoreo</h1>
+<p class="muted">Una política guarda <strong>qué activar</strong> del catálogo de cada equipo (por categoría y con selectores como «solo UP»), no listas de OIDs ni de métricas. Se aplica a un nodo, a una selección, a un vendor, a un POP o a un rol; si se guarda la asociación, lo que se descubra después se activa solo.</p>
+{% if saved %}<p class="alert ok">{% if saved == 'created' %}Política creada.{% elif saved == 'updated' %}Política guardada.{% elif saved == 'deleted' %}Política eliminada.{% elif saved == 'unbound' %}Asociación quitada.{% else %}{{ saved }} ítem(s) activados.{% endif %}</p>{% endif %}
+{% if can_manage %}<p><a class="button-link" href="/policies/new">+ Nueva política</a></p>{% endif %}
+<div id="modal"></div>
+<section class="card table-wrap">
+{% if policies %}
+<table class="table">
+  <thead><tr><th>Nombre</th><th>Reglas</th><th>Asociada a</th><th></th></tr></thead>
+  <tbody>
+  {% for p in policies %}
+  <tr>
+    <td><strong>{{ p.name }}</strong>{% if p.description %}<br><span class="muted small">{{ p.description }}</span>{% endif %}</td>
+    <td class="small">{% for r in rules[p.id] %}{{ labels[r.category] }} ({{ 'todos' if r.match.select == 'all' else 'recomendados' }}{% if r.match.only_up %}, UP{% endif %}{% if r.match.only_traffic %}, con tráfico{% endif %}{% if r.match.only_physical %}, físicas{% endif %}{% if r.match.only_values %}, con valores{% endif %}{% if r.interval_s %}, cada {{ r.interval_s }} s{% endif %}){% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+    <td class="small">{% for b in bindings.get(p.id, []) %}{{ {'vendor': 'vendor', 'pop': 'POP #', 'role': 'rol', 'node': 'nodo #'}[b.scope_type] }} {{ b.scope_value }}
+      {% if can_manage %}<form method="post" action="/policies/{{ p.id }}/bindings/{{ b.id }}/delete" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="linkbtn" title="Quitar la asociación">✕</button></form>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+    <td class="nowrap">{% if can_manage %}
+      <a href="/policies/{{ p.id }}/edit">Editar</a>
+      <form method="post" action="/policies/{{ p.id }}/delete" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Eliminar</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="muted">Todavía no hay políticas.{% if can_manage %} Cree una con «+ Nueva política».{% endif %}</p>{% endif %}
+</section>
+{% endblock %}

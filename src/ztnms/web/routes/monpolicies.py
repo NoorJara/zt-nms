@@ -1,0 +1,347 @@
+"""Monitoring policies (M10, ADR-043): list, create, edit, delete, and apply in bulk to a node,
+a selection of nodes, a vendor, a POP or a role (with an optional saved binding). Everything that
+changes data is audited. The "apply" dialog is an HTMX fragment with a preview of what it would
+activate; nothing is activated before the operator confirms."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from sqlalchemy import select
+
+from ztnms.core import auth
+from ztnms.core import monpolicy as mp
+from ztnms.core.logging import get_logger
+from ztnms.core.models import MonitoringPolicy, MonitoringPolicyBinding, Node
+from ztnms.core.policy import Category
+from ztnms.web.app import render
+from ztnms.web.audit import audit_action
+from ztnms.web.deps import CSRF, DB, require_permission
+
+router = APIRouter(prefix="/policies")
+log = get_logger("ztnms.monpolicy")
+Viewer = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.view"))]
+Manager = Annotated[auth.SessionInfo, Depends(require_permission("core.monpolicy.manage"))]
+
+SCOPE_LABELS = {
+    "node": "este nodo",
+    "nodes": "los nodos seleccionados",
+    "vendor": "el vendor",
+    "pop": "el POP",
+    "role": "el rol",
+}
+# The flags of a rule as they appear in the form (one checkbox each).
+FLAGS = ("only_up", "only_traffic", "only_physical", "only_values")
+
+
+def _rules_from_form(form: Any) -> list[dict[str, Any]]:
+    """One rule per category ticked in the form."""
+    rules: list[dict[str, Any]] = []
+    for c in Category:
+        if not form.get(f"use_{c.value}"):
+            continue
+        match: dict[str, Any] = {"select": str(form.get(f"select_{c.value}") or "recommended")}
+        for f in FLAGS:
+            if form.get(f"{f}_{c.value}"):
+                match[f] = True
+        rules.append(
+            {
+                "category": c.value,
+                "match": match,
+                "interval_s": str(form.get(f"interval_{c.value}") or "").strip() or None,
+            }
+        )
+    return rules
+
+
+async def _scope_nodes(db: DB, form_or_query: Any) -> tuple[str, str, list[int]]:
+    """(scope_type, scope_value, node ids) from a form or a query string."""
+    scope_type = str(form_or_query.get("scope_type") or "")
+    scope_value = str(form_or_query.get("scope_value") or "")
+    try:
+        if scope_type == "nodes":
+            ids = [int(str(v)) for v in form_or_query.getlist("node_ids") if str(v).isdigit()]
+            found = (
+                await db.execute(select(Node.id).where(Node.id.in_(ids), Node.origin != "internal"))
+                if ids
+                else None
+            )
+            return scope_type, "", sorted(found.scalars()) if found else []
+        return scope_type, scope_value, await mp.nodes_for_scope(db, scope_type, scope_value)
+    except mp.MonPolicyError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+async def _policy(db: DB, policy_id: int) -> MonitoringPolicy:
+    policy = await db.get(MonitoringPolicy, policy_id)
+    if policy is None:
+        raise HTTPException(404, "Política no encontrada.")
+    return policy
+
+
+def _snap(policy: MonitoringPolicy, rules: list[mp.RuleView]) -> dict[str, Any]:
+    return {
+        "name": policy.name,
+        "rules": [
+            {"category": r.category, "match": r.match.model_dump(), "interval_s": r.interval_s}
+            for r in rules
+        ],
+    }
+
+
+@router.get("")
+async def list_policies(request: Request, db: DB, info: Viewer) -> Response:
+    policies = list(
+        (await db.execute(select(MonitoringPolicy).order_by(MonitoringPolicy.name))).scalars()
+    )
+    rules: dict[int, list[mp.RuleView]] = {p.id: await mp.rules_of(db, p.id) for p in policies}
+    bindings = (await db.execute(select(MonitoringPolicyBinding))).scalars().all()
+    by_policy: dict[int, list[MonitoringPolicyBinding]] = {}
+    for b in bindings:
+        by_policy.setdefault(b.policy_id, []).append(b)
+    return render(
+        request,
+        "monpolicies.html",
+        info,
+        policies=policies,
+        rules=rules,
+        bindings=by_policy,
+        labels={c.value: c.label for c in Category},
+        can_manage=_can(request, info),
+        saved=request.query_params.get("saved", ""),
+    )
+
+
+def _can(request: Request, info: auth.SessionInfo) -> bool:
+    from ztnms.core.roles import UserRole
+    from ztnms.web.deps import get_state
+
+    return UserRole(info.user.role).at_least(
+        get_state(request).permissions["core.monpolicy.manage"]
+    )
+
+
+async def _form_page(
+    request: Request,
+    info: auth.SessionInfo,
+    policy: MonitoringPolicy | None,
+    db: DB,
+    error: str = "",
+    status_code: int = 200,
+) -> Response:
+    rules = {r.category: r for r in await mp.rules_of(db, policy.id)} if policy else {}
+    return render(
+        request,
+        "monpolicy_edit.html",
+        info,
+        policy=policy,
+        rules=rules,
+        categories=list(Category),
+        error=error,
+        status_code=status_code,
+    )
+
+
+@router.get("/new")
+async def new_policy(request: Request, db: DB, info: Manager) -> Response:
+    return await _form_page(request, info, None, db)
+
+
+@router.get("/apply")
+async def apply_dialog(request: Request, db: DB, info: Manager) -> Response:
+    """The "Aplicar política" dialog (HTMX fragment), opened from a node, a list or a POP."""
+    q = request.query_params
+    scope_type, scope_value, ids = await _scope_nodes(db, q)
+    policies = list(
+        (await db.execute(select(MonitoringPolicy).order_by(MonitoringPolicy.name))).scalars()
+    )
+    return render(
+        request,
+        "_monpolicy_apply.html",
+        info,
+        policies=policies,
+        scope_type=scope_type,
+        scope_value=scope_value,
+        node_ids=ids if scope_type == "nodes" else [],
+        scope_label=SCOPE_LABELS.get(scope_type, scope_type),
+        nodes_in_scope=len(ids),
+        can_bind=scope_type != "nodes",
+        back=q.get("back", "/policies"),
+    )
+
+
+@router.get("/preview")
+async def preview(request: Request, db: DB, info: Manager) -> Response:
+    """How many items would be activated, before confirming (read-only)."""
+    q = request.query_params
+    pid = str(q.get("policy_id") or "")
+    if not pid.isdigit():
+        return render(request, "_monpolicy_preview.html", info, prev=None)
+    policy = await _policy(db, int(pid))
+    _, _, ids = await _scope_nodes(db, q)
+    prev = await mp.preview(db, await mp.rules_of(db, policy.id), ids)
+    return render(
+        request,
+        "_monpolicy_preview.html",
+        info,
+        prev=prev,
+        labels={c.value: c.label for c in Category},
+    )
+
+
+@router.post("/apply", dependencies=[CSRF])
+async def apply(request: Request, db: DB, info: Manager) -> Response:
+    form = await request.form()
+    pid = str(form.get("policy_id") or "")
+    if not pid.isdigit():
+        raise HTTPException(400, "Elija una política.")
+    policy = await _policy(db, int(pid))
+    scope_type, scope_value, ids = await _scope_nodes(db, form)
+    rules = await mp.rules_of(db, policy.id)
+    prev = await mp.apply_rules(db, rules, ids, user_id=info.user.id)
+    bound = False
+    if form.get("save_binding") and scope_type in mp.SCOPE_TYPES:
+        bound = await mp.add_binding(db, policy.id, scope_type, scope_value)
+    await audit_action(
+        request,
+        db,
+        "monpolicy.apply",
+        object_type="monitoring_policy",
+        object_id=policy.id,
+        summary=(
+            f"Política «{policy.name}» aplicada a {SCOPE_LABELS.get(scope_type, scope_type)}"
+            f" {scope_value}: {prev.to_activate} ítems activados en {prev.nodes} nodo(s)"
+        ).replace("  ", " "),
+        after={
+            "scope_type": scope_type,
+            "scope_value": scope_value,
+            "nodes": prev.nodes,
+            "activated": prev.to_activate,
+            "already": prev.already,
+            "binding_saved": bound,
+        },
+    )
+    await db.commit()
+    log.info(
+        "monpolicy_applied",
+        by=info.user.id,
+        policy_id=policy.id,
+        scope=scope_type,
+        nodes=prev.nodes,
+        activated=prev.to_activate,
+        bound=bound,
+    )
+    back = str(form.get("back") or "/policies")
+    if not back.startswith("/") or back.startswith("//"):
+        back = "/policies"
+    sep = "&" if "?" in back else "?"
+    return RedirectResponse(f"{back}{sep}saved={prev.to_activate}", status_code=303)
+
+
+@router.post("", dependencies=[CSRF])
+async def create_policy(request: Request, db: DB, info: Manager) -> Response:
+    form = await request.form()
+    try:
+        async with db.begin_nested():
+            policy = await mp.create_policy(
+                db,
+                str(form.get("name") or ""),
+                str(form.get("description") or ""),
+                _rules_from_form(form),
+                user_id=info.user.id,
+            )
+    except mp.MonPolicyError as exc:
+        return await _form_page(request, info, None, db, str(exc), 400)
+    rules = await mp.rules_of(db, policy.id)
+    await audit_action(
+        request,
+        db,
+        "monpolicy.create",
+        object_type="monitoring_policy",
+        object_id=policy.id,
+        summary=f"Política de monitoreo «{policy.name}» creada",
+        after=_snap(policy, rules),
+    )
+    await db.commit()
+    return RedirectResponse("/policies?saved=created", status_code=303)
+
+
+@router.get("/{policy_id}/edit")
+async def edit_policy(request: Request, db: DB, info: Manager, policy_id: int) -> Response:
+    return await _form_page(request, info, await _policy(db, policy_id), db)
+
+
+@router.post("/{policy_id}", dependencies=[CSRF])
+async def update_policy(request: Request, db: DB, info: Manager, policy_id: int) -> Response:
+    policy = await _policy(db, policy_id)
+    before = _snap(policy, await mp.rules_of(db, policy.id))
+    form = await request.form()
+    try:
+        async with db.begin_nested():
+            await mp.update_policy(
+                db,
+                policy,
+                str(form.get("name") or ""),
+                str(form.get("description") or ""),
+                _rules_from_form(form),
+            )
+    except mp.MonPolicyError as exc:
+        return await _form_page(request, info, policy, db, str(exc), 400)
+    after = _snap(policy, await mp.rules_of(db, policy.id))
+    await audit_action(
+        request,
+        db,
+        "monpolicy.update",
+        object_type="monitoring_policy",
+        object_id=policy.id,
+        summary=f"Política de monitoreo «{policy.name}» editada",
+        before=before,
+        after=after,
+    )
+    await db.commit()
+    return RedirectResponse("/policies?saved=updated", status_code=303)
+
+
+@router.post("/{policy_id}/delete", dependencies=[CSRF])
+async def delete_policy(request: Request, db: DB, info: Manager, policy_id: int) -> Response:
+    policy = await _policy(db, policy_id)
+    before = _snap(policy, await mp.rules_of(db, policy.id))
+    await audit_action(
+        request,
+        db,
+        "monpolicy.delete",
+        object_type="monitoring_policy",
+        object_id=policy.id,
+        summary=f"Política de monitoreo «{policy.name}» eliminada",
+        before=before,
+    )
+    await db.delete(policy)  # rules and bindings go with it; what was activated stays
+    await db.commit()
+    return RedirectResponse("/policies?saved=deleted", status_code=303)
+
+
+@router.post("/{policy_id}/bindings/{binding_id}/delete", dependencies=[CSRF])
+async def delete_binding(
+    request: Request, db: DB, info: Manager, policy_id: int, binding_id: int
+) -> Response:
+    policy = await _policy(db, policy_id)
+    binding = await db.get(MonitoringPolicyBinding, binding_id)
+    if binding is None or binding.policy_id != policy.id:
+        raise HTTPException(404, "Asociación no encontrada.")
+    await audit_action(
+        request,
+        db,
+        "monpolicy.unbind",
+        object_type="monitoring_policy",
+        object_id=policy.id,
+        summary=(
+            f"Política «{policy.name}»: asociación {binding.scope_type} "
+            f"{binding.scope_value} quitada"
+        ),
+        before={"scope_type": binding.scope_type, "scope_value": binding.scope_value},
+    )
+    await db.delete(binding)
+    await db.commit()
+    return RedirectResponse("/policies?saved=unbound", status_code=303)

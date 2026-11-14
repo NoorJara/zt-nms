@@ -6,6 +6,7 @@
 <p class="muted small">Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">POP guardado.</p>{% endif %}
+<div id="modal"></div>
 <form method="get" action="/inventory/pops" class="row">
   <label>Buscar <input name="q" value="{{ request.query_params.get('q', '') }}" placeholder="nemónico, nombre, comuna o dirección"></label>
   <label>Tipo <select name="tipo"><option value="">(todos)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if request.query_params.get('tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
@@ -30,7 +31,7 @@
       <td>{% if s.snmp_credential_id %}{{ cred_names.get(s.snmp_credential_id) }}{% else %}<span class="muted">hereda por defecto{% if default_id %} ({{ cred_names.get(default_id) }}){% endif %}</span>{% endif %}</td>
       <td class="small">{{ s.cli_method or 'hereda' }}{% if s.cli_port %}:{{ s.cli_port }}{% endif %}</td>
       <td>{{ counts.get(s.id, 0) }}</td>
-      <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}">Editar</a>{% endif %}</td>
+      <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}">Editar</a> · <button type="button" class="linkbtn" hx-get="/policies/apply?scope_type=pop&amp;scope_value={{ s.id }}&amp;back=/inventory/pops" hx-target="#modal">Aplicar política</button>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

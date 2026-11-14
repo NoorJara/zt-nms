@@ -4,6 +4,8 @@
 {% block content %}
 <h1>Catálogo de <a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></h1>
 {% if request.query_params.get('saved') %}{% set s = request.query_params.get('saved').split('-') %}<p class="alert ok">Guardado: {{ s[0] }} activados, {{ s[1] }} desactivados.</p>{% endif %}
+<div id="modal"></div>
+{% if can_manage %}<p><button type="button" hx-get="/policies/apply?scope_type=node&amp;scope_value={{ node.id }}&amp;back={{ request.url.path }}" hx-target="#modal">Aplicar política</button></p>{% endif %}
 <p class="muted">Lo que <strong>este equipo</strong> tiene, según su último discovery{% if discovery.get('at') %} ({{ discovery.at[:19] | replace('T', ' ') }}, {{ discovery.pdus }} PDUs){% endif %}.
   Modo de la política: <strong>{{ 'activar recomendados automáticamente' if policy.catalog_mode.value == 'auto' else 'preguntar' }}</strong>.
   Lo activado se consulta desde el poller (M8).</p>

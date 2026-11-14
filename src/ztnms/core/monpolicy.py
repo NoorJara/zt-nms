@@ -1,0 +1,355 @@
+"""Monitoring policies (M10, ADR-043): saved selections of WHAT to activate, applied in bulk.
+
+A policy is a set of rules (one per category) plus bindings. A rule is a CLOSED set of selectors
+over what each node's catalog really has (recommended / all, only up, only with traffic, only with
+values): it never carries OIDs or metric names (ADR-024, ``tests/unit/test_zero_template.py``).
+Applying a policy only creates ``monitored_item`` rows; an item the operator already turned off (or
+already monitors) is never touched.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ztnms.core.models import (
+    CatalogItem,
+    MonitoredItem,
+    MonitoringPolicy,
+    MonitoringPolicyBinding,
+    MonitoringPolicyRule,
+    Node,
+    NodeComponent,
+)
+from ztnms.core.policy import Category
+
+SCOPE_TYPES = ("vendor", "pop", "role", "node")
+ORIGIN = "policy"  # monitored_item.origin of what a policy activated
+
+
+class MonPolicyError(Exception):
+    """User-facing validation error."""
+
+
+class Match(BaseModel):
+    """The selectors of a rule. Nothing here names a metric or an OID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    select: Literal["recommended", "all"] = "recommended"
+    only_up: bool = False  # interfaces administratively and operationally up
+    only_traffic: bool = False  # interfaces that carry traffic
+    only_physical: bool = False
+    only_values: bool = False  # optics that report a value
+
+
+def parse_match(raw: dict[str, Any] | None) -> Match:
+    try:
+        return Match.model_validate(raw or {})
+    except ValidationError as exc:
+        raise MonPolicyError(
+            "Regla inválida: " + "; ".join(e["msg"] for e in exc.errors())
+        ) from exc
+
+
+@dataclass(slots=True)
+class RuleView:
+    category: str
+    match: Match
+    interval_s: int | None
+
+
+@dataclass(slots=True)
+class Preview:
+    """What applying a policy would do. ``by_category`` counts items to activate."""
+
+    nodes: int = 0
+    to_activate: int = 0
+    already: int = 0  # matched but already monitored (or turned off by the operator)
+    by_category: dict[str, int] = field(default_factory=dict)
+
+
+def validate_rules(rules: list[dict[str, Any]]) -> list[RuleView]:
+    valid = {c.value for c in Category}
+    seen: set[str] = set()
+    out: list[RuleView] = []
+    for r in rules:
+        cat = str(r.get("category") or "")
+        if cat not in valid:
+            raise MonPolicyError(f"Categoría desconocida: {cat!r}.")
+        if cat in seen:
+            raise MonPolicyError(f"La categoría {cat} está repetida.")
+        seen.add(cat)
+        interval = r.get("interval_s")
+        if interval in ("", None):
+            interval = None
+        else:
+            try:
+                interval = int(interval)
+            except (TypeError, ValueError):
+                raise MonPolicyError("Intervalo inválido (30 a 86400 s).") from None
+            if not 30 <= interval <= 86400:
+                raise MonPolicyError("Intervalo inválido (30 a 86400 s).")
+        out.append(RuleView(cat, parse_match(r.get("match")), interval))
+    if not out:
+        raise MonPolicyError("Una política necesita al menos una regla.")
+    return out
+
+
+async def rules_of(db: AsyncSession, policy_id: int) -> list[RuleView]:
+    res = await db.execute(
+        select(MonitoringPolicyRule)
+        .where(MonitoringPolicyRule.policy_id == policy_id)
+        .order_by(MonitoringPolicyRule.id)
+    )
+    return [RuleView(r.category, parse_match(r.match), r.interval_s) for r in res.scalars()]
+
+
+def _item_matches(
+    rule: RuleView, item: CatalogItem, comp: NodeComponent | None, mon: MonitoredItem | None
+) -> bool:
+    m = rule.match
+    if m.select == "recommended" and not item.recommended:
+        return False
+    a = (comp.attrs or {}) if comp is not None else {}
+    if rule.category == Category.INTERFACES.value:
+        if m.only_up and not a.get("up"):
+            return False
+        if m.only_traffic and not a.get("traffic"):
+            return False
+        if m.only_physical and not a.get("physical"):
+            return False
+    if rule.category == Category.OPTICS.value and m.only_values:
+        has = item.attrs.get("value_at_discovery") is not None or (
+            mon is not None and mon.last_value is not None
+        )
+        if not has:
+            return False
+    return True
+
+
+async def nodes_for_scope(db: AsyncSession, scope_type: str, scope_value: str) -> list[int]:
+    """Ids of the (non-internal) nodes a scope covers today."""
+    if scope_type not in SCOPE_TYPES:
+        raise MonPolicyError(f"Alcance desconocido: {scope_type!r}.")
+    stmt = select(Node.id).where(Node.origin != "internal").order_by(Node.id)
+    if scope_type == "vendor":
+        stmt = stmt.where(func.lower(Node.vendor) == scope_value.lower())
+    elif scope_type == "pop":
+        if not scope_value.isdigit():
+            raise MonPolicyError("POP inválido.")
+        stmt = stmt.where(Node.site_id == int(scope_value))
+    elif scope_type == "role":
+        stmt = stmt.where(Node.role == scope_value)
+    else:
+        if not scope_value.isdigit():
+            raise MonPolicyError("Nodo inválido.")
+        stmt = stmt.where(Node.id == int(scope_value))
+    return list((await db.execute(stmt)).scalars())
+
+
+async def _plan(
+    db: AsyncSession,
+    rules: list[RuleView],
+    node_ids: list[int],
+    only_items: set[int] | None = None,
+) -> tuple[list[tuple[CatalogItem, RuleView]], Preview]:
+    """Items to create (with the rule that chose them) and the counters."""
+    prev = Preview(nodes=len(node_ids))
+    todo: list[tuple[CatalogItem, RuleView]] = []
+    if not node_ids:
+        return todo, prev
+    by_cat = {r.category: r for r in rules}
+    res = await db.execute(
+        select(CatalogItem, MonitoredItem, NodeComponent)
+        .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+        .outerjoin(NodeComponent, NodeComponent.id == CatalogItem.component_id)
+        .where(
+            CatalogItem.node_id.in_(node_ids),
+            CatalogItem.gone_at.is_(None),
+            CatalogItem.category.in_(list(by_cat)),
+        )
+    )
+    for item, mon, comp in res:
+        if only_items is not None and item.id not in only_items:
+            continue
+        rule = by_cat[item.category]
+        if not _item_matches(rule, item, comp, mon):
+            continue
+        if mon is not None:
+            prev.already += 1
+            continue
+        todo.append((item, rule))
+        prev.to_activate += 1
+        prev.by_category[item.category] = prev.by_category.get(item.category, 0) + 1
+    return todo, prev
+
+
+async def preview(
+    db: AsyncSession, rules: list[RuleView], node_ids: list[int], only_items: set[int] | None = None
+) -> Preview:
+    return (await _plan(db, rules, node_ids, only_items))[1]
+
+
+async def apply_rules(
+    db: AsyncSession,
+    rules: list[RuleView],
+    node_ids: list[int],
+    *,
+    user_id: int | None,
+    only_items: set[int] | None = None,
+) -> Preview:
+    """Activate what the rules choose on those nodes. Idempotent: existing rows are untouched."""
+    todo, prev = await _plan(db, rules, node_ids, only_items)
+    for item, rule in todo:
+        db.add(
+            MonitoredItem(
+                catalog_item_id=item.id,
+                interval_s=rule.interval_s or item.suggested_interval_s,
+                enabled=True,
+                origin=ORIGIN,
+                created_by=user_id,
+            )
+        )
+    await db.flush()
+    return prev
+
+
+async def bindings_for_node(db: AsyncSession, node: Node) -> list[int]:
+    """Policy ids bound to this node by vendor, POP, role or the node itself."""
+    pairs = [("pop", str(node.site_id)), ("role", node.role), ("node", str(node.id))]
+    if node.vendor:
+        pairs.append(("vendor", node.vendor.lower()))
+    stmt = select(MonitoringPolicyBinding.policy_id).where(
+        or_(
+            *[
+                and_(
+                    MonitoringPolicyBinding.scope_type == t,
+                    MonitoringPolicyBinding.scope_value == v,
+                )
+                for t, v in pairs
+            ]
+        )
+    )
+    return sorted(set((await db.execute(stmt)).scalars()))
+
+
+async def apply_bindings(
+    db: AsyncSession, node: Node, *, only_items: set[int] | None = None, user_id: int | None = None
+) -> int:
+    """Apply every policy bound to the node (used after discovery/re-discovery). Returns how many
+    items were activated."""
+    total = 0
+    for pid in await bindings_for_node(db, node):
+        rules = await rules_of(db, pid)
+        total += (
+            await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)
+        ).to_activate
+    return total
+
+
+async def add_binding(db: AsyncSession, policy_id: int, scope_type: str, scope_value: str) -> bool:
+    """Save a binding; returns False when it already existed."""
+    if scope_type not in SCOPE_TYPES:
+        raise MonPolicyError(f"Alcance desconocido: {scope_type!r}.")
+    value = scope_value.lower() if scope_type == "vendor" else scope_value
+    found = await db.execute(
+        select(MonitoringPolicyBinding.id).where(
+            MonitoringPolicyBinding.policy_id == policy_id,
+            MonitoringPolicyBinding.scope_type == scope_type,
+            MonitoringPolicyBinding.scope_value == value,
+        )
+    )
+    if found.first() is not None:
+        return False
+    db.add(MonitoringPolicyBinding(policy_id=policy_id, scope_type=scope_type, scope_value=value))
+    await db.flush()
+    return True
+
+
+async def create_policy(
+    db: AsyncSession,
+    name: str,
+    description: str,
+    rules: list[dict[str, Any]],
+    *,
+    user_id: int | None,
+) -> MonitoringPolicy:
+    name = name.strip()
+    if not 1 <= len(name) <= 80:
+        raise MonPolicyError("El nombre es obligatorio (hasta 80 caracteres).")
+    views = validate_rules(rules)
+    if (await db.execute(select(MonitoringPolicy.id).where(MonitoringPolicy.name == name))).first():
+        raise MonPolicyError("Ya existe una política con ese nombre.")
+    pol = MonitoringPolicy(name=name, description=description.strip(), created_by=user_id)
+    db.add(pol)
+    await db.flush()
+    _set_rules(db, pol.id, views)
+    await db.flush()
+    return pol
+
+
+def _set_rules(db: AsyncSession, policy_id: int, views: list[RuleView]) -> None:
+    for v in views:
+        db.add(
+            MonitoringPolicyRule(
+                policy_id=policy_id,
+                category=v.category,
+                match=v.match.model_dump(exclude_defaults=False),
+                interval_s=v.interval_s,
+            )
+        )
+
+
+async def update_policy(
+    db: AsyncSession,
+    policy: MonitoringPolicy,
+    name: str,
+    description: str,
+    rules: list[dict[str, Any]],
+) -> None:
+    name = name.strip()
+    if not 1 <= len(name) <= 80:
+        raise MonPolicyError("El nombre es obligatorio (hasta 80 caracteres).")
+    views = validate_rules(rules)
+    clash = await db.execute(
+        select(MonitoringPolicy.id).where(
+            MonitoringPolicy.name == name, MonitoringPolicy.id != policy.id
+        )
+    )
+    if clash.first():
+        raise MonPolicyError("Ya existe una política con ese nombre.")
+    policy.name = name
+    policy.description = description.strip()
+    old = await db.execute(
+        select(MonitoringPolicyRule).where(MonitoringPolicyRule.policy_id == policy.id)
+    )
+    for r in old.scalars():
+        await db.delete(r)
+    await db.flush()
+    _set_rules(db, policy.id, views)
+    await db.flush()
+
+
+__all__ = [
+    "SCOPE_TYPES",
+    "Match",
+    "MonPolicyError",
+    "Preview",
+    "RuleView",
+    "add_binding",
+    "apply_bindings",
+    "apply_rules",
+    "bindings_for_node",
+    "create_policy",
+    "nodes_for_scope",
+    "parse_match",
+    "preview",
+    "rules_of",
+    "update_policy",
+    "validate_rules",
+]

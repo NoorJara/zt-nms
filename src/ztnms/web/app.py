@@ -53,6 +53,7 @@ CORE_MENU: list[NavItem] = [
     NavItem("Documentos", "/documents", UserRole.VIEWER),
     NavItem("Credenciales SNMP", "/inventory/credentials", UserRole.ADMIN),
     NavItem("Políticas", "/inventory/policies", UserRole.ADMIN),
+    NavItem("Selección de monitoreo", "/policies", UserRole.VIEWER),
     NavItem("Usuarios", "/admin/users", UserRole.ADMIN),
     NavItem("Auditoría", "/admin/audit", UserRole.ADMIN),
     NavItem("Respaldos", "/admin/backups", UserRole.ADMIN),
@@ -251,6 +252,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         health,
         interfaces,
         inventory,
+        monpolicies,
         policies,
         pop_rules,
         users,
@@ -262,6 +264,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(users.router)
     app.include_router(documents.router)
     app.include_router(policies.router)
+    app.include_router(monpolicies.router)
     app.include_router(catalog.router)
     app.include_router(pop_rules.router)  # before inventory: /inventory/pops/rules vs /pops/{id}
     app.include_router(interfaces.router)  # before inventory: /inventory/interfaces vs /nodes

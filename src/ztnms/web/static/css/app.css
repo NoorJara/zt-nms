@@ -173,3 +173,9 @@ path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, pa
 details.cat { margin: .6rem 0; border: 1px solid var(--border, #d0d5dd); border-radius: 6px; padding: .3rem .7rem; }
 details.cat > summary { cursor: pointer; padding: .3rem 0; }
 form.quick { align-items: center; flex-wrap: wrap; gap: .8rem; margin: .6rem 0; }
+
+/* "Aplicar política" dialog (M10) */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(16, 24, 40, .45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal { max-width: 38rem; width: calc(100% - 2rem); max-height: 90vh; overflow: auto; background: var(--bg, #fff); }
+button.linkbtn { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+form.inline { display: inline; }

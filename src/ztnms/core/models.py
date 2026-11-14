@@ -561,6 +561,45 @@ class MonitoredItem(Base):
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class MonitoringPolicy(Base):
+    """A saved selection of WHAT to activate (M10): rules over catalog categories, never lists of
+    OIDs or metrics (ADR-024). Distinct from ``Policy`` (HOW and WHEN to collect)."""
+
+    __tablename__ = "monitoring_policy"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MonitoringPolicyRule(Base):
+    __tablename__ = "monitoring_policy_rule"
+    __table_args__ = (UniqueConstraint("policy_id", "category", name="uq_mp_rule_policy_category"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    policy_id: Mapped[int] = mapped_column(ForeignKey("monitoring_policy.id", ondelete="CASCADE"))
+    category: Mapped[str] = mapped_column(String(16))
+    match: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    interval_s: Mapped[int | None] = mapped_column(Integer)
+
+
+class MonitoringPolicyBinding(Base):
+    """Where a policy applies by itself: vendor | pop | role | node."""
+
+    __tablename__ = "monitoring_policy_binding"
+    __table_args__ = (
+        UniqueConstraint("policy_id", "scope_type", "scope_value", name="uq_mp_binding_scope"),
+        Index("ix_mp_binding_scope", "scope_type", "scope_value"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    policy_id: Mapped[int] = mapped_column(ForeignKey("monitoring_policy.id", ondelete="CASCADE"))
+    scope_type: Mapped[str] = mapped_column(String(8))
+    scope_value: Mapped[str] = mapped_column(String(64))
+
+
 class AuditLog(Base):
     """Append-only record of who did what (ADR-023). A trigger rejects UPDATE/DELETE/TRUNCATE except
     the retention purge (``core.audit.purge``). ``before``/``after`` never hold secrets."""

@@ -465,6 +465,7 @@ async def nodes(
             {k: v for k, v in (("site", site), ("vendor", vendor), ("role", role)) if v}
         ),
         can_add=_module_active(request, "discovery") and _can(request, info, "core.inventory.edit"),
+        can_apply=_can(request, info, "core.monpolicy.manage"),
     )
 
 

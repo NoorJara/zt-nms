@@ -31,7 +31,7 @@ from tests.integration.webtools import (
 from ztnms.core import audit
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AuditLog, Document
+from ztnms.core.models import AuditLog, Document, MonitoringPolicy, MonitoringPolicyBinding
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.web.app import create_app
@@ -75,6 +75,11 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/discovery/nodes/{node_id}/discover"): "node.identify",
     ("POST", "/inventory/nodes/{node_id}/pipeline/retry"): "node.pipeline_retry",
     ("POST", "/inventory/nodes/{node_id}/catalog/{category}"): "catalog.update",
+    ("POST", "/policies"): "monpolicy.create",
+    ("POST", "/policies/{policy_id}"): "monpolicy.update",
+    ("POST", "/policies/{policy_id}/delete"): "monpolicy.delete",
+    ("POST", "/policies/apply"): "monpolicy.apply",
+    ("POST", "/policies/{policy_id}/bindings/{binding_id}/delete"): "monpolicy.unbind",
     ("POST", "/inventory/policies/{scope}/{key}"): "policy.save",
     ("POST", "/inventory/policies/{scope}/{key}/delete"): "policy.delete",
     ("POST", "/m/snmp/test"): "snmp.test",
@@ -132,6 +137,32 @@ async def _doc_id(settings: Settings, title: str) -> int:
         async with create_session_factory(engine)() as db:
             return (
                 await db.execute(select(Document.id).where(Document.title == title))
+            ).scalar_one()
+    finally:
+        await engine.dispose()
+
+
+async def _monpolicy_id(settings: Settings, name: str) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            return (
+                await db.execute(select(MonitoringPolicy.id).where(MonitoringPolicy.name == name))
+            ).scalar_one()
+    finally:
+        await engine.dispose()
+
+
+async def _binding_id(settings: Settings, policy_id: int) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            return (
+                await db.execute(
+                    select(MonitoringPolicyBinding.id).where(
+                        MonitoringPolicyBinding.policy_id == policy_id
+                    )
+                )
             ).scalar_one()
     finally:
         await engine.dispose()
@@ -223,6 +254,31 @@ def test_every_write_action_is_audited_without_secrets(
     web.post(f"/m/discovery/nodes/{node}/identify", data={"csrf_token": token})
     web.post(f"/inventory/nodes/{node}/pipeline/retry", data={"csrf_token": token, "stage": "all"})
     web.post(f"/inventory/nodes/{node}/catalog/base", data={"csrf_token": token, "action": "none"})
+    # monitoring policies (M10): create, edit, apply with a binding, unbind, delete
+    pol_data = {"csrf_token": token, "name": f"{PREFIX}aud-pol", "use_base": "1"}
+    assert web.post("/policies", data=pol_data).status_code == 303
+    pol_id = run(_monpolicy_id(settings, f"{PREFIX}aud-pol"))
+    pol_data["description"] = "editada"
+    assert web.post(f"/policies/{pol_id}", data=pol_data).status_code == 303
+    applied = web.post(
+        "/policies/apply",
+        data={
+            "csrf_token": token,
+            "policy_id": str(pol_id),
+            "scope_type": "node",
+            "scope_value": str(node),
+            "save_binding": "1",
+        },
+    )
+    assert applied.status_code == 303, applied.text
+    bind_id = run(_binding_id(settings, pol_id))
+    assert (
+        web.post(
+            f"/policies/{pol_id}/bindings/{bind_id}/delete", data={"csrf_token": token}
+        ).status_code
+        == 303
+    )
+    assert web.post(f"/policies/{pol_id}/delete", data={"csrf_token": token}).status_code == 303
     web.post(
         "/m/snmp/test",
         data={

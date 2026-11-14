@@ -14,7 +14,16 @@ from sqlalchemy import delete, func, select
 from ztnms.core import auth
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AppSetting, AppUser, Document, Node, Policy, Site, SnmpCredential
+from ztnms.core.models import (
+    AppSetting,
+    AppUser,
+    Document,
+    MonitoringPolicy,
+    Node,
+    Policy,
+    Site,
+    SnmpCredential,
+)
 from ztnms.core.modules import LoadedModules
 from ztnms.core.roles import UserRole
 from ztnms.web.app import create_app
@@ -45,6 +54,9 @@ async def _cleanup(settings: Settings) -> None:
     try:
         async with create_session_factory(engine)() as db:
             await db.execute(delete(Document).where(Document.title.like(f"{PREFIX}%")))
+            await db.execute(
+                delete(MonitoringPolicy).where(MonitoringPolicy.name.like(f"{PREFIX}%"))
+            )
             tw_sites = select(Site.id).where(Site.name.like(f"{PREFIX}%"))
             await db.execute(delete(Node).where(Node.site_id.in_(tw_sites)))
             await db.execute(delete(Site).where(Site.name.like(f"{PREFIX}%")))

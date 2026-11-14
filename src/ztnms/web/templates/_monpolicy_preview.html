@@ -1,0 +1,3 @@
+{% if prev is none %}<span class="muted">Elija una política para ver cuántos ítems se activarían.</span>
+{% else %}<strong>{{ prev.to_activate }}</strong> ítem(s) se activarían en {{ prev.nodes }} nodo(s){% if prev.by_category %} ({% for c, n in prev.by_category.items() %}{{ labels.get(c, c) }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}. {{ prev.already }} ya estaban monitoreados o apagados a mano.
+{% endif %}
