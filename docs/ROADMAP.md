@@ -158,7 +158,7 @@ hypertables (el NMS se monitorea a sí mismo con su propia infraestructura).
 una política "todos los Huawei → interfaces + CPU + ópticas" se aplica a 10 nodos en un clic;
 un re-discovery detecta una interfaz nueva y la activa automáticamente según la política.
 
-## M11 — Perfiles de transporte (óptico, microondas, DWDM) ⬜
+## M11 — Perfiles de transporte (óptico, microondas, DWDM) ◐ parcial (ADR-044)
 > **Objetivo:** que equipos de transporte sean ciudadanos de primera clase, no solo nodos genéricos.
 
 ### 11.1 Vendor profiles de transporte
@@ -190,6 +190,13 @@ un re-discovery detecta una interfaz nueva y la activa automáticamente según l
 
 **Terminado cuando:** un Ericsson MINI-LINK del lab muestra potencia, modulación y BER en el catálogo;
 un enlace de transporte aparece en la topología diferenciado de un enlace ethernet.
+
+**Estado (2026-11-14, ADR-044):** hecho = radio del MINI-LINK TN (potencia Tx/Rx, estado, ES/SES/UAS/BBE, capacidad; modulación adaptativa y capacidad
+actual **solo en el nodo FICTICIO `.23`**), DDM de Raisecom ROS y Ericsson SSR dentro de `optics`, categoría `transport_radio` en el catálogo y las
+políticas, reglas de alerta de Rx/transmisor/portadora y de modulación (solo si el equipo informa su techo), tipo de enlace `transport` (migración 0022)
+con estilo punteado y filtro. **Pendiente** (sin MIB, MIB que no compila o sin datos): `transport_optical` (lambdas, OSNR, EDFA; falta OPT-IF-MIB),
+`transport_protection` y su regla de conmutación (solo documentada), Huawei RTN/OptiX (las MIB de radio no compilan), Cisco óptica coherente (sin datos),
+Raisecom protección de anillo, **BER/SNR/MSE de radio** (la MIB no lo expone como magnitud medida). El criterio de «terminado» se cumple a medias.
 
 ## M12 — Integración Neo4j — capa de transporte externa ⬜
 > **Objetivo:** consultar el grafo de transporte que vive en Neo4j (otra red/BD) y superponerlo

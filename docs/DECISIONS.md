@@ -718,3 +718,57 @@ monitorear por nodo, grupo o flota, sin listas de OIDs por tipo de equipo (ADR-0
   activan SOLO lo descubierto en esa pasada; se guarda en el nodo («Último re-discovery») y se emite el evento `discovery.change`.
 **Consecuencias:** migración 0021 (tres tablas); `ZTNMS_MODULES` no cambia (sin módulo nuevo); permiso `core.monpolicy.manage` (operador).
 
+
+## ADR-044 · 2026-11-14 · aceptada · M11 — Perfiles de transporte: radio MINI-LINK, ópticas de Raisecom/Ericsson y capa de transporte en la topología
+**Contexto:** el ROADMAP pide equipos de transporte (microondas, óptico, DWDM) como ciudadanos de primera clase. La regla del usuario para
+este hito: **ningún OID inventado ni de memoria** (cada OID sale de una MIB presente en `lab/reference/librenms/mibs`, compilada con el compilador del
+repo; si la MIB no está o no compila, la familia no se implementa), no se copia LibreNMS, no se modifican las grabaciones existentes del lab.
+**Qué se verificó y con qué (leer esto antes de confiar en un dato):**
+- **Grabaciones reales del lab** (`librenms/*`, equipos de verdad): MINI-LINK TN `.16` (potencia Tx/Rx, estado Tx, frecuencia, temperatura de la RAU,
+  ES/SES/BBE/UAS por terminal, capacidad del *bit pipe*: 25 ítems en `transport_radio`); Raisecom ROS `.14` (DDM de SFP: 8 ítems con umbrales); Ericsson
+  SSR 8020 `.15` (DDM de transceptores: 62 ítems con umbrales). Las escalas salen del DESCRIPTION de cada objeto (p. ej. `xfRFCurrentInputPower` =
+  valor/10 dBm; ROS y Ericsson en milésimas de dBm y de grado).
+- **Solo con el nodo FICTICIO** `synthetic/ericsson-minilink-ficticio` (`.23`, valores **inventados**, `lab/scripts/gen_ericsson_minilink_ficticio.py`; marcado
+  como ficticio en el nombre, el README de `lab/recordings/synthetic/` y `docs/LAB.md`): la tabla `xfCarrierTerminationTable` (estado de la portadora,
+  ACM actual y máximo seleccionado, capacidad actual y con licencia) y la regla de modulación. Los OIDs son los de XF-RADIOLINK-RLT-MIB (compila), pero
+  **ningún TN real del lab respondió esa tabla**: queda sin verificar contra un equipo real.
+- **Solo con la MIB, sin datos de ningún tipo:** nada se implementó en ese nivel (la regla es no implementar lo que no se puede ni leer).
+**Decisión (lo que se implementó):**
+- **11.1 Perfiles.** `ericsson-minilink-tn`: tablas `xf_radio`, `xf_rau`, `xf_term_perf`, `xf_term_capacity`, `xf_carrier` (categoría nueva `transport_radio`).
+  `ericsson-ipos` (`eri_optics`) y `raisecom-ros` (`ros_optics`) leen su DDM **dentro de la categoría `optics` y con las métricas `optic.*` que ya usan
+  Huawei y Cisco** (no se creó una categoría paralela: las alertas por umbral y los límites del propio transceptor ya aplican). Mismo sondeo de
+  existencia que M10 (una tabla ausente cuesta un GETBULK y ningún error).
+- **Decisiones de datos:** Tx = 255 (fuera de rango según la MIB; coincide con Tx apagado en la grabación) se descarta; Rx = -99,9 dBm se conserva (es
+  «en el piso» y debe alertar). El Rx de una radio que no transmite (apagada o *standby* de la protección) **no se recomienda** (leería siempre el piso y
+  daría un falso «Rx perdido»); `radio.tx_status` considera sano `txOn` y `txStandby`. La corriente de bias de Ericsson **no se lee**: la MIB dice
+  «unidades de 100 µA» pero la grabación daría 3,7 A, así que la unidad queda sin verificar (discrepancia MIB/datos anotada en el perfil).
+- **11.2 Catálogo y políticas.** `transport_radio` entra en el catálogo por categorías de M10 (contador, ★, seleccionar todo, filtros) y en las políticas
+  de monitoreo con los mismos selectores cerrados, sin OIDs (verificado en la web contra el nodo ficticio). Interruptor `discover_transport_radio` e
+  intervalo `interval_transport_radio_s` en la política de discovery.
+- **Reglas de alerta por defecto** (`alerts/default.yaml`): Rx de radio bajo umbral (aviso < -75 dBm, crítico < -90 dBm; **son valores de partida**, no
+  salen de ninguna MIB: se editan por red), transmisor apagado, portadora caída o degradada. **Caída de modulación respecto de la máxima:** el motor
+  juzga una métrica por regla, así que se compara la capacidad actual (`radio.capacity_actual`) con el techo que el propio equipo informa
+  (`xfCarrierTermActualLicensedCapacity`, la capacidad del ACM máximo seleccionado) como límite del ítem; la regla `device:capacity-below-max` existe
+  **solo para las radios que informan ese techo** (si no hay dato, no hay regla). No se asumió ningún orden entre perfiles ACM.
+- **11.3 Topología.** `topology_link.kind` admite `transport` (**migración 0022**: el CHECK solo aceptaba `descriptor`). Un enlace inferido de la
+  descripción de una interfaz es `transport` cuando esa interfaz tiene lecturas de radio en el catálogo del nodo (la clasificación se recalcula con
+  el resto de los enlaces inferidos). El grafo lo marca (`kind`/`layer`, clase `transport`), el front end lo dibuja punteado y grueso, y el filtro
+  «Ocultar capa de transporte» (`hide_transport`) lo oculta; los colores de estado no cambian (un enlace inferido sigue en violeta). Panel propio.
+**Qué quedó fuera y por qué:**
+- **`transport_optical`** (lambdas, OSNR, amplificadores): no hay datos de longitud de onda ni de amplificadores en ninguna grabación y OPT-IF-MIB (RFC
+  3591) no está en el repo. El DDM por puerto de Raisecom y Ericsson va a `optics`, que ya existía.
+- **`transport_protection`** (SNCP/MSP, anillos, contador de conmutaciones): `HUAWEI-APS-MIB` compila pero ninguna grabación la trae; Raisecom
+  (anillo) y Ericsson (`xfRAUProtectionPath` es solo un atributo) no ofrecen un contador de conmutaciones. **La regla de alerta de conmutación de
+  protección queda solo documentada**, sin implementar. No se creó una categoría vacía.
+- **Huawei RTN/OptiX:** `OPTIX-RTN-ODU-MGR-MIB` y `OPTIX-BOARD-MANAGE-MIB` **no compilan** (error de gramática); `OPTIX-NE-MIB` y `OPTIX-MISC-MIB` sí, pero
+  sin datos. **Cisco coherente** (pre-FEC, CD, PMD, OSNR): `CISCO-OPTICAL-MONITOR-MIB` compila, sin datos.
+- **BER y SNR/MSE de radio:** la MIB de MINI-LINK solo expone el *umbral* de alarma de BER (`xfCarrierTermBerAlarmThreshold`) y `xfPMCurrentBBER`, cuya
+  unidad es ambigua (sintaxis de contador, descripción de razón); no se encontró ningún objeto de SNR o MSE en los módulos XF. Se leen los **contadores
+  de bloques con error de fondo** (BBE) y ES/SES/UAS, que sí tienen unidad clara.
+- **Enlaces de transporte por LLDP o por el nombre del extremo remoto** (`xfTermSysName`): no se implementó; hoy el enlace `transport` nace solo de la
+  descripción de la interfaz (ADR-041). Los índices de la tabla de terminales (`entLogicalIndex`) no son los `ifIndex` de los puertos de radio, así que
+  no se puede enlazar con certeza.
+**Consecuencias:** migración 0022; `ZTNMS_MODULES` no cambia (sin módulo nuevo); nodo ficticio `.23` en el lab (hay que reiniciar `zt-lab-snmpsim` para
+cargarlo); `HUAWEI-ENTITY-EXTENT-MIB` **sí compila** con el parche de símbolos duplicados del importador (la nota de CLAUDE.md que decía lo contrario
+estaba desactualizada). El criterio de «terminado» de 11.x se cumple **a medias**: potencia en el TN real y modulación solo en el nodo ficticio; **BER no**.
+La capa de transporte no se vio en un navegador (sin navegador en la VM); se verificó en el JSON del grafo, el HTML y los tests.
