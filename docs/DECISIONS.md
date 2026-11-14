@@ -692,3 +692,29 @@ motor de alertas que usa para la red, sin agente externo, sin Prometheus/cAdviso
 **Consecuencias:** migración 0020 (`system_stat`); `ZTNMS_MODULES` de fábrica cambia (el instalador lo actualiza solo si seguía en el valor de la
 versión anterior; en un `.env` personalizado hay que agregar `selfhealth` a mano: `make check-env` imprime la línea).
 
+## ADR-043 · 2026-11-14 · aceptada · M10 — Discovery por perfil más completo y selección masiva (políticas de monitoreo)
+**Contexto:** al agregar un nodo el operador debe ver todo lo que tiene (MPLS, routing, entorno, alarmas, inventario) y poder elegir qué
+monitorear por nodo, grupo o flota, sin listas de OIDs por tipo de equipo (ADR-024).
+**Decisión:**
+- **Discovery (10.1):** tablas nuevas en los perfiles, con el mismo sondeo inteligente (un GETBULK de 1 fila antes del walk; una tabla ausente
+  se omite sin error). Estándar (`profiles/base/standard.yaml`): OSPF por área, LDP (entidad y peer), LSR (segmentos in/out y cross-connect),
+  RT de VRF, BFD, e inventario ENTITY ampliado (hw/fw/sw, fabricante). Huawei: ventiladores, fuentes, alarmas activas, BGP por familia de
+  direcciones, pseudowires. Cisco: `cbgpPeer2`, alarmas ENTITY, envmon (ventiladores, fuentes), pseudowires. Categorías nuevas `environment` y `alarms`.
+- **Lo que NO se hace, a propósito:** el LSDB de OSPF no se recorre (tamaño sin cota; el contador de LSAs viene de la tabla de áreas); las alarmas
+  Huawei activas son **componentes** (aparecen y desaparecen, no se muestrean) y las de Cisco una severidad enum; el inventario ENTITY se muestra
+  desde los componentes `entity` (no es una categoría); BFD cuelga de MPLS; BGP de vendor usa métricas con otro nombre (`bgp.peer2_*`) para no
+  duplicar `bgp.peer_state`. QoS, ARP/MAC y «recomendado según la flota» quedan fuera. No se agregaron reglas de alerta para las métricas nuevas.
+- **Catálogo (10.2):** una página con todas las categorías colapsables (contador, ★ recomendados, «seleccionar todo» por categoría con un JS
+  externo, sin scripts en línea), filtros rápidos (solo UP, con tráfico, ópticas con valores) e inventario/alarmas en solo lectura.
+- **Políticas de monitoreo (10.3):** `monitoring_policy` + `monitoring_policy_rule` (una regla por categoría) + `monitoring_policy_binding`
+  (vendor | pop | role | node). Distintas de `policy` (CÓMO/CUÁNDO recolectar). La regla es un conjunto **cerrado** de selectores
+  (`select` recomendados/todos, solo UP, con tráfico, físicas, con valores) más un intervalo: ni OIDs ni nombres de métrica (el esquema los
+  rechaza). Aplicar = crear `monitored_item` con `origin = 'policy'`; **nunca** toca lo que ya se monitorea ni lo que el operador apagó. El
+  diálogo «Aplicar política» (HTMX) muestra una vista previa de cuántos ítems se activarían antes de confirmar y se abre desde el catálogo del nodo,
+  la lista de nodos (selección múltiple, o el vendor / rol filtrado) y la lista de POPs. Auditado: `monpolicy.create|update|delete|apply|unbind`.
+- **Re-discovery (10.4):** `ZTNMS_REDISCOVERY_INTERVAL_S` (defecto 86400, 0 = solo bajo demanda) es el valor de fábrica del planificador que ya
+  existía en el worker de la cola de incorporación; una política con `rediscovery_hours` propio lo reemplaza. La diferencia agrupa interfaces
+  (nuevas, ausentes, renumeradas, **renombradas** = mismo ifAlias con otro ifName), ópticas, VRF y peers BGP; las asociaciones de políticas
+  activan SOLO lo descubierto en esa pasada; se guarda en el nodo («Último re-discovery») y se emite el evento `discovery.change`.
+**Consecuencias:** migración 0021 (tres tablas); `ZTNMS_MODULES` no cambia (sin módulo nuevo); permiso `core.monpolicy.manage` (operador).
+

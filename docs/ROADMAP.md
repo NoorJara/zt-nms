@@ -18,7 +18,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M7 | Topología + laboratorio completo + empaquetado offline | ✅ |
 | M8 | Modelo POP/Sitio + importación masiva Excel | ✅ 2026-11-13 |
 | M9 | NMS Self-Health + métricas internas del sistema | ✅ 2026-11-14 (v0.10.0, ADR-042) |
-| M10 | Discovery completo por vendor profile + selección masiva | ⬜ |
+| M10 | Discovery completo por vendor profile + selección masiva | ✅ 2026-11-14 (ADR-043; sin bundle/instalación/actualización, diferidos) |
 | M11 | Perfiles de transporte (óptico, microondas, DWDM) | ⬜ |
 | M12 | Integración Neo4j — capa de transporte externa | ⬜ |
 | M13 | Correlación de ruta end-to-end + impacto (IP + TX combinado) | ⬜ |
@@ -104,7 +104,10 @@ escalonado, asigna POP por nemónico y muestra progreso. Tests pasan, bundle gen
 una alerta se genera si el poller lleva >2 ciclos de atraso; los datos se escriben en las mismas
 hypertables (el NMS se monitorea a sí mismo con su propia infraestructura).
 
-## M10 — Discovery completo por vendor profile + selección masiva ⬜
+## M10 — Discovery completo por vendor profile + selección masiva ✅
+> **Cerrado 2026-11-14 (ADR-043)**, sin versión nueva ni bundle, instalación limpia o actualización probados (diferidos, como M9). Pendiente a propósito
+> (ver ADR-043): QoS, ARP/MAC y el LSDB de OSPF no se descubren; «recomendado por la flota» no existe (solo el del perfil); las tablas Huawei nuevas
+> no se pudieron verificar de nombre (sus MIBs no compilan: `make profiles-check` las muestra como SKIP).
 > **Objetivo:** que al agregar un nodo, el sistema descubra TODO lo que tiene según su vendor
 > profile y el operador elija qué monitorear — individualmente, por grupo o masivamente.
 > Filosofía: nivel LibreNMS en auto-discovery, PRTG en presentación al usuario.

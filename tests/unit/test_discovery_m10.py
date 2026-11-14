@@ -16,7 +16,13 @@ from ztnms.modules.discovery.spec import load_base
 
 ROOT = Path(__file__).resolve().parents[2]
 CAT = load_catalog(default_profiles_dir())
-BUDGET = Budget(max_pdus=100_000, max_seconds=60, max_repetitions=25)
+
+
+def budget() -> Budget:
+    """A fresh budget per run: its clock starts when it is created (not at import time)."""
+    return Budget(max_pdus=100_000, max_seconds=60, max_repetitions=25)
+
+
 ALL = {c.value for c in Category}
 
 STANDARD = {
@@ -74,7 +80,7 @@ async def test_a_device_without_the_tables_costs_one_probe_each_and_no_error(
     new = [t for t in CAT.get(profile_id).discover if t.id in EXPECTED[profile_id]]
     new += [t for t in load_base(CAT.source) if t.id in STANDARD]
     agent = RecordingAgent(recording)
-    res = await discover(agent, new, enabled_parts=ALL, budget=BUDGET)
+    res = await discover(agent, new, enabled_parts=ALL, budget=budget())
     assert res.errors == 0
     assert res.incomplete is None
     assert {res.tables[t.id] for t in new} == {"absent"}  # skipped quietly
@@ -94,7 +100,7 @@ async def _run(tmp_path: Path, profile_id: str, rows: list[tuple[str, int, objec
     path = tmp_path / "device.snmprec"
     path.write_text(_snmprec(rows))
     tables = load_base(CAT.source) + list(CAT.get(profile_id).discover)
-    return await discover(RecordingAgent(path), tables, enabled_parts=ALL, budget=BUDGET)
+    return await discover(RecordingAgent(path), tables, enabled_parts=ALL, budget=budget())
 
 
 async def test_standard_tables_are_discovered_from_any_vendor(tmp_path: Path) -> None:
