@@ -54,6 +54,7 @@ NODES = {
     "172.31.10.14": ("lab-raisecom", inv.NodeRole.ACCESS),
     "172.31.10.15": ("lab-ericsson", inv.NodeRole.PE),
     "172.31.10.16": ("lab-ericsson", inv.NodeRole.OTHER),
+    "172.31.10.23": ("lab-ericsson", inv.NodeRole.OTHER),  # FICTITIOUS MINI-LINK (M11)
     "172.31.10.13": ("lab-generic", inv.NodeRole.OTHER),
 }
 
