@@ -28,6 +28,7 @@ class Filters:
     status: str = ""
     isolated: bool = False  # also draw nodes that have no LLDP neighbour
     hide_inferred: bool = False  # hide the links inferred from interface descriptions (ADR-041)
+    hide_transport: bool = False  # hide the transport layer (radio links, M11 / ADR-044)
 
 
 @dataclass(slots=True)
@@ -40,7 +41,7 @@ class _Edge:
     directions: set[str] = field(default_factory=set)  # which ends reported it
     active: bool = False
     last_seen: str = ""
-    kind: str = "lldp"  # lldp | descriptor
+    kind: str = "lldp"  # lldp | descriptor | transport
     confidence: float = 1.0  # LLDP is certain by definition
     link_id: int = 0  # topology_link.id for inferred links
     evidence: str = ""
@@ -257,7 +258,7 @@ async def build_graph(
             await db.execute(select(TopologyLink).order_by(TopologyLink.node_id, TopologyLink.id))
         ).scalars():
             n = nodes.get(ln.node_id)
-            if n is None:
+            if n is None or (flt.hide_transport and ln.kind == "transport"):
                 continue
             remote_known = ln.remote_node_id in nodes if ln.remote_node_id else False
             if n.id not in scope and not (remote_known and ln.remote_node_id in scope):
@@ -288,7 +289,7 @@ async def build_graph(
                 continue  # LLDP knows this adjacency: the inferred one adds nothing
             edges[frozenset({(a, f"d{ln.id}"), (b, "")})] = _Edge(
                 a, b, ln.local_if, "", [ln.id], {a}, True, ln.last_seen_at.isoformat(),
-                "descriptor", ln.confidence, ln.id, ln.evidence,
+                ln.kind, ln.confidence, ln.id, ln.evidence,
             )  # fmt: skip
 
     linked = {e.a for e in edges.values()} | {e.b for e in edges.values()}
@@ -352,14 +353,15 @@ async def build_graph(
     for e in edges.values():
         if e.a not in status_of or e.b not in status_of:
             continue
-        if e.kind == "descriptor":
+        if e.kind in ("descriptor", "transport"):
             out_edges.append(
                 {
                     "data": {
                         "id": f"d{e.link_id}",
                         "link_id": e.link_id,
                         "neighbour_id": 0,
-                        "kind": "descriptor",
+                        "kind": e.kind,
+                        "layer": "transport" if e.kind == "transport" else "network",
                         "confidence": e.confidence,
                         "source": e.a,
                         "target": e.b,
@@ -372,7 +374,7 @@ async def build_graph(
                         "both_sides": False,
                         "last_seen": e.last_seen,
                     },
-                    "classes": "inferred descriptor",
+                    "classes": f"inferred {e.kind}",
                 }
             )
             continue
@@ -411,6 +413,7 @@ async def build_graph(
                     },
                     "tip": f"{e.a_if} ↔ {e.b_if}: {tip}",
                     "kind": "lldp",
+                    "layer": "network",
                     "confidence": 1.0,
                     "lldp_active": e.active,
                     "both_sides": both,

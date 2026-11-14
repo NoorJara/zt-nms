@@ -32,10 +32,16 @@ def _limits(request: Request) -> health_mod.Limits:
 
 
 def _filters(
-    site: str, vendor: str, status: str, isolated: str, hide_inferred: str = ""
+    site: str,
+    vendor: str,
+    status: str,
+    isolated: str,
+    hide_inferred: str = "",
+    hide_transport: str = "",
 ) -> graph_mod.Filters:
     return graph_mod.Filters(
         hide_inferred=hide_inferred in ("1", "true", "on"),
+        hide_transport=hide_transport in ("1", "true", "on"),
         site=site.strip(),
         vendor=vendor.strip(),
         status=status if status in graph_mod.STATUSES else "",
@@ -53,11 +59,15 @@ async def graph_api(
     status: str = "",
     isolated: str = "",
     hide_inferred: str = "",
+    hide_transport: str = "",
 ) -> dict[str, Any]:
     """Cytoscape JSON of the network graph: LLDP links (kind ``lldp``, confidence 1) and links
-    inferred from interface descriptions (kind ``descriptor``, confidence below 1)."""
+    inferred from interface descriptions (kind ``descriptor``, or ``transport`` when the local
+    interface is a radio port; confidence below 1). ``hide_transport`` drops the transport layer."""
     return await graph_mod.build_graph(
-        db, _filters(site, vendor, status, isolated, hide_inferred), _limits(request)
+        db,
+        _filters(site, vendor, status, isolated, hide_inferred, hide_transport),
+        _limits(request),
     )
 
 

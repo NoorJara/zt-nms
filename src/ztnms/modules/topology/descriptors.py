@@ -4,7 +4,8 @@ Many devices (or whole vendors/roles) give no LLDP, but operators name their por
 the other side ("UPLINK a ZM982"). This reads the ``alias`` / ``descr`` text of the interfaces that
 discovery already stored (nothing is queried on the network), looks for tokens that match the
 mnemonic of a KNOWN POP (``ZTNMS_DESCRIPTOR_PATTERN``, group 1 = candidate) and records a link of
-kind ``descriptor`` with a confidence below LLDP's. LLDP always wins: the moment a node has LLDP
+kind ``descriptor`` with a confidence below LLDP's (kind ``transport`` when the port has radio
+readings, M11 / ADR-044). LLDP always wins: the moment a node has LLDP
 neighbours its inferred links are removed. Ambiguous ports (two POPs named) and the node's own POP
 are never linked; unknown tokens are ignored (a regex hit is only a candidate until it is a POP).
 """
@@ -21,10 +22,12 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.config import Settings
-from ztnms.core.models import LldpNeighbor, Node, NodeComponent, Site, TopologyLink
+from ztnms.core.models import CatalogItem, LldpNeighbor, Node, NodeComponent, Site, TopologyLink
 
 CONFIDENCE = {"alias": 0.5, "descr": 0.3}  # LLDP is 1.0 by definition
 LOOPBACK_IF_TYPE = 24
+KINDS = ("descriptor", "transport")
+TRANSPORT_CATEGORY = "transport_radio"  # catalog category of radio ports (M11, ADR-044)
 MAX_TEXT = 255
 
 
@@ -71,6 +74,16 @@ def interface_findings(
                 ambiguous += 1
                 break
     return out, ambiguous
+
+
+async def _radio_interfaces(db: AsyncSession, node_id: int) -> set[str]:
+    """Interface names of the node that carry radio readings: their links are transport links."""
+    rows = await db.execute(
+        select(CatalogItem.instance)
+        .where(CatalogItem.node_id == node_id, CatalogItem.category == TRANSPORT_CATEGORY)
+        .distinct()
+    )
+    return {inst for (inst,) in rows if inst}
 
 
 async def _lldp_nodes(db: AsyncSession) -> set[int]:
@@ -136,9 +149,11 @@ async def rebuild(
         )
         stats["nodes"] += 1
         stats["ambiguous"] += amb
+        radio = await _radio_interfaces(db, nid)
         keep: set[tuple[str, int]] = set()
         for f in findings:
             site = by_nem[f.matched]
+            kind = "transport" if f.local_if in radio else "descriptor"
             keep.add((f.local_if, site.id))
             only = node_counts.get(site.id, [])
             remote_node = only[0] if len(only) == 1 and only[0] != nid else None
@@ -148,7 +163,6 @@ async def rebuild(
                         TopologyLink.node_id == nid,
                         TopologyLink.local_if == f.local_if,
                         TopologyLink.remote_site_id == site.id,
-                        TopologyLink.kind == "descriptor",
                     )
                 )
             ).scalar_one_or_none()
@@ -158,6 +172,7 @@ async def rebuild(
                         node_id=nid,
                         local_if=f.local_if,
                         remote_site_id=site.id,
+                        kind=kind,
                         remote_node_id=remote_node,
                         source_field=f.field,
                         evidence=f.evidence,
@@ -168,6 +183,7 @@ async def rebuild(
                 )
                 stats["links"] += 1
             else:
+                row.kind = kind  # a port can become (or stop being) a radio port between runs
                 row.remote_node_id = remote_node
                 row.source_field = f.field
                 row.evidence = f.evidence

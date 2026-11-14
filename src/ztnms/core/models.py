@@ -404,7 +404,9 @@ class SystemStat(Base):
 
 
 class TopologyLink(Base):
-    """A link inferred from an interface description (ADR-041); derived data, confidence < 1."""
+    """A link inferred from an interface description (ADR-041); derived data, confidence < 1.
+
+    ``kind``: ``descriptor`` (any port) or ``transport`` (the port has radio readings, M11)."""
 
     __tablename__ = "topology_link"
     __table_args__ = (

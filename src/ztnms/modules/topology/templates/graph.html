@@ -19,6 +19,7 @@ el enlace se lee en vivo por SNMP en ambos extremos. <a href="/m/topology/neighb
     <select name="layout"><option value="cose">Automática (fuerzas)</option><option value="concentric">Concéntrica</option><option value="circle">Círculo</option><option value="grid">Cuadrícula</option></select></label>
   <label class="check"><input type="checkbox" name="isolated" value="1"> Mostrar nodos sin vecinos</label>
   <label class="check"><input type="checkbox" name="hide_inferred" value="1"> Ocultar enlaces inferidos por descripción</label>
+  <label class="check"><input type="checkbox" name="hide_transport" value="1"> Ocultar capa de transporte (radio)</label>
   <span id="topo-status" class="muted small" role="status"></span>
 </form>
 <p class="small legend">
@@ -26,7 +27,8 @@ el enlace se lee en vivo por SNMP en ambos extremos. <a href="/m/topology/neighb
   <span class="lv lv-na">sin monitorear / sin datos</span> · rombo punteado = vecino que no está en zt-nms · línea punteada = perdido o visto por un solo extremo ·
   <span class="lv lv-down">rojo continuo grueso = enlace DOWN o sin luz</span>
   <span class="lv lv-degraded">naranja = potencia Rx degradada</span> (verde = OK, gris = sin datos; con el vecino fuera de zt-nms, rombo y línea punteada rojos si el puerto local está caído o sin luz) ·
-  <span class="lv lv-warn">línea violeta a trazos = inferido de la descripción de la interfaz (confianza menor que LLDP)</span>, hexágono = POP
+  <span class="lv lv-warn">línea violeta a trazos = inferido de la descripción de la interfaz (confianza menor que LLDP)</span>,
+  <span class="lv lv-degraded">línea de puntos gruesa = enlace de transporte (puerto de radio)</span>, hexágono = POP
 </p>
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
 <div class="topo-layout">

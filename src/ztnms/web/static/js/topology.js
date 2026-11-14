@@ -104,6 +104,8 @@
         { selector: "edge.stale", style: { "line-style": "dashed" } },
         { selector: "edge.descriptor", style: { "line-style": "dashed", width: 2, "line-dash-pattern": [4, 4] } },
         { selector: "edge.oneway", style: { "line-style": "dotted" } },
+        // Transport layer (M11): dotted, thicker, round dots. The colour is the state's, as always.
+        { selector: "edge.transport", style: { "line-style": "dotted", width: 4, "line-cap": "round", "line-dash-pattern": [1, 7] } },
         { selector: "edge.degraded", style: { width: 4 } },
         { selector: "edge.down", style: { width: 6, "line-style": "solid" } },
         { selector: "edge.down.oneway", style: { "line-style": "dotted" } },
@@ -128,7 +130,7 @@
       ajax("/m/topology/panel/node/" + d.node_id, "Cargando nodo…");
     });
     cy.on("tap", "edge", function (evt) {
-      if (evt.target.data("kind") === "descriptor") {
+      if (evt.target.data("kind") === "descriptor" || evt.target.data("kind") === "transport") {
         ajax("/m/topology/panel/descriptor/" + evt.target.data("link_id"), "Cargando enlace inferido…");
         return;
       }
