@@ -185,3 +185,7 @@ form.inline { display: inline; }
 .prow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .35rem 0; border-bottom: 1px solid var(--border, #e3e6ea); }
 .prow form { margin: 0; }
 .popmap { height: 70vh; min-height: 360px; border: 1px solid var(--border, #cfd6de); border-radius: 6px; margin: .5rem 0 1rem; }
+.popmap-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; border: 1px solid var(--border, #cfd6de); border-radius: 6px; padding: .3rem .8rem; margin: .5rem 0; }
+.popmap-swatch { display: inline-block; width: 2.2rem; height: 0; border-top: 3px solid #888; vertical-align: middle; margin: 0 .3rem; }
+.popmap-h { margin-top: .5rem; font-weight: 600; }
+.popmap-hosts { margin: .2rem 0 .4rem 1rem; padding: 0; }

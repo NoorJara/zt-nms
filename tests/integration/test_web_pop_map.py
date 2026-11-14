@@ -149,6 +149,24 @@ def test_the_map_lists_every_pop_either_as_a_point_or_apart(
         [m for m in data["missing"] if m["name"].startswith(PREFIX)]
     )
     assert all("internal" not in str(m) for m in data["markers"])  # the internal site is no POP
+    # the external topology: places that exist only in the graph, equipment per place and the links
+    graph_only = {m["nemo"]: m for m in data["markers"] if not m["local"]}
+    assert "ZL003" in graph_only  # not a POP of zt-nms, but part of the transport chain
+    assert graph_only["ZL003"]["id"] is None
+    assert graph_only["ZL003"]["from"] == f"{PREFIX}lab"
+    assert [h["name"] for h in mine["ZL010"]["hosts"]][:2] == ["zl010-er1", "zl010-er2"]
+    links = {(ln["a"], ln["b"], tuple(ln["techs"]), ln["kind"]) for ln in data["links"]}
+    assert ("ZL010", "ZL011", ("MMOO",), "physical") in links  # both bands of the dual-band link
+    assert ("ZL010", "ZL011", ("MMOO_BE",), "physical") in links
+    assert ("ZL001", "ZL002", ("FO",), "physical") in links
+    assert ("ZL001", "ZL004", ("FO",), "logical") in links
+    assert data["links_undrawn"] == 0
+    drawn = {m["nemo"] for m in data["markers"]}
+    assert all(ln["a"] in drawn and ln["b"] in drawn for ln in data["links"])  # both ends exist
+    (src,) = data["graph"]["sources"]
+    assert src["source"] == f"{PREFIX}lab"
+    assert src["state"] in ("live", "cache")
+    assert data["graph"]["notice"] is None
     assert not {m["id"] for m in data["markers"]} & {m["id"] for m in data["missing"]}
 
 
@@ -173,6 +191,10 @@ def test_the_page_loads_the_vendored_leaflet_and_the_csp_allows_only_the_tile_ho
     assert "innerHTML" not in js  # server text goes in as text, never as HTML
     assert "textContent" in js
     assert "preferCanvas" in js  # thousands of POPs
+    assert "L.polyline" in js  # the transport links
+    assert "MMOO_BE" in js  # the E band has its own style
+    # the tile servers need a Referer, the app's own policy sends none: tiles carry the origin only
+    assert 'referrerPolicy: "origin"' in js
 
 
 def test_without_a_tile_url_there_is_no_base_map_and_no_extra_origin(settings: Settings) -> None:
@@ -184,3 +206,69 @@ def test_without_a_tile_url_there_is_no_base_map_and_no_extra_origin(settings: S
         assert 'data-tiles=""' in r.text
         assert "tile.openstreetmap.org" not in r.headers["content-security-policy"]
     cleanup(settings)
+
+
+def test_without_a_source_the_map_still_shows_the_pops_and_says_there_is_no_topology(
+    settings: Settings,
+) -> None:
+    cleanup(settings)
+    run(_pops(settings))
+    with client_for(settings, load_modules(["about", "snmp", "datasources"])) as c:
+        login(c, make_user(settings, UserRole.VIEWER, tag="mpns"))
+        data = c.get("/inventory/pops/map.json").json()
+        assert data["links"] == []
+        assert data["graph"]["sources"] == []
+        assert not [m for m in data["markers"] if not m["local"]]
+        assert any(m["nemo"] == "ZL011" for m in data["markers"])  # the POPs are still there
+    cleanup(settings)
+
+
+def test_with_the_source_down_the_last_topology_is_drawn_and_marked_stale(
+    web: TestClient, settings: Settings
+) -> None:
+    run(_pops(settings))
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    _add_source(web, token)
+    assert web.get("/inventory/pops/map.json").json()["links"]  # live: stored
+    run(_break_source(settings))
+    data = web.get("/inventory/pops/map.json").json()
+    assert data["links"]  # the stored topology is still drawn
+    (src,) = data["graph"]["sources"]
+    assert src["state"] == "stale"
+    assert src["age_s"] is not None
+    assert src["error"]
+
+
+async def _break_source(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            src = (
+                await db.execute(select(DataSource).where(DataSource.name == f"{PREFIX}lab"))
+            ).scalar_one()
+            src.uri, src.cache_ttl_s = "bolt://127.0.0.1:1", 0
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+def test_two_sources_of_the_same_graph_do_not_draw_a_link_twice(
+    web: TestClient, settings: Settings
+) -> None:
+    run(_pops(settings))
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    _add_source(web, token)
+    one = web.get("/inventory/pops/map.json").json()
+    r = web.post(
+        "/m/datasources/",
+        data={
+            "csrf_token": token, "type": "neo4j", "name": f"{PREFIX}lab2", "uri": LAB_NEO4J_URI,
+            "username": LAB_NEO4J_USER, "secret": LAB_NEO4J_PASSWORD, "cache_ttl_s": "300",
+            "sync_interval_s": "3600", "active": "1",
+        },
+    )  # fmt: skip
+    assert r.status_code == 303
+    two = web.get("/inventory/pops/map.json").json()
+    assert len(two["graph"]["sources"]) == 2
+    assert len(two["links"]) == len(one["links"])  # the same graph twice draws the same links
+    assert len([m for m in two["markers"] if m["nemo"] == "ZL003"]) == 1  # and one place

@@ -63,6 +63,28 @@ async def fetch_node(
     }
 
 
+MAP_KEY = "map:overview"
+
+
+async def fetch_overview(client: GraphClient, schema: Schema) -> dict[str, Any]:
+    return await queries.overview(client, schema)
+
+
+async def _map_one(db: AsyncSession, box: SecretBox, source: DataSource) -> dict[str, Any]:
+    schema = Schema.from_map(source.schema_map)
+    client = _client(source, box)
+    try:
+        ans = await cache.get(db, source, MAP_KEY, lambda: fetch_overview(client, schema))
+    finally:
+        await client.close()
+    return {"source": source, "overview": ans}
+
+
+async def map_views(db: AsyncSession, box: SecretBox) -> list[dict[str, Any]]:
+    """The whole topology of each active source, for the map (cached; the snapshot refreshes it)."""
+    return [await _map_one(db, box, s) for s in await _active(db)]
+
+
 def pop_key(nemo: str) -> str:
     return f"pop:{nemo}"
 
@@ -225,6 +247,7 @@ async def snapshot(
                     lambda ip=ip, names=names: fetch_node(client, schema, ip, names),
                 )
             )
+        tasks.append(one(MAP_KEY, lambda: fetch_overview(client, schema)))
         await asyncio.gather(*tasks)
     finally:
         await client.close()

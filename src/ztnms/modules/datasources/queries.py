@@ -441,3 +441,101 @@ async def shortest_path(
             sites.append(nemo)
     return {**base, "found": True, "hops": int(row["hops"]), "hosts": hosts, "links": links,
             "sites": sites}  # fmt: skip
+
+
+# --- the whole transport topology, for the map ---------------------------------------------------------
+
+
+def aggregate_site_links(raw: list[dict[str, Any]], schema: Schema) -> list[dict[str, Any]]:
+    """Host-to-host links -> one entry per pair of places and technology: what the map draws.
+
+    ``raw`` rows: ``a``/``b`` (place nemonics), ``rel``, ``props`` (the TOPOLOGY_LINK properties) and
+    the two host names. A link inside one place, or with an end that has no place, is not drawable
+    and is left out. The two bands of a dual-band link stay two entries."""
+    groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    for row in raw:
+        a, b = text(row.get("a")), text(row.get("b"))
+        if not a or not b or a == b:
+            continue
+        props = row.get("props") or {}
+        is_rl = row.get("rel") == schema.rels["radiolink"]
+        types = as_list(props.get("link_types")) or (["RADIO"] if is_rl else [])
+        techs = as_list(props.get("techs")) or (as_list(row.get("tech")) if is_rl else [])
+        kind = link_class(types, schema)
+        lo, hi = sorted((a, b))
+        tech = "+".join(sorted(t.upper() for t in techs)) or "?"
+        entry = groups.setdefault(
+            (lo, hi, kind, tech),
+            {"a": lo, "b": hi, "kind": kind, "techs": sorted(set(techs)), "link_types": [],
+             "links": []},
+        )  # fmt: skip
+        entry["link_types"] = sorted({*entry["link_types"], *types})
+        entry["links"].append(
+            {
+                "from": row.get("ha") if a == lo else row.get("hb"),
+                "to": row.get("hb") if a == lo else row.get("ha"),
+                "ports_from": as_list(props.get("source_ports" if a == lo else "target_ports")),
+                "ports_to": as_list(props.get("target_ports" if a == lo else "source_ports")),
+                "lines": raw_int(props.get("line_count")),
+            }
+        )
+    out = sorted(groups.values(), key=lambda g: (g["a"], g["b"], g["kind"], ",".join(g["techs"])))
+    for g in out:
+        g["count"] = len(g["links"])
+    return out
+
+
+def raw_int(value: Any) -> int:
+    try:
+        return int(value) if value is not None else 1
+    except (TypeError, ValueError):
+        return 1
+
+
+async def overview(client: GraphClient, schema: Schema) -> dict[str, Any]:
+    """Every place with its equipment and every link between places (read-only, two queries)."""
+    sp = schema.props["site"]
+    place_fields = ", ".join(f"{k}: s.`{v}`" for k, v in sp.items())
+    rows = await client.read(
+        f"MATCH (s:{schema.label('site')}) "
+        f"OPTIONAL MATCH (h:{schema.label('host')})-[:{schema.rel('located_in')}]->(s) "
+        f"RETURN {{{place_fields}}} AS s, collect(CASE WHEN h IS NULL THEN NULL ELSE "
+        f"{host_map(schema, 'h')} END) AS hosts"
+    )
+    places = []
+    for r in rows:
+        s = r["s"]
+        nemo = text(s.get("nemo"))
+        if not nemo:
+            continue
+        lat, lon = usable_coords(s.get("lat"), s.get("lon"))
+        hosts = sorted(
+            (h for h in (_host(x) for x in r["hosts"]) if h), key=lambda h: h["name"] or ""
+        )
+        places.append(
+            {
+                "nemo": nemo,
+                "name": text(s.get("name")),
+                "region": text(s.get("region")),
+                "comuna": text(s.get("comuna")),
+                "status": text(s.get("status")),
+                "lat": lat,
+                "lon": lon,
+                "hosts": [
+                    {
+                        k: h[k]
+                        for k in ("name", "brand", "model", "tech", "kind", "is_agg", "family")
+                    }
+                    for h in hosts
+                ],
+            }
+        )
+    places.sort(key=lambda p: str(p["nemo"]))
+    rels = f"{schema.rel('topology')}|{schema.rel('radiolink')}"
+    raw = await client.read(
+        f"MATCH (a:{schema.label('host')})-[r:{rels}]->(b:{schema.label('host')}) "
+        f"RETURN {_site_of(schema, 'a')} AS a, {_site_of(schema, 'b')} AS b, type(r) AS rel, "
+        f"{_rel_props(schema, 'r')} AS props, a.{schema.prop('host', 'name')} AS ha, "
+        f"b.{schema.prop('host', 'name')} AS hb, b.{schema.prop('host', 'tech')} AS tech"
+    )
+    return {"places": places, "links": aggregate_site_links(raw, schema)}

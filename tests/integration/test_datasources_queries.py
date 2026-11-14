@@ -238,3 +238,25 @@ async def test_another_schema_map_is_configured_not_coded(lab_neo4j: str) -> Non
     assert (
         await with_client(lab_neo4j, lambda c, s: q.links_of_host(c, s, "zl006-hw1"), renamed) == []
     )
+
+
+async def test_overview_gives_every_place_with_its_equipment_and_the_links_between_places(
+    lab_neo4j: str,
+) -> None:
+    ov = await with_client(lab_neo4j, lambda c, s: q.overview(c, s))
+    places = {p["nemo"]: p for p in ov["places"]}
+    assert len(places) == 15
+    assert places["ZL010"]["lat"] == pytest.approx(-33.2)
+    assert [h["name"] for h in places["ZL010"]["hosts"]][:2] == ["zl010-er1", "zl010-er2"]
+    assert places["ZL015"]["hosts"]  # a place with null/empty hosts is still a place
+    links = {(g["a"], g["b"], g["kind"], tuple(g["techs"])): g for g in ov["links"]}
+    # the dual band: the same two places, two bands, two links
+    assert ("ZL010", "ZL011", "physical", ("MMOO",)) in links
+    assert ("ZL010", "ZL011", "physical", ("MMOO_BE",)) in links
+    assert ("ZL001", "ZL002", "physical", ("FO",)) in links  # the FO ring
+    assert ("ZL001", "ZL004", "logical", ("FO",)) in links  # the service-VLAN shortcut
+    assert ("ZL004", "ZL012", "physical", ("MMOO",)) in links  # the Aviat hand-off (RadioLink)
+    assert ("ZL012", "ZL013", "physical", ("MMOO",)) in links
+    # no link starts and ends in one place, and every end is a known place
+    assert all(g["a"] != g["b"] and g["a"] in places and g["b"] in places for g in ov["links"])
+    assert not [g for g in ov["links"] if "ZL015" in (g["a"], g["b"])]  # isolated

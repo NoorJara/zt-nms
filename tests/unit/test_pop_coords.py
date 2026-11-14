@@ -91,3 +91,47 @@ def test_the_csp_allows_tile_images_only_from_the_configured_host() -> None:
     assert tile_origin("javascript:alert(1)") is None
     assert tile_origin("ftp://x/{z}") is None
     assert tile_origin("   ") is None
+
+
+# --- the topology the map draws ------------------------------------------------------------------
+
+from ztnms.modules.datasources.schema import Schema  # noqa: E402
+
+
+def _row(a: str | None, b: str | None, **props: object) -> dict[str, object]:
+    return {"a": a, "b": b, "rel": "TOPOLOGY_LINK", "props": props, "ha": f"h-{a}", "hb": f"h-{b}"}
+
+
+def test_links_are_grouped_per_pair_of_places_and_technology() -> None:
+    s = Schema.from_map(None)
+    raw = [
+        _row("ZL010", "ZL011", techs=["MMOO"], link_types=["RADIO"], source_ports=["C2"],
+             target_ports=["C1"], line_count=1),
+        _row("ZL010", "ZL011", techs=["MMOO_BE"], link_types=["RADIO"]),  # the other band
+        _row("ZL011", "ZL010", techs=["MMOO"], link_types=["RADIO"], source_ports=["C9"]),
+        _row("ZL001", "ZL004", techs=["FO"], link_types=["SERVICE_VLAN"]),  # logical
+        _row("ZL001", "ZL001", techs=["FO"], link_types=["FO"]),  # inside one place: not drawable
+        _row("ZL001", None, techs=["FO"], link_types=["FO"]),  # an end without a place
+    ]  # fmt: skip
+    out = q.aggregate_site_links(raw, s)
+    keys = [(g["a"], g["b"], g["kind"], tuple(g["techs"]), g["count"]) for g in out]
+    assert keys == [
+        ("ZL001", "ZL004", "logical", ("FO",), 1),
+        ("ZL010", "ZL011", "physical", ("MMOO",), 2),  # both directions of the same medium
+        ("ZL010", "ZL011", "physical", ("MMOO_BE",), 1),  # the dual band stays a second link
+    ]
+    mw = out[1]["links"]
+    assert (mw[0]["from"], mw[0]["to"]) == ("h-ZL010", "h-ZL011")
+    assert (mw[0]["ports_from"], mw[0]["ports_to"]) == (["C2"], ["C1"])
+    # a reversed row is turned around: "from" is always the end at the first place (ZL010), and its
+    # ports stay on the side they belong to (C9 was the source port at ZL011)
+    assert (mw[1]["from"], mw[1]["to"]) == ("h-ZL010", "h-ZL011")
+    assert (mw[1]["ports_from"], mw[1]["ports_to"]) == ([], ["C9"])
+
+
+def test_a_direct_radio_relation_is_a_radio_link_with_the_hosts_technology() -> None:
+    s = Schema.from_map(None)
+    row = {"a": "ZL012", "b": "ZL013", "rel": "RadioLink", "props": {}, "ha": "a", "hb": "b",
+           "tech": "MMOO"}  # fmt: skip
+    (g,) = q.aggregate_site_links([row], s)
+    assert (g["kind"], g["techs"], g["link_types"]) == ("physical", ["MMOO"], ["RADIO"])

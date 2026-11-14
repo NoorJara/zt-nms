@@ -848,6 +848,8 @@ aunque su «Lugar» las tiene (`latitud`/`longitud` en el mapa de esquema).
    (no el servidor), configurables con `ZTNMS_MAP_TILE_URL` (por defecto OSM, sin API key; **vacío = sin mapa base**, solo los puntos). La CSP añade ese
    único host a `img-src` (nada más cambia: sin scripts ni estilos externos). Sin internet en el navegador, el mapa muestra los puntos con un aviso. Cada
    vista del mapa envía a ese servidor de teselas la IP del navegador y la zona que mira: quien no lo quiera, deja la variable vacía. La atribución a
-   OpenStreetMap se muestra en el mapa.
+   OpenStreetMap se muestra en el mapa. **Referer:** los servidores de OSM rechazan con 403 las teselas sin `Referer` y la política de la app
+   (`Referrer-Policy: same-origin`) no envía ninguno a otros sitios; las teselas llevan `referrerPolicy: "origin"` (solo el origen, sin ruta), sin tocar la
+   política global. Si un proveedor rechaza igualmente ese origen, se cambia `ZTNMS_MAP_TILE_URL` (otro proveedor o teselas propias).
 **Sin verificar:** el mapa **no se vio en un navegador** (la VM no tiene): se probaron los datos, la página, los archivos servidos y la CSP, no el
 dibujo de Leaflet bajo esa CSP. Las coordenadas del grafo real no se han visto (el lab ficticio sí las trae).
