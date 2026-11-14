@@ -26,7 +26,7 @@
 {% else %}<p><a href="/m/discovery/bulk">Nueva carga</a></p>{% endif %}
 <section class="card table-wrap">
   <table class="table compact">
-    <thead><tr><th>Línea</th><th>IP</th><th>Nombre</th><th>{{ 'POP' if mapped else 'Sitio' }}</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>Línea</th><th>IP</th><th>Nombre</th><th>POP</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>

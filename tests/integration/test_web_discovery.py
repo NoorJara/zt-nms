@@ -179,7 +179,7 @@ def test_migrating_a_site_from_v2c_to_v3_changes_only_the_profile(
     node_id = add_node(web, token, "172.31.10.21", site, None)
     page = web.get(f"/inventory/nodes/{node_id}").text
     assert "status-unreachable" in page
-    assert "heredada del sitio" in page
+    assert "heredada del POP" in page
 
     # Change ONLY the site's profile, then re-identify: now it is queried with v3.
     create_site(web, token, f"{PREFIX}Sitio migrado", v3, site_id=site)
@@ -189,7 +189,7 @@ def test_migrating_a_site_from_v2c_to_v3_changes_only_the_profile(
     page = web.get(f"/inventory/nodes/{node_id}").text
     assert "status-ok" in page
     assert "Última consulta: v3" in page
-    assert "red-v3» (v3, heredada del sitio)" in page
+    assert "red-v3» (v3, heredada del POP)" in page
 
 
 def test_default_profile_and_permissions(web: TestClient, settings: Settings) -> None:

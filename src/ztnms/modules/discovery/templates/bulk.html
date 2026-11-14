@@ -17,13 +17,13 @@
     <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(con un Excel se asignan las columnas en el paso siguiente; el archivo no se guarda)</span>
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
     <div class="row">
-      <label>Sitio por defecto
+      <label>POP por defecto
         <select name="site_id"><option value="">(ninguno: debe venir en la lista)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
       </label>
       <label>Rol por defecto
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role', 'otro') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
-      <label class="check"><input type="checkbox" name="create_sites" value="1"{% if form.get('create_sites') %} checked{% endif %}> crear los sitios que no existan</label>
+      <label class="check"><input type="checkbox" name="create_sites" value="1"{% if form.get('create_sites') %} checked{% endif %}> crear los POP que no existan</label>
     </div>
     <div class="row"><button type="submit" class="primary">Vista previa</button></div>
   </form>

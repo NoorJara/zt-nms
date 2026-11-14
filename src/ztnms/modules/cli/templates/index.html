@@ -5,13 +5,13 @@
 <p class="muted">Elija un nodo para abrir su consola: solo comandos <code>display</code>/<code>show</code> de la lista permitida de su perfil, cada
 ejecución auditada. {% if can_manage %}<a href="/m/cli/credentials">Credenciales CLI y valores por defecto</a>{% endif %}</p>
 <form method="get" class="row">
-  <label>Buscar <input name="q" value="{{ q }}" placeholder="nodo, IP o sitio"></label>
+  <label>Buscar <input name="q" value="{{ q }}" placeholder="nodo, IP o POP"></label>
   <button type="submit">Filtrar</button>
 </form>
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>Sitio</th><th>Nodo</th><th>IP</th><th>Vendor</th><th>CLI</th><th></th></tr></thead>
+    <thead><tr><th>POP</th><th>Nodo</th><th>IP</th><th>Vendor</th><th>CLI</th><th></th></tr></thead>
     <tbody>
     {% for n, site in rows %}
     <tr>

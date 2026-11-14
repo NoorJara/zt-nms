@@ -63,7 +63,7 @@
       <label>Longitud <input name="lon" inputmode="decimal" value="{{ editing.lon if editing and editing.lon is not none else '' }}" placeholder="-70.6693"></label>
     </div>
     <div class="row">
-      <label>Perfil SNMP del sitio
+      <label>Perfil SNMP del POP
         <select name="snmp_credential_id">
           <option value="">(heredar el perfil por defecto)</option>
           {% for c in credentials %}<option value="{{ c.id }}"{% if editing and editing.snmp_credential_id == c.id %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
@@ -75,7 +75,7 @@
       <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ editing.cli_port or '' if editing else '' }}"></label>
       {{ chain_selects(cli_credentials, site_chains.get(editing.id, []) if editing else [], '(heredar la lista por defecto)') }}
     </div>
-    <p class="muted small">Cambiar el perfil SNMP del sitio cambia cómo se consultan todos sus nodos sin perfil propio
+    <p class="muted small">Cambiar el perfil SNMP del POP cambia cómo se consultan todos sus nodos sin perfil propio
       (por ejemplo, migrar de v2c a v3). Use "Re-identificar" en cada nodo para verificarlo.</p>
     <div class="row"><button type="submit" class="primary">Guardar POP</button>{% if editing %}<a href="/inventory/pops">Cancelar</a>{% endif %}</div>
   </form>

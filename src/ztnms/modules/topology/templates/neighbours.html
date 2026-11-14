@@ -6,7 +6,7 @@
 (<code>topology_refresh_hours</code>, 12 h por defecto) o bajo demanda desde el nodo. Un vecino que deja de verse queda «perdido», no se borra.</p>
 {% if request.query_params.get('queued') %}<p class="alert ok">Refresco en cola: el resultado aparece en unos segundos.</p>{% endif %}
 <form method="get" class="row">
-  <label>Sitio
+  <label>POP
     <select name="site"><option value="">(todos)</option>
       {% for s in sites %}<option value="{{ s }}"{% if s == site %} selected{% endif %}>{{ s }}</option>{% endfor %}
     </select></label>
@@ -21,7 +21,7 @@
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>Sitio</th><th>Nodo</th><th>Interfaz local</th><th>Vecino</th><th>Interfaz remota</th><th>Chassis ID</th><th>IP gestión</th><th>Última vez</th><th>Estado</th></tr></thead>
+    <thead><tr><th>POP</th><th>Nodo</th><th>Interfaz local</th><th>Vecino</th><th>Interfaz remota</th><th>Chassis ID</th><th>IP gestión</th><th>Última vez</th><th>Estado</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>

@@ -39,7 +39,7 @@
     <div class="row">
       <label>…o un perfil SNMP ya existente
         <select name="snmp_credential_id">
-          <option value="">(heredar del sitio / por defecto{% if default %}: {{ default.name }}{% endif %})</option>
+          <option value="">(heredar del POP / por defecto{% if default %}: {{ default.name }}{% endif %})</option>
           {% for c in credentials %}<option value="{{ c.id }}"{% if form.get('snmp_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
         </select>
       </label>

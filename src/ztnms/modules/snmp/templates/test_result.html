@@ -2,7 +2,7 @@
 <div class="test-result {% if result.ok %}ok{% else %}error{% endif %}" role="status">
   {% if result.ok %}
     <strong>Credenciales OK</strong> · {{ result.version }} · perfil «{{ result.profile }}»
-    {% if result.source in ('site', 'default') %}(heredado: {{ 'sitio' if result.source == 'site' else 'por defecto' }}){% endif %}
+    {% if result.source in ('site', 'default') %}(heredado: {{ 'POP' if result.source == 'site' else 'por defecto' }}){% endif %}
     · {{ result.elapsed_ms }} ms
     <dl class="kv">
       <dt>sysName</dt><dd>{{ result.sys_name or '—' }}</dd>

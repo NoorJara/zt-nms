@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Validador{% endblock %}
 {% block content %}
-<h1>Validador de sitio y nodo</h1>
+<h1>Validador de POP y nodo</h1>
 <p class="muted">Lee <strong>en vivo</strong> por SNMP (estado, potencias, errores, MPLS; no se guarda nada) y cruza con los vecinos
 <strong>LLDP descubiertos por CLI</strong>, mostrando ambos extremos de cada enlace.</p>
 <form class="row" hx-get="/m/validators/result" hx-target="#validation" hx-indicator="#val-busy">
-  <label>Sitio o nodo <input name="q" value="{{ q }}" placeholder="ej. FS792, ATN-FS792 o 10.0.0.1" autofocus required></label>
+  <label>POP o nodo <input name="q" value="{{ q }}" placeholder="ej. FS792, ATN-FS792 o 10.0.0.1" autofocus required></label>
   <button type="submit" class="primary">Validar</button>
   <span id="val-busy" class="htmx-indicator muted small">leyendo equipos…</span>
 </form>

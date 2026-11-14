@@ -12,7 +12,7 @@
 <section class="card">
   <dl class="kv">
     <dt>IP de gestión</dt><dd>{{ node.mgmt_ip }}</dd>
-    <dt>Sitio</dt><dd><a href="/inventory/nodes?site={{ site.id }}">{{ site.name }}</a></dd>
+    <dt>POP</dt><dd><a href="/inventory/nodes?site={{ site.id }}">{{ site.name }}</a></dd>
     <dt>Rol</dt><dd>{{ node.role }}</dd>
     <dt>Vendor</dt><dd>{{ node.vendor or '—' }}</dd>
     <dt>Familia</dt><dd>{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} <span class="muted small">(regla por convención de nombres, sin validar con grabación)</span>{% endif %}</dd>
@@ -23,7 +23,7 @@
     <dt>Perfil de identificación</dt><dd><code>{{ node.profile_id or '—' }}</code></dd>
     <dt>sysObjectID</dt><dd><code>{{ node.sys_object_id or '—' }}</code></dd>
     <dt>sysDescr</dt><dd class="small pre">{{ fp.get('sys_descr') or '—' }}</dd>
-    <dt>Credencial SNMP</dt><dd>{% if effective %}«{{ effective.name }}» ({{ effective.version }}, {{ {'node': 'propia del nodo', 'role': 'política del rol', 'site': 'heredada del sitio', 'default': 'perfil por defecto'}[effective.source] }}){% else %}<span class="muted">ninguna aplicable</span>{% endif %}
+    <dt>Credencial SNMP</dt><dd>{% if effective %}«{{ effective.name }}» ({{ effective.version }}, {{ {'node': 'propia del nodo', 'role': 'política del rol', 'site': 'heredada del POP', 'default': 'perfil por defecto'}[effective.source] }}){% else %}<span class="muted">ninguna aplicable</span>{% endif %}
       {% if snmp %}<br><span class="muted small">Última consulta: {{ snmp.get('version') }} con «{{ snmp.get('profile') }}» · {{ (snmp.get('checked_at') or '')[:19] | replace('T', ' ') }}</span>{% endif %}</dd>
     <dt>Manuales</dt><dd>{% if manuals %}<a href="/documents/search?{{ manuals.query }}">Manuales para este equipo ({{ manuals.count }})</a>{% else %}<span class="muted">sin vendor identificado</span>{% endif %}</dd>
     <dt>CLI</dt><dd>{{ node.cli_method or 'hereda' }}{% if node.cli_port %}:{{ node.cli_port }}{% endif %}{% if node.cli_method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}
@@ -90,13 +90,13 @@
 {% endif %}
 <section class="card">
   <h2>Política efectiva</h2>
-  <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → sitio → rol → nodo).
+  <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → POP → rol → nodo).
     {% if role == 'admin' %}<a href="/inventory/policies/node/{{ node.id }}">Editar la política de este nodo</a>{% endif %}</p>
   <table class="table compact">
     <tbody>
     {% for name, (group, label, help) in policy_fields.items() %}{% set v = policy.values.get(name) %}{% if v and name != 'snmp_credential_id' %}
     <tr><td class="small">{{ group }}</td><td>{{ label }}</td><td><code>{{ {True: 'sí', False: 'no'}.get(v.value, v.value) if v.value is sameas true or v.value is sameas false else v.value }}</code>{% if v.clamped %} <span class="muted small">(limitado por el techo del servidor)</span>{% endif %}</td>
-      <td class="muted small">{{ {'builtin': 'de fábrica', 'env': 'techo del servidor', 'global': 'global', 'site': 'sitio', 'role': 'rol', 'node': 'nodo', 'default': 'por defecto'}[v.origin] }}</td></tr>
+      <td class="muted small">{{ {'builtin': 'de fábrica', 'env': 'techo del servidor', 'global': 'global', 'site': 'POP', 'role': 'rol', 'node': 'nodo', 'default': 'por defecto'}[v.origin] }}</td></tr>
     {% endif %}{% endfor %}
     </tbody>
   </table>

@@ -351,7 +351,7 @@ def test_validate_api_and_page(settings: Settings) -> None:
             assert client.get(f"/api/v1/validate/node/{node_id}").json()["scope"] == "node"
             html = client.get("/m/validators/result", params={"q": "tv-API"})
             assert html.status_code == 200
-            assert "SITIO tv-API" in html.text
+            assert "POP tv-API" in html.text
             assert "Validador" in client.get("/m/validators/").text
             # partial search -> list; clicking a choice (by id / site) loads the validation
             choices = client.get("/m/validators/result", params={"q": "dup-na"})

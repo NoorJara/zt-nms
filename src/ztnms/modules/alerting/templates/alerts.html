@@ -11,7 +11,7 @@
   <input type="hidden" name="view" value="{{ view }}">
   <label>Severidad
     <select name="severity"><option value="">(todas)</option>{% for s in severities %}<option value="{{ s }}"{% if s == severity %} selected{% endif %}>{{ {'critical': 'crítica', 'warning': 'aviso', 'info': 'informativa'}[s] }}</option>{% endfor %}</select></label>
-  <label>Sitio
+  <label>POP
     <select name="site"><option value="">(todos)</option>{% for s in sites %}<option value="{{ s }}"{% if s == site %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
   <label>Nodo <input name="node" value="{{ node }}" placeholder="nombre o IP"></label>
   <button type="submit">Filtrar</button>
@@ -19,7 +19,7 @@
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>Sitio</th><th>Desde</th>{% if view == 'history' %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
+    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>POP</th><th>Desde</th>{% if view == 'history' %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
     <tbody>
     {% for a in rows %}
     <tr>

@@ -236,7 +236,7 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
             # the validator page renders interfaces that have no optics (regression: it crashed)
             val = client.get("/m/validators/result", params={"q": cli_lab.SITE})
             assert val.status_code == 200
-            assert "SITIO" in val.text
+            assert "POP" in val.text
             assert client.get("/m/topology/panel/node/99999999").status_code == 404
             assert client.get("/m/topology/panel/link/99999999").status_code == 404
             listing = client.get("/m/topology/neighbours", params={"site": cli_lab.SITE})

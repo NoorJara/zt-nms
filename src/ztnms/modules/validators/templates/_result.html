@@ -9,18 +9,18 @@
 
 {% if kind == 'empty' %}
 {% elif kind == 'none' %}
-<p class="alert warn">Nada coincide con «{{ q }}». Pruebe con el nombre de un sitio, el nombre de un nodo o su IP.</p>
+<p class="alert warn">Nada coincide con «{{ q }}». Pruebe con el nombre de un POP, el nombre de un nodo o su IP.</p>
 {% elif kind == 'choices' %}
 <section class="card">
   <h2>¿Cuál de estos?</h2>
   <ul>
-    {% for s in found.sites %}<li>Sitio <a href="/m/validators/?site={{ s | urlencode }}">{{ s }}</a></li>{% endfor %}
+    {% for s in found.sites %}<li>POP <a href="/m/validators/?site={{ s | urlencode }}">{{ s }}</a></li>{% endfor %}
     {% for id, name, ip in found.nodes %}<li>Nodo <a href="/m/validators/?node_id={{ id }}">{{ name }}</a> <span class="muted small">{{ ip }}</span></li>{% endfor %}
   </ul>
 </section>
 {% else %}
 <section class="card validation">
-  <h2>{% if data.scope == 'site' %}SITIO {{ data.site.name }}{% else %}NODO {{ data.nodes[0].name }}{% endif %} — Estado: {{ badge(data.status) }}</h2>
+  <h2>{% if data.scope == 'site' %}POP {{ data.site.name }}{% else %}NODO {{ data.nodes[0].name }}{% endif %} — Estado: {{ badge(data.status) }}</h2>
   <p class="muted small">{{ data.source }} · {{ data.generated_at[:19] | replace('T', ' ') }} UTC</p>
   <ul class="tree">
   {% for n in data.nodes %}
