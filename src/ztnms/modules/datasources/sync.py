@@ -22,6 +22,15 @@ async def sync_source(db: AsyncSession, box: SecretBox, source: DataSource) -> d
     summary: dict[str, Any] = {"ok": outcome.ok}
     if outcome.ok:
         summary.update(version=outcome.version, counts=outcome.counts or {})
+        started = datetime.now(UTC)
+        try:
+            from ztnms.modules.datasources import transport
+
+            summary["snapshot"] = await transport.snapshot(db, box, source)
+        except Exception as exc:  # the status is good; the snapshot can be retried
+            log.warning("datasource_snapshot_failed", source=source.name, error=type(exc).__name__)
+            summary["snapshot"] = {"error": type(exc).__name__}
+        summary["seconds"] = round((datetime.now(UTC) - started).total_seconds(), 1)
         source.last_sync_at = datetime.now(UTC)
     else:
         summary["error"] = outcome.error

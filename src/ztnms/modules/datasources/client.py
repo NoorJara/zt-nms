@@ -104,7 +104,11 @@ class GraphClient:
             self._uri,
             auth=self._auth,
             connection_timeout=min(self._timeout, 10.0),
+            connection_acquisition_timeout=min(self._timeout, 10.0),
             max_connection_lifetime=300,
+            # a dead source must fail in seconds (the driver retries transient errors for 30 s
+            # by default, and a page would wait for it)
+            max_transaction_retry_time=1.0,
         )
 
     async def close(self) -> None:

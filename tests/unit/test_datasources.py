@@ -236,3 +236,135 @@ def test_the_form_is_validated() -> None:
         service._validated(
             service.parse_form({**form, "schema_map": '{"labels": {"site": "x) DELETE"}}'})
         )
+
+
+# --- queries: built from the schema map, values as parameters, tolerant of nulls ------------------
+
+from ztnms.modules.datasources import queries as q  # noqa: E402
+
+
+class Recorder:
+    """Stands in for GraphClient: records the statements and answers with canned rows."""
+
+    def __init__(self, rows: list[dict[str, Any]] | None = None) -> None:
+        self.rows = rows or []
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def read(self, cypher: str, **params: Any) -> list[dict[str, Any]]:
+        assert_read_only(cypher)
+        self.calls.append((cypher, params))
+        return self.rows
+
+
+async def test_queries_use_the_names_of_the_map_and_parameters_for_values() -> None:
+    rec = Recorder()
+    custom = sch.Schema.from_map(
+        {"labels": {"site": "Site", "host": "Device"}, "rels": {"located_in": "AT"},
+         "props": {"site": {"nemo": "code"}}}
+    )  # fmt: skip
+    await q.hosts_of_site(rec, custom, "ZL001")  # type: ignore[arg-type]
+    cypher, params = rec.calls[0]
+    assert "`Site`" in cypher
+    assert "`Device`" in cypher
+    assert "`AT`" in cypher
+    assert "s.`code` = $nemo" in cypher
+    assert "Lugar" not in cypher
+    assert "Host" not in cypher.replace("Device", "")
+    assert params == {"nemo": "ZL001"}
+    assert "ZL001" not in cypher  # the value is never in the text
+
+
+async def test_every_query_is_plain_read_only_cypher_without_apoc() -> None:
+    s = sch.Schema.from_map(None)
+    rec = Recorder()
+    await q.site(rec, s, "X")  # type: ignore[arg-type]
+    await q.hosts_of_site(rec, s, "X")  # type: ignore[arg-type]
+    await q.links_of_host(rec, s, "h")  # type: ignore[arg-type]
+    await q.links_of_site(rec, s, "X")  # type: ignore[arg-type]
+    await q.radios_of_host(rec, s, "h")  # type: ignore[arg-type]
+    await q.services_of_host(rec, s, "h")  # type: ignore[arg-type]
+    await q.host_by_ip(rec, s, "1.1.1.1")  # type: ignore[arg-type]
+    await q.host_by_name(rec, s, "h")  # type: ignore[arg-type]
+    await q.shortest_path(rec, s, source="a", target="b")  # type: ignore[arg-type]
+    await q.shortest_path(rec, s, source="A", target="B", by="site")  # type: ignore[arg-type]
+    assert len(rec.calls) == 10
+    for cypher, _params in rec.calls:
+        assert "apoc" not in cypher.lower()
+        assert_read_only(cypher)
+
+
+async def test_neighbours_walk_both_relations_in_both_directions() -> None:
+    rec = Recorder()
+    await q.links_of_host(rec, sch.Schema.from_map(None), "h")  # type: ignore[arg-type]
+    cypher = rec.calls[0][0]
+    assert "[r:`TOPOLOGY_LINK`|`RadioLink`]-(o:" in cypher  # no arrow: both directions
+
+
+async def test_the_path_is_physical_by_default_and_the_hop_cap_is_an_integer() -> None:
+    s = sch.Schema.from_map(None)
+    rec = Recorder()
+    await q.shortest_path(rec, s, source="ZL001", target="ZL004", by="site", max_hops=4)  # type: ignore[arg-type]
+    await q.shortest_path(rec, s, source="ZL001", target="ZL004", by="site", include_logical=True)  # type: ignore[arg-type]
+    (c1, p1), (_c2, p2) = rec.calls
+    assert p1["allowed"] == ["FO", "RADIO"]  # physical only
+    assert p2["allowed"] == ["FO", "RADIO", "SERVICE_VLAN", "SERVICE_VLAN_L1_TN"]
+    assert "*..4]" in c1
+    assert q.clamp_hops("999") == 30
+    assert q.clamp_hops(0) == 1
+    assert q.clamp_hops("x") == 12
+    assert q.clamp_hops("3; DETACH DELETE n") == 12  # not an integer: default, never in the text
+
+
+def test_values_that_are_null_empty_or_in_another_shape_are_tolerated() -> None:
+    assert q.text(None) is None
+    assert q.text("  ") is None
+    assert q.text(" x ") == "x"
+    assert q.as_list(None) == []
+    assert q.as_list("RADIO") == ["RADIO"]
+    assert q.as_list("RADIO, FO") == ["RADIO", "FO"]
+    assert q.as_list(["A", None, ""]) == ["A"]
+    assert q.lag_class("MAIN") == "main"
+    assert q.lag_class("Master") == "master"
+    assert q.lag_class("") is None
+    assert q.lag_class(None) is None
+    host = q._host({"name": "h", "brand": "huawei", "model": "", "tech": None})
+    assert host is not None
+    assert host["brand"] == "HUAWEI"
+    assert host["model"] is None
+    assert host["family"] == "other"
+    assert q._host(None) is None
+
+
+def test_links_are_classified_physical_or_logical_from_the_configurable_values() -> None:
+    s = sch.Schema.from_map(None)
+    assert q.link_class(["RADIO"], s) == "physical"
+    assert q.link_class(["fo"], s) == "physical"
+    assert q.link_class(["SERVICE_VLAN"], s) == "logical"
+    assert q.link_class(["SERVICE_VLAN_L1_TN"], s) == "logical"
+    assert q.link_class(["FO", "SERVICE_VLAN"], s) == "physical"  # a physical type wins
+    assert q.link_class([], s) == "unknown"
+    other = sch.Schema.from_map({"values": {"physical_link_types": ["MW"]}})
+    assert q.link_class(["MW"], other) == "physical"
+    assert q.link_class(["RADIO"], other) == "unknown"
+
+
+def test_the_technology_says_what_a_host_is() -> None:
+    assert q.tech_family("MMOO", None) == "microwave"
+    assert q.tech_family("MMOO_BE", None) == "microwave"  # E band
+    assert q.tech_family("FO", "ATN") == "fibre"
+    assert q.tech_family(None, "Baseband") == "other"
+
+
+async def test_a_radio_link_relation_counts_as_radio_and_takes_the_host_tech() -> None:
+    s = sch.Schema.from_map(None)
+    row = {
+        "id": "4:x:1", "rel": "RadioLink", "outgoing": False, "host": "a",
+        "other": {"name": "b", "nemo": "N2", "tech": "MMOO", "brand": "AVIAT"},
+        "other_site": "N2", "r": {},
+    }  # fmt: skip
+    rec = Recorder([row])
+    (link,) = await q.links_of_host(rec, s, "a")  # type: ignore[arg-type]
+    assert link["link_types"] == ["RADIO"]
+    assert link["techs"] == ["MMOO"]
+    assert link["kind"] == "physical"
+    assert link["remote_site"] == "N2"
