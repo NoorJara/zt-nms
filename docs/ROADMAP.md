@@ -17,7 +17,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M6 | UI de operación | ✅ |
 | M7 | Topología + laboratorio completo + empaquetado offline | ✅ |
 | M8 | Modelo POP/Sitio + importación masiva Excel | ✅ 2026-11-13 |
-| M9 | NMS Self-Health + métricas internas del sistema | 🟨 código completo (ADR-042); falta bundle, instalación limpia, actualización y tag |
+| M9 | NMS Self-Health + métricas internas del sistema | ✅ 2026-11-14 (v0.10.0, ADR-042) |
 | M10 | Discovery completo por vendor profile + selección masiva | ⬜ |
 | M11 | Perfiles de transporte (óptico, microondas, DWDM) | ⬜ |
 | M12 | Integración Neo4j — capa de transporte externa | ⬜ |
@@ -82,7 +82,11 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 **Terminado cuando:** un operador sube un Excel de 200 nodos, el sistema los importa con discovery
 escalonado, asigna POP por nemónico y muestra progreso. Tests pasan, bundle generado, tag v0.9.0.
 
-## M9 — NMS Self-Health + métricas internas del sistema ⬜
+## M9 — NMS Self-Health + métricas internas del sistema ✅
+> **v0.10.0** · Cerrado 2026-11-14 (ADR-042). Cerrado a petición del usuario **sin** bundle, instalación limpia ni actualización probados
+> (diferidos): antes de entregar M9 a un servidor hay que correr `make bundle`, `make test-install` y `make test-upgrade`.
+> Diferencias con el diseño de abajo: el nodo interno se llama `zt-nms-self`; los recursos por contenedor (Docker stats/cAdvisor) y la profundidad
+> de la cola NOTIFY quedaron fuera (los recursos del host ya se ven en el inicio); «pool» = conexiones frente a `max_connections`.
 > **Objetivo:** "Monitor del monitor" — el operador ve de un vistazo si el propio NMS está sano.
 - **Poller health:** ciclos/min, tiempo promedio por nodo, nodos en cola, nodos con timeout,
   nodos marcados `unreachable`, workers activos.
