@@ -606,3 +606,172 @@ def test_system_tab(settings: Settings) -> None:
     finally:
         cleanup(settings)
         run(_wipe(settings))
+
+
+def test_notices_are_events_written_once_per_change(settings: Settings) -> None:
+    from ztnms.core.models import Event
+    from ztnms.modules.selfhealth import notices
+
+    kinds = [n.kind for n in notices.NOTICES]
+    assert kinds == [
+        "system.poller.unreachable_spike",
+        "system.db.pool_pressure",
+        "system.trapd.silent",
+    ]
+
+    async def go() -> list[tuple[str, str, str, int | None]]:
+        engine = create_engine(settings, pool_size=1)
+        factory = create_session_factory(engine)
+        try:
+            async with factory() as db:
+                await db.execute(text("DELETE FROM event WHERE kind LIKE 'system.%'"))
+                node = await selfnode.ensure_self_node(db)
+                await db.commit()
+            calm = {"system.poller.unreachable_nodes": 2, "system.db.connections_pct": 30,
+                    "system.trapd.expected_sources": 2, "system.trapd.silent_s": 20,
+                    "system.trapd.stats_age_s": 10}  # fmt: skip
+
+            async def tick(**over: float) -> list[str]:
+                async with factory() as db:
+                    out = await notices.evaluate(db, node.id, {**calm, **over})
+                    await db.commit()
+                    return out
+
+            assert await tick() == []  # nothing wrong: silence
+            assert await tick(**{"system.poller.unreachable_nodes": 10}) == [
+                "system.poller.unreachable_spike"
+            ]
+            assert (
+                await tick(**{"system.poller.unreachable_nodes": 12}) == []
+            )  # still on: not repeated
+            assert await tick(**{"system.poller.unreachable_nodes": 9}) == [
+                "system.poller.unreachable_spike"
+            ]  # recovered
+            assert await tick() == []
+            assert (
+                await tick(**{"system.db.connections_pct": 80.0}) == []
+            )  # the limit itself is fine
+            assert await tick(**{"system.db.connections_pct": 85.0}) == ["system.db.pool_pressure"]
+            assert await tick() == ["system.db.pool_pressure"]  # back to normal: one recovery line
+            # silent receiver, only while nodes could send traps
+            assert await tick(**{"system.trapd.silent_s": 301}) == ["system.trapd.silent"]
+            assert await tick(**{"system.trapd.silent_s": 20}) == ["system.trapd.silent"]
+            assert (
+                await tick(**{"system.trapd.expected_sources": 0, "system.trapd.silent_s": 9999})
+                == []
+            )
+            assert await tick(**{"system.trapd.stats_age_s": 400}) == [
+                "system.trapd.silent"
+            ]  # not reporting
+            async with factory() as db:
+                rows = (
+                    (
+                        await db.execute(
+                            select(Event).where(Event.kind.like("system.%")).order_by(Event.id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                got = [(e.kind, e.severity, e.data["state"], e.node_id) for e in rows]
+                await db.execute(text("DELETE FROM event WHERE kind LIKE 'system.%'"))
+                await db.commit()
+                got.append(("node", "", "", node.id))
+                return got
+        finally:
+            await engine.dispose()
+
+    got = run(go())
+    node_id = got[-1][3]
+    assert got[:-1] == [
+        ("system.poller.unreachable_spike", "warn", "active", node_id),
+        ("system.poller.unreachable_spike", "info", "recovered", node_id),
+        ("system.db.pool_pressure", "warn", "active", node_id),
+        ("system.db.pool_pressure", "info", "recovered", node_id),
+        ("system.trapd.silent", "warn", "active", node_id),
+        ("system.trapd.silent", "info", "recovered", node_id),
+        ("system.trapd.silent", "warn", "active", node_id),
+    ]
+    run(_wipe(settings))
+
+
+def test_poller_lag_opens_an_alert_on_the_internal_node(settings: Settings) -> None:
+    from ztnms.core.models import Alert
+    from ztnms.modules.alerting.evaluator import Evaluator
+
+    run(_wipe(settings))
+    run(_cycles(settings, [(0, 4, 1500, 0.2)]))
+
+    async def go() -> list[tuple[str, str, str | None, int | None]]:
+        engine = create_engine(settings, pool_size=1)
+        factory = create_session_factory(engine)
+        try:
+            await collector.collect_once(factory, settings)
+
+            async def lag(value: float) -> None:
+                async with factory() as db:
+                    await db.execute(
+                        text(
+                            "UPDATE monitored_item m SET last_value = :v, last_at = now(), "
+                            "last_polled_at = now() FROM catalog_item c "
+                            "WHERE c.id = m.catalog_item_id AND m.origin = 'internal' "
+                            "AND c.metric_key = 'system.poller.lag_cycles'"
+                        ),
+                        {"v": value},
+                    )
+                    await db.commit()
+
+            ev = Evaluator(factory)
+            history: list[tuple[str, str, str | None, int | None]] = []
+
+            async def snapshot() -> None:
+                async with factory() as db:
+                    node = await selfnode.ensure_self_node(db)
+                    alerts = (
+                        (
+                            await db.execute(
+                                select(Alert).where(Alert.node_id == node.id).order_by(Alert.id)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    for a in alerts:
+                        history.append((a.state, a.severity, a.title, a.node_id))
+                    history.append(("--", "", None, node.id))
+
+            await lag(1.5)
+            await ev.run_once()
+            await snapshot()  # 1.5 cycles: only a warning in the tab, no alert
+            await lag(3.0)
+            await ev.run_once()
+            await snapshot()
+            await lag(1.5)
+            await ev.run_once()
+            await snapshot()  # between recover (1) and trigger (2): hysteresis keeps it open
+            await lag(0.5)
+            await ev.run_once()
+            await snapshot()
+            return history
+        finally:
+            await engine.dispose()
+
+    try:
+        h = run(go())
+        node_id = h[0][3]
+        expected_title = (
+            "Poller con atraso (más de 2 ciclos) — zt-nms-self"  # tied to the internal node
+        )
+        groups: list[list[tuple[str, str, str | None]]] = [[]]
+        for state, sev, title, _n in h:
+            if state == "--":
+                groups.append([])
+            else:
+                groups[-1].append((state, sev, title))
+        assert groups[0] == []  # 1.5 cycles: no alert
+        assert groups[1] == [("active", "critical", expected_title)]
+        assert groups[2] == [("active", "critical", expected_title)]
+        assert [s for s, *_ in groups[3]] == ["resolved"]  # recovered below 1
+        assert node_id  # tied to zt-nms-self
+    finally:
+        run(_wipe(settings))
