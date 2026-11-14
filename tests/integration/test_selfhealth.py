@@ -527,3 +527,82 @@ def test_health_api_status_codes(settings: Settings) -> None:
     finally:
         cleanup(settings)
         run(_wipe(settings))
+
+
+def test_system_tab(settings: Settings) -> None:
+    run(_wipe(settings))
+    viewer = make_user(settings, UserRole.VIEWER, tag="stab")
+
+    async def collect() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            await collector.collect_once(create_session_factory(engine), settings)
+        finally:
+            await engine.dispose()
+
+    async def set_value(metric: str, value: float) -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await db.execute(
+                    text(
+                        "UPDATE monitored_item m SET last_value = :v FROM catalog_item c "
+                        "WHERE c.id = m.catalog_item_id AND m.origin = 'internal' "
+                        "AND c.metric_key = :k"
+                    ),
+                    {"v": value, "k": metric},
+                )
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    try:
+        with client_for(settings, MODULES) as c:
+            assert c.get("/m/selfhealth/").status_code in (401, 303)
+            login(c, viewer)
+            assert ">Sistema<" in c.get("/").text  # the tab
+            empty = c.get("/m/selfhealth/")
+            assert empty.status_code == 200
+            assert "todavía no escribió" in empty.text  # honest before the first collection
+            run(_cycles(settings, [(0, 4, 1500, 0.2)]))
+            run(collect())
+            run(collect())  # two points: enough for a sparkline
+            page = c.get("/m/selfhealth/")
+            assert page.status_code == 200
+            assert 'hx-trigger="every 30s"' in page.text  # refreshes by itself
+            for card in ("card-poller", "card-db", "card-trapd", "card-discovery"):
+                assert f'id="{card}"' in page.text, card
+            for label in ("Ciclos por minuto", "Tiempo promedio por ciclo", "Nodos por ciclo",
+                          "Nodos con timeout", "Nodos inalcanzables", "Tareas activas",
+                          "Atraso máximo", "Tamaño de las hypertables", "Muestras por minuto",
+                          "Conexiones", "Consultas lentas", "Traps por minuto",
+                          "Sin correlacionar", "Deduplicados", "Nodos pendientes",
+                          "Discovery en curso", "Último completado"):  # fmt: skip
+                assert label in page.text, label
+            assert page.text.count('<svg class="spark"') == 3  # poller, database, traps
+            assert "<polyline" in page.text  # real points, not the empty box
+            assert "light-ok" in page.text
+            assert "style=" not in page.text  # CSP: no inline styles
+            assert "Estado general" in page.text
+
+            frag = c.get("/m/selfhealth/panels")
+            assert frag.status_code == 200
+            assert "<html" not in frag.text
+
+            # a degraded poller turns its light red and says why; the others keep theirs
+            run(set_value("system.poller.lag_cycles", 3.0))
+            bad = c.get("/m/selfhealth/panels").text
+            card = bad[bad.index('id="card-poller"') : bad.index('id="card-db"')]
+            assert "light-down" in card
+            assert "Degradado" in card
+            assert "atraso de 3.0 ciclos" in card
+            assert "light-down" not in bad[bad.index('id="card-db"') :]
+            # amber when it is on its way there
+            run(set_value("system.poller.lag_cycles", 1.5))
+            amber = c.get("/m/selfhealth/panels").text
+            assert (
+                "light-warn" in amber[amber.index('id="card-poller"') : amber.index('id="card-db"')]
+            )
+    finally:
+        cleanup(settings)
+        run(_wipe(settings))

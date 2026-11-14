@@ -159,3 +159,12 @@ path.chart-line.series-0, path.chart-line.series-1, path.chart-line.series-2, pa
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 .lv-degraded { background: #fff1e6; color: #c2410c; border: 1px solid #fdba74; }
 .cy-tip { position: absolute; z-index: 10; max-width: 24rem; padding: .35rem .55rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: .85rem; pointer-events: none; }
+.light { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; vertical-align: -.1rem; margin-right: .25rem; border: 1px solid rgba(0,0,0,.2); }
+.light-ok { background: #1f7a3a; } .light-warn { background: #e0a400; } .light-down { background: #b42318; } .light-na { background: #98a2b3; }
+.light-label { font-size: .85rem; font-weight: 400; margin-left: .4rem; }
+.banner { padding: .5rem .8rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); }
+.banner-ok { border-color: #1f7a3a; } .banner-down { border-color: #b42318; } .banner-warn { border-color: #e0a400; }
+.spark-row { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; color: #175cd3; }
+.spark { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+.spark-na { font-size: .7rem; fill: #98a2b3; }
+.reason { color: #b42318; margin: .1rem 0; }

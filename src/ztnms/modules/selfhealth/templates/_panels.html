@@ -1,0 +1,76 @@
+{% macro light(status) -%}
+<span class="light light-{{ {'ok': 'ok', 'warning': 'warn', 'degraded': 'down', 'unknown': 'na'}[status] }}" role="img"
+  aria-label="{{ {'ok': 'sano', 'warning': 'atención', 'degraded': 'degradado', 'unknown': 'sin datos'}[status] }}"></span>
+{{ {'ok': 'Sano', 'warning': 'Atención', 'degraded': 'Degradado', 'unknown': 'Sin datos'}[status] }}
+{%- endmacro %}
+{% macro kv(label, value, unit='') -%}
+<tr><th>{{ label }}</th><td>{% if value is none %}<span class="muted">—</span>{% else %}{{ value }}{{ unit }}{% endif %}</td></tr>
+{%- endmacro %}
+{% macro n(m, key, digits=0) -%}{% if m.get(key) is none %}{% else %}{{ ('%.' ~ digits ~ 'f') | format(m[key]) }}{% endif %}{%- endmacro %}
+{% macro human(b) -%}
+{%- if b is none %}—{% elif b >= 1073741824 %}{{ '%.2f' | format(b / 1073741824) }} GB{% elif b >= 1048576 %}{{ '%.1f' | format(b / 1048576) }} MB{% else %}{{ '%.0f' | format(b / 1024) }} KB{% endif -%}
+{%- endmacro %}
+{% set subs = report.subsystems %}
+<p class="banner banner-{{ {'ok': 'ok', 'degraded': 'down', 'unknown': 'na'}.get(report.status, 'warn') }}">
+  Estado general: <strong>{{ light(report.status) }}</strong>
+  {% if report.collector.age_s is not none %}<span class="muted small"> · última lectura hace {{ '%.0f' | format(report.collector.age_s) }} s</span>
+  {% else %}<span class="muted small"> · el colector todavía no escribió (se inicia con el módulo y escribe cada minuto)</span>{% endif %}
+</p>
+{% if subs.collector is defined %}<p class="alert error" role="alert">{{ subs.collector.reasons | join(' · ') }}</p>{% endif %}
+<div class="grid-2">
+{% set p = subs.poller.metrics %}
+<section class="card" id="card-poller">
+  <h2>Poller <span class="light-label">{{ light(subs.poller.status) }}</span></h2>
+  {% for r in subs.poller.reasons %}<p class="small reason">{{ r }}</p>{% endfor %}
+  <div class="spark-row">{{ sparks.poller }} <span class="muted small">tiempo por ciclo, 30 min</span></div>
+  <table class="table compact"><tbody>
+    {{ kv('Ciclos por minuto', n(p, 'cycles_per_min', 1)) }}
+    {{ kv('Tiempo promedio por ciclo', n(p, 'avg_cycle_ms', 0), ' ms') }}
+    {{ kv('Nodos por ciclo', n(p, 'nodes_per_cycle')) }}
+    {{ kv('Nodos con timeout', n(p, 'timeouts')) }}
+    {{ kv('Nodos inalcanzables', n(p, 'unreachable_nodes')) }}
+    {{ kv('Tareas activas', n(p, 'active_tasks')) }}
+    {{ kv('Atraso máximo', n(p, 'max_lag_s', 1), ' s (' ~ n(p, 'lag_cycles', 1) ~ ' ciclos)') }}
+    {{ kv('Ítems monitoreados', n(p, 'monitored_items')) }}
+  </tbody></table>
+</section>
+{% set d = subs.db.metrics %}
+<section class="card" id="card-db">
+  <h2>Base de datos <span class="light-label">{{ light(subs.db.status) }}</span></h2>
+  {% for r in subs.db.reasons %}<p class="small reason">{{ r }}</p>{% endfor %}
+  <div class="spark-row">{{ sparks.db }} <span class="muted small">muestras por minuto, 30 min</span></div>
+  <table class="table compact"><tbody>
+    <tr><th>Tamaño de las hypertables</th><td>{{ human(d.get('hypertable_bytes')) }}</td></tr>
+    <tr><th>Tamaño de la base</th><td>{{ human(d.get('size_bytes')) }}</td></tr>
+    {{ kv('Muestras por minuto', n(d, 'samples_per_min')) }}
+    {{ kv('Conexiones', n(d, 'connections'), ' (' ~ n(d, 'connections_pct', 0) ~ ' % del máximo)') }}
+    {{ kv('Consultas lentas (más de 1 s)', n(d, 'slow_queries')) }}
+  </tbody></table>
+</section>
+</div>
+<div class="grid-2">
+{% set t = subs.trapd.metrics %}
+<section class="card" id="card-trapd">
+  <h2>Traps <span class="light-label">{{ light(subs.trapd.status) }}</span></h2>
+  {% for r in subs.trapd.reasons %}<p class="small reason">{{ r }}</p>{% endfor %}
+  <div class="spark-row">{{ sparks.trapd }} <span class="muted small">traps por minuto, 30 min</span></div>
+  <table class="table compact"><tbody>
+    {{ kv('Traps por minuto', n(t, 'received_per_min', 1)) }}
+    {{ kv('Sin correlacionar (nodo desconocido) por minuto', n(t, 'uncorrelated_per_min', 1)) }}
+    {{ kv('Deduplicados por minuto', n(t, 'deduplicated_per_min', 1)) }}
+    {{ kv('Nodos que pueden enviar traps', n(t, 'expected_sources')) }}
+    <tr><th>Sin recibir hace</th><td>{% if t.get('silent_s') is none or t.get('silent_s') >= 9999 %}<span class="muted">—</span>{% else %}{{ '%.0f' | format(t.silent_s / 60) }} min{% endif %}</td></tr>
+  </tbody></table>
+</section>
+{% set q = subs.discovery.metrics %}
+<section class="card" id="card-discovery">
+  <h2>Discovery <span class="light-label">{{ light(subs.discovery.status) }}</span></h2>
+  {% for r in subs.discovery.reasons %}<p class="small reason">{{ r }}</p>{% endfor %}
+  <table class="table compact"><tbody>
+    {{ kv('Nodos pendientes', n(q, 'pending')) }}
+    {{ kv('Discovery en curso', n(q, 'running')) }}
+    <tr><th>Último completado</th><td>{% if last_discovery %}{{ last_discovery.strftime('%Y-%m-%d %H:%M:%S') }} UTC
+      <span class="muted small">(hace {{ ((now - last_discovery).total_seconds() / 60) | round | int }} min)</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+  </tbody></table>
+</section>
+</div>

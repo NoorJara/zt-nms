@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
 from ztnms.core import auth
-from ztnms.modules.selfhealth import health
+from ztnms.modules.selfhealth import health, sparkline
+from ztnms.web.app import render
 from ztnms.web.deps import DB, require_permission
 
 api = APIRouter()
+pages = APIRouter()
 Viewer = Annotated[auth.SessionInfo, Depends(require_permission("selfhealth.view"))]
 
 
@@ -22,3 +25,38 @@ async def system_health(db: DB, _info: Viewer) -> JSONResponse:
     200 when everything is ``ok`` (or there is no data yet), 503 when any component is degraded."""
     body: dict[str, Any] = await health.report(db)
     return JSONResponse(body, status_code=503 if body["status"] == "degraded" else 200)
+
+
+# --- the "Sistema" tab ---------------------------------------------------------------------------
+
+# the metric each card draws as its sparkline, and its unit
+SPARKS = {
+    "poller": ("system.poller.avg_cycle_ms", " ms", "Tiempo por ciclo"),
+    "db": ("system.db.samples_per_min", "/min", "Muestras por minuto"),
+    "trapd": ("system.trapd.received_per_min", "/min", "Traps por minuto"),
+}
+
+
+async def _panel_ctx(db: DB) -> dict[str, Any]:
+    report = await health.report(db)
+    sparks = {}
+    for name, (key, unit, label) in SPARKS.items():
+        sparks[name] = sparkline.svg(await sparkline.last_points(db, key), label=label, unit=unit)
+    last_ts = report["subsystems"]["discovery"]["metrics"].get("last_completed_ts") or 0
+    return {
+        "report": report,
+        "sparks": sparks,
+        "now": datetime.now(UTC),
+        "last_discovery": datetime.fromtimestamp(last_ts, UTC) if last_ts > 1e9 else None,
+    }
+
+
+@pages.get("/")
+async def system_page(request: Request, db: DB, info: Viewer) -> Response:
+    return render(request, "selfhealth/index.html", info, **await _panel_ctx(db))
+
+
+@pages.get("/panels")
+async def system_panels(request: Request, db: DB, info: Viewer) -> Response:
+    """HTMX fragment: the cards, refreshed by the page every 30 s."""
+    return render(request, "selfhealth/_panels.html", info, **await _panel_ctx(db))

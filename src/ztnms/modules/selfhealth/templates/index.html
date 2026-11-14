@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Sistema{% endblock %}
+{% block content %}
+<h1>Sistema</h1>
+<p class="muted small">Salud del propio zt-nms (poller, base de datos, traps, discovery). Lo mide un colector interno cada minuto y se actualiza solo cada 30 s ·
+  <a href="/api/v1/system/health">JSON de la API</a></p>
+<div id="system-panels" hx-get="/m/selfhealth/panels" hx-trigger="every 30s" hx-swap="innerHTML">
+  {% include "selfhealth/_panels.html" %}
+</div>
+{% endblock %}

@@ -19,7 +19,15 @@ TRAPD_SILENT_S = 300.0  # no trap for this long while nodes could send traps
 STALE_S = 180.0  # a source that has not reported for this long is not alive
 COLLECTOR_STALE_S = 300.0
 
+# "warning" (amber) is half way to the degraded limits: the operator sees it coming
+WARN_LAG_CYCLES = 1.0
+WARN_UNREACHABLE = 5
+WARN_POOL_PCT = 60.0
+WARN_SLOW_QUERIES = 3
+WARN_TRAPD_SILENT_S = 150.0
+
 SUBSYSTEMS = ("poller", "db", "trapd", "discovery")
+RANK = {"unknown": 0, "ok": 1, "warning": 2, "degraded": 3}
 
 
 async def latest_values(db: AsyncSession) -> tuple[dict[str, float], datetime | None]:
@@ -50,26 +58,43 @@ def _group(values: dict[str, float]) -> dict[str, dict[str, float]]:
 
 
 def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
-    """(status, reasons) of one subsystem from its metrics."""
+    """(status, reasons) of one subsystem from its metrics: ok, warning, degraded or unknown."""
     if not m:
         return "unknown", ["sin datos todavía"]
-    reasons: list[str] = []
+    bad: list[str] = []  # degraded
+    soon: list[str] = []  # warning
     if subsystem == "poller":
+        lag = m.get("lag_cycles", 0)
         if m.get("monitored_items", 0) > 0 and m.get("last_cycle_age_s", 0) > STALE_S:
-            reasons.append("el poller no completa ciclos")
-        if m.get("lag_cycles", 0) > LAG_CYCLES:
-            reasons.append(f"atraso de {m['lag_cycles']:.1f} ciclos (máx. {LAG_CYCLES:.0f})")
-        if m.get("unreachable_nodes", 0) >= UNREACHABLE_SPIKE:
-            reasons.append(f"{int(m['unreachable_nodes'])} nodos inalcanzables")
+            bad.append("el poller no completa ciclos")
+        if lag > LAG_CYCLES:
+            bad.append(f"atraso de {lag:.1f} ciclos (máx. {LAG_CYCLES:.0f})")
+        elif lag > WARN_LAG_CYCLES:
+            soon.append(f"atraso de {lag:.1f} ciclos")
+        down = m.get("unreachable_nodes", 0)
+        if down >= UNREACHABLE_SPIKE:
+            bad.append(f"{int(down)} nodos inalcanzables")
+        elif down >= WARN_UNREACHABLE:
+            soon.append(f"{int(down)} nodos inalcanzables")
     elif subsystem == "db":
-        if m.get("connections_pct", 0) > POOL_PCT:
-            reasons.append(f"conexiones al {m['connections_pct']:.0f} % del máximo")
+        pct = m.get("connections_pct", 0)
+        if pct > POOL_PCT:
+            bad.append(f"conexiones al {pct:.0f} % del máximo")
+        elif pct > WARN_POOL_PCT:
+            soon.append(f"conexiones al {pct:.0f} % del máximo")
+        if m.get("slow_queries", 0) >= WARN_SLOW_QUERIES:
+            soon.append(f"{int(m['slow_queries'])} consultas lentas (más de 1 s)")
     elif subsystem == "trapd" and m.get("expected_sources", 0) > 0:
+        silent = m.get("silent_s", 0)
         if m.get("stats_age_s", 0) > STALE_S:
-            reasons.append("el receptor de traps no reporta")
-        elif m.get("silent_s", 0) > TRAPD_SILENT_S:
-            reasons.append(f"sin recibir traps hace {m['silent_s'] / 60:.0f} min")
-    return ("degraded" if reasons else "ok"), reasons
+            bad.append("el receptor de traps no reporta")
+        elif silent > TRAPD_SILENT_S:
+            bad.append(f"sin recibir traps hace {silent / 60:.0f} min")
+        elif silent > WARN_TRAPD_SILENT_S:
+            soon.append(f"sin recibir traps hace {silent / 60:.0f} min")
+    if bad:
+        return "degraded", bad + soon
+    return ("warning", soon) if soon else ("ok", [])
 
 
 async def report(db: AsyncSession) -> dict[str, Any]:
