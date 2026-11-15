@@ -76,6 +76,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/sites/types"): "pop_type.create",
     ("DELETE", "/api/v1/sites/types/{code}"): "pop_type.delete",
     ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
+    ("POST", "/inventory/nodes/delete"): "node.delete",
+    ("POST", "/inventory/pops/{site_id}/delete"): "site.delete",
     ("POST", "/inventory/nodes/{node_id}/name"): "node.rename",
     ("POST", "/inventory/nodes/{node_id}/edit"): "node.update",
     ("POST", "/inventory/nodes/{node_id}/site"): "site.update",
@@ -121,7 +123,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/datasources/{source_id}/sync"): "datasource.sync",
 }
 # POST routes that change nothing (they take a body too large for a query string).
-READ_ONLY_POST = {("POST", "/api/v1/mibdb/resolve")}
+READ_ONLY_POST = {("POST", "/api/v1/mibdb/resolve"), ("POST", "/inventory/nodes/delete/preview")}
 SECRETS = (
     "zt-neo4j-secret-audit",
     "zt-generic",

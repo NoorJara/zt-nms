@@ -3,6 +3,7 @@
 {% block title %}POPs{% endblock %}
 {% block content %}
 <h1>POPs</h1>
+{% if request.query_params.get('deleted') %}<p class="alert ok" role="status">POP borrado.</p>{% endif %}
 <p class="muted small">Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">POP guardado.</p>{% endif %}
@@ -34,7 +35,7 @@
       <td class="small">{{ s.cli_method or 'hereda' }}{% if s.cli_port %}:{{ s.cli_port }}{% endif %}</td>{% endif %}
       <td>{% set n = counts.get(s.id, 0) %}{% if n %}<a href="/inventory/nodes?site={{ s.id }}" title="Ver los {{ n }} nodo(s) de este POP" aria-label="Ver los {{ n }} nodo(s) del POP {{ s.name }}">{{ n }}</a>
         <details class="row-nodes" hx-get="/inventory/pops/{{ s.id }}/nodes" hx-trigger="toggle once" hx-target="find .nodes-body" hx-swap="innerHTML"><summary class="small">ver</summary><div class="nodes-body muted small">Cargando…</div></details>{% else %}0{% endif %}</td>
-      <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}" title="Editar los datos del POP y ver su transporte (grafo externo)">Editar</a> · <button type="button" class="linkbtn" hx-get="/policies/apply?scope_type=pop&amp;scope_value={{ s.id }}&amp;back=/inventory/pops" hx-target="#modal">Aplicar política</button>{% endif %}</td>
+      <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}" title="Editar los datos del POP y ver su transporte (grafo externo)">Editar</a> · <button type="button" class="linkbtn" hx-get="/policies/apply?scope_type=pop&amp;scope_value={{ s.id }}&amp;back=/inventory/pops" hx-target="#modal">Aplicar política</button>{% if is_admin %} · <a href="/inventory/pops/{{ s.id }}/delete">Borrar…</a>{% endif %}{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

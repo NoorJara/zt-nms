@@ -919,3 +919,9 @@ vista previa, `_coverage_table.html` y `_oid_item_form.html`. La cobertura del n
 `huawei-vrp.yaml`: PE para NetEngine 8000 M8/M14 (`NetEngine 8000 M(8|14)`, M8 visto en una grabación real) y para todo NE40E (`\bNE40E` en el sysDescr; un CX600 queda sin tipo y un NE40E-X8/X16 también recibiría PE);
 familia nueva `acsr` (`\bACSR\s?\d{4}`, **`validated: false`**: patrón supuesto, sin sysDescr real). La grabación real `vrp_ne.snmprec` (en realidad un CX: su sysDescr no trae modelo) no recibe tipo. R6K sin tocar.
 Mismo criterio que ATN: solo rellena un tipo vacío, marcado `auto`, y nunca pisa lo que puso el operador.
+
+### Adenda ADR-047 — Borrado de nodos y POPs (pieza A, 2026-11-15)
+- Borrado **físico** con vista previa de impacto (`core/deletion.py`): ítems de catálogo con su histórico, componentes, interfaces, vecinos LLDP, **alertas y eventos del nodo**, reglas de alerta de ese nodo o de sus ítems, enlaces CLI y vínculos de política al nodo. Queda el registro de auditoría (`node.delete`, `site.delete`, con el estado anterior). Sin migración. El nodo interno (`zt-nms-self`) no se borra.
+- Permisos: un nodo, rol operador (pantalla de confirmación); borrado masivo (selección de la lista de nodos) y borrado de POP, solo administrador.
+- Confirmación escrita (teclear la cantidad) desde 20 nodos (`CONFIRM_THRESHOLD`).
+- POP con nodos: por defecto se **mueven a otro POP**; «borrar también los nodos» es opción explícita. El POP sin nodos se borra directo. El borrado por API (`DELETE /api/v1/pops/{nemonico}`) sigue negándose si tiene nodos.

@@ -136,9 +136,7 @@
 {% endif %}
 <div class="row">
   {% if can_edit %}
-  <form method="post" action="/inventory/nodes/{{ node.id }}/delete" class="inline">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar nodo</button>
-  </form>
+  <a class="button-link danger" href="/inventory/nodes/{{ node.id }}/delete">Borrar nodo…</a>
   {% endif %}
   <a href="/inventory/nodes">Volver a nodos</a>
 </div>

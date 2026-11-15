@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<section class="card">
+  <p><strong>Esto no se puede deshacer.</strong> Se borra de verdad (no se oculta):</p>
+  <ul>
+    <li>{{ impact.nodes }} nodo(s){% if impact.sample_nodes %}: {{ impact.sample_nodes | join(', ') }}{% if impact.nodes > impact.sample_nodes | length %}…{% endif %}{% endif %}</li>
+    <li>{{ impact.items }} ítems de catálogo con su histórico de mediciones</li>
+    <li>{{ impact.components }} componentes, sus interfaces y vecinos LLDP</li>
+    <li>{{ impact.alerts }} alertas y los eventos del nodo</li>
+    <li>{{ impact.rules }} reglas de alerta propias de esos nodos o ítems</li>
+  </ul>
+  <p class="muted small">Quedan el registro de auditoría y los demás nodos. Los enlaces de topología que llegan a estos nodos pierden ese extremo.</p>
+  <form method="post" action="{{ action }}" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    {% for i in ids %}<input type="hidden" name="node_ids" value="{{ i }}">{% endfor %}
+    {% if pop is defined %}
+    <fieldset>
+      <legend>El POP {{ pop.nemonico or pop.name }}{% if impact.nodes %} tiene {{ impact.nodes }} nodo(s){% endif %}</legend>
+      {% if impact.nodes %}
+      <label class="check"><input type="radio" name="mode" value="move" checked> Moverlos a otro POP:</label>
+      <select name="move_to">{% for o in other_pops %}<option value="{{ o.id }}">{{ o.nemonico or o.name }}{% if o.name and o.nemonico %} — {{ o.name }}{% endif %}</option>{% endfor %}</select><br>
+      <label class="check"><input type="radio" name="mode" value="delete"> Borrar también sus {{ impact.nodes }} nodos (se pierde todo lo de arriba)</label>
+      {% else %}<p class="muted">No tiene nodos.</p>{% endif %}
+    </fieldset>
+    {% endif %}
+    {% if impact.needs_typing %}
+    <label>Escriba <strong>{{ impact.nodes }}</strong> para confirmar{% if pop is defined %} (solo si elige borrar los nodos){% endif %} <input name="confirm" inputmode="numeric" size="6" autocomplete="off"></label>
+    {% endif %}
+    <button type="submit" class="danger">Borrar</button> <a href="{{ back }}">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

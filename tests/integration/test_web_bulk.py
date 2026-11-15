@@ -166,7 +166,7 @@ def test_csv_of_50_lab_nodes_with_preview_and_duplicates(
     assert "no existe" in page
     # nothing was added by the preview
     nodes_page = web.get(f"/inventory/nodes?site={site}").text
-    assert nodes_page.count("/inventory/nodes/") - nodes_page.count("/catalog") == 1
+    assert nodes_page.count('href="/inventory/nodes/') - nodes_page.count("/catalog") == 1
 
     base = preview_url.split("?")[0]
     r = web.post(f"{base}/confirm", data={"csrf_token": token})
@@ -202,7 +202,7 @@ def test_pasted_list_with_defaults_and_discard(web: TestClient, settings: Settin
     assert "<strong>2</strong> por agregar" in page
     r = web.post(f"{r.headers['location'].split('?')[0]}/discard", data={"csrf_token": admin})
     assert r.status_code == 303
-    assert "/inventory/nodes/" not in web.get(f"/inventory/nodes?site={site}").text
+    assert 'href="/inventory/nodes/' not in web.get(f"/inventory/nodes?site={site}").text
     bad = web.post(
         "/m/discovery/bulk", data={"csrf_token": admin, "list": "ip,community\n1.1.1.1,x"}
     )

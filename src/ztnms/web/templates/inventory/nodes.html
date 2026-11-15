@@ -31,6 +31,10 @@
   <a href="/inventory/export.csv?what=components&amp;{{ export_query }}">componentes</a>,
   <a href="/inventory/export.csv?what=interfaces&amp;{{ export_query }}">interfaces</a></p>
 <div id="modal"></div>
+{% if request.query_params.get('deleted') %}<p class="alert ok" role="status">Borrado hecho.</p>{% endif %}
+{% if can_delete and rows %}<form id="bulkdel" method="post" action="/inventory/nodes/delete/preview" class="small">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <button type="submit" class="danger">Borrar los seleccionados…</button> <span class="muted">Pide confirmación y muestra qué se pierde.</span></form>{% endif %}
 {% if can_apply %}<p class="small"><button type="button" hx-get="/policies/apply?scope_type=nodes&amp;back=/inventory/nodes" hx-include=".node-pick:checked" hx-target="#modal">Aplicar política a los seleccionados</button>
   {% if vendor_filter %}<button type="button" hx-get="/policies/apply?scope_type=vendor&amp;scope_value={{ vendor_filter | lower }}&amp;back=/inventory/nodes" hx-target="#modal">Aplicar al vendor {{ vendor_filter }}</button>{% endif %}
   {% if role_filter %}<button type="button" hx-get="/policies/apply?scope_type=role&amp;scope_value={{ role_filter }}&amp;back=/inventory/nodes" hx-target="#modal">Aplicar al rol {{ role_filter }}</button>{% endif %}</p>{% endif %}
@@ -51,7 +55,7 @@
     <tbody>
     {% for n, site_name, nemonico, site_attrs in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
     <tr>
-      {% if can_apply %}<td><input type="checkbox" class="node-pick" name="node_ids" value="{{ n.id }}" aria-label="Seleccionar {{ n.mgmt_ip }}"></td>{% endif %}
+      {% if can_apply %}<td><input type="checkbox" class="node-pick" name="node_ids" form="bulkdel" value="{{ n.id }}" aria-label="Seleccionar {{ n.mgmt_ip }}"></td>{% endif %}
       <td><a href="/inventory/nodes/{{ n.id }}">{{ n.mgmt_ip }}</a>{% if n.safe_ip %}<br><span class="muted small" title="IP safe (red de administración)">safe {{ n.safe_ip }}</span>{% endif %}</td>
       <td>{{ n.display_name or n.sys_name or '—' }}{% if n.display_name and n.sys_name and n.display_name != n.sys_name %}<br><span class="muted small" title="sysName descubierto">{{ n.sys_name }}</span>{% endif %}</td>
       <td class="small">{{ n.tipo or '—' }}</td>

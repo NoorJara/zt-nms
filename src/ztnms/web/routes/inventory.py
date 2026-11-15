@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from ztnms.core import audit, auth, export, node_interfaces, node_status, pipeline, pops
+from ztnms.core import audit, auth, deletion, export, node_interfaces, node_status, pipeline, pops
 from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
@@ -23,13 +23,14 @@ from ztnms.core.models import CatalogItem, CliCredential, Node, NodeStage, Site,
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_credential, snap_node, snap_site
-from ztnms.web.deps import CSRF, DB, get_state, require_permission
+from ztnms.web.deps import CSRF, DB, get_state, require_permission, require_role
 
 router = APIRouter(prefix="/inventory")
 log = get_logger("ztnms.inventory")
 
 Viewer = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.view"))]
 Editor = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.edit"))]
+AdminOnly = Annotated[auth.SessionInfo, Depends(require_role(UserRole.ADMIN))]
 CredAdmin = Annotated[auth.SessionInfo, Depends(require_permission("core.credentials.manage"))]
 
 
@@ -257,6 +258,7 @@ async def _sites_page(
         cred_names={c.id: f"{c.name} ({c.version})" for c in creds},
         default_id=await inv.get_default_credential_id(db),
         can_edit=_can(request, info, "core.inventory.edit"),
+        is_admin=UserRole(info.user.role).at_least(UserRole.ADMIN),
         enums=_enums(),
         full=qp.get("cols") == "all",  # region, comuna, dirección and the SNMP/CLI inheritance
         status_code=status_code,
@@ -488,6 +490,7 @@ async def nodes(
         ),
         can_add=_module_active(request, "discovery") and _can(request, info, "core.inventory.edit"),
         can_apply=_can(request, info, "core.monpolicy.manage"),
+        can_delete=UserRole(info.user.role).at_least(UserRole.ADMIN),
         can_override=_can(request, info, "core.policies.manage"),
         discover_items=[(n, pol.FIELD_LABELS[n][1]) for n in pol.DISCOVER_FIELDS],
         override_applied=request.query_params.get("override_applied", ""),
@@ -966,21 +969,165 @@ async def node_pipeline_retry(request: Request, db: DB, info: Editor, node_id: i
     return RedirectResponse(f"/inventory/nodes/{node_id}?queued=1", status_code=303)
 
 
+# --- deletion of nodes and POPs (piece A) ---------------------------------------------------------
+
+
+def _confirm_ok(impact: deletion.Impact, typed: str) -> bool:
+    return not impact.needs_typing or typed.strip() == str(impact.nodes)
+
+
+async def _audit_nodes_deleted(
+    request: Request, db: DB, nodes: list[Node], *, action: str, how: str
+) -> None:
+    for node in nodes:
+        await audit_action(
+            request,
+            db,
+            action,
+            object_type="node",
+            object_id=node.id,
+            summary=f"Nodo {node.mgmt_ip} ({node.sys_name or 'sin nombre'}) eliminado{how}",
+            before=snap_node(node),
+        )
+
+
+async def _load_nodes(db: DB, ids: list[int]) -> list[Node]:
+    return list((await db.execute(select(Node).where(Node.id.in_(ids)))).scalars())
+
+
+def _ids(form: Any) -> list[int]:
+    return sorted({int(v) for v in form.getlist("node_ids") if str(v).isdigit()})
+
+
+@router.get("/nodes/{node_id}/delete")
+async def node_delete_confirm(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    return render(
+        request,
+        "inventory/delete_confirm.html",
+        info,
+        title=f"Borrar el nodo {node.mgmt_ip}",
+        impact=await deletion.impact(db, [node_id]),
+        action=f"/inventory/nodes/{node_id}/delete",
+        ids=[],
+        back=f"/inventory/nodes/{node_id}",
+    )
+
+
 @router.post("/nodes/{node_id}/delete", dependencies=[CSRF])
 async def node_delete(request: Request, db: DB, info: Editor, node_id: int) -> Response:
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
+    try:
+        await _audit_nodes_deleted(request, db, [node], action="node.delete", how="")
+        await deletion.delete_nodes(db, [node_id])
+    except deletion.DeletionError as exc:
+        raise HTTPException(409, str(exc)) from None
+    await db.commit()
+    log.info("node_deleted", by=info.user.id, node_id=node_id)
+    return RedirectResponse("/inventory/nodes?deleted=1", status_code=303)
+
+
+@router.post("/nodes/delete/preview", dependencies=[CSRF])
+async def nodes_delete_preview(request: Request, db: DB, info: AdminOnly) -> Response:
+    form = await request.form()
+    ids = _ids(form)
+    if not ids:
+        return RedirectResponse("/inventory/nodes", status_code=303)
+    return render(
+        request,
+        "inventory/delete_confirm.html",
+        info,
+        title=f"Borrar {len(ids)} nodos",
+        impact=await deletion.impact(db, ids),
+        action="/inventory/nodes/delete",
+        ids=ids,
+        back="/inventory/nodes",
+    )
+
+
+@router.post("/nodes/delete", dependencies=[CSRF])
+async def nodes_delete(request: Request, db: DB, info: AdminOnly) -> Response:
+    form = await request.form()
+    ids = _ids(form)
+    impact = await deletion.impact(db, ids)
+    if not ids or not _confirm_ok(impact, str(form.get("confirm") or "")):
+        raise HTTPException(422, f"Escriba {impact.nodes} para confirmar el borrado.")
+    nodes = await _load_nodes(db, ids)
+    try:
+        await _audit_nodes_deleted(
+            request, db, nodes, action="node.delete", how=" (borrado masivo)"
+        )
+        n = await deletion.delete_nodes(db, ids)
+    except deletion.DeletionError as exc:
+        raise HTTPException(409, str(exc)) from None
+    await db.commit()
+    log.info("nodes_deleted", by=info.user.id, count=n)
+    return RedirectResponse(f"/inventory/nodes?deleted={n}", status_code=303)
+
+
+@router.get("/pops/{site_id}/delete")
+async def pop_delete_confirm(request: Request, db: DB, info: AdminOnly, site_id: int) -> Response:
+    site = await db.get(Site, site_id)
+    if site is None:
+        raise HTTPException(404, "POP no encontrado.")
+    ids = await deletion.pop_node_ids(db, site_id)
+    others = list(
+        (
+            await db.execute(
+                select(Site)
+                .where(Site.id != site_id)
+                .order_by(Site.nemonico.nulls_last(), Site.name)
+            )
+        ).scalars()
+    )
+    return render(
+        request,
+        "inventory/delete_confirm.html",
+        info,
+        title=f"Borrar el POP {site.nemonico or site.name}",
+        impact=await deletion.impact(db, ids),
+        action=f"/inventory/pops/{site_id}/delete",
+        ids=[],
+        pop=site,
+        other_pops=others,
+        back="/inventory/pops",
+    )
+
+
+@router.post("/pops/{site_id}/delete", dependencies=[CSRF])
+async def pop_delete(request: Request, db: DB, info: AdminOnly, site_id: int) -> Response:
+    site = await db.get(Site, site_id)
+    if site is None:
+        raise HTTPException(404, "POP no encontrado.")
+    form = await request.form()
+    with_nodes = form.get("mode") == "delete"
+    ids = await deletion.pop_node_ids(db, site_id)
+    impact = await deletion.impact(db, ids if with_nodes else [])
+    if with_nodes and not _confirm_ok(impact, str(form.get("confirm") or "")):
+        raise HTTPException(422, f"Escriba {impact.nodes} para confirmar el borrado.")
+    move_to = int(str(form.get("move_to"))) if str(form.get("move_to") or "").isdigit() else None
+    snap = snap_site(site)
+    label = site.nemonico or site.name
+    nodes = await _load_nodes(db, ids) if with_nodes else []
+    try:
+        await _audit_nodes_deleted(
+            request, db, nodes, action="node.delete", how=f" (borrado del POP {label})"
+        )
+        moved, deleted = await deletion.delete_pop(db, site, move_to=move_to, with_nodes=with_nodes)
+    except deletion.DeletionError as exc:
+        raise HTTPException(409, str(exc)) from None
     await audit_action(
         request,
         db,
-        "node.delete",
-        object_type="node",
-        object_id=node_id,
-        summary=f"Nodo {node.mgmt_ip} ({node.sys_name or 'sin nombre'}) eliminado",
-        before=snap_node(node),
+        "site.delete",
+        object_type="site",
+        object_id=site_id,
+        summary=f"POP {label} borrado ({moved} nodos movidos, {deleted} borrados)",
+        before=snap,
     )
-    await db.delete(node)
     await db.commit()
-    log.info("node_deleted", by=info.user.id, node_id=node_id)
-    return RedirectResponse("/inventory/nodes", status_code=303)
+    return RedirectResponse("/inventory/pops?deleted=1", status_code=303)
