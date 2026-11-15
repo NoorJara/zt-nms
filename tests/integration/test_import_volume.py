@@ -55,9 +55,7 @@ async def _wipe(settings: Settings) -> None:
                     text("host(mgmt_ip) >= '198.18.0.0'") & text("host(mgmt_ip) LIKE '198.1_.%'")
                 )
             )
-            await db.execute(
-                delete(Site).where(Site.nemonico.like("VZ%") | (Site.name == "SIN-POP"))
-            )
+            await db.execute(delete(Site).where(Site.nemonico.like("VZ%")))
             await db.execute(delete(NodeCandidate).where(NodeCandidate.source == "xlsx"))
             await db.execute(delete(ImportJob))
             await db.execute(delete(ImportUpload))
@@ -90,8 +88,12 @@ async def _measure(settings: Settings, rows: int) -> dict[str, float]:
             )
             await db.commit()
             out["preview_s"] = time.perf_counter() - t
+        # a node needs a POP: the rows whose hostname gives none and that have no POP column
+        # (every 10th here, "NODO-SIN-n") are invalid instead of going to a holding site
+        no_pop = sum(1 for i in range(rows) if i % 10 == 0)
         assert summary["rows"] == rows
-        assert summary["pending"] == rows
+        assert summary["pending"] == rows - no_pop
+        assert summary["invalid"] == no_pop
         async with factory() as db:
             job = await import_jobs.create_job(db, batch, user_id=None, discover=False)
             await db.commit()
@@ -103,7 +105,7 @@ async def _measure(settings: Settings, rows: int) -> dict[str, float]:
             done = await db.get(ImportJob, job.id)
             assert done is not None
             assert done.status == "done"
-            assert done.nodes_created == rows
+            assert done.nodes_created == rows - no_pop
             out["pops"] = int(
                 (
                     await db.execute(
@@ -122,7 +124,8 @@ async def _measure(settings: Settings, rows: int) -> dict[str, float]:
             await db.commit()
             out["rerun_preview_s"] = time.perf_counter() - t
             assert s2["pending"] == 0
-            assert s2["duplicate"] == rows
+            assert s2["duplicate"] == rows - no_pop
+            assert s2["invalid"] == no_pop
         _cur, peak = tracemalloc.get_traced_memory()
         out["py_peak_mb"] = peak / (1 << 20)
         out["rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024

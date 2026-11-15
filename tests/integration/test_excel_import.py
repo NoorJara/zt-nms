@@ -273,7 +273,7 @@ def test_excel_import_flow(settings: Settings) -> None:
 
             # POP-only import (no nodes), with an existing POP left untouched
             pop_rows = [
-                ["TXB001", "Pop B", "RAN-5G", -33.1, -70.1, "Comuna B"],
+                ["TXB001", "Pop B", "NOC", -33.1, -70.1, "Comuna B"],
                 ["TXA102", "", "", None, None, ""],
             ]
             hdr = ["POP", "NOMBRE", "TIPO", "LAT", "LON", "COMUNA"]
@@ -291,7 +291,7 @@ def test_excel_import_flow(settings: Settings) -> None:
             assert run(_drain_jobs(settings)) == ["done"]
             state5 = run(_state(settings))
             assert "TXB001" in state5["pops"]  # type: ignore[operator]
-            assert state5["pops"]["TXB001"].tipo == "RAN-5G"  # type: ignore[index]
+            assert state5["pops"]["TXB001"].tipo == "NOC"  # type: ignore[index]
             assert len(state5["nodes"]) == 4  # type: ignore[arg-type]
 
             # hostile / wrong files are refused with a message, nothing staged
