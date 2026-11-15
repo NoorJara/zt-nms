@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from tests.integration.test_excel_import import _drain_jobs
 from tests.integration.test_web_discovery import (
     V3_FIELDS,
     add_node,
@@ -341,7 +342,9 @@ def test_every_write_action_is_audited_without_secrets(
             data={"csrf_token": token, "list": "198.18.240.1", "site_id": str(site)},
         )
         assert r.status_code == 303, r.text
-        web.post(f"{r.headers['location']}/{decision}", data={"csrf_token": token})
+        web.post(f"{r.headers['location'].split('?')[0]}/{decision}", data={"csrf_token": token})
+        if decision == "confirm":
+            run(_drain_jobs(settings))  # the import runs in the background: leave no job behind
     renamed = web.post(
         f"/inventory/nodes/{node}/name",
         data={"csrf_token": token, "display_name": "Nombre auditado"},

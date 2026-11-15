@@ -70,13 +70,14 @@ def _paste(c, token: str, text: str, **extra: str):  # type: ignore[no-untyped-d
     return c.post("/m/discovery/bulk", data=data)
 
 
-def _confirm_nodes(c, location: str, **extra: str):  # type: ignore[no-untyped-def]
+def _confirm_nodes(c, settings: Settings, location: str, **extra: str):  # type: ignore[no-untyped-def]
     prev = c.get(location)
     assert prev.status_code == 200, prev.text
     r = c.post(
         location.split("?")[0] + "/confirm", data={"csrf_token": csrf_from(prev.text), **extra}
     )
     assert r.status_code == 303, r.text
+    assert run(_drain_jobs(settings)) == ["done"]  # the import runs in the background
     return prev, r
 
 
@@ -94,9 +95,12 @@ def test_nodes_with_their_pop_by_mnemonic_and_coordinates_in_the_same_row(
                 "198.18.231.2,TXC001,acceso,,,,\n"  # the same POP, second node
                 "198.18.231.3,TXC002,PE,RE,-20.5,-69.1,\n"
             )
-            r = _paste(c, token, text, create_sites="1")
+            r = _paste(c, token, text)
             assert r.status_code == 303, r.text
-            prev, _ = _confirm_nodes(c, r.headers["location"], create_sites="1")
+            assert (
+                "/bulk/map/" not in r.headers["location"]
+            )  # every column recognised: no mapping step
+            prev, _ = _confirm_nodes(c, settings, r.headers["location"])
             assert "198.18.231.1" in prev.text
             one = run(_site(settings, "TXC001"))
             assert one is not None
@@ -129,14 +133,14 @@ def test_bad_coordinates_and_rows_without_a_pop_are_explained_in_the_preview(
                 "198.18.231.13,TXC013,-70.6,-33.4\n"  # valid numbers but swapped: not in Chile
                 "198.18.231.14,,-33.4,-70.6\n"  # no POP at all
             )
-            r = _paste(c, token, text, create_sites="1")
+            r = _paste(c, token, text)
             prev = c.get(r.headers["location"])
             html = prev.text
             assert "coordenadas" in html
             assert "fuera de Chile" in html  # a note, not an error
             assert "invertidas" in html
             assert "sin POP" in html  # a node needs a POP
-            _confirm_nodes(c, r.headers["location"], create_sites="1")
+            _confirm_nodes(c, settings, r.headers["location"])
             assert run(_node_pop(settings, "198.18.231.13")) == "TXC013"  # the note does not block
             for ip in ("198.18.231.11", "198.18.231.12", "198.18.231.14"):
                 assert run(_node_pop(settings, ip)) == "NO-NODE", ip  # invalid rows are not created
@@ -145,26 +149,13 @@ def test_bad_coordinates_and_rows_without_a_pop_are_explained_in_the_preview(
         cleanup(settings)
 
 
-def _pops_import(c, token: str, text: str, **overrides: str):  # type: ignore[no-untyped-def]
-    r = _paste(c, token, text, mode="pops")
+def _pops_import(c, token: str, text: str, **extra: str) -> str:  # type: ignore[no-untyped-def]
+    """Paste a POP list: every column is recognised, so it goes straight to the preview."""
+    r = _paste(c, token, text, mode="pops", on_existing="update", **extra)
     assert r.status_code == 303, r.text
-    assert r.headers["location"].endswith("?mode=pops")
-    page = c.get(r.headers["location"])
-    assert 'name="mode" value="pops" checked' in page.text  # the chosen mode is kept
-    form = {
-        "csrf_token": csrf_from(page.text),
-        "mode": "pops",
-        "extract": "0",
-        "on_existing": "update",
-    }
-    for sel in re.finditer(r'<select name="(map_\w+)">(.*?)</select>', page.text, re.S):
-        chosen = re.search(r'<option value="(\d+)" selected', sel.group(2))
-        if chosen:
-            form[sel.group(1)] = chosen.group(1)
-    form.update(overrides)
-    applied = c.post(r.headers["location"].split("?")[0], data=form)
-    assert applied.status_code == 303, applied.text
-    return page, applied.headers["location"]
+    assert "/bulk/map/" not in r.headers["location"]
+    assert "mode=pops" in r.headers["location"]
+    return str(r.headers["location"])
 
 
 def test_a_second_load_completes_and_then_corrects_the_coordinates(settings: Settings) -> None:
@@ -174,7 +165,7 @@ def test_a_second_load_completes_and_then_corrects_the_coordinates(settings: Set
         with client_for(settings, MODULES) as c:
             token = login(c, make_user(settings, UserRole.ADMIN))
             # first load: POPs without coordinates
-            _, loc = _pops_import(c, token, "pop;nombre del pop\nTXC021;Alfa\nTXC022;Beta")
+            loc = _pops_import(c, token, "pop;nombre del pop\nTXC021;Alfa\nTXC022;Beta")
             prev = c.get(loc)
             assert "TXC021" in prev.text
             c.post(loc.split("?")[0] + "/confirm", data={"csrf_token": csrf_from(prev.text)})
@@ -185,7 +176,7 @@ def test_a_second_load_completes_and_then_corrects_the_coordinates(settings: Set
 
             # second load: only mnemonic and coordinates complete them
             text = "pop;lat;lon\nTXC021;-33,45;-70,66\nTXC022;-34.1;-71.2"
-            _, loc = _pops_import(c, token, text)
+            loc = _pops_import(c, token, text)
             prev = c.get(loc)
             assert "coordenadas" in prev.text  # what will be completed
             c.post(loc.split("?")[0] + "/confirm", data={"csrf_token": csrf_from(prev.text)})
@@ -196,11 +187,11 @@ def test_a_second_load_completes_and_then_corrects_the_coordinates(settings: Set
 
             # correcting them: without the option nothing changes ("sin cambios")...
             text = "pop;lat;lon\nTXC021;-35.0;-72.0"
-            _, loc = _pops_import(c, token, text)
+            loc = _pops_import(c, token, text)
             prev = c.get(loc)
             assert "sin cambios" in prev.text
             # ...with it, the preview says old -> new and the confirmation applies it
-            _, loc = _pops_import(c, token, text, overwrite_coords="1")
+            loc = _pops_import(c, token, text, overwrite_coords="1")
             prev = c.get(loc)
             assert "coordenadas -33.45000, -70.66000 → -35.00000, -72.00000" in prev.text
             c.post(loc.split("?")[0] + "/confirm", data={"csrf_token": csrf_from(prev.text)})
@@ -239,7 +230,7 @@ def test_coordinates_from_a_data_source_are_a_fallback_the_file_replaces(
         with client_for(settings, MODULES) as c:
             token = login(c, make_user(settings, UserRole.ADMIN))
             # no «sobrescribir»: the coordinates were not the operator's, so the file's win anyway
-            _, loc = _pops_import(c, token, "pop;lat;lon\nTXC031;-36.5;-72.5")
+            loc = _pops_import(c, token, "pop;lat;lon\nTXC031;-36.5;-72.5")
             prev = c.get(loc)
             c.post(loc.split("?")[0] + "/confirm", data={"csrf_token": csrf_from(prev.text)})
             assert run(_drain_jobs(settings)) == ["done"]

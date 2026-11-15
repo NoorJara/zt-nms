@@ -1,14 +1,22 @@
-"""Bulk list parsing: header optional, separators, comments, limits."""
+"""The import list as a sheet: header optional, separators, comments, limits, columns by name."""
 
 import pytest
 
 from ztnms.core import candidates as cand
 
 
+def _as_dicts(sheet: "cand.Sheet") -> list[dict[str, str]]:
+    return [dict(zip(sheet.columns, row, strict=True)) for row in sheet.rows]
+
+
 def test_positional_list_without_header() -> None:
-    rows = cand.parse_rows("10.0.0.1\n# comentario\n\n10.0.0.2,pe2,Norte,PE,Huawei,NE40E,red-v3\n")
-    assert rows[0] == (1, {"ip": "10.0.0.1"})
-    assert rows[1][1] == {
+    sheet = cand.sheet_from_text(
+        "10.0.0.1\n# comentario\n\n10.0.0.2,pe2,Norte,PE,Huawei,NE40E,red-v3\n"
+    )
+    assert sheet.columns == list(cand.COLUMNS)  # no header: the format that always worked
+    rows = _as_dicts(sheet)
+    assert rows[0]["ip"] == "10.0.0.1"
+    assert rows[1] == {
         "ip": "10.0.0.2",
         "nombre": "pe2",
         "sitio": "Norte",
@@ -19,22 +27,46 @@ def test_positional_list_without_header() -> None:
     }
 
 
-def test_header_with_aliases_any_order_and_semicolons() -> None:
-    rows = cand.parse_rows("﻿IP;Site;Hostname;Model\n10.0.0.1;Sur;agg1;ATN 910C\n")
-    assert rows == [(2, {"ip": "10.0.0.1", "sitio": "Sur", "nombre": "agg1", "modelo": "ATN 910C"})]
+def test_a_shorter_positional_list_uses_the_first_columns() -> None:
+    sheet = cand.sheet_from_text("10.0.0.1,pe1,FS764\n10.0.0.2,pe2,FS765\n")
+    assert sheet.columns == ["ip", "nombre", "sitio"]
+
+
+def test_header_with_names_any_order_and_semicolons() -> None:
+    sheet = cand.sheet_from_text("\ufeffIP;Site;Hostname;Model\n10.0.0.1;Sur;agg1;ATN 910C\n")
+    assert sheet.columns == ["IP", "Site", "Hostname", "Model"]
+    assert sheet.rows == [["10.0.0.1", "Sur", "agg1", "ATN 910C"]]
+    guess = cand.guess_mapping(sheet.columns)  # recognised by name, in any order
+    assert {t: sheet.columns[i] for t, i in guess.items()} == {
+        "ip": "IP", "pop": "Site", "nombre": "Hostname", "modelo": "Model",
+    }  # fmt: skip
 
 
 def test_tab_separated() -> None:
-    assert cand.parse_rows("ip\tsitio\n10.0.0.1\tSur\n")[0][1] == {"ip": "10.0.0.1", "sitio": "Sur"}
+    sheet = cand.sheet_from_text("ip\tsitio\n10.0.0.1\tSur\n")
+    assert _as_dicts(sheet) == [{"ip": "10.0.0.1", "sitio": "Sur"}]
 
 
-def test_unknown_column_and_empty_and_too_long() -> None:
-    with pytest.raises(cand.CandidateError, match="desconocida"):
-        cand.parse_rows("ip,comunidad\n10.0.0.1,public\n")
+def test_credentials_columns_empty_and_too_long_are_refused() -> None:
+    with pytest.raises(cand.CandidateError, match="credenciales"):
+        cand.sheet_from_text("ip,comunidad\n10.0.0.1,public\n")
+    with pytest.raises(cand.CandidateError, match="credenciales"):
+        cand.sheet_from_text("ip_gestion,sitio,password\n10.0.0.1,FS764,x\n")
     with pytest.raises(cand.CandidateError, match="vacía"):
-        cand.parse_rows("\n# nada\n")
+        cand.sheet_from_text("\n# nada\n")
+    with pytest.raises(cand.CandidateError, match="encabezado"):
+        cand.sheet_from_text("ip,sitio\n")  # a header and no data
     with pytest.raises(cand.CandidateError, match="Demasiadas"):
-        cand.parse_rows("\n".join(f"10.0.{i // 250}.{i % 250 + 1}" for i in range(5001)))
+        cand.sheet_from_text("\n".join(f"10.0.{i // 250}.{i % 250 + 1}" for i in range(5001)))
+
+
+def test_the_new_columns_are_recognised_by_name() -> None:
+    cols = ["ip_gestion", "ip_safe", "sitio", "nodo", "tipo_nodo", "latitud", "longitud"]
+    guess = cand.guess_mapping(cols)
+    assert {t: cols[i] for t, i in guess.items()} == {
+        "ip": "ip_gestion", "ip_safe": "ip_safe", "pop": "sitio", "nombre": "nodo",
+        "tipo_nodo": "tipo_nodo", "lat": "latitud", "lon": "longitud",
+    }  # fmt: skip
 
 
 # --- coordinates and pasted lists (the import of POPs) -------------------------------------
@@ -93,7 +125,8 @@ def test_the_headers_of_a_pop_export_are_recognised() -> None:
 
 
 def test_pop_is_the_mnemonic_column_and_old_lists_still_parse() -> None:
-    rows = cand.parse_rows("ip,pop,lat,lon\n10.0.0.1,FS764,-33.4,-70.6\n")
-    assert rows == [(2, {"ip": "10.0.0.1", "sitio": "FS764", "lat": "-33.4", "lon": "-70.6"})]
-    old = cand.parse_rows("10.0.0.1,pe1,Sitio Norte,PE,Huawei,NE40E,\n")
-    assert old[0][1]["sitio"] == "Sitio Norte"  # no header: the positional format is unchanged
+    sheet = cand.sheet_from_text("ip,pop,lat,lon\n10.0.0.1,FS764,-33.4,-70.6\n")
+    assert _as_dicts(sheet) == [{"ip": "10.0.0.1", "pop": "FS764", "lat": "-33.4", "lon": "-70.6"}]
+    assert cand.guess_mapping(sheet.columns)["pop"] == 1
+    old = cand.sheet_from_text("10.0.0.1,pe1,Sitio Norte,PE,Huawei,NE40E,\n")
+    assert _as_dicts(old)[0]["sitio"] == "Sitio Norte"  # no header: the positional format

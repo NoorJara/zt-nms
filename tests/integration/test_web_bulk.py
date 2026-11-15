@@ -11,11 +11,16 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from tests.integration.test_excel_import import _drain_jobs
 from tests.integration.test_web_discovery import add_node, create_credential, create_site
-from tests.integration.webtools import PREFIX, cleanup, client_for, drain, login, make_user
+from tests.integration.webtools import PREFIX, cleanup, client_for, drain, login, make_user, run
+from ztnms.core import pipeline
 from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.inventory import SnmpVersion, profile_from_fields
+from ztnms.core.models import Node
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.modules.snmp.client import SnmpClient
@@ -105,6 +110,22 @@ def web(settings: Settings) -> Iterator[TestClient]:
     cleanup(settings)
 
 
+async def _queue_discovery(settings: Settings, site_id: int) -> int:
+    """What the import job does after creating the nodes (the worker, in production): queue the full
+    onboarding of every node of the batch's POP."""
+    engine = create_engine(settings, pool_size=2)
+    try:
+        async with create_session_factory(engine)() as db:
+            stages = load_modules(["about", "snmp", "discovery"]).pipeline_stages
+            ids = (await db.execute(select(Node.id).where(Node.site_id == site_id))).scalars().all()
+            for node_id in ids:
+                await pipeline.enqueue(db, node_id, stages)
+            await db.commit()
+            return len(ids)
+    finally:
+        await engine.dispose()
+
+
 def test_csv_of_50_lab_nodes_with_preview_and_duplicates(
     web: TestClient, settings: Settings, fifty_nodes: None
 ) -> None:
@@ -147,16 +168,19 @@ def test_csv_of_50_lab_nodes_with_preview_and_duplicates(
     nodes_page = web.get(f"/inventory/nodes?site={site}").text
     assert nodes_page.count("/inventory/nodes/") - nodes_page.count("/catalog") == 1
 
-    r = web.post(f"{preview_url}/confirm", data={"csrf_token": token})
+    base = preview_url.split("?")[0]
+    r = web.post(f"{base}/confirm", data={"csrf_token": token})
     assert r.status_code == 303, r.text
-    assert f"{N - 1} nodos agregados" in web.get(r.headers["location"]).text
+    assert run(_drain_jobs(settings)) == ["done"]  # the import runs in the background
+    assert f"{N - 1}</strong> nodos creados" in web.get(r.headers["location"]).text
+    run(_queue_discovery(settings, site))  # every node goes through the full discovery
     drain(settings)
     nodes_page = web.get(f"/inventory/nodes?site={site}").text
     assert nodes_page.count("status-ok") == N
     assert nodes_page.count("stage-ok") == N
     assert len(re.findall(r"\d+ ítems", nodes_page)) == N
     # confirming twice adds nothing
-    assert web.post(f"{preview_url}/confirm", data={"csrf_token": token}).status_code == 400
+    assert web.post(f"{base}/confirm", data={"csrf_token": token}).status_code == 400
 
 
 def test_pasted_list_with_defaults_and_discard(web: TestClient, settings: Settings) -> None:
@@ -176,7 +200,7 @@ def test_pasted_list_with_defaults_and_discard(web: TestClient, settings: Settin
     assert r.status_code == 303
     page = web.get(r.headers["location"]).text
     assert "<strong>2</strong> por agregar" in page
-    r = web.post(f"{r.headers['location']}/discard", data={"csrf_token": admin})
+    r = web.post(f"{r.headers['location'].split('?')[0]}/discard", data={"csrf_token": admin})
     assert r.status_code == 303
     assert "/inventory/nodes/" not in web.get(f"/inventory/nodes?site={site}").text
     bad = web.post(

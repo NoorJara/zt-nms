@@ -15,8 +15,7 @@
 <div class="row">
   <form method="post" action="/m/discovery/bulk/{{ batch }}/confirm" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    {% if create_sites %}<input type="hidden" name="create_sites" value="1">{% endif %}
-    {% if mapped and mode != 'pops' %}<label class="check"><input type="checkbox" name="discover" value="1"{% if discover %} checked{% endif %}> lanzar el discovery de los nodos nuevos (escalonado; apagado = solo crear)</label>{% endif %}
+    {% if mode != 'pops' %}<label class="check"><input type="checkbox" name="discover" value="1"{% if discover %} checked{% endif %}> lanzar el discovery completo de los nodos nuevos (escalonado; apagado = solo crear)</label>{% endif %}
     <button type="submit" class="primary">{% if mapped %}Importar {{ counts.pending }} filas{% else %}Agregar {{ counts.pending }} nodos{% endif %}</button>
   </form>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/discard" class="inline">
@@ -26,14 +25,16 @@
 {% else %}<p><a href="/m/discovery/bulk">Nueva carga</a></p>{% endif %}
 <section class="card table-wrap">
   <table class="table compact">
-    <thead><tr><th>Línea</th><th>IP</th><th>Nombre</th><th>POP</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>Línea</th><th>IP gestión</th><th>IP safe</th><th>Nodo</th><th>POP</th><th>Tipo</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
       <td>{{ r.line_no }}</td>
       <td>{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.mgmt_ip }}</a>{% else %}{{ r.mgmt_ip or r.data.get('ip') }}{% endif %}</td>
+      <td class="small">{{ r.data.get('safe_ip') or '' }}</td>
       <td>{{ r.data.get('name') or '' }}</td>
-      <td>{% if mapped %}{% if r.data.get('nemonico') %}<strong>{{ r.data.nemonico }}</strong>{% if r.data.get('pop_new') %} <span class="muted small">(nuevo)</span>{% endif %}{% else %}<span class="muted">sin POP</span>{% endif %}{% else %}{{ r.data.get('site') or '(por defecto)' }}{% endif %}</td>
+      <td>{% if r.data.get('pop_label') %}<strong>{{ r.data.pop_label }}</strong>{% if r.data.get('pop_new') %} <span class="muted small">(nuevo)</span>{% endif %}{% else %}<span class="muted">sin POP</span>{% endif %}</td>
+      <td class="small">{{ r.data.get('tipo_nodo') or '' }}</td>
       <td>{{ r.data.get('role') or '' }}</td>
       <td class="small">{{ r.data.get('hint_vendor') or '' }} {{ r.data.get('hint_model') or '' }}</td>
       <td class="small">{% if r.data.get('credential_id') %}asignado{% else %}{{ r.data.get('credential') or '(heredado)' }}{% endif %}</td>

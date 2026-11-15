@@ -4,15 +4,13 @@
 <h1>Importar nodos y POPs</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('discarded') %}<p class="alert ok">Carga descartada: no se agregó nada.</p>{% endif %}
-<p class="muted">Pegue una lista o suba un CSV / Excel. Elija qué importar: <strong>nodos</strong> (cada uno con su POP) o <strong>solo POPs</strong>.
-  Lo mínimo para un nodo es la <code>ip</code> y el <code>pop</code> (el nemónico del sitio, p. ej. <code>FS764</code>); las coordenadas pueden venir después, en una segunda
-  carga (modo «solo POPs», con el nemónico y <code>lat</code>, <code>lon</code>). Nada se agrega hasta confirmar la vista previa.</p>
+<p class="muted">Pegue una lista o suba un CSV / Excel. Lo mínimo para cada nodo es su <code>ip_gestion</code> y su <code>sitio</code> (el nemónico del POP, p. ej. <code>FS764</code>;
+  si el POP no existe, se crea). Todo nodo importado pasa por el discovery completo, igual que si lo agregara uno por uno. Nada se agrega hasta confirmar la vista previa.</p>
 <ul class="muted small">
-  <li><strong>Nodos</strong>, sin encabezado (en este orden): <code>{{ columns | join(', ') }}</code>; <code>sitio</code> es el nemónico del POP (también se acepta su nombre).
-    Con encabezado puede sumar: <code>{{ extra_columns | join(', ') }}</code> (se completan en el POP). <code>vendor</code> y <code>modelo</code> son una pista; <code>perfil</code> es el nombre de un perfil SNMP.</li>
-  <li><strong>Solo POPs</strong>: con encabezado obligatorio; en el paso siguiente se asignan las columnas (nemónico, nombre, tipo, región, comuna, dirección, lat, lon).
-    Para corregir coordenadas, marque «sobrescribir las coordenadas».</li>
-  <li>Una fila de nodo sin POP no se importa (la vista previa dice cuáles): todo nodo pertenece a un POP.</li>
+  <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen, va directo a la vista previa; si no, le deja asignarlas.</li>
+  <li>Sin encabezado, el orden es: <code>{{ columns | join(', ') }}</code> (<code>sitio</code> es el nemónico del POP; también se acepta su nombre).</li>
+  <li><strong>Solo POPs</strong> es para sitios planificados que todavía no tienen equipos. Para corregir coordenadas de POP ya existentes, marque «sobrescribir las coordenadas».</li>
+  <li>Una fila de nodo sin POP no se importa (la vista previa dice cuáles): todo nodo pertenece a un POP. Una columna con credenciales (community, clave) se rechaza.</li>
 </ul>
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
@@ -28,12 +26,12 @@
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
     <div class="row">
       <label>POP por defecto
-        <select name="site_id"><option value="">(ninguno: debe venir en la lista)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+        <select name="site_id"><option value="">(ninguno: cada fila trae su sitio)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
       </label>
       <label>Rol por defecto
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role', 'otro') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
-      <label class="check"><input type="checkbox" name="create_sites" value="1"{% if form.get('create_sites') %} checked{% endif %}> crear los POP que no existan</label>
+      <label class="check"><input type="checkbox" name="no_discovery" value="1"{% if form.get('no_discovery') %} checked{% endif %}> solo crear los nodos, sin lanzar el discovery <span class="muted small">(no recomendado)</span></label>
       <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if form.get('overwrite_coords') %} checked{% endif %}> sobrescribir las coordenadas de POP que ya las tienen</label>
     </div>
     <div class="row"><button type="submit" class="primary">Vista previa</button></div>

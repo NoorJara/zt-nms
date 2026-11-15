@@ -217,6 +217,16 @@ async def profiles(_request: Request, _info: Adder) -> dict[str, Any]:
 MAX_BULK_BYTES = 2 * 1024 * 1024
 
 
+async def _bulk_sites(db: Any) -> list[Site]:
+    return list(
+        (
+            await db.execute(
+                select(Site).where(Site.attrs["internal"].astext.is_(None)).order_by(Site.name)
+            )
+        ).scalars()
+    )
+
+
 async def _bulk_form(
     request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
 ) -> Response:
@@ -234,7 +244,6 @@ async def _bulk_form(
         sites=sites,
         roles=list(inv.NodeRole),
         columns=candidates.COLUMNS,
-        extra_columns=candidates.POP_COLUMNS,
         status_code=status_code,
         **ctx,
     )
@@ -265,8 +274,7 @@ async def _stage_workbook(
         after={"rows": len(sheet.rows), "columns": len(sheet.columns), "sha256": sheet.sha256},
     )
     await db.commit()
-    mode = "?mode=pops" if form.get("mode") == "pops" else ""
-    return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}{mode}", status_code=303)
+    return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}?{_carry(form)}", status_code=303)
 
 
 @pages.get("/bulk/map/{upload_id}")
@@ -283,6 +291,8 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
         targets=candidates.TARGETS,
         guess=candidates.guess_mapping(up.columns),
         mode="pops" if request.query_params.get("mode") == "pops" else "nodes",
+        carried=dict(request.query_params),
+        sites=await _bulk_sites(db),
         roles=list(inv.NodeRole),
         secret_columns=[
             c for c in up.columns if any(w in c.lower() for w in candidates.SECRET_WORDS)
@@ -301,15 +311,8 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
         for t in candidates.TARGETS
         if form.get(f"map_{t}", "").isdigit() and int(form[f"map_{t}"]) < len(up.columns)
     }
-    options = candidates.ImportOptions(
-        mode="pops" if form.get("mode") == "pops" else "nodes",
-        extract=form.get("extract") == "1",
-        on_existing="update" if form.get("on_existing") == "update" else "skip",
-        default_role=form.get("role") or inv.NodeRole.OTHER.value,
-        discover=form.get("discover") == "1",
-        overwrite_coords=form.get("overwrite_coords") == "1",
-        mapping=mapping,
-    )
+    form.setdefault("extract", "0")  # a checkbox: absent means off on this page
+    options = _options_from(form, mapping)
     try:
         async with db.begin_nested():
             batch, summary = await candidates.preview_mapped(
@@ -325,6 +328,8 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
             targets=candidates.TARGETS,
             guess=mapping,
             mode=options.mode,
+            carried=form,
+            sites=await _bulk_sites(db),
             roles=list(inv.NodeRole),
             secret_columns=[],
             error=str(exc),
@@ -366,48 +371,70 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
                 request, db, info, form=form, error="El archivo supera 2 MB.", status_code=400
             )
         text = data.decode("utf-8-sig", errors="replace")
-    if form.get("mode") == "pops":  # only POPs: the same column mapping as an Excel file
-        try:
-            sheet = candidates.sheet_from_text(text)
-        except candidates.CandidateError as exc:
-            return await _bulk_form(request, db, info, form=form, error=str(exc), status_code=400)
-        upload_id = await candidates.stage_upload(db, sheet, user_id=info.user.id)
-        await audit_action(
-            request, db, "candidate.upload", object_type="import_upload", object_id=upload_id,
-            summary=f"Lista de POPs recibida: {len(sheet.rows)} filas",
-            after={"rows": len(sheet.rows), "columns": len(sheet.columns), "sha256": sheet.sha256},
-        )  # fmt: skip
-        await db.commit()
-        return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}?mode=pops", status_code=303)
     try:
-        role = inv.NodeRole(form.get("role") or inv.NodeRole.OTHER.value).value
-        async with db.begin_nested():
-            batch = await candidates.preview(
-                db,
-                text,
-                candidates.Defaults(
-                    site_id=_opt_int(form.get("site_id")),
-                    role=role,
-                    create_sites=form.get("create_sites") == "1",
-                    overwrite_coords=form.get("overwrite_coords") == "1",
-                ),
-                user_id=info.user.id,
-            )
-    except (candidates.CandidateError, ValueError) as exc:
+        sheet = candidates.sheet_from_text(text)
+    except candidates.CandidateError as exc:
         return await _bulk_form(request, db, info, form=form, error=str(exc), status_code=400)
-    rows = await candidates.batch_rows(db, batch)
+    upload_id = await candidates.stage_upload(db, sheet, user_id=info.user.id)
     await audit_action(
-        request,
-        db,
-        "candidate.preview",
-        object_type="candidate_batch",
-        object_id=batch,
-        summary=f"Alta masiva: vista previa de {len(rows)} líneas",
-        after={**candidates.counts(rows), "create_sites": form.get("create_sites") == "1"},
+        request, db, "candidate.upload", object_type="import_upload", object_id=upload_id,
+        summary=f"Lista recibida: {len(sheet.rows)} filas, {len(sheet.columns)} columnas",
+        after={"rows": len(sheet.rows), "columns": len(sheet.columns), "sha256": sheet.sha256},
+    )  # fmt: skip
+    mapping = candidates.guess_mapping(sheet.columns)
+    options = _options_from(form, mapping)
+    known = set(mapping.values())
+    unknown = [c for i, c in enumerate(sheet.columns) if i not in known and c]
+    ready = not unknown and (
+        "pop" in mapping
+        if options.mode == "pops"
+        else ("ip" in mapping and ("pop" in mapping or options.default_pop_id))
     )
+    if not ready:  # a column that is not recognised (or no POP): the operator maps it
+        await db.commit()
+        return RedirectResponse(
+            f"/m/discovery/bulk/map/{upload_id}?{_carry(form)}", status_code=303
+        )
+    try:
+        async with db.begin_nested():
+            batch, summary = await candidates.preview_mapped(
+                db, upload_id, options, user_id=info.user.id
+            )
+    except candidates.CandidateError as exc:
+        await db.rollback()
+        return await _bulk_form(request, db, info, form=form, error=str(exc), status_code=400)
+    await audit_action(
+        request, db, "candidate.preview", object_type="candidate_batch", object_id=batch,
+        summary=f"Importación: vista previa de {summary['rows']} filas",
+        after=dict(summary),
+    )  # fmt: skip
     await db.commit()
-    suffix = "?create_sites=1" if form.get("create_sites") == "1" else ""
-    return RedirectResponse(f"/m/discovery/bulk/{batch}{suffix}", status_code=303)
+    return RedirectResponse(
+        f"/m/discovery/bulk/{batch}?mode={options.mode}&discover={int(options.discover)}",
+        status_code=303,
+    )
+
+
+def _options_from(form: dict[str, str], mapping: dict[str, int]) -> candidates.ImportOptions:
+    """The import options of a posted form (same fields on the paste and the mapping pages)."""
+    return candidates.ImportOptions(
+        mode="pops" if form.get("mode") == "pops" else "nodes",
+        extract=form.get("extract", "1") != "0",
+        on_existing="update" if form.get("on_existing") == "update" else "skip",
+        default_role=form.get("role") or inv.NodeRole.OTHER.value,
+        discover=form.get("no_discovery") != "1",
+        overwrite_coords=form.get("overwrite_coords") == "1",
+        default_pop_id=_opt_int(form.get("site_id")),
+        mapping=mapping,
+    )
+
+
+def _carry(form: dict[str, str]) -> str:
+    """The batch's choices, kept in the query string while the operator maps the columns."""
+    from urllib.parse import urlencode
+
+    keep = ("mode", "site_id", "role", "overwrite_coords", "no_discovery", "on_existing")
+    return urlencode({k: form[k] for k in keep if form.get(k)})
 
 
 @pages.get("/bulk/{batch}")
@@ -443,55 +470,27 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
 async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
     rows = await candidates.batch_rows(db, batch)
-    mapped = any((r.data or {}).get("kind") for r in rows)
-    if mapped:
-        # an Excel import can be thousands of rows: the worker runs it in the background
-        try:
-            job = await import_jobs.create_job(
-                db, batch, user_id=info.user.id, discover=form.get("discover") == "1"
-            )
-        except candidates.CandidateError as exc:
-            raise HTTPException(400, str(exc)) from None
-        await audit_action(
-            request,
-            db,
-            "candidate.confirm",
-            object_type="candidate_batch",
-            object_id=batch,
-            summary=f"Importación confirmada: {job.total} filas en cola"
-            + (" (con discovery escalonado)" if job.discover else " (sin lanzar discovery)"),
-            after={"rows": job.total, "discovery": job.discover, **candidates.counts(rows)},
-        )
-        await db.commit()
-        return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)
+    if not rows:
+        raise HTTPException(404, "Carga no encontrada.")
+    # an import can be thousands of rows: the worker runs it in the background
     try:
-        nodes = await candidates.confirm(
-            db, batch, user_id=info.user.id, create_sites=form.get("create_sites") == "1"
+        job = await import_jobs.create_job(
+            db, batch, user_id=info.user.id, discover=form.get("discover") == "1"
         )
     except candidates.CandidateError as exc:
         raise HTTPException(400, str(exc)) from None
-    stages = get_state(request).modules.pipeline_stages
-    discover = True
-    if discover:
-        for node in nodes:
-            await pipeline.enqueue(db, node.id, stages)
-    after: dict[str, Any] = {"nodes": len(nodes), "discovery_queued": discover}
-    after["ips"] = [str(n.mgmt_ip) for n in nodes[:200]]
     await audit_action(
         request,
         db,
         "candidate.confirm",
         object_type="candidate_batch",
         object_id=batch,
-        summary=(
-            f"Alta masiva: {len(nodes)} nodos agregados"
-            + (" (incorporación en cola)" if discover else " (sin lanzar discovery)")
-        ),
-        after=after,
+        summary=f"Importación confirmada: {job.total} filas en cola"
+        + (" (con discovery escalonado)" if job.discover else " (sin lanzar discovery)"),
+        after={"rows": job.total, "discovery": job.discover, **candidates.counts(rows)},
     )
     await db.commit()
-    log.info("bulk_added", by=info.user.id, batch=batch, nodes=len(nodes))
-    return RedirectResponse(f"/m/discovery/bulk/{batch}?done=1", status_code=303)
+    return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)
 
 
 @pages.get("/bulk/{batch}/progress")

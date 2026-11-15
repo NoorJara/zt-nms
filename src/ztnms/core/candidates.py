@@ -32,26 +32,8 @@ from ztnms.core.models import (
 from ztnms.core.xlsx_reader import Sheet
 
 MAX_LINES = 5000
-COLUMNS = ("ip", "nombre", "sitio", "rol", "vendor", "modelo", "perfil")  # positional, no header
-# Extra columns that only make sense WITH a header: they complete the POP of the row.
-POP_COLUMNS = ("tipo", "lat", "lon", "pop_nombre", "region", "comuna", "direccion_pop")
-ALL_COLUMNS = COLUMNS + POP_COLUMNS
-ALIASES = {
-    "ip": "ip", "mgmt_ip": "ip", "direccion": "ip", "dirección": "ip", "address": "ip",
-    "nombre": "nombre", "name": "nombre", "hostname": "nombre", "sysname": "nombre",
-    # «sitio» is the POP: its mnemonic (FS764) or, for old lists, its name
-    "sitio": "sitio", "site": "sitio", "pop": "sitio", "nemonico": "sitio", "nemónico": "sitio",
-    "rol": "rol", "role": "rol",
-    "vendor": "vendor", "fabricante": "vendor", "marca": "vendor",
-    "modelo": "modelo", "model": "modelo",
-    "perfil": "perfil", "profile": "perfil", "credencial": "perfil", "snmp": "perfil",
-    "tipo": "tipo", "tipo_pop": "tipo", "tipo pop": "tipo",
-    "lat": "lat", "latitud": "lat", "latitude": "lat",
-    "lon": "lon", "lng": "lon", "longitud": "lon", "longitude": "lon",
-    "pop_nombre": "pop_nombre", "nombre_pop": "pop_nombre", "nombre del pop": "pop_nombre",
-    "region": "region", "región": "region", "comuna": "comuna",
-    "direccion_pop": "direccion_pop", "dirección del pop": "direccion_pop",
-}  # fmt: skip
+# A list WITHOUT a header row is read in this order (the format that always worked).
+COLUMNS = ("ip", "nombre", "sitio", "rol", "vendor", "modelo", "perfil")
 
 
 class CandidateError(Exception):
@@ -78,20 +60,45 @@ def parse_coords(lat_text: str, lon_text: str) -> tuple[float | None, float | No
     return lat, lon, notes
 
 
+def _is_ip(value: str) -> bool:
+    try:
+        inv.normalize_ip(value)
+    except inv.InventoryError:
+        return False
+    return True
+
+
 def sheet_from_text(text: str) -> Sheet:
-    """A pasted list WITH a header row as a sheet (to map its columns like an Excel file)."""
+    """A pasted list or a CSV as a sheet, to be mapped like an Excel file (one engine for all).
+
+    With a header row the columns are the file's. WITHOUT one (the first cell is an IP) they are
+    ``COLUMNS`` in order, the format that always worked. A column that looks like it holds
+    secrets is refused: a file never carries a community or a password."""
     import hashlib
 
     text = text.lstrip("\ufeff")
     lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-    if len(lines) < 2:
-        raise CandidateError("Pegue una fila de encabezado y al menos una fila de datos.")
-    if len(lines) > MAX_LINES + 1:
-        raise CandidateError(f"Demasiadas líneas ({len(lines)}); máximo {MAX_LINES} por carga.")
+    if not lines:
+        raise CandidateError("La lista está vacía.")
     grid = list(csv.reader(io.StringIO("\n".join(lines)), delimiter=_dialect(lines[0])))
-    columns = [c.strip() for c in grid[0]]
+    first = [c.strip() for c in grid[0]]
+    if first and _is_ip(first[0]):  # no header: positional
+        width = min(max(len(r) for r in grid), len(COLUMNS))
+        columns, body = list(COLUMNS[:width]), grid
+    else:
+        columns, body = first, grid[1:]
+        secret = [c for c in columns if any(w in c.lower() for w in SECRET_WORDS)]
+        if secret:
+            raise CandidateError(
+                f"La(s) columna(s) {', '.join(secret)} parecen contener credenciales: un archivo "
+                "nunca las trae. Quítelas y elija el perfil SNMP por nombre (columna perfil)."
+            )
+        if not body:
+            raise CandidateError("Pegue una fila de encabezado y al menos una fila de datos.")
+    if len(body) > MAX_LINES:
+        raise CandidateError(f"Demasiadas líneas ({len(body)}); máximo {MAX_LINES} por carga.")
     width = len(columns)
-    rows = [[c.strip() for c in (r + [""] * width)[:width]] for r in grid[1:]]
+    rows = [[c.strip() for c in (r + [""] * width)[:width]] for r in body]
     data = text.encode()
     return Sheet(
         name="lista pegada",
@@ -111,147 +118,9 @@ class Status:
     REJECTED = "rejected"
 
 
-@dataclass(frozen=True, slots=True)
-class Defaults:
-    site_id: int | None
-    role: str
-    create_sites: bool = False
-    overwrite_coords: bool = False  # replace the coordinates a POP already has (with a preview)
-
-
 def _dialect(text: str) -> str:
     head = text.splitlines()[0] if text.splitlines() else ""
     return max(("\t", ";", ","), key=head.count) if any(c in head for c in "\t;,") else ","
-
-
-def parse_rows(text: str) -> list[tuple[int, dict[str, str]]]:
-    """(line number, {column: value}) for every non-empty, non-comment line."""
-    text = text.lstrip("﻿")
-    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-    if not lines:
-        raise CandidateError("La lista está vacía.")
-    if len(lines) > MAX_LINES:
-        raise CandidateError(f"Demasiadas líneas ({len(lines)}); máximo {MAX_LINES} por carga.")
-    reader = list(csv.reader(io.StringIO("\n".join(lines)), delimiter=_dialect(lines[0])))
-    first = [c.strip().lower() for c in reader[0]]
-    header: list[str] | None = None
-    if first and first[0] in ALIASES and ALIASES[first[0]] == "ip":
-        unknown = [c for c in first if c and c not in ALIASES]
-        if unknown:
-            raise CandidateError(
-                f"Columna(s) desconocida(s): {', '.join(unknown)}. "
-                f"Válidas: {', '.join(ALL_COLUMNS)}."
-            )
-        header = [ALIASES.get(c, "") for c in first]
-        reader = reader[1:]
-    names = header or list(COLUMNS)
-    rows: list[tuple[int, dict[str, str]]] = []
-    for n, cells in enumerate(reader, start=2 if header else 1):
-        row = {
-            names[i]: cell.strip() for i, cell in enumerate(cells) if i < len(names) and names[i]
-        }
-        rows.append((n, row))
-    return rows
-
-
-async def preview(
-    db: AsyncSession, text: str, defaults: Defaults, *, user_id: int | None, source: str = "bulk"
-) -> str:
-    """Validate the list and store one candidate per line. Returns the batch id."""
-    rows = parse_rows(text)
-    all_sites = list((await db.execute(select(Site))).scalars())
-    sites = {s.name.lower(): s.id for s in all_sites}
-    by_nem = {s.nemonico: s for s in all_sites if s.nemonico}
-    types = {t.code for t in (await db.execute(select(PopType))).scalars()}
-    creds = {c.name.lower(): c.id for c in (await db.execute(select(SnmpCredential))).scalars()}
-    existing = {str(ip) for (ip,) in await db.execute(select(func.host(Node.mgmt_ip)))}
-    roles = {r.value.lower(): r.value for r in inv.NodeRole}
-    batch = str(uuid.uuid4())
-    seen: dict[str, int] = {}
-    for line_no, row in rows:
-        problems: list[str] = []
-        status = Status.PENDING
-        ip: str | None = None
-        try:
-            ip = inv.normalize_ip(row.get("ip", ""))
-        except inv.InventoryError as exc:
-            problems.append(str(exc))
-        site_name = row.get("sitio", "")
-        notes: list[str] = []
-        site_id = None
-        if site_name:
-            nem = pops.normalize_nemonico(
-                site_name
-            )  # the POP's mnemonic, else (old lists) its name
-            by_code = by_nem.get(nem) if nem else None
-            site_id = by_code.id if by_code is not None else sites.get(site_name.lower())
-        else:
-            site_id = defaults.site_id
-        if site_name and site_id is None and not defaults.create_sites:
-            problems.append(f"el POP «{site_name}» no existe")
-        if not site_name and site_id is None:
-            problems.append("sin POP (indique la columna pop o un POP por defecto)")
-        pop_fields: dict[str, Any] = {
-            "name": row.get("pop_nombre", ""),
-            "tipo": row.get("tipo", "").upper(),
-            "region": row.get("region", ""),
-            "comuna": row.get("comuna", ""),
-            "direccion": row.get("direccion_pop", ""),
-            "lat": None,
-            "lon": None,
-        }
-        try:
-            pop_fields["lat"], pop_fields["lon"], coord_notes = parse_coords(
-                row.get("lat", ""), row.get("lon", "")
-            )
-            notes += coord_notes
-        except (ValueError, pops.PopError) as exc:
-            problems.append(f"coordenadas: {exc}")
-        if pop_fields["tipo"] and pop_fields["tipo"] not in types:
-            notes.append(f"tipo «{pop_fields['tipo']}» no existe: se ignora")
-            pop_fields["tipo"] = ""
-        role = roles.get(row.get("rol", "").lower()) if row.get("rol") else defaults.role
-        if role is None:
-            problems.append(f"rol desconocido «{row.get('rol')}» ({', '.join(roles.values())})")
-        cred_name = row.get("perfil", "")
-        cred_id = creds.get(cred_name.lower()) if cred_name else None
-        if cred_name and cred_id is None:
-            problems.append(f"el perfil SNMP «{cred_name}» no existe")
-        if problems:
-            status = Status.INVALID
-        elif ip in existing:
-            status, problems = Status.DUPLICATE, ["ya existe un nodo con esa IP"]
-        elif ip in seen:
-            status, problems = Status.DUPLICATE, [f"IP repetida (línea {seen[ip]})"]
-        if ip and ip not in seen:
-            seen[ip] = line_no
-        db.add(
-            NodeCandidate(
-                batch=batch,
-                source=source,
-                line_no=line_no,
-                mgmt_ip=ip,
-                data={
-                    "ip": row.get("ip", ""),
-                    "name": row.get("nombre", ""),
-                    "site": site_name,
-                    "site_id": site_id,
-                    "role": role,
-                    "hint_vendor": row.get("vendor", ""),
-                    "hint_model": row.get("modelo", ""),
-                    "credential": cred_name,
-                    "credential_id": cred_id,
-                    "pop": pop_fields,
-                    "overwrite_coords": defaults.overwrite_coords,
-                    "notes": notes,
-                },
-                status=status,
-                problem="; ".join(problems) or None,
-                created_by=user_id,
-            )
-        )
-    await db.flush()
-    return batch
 
 
 async def batch_rows(db: AsyncSession, batch: str) -> list[NodeCandidate]:
@@ -273,83 +142,6 @@ def counts(rows: list[NodeCandidate]) -> dict[str, int]:
     return out
 
 
-async def confirm(
-    db: AsyncSession, batch: str, *, user_id: int | None, create_sites: bool
-) -> list[Node]:
-    """Create the nodes of the pending candidates of a batch (sites that are missing too, if
-    asked). The caller queues the pipeline for the returned nodes and commits."""
-    rows = [r for r in await batch_rows(db, batch) if r.status == Status.PENDING]
-    if not rows:
-        raise CandidateError("No hay candidatos pendientes en esta carga.")
-    now = datetime.now(UTC)
-    if any((r.data or {}).get("kind") for r in rows):  # a mapped (Excel) import
-        return await _confirm_import(db, rows, user_id=user_id, now=now)
-    all_sites = list((await db.execute(select(Site))).scalars())
-    sites = {s.name.lower(): s.id for s in all_sites}
-    by_nem = {s.nemonico: s.id for s in all_sites if s.nemonico}
-    created: list[Node] = []
-    for cand in rows:
-        data: dict[str, Any] = dict(cand.data or {})
-        site_id = data.get("site_id")
-        site_name = str(data.get("site") or "")
-        fields = data.get("pop") or {}
-        if site_id is None and site_name:
-            nem = pops.normalize_nemonico(site_name)
-            site_id = by_nem.get(nem) if nem else None
-            site_id = site_id or sites.get(site_name.lower())
-            if site_id is None and create_sites:
-                site = await _create_pop(db, site_name, fields)
-                site_id = sites[site.name.lower()] = site.id
-                if site.nemonico:
-                    by_nem[site.nemonico] = site.id
-        try:
-            if site_id is None:
-                raise inv.InventoryError(f"el POP «{site_name}» no existe")
-            async with db.begin_nested():
-                site_row = await db.get(Site, int(site_id))
-                if site_row is not None and fields:
-                    await _fill_pop(
-                        db, site_row, fields, overwrite=bool(data.get("overwrite_coords"))
-                    )
-                node = await inv.create_node(
-                    db,
-                    mgmt_ip=str(cand.mgmt_ip),
-                    site_id=int(site_id),
-                    role=inv.NodeRole(data.get("role") or inv.NodeRole.OTHER.value),
-                    snmp_credential_id=data.get("credential_id"),
-                    hint_vendor=data.get("hint_vendor"),
-                    hint_model=data.get("hint_model"),
-                )
-                if data.get("name"):
-                    node.sys_name = str(data["name"])[:255]
-                    node.attrs = {**(node.attrs or {}), "given_name": node.sys_name}
-        except (inv.InventoryError, pops.PopError, ValueError) as exc:
-            cand.status = Status.DUPLICATE if "Ya existe" in str(exc) else Status.INVALID
-            cand.problem = str(exc)
-            continue
-        cand.status = Status.ADDED
-        cand.node_id = node.id
-        cand.decided_by = user_id
-        cand.decided_at = now
-        created.append(node)
-    await db.flush()
-    return created
-
-
-async def _create_pop(db: AsyncSession, text: str, fields: dict[str, Any]) -> Site:
-    """A POP that a pasted list names and does not exist: the text is its mnemonic when it is a
-    valid one (FS764), else (an old list with names) its name."""
-    try:
-        code = pops.validate_nemonico(text)
-    except pops.PopError:
-        code = None
-    name = (fields.get("name") or text)[:120]
-    site = await inv.save_site(db, site=None, name=name)
-    if code:
-        await pops.apply_fields(db, site, nemonico=code)
-    return site
-
-
 async def reject(db: AsyncSession, batch: str, *, user_id: int | None) -> int:
     rows = [r for r in await batch_rows(db, batch) if r.status == Status.PENDING]
     now = datetime.now(UTC)
@@ -367,7 +159,9 @@ async def reject(db: AsyncSession, batch: str, *, user_id: int | None) -> int:
 # apart (a profile), so a file can never inject secrets, and a "community" column is never read.
 TARGETS: dict[str, str] = {
     "ip": "IP de gestión",
-    "nombre": "Hostname",
+    "ip_safe": "IP safe",
+    "nombre": "Nodo (nombre / hostname)",
+    "tipo_nodo": "Tipo de nodo (ATN, ACSR, R6K, PE, OTRO)",
     "pop": "POP (nemónico)",
     "pop_nombre": "Nombre del POP",
     "tipo": "Tipo de POP",
@@ -383,10 +177,12 @@ TARGETS: dict[str, str] = {
 }
 _GUESS = {
     "ip": ("ip", "ip_noc", "mgmt_ip", "ip_gestion", "ip gestion", "ip de gestión", "address"),
-    "nombre": ("hostname", "nombre", "name", "sysname", "equipo", "host"),
+    "ip_safe": ("ip_safe", "ip safe", "ip_segura", "safe_ip"),
+    "nombre": ("hostname", "nombre", "nodo", "name", "sysname", "equipo", "host"),
+    "tipo_nodo": ("tipo_nodo", "tipo nodo", "tipo de nodo"),
     "pop": ("pop", "nemonico", "nemónico", "sitio", "site", "equipo_pop"),
     "pop_nombre": ("nombre_pop", "nombre pop", "nombre sitio", "pop_nombre", "nombre del pop"),
-    "tipo": ("tipo", "tipo_pop", "tipo pop", "tipo_sitio"),
+    "tipo": ("tipo", "tipo_pop", "tipo pop", "tipo_sitio"),  # the POP's type
     "vendor": ("vendor", "fabricante", "marca"),
     "modelo": ("modelo", "model"),
     "rol": ("rol", "role", "tipo_equipo"),
@@ -414,7 +210,8 @@ class ImportOptions:
     extract: bool = True  # derive the mnemonic from the hostname when the column is empty
     on_existing: str = "skip"  # skip | update
     default_role: str = "otro"
-    discover: bool = False  # queue the onboarding pipeline for the new nodes
+    discover: bool = True  # queue the full onboarding pipeline for the new nodes (staggered)
+    default_pop_id: int | None = None  # the POP of the rows that do not name one
     overwrite_coords: bool = (
         False  # replace the coordinates a POP already has (shown in the preview)
     )
@@ -486,11 +283,13 @@ async def preview_mapped(
     default_role = roles.get(options.default_role.lower(), inv.NodeRole.OTHER.value)
     creds = {c.name.lower(): c.id for c in (await db.execute(select(SnmpCredential))).scalars()}
     types = {t.code for t in (await db.execute(select(PopType))).scalars()}
-    by_nem: dict[str, Site] = {
-        s.nemonico: s
-        for s in (await db.execute(select(Site).where(Site.nemonico.is_not(None)))).scalars()
-        if s.nemonico
-    }
+    node_types = {t.code for t in await inv.node_type_codes(db)}
+    all_sites = list(
+        (await db.execute(select(Site).where(Site.attrs["internal"].astext.is_(None)))).scalars()
+    )
+    by_nem: dict[str, Site] = {s.nemonico: s for s in all_sites if s.nemonico}
+    by_name: dict[str, Site] = {s.name.lower(): s for s in all_sites}  # old lists name the POP
+    by_id: dict[int, Site] = {s.id: s for s in all_sites}
     existing: dict[str, tuple[int, int, str | None]] = {
         str(ip): (nid, sid, nem)
         for ip, nid, sid, nem in await db.execute(
@@ -512,10 +311,19 @@ async def preview_mapped(
         name = _cell(row, mapping, "nombre")
         vendor = _cell(row, mapping, "vendor")
         raw_role = _cell(row, mapping, "rol")
-        role = roles.get(raw_role.lower()) if raw_role else default_role
+        tipo_nodo = _cell(row, mapping, "tipo_nodo").upper()
+        if tipo_nodo and tipo_nodo not in node_types:
+            notes.append(f"tipo de nodo «{tipo_nodo}» no existe: se ignora")
+            tipo_nodo = ""
+        type_role = inv.role_for_tipo(tipo_nodo)  # the role a type gives when the row says none
+        role = (
+            roles.get(raw_role.lower())
+            if raw_role
+            else (type_role.value if type_role else default_role)
+        )
         if role is None:
-            role = default_role
-            notes.append(f"rol «{raw_role}» no reconocido: se usa «{default_role}»")
+            role = type_role.value if type_role else default_role
+            notes.append(f"rol «{raw_role}» no reconocido: se usa «{role}»")
         ext = nemonico_rules.extract(
             rules if options.extract else [],
             hostname=name,
@@ -524,13 +332,31 @@ async def preview_mapped(
             column=_cell(row, mapping, "pop"),
         )
         nem = ext.nemonico
+        col_pop = _cell(row, mapping, "pop")
+        pop_site = by_nem.get(nem) if nem else None
         if ext.status == "invalid":
             if ext.source == "columna":
-                problems.append(f"POP no válido: {ext.reason}")
+                named = by_name.get(col_pop.lower())  # an old list names the POP instead
+                if named is not None:
+                    pop_site, nem = named, named.nemonico
+                else:
+                    problems.append(
+                        f"el POP «{col_pop}» no existe y no es un nemónico válido ({ext.reason})"
+                    )
             else:
                 notes.append(f"nemónico dudoso ({ext.reason}): queda sin POP")
         elif ext.status == "none" and options.mode == "pops":
             problems.append("la fila no tiene nemónico")
+        if pop_site is None and nem is None and not col_pop and options.default_pop_id:
+            pop_site = by_id.get(options.default_pop_id)  # the batch's POP
+            nem = pop_site.nemonico if pop_site else None
+        safe_ip = ""
+        raw_safe = _cell(row, mapping, "ip_safe")
+        if raw_safe:
+            try:
+                safe_ip = inv.normalize_ip(raw_safe)
+            except inv.InventoryError:
+                problems.append(f"IP safe inválida: {raw_safe!r}")
         pop_fields: dict[str, Any] = {
             "name": _cell(row, mapping, "pop_nombre"),
             "tipo": _cell(row, mapping, "tipo").upper(),
@@ -555,7 +381,6 @@ async def preview_mapped(
         if cred_name and cred_id is None:
             problems.append(f"el perfil SNMP «{cred_name}» no existe")
         key = nem or ""
-        pop_site = by_nem.get(nem) if nem else None
         if nem and pop_site is None:
             new_pops.add(nem)
         site_id = pop_site.id if pop_site else None
@@ -571,7 +396,7 @@ async def preview_mapped(
             key = nem or ""
             if not problems:
                 if key in seen:
-                    status, problems = Status.DUPLICATE, [f"POP repetido (fila {seen[key]})"]
+                    status, problems = Status.DUPLICATE, [f"POP repetido (línea {seen[key]})"]
                 elif pop_site is not None:
                     diff = _pop_diff(pop_site, pop_fields, options.overwrite_coords)
                     if not diff:
@@ -591,11 +416,15 @@ async def preview_mapped(
                 problems.append(str(exc))
             if not problems and ip is not None:
                 if ip in seen:
-                    status, problems = Status.DUPLICATE, [f"IP repetida (fila {seen[ip]})"]
+                    status, problems = Status.DUPLICATE, [f"IP repetida (línea {seen[ip]})"]
                 elif ip in existing:
                     _nid, cur_site, cur_nem = existing[ip]
-                    if nem is None or nem == cur_nem:
-                        status, problems = Status.DUPLICATE, ["ya existe, sin cambios"]
+                    same_pop = (pop_site is not None and pop_site.id == cur_site) or (
+                        (pop_site is None and nem is None) or nem == cur_nem
+                    )
+                    if same_pop:
+                        status = Status.DUPLICATE
+                        problems = ["ya existe un nodo con esa IP (sin cambios)"]
                     elif options.on_existing == "update":
                         action = "update"
                         notes.append(f"se moverá de «{cur_nem or 'sin POP'}» a «{nem}»")
@@ -609,9 +438,14 @@ async def preview_mapped(
                 seen[ip] = line_no
         if problems and status == Status.PENDING:
             status = Status.INVALID
-        if nem is None and options.mode == "nodes" and status == Status.PENDING:
+        if (
+            pop_site is None
+            and nem is None
+            and options.mode == "nodes"
+            and status == Status.PENDING
+        ):
             status = Status.INVALID
-            problems.append("sin POP: indique el nemónico del POP (columna POP) en esa fila")
+            problems.append("sin POP: indique el nemónico del POP (columna sitio) en esa fila")
         out.append(
             {
                 "batch": batch,
@@ -624,12 +458,15 @@ async def preview_mapped(
                     "ip": _cell(row, mapping, "ip"),
                     "name": name,
                     "nemonico": nem,
+                    "pop_label": nem or (pop_site.name if pop_site else None),
                     "extraction": {"source": ext.source, "rule": ext.rule, "status": ext.status},
                     "pop": pop_fields,
                     "overwrite_coords": options.overwrite_coords,
                     "pop_new": bool(nem and pop_site is None),
                     "site_id": site_id,
                     "role": role,
+                    "safe_ip": safe_ip,
+                    "tipo_nodo": tipo_nodo,
                     "hint_vendor": vendor,
                     "hint_model": _cell(row, mapping, "modelo"),
                     "credential_id": cred_id,
@@ -705,6 +542,13 @@ async def _confirm_import(
     async def ensure_pop(data: dict[str, Any]) -> Site | None:
         nem = data.get("nemonico")
         fields = data.get("pop") or {}
+        if data.get("site_id"):  # an existing POP (by mnemonic or, in old lists, by name)
+            existing_site = await db.get(Site, int(data["site_id"]))
+            if existing_site is not None:
+                await _fill_pop(
+                    db, existing_site, fields, overwrite=bool(data.get("overwrite_coords"))
+                )
+                return existing_site
         if not nem:
             raise inv.InventoryError("sin POP: falta el nemónico del POP")
         site = by_nem.get(nem)
@@ -735,6 +579,10 @@ async def _confirm_import(
                             )
                         ).scalar_one()
                         node.site_id = site.id
+                        if data.get("safe_ip") and not node.safe_ip:  # complete, never replace
+                            node.safe_ip = data["safe_ip"]
+                        if data.get("tipo_nodo") and not node.tipo:
+                            node.tipo = data["tipo_nodo"]
                         if data.get("name"):
                             node.attrs = {
                                 **(node.attrs or {}),
@@ -749,6 +597,8 @@ async def _confirm_import(
                             snmp_credential_id=data.get("credential_id"),
                             hint_vendor=data.get("hint_vendor"),
                             hint_model=data.get("hint_model"),
+                            safe_ip=data.get("safe_ip") or None,
+                            tipo=data.get("tipo_nodo") or None,
                         )
                         if data.get("name"):
                             node.sys_name = str(data["name"])[:255]
