@@ -154,6 +154,25 @@ async def nodes_for_scope(db: AsyncSession, scope_type: str, scope_value: str) -
     return list((await db.execute(stmt)).scalars())
 
 
+def item_key(item: CatalogItem) -> str:
+    """Identity of a catalog item across re-discoveries: metric + instance (never the row id)."""
+    return f"{item.metric_key}|{item.instance}"
+
+
+def overrides_of(node_attrs: dict[str, Any] | None) -> tuple[set[str], set[str]]:
+    """The operator's per-item exceptions on a node: (include, exclude) item keys. They only record
+    the DIFFERENCE with what the node's rules choose; nothing here names an OID."""
+    raw = (node_attrs or {}).get("monitor_overrides") or {}
+    return set(raw.get("include") or []), set(raw.get("exclude") or [])
+
+
+def item_default(
+    rule: RuleView | None, item: CatalogItem, comp: NodeComponent | None, mon: MonitoredItem | None
+) -> bool:
+    """Would the node's saved rule for this category activate the item (before exceptions)?"""
+    return rule is not None and _item_matches(rule, item, comp, mon)
+
+
 async def _plan(
     db: AsyncSession,
     rules: list[RuleView],
@@ -166,6 +185,13 @@ async def _plan(
     if not node_ids:
         return todo, prev
     by_cat = {r.category: r for r in rules}
+    excluded: dict[int, set[str]] = {}
+    for nid, nattrs in (
+        await db.execute(select(Node.id, Node.attrs).where(Node.id.in_(node_ids)))
+    ).all():
+        ex = overrides_of(nattrs)[1]
+        if ex:
+            excluded[nid] = ex
     res = await db.execute(
         select(CatalogItem, MonitoredItem, NodeComponent)
         .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
@@ -180,6 +206,8 @@ async def _plan(
         if only_items is not None and item.id not in only_items:
             continue
         rule = by_cat[item.category]
+        if item_key(item) in excluded.get(item.node_id, ()):
+            continue  # the operator turned this one off on this node
         if not _item_matches(rule, item, comp, mon):
             continue
         if mon is not None:
@@ -343,16 +371,75 @@ async def apply_node_categories(
 ) -> int:
     """Activate what the node was imported to monitor: its ``monitor_rules`` (the selectors of the
     monitoring-policy table: recommended or all, only up, with traffic...) or, for older nodes,
-    every item of its ``monitor_categories``. The discovery itself is not reduced: this only chooses
-    what is monitored. Returns how many items were activated."""
+    every item of its ``monitor_categories``; plus the items the operator ticked one by one
+    (``monitor_overrides.include``). Items the operator turned off are skipped by the plan. The
+    discovery itself is not reduced: this only chooses what is monitored. Returns how many items
+    were activated."""
     attrs = node.attrs or {}
     raw = attrs.get("monitor_rules") or rules_from_categories(attrs.get("monitor_categories") or [])
     rules = views_from_dicts(raw)
-    if not rules:
-        return 0
-    return (
-        await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)
-    ).to_activate
+    activated = 0
+    if rules:
+        activated = (
+            await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)
+        ).to_activate
+    include = overrides_of(attrs)[0]
+    if include:
+        res = await db.execute(
+            select(CatalogItem, MonitoredItem)
+            .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+            .where(CatalogItem.node_id == node.id, CatalogItem.gone_at.is_(None))
+        )
+        for item, mon in res:
+            if (
+                mon is None
+                and item_key(item) in include
+                and (only_items is None or item.id in only_items)
+            ):
+                db.add(
+                    MonitoredItem(
+                        catalog_item_id=item.id,
+                        interval_s=item.suggested_interval_s,
+                        enabled=True,
+                        origin="manual",
+                        created_by=user_id,
+                    )
+                )
+                activated += 1
+        await db.flush()
+    return activated
+
+
+async def set_item_choice(
+    db: AsyncSession, node: Node, item: CatalogItem, want: bool, *, user_id: int | None
+) -> bool:
+    """The operator ticks or unticks ONE item of this node's catalog. Stored as the difference with
+    the node's saved rules (``monitor_overrides``) and applied now: an unticked item that was being
+    monitored stops (its ``monitored_item`` is deleted; the history stays). Returns ``want``."""
+    attrs = dict(node.attrs or {})
+    rules = {v.category: v for v in views_from_dicts(attrs.get("monitor_rules") or [])}
+    comp = await db.get(NodeComponent, item.component_id) if item.component_id else None
+    mon = (
+        await db.execute(select(MonitoredItem).where(MonitoredItem.catalog_item_id == item.id))
+    ).scalar_one_or_none()
+    default = item_default(rules.get(item.category), item, comp, mon)
+    include, exclude = overrides_of(attrs)
+    key = item_key(item)
+    include.discard(key)
+    exclude.discard(key)
+    if want and not default:
+        include.add(key)
+    elif not want and default:
+        exclude.add(key)
+    attrs["monitor_overrides"] = {"include": sorted(include), "exclude": sorted(exclude)}
+    node.attrs = attrs
+    if want and mon is None:
+        db.add(MonitoredItem(catalog_item_id=item.id, interval_s=item.suggested_interval_s,
+                             enabled=True, origin="manual", created_by=user_id))  # fmt: skip
+    elif not want and mon is not None:
+        await db.delete(mon)
+    await db.flush()
+    return want
 
 
 async def add_binding(db: AsyncSession, policy_id: int, scope_type: str, scope_value: str) -> bool:
@@ -450,13 +537,17 @@ __all__ = [
     "apply_rules",
     "bindings_for_node",
     "create_policy",
+    "item_default",
+    "item_key",
     "nodes_for_scope",
+    "overrides_of",
     "parse_categories",
     "parse_match",
     "preview",
     "rules_from_categories",
     "rules_from_form",
     "rules_of",
+    "set_item_choice",
     "update_policy",
     "validate_rules",
     "views_from_dicts",

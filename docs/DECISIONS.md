@@ -925,3 +925,8 @@ Mismo criterio que ATN: solo rellena un tipo vacío, marcado `auto`, y nunca pis
 - Permisos: un nodo, rol operador (pantalla de confirmación); borrado masivo (selección de la lista de nodos) y borrado de POP, solo administrador.
 - Confirmación escrita (teclear la cantidad) desde 20 nodos (`CONFIRM_THRESHOLD`).
 - POP con nodos: por defecto se **mueven a otro POP**; «borrar también los nodos» es opción explícita. El POP sin nodos se borra directo. El borrado por API (`DELETE /api/v1/pops/{nemonico}`) sigue negándose si tiene nodos.
+
+### Adenda ADR-047 — Ítem por ítem en «Qué monitorear» del nodo (2026-11-15)
+- En la ficha del nodo cada categoría se expande y lista los ítems **reales** del catálogo del nodo (nombre, ★, origen), con una casilla por ítem; marcar o desmarcar actúa al instante y se audita (`node.monitor_item`). Es una capa sobre lo existente: **sin migración**, `monitoring_policy` y `monitored_item` no cambian.
+- La diferencia con la regla guardada se guarda en `node.attrs.monitor_overrides = {include, exclude}`, por **métrica + instancia** (sobrevive al re-descubrimiento). Un ítem excluido que se monitoreaba **se desactiva** (se borra su `monitored_item`; el histórico queda); las reglas, los vínculos de política y el re-descubrimiento respetan las exclusiones; volver a lo que dice la regla borra la excepción.
+- Las excepciones son del nodo y de su propio catálogo: no se agrega ninguna lista de métricas a las políticas (ADR-024). En la importación no hay catálogo todavía, así que ahí sigue categoría + selectores; el detalle fino se hace en la ficha del nodo.

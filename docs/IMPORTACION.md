@@ -82,3 +82,7 @@ nodo entra a su catálogo (categoría «Ítems por OID») y se monitorea con el 
 
 El **tipo de nodo** se sugiere solo tras identificar el equipo cuando el perfil lo declara (hoy: ATN de Huawei) y el campo está vacío; se marca «detectado por el perfil»
 y se puede cambiar. Un tipo elegido por el operador nunca se pisa.
+
+## Elegir ítem por ítem (ficha del nodo)
+
+En «Qué monitorear» de un nodo ya descubierto, cada categoría se expande y muestra los ítems que el descubrimiento encontró, con una casilla por ítem (★ = recomendado). Parten de la regla guardada arriba; marcar o desmarcar uno actúa al instante y queda como excepción de ese nodo (la regla no cambia, y un re-descubrimiento la respeta). Desmarcar un ítem que se monitoreaba lo desactiva; su histórico se conserva. En la importación todavía no hay catálogo, por eso allí solo se elige por categoría; el detalle se hace después en cada nodo.

@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ztnms.core import (
     auth,
@@ -773,6 +773,101 @@ async def node_monitor_save(request: Request, db: DB, info: Adder, node_id: int)
     )  # fmt: skip
     await db.commit()
     return await _node_monitor_page(request, db, info, node, saved=f"{activated} ítems activados.")
+
+
+ITEMS_PER_PAGE = 50
+
+
+async def _node_item_rows(
+    db: Any, node: Node, category: str, *, q: str = "", page: int = 1, only_id: int | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """The items of one category of this node's catalog with their state: what the node's saved
+    rule would activate, and what is monitored now. Never an OID: the operator reads names."""
+    from ztnms.core.models import CatalogItem, MonitoredItem, NodeComponent
+
+    rules = {
+        v.category: v
+        for v in monpolicy.views_from_dicts((node.attrs or {}).get("monitor_rules") or [])
+    }
+    include, exclude = monpolicy.overrides_of(node.attrs)
+    stmt = (
+        select(CatalogItem, MonitoredItem, NodeComponent)
+        .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+        .outerjoin(NodeComponent, NodeComponent.id == CatalogItem.component_id)
+        .where(CatalogItem.node_id == node.id, CatalogItem.gone_at.is_(None),
+               CatalogItem.origin == "discovery", CatalogItem.category == category)
+        .order_by(CatalogItem.metric_key, NodeComponent.name, CatalogItem.instance)
+    )  # fmt: skip
+    if only_id is not None:
+        stmt = stmt.where(CatalogItem.id == only_id)
+    if q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(
+            CatalogItem.metric_key.ilike(like)
+            | CatalogItem.instance.ilike(like)
+            | NodeComponent.name.ilike(like)
+        )
+    total = int(
+        (
+            await db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))
+        ).scalar_one()
+    )
+    stmt = stmt.limit(ITEMS_PER_PAGE).offset((page - 1) * ITEMS_PER_PAGE)
+    rows = []
+    for item, mon, comp in (await db.execute(stmt)).all():
+        key = monpolicy.item_key(item)
+        rows.append({
+            "id": item.id, "metric": item.metric_key, "name": (comp.name if comp else None) or item.instance or "",  # noqa: E501
+            "unit": item.unit or "", "star": item.recommended, "on": mon is not None,
+            "default": monpolicy.item_default(rules.get(item.category), item, comp, mon),
+            "changed": key in include or key in exclude,
+        })  # fmt: skip
+    return rows, total
+
+
+@pages.get("/fragments/node/{node_id}/monitor/items")
+async def node_monitor_items(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    """The items of one category, to tick or untick one by one (HTMX, paginated and filterable)."""
+    from ztnms.core.policy import Category
+
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    category = request.query_params.get("category", "")
+    if category not in {c.value for c in Category}:
+        raise HTTPException(422, "Categoría inválida.")
+    qp = request.query_params
+    page = int(qp["page"]) if qp.get("page", "").isdigit() and int(qp["page"]) > 0 else 1
+    q = qp.get("q", "")
+    rows, total = await _node_item_rows(db, node, category, q=q, page=page)
+    return render(
+        request, "discovery/_node_items.html", info, node=node, category=category, rows=rows,
+        total=total, page=page, pages=max(1, -(-total // ITEMS_PER_PAGE)), q=q,
+    )  # fmt: skip
+
+
+@pages.post("/nodes/{node_id}/monitor/item", dependencies=[CSRF])
+async def node_monitor_item(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    """Tick or untick ONE catalog item of this node; applies now and is audited."""
+    from ztnms.core.models import CatalogItem
+
+    node = await db.get(Node, node_id)
+    form = await request.form()
+    item_id = str(form.get("item_id") or "")
+    item = await db.get(CatalogItem, int(item_id)) if item_id.isdigit() else None
+    if node is None or item is None or item.node_id != node.id or item.origin != "discovery":
+        raise HTTPException(404, "Ítem no encontrado en este nodo.")
+    want = bool(form.get("on"))
+    await monpolicy.set_item_choice(db, node, item, want, user_id=info.user.id)
+    await audit_action(
+        request, db, "node.monitor_item", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: {item.metric_key} {item.instance or ''} "
+        f"{'activado' if want else 'desactivado'} a mano",
+        after={"metric": item.metric_key, "instance": item.instance, "monitored": want},
+    )  # fmt: skip
+    await db.commit()
+    rows, _ = await _node_item_rows(db, node, item.category, only_id=item.id)
+    return render(request, "discovery/_node_item_row.html", info, node=node, r=rows[0])
 
 
 @pages.post("/nodes/{node_id}/items/test", dependencies=[CSRF])

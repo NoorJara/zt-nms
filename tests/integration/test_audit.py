@@ -107,6 +107,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/{batch}/probe"): "batch_sample.probe",
     ("POST", "/m/discovery/bulk/{batch}/probe/{row_id}"): "batch_sample.probe",
     ("POST", "/m/discovery/nodes/{node_id}/monitor"): "node.monitor",
+    ("POST", "/m/discovery/nodes/{node_id}/monitor/item"): "node.monitor_item",
     ("POST", "/m/discovery/nodes/{node_id}/items/test"): "node_item.test",
     ("POST", "/m/discovery/nodes/{node_id}/items"): "node_item.create",
     ("POST", "/m/discovery/bulk/{batch}/items"): "batch_item.create",
@@ -380,6 +381,26 @@ def test_every_write_action_is_audited_without_secrets(
     # what to monitor on one node: save the selectors, test and save an OID item
     node_item = {"csrf_token": token, "name": "Aud nodo item", "oid": "1.3.6.1.2.1.25.3.3.1.2"}
     web.post(f"/m/discovery/nodes/{node}/monitor", data={"csrf_token": token, "use_base": "1"})
+
+    async def _discovered_item() -> int:
+        from ztnms.core.models import CatalogItem as _Cat
+
+        eng = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(eng)() as s_db:
+                cat = _Cat(node_id=node, category="base", metric_key="cpu.usage", instance="",
+                           oid="1.3.6.1.2.1.25.3.3.1.2", value_type="gauge", recommended=True,
+                           suggested_interval_s=300)  # fmt: skip
+                s_db.add(cat)
+                await s_db.commit()
+                return int(cat.id)
+        finally:
+            await eng.dispose()
+
+    web.post(
+        f"/m/discovery/nodes/{node}/monitor/item",
+        data={"csrf_token": token, "item_id": str(run(_discovered_item())), "on": "1"},
+    )
     web.post(f"/m/discovery/nodes/{node}/items/test", data=node_item)
     web.post(f"/m/discovery/nodes/{node}/items", data=node_item)
     renamed = web.post(

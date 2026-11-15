@@ -8,6 +8,13 @@
     {% include "_monpolicy_rules_table.html" %}
     <button type="submit" class="primary">Guardar y activar</button>
   </form>
+  <h3>Ítem por ítem</h3>
+  <p class="small">Lo que el descubrimiento encontró en este nodo, por categoría. Las casillas parten de la regla <strong>guardada</strong> arriba; marcar o desmarcar uno actúa al instante y queda como excepción de este nodo (no cambia la regla).</p>
+  {% for c in categories %}
+  <details class="item-cat" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor/items?category={{ c.value }}" hx-trigger="toggle once" hx-target="find .items-body" hx-swap="innerHTML"><summary>{{ c.label }}</summary>
+    <div class="items-body"><p class="muted small">Cargando…</p></div>
+  </details>
+  {% endfor %}
   <h3>Qué se puede monitorear en este nodo</h3>
   <p class="small">Lo que el catálogo del nodo realmente tiene. Lo que falte se puede cubrir con un ítem por OID.</p>
   {% set gap_url = '/inventory/nodes/' ~ node.id ~ '?gap=' %}{% set gap_hx = '/m/discovery/fragments/node/' ~ node.id ~ '/monitor?gap=' %}
