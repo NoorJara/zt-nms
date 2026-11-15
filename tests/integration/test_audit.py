@@ -104,6 +104,9 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/{batch}/discard"): "candidate.reject",
     ("POST", "/m/discovery/bulk/{batch}/probe"): "batch_sample.probe",
     ("POST", "/m/discovery/bulk/{batch}/probe/{row_id}"): "batch_sample.probe",
+    ("POST", "/m/discovery/nodes/{node_id}/monitor"): "node.monitor",
+    ("POST", "/m/discovery/nodes/{node_id}/items/test"): "node_item.test",
+    ("POST", "/m/discovery/nodes/{node_id}/items"): "node_item.create",
     ("POST", "/m/discovery/bulk/{batch}/items"): "batch_item.create",
     ("POST", "/m/discovery/bulk/{batch}/items/test"): "batch_item.test",
     ("POST", "/m/discovery/bulk/{batch}/items/{item_id}/delete"): "batch_item.delete",
@@ -372,6 +375,11 @@ def test_every_write_action_is_audited_without_secrets(
         web.post(f"{batch_url}/{decision}", data={"csrf_token": token})
         if decision == "confirm":
             run(_drain_jobs(settings))  # the import runs in the background: leave no job behind
+    # what to monitor on one node: save the selectors, test and save an OID item
+    node_item = {"csrf_token": token, "name": "Aud nodo item", "oid": "1.3.6.1.2.1.25.3.3.1.2"}
+    web.post(f"/m/discovery/nodes/{node}/monitor", data={"csrf_token": token, "use_base": "1"})
+    web.post(f"/m/discovery/nodes/{node}/items/test", data=node_item)
+    web.post(f"/m/discovery/nodes/{node}/items", data=node_item)
     renamed = web.post(
         f"/inventory/nodes/{node}/name",
         data={"csrf_token": token, "display_name": "Nombre auditado"},

@@ -84,3 +84,30 @@ def coverage(
                     row[vendor] = Cell("no", "los perfiles de este vendor no lo describen")
         table[key] = row
     return table
+
+
+NODE_COLUMN = "Este nodo"
+
+
+def node_coverage(items: list[tuple[str, str]]) -> dict[str, dict[str, Cell]]:
+    """The same table for ONE discovered node, from what its catalog really has (not from what the
+    profiles describe): ``items`` are (metric_key, category) of its live catalog items. A request
+    nothing in the catalog answers is a gap the operator can cover with an OID item."""
+    metrics = {m for m, _c in items}
+    categories = {c for _m, c in items}
+    table: dict[str, dict[str, Cell]] = {}
+    for key, _label, wanted in REQUESTED:
+        if wanted is None:
+            cell = Cell("no", "ningún perfil lo cubre")
+        elif wanted == ():  # LLDP: by CLI, so «yes» only once the discovery has found neighbours
+            cell = (
+                Cell("yes")
+                if "lldp" in categories
+                else Cell("cli", "por CLI (requiere credencial CLI)")
+            )
+        elif any(m == w or m.startswith(w) for w in wanted for m in metrics):
+            cell = Cell("yes")
+        else:
+            cell = Cell("no", "el equipo no lo expone o el discovery no lo encontró")
+        table[key] = {NODE_COLUMN: cell}
+    return table

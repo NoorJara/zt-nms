@@ -42,3 +42,17 @@ def test_coverage_marks_gaps_and_cli() -> None:
     assert table["lldp"]["(sin vendor)"].state == "cli"
     assert table["cpu"]["(sin vendor)"].state in {"yes", "unknown"}
     assert set(cap.GAP_CATEGORY) == {k for k, _l, _w in cap.REQUESTED}
+
+
+def test_node_coverage_reads_the_real_catalog() -> None:
+    items = [("cpu.usage", "base"), ("mem.usage", "base"), ("if.oper_status", "interfaces"),
+             ("ospf.neighbor_state", "protocols")]  # fmt: skip
+    table = cap.node_coverage(items)
+    col = cap.NODE_COLUMN
+    assert table["cpu"][col].state == "yes"
+    assert table["ospf"][col].state == "yes"
+    assert table["bgp"][col].state == "no"  # nothing in the catalog answers it: a gap
+    assert table["opticas"][col].state == "no"
+    assert table["procesos"][col].state == "no"
+    assert table["lldp"][col].state == "cli"
+    assert cap.node_coverage([*items, ("lldp.neighbor", "lldp")])["lldp"][col].state == "yes"

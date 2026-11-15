@@ -709,6 +709,138 @@ async def bulk_item_add(request: Request, db: DB, info: Adder, batch: str) -> Re
     return RedirectResponse(f"{base}&item_saved=1", status_code=303)
 
 
+# --- «what to monitor» of ONE node (the same blocks as the import preview) -----------------------
+
+
+async def _node_monitor_page(
+    request: Request, db: Any, info: Any, node: Node, **msg: Any
+) -> Response:
+    """The fragment of the node page: the category table (prefilled with the node's rules), what the
+    node's catalog covers, and the OID item form. Reuses the import's partials."""
+    from ztnms.core.models import CatalogItem
+    from ztnms.core.policy import Category
+    from ztnms.modules.discovery import capabilities
+
+    raw = (node.attrs or {}).get("monitor_rules") or []
+    rules = {v.category: v for v in monpolicy.views_from_dicts(raw)}
+    rows = (
+        await db.execute(
+            select(CatalogItem.metric_key, CatalogItem.category, CatalogItem.origin,
+                   CatalogItem.attrs, CatalogItem.oid)
+            .where(CatalogItem.node_id == node.id, CatalogItem.gone_at.is_(None))
+        )
+    ).all()  # fmt: skip
+    mine = [(m, c) for m, c, o, _a, _oid in rows if o == "discovery"]
+    customs = [(a or {}, oid, m) for m, _c, o, a, oid in rows if o == "custom"]
+    return render(
+        request, "discovery/node_monitor.html", info, node=node, rules=rules,
+        categories=list(Category), requested=[(k, v) for k, v, _w in capabilities.REQUESTED],
+        columns=[capabilities.NODE_COLUMN], coverage=capabilities.node_coverage(mine),
+        gap_of=capabilities.GAP_CATEGORY, customs=customs, sample_ips=[str(node.mgmt_ip)],
+        value_types=custom_items.VALUE_TYPE_LABELS, gap=request.query_params.get("gap", ""),
+        **msg,
+    )  # fmt: skip
+
+
+@pages.get("/fragments/node/{node_id}/monitor")
+async def node_monitor_fragment(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    return await _node_monitor_page(request, db, info, node)
+
+
+@pages.post("/nodes/{node_id}/monitor", dependencies=[CSRF])
+async def node_monitor_save(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    """Save what this node monitors (the selectors of a monitoring policy); activates it now."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    rules = monpolicy.rules_from_form(await request.form())
+    try:
+        monpolicy.views_from_dicts(rules)  # validates the selectors
+    except (monpolicy.MonPolicyError, ValueError) as exc:
+        return await _node_monitor_page(request, db, info, node, error=str(exc))
+    attrs = dict(node.attrs or {})
+    attrs["monitor_rules"] = rules
+    node.attrs = attrs
+    activated = await monpolicy.apply_node_categories(db, node, user_id=info.user.id)
+    await audit_action(
+        request, db, "node.monitor", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: qué monitorear guardado ({len(rules)} categorías, "
+        f"{activated} ítems activados)",
+        after={"categories": [r["category"] for r in rules], "activated": activated},
+    )  # fmt: skip
+    await db.commit()
+    return await _node_monitor_page(request, db, info, node, saved=f"{activated} ítems activados.")
+
+
+@pages.post("/nodes/{node_id}/items/test", dependencies=[CSRF])
+async def node_item_test(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    """A read-only SNMP GET of the OID against this node, before saving the item."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    message, ok, value = "", False, ""
+    try:
+        spec = _item_form(form)
+        eff = await inv.effective_profile(
+            db, get_box(request), node_cred_id=node.snmp_credential_id, site_id=node.site_id,
+            role=node.role,
+        )  # fmt: skip
+        if eff is None:
+            raise custom_items.CustomItemError("El nodo no tiene perfil SNMP para probar.")
+        async with SnmpClient(str(node.mgmt_ip), eff.profile, timeout=3.0, retries=0) as client:
+            got = await client.get([spec.oid])
+        raw = got.get(spec.oid)
+        if raw is None:
+            message = f"{node.mgmt_ip} respondió, pero no tiene ese OID."
+        else:
+            ok, value = True, str(raw)[:120]
+            message = f"{node.mgmt_ip} devolvió «{value}»."
+    except custom_items.CustomItemError as exc:
+        message = str(exc)
+    except SnmpError as exc:
+        message = f"Sin respuesta: {exc.message}"
+    except (TimeoutError, OSError):
+        message = "Sin respuesta: tiempo de espera agotado."
+    await audit_action(
+        request, db, "node_item.test", object_type="node", object_id=node.id,
+        summary=f"Lectura de prueba de «{form.get('name', '')}» en {node.mgmt_ip}: "
+        f"{'ok' if ok else 'sin dato'}",
+    )  # fmt: skip
+    await db.commit()
+    return render(request, "discovery/_item_test.html", info, ok=ok, message=message, value=value)
+
+
+@pages.post("/nodes/{node_id}/items", dependencies=[CSRF])
+async def node_item_add(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    """Define an OID item on this node: it joins its catalog (origin custom) and is monitored."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    try:
+        spec = _item_form(form)
+        created = await custom_items.add_to_node(db, node, spec, user_id=info.user.id)
+        if created is None:
+            raise custom_items.CustomItemError("Este nodo ya tiene un ítem con ese nombre.")
+    except custom_items.CustomItemError as exc:
+        return await _node_monitor_page(request, db, info, node, item_error=str(exc))
+    verified = form.get("verified_value", "")
+    await audit_action(
+        request, db, "node_item.create", object_type="node", object_id=node.id,
+        summary=f"Ítem por OID «{spec.name}» definido en {node.mgmt_ip} "
+        + ("(verificado)" if verified else "(no verificado)"),
+        after={"name": spec.name, "oid": spec.oid, "verified": bool(verified)},
+    )  # fmt: skip
+    await db.commit()
+    return await _node_monitor_page(
+        request, db, info, node, item_saved=f"Ítem «{spec.name}» agregado y en monitoreo."
+    )
+
+
 @pages.post("/bulk/{batch}/probe", dependencies=[CSRF])
 async def bulk_probe_start(request: Request, db: DB, info: Adder, batch: str) -> Response:
     """The sample: one node per vendor/type. Each row then loads its own result (progress), so

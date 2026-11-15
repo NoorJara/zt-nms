@@ -1,0 +1,13 @@
+{# What can be monitored, per request: one column per vendor (import) or per node. Needs `columns`,
+   `coverage` (request -> column -> cell), `requested`, `gap_of`, `gap_url` (ends with «gap=») and,
+   optionally, `gap_hx` (an hx-get base, so the link swaps a fragment instead of reloading). #}
+  <div class="table-wrap"><table class="table compact">
+    <thead><tr><th>Se pide</th>{% for v in columns %}<th>{{ v }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>
+    {% for key, label in requested %}
+    <tr><td>{{ label }}</td>
+      {% for v in columns %}{% set c = coverage[key][v] %}
+      <td class="small" title="{{ c.note }}">{{ {'yes': 'sí', 'no': 'NO', 'cli': 'por CLI', 'unknown': '?'}[c.state] }}</td>{% endfor %}
+      <td>{% if gap_of.get(key) %}<a href="{{ gap_url }}{{ key }}#item-form"{% if gap_hx %} hx-get="{{ gap_hx }}{{ key }}" hx-target="#monitor-section" hx-swap="outerHTML"{% endif %}>agregar ítem</a>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table></div>

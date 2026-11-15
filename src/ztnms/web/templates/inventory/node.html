@@ -55,6 +55,11 @@
   <a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a>
   {% else %}<p class="muted">Sin catálogo todavía.</p>{% endif %}
 </section>
+{% if "discovery" in modules and role in ('operator', 'admin') %}
+<div id="monitor-section" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor" hx-trigger="load" hx-swap="outerHTML">
+  <p class="muted small" aria-live="polite">Cargando qué monitorear…</p>
+</div>
+{% endif %}
 {% set rd = (node.attrs or {}).get('rediscovery') %}
 <section class="card" id="rediscovery">
   <h2>Último re-discovery</h2>

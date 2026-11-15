@@ -72,3 +72,13 @@ Con el módulo `alerting` activo, la vista previa permite definir **umbrales par
 incorporadas, condición, umbral, recuperación, duración y severidad). Es una capa entre la global y la de nodo: pisa las reglas globales, la
 pisa una regla de nodo o de ítem, y no alcanza a nodos de otros lotes. Una regla «desactivar esta severidad» del lote quita esa alerta para el lote.
 Valen también para los nodos ya importados (el evaluador las lee en cada pasada) y se ven en Alertas → Reglas como «lote …».
+
+## Un nodo suelto: lo mismo que en la importación
+
+En la ficha de cada nodo, la sección **«Qué monitorear»** reutiliza los mismos bloques de la vista previa: la tabla de categorías (los selectores de una
+política de monitoreo, prellenada con las reglas del nodo; **Guardar y activar** activa de inmediato), la tabla «qué se puede monitorear» calculada con el
+**catálogo real** del nodo (sí / NO / por CLI) y el formulario de ítem por OID (probar lectura de solo lectura, guardar «no verificado»). Un ítem por OID de un
+nodo entra a su catálogo (categoría «Ítems por OID») y se monitorea con el mismo poller, historial y alertas. Necesita el rol operador.
+
+El **tipo de nodo** se sugiere solo tras identificar el equipo cuando el perfil lo declara (hoy: ATN de Huawei) y el campo está vacío; se marca «detectado por el perfil»
+y se puede cambiar. Un tipo elegido por el operador nunca se pisa.

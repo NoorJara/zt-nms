@@ -910,3 +910,7 @@ código del lote (el lote es texto; `scope_id` es entero). Capas: defaults < dis
 donde el perfil está seguro (R6K, ACSR y PE quedan sin sugerencia hasta que el operador defina el mapa). Tras la identificación, si el nodo **no tiene tipo**, se rellena
 y se marca `attrs.tipo_source = auto`; un tipo elegido por el operador (o sin origen) nunca se pisa, y editar el tipo en la pantalla lo marca `manual`. El rol no se toca.
 Si la identificación falla, no se escribe nada ni se bloquea el alta. Aplica igual a la importación masiva (misma etapa).
+
+**Adenda ADR-047 (2026-11-15) · «Qué monitorear» en el nodo individual.** Se reutilizan, sin duplicarlos, la tabla de categorías (`_monpolicy_rules_table.html`) y, extraídos de la
+vista previa, `_coverage_table.html` y `_oid_item_form.html`. La cobertura del nodo sale del catálogo real (`capabilities.node_coverage`), no de los perfiles. Guardar escribe
+`attrs.monitor_rules` y activa con `apply_node_categories` (igual que la importación). Rutas del módulo `discovery`, rol operador, auditadas (`node.monitor`, `node_item.test`, `node_item.create`).
