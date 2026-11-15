@@ -2,12 +2,13 @@
    `categories` and `rules` (category -> rule, may be empty). Shared by the policy page and the import. #}
   <section class="card table-wrap">
     <table class="table compact">
-      <thead><tr><th>Categoría</th><th>Qué activar</th><th>Selectores</th><th>Intervalo (s)</th></tr></thead>
+      <thead><tr><th>Categoría</th><th title="Siempre los ★ recomendados; la casilla suma el resto de los ítems de la categoría">Qué activar</th><th>Selectores</th><th>Intervalo (s)</th></tr></thead>
       <tbody>
       {% for c in categories %}{% set r = rules.get(c.value) %}
       <tr>
         <td><label class="check"><input type="checkbox" name="use_{{ c.value }}" value="1"{% if r %} checked{% endif %}> {{ c.label }}</label></td>
-        <td><label class="check"><input type="checkbox" name="select_{{ c.value }}" value="all"{% if r and r.match.select == 'all' %} checked{% endif %}> incluir también los no recomendados <span class="muted small">(sin marcar: solo los ★ recomendados)</span></label></td>
+        <td>★ recomendados <label class="check"><input type="checkbox" name="select_{{ c.value }}" value="all"{% if r and r.match.select == 'all' %} checked{% endif %}> + los demás</label></td>
+
         <td class="small">
           {% if c.value == 'interfaces' %}
           <label class="check"><input type="checkbox" name="only_up_{{ c.value }}" value="1"{% if r and r.match.only_up %} checked{% endif %}> solo UP</label>
