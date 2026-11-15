@@ -16,6 +16,18 @@ code { background: #eef1f5; padding: 0 .3em; border-radius: 3px; }
 .nav { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
 .nav a { padding: .3rem .65rem; border-radius: 4px; }
 .nav a.active, .nav a:hover { background: rgba(255,255,255,.14); color: #fff; }
+.nav-group { position: relative; }
+.nav-group > summary { list-style: none; cursor: pointer; padding: .3rem .65rem; border-radius: 4px; color: #dfe8f5; user-select: none; }
+.nav-group > summary::-webkit-details-marker { display: none; }
+.nav-group > summary::after { content: " \25BE"; font-size: .8em; }
+.nav-group[open] > summary, .nav-group.active > summary, .nav-group > summary:hover { background: rgba(255,255,255,.14); color: #fff; }
+.nav-menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 14rem; margin-top: .2rem; padding: .3rem;
+  background: #16263d; border: 1px solid rgba(255,255,255,.2); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.nav-menu a { display: block; white-space: nowrap; }
+@media (max-width: 48rem) {
+  .nav { flex-direction: column; flex-basis: 100%; }
+  .nav-menu { position: static; box-shadow: none; border: 0; margin: 0; padding: 0 0 0 1rem; min-width: 0; }
+}
 .account { display: flex; align-items: center; gap: .9rem; font-size: .9rem; }
 .badge { display: inline-block; padding: 0 .45em; border-radius: 3px; background: rgba(255,255,255,.18); font-size: .8rem; }
 .page { width: 100%; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; flex: 1; }

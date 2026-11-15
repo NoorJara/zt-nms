@@ -103,11 +103,55 @@ def _asset_version() -> str:
     import hashlib
 
     digest = hashlib.sha256()
-    for rel in ("css/app.css", "js/topology.js", "js/catalog.js", "js/pop_map.js"):
+    for rel in ("css/app.css", "js/topology.js", "js/catalog.js", "js/pop_map.js", "js/nav.js"):
         path = WEB_DIR / "static" / rel
         if path.is_file():
             digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
+
+
+# The top menu groups the entries into drop-downs. It is a pure presentation map (path -> group):
+# no URL changes, modules do not know about it, and an entry nobody mapped (a new module) still
+# shows, loose, so it never disappears.
+NAV_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Inventario", ("/inventory/nodes", "/inventory/pops", "/inventory/pops/map",
+                    "/m/discovery/nodes/new", "/m/discovery/bulk", "/inventory/credentials")),
+    ("Monitoreo", ("/inventory/policies", "/policies", "/m/alerting/", "/m/validators/",
+                   "/m/selfhealth/")),
+    ("Transporte", ("/m/topology/", "/m/datasources/")),
+    ("Herramientas", ("/m/mibdb/", "/m/cli/")),
+    ("Administración", ("/admin/users", "/admin/audit", "/admin/backups", "/documents")),
+)  # fmt: skip
+NAV_FIRST = ("/",)  # loose, before the groups
+NAV_LAST = ("/m/about/",)  # loose, after the groups
+
+
+def _active_path(items: list[NavItem], path: str) -> str | None:
+    """The entry the current page belongs to: the LONGEST matching path (so «POPs» is not lit
+    while on «Mapa»)."""
+    hits = [i.path for i in items if path == i.path or (i.path != "/" and path.startswith(i.path))]
+    return max(hits, key=len) if hits else None
+
+
+def nav_menu(items: list[NavItem], path: str) -> list[dict[str, Any]]:
+    """The menu as the template draws it: loose entries and groups (only the visible ones)."""
+    active = _active_path(items, path)
+    by_path = {i.path: i for i in items}
+
+    def leaf(i: NavItem) -> dict[str, Any]:
+        return {"label": i.label, "path": i.path, "active": i.path == active}
+
+    out: list[dict[str, Any]] = [leaf(by_path[p]) for p in NAV_FIRST if p in by_path]
+    used = set(NAV_FIRST) | set(NAV_LAST)
+    for label, paths in NAV_GROUPS:
+        children = [leaf(by_path[p]) for p in paths if p in by_path]
+        used |= set(paths)
+        if children:  # a group with nothing visible for this role is not drawn
+            out.append({"label": label, "children": children,
+                        "active": any(c["active"] for c in children)})  # fmt: skip
+    out += [leaf(i) for i in items if i.path not in used]  # unmapped (new module): still shown
+    out += [leaf(by_path[p]) for p in NAV_LAST if p in by_path]
+    return out
 
 
 def nav_for(state: WebState, role: UserRole) -> list[NavItem]:
@@ -135,7 +179,7 @@ def render(
         "request": request,
         "user": viewer,
         "role": viewer.role if viewer else None,
-        "nav": nav_for(state, viewer.role) if viewer else [],
+        "nav": nav_menu(nav_for(state, viewer.role), request.url.path) if viewer else [],
         "csrf_token": viewer.csrf_token if viewer else "",
         "csrf_field": CSRF_FIELD,
         "version": state.version,

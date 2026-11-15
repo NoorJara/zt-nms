@@ -7,6 +7,7 @@
   <title>{% block title %}zt-nms{% endblock %} · zt-nms</title>
   <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v }}">
   <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+  <script src="/static/js/nav.js?v={{ asset_v }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
@@ -15,7 +16,14 @@
   <a class="brand" href="/">zt-nms</a>
   <nav class="nav">
     {% for item in nav %}
-    <a href="{{ item.path }}"{% if path == item.path or (item.path != '/' and path.startswith(item.path)) %} class="active"{% endif %}>{{ item.label }}</a>
+    {% if item.children %}
+    <details class="nav-group{% if item.active %} active{% endif %}">
+      <summary>{{ item.label }}</summary>
+      <div class="nav-menu">
+        {% for c in item.children %}<a href="{{ c.path }}"{% if c.active %} class="active"{% endif %}>{{ c.label }}</a>{% endfor %}
+      </div>
+    </details>
+    {% else %}<a href="{{ item.path }}"{% if item.active %} class="active"{% endif %}>{{ item.label }}</a>{% endif %}
     {% endfor %}
   </nav>
   <div class="account">
