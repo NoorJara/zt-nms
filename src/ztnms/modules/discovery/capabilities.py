@@ -111,3 +111,48 @@ def node_coverage(items: list[tuple[str, str]]) -> dict[str, dict[str, Cell]]:
             cell = Cell("no", "el equipo no lo expone o el discovery no lo encontró")
         table[key] = {NODE_COLUMN: cell}
     return table
+
+
+def _readings(tables: list[TableSpec]) -> list[tuple[str, str, bool]]:
+    """(category, metric key, recommended) of every reading the tables describe."""
+    out: list[tuple[str, str, bool]] = []
+    for t in tables:
+        for r in t.readings:
+            star = r.recommended or bool(r.recommended_when)
+            if r.metric and r.category is not None:
+                out.append((str(getattr(r.category, "value", r.category)), r.metric, star))
+            elif r.metric_from is not None:
+                for m in r.metric_from.map.values():
+                    cat = str(getattr(m.category, "value", m.category))
+                    out.append((cat, m.metric, m.recommended or star))
+    return out
+
+
+def typical_items(catalog: Catalog, base: list[TableSpec]) -> dict[str, dict[str, object]]:
+    """What the profiles say a device typically brings, per catalog category: the standard MIBs
+    (every SNMP device) and, per vendor, what its profiles add. Informative only (the import has no
+    catalog yet: each node's real one appears after its discovery). Each entry is (metric, star)."""
+
+    def fold(rows: list[tuple[str, str, bool]]) -> dict[str, dict[str, bool]]:
+        by_cat: dict[str, dict[str, bool]] = {}
+        for cat, metric, star in rows:
+            cur = by_cat.setdefault(cat, {})
+            cur[metric] = cur.get(metric, False) or star
+        return by_cat
+
+    generic = fold(_readings(base))
+    vendors: dict[str, dict[str, dict[str, bool]]] = {}
+    for profile in catalog.profiles:
+        if not profile.vendor:
+            continue
+        vendors.setdefault(profile.vendor, {})
+        for cat, items in fold(_readings(list(profile.discover))).items():
+            cur = vendors[profile.vendor].setdefault(cat, {})
+            for metric, star in items.items():
+                if metric not in generic.get(cat, {}):
+                    cur[metric] = cur.get(metric, False) or star
+    out: dict[str, dict[str, object]] = {}
+    for cat in {*generic, *(c for v in vendors.values() for c in v)}:
+        extra = {v: sorted(by[cat].items()) for v, by in sorted(vendors.items()) if by.get(cat)}
+        out[cat] = {"generic": sorted(generic.get(cat, {}).items()), "vendors": extra}
+    return out

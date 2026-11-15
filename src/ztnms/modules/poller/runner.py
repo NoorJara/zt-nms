@@ -40,6 +40,7 @@ class PollItem:
     metric: str
     attrs: dict[str, Any]
     lag_s: float = 0.0
+    source: str = "snmp"  # snmp | cli (an item read from a command output, piece C2)
 
 
 @dataclass(slots=True)
@@ -51,6 +52,7 @@ class NodeJob:
     timeout_s: float
     retries: int
     lag_s: float = 0.0
+    kind: str = "snmp"  # snmp | cli: the CLI lane has its own jobs, limits and reader
 
 
 @dataclass(slots=True)
@@ -60,6 +62,7 @@ class Reading:
     ok: bool
     error: str | None = None
     values: dict[str, Value] = field(default_factory=dict)
+    item_errors: dict[str, str] = field(default_factory=dict)  # key -> why this item has no value
 
 
 @dataclass(slots=True)
@@ -74,6 +77,7 @@ class JobResult:
     errors: int = 0
     duration_ms: int = 0
     lag_s: float = 0.0
+    kind: str = "snmp"
 
 
 Reader = Callable[[NodeJob], Awaitable[Reading]]
@@ -104,12 +108,17 @@ async def snmp_reader(job: NodeJob) -> Reading:
 
 # --- plan ---------------------------------------------------------------------------------------
 
+CLI_MIN_INTERVAL_S = 300  # a CLI item is never read more often than this, whatever its interval
+
 DUE_SQL = text(
-    """
+    f"""
     SELECT m.id AS monitored_id, c.id AS item_id, c.node_id, c.oid, c.value_type, c.metric_key,
            c.attrs,
+           COALESCE(c.attrs->>'source', 'snmp') AS source,
            COALESCE(EXTRACT(EPOCH FROM (now() - (m.last_polled_at
-                    + m.interval_s * interval '1 second'))), 0) AS lag_s
+                    + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
+                                                  THEN {CLI_MIN_INTERVAL_S} ELSE 0 END)
+                      * interval '1 second'))), 0) AS lag_s
     FROM monitored_item m
     JOIN catalog_item c ON c.id = m.catalog_item_id
     JOIN node n ON n.id = c.node_id
@@ -117,40 +126,72 @@ DUE_SQL = text(
       AND m.origin <> 'internal'  -- the system's own metrics are fed by code, never by SNMP
       AND (n.id % :total) = :idx
       AND (m.last_polled_at IS NULL
-           OR m.last_polled_at + m.interval_s * interval '1 second' <= now())
+           OR m.last_polled_at + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
+                                                            THEN {CLI_MIN_INTERVAL_S} ELSE 0 END)
+                * interval '1 second' <= now())
     ORDER BY c.node_id, c.id
-    """
+    """  # noqa: S608 - a module constant, not input
 )
 
 
 async def plan(
-    db: AsyncSession, settings: Settings, *, skip_nodes: set[int] | None = None
+    db: AsyncSession,
+    settings: Settings,
+    *,
+    skip_nodes: set[int] | None = None,
+    skip_cli_nodes: set[int] | None = None,
 ) -> list[NodeJob]:
-    """One job per node with everything that is due for it now (this shard's nodes only)."""
+    """Jobs with everything that is due now (this shard's nodes only): one SNMP job per node and,
+    apart, one CLI job per node for its command items (a slow SSH session never holds up SNMP)."""
     shard = settings.shard
-    rows = (await db.execute(DUE_SQL, {"total": shard.total, "idx": shard.index})).mappings().all()
-    by_node: dict[int, list[PollItem]] = {}
+    rows = (
+        (
+            await db.execute(
+                DUE_SQL,
+                {"total": shard.total, "idx": shard.index},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    by_node: dict[tuple[int, str], list[PollItem]] = {}
     for r in rows:
-        if skip_nodes and r["node_id"] in skip_nodes:
+        kind = "cli" if r["source"] == "cli" else "snmp"
+        if r["node_id"] in ((skip_cli_nodes if kind == "cli" else skip_nodes) or ()):
             continue
-        by_node.setdefault(r["node_id"], []).append(
+        by_node.setdefault((r["node_id"], kind), []).append(
             PollItem(
                 r["monitored_id"],
                 r["item_id"],
-                r["oid"],
+                f"cli:{r['item_id']}" if kind == "cli" else r["oid"],  # the key of its value
                 r["value_type"],
                 r["metric_key"],
                 dict(r["attrs"] or {}),
                 max(0.0, float(r["lag_s"])),
+                kind,
             )
         )
     if not by_node:
         return []
     box = SecretBox(settings.secret_key)
     jobs: list[NodeJob] = []
-    for node_id, items in by_node.items():
+    for (node_id, kind), items in by_node.items():
         node = await db.get(Node, node_id)
         if node is None:
+            continue
+        if kind == "cli":  # the CLI reader resolves its own access; no SNMP profile here
+            jobs.append(
+                NodeJob(
+                    node_id,
+                    str(node.mgmt_ip),
+                    None,
+                    items,
+                    settings.poller_timeout_s,
+                    0,
+                    lag_s=max(i.lag_s for i in items),
+                    kind="cli",
+                )
+            )
             continue
         try:
             eff = await inv.effective_profile(
@@ -202,7 +243,7 @@ def _int(value: Value) -> int | None:
 
 
 def interpret(job: NodeJob, reading: Reading, baselines: Baselines, now_epoch: float) -> JobResult:
-    res = JobResult(job.node_id, reading.ok, reading.error, None, lag_s=job.lag_s)
+    res = JobResult(job.node_id, reading.ok, reading.error, None, lag_s=job.lag_s, kind=job.kind)
     if not reading.ok:
         res.errors = len(job.items)
         res.last = [
@@ -215,7 +256,8 @@ def interpret(job: NodeJob, reading: Reading, baselines: Baselines, now_epoch: f
         raw = reading.values.get(norm_oid(it.oid))
         if raw is None:
             res.errors += 1
-            res.last.append((it.monitored_id, None, None, "el equipo no devolvió valor"))
+            why = reading.item_errors.get(norm_oid(it.oid)) or "el equipo no devolvió valor"
+            res.last.append((it.monitored_id, None, None, why[:200]))
             continue
         if it.vtype in ("counter32", "counter64"):
             n = _int(raw)
@@ -272,7 +314,7 @@ async def store(
         await series.update_last(db, at, res.last)
         await notify(db, "poller_round", str(res.node_id))  # wakes the alert evaluator on commit
         node = await db.get(Node, res.node_id)
-        if node is not None:
+        if node is not None and res.kind == "snmp":  # a CLI read says nothing of the node's state
             failed = (
                 await db.execute(
                     select(NodeStage.node_id).where(

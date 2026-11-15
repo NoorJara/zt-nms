@@ -67,6 +67,7 @@ class Settings(BaseSettings):
 
     poller_max_inflight: int = Field(default=500, ge=1)
     poller_per_node: int = Field(default=1, ge=1)
+    poller_cli_sessions: int = Field(default=5, ge=1)  # simultaneous CLI reads of items (C2)
     poller_timeout_s: float = Field(default=3.0, gt=0)
     poller_retries: int = Field(default=1, ge=0)
     poller_shard: str = "0/1"

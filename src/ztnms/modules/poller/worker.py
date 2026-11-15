@@ -20,6 +20,7 @@ from ztnms.modules.poller.runner import (
     JobResult,
     NodeJob,
     Reader,
+    Reading,
     plan,
     run_job,
     snmp_reader,
@@ -44,26 +45,87 @@ class Poller:
         self.settings = settings
         self.reader = reader
         self.baselines = Baselines()
+        self.cli_reader: Reader = self._cli_read
+        self.cli_slots = asyncio.Semaphore(settings.poller_cli_sessions)
+        self.running_cli: set[int] = set()  # nodes with a CLI read in flight (one at a time)
         self.running: dict[int, int] = {}  # node_id -> jobs in flight
         self.tasks: set[asyncio.Task[None]] = set()
         self.inflight = asyncio.Semaphore(settings.poller_max_inflight)
         self._acc = {"nodes": 0, "items": 0, "samples": 0, "errors": 0, "ms": 0, "lag": 0.0}
         self._since = time.monotonic()
 
+    async def _cli_read(self, job: NodeJob) -> Reading:
+        """Read the CLI items of one node: its commands (by key, from the profile's closed list)
+        run in ONE read-only session and each item pulls its value out with its regex."""
+        from ztnms.core import cli_items
+        from ztnms.core.custom_items import CustomItemError
+        from ztnms.core.models import Node
+        from ztnms.modules.cli import service as cli_service
+        from ztnms.modules.cli.access import CliNotConfiguredError
+        from ztnms.modules.discovery.service import catalog
+
+        async with self.cli_slots, self.factory() as db:
+            node = await db.get(Node, job.node_id)
+            profile = catalog().get((node.profile_id if node else None) or "")
+            spec = profile.cli if profile else None
+            if node is None or spec is None:
+                return Reading(False, "este equipo no tiene lista de comandos CLI")
+            keys = sorted({str(i.attrs.get("cli_key") or "") for i in job.items})
+            try:
+                results = await cli_service.run_commands(
+                    db, self.settings, node, spec, keys, audit=False
+                )
+            except CliNotConfiguredError as exc:
+                return Reading(False, str(exc)[:200])
+            except cli_service.CliRefusedError as exc:
+                return Reading(False, f"comando rechazado: {exc}"[:200])
+        by_key = {r.key: r for r in results}
+        if results and not any(r.ok for r in results) and len(by_key) == len(results):
+            first = results[0].error or "sin respuesta"
+            if all(r.error == first for r in results):
+                return Reading(False, first[:200])
+        reading = Reading(True)
+        for it in job.items:
+            res = by_key.get(str(it.attrs.get("cli_key") or ""))
+            if res is None or not res.ok:
+                reading.item_errors[it.oid] = f"el comando falló: {(res.error if res else '')}"[
+                    :200
+                ]
+                continue
+            try:
+                value = cli_items.extract(
+                    res.output,
+                    str(it.attrs.get("cli_regex") or ""),
+                    str(it.attrs.get("cli_mode") or "valor"),
+                    it.vtype,
+                )
+            except CustomItemError as exc:
+                reading.item_errors[it.oid] = str(exc)[:200]
+                continue
+            if value is None:
+                reading.item_errors[it.oid] = "la expresión no encontró nada en la salida"
+            else:
+                reading.values[it.oid] = value  # type: ignore[assignment]
+        return reading
+
     async def _one(self, job: NodeJob) -> None:
         try:
             async with self.inflight:
-                res = await run_job(self.factory, job, self.reader, self.baselines)
+                reader = self.cli_reader if job.kind == "cli" else self.reader
+                res = await run_job(self.factory, job, reader, self.baselines)
             self._record(job, res)
         except Exception as exc:  # one broken node must never stop the poller
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
             self._acc["errors"] += len(job.items)
         finally:
-            left = self.running.get(job.node_id, 1) - 1
-            if left <= 0:
-                self.running.pop(job.node_id, None)
+            if job.kind == "cli":
+                self.running_cli.discard(job.node_id)
             else:
-                self.running[job.node_id] = left
+                left = self.running.get(job.node_id, 1) - 1
+                if left <= 0:
+                    self.running.pop(job.node_id, None)
+                else:
+                    self.running[job.node_id] = left
 
     def _record(self, job: NodeJob, res: JobResult) -> None:
         a = self._acc
@@ -83,10 +145,14 @@ class Poller:
                 skip_nodes={
                     n for n, c in self.running.items() if c >= self.settings.poller_per_node
                 },
+                skip_cli_nodes=set(self.running_cli),
             )
         started = 0
         for job in jobs:
-            self.running[job.node_id] = self.running.get(job.node_id, 0) + 1
+            if job.kind == "cli":
+                self.running_cli.add(job.node_id)
+            else:
+                self.running[job.node_id] = self.running.get(job.node_id, 0) + 1
             task = asyncio.create_task(self._one(job))
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)

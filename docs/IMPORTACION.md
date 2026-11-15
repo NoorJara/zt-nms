@@ -86,3 +86,9 @@ y se puede cambiar. Un tipo elegido por el operador nunca se pisa.
 ## Elegir ítem por ítem (ficha del nodo)
 
 En «Qué monitorear» de un nodo ya descubierto, cada categoría se expande y muestra los ítems que el descubrimiento encontró, con una casilla por ítem (★ = recomendado). Parten de la regla guardada arriba; marcar o desmarcar uno actúa al instante y queda como excepción de ese nodo (la regla no cambia, y un re-descubrimiento la respeta). Desmarcar un ítem que se monitoreaba lo desactiva; su histórico se conserva. En la importación todavía no hay catálogo, por eso allí solo se elige por categoría; el detalle se hace después en cada nodo.
+
+## Ítems por comando CLI (ficha del nodo)
+
+Para lo que SNMP no da: en «Qué monitorear» del nodo, «Ítem por comando CLI». Se elige un comando de la lista permitida del equipo (solo lectura, sin parámetros), una expresión regular y si se extrae el primer valor capturado o la cantidad de coincidencias. «Probar expresión» funciona con una salida pegada (no toca el equipo) o corriendo el comando una vez. Se lee como mínimo cada 300 s, por una sesión y con un máximo de 10 ítems CLI por nodo. Si el comando falla o la expresión no encuentra nada, el ítem lo dice.
+
+En el alta masiva, cada categoría de la tabla tiene «qué suele traer»: lo que los perfiles describen (estándar y por vendor, ★ = activado por defecto). Es informativo: el catálogo real de cada nodo aparece tras su descubrimiento.

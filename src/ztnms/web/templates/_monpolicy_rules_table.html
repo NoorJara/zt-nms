@@ -6,7 +6,11 @@
       <tbody>
       {% for c in categories %}{% set r = rules.get(c.value) %}
       <tr>
-        <td><label class="check"><input type="checkbox" name="use_{{ c.value }}" value="1"{% if r %} checked{% endif %}> {{ c.label }}</label></td>
+        <td><label class="check"><input type="checkbox" name="use_{{ c.value }}" value="1"{% if r %} checked{% endif %}> {{ c.label }}</label>
+          {% set t = typical.get(c.value) if typical else none %}{% if t %}<details class="small typical"><summary>qué suele traer</summary>
+            {% if t.generic %}<p>Cualquier equipo SNMP: {% for m, star in t.generic %}<code>{{ m }}</code>{% if star %}★{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+            {% for v, items in t.vendors.items() %}<p>{{ v }} además: {% for m, star in items %}<code>{{ m }}</code>{% if star %}★{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endfor %}
+            <p class="muted">Según los perfiles; cada nodo trae lo que realmente tiene y se ve en su ficha tras el discovery. ★ = lo que se activa por defecto.</p></details>{% endif %}</td>
         <td>★ recomendados <label class="check"><input type="checkbox" name="select_{{ c.value }}" value="all"{% if r and r.match.select == 'all' %} checked{% endif %}> + los demás</label></td>
 
         <td class="small">

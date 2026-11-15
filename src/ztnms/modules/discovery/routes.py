@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from ztnms.core import (
     auth,
     candidates,
+    cli_items,
     custom_items,
     import_jobs,
     import_template,
@@ -23,6 +24,7 @@ from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import ImportUpload, Node, Site, SnmpCredential
+from ztnms.modules.discovery import capabilities
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
 from ztnms.modules.discovery.spec import load_base
 from ztnms.modules.snmp.client import SnmpClient, SnmpError
@@ -257,6 +259,9 @@ async def _bulk_choices(db: Any) -> dict[str, Any]:
         "categories": list(Category),
         "rules": {},
         "template_columns": import_template.COLUMNS,
+        "typical": capabilities.typical_items(
+            load_catalog(default_profiles_dir()), load_base(default_profiles_dir())
+        ),
     }
 
 
@@ -731,13 +736,19 @@ async def _node_monitor_page(
         )
     ).all()  # fmt: skip
     mine = [(m, c) for m, c, o, _a, _oid in rows if o == "discovery"]
-    customs = [(a or {}, oid, m) for m, _c, o, a, oid in rows if o == "custom"]
+    customs = [
+        (a or {}, oid or f"CLI: {(a or {}).get('cli_key', '')}", m)
+        for m, _c, o, a, oid in rows
+        if o == "custom"
+    ]
     return render(
         request, "discovery/node_monitor.html", info, node=node, rules=rules,
         categories=list(Category), requested=[(k, v) for k, v, _w in capabilities.REQUESTED],
         columns=[capabilities.NODE_COLUMN], coverage=capabilities.node_coverage(mine),
         gap_of=capabilities.GAP_CATEGORY, customs=customs, sample_ips=[str(node.mgmt_ip)],
         value_types=custom_items.VALUE_TYPE_LABELS, gap=request.query_params.get("gap", ""),
+        cli_keys=cli_items.offered(_node_cli_spec(node)), cli_modes=cli_items.MODES,
+        cli_min=cli_items.MIN_CLI_INTERVAL_S,
         **msg,
     )  # fmt: skip
 
@@ -933,6 +944,93 @@ async def node_item_add(request: Request, db: DB, info: Adder, node_id: int) -> 
     await db.commit()
     return await _node_monitor_page(
         request, db, info, node, item_saved=f"Ítem «{spec.name}» agregado y en monitoreo."
+    )
+
+
+def _node_cli_spec(node: Node) -> Any:
+    from ztnms.modules.discovery.service import catalog
+
+    profile = catalog().get(node.profile_id or "")
+    return profile.cli if profile else None
+
+
+def _cli_form(node: Node, form: dict[str, str]) -> cli_items.CliItemSpec:
+    return cli_items.validate(
+        _node_cli_spec(node), form.get("name", ""), form.get("cli_key", ""),
+        form.get("regex", ""), form.get("mode", "valor"), form.get("value_type", "gauge"),
+        form.get("unit", ""), form.get("interval_s", "300") or "300",
+    )  # fmt: skip
+
+
+@pages.post("/nodes/{node_id}/items/cli/test", dependencies=[CSRF])
+async def node_cli_item_test(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    """Try the regex: on a pasted output, or by running the (allowed, read-only) command once."""
+    from ztnms.modules.cli import service as cli_service
+    from ztnms.modules.cli.access import CliNotConfiguredError
+    from ztnms.web.audit import actor
+
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    message, ok, value, live = "", False, "", not form.get("sample_output", "").strip()
+    try:
+        spec = _cli_form(node, form)
+        output = form.get("sample_output", "")
+        if live:
+            cli = _node_cli_spec(node)
+            result = (
+                await cli_service.run_commands(
+                    db, get_state(request).settings, node, cli, [spec.key], actor=actor(request)
+                )
+            )[0]
+            if not result.ok:
+                raise custom_items.CustomItemError(f"El comando falló: {result.error}")
+            output = result.output
+        got = cli_items.extract(output, spec.regex, spec.mode, spec.value_type)
+        if got is None:
+            message = "La expresión no encontró nada en la salida."
+        else:
+            ok, value = True, str(got)[:120]
+            message = f"Extrae «{value}»" + (
+                f" de {node.mgmt_ip}." if live else " de la salida pegada."
+            )
+    except custom_items.CustomItemError as exc:
+        message = str(exc)
+    except (CliNotConfiguredError, cli_service.CliRefusedError) as exc:
+        message = f"No se pudo leer por CLI: {exc}"
+    await audit_action(
+        request, db, "node_item.cli_test", object_type="node", object_id=node.id,
+        summary=f"Prueba de «{form.get('name', '')}» ({form.get('cli_key', '')}) "
+        f"en {node.mgmt_ip}: {'ok' if ok else 'sin dato'} "
+        f"({'en vivo' if live else 'salida pegada'})",
+    )  # fmt: skip
+    await db.commit()
+    return render(request, "discovery/_item_test.html", info, ok=ok, message=message, value=value)
+
+
+@pages.post("/nodes/{node_id}/items/cli", dependencies=[CSRF])
+async def node_cli_item_add(request: Request, db: DB, info: Adder, node_id: int) -> Response:
+    """Define an item read from a command output: joins the node's catalog and is monitored."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    try:
+        spec = _cli_form(node, form)
+        created = await cli_items.add_to_node(db, node, spec, user_id=info.user.id)
+        if created is None:
+            raise custom_items.CustomItemError("Este nodo ya tiene un ítem con ese nombre.")
+    except custom_items.CustomItemError as exc:
+        return await _node_monitor_page(request, db, info, node, cli_error=str(exc))
+    await audit_action(
+        request, db, "node_item.cli_create", object_type="node", object_id=node.id,
+        summary=f"Ítem por comando «{spec.name}» ({spec.key}) definido en {node.mgmt_ip}",
+        after={"name": spec.name, "command_key": spec.key, "mode": spec.mode, "regex": spec.regex},
+    )  # fmt: skip
+    await db.commit()
+    return await _node_monitor_page(
+        request, db, info, node, cli_saved=f"Ítem «{spec.name}» agregado y en monitoreo."
     )
 
 

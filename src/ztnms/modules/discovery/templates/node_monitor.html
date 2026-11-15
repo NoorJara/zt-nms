@@ -29,4 +29,5 @@
   {% endif %}
   {% set item_action = '/m/discovery/nodes/' ~ node.id ~ '/items' %}{% set test_action = item_action ~ '/test' %}{% set save_label = 'Agregar ítem a este nodo' %}{% set hx_target = '#monitor-section' %}
   {% include "discovery/_oid_item_form.html" %}
+  {% include "discovery/_cli_item_form.html" %}
 </section>

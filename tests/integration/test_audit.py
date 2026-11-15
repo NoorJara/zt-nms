@@ -109,6 +109,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/nodes/{node_id}/monitor"): "node.monitor",
     ("POST", "/m/discovery/nodes/{node_id}/monitor/item"): "node.monitor_item",
     ("POST", "/m/discovery/nodes/{node_id}/items/test"): "node_item.test",
+    ("POST", "/m/discovery/nodes/{node_id}/items/cli/test"): "node_item.cli_test",
+    ("POST", "/m/discovery/nodes/{node_id}/items/cli"): "node_item.cli_create",
     ("POST", "/m/discovery/nodes/{node_id}/items"): "node_item.create",
     ("POST", "/m/discovery/bulk/{batch}/items"): "batch_item.create",
     ("POST", "/m/discovery/bulk/{batch}/items/test"): "batch_item.test",
@@ -384,6 +386,7 @@ def test_every_write_action_is_audited_without_secrets(
 
     async def _discovered_item() -> int:
         from ztnms.core.models import CatalogItem as _Cat
+        from ztnms.core.models import Node as _Node
 
         eng = create_engine(settings, pool_size=1)
         try:
@@ -392,6 +395,9 @@ def test_every_write_action_is_audited_without_secrets(
                            oid="1.3.6.1.2.1.25.3.3.1.2", value_type="gauge", recommended=True,
                            suggested_interval_s=300)  # fmt: skip
                 s_db.add(cat)
+                row = await s_db.get(_Node, node)
+                assert row is not None
+                row.profile_id = "huawei-vrp"  # a profile with a CLI command list
                 await s_db.commit()
                 return int(cat.id)
         finally:
@@ -401,6 +407,13 @@ def test_every_write_action_is_audited_without_secrets(
         f"/m/discovery/nodes/{node}/monitor/item",
         data={"csrf_token": token, "item_id": str(run(_discovered_item())), "on": "1"},
     )
+    cli_item = {
+        "csrf_token": token, "name": "Aud cli", "cli_key": "mpls_ldp_session", "mode": "valor",
+        "regex": r"TOTAL:\s+(\d+)", "value_type": "gauge", "interval_s": "300",
+        "sample_output": "TOTAL: 2 Session(s) Found.",
+    }  # fmt: skip
+    web.post(f"/m/discovery/nodes/{node}/items/cli/test", data=cli_item)
+    web.post(f"/m/discovery/nodes/{node}/items/cli", data=cli_item)
     web.post(f"/m/discovery/nodes/{node}/items/test", data=node_item)
     web.post(f"/m/discovery/nodes/{node}/items", data=node_item)
     renamed = web.post(

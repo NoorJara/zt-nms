@@ -1,0 +1,22 @@
+"""The import screen says what the profiles typically bring per category (no catalog exists yet)."""
+
+from tests.integration.webtools import cleanup, client_for, login, make_user
+from ztnms.core.config import Settings
+from ztnms.core.modules import load_modules
+from ztnms.core.roles import UserRole
+
+MODULES = load_modules(["about", "snmp", "discovery"])
+
+
+def test_each_category_lists_what_the_profiles_typically_bring(settings: Settings) -> None:
+    cleanup(settings)
+    try:
+        with client_for(settings, MODULES) as web:
+            login(web, make_user(settings, UserRole.OPERATOR))
+            page = web.get("/m/discovery/bulk").text
+            assert "qué suele traer" in page
+            assert "<code>cpu.usage</code>★" in page  # a recommended standard item, with its star
+            assert "Huawei además" in page  # what a vendor's profiles add
+            assert "cada nodo trae lo que realmente tiene" in page
+    finally:
+        cleanup(settings)
