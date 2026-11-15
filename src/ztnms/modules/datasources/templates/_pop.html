@@ -40,7 +40,7 @@
       <input name="to" value="{{ to }}" maxlength="20" list="transport-dest" placeholder="p. ej. ZL004" autocomplete="off">
       <datalist id="transport-dest">{% for ln in ans.data.links %}{% if ln.remote_site %}<option value="{{ ln.remote_site }}">{% endif %}{% endfor %}</datalist>
     </label>
-    <label>Saltos máx. <input name="hops" type="number" min="1" max="30" value="{{ hops }}" class="narrow"></label>
+    <label>Saltos máx. <input name="hops" type="number" min="1" max="30" value="{{ hops }}" class="input-narrow"></label>
     <label><input type="checkbox" name="logical" value="1"{% if logical %} checked{% endif %}> Incluir enlaces lógicos</label>
     <button type="submit">Buscar camino</button>
   </form>

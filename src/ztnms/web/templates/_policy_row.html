@@ -13,7 +13,7 @@
       </select></label>
     {% else %}
     <label>{{ r.label }}
-      <input name="value" inputmode="decimal" value="{{ r.value if r.value is not none else '' }}" class="narrow"
+      <input name="value" inputmode="decimal" value="{{ r.value if r.value is not none else '' }}" class="input-narrow"
              placeholder="{{ 'sin valor' if r.value is none else '' }}" aria-describedby="help-{{ r.name }}"></label>
     {% endif %}
   </form>
