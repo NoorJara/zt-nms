@@ -192,3 +192,5 @@ form.inline { display: inline; }
 details.advanced { margin: .5rem 0; padding: .3rem .6rem; border: 1px dashed var(--border, #cfd6de); border-radius: 6px; }
 details.advanced > summary { cursor: pointer; color: var(--accent); font-size: .9rem; }
 .popmap-ring { display: inline-block; width: .9rem; height: .9rem; border: 3px solid #888; border-radius: 50%; vertical-align: middle; margin-right: .2rem; }
+fieldset.batch-defaults { margin: .8rem 0; padding: .5rem .8rem; border: 1px solid var(--border, #cfd6de); border-radius: 6px; }
+fieldset.batch-defaults > legend { font-weight: 600; padding: 0 .4rem; }

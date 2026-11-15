@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth, candidates, import_jobs, pipeline, pops, xlsx_reader
+from ztnms.core import auth, candidates, import_jobs, import_template, pipeline, pops, xlsx_reader
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
@@ -217,6 +217,26 @@ async def profiles(_request: Request, _info: Adder) -> dict[str, Any]:
 MAX_BULK_BYTES = 2 * 1024 * 1024
 
 
+async def _bulk_choices(db: Any) -> dict[str, Any]:
+    """The combo boxes of the import screens: SAVED credentials and policies, never free text."""
+    from ztnms.core.models import CliCredential, MonitoringPolicy
+    from ztnms.core.policy import Category
+
+    return {
+        "snmp_creds": list(
+            (await db.execute(select(SnmpCredential).order_by(SnmpCredential.name))).scalars()
+        ),
+        "cli_creds": list(
+            (await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars()
+        ),
+        "policies": list(
+            (await db.execute(select(MonitoringPolicy).order_by(MonitoringPolicy.name))).scalars()
+        ),
+        "categories": [(c.value, c.label) for c in Category],
+        "template_columns": import_template.COLUMNS,
+    }
+
+
 async def _bulk_sites(db: Any) -> list[Site]:
     return list(
         (
@@ -244,6 +264,7 @@ async def _bulk_form(
         sites=sites,
         roles=list(inv.NodeRole),
         columns=candidates.COLUMNS,
+        **await _bulk_choices(db),
         status_code=status_code,
         **ctx,
     )
@@ -293,6 +314,7 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
         mode="pops" if request.query_params.get("mode") == "pops" else "nodes",
         carried=dict(request.query_params),
         sites=await _bulk_sites(db),
+        **await _bulk_choices(db),
         roles=list(inv.NodeRole),
         secret_columns=[
             c for c in up.columns if any(w in c.lower() for w in candidates.SECRET_WORDS)
@@ -302,7 +324,9 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
 
 @pages.post("/bulk/map/{upload_id}", dependencies=[CSRF])
 async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) -> Response:
-    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    raw_form = await request.form()
+    form = {k: v for k, v in raw_form.items() if isinstance(v, str)}
+    form["cats"] = ";".join(str(c) for c in raw_form.getlist("cats")) or form.get("cats", "")
     up = await db.get(ImportUpload, upload_id)
     if up is None:
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
@@ -330,6 +354,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
             mode=options.mode,
             carried=form,
             sites=await _bulk_sites(db),
+            **await _bulk_choices(db),
             roles=list(inv.NodeRole),
             secret_columns=[],
             error=str(exc),
@@ -351,6 +376,16 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
     )
 
 
+@pages.get("/bulk/template.csv")
+async def bulk_template(_info: Adder) -> Response:
+    """The import template: the exact columns the system recognises, in a fixed order."""
+    return Response(
+        import_template.csv_text(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="plantilla_importacion_nodos.csv"'},
+    )
+
+
 @pages.get("/bulk")
 async def bulk(request: Request, db: DB, info: Adder) -> Response:
     return await _bulk_form(request, db, info, form={})
@@ -360,6 +395,7 @@ async def bulk(request: Request, db: DB, info: Adder) -> Response:
 async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
     raw = await request.form()
     form = {k: v for k, v in raw.items() if isinstance(v, str)}
+    form["cats"] = ";".join(str(c) for c in raw.getlist("cats"))
     text = form.get("list", "")
     upload = raw.get("file")
     if upload is not None and not isinstance(upload, str) and upload.filename:
@@ -425,6 +461,13 @@ def _options_from(form: dict[str, str], mapping: dict[str, int]) -> candidates.I
         discover=form.get("no_discovery") != "1",
         overwrite_coords=form.get("overwrite_coords") == "1",
         default_pop_id=_opt_int(form.get("site_id")),
+        default_snmp_id=_opt_int(form.get("snmp1")),
+        default_snmp_alt_id=_opt_int(form.get("snmp2")),
+        default_cli_id=_opt_int(form.get("cli1")),
+        default_cli_alt_id=_opt_int(form.get("cli2")),
+        default_protocol=form.get("protocolo", ""),
+        default_categories=tuple(c for c in form.get("cats", "").split(";") if c),
+        policy_id=_opt_int(form.get("policy_id")),
         mapping=mapping,
     )
 
@@ -433,7 +476,10 @@ def _carry(form: dict[str, str]) -> str:
     """The batch's choices, kept in the query string while the operator maps the columns."""
     from urllib.parse import urlencode
 
-    keep = ("mode", "site_id", "role", "overwrite_coords", "no_discovery", "on_existing")
+    keep = (
+        "mode", "site_id", "role", "overwrite_coords", "no_discovery", "on_existing",
+        "snmp1", "snmp2", "cli1", "cli2", "protocolo", "cats", "policy_id",
+    )  # fmt: skip
     return urlencode({k: form[k] for k in keep if form.get(k)})
 
 

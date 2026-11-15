@@ -161,11 +161,12 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
             return StageOutcome(StageStatus.FAILED, exc.message)
         summary = await store_result(db, node.id, result, ctx.policy)
         # Bound monitoring policies (M10) activate what THIS run discovered, nothing older.
-        activated = (
-            await monpolicy.apply_bindings(db, node, only_items=set(summary["new_item_ids"]))
-            if summary["new_item_ids"]
-            else 0
-        )
+        activated = 0
+        if summary["new_item_ids"]:
+            only = set(summary["new_item_ids"])
+            activated = await monpolicy.apply_bindings(db, node, only_items=only)
+            # the categories the node was imported with (every item of them)
+            activated += await monpolicy.apply_node_categories(db, node, only_items=only)
         diff = build_diff(
             summary["new_components"],
             summary["gone_components"],

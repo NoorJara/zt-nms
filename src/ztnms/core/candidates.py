@@ -19,9 +19,11 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
-from ztnms.core import nemonico_rules, pops
+from ztnms.core import monpolicy, nemonico_rules, pops
 from ztnms.core.models import (
+    CliCredential,
     ImportUpload,
     Node,
     NodeCandidate,
@@ -173,7 +175,12 @@ TARGETS: dict[str, str] = {
     "direccion": "Dirección",
     "lat": "Latitud",
     "lon": "Longitud",
-    "perfil": "Perfil SNMP (nombre)",
+    "perfil": "Credencial SNMP primaria (nombre)",
+    "cred_snmp_alt": "Credencial SNMP de respaldo (nombre)",
+    "cred_cli": "Credencial CLI primaria (nombre)",
+    "cred_cli_alt": "Credencial CLI de respaldo (nombre)",
+    "protocolo": "Protocolo CLI (ssh, telnet, ninguno)",
+    "categorias": "Categorías a monitorear",
 }
 _GUESS = {
     "ip": ("ip", "ip_noc", "mgmt_ip", "ip_gestion", "ip gestion", "ip de gestión", "address"),
@@ -181,7 +188,14 @@ _GUESS = {
     "nombre": ("hostname", "nombre", "nodo", "name", "sysname", "equipo", "host"),
     "tipo_nodo": ("tipo_nodo", "tipo nodo", "tipo de nodo"),
     "pop": ("pop", "nemonico", "nemónico", "sitio", "site", "equipo_pop"),
-    "pop_nombre": ("nombre_pop", "nombre pop", "nombre sitio", "pop_nombre", "nombre del pop"),
+    "pop_nombre": (
+        "nombre_pop",
+        "nombre pop",
+        "nombre sitio",
+        "pop_nombre",
+        "nombre del pop",
+        "nombre_sitio",
+    ),
     "tipo": ("tipo", "tipo_pop", "tipo pop", "tipo_sitio"),  # the POP's type
     "vendor": ("vendor", "fabricante", "marca"),
     "modelo": ("modelo", "model"),
@@ -194,10 +208,16 @@ _GUESS = {
         "address_pop",
         "dirección del pop",
         "direccion del pop",
+        "direccion_sitio",
     ),
     "lat": ("lat", "latitud", "latitude", "lat_google"),
     "lon": ("lon", "lng", "longitud", "longitude", "lon_google"),
-    "perfil": ("perfil", "profile", "credencial"),
+    "perfil": ("perfil", "profile", "credencial", "credencial_snmp_primaria", "credencial_snmp"),
+    "cred_snmp_alt": ("credencial_snmp_respaldo", "perfil_respaldo"),
+    "cred_cli": ("credencial_cli_primaria", "credencial_cli"),
+    "cred_cli_alt": ("credencial_cli_respaldo",),
+    "protocolo": ("protocolo", "protocolo_cli", "metodo_cli"),
+    "categorias": ("categorias_monitoreo", "categorias", "categorías"),
 }
 SECRET_WORDS = ("community", "comunidad", "password", "contraseña", "clave", "secret")
 STALE_UPLOAD = timedelta(hours=2)
@@ -212,6 +232,14 @@ class ImportOptions:
     default_role: str = "otro"
     discover: bool = True  # queue the full onboarding pipeline for the new nodes (staggered)
     default_pop_id: int | None = None  # the POP of the rows that do not name one
+    # What the batch gives the rows that do not say it themselves (names of SAVED credentials).
+    default_snmp_id: int | None = None
+    default_snmp_alt_id: int | None = None
+    default_cli_id: int | None = None
+    default_cli_alt_id: int | None = None
+    default_protocol: str = ""  # ssh | telnet | none | "" (inherit)
+    default_categories: tuple[str, ...] = ()  # categories whose items are monitored
+    policy_id: int | None = None  # monitoring policy applied to the batch when discovery ends
     overwrite_coords: bool = (
         False  # replace the coordinates a POP already has (shown in the preview)
     )
@@ -284,6 +312,7 @@ async def preview_mapped(
     creds = {c.name.lower(): c.id for c in (await db.execute(select(SnmpCredential))).scalars()}
     types = {t.code for t in (await db.execute(select(PopType))).scalars()}
     node_types = {t.code for t in await inv.node_type_codes(db)}
+    cli_creds = {c.name.lower(): c.id for c in (await db.execute(select(CliCredential))).scalars()}
     all_sites = list(
         (await db.execute(select(Site).where(Site.attrs["internal"].astext.is_(None)))).scalars()
     )
@@ -377,9 +406,34 @@ async def preview_mapped(
             notes.append(f"tipo «{pop_fields['tipo']}» no existe: se ignora")
             pop_fields["tipo"] = ""
         cred_name = _cell(row, mapping, "perfil")
-        cred_id = creds.get(cred_name.lower()) if cred_name else None
+        cred_id = creds.get(cred_name.lower()) if cred_name else options.default_snmp_id
         if cred_name and cred_id is None:
             problems.append(f"el perfil SNMP «{cred_name}» no existe")
+        alt_name = _cell(row, mapping, "cred_snmp_alt")
+        alt_id = creds.get(alt_name.lower()) if alt_name else options.default_snmp_alt_id
+        if alt_name and alt_id is None:
+            problems.append(f"la credencial SNMP de respaldo «{alt_name}» no existe")
+        if alt_id is not None and alt_id == cred_id:
+            problems.append("la credencial SNMP de respaldo debe ser distinta de la primaria")
+        cli_ids: list[int | None] = []
+        for col, default in (
+            ("cred_cli", options.default_cli_id),
+            ("cred_cli_alt", options.default_cli_alt_id),
+        ):
+            name_c = _cell(row, mapping, col)
+            found_c = cli_creds.get(name_c.lower()) if name_c else default
+            if name_c and found_c is None:
+                problems.append(f"la credencial CLI «{name_c}» no existe")
+            cli_ids.append(found_c)
+        raw_proto = (_cell(row, mapping, "protocolo") or options.default_protocol).strip().lower()
+        protocol = {"ninguno": "none"}.get(raw_proto, raw_proto)
+        if protocol not in ("", "ssh", "telnet", "none"):
+            problems.append(f"protocolo «{raw_proto}» desconocido (ssh, telnet o ninguno)")
+            protocol = ""
+        categories, cat_notes = monpolicy.parse_categories(_cell(row, mapping, "categorias"))
+        if not categories and not _cell(row, mapping, "categorias"):
+            categories = list(options.default_categories)
+        notes += cat_notes
         key = nem or ""
         if nem and pop_site is None:
             new_pops.add(nem)
@@ -470,6 +524,11 @@ async def preview_mapped(
                     "hint_vendor": vendor,
                     "hint_model": _cell(row, mapping, "modelo"),
                     "credential_id": cred_id,
+                    "credential_alt_id": alt_id,
+                    "cli_ids": cli_ids,
+                    "protocol": protocol,
+                    "categories": categories,
+                    "policy_id": options.policy_id,
                     "notes": notes,
                 },
                 "status": status,
@@ -599,7 +658,10 @@ async def _confirm_import(
                             hint_model=data.get("hint_model"),
                             safe_ip=data.get("safe_ip") or None,
                             tipo=data.get("tipo_nodo") or None,
+                            snmp_credential_alt_id=data.get("credential_alt_id"),
+                            cli_method=_cli_method(data.get("protocol")),
                         )
+                        await _after_create(db, node, data, cand.batch)
                         if data.get("name"):
                             node.sys_name = str(data["name"])[:255]
                             node.attrs = {**(node.attrs or {}), "given_name": node.sys_name}
@@ -614,6 +676,29 @@ async def _confirm_import(
         cand.decided_at = now
     await db.flush()
     return created
+
+
+def _cli_method(protocol: str | None) -> inv.CliMethod | None:
+    try:
+        return inv.CliMethod(protocol) if protocol else None
+    except ValueError:
+        return None
+
+
+async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batch: str) -> None:
+    """What a new node of an import gets besides its own fields: its batch (the monitoring policy
+    chosen for the batch applies to it when its discovery ends), the categories to monitor and
+    its CLI credential list (primary, then backup)."""
+    attrs = dict(node.attrs or {})
+    attrs["import_batch"] = batch
+    if data.get("categories"):
+        attrs["monitor_categories"] = list(data["categories"])
+    node.attrs = attrs
+    cli_ids = [c for c in (data.get("cli_ids") or []) if c is not None]
+    if cli_ids:
+        await pool.set_chain(db, "node", node.id, cli_ids)
+    if data.get("policy_id"):
+        await monpolicy.add_binding(db, int(data["policy_id"]), "lote", batch)
 
 
 async def _fill_pop(

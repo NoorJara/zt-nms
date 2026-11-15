@@ -27,7 +27,7 @@ from ztnms.core.models import (
 )
 from ztnms.core.policy import Category
 
-SCOPE_TYPES = ("vendor", "pop", "role", "node")
+SCOPE_TYPES = ("vendor", "pop", "role", "node", "lote")  # lote: an import batch (its nodes)
 ORIGIN = "policy"  # monitored_item.origin of what a policy activated
 
 
@@ -145,6 +145,8 @@ async def nodes_for_scope(db: AsyncSession, scope_type: str, scope_value: str) -
         stmt = stmt.where(Node.site_id == int(scope_value))
     elif scope_type == "role":
         stmt = stmt.where(Node.role == scope_value)
+    elif scope_type == "lote":
+        stmt = stmt.where(Node.attrs["import_batch"].astext == scope_value)
     else:
         if not scope_value.isdigit():
             raise MonPolicyError("Nodo inválido.")
@@ -222,6 +224,9 @@ async def apply_rules(
 async def bindings_for_node(db: AsyncSession, node: Node) -> list[int]:
     """Policy ids bound to this node by vendor, POP, role or the node itself."""
     pairs = [("pop", str(node.site_id)), ("role", node.role), ("node", str(node.id))]
+    batch = (node.attrs or {}).get("import_batch")
+    if batch:
+        pairs.append(("lote", str(batch)))  # the nodes of an import carry its batch id
     if node.vendor:
         pairs.append(("vendor", node.vendor.lower()))
     stmt = select(MonitoringPolicyBinding.policy_id).where(
@@ -250,6 +255,55 @@ async def apply_bindings(
             await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)
         ).to_activate
     return total
+
+
+# What an operator may call a category in a file (the catalog's own names, and the usual words).
+# «procesos» and «eigrp» are not covered by any profile today: they are reported, not guessed.
+CATEGORY_ALIASES: dict[str, str] = {
+    **{c.value: c.value for c in Category},
+    "cpu": "base", "ram": "base", "memoria": "base", "temperatura": "base", "sensores": "base",
+    "interfaz": "interfaces", "errores": "interfaces", "descartes": "interfaces",
+    "trafico": "interfaces", "tráfico": "interfaces",
+    "optica": "optics", "ópticas": "optics", "opticas": "optics", "óptica": "optics",
+    "ospf": "protocols", "bgp": "protocols", "protocolos": "protocols",
+    "ambiente": "environment", "alarmas": "alarms", "radio": "transport_radio",
+}  # fmt: skip
+UNCOVERED_CATEGORIES = ("procesos", "eigrp")
+
+
+def parse_categories(text: str) -> tuple[list[str], list[str]]:
+    """(catalog categories, notes) from ``cpu;interfaces;bgp`` (also ``,`` or ``|``)."""
+    import re
+
+    found: list[str] = []
+    notes: list[str] = []
+    for raw in re.split(r"[;,|]", text or ""):
+        word = raw.strip().lower()
+        if not word:
+            continue
+        if word in UNCOVERED_CATEGORIES:
+            notes.append(f"«{word}» no está en ningún perfil: defínalo como ítem manual")
+        elif word in CATEGORY_ALIASES:
+            cat = CATEGORY_ALIASES[word]
+            if cat not in found:
+                found.append(cat)
+        else:
+            notes.append(f"categoría «{word}» desconocida: se ignora")
+    return found, notes
+
+
+async def apply_node_categories(
+    db: AsyncSession, node: Node, *, only_items: set[int] | None = None, user_id: int | None = None
+) -> int:
+    """Activate EVERY discovered item of the categories the node was imported with. The discovery
+    itself is not reduced: this only chooses what is monitored. Returns how many were activated."""
+    cats = (node.attrs or {}).get("monitor_categories") or []
+    rules = [RuleView(category=c, match=Match(select="all"), interval_s=None) for c in cats]
+    if not rules:
+        return 0
+    return (
+        await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)
+    ).to_activate
 
 
 async def add_binding(db: AsyncSession, policy_id: int, scope_type: str, scope_value: str) -> bool:
@@ -343,10 +397,12 @@ __all__ = [
     "RuleView",
     "add_binding",
     "apply_bindings",
+    "apply_node_categories",
     "apply_rules",
     "bindings_for_node",
     "create_policy",
     "nodes_for_scope",
+    "parse_categories",
     "parse_match",
     "preview",
     "rules_of",

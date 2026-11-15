@@ -1,0 +1,53 @@
+# Importación de nodos: plantilla CSV
+
+La pantalla **Importar** (menú, o «Importar nodos y POPs» en la lista de Nodos) tiene un botón **Descargar plantilla**: un CSV solo con el
+encabezado, con las columnas que el sistema reconoce, en este orden. Se completa desde Excel o desde la base de datos de origen y se sube
+(o se pega) tal cual: si todas las columnas se reconocen, va directo a la vista previa, sin asignarlas a mano.
+
+- Separador: coma, punto y coma o tabulador. Codificación UTF-8. Hasta 5.000 filas por carga.
+- Solo **`ip_gestion`** y **`sitio`** son obligatorias. Todo nodo pertenece a un POP: una fila sin `sitio` no se importa (la vista previa dice cuáles).
+- Las **credenciales** se eligen por el **nombre de una ya guardada** (Credenciales SNMP / Credenciales CLI). Un archivo nunca trae claves ni
+  communities: una columna que parezca contenerlas se rechaza.
+- Lo que no traiga una fila lo completan las opciones del lote (credenciales, acceso CLI, política de monitoreo, categorías).
+- El **discovery es siempre el completo**, igual que al agregar un nodo a mano; la importación solo acelera el ingreso de datos.
+
+## Columnas (orden fijo)
+
+| Columna | ¿Obligatoria? | Qué es |
+|---|---|---|
+| `ip_gestion` | sí | IP con la que se monitorea el nodo (SNMP/CLI). Es la clave: no puede repetirse. |
+| `ip_safe` | no | Segunda IP (red de administración/segura). Solo informativa por ahora. |
+| `sitio` | sí | Nemónico del POP donde está el nodo (p. ej. FS764). Si no existe, se crea. |
+| `nodo` | no | Nombre/hostname. Si se deja vacío lo descubre el discovery. |
+| `tipo_nodo` | no | ATN, ACSR, R6K, PE u OTRO. Informa y filtra; da el rol por defecto. |
+| `latitud` | no | Latitud del POP (grados decimales; -33.45 o -33,45). |
+| `longitud` | no | Longitud del POP (grados decimales; -70.66 o -70,66). |
+| `credencial_snmp_primaria` | no | Nombre de una credencial SNMP ya guardada. |
+| `credencial_snmp_respaldo` | no | Nombre de otra credencial SNMP guardada: se prueba si la primaria no responde. |
+| `credencial_cli_primaria` | no | Nombre de una credencial CLI (SSH/Telnet) ya guardada. |
+| `credencial_cli_respaldo` | no | Nombre de otra credencial CLI guardada: se prueba si la primaria es rechazada. |
+| `protocolo` | no | Acceso CLI del nodo: ssh, telnet o ninguno. Vacío = hereda. |
+| `categorias_monitoreo` | no | Categorías a monitorear, separadas por «;»: base (cpu, ram), interfaces (errores, descartes), optics, protocols (ospf, bgp), mpls, lldp, environment, alarms, transport_radio. |
+| `rol` | no | PE, P, agregacion, acceso, transporte u otro. Vacío = el que da tipo_nodo. |
+| `vendor` | no | Pista del fabricante (se verifica contra lo que dice el equipo). |
+| `modelo` | no | Pista del modelo (se verifica contra lo que dice el equipo). |
+| `nombre_sitio` | no | Nombre del POP (solo si el POP es nuevo; por defecto, el nemónico). |
+| `tipo_sitio` | no | Tipo del POP: RE, POP, NOC o DATACENTER. |
+| `region` | no | Región del POP. |
+| `comuna` | no | Comuna del POP. |
+| `direccion_sitio` | no | Dirección del POP. |
+
+## Notas
+
+- **`ip_safe`** es informativa: ni el poller ni la CLI la usan todavía.
+- **`tipo_nodo`** da el rol por defecto: ATN y ACSR → acceso, R6K → agregación, PE → PE, OTRO → otro. Una fila puede traer su propio `rol`.
+- **`protocolo`** es el acceso CLI del nodo (ssh, telnet o ninguno). La versión de SNMP la define la credencial elegida; los traps se activan en la
+  credencial («usar para traps»).
+- **`categorias_monitoreo`** elige qué se **monitorea** de lo descubierto; no recorta el discovery. Acepta los nombres del catálogo y sinónimos
+  (cpu, ram → base; errores, descartes → interfaces; ospf, bgp → protocols). `procesos` y `eigrp` no están en ningún perfil: se avisan y se definen como
+  ítem manual.
+- **Política de monitoreo del lote:** se elige en la pantalla (no en el archivo) y se aplica a cada nodo cuando termina su discovery.
+- **Credencial SNMP de respaldo:** si la primaria no responde, el discovery prueba la de respaldo antes de marcar el nodo como no alcanzable; la que
+  responde pasa a ser la principal y queda un evento en el historial.
+- **Coordenadas:** latitud y longitud van juntas; se acepta coma decimal. Un punto válido fuera de Chile solo da una nota (¿invertidas?).
+  Para corregir las de POP ya existentes, marque «sobrescribir las coordenadas».

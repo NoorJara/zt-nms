@@ -34,6 +34,7 @@ SCOPE_LABELS = {
     "vendor": "el vendor",
     "pop": "el POP",
     "role": "el rol",
+    "lote": "el lote de importación",
 }
 # The flags of a rule as they appear in the form (one checkbox each).
 FLAGS = ("only_up", "only_traffic", "only_physical", "only_values")
