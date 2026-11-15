@@ -61,7 +61,7 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
                 json={
                     "nemonico": "tpx001",
                     "name": "tpx-Concordia",
-                    "tipo": "RAN-5G",
+                    "tipo": "POP",
                     "region": "RM",
                     "comuna": "Concordia",
                     "direccion": "Calle 1 #23",
@@ -84,7 +84,7 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
                 assert r.status_code == status, (body, r.text)
             assert c.post("/api/v1/pops", json={"nemonico": "TPX003"}).status_code == 403  # no CSRF
             got = c.get("/api/v1/pops/tpx001").json()  # case-insensitive lookup
-            assert (got["tipo"], got["comuna"], got["nodes"]) == ("RAN-5G", "Concordia", 0)
+            assert (got["tipo"], got["comuna"], got["nodes"]) == ("POP", "Concordia", 0)
             assert c.get("/api/v1/pops/NOPE999").status_code == 404
             # the old name of the API keeps working
             assert c.get("/api/v1/sites/TPX001").json()["nemonico"] == "TPX001"
@@ -97,12 +97,12 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
             upd = c.put(
                 "/api/v1/pops/TPX001",
                 headers=h,
-                json={"comuna": "Nueva", "tipo": "CORE", "lat": None, "lon": None},
+                json={"comuna": "Nueva", "tipo": "NOC", "lat": None, "lon": None},
             )
             assert upd.status_code == 200, upd.text
             assert (upd.json()["comuna"], upd.json()["tipo"], upd.json()["lat"]) == (
                 "Nueva",
-                "CORE",
+                "NOC",
                 None,
             )
             assert upd.json()["region"] == "RM"  # fields not sent are untouched
@@ -132,7 +132,7 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
                 data={
                     "csrf_token": csrf_from(page.text),
                     "nemonico": "tpx005",
-                    "tipo": "ACCESO",
+                    "tipo": "DATACENTER",
                     "lat": "-33,4",
                     "lon": "-70.6",
                 },
@@ -161,9 +161,9 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
             r = c.post("/m/discovery/nodes/new", data=ndata)
             assert r.status_code == 400
             assert "no existe" in r.text
-            ndata.update(create_pop="1", pop_name="tpx-inline", pop_tipo="TRANSPORTE")
+            ndata.update(create_pop="1", pop_name="tpx-inline", pop_tipo="RE")
             assert c.post("/m/discovery/nodes/new", data=ndata).status_code == 303
-            assert c.get("/api/v1/pops/TPX006").json()["tipo"] == "TRANSPORTE"
+            assert c.get("/api/v1/pops/TPX006").json()["tipo"] == "RE"
             # node list: the mnemonic is shown and "sin POP" finds the nodes of a site without one
             lst = c.get("/inventory/nodes")
             assert "<strong>TPX001</strong>" in lst.text

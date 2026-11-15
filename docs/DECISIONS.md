@@ -853,3 +853,46 @@ aunque su «Lugar» las tiene (`latitud`/`longitud` en el mapa de esquema).
    política global. Si un proveedor rechaza igualmente ese origen, se cambia `ZTNMS_MAP_TILE_URL` (otro proveedor o teselas propias).
 **Sin verificar:** el mapa **no se vio en un navegador** (la VM no tiene): se probaron los datos, la página, los archivos servidos y la CSP, no el
 dibujo de Leaflet bajo esa CSP. Las coordenadas del grafo real no se han visto (el lab ficticio sí las trae).
+
+## ADR-047 · 2026-11-14 · aceptada · Simplificación de POP y Nodo: lo esencial a la vista, importación única y capa de transporte desacoplada
+**Contexto:** a lo largo de los hitos se acumularon campos y pantallas, y el modelo debe calzar con la red real (un **Sitio/POP** identificado por un código
+corto como `FS764`, que no tiene equipo propio; **Nodos** —R6K, ATN/ACSR, PE— todos al mismo nivel; la **capa de transporte** como enriquecimiento aparte). La
+revisión se hizo leyendo el código y la base, campo por campo.
+**Diagnóstico (qué usa cada campo):**
+- **POP.** Usados: nemónico (clave de todo), nombre, coordenadas (mapa), perfil SNMP del POP, método/puerto CLI y lista de credenciales CLI (herencia
+  nodo → POP → por defecto), política por POP. **Solo informativos:** región (filtro de la API y exportación), comuna y dirección (buscador y popup del
+  mapa). **Tipo:** solo se muestra y filtra; ninguna política, reporte, topología ni validador lo lee.
+- **Nodo.** Usados: IP (clave), POP, rol (políticas por rol, selección de monitoreo, credencial por rol, filtros), perfil SNMP, método/puerto CLI. Descubiertos
+  (no editables): vendor, familia, modelo, SO, release, plataforma, sysObjectID, sysDescr. La pista de vendor/modelo solo avisa si lo descubierto no coincide. Un nodo
+  **no tiene coordenadas**: se ubica por su POP.
+- **Rol** (`PE`, `P`, `agregacion`, `acceso`, `transporte`, `otro`) ya cubre las tres familias de la red real sin jerarquía entre ellas (agregación = R6K, acceso =
+  ATN/ACSR, PE = PE). El código no impone jerarquía entre roles.
+**Decisiones (las tres fases se aplicaron juntas):**
+1. **Fase 1 — pantallas.** El formulario de POP muestra lo esencial (nemónico, nombre —opcional, por defecto el nemónico—, tipo, latitud y longitud); región, comuna,
+   dirección, perfil SNMP, CLI y lista de credenciales CLI van en «Avanzado» (colapsado, abierto si el POP ya tiene datos ahí). La lista de POPs muestra nemónico,
+   nombre, tipo, coordenadas (con «· grafo» si vienen de una fuente) y nodos; región, comuna, dirección y la herencia SNMP/CLI están a un clic (`?cols=all`). El alta
+   y la edición de nodo piden IP, POP, rol y perfil SNMP; nombre, nombre del perfil, acceso CLI y pistas de vendor/modelo van en «Avanzado». No se eliminó funcionalidad.
+2. **Fase 2 — importación única.** «Importar» (antes «Alta masiva») sirve para **nodos** y para **solo POPs**, pegando o subiendo CSV/Excel. «Sitio» es **siempre el
+   nemónico** del POP (se sigue aceptando el nombre en las listas viejas). Con encabezado, una fila puede traer `tipo`, `lat`, `lon`, `pop_nombre`, `region`, `comuna` y
+   `direccion_pop`; las coordenadas pueden venir en una **segunda carga** (modo solo POPs). **Corregir coordenadas** en masa: casilla «sobrescribir las coordenadas»,
+   con vista previa «actual → nueva»; sin ella nunca se pisa lo que el POP ya tiene, salvo las coordenadas heredadas de una fuente (son un respaldo: las del archivo
+   siempre las reemplazan). Se tolera coma decimal y signo menos unicode; un punto válido fuera de Chile solo agrega una nota (¿latitud y longitud invertidas?).
+   La **exportación de POPs** trae el nemónico y usa los encabezados que la importación reconoce: se puede exportar, editar en Excel e importar de nuevo.
+3. **Todo nodo pertenece a un POP.** Se eliminó el sitio de reserva `SIN-POP`: una fila de nodo sin POP queda **inválida** en la vista previa (con el motivo), no se
+   crea en un sitio comodín. El alta individual ya lo exigía. Los nemónicos «provisionales» solo existen en datos antiguos (los generó la migración 0014 a partir
+   de los nombres de sitios previos); el código nuevo no los crea y la pantalla los sigue marcando.
+4. **Tipo de POP = tipo de SITIO.** La migración 0024 deja los tipos de sitio del ADR-040 (R/E, POP, NOC, DATACENTER) y quita los que nombraban un rol de equipo
+   (core, agregación, RAN 4G/5G, transporte, acceso) **solo si ningún POP los usa**; el rol de equipo ya vive en el nodo. El tipo ahora tiene un efecto visible: el
+   **borde del punto en el mapa** (R/E, NOC y data center) con su leyenda y su línea en el popup. La cadena «PE-RAN en R/E → transporte → POP» del ADR-040 sigue sin
+   implementarse como topología: queda para M13.
+5. **La capa de transporte es independiente de POP/Nodo y de Neo4j.** Un **contrato** (`registry.TransportAdapter`: `pop`, `node`, `overview`, `path`, con las formas
+   de respuesta documentadas) separa lo que zt-nms muestra (página del POP, del nodo, mapa, respaldo de coordenadas) de quien lo aporta. Neo4j es una implementación
+   (`Neo4jTransport`); las vistas (`transport.py`) ya no mencionan Neo4j y usan el adaptador del tipo de cada fuente (un tipo sin adaptador, p. ej. un importador
+   de inventario, se ignora para transporte). `data_source` no tiene claves a POP ni Nodo: la procedencia es un texto (`attrs.coords_source = datasource:<nombre>`).
+   La migración 0024 quita el CHECK que limitaba `data_source.type` a `neo4j`: la lista de tipos vive en el código. Un test registra un tipo ficticio (no Neo4j) y
+   comprueba que alimenta la sección del POP, la API, el mapa y la copia de coordenadas sin tocar nada más.
+**Qué se verificó con qué:** todo con datos sintéticos y el grafo ficticio del lab; la importación con archivos de prueba (nunca datos reales de la empresa). No se
+probó con un volumen real de 6.500 nodos y 8–10 mil POP (la importación de 10.000 filas tiene su prueba aparte, `make test-volume`).
+**Queda fuera:** la cadena de conexión R/E → POP como topología (M13); mover/borrar tipos de POP desde una pantalla (hoy por la API de tipos); coordenadas por nodo
+(no se hacen: el nodo hereda las de su POP); una segunda fuente de transporte real (el contrato está listo, falta el adaptador).
+**Consecuencias:** migración 0024 (`make migrate`); la lista de menú «Alta masiva» pasa a «Importar»; el formato pegado sin encabezado no cambia.

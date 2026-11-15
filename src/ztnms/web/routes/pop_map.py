@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from ztnms.core import auth, pops
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Site
+from ztnms.core.models import PopType, Site
 from ztnms.web.app import render, tile_origin
 from ztnms.web.deps import DB, get_state, require_permission
 
@@ -68,6 +68,7 @@ async def data(request: Request, db: DB, _info: Viewer) -> JSONResponse:
             )
         ).scalars()
     )
+    labels = {t.code: t.label for t in (await db.execute(select(PopType))).scalars()}
     views, notice = await _graph(request, db)
     places: dict[str, dict[str, Any]] = {}  # external places by nemonic (first source wins)
     sources: list[dict[str, Any]] = []
@@ -115,6 +116,8 @@ async def data(request: Request, db: DB, _info: Viewer) -> JSONResponse:
                     "lat": lat,
                     "lon": lon,
                     "comuna": s.comuna,
+                    "tipo": s.tipo,
+                    "tipo_label": labels.get(s.tipo or ""),
                     "from": origin,  # None: the operator's own coordinates
                     "local": True,
                     "hosts": place["hosts"] if place else [],
@@ -150,6 +153,7 @@ async def data(request: Request, db: DB, _info: Viewer) -> JSONResponse:
             "links_undrawn": len(links) - len(drawable),  # an end without coordinates
             "missing": missing,
             "missing_total": total_missing,
+            "types": [{"code": c, "label": lb} for c, lb in sorted(labels.items())],
             "graph": {"sources": sources, "notice": notice},
         }
     )

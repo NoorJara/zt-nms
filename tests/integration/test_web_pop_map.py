@@ -272,3 +272,33 @@ def test_two_sources_of_the_same_graph_do_not_draw_a_link_twice(
     assert len(two["graph"]["sources"]) == 2
     assert len(two["links"]) == len(one["links"])  # the same graph twice draws the same links
     assert len([m for m in two["markers"] if m["nemo"] == "ZL003"]) == 1  # and one place
+
+
+def test_the_site_type_reaches_the_map_as_the_ring_of_the_point(
+    web: TestClient, settings: Settings
+) -> None:
+    run(_pops(settings))
+
+    async def tag() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                site = await pops.by_nemonico(db, "ZL011")
+                assert site is not None
+                await pops.apply_fields(db, site, tipo="RE")
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    run(tag())
+    login(web, make_user(settings, UserRole.VIEWER, tag="mptp"))
+    data = web.get("/inventory/pops/map.json").json()
+    zl011 = next(m for m in data["markers"] if m["nemo"] == "ZL011")
+    assert (zl011["tipo"], zl011["tipo_label"]) == ("RE", "Radio Estación (R/E)")
+    assert {"code": "RE", "label": "Radio Estación (R/E)"} in data["types"]
+    # only the site types are offered now (no equipment roles)
+    assert not {t["code"] for t in data["types"]} & {"ACCESO", "AGREGACION", "RAN-4G", "TRANSPORTE"}
+    js = web.get("/static/js/pop_map.js").text
+    assert "TIPO" in js
+    assert "DATACENTER" in js
+    assert 'id="map-types"' in web.get("/inventory/pops/map").text

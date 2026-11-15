@@ -42,6 +42,12 @@
     var tech = (link.techs || [])[0] || "";
     return STYLE[tech] ? tech : "OTHER";
   }
+  // The TYPE of a site is the ring of its circle (the fill says where its coordinates come from).
+  var TIPO = {
+    RE:         { ring: "#b91c1c", radius: 9, weight: 3 },
+    NOC:        { ring: "#111827", radius: 9, weight: 3 },
+    DATACENTER: { ring: "#0f766e", radius: 9, weight: 3 }
+  };
   var groups = {};
   Object.keys(STYLE).forEach(function (k) { groups[k] = L.layerGroup().addTo(map); });
 
@@ -60,6 +66,7 @@
     box.appendChild(title);
     line(box, "", m.name || "");
     if (m.comuna) { line(box, "", m.comuna); }
+    if (m.tipo_label) { line(box, "Tipo: ", m.tipo_label); }
     var small = document.createElement("small");
     small.textContent = !m.local ? "solo en el grafo externo («" + m.from + "»)" :
       (m.from ? "coordenadas de «" + m.from + "»" : "coordenadas cargadas por un operador");
@@ -138,6 +145,24 @@
     });
   }
 
+  function typeLegend(types, markers) {
+    var box = byId("map-types");
+    var used = {};
+    markers.forEach(function (m) { if (m.tipo) { used[m.tipo] = (used[m.tipo] || 0) + 1; } });
+    types.forEach(function (t) {
+      if (!TIPO[t.code]) { return; }
+      var label = document.createElement("span");
+      label.className = "check";
+      var sw = document.createElement("span");
+      sw.className = "popmap-ring";
+      sw.style.borderColor = TIPO[t.code].ring;
+      label.appendChild(sw);
+      label.appendChild(document.createTextNode(" " + t.label + (used[t.code] ? " (" + used[t.code] + ")" : "")));
+      box.appendChild(label);
+    });
+    if (!box.children.length) { box.hidden = true; }
+  }
+
   fetch(el.dataset.src, { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
     .then(function (data) {
@@ -146,7 +171,11 @@
         var local = m.local, own = !m.from;
         var color = !local ? "#6b7280" : own ? "#1f5fae" : "#9a6200";
         var fill = !local ? "#c7ccd3" : own ? "#1f5fae" : "#e0a030";
-        L.circleMarker([m.lat, m.lon], { radius: local ? 7 : 5, weight: 2, color: color, fillColor: fill, fillOpacity: 0.9 })
+        var ring = (m.tipo && TIPO[m.tipo]) || null;
+        L.circleMarker([m.lat, m.lon], {
+          radius: ring ? ring.radius : (local ? 7 : 5), weight: ring ? ring.weight : 2,
+          color: ring ? ring.ring : color, fillColor: fill, fillOpacity: 0.9
+        })
           .bindPopup(placePopup(m)).bindTooltip(m.nemo || m.name || "", { direction: "top" }).addTo(map);
         points.push([m.lat, m.lon]);
         if (m.nemo) { pos[m.nemo] = [m.lat, m.lon]; }
@@ -163,6 +192,7 @@
           .bindPopup(linkPopup(l, key)).addTo(groups[key]);
       });
       legend();
+      typeLegend(data.types || [], data.markers);
       if (points.length) { map.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 12 }); }
 
       var local = data.markers.filter(function (m) { return m.local; }).length;

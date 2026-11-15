@@ -167,6 +167,11 @@ En una actualización `install.sh`:
   descarga el navegador del operador: requiere internet **en ese navegador**, no en el servidor). Vacía = sin mapa base, solo los puntos. La CSP permite
   imágenes solo de ese host. Sin migración.
 
+- Simplificación de POP y Nodo (ADR-047): migración 0024 (`make migrate`). Quita los tipos de POP que nombraban un rol de equipo (core, agregación, RAN 4G/5G,
+  transporte, acceso) **solo si ningún POP los usa** y deja los de sitio (R/E, POP, NOC, data center); y permite tipos de fuente de datos distintos de `neo4j`.
+  El menú «Alta masiva» pasa a «Importar»; los nodos sin POP ya no se importan a un sitio `SIN-POP` (la vista previa los marca como inválidos). Los POP que ya
+  existen con ese sitio de reserva no se tocan.
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms

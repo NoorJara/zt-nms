@@ -11,78 +11,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import DataSource, Node, Site
-from ztnms.modules.datasources import cache, queries, service
+from ztnms.modules.datasources import cache, registry, service
 from ztnms.modules.datasources.cache import Answer
-from ztnms.modules.datasources.client import GraphClient, SourceError
-from ztnms.modules.datasources.neo4j_type import client_for
-from ztnms.modules.datasources.schema import Schema
+from ztnms.modules.datasources.client import SourceError
 
-SOURCE_TYPE = "neo4j"
+MAX_HOPS = 30
 
 
-# --- one fetch per kind of view (each runs a few read queries) -----------------------------------
-
-
-async def fetch_pop(client: GraphClient, schema: Schema, nemo: str) -> dict[str, Any]:
-    place = await queries.site(client, schema, nemo)
-    if place is None:
-        return {"found": False, "nemo": nemo}
-    return {
-        "found": True,
-        "nemo": nemo,
-        "site": place,
-        "hosts": await queries.hosts_of_site(client, schema, nemo),
-        "links": await queries.links_of_site(client, schema, nemo),
-    }
-
-
-async def fetch_node(
-    client: GraphClient, schema: Schema, ip: str | None, names: list[str]
-) -> dict[str, Any]:
-    """The Host of a zt-nms node: by management IP, and if that finds nothing, by name."""
-    host, how = None, None
-    if ip:
-        host = await queries.host_by_ip(client, schema, ip)
-        how = "ip" if host else None
-    if host is None:
-        for name in names:
-            host = await queries.host_by_name(client, schema, name)
-            if host:
-                how = "nombre"
-                break
-    if host is None:
-        return {"found": False}
-    name = host["name"]
-    return {
-        "found": True,
-        "match": how,
-        "host": host,
-        "links": await queries.links_of_host(client, schema, name),
-        "services": await queries.services_of_host(client, schema, name),
-        "radios": await queries.radios_of_host(client, schema, name),
-    }
+def clamp_hops(value: Any) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        n = 12
+    return max(1, min(n, MAX_HOPS))
 
 
 MAP_KEY = "map:overview"
-
-
-async def fetch_overview(client: GraphClient, schema: Schema) -> dict[str, Any]:
-    return await queries.overview(client, schema)
-
-
-async def _map_one(db: AsyncSession, box: SecretBox, source: DataSource) -> dict[str, Any]:
-    schema = Schema.from_map(source.schema_map)
-    client = _client(source, box)
-    try:
-        ans = await cache.get(db, source, MAP_KEY, lambda: fetch_overview(client, schema))
-    finally:
-        await client.close()
-    return {"source": source, "overview": ans}
-
-
-async def map_views(db: AsyncSession, box: SecretBox) -> list[dict[str, Any]]:
-    """The whole topology of each active source, for the map (cached; the snapshot refreshes it)."""
-    return [await _map_one(db, box, s) for s in await _active(db)]
 
 
 def pop_key(nemo: str) -> str:
@@ -97,7 +41,7 @@ def path_key(by: str, a: str, b: str, hops: int, logical: bool) -> str:
     return f"path:{by}:{a}>{b}:{hops}:{int(logical)}"[:290]
 
 
-# --- the sources a view uses ---------------------------------------------------------------------
+# --- the sources a view uses: any source type that has a transport adapter ----------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,36 +58,53 @@ def _names(node: Node) -> list[str]:
     return list(seen)
 
 
+def adapter_of(source: DataSource) -> registry.TransportAdapter | None:
+    """The transport adapter of a source's type (None: unknown type, or not a transport source)."""
+    try:
+        return registry.get(source.type).transport
+    except ValueError:
+        return None
+
+
 async def _active(db: AsyncSession) -> list[DataSource]:
-    return [s for s in await service.list_sources(db, only_active=True) if s.type == SOURCE_TYPE]
+    return [
+        s for s in await service.list_sources(db, only_active=True) if adapter_of(s) is not None
+    ]
 
 
-def _client(source: DataSource, box: SecretBox) -> GraphClient:
-    return client_for(source, service.decrypt_secret(box, source))
+def _need(source: DataSource) -> registry.TransportAdapter:
+    adapter = adapter_of(source)
+    if adapter is None:
+        raise SourceError(f"el tipo de fuente {source.type!r} no aporta datos de transporte")
+    return adapter
+
+
+async def _map_one(db: AsyncSession, box: SecretBox, source: DataSource) -> dict[str, Any]:
+    adapter, secret = _need(source), service.decrypt_secret(box, source)
+    ans = await cache.get(db, source, MAP_KEY, lambda: adapter.overview(source, secret))
+    return {"source": source, "overview": ans}
+
+
+async def map_views(db: AsyncSession, box: SecretBox) -> list[dict[str, Any]]:
+    """The whole topology of each active source, for the map (cached; the snapshot refreshes it)."""
+    return [await _map_one(db, box, s) for s in await _active(db)]
 
 
 async def _pop_one(
     db: AsyncSession, box: SecretBox, source: DataSource, nemo: str,
     path_to: str | None, max_hops: int, include_logical: bool,
 ) -> dict[str, Any]:  # fmt: skip
-    schema = Schema.from_map(source.schema_map)
-    client = _client(source, box)
-    try:
-        pop = await cache.get(db, source, pop_key(nemo), lambda: fetch_pop(client, schema, nemo))
-        path: Answer | None = None
-        if path_to and path_to != nemo:
-            hops = queries.clamp_hops(max_hops)
-
-            async def find() -> dict[str, Any]:
-                return await queries.shortest_path(
-                    client, schema, source=nemo, target=path_to, by="site",
-                    max_hops=hops, include_logical=include_logical,
-                )  # fmt: skip
-
-            key = path_key("site", nemo, path_to, hops, include_logical)
-            path = await cache.get(db, source, key, find)
-    finally:
-        await client.close()
+    adapter, secret = _need(source), service.decrypt_secret(box, source)
+    pop = await cache.get(db, source, pop_key(nemo), lambda: adapter.pop(source, secret, nemo))
+    path: Answer | None = None
+    if path_to and path_to != nemo:
+        hops = clamp_hops(max_hops)
+        key = path_key("site", nemo, path_to, hops, include_logical)
+        path = await cache.get(
+            db, source, key,
+            lambda: adapter.path(source, secret, origin=nemo, target=path_to,
+                                 max_hops=hops, include_logical=include_logical),
+        )  # fmt: skip
     return {"source": source, "pop": pop, "path": path}
 
 
@@ -161,14 +122,10 @@ async def pop_views(
 async def _node_one(
     db: AsyncSession, box: SecretBox, source: DataSource, ip: str | None, names: list[str]
 ) -> dict[str, Any]:
-    schema = Schema.from_map(source.schema_map)
-    client = _client(source, box)
-    try:
-        ans = await cache.get(
-            db, source, node_key(ip, names), lambda: fetch_node(client, schema, ip, names)
-        )
-    finally:
-        await client.close()
+    adapter, secret = _need(source), service.decrypt_secret(box, source)
+    ans = await cache.get(
+        db, source, node_key(ip, names), lambda: adapter.node(source, secret, ip, names)
+    )
     return {"source": source, "node": ans}
 
 
@@ -215,8 +172,7 @@ async def snapshot(
     sections keep answering (with their age) when the source goes down. Read-only on the source."""
     from sqlalchemy import select
 
-    schema = Schema.from_map(source.schema_map)
-    client = _client(source, box)
+    adapter, secret = _need(source), service.decrypt_secret(box, source)
     nemos = [
         n
         for n in (
@@ -236,21 +192,18 @@ async def snapshot(
             except SourceError as exc:
                 errors.append(str(exc))
 
-    try:
-        tasks = [one(pop_key(n), lambda n=n: fetch_pop(client, schema, n)) for n in nemos]
-        for node in nodes:
-            ip = str(node.mgmt_ip) if node.mgmt_ip is not None else None
-            names = _names(node)
-            tasks.append(
-                one(
-                    node_key(ip, names),
-                    lambda ip=ip, names=names: fetch_node(client, schema, ip, names),
-                )
+    tasks = [one(pop_key(n), lambda n=n: adapter.pop(source, secret, n)) for n in nemos]
+    for node in nodes:
+        ip = str(node.mgmt_ip) if node.mgmt_ip is not None else None
+        names = _names(node)
+        tasks.append(
+            one(
+                node_key(ip, names),
+                lambda ip=ip, names=names: adapter.node(source, secret, ip, names),
             )
-        tasks.append(one(MAP_KEY, lambda: fetch_overview(client, schema)))
-        await asyncio.gather(*tasks)
-    finally:
-        await client.close()
+        )
+    tasks.append(one(MAP_KEY, lambda: adapter.overview(source, secret)))
+    await asyncio.gather(*tasks)
     for key, payload in results:
         await cache.store(db, source.id, key, payload, origin="snapshot")
     coords = await _inherit_coordinates(db, source, results)
