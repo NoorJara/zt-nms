@@ -662,7 +662,10 @@ async def node_edit_save(request: Request, db: DB, info: Editor, node_id: int) -
             node.role = inv.NodeRole(form.get("role") or node.role).value
             raw_safe = form.get("safe_ip", "").strip()
             node.safe_ip = inv.normalize_ip(raw_safe) if raw_safe else None
-            node.tipo = await inv.normalize_tipo(db, form.get("tipo_nodo"))
+            new_tipo = await inv.normalize_tipo(db, form.get("tipo_nodo"))
+            if new_tipo != node.tipo:  # the operator changed it: the auto suggestion never returns
+                node.attrs = {**(node.attrs or {}), "tipo_source": "manual"}
+            node.tipo = new_tipo
             alt_id = _opt_int(form.get("snmp_credential_alt_id"))
             if alt_id is not None and await db.get(SnmpCredential, alt_id) is None:
                 raise inv.InventoryError("El perfil SNMP de respaldo no existe.")

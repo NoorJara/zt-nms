@@ -137,6 +137,9 @@ class Family(BaseModel):
     label: str
     match: MatchSpec
     validated: bool = True  # False: rule written from naming conventions, no recording yet
+    # The node type (ATN, R6K, ...) a node of this family is suggested to be: only where the profile
+    # is certain. It fills an EMPTY type after the identification; the operator can change it.
+    node_type: str | None = Field(default=None, pattern=r"^[A-Z0-9_-]{1,16}$")
 
 
 class Validation(BaseModel):

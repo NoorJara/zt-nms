@@ -61,6 +61,7 @@ class Fingerprint:
     sys_uptime: int | None
     enterprise: int | None
     pdus: int
+    node_type: str | None = None  # suggested by the family of the profile (may be unset)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -168,6 +169,7 @@ def describe(profile: Profile, obs: Observed, *, sys_uptime: int | None, pdus: i
         sys_uptime=sys_uptime,
         enterprise=enterprise,
         pdus=pdus,
+        node_type=family.node_type if family else None,
     )
 
 

@@ -11,6 +11,7 @@
     <label>IP safe <span class="muted small">(opcional)</span> <input name="safe_ip" value="{{ f.get('safe_ip', node.safe_ip or '') }}"></label>
     <label>Tipo de nodo
       <select name="tipo_nodo"><option value="">(sin tipo)</option>{% for t in node_types %}<option value="{{ t.code }}"{% if (f.get('tipo_nodo', node.tipo or '')) == t.code %} selected{% endif %}>{{ t.code }}</option>{% endfor %}</select>
+      {% if node.tipo and (node.attrs or {}).get('tipo_source') == 'auto' %}<span class="muted small">detectado por el perfil: puede cambiarlo</span>{% endif %}
     </label>
     <label>Rol
       <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if f.get('role', node.role) == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>

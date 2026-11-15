@@ -32,6 +32,22 @@ def catalog() -> Catalog:
     return load_catalog(default_profiles_dir())
 
 
+async def _suggest_node_type(db: AsyncSession, node: Node, suggested: str | None) -> None:
+    """Fill the node type from what the profile says the device is. Never overwrites a type the
+    operator chose (only a type this same step set, marked ``tipo_source: auto``, is refreshed);
+    a suggestion that is not a known node type is ignored. Never raises: it is only a suggestion."""
+    attrs = dict(node.attrs or {})
+    if not suggested or (node.tipo and attrs.get("tipo_source") != "auto"):
+        return
+    code = suggested.strip().upper()
+    if code not in {t.code for t in await inv.node_type_codes(db)}:
+        return
+    if node.tipo != code:
+        node.tipo = code
+    attrs["tipo_source"] = "auto"
+    node.attrs = attrs
+
+
 async def identify_node(
     db: AsyncSession, box: SecretBox, node: Node, *, wait_s: float = 2.0, attempts: int = 1
 ) -> Node:
@@ -124,6 +140,7 @@ async def identify_node(
     }
     node.attrs = attrs
     inv.apply_fingerprint(node, result.as_dict())
+    await _suggest_node_type(db, node, result.node_type)
     node.status = inv.NodeStatus.OK.value
     node.last_error = None
     log.info(

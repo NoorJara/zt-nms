@@ -168,6 +168,7 @@ def test_the_node_screen_edits_the_data_of_its_pop_and_audits_it(
     assert ok.status_code == 303, ok.text
     edited = run(_node(settings, "198.18.234.21"))
     assert (str(edited.safe_ip), edited.tipo) == ("198.18.235.21", "PE")
+    assert (edited.attrs or {}).get("tipo_source") == "manual"  # the operator's choice sticks
 
     async def audited() -> list[str]:
         engine = create_engine(settings, pool_size=1)

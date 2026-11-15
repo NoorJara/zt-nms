@@ -905,3 +905,8 @@ así que no está en el enum de políticas. Probar la lectura es un GET de solo 
 **Adenda ADR-047 (2026-11-15) · umbrales de alerta por lote.** Migración 0027: `alert_rule.scope_kind` acepta `lote` y `alert_rule.scope_value` guarda el
 código del lote (el lote es texto; `scope_id` es entero). Capas: defaults < dispositivo < vendor < global < **lote** < nodo < ítem. El lote de un nodo es
 `attrs.import_batch`. La lista de métricas es la de las reglas incorporadas (cerrada: no se inventa ninguna). Definirlos requiere el permiso `alerting.rules`.
+
+**Adenda ADR-047 (2026-11-15) · tipo de nodo sugerido por el perfil.** La familia de un perfil puede declarar `node_type` (p. ej. ATN en `huawei-vrp.yaml`); solo
+donde el perfil está seguro (R6K, ACSR y PE quedan sin sugerencia hasta que el operador defina el mapa). Tras la identificación, si el nodo **no tiene tipo**, se rellena
+y se marca `attrs.tipo_source = auto`; un tipo elegido por el operador (o sin origen) nunca se pisa, y editar el tipo en la pantalla lo marca `manual`. El rol no se toca.
+Si la identificación falla, no se escribe nada ni se bloquea el alta. Aplica igual a la importación masiva (misma etapa).
