@@ -52,6 +52,15 @@
   </form>
 </section>
 {% endif %}
+{% if counts.pending and mode != 'pops' %}
+<section class="card">
+  <h2>Verificar una muestra</h2>
+  <p class="small">Opcional y de solo lectura: consulta un nodo por vendor y tipo (máx. 10) para ver si responden antes de importar. No bloquea la importación.</p>
+  <form hx-post="/m/discovery/bulk/{{ batch }}/probe" hx-target="#probe-out" hx-swap="innerHTML" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
+    <button type="submit">Verificar muestra</button></form>
+  <div id="probe-out"></div>
+</section>
+{% endif %}
 {% if counts.pending %}
 <div class="row">
   <form method="post" action="/m/discovery/bulk/{{ batch }}/confirm" class="inline">

@@ -668,6 +668,51 @@ async def bulk_item_add(request: Request, db: DB, info: Adder, batch: str) -> Re
     return RedirectResponse(f"{base}&item_saved=1", status_code=303)
 
 
+@pages.post("/bulk/{batch}/probe", dependencies=[CSRF])
+async def bulk_probe_start(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    """The sample: one node per vendor/type. Each row then loads its own result (progress), so
+    confirming the batch is never blocked by it."""
+    from ztnms.modules.discovery import sample_probe
+
+    rows = await candidates.batch_rows(db, batch)
+    await audit_action(
+        request, db, "batch_sample.probe", object_type="candidate_batch", object_id=batch,
+        summary="Muestra del lote: verificación iniciada",
+    )  # fmt: skip
+    await db.commit()
+    return render(
+        request, "discovery/_probe_rows.html", info, batch=batch,
+        sample=sample_probe.pick_sample(rows),
+    )  # fmt: skip
+
+
+@pages.post("/bulk/{batch}/probe/{row_id}", dependencies=[CSRF])
+async def bulk_probe_row(
+    request: Request, db: DB, info: Adder, batch: str, row_id: int
+) -> Response:
+    """Read-only look at ONE node of the sample with the credential the batch gives it."""
+    from ztnms.modules.discovery import sample_probe
+
+    sample = {r.id: r for r in sample_probe.pick_sample(await candidates.batch_rows(db, batch))}
+    row = sample.get(row_id)
+    if row is None:
+        raise HTTPException(404, "Ese nodo no está en la muestra.")
+    cred_id = (row.data or {}).get("credential_id") or await inv.get_default_credential_id(db)
+    cred = await db.get(SnmpCredential, int(cred_id)) if cred_id else None
+    if cred is None:
+        result = sample_probe.ProbeResult(False, "El lote no tiene credencial SNMP.", [])
+    else:
+        result = await sample_probe.probe(
+            str(row.mgmt_ip), inv.decrypt_profile(get_box(request), cred)
+        )
+    await audit_action(
+        request, db, "batch_sample.probe", object_type="candidate_batch", object_id=batch,
+        summary=f"Muestra del lote: {row.mgmt_ip} {'responde' if result.ok else 'sin respuesta'}",
+    )  # fmt: skip
+    await db.commit()
+    return render(request, "discovery/_probe_row.html", info, row=row, result=result)
+
+
 @pages.post("/bulk/{batch}/items/{item_id}/delete", dependencies=[CSRF])
 async def bulk_item_delete(
     request: Request, db: DB, info: Adder, batch: str, item_id: int

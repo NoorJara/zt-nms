@@ -60,3 +60,8 @@ sin perfil: se sabrá al terminar el discovery). Lo que falta se cubre con un **
 con «Probar lectura» (un SNMP GET de solo lectura contra un nodo del lote). Se puede guardar sin probar: queda «no verificado».
 El ítem se aplica a cada nodo al terminar su discovery y **solo a los nodos cuyo catálogo no tiene esa categoría**; después es un ítem
 del catálogo como cualquier otro (categoría «Ítems por OID», mismo poller, historial y alertas) y el re-discovery no lo marca como desaparecido.
+
+## Verificar una muestra
+
+En la vista previa, «Verificar muestra» consulta (solo lectura, 3 s de espera) un nodo por vendor y tipo, hasta 10: identidad, interfaces y CPU.
+Cada fila carga su resultado por separado y no bloquea la importación. Es una muestra: no guarda nada y no reemplaza al discovery.

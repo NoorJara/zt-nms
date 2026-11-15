@@ -1,0 +1,4 @@
+<tr><td>{{ row.mgmt_ip }}</td><td class="small">{{ row.data.get('hint_vendor') or '—' }} / {{ row.data.get('tipo_nodo') or '—' }}</td>
+  <td><span class="stage stage-{{ 'ok' if result.ok else 'failed' }}">{{ 'responde' if result.ok else 'sin respuesta' }}</span>
+    <span class="small">{{ result.summary }}</span>
+    {% for label, ok in result.checks %}<span class="small {{ '' if ok else 'muted' }}"> · {{ label }}: {{ 'sí' if ok else 'no' }}</span>{% endfor %}</td></tr>

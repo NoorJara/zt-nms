@@ -2,6 +2,7 @@
 and nobody can edit or delete them (append-only trigger; only the retention purge deletes)."""
 
 import json
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -102,6 +103,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/map/{upload_id}"): "candidate.preview",
     ("POST", "/m/discovery/bulk/{batch}/confirm"): "candidate.confirm",
     ("POST", "/m/discovery/bulk/{batch}/discard"): "candidate.reject",
+    ("POST", "/m/discovery/bulk/{batch}/probe"): "batch_sample.probe",
+    ("POST", "/m/discovery/bulk/{batch}/probe/{row_id}"): "batch_sample.probe",
     ("POST", "/m/discovery/bulk/{batch}/items"): "batch_item.create",
     ("POST", "/m/discovery/bulk/{batch}/items/test"): "batch_item.test",
     ("POST", "/m/discovery/bulk/{batch}/items/{item_id}/delete"): "batch_item.delete",
@@ -244,7 +247,6 @@ def test_every_write_action_is_audited_without_secrets(
     other = f"{PREFIX}aud_{datetime.now(UTC):%H%M%S%f}"
     web.post("/admin/users", data={"csrf_token": token, "username": other, "role": "viewer"})
     users_page = web.get("/admin/users").text
-    import re
 
     uid = re.search(rf'{other}.*?action="/admin/users/(\d+)"', users_page, re.S)
     assert uid
@@ -349,6 +351,9 @@ def test_every_write_action_is_audited_without_secrets(
         batch_url = r.headers["location"].split("?")[0]
         if decision == "confirm":  # an OID item for the batch: test (no sample), save, remove
             item = {"csrf_token": token, "name": "Aud item", "oid": "1.3.6.1.2.1.25.3.3.1.2"}
+            started = web.post(f"{batch_url}/probe", data={"csrf_token": token})
+            for rid in re.findall(r"/probe/(\d+)", started.text):
+                web.post(f"{batch_url}/probe/{rid}", data={"csrf_token": token})
             web.post(f"{batch_url}/items/test", data=item)
             web.post(f"{batch_url}/items", data=item)
             from sqlalchemy import select as _select

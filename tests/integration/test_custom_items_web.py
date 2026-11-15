@@ -146,3 +146,34 @@ def test_a_batch_item_is_applied_only_where_the_category_is_missing(settings: Se
     run(_wipe(settings))
     # «procesos» has no profile: created; «optics» is already discovered on the node: skipped
     assert run(_apply(settings)) == (1, 0, 1)
+
+
+def test_sample_probe_picks_one_node_per_type_and_never_blocks(
+    web: TestClient, settings: Settings
+) -> None:
+    import re
+
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    lines = "\n".join(
+        [
+            "ip_gestion,sitio,tipo_nodo",
+            "198.18.241.11,TXE01,atn",
+            "198.18.241.12,TXE01,atn",  # same type: not sampled twice
+            "198.18.241.13,TXE01,r6k",
+        ]
+    )
+    r = web.post("/m/discovery/bulk", data={"csrf_token": token, "list": lines, "role": "otro"})
+    assert r.status_code == 303, r.text
+    base = r.headers["location"].split("?")[0]
+    page = web.get(r.headers["location"]).text
+    assert "Verificar una muestra" in page
+    started = web.post(f"{base}/probe", data={"csrf_token": csrf_from(page)})
+    assert started.status_code == 200
+    ids = re.findall(r"/probe/(\d+)", started.text)
+    assert len(ids) == 2  # one ATN and one R6K
+    one = web.post(f"{base}/probe/{ids[0]}", data={"csrf_token": csrf_from(page)})
+    assert one.status_code == 200
+    assert "sin respuesta" in one.text  # synthetic address (or no credential): said, not hidden
+    assert web.post(f"{base}/probe/999999", data={"csrf_token": csrf_from(page)}).status_code == 404
+    # the batch is still confirmable afterwards
+    assert web.get(r.headers["location"]).text.count("Importar") >= 1
