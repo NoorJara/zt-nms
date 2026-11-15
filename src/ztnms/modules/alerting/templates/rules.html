@@ -31,7 +31,7 @@ Precedencia, de menor a mayor: valores por defecto → límites propios del tran
     <tbody>
     {% for r in custom %}
     <tr><td>{{ r.name }}</td><td><code>{{ r.metric_key }}</code></td>
-      <td>{{ {'global': 'global', 'node': 'nodo #' ~ r.scope_id, 'item': 'ítem #' ~ r.scope_id}[r.scope_kind] }}</td>
+      <td>{{ {'global': 'global', 'node': 'nodo #' ~ r.scope_id, 'item': 'ítem #' ~ r.scope_id, 'lote': 'lote ' ~ (r.scope_value or '')}[r.scope_kind] }}</td>
       <td>{% if not r.enabled %}<span class="lv lv-na">desactiva esta severidad</span>{% elif r.op == 'not_healthy' %}estado no sano{% else %}{{ '>' if r.op == 'gt' else '<' }} {{ r.trigger }} (cierra {{ r.recover if r.recover is not none else r.trigger }}) · {{ r.for_s }} s{% endif %}</td>
       <td><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(r.severity, 'na') }}">{{ r.severity }}</span></td>
       <td>{% if can_edit %}<form method="post" action="/m/alerting/rules/{{ r.id }}/delete" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar</button></form>{% endif %}</td></tr>

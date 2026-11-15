@@ -531,6 +531,8 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
         discover=qp.get("discover") == "1",
         mode=qp.get("mode", "nodes"),
         **await _gap_context(db, batch, rows, qp),
+        batch_label=_batch_label(rows),
+        **await _alert_context(request, db, batch, info),
     )
 
 
@@ -572,6 +574,48 @@ async def _gap_context(db: Any, batch: str, rows: list[Any], qp: Any) -> dict[st
         "item_error": qp.get("item_error", ""),
         "item_saved": qp.get("item_saved", ""),
         "gap": qp.get("gap", ""),
+    }
+
+
+def _batch_label(rows: list[Any]) -> str:
+    """A readable name for a batch: «Importación del 15-nov (120 filas)»."""
+    if not rows:
+        return ""
+    when = min(r.created_at for r in rows)
+    months = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+    return f"Importación del {when.day}-{months[when.month - 1]} ({len(rows)} filas)"
+
+
+async def _alert_context(request: Request, db: Any, batch: str, info: Any) -> dict[str, Any]:
+    """The alert thresholds of this batch (layer «lote»), only when the alerting module is on."""
+    state = get_state(request)
+    if "alerting" not in state.modules.names:
+        return {"alert_on": False}
+    from ztnms.core.models import AlertRule
+    from ztnms.core.roles import UserRole
+    from ztnms.modules.alerting import rules as ar
+
+    try:
+        metrics = sorted({r.metric for r in ar.load_defaults()})
+    except ar.RulesFileError:
+        metrics = []
+    found = list(
+        (
+            await db.execute(
+                select(AlertRule)
+                .where(AlertRule.scope_kind == "lote", AlertRule.scope_value == batch)
+                .order_by(AlertRule.id)
+            )
+        ).scalars()
+    )
+    qp = request.query_params
+    return {
+        "alert_on": True,
+        "alert_rules": found,
+        "alert_metrics": metrics,
+        "alert_can": UserRole(info.user.role).at_least(state.permissions["alerting.rules"]),
+        "alert_error": qp.get("alert_error", ""),
+        "alert_saved": qp.get("alert_saved", ""),
     }
 
 

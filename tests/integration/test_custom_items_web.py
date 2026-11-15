@@ -11,11 +11,11 @@ from tests.integration.webtools import cleanup, client_for, csrf_from, login, ma
 from ztnms.core import custom_items as ci
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import BatchCustomItem, CatalogItem, MonitoredItem, Node, Site
+from ztnms.core.models import AlertRule, BatchCustomItem, CatalogItem, MonitoredItem, Node, Site
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 
-MODULES = load_modules(["about", "snmp", "discovery"])
+MODULES = load_modules(["about", "snmp", "discovery", "alerting"])
 OID = "1.3.6.1.2.1.25.3.3.1.2"
 
 
@@ -27,6 +27,7 @@ async def _wipe(settings: Settings) -> None:
             await db.execute(delete(Node).where(Node.site_id.in_(sites)))
             await db.execute(delete(Site).where(Site.nemonico == "TXE01"))
             await db.execute(delete(BatchCustomItem).where(BatchCustomItem.batch.like("ztt-%")))
+            await db.execute(delete(AlertRule).where(AlertRule.scope_kind == "lote"))
             await db.commit()
     finally:
         await engine.dispose()
@@ -177,3 +178,60 @@ def test_sample_probe_picks_one_node_per_type_and_never_blocks(
     assert web.post(f"{base}/probe/999999", data={"csrf_token": csrf_from(page)}).status_code == 404
     # the batch is still confirmable afterwards
     assert web.get(r.headers["location"]).text.count("Importar") >= 1
+
+
+def test_batch_threshold_is_saved_shown_and_removed(web: TestClient, settings: Settings) -> None:
+    from ztnms.core.models import AlertRule
+
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    base, page = _preview(web, token)
+    batch = base.rsplit("/", 1)[1]
+    assert "Umbrales de alerta de este lote" in page
+    assert "Importación del" in page
+    form = {"csrf_token": csrf_from(page), "metric": "cpu.usage", "op": "gt", "trigger": "70",
+            "for_s": "60", "severity": "warning", "enabled": "1"}  # fmt: skip
+    bad = web.post(f"/m/alerting/batch/{batch}/rules", data={**form, "metric": "no.such"})
+    assert "alert_error" in bad.headers["location"]
+    ok = web.post(f"/m/alerting/batch/{batch}/rules", data=form)
+    assert ok.status_code == 303
+    assert "alert_saved=1" in ok.headers["location"]
+    page = web.get(ok.headers["location"]).text
+    assert "cpu.usage" in page
+    assert "&gt; 70" in page
+
+    async def rules() -> list[AlertRule]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                found = await db.execute(select(AlertRule).where(AlertRule.scope_value == batch))
+                return list(found.scalars())
+        finally:
+            await engine.dispose()
+
+    (rule,) = run(rules())
+    assert (rule.scope_kind, rule.metric_key, rule.trigger) == ("lote", "cpu.usage", 70.0)
+    other = web.post(
+        f"/m/alerting/batch/otro/rules/{rule.id}/delete", data={"csrf_token": csrf_from(page)}
+    )
+    assert other.status_code == 404  # only from its own batch
+    gone = web.post(
+        f"/m/alerting/batch/{batch}/rules/{rule.id}/delete", data={"csrf_token": csrf_from(page)}
+    )
+    assert gone.status_code == 303
+    assert run(rules()) == []
+
+    async def audited() -> int:
+        from sqlalchemy import text
+
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                got = await db.execute(
+                    text("SELECT count(*) FROM audit_log WHERE summary LIKE 'Umbral del lote%'")
+                )
+                return int(got.scalar_one())
+        finally:
+            await engine.dispose()
+
+    assert run(audited()) >= 2  # created and removed, both audited
+    assert web.post("/m/alerting/batch/nope/rules", data=form).status_code == 404

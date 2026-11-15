@@ -52,6 +52,34 @@
   </form>
 </section>
 {% endif %}
+{% if alert_on and mode != 'pops' %}
+<section class="card">
+  <h2>Umbrales de alerta de este lote</h2>
+  <p class="small"><strong>{{ batch_label }}</strong></p>
+  <p class="small">Reglas que valen solo para los nodos de esta importación: pisan las globales y las pueden pisar las de un nodo. Se aplican también a los nodos que ya se importaron.</p>
+  {% if alert_error %}<p class="alert warn" role="alert">{{ alert_error }}</p>{% endif %}
+  {% if alert_saved %}<p class="alert ok" role="status">Umbral guardado para el lote.</p>{% endif %}
+  {% if alert_rules %}<ul>{% for r in alert_rules %}
+    <li><code>{{ r.metric_key }}</code> · {% if not r.enabled %}desactiva {{ r.severity }}{% elif r.op == 'not_healthy' %}estado no sano{% else %}{{ '>' if r.op == 'gt' else '<' }} {{ r.trigger }}{% endif %} · {{ r.severity }}
+      {% if alert_can %}<form method="post" action="/m/alerting/batch/{{ batch }}/rules/{{ r.id }}/delete" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Quitar</button></form>{% endif %}</li>
+  {% endfor %}</ul>{% endif %}
+  {% if alert_can %}
+  <form method="post" action="/m/alerting/batch/{{ batch }}/rules">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <div class="row">
+      <label>Métrica <select name="metric">{% for m in alert_metrics %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select></label>
+      <label>Condición <select name="op"><option value="gt">mayor que</option><option value="lt">menor que</option><option value="not_healthy">estado no sano</option></select></label>
+      <label>Abre en <input name="trigger" type="number" step="any"></label>
+      <label>Cierra en (opcional) <input name="recover" type="number" step="any"></label>
+      <label>Duración mínima (s) <input name="for_s" type="number" min="0" value="0"></label>
+      <label>Severidad <select name="severity"><option>critical</option><option selected>warning</option><option>info</option></select></label>
+      <label>Efecto <select name="enabled"><option value="1">crear el umbral</option><option value="0">desactivar esta severidad/dirección</option></select></label>
+    </div>
+    <button type="submit">Guardar umbral del lote</button>
+  </form>
+  {% else %}<p class="muted small">Definir umbrales requiere permiso de administración de reglas.</p>{% endif %}
+</section>
+{% endif %}
 {% if counts.pending and mode != 'pops' %}
 <section class="card">
   <h2>Verificar una muestra</h2>

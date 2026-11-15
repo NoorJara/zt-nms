@@ -50,6 +50,19 @@ def node_key(node_id: int) -> str:
     return f"node:{node_id}:status"
 
 
+def _batch_of(node: Node) -> str | None:
+    batch = (node.attrs or {}).get("import_batch")
+    return str(batch) if batch else None
+
+
+def _in_scope(rule: AlertRule, kind: str, scope_id: int, batch: str | None) -> bool:
+    if kind == "global":
+        return True
+    if kind == "lote":
+        return batch is not None and rule.scope_value == batch
+    return rule.scope_id == scope_id
+
+
 class Evaluator:
     def __init__(
         self,
@@ -76,6 +89,7 @@ class Evaluator:
         operator: list[AlertRule],
         node_id: int,
         item_id: int,
+        batch: str | None = None,
     ) -> list[Rule]:
         current = ar.merge(
             [
@@ -84,9 +98,10 @@ class Evaluator:
                 ar.spec_rules(profile_specs, metric, source="vendor", prefix="vendor"),
             ]
         )
-        for kind, scope_id in (("global", 0), ("node", node_id), ("item", item_id)):
+        # global < import batch < node < item (a batch layer only reaches the nodes of that batch)
+        for kind, scope_id in (("global", 0), ("lote", 0), ("node", node_id), ("item", item_id)):
             layer = [r for r in operator if r.metric_key == metric and r.scope_kind == kind
-                     and (kind == "global" or r.scope_id == scope_id)]  # fmt: skip
+                     and _in_scope(r, kind, scope_id, batch)]  # fmt: skip
             rules = [self._db_rule(r) for r in layer if r.enabled]
             tomb = {(r.severity, r.op) for r in layer if not r.enabled}
             current = ar.apply_layer(current, rules, tomb)
@@ -175,7 +190,7 @@ class Evaluator:
         profile = profiles.get(node.profile_id or "")
         rules = self.rules_for(
             item.metric_key, item.attrs or {}, list(profile.alerts) if profile else [], operator,
-            node.id, item.id,
+            node.id, item.id, _batch_of(node),
         )  # fmt: skip
         if not rules:
             return
@@ -268,7 +283,7 @@ class Evaluator:
         for node in (await db.execute(select(Node))).scalars():
             if node.mon_status == "unmonitored":
                 continue  # no reading: neither open nor close
-            rules = self.rules_for("node.status", {}, [], operator, node.id, 0)
+            rules = self.rules_for("node.status", {}, [], operator, node.id, 0, _batch_of(node))
             if not rules:
                 continue
             key = node_key(node.id)

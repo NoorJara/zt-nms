@@ -901,3 +901,7 @@ probó con un volumen real de 6.500 nodos y 8–10 mil POP (la importación de 1
 Es zero-template: el OID lo escribe el operador para un lote o un nodo; ninguna política ni perfil guarda OIDs por tipo de equipo. Se aplica solo
 donde el catálogo descubierto no tiene la categoría que cubre (`procesos` y `eigrp` siempre). La categoría `custom` no es una parte del discovery,
 así que no está en el enum de políticas. Probar la lectura es un GET de solo lectura contra un nodo del lote.
+
+**Adenda ADR-047 (2026-11-15) · umbrales de alerta por lote.** Migración 0027: `alert_rule.scope_kind` acepta `lote` y `alert_rule.scope_value` guarda el
+código del lote (el lote es texto; `scope_id` es entero). Capas: defaults < dispositivo < vendor < global < **lote** < nodo < ítem. El lote de un nodo es
+`attrs.import_batch`. La lista de métricas es la de las reglas incorporadas (cerrada: no se inventa ninguna). Definirlos requiere el permiso `alerting.rules`.

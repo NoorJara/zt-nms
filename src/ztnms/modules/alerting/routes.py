@@ -401,6 +401,101 @@ async def rule_delete(request: Request, db: DB, info: RuleAdmin, rule_id: int) -
     return RedirectResponse("/m/alerting/rules?saved=1", status_code=303)
 
 
+# --- thresholds of an import batch (layer «lote», between global and node) -----------------------
+
+
+def batch_metrics() -> list[str]:
+    """The metrics a batch threshold can name: the ones the built-in rules already cover (a closed
+    list: nothing is invented here)."""
+    try:
+        return sorted({r.metric for r in ar.load_defaults()})
+    except ar.RulesFileError:
+        return []
+
+
+def _back(batch: str, **query: str) -> str:
+    from urllib.parse import urlencode
+
+    extra = ("&" + urlencode(query)) if query else ""
+    return f"/m/discovery/bulk/{batch}?mode=nodes&discover=1{extra}"
+
+
+@pages.post("/batch/{batch}/rules", dependencies=[CSRF])
+async def batch_rule_create(request: Request, db: DB, info: RuleAdmin, batch: str) -> Response:
+    """A threshold for the nodes of ONE import batch. Same rule as any other, one layer narrower
+    than global and wider than a node."""
+    from ztnms.core import candidates
+
+    f = await _form(request)
+    if not await candidates.batch_rows(db, batch):
+        raise HTTPException(404, "Carga no encontrada.")
+    metric = f.get("metric", "").strip()
+    if metric not in batch_metrics():
+        return RedirectResponse(
+            _back(batch, alert_error="Elija una métrica de la lista."), status_code=303
+        )
+    try:
+        spec = RuleSpec(
+            id="xlote",
+            metric=metric,
+            op=f.get("op", ""),
+            trigger=float(f["trigger"]) if f.get("trigger") else None,
+            recover=float(f["recover"]) if f.get("recover") else None,
+            for_s=int(f.get("for_s") or 0),
+            severity=f.get("severity", ""),
+        )
+    except (ValidationError, ValueError) as exc:
+        msg = (
+            str(exc).splitlines()[1]
+            if isinstance(exc, ValidationError) and len(str(exc).splitlines()) > 1
+            else str(exc)
+        )
+        return RedirectResponse(_back(batch, alert_error=msg[:200]), status_code=303)
+    enabled = f.get("enabled", "1") == "1"
+    rule = AlertRule(
+        name=(f.get("name") or f"{metric} (lote)")[:120],
+        metric_key=spec.metric,
+        scope_kind="lote",
+        scope_id=0,
+        scope_value=batch,
+        op=spec.op,
+        trigger=spec.trigger,
+        recover=spec.recover,
+        for_s=spec.for_s,
+        severity=spec.severity,
+        enabled=enabled,
+        created_by=info.user.id,
+    )
+    db.add(rule)
+    await db.flush()
+    await audit_action(
+        request, db, "alert_rule.create", object_type="alert_rule", object_id=rule.id,
+        summary=f"Umbral del lote: «{rule.name}» ({rule.metric_key}) "
+        + ("creado" if enabled else "creado como desactivación"),
+        after={"metric": rule.metric_key, "op": rule.op, "trigger": rule.trigger,
+               "severity": rule.severity, "scope": "lote", "batch": batch},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(_back(batch, alert_saved="1"), status_code=303)
+
+
+@pages.post("/batch/{batch}/rules/{rule_id}/delete", dependencies=[CSRF])
+async def batch_rule_delete(
+    request: Request, db: DB, info: RuleAdmin, batch: str, rule_id: int
+) -> Response:
+    rule = await db.get(AlertRule, rule_id)
+    if rule is None or rule.scope_kind != "lote" or rule.scope_value != batch:
+        raise HTTPException(404, "Regla no encontrada.")
+    name = rule.name
+    await db.delete(rule)
+    await audit_action(
+        request, db, "alert_rule.delete", object_type="alert_rule", object_id=rule_id,
+        summary=f"Umbral del lote «{name}» borrado",
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(_back(batch), status_code=303)
+
+
 # --- API (read only) ------------------------------------------------------------------------------
 
 

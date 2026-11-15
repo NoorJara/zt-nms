@@ -65,3 +65,10 @@ del catálogo como cualquier otro (categoría «Ítems por OID», mismo poller, 
 
 En la vista previa, «Verificar muestra» consulta (solo lectura, 3 s de espera) un nodo por vendor y tipo, hasta 10: identidad, interfaces y CPU.
 Cada fila carga su resultado por separado y no bloquea la importación. Es una muestra: no guarda nada y no reemplaza al discovery.
+
+## Umbrales de alerta del lote
+
+Con el módulo `alerting` activo, la vista previa permite definir **umbrales para los nodos de esa importación** (métrica de la lista de las reglas
+incorporadas, condición, umbral, recuperación, duración y severidad). Es una capa entre la global y la de nodo: pisa las reglas globales, la
+pisa una regla de nodo o de ítem, y no alcanza a nodos de otros lotes. Una regla «desactivar esta severidad» del lote quita esa alerta para el lote.
+Valen también para los nodos ya importados (el evaluador las lee en cada pasada) y se ven en Alertas → Reglas como «lote …».

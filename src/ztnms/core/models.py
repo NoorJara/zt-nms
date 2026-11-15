@@ -773,6 +773,7 @@ class AlertRule(Base):
     metric_key: Mapped[str] = mapped_column(String(64))
     scope_kind: Mapped[str] = mapped_column(String(8), default="global", server_default="global")
     scope_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    scope_value: Mapped[str | None] = mapped_column(String(64))  # the batch code of scope «lote»
     op: Mapped[str] = mapped_column(String(12))  # gt | lt | not_healthy
     trigger: Mapped[float | None] = mapped_column(Float)
     recover: Mapped[float | None] = mapped_column(Float)
