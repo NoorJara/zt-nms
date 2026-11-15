@@ -7,29 +7,7 @@
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   <label>Nombre <input name="name" maxlength="80" required value="{{ policy.name if policy else '' }}"></label>
   <label>Descripción <input name="description" value="{{ policy.description if policy else '' }}"></label>
-  <section class="card table-wrap">
-    <table class="table compact">
-      <thead><tr><th>Categoría</th><th>Qué activar</th><th>Selectores</th><th>Intervalo (s)</th></tr></thead>
-      <tbody>
-      {% for c in categories %}{% set r = rules.get(c.value) %}
-      <tr>
-        <td><label class="check"><input type="checkbox" name="use_{{ c.value }}" value="1"{% if r %} checked{% endif %}> {{ c.label }}</label></td>
-        <td><select name="select_{{ c.value }}"><option value="recommended"{% if not r or r.match.select == 'recommended' %} selected{% endif %}>Recomendados ★</option><option value="all"{% if r and r.match.select == 'all' %} selected{% endif %}>Todos</option></select></td>
-        <td class="small">
-          {% if c.value == 'interfaces' %}
-          <label class="check"><input type="checkbox" name="only_up_{{ c.value }}" value="1"{% if r and r.match.only_up %} checked{% endif %}> solo UP</label>
-          <label class="check"><input type="checkbox" name="only_traffic_{{ c.value }}" value="1"{% if r and r.match.only_traffic %} checked{% endif %}> con tráfico</label>
-          <label class="check"><input type="checkbox" name="only_physical_{{ c.value }}" value="1"{% if r and r.match.only_physical %} checked{% endif %}> físicas</label>
-          {% elif c.value == 'optics' %}
-          <label class="check"><input type="checkbox" name="only_values_{{ c.value }}" value="1"{% if r and r.match.only_values %} checked{% endif %}> solo con valores</label>
-          {% else %}<span class="muted">—</span>{% endif %}
-        </td>
-        <td><input name="interval_{{ c.value }}" inputmode="numeric" size="6" value="{{ r.interval_s if r and r.interval_s else '' }}" placeholder="por defecto"></td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </section>
+  {% include "_monpolicy_rules_table.html" %}
   <div class="row"><button type="submit" class="primary">Guardar</button> <a href="/policies">Cancelar</a></div>
 </form>
 {% endblock %}

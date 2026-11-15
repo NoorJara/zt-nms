@@ -8,7 +8,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth, candidates, import_jobs, import_template, pipeline, pops, xlsx_reader
+from ztnms.core import (
+    auth,
+    candidates,
+    import_jobs,
+    import_template,
+    monpolicy,
+    pipeline,
+    pops,
+    xlsx_reader,
+)
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
@@ -244,7 +253,8 @@ async def _bulk_choices(db: Any) -> dict[str, Any]:
         "policies": list(
             (await db.execute(select(MonitoringPolicy).order_by(MonitoringPolicy.name))).scalars()
         ),
-        "categories": [(c.value, c.label) for c in Category],
+        "categories": list(Category),
+        "rules": {},
         "template_columns": import_template.COLUMNS,
     }
 
@@ -338,7 +348,6 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
 async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) -> Response:
     raw_form = await request.form()
     form = {k: v for k, v in raw_form.items() if isinstance(v, str)}
-    form["cats"] = ";".join(str(c) for c in raw_form.getlist("cats")) or form.get("cats", "")
     up = await db.get(ImportUpload, upload_id)
     if up is None:
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
@@ -407,7 +416,6 @@ async def bulk(request: Request, db: DB, info: Adder) -> Response:
 async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
     raw = await request.form()
     form = {k: v for k, v in raw.items() if isinstance(v, str)}
-    form["cats"] = ";".join(str(c) for c in raw.getlist("cats"))
     text = form.get("list", "")
     upload = raw.get("file")
     if upload is not None and not isinstance(upload, str) and upload.filename:
@@ -478,7 +486,7 @@ def _options_from(form: dict[str, str], mapping: dict[str, int]) -> candidates.I
         default_cli_id=_opt_int(form.get("cli1")),
         default_cli_alt_id=_opt_int(form.get("cli2")),
         default_protocol=form.get("protocolo", ""),
-        default_categories=tuple(c for c in form.get("cats", "").split(";") if c),
+        default_rules=tuple(monpolicy.rules_from_form(form)),
         policy_id=_opt_int(form.get("policy_id")),
         mapping=mapping,
     )
@@ -490,9 +498,10 @@ def _carry(form: dict[str, str]) -> str:
 
     keep = (
         "mode", "site_id", "role", "overwrite_coords", "no_discovery", "on_existing",
-        "snmp1", "snmp2", "cli1", "cli2", "protocolo", "cats", "policy_id",
+        "snmp1", "snmp2", "cli1", "cli2", "protocolo", "policy_id",
     )  # fmt: skip
-    return urlencode({k: form[k] for k in keep if form.get(k)})
+    rules = {k: v for k, v in form.items() if k.startswith(monpolicy.FORM_PREFIXES) and v}
+    return urlencode({**{k: form[k] for k in keep if form.get(k)}, **rules})
 
 
 @pages.get("/bulk/{batch}")

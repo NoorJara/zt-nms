@@ -155,7 +155,9 @@ def test_a_batch_carries_credentials_protocol_categories_and_a_policy(
         data={
             "csrf_token": token, "list": text, "snmp1": str(snmp_b), "snmp2": str(snmp_a),
             "cli1": str(seeded["cli_b"]), "protocolo": "telnet", "policy_id": str(seeded["policy"]),
-            "cats": ["base", "optics"], "role": "otro",
+            "use_base": "1", "select_base": "all",  # the same fields as the policy table
+            "use_optics": "1", "select_optics": "recommended", "only_values_optics": "1",
+            "role": "otro",
         },
     )  # fmt: skip
     assert r.status_code == 303, r.text
@@ -179,13 +181,27 @@ def test_a_batch_carries_credentials_protocol_categories_and_a_policy(
     assert (full.snmp_credential_id, full.snmp_credential_alt_id) == (snmp_a, snmp_b)
     assert full.cli_method == "ssh"
     assert run(_chain(settings, full.id)) == [seeded["cli_a"], seeded["cli_b"]]
-    assert full.attrs["monitor_categories"] == ["base", "interfaces", "protocols"]
+    assert [r["category"] for r in full.attrs["monitor_rules"]] == [
+        "base",
+        "interfaces",
+        "protocols",
+    ]
+    assert all(
+        r["match"] == {"select": "all"} for r in full.attrs["monitor_rules"]
+    )  # a file column
     assert full.attrs["import_batch"] == batch
     plain = nodes["198.18.232.2"]  # the batch's choices
     assert (plain.snmp_credential_id, plain.snmp_credential_alt_id) == (snmp_b, snmp_a)
     assert plain.cli_method == "telnet"
     assert run(_chain(settings, plain.id)) == [seeded["cli_b"]]
-    assert plain.attrs["monitor_categories"] == ["base", "optics"]
+    assert plain.attrs["monitor_rules"] == [  # the batch's table, selectors included
+        {"category": "base", "match": {"select": "all"}, "interval_s": None},
+        {
+            "category": "optics",
+            "match": {"select": "recommended", "only_values": True},
+            "interval_s": None,
+        },
+    ]
     assert (plain.tipo, plain.role) == ("ATN", "acceso")
     # ONE binding for the whole batch (not one per node), the policy chosen on the screen
     assert run(_bindings(settings)) == [(seeded["policy"], "lote", batch)]
@@ -269,14 +285,19 @@ def test_the_template_has_the_exact_columns_in_order_and_the_screen_offers_the_c
 
     page = web.get("/m/discovery/bulk").text
     for control in ('name="snmp1"', 'name="snmp2"', 'name="cli1"', 'name="cli2"',
-                    'name="protocolo"', 'name="policy_id"', 'name="cats"', 'name="mode"',
+                    'name="protocolo"', 'name="policy_id"', 'name="mode"',
                     "Descargar plantilla", "/m/discovery/bulk/template.csv"):  # fmt: skip
         assert control in page, control
     for col in import_template.HEADER:
         assert f"<code>{col}</code>" in page  # the columns are documented on the screen
-    assert page.count('name="cats"') == 9  # one check box per catalog category
-    for cat in ("base", "interfaces", "optics", "protocols", "mpls", "lldp"):
-        assert f'value="{cat}"' in page
+    for cat in ("base", "interfaces", "optics", "protocols", "mpls", "lldp", "environment"):
+        assert f'name="use_{cat}"' in page, cat  # the category table of the monitoring policies
+        assert f'name="select_{cat}"' in page
+    for selector in ("only_up_interfaces", "only_traffic_interfaces", "only_physical_interfaces",
+                     "only_values_optics"):  # fmt: skip
+        assert f'name="{selector}"' in page, selector
+    assert "misma tabla de las políticas de monitoreo" in page
+    assert "umbrales de alerta" in page  # thresholds are the alert rules, said on the screen
 
 
 def test_an_unrecognised_column_goes_to_the_mapping_with_the_batch_choices_kept(
@@ -288,14 +309,16 @@ def test_an_unrecognised_column_goes_to_the_mapping_with_the_batch_choices_kept(
         "/m/discovery/bulk",
         data={
             "csrf_token": token, "list": "ip_gestion,sitio,columna_rara\n198.18.232.7,TXD07,x\n",
-            "cli1": str(seeded["cli_a"]), "protocolo": "ssh", "cats": ["mpls", "lldp"],
+            "cli1": str(seeded["cli_a"]), "protocolo": "ssh",
+            "use_mpls": "1", "select_mpls": "all", "use_interfaces": "1", "only_up_interfaces": "1",
         },
     )  # fmt: skip
     assert "/bulk/map/" in r.headers["location"]
     page = web.get(r.headers["location"]).text
     assert f'name="cli1" value="{seeded["cli_a"]}"' in page
     assert 'name="protocolo" value="ssh"' in page
-    assert 'name="cats" value="mpls;lldp"' in page
+    assert 'name="use_mpls" value="1"' in page  # the table's choices travel through the mapping
+    assert 'name="only_up_interfaces" value="1"' in page
 
 
 def test_the_documentation_lists_the_same_columns_as_the_template() -> None:
@@ -305,3 +328,51 @@ def test_the_documentation_lists_the_same_columns_as_the_template() -> None:
     for col in import_template.HEADER:
         assert f"`{col}`" in doc, col
     assert re.search(r"\| `ip_gestion` \| sí \|", doc)
+
+
+def test_the_rules_of_a_node_use_the_selectors_of_the_policy_table(settings: Settings) -> None:
+    """recommended vs all and «solo con valores»: the same matching as a saved policy."""
+
+    async def go() -> dict[str, set[str]]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                from ztnms.core import inventory as inv
+
+                site = await inv.save_site(db, site=None, name=f"{PREFIX}sel site")
+                out: dict[str, set[str]] = {}
+                ips = {"recommended": 8, "all": 7, "with_values": 6}
+                for label, rule in (
+                    ("recommended", {"select": "recommended"}),
+                    ("all", {"select": "all"}),
+                    ("with_values", {"select": "all", "only_values": True}),
+                ):
+                    node = await inv.create_node(
+                        db, mgmt_ip=f"198.18.232.{ips[label]}", site_id=site.id,
+                    )  # fmt: skip
+                    node.attrs = {"monitor_rules": [
+                        {"category": "optics", "match": rule, "interval_s": None}]}  # fmt: skip
+                    for n, (rec, value) in enumerate(((True, -3.0), (False, None), (False, -5.0))):
+                        db.add(CatalogItem(
+                            node_id=node.id, category="optics", metric_key="optic.rx_power",
+                            instance=f"p{n}", oid="1.3.6.1.2.1.1.3.0", value_type="gauge",
+                            recommended=rec, suggested_interval_s=300,
+                            attrs={"value_at_discovery": value},
+                        ))  # fmt: skip
+                    await db.flush()
+                    await monpolicy.apply_node_categories(db, node)
+                    rows = await db.execute(
+                        select(CatalogItem.instance)
+                        .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+                        .where(CatalogItem.node_id == node.id)
+                    )  # fmt: skip
+                    out[label] = {i for (i,) in rows}
+                await db.rollback()
+                return out
+        finally:
+            await engine.dispose()
+
+    got = run(go())
+    assert got["recommended"] == {"p0"}  # only the starred one
+    assert got["all"] == {"p0", "p1", "p2"}
+    assert got["with_values"] == {"p0", "p2"}  # «solo con valores»: p1 has no reading

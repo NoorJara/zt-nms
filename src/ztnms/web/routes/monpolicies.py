@@ -42,22 +42,7 @@ FLAGS = ("only_up", "only_traffic", "only_physical", "only_values")
 
 def _rules_from_form(form: Any) -> list[dict[str, Any]]:
     """One rule per category ticked in the form."""
-    rules: list[dict[str, Any]] = []
-    for c in Category:
-        if not form.get(f"use_{c.value}"):
-            continue
-        match: dict[str, Any] = {"select": str(form.get(f"select_{c.value}") or "recommended")}
-        for f in FLAGS:
-            if form.get(f"{f}_{c.value}"):
-                match[f] = True
-        rules.append(
-            {
-                "category": c.value,
-                "match": match,
-                "interval_s": str(form.get(f"interval_{c.value}") or "").strip() or None,
-            }
-        )
-    return rules
+    return mp.rules_from_form(form)
 
 
 async def _scope_nodes(db: DB, form_or_query: Any) -> tuple[str, str, list[int]]:

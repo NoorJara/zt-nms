@@ -238,7 +238,8 @@ class ImportOptions:
     default_cli_id: int | None = None
     default_cli_alt_id: int | None = None
     default_protocol: str = ""  # ssh | telnet | none | "" (inherit)
-    default_categories: tuple[str, ...] = ()  # categories whose items are monitored
+    # What the batch monitors: the rules of the monitoring-policy table (category + selectors).
+    default_rules: tuple[dict[str, Any], ...] = ()
     policy_id: int | None = None  # monitoring policy applied to the batch when discovery ends
     overwrite_coords: bool = (
         False  # replace the coordinates a POP already has (shown in the preview)
@@ -430,9 +431,13 @@ async def preview_mapped(
         if protocol not in ("", "ssh", "telnet", "none"):
             problems.append(f"protocolo «{raw_proto}» desconocido (ssh, telnet o ninguno)")
             protocol = ""
-        categories, cat_notes = monpolicy.parse_categories(_cell(row, mapping, "categorias"))
-        if not categories and not _cell(row, mapping, "categorias"):
-            categories = list(options.default_categories)
+        raw_cats = _cell(row, mapping, "categorias")
+        categories, cat_notes = monpolicy.parse_categories(raw_cats)
+        monitor_rules = (
+            monpolicy.rules_from_categories(categories)  # the file's column: every item of each
+            if categories
+            else ([] if raw_cats else list(options.default_rules))  # else the batch's table
+        )
         notes += cat_notes
         key = nem or ""
         if nem and pop_site is None:
@@ -527,7 +532,7 @@ async def preview_mapped(
                     "credential_alt_id": alt_id,
                     "cli_ids": cli_ids,
                     "protocol": protocol,
-                    "categories": categories,
+                    "rules": monitor_rules,
                     "policy_id": options.policy_id,
                     "notes": notes,
                 },
@@ -691,8 +696,8 @@ async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batc
     its CLI credential list (primary, then backup)."""
     attrs = dict(node.attrs or {})
     attrs["import_batch"] = batch
-    if data.get("categories"):
-        attrs["monitor_categories"] = list(data["categories"])
+    if data.get("rules"):
+        attrs["monitor_rules"] = list(data["rules"])
     node.attrs = attrs
     cli_ids = [c for c in (data.get("cli_ids") or []) if c is not None]
     if cli_ids:

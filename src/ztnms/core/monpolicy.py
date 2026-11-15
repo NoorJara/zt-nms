@@ -257,6 +257,52 @@ async def apply_bindings(
     return total
 
 
+FLAGS = ("only_up", "only_traffic", "only_physical", "only_values")
+FORM_PREFIXES = ("use_", "select_", "interval_", *(f"{f}_" for f in FLAGS))
+
+
+def rules_from_form(form: Any) -> list[dict[str, Any]]:
+    """One rule per category ticked in a form (the fields of the monitoring-policy table:
+    ``use_<cat>``, ``select_<cat>``, ``only_*_<cat>``, ``interval_<cat>``). Used by the policy page
+    and by the import, so both offer exactly the same selectors."""
+    rules: list[dict[str, Any]] = []
+    for c in Category:
+        if not form.get(f"use_{c.value}"):
+            continue
+        match: dict[str, Any] = {"select": str(form.get(f"select_{c.value}") or "recommended")}
+        for f in FLAGS:
+            if form.get(f"{f}_{c.value}"):
+                match[f] = True
+        rules.append(
+            {
+                "category": c.value,
+                "match": match,
+                "interval_s": str(form.get(f"interval_{c.value}") or "").strip() or None,
+            }
+        )
+    return rules
+
+
+def views_from_dicts(raw: list[dict[str, Any]]) -> list[RuleView]:
+    """Rules stored as plain dicts (a node's ``monitor_rules``) as validated rule views."""
+    views: list[RuleView] = []
+    for r in raw:
+        interval = r.get("interval_s")
+        views.append(
+            RuleView(
+                category=str(r["category"]),
+                match=parse_match(r.get("match")),
+                interval_s=int(interval) if interval else None,
+            )
+        )
+    return views
+
+
+def rules_from_categories(categories: list[str]) -> list[dict[str, Any]]:
+    """The rules a plain list of categories means: every item of each (a file column)."""
+    return [{"category": c, "match": {"select": "all"}, "interval_s": None} for c in categories]
+
+
 # What an operator may call a category in a file (the catalog's own names, and the usual words).
 # «procesos» and «eigrp» are not covered by any profile today: they are reported, not guessed.
 CATEGORY_ALIASES: dict[str, str] = {
@@ -295,10 +341,13 @@ def parse_categories(text: str) -> tuple[list[str], list[str]]:
 async def apply_node_categories(
     db: AsyncSession, node: Node, *, only_items: set[int] | None = None, user_id: int | None = None
 ) -> int:
-    """Activate EVERY discovered item of the categories the node was imported with. The discovery
-    itself is not reduced: this only chooses what is monitored. Returns how many were activated."""
-    cats = (node.attrs or {}).get("monitor_categories") or []
-    rules = [RuleView(category=c, match=Match(select="all"), interval_s=None) for c in cats]
+    """Activate what the node was imported to monitor: its ``monitor_rules`` (the selectors of the
+    monitoring-policy table: recommended or all, only up, with traffic...) or, for older nodes,
+    every item of its ``monitor_categories``. The discovery itself is not reduced: this only chooses
+    what is monitored. Returns how many items were activated."""
+    attrs = node.attrs or {}
+    raw = attrs.get("monitor_rules") or rules_from_categories(attrs.get("monitor_categories") or [])
+    rules = views_from_dicts(raw)
     if not rules:
         return 0
     return (
@@ -405,7 +454,10 @@ __all__ = [
     "parse_categories",
     "parse_match",
     "preview",
+    "rules_from_categories",
+    "rules_from_form",
     "rules_of",
     "update_policy",
     "validate_rules",
+    "views_from_dicts",
 ]
