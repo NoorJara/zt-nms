@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
-from ztnms.modules.discovery.profiles import Catalog, MatchSpec, Profile, _compile
+from ztnms.modules.discovery.profiles import Catalog, Family, MatchSpec, Profile, _compile
 
 SYS_DESCR = "1.3.6.1.2.1.1.1.0"
 SYS_OBJECT_ID = "1.3.6.1.2.1.1.2.0"
@@ -169,8 +169,16 @@ def describe(profile: Profile, obs: Observed, *, sys_uptime: int | None, pdus: i
         sys_uptime=sys_uptime,
         enterprise=enterprise,
         pdus=pdus,
-        node_type=family.node_type if family else None,
+        node_type=_node_type(family, obs) if family else None,
     )
+
+
+def _node_type(family: Family, obs: Observed) -> str | None:
+    """The node type the profile suggests: the family's own, else the first rule that matches."""
+    if family.node_type:
+        return family.node_type
+    rule = next((r for r in family.node_types if matches(r.match, obs, probes_known=True)), None)
+    return rule.type if rule else None
 
 
 async def fingerprint(getter: SnmpGetter, catalog: Catalog) -> Fingerprint:

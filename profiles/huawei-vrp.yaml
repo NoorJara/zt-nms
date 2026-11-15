@@ -19,12 +19,19 @@ families:
   # First match wins: specific product lines before broad switch/router patterns.
   - id: ne8000
     label: NetEngine 8000
+    # PE only for the models mapped by the operator (M8 seen in a real recording; M14 same naming).
+    node_types:
+      - {type: PE, match: {sys_descr_regex: ["NetEngine 8000 M(8|14)\\b"]}}
     match:
       any:
         - {sys_descr_regex: ["NetEngine 8000", "\\bNE8000"]}
         - {sys_object_id_prefix: ["1.3.6.1.4.1.2011.2.360"]}
   - id: ne40e
     label: NE40E / CX600
+    # Any NE40E (a CX600 stays untyped). The sysDescr of the real recording has no X1/X3 model,
+    # so the whole NE40E line is suggested; the operator can change it (an X8/X16 would also get PE).
+    node_types:
+      - {type: PE, match: {sys_descr_regex: ["\\bNE40E"]}}
     # 2011.2.62 validated with a real recording whose sysDescr has no model (ENTITY-MIB shows CX68 boards).
     match:
       any:
@@ -41,6 +48,11 @@ families:
     node_type: ATN
     validated: false  # no public recording yet: confirm with an anonymised real walk
     match: {sys_descr_regex: ["\\bATN\\s?\\d{3}"]}
+  - id: acsr
+    label: ACSR (acceso)
+    node_type: ACSR
+    validated: false  # the pattern is assumed (no sysDescr/sysObjectID of a real ACSR yet)
+    match: {sys_descr_regex: ["\\bACSR\\s?\\d{4}"]}
   - id: cx
     label: CX (metro)
     validated: false

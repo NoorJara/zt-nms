@@ -914,3 +914,8 @@ Si la identificación falla, no se escribe nada ni se bloquea el alta. Aplica ig
 **Adenda ADR-047 (2026-11-15) · «Qué monitorear» en el nodo individual.** Se reutilizan, sin duplicarlos, la tabla de categorías (`_monpolicy_rules_table.html`) y, extraídos de la
 vista previa, `_coverage_table.html` y `_oid_item_form.html`. La cobertura del nodo sale del catálogo real (`capabilities.node_coverage`), no de los perfiles. Guardar escribe
 `attrs.monitor_rules` y activa con `apply_node_categories` (igual que la importación). Rutas del módulo `discovery`, rol operador, auditadas (`node.monitor`, `node_item.test`, `node_item.create`).
+
+**Adenda ADR-047 (2026-11-15) · reglas de tipo por modelo (PE, ACSR).** Una familia puede declarar `node_types: [{type, match}]` (primera regla que coincide) cuando es más ancha que los modelos que el operador mapea a un tipo.
+`huawei-vrp.yaml`: PE para NetEngine 8000 M8/M14 (`NetEngine 8000 M(8|14)`, M8 visto en una grabación real) y para todo NE40E (`\bNE40E` en el sysDescr; un CX600 queda sin tipo y un NE40E-X8/X16 también recibiría PE);
+familia nueva `acsr` (`\bACSR\s?\d{4}`, **`validated: false`**: patrón supuesto, sin sysDescr real). La grabación real `vrp_ne.snmprec` (en realidad un CX: su sysDescr no trae modelo) no recibe tipo. R6K sin tocar.
+Mismo criterio que ATN: solo rellena un tipo vacío, marcado `auto`, y nunca pisa lo que puso el operador.

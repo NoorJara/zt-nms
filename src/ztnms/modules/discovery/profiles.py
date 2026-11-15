@@ -130,6 +130,16 @@ class ExtractRule(BaseModel):
         return value
 
 
+class NodeTypeRule(BaseModel):
+    """A node type suggested only for the devices of a family that this rule matches (a family can
+    be wider than the models an operator maps to a type)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: str = Field(pattern=r"^[A-Z0-9_-]{1,16}$")
+    match: MatchSpec
+
+
 class Family(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -140,6 +150,8 @@ class Family(BaseModel):
     # The node type (ATN, R6K, ...) a node of this family is suggested to be: only where the profile
     # is certain. It fills an EMPTY type after the identification; the operator can change it.
     node_type: str | None = Field(default=None, pattern=r"^[A-Z0-9_-]{1,16}$")
+    # Or, when the family is wider than the models mapped to a type: the first rule that matches.
+    node_types: list[NodeTypeRule] = Field(default_factory=list)
 
 
 class Validation(BaseModel):
