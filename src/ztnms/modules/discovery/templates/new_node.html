@@ -2,15 +2,13 @@
 {% block title %}Agregar nodo{% endblock %}
 {% block content %}
 <h1>Agregar nodo</h1>
+<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>POP</strong> (el sitio donde está; el nemónico), el rol y cómo consultarlo por SNMP. El resto (nombre, acceso CLI, pistas) está en «Avanzado» y se descubre solo.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <section class="card narrow-card wide">
   <form method="post" action="/m/discovery/nodes/new" class="form" id="node-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
       <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
-      <label>Nombre <span class="muted small">(opcional; si lo deja vacío se usa el sysName del equipo)</span>
-        <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="CSG-0000-XX-LUGAR-ZM982">
-      </label>
       <label>POP <span class="muted small">(nemónico; escriba para buscar)</span>
         <input name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
         <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
@@ -32,9 +30,6 @@
       <label>Community SNMP v2c <span class="muted small">(la red usa v2c: basta esto)</span>
         <input name="community" type="password" autocomplete="off" value="" placeholder="community">
       </label>
-      <label>Guardar como perfil <span class="muted small">(opcional; si queda vacío: v2c-&lt;IP&gt;)</span>
-        <input name="community_name" maxlength="80" value="{{ form.get('community_name', '') }}">
-      </label>
     </div>
     <div class="row">
       <label>…o un perfil SNMP ya existente
@@ -43,11 +38,23 @@
           {% for c in credentials %}<option value="{{ c.id }}"{% if form.get('snmp_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
         </select>
       </label>
+    </div>
+    <details class="advanced"{% if form.get('display_name') or form.get('community_name') or form.get('cli_method') or form.get('cli_port') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
+      <summary>Avanzado: nombre, nombre del perfil, acceso CLI y pistas de vendor/modelo</summary>
+      <div class="row">
+      <label>Nombre <span class="muted small">(opcional; si lo deja vacío se usa el sysName del equipo)</span>
+        <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="CSG-0000-XX-LUGAR-ZM982">
+      </label>
+      <label>Guardar como perfil <span class="muted small">(opcional; si queda vacío: v2c-&lt;IP&gt;)</span>
+        <input name="community_name" maxlength="80" value="{{ form.get('community_name', '') }}">
+      </label>
+      </div>
+      <div class="row">
       <label>Acceso CLI
         <select name="cli_method"><option value="">(heredar)</option>{% for m in cli_methods %}<option value="{{ m.value }}"{% if form.get('cli_method') == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select>
       </label>
       <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ form.get('cli_port', '') }}" placeholder="22 / 23"></label>
-    </div>
+      </div>
     <div class="row">
       <label>Pista de vendor <span class="muted small">(opcional)</span>
         <input name="hint_vendor" list="vendor-list" maxlength="64" value="{{ form.get('hint_vendor', '') }}" placeholder="Huawei">
@@ -60,6 +67,7 @@
     <p class="muted small">La pista se verifica contra lo que dice el equipo: si no coincide se avisa y gana lo detectado;
       mientras el equipo no responda, se muestra la pista.</p>
     <p class="muted small">Telnet viaja en texto plano: se permite, pero el nodo quedará marcado. La CLI se usa a partir de M5, solo lectura.</p>
+    </details>
     <div class="row">
       <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">Probar credenciales</button>
       <span id="test-busy" class="htmx-indicator muted small">probando…</span>

@@ -189,3 +189,5 @@ form.inline { display: inline; }
 .popmap-swatch { display: inline-block; width: 2.2rem; height: 0; border-top: 3px solid #888; vertical-align: middle; margin: 0 .3rem; }
 .popmap-h { margin-top: .5rem; font-weight: 600; }
 .popmap-hosts { margin: .2rem 0 .4rem 1rem; padding: 0; }
+details.advanced { margin: .5rem 0; padding: .3rem .6rem; border: 1px dashed var(--border, #cfd6de); border-radius: 6px; }
+details.advanced > summary { cursor: pointer; color: var(--accent); font-size: .9rem; }

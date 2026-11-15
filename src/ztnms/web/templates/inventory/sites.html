@@ -12,24 +12,26 @@
   <label>Tipo <select name="tipo"><option value="">(todos)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if request.query_params.get('tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
   <button type="submit">Filtrar</button>
   <span class="muted small">{{ pop_page.total }} POPs</span>
+  {% if full %}<input type="hidden" name="cols" value="all">{% endif %}
+  <a href="/inventory/pops?cols={{ '' if full else 'all' }}&amp;q={{ request.query_params.get('q', '') | urlencode }}&amp;tipo={{ request.query_params.get('tipo', '') | urlencode }}">{{ 'Ocultar región, comuna, dirección y herencia' if full else 'Ver región, comuna, dirección y herencia SNMP/CLI' }}</a>
   <a href="/inventory/pops/rules">Reglas de nemónico</a>
 </form>
 <section class="card table-wrap">
   {% if sites %}
   <table class="table">
-    <thead><tr><th>Nemónico</th><th>Nombre</th><th>Tipo</th><th>Región</th><th>Comuna</th><th>Dirección</th><th>Coordenadas</th><th>Perfil SNMP</th><th>CLI</th><th>Nodos</th><th></th></tr></thead>
+    <thead><tr><th>Nemónico</th><th>Nombre</th><th>Tipo</th>{% if full %}<th>Región</th><th>Comuna</th><th>Dirección</th>{% endif %}<th>Coordenadas</th>{% if full %}<th>Perfil SNMP</th><th>CLI</th>{% endif %}<th>Nodos</th><th></th></tr></thead>
     <tbody>
     {% for s in sites %}
     <tr>
       <td>{% if s.nemonico %}<strong>{{ s.nemonico }}</strong>{% if (s.attrs or {}).get('nemonico_provisional') %} <span class="muted small" title="generado a partir del nombre: confírmelo o corríjalo">(provisional)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{{ s.name }}</td>
       <td>{{ s.tipo or '—' }}</td>
-      <td>{{ s.region or '—' }}</td>
+      {% if full %}<td>{{ s.region or '—' }}</td>
       <td>{{ s.comuna or '—' }}</td>
-      <td class="small">{{ s.direccion or '—' }}</td>
-      <td class="small">{% if s.lat is not none and s.lon is not none %}{{ '%.5f' | format(s.lat) }}, {{ '%.5f' | format(s.lon) }}{% else %}—{% endif %}</td>
-      <td>{% if s.snmp_credential_id %}{{ cred_names.get(s.snmp_credential_id) }}{% else %}<span class="muted">hereda por defecto{% if default_id %} ({{ cred_names.get(default_id) }}){% endif %}</span>{% endif %}</td>
-      <td class="small">{{ s.cli_method or 'hereda' }}{% if s.cli_port %}:{{ s.cli_port }}{% endif %}</td>
+      <td class="small">{{ s.direccion or '—' }}</td>{% endif %}
+      <td class="small">{% if s.lat is not none and s.lon is not none %}{{ '%.5f' | format(s.lat) }}, {{ '%.5f' | format(s.lon) }}{% if (s.attrs or {}).get('coords_source') %} <span class="muted" title="Coordenadas copiadas de la fuente de datos ({{ s.attrs.get('coords_source') | replace('datasource:', '') }}); si las edita, pasan a ser suyas">· grafo</span>{% endif %}{% else %}<span class="muted" title="Sin coordenadas: no aparece en el mapa">—</span>{% endif %}</td>
+      {% if full %}<td>{% if s.snmp_credential_id %}{{ cred_names.get(s.snmp_credential_id) }}{% else %}<span class="muted">hereda por defecto{% if default_id %} ({{ cred_names.get(default_id) }}){% endif %}</span>{% endif %}</td>
+      <td class="small">{{ s.cli_method or 'hereda' }}{% if s.cli_port %}:{{ s.cli_port }}{% endif %}</td>{% endif %}
       <td>{% set n = counts.get(s.id, 0) %}{% if n %}<a href="/inventory/nodes?site={{ s.id }}" title="Ver los {{ n }} nodo(s) de este POP" aria-label="Ver los {{ n }} nodo(s) del POP {{ s.name }}">{{ n }}</a>{% else %}0{% endif %}</td>
       <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}" title="Editar los datos del POP y ver su transporte (grafo externo)">Editar</a> · <button type="button" class="linkbtn" hx-get="/policies/apply?scope_type=pop&amp;scope_value={{ s.id }}&amp;back=/inventory/pops" hx-target="#modal">Aplicar política</button>{% endif %}</td>
     </tr>
@@ -38,7 +40,7 @@
   </table>
   {% if pop_page.total > pop_page.per_page %}
   <p class="small">Página {{ pop_page.page }} de {{ ((pop_page.total - 1) // pop_page.per_page) + 1 }}
-    {% set base = 'q=' ~ (request.query_params.get('q', '') | urlencode) ~ '&tipo=' ~ (request.query_params.get('tipo', '') | urlencode) %}
+    {% set base = 'q=' ~ (request.query_params.get('q', '') | urlencode) ~ '&tipo=' ~ (request.query_params.get('tipo', '') | urlencode) ~ ('&cols=all' if full else '') %}
     {% if pop_page.page > 1 %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page - 1 }}">anterior</a>{% endif %}
     {% if pop_page.page * pop_page.per_page < pop_page.total %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page + 1 }}">siguiente</a>{% endif %}</p>
   {% endif %}
@@ -56,11 +58,16 @@
       <label>Tipo <select name="tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if editing and editing.tipo == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
     </div>
     <div class="row">
+      <label>Latitud <input name="lat" inputmode="decimal" value="{{ editing.lat if editing and editing.lat is not none else '' }}" placeholder="-33.4489"></label>
+      <label>Longitud <input name="lon" inputmode="decimal" value="{{ editing.lon if editing and editing.lon is not none else '' }}" placeholder="-70.6693"></label>
+      <span class="muted small">Con coordenadas el POP aparece en el mapa. Si las deja vacías y hay una fuente de datos con ese nemónico, se completan al sincronizar.</span>
+    </div>
+    <details class="advanced"{% if editing and (editing.region or editing.comuna or editing.direccion or editing.snmp_credential_id or editing.cli_method or editing.cli_port) %} open{% endif %}>
+      <summary>Avanzado: región, comuna, dirección, perfil SNMP y CLI</summary>
+    <div class="row">
       <label>Región <input name="region" maxlength="120" value="{{ editing.region or '' if editing else '' }}"></label>
       <label>Comuna <input name="comuna" maxlength="100" value="{{ editing.comuna or '' if editing else '' }}"></label>
       <label>Dirección <input name="direccion" maxlength="300" value="{{ editing.direccion or '' if editing else '' }}"></label>
-      <label>Latitud <input name="lat" inputmode="decimal" value="{{ editing.lat if editing and editing.lat is not none else '' }}" placeholder="-33.4489"></label>
-      <label>Longitud <input name="lon" inputmode="decimal" value="{{ editing.lon if editing and editing.lon is not none else '' }}" placeholder="-70.6693"></label>
     </div>
     <div class="row">
       <label>Perfil SNMP del POP
@@ -77,6 +84,7 @@
     </div>
     <p class="muted small">Cambiar el perfil SNMP del POP cambia cómo se consultan todos sus nodos sin perfil propio
       (por ejemplo, migrar de v2c a v3). Use "Re-identificar" en cada nodo para verificarlo.</p>
+    </details>
     <div class="row"><button type="submit" class="primary">Guardar POP</button>{% if editing %}<a href="/inventory/pops">Cancelar</a>{% endif %}</div>
   </form>
 </section>

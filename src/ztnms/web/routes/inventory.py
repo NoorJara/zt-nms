@@ -257,6 +257,7 @@ async def _sites_page(
         default_id=await inv.get_default_credential_id(db),
         can_edit=_can(request, info, "core.inventory.edit"),
         enums=_enums(),
+        full=qp.get("cols") == "all",  # region, comuna, dirección and the SNMP/CLI inheritance
         status_code=status_code,
         **ctx,
     )

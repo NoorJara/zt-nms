@@ -18,13 +18,18 @@
         {% for c in credentials %}<option value="{{ c.id }}"{% if (f.get('snmp_credential_id') or node.snmp_credential_id|string) == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
       </select>
     </label>
+  </div>
+  <details class="advanced"{% if node.cli_method or node.cli_port or f.get('cli_method') or f.get('cli_port') %} open{% endif %}>
+    <summary>Avanzado: acceso CLI</summary>
+    <div class="row">
     <label>Acceso CLI
       <select name="cli_method"><option value="">(heredar)</option>
         {% for m in cli_methods %}<option value="{{ m.value }}"{% if (f.get('cli_method', node.cli_method or '')) == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}
       </select>
     </label>
     <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ f.get('cli_port', node.cli_port or '') }}" placeholder="22 / 23"></label>
-  </div>
+    </div>
+  </details>
   <p class="muted small">Si cambia la IP o el perfil SNMP, el nodo se vuelve a identificar solo (el fingerprint anterior puede no valer).</p>
   <div class="row"><button type="submit" class="primary">Guardar cambios</button></div>
 </form>
