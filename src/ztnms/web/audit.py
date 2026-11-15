@@ -107,8 +107,12 @@ def snap_node(node: Node) -> dict[str, Any]:
             "os_version",
             "profile_id",
             "snmp_credential_id",
+            "snmp_credential_alt_id",
+            "tipo",
+            "safe_ip",
             "status",
         ),
     )
     data["mgmt_ip"] = str(data["mgmt_ip"]) if data["mgmt_ip"] is not None else None
+    data["safe_ip"] = str(data["safe_ip"]) if data["safe_ip"] is not None else None
     return data

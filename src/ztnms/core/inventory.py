@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import SecretBox
 from ztnms.core.events import emit
-from ztnms.core.models import AppSetting, Node, Policy, Site, SnmpCredential
+from ztnms.core.models import AppSetting, Node, NodeType, Policy, Site, SnmpCredential
 
 DEFAULT_CREDENTIAL_KEY = "snmp.default_credential_id"
 MIN_USM_KEY_LENGTH = 8  # RFC 3414: passwords shorter than 8 octets are not allowed
@@ -419,18 +419,52 @@ async def save_site(
     return obj
 
 
+# The default role of a node type (the role is what policies use; a type only informs). A row can
+# always say its own role.
+TIPO_ROLE: dict[str, NodeRole] = {
+    "ATN": NodeRole.ACCESS,
+    "ACSR": NodeRole.ACCESS,
+    "R6K": NodeRole.AGGREGATION,
+    "PE": NodeRole.PE,
+    "OTRO": NodeRole.OTHER,
+}
+
+
+def role_for_tipo(tipo: str | None) -> NodeRole | None:
+    return TIPO_ROLE.get((tipo or "").strip().upper())
+
+
+async def node_type_codes(db: AsyncSession) -> list[NodeType]:
+    return list(
+        (await db.execute(select(NodeType).order_by(NodeType.sort, NodeType.code))).scalars()
+    )
+
+
+async def normalize_tipo(db: AsyncSession, tipo: str | None) -> str | None:
+    """The code of a known node type (any case), None when empty; else an error."""
+    code = (tipo or "").strip().upper()
+    if not code:
+        return None
+    if await db.get(NodeType, code) is None:
+        raise InventoryError(f"Tipo de nodo desconocido: {tipo!r}.")
+    return code
+
+
 async def create_node(
     db: AsyncSession,
     *,
     mgmt_ip: str,
     site_id: int,
-    role: NodeRole,
-    snmp_credential_id: int | None,
+    role: NodeRole | None = None,
+    snmp_credential_id: int | None = None,
     cli_method: CliMethod | None = None,
     cli_port: int | None = None,
     hint_vendor: str | None = None,
     hint_model: str | None = None,
     display_name: str | None = None,
+    safe_ip: str | None = None,
+    tipo: str | None = None,
+    snmp_credential_alt_id: int | None = None,
 ) -> Node:
     ip = normalize_ip(mgmt_ip)
     if (
@@ -443,10 +477,21 @@ async def create_node(
         raise InventoryError("El perfil SNMP elegido no existe.")
     if cli_port is not None and not 1 <= cli_port <= 65535:
         raise InventoryError("Puerto CLI inválido.")
+    safe = normalize_ip(safe_ip) if safe_ip and safe_ip.strip() else None
+    code = await normalize_tipo(db, tipo)
+    if snmp_credential_alt_id is not None:
+        if await db.get(SnmpCredential, snmp_credential_alt_id) is None:
+            raise InventoryError("El perfil SNMP de respaldo no existe.")
+        if snmp_credential_alt_id == snmp_credential_id:
+            raise InventoryError("El perfil SNMP de respaldo debe ser distinto del principal.")
+    chosen_role = role or role_for_tipo(code) or NodeRole.OTHER
     node = Node(
         mgmt_ip=ip,
         site_id=site_id,
-        role=role.value,
+        role=chosen_role.value,
+        safe_ip=safe,
+        tipo=code,
+        snmp_credential_alt_id=snmp_credential_alt_id,
         snmp_credential_id=snmp_credential_id,
         cli_method=cli_method.value if cli_method else None,
         cli_port=cli_port,

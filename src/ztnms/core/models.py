@@ -207,6 +207,16 @@ class CliCredentialLink(Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class NodeType(Base):
+    """Editable list of node types (``node.tipo`` references ``code``)."""
+
+    __tablename__ = "node_type"
+
+    code: Mapped[str] = mapped_column(String(20), primary_key=True)
+    label: Mapped[str] = mapped_column(String(80))
+    sort: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+
+
 class PopType(Base):
     """Editable list of POP types (``site.tipo`` references ``code``)."""
 
@@ -295,6 +305,14 @@ class Node(Base):
     snmp_credential_id: Mapped[int | None] = mapped_column(
         ForeignKey("snmp_credential.id", ondelete="RESTRICT"), index=True
     )
+    # Tried when the primary credential does not answer (the one that answers becomes primary).
+    snmp_credential_alt_id: Mapped[int | None] = mapped_column(
+        ForeignKey("snmp_credential.id", ondelete="SET NULL")
+    )
+    safe_ip: Mapped[str | None] = mapped_column(INET, index=True)  # informational (admin network)
+    tipo: Mapped[str | None] = mapped_column(
+        ForeignKey("node_type.code", onupdate="CASCADE", ondelete="RESTRICT")
+    )  # ATN | ACSR | R6K | PE | OTRO: informs and filters, no template
     cli_method: Mapped[str | None] = mapped_column(String(8))
     cli_port: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
