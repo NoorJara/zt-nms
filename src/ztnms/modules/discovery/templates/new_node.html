@@ -2,28 +2,34 @@
 {% block title %}Agregar nodo{% endblock %}
 {% block content %}
 <h1>Agregar nodo</h1>
-<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>POP</strong> (el sitio donde está; el nemónico), el rol y cómo consultarlo por SNMP. El resto (nombre, acceso CLI, pistas) está en «Avanzado» y se descubre solo.</p>
+<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>POP</strong> (el sitio donde está: su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El resto (nombre, acceso CLI, pistas) está en «Avanzado» y se descubre solo.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <section class="card narrow-card wide">
   <form method="post" action="/m/discovery/nodes/new" class="form" id="node-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
       <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
+      <label>IP safe <span class="muted small">(opcional; red de administración)</span> <input name="safe_ip" value="{{ form.get('safe_ip', '') }}" placeholder="10.1.0.1"></label>
       <label>POP <span class="muted small">(nemónico; escriba para buscar)</span>
         <input name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
         <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
       </label>
-      <label>Rol
-        <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
+      <label>Tipo de nodo
+        <select name="tipo_nodo"><option value="">(sin tipo)</option>{% for t in node_types %}<option value="{{ t.code }}"{% if form.get('tipo_nodo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select>
+      </label>
+      <label>Rol <span class="muted small">(vacío: según el tipo)</span>
+        <select name="role"><option value="">(según el tipo)</option>{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
     </div>
-    <details{% if form.get('create_pop') %} open{% endif %}>
-      <summary>¿El POP no existe todavía? Crearlo aquí</summary>
+    <details class="advanced"{% if form.get('pop_name') or form.get('pop_tipo') or form.get('pop_lat') or form.get('pop_lon') %} open{% endif %}>
+      <summary>Datos del sitio, si el POP es nuevo (se crea solo con ese nemónico)</summary>
       <div class="row">
-        <label class="check"><input type="checkbox" name="create_pop" value="1"{% if form.get('create_pop') %} checked{% endif %}> crear el POP con ese nemónico</label>
         <label>Nombre del POP <input name="pop_name" maxlength="120" value="{{ form.get('pop_name', '') }}" placeholder="(por defecto, el nemónico)"></label>
         <label>Tipo <select name="pop_tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if form.get('pop_tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+        <label>Latitud <input name="pop_lat" inputmode="decimal" value="{{ form.get('pop_lat', '') }}" placeholder="-33.4489"></label>
+        <label>Longitud <input name="pop_lon" inputmode="decimal" value="{{ form.get('pop_lon', '') }}" placeholder="-70.6693"></label>
       </div>
+      <p class="muted small">Si el POP ya existe, estos datos no se usan. Las coordenadas también pueden llegar después desde una fuente de datos.</p>
     </details>
     <input type="hidden" name="version" value="v2c">
     <div class="row">
@@ -39,8 +45,13 @@
         </select>
       </label>
     </div>
-    <details class="advanced"{% if form.get('display_name') or form.get('community_name') or form.get('cli_method') or form.get('cli_port') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
-      <summary>Avanzado: nombre, nombre del perfil, acceso CLI y pistas de vendor/modelo</summary>
+    <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('community_name') or form.get('cli_method') or form.get('cli_port') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
+      <summary>Avanzado: nombre, credencial SNMP de respaldo, nombre del perfil, acceso CLI y pistas de vendor/modelo</summary>
+      <div class="row">
+        <label>Credencial SNMP de respaldo <span class="muted small">(se prueba si la principal no responde)</span>
+          <select name="snmp_credential_alt_id"><option value="">(ninguna)</option>{% for c in credentials %}<option value="{{ c.id }}"{% if form.get('snmp_credential_alt_id') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}</select>
+        </label>
+      </div>
       <div class="row">
       <label>Nombre <span class="muted small">(opcional; si lo deja vacío se usa el sysName del equipo)</span>
         <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="CSG-0000-XX-LUGAR-ZM982">

@@ -58,8 +58,8 @@ def test_display_name_from_the_form_wins_over_sysname(settings: Settings) -> Non
             # the essentials (IP, POP) come first; the name is in «Avanzado», after them
             assert form.text.index('name="mgmt_ip"') < form.text.index('name="pop"')
             assert form.text.index('name="pop"') < form.text.index('name="display_name"')
-            advanced = form.text[form.text.index('<details class="advanced"') :]
-            assert 'name="display_name"' in advanced.split("</details>")[0]
+            start = form.text.index("<summary>Avanzado")
+            assert 'name="display_name"' in form.text[start : form.text.index("</details>", start)]
             token = csrf_from(form.text)
             base = {"csrf_token": token, "pop": "TNM1", "create_pop": "1", "role": "PE",
                     "community": "synthetic-not-a-secret"}  # fmt: skip

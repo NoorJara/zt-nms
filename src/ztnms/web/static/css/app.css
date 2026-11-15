@@ -194,3 +194,5 @@ details.advanced > summary { cursor: pointer; color: var(--accent); font-size: .
 .popmap-ring { display: inline-block; width: .9rem; height: .9rem; border: 3px solid #888; border-radius: 50%; vertical-align: middle; margin-right: .2rem; }
 fieldset.batch-defaults { margin: .8rem 0; padding: .5rem .8rem; border: 1px solid var(--border, #cfd6de); border-radius: 6px; }
 fieldset.batch-defaults > legend { font-weight: 600; padding: 0 .4rem; }
+details.row-nodes { display: inline-block; margin-left: .4rem; vertical-align: top; }
+details.row-nodes[open] { display: block; margin: .3rem 0; }

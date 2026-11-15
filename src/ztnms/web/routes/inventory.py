@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Annotated, Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from ztnms.core import audit, auth, export, node_interfaces, node_status, pipeline, pops
 from ztnms.core import cli_credentials as pool
@@ -269,6 +270,22 @@ async def sites(request: Request, db: DB, info: Viewer) -> Response:
     return await _sites_page(request, db, info)
 
 
+@router.get("/pops/{site_id}/nodes")
+async def pop_nodes(request: Request, db: DB, info: Viewer, site_id: int) -> Response:
+    """The nodes of a POP, for the row of the POP list that is expanded (HTMX fragment)."""
+    rows = list(
+        (
+            await db.execute(
+                select(Node)
+                .where(Node.site_id == site_id, Node.origin != "internal")
+                .order_by(Node.mgmt_ip)
+                .limit(200)
+            )
+        ).scalars()
+    )
+    return render(request, "inventory/_pop_nodes.html", info, nodes=rows)
+
+
 @router.get("/pops/{site_id}")
 @router.get("/sites/{site_id}")
 async def site_edit(request: Request, db: DB, info: Editor, site_id: int) -> Response:
@@ -353,6 +370,7 @@ async def nodes(
     site: str = "",
     vendor: str = "",
     role: str = "",
+    tipo: str = "",
     status: str = "",
     nopop: str = "",
     pop: str = "",
@@ -377,11 +395,15 @@ async def nodes(
     )
     if nopop == "1":
         stmt = stmt.where(pops.without_pop_clause())
+    tipo = tipo.strip().upper()
+    if tipo:
+        stmt = stmt.where(Node.tipo == tipo)
     if q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(
             or_(
                 func.text(Node.mgmt_ip).like(like),
+                func.text(Node.safe_ip).like(like),
                 Node.sys_name.ilike(like),
                 Node.model.ilike(like),
                 Node.vendor.ilike(like),
@@ -444,6 +466,8 @@ async def nodes(
         nopop=nopop == "1",
         vendor_filter=vendor,
         role_filter=role,
+        tipo_filter=tipo,
+        node_types=await inv.node_type_codes(db),
         status_filter=status,
         vendors=vendors,
         roles=list(inv.NodeRole),
@@ -590,6 +614,7 @@ async def _edit_ctx(db: DB, node: Node) -> dict[str, Any]:
         "node_site": await db.get(Site, node.site_id),
         "credentials": await credential_choices(db),
         "roles": list(inv.NodeRole),
+        "node_types": await inv.node_type_codes(db),
         "cli_methods": list(inv.CliMethod),
         "pop_options": list((await db.execute(pops_q)).scalars()),
     }
@@ -639,9 +664,18 @@ async def node_edit_save(request: Request, db: DB, info: Editor, node_id: int) -
                     raise inv.InventoryError(f"El POP {code} no existe (créelo en «POPs»).")
                 node.site_id = target.id
             node.role = inv.NodeRole(form.get("role") or node.role).value
+            raw_safe = form.get("safe_ip", "").strip()
+            node.safe_ip = inv.normalize_ip(raw_safe) if raw_safe else None
+            node.tipo = await inv.normalize_tipo(db, form.get("tipo_nodo"))
+            alt_id = _opt_int(form.get("snmp_credential_alt_id"))
+            if alt_id is not None and await db.get(SnmpCredential, alt_id) is None:
+                raise inv.InventoryError("El perfil SNMP de respaldo no existe.")
+            node.snmp_credential_alt_id = alt_id
             cred_id = _opt_int(form.get("snmp_credential_id"))
             if cred_id is not None and await db.get(SnmpCredential, cred_id) is None:
                 raise inv.InventoryError("El perfil SNMP elegido no existe.")
+            if alt_id is not None and alt_id == cred_id:
+                raise inv.InventoryError("El perfil de respaldo debe ser distinto del principal.")
             node.snmp_credential_id = cred_id
             method = _opt_enum(inv.CliMethod, form.get("cli_method"))
             port = _opt_int(form.get("cli_port"))
@@ -682,6 +716,47 @@ async def node_edit_save(request: Request, db: DB, info: Editor, node_id: int) -
     if htmx:
         return Response(status_code=204, headers={"HX-Redirect": target_url})
     return RedirectResponse(target_url, status_code=303)
+
+
+@router.post("/nodes/{node_id}/site", dependencies=[CSRF])
+async def node_site_save(request: Request, db: DB, info: Editor, node_id: int) -> Response:
+    """Complete or correct the data of the node's POP from the node screen: type, coordinates and
+    name. Only those fields change (the rest of the POP is untouched)."""
+    node = await db.get(Node, node_id)
+    site = await db.get(Site, node.site_id) if node else None
+    if node is None or site is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = await _form(request)
+    before = snap_site(site)
+    try:
+        async with db.begin_nested():
+            if form.get("pop_name", "").strip():
+                site.name = form["pop_name"].strip()[:120]
+            await pops.apply_fields(
+                db,
+                site,
+                tipo=form.get("tipo", ""),
+                lat=_opt_float(form.get("lat")),
+                lon=_opt_float(form.get("lon")),
+            )
+    except (pops.PopError, ValueError, IntegrityError) as exc:
+        await db.rollback()
+        return RedirectResponse(
+            f"/inventory/nodes/{node_id}?site_error={quote(str(exc)[:200])}", status_code=303
+        )
+    before, after = audit.changes(before, snap_site(site))
+    await audit_action(
+        request,
+        db,
+        "site.update",
+        object_type="site",
+        object_id=site.id,
+        summary=f"POP {site.nemonico or site.name} editado desde el nodo {node.mgmt_ip}",
+        before=before,
+        after=after,
+    )
+    await db.commit()
+    return RedirectResponse(f"/inventory/nodes/{node_id}?site_saved=1", status_code=303)
 
 
 @router.get("/nodes/{node_id}/status")
@@ -747,6 +822,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),
         node=node,
         site=site,
+        pop_types=await pops.type_codes(db),
         effective=effective,
         policy=eff_policy,
         catalog_counts=await catalog_counts(db, node_id),

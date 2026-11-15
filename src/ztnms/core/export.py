@@ -75,6 +75,8 @@ async def nodes_table(db: AsyncSession, flt: Filter) -> Table:
         "Estado",
         "Último discovery",
         "Agregado",
+        "Tipo de nodo",
+        "IP safe",
     ]
     rows = []
     for n, site in await db.execute(stmt):
@@ -97,6 +99,8 @@ async def nodes_table(db: AsyncSession, flt: Filter) -> Table:
                 n.status,
                 _ts(n.last_discovery_at),
                 _ts(n.created_at),
+                n.tipo or "",
+                str(n.safe_ip) if n.safe_ip is not None else "",
             ]
         )
     return head, rows

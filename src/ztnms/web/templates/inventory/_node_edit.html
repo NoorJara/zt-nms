@@ -8,6 +8,10 @@
       <input name="pop" list="edit-pop-list" maxlength="20" autocomplete="off" value="{{ f.get('pop', '') }}" placeholder="{{ node_site.nemonico if node_site and node_site.nemonico else '' }}">
       <datalist id="edit-pop-list">{% for s in pop_options %}<option value="{{ s.nemonico }}">{{ s.name }}</option>{% endfor %}</datalist>
     </label>
+    <label>IP safe <span class="muted small">(opcional)</span> <input name="safe_ip" value="{{ f.get('safe_ip', node.safe_ip or '') }}"></label>
+    <label>Tipo de nodo
+      <select name="tipo_nodo"><option value="">(sin tipo)</option>{% for t in node_types %}<option value="{{ t.code }}"{% if (f.get('tipo_nodo', node.tipo or '')) == t.code %} selected{% endif %}>{{ t.code }}</option>{% endfor %}</select>
+    </label>
     <label>Rol
       <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if f.get('role', node.role) == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
     </label>
@@ -19,8 +23,15 @@
       </select>
     </label>
   </div>
-  <details class="advanced"{% if node.cli_method or node.cli_port or f.get('cli_method') or f.get('cli_port') %} open{% endif %}>
-    <summary>Avanzado: acceso CLI</summary>
+  <details class="advanced"{% if node.snmp_credential_alt_id or node.cli_method or node.cli_port or f.get('cli_method') or f.get('cli_port') %} open{% endif %}>
+    <summary>Avanzado: credencial SNMP de respaldo y acceso CLI</summary>
+    <div class="row">
+      <label>Perfil SNMP de respaldo <span class="muted small">(se prueba si el principal no responde)</span>
+        <select name="snmp_credential_alt_id"><option value="">(ninguno)</option>
+          {% for c in credentials %}<option value="{{ c.id }}"{% if (f.get('snmp_credential_alt_id') or node.snmp_credential_alt_id|string) == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
+        </select>
+      </label>
+    </div>
     <div class="row">
     <label>Acceso CLI
       <select name="cli_method"><option value="">(heredar)</option>

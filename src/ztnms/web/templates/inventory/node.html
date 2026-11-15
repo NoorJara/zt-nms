@@ -88,6 +88,29 @@
   </tbody></table>
 </section>
 {% endif %}
+{% if site %}
+<section class="card" id="site-card">
+  <h2>Sitio (POP {{ site.nemonico or site.name }})</h2>
+  {% if request.query_params.get('site_saved') %}<p class="alert ok" role="status">Datos del sitio guardados.</p>{% endif %}
+  {% if request.query_params.get('site_error') %}<p class="alert error" role="alert">{{ request.query_params.get('site_error') }}</p>{% endif %}
+  <p class="muted small">El sitio es la ubicación; sus datos valen para todos los nodos que hay en él. Con coordenadas aparece en el <a href="/inventory/pops/map">mapa</a>.
+    <a href="/inventory/nodes?site={{ site.id }}">Ver los nodos de este POP</a></p>
+  {% if can_edit %}
+  <form method="post" action="/inventory/nodes/{{ node.id }}/site" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <div class="row">
+      <label>Nombre del POP <input name="pop_name" maxlength="120" value="{{ site.name }}"></label>
+      <label>Tipo <select name="tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if site.tipo == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+      <label>Latitud <input name="lat" inputmode="decimal" value="{{ site.lat if site.lat is not none else '' }}" placeholder="-33.4489"></label>
+      <label>Longitud <input name="lon" inputmode="decimal" value="{{ site.lon if site.lon is not none else '' }}" placeholder="-70.6693"></label>
+      <button type="submit">Guardar datos del sitio</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="small">Tipo: {{ site.tipo or '—' }} · Coordenadas: {% if site.lat is not none and site.lon is not none %}{{ '%.5f' | format(site.lat) }}, {{ '%.5f' | format(site.lon) }}{% else %}—{% endif %}</p>
+  {% endif %}
+</section>
+{% endif %}
 <section class="card">
   <h2>Política efectiva</h2>
   <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → POP → rol → nodo).

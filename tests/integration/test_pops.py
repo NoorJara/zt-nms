@@ -158,10 +158,8 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
             assert c.delete("/api/v1/pops/TPX004", headers=h).status_code == 204
             # unknown POP: refused unless created inline
             ndata.update(mgmt_ip="198.18.77.11", pop="TPX006")
-            r = c.post("/m/discovery/nodes/new", data=ndata)
-            assert r.status_code == 400
-            assert "no existe" in r.text
-            ndata.update(create_pop="1", pop_name="tpx-inline", pop_tipo="RE")
+            # a POP that does not exist is created with the node (no checkbox, no error)
+            ndata.update(pop_name="tpx-inline", pop_tipo="RE")
             assert c.post("/m/discovery/nodes/new", data=ndata).status_code == 303
             assert c.get("/api/v1/pops/TPX006").json()["tipo"] == "RE"
             # node list: the mnemonic is shown and "sin POP" finds the nodes of a site without one

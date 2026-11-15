@@ -95,7 +95,7 @@ def test_the_pop_form_has_the_essentials_up_front_and_the_rest_in_advanced(
     login(web, make_user(settings, UserRole.ADMIN))
     for url in ("/inventory/pops", f"/inventory/pops/{sid}"):
         html = web.get(url).text
-        start = html.index('<details class="advanced"')
+        start = html.index("<summary>Avanzado")  # the POP form's own «Avanzado»
         for essential in (
             'name="nemonico"',
             'name="name"',
@@ -130,7 +130,7 @@ def test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest(
     _sid, node = run(_seed(settings))
     login(web, make_user(settings, UserRole.ADMIN))
     html = web.get("/m/discovery/nodes/new").text
-    start = html.index('<details class="advanced"')
+    start = html.index("<summary>Avanzado")
     end = html.index("</details>", start)
     advanced = html[start:end]
     for field in (
@@ -153,7 +153,7 @@ def test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest(
         assert field not in advanced, field  # these stay in view
     assert "Lo mínimo" in html
     edit = web.get(f"/inventory/nodes/{node}/edit").text
-    start = edit.index('<details class="advanced"')
+    start = edit.index("<summary>Avanzado")
     advanced = edit[start : edit.index("</details>", start)]
     assert 'name="cli_method"' in advanced
     assert 'name="cli_port"' in advanced

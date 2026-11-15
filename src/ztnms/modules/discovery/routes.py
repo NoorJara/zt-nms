@@ -27,6 +27,14 @@ def get_box(request: Request) -> SecretBox:
     return SecretBox(get_state(request).settings.secret_key)
 
 
+def _opt_float(value: Any) -> float | None:
+    text = str(value or "").strip().replace(",", ".")
+    try:
+        return float(text) if text else None
+    except ValueError:
+        raise pops.PopError(f"Coordenada inválida: {value!r}.") from None
+
+
 def _opt_int(value: Any) -> int | None:
     return int(value) if value not in (None, "") else None
 
@@ -60,6 +68,7 @@ async def _form_page(
         credentials=creds,
         default=default,
         roles=list(inv.NodeRole),
+        node_types=await inv.node_type_codes(db),
         cli_methods=list(inv.CliMethod),
         vendors=await _vendors(),
         status_code=status_code,
@@ -68,7 +77,8 @@ async def _form_page(
 
 
 async def _resolve_pop(db: Any, form: dict[str, str]) -> int:
-    """The POP of a new node: ``pop`` (mnemonic, maybe created here) or the legacy ``site_id``."""
+    """The POP of a new node: ``pop`` (mnemonic; created here when it does not exist, with the
+    optional site data of the form) or the legacy ``site_id``."""
     legacy = _opt_int(form.get("site_id"))
     code = pops.validate_nemonico(form.get("pop", ""))
     if code is None:
@@ -78,12 +88,11 @@ async def _resolve_pop(db: Any, form: dict[str, str]) -> int:
     site = await pops.by_nemonico(db, code)
     if site is not None:
         return int(site.id)
-    if form.get("create_pop") != "1":
-        raise inv.InventoryError(
-            f"El POP {code} no existe. Márquelo en «Crearlo aquí» para crearlo con el nodo."
-        )
     site = await inv.save_site(db, site=None, name=form.get("pop_name", "").strip() or code)
-    await pops.apply_fields(db, site, nemonico=code, tipo=form.get("pop_tipo", ""))
+    lat, lon = _opt_float(form.get("pop_lat")), _opt_float(form.get("pop_lon"))
+    await pops.apply_fields(
+        db, site, nemonico=code, tipo=form.get("pop_tipo", ""), lat=lat, lon=lon
+    )
     return int(site.id)
 
 
@@ -115,8 +124,11 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 db,
                 mgmt_ip=form.get("mgmt_ip", ""),
                 site_id=site_id,
-                role=inv.NodeRole(form.get("role") or inv.NodeRole.OTHER.value),
+                role=inv.NodeRole(form["role"]) if form.get("role") else None,
                 snmp_credential_id=cred_id,
+                snmp_credential_alt_id=_opt_int(form.get("snmp_credential_alt_id")),
+                safe_ip=form.get("safe_ip"),
+                tipo=form.get("tipo_nodo"),
                 cli_method=inv.CliMethod(form["cli_method"]) if form.get("cli_method") else None,
                 cli_port=_opt_int(form.get("cli_port")),
                 hint_vendor=form.get("hint_vendor"),
