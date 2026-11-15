@@ -126,7 +126,7 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
             assert "TPX001" in page.text
             assert "Nemónico" in page.text
             assert ">POPs<" in c.get("/").text
-            assert c.get("/inventory/sites").status_code == 200
+            assert c.get("/inventory/pops").status_code == 200
             form = c.post(
                 "/inventory/pops",
                 data={

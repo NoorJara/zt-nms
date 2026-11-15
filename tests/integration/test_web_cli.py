@@ -10,6 +10,7 @@ from tests.integration.webtools import (
     csrf_from,
     login,
     make_user,
+    mnemo,
     run,
 )
 from ztnms.core import cli_credentials as pool
@@ -57,10 +58,14 @@ def test_admin_manages_cli_credentials_and_node_access(settings_clean: Settings)
     with client_for(settings, MODULES) as client:
         csrf = login(client, admin)
         # site + node through the inventory so the node page exists
-        sites = client.get("/inventory/sites")
+        sites = client.get("/inventory/pops")
         r = client.post(
-            "/inventory/sites",
-            data={"name": f"{PREFIX}clisite", "csrf_token": csrf_from(sites.text)},
+            "/inventory/pops",
+            data={
+                "name": f"{PREFIX}clisite",
+                "nemonico": mnemo(f"{PREFIX}clisite"),
+                "csrf_token": csrf_from(sites.text),
+            },
         )
         assert r.status_code == 303
         r = client.post(

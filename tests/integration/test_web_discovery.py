@@ -8,7 +8,16 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.integration.webtools import PREFIX, cleanup, client_for, drain, login, make_user
+from tests.integration.webtools import (
+    PREFIX,
+    cleanup,
+    client_for,
+    drain,
+    login,
+    make_user,
+    mnemo,
+    nemo_of,
+)
 from ztnms.core.config import Settings
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
@@ -89,11 +98,12 @@ def create_site(
         "region": "lab",
         "snmp_credential_id": str(cred_id or ""),
     }
+    data["nemonico"] = mnemo(name)  # an edit repeats it: an empty field would clear it
     if site_id:
         data["id"] = str(site_id)
-    r = c.post("/inventory/sites", data=data)
+    r = c.post("/inventory/pops", data=data)
     assert r.status_code == 303, r.text
-    page = c.get("/inventory/sites").text
+    page = c.get("/inventory/pops").text
     # the row of the POP: its name is plain text and «Editar» carries the id
     m = re.search(rf"<td>{re.escape(name)}</td>.*?/inventory/pops/(\d+)\"", page, re.S)
     assert m, f"site {name} not listed"
@@ -106,7 +116,7 @@ def add_node(c: TestClient, token: str, ip: str, site_id: int, cred_id: int | No
         data={
             "csrf_token": token,
             "mgmt_ip": ip,
-            "site_id": str(site_id),
+            "pop": nemo_of(site_id),
             "role": "PE",
             "snmp_credential_id": str(cred_id or ""),
         },

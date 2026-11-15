@@ -9,6 +9,8 @@ from tests.integration.webtools import (
     csrf_from,
     login,
     make_user,
+    mnemo,
+    nemo_of,
     run,
 )
 from ztnms.core import inventory as inv
@@ -55,10 +57,11 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
         with client_for(settings, MODULES) as client:
             csrf = login(client, admin)
             site = client.post(
-                "/inventory/sites",
+                "/inventory/pops",
                 data={
                     "name": f"{PREFIX}v2csite",
-                    "csrf_token": csrf_from(client.get("/inventory/sites").text),
+                    "nemonico": mnemo(f"{PREFIX}v2csite"),
+                    "csrf_token": csrf_from(client.get("/inventory/pops").text),
                 },
             )
             assert site.status_code == 303
@@ -70,7 +73,7 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
                 "/m/discovery/nodes/new",
                 data={
                     "mgmt_ip": "172.31.10.251",
-                    "site_id": site_id,
+                    "pop": nemo_of(site_id),
                     "role": "PE",
                     "community": "zt-real-community",
                     "csrf_token": csrf,
@@ -82,7 +85,7 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
                 "/m/discovery/nodes/new",
                 data={
                     "mgmt_ip": "172.31.10.252",
-                    "site_id": site_id,
+                    "pop": nemo_of(site_id),
                     "role": "PE",
                     "community": "x",
                     "community_name": "v2c-172.31.10.251",

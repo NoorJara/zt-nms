@@ -265,7 +265,6 @@ async def _sites_page(
 
 
 @router.get("/pops")
-@router.get("/sites")
 async def sites(request: Request, db: DB, info: Viewer) -> Response:
     return await _sites_page(request, db, info)
 
@@ -287,7 +286,6 @@ async def pop_nodes(request: Request, db: DB, info: Viewer, site_id: int) -> Res
 
 
 @router.get("/pops/{site_id}")
-@router.get("/sites/{site_id}")
 async def site_edit(request: Request, db: DB, info: Editor, site_id: int) -> Response:
     site = await db.get(Site, site_id)
     if site is None:
@@ -296,7 +294,6 @@ async def site_edit(request: Request, db: DB, info: Editor, site_id: int) -> Res
 
 
 @router.post("/pops", dependencies=[CSRF])
-@router.post("/sites", dependencies=[CSRF])
 async def site_save(request: Request, db: DB, info: Editor) -> Response:
     form = await _form(request)
     site_id = _opt_int(form.get("id"))
@@ -326,8 +323,7 @@ async def site_save(request: Request, db: DB, info: Editor) -> Response:
                 comuna=form.get("comuna", ""),
                 lat=_opt_float(form.get("lat")),
                 lon=_opt_float(form.get("lon")),
-                # the POP routes demand a mnemonic for a new POP; legacy /sites stays lenient
-                require_nemonico=existing is None and request.url.path.endswith("/pops"),
+                require_nemonico=existing is None,  # a new POP always has a mnemonic
             )
             await pool.set_chain(
                 db,

@@ -143,9 +143,12 @@ def check_inventory(admin: httpx.Client, csrf: str) -> None:
 
     site = f"e2e-sitio-{secrets.token_hex(2)}"
     assert (
-        admin.post("/inventory/sites", data={"csrf_token": csrf, "name": site}).status_code == 303
+        admin.post(
+            "/inventory/pops", data={"csrf_token": csrf, "name": site, "nemonico": "TE2E01"}
+        ).status_code
+        == 303
     )
-    site_id = re.search(rf"site=(\d+)\">{re.escape(site)}<", admin.get("/inventory/sites").text)
+    site_id = re.search(rf"site=(\d+)\">{re.escape(site)}<", admin.get("/inventory/pops").text)
     assert site_id
 
     test = admin.post("/m/snmp/test", data={"csrf_token": csrf, "mgmt_ip": TEST_NET_IP, **V3})

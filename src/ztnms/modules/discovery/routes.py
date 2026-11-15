@@ -91,12 +91,9 @@ async def _form_page(
 
 async def _resolve_pop(db: Any, form: dict[str, str]) -> int:
     """The POP of a new node: ``pop`` (mnemonic; created here when it does not exist, with the
-    optional site data of the form) or the legacy ``site_id``."""
-    legacy = _opt_int(form.get("site_id"))
+    optional site data of the form)."""
     code = pops.validate_nemonico(form.get("pop", ""))
     if code is None:
-        if legacy:
-            return legacy
         raise inv.InventoryError("Indique el POP (nemónico) del nodo.")
     site = await pops.by_nemonico(db, code)
     if site is not None:

@@ -9,7 +9,7 @@
 <ul class="muted small">
   <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen, va directo a la vista previa; si no, le deja asignarlas.</li>
   <li>Sin encabezado, el orden es: <code>{{ columns | join(', ') }}</code> (<code>sitio</code> es el nemónico del POP; también se acepta su nombre).</li>
-  <li><strong>Solo POPs</strong> es para sitios planificados que todavía no tienen equipos. Para corregir coordenadas de POP ya existentes, marque «sobrescribir las coordenadas».</li>
+  <li><strong>Solo POPs planificados</strong> es para sitios que, por ahora, no tienen equipos. Para corregir coordenadas de POP ya existentes, marque «sobrescribir las coordenadas».</li>
   <li>Una fila de nodo sin POP no se importa (la vista previa dice cuáles): todo nodo pertenece a un POP. Una columna con credenciales (community, clave) se rechaza.</li>
 </ul>
 <section class="card">
@@ -17,17 +17,19 @@
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
       <label class="check"><input type="radio" name="mode" value="nodes"{% if form.get('mode') != 'pops' %} checked{% endif %}> Nodos</label>
-      <label class="check"><input type="radio" name="mode" value="pops"{% if form.get('mode') == 'pops' %} checked{% endif %}> Solo POPs</label>
+      <label class="check"><input type="radio" name="mode" value="pops"{% if form.get('mode') == 'pops' %} checked{% endif %}> Solo POPs planificados (sin equipos)</label>
     </div>
     <label>Lista
       <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,FS764,PE,-33.45,-70.66&#10;10.0.0.2,FS765,acceso">{{ form.get('list', '') }}</textarea>
     </label>
     <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(con un Excel se asignan las columnas en el paso siguiente; el archivo no se guarda)</span>
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-    <div class="row">
+    <details class="adv"><summary>Avanzado</summary>
       <label>POP por defecto
-        <select name="site_id"><option value="">(ninguno: cada fila trae su sitio)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+        <select name="site_id"><option value="">(ninguno: cada fila trae su POP)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
       </label>
+    </details>
+    <div class="row">
       <label>Rol por defecto
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role', 'otro') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>

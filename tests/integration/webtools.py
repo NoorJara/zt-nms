@@ -145,3 +145,29 @@ def drain(
             await engine.dispose()
 
     run(_run())
+
+
+def mnemo(name: str) -> str:
+    """A stable, valid POP mnemonic for a test POP made from its name (new POPs need one)."""
+    import zlib
+
+    return "TW" + format(zlib.crc32(name.encode()), "08X")[:6]
+
+
+def nemo_of(site_id: int | str) -> str:
+    """The mnemonic of a POP made by a test (the node form takes the POP by mnemonic)."""
+
+    async def _get() -> str:
+        engine = create_engine(Settings(), pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                from ztnms.core.models import Site
+
+                site = await db.get(Site, int(site_id))
+                assert site is not None
+                assert site.nemonico, "the test POP has no mnemonic"
+                return str(site.nemonico)
+        finally:
+            await engine.dispose()
+
+    return run(_get())

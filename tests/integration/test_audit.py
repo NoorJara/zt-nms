@@ -62,7 +62,6 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/credentials"): "credential.create",
     ("POST", "/inventory/credentials/default"): "credential.default",
     ("POST", "/inventory/credentials/{cred_id}/delete"): "credential.delete",
-    ("POST", "/inventory/sites"): "site.create",
     ("POST", "/inventory/pops"): "site.create",
     ("POST", "/inventory/pops/rules"): "pop_rule.save",
     ("POST", "/inventory/pops/rules/{rule_id}/delete"): "pop_rule.delete",

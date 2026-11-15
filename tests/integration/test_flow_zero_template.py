@@ -16,6 +16,8 @@ from tests.integration.webtools import (
     drain,
     login,
     make_user,
+    mnemo,
+    nemo_of,
     run,
 )
 from ztnms.core.config import Settings
@@ -58,10 +60,11 @@ def test_add_node_with_a_community_and_see_data(settings: Settings) -> None:
             csrf = login(client, admin)
             # 1. the operator adds a node: IP + community, nothing else
             r = client.post(
-                "/inventory/sites",
+                "/inventory/pops",
                 data={
                     "name": f"{PREFIX}flowsite",
-                    "csrf_token": csrf_from(client.get("/inventory/sites").text),
+                    "nemonico": mnemo(f"{PREFIX}flowsite"),
+                    "csrf_token": csrf_from(client.get("/inventory/pops").text),
                 },
             )
             assert r.status_code == 303
@@ -82,7 +85,7 @@ def test_add_node_with_a_community_and_see_data(settings: Settings) -> None:
                 "/m/discovery/nodes/new",
                 data={
                     "mgmt_ip": IP,
-                    "site_id": str(run(site_id())),
+                    "pop": nemo_of(run(site_id())),
                     "role": "acceso",
                     "community": COMMUNITY,
                     "csrf_token": csrf,
