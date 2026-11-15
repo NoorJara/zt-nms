@@ -234,6 +234,7 @@ async def _bulk_form(
         sites=sites,
         roles=list(inv.NodeRole),
         columns=candidates.COLUMNS,
+        extra_columns=candidates.POP_COLUMNS,
         status_code=status_code,
         **ctx,
     )
@@ -264,7 +265,8 @@ async def _stage_workbook(
         after={"rows": len(sheet.rows), "columns": len(sheet.columns), "sha256": sheet.sha256},
     )
     await db.commit()
-    return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}", status_code=303)
+    mode = "?mode=pops" if form.get("mode") == "pops" else ""
+    return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}{mode}", status_code=303)
 
 
 @pages.get("/bulk/map/{upload_id}")
@@ -280,6 +282,7 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
         sample=up.rows[:5],
         targets=candidates.TARGETS,
         guess=candidates.guess_mapping(up.columns),
+        mode="pops" if request.query_params.get("mode") == "pops" else "nodes",
         roles=list(inv.NodeRole),
         secret_columns=[
             c for c in up.columns if any(w in c.lower() for w in candidates.SECRET_WORDS)
@@ -304,6 +307,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
         on_existing="update" if form.get("on_existing") == "update" else "skip",
         default_role=form.get("role") or inv.NodeRole.OTHER.value,
         discover=form.get("discover") == "1",
+        overwrite_coords=form.get("overwrite_coords") == "1",
         mapping=mapping,
     )
     try:
@@ -320,6 +324,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
             sample=up.rows[:5],
             targets=candidates.TARGETS,
             guess=mapping,
+            mode=options.mode,
             roles=list(inv.NodeRole),
             secret_columns=[],
             error=str(exc),
@@ -361,6 +366,19 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
                 request, db, info, form=form, error="El archivo supera 2 MB.", status_code=400
             )
         text = data.decode("utf-8-sig", errors="replace")
+    if form.get("mode") == "pops":  # only POPs: the same column mapping as an Excel file
+        try:
+            sheet = candidates.sheet_from_text(text)
+        except candidates.CandidateError as exc:
+            return await _bulk_form(request, db, info, form=form, error=str(exc), status_code=400)
+        upload_id = await candidates.stage_upload(db, sheet, user_id=info.user.id)
+        await audit_action(
+            request, db, "candidate.upload", object_type="import_upload", object_id=upload_id,
+            summary=f"Lista de POPs recibida: {len(sheet.rows)} filas",
+            after={"rows": len(sheet.rows), "columns": len(sheet.columns), "sha256": sheet.sha256},
+        )  # fmt: skip
+        await db.commit()
+        return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}?mode=pops", status_code=303)
     try:
         role = inv.NodeRole(form.get("role") or inv.NodeRole.OTHER.value).value
         async with db.begin_nested():
@@ -371,6 +389,7 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
                     site_id=_opt_int(form.get("site_id")),
                     role=role,
                     create_sites=form.get("create_sites") == "1",
+                    overwrite_coords=form.get("overwrite_coords") == "1",
                 ),
                 user_id=info.user.id,
             )

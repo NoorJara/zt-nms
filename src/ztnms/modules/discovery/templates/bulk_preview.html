@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Alta masiva — vista previa{% endblock %}
+{% block title %}Importar — vista previa{% endblock %}
 {% block content %}
-<h1>Alta masiva: vista previa</h1>
+<h1>Importar: vista previa</h1>
 {% if request.query_params.get('done') %}<p class="alert ok">{{ counts.added }} nodos agregados; su incorporación corre en segundo plano (ver <a href="/inventory/nodes">Nodos</a>).</p>{% endif %}
 <p><strong>{{ counts.pending }}</strong> por agregar · <strong>{{ counts.duplicate }}</strong> duplicados · {% if counts.conflict %}<strong>{{ counts.conflict }}</strong> en conflicto · {% endif %}<strong>{{ counts.invalid }}</strong> con error
   {% if counts.added %}· {{ counts.added }} agregados{% endif %}{% if counts.rejected %}· {{ counts.rejected }} descartados{% endif %}</p>

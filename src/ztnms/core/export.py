@@ -113,16 +113,32 @@ async def sites_table(db: AsyncSession, flt: Filter) -> Table:
         stmt = stmt.where(Site.id == flt.site_id)
     rows = [
         [
+            s.nemonico or "",
             s.name,
+            s.tipo or "",
             s.region or "",
-            counts.get(s.id, 0),
+            s.comuna or "",
+            s.direccion or "",
             s.lat if s.lat is not None else "",
             s.lon if s.lon is not None else "",
+            counts.get(s.id, 0),
         ]
         for s in (await db.execute(stmt)).scalars()
         if not (flt.vendor or flt.role) or counts.get(s.id)
     ]
-    return ["Sitio", "Región", "Nodos", "Latitud", "Longitud"], rows
+    # Headers that the import recognises: export, edit in Excel and import again (modo «solo POPs»).
+    head = [
+        "POP",
+        "Nombre del POP",
+        "Tipo",
+        "Región",
+        "Comuna",
+        "Dirección del POP",
+        "Latitud",
+        "Longitud",
+        "Nodos",
+    ]
+    return head, rows
 
 
 async def _components(db: AsyncSession, flt: Filter, *, interfaces: bool) -> Any:

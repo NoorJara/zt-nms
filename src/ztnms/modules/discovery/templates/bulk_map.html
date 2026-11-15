@@ -19,8 +19,8 @@
   <section class="card">
     <h2>Qué importar</h2>
     <div class="row">
-      <label class="check"><input type="radio" name="mode" value="nodes" checked> Nodos (y sus POPs)</label>
-      <label class="check"><input type="radio" name="mode" value="pops"> Solo POPs (sin nodos)</label>
+      <label class="check"><input type="radio" name="mode" value="nodes"{% if mode != 'pops' %} checked{% endif %}> Nodos (y sus POPs)</label>
+      <label class="check"><input type="radio" name="mode" value="pops"{% if mode == 'pops' %} checked{% endif %}> Solo POPs (sin nodos)</label>
     </div>
     <h2>Columnas</h2>
     <div class="row">
@@ -43,6 +43,8 @@
       <label>Si el nodo / POP ya existe
         <select name="on_existing"><option value="skip">saltarlo (no tocar nada)</option><option value="update">actualizarlo (mover de POP / completar datos vacíos)</option></select>
       </label>
+      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"> <strong>sobrescribir las coordenadas</strong> de los POP que ya las tienen
+        <span class="muted small">(la vista previa muestra la coordenada actual → la nueva; las que vinieron de la fuente de datos se reemplazan siempre)</span></label>
       <label>Rol por defecto
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == 'otro' %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>

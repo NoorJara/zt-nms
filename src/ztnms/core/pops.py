@@ -85,6 +85,20 @@ def inherit_coords(site: Site, lat: float | None, lon: float | None, source: str
     return "updated"
 
 
+# A rough box around Chile (continental, Juan Fernandez, Easter Island): not a border, only a check
+# for the usual slip of swapping latitude and longitude or dropping a minus sign.
+CHILE_LAT = (-56.0, -17.0)
+CHILE_LON = (-110.0, -66.0)
+
+
+def outside_chile(lat: float, lon: float) -> str | None:
+    if CHILE_LAT[0] <= lat <= CHILE_LAT[1] and CHILE_LON[0] <= lon <= CHILE_LON[1]:
+        return None
+    swapped = CHILE_LAT[0] <= lon <= CHILE_LAT[1] and CHILE_LON[0] <= lat <= CHILE_LON[1]
+    hint = ": ¿latitud y longitud invertidas?" if swapped else ": ¿falta el signo menos?"
+    return f"coordenadas fuera de Chile ({lat:.4f}, {lon:.4f}){hint}"
+
+
 def validate_coords(lat: float | None, lon: float | None) -> None:
     if lat is not None and not -90 <= lat <= 90:
         raise PopError("La latitud debe estar entre -90 y 90.")

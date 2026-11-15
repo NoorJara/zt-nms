@@ -1,18 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Alta masiva{% endblock %}
+{% block title %}Importar nodos y POPs{% endblock %}
 {% block content %}
-<h1>Alta masiva de nodos</h1>
+<h1>Importar nodos y POPs</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('discarded') %}<p class="alert ok">Carga descartada: no se agregó nada.</p>{% endif %}
-<p class="muted">Pegue una lista o suba un CSV. Columnas (el encabezado es opcional; separador coma, punto y coma o tabulador):
-  <code>{{ columns | join(', ') }}</code>. Solo <code>ip</code> es obligatoria: lo demás toma los valores por defecto de abajo.
-  <code>vendor</code> y <code>modelo</code> son una pista que se verifica; <code>perfil</code> es el nombre de un perfil SNMP.
-  Nada se agrega hasta confirmar la vista previa.</p>
+<p class="muted">Pegue una lista o suba un CSV / Excel. Elija qué importar: <strong>nodos</strong> (cada uno con su POP) o <strong>solo POPs</strong>.
+  Lo mínimo para un nodo es la <code>ip</code> y el <code>pop</code> (el nemónico del sitio, p. ej. <code>FS764</code>); las coordenadas pueden venir después, en una segunda
+  carga (modo «solo POPs», con el nemónico y <code>lat</code>, <code>lon</code>). Nada se agrega hasta confirmar la vista previa.</p>
+<ul class="muted small">
+  <li><strong>Nodos</strong>, sin encabezado (en este orden): <code>{{ columns | join(', ') }}</code>; <code>sitio</code> es el nemónico del POP (también se acepta su nombre).
+    Con encabezado puede sumar: <code>{{ extra_columns | join(', ') }}</code> (se completan en el POP). <code>vendor</code> y <code>modelo</code> son una pista; <code>perfil</code> es el nombre de un perfil SNMP.</li>
+  <li><strong>Solo POPs</strong>: con encabezado obligatorio; en el paso siguiente se asignan las columnas (nemónico, nombre, tipo, región, comuna, dirección, lat, lon).
+    Para corregir coordenadas, marque «sobrescribir las coordenadas».</li>
+  <li>Una fila de nodo sin POP no se importa (la vista previa dice cuáles): todo nodo pertenece a un POP.</li>
+</ul>
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <div class="row">
+      <label class="check"><input type="radio" name="mode" value="nodes"{% if form.get('mode') != 'pops' %} checked{% endif %}> Nodos</label>
+      <label class="check"><input type="radio" name="mode" value="pops"{% if form.get('mode') == 'pops' %} checked{% endif %}> Solo POPs</label>
+    </div>
     <label>Lista
-      <textarea name="list" rows="10" placeholder="ip,nombre,sitio,rol,vendor,modelo,perfil&#10;10.0.0.1,pe1,Sitio Norte,PE,Huawei,NE40E,&#10;10.0.0.2">{{ form.get('list', '') }}</textarea>
+      <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,FS764,PE,-33.45,-70.66&#10;10.0.0.2,FS765,acceso">{{ form.get('list', '') }}</textarea>
     </label>
     <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(con un Excel se asignan las columnas en el paso siguiente; el archivo no se guarda)</span>
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
@@ -24,6 +34,7 @@
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role', 'otro') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
       <label class="check"><input type="checkbox" name="create_sites" value="1"{% if form.get('create_sites') %} checked{% endif %}> crear los POP que no existan</label>
+      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if form.get('overwrite_coords') %} checked{% endif %}> sobrescribir las coordenadas de POP que ya las tienen</label>
     </div>
     <div class="row"><button type="submit" class="primary">Vista previa</button></div>
   </form>

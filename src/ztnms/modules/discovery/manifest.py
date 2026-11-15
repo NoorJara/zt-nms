@@ -65,7 +65,7 @@ MODULE = ModuleManifest(
     templates=_HERE / "templates",
     menu=(
         MenuEntry("Agregar nodo", "/m/discovery/nodes/new", UserRole.OPERATOR),
-        MenuEntry("Alta masiva", "/m/discovery/bulk", UserRole.OPERATOR),
+        MenuEntry("Importar", "/m/discovery/bulk", UserRole.OPERATOR),
     ),
     permissions={"discovery.add_node": UserRole.OPERATOR},
     workers=(WorkerSpec("status_check", ProcessRole.WORKER, _status),),

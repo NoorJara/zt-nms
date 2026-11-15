@@ -61,8 +61,10 @@ def test_export_csv_and_excel_with_filters(web: TestClient, settings: Settings) 
     assert all(row[0] != "172.31.10.13" for row in comps[1:])  # vendor filter
 
     sites = _csv(web.get(f"/inventory/export.csv?what=sites&site={site_b}").content)
-    assert sites[1][0] == f"{PREFIX}Export B"
-    assert sites[1][2] == "1"
+    assert sites[0][:3] == ["POP", "Nombre del POP", "Tipo"]  # headers the import recognises
+    assert sites[0][6:] == ["Latitud", "Longitud", "Nodos"]
+    assert sites[1][1] == f"{PREFIX}Export B"
+    assert sites[1][8] == "1"
     assert web.get("/inventory/export.csv?what=secretos").status_code == 400
 
     r = web.get(f"/inventory/export.xlsx?site={site_a}")

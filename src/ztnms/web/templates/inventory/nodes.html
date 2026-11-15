@@ -19,7 +19,7 @@
     <select name="status"><option value="">(todos)</option>{% for v, l in (('up', 'UP'), ('down', 'DOWN'), ('warning', 'WARNING'), ('unmonitored', 'sin monitorear')) %}<option value="{{ v }}"{% if status_filter == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
   </label>
   <button type="submit">Filtrar</button>
-  {% if can_add %}<a class="button-link" href="/m/discovery/nodes/new">+ Agregar nodo</a> <a href="/m/discovery/bulk">Alta masiva</a>{% endif %}
+  {% if can_add %}<a class="button-link" href="/m/discovery/nodes/new">+ Agregar nodo</a> <a href="/m/discovery/bulk">Importar nodos y POPs</a>{% endif %}
 </form>
 <p class="small">Exportar inventario (con estos filtros):
   <a href="/inventory/export.xlsx?{{ export_query }}">Excel (nodos, sitios, componentes, interfaces)</a> ·

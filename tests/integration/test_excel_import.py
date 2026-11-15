@@ -216,7 +216,7 @@ def test_excel_import_flow(settings: Settings) -> None:
             assert run(_drain_jobs(settings)) == ["done"]
             progress = c.get(confirm.headers["location"])
             assert "Terminada" in progress.text
-            assert "6</strong> nodos creados" in progress.text
+            assert "4</strong> nodos creados" in progress.text
             state = run(_state(settings))
             nodes = state["nodes"]
             assert isinstance(nodes, dict)
@@ -224,9 +224,11 @@ def test_excel_import_flow(settings: Settings) -> None:
             assert nodes["198.18.79.2"][0] == "TXA102"
             assert nodes["198.18.79.3"][0] == "TXRE001"  # PE: from the file's column
             assert nodes["198.18.79.4"][0] == "TXA101"  # same POP, second node
-            assert nodes["198.18.79.5"][:2] == (None, "SIN-POP")  # no rule: the holding site
-            assert nodes["198.18.79.6"][:2] == (None, "SIN-POP")  # "PCS" is not a mnemonic
-            assert len(nodes) == 6  # invalid IP and the repeated one were not created
+            # no rule gave them a POP ("PCS" is not a mnemonic): a node needs a POP, so they are NOT
+            # created (the preview listed them as «sin POP»), and there is no holding site any more
+            assert "198.18.79.5" not in nodes
+            assert "198.18.79.6" not in nodes
+            assert len(nodes) == 4  # invalid IP, the repeated one and the two without POP
             pops = state["pops"]
             assert isinstance(pops, dict)
             assert set(pops) == {"TXA101", "TXA102", "TXRE001"}
@@ -248,7 +250,7 @@ def test_excel_import_flow(settings: Settings) -> None:
             assert "<strong>0</strong> por agregar" in prev2.text
             assert "en conflicto" not in prev2.text
             state2 = run(_state(settings))
-            assert len(state2["nodes"]) == 6  # type: ignore[arg-type]
+            assert len(state2["nodes"]) == 4  # type: ignore[arg-type]
 
             # a node that exists with another POP: conflict, then "update" moves it
             moved = [["198.18.79.1", "x", "TXA102", "Ericsson", "acceso", "", None, None, ""]]
@@ -290,7 +292,7 @@ def test_excel_import_flow(settings: Settings) -> None:
             state5 = run(_state(settings))
             assert "TXB001" in state5["pops"]  # type: ignore[operator]
             assert state5["pops"]["TXB001"].tipo == "RAN-5G"  # type: ignore[index]
-            assert len(state5["nodes"]) == 6  # type: ignore[arg-type]
+            assert len(state5["nodes"]) == 4  # type: ignore[arg-type]
 
             # hostile / wrong files are refused with a message, nothing staged
             assert _upload(c, token, b"PK\x03\x04junk").status_code == 400

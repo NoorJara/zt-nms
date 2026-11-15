@@ -32,20 +32,74 @@ from ztnms.core.models import (
 from ztnms.core.xlsx_reader import Sheet
 
 MAX_LINES = 5000
-COLUMNS = ("ip", "nombre", "sitio", "rol", "vendor", "modelo", "perfil")
+COLUMNS = ("ip", "nombre", "sitio", "rol", "vendor", "modelo", "perfil")  # positional, no header
+# Extra columns that only make sense WITH a header: they complete the POP of the row.
+POP_COLUMNS = ("tipo", "lat", "lon", "pop_nombre", "region", "comuna", "direccion_pop")
+ALL_COLUMNS = COLUMNS + POP_COLUMNS
 ALIASES = {
     "ip": "ip", "mgmt_ip": "ip", "direccion": "ip", "dirección": "ip", "address": "ip",
     "nombre": "nombre", "name": "nombre", "hostname": "nombre", "sysname": "nombre",
-    "sitio": "sitio", "site": "sitio",
+    # «sitio» is the POP: its mnemonic (FS764) or, for old lists, its name
+    "sitio": "sitio", "site": "sitio", "pop": "sitio", "nemonico": "sitio", "nemónico": "sitio",
     "rol": "rol", "role": "rol",
     "vendor": "vendor", "fabricante": "vendor", "marca": "vendor",
     "modelo": "modelo", "model": "modelo",
     "perfil": "perfil", "profile": "perfil", "credencial": "perfil", "snmp": "perfil",
+    "tipo": "tipo", "tipo_pop": "tipo", "tipo pop": "tipo",
+    "lat": "lat", "latitud": "lat", "latitude": "lat",
+    "lon": "lon", "lng": "lon", "longitud": "lon", "longitude": "lon",
+    "pop_nombre": "pop_nombre", "nombre_pop": "pop_nombre", "nombre del pop": "pop_nombre",
+    "region": "region", "región": "region", "comuna": "comuna",
+    "direccion_pop": "direccion_pop", "dirección del pop": "direccion_pop",
 }  # fmt: skip
 
 
 class CandidateError(Exception):
     """User-facing error (message safe to show)."""
+
+
+def _coord_value(text: str) -> float | None:
+    """A latitude/longitude typed in a sheet: decimal comma, unicode minus and spaces tolerated."""
+    cleaned = text.strip().replace("\u2212", "-").replace(",", ".").replace(" ", "")
+    return float(cleaned) if cleaned else None
+
+
+def parse_coords(lat_text: str, lon_text: str) -> tuple[float | None, float | None, list[str]]:
+    """(lat, lon, notes). Invalid or half-filled coordinates raise ``ValueError`` / ``PopError``; a
+    point that is valid but outside Chile only adds a note (maybe swapped latitude/longitude)."""
+    lat, lon = _coord_value(lat_text), _coord_value(lon_text)
+    if lat is None and lon is None:
+        return None, None, []
+    pops.validate_coords(lat, lon)
+    notes = []
+    note = pops.outside_chile(lat, lon) if lat is not None and lon is not None else None
+    if note:
+        notes.append(note)
+    return lat, lon, notes
+
+
+def sheet_from_text(text: str) -> Sheet:
+    """A pasted list WITH a header row as a sheet (to map its columns like an Excel file)."""
+    import hashlib
+
+    text = text.lstrip("\ufeff")
+    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    if len(lines) < 2:
+        raise CandidateError("Pegue una fila de encabezado y al menos una fila de datos.")
+    if len(lines) > MAX_LINES + 1:
+        raise CandidateError(f"Demasiadas líneas ({len(lines)}); máximo {MAX_LINES} por carga.")
+    grid = list(csv.reader(io.StringIO("\n".join(lines)), delimiter=_dialect(lines[0])))
+    columns = [c.strip() for c in grid[0]]
+    width = len(columns)
+    rows = [[c.strip() for c in (r + [""] * width)[:width]] for r in grid[1:]]
+    data = text.encode()
+    return Sheet(
+        name="lista pegada",
+        columns=columns,
+        rows=rows,
+        sha256=hashlib.sha256(data).hexdigest(),
+        size_bytes=len(data),
+    )
 
 
 class Status:
@@ -62,6 +116,7 @@ class Defaults:
     site_id: int | None
     role: str
     create_sites: bool = False
+    overwrite_coords: bool = False  # replace the coordinates a POP already has (with a preview)
 
 
 def _dialect(text: str) -> str:
@@ -84,7 +139,8 @@ def parse_rows(text: str) -> list[tuple[int, dict[str, str]]]:
         unknown = [c for c in first if c and c not in ALIASES]
         if unknown:
             raise CandidateError(
-                f"Columna(s) desconocida(s): {', '.join(unknown)}. Válidas: {', '.join(COLUMNS)}."
+                f"Columna(s) desconocida(s): {', '.join(unknown)}. "
+                f"Válidas: {', '.join(ALL_COLUMNS)}."
             )
         header = [ALIASES.get(c, "") for c in first]
         reader = reader[1:]
@@ -103,7 +159,10 @@ async def preview(
 ) -> str:
     """Validate the list and store one candidate per line. Returns the batch id."""
     rows = parse_rows(text)
-    sites = {s.name.lower(): s.id for s in (await db.execute(select(Site))).scalars()}
+    all_sites = list((await db.execute(select(Site))).scalars())
+    sites = {s.name.lower(): s.id for s in all_sites}
+    by_nem = {s.nemonico: s for s in all_sites if s.nemonico}
+    types = {t.code for t in (await db.execute(select(PopType))).scalars()}
     creds = {c.name.lower(): c.id for c in (await db.execute(select(SnmpCredential))).scalars()}
     existing = {str(ip) for (ip,) in await db.execute(select(func.host(Node.mgmt_ip)))}
     roles = {r.value.lower(): r.value for r in inv.NodeRole}
@@ -118,11 +177,39 @@ async def preview(
         except inv.InventoryError as exc:
             problems.append(str(exc))
         site_name = row.get("sitio", "")
-        site_id = sites.get(site_name.lower()) if site_name else defaults.site_id
+        notes: list[str] = []
+        site_id = None
+        if site_name:
+            nem = pops.normalize_nemonico(
+                site_name
+            )  # the POP's mnemonic, else (old lists) its name
+            by_code = by_nem.get(nem) if nem else None
+            site_id = by_code.id if by_code is not None else sites.get(site_name.lower())
+        else:
+            site_id = defaults.site_id
         if site_name and site_id is None and not defaults.create_sites:
-            problems.append(f"el sitio «{site_name}» no existe")
+            problems.append(f"el POP «{site_name}» no existe")
         if not site_name and site_id is None:
-            problems.append("sin sitio (indique la columna sitio o un sitio por defecto)")
+            problems.append("sin POP (indique la columna pop o un POP por defecto)")
+        pop_fields: dict[str, Any] = {
+            "name": row.get("pop_nombre", ""),
+            "tipo": row.get("tipo", "").upper(),
+            "region": row.get("region", ""),
+            "comuna": row.get("comuna", ""),
+            "direccion": row.get("direccion_pop", ""),
+            "lat": None,
+            "lon": None,
+        }
+        try:
+            pop_fields["lat"], pop_fields["lon"], coord_notes = parse_coords(
+                row.get("lat", ""), row.get("lon", "")
+            )
+            notes += coord_notes
+        except (ValueError, pops.PopError) as exc:
+            problems.append(f"coordenadas: {exc}")
+        if pop_fields["tipo"] and pop_fields["tipo"] not in types:
+            notes.append(f"tipo «{pop_fields['tipo']}» no existe: se ignora")
+            pop_fields["tipo"] = ""
         role = roles.get(row.get("rol", "").lower()) if row.get("rol") else defaults.role
         if role is None:
             problems.append(f"rol desconocido «{row.get('rol')}» ({', '.join(roles.values())})")
@@ -154,6 +241,9 @@ async def preview(
                     "hint_model": row.get("modelo", ""),
                     "credential": cred_name,
                     "credential_id": cred_id,
+                    "pop": pop_fields,
+                    "overwrite_coords": defaults.overwrite_coords,
+                    "notes": notes,
                 },
                 status=status,
                 problem="; ".join(problems) or None,
@@ -194,21 +284,33 @@ async def confirm(
     now = datetime.now(UTC)
     if any((r.data or {}).get("kind") for r in rows):  # a mapped (Excel) import
         return await _confirm_import(db, rows, user_id=user_id, now=now)
-    sites = {s.name.lower(): s.id for s in (await db.execute(select(Site))).scalars()}
+    all_sites = list((await db.execute(select(Site))).scalars())
+    sites = {s.name.lower(): s.id for s in all_sites}
+    by_nem = {s.nemonico: s.id for s in all_sites if s.nemonico}
     created: list[Node] = []
     for cand in rows:
         data: dict[str, Any] = dict(cand.data or {})
         site_id = data.get("site_id")
         site_name = str(data.get("site") or "")
+        fields = data.get("pop") or {}
         if site_id is None and site_name:
-            site_id = sites.get(site_name.lower())
+            nem = pops.normalize_nemonico(site_name)
+            site_id = by_nem.get(nem) if nem else None
+            site_id = site_id or sites.get(site_name.lower())
             if site_id is None and create_sites:
-                site = await inv.save_site(db, site=None, name=site_name)
-                site_id = sites[site_name.lower()] = site.id
+                site = await _create_pop(db, site_name, fields)
+                site_id = sites[site.name.lower()] = site.id
+                if site.nemonico:
+                    by_nem[site.nemonico] = site.id
         try:
             if site_id is None:
-                raise inv.InventoryError(f"el sitio «{site_name}» no existe")
+                raise inv.InventoryError(f"el POP «{site_name}» no existe")
             async with db.begin_nested():
+                site_row = await db.get(Site, int(site_id))
+                if site_row is not None and fields:
+                    await _fill_pop(
+                        db, site_row, fields, overwrite=bool(data.get("overwrite_coords"))
+                    )
                 node = await inv.create_node(
                     db,
                     mgmt_ip=str(cand.mgmt_ip),
@@ -221,7 +323,7 @@ async def confirm(
                 if data.get("name"):
                     node.sys_name = str(data["name"])[:255]
                     node.attrs = {**(node.attrs or {}), "given_name": node.sys_name}
-        except (inv.InventoryError, ValueError) as exc:
+        except (inv.InventoryError, pops.PopError, ValueError) as exc:
             cand.status = Status.DUPLICATE if "Ya existe" in str(exc) else Status.INVALID
             cand.problem = str(exc)
             continue
@@ -232,6 +334,20 @@ async def confirm(
         created.append(node)
     await db.flush()
     return created
+
+
+async def _create_pop(db: AsyncSession, text: str, fields: dict[str, Any]) -> Site:
+    """A POP that a pasted list names and does not exist: the text is its mnemonic when it is a
+    valid one (FS764), else (an old list with names) its name."""
+    try:
+        code = pops.validate_nemonico(text)
+    except pops.PopError:
+        code = None
+    name = (fields.get("name") or text)[:120]
+    site = await inv.save_site(db, site=None, name=name)
+    if code:
+        await pops.apply_fields(db, site, nemonico=code)
+    return site
 
 
 async def reject(db: AsyncSession, batch: str, *, user_id: int | None) -> int:
@@ -269,21 +385,26 @@ _GUESS = {
     "ip": ("ip", "ip_noc", "mgmt_ip", "ip_gestion", "ip gestion", "ip de gestión", "address"),
     "nombre": ("hostname", "nombre", "name", "sysname", "equipo", "host"),
     "pop": ("pop", "nemonico", "nemónico", "sitio", "site", "equipo_pop"),
-    "pop_nombre": ("nombre_pop", "nombre pop", "nombre sitio", "pop_nombre"),
+    "pop_nombre": ("nombre_pop", "nombre pop", "nombre sitio", "pop_nombre", "nombre del pop"),
     "tipo": ("tipo", "tipo_pop", "tipo pop", "tipo_sitio"),
     "vendor": ("vendor", "fabricante", "marca"),
     "modelo": ("modelo", "model"),
     "rol": ("rol", "role", "tipo_equipo"),
     "region": ("region", "región"),
     "comuna": ("comuna",),
-    "direccion": ("direccion", "dirección", "address_pop"),
+    "direccion": (
+        "direccion",
+        "dirección",
+        "address_pop",
+        "dirección del pop",
+        "direccion del pop",
+    ),
     "lat": ("lat", "latitud", "latitude", "lat_google"),
     "lon": ("lon", "lng", "longitud", "longitude", "lon_google"),
     "perfil": ("perfil", "profile", "credencial"),
 }
 SECRET_WORDS = ("community", "comunidad", "password", "contraseña", "clave", "secret")
 STALE_UPLOAD = timedelta(hours=2)
-HOLDING_SITE = "SIN-POP"  # nodes without a mnemonic live here (its nemonico stays NULL)
 CHUNK = 1000
 
 
@@ -294,6 +415,9 @@ class ImportOptions:
     on_existing: str = "skip"  # skip | update
     default_role: str = "otro"
     discover: bool = False  # queue the onboarding pipeline for the new nodes
+    overwrite_coords: bool = (
+        False  # replace the coordinates a POP already has (shown in the preview)
+    )
     mapping: dict[str, int] = field(default_factory=dict)  # target -> column index
 
 
@@ -417,10 +541,10 @@ async def preview_mapped(
             "lon": None,
         }
         try:
-            pop_fields["lat"] = _float(_cell(row, mapping, "lat"))
-            pop_fields["lon"] = _float(_cell(row, mapping, "lon"))
-            if pop_fields["lat"] is not None or pop_fields["lon"] is not None:
-                pops.validate_coords(pop_fields["lat"], pop_fields["lon"])
+            pop_fields["lat"], pop_fields["lon"], coord_notes = parse_coords(
+                _cell(row, mapping, "lat"), _cell(row, mapping, "lon")
+            )
+            notes += coord_notes
         except (ValueError, pops.PopError) as exc:
             problems.append(f"coordenadas: {exc}")
         if pop_fields["tipo"] and pop_fields["tipo"] not in types:
@@ -435,13 +559,21 @@ async def preview_mapped(
         if nem and pop_site is None:
             new_pops.add(nem)
         site_id = pop_site.id if pop_site else None
+        if options.mode == "nodes" and pop_site is not None and pop_fields["lat"] is not None:
+            cdiff = [
+                d
+                for d in _pop_diff(pop_site, pop_fields, options.overwrite_coords)
+                if d.startswith("coordenadas")
+            ]
+            if cdiff:
+                notes.append("POP «" + str(nem) + "»: " + cdiff[0])
         if options.mode == "pops":
             key = nem or ""
             if not problems:
                 if key in seen:
                     status, problems = Status.DUPLICATE, [f"POP repetido (fila {seen[key]})"]
                 elif pop_site is not None:
-                    diff = _pop_diff(pop_site, pop_fields)
+                    diff = _pop_diff(pop_site, pop_fields, options.overwrite_coords)
                     if not diff:
                         status, problems = Status.DUPLICATE, ["el POP ya existe, sin cambios"]
                     elif options.on_existing == "update":
@@ -477,8 +609,9 @@ async def preview_mapped(
                 seen[ip] = line_no
         if problems and status == Status.PENDING:
             status = Status.INVALID
-        if status == Status.PENDING and nem is None and options.mode == "nodes":
-            notes.append("sin POP: irá al sitio «SIN-POP»")
+        if nem is None and options.mode == "nodes" and status == Status.PENDING:
+            status = Status.INVALID
+            problems.append("sin POP: indique el nemónico del POP (columna POP) en esa fila")
         out.append(
             {
                 "batch": batch,
@@ -493,6 +626,7 @@ async def preview_mapped(
                     "nemonico": nem,
                     "extraction": {"source": ext.source, "rule": ext.rule, "status": ext.status},
                     "pop": pop_fields,
+                    "overwrite_coords": options.overwrite_coords,
                     "pop_new": bool(nem and pop_site is None),
                     "site_id": site_id,
                     "role": role,
@@ -522,16 +656,29 @@ async def preview_mapped(
     return batch, summary
 
 
-def _pop_diff(site: Site, new: dict[str, Any]) -> list[str]:
-    """Fields the file provides that the existing POP lacks (never overwrites what is there)."""
+def _coords_text(lat: float | None, lon: float | None) -> str:
+    return "—" if lat is None or lon is None else f"{lat:.5f}, {lon:.5f}"
+
+
+def _pop_diff(site: Site, new: dict[str, Any], overwrite_coords: bool = False) -> list[str]:
+    """Fields the file provides that the existing POP lacks. It never overwrites what is there,
+    except the coordinates when asked (and it says old -> new): coordinates inherited from a data
+    source are a fallback, so the file's own always replace them."""
     diff = []
     for key in ("tipo", "region", "comuna", "direccion"):
         if new[key] and not getattr(site, key):
             diff.append(key)
         elif new[key] and getattr(site, key) != new[key]:
             diff.append(f"{key}≠")
-    if new["lat"] is not None and (site.lat is None or site.lon is None):
-        diff.append("coordenadas")
+    if new["lat"] is not None and new["lon"] is not None:
+        empty = site.lat is None or site.lon is None or pops.coords_are_inherited(site)
+        if empty and (site.lat, site.lon) != (new["lat"], new["lon"]):
+            diff.append("coordenadas")
+        elif not empty and overwrite_coords and (site.lat, site.lon) != (new["lat"], new["lon"]):
+            diff.append(
+                f"coordenadas {_coords_text(site.lat, site.lon)} → "
+                f"{_coords_text(new['lat'], new['lon'])}"
+            )
     if new["name"] and site.attrs.get("nemonico_provisional"):
         diff.append("nombre")
     return diff
@@ -553,19 +700,13 @@ async def _confirm_import(
         for s in (await db.execute(select(Site).where(Site.nemonico.is_not(None)))).scalars()
         if s.nemonico
     }
-    holding: Site | None = (
-        await db.execute(select(Site).where(Site.name == HOLDING_SITE, Site.nemonico.is_(None)))
-    ).scalar_one_or_none()
     created: list[Node] = []
 
     async def ensure_pop(data: dict[str, Any]) -> Site | None:
-        nonlocal holding
         nem = data.get("nemonico")
         fields = data.get("pop") or {}
         if not nem:
-            if holding is None:
-                holding = await inv.save_site(db, site=None, name=HOLDING_SITE)
-            return holding
+            raise inv.InventoryError("sin POP: falta el nemónico del POP")
         site = by_nem.get(nem)
         if site is None:
             name = (fields.get("name") or nem)[:120]
@@ -577,7 +718,7 @@ async def _confirm_import(
                 site = await inv.save_site(db, site=None, name=f"{name[:100]} ({nem})")
             await pops.apply_fields(db, site, nemonico=nem)
             by_nem[nem] = site
-        await _fill_pop(db, site, fields)
+        await _fill_pop(db, site, fields, overwrite=bool(data.get("overwrite_coords")))
         return site
 
     for cand in rows:
@@ -625,16 +766,21 @@ async def _confirm_import(
     return created
 
 
-async def _fill_pop(db: AsyncSession, site: Site, fields: dict[str, Any]) -> None:
-    """Complete the POP with what the file brings; what the POP already has is never replaced."""
+async def _fill_pop(
+    db: AsyncSession, site: Site, fields: dict[str, Any], overwrite: bool = False
+) -> None:
+    """Complete the POP with what the file brings; what the POP already has is never replaced
+    (coordinates excepted: those inherited from a source always, the operator's only on request)."""
     patch: dict[str, Any] = {}
     for key in ("tipo", "comuna", "direccion"):
         if fields.get(key) and not getattr(site, key):
             patch[key] = fields[key]
     if fields.get("region") and not site.region:
         site.region = fields["region"][:120]
-    if fields.get("lat") is not None and fields.get("lon") is not None and site.lat is None:
-        patch.update(lat=fields["lat"], lon=fields["lon"])
+    if fields.get("lat") is not None and fields.get("lon") is not None:
+        empty = site.lat is None or site.lon is None or pops.coords_are_inherited(site)
+        if empty or overwrite:
+            patch.update(lat=fields["lat"], lon=fields["lon"])
     if fields.get("name") and (site.attrs or {}).get("nemonico_provisional"):
         site.name = fields["name"][:120]
     if patch:
