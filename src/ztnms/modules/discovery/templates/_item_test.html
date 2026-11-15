@@ -1,0 +1,2 @@
+<p class="alert {{ 'ok' if ok else 'warn' }}" role="status">{{ message }}
+  {% if ok %}<input type="hidden" name="verified_value" value="{{ value }}">{% else %}<span class="small">Puede guardarlo igual: quedará «no verificado».</span>{% endif %}</p>

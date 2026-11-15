@@ -161,8 +161,8 @@ async def store_result(
         item.last_seen_at = now
         item.gone_at = None
     for ident, old in items.items():
-        if ident in seen_items or old.gone_at is not None:
-            continue
+        if ident in seen_items or old.gone_at is not None or old.origin == "custom":
+            continue  # an item the operator defined is not something the discovery can lose
         if (old.attrs or {}).get("table") in read_tables:
             old.gone_at = now
             summary["gone_items"] += 1

@@ -6,13 +6,14 @@ never re-activates what the operator turned off)."""
 from __future__ import annotations
 
 from collections import defaultdict
+from types import SimpleNamespace
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth
+from ztnms.core import auth, custom_items
 from ztnms.core import policy as pol
 from ztnms.core.catalog import catalog_counts
 from ztnms.core.logging import get_logger
@@ -40,6 +41,7 @@ ORDER = (
     "transport_radio",
     "lldp",
 )
+CUSTOM_LABEL = "Ítems por OID (definidos por el operador)"
 INVENTORY_KINDS = ("entity",)
 ALARM_KINDS = ("active_alarm",)
 
@@ -123,7 +125,10 @@ async def node_catalog(
         raise HTTPException(404, "Nodo no encontrado.")
     counts = await counts_by_category(db, node_id)
     by_value = {c.value: c for c in pol.Category}
-    cats = [by_value[v] for v in ORDER if counts.get(v, {}).get("total")]
+    cats: list[Any] = [by_value[v] for v in ORDER if counts.get(v, {}).get("total")]
+    if counts.get(custom_items.CATEGORY, {}).get("total"):
+        # operator-defined OID items: not a discovery part, so not in the policy's Category enum
+        cats.append(SimpleNamespace(value=custom_items.CATEGORY, label=CUSTOM_LABEL))
     flt = {f for f in FILTERS if request.query_params.get(f)}
     sections = [{"category": c, "rows": await _rows(db, node_id, c.value, flt)} for c in cats]
     inventory = await _components(db, node_id, INVENTORY_KINDS)
@@ -157,7 +162,7 @@ async def save_catalog(
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
-    if category not in {c.value for c in pol.Category}:
+    if category not in {c.value for c in pol.Category} | {custom_items.CATEGORY}:
         raise HTTPException(404, "Categoría desconocida.")
     form = await request.form()
     action = str(form.get("action") or "save")

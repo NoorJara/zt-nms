@@ -207,6 +207,27 @@ class CliCredentialLink(Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class BatchCustomItem(Base):
+    """An item defined on the import preview for the nodes of a batch (applied when each node's
+    discovery ends, to the nodes whose catalog lacks ``gap_category``)."""
+
+    __tablename__ = "batch_custom_item"
+    __table_args__ = (UniqueConstraint("batch", "name", name="uq_batch_custom_item_batch_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch: Mapped[str] = mapped_column(String(64), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    oid: Mapped[str] = mapped_column(String(255))
+    value_type: Mapped[str] = mapped_column(String(16))
+    unit: Mapped[str | None] = mapped_column(String(16))
+    interval_s: Mapped[int] = mapped_column(Integer, default=300, server_default="300")
+    gap_category: Mapped[str | None] = mapped_column(String(16))
+    verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    verified_value: Mapped[str | None] = mapped_column(String(120))
+    created_by: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class NodeType(Base):
     """Editable list of node types (``node.tipo`` references ``code``)."""
 
@@ -548,6 +569,8 @@ class CatalogItem(Base):
     oid: Mapped[str] = mapped_column(String(255))
     value_type: Mapped[str] = mapped_column(String(16))  # gauge | counter32 | counter64 | enum
     unit: Mapped[str | None] = mapped_column(String(16))
+    # discovery: found by the discovery; custom: an OID the operator defined
+    origin: Mapped[str] = mapped_column(String(10), default="discovery", server_default="discovery")
     recommended: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     suggested_interval_s: Mapped[int] = mapped_column(Integer)
     discovered_at: Mapped[datetime] = mapped_column(

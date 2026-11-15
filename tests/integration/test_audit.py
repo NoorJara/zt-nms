@@ -102,6 +102,9 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/map/{upload_id}"): "candidate.preview",
     ("POST", "/m/discovery/bulk/{batch}/confirm"): "candidate.confirm",
     ("POST", "/m/discovery/bulk/{batch}/discard"): "candidate.reject",
+    ("POST", "/m/discovery/bulk/{batch}/items"): "batch_item.create",
+    ("POST", "/m/discovery/bulk/{batch}/items/test"): "batch_item.test",
+    ("POST", "/m/discovery/bulk/{batch}/items/{item_id}/delete"): "batch_item.delete",
     ("POST", "/m/discovery/bulk/{batch}/cancel"): "candidate.reject",
     ("POST", "/admin/backups/run"): "backup.request",
     ("POST", "/m/mibdb/imports/upload"): "mib.import",
@@ -343,7 +346,26 @@ def test_every_write_action_is_audited_without_secrets(
             data={"csrf_token": token, "list": "198.18.240.1", "site_id": str(site)},
         )
         assert r.status_code == 303, r.text
-        web.post(f"{r.headers['location'].split('?')[0]}/{decision}", data={"csrf_token": token})
+        batch_url = r.headers["location"].split("?")[0]
+        if decision == "confirm":  # an OID item for the batch: test (no sample), save, remove
+            item = {"csrf_token": token, "name": "Aud item", "oid": "1.3.6.1.2.1.25.3.3.1.2"}
+            web.post(f"{batch_url}/items/test", data=item)
+            web.post(f"{batch_url}/items", data=item)
+            from sqlalchemy import select as _select
+
+            from ztnms.core.models import BatchCustomItem as _Item
+
+            async def _first_item() -> int:
+                eng = create_engine(settings, pool_size=1)
+                try:
+                    async with create_session_factory(eng)() as s_db:
+                        got = await s_db.execute(_select(_Item.id).where(_Item.name == "Aud item"))
+                        return int(got.scalars().first() or 0)
+                finally:
+                    await eng.dispose()
+
+            web.post(f"{batch_url}/items/{run(_first_item())}/delete", data={"csrf_token": token})
+        web.post(f"{batch_url}/{decision}", data={"csrf_token": token})
         if decision == "confirm":
             run(_drain_jobs(settings))  # the import runs in the background: leave no job behind
     renamed = web.post(

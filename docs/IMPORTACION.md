@@ -51,3 +51,12 @@ encabezado, con las columnas que el sistema reconoce, en este orden. Se completa
   responde pasa a ser la principal y queda un evento en el historial.
 - **Coordenadas:** latitud y longitud van juntas; se acepta coma decimal. Un punto válido fuera de Chile solo da una nota (¿invertidas?).
   Para corregir las de POP ya existentes, marque «sobrescribir las coordenadas».
+
+## Qué se puede monitorear y los ítems por OID (vista previa)
+
+La vista previa muestra una tabla con lo que se pide (CPU, RAM, procesos, interfaces, ópticas, errores, OSPF, EIGRP, BGP, LLDP) contra los
+vendors del lote: «sí» (los perfiles lo describen), «NO» (ningún perfil lo cubre), «por CLI» (LLDP, requiere credencial CLI) o «?» (vendor
+sin perfil: se sabrá al terminar el discovery). Lo que falta se cubre con un **ítem por OID**: nombre, OID numérico, tipo, unidad e intervalo,
+con «Probar lectura» (un SNMP GET de solo lectura contra un nodo del lote). Se puede guardar sin probar: queda «no verificado».
+El ítem se aplica a cada nodo al terminar su discovery y **solo a los nodos cuyo catálogo no tiene esa categoría**; después es un ítem
+del catálogo como cualquier otro (categoría «Ítems por OID», mismo poller, historial y alertas) y el re-discovery no lo marca como desaparecido.

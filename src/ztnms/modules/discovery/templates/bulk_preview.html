@@ -11,6 +11,47 @@
   Estados: {% for k, l in (('', 'todos'), ('pending', 'por agregar'), ('duplicate', 'duplicados'), ('conflict', 'conflictos'), ('invalid', 'errores'), ('added', 'agregados')) %}
   {% if status_filter == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?status={{ k }}&amp;mode={{ mode }}&amp;discover={{ 1 if discover else 0 }}">{{ l }}</a>{% endif %}{{ ' ·' if not loop.last }}{% endfor %}</p>
 {% endif %}
+{% if coverage and mode != 'pops' %}
+<section class="card">
+  <h2>Qué se puede monitorear</h2>
+  <p class="small">Lo que describen los perfiles por vendor del lote; el discovery dirá lo que cada nodo realmente tiene. Lo que falte se puede cubrir con un ítem por OID (solo se aplica a los nodos que no tengan esa categoría).</p>
+  <div class="table-wrap"><table class="table compact">
+    <thead><tr><th>Se pide</th>{% for v in vendors %}<th>{{ v }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>
+    {% for key, label in requested %}
+    <tr><td>{{ label }}</td>
+      {% for v in vendors %}{% set c = coverage[key][v] %}
+      <td class="small" title="{{ c.note }}">{{ {'yes': 'sí', 'no': 'NO', 'cli': 'por CLI', 'unknown': '?'}[c.state] }}</td>{% endfor %}
+      <td>{% if gap_of.get(key) %}<a href="/m/discovery/bulk/{{ batch }}?mode={{ mode }}&amp;discover={{ 1 if discover else 0 }}&amp;gap={{ key }}#item-form">agregar ítem</a>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% if item_error %}<p class="alert warn" role="alert">{{ item_error }}</p>{% endif %}
+  {% if item_saved %}<p class="alert ok" role="status">Ítem guardado para el lote.</p>{% endif %}
+  {% if batch_items %}
+  <h3>Ítems por OID del lote</h3>
+  <ul>{% for it in batch_items %}
+    <li><code>{{ it.name }}</code> · {{ it.oid }} · {{ it.value_type }} · {{ it.interval_s }} s ·
+      {{ 'verificado (' ~ it.verified_value ~ ')' if it.verified else 'no verificado' }}
+      <form method="post" action="/m/discovery/bulk/{{ batch }}/items/{{ it.id }}/delete" class="inline">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Quitar</button></form></li>
+  {% endfor %}</ul>{% endif %}
+  <form id="item-form" method="post" action="/m/discovery/bulk/{{ batch }}/items">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="gap" value="{{ gap }}">
+    <div class="row">
+      <label>Nombre <input name="name" required maxlength="80"></label>
+      <label>OID <input name="oid" required placeholder="1.3.6.1.4.1..."></label>
+      <label>Tipo <select name="value_type">{% for k, l in value_types.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+      <label>Unidad <input name="unit" maxlength="16"></label>
+      <label>Intervalo (s) <input name="interval_s" type="number" value="300" min="30"></label>
+      <label>Probar en <select name="sample">{% for ip in sample_ips %}<option>{{ ip }}</option>{% endfor %}</select></label>
+    </div>
+    <button type="button" hx-post="/m/discovery/bulk/{{ batch }}/items/test" hx-include="#item-form" hx-target="#item-test" hx-swap="innerHTML">Probar lectura</button>
+    <div id="item-test"></div>
+    <button type="submit">Guardar ítem para el lote</button>
+  </form>
+</section>
+{% endif %}
 {% if counts.pending %}
 <div class="row">
   <form method="post" action="/m/discovery/bulk/{{ batch }}/confirm" class="inline">

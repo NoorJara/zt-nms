@@ -12,8 +12,8 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from ztnms.core import custom_items, monpolicy
 from ztnms.core import inventory as inv
-from ztnms.core import monpolicy
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.events import emit
 from ztnms.core.models import Node
@@ -167,6 +167,8 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
             activated = await monpolicy.apply_bindings(db, node, only_items=only)
             # the categories the node was imported with (every item of them)
             activated += await monpolicy.apply_node_categories(db, node, only_items=only)
+        # the OID items defined for this node's import batch (only where the catalog has a gap)
+        activated += await custom_items.apply_batch_items(db, node)
         diff = build_diff(
             summary["new_components"],
             summary["gone_components"],

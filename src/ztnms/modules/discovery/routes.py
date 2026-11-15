@@ -11,6 +11,7 @@ from sqlalchemy import select
 from ztnms.core import (
     auth,
     candidates,
+    custom_items,
     import_jobs,
     import_template,
     monpolicy,
@@ -22,6 +23,9 @@ from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import ImportUpload, Node, Site, SnmpCredential
+from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
+from ztnms.modules.discovery.spec import load_base
+from ztnms.modules.snmp.client import SnmpClient, SnmpError
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_node
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -529,8 +533,157 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
         total=len(shown),
         discover=qp.get("discover") == "1",
         mode=qp.get("mode", "nodes"),
-        create_sites=qp.get("create_sites") == "1",
+        **await _gap_context(db, batch, rows, qp),
     )
+
+
+async def _gap_context(db: Any, batch: str, rows: list[Any], qp: Any) -> dict[str, Any]:
+    """The coverage table of the preview (what the catalog can monitor, per vendor of the batch) and
+    the OID items already defined for the batch."""
+    from ztnms.core.models import BatchCustomItem
+    from ztnms.modules.discovery import capabilities
+
+    pending = [
+        r
+        for r in rows
+        if r.status == candidates.Status.PENDING and (r.data or {}).get("kind") == "node"
+    ]
+    vendors = sorted(
+        {(r.data.get("hint_vendor") or "").strip() for r in pending if r.data.get("hint_vendor")}
+    )
+    if any(not (r.data.get("hint_vendor") or "").strip() for r in pending):
+        vendors.append(capabilities.ANY)
+    cat = load_catalog(default_profiles_dir())
+    table = capabilities.coverage(cat, load_base(cat.source), vendors) if pending else {}
+    items = list(
+        (
+            await db.execute(
+                select(BatchCustomItem)
+                .where(BatchCustomItem.batch == batch)
+                .order_by(BatchCustomItem.id)
+            )
+        ).scalars()
+    )
+    return {
+        "coverage": table,
+        "requested": [(k, label) for k, label, _w in capabilities.REQUESTED],
+        "vendors": vendors,
+        "batch_items": items,
+        "sample_ips": [str(r.mgmt_ip) for r in pending[:20] if r.mgmt_ip],
+        "value_types": custom_items.VALUE_TYPE_LABELS,
+        "gap_of": capabilities.GAP_CATEGORY,
+        "item_error": qp.get("item_error", ""),
+        "item_saved": qp.get("item_saved", ""),
+        "gap": qp.get("gap", ""),
+    }
+
+
+def _item_form(form: dict[str, str]) -> custom_items.ItemSpec:
+    return custom_items.validate(
+        form.get("name", ""), form.get("oid", ""), form.get("value_type", "gauge"),
+        form.get("unit", ""), form.get("interval_s", "300") or "300",
+    )  # fmt: skip
+
+
+@pages.post("/bulk/{batch}/items/test", dependencies=[CSRF])
+async def bulk_item_test(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    """A read-only SNMP GET of the OID against one node of the batch, before saving the item."""
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    message, ok, value = "", False, ""
+    try:
+        spec = _item_form(form)
+        rows = await candidates.batch_rows(db, batch)
+        row = next((r for r in rows if r.mgmt_ip and str(r.mgmt_ip) == form.get("sample")), None)
+        if row is None:
+            raise custom_items.CustomItemError("Elija un nodo del lote para la lectura de prueba.")
+        cred_id = (row.data or {}).get("credential_id") or await inv.get_default_credential_id(db)
+        cred = await db.get(SnmpCredential, int(cred_id)) if cred_id else None
+        if cred is None:
+            raise custom_items.CustomItemError("El lote no tiene credencial SNMP para probar.")
+        profile = inv.decrypt_profile(get_box(request), cred)
+        async with SnmpClient(str(row.mgmt_ip), profile, timeout=3.0, retries=0) as client:
+            got = await client.get([spec.oid])
+        raw = got.get(spec.oid)
+        if raw is None:
+            message = f"{row.mgmt_ip} respondió, pero no tiene ese OID."
+        else:
+            ok, value = True, str(raw)[:120]
+            message = f"{row.mgmt_ip} devolvió «{value}»."
+    except custom_items.CustomItemError as exc:
+        message = str(exc)
+    except SnmpError as exc:
+        message = f"Sin respuesta: {exc.message}"
+    except (TimeoutError, OSError):
+        message = "Sin respuesta: tiempo de espera agotado."
+    await audit_action(
+        request, db, "batch_item.test", object_type="candidate_batch", object_id=batch,
+        summary=f"Lectura de prueba de «{form.get('name', '')}»: {'ok' if ok else 'sin dato'}",
+    )  # fmt: skip
+    await db.commit()
+    return render(request, "discovery/_item_test.html", info, ok=ok, message=message, value=value)
+
+
+@pages.post("/bulk/{batch}/items", dependencies=[CSRF])
+async def bulk_item_add(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    """Save an OID item for the batch. It never blocks confirming the rest of the batch."""
+    from ztnms.core.models import BatchCustomItem
+    from ztnms.modules.discovery import capabilities
+
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    base = f"/m/discovery/bulk/{batch}?mode=nodes&discover=1"
+    try:
+        spec = _item_form(form)
+        if not await candidates.batch_rows(db, batch):
+            raise custom_items.CustomItemError("Carga no encontrada.")
+        exists = (
+            await db.execute(
+                select(BatchCustomItem.id).where(
+                    BatchCustomItem.batch == batch, BatchCustomItem.name == spec.name
+                )
+            )
+        ).scalar_one_or_none()
+        if exists is not None:
+            raise custom_items.CustomItemError("Ya hay un ítem con ese nombre en este lote.")
+    except custom_items.CustomItemError as exc:
+        from urllib.parse import quote
+
+        return RedirectResponse(f"{base}&item_error={quote(str(exc))}", status_code=303)
+    verified = form.get("verified_value", "")
+    db.add(
+        BatchCustomItem(
+            batch=batch, name=spec.name, oid=spec.oid, value_type=spec.value_type, unit=spec.unit,
+            interval_s=spec.interval_s,
+            gap_category=capabilities.GAP_CATEGORY.get(form.get("gap", "")) or None,
+            verified=bool(verified), verified_value=verified[:120] or None,
+            created_by=info.user.id,
+        )
+    )  # fmt: skip
+    await audit_action(
+        request, db, "batch_item.create", object_type="candidate_batch", object_id=batch,
+        summary=f"Ítem por OID «{spec.name}» definido para el lote "
+        + ("(verificado)" if verified else "(no verificado)"),
+        after={"name": spec.name, "oid": spec.oid, "verified": bool(verified)},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(f"{base}&item_saved=1", status_code=303)
+
+
+@pages.post("/bulk/{batch}/items/{item_id}/delete", dependencies=[CSRF])
+async def bulk_item_delete(
+    request: Request, db: DB, info: Adder, batch: str, item_id: int
+) -> Response:
+    from ztnms.core.models import BatchCustomItem
+
+    row = await db.get(BatchCustomItem, item_id)
+    if row is None or row.batch != batch:
+        raise HTTPException(404, "Ítem no encontrado.")
+    await audit_action(
+        request, db, "batch_item.delete", object_type="candidate_batch", object_id=batch,
+        summary=f"Ítem por OID «{row.name}» quitado del lote",
+    )  # fmt: skip
+    await db.delete(row)
+    await db.commit()
+    return RedirectResponse(f"/m/discovery/bulk/{batch}?mode=nodes&discover=1", status_code=303)
 
 
 @pages.post("/bulk/{batch}/confirm", dependencies=[CSRF])
@@ -590,7 +743,12 @@ async def bulk_cancel(request: Request, db: DB, info: Adder, batch: str) -> Resp
 
 @pages.post("/bulk/{batch}/discard", dependencies=[CSRF])
 async def bulk_discard(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    from sqlalchemy import delete as sql_delete
+
+    from ztnms.core.models import BatchCustomItem
+
     n = await candidates.reject(db, batch, user_id=info.user.id)
+    await db.execute(sql_delete(BatchCustomItem).where(BatchCustomItem.batch == batch))
     await audit_action(
         request,
         db,

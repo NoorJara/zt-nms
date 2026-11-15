@@ -12,7 +12,7 @@ from tests.integration.webtools import cleanup, client_for, csrf_from, login, ma
 from ztnms.core import pops
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AuditLog, Node, Site
+from ztnms.core.models import AuditLog, Node, Site, SnmpCredential
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 
@@ -36,6 +36,10 @@ async def _wipe(settings: Settings) -> None:
             sites = select(Site.id).where(Site.nemonico.like("TXE%"))
             await db.execute(delete(Node).where(Node.site_id.in_(sites)))
             await db.execute(delete(Site).where(Site.nemonico.like("TXE%")))
+            # the node form creates a v2c profile named after the IP: leave none behind
+            await db.execute(
+                delete(SnmpCredential).where(SnmpCredential.name.like("v2c-198.18.234.%"))
+            )
             await db.commit()
     finally:
         await engine.dispose()
