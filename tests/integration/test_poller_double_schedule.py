@@ -1,0 +1,204 @@
+# ruff: noqa: F811, E501
+"""Audit #6: with ``poller_per_node`` > 1 a second tick must not plan again the items whose job is
+still in flight. A simulated reader holds the first SNMP job until it is told to go; a second
+``tick()`` runs meanwhile. Synthetic node 198.18.250.x."""
+
+import asyncio
+from typing import Any
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from tests.integration.test_poller import CPU, UPTIME, _node, fac  # noqa: F401
+from ztnms.core.config import Settings
+from ztnms.core.models import MonitoredItem
+from ztnms.modules.poller import runner
+from ztnms.modules.poller.worker import Poller
+
+IP = "198.18.250.1"
+OTHER = "1.3.6.1.4.1.9999.2"
+
+
+class HoldingReader:
+    """A device that does not answer until ``release`` is set; records what each job asked for."""
+
+    def __init__(self) -> None:
+        self.release = asyncio.Event()
+        self.jobs: list[list[int]] = []  # the catalog item ids of every job it was given
+        self.monitored: list[list[int]] = []  # and their monitored_item ids
+
+    async def __call__(self, job: runner.NodeJob) -> runner.Reading:
+        self.jobs.append(sorted(i.item_id for i in job.items))
+        self.monitored.append(sorted(i.monitored_id for i in job.items))
+        await self.release.wait()
+        values: dict[str, Any] = {UPTIME: 1000}
+        values.update({i.oid: 5 for i in job.items})
+        return runner.Reading(True, None, values)
+
+
+async def _wait_for(cond: Any, seconds: float = 5.0) -> None:
+    for _ in range(int(seconds / 0.02)):
+        if cond():
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("the condition never held")
+
+
+async def _scenario(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> tuple[list[list[int]], dict[str, int]]:
+    async with fac() as db:
+        _n, ids = await _node(
+            db, IP, [("cpu.usage", CPU, "gauge", {}), ("mem.usage", OTHER, "gauge", {})]
+        )
+        await db.commit()
+    reader = HoldingReader()
+    two = settings.model_copy(update={"poller_per_node": 2})
+    poller = Poller(fac, two, reader=reader)
+    first = await poller.tick()
+    await _wait_for(lambda: len(reader.jobs) == 1)  # the first job is in flight, holding
+    second = await poller.tick()  # the same items are still pending: nothing new is due
+    await asyncio.sleep(0.2)  # let a second job start if the tick planned one
+    started = {"first": first, "second": second}
+    reader.release.set()
+    await poller.drain()
+    async with fac() as db:
+        started["samples"] = int(
+            (
+                await db.execute(
+                    text("SELECT count(*) FROM monitored_item WHERE last_polled_at IS NOT NULL")
+                )
+            ).scalar_one()
+        )
+    assert set(ids.values())  # the catalog ids the jobs refer to
+    return reader, started
+
+
+async def test_a_second_tick_does_not_plan_the_items_that_are_still_in_flight(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    reader, started = await _scenario(fac, settings)
+    jobs = reader.jobs
+    flat = [i for job in jobs for i in job]
+    repeated = sorted({i for i in flat if flat.count(i) > 1})
+    print(
+        f"\njobs given to the reader (catalog item ids): {jobs}; monitored ids: {reader.monitored}; "
+        f"first tick started {started['first']}, second {started['second']}; repeated: {repeated}"
+    )
+    assert started["first"] == 1
+    assert repeated == [], f"the same items were planned twice: {repeated}"
+    assert started["second"] == 0
+    assert len(jobs) == 1
+
+
+async def test_reference_a_single_slot_per_node_never_repeats(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """The control: with the default one slot per node the second tick skips the busy node."""
+    async with fac() as db:
+        await _node(db, IP, [("cpu.usage", CPU, "gauge", {}), ("mem.usage", OTHER, "gauge", {})])
+        await db.commit()
+    reader = HoldingReader()
+    poller = Poller(fac, settings.model_copy(update={"poller_per_node": 1}), reader=reader)
+    assert await poller.tick() == 1
+    await _wait_for(lambda: len(reader.jobs) == 1)
+    assert await poller.tick() == 0
+    reader.release.set()
+    await poller.drain()
+    assert len(reader.jobs) == 1
+    async with fac() as db:
+        assert (await db.execute(select(MonitoredItem.id))).first() is not None
+
+
+class FailingFirst:
+    """The first job it is given dies (a device that breaks the read); the later ones answer."""
+
+    def __init__(self) -> None:
+        self.jobs: list[list[int]] = []
+
+    async def __call__(self, job: runner.NodeJob) -> runner.Reading:
+        self.jobs.append(sorted(i.item_id for i in job.items))
+        if len(self.jobs) == 1:
+            raise RuntimeError("the read broke")
+        return runner.Reading(True, None, {UPTIME: 1000, **{i.oid: 5 for i in job.items}})
+
+
+async def test_a_second_job_only_for_other_due_items_and_never_for_those_in_flight(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        node, ids = await _node(db, IP, [("cpu.usage", CPU, "gauge", {})])
+        await db.commit()
+    reader = HoldingReader()
+    poller = Poller(fac, settings.model_copy(update={"poller_per_node": 2}), reader=reader)
+    assert await poller.tick() == 1
+    await _wait_for(lambda: len(reader.jobs) == 1)
+    assert await poller.tick() == 0  # the same item is still in flight: nothing else is due
+    # a NEW item becomes due on that node while the first job is still running
+    async with fac() as db:
+        from ztnms.core.models import CatalogItem
+
+        ci = CatalogItem(
+            node_id=node.id,
+            category="x",
+            metric_key="mem.usage",
+            instance=OTHER,
+            oid=OTHER,
+            value_type="gauge",
+            suggested_interval_s=60,
+            attrs={},
+        )
+        db.add(ci)
+        await db.flush()
+        db.add(MonitoredItem(catalog_item_id=ci.id, interval_s=60, enabled=True, origin="auto"))
+        await db.commit()
+        new_id = ci.id
+    assert await poller.tick() == 1  # a second job, with the second SNMP slot...
+    await _wait_for(lambda: len(reader.jobs) == 2)
+    assert reader.jobs[1] == [new_id]  # ...for the OTHER item only
+    assert ids["cpu.usage"] not in reader.jobs[1]
+    assert await poller.tick() == 0  # both slots are used and both items are reserved
+    reader.release.set()
+    await poller.drain()
+    assert poller.reserved == set()  # released when the jobs ended
+
+
+async def test_a_failed_read_releases_its_items_so_they_can_be_planned_again(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        await _node(db, IP, [("cpu.usage", CPU, "gauge", {}), ("mem.usage", OTHER, "gauge", {})])
+        await db.commit()
+    reader = FailingFirst()
+    poller = Poller(fac, settings.model_copy(update={"poller_per_node": 2}), reader=reader)
+    assert await poller.tick() == 1
+    await poller.drain()  # the first job raised: its reservation must be gone
+    assert poller.reserved == set()
+    assert (
+        await poller.tick() == 1
+    )  # the same items are planned again (nothing was stored for them)
+    await poller.drain()
+    assert reader.jobs[0] == reader.jobs[1]  # the same items, the second time they were read
+    assert len(reader.jobs) == 2
+
+
+async def test_a_cancelled_read_releases_its_items(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        await _node(db, IP, [("cpu.usage", CPU, "gauge", {})])
+        await db.commit()
+    reader = HoldingReader()
+    poller = Poller(fac, settings.model_copy(update={"poller_per_node": 2}), reader=reader)
+    assert await poller.tick() == 1
+    await _wait_for(lambda: len(reader.jobs) == 1)
+    assert len(poller.reserved) == 1
+    for task in list(poller.tasks):
+        task.cancel()  # the read is cancelled while the device is silent (shutdown, timeout)
+    await asyncio.gather(*poller.tasks, return_exceptions=True)
+    await asyncio.sleep(0)
+    assert poller.reserved == set()
+    assert poller.running == {}  # and the node's slot too
+    reader.release.set()
+    assert await poller.tick() == 1  # the item can be planned again
+    await poller.drain()

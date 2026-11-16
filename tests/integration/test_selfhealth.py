@@ -208,7 +208,9 @@ def test_the_internal_node_is_never_a_network_node(settings: Settings) -> None:
                     )
                     # the poller never selects its items (they are fed by code, not by SNMP)
                     due = (
-                        (await db.execute(runner.DUE_SQL, {"total": 1, "idx": 0})).mappings().all()
+                        (await db.execute(runner.DUE_SQL, {"total": 1, "idx": 0, "skip": []}))
+                        .mappings()
+                        .all()
                     )
                     assert not [r for r in due if r["metric_key"].startswith("system.")]
             finally:

@@ -162,6 +162,7 @@ DUE_SQL = text(
     WHERE m.enabled AND c.gone_at IS NULL
       AND m.origin <> 'internal'  -- the system's own metrics are fed by code, never by SNMP
       AND (n.id % :total) = :idx
+      AND m.id <> ALL(CAST(:skip AS int[]))  -- items whose job is still in flight (audit #6)
       AND (m.last_polled_at IS NULL
            OR m.last_polled_at + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
                                                             THEN {CLI_MIN_INTERVAL_S} ELSE 0 END)
@@ -177,15 +178,18 @@ async def plan(
     *,
     skip_nodes: set[int] | None = None,
     skip_cli_nodes: set[int] | None = None,
+    skip_items: set[int] | None = None,
 ) -> list[NodeJob]:
     """Jobs with everything that is due now (this shard's nodes only): one SNMP job per node and,
-    apart, one CLI job per node for its command items (a slow SSH session never holds up SNMP)."""
+    apart, one CLI job per node for its command items (a slow SSH session never holds up SNMP).
+    ``skip_items`` are the monitored items whose job is still in flight: they are not planned
+    again, so a node with several SNMP slots only gets a second job for OTHER due items."""
     shard = settings.shard
     rows = (
         (
             await db.execute(
                 DUE_SQL,
-                {"total": shard.total, "idx": shard.index},
+                {"total": shard.total, "idx": shard.index, "skip": sorted(skip_items or ())},
             )
         )
         .mappings()

@@ -49,6 +49,9 @@ class Poller:
         self.cli_slots = asyncio.Semaphore(settings.poller_cli_sessions)
         self.running_cli: set[int] = set()  # nodes with a CLI read in flight (one at a time)
         self.running: dict[int, int] = {}  # node_id -> jobs in flight
+        # monitored items reserved by a job in flight: never planned twice, and released when the
+        # job ends however it ends (answer, error, cancel): a failed item can be planned again
+        self.reserved: set[int] = set()
         self.tasks: set[asyncio.Task[None]] = set()
         self.inflight = asyncio.Semaphore(settings.poller_max_inflight)
         self._acc = {"nodes": 0, "items": 0, "samples": 0, "errors": 0, "ms": 0, "lag": 0.0}
@@ -141,6 +144,7 @@ class Poller:
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
             self._acc["errors"] += len(job.items)
         finally:
+            self.reserved.difference_update(i.monitored_id for i in job.items)
             if job.kind == "cli":
                 self.running_cli.discard(job.node_id)
             else:
@@ -169,6 +173,7 @@ class Poller:
                     n for n, c in self.running.items() if c >= self.settings.poller_per_node
                 },
                 skip_cli_nodes=set(self.running_cli),
+                skip_items=set(self.reserved),
             )
         started = 0
         cli_room = max(0, 2 * self.settings.poller_cli_sessions - len(self.running_cli))
@@ -180,6 +185,7 @@ class Poller:
                 self.running_cli.add(job.node_id)
             else:
                 self.running[job.node_id] = self.running.get(job.node_id, 0) + 1
+            self.reserved.update(i.monitored_id for i in job.items)  # before anything can await
             task = asyncio.create_task(self._one(job))
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)
