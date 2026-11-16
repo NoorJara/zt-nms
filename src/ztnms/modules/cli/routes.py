@@ -9,13 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 
-from ztnms.core import auth, ssh_hostkeys
+from ztnms.core import auth, ssh_hostkey_import, ssh_hostkeys
 from ztnms.core import cli_credentials as pool
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, Node, Site, SshHostKey
 from ztnms.core.roles import UserRole
-from ztnms.modules.cli import access, service
+from ztnms.modules.cli import access, hostkey_alerts, service
 from ztnms.web.app import render
 from ztnms.web.audit import actor, audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -382,6 +382,7 @@ async def hostkey_approve(
         await ssh_hostkeys.approve(db, key_id, form.get("fingerprint", ""), info.user.id)
     except ssh_hostkeys.HostKeyError as exc:
         return RedirectResponse(_hk_back(node_id, hk_error=str(exc)[:300]), status_code=303)
+    await hostkey_alerts.close_alert(db, node.id, str(node.mgmt_ip), row.port, "admin")
     retried = await ssh_hostkeys.retry_identity_pending(
         db, get_state(request).modules.pipeline_stages, [node_id]
     )
@@ -394,6 +395,81 @@ async def hostkey_approve(
     )  # fmt: skip
     await db.commit()
     return RedirectResponse(_hk_back(node_id, hk_approved="1"), status_code=303)
+
+
+async def _import_text(request: Request) -> tuple[str, dict[str, str]]:
+    """The pasted text or the uploaded file of the import form, and the other fields."""
+    raw = await request.form()
+    form = {k: v for k, v in raw.items() if isinstance(v, str)}
+    upload = raw.get("file")
+    text = form.get("text", "")
+    if upload is not None and not isinstance(upload, str) and upload.filename:
+        text = (await upload.read(ssh_hostkey_import.MAX_BYTES + 1)).decode("utf-8", "replace")
+    return text, form
+
+
+@pages.get("/hostkeys/import")
+async def hostkeys_import_form(request: Request, db: DB, info: Admin) -> Response:
+    return render(request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
+                  preview=None, text="", source="")  # fmt: skip
+
+
+@pages.post("/hostkeys/import/preview", dependencies=[CSRF])
+async def hostkeys_import_preview(request: Request, db: DB, info: Admin) -> Response:
+    text, form = await _import_text(request)
+    source = form.get("source", "")
+    try:
+        entries, errors = ssh_hostkey_import.parse(text)
+        rows = await ssh_hostkey_import.match(db, entries)
+    except ssh_hostkeys.HostKeyError as exc:
+        return render(request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
+                      preview=None, text=text[:20000], source=source, error=str(exc),
+                      status_code=400)  # fmt: skip
+    return render(
+        request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
+        preview=rows, errors=errors, text=text, source=source,
+        applicable=sum(1 for r in rows if r.applicable),
+    )  # fmt: skip
+
+
+@pages.post("/hostkeys/import/confirm", dependencies=[CSRF])
+async def hostkeys_import_confirm(request: Request, db: DB, info: Admin) -> Response:
+    import hashlib
+
+    text, form = await _import_text(request)
+    source = form.get("source", "")
+    if source == "inventory" and not form.get("declare"):
+        return render(
+            request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
+            preview=None, text=text, source=source, status_code=400,
+            error="Marque la declaración: sin ella no se crean huellas verificadas.",
+        )  # fmt: skip
+    try:
+        entries, _errors = ssh_hostkey_import.parse(text)
+        rows = await ssh_hostkey_import.match(db, entries)
+        done, nodes = await ssh_hostkey_import.apply(db, rows, source=source, user_id=info.user.id)
+    except ssh_hostkeys.HostKeyError as exc:
+        return render(request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
+                      preview=None, text=text[:20000], source=source, error=str(exc),
+                      status_code=400)  # fmt: skip
+    for nid in nodes:
+        n = await db.get(Node, nid)
+        if n is not None:
+            for port in {r.port for r in rows if r.node_id == nid}:
+                await hostkey_alerts.close_alert(db, nid, str(n.mgmt_ip), port, "admin")
+    retried = await ssh_hostkeys.retry_identity_pending(
+        db, get_state(request).modules.pipeline_stages, nodes
+    )
+    await audit_action(
+        request, db, "ssh_hostkey.import", object_type="settings",
+        summary=f"Importación de huellas SSH ({source}): {done['trusted']} verificadas, "
+                f"{done['pending']} pendientes",
+        after={"source": source, "declared_verified": source == "inventory", **done,
+               "lldp_retried": retried, "sha256": hashlib.sha256(text.encode()).hexdigest()},
+    )  # fmt: skip
+    await db.commit()
+    return render(request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
+                  preview=None, text="", source="", done=done, retried=retried)  # fmt: skip
 
 
 @pages.get("/hostkeys")

@@ -23,6 +23,7 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Node, NodeComponent
 from ztnms.core.ssh_hostkeys import HostKeyCheck
+from ztnms.modules.cli import hostkey_alerts
 from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_accesses
 from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError
 from ztnms.modules.cli.session import CliSession
@@ -216,7 +217,8 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
 async def finish(factory: async_sessionmaker[AsyncSession], prep: Prepared) -> None:
     """What a run leaves behind besides its results: the host keys it observed that someone must
     verify (pending), the events and, for a key that changed, the alert. Its own transaction."""
-    await ssh_hostkeys.persist(factory, prep.node_id, prep.hostkeys.events)
+    wanted = await ssh_hostkeys.persist(factory, prep.node_id, prep.hostkeys.events)
+    await hostkey_alerts.open_alerts(factory, wanted)
 
 
 async def run_commands(

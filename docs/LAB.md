@@ -310,3 +310,10 @@ Reproduce la **estructura** y los **valores observados** del grafo externo (etiq
 (`127.0.0.1`, `localhost`, `zt-lab-neo4j`, `172.31.10.30`), solo toca nodos con `ficticio = true` (se puede re-ejecutar) y se niega a
 correr si la base tiene nodos que no son ficticios. zt-nms lee con sesiones `READ` y `execute_read`, y su cliente rechaza antes de la red
 cualquier sentencia que no sea de lectura.
+
+
+## Claves SSH del simulador CLI (`zt-lab-cli`)
+
+`zt-lab-cli` genera una clave de host **nueva en cada arranque**. Como zt-nms exige una clave verificada antes de enviar credenciales (ADR-050), los tests registran la clave del
+simulador como verificada (`tests/integration/cli_lab.py::trust_lab_key`, vía de confianza del laboratorio: se lee del contenedor recién levantado). Si reinicia el simulador a mano,
+la clave anterior queda como «cambiada» y el CLI de esos nodos se bloquea hasta que se apruebe la nueva (o se vuelvan a crear los nodos de prueba).

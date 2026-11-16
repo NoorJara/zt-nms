@@ -110,7 +110,7 @@ En una actualización `install.sh`:
   a `about,snmp,discovery,mibdb,cli,topology,validators`; si lo personalizó, se respeta y se informa. Para usar la
   CLI: Credenciales CLI (pestaña «CLI») y el método por sitio o nodo. Los nodos existentes aparecen «sin monitorear»
   hasta el primer chequeo (≤ 5 min). **La CLI solo lee** (`display`/`show` de la lista permitida del perfil); Telnet
-  viaja en texto plano. Las claves SSH de los equipos no se verifican (endurecimiento pendiente).
+  viaja en texto plano. (Las claves SSH se verifican desde la migración 0028: ver «Identidad SSH» más abajo.)
 
 - desde 0.6.0: migración 0011 (pool de credenciales CLI): la credencial CLI única de cada nodo, sitio y la por defecto pasa a la
   posición 1 de su lista; no hay módulos nuevos. Pestaña «Topología» (grafo LLDP). El alta de nodo pide solo la community v2c.
@@ -171,6 +171,18 @@ En una actualización `install.sh`:
   transporte, acceso) **solo si ningún POP los usa** y deja los de sitio (R/E, POP, NOC, data center); y permite tipos de fuente de datos distintos de `neo4j`.
   El menú «Alta masiva» pasa a «Importar»; los nodos sin POP ya no se importan a un sitio `SIN-POP` (la vista previa los marca como inválidos). Los POP que ya
   existen con ese sitio de reserva no se tocan.
+- **Identidad SSH de los equipos (auditoría #1, ADR-050): migración 0028 (`make migrate`; tabla `ssh_host_key`).** Desde esta versión zt-nms **no envía credenciales a un equipo
+  cuya clave SSH no esté verificada** (la huella se verifica por una vía confiable, nunca por la propia conexión). Qué pasa al actualizar:
+  1. El SNMP de todos los nodos sigue igual. El CLI (consola, ítems por comando, LLDP) de los nodos SSH **queda «CLI pendiente de verificar»** hasta que su clave se verifique;
+     LLDP queda pendiente por identidad y se reintenta solo, sin repetir el discovery SNMP.
+  2. **Prepare las claves antes o justo después de actualizar:** en «CLI › Identidad SSH › Importar huellas» cargue las huellas de un inventario o de una verificación independiente
+     (CSV `ip_gestion,huella_sha256[,puerto]` o líneas de `known_hosts`), declarando su origen; o apruebe nodo por nodo tecleando la huella verificada.
+     Una captura directa de `ssh-keyscan` solo entra como pendiente.
+  3. Si necesita que los equipos existentes sigan operando mientras verifica, un **administrador** puede habilitar una **transición con fecha de término** (máx. 90 días):
+     los nodos que ya existían y aún no tienen clave verificada se conectan como hasta ahora y sus claves quedan pendientes. Hay un aviso permanente con cuántos faltan.
+     Los nodos nuevos siempre exigen verificación, y un equipo con clave verificada la exige aun durante la transición.
+  4. Si la clave de un equipo verificado cambia, la sesión se detiene **antes de autenticar**, se registra un evento y se abre una alerta (una por nodo y destino SSH);
+     un administrador la aprueba tecleando la nueva huella tras comprobarla. Telnet no tiene identidad que verificar.
 
 ## 5. Operación
 ```bash

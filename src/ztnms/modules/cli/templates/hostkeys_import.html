@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Importar huellas SSH{% endblock %}
+{% block content %}
+<h1>Importar huellas SSH en lote</h1>
+<p><a href="/m/cli/hostkeys">← Identidad SSH</a></p>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if done %}<p class="alert ok" role="status">Importación hecha: <strong>{{ done.trusted }}</strong> claves verificadas, <strong>{{ done.pending }}</strong> pendientes, {{ done.skipped }} filas omitidas.
+  {% if retried %}Se volvió a lanzar LLDP en {{ retried }} nodos (sin repetir su discovery SNMP).{% endif %}</p>{% endif %}
+{% if not preview %}
+<p class="muted">Cargue las huellas de los equipos que ya existen. Se cruzan con los nodos por su <strong>IP de gestión</strong>. Formatos:</p>
+<ul class="muted small">
+  <li>CSV <code>ip_gestion,huella_sha256[,puerto[,tipo]]</code> (con o sin encabezado). La huella es la de OpenSSH: <code>SHA256:…</code>.</li>
+  <li>Líneas de <code>known_hosts</code> o la salida de <code>ssh-keyscan</code> (<code>host tipo clave</code>); la huella se calcula de la clave. Los nombres cifrados (hash) no se admiten.</li>
+</ul>
+<form method="post" action="/m/cli/hostkeys/import/preview" enctype="multipart/form-data" class="form">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <fieldset><legend>¿De dónde vienen estas huellas?</legend>
+    {% for k, label in sources.items() %}<label class="check"><input type="radio" name="source" value="{{ k }}"{% if source == k %} checked{% endif %} required> {{ label }}</label><br>{% endfor %}
+    <span class="muted small">Una captura directa de <code>ssh-keyscan</code> solo prueba lo que la red entregó: entra como <em>pendiente</em> y cada clave se aprueba tecleando la huella verificada por otra vía.</span>
+  </fieldset>
+  <label>Archivo <input type="file" name="file" accept=".csv,.txt,text/csv,text/plain"></label>
+  <label>…o pegue el contenido <textarea name="text" rows="10" placeholder="10.0.0.1,SHA256:…">{{ text }}</textarea></label>
+  <button type="submit" class="primary">Vista previa</button>
+</form>
+{% else %}
+<section class="card table-wrap">
+  <h2>Vista previa: {{ preview | length }} filas, {{ applicable }} se aplicarían</h2>
+  {% if errors %}<p class="alert warn">{{ errors | length }} líneas no se pudieron leer: {{ errors[:5] | join(' · ') }}{% if errors | length > 5 %} …{% endif %}</p>{% endif %}
+  <table class="table compact">
+    <thead><tr><th>Línea</th><th>Nodo</th><th>IP de gestión</th><th>Puerto</th><th>Huella</th><th>Resultado</th></tr></thead>
+    <tbody>{% for r in preview[:500] %}<tr>
+      <td>{{ r.entry.line }}</td><td>{{ r.node_label or '—' }}</td><td>{{ r.entry.ip }}</td><td>{{ r.port if r.node_id else (r.entry.port or '—') }}</td>
+      <td><code>{{ r.entry.fingerprint }}</code></td>
+      <td class="small">{{ {'ok': 'se aplicará', 'already': 'ya verificada', 'replaces': 'reemplaza la actual', 'no_node': 'sin nodo', 'conflict': 'conflicto'}[r.status] }}{% if r.note %} · {{ r.note }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if preview | length > 500 %}<p class="muted small">Se muestran las primeras 500 filas; se aplicarán todas las aplicables.</p>{% endif %}
+  <form method="post" action="/m/cli/hostkeys/import/confirm" enctype="multipart/form-data" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="source" value="{{ source }}">
+    <textarea name="text" hidden>{{ text }}</textarea>
+    {% if source == 'inventory' %}<label class="check"><input type="checkbox" name="declare" value="1" required>
+      <strong>Declaro</strong> que estas huellas provienen de un inventario o de una verificación independiente de la conexión: se crearán como <strong>verificadas</strong>.</label>
+    {% else %}<p class="muted small">Se crearán como <strong>pendientes de verificación</strong>.</p>{% endif %}
+    <button type="submit" class="primary"{% if not applicable %} disabled{% endif %}>Aplicar {{ applicable }} filas</button> <a href="/m/cli/hostkeys/import">Cancelar</a>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

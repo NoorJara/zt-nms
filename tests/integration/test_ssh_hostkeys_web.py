@@ -264,3 +264,68 @@ async def test_the_batch_counter_counts_nodes_waiting_for_identity(
     finally:
         async with fac() as db:
             await cli_lab.clean(db)
+
+
+def test_bulk_import_of_fingerprints(web: TestClient, settings: Settings, device: Device) -> None:
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    node = run(_seed(settings, device.port))
+    csv_text = (
+        f"ip_gestion,huella_sha256,puerto\n127.0.0.1,{device.fingerprint},{device.port}\n"
+        f"198.18.9.99,{device.fingerprint}\n"
+    )
+    form = {"csrf_token": token, "source": "inventory"}
+    prev = web.post("/m/cli/hostkeys/import/preview", data={**form, "text": csv_text})
+    assert prev.status_code == 200
+    assert "127.0.0.1" in prev.text
+    assert device.fingerprint in prev.text  # node, management IP, port and fingerprint
+    assert f">{device.port}<" in prev.text
+    assert "sin nodo" in prev.text  # a row with no node is said, not hidden
+    assert "Aplicar 1 filas" in prev.text
+    assert run(_state(settings, node))["keys"] == {}  # the preview created nothing
+    # a «verified» import needs the admin's declaration
+    refused = web.post("/m/cli/hostkeys/import/confirm", data={**form, "text": csv_text})
+    assert refused.status_code == 400
+    assert "Marque la declaración" in refused.text
+    assert run(_state(settings, node))["keys"] == {}
+    ok = web.post("/m/cli/hostkeys/import/confirm",
+                  data={**form, "text": csv_text, "declare": "1"})  # fmt: skip
+    assert "1</strong> claves verificadas" in ok.text
+    st = run(_state(settings, node))
+    assert st["keys"] == {device.fingerprint: "trusted"}
+    assert st["lldp"] == "pending"  # LLDP retried for that node only
+    assert "CLI pendiente de verificar" not in web.get(f"/inventory/nodes/{node}").text
+    assert run(_import_audit(settings)) == {"source": "inventory", "declared_verified": True}
+
+
+def test_a_direct_keyscan_capture_only_creates_pending_keys(
+    web: TestClient, settings: Settings, device: Device
+) -> None:
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    node = run(_seed(settings, device.port))
+    text = f"127.0.0.1 ssh-ed25519 {_pub_b64(device)}\n"
+    web.post("/m/cli/hostkeys/import/confirm",
+             data={"csrf_token": token, "source": "keyscan", "text": text})  # fmt: skip
+    assert run(_state(settings, node))["keys"] == {device.fingerprint: "pending"}
+    assert "CLI pendiente de verificar" in web.get(f"/inventory/nodes/{node}").text
+
+
+def _pub_b64(device: Device) -> str:
+    return str(device.key.convert_to_public().export_public_key("openssh").decode().split()[1])
+
+
+async def _import_audit(settings: Settings) -> dict[str, object]:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            row = (
+                await db.execute(
+                    select(AuditLog).where(AuditLog.action == "ssh_hostkey.import")
+                    .order_by(AuditLog.id.desc()).limit(1)
+                )
+            ).scalar_one()  # fmt: skip
+            after = dict(row.after or {})
+            assert row.user_id is not None
+            assert row.username  # who did it
+            return {"source": after["source"], "declared_verified": after["declared_verified"]}
+    finally:
+        await engine.dispose()

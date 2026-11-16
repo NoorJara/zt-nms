@@ -20,7 +20,7 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_session_factory
 from ztnms.core.models import Alert, Event, Node, Site, SshHostKey
-from ztnms.modules.cli import access, service
+from ztnms.modules.cli import access, hostkey_alerts, service
 from ztnms.modules.cli import transport as cli_transport
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
 
@@ -220,6 +220,7 @@ async def test_approving_needs_the_verified_fingerprint_and_then_the_fallback_ap
         with pytest.raises(hk.HostKeyError, match="Huella inválida"):
             await hk.approve(db, pending.id, "aa:bb:cc", user_id=None)
         await hk.approve(db, pending.id, device.fingerprint, user_id=None)
+        await hostkey_alerts.close_alert(db, node.id, "127.0.0.1", device.port, "admin")
         await db.commit()
     rows = await _rows(fac, node.id)
     assert rows[device.fingerprint] == "trusted"

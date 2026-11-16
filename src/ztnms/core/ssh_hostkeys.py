@@ -159,13 +159,24 @@ async def load_check(db: AsyncSession, node: Node) -> HostKeyCheck:
 # --- what a connection found -------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class AlertRequest:
+    """An internal alert to open (the caller, a module, owns the alerting service)."""
+
+    node_id: int
+    target: str
+    title: str
+    fingerprint: str
+
+
 async def persist(
     factory: async_sessionmaker[AsyncSession], node_id: int, events: list[HostKeyEvent]
-) -> None:
+) -> list[AlertRequest]:
     """Record the observed keys (``pending``), raise the events and, for a key that CHANGED after
     being verified, the internal alert (one per node and SSH target). Own transaction."""
     if not events:
-        return
+        return []
+    wanted: list[AlertRequest] = []
     async with factory() as db:
         node = await db.get(Node, node_id)
         label = node.label if node else f"nodo {node_id}"
@@ -207,7 +218,7 @@ async def persist(
                     db, "ssh_key_changed", what, node_id=node_id, severity="error",
                     data={"target": target, "fingerprint": ev.fingerprint, "kind": ev.kind},
                 )  # fmt: skip
-                await _alert(db, node_id, target, what, ev)
+                wanted.append(AlertRequest(node_id, target, what, ev.fingerprint))
             elif new_row:
                 note = " (la sesión continuó: transición)" if ev.connected else ""
                 await emit(
@@ -216,32 +227,11 @@ async def persist(
                     node_id=node_id, data={"target": target, "fingerprint": ev.fingerprint},
                 )  # fmt: skip
         await db.commit()
+    return wanted
 
 
-def _dedup(node_id: int, target: str) -> str:
+def dedup_key(node_id: int, target: str) -> str:
     return f"ssh-hostkey:{node_id}:{target}"[:160]
-
-
-async def _alert(db: AsyncSession, node_id: int, target: str, title: str, ev: HostKeyEvent) -> None:
-    try:
-        from ztnms.modules.alerting import service
-    except ImportError:  # the alerting module is not installed
-        return
-    await service.open_alert(
-        db, dedup_key=_dedup(node_id, target), source="system", severity="critical",
-        title=title, node_id=node_id, rule_key="ssh.hostkey.changed",
-        detail={"target": target, "fingerprint": ev.fingerprint},
-    )  # fmt: skip
-
-
-async def _close_alert(db: AsyncSession, node_id: int, port: int, host: str, by: str) -> None:
-    try:
-        from ztnms.modules.alerting import service
-    except ImportError:
-        return
-    alert = await service.get_open(db, _dedup(node_id, f"{host}:{port}"))
-    if alert is not None:
-        await service.resolve(db, alert, by=by, reason="una administración aprobó la nueva clave")
 
 
 # --- verifying and trusting --------------------------------------------------------------------
@@ -259,8 +249,6 @@ async def approve(db: AsyncSession, key_id: int, typed: str, user_id: int | None
             "obtuvo por una vía confiable."
         )
     await _trust_row(db, row, user_id, "approved", "aprobada comparando la huella")
-    node = await db.get(Node, row.node_id)
-    await _close_alert(db, row.node_id, row.port, str(node.mgmt_ip) if node else "", "admin")
     return row
 
 
@@ -299,7 +287,6 @@ async def trust(
         db.add(row)
         await db.flush()
     await _trust_row(db, row, user_id, source, note or "huella declarada como verificada")
-    await _close_alert(db, node.id, port, str(node.mgmt_ip), "admin")
     return row
 
 

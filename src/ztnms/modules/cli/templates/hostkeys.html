@@ -10,7 +10,7 @@
   <h2>Estado</h2>
   <p><strong>{{ summary.ssh_nodes }}</strong> nodos usan SSH · <strong>{{ summary.unverified }}</strong> sin una clave verificada
     {% if summary.changed %}· <strong class="badge-err">{{ summary.changed }}</strong> con una clave cambiada esperando aprobación{% endif %}.</p>
-  <p class="small">El CLI de un nodo sin clave verificada queda <strong>«CLI pendiente de verificar»</strong>; su SNMP no cambia.</p>
+  <p class="small">El CLI de un nodo sin clave verificada queda <strong>«CLI pendiente de verificar»</strong>; su SNMP no cambia. <a href="/m/cli/hostkeys/import">Importar huellas verificadas en lote</a>.</p>
 </section>
 <section class="card">
   <h2>Transición para los nodos que ya existen</h2>

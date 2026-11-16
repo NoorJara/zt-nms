@@ -36,7 +36,7 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
   - `HUAWEI-ENTITY-EXTENT-MIB` compila con el parche de símbolos duplicados del importador (verificado en M11); `OPTIX-RTN-ODU-MGR-MIB` y `OPTIX-BOARD-MANAGE-MIB` no compilan. Los nombres de `hw_entity_state`/`hw_optical` siguen sin verificarse contra un equipo real.
   - **Pendiente de confirmar (dato real del usuario):** (1) la grabación `lab/recordings/librenms/vrp_ne.snmprec` está catalogada como NE40E (`expect: family: ne40e`) pero su sysDescr no trae modelo y el comentario del perfil dice que es un CX (placas CX68): **no corregir hasta tener el dato real**; (2) la regla PE `\bNE40E` y la familia `acsr` (`validated: false`, patrón supuesto) esperan un sysDescr/sysObjectID real de un NE40E y de un ACSR; (3) R6K (Ericsson) sin modelos confirmados, sin sugerencia de tipo.
   - Parser LLDP Raisecom con fixtures sintéticos (`validated: false`); Ericsson sin parser hasta tener una muestra real.
-  - Claves SSH de equipos no verificadas (known-hosts TOFU pendiente). Escaneo de rangos, candidatos desde vecinos
+  - **Identidad SSH verificada (auditoría #1, ADR-050, migración 0028: `make migrate`):** no se envían credenciales a un equipo sin clave verificada; transición con fecha para nodos existentes; importación de huellas en «CLI › Identidad SSH». Telnet sin identidad. Escaneo de rangos, candidatos desde vecinos
     desconocidos y CDP pasan a después de M5b.
 - **Decisiones vigentes:** ADR-031 (M4), ADR-032 (lab VRP), ADR-033 (M5/M5b); sin reglas iptables; imágenes VRP y clon vrnetlab
   nunca a git ni al bundle.
