@@ -64,7 +64,9 @@ class Poller:
         from ztnms.modules.cli.access import CliNotConfiguredError
         from ztnms.modules.discovery.service import catalog
 
-        async with self.cli_slots, self.factory() as db:
+        # the database is used ONLY to prepare (validate keys, resolve credentials): the session
+        # is closed before the device is contacted, so a slow device holds no PostgreSQL connection
+        async with self.factory() as db:
             node = await db.get(Node, job.node_id)
             profile = catalog().get((node.profile_id if node else None) or "")
             spec = profile.cli if profile else None
@@ -72,13 +74,12 @@ class Poller:
                 return Reading(False, "este equipo no tiene lista de comandos CLI")
             keys = sorted({str(i.attrs.get("cli_key") or "") for i in job.items})
             try:
-                results = await cli_service.run_commands(
-                    db, self.settings, node, spec, keys, audit=False
-                )
+                prep = await cli_service.prepare(db, self.settings, node, spec, keys)
             except CliNotConfiguredError as exc:
                 return Reading(False, str(exc)[:200])
             except cli_service.CliRefusedError as exc:
                 return Reading(False, f"comando rechazado: {exc}"[:200])
+        results, _access = await cli_service.execute(prep, self.settings)
         by_key = {r.key: r for r in results}
         if results and not any(r.ok for r in results) and len(by_key) == len(results):
             first = results[0].error or "sin respuesta"
@@ -108,11 +109,32 @@ class Poller:
                 reading.values[it.oid] = value  # type: ignore[assignment]
         return reading
 
+    async def _cli_busy(self, _job: NodeJob) -> Reading:
+        return Reading(
+            False,
+            f"cola CLI llena: sin cupo en {self.settings.poller_cli_wait_s:g} s "
+            "(equipos lentos o muchas sesiones)",
+        )
+
     async def _one(self, job: NodeJob) -> None:
         try:
-            async with self.inflight:
-                reader = self.cli_reader if job.kind == "cli" else self.reader
-                res = await run_job(self.factory, job, reader, self.baselines)
+            if job.kind == "cli":
+                # its own lane: a CLI job never takes a place of the SNMP lane, and it waits for
+                # a CLI slot a bounded time (then it is an error of its own, not a stuck task)
+                try:
+                    await asyncio.wait_for(
+                        self.cli_slots.acquire(), self.settings.poller_cli_wait_s
+                    )
+                except TimeoutError:
+                    res = await run_job(self.factory, job, self._cli_busy, self.baselines)
+                else:
+                    try:
+                        res = await run_job(self.factory, job, self.cli_reader, self.baselines)
+                    finally:
+                        self.cli_slots.release()
+            else:
+                async with self.inflight:
+                    res = await run_job(self.factory, job, self.reader, self.baselines)
             self._record(job, res)
         except Exception as exc:  # one broken node must never stop the poller
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
@@ -148,8 +170,12 @@ class Poller:
                 skip_cli_nodes=set(self.running_cli),
             )
         started = 0
+        cli_room = max(0, 2 * self.settings.poller_cli_sessions - len(self.running_cli))
         for job in jobs:
             if job.kind == "cli":
+                if cli_room <= 0:
+                    continue  # the CLI queue is full: this job is planned again on a later tick
+                cli_room -= 1
                 self.running_cli.add(job.node_id)
             else:
                 self.running[job.node_id] = self.running.get(job.node_id, 0) + 1

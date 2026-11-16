@@ -2,6 +2,7 @@
 """Piece C2: the poller's CLI lane (fake CLI, real database). Synthetic node 198.18.247.x."""
 
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,6 +20,20 @@ from ztnms.modules.poller.worker import Poller
 
 SITE = "tp-cli"
 OUT = "TOTAL: 7 Session(s) Found.\n"
+
+
+def _fake_cli(monkeypatch: pytest.MonkeyPatch, answer: Any) -> None:
+    """Replace the two halves of a CLI run (database: prepare, network: execute) with a fake whose
+    results come from ``answer(keys)``; the lane under test is the poller's, not the device's."""
+
+    async def prepare(db: Any, st: Any, nd: Any, spec: Any, keys: Any, **kw: Any) -> Any:
+        return SimpleNamespace(keys=list(keys))
+
+    async def execute(prep: Any, st: Any) -> tuple[list[Any], Any]:
+        return await answer(prep.keys), None
+
+    monkeypatch.setattr(cli_service, "prepare", prepare)
+    monkeypatch.setattr(cli_service, "execute", execute)
 
 
 @pytest.fixture
@@ -78,12 +93,11 @@ async def test_cli_items_are_read_in_their_own_lane(
         await db.commit()
     asked: list[list[str]] = []
 
-    async def fake_run(db: Any, st: Any, nd: Any, spec: Any, keys: Any, **kw: Any) -> list[Any]:
-        asked.append(list(keys))
-        assert kw.get("audit") is False  # a poll is not an operator action: no audit row per read
+    async def answer(keys: Any) -> list[Any]:
+        asked.append(list(keys))  # a poll is not an operator action: it never writes an audit row
         return [cli_service.CommandResult(k, k, True, OUT) for k in keys]
 
-    monkeypatch.setattr(cli_service, "run_commands", fake_run)
+    _fake_cli(monkeypatch, answer)
 
     async def snmp(job: runner.NodeJob) -> runner.Reading:
         raise AssertionError("an item without OID must never reach the SNMP reader")
@@ -116,10 +130,10 @@ async def test_a_short_interval_is_held_to_the_cli_minimum(
         await db.execute(text("UPDATE monitored_item SET interval_s = 30"))
         await db.commit()
 
-    async def fake_run(*a: Any, **kw: Any) -> list[Any]:
+    async def answer(keys: Any) -> list[Any]:
         return [cli_service.CommandResult("mpls_ldp_session", "c", True, OUT)]
 
-    monkeypatch.setattr(cli_service, "run_commands", fake_run)
+    _fake_cli(monkeypatch, answer)
     p = Poller(fac, settings)
     await _due(fac, 100)
     assert await p.tick() == 0  # 30 s configured, 300 s applied
@@ -133,13 +147,13 @@ async def test_failures_are_said_on_the_item(
         await db.commit()
     calls = {"n": 0}
 
-    async def fake_run(*a: Any, **kw: Any) -> list[Any]:
+    async def answer(keys: Any) -> list[Any]:
         calls["n"] += 1
         if calls["n"] == 1:
             return [cli_service.CommandResult("mpls_ldp_session", "c", True, "nothing useful")]
         return [cli_service.CommandResult("mpls_ldp_session", "c", False, error="timeout")]
 
-    monkeypatch.setattr(cli_service, "run_commands", fake_run)
+    _fake_cli(monkeypatch, answer)
     p = Poller(fac, settings)
     for expected in ("no encontró nada", "timeout"):
         await _due(fac, 400)
@@ -157,7 +171,7 @@ async def test_failures_are_said_on_the_item(
 async def test_the_lane_reads_a_real_session_against_zt_lab_cli(
     fac: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:
-    """No fakes: poller -> run_commands -> SSH session of the simulated VRP -> regex -> history."""
+    """No fakes: poller -> prepare + execute -> SSH session of the simulated VRP -> regex -> history."""
     from tests.integration import cli_lab
     from ztnms.modules.discovery.service import catalog
 

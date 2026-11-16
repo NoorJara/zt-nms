@@ -63,3 +63,14 @@ def test_extraction_value_count_and_text() -> None:
     assert cli_items.extract(OUT, r"NOPE(\d+)", "valor", "gauge") is None
     with pytest.raises(CustomItemError):
         cli_items.extract(OUT, r"PeerID\s+(\w+)", "valor", "gauge")  # not a number
+
+
+def test_the_regex_only_sees_a_bounded_output() -> None:
+    """Audit #3: the length of what a configurable regex runs on is bounded (200,000 characters).
+    The TIME of the evaluation is not bounded: only the shape checks (length, nested repetitions,
+    back references) protect the poller's loop, and that remains pending."""
+    from ztnms.core.cli_items import MAX_OUTPUT_CHARS, extract
+
+    far = "x" * (MAX_OUTPUT_CHARS + 10) + "\nTOTAL: 9\n"
+    assert extract(far, r"TOTAL:\s+(\d+)", "valor", "gauge") is None
+    assert extract("TOTAL: 9\n" + far, r"TOTAL:\s+(\d+)", "valor", "gauge") == 9.0

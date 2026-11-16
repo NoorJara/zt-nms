@@ -105,7 +105,20 @@ async def check_params(
                 raise CliRefusedError(f"{name!r} is not an interface of this node")
 
 
-async def run_commands(
+@dataclass(frozen=True, slots=True)
+class Prepared:
+    """Everything a run needs from the database, resolved up front so the network part holds no
+    database connection while it waits for the device."""
+
+    node_id: int
+    host: str
+    spec: CliSpec
+    plan: list[tuple[str, str]]  # (key, command line)
+    params: Mapping[str, Mapping[str, str]]
+    accesses: list[CliAccess]
+
+
+async def prepare(
     db: AsyncSession,
     settings: Settings,
     node: Node,
@@ -113,23 +126,26 @@ async def run_commands(
     keys: Sequence[str],
     *,
     params: Mapping[str, Mapping[str, str]] | None = None,
-    actor: Actor | None = None,
-    audit: bool = True,
-) -> list[CommandResult]:
-    """Run ``keys`` (in order) in ONE session. Never raises for a failed command: the result says
-    why. Raises ``CliNotConfiguredError`` / ``CliRefusedError`` before touching the network."""
+) -> Prepared:
+    """The database half of a run: validate every key and parameter against the profile and the
+    node's own inventory, and resolve the credentials. Raises ``CliNotConfiguredError`` /
+    ``CliRefusedError`` before the network is touched."""
     params = params or {}
     plan: list[tuple[str, str]] = []
     for key in keys:
         await check_params(db, spec, node, key, params.get(key))
         plan.append((key, build_command(spec, key, dict(params.get(key) or {}))))
-    box = SecretBox(settings.secret_key)
-    accesses = await resolve_accesses(db, box, node)
+    accesses = await resolve_accesses(db, SecretBox(settings.secret_key), node)
+    return Prepared(node.id, str(node.mgmt_ip), spec, plan, params, accesses)
+
+
+async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResult], CliAccess]:
+    """The network half: ONE session, no database. Never raises for a failed command."""
+    spec, plan, params, accesses, host = prep.spec, prep.plan, prep.params, prep.accesses, prep.host
     access = accesses[0]
-    host = str(node.mgmt_ip)
     results: list[CommandResult] = []
     async with (
-        _LIMITS.node_sem(node.id, settings.cli_per_node),
+        _LIMITS.node_sem(prep.node_id, settings.cli_per_node),
         _LIMITS.global_sem(settings.cli_max_sessions),
     ):
         session: CliSession | None = None
@@ -180,6 +196,24 @@ async def run_commands(
         finally:
             if session is not None:
                 await session.close()
+    return results, access
+
+
+async def run_commands(
+    db: AsyncSession,
+    settings: Settings,
+    node: Node,
+    spec: CliSpec,
+    keys: Sequence[str],
+    *,
+    params: Mapping[str, Mapping[str, str]] | None = None,
+    actor: Actor | None = None,
+    audit: bool = True,
+) -> list[CommandResult]:
+    """Run ``keys`` (in order) in ONE session. Never raises for a failed command: the result says
+    why. Raises ``CliNotConfiguredError`` / ``CliRefusedError`` before touching the network."""
+    prep = await prepare(db, settings, node, spec, keys, params=params)
+    results, access = await execute(prep, settings)
     if audit:
         await record(
             db,
@@ -187,7 +221,7 @@ async def run_commands(
             "cli.run",
             object_type="node",
             object_id=node.id,
-            summary=f"{host} ({access.method}): "
+            summary=f"{prep.host} ({access.method}): "
             + ", ".join(f"{r.command or r.key} -> {'ok' if r.ok else 'error'}" for r in results),
             after={
                 "commands": list(keys),
@@ -203,8 +237,11 @@ __all__ = [
     "CliNotConfiguredError",
     "CliRefusedError",
     "CommandResult",
+    "Prepared",
     "check_params",
+    "execute",
     "interface_names",
+    "prepare",
     "reset_limits",
     "run_commands",
 ]
