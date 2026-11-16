@@ -4,7 +4,7 @@
 {% block content %}
 <h1>POPs</h1>
 {% if request.query_params.get('deleted') %}<p class="alert ok" role="status">POP borrado.</p>{% endif %}
-<p class="muted small">Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
+<p class="muted small">Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br><strong>Estado</strong>: «Caído» si todos los nodos monitoreados del POP están caídos, «Parcial» si alguno lo está, «Con alertas» si hay un nodo en warning o una alerta abierta; los nodos sin monitorear no cuentan.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">POP guardado.</p>{% endif %}
 <div id="modal"></div>
@@ -20,13 +20,14 @@
 <section class="card table-wrap">
   {% if sites %}
   <table class="table">
-    <thead><tr><th>Nemónico</th><th>Nombre</th><th>Tipo</th>{% if full %}<th>Región</th><th>Comuna</th><th>Dirección</th>{% endif %}<th>Coordenadas</th>{% if full %}<th>Perfil SNMP</th><th>CLI</th>{% endif %}<th>Nodos</th><th></th></tr></thead>
+    <thead><tr><th>Nemónico</th><th>Nombre</th><th>Tipo</th><th>Estado</th>{% if full %}<th>Región</th><th>Comuna</th><th>Dirección</th>{% endif %}<th>Coordenadas</th>{% if full %}<th>Perfil SNMP</th><th>CLI</th>{% endif %}<th>Nodos</th><th></th></tr></thead>
     <tbody>
     {% for s in sites %}
     <tr>
       <td>{% if s.nemonico %}<strong>{{ s.nemonico }}</strong>{% if (s.attrs or {}).get('nemonico_provisional') %} <span class="muted small" title="generado a partir del nombre: confírmelo o corríjalo">(provisional)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{{ s.name }}</td>
       <td>{{ s.tipo or '—' }}</td>
+      {% set st = site_states.get(s.id) %}<td>{% if st %}<span class="lv lv-{{ st.level }}" title="{{ st.detail }}">{{ st.label }}</span>{% endif %}</td>
       {% if full %}<td>{{ s.region or '—' }}</td>
       <td>{{ s.comuna or '—' }}</td>
       <td class="small">{{ s.direccion or '—' }}</td>{% endif %}

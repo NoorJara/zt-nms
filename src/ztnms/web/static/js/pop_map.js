@@ -67,6 +67,11 @@
     line(box, "", m.name || "");
     if (m.comuna) { line(box, "", m.comuna); }
     if (m.tipo_label) { line(box, "Tipo: ", m.tipo_label); }
+    if (m.status) {
+      line(box, "Estado: ", m.status.label + " (" + m.status.nodes + " nodo(s)" +
+        (m.status.down ? ", " + m.status.down + " caído(s)" : "") +
+        (m.status.alerts ? ", " + m.status.alerts + " alerta(s)" : "") + ")");
+    }
     var small = document.createElement("small");
     small.textContent = !m.local ? "solo en el grafo externo («" + m.from + "»)" :
       (m.from ? "coordenadas de «" + m.from + "»" : "coordenadas cargadas por un operador");
@@ -166,17 +171,18 @@
   fetch(el.dataset.src, { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
     .then(function (data) {
-      var points = [], pos = {};
+      var points = [], pos = {}, painted = [];
       data.markers.forEach(function (m) {
         var local = m.local, own = !m.from;
         var color = !local ? "#6b7280" : own ? "#1f5fae" : "#9a6200";
         var fill = !local ? "#c7ccd3" : own ? "#1f5fae" : "#e0a030";
         var ring = (m.tipo && TIPO[m.tipo]) || null;
-        L.circleMarker([m.lat, m.lon], {
+        var cm = L.circleMarker([m.lat, m.lon], {
           radius: ring ? ring.radius : (local ? 7 : 5), weight: ring ? ring.weight : 2,
           color: ring ? ring.ring : color, fillColor: fill, fillOpacity: 0.9
         })
           .bindPopup(placePopup(m)).bindTooltip(m.nemo || m.name || "", { direction: "top" }).addTo(map);
+        if (m.status) { painted.push({ marker: cm, own: fill, status: m.status_color }); }
         points.push([m.lat, m.lon]);
         if (m.nemo) { pos[m.nemo] = [m.lat, m.lon]; }
       });
@@ -191,6 +197,12 @@
         L.polyline(path, { color: STYLE[key].color, weight: STYLE[key].weight, dashArray: STYLE[key].dashArray, opacity: 0.85 })
           .bindPopup(linkPopup(l, key)).addTo(groups[key]);
       });
+      var byState = document.getElementById("map-by-state");
+      if (byState) {
+        byState.addEventListener("change", function () {
+          painted.forEach(function (p) { p.marker.setStyle({ fillColor: byState.checked ? p.status : p.own }); });
+        });
+      }
       legend();
       typeLegend(data.types || [], data.markers);
       if (points.length) { map.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 12 }); }

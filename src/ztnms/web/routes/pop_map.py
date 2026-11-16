@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
-from ztnms.core import auth, pops
+from ztnms.core import auth, pops, site_status
 from ztnms.core.logging import get_logger
 from ztnms.core.models import PopType, Site
 from ztnms.web.app import render, tile_origin
@@ -69,6 +69,7 @@ async def data(request: Request, db: DB, _info: Viewer) -> JSONResponse:
         ).scalars()
     )
     labels = {t.code: t.label for t in (await db.execute(select(PopType))).scalars()}
+    states = await site_status.states(db, [s.id for s in sites])
     views, notice = await _graph(request, db)
     places: dict[str, dict[str, Any]] = {}  # external places by nemonic (first source wins)
     sources: list[dict[str, Any]] = []
@@ -120,6 +121,8 @@ async def data(request: Request, db: DB, _info: Viewer) -> JSONResponse:
                     "tipo_label": labels.get(s.tipo or ""),
                     "from": origin,  # None: the operator's own coordinates
                     "local": True,
+                    "status": states[s.id].as_dict(),
+                    "status_color": states[s.id].color,
                     "hosts": place["hosts"] if place else [],
                 }
             )

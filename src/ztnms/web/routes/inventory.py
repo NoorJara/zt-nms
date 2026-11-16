@@ -11,7 +11,17 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from ztnms.core import audit, auth, deletion, export, node_interfaces, node_status, pipeline, pops
+from ztnms.core import (
+    audit,
+    auth,
+    deletion,
+    export,
+    node_interfaces,
+    node_status,
+    pipeline,
+    pops,
+    site_status,
+)
 from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
@@ -248,6 +258,7 @@ async def _sites_page(
         info,
         sites=sites,
         counts=counts,
+        site_states=await site_status.states(db, [s.id for s in sites]),
         pop_page=page,
         pop_types=await pops.type_codes(db),
         credentials=creds,
