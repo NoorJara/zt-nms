@@ -24,7 +24,7 @@ from ztnms.core.models import Node, NodeStage
 from ztnms.core.series_enums import state_name
 from ztnms.modules.discovery.status import apply_status
 from ztnms.modules.poller.interpret import Prev, counter_rate, scaled
-from ztnms.modules.snmp.client import SnmpClient, SnmpError
+from ztnms.modules.snmp.client import ErrorKind, SnmpClient, SnmpError
 
 SYS_UPTIME = "1.3.6.1.2.1.1.3.0"  # read with every job: reboot detection and node state
 PDU_SIZE = 20
@@ -87,23 +87,60 @@ def norm_oid(oid: str) -> str:
     return oid.strip().lstrip(".")
 
 
+# What an SNMP failure on ONE request tells about the node: the device ANSWERED (an error-status or
+# a malformed reply: only the items of that request are lost) or it did NOT (timeout, access or
+# security refusal: nothing more can be read this round).
+_ANSWERED_WITH_ERROR = {ErrorKind.ERROR_STATUS, ErrorKind.PROTOCOL}
+
+
 async def snmp_reader(job: NodeJob) -> Reading:
+    """Read the job's OIDs in requests of ``PDU_SIZE``. A failed request never discards what the
+    earlier ones returned: the node's reachability (some request was answered) is kept apart from
+    the error of each affected item (``item_errors``)."""
     if job.profile is None:
         return Reading(False, "sin credencial SNMP")
     oids = [SYS_UPTIME, *sorted({norm_oid(i.oid) for i in job.items})]
+    chunks = [oids[i : i + PDU_SIZE] for i in range(0, len(oids), PDU_SIZE)]
     values: dict[str, Value] = {}
+    item_errors: dict[str, str] = {}
+    answered = False
+    first_error = "tiempo de espera agotado"
     try:
         async with SnmpClient(
             job.host, job.profile, timeout=job.timeout_s, retries=job.retries
         ) as client:
-            for i in range(0, len(oids), PDU_SIZE):
-                got = await client.get(oids[i : i + PDU_SIZE])
+            for n, chunk in enumerate(chunks):
+                try:
+                    got = await client.get(chunk)
+                except SnmpError as exc:
+                    if not answered and not item_errors:
+                        first_error = exc.message
+                    if exc.kind in _ANSWERED_WITH_ERROR:
+                        answered = True  # the device replied: only this request's items are lost
+                        for oid in chunk:
+                            item_errors[oid] = exc.message[:200]
+                        continue
+                    _interrupted(item_errors, chunks[n:], exc.message)
+                    break
+                except (TimeoutError, OSError):
+                    _interrupted(item_errors, chunks[n:], "tiempo de espera agotado")
+                    break
+                answered = True
                 values.update({norm_oid(k): v for k, v in got.items()})
-    except SnmpError as exc:
+    except SnmpError as exc:  # opening the client failed: nothing was read
         return Reading(False, exc.message)
     except (TimeoutError, OSError):
         return Reading(False, "tiempo de espera agotado")
-    return Reading(True, None, values)
+    if not answered:
+        return Reading(False, first_error)
+    return Reading(True, None, values, item_errors)
+
+
+def _interrupted(item_errors: dict[str, str], pending: list[list[str]], why: str) -> None:
+    """The reading stopped: the items of the failed request and of those not tried carry the why."""
+    for chunk in pending:
+        for oid in chunk:
+            item_errors[oid] = f"lectura interrumpida: {why}"[:200]
 
 
 # --- plan ---------------------------------------------------------------------------------------
