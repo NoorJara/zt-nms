@@ -69,11 +69,17 @@
 </section>
 {% endif %}
 {% if counts.pending %}
+{% if mode != 'pops' %}<p class="muted small">{{ counts.pending }} nodos. «Importar y descubrir» deja el catálogo guardado y le deja elegir qué monitorear por capacidad, con cuántos nodos e ítems se activarían, antes de activar nada.{% if has_policy %} «Descubrir y aplicar esta política» activa solo, sin revisión.{% endif %}</p>{% endif %}
 <div class="row">
   <form method="post" action="/m/discovery/bulk/{{ batch }}/confirm" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    {% if mode != 'pops' %}<label class="check"><input type="checkbox" name="discover" value="1"{% if discover %} checked{% endif %}> lanzar el discovery completo de los nodos nuevos (escalonado; apagado = solo crear)</label>{% endif %}
+    {% if mode != 'pops' %}
+    <button type="submit" name="action" value="review" class="primary" title="Crea los nodos y hace el discovery completo (escalonado). El catálogo se guarda y no se activa nada nuevo hasta que usted elija qué monitorear en la pantalla del lote.">Importar y descubrir</button>
+    {% if has_policy %}<button type="submit" name="action" value="policy" title="Crea los nodos, hace el discovery y aplica por sí solo la política elegida para este lote (úsela si ya la probó).">Descubrir y aplicar esta política automáticamente</button>{% endif %}
+    <button type="submit" name="action" value="create" class="linkbtn" title="Solo crea los nodos; el discovery queda para después.">Solo crear los nodos (sin discovery)</button>
+    {% else %}
     <button type="submit" class="primary">{% if mapped %}Importar {{ counts.pending }} filas{% else %}Agregar {{ counts.pending }} nodos{% endif %}</button>
+    {% endif %}
   </form>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/discard" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Descartar</button>

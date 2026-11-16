@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import cli_credentials as pool
@@ -690,12 +690,33 @@ def _cli_method(protocol: str | None) -> inv.CliMethod | None:
         return None
 
 
+async def mark_review(db: AsyncSession, batch: str) -> int:
+    """«Descubrir y revisar»: the pending candidates of the batch are marked, and the nodes created
+    from them keep ``attrs.import_review`` until the operator closes the review: the discovery
+    saves the catalog but NO path activates anything new for them (see ``review_holds``)."""
+    res = await db.execute(
+        text(
+            "UPDATE node_candidate SET data = data || CAST(:patch AS jsonb) "
+            "WHERE batch = :b AND status = 'pending'"
+        ),
+        {"patch": '{"review": true}', "b": batch},
+    )
+    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
+def review_holds(node_attrs: dict[str, Any] | None) -> bool:
+    """Does this node wait for its batch review? Every automatic activation checks this."""
+    return bool((node_attrs or {}).get("import_review"))
+
+
 async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batch: str) -> None:
     """What a new node of an import gets besides its own fields: its batch (the monitoring policy
     chosen for the batch applies to it when its discovery ends), the categories to monitor and
     its CLI credential list (primary, then backup)."""
     attrs = dict(node.attrs or {})
     attrs["import_batch"] = batch
+    if data.get("review"):
+        attrs["import_review"] = True
     if data.get("rules"):
         attrs["monitor_rules"] = list(data["rules"])
     node.attrs = attrs

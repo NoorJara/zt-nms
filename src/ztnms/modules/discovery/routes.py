@@ -545,6 +545,11 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
         mode=qp.get("mode", "nodes"),
         **await _gap_context(db, batch, rows, qp),
         batch_label=_batch_label(rows),
+        has_policy=any(
+            (r.data or {}).get("policy_id") or (r.data or {}).get("rules")
+            for r in rows
+            if r.status == candidates.Status.PENDING
+        ),
         **await _alert_context(request, db, batch, info),
     )
 
@@ -1114,11 +1119,23 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     rows = await candidates.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
+    # how the batch is incorporated (the buttons of the preview):
+    #   review (default)  discover and keep the catalog; nothing new is activated until the operator
+    #                     chooses what to monitor on the batch screen;
+    #   policy            discover and apply the batch's saved selection by itself;
+    #   create            only create the nodes. Without an action (older clients, the API) the
+    #                     checkbox «discover» decides and nothing is held back, as before.
+    action = form.get("action", "")
+    if action in ("review", "policy", "create"):
+        discover = action != "create"
+        review = action == "review"
+    else:
+        discover, review = form.get("discover") == "1", False
+    if review:
+        await candidates.mark_review(db, batch)
     # an import can be thousands of rows: the worker runs it in the background
     try:
-        job = await import_jobs.create_job(
-            db, batch, user_id=info.user.id, discover=form.get("discover") == "1"
-        )
+        job = await import_jobs.create_job(db, batch, user_id=info.user.id, discover=discover)
     except candidates.CandidateError as exc:
         raise HTTPException(400, str(exc)) from None
     await audit_action(
@@ -1128,8 +1145,14 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
         object_type="candidate_batch",
         object_id=batch,
         summary=f"Importación confirmada: {job.total} filas en cola"
-        + (" (con discovery escalonado)" if job.discover else " (sin lanzar discovery)"),
-        after={"rows": job.total, "discovery": job.discover, **candidates.counts(rows)},
+        + (" (con discovery escalonado)" if job.discover else " (sin lanzar discovery)")
+        + (", a revisar antes de activar" if review else ""),
+        after={
+            "rows": job.total,
+            "discovery": job.discover,
+            "review": review,
+            **candidates.counts(rows),
+        },
     )
     await db.commit()
     return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)

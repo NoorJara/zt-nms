@@ -12,7 +12,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-from ztnms.core import custom_items, monpolicy
+from ztnms.core import candidates, custom_items, monpolicy
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.events import emit
@@ -161,14 +161,21 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
             return StageOutcome(StageStatus.FAILED, exc.message)
         summary = await store_result(db, node.id, result, ctx.policy)
         # Bound monitoring policies (M10) activate what THIS run discovered, nothing older.
+        # A node of a batch imported in «descubrir y revisar» mode only SAVES its catalog: no path
+        # (bound policies, the categories it was imported with, the batch's OID items, the catalog
+        # mode) activates anything new until the operator chooses on the batch screen. What was
+        # already monitored keeps being polled.
+        held = candidates.review_holds(node.attrs)
         activated = 0
-        if summary["new_item_ids"]:
+        if summary["new_item_ids"] and not held:
             only = set(summary["new_item_ids"])
             activated = await monpolicy.apply_bindings(db, node, only_items=only)
             # the categories the node was imported with (every item of them)
             activated += await monpolicy.apply_node_categories(db, node, only_items=only)
         # the OID items defined for this node's import batch (only where the catalog has a gap)
-        activated += await custom_items.apply_batch_items(db, node)
+        if not held:
+            activated += await custom_items.apply_batch_items(db, node)
+        summary["held_for_review"] = held
         diff = build_diff(
             summary["new_components"],
             summary["gone_components"],
@@ -248,12 +255,15 @@ async def catalog_stage(ctx: StageContext) -> StageOutcome:
         node = await db.get(Node, ctx.node_id)
         if node is None:
             return StageOutcome(StageStatus.FAILED, "el nodo ya no existe")
-        created = await activate(db, node.id, ctx.policy)
+        held = candidates.review_holds(node.attrs)
+        created = 0 if held else await activate(db, node.id, ctx.policy)
         counts = await catalog_counts(db, node.id)
         await db.commit()
     mode = ctx.policy.catalog_mode.value
     parts = ", ".join(f"{k} {v['total']}" for k, v in sorted(counts.items()) if v["total"])
     text = f"modo {'automático' if mode == 'auto' else 'preguntar'}: {created} activados"
+    if held:
+        text = "catálogo guardado: a la espera de la revisión del lote, nada nuevo se activa"
     if parts:
         text += f" · {parts}"
     return StageOutcome(
