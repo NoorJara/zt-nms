@@ -10,7 +10,7 @@ Cada categoría de «Qué monitorear» muestra siempre estas opciones, con estos
 | | RAM | Memoria usada | `mem.usage`, `mem.used` | ★ |
 | | Temperatura | Sensores de temperatura | `sensor.temperature` | |
 | | Voltaje | Sensores de voltaje | `sensor.voltage` | |
-| | Ventilador | Velocidad de ventiladores | `sensor.fan` | |
+| | Velocidad de ventiladores | RPM que mide el sensor (ENTITY-SENSOR-MIB) | `sensor.fan` | |
 | | Uptime | Tiempo encendido | `sys.uptime` | ★ |
 | | otros: Corriente, Potencia | | `sensor.current`, `sensor.power` | |
 | **Interfaces** | Estado | Operativa arriba/abajo | `if.oper_status` | ★ |
@@ -34,7 +34,7 @@ Cada categoría de «Qué monitorear» muestra siempre estas opciones, con estos
 | | Cross-connects | | `mpls.xc_oper_status` | |
 | **LLDP** | Vecinos LLDP | Se descubre por CLI (ADR-033), no por SNMP | `lldp.neighbor` | ★ |
 | **Ambiente** | Fuentes de poder | Estado de cada fuente | `env.psu_state`, `env.hw_psu_state` | ★ |
-| | Ventiladores (estado) | Estado de cada ventilador | `env.fan_state`, `env.hw_fan_state` | ★ |
+| | Estado de ventiladores | Normal/advertencia/crítico/ausente según el fabricante (CISCO-ENVMON-MIB, HUAWEI-ENTITY-EXTENT-MIB) | `env.fan_state`, `env.hw_fan_state` | ★ |
 | **Alarmas** | Severidad de entidades | Alarma por componente | `alarm.entity_severity` | ★ |
 | **Radio de transporte** | Potencia Rx / Tx | | `radio.rx_power`, `radio.tx_power` | ★ |
 | | Estado de portadora y transmisor | | `radio.carrier_status`, `radio.tx_status` | ★ |
@@ -45,7 +45,7 @@ Cada categoría de «Qué monitorear» muestra siempre estas opciones, con estos
 
 ## Cosas que conviene que revises
 1. **RAM** cubre dos métricas: `mem.usage` (porcentaje; Huawei y Raisecom) y `mem.used` (cantidad; Cisco y MIB estándar). Una sola opción las agrupa.
-2. **Ventilador** en «Salud del nodo» son los sensores estándar (`sensor.fan`); el **estado** de los ventiladores de Huawei y Cisco está en «Ambiente». Son dos opciones distintas: ¿te sirve así o prefieres una sola?
+2. **Ventiladores: dos datos distintos, no el mismo leído dos veces.** «Velocidad» (Salud del nodo) es un número en rpm de ENTITY-SENSOR-MIB; «Estado» (Ambiente) es una enumeración de la MIB propietaria. Se dejan separados y con nombres que lo dicen.
 3. **Voltaje, Corriente y Potencia** solo los dan los sensores estándar (ENTITY-SENSOR); Huawei hoy no los describe, así que en esos equipos saldrán «no disponible por SNMP estándar» y se ofrecerá el ítem por OID o por CLI.
 4. **«Tráfico»** junta entrada y salida; si prefieres «Tráfico de entrada» y «Tráfico de salida» por separado, se separa.
 5. **Radio** solo existe hoy para Ericsson MINI-LINK; los valores de modulación y capacidad se probaron con el nodo ficticio.
