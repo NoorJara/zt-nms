@@ -3,9 +3,11 @@
 per batch/metric/severity/operator, and they reach only their batch (below the node, above the
 global one). Synthetic data (198.18.241.0/24)."""
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from tests.integration.test_custom_items_web import _preview, _wipe, web  # noqa: F401
@@ -13,7 +15,7 @@ from tests.integration.webtools import csrf_from, login, make_user, run
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AlertRule
+from ztnms.core.models import AlertRule, ImportJob
 from ztnms.core.roles import UserRole
 from ztnms.modules.alerting.evaluator import Evaluator, operator_rules
 
@@ -28,6 +30,38 @@ FORM = {
     "severity": "warning",
     "enabled": "1",
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_import_jobs_left(settings: Settings) -> Iterator[None]:
+    """Confirming an import queues a job nobody runs here: remove the ones these tests created, or a
+    later test that drains the queue (the Excel import flow) would run them too."""
+    from sqlalchemy import func
+
+    async def top() -> int:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                return int(
+                    (
+                        await db.execute(select(func.coalesce(func.max(ImportJob.id), 0)))
+                    ).scalar_one()
+                )
+        finally:
+            await engine.dispose()
+
+    async def drop(above: int) -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await db.execute(delete(ImportJob).where(ImportJob.id > above))
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    before = run(top())
+    yield
+    run(drop(before))
 
 
 async def _rules(settings: Settings, batch: str | None = None) -> list[AlertRule]:
