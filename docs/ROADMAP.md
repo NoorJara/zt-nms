@@ -25,6 +25,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M14 | Importadores Zabbix/PRTG + migración | ⬜ |
 | M15 | IA/ML (anomalías, RAG, agente) | ⬜ |
 | M16 | Optimización de escala (1.000+ nodos) | ⬜ |
+| M17 | Detección continua de loops L2 (correlación de traps y SNMP) | ⬜ (posterior; fuera del alcance de la interfaz «Elegir qué monitorear») |
 
 ---
 
@@ -253,3 +254,11 @@ eventos del lab citando los datos usados; detecta anomalía en una métrica sin 
 - Benchmark documentado: 1.000 nodos a 60s durante 24h — CPU, RAM, disco, lag.
 - Guía de dimensionamiento actualizada con datos reales.
 **Terminado cuando:** benchmark de 1.000 nodos sostenido 24h sin degradación; guía publicada.
+
+## M17 — Detección continua de loops L2 (correlación de traps y SNMP) ⬜
+> **Hito posterior.** Se registra aquí al final del roadmap; **no forma parte** de la ampliación de «Elegir qué monitorear» ni de ningún cambio de interfaz actual.
+
+- Detectar de forma continua un loop de capa 2 correlacionando lo que ya recibe zt-nms: traps (cambios de topología/STP, flapping de MAC, tormenta de broadcast/multicast) con lecturas SNMP (contadores de broadcast/multicast y errores por interfaz, cambios de estado STP, tasa de aprendizaje de MAC).
+- Reutilizar el catálogo descubierto y las capacidades del nodo (zero-template): la correlación solo usa lo que el equipo realmente expone; si un equipo no lo expone, lo dice (brecha) en vez de inventar una señal.
+- Una alerta de loop agrupa los equipos y los puertos implicados (vecindades LLDP y POP) y se evalúa con el motor de reglas existente (umbrales por lote/nodo/ítem), sin acciones automáticas sobre la red (zt-nms es de solo lectura).
+**Terminado cuando:** ante un loop provocado en el laboratorio, zt-nms abre una sola alerta con los equipos y puertos implicados, y no abre alertas con tráfico normal de broadcast.

@@ -106,8 +106,8 @@ Cuando el Excel no trae todos los encabezados reconocidos, la pantalla de column
 
 1. En la vista previa, **«Importar y descubrir»** crea los nodos y hace el discovery completo (escalonado). El catálogo de cada nodo se **guarda y no se activa nada nuevo** hasta que usted elija
    («Descubrir y aplicar esta política automáticamente» solo aparece si eligió una selección para el lote, y activa sin revisión).
-2. Al terminar, **«Elegir qué monitorear»** agrupa lo descubierto por capacidad, con filtros por POP, rol, familia y resultado del discovery, y distingue **encontrada**, **no observada**
-   (el discovery del nodo se completó y no estaba) y **pendiente de verificar** (discovery parcial, fallido o sin terminar). Antes de activar dice cuántos ítems y nodos se activarían.
+2. Al terminar, **«Elegir qué monitorear»** agrupa lo descubierto por capacidad (**Salud, Interfaces, Ópticas, Routing, MPLS, Topología, Alarmas y Transporte**, y al final **«Otras capacidades descubiertas»** con lo que el vocabulario no nombra), con filtros por POP, rol, familia y resultado del discovery, y distingue **encontrada**, **no observada**
+   (el discovery del nodo se completó y no estaba) y **pendiente de verificar** (discovery parcial, fallido o sin terminar). Antes de activar dice cuántos ítems y nodos se activarían, **con qué intervalo y cuáles ya estaban activos**, y solo deja confirmar esos números. «Ver brechas» explica el motivo conocido y ofrece reintentar el discovery, verificar la clave SSH, probar un OID, importar una MIB o incorporar un comando autorizado, según corresponda.
 3. **Activar la selección** trabaja sobre el catálogo guardado, por tandas, sin volver a consultar los equipos; repetirla no duplica nada ni cambia las excepciones de un nodo. Puede activar lo ya
    descubierto aunque otros nodos del lote sigan pendientes (incluidos los que esperan verificar su clave SSH): vuelva a aplicar la misma selección cuando terminen.
 4. **«Verificar el resultado»** cuenta los ítems como *esperando primera muestra*, *midiendo* (hay una muestra válida posterior a la activación) y *error de lectura*; cada contador abre su lista.

@@ -6,6 +6,8 @@
   <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">Avance de la importación</a></p>
 {% if activated is not none %}<p class="alert ok" role="status">{{ activated }} ítems activados.</p>{% endif %}
 {% if closed is not none %}<p class="alert ok" role="status">Revisión cerrada: {{ closed }} nodos vuelven a seguir las políticas.</p>{% endif %}
+{% if retried is not none %}<p class="alert ok" role="status">Discovery reintentado en {{ retried }} nodos (no se activa nada por sí solo).</p>{% endif %}
+{% if stale %}<p class="alert warn" role="alert">La selección cambió desde que vio los números (otro operador, o el catálogo se actualizó): revise los nuevos y confirme otra vez.</p>{% endif %}
 <section class="card">
   <h2>Resultado del discovery</h2>
   <p>{% for k, label_ in states.items() %}<a class="lv lv-{{ {'complete': 'ok', 'partial': 'warn', 'failed': 'down', 'pending': 'na'}[k] }}" href="?{{ {'state': k, 'site': flt.site, 'role': flt.role, 'family': flt.family} | urlencode }}">{{ label_ }}: {{ counts[k] }}</a> {% endfor %}
@@ -19,42 +21,85 @@
     <button type="submit">Filtrar</button> <span class="muted small">{{ shown }} de {{ total }} nodos</span>
   </form>
 </section>
-<section class="card table-wrap">
-  <h2>Capacidades</h2>
+{% set q = flt.query() %}
+<section class="card">
   <form method="get" class="row">
-    {% for k, v in flt.query().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <label>Empezar desde una política guardada <select name="policy"><option value="">(ninguna)</option>{% for p in policies %}<option value="{{ p.id }}"{% if policy_id == p.id | string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
     <button type="submit">Marcar como esa política</button>
   </form>
-  <form method="get" id="sel">
-    {% for k, v in flt.query().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+</section>
+<form method="get" id="sel">
+  {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  {% macro rowlink(kind, g, n) %}{% if n %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': kind} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ n }} nodos</a>{% else %}—{% endif %}{% endmacro %}
+  {% for key, section_label, _cats in sections %}
+  {% set rows = by_section[key] %}
+  {% if rows %}
+  <section class="card table-wrap" id="sec-{{ key }}">
+    <h2>{{ section_label }}</h2>
     <table class="table compact">
-      <thead><tr><th></th><th>Capacidad</th><th title="El catálogo del nodo tiene al menos un ítem de esta capacidad">Encontrada</th>
-        <th title="No está, y el discovery del nodo se completó: se buscó y no la tiene">No observada (discovery completo)</th>
-        <th title="No está, pero el discovery fue parcial, falló o no ha terminado: aún no se puede afirmar">Pendiente de verificar</th></tr></thead>
+      <thead><tr><th></th><th>Capacidad</th>
+        <th title="El catálogo del nodo tiene al menos un ítem de esta capacidad">Encontrada</th>
+        <th title="No está y el discovery del nodo se completó: se buscó y no la tiene">No observada</th>
+        <th title="No está, pero el discovery fue parcial, falló o no ha terminado: aún no se puede afirmar">Pendiente</th>
+        <th>Acción</th></tr></thead>
       <tbody>
-      {% set ns = namespace(cat='') %}
-      {% for g in groups %}
-      {% if g.category != ns.cat %}{% set ns.cat = g.category %}<tr class="group"><th colspan="5">{{ g.category | replace('_', ' ') }}</th></tr>{% endif %}
+      {% for g in rows %}
       <tr>
-        <td><input type="checkbox" form="sel" name="{{ g.field }}" value="1"{% if ticked.get(g.field) %} checked{% endif %} aria-label="{{ g.label }}"></td>
+        <td><input type="checkbox" name="{{ g.field }}" value="1"{% if ticked.get(g.field) %} checked{% endif %} aria-label="{{ g.label }}"></td>
         <td><strong>{{ g.label }}</strong>{% if g.star %} <span title="viene marcada por defecto">★</span>{% endif %}{% if g.help %}<br><span class="muted small">{{ g.help }}</span>{% endif %}</td>
-        <td>{{ g.found | length }} nodos · {{ g.items }} ítems{% if g.active %} <span class="muted small">({{ g.active }} ya monitoreados)</span>{% endif %}</td>
-        <td>{% if g.absent %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'absent'} | dictsort | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.absent | length }} nodos</a>{% else %}—{% endif %}</td>
-        <td>{% if g.pending %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'pending'} | dictsort | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.pending | length }} nodos</a>{% else %}—{% endif %}</td>
+        <td>{% if g.found %}<a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': g.category, 'cap': g.key} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.found | length }} nodos</a> · {{ g.items }} ítems{% if g.active %} <span class="muted small">({{ g.active }} ya activos)</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ rowlink('absent', g, g.absent | length) }}</td>
+        <td>{{ rowlink('pending', g, g.pending | length) }}</td>
+        <td class="small">{% if g.absent %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'absent'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">Ver brechas</a>{% elif g.pending %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'pending'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">Ver brechas</a>{% else %}<span class="muted">sin brechas</span>{% endif %}</td>
       </tr>
       {% endfor %}
       </tbody>
     </table>
-    {% if preview %}<p class="alert ok" role="status">Con esta selección se activarían <strong>{{ preview.n_items }}</strong> ítems en <strong>{{ preview.nodes }}</strong> nodos{% if preview.already %} ({{ preview.already }} ya estaban monitoreados y no se tocan){% endif %}.</p>{% elif ticked %}<p class="muted small">Marque capacidades y pulse «Ver cuántos se activarían».</p>{% endif %}
+  </section>
+  {% endif %}
+  {% endfor %}
+  {% if others %}
+  <section class="card table-wrap" id="sec-otras">
+    <h2>Otras capacidades descubiertas</h2>
+    <p class="muted small">Lo que los equipos expusieron y el vocabulario de capacidades no nombra (propio del fabricante o de una tabla poco común). Es el catálogo real de cada nodo: se elige por métrica.</p>
+    <table class="table compact">
+      <thead><tr><th></th><th>Métrica</th><th>Sección</th><th>Encontrada</th><th>Acción</th></tr></thead>
+      <tbody>
+      {% for o in others %}
+      <tr>
+        <td><input type="checkbox" name="{{ o.field }}" value="1"{% if ticked.get(o.field) %} checked{% endif %} aria-label="{{ o.metric }}"></td>
+        <td><code>{{ o.metric }}</code></td>
+        <td class="small">{{ {'salud': 'Salud', 'interfaces': 'Interfaces', 'opticas': 'Ópticas', 'routing': 'Routing', 'mpls': 'MPLS', 'topologia': 'Topología', 'alarmas': 'Alarmas', 'transporte': 'Transporte'}.get(o.section, 'Otras') }}</td>
+        <td><a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': o.category, 'metric': o.metric} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ o.found | length }} nodos</a> · {{ o.items }} ítems{% if o.active %} <span class="muted small">({{ o.active }} ya activos)</span>{% endif %}</td>
+        <td class="small muted">sin brechas: es lo que se encontró</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+  <section class="card">
+    <h2>Activar en bloque</h2>
+    {% if plan %}
+    <p class="alert ok" role="status">Con esta selección se activarían <strong>{{ plan.items }}</strong> ítems en <strong>{{ plan.nodes }}</strong> nodos{% if plan.already %}; <strong>{{ plan.already }}</strong> ya estaban activos y no se tocan{% endif %}.
+      Intervalo: {% for sec, n in plan.intervals.items() | sort %}{{ n }} ítems cada {{ sec }} s{{ ', ' if not loop.last }}{% else %}—{% endfor %}.</p>
+    <table class="table compact">
+      <thead><tr><th>Sección</th><th>Capacidad</th><th>Nodos</th><th>Ítems a activar</th><th>Ya activos</th><th>Intervalo</th></tr></thead>
+      <tbody>{% for r in plan.rows %}<tr><td>{{ r.section }}</td><td>{{ r.label }}</td><td>{{ r.nodes }}</td><td>{{ r.items }}</td><td>{{ r.already }}</td>
+        <td class="small">{% for sec, n in r.intervals.items() | sort %}{{ sec }} s{{ ', ' if not loop.last }}{% else %}—{% endfor %}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% elif ticked %}<p class="muted small">Pulse «Ver qué se activaría» para ver los números antes de confirmar.</p>
+    {% else %}<p class="muted small">Marque una o varias capacidades. Se activan sobre los {{ shown }} nodos del filtro actual.</p>{% endif %}
     <div class="row">
-      <button type="submit">Ver cuántos se activarían</button>
-      <button type="submit" class="primary" formmethod="post" formaction="/m/discovery/bulk/{{ batch }}/review/apply"{% if not ticked %} disabled{% endif %}>Activar la selección en los {{ shown }} nodos</button>
+      <button type="submit">Ver qué se activaría</button>
+      <button type="submit" class="primary" formmethod="post" formaction="/m/discovery/bulk/{{ batch }}/review/apply"{% if not plan or not plan.items and not plan.already %} disabled{% endif %}>Confirmar y activar en los {{ shown }} nodos</button>
     </div>
+    {% if plan %}<input type="hidden" name="expect_items" value="{{ plan.items }}"><input type="hidden" name="expect_nodes" value="{{ plan.nodes }}">{% endif %}
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  </form>
-  <p class="muted small">Se activa por tandas sobre el catálogo guardado. Lo que quede «pendiente de verificar» se puede activar cuando termine su discovery: vuelva a aplicar la misma selección. Para cubrir una capacidad que un equipo no expone, abra el detalle de «No observada» (ítem por OID, MIB o script).</p>
-</section>
+    <p class="muted small">Se activa por tandas sobre el catálogo guardado. Lo que quede «pendiente» se puede activar cuando termine su discovery: vuelva a aplicar la misma selección. El botón de confirmar solo funciona con los números que usted acaba de ver.</p>
+  </section>
+</form>
 {% if held %}
 <section class="card">
   <h2>Cerrar la revisión</h2>

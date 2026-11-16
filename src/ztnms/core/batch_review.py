@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """The batch screen of an import: «Elegir qué monitorear» and «Verificar el resultado».
 
 Everything here works on the catalog the discovery SAVED (``catalog_item``): choosing and applying
@@ -27,6 +28,19 @@ from ztnms.core.models import Node, NodeStage, Site
 from ztnms.core.policy import Category
 
 OTHER = "*"  # the items of a category that no capability of the vocabulary names
+# The screen's sections, in order, and the catalog categories each one gathers.
+SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("salud", "Salud", ("base", "environment")),
+    ("interfaces", "Interfaces", ("interfaces",)),
+    ("opticas", "Ópticas", ("optics",)),
+    ("routing", "Routing", ("protocols",)),
+    ("mpls", "MPLS", ("mpls",)),
+    ("topologia", "Topología", ("lldp",)),
+    ("alarmas", "Alarmas", ("alarms",)),
+    ("transporte", "Transporte", ("transport_radio",)),
+)
+SECTION_OF = {cat: key for key, _label, cats in SECTIONS for cat in cats}
+SECTION_LABEL = {key: label for key, label, _cats in SECTIONS}
 STATE_LABELS = {
     "complete": "completo",
     "partial": "parcial",
@@ -67,6 +81,25 @@ class Filters:
 
 
 @dataclass(slots=True)
+class OtherStat:
+    """A discovered metric no capability of the vocabulary names («Otras capacidades descubiertas»)."""
+
+    category: str
+    metric: str
+    found: set[int] = field(default_factory=set)
+    items: int = 0
+    active: int = 0
+
+    @property
+    def field(self) -> str:
+        return f"metric_{self.category}__{self.metric}"
+
+    @property
+    def section(self) -> str:
+        return SECTION_OF.get(self.category, "otras")
+
+
+@dataclass(slots=True)
 class GroupStat:
     category: str
     key: str  # capability key, or OTHER
@@ -82,6 +115,10 @@ class GroupStat:
     @property
     def field(self) -> str:
         return f"cap_{self.category}__{self.key}" if self.key != OTHER else f"other_{self.category}"
+
+    @property
+    def section(self) -> str:
+        return SECTION_OF.get(self.category, "otras")
 
 
 def _state(
@@ -178,15 +215,18 @@ def counts(all_nodes: list[BatchNode]) -> dict[str, int]:
     return out
 
 
-async def groups(db: AsyncSession, batch_nodes: list[BatchNode]) -> list[GroupStat]:
-    """The capabilities (grouped by category) with where each one was found, was not observed after
-    a complete discovery, or cannot be told yet."""
+async def groups(
+    db: AsyncSession, batch_nodes: list[BatchNode]
+) -> tuple[list[GroupStat], list[OtherStat]]:
+    """The capabilities of the vocabulary (with where each one was found, was not observed after a
+    complete discovery, or cannot be told yet) and, apart, the discovered metrics outside it."""
     stats: dict[tuple[str, str], GroupStat] = {}
     for cat in Category:
         for cap in expected.of(cat.value):
             stats[(cat.value, cap.key)] = GroupStat(
                 cat.value, cap.key, cap.label, cap.help, cap.star
             )
+    others: dict[tuple[str, str], OtherStat] = {}
     ids = [n.id for n in batch_nodes]
     if ids:
         rows = await db.execute(
@@ -199,50 +239,76 @@ async def groups(db: AsyncSession, batch_nodes: list[BatchNode]) -> list[GroupSt
             {"ids": ids},
         )
         for node_id, category, metric, n, active in rows.all():
-            key = expected.capability_of(category, metric) or OTHER
-            st = stats.get((category, key))
-            if st is None:  # items outside the vocabulary of that category
-                st = stats[(category, key)] = GroupStat(category, OTHER, "Otros de esta categoría")
+            key = expected.capability_of(category, metric)
+            if key is None:  # outside the vocabulary: «Otras capacidades descubiertas»
+                other = others.setdefault((category, metric), OtherStat(category, metric))
+                other.found.add(int(node_id))
+                other.items += int(n)
+                other.active += int(active)
+                continue
+            st = stats[(category, key)]
             st.found.add(int(node_id))
             st.items += int(n)
             st.active += int(active)
     by_id = {n.id: n for n in batch_nodes}
     out: list[GroupStat] = []
-    for (_category, key), st in stats.items():
-        if key == OTHER and not st.found:
-            continue  # nothing outside the vocabulary: no «otros» row
+    for st in stats.values():
         for nid, node in by_id.items():
             if nid in st.found:
                 continue
             (st.absent if node.state == "complete" else st.pending).append(nid)
         out.append(st)
     order = {c.value: i for i, c in enumerate(Category)}
-    out.sort(key=lambda s: (order.get(s.category, 99), s.key == OTHER))
-    return out
+    out.sort(key=lambda g: (order.get(g.category, 99),))
+    return out, sorted(others.values(), key=lambda o: (order.get(o.category, 99), o.metric))
 
 
 # --- choosing and applying ----------------------------------------------------------------
 
 
-def rules_from_selection(form: Any) -> list[monpolicy.RuleView]:
-    """The saved-selection rules of the ticked capabilities (the same ``Match.only`` the policies
-    use): per category the ticked keys, and every other item of it when «otros» is ticked."""
-    rules: list[monpolicy.RuleView] = []
+@dataclass(slots=True)
+class Selection:
+    """What the operator ticked: capabilities of the vocabulary (as ``monpolicy`` rules) and
+    discovered metrics outside it (category -> metric keys)."""
+
+    rules: list[monpolicy.RuleView] = field(default_factory=list)
+    metrics: dict[str, set[str]] = field(default_factory=dict)
+
+    def __bool__(self) -> bool:
+        return bool(self.rules or self.metrics)
+
+    def fields(self) -> list[str]:
+        out = [f"cap_{r.category}__{k}" for r in self.rules for k in (r.match.only or [])]
+        out += [f"metric_{c}__{m}" for c, ms in self.metrics.items() for m in sorted(ms)]
+        return out
+
+
+def selection_from_form(form: Any) -> Selection:
+    """The ticked capabilities (``cap_<category>__<key>``), the ticked «otras» metrics
+    (``metric_<category>__<metric>``) and, for older clients, ``other_<category>``."""
+    sel = Selection()
     for cat in Category:
         keys = [
             cap.key for cap in expected.of(cat.value) if form.get(f"cap_{cat.value}__{cap.key}")
         ]
         other = bool(form.get(f"other_{cat.value}"))
-        if not keys and not other:
-            continue
-        rules.append(
-            monpolicy.RuleView(
-                cat.value,
-                monpolicy.Match(select="all" if other else "recommended", only=keys),
-                None,
+        if keys or other:
+            sel.rules.append(
+                monpolicy.RuleView(
+                    cat.value,
+                    monpolicy.Match(select="all" if other else "recommended", only=keys),
+                    None,
+                )
             )
-        )
-    return rules
+        prefix = f"metric_{cat.value}__"
+        chosen = {k[len(prefix) :] for k, v in form.items() if k.startswith(prefix) and v}
+        if chosen:
+            sel.metrics[cat.value] = chosen
+    return sel
+
+
+def rules_from_selection(form: Any) -> list[monpolicy.RuleView]:
+    return selection_from_form(form).rules
 
 
 def selection_from_policy(rules: list[monpolicy.RuleView]) -> dict[str, str]:
@@ -258,20 +324,120 @@ def selection_from_policy(rules: list[monpolicy.RuleView]) -> dict[str, str]:
             keys = [c.key for c in caps if c.star]
         for k in keys:
             ticked[f"cap_{r.category}__{k}"] = "1"
-        if r.match.select == "all":
-            ticked[f"other_{r.category}"] = "1"
     return ticked
 
 
-async def preview(
-    db: AsyncSession, rules: list[monpolicy.RuleView], node_ids: list[int]
-) -> tuple[monpolicy.Preview, int]:
-    return await monpolicy.preview_nodes(db, rules, node_ids)
+@dataclass(slots=True)
+class PlanRow:
+    """One line of the confirmation: what turning on a capability would do, on the filtered nodes."""
+
+    section: str
+    label: str
+    nodes: int = 0  # nodes where at least one item would be turned on
+    items: int = 0
+    already: int = 0  # items already active, left as they are
+    intervals: dict[int, int] = field(default_factory=dict)  # seconds -> items
+
+
+@dataclass(slots=True)
+class Plan:
+    rows: list[PlanRow] = field(default_factory=list)
+    items: int = 0
+    nodes: int = 0
+    already: int = 0
+    intervals: dict[int, int] = field(default_factory=dict)
+    todo_by_node: dict[int, int] = field(default_factory=dict)
+
+
+def _label_of(category: str, metric: str) -> tuple[str, str]:
+    key = expected.capability_of(category, metric)
+    section = SECTION_LABEL.get(SECTION_OF.get(category, ""), "Otras capacidades")
+    if key is None:
+        return section, f"{metric} ({category})"
+    cap = next(c for c in expected.of(category) if c.key == key)
+    return section, cap.label
+
+
+async def _metric_items(
+    db: AsyncSession, metrics: dict[str, set[str]], node_ids: list[int]
+) -> list[tuple[Any, Any]]:
+    """Catalog items (with their monitored item, if any) of the chosen outside-the-vocabulary metrics."""
+    from sqlalchemy import or_
+
+    from ztnms.core.models import CatalogItem, MonitoredItem
+
+    if not metrics or not node_ids:
+        return []
+    cond = or_(
+        *[
+            (CatalogItem.category == c) & CatalogItem.metric_key.in_(sorted(ms))
+            for c, ms in metrics.items()
+        ]
+    )
+    res = await db.execute(
+        select(CatalogItem, MonitoredItem)
+        .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+        .where(CatalogItem.node_id.in_(node_ids), CatalogItem.gone_at.is_(None), cond)
+    )
+    excluded = {
+        nid: monpolicy.overrides_of(attrs)[1]
+        for nid, attrs in (
+            await db.execute(select(Node.id, Node.attrs).where(Node.id.in_(node_ids)))
+        ).all()
+    }
+    return [
+        (item, mon)
+        for item, mon in res.all()
+        if monpolicy.item_key(item) not in excluded.get(item.node_id, ())
+    ]
+
+
+async def plan(db: AsyncSession, sel: Selection, node_ids: list[int]) -> Plan:
+    """What applying the selection would do, per capability: nodes, items, interval and which
+    items were already active (they are left as they are; the operator's exceptions are kept)."""
+    rows: dict[tuple[str, str], PlanRow] = {}
+    nodes_by_row: dict[tuple[str, str], set[int]] = {}
+    out = Plan()
+
+    def add(
+        category: str, metric: str, node_id: int, interval: int | None, was_active: bool
+    ) -> None:
+        section, label = _label_of(category, metric)
+        row = rows.setdefault((section, label), PlanRow(section, label))
+        if was_active:
+            row.already += 1
+            out.already += 1
+            return
+        row.items += 1
+        out.items += 1
+        sec = int(interval or 0)
+        row.intervals[sec] = row.intervals.get(sec, 0) + 1
+        out.intervals[sec] = out.intervals.get(sec, 0) + 1
+        nodes_by_row.setdefault((section, label), set()).add(node_id)
+        out.todo_by_node[node_id] = out.todo_by_node.get(node_id, 0) + 1
+
+    if sel.rules:
+        todo, existing = await monpolicy.plan_detail(db, sel.rules, node_ids)
+        for item, rule in todo:
+            add(item.category, item.metric_key, item.node_id,
+                rule.interval_s or item.suggested_interval_s, False)  # fmt: skip
+        for item, _rule in existing:
+            add(item.category, item.metric_key, item.node_id, None, True)
+    for item, mon in await _metric_items(db, sel.metrics, node_ids):
+        add(
+            item.category, item.metric_key, item.node_id, item.suggested_interval_s, mon is not None
+        )
+    for key, row in rows.items():
+        row.nodes = len(nodes_by_row.get(key, ()))
+    order = {label: i for i, (_k, label, _c) in enumerate(SECTIONS)}
+    out.rows = sorted(rows.values(), key=lambda r: (order.get(r.section, 99), r.label))
+    out.nodes = len(out.todo_by_node)
+    return out
 
 
 async def apply(
     db: AsyncSession,
-    rules: list[monpolicy.RuleView],
+    sel: Selection,
     node_ids: list[int],
     *,
     user_id: int | None,
@@ -279,13 +445,30 @@ async def apply(
 ) -> monpolicy.Preview:
     """Turn the selection on over the SAVED catalog, ``chunk`` nodes per transaction (a crash keeps
     what was done; repeating it continues and creates nothing twice). No device is contacted."""
+    from ztnms.core.models import MonitoredItem
+
     total = monpolicy.Preview(nodes=len(node_ids))
     for i in range(0, len(node_ids), chunk):
-        part = await monpolicy.apply_rules(db, rules, node_ids[i : i + chunk], user_id=user_id)
-        total.to_activate += part.to_activate
-        total.already += part.already
-        for k, v in part.by_category.items():
-            total.by_category[k] = total.by_category.get(k, 0) + v
+        part_ids = node_ids[i : i + chunk]
+        if sel.rules:
+            part = await monpolicy.apply_rules(db, sel.rules, part_ids, user_id=user_id)
+            total.to_activate += part.to_activate
+            total.already += part.already
+            for k, v in part.by_category.items():
+                total.by_category[k] = total.by_category.get(k, 0) + v
+        for item, mon in await _metric_items(db, sel.metrics, part_ids):
+            if mon is not None:
+                total.already += 1
+                continue
+            db.add(
+                MonitoredItem(
+                    catalog_item_id=item.id, interval_s=item.suggested_interval_s, enabled=True,
+                    origin=monpolicy.ORIGIN, created_by=user_id,
+                )
+            )  # fmt: skip
+            total.to_activate += 1
+            total.by_category[item.category] = total.by_category.get(item.category, 0) + 1
+        await db.flush()
         await db.commit()
     return total
 
@@ -301,3 +484,65 @@ async def close_review(db: AsyncSession, batch: str) -> int:
         {"b": batch},
     )
     return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
+# --- why a capability is missing, and what can be done -------------------------------------------
+
+
+def gap_reason(
+    node: BatchNode, category: str, *, cli_installed: bool
+) -> tuple[str, list[dict[str, Any]]]:
+    """The KNOWN reason a capability is not in a node's catalog and the actions that fit it: retry
+    the discovery, verify the SSH identity, or cover it with a probed OID, an imported MIB or an
+    authorized command (the closed list of the profile). With no evidence it says so."""
+    retry = {"kind": "retry", "label": "Reintentar el discovery", "post": True}
+    ssh = {
+        "kind": "ssh", "label": "Verificar la clave SSH", "url": f"/m/cli/nodes/{node.id}#identidad",
+        "post": False,
+    }  # fmt: skip
+    cover = [
+        {"kind": "oid", "label": "Probar un OID", "url": f"/inventory/nodes/{node.id}#monitor-section"},
+        {"kind": "mib", "label": "Importar una MIB", "url": "/m/mibdb/"},
+        {"kind": "script", "label": "Incorporar un comando autorizado",
+         "url": f"/inventory/nodes/{node.id}#monitor-section"},
+    ]  # fmt: skip
+    cli_blocked = node.ssh in ("pending", "unregistered", "changed") or node.lldp_waits_identity
+    if category == "lldp" and cli_blocked:
+        return (
+            "Topología se descubre por CLI y la identidad SSH del equipo no está verificada: "
+            "no se le han enviado credenciales.",
+            [ssh] if cli_installed else [],
+        )
+    if node.state == "failed":
+        return f"El discovery falló: {node.detail or 'sin detalle'}.", [retry]
+    if node.state == "partial":
+        return (
+            f"El discovery quedó incompleto ({node.detail or 'sin detalle'}): todavía no se puede "
+            "afirmar que el equipo no la tenga.",
+            [retry],
+        )
+    if node.state == "pending":
+        return "El discovery de este equipo todavía no terminó: no se pudo verificar.", [retry]
+    return (
+        f"El discovery se completó y el equipo (familia {node.family}) no la expone en lo que "
+        "consulta su perfil, ni por las tablas estándar.",
+        cover,
+    )
+
+
+async def found_rows(
+    db: AsyncSession, node_ids: list[int], category: str, metrics: list[str]
+) -> dict[int, tuple[int, int]]:
+    """node -> (items, already active) of the given metrics of a category, from the saved catalog."""
+    if not node_ids or not metrics:
+        return {}
+    rows = await db.execute(
+        text(
+            "SELECT c.node_id, count(*) AS n, count(m.id) AS active "
+            "FROM catalog_item c LEFT JOIN monitored_item m ON m.catalog_item_id = c.id "
+            "WHERE c.node_id = ANY(:ids) AND c.gone_at IS NULL AND c.category = :cat "
+            "AND c.metric_key = ANY(:metrics) GROUP BY c.node_id"
+        ),
+        {"ids": node_ids, "cat": category, "metrics": metrics},
+    )
+    return {int(n): (int(i), int(a)) for n, i, a in rows.all()}

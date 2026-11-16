@@ -1,20 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Capacidad sin observar{% endblock %}
+{% block title %}Brechas{% endblock %}
 {% block content %}
-<h1>{{ stat.label }}: {{ 'no observada' if kind == 'absent' else 'pendiente de verificar' }}</h1>
+<h1>{{ section }} · {{ stat.label }}: {{ 'no observada' if kind == 'absent' else 'pendiente de verificar' }}</h1>
 <p><a href="/m/discovery/bulk/{{ batch }}/review?{{ flt.query() | urlencode }}">← Elegir qué monitorear</a></p>
-<p class="muted small">{% if kind == 'absent' %}El discovery de estos nodos se completó y esta capacidad no apareció en su catálogo.{% else %}El discovery de estos nodos fue parcial, falló o no ha terminado: todavía no se puede afirmar que no la tengan. Vuelva a intentar su discovery desde el nodo.{% endif %}</p>
+<p class="muted small">{% if kind == 'absent' %}El discovery de estos nodos se completó y esta capacidad no apareció en su catálogo.{% else %}El discovery de estos nodos fue parcial, falló, no terminó o depende de una identidad SSH sin verificar: todavía no se puede afirmar que no la tengan.{% endif %}
+  Cada fila dice el motivo conocido y qué se puede hacer.</p>
+{% if retryable %}
+<form method="post" action="/m/discovery/bulk/{{ batch }}/review/retry" class="inline">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  {% for k, v in flt.query().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <button type="submit">Reintentar el discovery de los nodos con discovery parcial, fallido o sin terminar ({{ retryable }})</button>
+</form>{% endif %}
 <section class="card table-wrap">
   <h2>{{ total }} nodos</h2>
   <table class="table compact">
-    <thead><tr><th>POP</th><th>Nodo</th><th>IP</th><th>Familia</th><th>Discovery</th><th>Cubrirla</th></tr></thead>
-    <tbody>{% for n in rows %}<tr>
-      <td>{{ n.site }}</td><td><a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a></td><td>{{ n.ip }}</td><td>{{ n.family }}</td>
-      <td class="small">{{ states[n.state] }}{% if n.detail %} <span class="muted">· {{ n.detail }}</span>{% endif %}</td>
-      <td class="small"><a href="/inventory/nodes/{{ n.id }}#que-monitorear">ítem por OID, comando CLI o script</a> · <a href="/m/mibdb/">MIBs</a></td></tr>{% endfor %}</tbody>
+    <thead><tr><th>POP</th><th>Nodo</th><th>Familia</th><th>Discovery</th><th>Motivo conocido</th><th>Qué hacer</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td>{{ r.node.site }}</td><td><a href="/inventory/nodes/{{ r.node.id }}">{{ r.node.label }}</a><br><span class="muted small">{{ r.node.ip }}</span></td><td>{{ r.node.family }}</td>
+      <td class="small">{{ states[r.node.state] }}</td>
+      <td class="small">{{ r.reason }}</td>
+      <td class="small">{% for a in r.actions %}
+        {% if a.post %}<form method="post" action="/m/discovery/bulk/{{ batch }}/review/retry" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="node_id" value="{{ r.node.id }}"><button type="submit" class="linkbtn">{{ a.label }}</button></form>
+        {% else %}<a href="{{ a.url }}">{{ a.label }}</a>{% endif %}{{ ' · ' if not loop.last }}{% else %}<span class="muted">sin acción: no hay evidencia para sugerir una</span>{% endfor %}</td></tr>{% endfor %}</tbody>
   </table>
   {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
-    {% if page > 1 %}· <a href="?{{ ({'category': stat.category, 'cap': stat.key, 'kind': kind, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">anterior</a>{% endif %}
-    {% if page < pages %}· <a href="?{{ ({'category': stat.category, 'cap': stat.key, 'kind': kind, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">siguiente</a>{% endif %}</p>{% endif %}
+    {% if page > 1 %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">anterior</a>{% endif %}
+    {% if page < pages %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">siguiente</a>{% endif %}</p>{% endif %}
 </section>
 {% endblock %}

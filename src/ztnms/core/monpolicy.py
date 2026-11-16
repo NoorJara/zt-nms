@@ -195,8 +195,10 @@ async def _plan(
     rules: list[RuleView],
     node_ids: list[int],
     only_items: set[int] | None = None,
+    existing: list[tuple[CatalogItem, RuleView]] | None = None,
 ) -> tuple[list[tuple[CatalogItem, RuleView]], Preview]:
-    """Items to create (with the rule that chose them) and the counters."""
+    """Items to create (with the rule that chose them) and the counters. ``existing`` collects the
+    matched items that already have a monitored item (to say which ones were already active)."""
     prev = Preview(nodes=len(node_ids))
     todo: list[tuple[CatalogItem, RuleView]] = []
     if not node_ids:
@@ -229,6 +231,8 @@ async def _plan(
             continue
         if mon is not None:
             prev.already += 1
+            if existing is not None:
+                existing.append((item, rule))
             continue
         todo.append((item, rule))
         prev.to_activate += 1
@@ -240,6 +244,15 @@ async def preview(
     db: AsyncSession, rules: list[RuleView], node_ids: list[int], only_items: set[int] | None = None
 ) -> Preview:
     return (await _plan(db, rules, node_ids, only_items))[1]
+
+
+async def plan_detail(
+    db: AsyncSession, rules: list[RuleView], node_ids: list[int]
+) -> tuple[list[tuple[CatalogItem, RuleView]], list[tuple[CatalogItem, RuleView]]]:
+    """(items that would be activated, items that were already active) for the rules."""
+    existing: list[tuple[CatalogItem, RuleView]] = []
+    todo, _prev = await _plan(db, rules, node_ids, None, existing)
+    return todo, existing
 
 
 async def preview_nodes(

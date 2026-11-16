@@ -235,10 +235,28 @@ def test_mixed_batch_choose_by_capability_and_verify_first_samples(
     assert int(m.group(1)) > 0
     would = int(m.group(1))
     # activate over the saved catalog; the SNMP node that waits for SSH is activated like the rest
-    ap = web.post(f"{review}/apply", data={"csrf_token": token, **base})
+    nodes_seen = m.group(2)
+    ap = web.post(
+        f"{review}/apply",
+        data={"csrf_token": token, **base, "expect_items": str(would), "expect_nodes": nodes_seen},
+    )
     assert ap.status_code == 303
     assert run(_counts(settings, [_ip(10 + i) for i in range(4)]))["monitored"] == would
-    web.post(f"{review}/apply", data={"csrf_token": token, **base})  # repeated: nothing twice
+    again_page = web.get(review, params=base).text
+    m2 = re.search(
+        r'name="expect_items" value="(\d+)"><input type="hidden" name="expect_nodes" value="(\d+)"',
+        again_page,
+    )
+    assert m2
+    web.post(  # repeated: nothing twice
+        f"{review}/apply",
+        data={
+            "csrf_token": token,
+            **base,
+            "expect_items": m2.group(1),
+            "expect_nodes": m2.group(2),
+        },
+    )
     assert run(_counts(settings, [_ip(10 + i) for i in range(4)]))["monitored"] == would
     assert "<strong>0</strong> ítems" in web.get(review, params=base).text
     # verify: before the poller everything waits for its first sample; then the lab answers

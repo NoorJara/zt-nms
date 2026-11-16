@@ -118,6 +118,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/{batch}/cancel"): "candidate.reject",
     ("POST", "/m/discovery/bulk/{batch}/review/apply"): "batch.activate",
     ("POST", "/m/discovery/bulk/{batch}/review/close"): "batch.review_close",
+    ("POST", "/m/discovery/bulk/{batch}/review/retry"): "batch.retry_discovery",
     ("POST", "/admin/backups/run"): "backup.request",
     ("POST", "/m/mibdb/imports/upload"): "mib.import",
     ("POST", "/m/mibdb/imports/folder"): "mib.import",
@@ -380,7 +381,16 @@ def test_every_write_action_is_audited_without_secrets(
 
             web.post(f"{batch_url}/items/{run(_first_item())}/delete", data={"csrf_token": token})
         if decision == "confirm":  # the batch screen: activate by capability, close the review
-            web.post(f"{batch_url}/review/apply", data={"csrf_token": token, "cap_base__cpu": "1"})
+            web.post(  # the import job has not made nodes yet: the preview is 0 items in 0 nodes
+                f"{batch_url}/review/apply",
+                data={
+                    "csrf_token": token,
+                    "cap_base__cpu": "1",
+                    "expect_items": "0",
+                    "expect_nodes": "0",
+                },
+            )
+            web.post(f"{batch_url}/review/retry", data={"csrf_token": token})
             web.post(f"{batch_url}/review/close", data={"csrf_token": token})
         web.post(f"{batch_url}/{decision}", data={"csrf_token": token})
         if decision == "confirm":

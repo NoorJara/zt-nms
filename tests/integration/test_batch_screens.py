@@ -2,6 +2,7 @@
 """The batch screens (review by capability, results) on synthetic batches: 198.19.0.0/16 nodes, POPs
 TXB01-05. No device is involved: the catalog is what a discovery would have saved."""
 
+import re
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -134,6 +135,26 @@ def web(settings: Settings) -> Iterator[TestClient]:
     cleanup(settings)
 
 
+def _apply(web: TestClient, token: str, sel: dict[str, str], **flt: str) -> Any:
+    """What the screen does: see the numbers of the preview, then confirm exactly those."""
+    pre = web.get(f"/m/discovery/bulk/{BATCH}/review", params={**flt, **sel}).text
+    m = re.search(
+        r'name="expect_items" value="(\d+)"><input type="hidden" name="expect_nodes" value="(\d+)"',
+        pre,
+    )
+    assert m, "the preview did not offer to confirm"
+    return web.post(
+        f"/m/discovery/bulk/{BATCH}/review/apply",
+        data={
+            "csrf_token": token,
+            **flt,
+            **sel,
+            "expect_items": m.group(1),
+            "expect_nodes": m.group(2),
+        },
+    )
+
+
 def _row(page: str, label: str) -> str:
     """The table row of a capability (by its visible label)."""
     start = page.index(f"<strong>{label}</strong>")
@@ -226,20 +247,18 @@ def test_preview_apply_and_repeat_create_nothing_twice(web: TestClient, settings
     run(_exclude(settings, "cpu.usage|"))
     pre = web.get(f"/m/discovery/bulk/{BATCH}/review", params=sel).text
     assert "<strong>239</strong> ítems" in pre
-    r = web.post(f"/m/discovery/bulk/{BATCH}/review/apply", data={"csrf_token": token, **sel})
+    r = _apply(web, token, sel)
     assert r.status_code == 303
     assert "/results" in r.headers["location"]
     assert run(_monitored(settings)) == (239, 239)
     # the same activation again: nothing is duplicated, nothing else changes
-    web.post(f"/m/discovery/bulk/{BATCH}/review/apply", data={"csrf_token": token, **sel})
+    _apply(web, token, sel)
     assert run(_monitored(settings)) == (239, 239)
     again = web.get(f"/m/discovery/bulk/{BATCH}/review", params=sel).text
     assert "<strong>0</strong> ítems" in again
-    assert "239 ya estaban monitoreados" in again
+    assert "<strong>239</strong> ya estaban activos" in again
     # ... and a later selection only adds what is new
-    web.post(
-        f"/m/discovery/bulk/{BATCH}/review/apply", data={"csrf_token": token, "cap_base__ram": "1"}
-    )
+    _apply(web, token, {"cap_base__ram": "1"})
     assert run(_monitored(settings)) == (319, 319)
     audit = run(_activate_audits(settings))
     assert audit >= 3  # every activation is audited
@@ -289,9 +308,7 @@ def test_a_node_with_snmp_ok_and_ssh_pending_can_be_activated(
     page = web.get(f"/m/discovery/bulk/{BATCH}/review").text
     assert "CLI pendiente de verificar" in page
     assert "LLDP queda pendiente por identidad" in page
-    web.post(
-        f"/m/discovery/bulk/{BATCH}/review/apply", data={"csrf_token": token, "cap_base__cpu": "1"}
-    )
+    _apply(web, token, {"cap_base__cpu": "1"})
     assert run(_node_monitored(settings)) > 0  # the SSH-pending node got its SNMP metrics
 
 
@@ -353,10 +370,7 @@ async def _node_monitored(settings: Settings) -> int:
 def test_results_counters_and_their_paginated_lists(web: TestClient, settings: Settings) -> None:
     token = login(web, make_user(settings, UserRole.ADMIN))
     run(_seed(settings, 200))
-    web.post(
-        f"/m/discovery/bulk/{BATCH}/review/apply",
-        data={"csrf_token": token, "cap_base__cpu": "1", "cap_interfaces__estado": "1"},
-    )
+    _apply(web, token, {"cap_base__cpu": "1", "cap_interfaces__estado": "1"})
     total = run(_monitored(settings))[0]
     assert total == 160 * 3  # 80 % of the 200 nodes were scanned (complete + partial): 3 items each
     page = web.get(f"/m/discovery/bulk/{BATCH}/results").text
@@ -507,10 +521,7 @@ def test_a_batch_of_1000_nodes_stays_usable(web: TestClient, settings: Settings)
     assert "<strong>2400</strong> ítems en <strong>800</strong> nodos" in page.text
     ap = timed(
         "apply",
-        lambda: web.post(
-            f"/m/discovery/bulk/{BATCH}/review/apply",
-            data={"csrf_token": token, "cap_base__cpu": "1", "cap_interfaces__estado": "1"},
-        ),
+        lambda: _apply(web, token, {"cap_base__cpu": "1", "cap_interfaces__estado": "1"}),
     )
     assert ap.status_code == 303
     assert run(_monitored(settings)) == (2400, 2400)
@@ -534,10 +545,7 @@ def test_a_batch_of_1000_nodes_stays_usable(web: TestClient, settings: Settings)
     assert gap.status_code == 200
     again = timed(
         "apply again",
-        lambda: web.post(
-            f"/m/discovery/bulk/{BATCH}/review/apply",
-            data={"csrf_token": token, "cap_base__cpu": "1", "cap_interfaces__estado": "1"},
-        ),
+        lambda: _apply(web, token, {"cap_base__cpu": "1", "cap_interfaces__estado": "1"}),
     )
     assert again.status_code == 303
     assert run(_monitored(settings)) == (2400, 2400)  # repeating it duplicated nothing
