@@ -100,3 +100,15 @@ Cada categoría muestra siempre su lista de opciones en español simple (p. ej. 
 ## Excel: la pantalla «asignar columnas» también lleva «Lo que se aplica a este lote»
 
 Cuando el Excel no trae todos los encabezados reconocidos, la pantalla de columnas muestra la misma sección que la de pegar lista/CSV (es el mismo componente, `_bulk_defaults.html`): POP por defecto, credencial SNMP y CLI primaria/respaldo **ya guardadas**, acceso CLI, política de monitoreo y la tabla «Qué monitorear». Valen para las filas que el archivo no resuelve (sin columna de credenciales, o con un POP que no se reconoce). Lo elegido en la pantalla de subida llega preseleccionado. Las credenciales siguen sin leerse jamás de un archivo.
+
+
+## Después de importar: elegir qué monitorear y verificar (lotes de 100 a 1.000 nodos)
+
+1. En la vista previa, **«Importar y descubrir»** crea los nodos y hace el discovery completo (escalonado). El catálogo de cada nodo se **guarda y no se activa nada nuevo** hasta que usted elija
+   («Descubrir y aplicar esta política automáticamente» solo aparece si eligió una selección para el lote, y activa sin revisión).
+2. Al terminar, **«Elegir qué monitorear»** agrupa lo descubierto por capacidad, con filtros por POP, rol, familia y resultado del discovery, y distingue **encontrada**, **no observada**
+   (el discovery del nodo se completó y no estaba) y **pendiente de verificar** (discovery parcial, fallido o sin terminar). Antes de activar dice cuántos ítems y nodos se activarían.
+3. **Activar la selección** trabaja sobre el catálogo guardado, por tandas, sin volver a consultar los equipos; repetirla no duplica nada ni cambia las excepciones de un nodo. Puede activar lo ya
+   descubierto aunque otros nodos del lote sigan pendientes (incluidos los que esperan verificar su clave SSH): vuelva a aplicar la misma selección cuando terminen.
+4. **«Verificar el resultado»** cuenta los ítems como *esperando primera muestra*, *midiendo* (hay una muestra válida posterior a la activación) y *error de lectura*; cada contador abre su lista.
+   Para cubrir una capacidad que un equipo no expone, el detalle de la brecha lleva al nodo (ítem por OID, comando CLI o script) y a las MIBs.

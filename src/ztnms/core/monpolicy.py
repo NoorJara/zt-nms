@@ -242,6 +242,14 @@ async def preview(
     return (await _plan(db, rules, node_ids, only_items))[1]
 
 
+async def preview_nodes(
+    db: AsyncSession, rules: list[RuleView], node_ids: list[int]
+) -> tuple[Preview, int]:
+    """What applying the rules would do, and on how many nodes an item would be turned on."""
+    todo, prev = await _plan(db, rules, node_ids)
+    return prev, len({item.node_id for item, _rule in todo})
+
+
 async def apply_rules(
     db: AsyncSession,
     rules: list[RuleView],

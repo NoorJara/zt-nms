@@ -1158,6 +1158,18 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)
 
 
+async def _batch_discovery(db: Any, batch: str) -> dict[str, Any]:
+    """How the discovery of the batch nodes is going (complete, partial, failed, unfinished)."""
+    from ztnms.core import batch_review
+
+    found = await batch_review.nodes(db, batch)
+    return {
+        "disc": batch_review.counts(found),
+        "disc_labels": batch_review.STATE_LABELS,
+        "disc_total": len(found),
+    }
+
+
 async def _batch_ssh(db: Any, batch: str) -> dict[str, int]:
     """How many nodes of an import batch wait for their SSH identity to be verified (their CLI and
     LLDP wait; their SNMP discovery does not)."""
@@ -1190,7 +1202,7 @@ async def bulk_progress(request: Request, db: DB, info: Adder, batch: str) -> Re
     )
     return render(
         request, page, info, batch=batch, job=import_jobs.job_dict(job),
-        ssh=await _batch_ssh(db, batch),
+        ssh=await _batch_ssh(db, batch), **await _batch_discovery(db, batch),
     )  # fmt: skip
 
 
@@ -1227,3 +1239,8 @@ async def bulk_discard(request: Request, db: DB, info: Adder, batch: str) -> Res
     )
     await db.commit()
     return RedirectResponse("/m/discovery/bulk?discarded=1", status_code=303)
+
+
+from ztnms.modules.discovery.batch_routes import batch_pages  # noqa: E402
+
+pages.include_router(batch_pages)

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Elegir qué monitorear{% endblock %}
+{% block content %}
+<h1>Elegir qué monitorear</h1>
+<p class="muted">{{ label }} · {{ total }} nodos. Esto trabaja sobre el <strong>catálogo que ya guardó el discovery</strong>: no vuelve a consultar los equipos, y repetir una activación no duplica nada ni cambia las excepciones de un nodo.
+  <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">Avance de la importación</a></p>
+{% if activated is not none %}<p class="alert ok" role="status">{{ activated }} ítems activados.</p>{% endif %}
+{% if closed is not none %}<p class="alert ok" role="status">Revisión cerrada: {{ closed }} nodos vuelven a seguir las políticas.</p>{% endif %}
+<section class="card">
+  <h2>Resultado del discovery</h2>
+  <p>{% for k, label_ in states.items() %}<a class="lv lv-{{ {'complete': 'ok', 'partial': 'warn', 'failed': 'down', 'pending': 'na'}[k] }}" href="?{{ {'state': k, 'site': flt.site, 'role': flt.role, 'family': flt.family} | urlencode }}">{{ label_ }}: {{ counts[k] }}</a> {% endfor %}
+    {% if flt.state or flt.site or flt.role or flt.family %}· <a href="?">quitar filtros</a>{% endif %}</p>
+  {% if ssh_pending or ssh_changed %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh_pending }} nodos{% if ssh_changed %} (y {{ ssh_changed }} con la clave SSH cambiada){% endif %}: su SNMP sigue y puede activar lo ya descubierto; LLDP queda pendiente por identidad{% if lldp_waiting %} ({{ lldp_waiting }} nodos){% endif %}. <a href="/m/cli/hostkeys">Verificar claves SSH</a></p>{% endif %}
+  <form method="get" class="row">
+    {% for name, label_ in (('site', 'POP'), ('role', 'Rol'), ('family', 'Familia'), ('state', 'Resultado del discovery')) %}
+    <label>{{ label_ }} <select name="{{ name }}"><option value="">(todos)</option>
+      {% for v, l in facets[name] %}<option value="{{ v }}"{% if flt[name] == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    {% endfor %}
+    <button type="submit">Filtrar</button> <span class="muted small">{{ shown }} de {{ total }} nodos</span>
+  </form>
+</section>
+<section class="card table-wrap">
+  <h2>Capacidades</h2>
+  <form method="get" class="row">
+    {% for k, v in flt.query().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label>Empezar desde una política guardada <select name="policy"><option value="">(ninguna)</option>{% for p in policies %}<option value="{{ p.id }}"{% if policy_id == p.id | string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+    <button type="submit">Marcar como esa política</button>
+  </form>
+  <form method="get" id="sel">
+    {% for k, v in flt.query().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <table class="table compact">
+      <thead><tr><th></th><th>Capacidad</th><th title="El catálogo del nodo tiene al menos un ítem de esta capacidad">Encontrada</th>
+        <th title="No está, y el discovery del nodo se completó: se buscó y no la tiene">No observada (discovery completo)</th>
+        <th title="No está, pero el discovery fue parcial, falló o no ha terminado: aún no se puede afirmar">Pendiente de verificar</th></tr></thead>
+      <tbody>
+      {% set ns = namespace(cat='') %}
+      {% for g in groups %}
+      {% if g.category != ns.cat %}{% set ns.cat = g.category %}<tr class="group"><th colspan="5">{{ g.category | replace('_', ' ') }}</th></tr>{% endif %}
+      <tr>
+        <td><input type="checkbox" form="sel" name="{{ g.field }}" value="1"{% if ticked.get(g.field) %} checked{% endif %} aria-label="{{ g.label }}"></td>
+        <td><strong>{{ g.label }}</strong>{% if g.star %} <span title="viene marcada por defecto">★</span>{% endif %}{% if g.help %}<br><span class="muted small">{{ g.help }}</span>{% endif %}</td>
+        <td>{{ g.found | length }} nodos · {{ g.items }} ítems{% if g.active %} <span class="muted small">({{ g.active }} ya monitoreados)</span>{% endif %}</td>
+        <td>{% if g.absent %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'absent'} | dictsort | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.absent | length }} nodos</a>{% else %}—{% endif %}</td>
+        <td>{% if g.pending %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'pending'} | dictsort | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.pending | length }} nodos</a>{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if preview %}<p class="alert ok" role="status">Con esta selección se activarían <strong>{{ preview.n_items }}</strong> ítems en <strong>{{ preview.nodes }}</strong> nodos{% if preview.already %} ({{ preview.already }} ya estaban monitoreados y no se tocan){% endif %}.</p>{% elif ticked %}<p class="muted small">Marque capacidades y pulse «Ver cuántos se activarían».</p>{% endif %}
+    <div class="row">
+      <button type="submit">Ver cuántos se activarían</button>
+      <button type="submit" class="primary" formmethod="post" formaction="/m/discovery/bulk/{{ batch }}/review/apply"{% if not ticked %} disabled{% endif %}>Activar la selección en los {{ shown }} nodos</button>
+    </div>
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  </form>
+  <p class="muted small">Se activa por tandas sobre el catálogo guardado. Lo que quede «pendiente de verificar» se puede activar cuando termine su discovery: vuelva a aplicar la misma selección. Para cubrir una capacidad que un equipo no expone, abra el detalle de «No observada» (ítem por OID, MIB o script).</p>
+</section>
+{% if held %}
+<section class="card">
+  <h2>Cerrar la revisión</h2>
+  <p class="small">{{ held }} nodos de este lote esperan su revisión: el discovery guarda su catálogo pero ninguna política activa ítems nuevos por sí sola. Al cerrarla, vuelven a seguir las políticas como cualquier nodo.</p>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/review/close" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Cerrar la revisión del lote</button></form>
+</section>{% endif %}
+{% endblock %}

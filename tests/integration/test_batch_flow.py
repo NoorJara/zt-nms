@@ -148,3 +148,135 @@ async def _site_of(settings: Settings, ips: list[str]) -> int:
 
 
 _ = re  # (re is used by the tests added with the review screen)
+
+
+async def _ids_by_ip(settings: Settings, ips: list[str]) -> dict[str, int]:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            rows = (
+                await db.execute(
+                    select(func.host(Node.mgmt_ip), Node.id).where(func.host(Node.mgmt_ip).in_(ips))
+                )
+            ).all()
+            return {ip: int(i) for ip, i in rows}
+    finally:
+        await engine.dispose()
+
+
+async def _tick_poller(settings: Settings) -> int:
+    from ztnms.modules.poller.worker import Poller
+
+    engine = create_engine(settings, pool_size=5)
+    try:
+        poller = Poller(create_session_factory(engine), settings)
+        started = await poller.tick()
+        await poller.drain()
+        return started
+    finally:
+        await engine.dispose()
+
+
+def test_mixed_batch_choose_by_capability_and_verify_first_samples(
+    web: TestClient, settings: Settings, fifty_nodes: None
+) -> None:
+    """Real discovery of a mixed batch (complete, partial, failed; one node with SSH to verify),
+    the choice by capability over the saved catalog, an activation repeated without duplicates and
+    the first real samples from the lab (snmpsim)."""
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    for i in range(3):  # the lab node 10 + i answers to the community with its own index
+        create_credential(
+            web, token, f"{PREFIX}mx-{i:02d}", version="v2c", community=f"{COMMUNITY}-{10 + i:02d}"
+        )
+    create_credential(web, token, f"{PREFIX}mx-03", version="v2c", community="not-the-community")
+    site = f"{PREFIX}Sitio mixto"
+    site_id = create_site(web, token, site)
+    lines = ["ip,nombre,sitio,rol,vendor,modelo,perfil"]
+    for i in range(4):
+        lines.append(f"{_ip(10 + i)},mx-{i:02d},{site},acceso,,,{PREFIX}mx-{i:02d}")
+    r = web.post(
+        "/m/discovery/bulk", data={"csrf_token": token, "role": "otro", "list": "\n".join(lines)}
+    )
+    url = r.headers["location"].split("?")[0]
+    batch = url.rsplit("/", 1)[-1]
+    assert (
+        web.post(f"{url}/confirm", data={"csrf_token": token, "action": "review"}).status_code
+        == 303
+    )
+    assert run(_drain_jobs(settings)) == ["done"]
+    ids = run(_ids_by_ip(settings, [_ip(10 + i) for i in range(4)]))
+    # node 2: a tiny discovery budget -> a PARTIAL discovery; node 0 uses SSH (key not verified)
+    pol = web.post(
+        f"/inventory/policies/node/{ids[_ip(12)]}",
+        data={"csrf_token": token, "catalog_mode": "auto", "discovery_max_pdus": "10"},
+    )
+    assert pol.status_code == 303, pol.text
+    web.post(f"/m/cli/nodes/{ids[_ip(10)]}/access", data={"csrf_token": token, "cli_method": "ssh"})
+    run(_set_ssh(settings, ids[_ip(10)]))
+    run(_queue_discovery(settings, site_id))
+    drain(settings)
+
+    review = f"/m/discovery/bulk/{batch}/review"
+    page = web.get(review).text
+    assert "completo: 2" in page, page[page.index("Resultado del discovery") :][:600]
+    assert "parcial: 1" in page
+    assert "falló: 1" in page  # the wrong community: said as failed, not hidden
+    assert "CLI pendiente de verificar" in page  # node 0: SNMP fine, SSH identity not verified
+    held = run(_counts(settings, [_ip(10 + i) for i in range(4)]))
+    assert held["monitored"] == 0  # review mode: the catalog is saved, nothing is active
+    assert held["catalog"] > 0
+    # capabilities: CPU/uptime found where they exist; the failed node can only be «pendiente»
+    base = {"cap_base__uptime": "1", "cap_interfaces__estado": "1"}
+    pre = web.get(review, params=base).text
+    m = re.search(
+        r"se activarían <strong>(\d+)</strong> ítems en <strong>(\d+)</strong> nodos", pre
+    )
+    assert m
+    assert int(m.group(1)) > 0
+    would = int(m.group(1))
+    # activate over the saved catalog; the SNMP node that waits for SSH is activated like the rest
+    ap = web.post(f"{review}/apply", data={"csrf_token": token, **base})
+    assert ap.status_code == 303
+    assert run(_counts(settings, [_ip(10 + i) for i in range(4)]))["monitored"] == would
+    web.post(f"{review}/apply", data={"csrf_token": token, **base})  # repeated: nothing twice
+    assert run(_counts(settings, [_ip(10 + i) for i in range(4)]))["monitored"] == would
+    assert "<strong>0</strong> ítems" in web.get(review, params=base).text
+    # verify: before the poller everything waits for its first sample; then the lab answers
+    res = f"/m/discovery/bulk/{batch}/results"
+    first = web.get(res).text
+    assert (
+        f'<span class="tile-n">{would}</span><span class="tile-l">esperando primera muestra'
+        in first
+    )
+    assert run(_tick_poller(settings)) >= 1
+    after = web.get(res).text
+    n_measuring = int(
+        re.search(r'<span class="tile-n">(\d+)</span><span class="tile-l">midiendo', after).group(1)
+    )  # type: ignore[union-attr]
+    n_error = int(
+        re.search(
+            r'<span class="tile-n">(\d+)</span><span class="tile-l">error de lectura', after
+        ).group(1)
+    )  # type: ignore[union-attr]
+    n_wait = int(
+        re.search(
+            r'<span class="tile-n">(\d+)</span><span class="tile-l">esperando primera muestra',
+            after,
+        ).group(1)
+    )  # type: ignore[union-attr]
+    assert n_measuring + n_error + n_wait == would
+    assert n_measuring > 0  # the first valid samples from the lab devices
+    opened = web.get(res, params={"show": "measuring"}).text
+    assert "última muestra válida" in opened
+
+
+async def _set_ssh(settings: Settings, node_id: int) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            node = await db.get(Node, node_id)
+            assert node is not None
+            node.cli_method = "ssh"
+            await db.commit()
+    finally:
+        await engine.dispose()

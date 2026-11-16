@@ -116,6 +116,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/{batch}/items/test"): "batch_item.test",
     ("POST", "/m/discovery/bulk/{batch}/items/{item_id}/delete"): "batch_item.delete",
     ("POST", "/m/discovery/bulk/{batch}/cancel"): "candidate.reject",
+    ("POST", "/m/discovery/bulk/{batch}/review/apply"): "batch.activate",
+    ("POST", "/m/discovery/bulk/{batch}/review/close"): "batch.review_close",
     ("POST", "/admin/backups/run"): "backup.request",
     ("POST", "/m/mibdb/imports/upload"): "mib.import",
     ("POST", "/m/mibdb/imports/folder"): "mib.import",
@@ -377,6 +379,9 @@ def test_every_write_action_is_audited_without_secrets(
                     await eng.dispose()
 
             web.post(f"{batch_url}/items/{run(_first_item())}/delete", data={"csrf_token": token})
+        if decision == "confirm":  # the batch screen: activate by capability, close the review
+            web.post(f"{batch_url}/review/apply", data={"csrf_token": token, "cap_base__cpu": "1"})
+            web.post(f"{batch_url}/review/close", data={"csrf_token": token})
         web.post(f"{batch_url}/{decision}", data={"csrf_token": token})
         if decision == "confirm":
             run(_drain_jobs(settings))  # the import runs in the background: leave no job behind

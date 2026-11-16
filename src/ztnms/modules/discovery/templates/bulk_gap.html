@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Capacidad sin observar{% endblock %}
+{% block content %}
+<h1>{{ stat.label }}: {{ 'no observada' if kind == 'absent' else 'pendiente de verificar' }}</h1>
+<p><a href="/m/discovery/bulk/{{ batch }}/review?{{ flt.query() | urlencode }}">← Elegir qué monitorear</a></p>
+<p class="muted small">{% if kind == 'absent' %}El discovery de estos nodos se completó y esta capacidad no apareció en su catálogo.{% else %}El discovery de estos nodos fue parcial, falló o no ha terminado: todavía no se puede afirmar que no la tengan. Vuelva a intentar su discovery desde el nodo.{% endif %}</p>
+<section class="card table-wrap">
+  <h2>{{ total }} nodos</h2>
+  <table class="table compact">
+    <thead><tr><th>POP</th><th>Nodo</th><th>IP</th><th>Familia</th><th>Discovery</th><th>Cubrirla</th></tr></thead>
+    <tbody>{% for n in rows %}<tr>
+      <td>{{ n.site }}</td><td><a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a></td><td>{{ n.ip }}</td><td>{{ n.family }}</td>
+      <td class="small">{{ states[n.state] }}{% if n.detail %} <span class="muted">· {{ n.detail }}</span>{% endif %}</td>
+      <td class="small"><a href="/inventory/nodes/{{ n.id }}#que-monitorear">ítem por OID, comando CLI o script</a> · <a href="/m/mibdb/">MIBs</a></td></tr>{% endfor %}</tbody>
+  </table>
+  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
+    {% if page > 1 %}· <a href="?{{ ({'category': stat.category, 'cap': stat.key, 'kind': kind, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">anterior</a>{% endif %}
+    {% if page < pages %}· <a href="?{{ ({'category': stat.category, 'cap': stat.key, 'kind': kind, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">siguiente</a>{% endif %}</p>{% endif %}
+</section>
+{% endblock %}

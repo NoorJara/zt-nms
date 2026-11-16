@@ -3,12 +3,14 @@
     <span class="muted small">· fase: {{ 'creando POPs y nodos' if job.phase == 'create' else 'incorporando nodos (discovery escalonado)' }}</span></h2>
   <progress max="100" value="{{ job.percent }}" aria-label="avance">{{ job.percent }}%</progress>
   <p>{{ job.done }} de {{ job.total }} filas procesadas ({{ job.percent }}%) · <strong>{{ job.nodes_created }}</strong> nodos creados.</p>
-  {% if job.discover %}<p>Discovery: {{ job.queued_for_discovery }} de {{ job.to_discover }} nodos lanzados · {{ job.discovered }} incorporados.</p>{% endif %}
+  {% if job.discover %}<p>Discovery: {{ job.queued_for_discovery }} de {{ job.to_discover }} nodos lanzados · {{ job.discovered }} incorporados.
+    {% if disc_total %}<br><span class="small">Resultado: {% for k, l in disc_labels.items() %}{{ l }} <strong>{{ disc[k] }}</strong>{{ ' · ' if not loop.last }}{% endfor %}.</span>{% endif %}</p>{% endif %}
   {% if job.message %}<p class="muted">{{ job.message }}</p>{% endif %}
   {% if ssh and (ssh.pending or ssh.changed) %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh.pending }} nodos de este lote esperan que se verifique su identidad SSH{% if ssh.changed %}; {{ ssh.changed }} con la clave cambiada{% endif %}. Su discovery SNMP sigue; LLDP queda pendiente por identidad. <a href="/m/cli/hostkeys">Verificar claves</a></p>{% endif %}
   {% if job.status in ('queued', 'running') %}
   <form method="post" action="/m/discovery/bulk/{{ batch }}/cancel" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Cancelar (lo ya creado se conserva)</button>
   </form>
-  {% else %}<p><a href="/m/discovery/bulk/{{ batch }}">Ver el resultado fila por fila</a> · <a href="/inventory/nodes">Nodos</a> · <a href="/inventory/pops">POPs</a></p>{% endif %}
+  {% else %}{% if job.discover and disc_total %}<p><a class="button-link primary" href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a> <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado</a></p>{% endif %}
+  <p><a href="/m/discovery/bulk/{{ batch }}">Ver el resultado fila por fila</a> · <a href="/inventory/nodes">Nodos</a> · <a href="/inventory/pops">POPs</a></p>{% endif %}
 </section>
