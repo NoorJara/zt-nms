@@ -87,8 +87,25 @@ async def lab_nodes(
             node.profile_id = dev.profile
             node.vendor = {"huawei-vrp": "Huawei"}.get(dev.profile, "Cisco")
             ids[dev.hostname] = node.id
+            if method == "ssh":
+                await trust_lab_key(db, node, dev.ip)
         await db.commit()
     return ids
+
+
+async def trust_lab_key(db: AsyncSession, node: Node, ip: str, port: int = 22) -> None:
+    """The lab's way of «verifying by a trustworthy route»: the simulator's key is read straight
+    from the container we just started. (The simulator makes a new key each time it starts.)"""
+    import asyncssh
+
+    from ztnms.core import ssh_hostkeys
+
+    key = await asyncssh.get_server_host_key(ip, port)
+    assert key is not None
+    await ssh_hostkeys.trust(
+        db, node, port, key.get_fingerprint("sha256"), user_id=None, source="lab",
+        key_type=key.algorithm.decode(), note="zt-lab-cli (laboratorio)",
+    )  # fmt: skip
 
 
 def forbidden_log() -> str:

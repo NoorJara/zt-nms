@@ -30,6 +30,9 @@ KEY = "lldp_neighbors"
 STALE_AFTER_MISSES = 2
 
 
+IDENTITY_PENDING = "identidad SSH pendiente de verificar"
+
+
 class LldpSkipError(Exception):
     """Nothing to collect on this node (no CLI, or the profile has no LLDP command)."""
 
@@ -200,6 +203,9 @@ async def collect_node(
         except CliRefusedError as exc:
             raise RuntimeError(str(exc)) from None
         result = results[0]
+        if result.kind.startswith("hostkey_"):
+            # SNMP discovery goes on; only the CLI part waits for the SSH identity to be verified
+            raise LldpSkipError(f"{IDENTITY_PENDING}: {result.error}")
         if not result.ok:
             raise RuntimeError(f"CLI: {result.error}")
         try:

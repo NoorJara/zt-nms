@@ -741,6 +741,33 @@ class Event(Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
+class SshHostKey(Base):
+    """A SSH host key of a node's CLI (audit #1, ADR-050): ``trusted`` = verified by a trustworthy
+    route (never by the connection itself), ``pending`` = observed and not verified, ``revoked`` =
+    replaced by an approved key. The fingerprint is the SHA256 one (``SHA256:...``)."""
+
+    __tablename__ = "ssh_host_key"
+    __table_args__ = (UniqueConstraint("node_id", "port", "fingerprint", name="uq_ssh_host_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"), index=True)
+    port: Mapped[int] = mapped_column(Integer, default=22, server_default="22")
+    key_type: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    fingerprint: Mapped[str] = mapped_column(String(80))
+    public_key: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(10), index=True)  # trusted | pending | revoked
+    source: Mapped[str] = mapped_column(String(16))  # observed | approved | import | lab
+    note: Mapped[str | None] = mapped_column(String(200))
+    verified_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class PollerCycle(Base):
     """One scheduling cycle of a poller shard: the poller's own health (ADR-023, M6)."""
 

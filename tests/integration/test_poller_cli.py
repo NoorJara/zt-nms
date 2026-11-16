@@ -27,7 +27,7 @@ def _fake_cli(monkeypatch: pytest.MonkeyPatch, answer: Any) -> None:
     results come from ``answer(keys)``; the lane under test is the poller's, not the device's."""
 
     async def prepare(db: Any, st: Any, nd: Any, spec: Any, keys: Any, **kw: Any) -> Any:
-        return SimpleNamespace(keys=list(keys))
+        return SimpleNamespace(keys=list(keys), node_id=nd.id, hostkeys=SimpleNamespace(events=[]))
 
     async def execute(prep: Any, st: Any) -> tuple[list[Any], Any]:
         return await answer(prep.keys), None

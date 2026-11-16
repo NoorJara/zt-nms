@@ -12,7 +12,8 @@ from typing import Protocol
 
 import asyncssh
 
-from ztnms.modules.cli.errors import CliAuthError
+from ztnms.core.ssh_hostkeys import HostKeyCheck, HostKeyEvent
+from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError
 
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
 T_ECHO, T_SGA = 1, 3
@@ -29,6 +30,50 @@ class Transport(Protocol):
     async def close(self) -> None: ...
 
 
+async def _verify_identity(
+    host: str, port: int, wait_s: float, check: HostKeyCheck
+) -> asyncssh.SSHKey:
+    """The device's host key, read WITHOUT authenticating, and the verdict on it: only a key whose
+    fingerprint was verified (or, in the dated transition of a node that already existed and has no
+    verified key, any key, recorded as pending) lets the login go on."""
+    wanted = check.key_types(port)
+    try:
+        key = await asyncio.wait_for(
+            asyncssh.get_server_host_key(host, port, server_host_key_algs=wanted or ()),
+            wait_s + 2,
+        )
+    except asyncssh.KeyExchangeFailed:
+        if not wanted:
+            raise CliError("no se pudo negociar la clave del equipo") from None
+        event = HostKeyEvent("changed", host, port)
+        check.events.append(event)
+        raise CliHostKeyError(
+            "changed", "el equipo ya no ofrece el tipo de clave SSH verificado", event
+        ) from None
+    except (asyncssh.Error, OSError, TimeoutError) as exc:
+        raise CliError(f"no se pudo leer la clave del equipo: {type(exc).__name__}") from None
+    if key is None:
+        raise CliError("el equipo no presentó una clave SSH")
+    fingerprint = key.get_fingerprint("sha256")
+    verdict = check.decide(port, fingerprint)
+    if verdict == "trusted":
+        return key
+    event = HostKeyEvent(
+        verdict, host, port, key.algorithm.decode(), fingerprint,
+        key.export_public_key("openssh").decode().strip(),
+        connected=verdict == "unknown" and check.report,
+    )  # fmt: skip
+    check.events.append(event)
+    if event.connected:
+        return key  # the dated transition: connect as before, the key stays pending
+    shown = (
+        "la clave SSH del equipo cambió respecto de la verificada"
+        if verdict == "changed"
+        else ("la identidad SSH del equipo no está verificada")
+    )
+    raise CliHostKeyError(verdict, f"{shown} ({fingerprint}); no se enviaron credenciales", event)
+
+
 class SshTransport:
     """Password login and an interactive shell (a PTY, as a terminal would)."""
 
@@ -40,10 +85,19 @@ class SshTransport:
 
     @classmethod
     async def open(
-        cls, host: str, port: int, username: str, password: str, wait_s: float
+        cls,
+        host: str,
+        port: int,
+        username: str,
+        password: str,
+        wait_s: float,
+        check: HostKeyCheck,
     ) -> SshTransport:
-        # Host keys are not verified in M5 (lab and management networks, ADR-033); a known-hosts
-        # store (trust on first use) is a planned hardening. Only password authentication is used.
+        """Verify WHO the device is, then log in. Two handshakes: the first one only reads the
+        host key (no credential is sent); the second one is pinned to exactly that key, so a key
+        that changes between them stops the session before the authentication as well."""
+        pinned = await _verify_identity(host, port, wait_s, check)
+        algorithm = pinned.algorithm.decode()
         try:
             conn = await asyncio.wait_for(
                 asyncssh.connect(
@@ -51,7 +105,8 @@ class SshTransport:
                     port,
                     username=username,
                     password=password,
-                    known_hosts=None,
+                    known_hosts=([pinned], [], []),
+                    server_host_key_algs=[algorithm],
                     client_keys=None,
                     agent_path=None,
                     preferred_auth=["password", "keyboard-interactive"],
@@ -59,6 +114,12 @@ class SshTransport:
                 ),
                 wait_s + 2,
             )
+        except asyncssh.HostKeyNotVerifiable:
+            event = HostKeyEvent("unstable", host, port, algorithm)
+            check.events.append(event)
+            raise CliHostKeyError(
+                "unstable", "la clave SSH del equipo cambió durante la conexión", event
+            ) from None
         except asyncssh.PermissionDenied:
             raise CliAuthError("autenticación rechazada") from None
         proc = await conn.create_process(term_type="vt100", term_size=(200, 50), encoding="utf-8")

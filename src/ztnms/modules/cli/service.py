@@ -14,15 +14,17 @@ from dataclasses import dataclass
 
 import structlog
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ztnms.core import ssh_hostkeys
 from ztnms.core.audit import Actor, record
 from ztnms.core.cli_spec import CliRefusedError, CliSpec, build_command
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Node, NodeComponent
+from ztnms.core.ssh_hostkeys import HostKeyCheck
 from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_accesses
-from ztnms.modules.cli.errors import CliAuthError, CliError
+from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError
 from ztnms.modules.cli.session import CliSession
 from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
 
@@ -37,6 +39,9 @@ class CommandResult:
     output: str = ""
     error: str = ""
     seconds: float = 0.0
+    kind: str = (
+        ""  # "hostkey_unknown" | "hostkey_changed" | "hostkey_unstable": identity not verified
+    )
 
 
 class _Limits:
@@ -79,11 +84,12 @@ async def interface_names(db: AsyncSession, node_id: int) -> set[str]:
     return names
 
 
-async def _open(access: CliAccess, settings: Settings, host: str) -> Transport:
+async def _open(access: CliAccess, settings: Settings, host: str, check: HostKeyCheck) -> Transport:
     if access.method == "ssh":
         return await SshTransport.open(
-            host, access.port, access.username, access.password, settings.cli_connect_timeout_s
-        )
+            host, access.port, access.username, access.password, settings.cli_connect_timeout_s,
+            check,
+        )  # fmt: skip
     return await TelnetTransport.open(host, access.port, settings.cli_connect_timeout_s)
 
 
@@ -116,6 +122,7 @@ class Prepared:
     plan: list[tuple[str, str]]  # (key, command line)
     params: Mapping[str, Mapping[str, str]]
     accesses: list[CliAccess]
+    hostkeys: HostKeyCheck
 
 
 async def prepare(
@@ -136,7 +143,8 @@ async def prepare(
         await check_params(db, spec, node, key, params.get(key))
         plan.append((key, build_command(spec, key, dict(params.get(key) or {}))))
     accesses = await resolve_accesses(db, SecretBox(settings.secret_key), node)
-    return Prepared(node.id, str(node.mgmt_ip), spec, plan, params, accesses)
+    hostkeys = await ssh_hostkeys.load_check(db, node)
+    return Prepared(node.id, str(node.mgmt_ip), spec, plan, params, accesses, hostkeys)
 
 
 async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResult], CliAccess]:
@@ -152,7 +160,7 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
         try:
             for candidate in accesses:
                 try:
-                    transport = await _open(candidate, settings, host)
+                    transport = await _open(candidate, settings, host, prep.hostkeys)
                     session = CliSession(
                         transport,
                         spec,
@@ -188,6 +196,12 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
                     break  # the session state is unknown after a timeout
         except CliRefusedError as exc:
             results.append(CommandResult("", "", False, error=str(exc)))
+        except CliHostKeyError as exc:
+            # the identity is not verified: nothing was sent, and NO other credential is tried
+            results = [
+                CommandResult(k, c, False, error=str(exc), kind=f"hostkey_{exc.kind}")
+                for k, c in plan
+            ]
         except (CliError, OSError, TimeoutError, EOFError, ConnectionError) as exc:
             error = str(exc) or type(exc).__name__
             results = [CommandResult(k, c, False, error=error) for k, c in plan]
@@ -197,6 +211,12 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
             if session is not None:
                 await session.close()
     return results, access
+
+
+async def finish(factory: async_sessionmaker[AsyncSession], prep: Prepared) -> None:
+    """What a run leaves behind besides its results: the host keys it observed that someone must
+    verify (pending), the events and, for a key that changed, the alert. Its own transaction."""
+    await ssh_hostkeys.persist(factory, prep.node_id, prep.hostkeys.events)
 
 
 async def run_commands(
@@ -214,6 +234,8 @@ async def run_commands(
     why. Raises ``CliNotConfiguredError`` / ``CliRefusedError`` before touching the network."""
     prep = await prepare(db, settings, node, spec, keys, params=params)
     results, access = await execute(prep, settings)
+    if prep.hostkeys.events and db.bind is not None:
+        await finish(async_sessionmaker(db.bind, expire_on_commit=False), prep)
     if audit:
         await record(
             db,
@@ -240,6 +262,7 @@ __all__ = [
     "Prepared",
     "check_params",
     "execute",
+    "finish",
     "interface_names",
     "prepare",
     "reset_limits",

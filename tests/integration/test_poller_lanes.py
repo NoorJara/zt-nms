@@ -48,7 +48,9 @@ class SlowCli:
 
         async def prepare(db: Any, st: Any, nd: Any, spec: Any, keys: Any, **kw: Any) -> Any:
             self._dbs.append(db)
-            return SimpleNamespace(keys=list(keys))
+            return SimpleNamespace(
+                keys=list(keys), node_id=nd.id, hostkeys=SimpleNamespace(events=[])
+            )
 
         async def execute(prep: Any, st: Any) -> tuple[list[Any], Any]:
             self.started += 1

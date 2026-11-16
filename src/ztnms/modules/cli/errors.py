@@ -7,3 +7,14 @@ class CliError(Exception):
 
 class CliAuthError(CliError):
     """The device rejected the credentials: the only error that moves on to the next set."""
+
+
+class CliHostKeyError(CliError):
+    """The device's SSH identity is not verified (unknown key) or is not the verified one (changed
+    key). Raised BEFORE the authentication: no credential was sent. It is NOT an authentication
+    error, so the next credential set is never tried."""
+
+    def __init__(self, kind: str, message: str, event: object | None = None) -> None:
+        super().__init__(message)
+        self.kind = kind  # unknown | changed | unstable
+        self.event = event  # a ztnms.core.ssh_hostkeys.HostKeyEvent
