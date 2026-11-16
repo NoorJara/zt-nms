@@ -125,7 +125,9 @@ async def _run(
         node = await db.get(Node, node_id)
         assert node is not None
         assert SPEC is not None
-        return await service.run_commands(db, settings, node, SPEC, ["version"], audit=False)
+        return await service.run_commands(
+            db, settings, node, SPEC, ["version"], use="console", audit=False
+        )
 
 
 async def _rows(fac: async_sessionmaker[AsyncSession], node_id: int) -> dict[str, str]:

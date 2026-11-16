@@ -195,7 +195,9 @@ async def collect_node(
         if spec is None or item is None or not item.parser:
             raise LldpSkipError("el perfil del nodo no define LLDP por CLI")
         try:
-            results = await cli_service.run_commands(db, settings, node, spec, [KEY], audit=False)
+            results = await cli_service.run_commands(
+                db, settings, node, spec, [KEY], use="discovery", audit=False
+            )
         except CliNotConfiguredError as exc:
             raise LldpSkipError(str(exc)) from None
         except CliRefusedError as exc:

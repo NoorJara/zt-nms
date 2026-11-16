@@ -89,7 +89,8 @@ def test_define_test_and_save_a_command_item(
     frag = web.get(f"/m/discovery/fragments/node/{node}/monitor").text
     assert "Ítem por comando CLI" in frag
     assert 'value="mpls_ldp_session"' in frag
-    assert 'value="lldp_neighbors"' in frag
+    # the LLDP collector's command is for the discovery (and the console): an item is not offered it
+    assert 'value="lldp_neighbors"' not in frag
 
     ran: list[list[str]] = []
 

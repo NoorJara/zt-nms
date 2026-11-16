@@ -61,7 +61,9 @@ async def test_fallback_uses_the_next_set_only_when_authentication_fails(
         await db.commit()
         node = await db.get(Node, node_id)
         assert node is not None
-        res = await service.run_commands(db, settings, node, spec, ["version"], audit=True)
+        res = await service.run_commands(
+            db, settings, node, spec, ["version"], use="console", audit=True
+        )
         await db.commit()
         assert res[0].ok, res[0].error
         entry = (
@@ -77,7 +79,9 @@ async def test_fallback_uses_the_next_set_only_when_authentication_fails(
         assert "not-the-password" not in str(entry.after)
         # every set wrong: a clean error that names the sets, not the passwords
         await pool.set_chain(db, "node", node_id, [wrong])
-        res = await service.run_commands(db, settings, node, spec, ["version"], audit=False)
+        res = await service.run_commands(
+            db, settings, node, spec, ["version"], use="console", audit=False
+        )
         assert not res[0].ok
         assert "autenticación rechazada" in res[0].error
         assert "not-the-password" not in res[0].error
@@ -102,7 +106,9 @@ async def test_one_password_change_updates_every_node_of_the_set(
             spec = CATALOG.get(profile).cli  # type: ignore[union-attr]
             assert node is not None
             assert spec is not None
-            res = await service.run_commands(db, settings, node, spec, ["version"], audit=False)
+            res = await service.run_commands(
+                db, settings, node, spec, ["version"], use="console", audit=False
+            )
             assert not res[0].ok  # stale password everywhere
     async with fac() as db:  # ONE edit of the set
         cred = await db.get(CliCredential, shared)
@@ -123,7 +129,9 @@ async def test_one_password_change_updates_every_node_of_the_set(
             spec = CATALOG.get(profile).cli  # type: ignore[union-attr]
             assert node is not None
             assert spec is not None
-            res = await service.run_commands(db, settings, node, spec, ["version"], audit=False)
+            res = await service.run_commands(
+                db, settings, node, spec, ["version"], use="console", audit=False
+            )
             assert res[0].ok, (name, res[0].error)
 
 

@@ -133,14 +133,17 @@ async def prepare(
     spec: CliSpec,
     keys: Sequence[str],
     *,
+    use: str,
     params: Mapping[str, Mapping[str, str]] | None = None,
 ) -> Prepared:
-    """The database half of a run: validate every key and parameter against the profile and the
-    node's own inventory, and resolve the credentials. Raises ``CliNotConfiguredError`` /
-    ``CliRefusedError`` before the network is touched."""
+    """The database half of a run: validate every key against the profile AND against what it is
+    authorized for (``use``: console, item or discovery), every parameter against the node's own
+    inventory, and resolve the credentials. Raises ``CliNotConfiguredError`` /
+    ``CliRefusedError`` before the network is touched: a refused key never opens a connection."""
     params = params or {}
     plan: list[tuple[str, str]] = []
     for key in keys:
+        spec.check_use(key, use)
         await check_params(db, spec, node, key, params.get(key))
         plan.append((key, build_command(spec, key, dict(params.get(key) or {}))))
     accesses = await resolve_accesses(db, SecretBox(settings.secret_key), node)
@@ -228,13 +231,14 @@ async def run_commands(
     spec: CliSpec,
     keys: Sequence[str],
     *,
+    use: str,
     params: Mapping[str, Mapping[str, str]] | None = None,
     actor: Actor | None = None,
     audit: bool = True,
 ) -> list[CommandResult]:
     """Run ``keys`` (in order) in ONE session. Never raises for a failed command: the result says
     why. Raises ``CliNotConfiguredError`` / ``CliRefusedError`` before touching the network."""
-    prep = await prepare(db, settings, node, spec, keys, params=params)
+    prep = await prepare(db, settings, node, spec, keys, use=use, params=params)
     results, access = await execute(prep, settings)
     if prep.hostkeys.events and db.bind is not None:
         await finish(async_sessionmaker(db.bind, expire_on_commit=False), prep)

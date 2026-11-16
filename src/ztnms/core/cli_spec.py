@@ -22,6 +22,9 @@ PARAM_TYPES: dict[str, re.Pattern[str]] = {
 # Session commands that are allowed besides the read commands: only to remove paging.
 PAGING_COMMANDS = frozenset({"screen-length 0 temporary", "terminal length 0"})
 READ_VERBS = frozenset({"display", "show"})
+# What a command may be used FOR (audit #2): the web console, an item the poller reads, or a
+# collector of the discovery (LLDP). Enforced by ``cli.service`` before any connection is opened.
+USES = ("console", "item", "discovery")
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{1,47}$")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -48,6 +51,33 @@ class AllowedCommand(BaseModel):
     params: dict[str, str] = Field(default_factory=dict)  # placeholder -> type in PARAM_TYPES
     # Shown in the web CLI menu. Commands that need no parameter are listed first.
     web: bool = True
+    # What the key is authorized for. Left out, it follows the command itself: the console when
+    # ``web``; an item when it needs no parameter and no collector parses it; the discovery when a
+    # parser reads it (a collector's command is not something to point a regex at). Say it
+    # explicitly (``uses: [console, item, discovery]``) to widen or narrow it.
+    uses: list[str] | None = None
+
+    @field_validator("uses")
+    @classmethod
+    def _known_uses(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None:
+            bad = sorted(set(value) - set(USES))
+            if bad:
+                raise ValueError(f"unknown use(s) {bad}; known: {list(USES)}")
+        return value
+
+    @property
+    def resolved_uses(self) -> frozenset[str]:
+        if self.uses is not None:
+            return frozenset(self.uses)
+        out: set[str] = set()
+        if self.web:
+            out.add("console")
+        if self.parser:
+            out.add("discovery")
+        elif not self.params:
+            out.add("item")
+        return frozenset(out)
 
     @field_validator("command")
     @classmethod
@@ -103,7 +133,19 @@ class CliSpec(BaseModel):
             for name, ptype in item.params.items():
                 if ptype not in PARAM_TYPES:
                     raise ValueError(f"{key}: unknown parameter type {ptype!r} for {name!r}")
+            if item.params and {"item", "discovery"} & item.resolved_uses:
+                raise ValueError(f"{key}: a command with parameters is only for the console")
         return self
+
+    def check_use(self, key: str, use: str) -> None:
+        """Raise ``CliRefusedError`` unless ``key`` is in the list AND authorized for ``use``."""
+        if use not in USES:
+            raise CliRefusedError(f"unknown use {use!r}")
+        item = self.allowed.get(key)
+        if item is None:
+            raise CliRefusedError(f"command key {key!r} is not in the allowed list")
+        if use not in item.resolved_uses:
+            raise CliRefusedError(f"command key {key!r} is not authorized for {use}")
 
 
 def build_command(spec: CliSpec, key: str, params: dict[str, str] | None = None) -> str:

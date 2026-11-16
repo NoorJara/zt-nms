@@ -50,10 +50,10 @@ class CliItemSpec:
 
 
 def offered(spec: CliSpec | None) -> dict[str, str]:
-    """The command keys that can back an item: the profile's, those without parameters."""
+    """The command keys that can back an item: those the profile authorizes for items."""
     if spec is None:
         return {}
-    return {k: c.why or c.command for k, c in spec.allowed.items() if not c.params}
+    return {k: c.why or c.command for k, c in spec.allowed.items() if "item" in c.resolved_uses}
 
 
 def check_regex(pattern: str, mode: str) -> re.Pattern[str]:

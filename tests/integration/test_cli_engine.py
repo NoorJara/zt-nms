@@ -41,7 +41,13 @@ async def test_allowed_keys_run_and_are_audited(
         node = await db.get(Node, ids["zt-atn-sim"])
         assert node is not None
         results = await service.run_commands(
-            db, settings, node, spec, ["version", "lldp_neighbors"], actor=Actor(None, "tester")
+            db,
+            settings,
+            node,
+            spec,
+            ["version", "lldp_neighbors"],
+            use="console",
+            actor=Actor(None, "tester"),
         )
         await db.commit()
     assert [r.ok for r in results] == [True, True], [r.error for r in results]
@@ -66,16 +72,16 @@ async def test_keys_and_parameters_outside_the_list_never_reach_the_device(
         assert node is not None
         for bad in ("system-view", "reboot", "display version | include x", "version; save"):
             with pytest.raises(CliRefusedError):
-                await service.run_commands(db, settings, node, spec, [bad])
+                await service.run_commands(db, settings, node, spec, [bad], use="console")
         # a typed parameter must be an interface of THIS node (none are in the inventory here)
         with pytest.raises(CliRefusedError):
             await service.run_commands(
-                db, settings, node, spec, ["transceiver_interface"],
+                db, settings, node, spec, ["transceiver_interface"], use="console",
                 params={"transceiver_interface": {"ifname": "GigabitEthernet0/0/1"}},
             )  # fmt: skip
         with pytest.raises(CliRefusedError):
             await service.run_commands(
-                db, settings, node, spec, ["transceiver_interface"],
+                db, settings, node, spec, ["transceiver_interface"], use="console",
                 params={"transceiver_interface": {"ifname": "x; reload"}},
             )  # fmt: skip
     assert cli_lab.forbidden_log().strip() == ""
@@ -98,6 +104,8 @@ async def test_wrong_password_is_a_clean_error_without_secrets(
         await db.commit()
         spec = CATALOG.get("cisco-iosxr").cli  # type: ignore[union-attr]
         assert spec is not None
-        res = await service.run_commands(db, settings, node, spec, ["version"], audit=False)
+        res = await service.run_commands(
+            db, settings, node, spec, ["version"], use="console", audit=False
+        )
     assert not res[0].ok
     assert "wrong-pass" not in res[0].error

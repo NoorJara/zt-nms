@@ -112,5 +112,6 @@ class CliSession:
 
     async def close(self) -> None:
         with contextlib.suppress(Exception):  # closing is best effort
-            await self.t.write(self.spec.quit + self.t.eol)
+            # the only thing sent besides commands: the profile's own «quit», through the same gate
+            await self.t.write(guard_line(self.spec, self.spec.quit, set()) + self.t.eol)
         await self.t.close()

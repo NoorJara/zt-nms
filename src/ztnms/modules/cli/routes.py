@@ -212,16 +212,15 @@ async def node_run(request: Request, db: DB, info: Operator, node_id: int) -> Re
         result["error"] = "El perfil de este equipo no define comandos CLI."
         status = 400
     else:
-        item = spec.allowed.get(key)
         try:
-            if item is None or not item.web:
-                raise CliRefusedError(f"command key {key!r} is not in the allowed list")
+            # the service checks the key against the list AND «console» before any connection
             results = await service.run_commands(
                 db,
                 get_state(request).settings,
                 node,
                 spec,
                 [key],
+                use="console",
                 params={key: params},
                 actor=actor(request),
             )
@@ -279,7 +278,7 @@ async def node_page(
         menu = [
             {"key": k, "command": i.command, "why": i.why, "params": i.params}
             for k, i in spec.allowed.items()
-            if i.web
+            if "console" in i.resolved_uses
         ]
         ctx.setdefault("interfaces", interfaces)
     return render(

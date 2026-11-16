@@ -997,7 +997,13 @@ async def node_cli_item_test(request: Request, db: DB, info: Adder, node_id: int
             cli = _node_cli_spec(node)
             result = (
                 await cli_service.run_commands(
-                    db, get_state(request).settings, node, cli, [spec.key], actor=actor(request)
+                    db,
+                    get_state(request).settings,
+                    node,
+                    cli,
+                    [spec.key],
+                    use="item",
+                    actor=actor(request),
                 )
             )[0]
             if not result.ok:

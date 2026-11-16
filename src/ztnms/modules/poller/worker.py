@@ -74,7 +74,7 @@ class Poller:
                 return Reading(False, "este equipo no tiene lista de comandos CLI")
             keys = sorted({str(i.attrs.get("cli_key") or "") for i in job.items})
             try:
-                prep = await cli_service.prepare(db, self.settings, node, spec, keys)
+                prep = await cli_service.prepare(db, self.settings, node, spec, keys, use="item")
             except CliNotConfiguredError as exc:
                 return Reading(False, str(exc)[:200])
             except cli_service.CliRefusedError as exc:
