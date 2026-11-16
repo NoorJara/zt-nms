@@ -704,6 +704,27 @@ async def mark_review(db: AsyncSession, batch: str) -> int:
     return int(res.rowcount or 0)  # type: ignore[attr-defined]
 
 
+async def publish_batch_rules(db: AsyncSession, batch: str) -> int:
+    """Confirming the import puts the batch thresholds written on the preview (drafts) in force."""
+    res = await db.execute(
+        text(
+            "UPDATE alert_rule SET draft = false "
+            "WHERE scope_kind = 'lote' AND scope_value = :b AND draft"
+        ),
+        {"b": batch},
+    )
+    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
+async def drop_batch_drafts(db: AsyncSession, batch: str) -> int:
+    """Discarding the import deletes its draft thresholds: they never took effect."""
+    res = await db.execute(
+        text("DELETE FROM alert_rule WHERE scope_kind = 'lote' AND scope_value = :b AND draft"),
+        {"b": batch},
+    )
+    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
 def review_holds(node_attrs: dict[str, Any] | None) -> bool:
     """Does this node wait for its batch review? Every automatic activation checks this."""
     return bool((node_attrs or {}).get("import_review"))

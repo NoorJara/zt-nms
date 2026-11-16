@@ -23,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import INET, JSONB, REGCONFIG, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
@@ -793,7 +794,18 @@ class AlertRule(Base):
     """An operator-defined rule or override. Built-in defaults and vendor rules are YAML files."""
 
     __tablename__ = "alert_rule"
-    __table_args__ = (Index("ix_alert_rule_metric", "metric_key", "scope_kind", "scope_id"),)
+    __table_args__ = (
+        Index("ix_alert_rule_metric", "metric_key", "scope_kind", "scope_id"),
+        Index(
+            "uq_alert_rule_batch_slot",
+            "scope_value",
+            "metric_key",
+            "severity",
+            "op",
+            unique=True,
+            postgresql_where=text("scope_kind = 'lote'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -807,6 +819,8 @@ class AlertRule(Base):
     for_s: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     severity: Mapped[str] = mapped_column(String(8))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # a batch threshold set on the import preview: ignored until the import is confirmed (audit #8)
+    draft: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

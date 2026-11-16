@@ -63,6 +63,11 @@ def _in_scope(rule: AlertRule, kind: str, scope_id: int, batch: str | None) -> b
     return rule.scope_id == scope_id
 
 
+async def operator_rules(db: AsyncSession) -> list[AlertRule]:
+    """The operator's rules in force: the drafts of an import that was not confirmed are not."""
+    return list((await db.execute(select(AlertRule).where(AlertRule.draft.is_(False)))).scalars())
+
+
 class Evaluator:
     def __init__(
         self,
@@ -127,7 +132,7 @@ class Evaluator:
         stats = PassStats()
         profiles = self.profiles()
         async with self.factory() as db:
-            operator = list((await db.execute(select(AlertRule))).scalars())
+            operator = await operator_rules(db)
             open_alerts = {
                 a.dedup_key: a
                 for a in (

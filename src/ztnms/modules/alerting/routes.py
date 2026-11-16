@@ -10,8 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 
-from ztnms.core import auth
+from ztnms.core import auth, import_jobs
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
 from ztnms.modules.alerting import rules as ar
@@ -300,7 +301,13 @@ async def rules_page(request: Request, db: DB, info: Viewer) -> Response:
     except ar.RulesFileError as exc:
         defaults, problem = [], str(exc)
     custom = (
-        (await db.execute(select(AlertRule).order_by(AlertRule.metric_key, AlertRule.id)))
+        (
+            await db.execute(
+                select(AlertRule)
+                .where(AlertRule.draft.is_(False))
+                .order_by(AlertRule.metric_key, AlertRule.id)
+            )
+        )
         .scalars()
         .all()
     )
@@ -452,28 +459,60 @@ async def batch_rule_create(request: Request, db: DB, info: RuleAdmin, batch: st
         )
         return RedirectResponse(_back(batch, alert_error=msg[:200]), status_code=303)
     enabled = f.get("enabled", "1") == "1"
-    rule = AlertRule(
-        name=(f.get("name") or f"{metric} (lote)")[:120],
-        metric_key=spec.metric,
-        scope_kind="lote",
-        scope_id=0,
-        scope_value=batch,
-        op=spec.op,
-        trigger=spec.trigger,
-        recover=spec.recover,
-        for_s=spec.for_s,
-        severity=spec.severity,
-        enabled=enabled,
-        created_by=info.user.id,
-    )
-    db.add(rule)
+    # On the preview the threshold is a DRAFT (the import is not confirmed: it takes effect when it
+    # is); once the import was confirmed it takes effect at once.
+    draft = await import_jobs.latest_job(db, batch) is None
+    name = (f.get("name") or f"{metric} (lote)")[:120]
+    values = {
+        "name": name, "trigger": spec.trigger, "recover": spec.recover, "for_s": spec.for_s,
+        "enabled": enabled, "draft": draft,
+    }  # fmt: skip
+    # ONE rule per batch, metric, severity and operator: sending it again updates it
+    existing = (
+        await db.execute(
+            select(AlertRule).where(
+                AlertRule.scope_kind == "lote", AlertRule.scope_value == batch,
+                AlertRule.metric_key == spec.metric, AlertRule.severity == spec.severity,
+                AlertRule.op == spec.op,
+            )
+        )
+    ).scalar_one_or_none()  # fmt: skip
+    rule = existing
+    if rule is not None:
+        for k, v in values.items():
+            setattr(rule, k, v)
+    else:
+        rule = AlertRule(
+            metric_key=spec.metric, scope_kind="lote", scope_id=0, scope_value=batch, op=spec.op,
+            severity=spec.severity, created_by=info.user.id, **values,
+        )  # fmt: skip
+        db.add(rule)
+        try:
+            async with db.begin_nested():
+                await db.flush()
+        except IntegrityError:  # two submissions at once: the other one won, update that rule
+            db.expunge(rule)
+            rule = (
+                await db.execute(
+                    select(AlertRule).where(
+                        AlertRule.scope_kind == "lote", AlertRule.scope_value == batch,
+                        AlertRule.metric_key == spec.metric, AlertRule.severity == spec.severity,
+                        AlertRule.op == spec.op,
+                    )
+                )
+            ).scalar_one()  # fmt: skip
+            for k, v in values.items():
+                setattr(rule, k, v)
+            existing = rule
     await db.flush()
     await audit_action(
         request, db, "alert_rule.create", object_type="alert_rule", object_id=rule.id,
         summary=f"Umbral del lote: «{rule.name}» ({rule.metric_key}) "
-        + ("creado" if enabled else "creado como desactivación"),
+        + ("actualizado" if existing is not None else "creado")
+        + (" (borrador: entra en vigor al confirmar la importación)" if draft else "")
+        + ("" if enabled else " como desactivación"),
         after={"metric": rule.metric_key, "op": rule.op, "trigger": rule.trigger,
-               "severity": rule.severity, "scope": "lote", "batch": batch},
+               "severity": rule.severity, "scope": "lote", "batch": batch, "draft": draft},
     )  # fmt: skip
     await db.commit()
     return RedirectResponse(_back(batch, alert_saved="1"), status_code=303)

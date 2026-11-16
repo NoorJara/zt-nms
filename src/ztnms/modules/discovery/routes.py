@@ -1138,6 +1138,8 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
         job = await import_jobs.create_job(db, batch, user_id=info.user.id, discover=discover)
     except candidates.CandidateError as exc:
         raise HTTPException(400, str(exc)) from None
+    # the thresholds written on the preview were drafts: they take effect only now
+    published = await candidates.publish_batch_rules(db, batch)
     await audit_action(
         request,
         db,
@@ -1151,6 +1153,7 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
             "rows": job.total,
             "discovery": job.discover,
             "review": review,
+            "batch_thresholds_published": published,
             **candidates.counts(rows),
         },
     )
@@ -1229,13 +1232,14 @@ async def bulk_discard(request: Request, db: DB, info: Adder, batch: str) -> Res
 
     n = await candidates.reject(db, batch, user_id=info.user.id)
     await db.execute(sql_delete(BatchCustomItem).where(BatchCustomItem.batch == batch))
+    dropped = await candidates.drop_batch_drafts(db, batch)  # its thresholds never took effect
     await audit_action(
         request,
         db,
         "candidate.reject",
         object_type="candidate_batch",
         object_id=batch,
-        summary=f"Alta masiva descartada ({n} candidatos)",
+        summary=f"Alta masiva descartada ({n} candidatos, {dropped} umbrales en borrador)",
     )
     await db.commit()
     return RedirectResponse("/m/discovery/bulk?discarded=1", status_code=303)

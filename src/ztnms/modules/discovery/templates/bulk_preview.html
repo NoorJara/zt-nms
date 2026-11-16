@@ -35,11 +35,11 @@
 <section class="card">
   <h2>Umbrales de alerta de este lote</h2>
   <p class="small"><strong>{{ batch_label }}</strong></p>
-  <p class="small">Reglas que valen solo para los nodos de esta importación: pisan las globales y las pueden pisar las de un nodo. Se aplican también a los nodos que ya se importaron.</p>
+  <p class="small">Reglas que valen solo para los nodos de esta importación: pisan las globales y las pueden pisar las de un nodo. <strong>Entran en vigor al confirmar la importación</strong> (si la descarta, se descartan); una misma métrica, severidad y condición tiene una sola regla por lote: guardarla otra vez la actualiza.</p>
   {% if alert_error %}<p class="alert warn" role="alert">{{ alert_error }}</p>{% endif %}
   {% if alert_saved %}<p class="alert ok" role="status">Umbral guardado para el lote.</p>{% endif %}
   {% if alert_rules %}<ul>{% for r in alert_rules %}
-    <li><code>{{ r.metric_key }}</code> · {% if not r.enabled %}desactiva {{ r.severity }}{% elif r.op == 'not_healthy' %}estado no sano{% else %}{{ '>' if r.op == 'gt' else '<' }} {{ r.trigger }}{% endif %} · {{ r.severity }}
+    <li><code>{{ r.metric_key }}</code>{% if r.draft %} <span class="lv lv-warn" title="Se guardó en la vista previa: entra en vigor al confirmar la importación y se descarta si la descarta">borrador</span>{% endif %} · {% if not r.enabled %}desactiva {{ r.severity }}{% elif r.op == 'not_healthy' %}estado no sano{% else %}{{ '>' if r.op == 'gt' else '<' }} {{ r.trigger }}{% endif %} · {{ r.severity }}
       {% if alert_can %}<form method="post" action="/m/alerting/batch/{{ batch }}/rules/{{ r.id }}/delete" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Quitar</button></form>{% endif %}</li>
   {% endfor %}</ul>{% endif %}
   {% if alert_can %}
