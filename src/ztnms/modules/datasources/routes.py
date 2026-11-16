@@ -248,6 +248,16 @@ def _view_ctx(request: Request) -> dict[str, Any]:
     }
 
 
+async def _host_states(db: DB, views: list[dict[str, Any]]) -> dict[str, transport.HostState]:
+    """How zt-nms monitors the hosts of the graph; never breaks the page (no states: none shown)."""
+    try:
+        return await transport.host_states(db, transport.graph_hosts(views))
+    except Exception as exc:
+        log.warning("transport_host_states_failed", error=type(exc).__name__)
+        await db.rollback()
+        return {}
+
+
 @pages.get("/fragments/pop/{nemo}")
 async def pop_fragment(
     request: Request, db: DB, info: Viewer, nemo: str,
@@ -258,8 +268,10 @@ async def pop_fragment(
     views, notice = await _pop_views(
         request, db, nemo, to=dest, hops=queries.clamp_hops(hops), logical=bool(logical)
     )
+    states = await _host_states(db, views)
     return render(
         request, "datasources/_pop.html", info, nemo=nemo, views=views, notice=notice,
+        host_state=states,
         to=dest or "", hops=queries.clamp_hops(hops), logical=bool(logical), **_view_ctx(request),
     )  # fmt: skip
 
@@ -292,7 +304,7 @@ async def pop_transport(
         request, db, nemonico, to=(to or "").strip().upper() or None,
         hops=queries.clamp_hops(max_hops), logical=include_logical,
     )  # fmt: skip
-    body = transport.pop_json(nemonico, views)
+    body = transport.pop_json(nemonico, views, await _host_states(db, views))
     body["notice"] = notice or (None if views else "No hay fuentes de datos activas.")
     return JSONResponse(body)
 

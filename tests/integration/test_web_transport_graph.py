@@ -300,3 +300,47 @@ async def _source_id(settings: Settings) -> int:
             ).scalar_one()
     finally:
         await engine.dispose()
+
+
+async def _set_status(settings: Settings, node_id: int, status: str) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            from ztnms.core.models import Node
+
+            node = await db.get(Node, node_id)
+            assert node is not None
+            node.mon_status = status
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+def test_each_host_says_how_zt_nms_monitors_it(web: TestClient, settings: Settings) -> None:
+    """D2: the equipment of the graph is crossed with zt-nms's own nodes (IP first, then a unique
+    name); a host that is not a node says so, never shown as healthy."""
+    ids = run(_seed(settings))
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    _add_lab_source(web, token)
+    run(_set_status(settings, ids["byname"], "down"))  # matches zl010-er1 by name
+    run(_set_status(settings, ids["er"], "up"))  # matches zl011-er1 by IP
+    frag = web.get("/m/datasources/fragments/pop/ZL010").text
+    assert "Estado en zt-nms" in frag
+    assert 'lv-down" title="Nodo de zt-nms (coincide por nombre)">DOWN' in frag
+    assert f'href="/inventory/nodes/{ids["byname"]}"' in frag
+    assert "no está en zt-nms" in frag  # zl010-er2 and zl010-ran1 are not nodes
+    ok = web.get("/m/datasources/fragments/pop/ZL011").text
+    assert 'lv-ok" title="Nodo de zt-nms (coincide por ip)">UP' in ok
+    # the hosts of a path carry it too
+    path = web.get("/m/datasources/fragments/pop/ZL001", params={"to": "ZL004"}).text
+    assert "no está en zt-nms" in path
+    # REST
+    hosts = {
+        h["name"]: h["monitoring"]
+        for h in web.get("/api/v1/pops/ZL010/transport").json()["sources"][0]["hosts"]
+    }
+    assert hosts["zl010-er1"]["status"] == "down"
+    assert hosts["zl010-er1"]["matched_by"] == "nombre"
+    assert hosts["zl010-er2"] == {
+        "known": False, "node_id": None, "status": None, "alerts": 0, "matched_by": None,
+    }  # fmt: skip

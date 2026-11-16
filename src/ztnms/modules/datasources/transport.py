@@ -7,10 +7,11 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import DataSource, Node, Site
+from ztnms.core.models import Alert, DataSource, Node, Site
 from ztnms.modules.datasources import cache, registry, service
 from ztnms.modules.datasources.cache import Answer
 from ztnms.modules.datasources.client import SourceError
@@ -56,6 +57,109 @@ def _names(node: Node) -> list[str]:
         if n and n.strip():
             seen[n.strip()] = None
     return list(seen)
+
+
+# --- the state of the equipment of the graph, as zt-nms monitors it (D2, ADR-048) ----------------
+
+_LEVELS = {"up": ("ok", "UP"), "warning": ("warn", "WARNING"), "down": ("down", "DOWN")}
+
+
+@dataclass(frozen=True, slots=True)
+class HostState:
+    """How zt-nms sees a host of the external graph: matched with one of its own nodes or not."""
+
+    known: bool  # a zt-nms node matched
+    node_id: int | None = None
+    status: str = "unmonitored"  # the node's mon_status
+    alerts: int = 0  # open alerts of that node
+    by: str = ""  # "ip" | "nombre": what matched
+
+    @property
+    def level(self) -> str:
+        return _LEVELS.get(self.status, ("na", ""))[0] if self.known else "na"
+
+    @property
+    def label(self) -> str:
+        if not self.known:
+            return "no está en zt-nms"
+        return _LEVELS.get(self.status, ("na", "sin monitorear"))[1]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "known": self.known,
+            "node_id": self.node_id,
+            "status": self.status if self.known else None,
+            "alerts": self.alerts,
+            "matched_by": self.by or None,
+        }
+
+
+def _host_keys(host: dict[str, Any]) -> tuple[list[str], str | None]:
+    ips = [i.strip() for i in (host.get("ip"), host.get("ip_mgmt")) if i and i.strip()]
+    name = (host.get("name") or "").strip().lower() or None
+    return ips, name
+
+
+async def host_states(db: AsyncSession, hosts: list[dict[str, Any]]) -> dict[str, HostState]:
+    """State of each graph host (keyed by its name) from zt-nms's own nodes. The IP wins; the name
+    (against the node's sys_name / name) is used only when exactly one node has it. A host that is
+    not a node of zt-nms says so: it is never shown as healthy. Read-only, two queries."""
+    if not hosts:
+        return {}
+    all_ips = {i for h in hosts for i in _host_keys(h)[0]}
+    all_names = {n for h in hosts if (n := _host_keys(h)[1])}
+    rows = (
+        await db.execute(
+            select(
+                Node.id, func.host(Node.mgmt_ip), Node.sys_name, Node.display_name, Node.mon_status
+            ).where(
+                Node.origin != "internal",
+                or_(
+                    func.host(Node.mgmt_ip).in_(all_ips),
+                    func.lower(Node.sys_name).in_(all_names),
+                    func.lower(Node.display_name).in_(all_names),
+                ),
+            )
+        )
+    ).all()
+    alerts = {
+        nid: int(n)
+        for nid, n in (
+            await db.execute(
+                select(Alert.node_id, func.count())
+                .where(Alert.state != "resolved", Alert.node_id.in_([r[0] for r in rows]))
+                .group_by(Alert.node_id)
+            )
+        ).all()
+    }
+    by_ip = {r[1]: r for r in rows}
+    by_name: dict[str, list[Any]] = {}
+    for r in rows:
+        for nm in {(r[2] or "").strip().lower(), (r[3] or "").strip().lower()} - {""}:
+            by_name.setdefault(nm, []).append(r)
+    out: dict[str, HostState] = {}
+    for h in hosts:
+        ips, name = _host_keys(h)
+        row, how = next(((by_ip[i], "ip") for i in ips if i in by_ip), (None, ""))
+        if row is None and name and len({r[0] for r in by_name.get(name, [])}) == 1:
+            row, how = by_name[name][0], "nombre"
+        key = h.get("name") or ""
+        out[key] = (
+            HostState(True, int(row[0]), str(row[4]), alerts.get(row[0], 0), how)
+            if row is not None
+            else HostState(False)
+        )
+    return out
+
+
+def graph_hosts(views: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The hosts of the POP and of the path of every view that has data."""
+    hosts: list[dict[str, Any]] = []
+    for v in views:
+        for ans in (v.get("pop"), v.get("path")):
+            if ans is not None and ans.data:
+                hosts.extend(ans.data.get("hosts", []))
+    return hosts
 
 
 def adapter_of(source: DataSource) -> registry.TransportAdapter | None:
@@ -229,7 +333,19 @@ def _state(ans: Answer | None) -> dict[str, Any]:
     return {"state": ans.state, "age_s": ans.age_s, "error": ans.error, "stored_by": ans.origin}
 
 
-def pop_json(nemo: str, views: list[dict[str, Any]]) -> dict[str, Any]:
+def _with_state(hosts: list[dict[str, Any]], states: dict[str, HostState] | None) -> list[Any]:
+    """Each host with how zt-nms monitors it (``monitoring``), when the states are given."""
+    if states is None:
+        return hosts
+    return [
+        {**h, "monitoring": states.get(h.get("name") or "", HostState(False)).as_dict()}
+        for h in hosts
+    ]
+
+
+def pop_json(
+    nemo: str, views: list[dict[str, Any]], states: dict[str, HostState] | None = None
+) -> dict[str, Any]:
     """The REST body of a POP's transport: one entry per source, each with its state and age."""
     out = []
     for v in views:
@@ -243,11 +359,16 @@ def pop_json(nemo: str, views: list[dict[str, Any]]) -> dict[str, Any]:
         entry.update(
             found=bool(data.get("found")),
             site=data.get("site"),
-            hosts=data.get("hosts", []),
+            hosts=_with_state(data.get("hosts", []), states),
             links=data.get("links", []),
         )
         if v["path"] is not None:
-            entry["path"] = {**_state(v["path"]), **(v["path"].data or {})}
+            path = v["path"].data or {}
+            entry["path"] = {
+                **_state(v["path"]),
+                **path,
+                "hosts": _with_state(path.get("hosts", []), states),
+            }
         out.append(entry)
     return {"nemonico": nemo, "sources": out}
 

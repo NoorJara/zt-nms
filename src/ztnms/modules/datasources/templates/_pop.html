@@ -1,4 +1,4 @@
-{% from "datasources/_macros.html" import freshness, host_line, techs, kind_badge %}
+{% from "datasources/_macros.html" import freshness, host_line, techs, kind_badge, monitoring %}
 <section class="card" id="transport-section">
   <h2>Transporte (grafo externo)</h2>
   {% if notice %}
@@ -21,10 +21,10 @@
   <h3>Equipos del sitio ({{ ans.data.hosts | length }})</h3>
   {% if ans.data.hosts %}
   <table class="table compact">
-    <thead><tr><th>Equipo</th><th>Tecnología</th><th>Tipo</th><th>IP</th></tr></thead>
+    <thead><tr><th>Equipo</th><th>Tecnología</th><th>Tipo</th><th>IP</th><th>Estado en zt-nms</th></tr></thead>
     <tbody>
     {% for h in ans.data.hosts %}
-    <tr><td>{{ host_line(h, tech_label) }}</td><td>{{ tech_label(h.tech) }}</td><td>{{ h.kind or '—' }}</td><td><code>{{ h.ip or h.ip_mgmt or '—' }}</code></td></tr>
+    <tr><td>{{ host_line(h, tech_label) }}</td><td>{{ tech_label(h.tech) }}</td><td>{{ h.kind or '—' }}</td><td><code>{{ h.ip or h.ip_mgmt or '—' }}</code></td><td>{{ monitoring(host_state, h) }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -56,7 +56,7 @@
       ({{ 'físico y lógico' if logical else 'solo enlaces físicos' }}).</p>
     <ol class="small">
       {% for h in p.hosts %}
-      <li>{{ h.name }} <span class="muted">({{ p.sites[loop.index0] if p.sites | length == p.hosts | length else h.nemo or '' }})</span>
+      <li>{{ h.name }} {{ monitoring(host_state, h) }} <span class="muted">({{ p.sites[loop.index0] if p.sites | length == p.hosts | length else h.nemo or '' }})</span>
         {% if not loop.last %}<br><span class="muted">↓ {{ techs(p.links[loop.index0].techs, tech_label) }} {{ kind_badge(p.links[loop.index0].kind) }}</span>{% endif %}
       </li>
       {% endfor %}

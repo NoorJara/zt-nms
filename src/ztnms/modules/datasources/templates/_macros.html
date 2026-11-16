@@ -27,3 +27,12 @@
 <span class="muted small">{{ [h.brand, h.model] | select | join(' ') or 'marca/modelo sin datos' }}</span>
 {%- if h.is_agg %} <span class="badge">AGG</span>{% endif %}
 {%- endmacro %}
+
+{# How zt-nms monitors a host of the graph: its node's state, or that it is not a node of zt-nms. #}
+{% macro monitoring(states, h) -%}
+{%- set st = states.get(h.name or '') if states else none -%}
+{%- if st -%}
+<span class="lv lv-{{ st.level }}" title="{{ 'Nodo de zt-nms (coincide por ' ~ st.by ~ ')' if st.known else 'Ningún nodo de zt-nms tiene esta IP ni este nombre: no se sabe su estado' }}">{{ st.label }}</span>
+{%- if st.known %} <a class="small" href="/inventory/nodes/{{ st.node_id }}">ver nodo</a>{% if st.alerts %} <span class="muted small">· {{ st.alerts }} alerta(s)</span>{% endif %}{% endif -%}
+{%- endif -%}
+{%- endmacro %}
