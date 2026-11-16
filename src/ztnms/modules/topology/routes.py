@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
-from ztnms.core import auth, pipeline
+from ztnms.core import auth, impact, pipeline
 from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
 from ztnms.modules.topology import graph as graph_mod
 from ztnms.modules.topology import health as health_mod
@@ -105,6 +105,61 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         live=live,
         validators=_validators_active(request),
     )
+
+
+@pages.get("/impact/{node_id}")
+async def impact_page(request: Request, db: DB, info: Reader, node_id: int) -> Response:
+    """What loses connectivity if this node goes down, from the active LLDP links (read-only)."""
+    node = await db.get(Node, node_id)
+    if node is None or node.origin == "internal":
+        raise HTTPException(404, "Nodo no encontrado.")
+    adj, pe, all_nodes, nodes = await impact.load(db)
+    res = impact.analyze(adj, node_id, pe, all_nodes=all_nodes)
+    isolated = [nodes[i] for i in res.isolated]
+    return render(
+        request,
+        "topology/impact.html",
+        info,
+        node=node,
+        res=res,
+        isolated=isolated,
+        degraded=[nodes[i] for i in res.degraded],
+        anchors=[nodes[i] for i in res.anchors],
+        pops=await impact.pops_of(db, isolated, node),
+        total=len(all_nodes),
+    )
+
+
+@api.get("/impact/{node_id}")
+async def impact_api(db: DB, _info: Reader, node_id: int) -> dict[str, Any]:
+    """The same result as JSON."""
+    node = await db.get(Node, node_id)
+    if node is None or node.origin == "internal":
+        raise HTTPException(404, "Nodo no encontrado.")
+    adj, pe, all_nodes, nodes = await impact.load(db)
+    res = impact.analyze(adj, node_id, pe, all_nodes=all_nodes)
+
+    def brief(ids: list[int]) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": i,
+                "ip": str(nodes[i].mgmt_ip),
+                "name": nodes[i].label,
+                "site_id": nodes[i].site_id,
+            }
+            for i in ids
+        ]
+
+    return {
+        "node_id": node_id,
+        "basis": "active LLDP links between known nodes",
+        "anchor_kind": res.anchor_kind,
+        "anchors": brief(res.anchors),
+        "isolated": brief(res.isolated),
+        "degraded": brief(res.degraded),
+        "no_path_before": res.no_path_before,
+        "unlinked": res.unlinked,
+    }
 
 
 @pages.get("/panel/descriptor/{link_id}")

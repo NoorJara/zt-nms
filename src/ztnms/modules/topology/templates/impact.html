@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Impacto de {{ node.label }}{% endblock %}
+{% block content %}
+<h1>Impacto si cae «{{ node.label }}»</h1>
+<p class="muted small">Calculado con los <strong>enlaces LLDP activos</strong> entre nodos de zt-nms. Un enlace que LLDP no descubrió no cuenta, así que el resultado puede exagerar el impacto. No consulta la red ni el grafo externo.
+  <a href="/inventory/nodes/{{ node.id }}">Volver al nodo</a></p>
+{% if not res.node_has_links %}
+<p class="alert warn" role="status">Este nodo no tiene ningún enlace LLDP activo conocido: no se puede calcular su impacto.</p>
+{% elif res.anchor_kind == 'none' %}
+<p class="alert warn" role="status">No hay otros nodos con enlaces conocidos: nada que evaluar.</p>
+{% else %}
+<p class="small">
+  {% if res.anchor_kind == 'pe' %}Referencia: los nodos PE con enlaces ({{ anchors | length }}){% if res.failed_is_anchor %}; este nodo es uno de ellos{% endif %}.
+  {% else %}<strong>No hay nodos PE con enlaces conocidos:</strong> la referencia es el grupo de nodos conectados más grande de la red.{% endif %}
+  Un nodo queda <em>aislado</em> si tenía camino hacia la referencia y sin este nodo ya no lo tiene.</p>
+<section class="card">
+  <h2>Aislados ({{ isolated | length }})</h2>
+  {% if isolated %}
+  <table class="table compact">
+    <thead><tr><th>POP</th><th>Nodo</th><th>IP</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for g in pops %}{% for n in g.nodes %}
+    <tr><td>{{ g.name }}{% if g.own %} <span class="muted small">(el POP de este nodo)</span>{% endif %}</td>
+      <td><a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a></td><td><code>{{ n.mgmt_ip }}</code></td>
+      <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span></td></tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table>
+  <p class="small">{{ pops | length }} POP(s) con nodos aislados.</p>
+  {% else %}<p class="muted small">Ningún nodo queda aislado: todos conservan un camino.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Pierden un vecino pero siguen conectados ({{ degraded | length }})</h2>
+  {% if degraded %}
+  <p class="muted small">Tienen una ruta alterna según los enlaces conocidos.</p>
+  <ul class="small">{% for n in degraded %}<li><a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a> <code>{{ n.mgmt_ip }}</code></li>{% endfor %}</ul>
+  {% else %}<p class="muted small">Ninguno.</p>{% endif %}
+</section>
+<p class="muted small">No se pueden juzgar {{ res.unlinked }} de {{ total }} nodos por no tener ningún enlace LLDP conocido{% if res.no_path_before %}; otros {{ res.no_path_before }} ya no tenían camino a la referencia antes de esta falla{% endif %}.</p>
+{% endif %}
+{% endblock %}
