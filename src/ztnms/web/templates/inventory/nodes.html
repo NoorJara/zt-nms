@@ -66,7 +66,7 @@
       <td class="small">{{ sn.get('version', '—') }}</td>
       <td>{% if nemonico and not (site_attrs or {}).get('nemonico_provisional') %}<strong>{{ nemonico }}</strong>{% else %}<span class="muted" title="sin nemónico confirmado">{{ site_name }}</span>{% endif %}</td>
       <td><span class="status status-{{ n.status }}">{{ n.status }}</span></td>
-      <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}" title="{{ n.mon_detail or '' }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span></td>
+      <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}" title="{{ n.mon_detail or '' }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span>{% set cv = coverage_of.get(n.id) %}{% if cv and not cv.quiet %}<br><span class="lv lv-{{ cv.level }}" title="{{ cv.detail }}">{{ cv.label }}</span>{% endif %}</td>
       <td>{% set ps = pipeline_state.get(n.id, 'none') %}{% if ps != 'none' %}<span class="stage stage-{{ ps }}">{{ {'pending': 'pendiente', 'running': 'en curso', 'ok': 'ok', 'failed': 'falló', 'blocked': 'bloqueada'}[ps] }}</span>{% else %}—{% endif %}</td>
       <td>{% if catalog_items.get(n.id) %}<a href="/inventory/nodes/{{ n.id }}/catalog">{{ catalog_items[n.id] }} ítems</a>{% else %}—{% endif %}</td>
     </tr>

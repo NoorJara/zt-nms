@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ztnms.core import coverage
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
@@ -77,23 +78,22 @@ async def _get_ticks(node: Node, profile: SnmpProfile, wait_s: float) -> int | N
 
 
 async def poller_covered_nodes(db: AsyncSession) -> set[int]:
-    """Nodes whose state the poller maintains (M6): they have active items AND a poller is alive
-    (it recorded a cycle in the last 5 minutes). Otherwise this check keeps covering them."""
-    alive = (
-        await db.execute(
-            text(
-                "SELECT EXISTS (SELECT 1 FROM poller_cycle WHERE at > now() - interval '5 minutes')"
-            )
-        )
-    ).scalar_one()
-    if not alive:
+    """Nodes whose state the poller maintains (M6): they have active SNMP items AND the poller
+    shard that owns them is alive (it recorded a cycle in the last 5 minutes). A shard that fell
+    does not hide behind a healthy one, and a node with only CLI items is not covered by the SNMP
+    poller: this check keeps covering those and the nodes of a dead shard (audit #5)."""
+    layout = await coverage.shards(db)
+    if layout is None or not layout.alive:
         return set()
     rows = await db.execute(
         text(
             "SELECT DISTINCT c.node_id FROM monitored_item m "
             "JOIN catalog_item c ON c.id = m.catalog_item_id "
-            "WHERE m.enabled AND c.gone_at IS NULL"
-        )
+            "WHERE m.enabled AND c.gone_at IS NULL AND m.origin <> 'internal' "
+            "AND COALESCE(c.attrs->>'source', 'snmp') <> 'cli' "
+            "AND (c.node_id % :total) = ANY(:alive)"
+        ),
+        {"total": layout.total, "alive": sorted(layout.alive)},
     )
     return {int(r) for (r,) in rows.all()}
 

@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
-from ztnms.core import auth
+from ztnms.core import auth, coverage
 from ztnms.modules.selfhealth import health, sparkline
 from ztnms.web.app import render
 from ztnms.web.deps import DB, require_permission
@@ -24,6 +24,19 @@ async def system_health(db: DB, _info: Viewer) -> JSONResponse:
 
     200 when everything is ``ok`` (or there is no data yet), 503 when any component is degraded."""
     body: dict[str, Any] = await health.report(db)
+    # a shard that fell is visible from outside the stack: its nodes are no longer being read
+    cov = await coverage.summary(db)
+    body["coverage"] = cov
+    shards = cov["shards"]
+    dead = shards["dead"] if isinstance(shards, dict) else None
+    if dead:
+        body["status"] = "degraded"
+        body["subsystems"]["coverage"] = {
+            "status": "degraded",
+            "reasons": [f"recolector(es) {', '.join(str(d) for d in dead)} sin reportar ciclos: "
+                        "sus nodos no se están leyendo"],
+            "metrics": cov["nodes"],
+        }  # fmt: skip
     return JSONResponse(body, status_code=503 if body["status"] == "degraded" else 200)
 
 

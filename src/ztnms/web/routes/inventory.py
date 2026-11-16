@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from ztnms.core import (
     audit,
     auth,
+    coverage,
     deletion,
     export,
     node_interfaces,
@@ -463,6 +464,7 @@ async def nodes(
         info,
         pipeline_state={i: pipeline.summary(stages, by_node.get(i, {})) for i in ids},
         catalog_items=items,
+        coverage_of=await coverage.of_nodes(db, ids),
         rows=rows,
         sites=pop_options,
         pop_filter=code or "",
@@ -778,7 +780,10 @@ async def node_status_fragment(request: Request, db: DB, info: Viewer, node_id: 
     if await db.get(Node, node_id) is None:
         raise HTTPException(404, "Nodo no encontrado.")
     tiles = await node_status.status_tiles(db, node_id)
-    return render(request, "inventory/_node_status.html", info, node_id=node_id, tiles=tiles)
+    cov = (await coverage.of_nodes(db, [node_id])).get(node_id)
+    return render(
+        request, "inventory/_node_status.html", info, node_id=node_id, tiles=tiles, cov=cov
+    )
 
 
 @router.get("/nodes/{node_id}/interfaces")

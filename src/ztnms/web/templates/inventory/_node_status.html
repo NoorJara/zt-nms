@@ -6,6 +6,7 @@
       <span class="tile-n">{{ t.text }}</span><span class="tile-l">{{ t.label }}</span></span>
     {% endfor %}
   </div>
+  {% if cov %}<p class="small">Cobertura: <span class="lv lv-{{ cov.level }}">{{ cov.label }}</span> <span class="muted">{{ cov.detail }}</span></p>{% endif %}
   <p class="muted small">Últimas lecturas del poller (se actualizan solas cada 30 s). «N/A» = ese dato no existe para el nodo o no se está monitoreando;
     <a href="/inventory/nodes/{{ node_id }}/catalog">actívelo en el catálogo</a>. Colores: verde normal, amarillo aviso, rojo crítico.</p>
 </section>
