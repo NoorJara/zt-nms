@@ -1135,6 +1135,26 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)
 
 
+async def _batch_ssh(db: Any, batch: str) -> dict[str, int]:
+    """How many nodes of an import batch wait for their SSH identity to be verified (their CLI and
+    LLDP wait; their SNMP discovery does not)."""
+    from ztnms.core import ssh_hostkeys
+    from ztnms.core.models import Node
+
+    ids = [
+        int(i)
+        for (i,) in (
+            await db.execute(select(Node.id).where(Node.attrs["import_batch"].astext == batch))
+        ).all()
+    ]
+    st = await ssh_hostkeys.states(db, ids)
+    return {
+        "pending": sum(1 for v in st.values() if v in ("pending", "unregistered")),
+        "changed": sum(1 for v in st.values() if v == "changed"),
+        "verified": sum(1 for v in st.values() if v == "verified"),
+    }
+
+
 @pages.get("/bulk/{batch}/progress")
 async def bulk_progress(request: Request, db: DB, info: Adder, batch: str) -> Response:
     job = await import_jobs.latest_job(db, batch)
@@ -1145,7 +1165,10 @@ async def bulk_progress(request: Request, db: DB, info: Adder, batch: str) -> Re
         if request.headers.get("HX-Request") == "true"
         else "discovery/bulk_progress.html"
     )
-    return render(request, page, info, batch=batch, job=import_jobs.job_dict(job))
+    return render(
+        request, page, info, batch=batch, job=import_jobs.job_dict(job),
+        ssh=await _batch_ssh(db, batch),
+    )  # fmt: skip
 
 
 @pages.post("/bulk/{batch}/cancel", dependencies=[CSRF])

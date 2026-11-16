@@ -27,6 +27,37 @@
   </form>
   {% endif %}
 </section>
+<section class="card" id="identidad">
+  <h2>Identidad SSH</h2>
+  {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
+  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">Clave verificada y aprobada.{% if hk_state == 'verified' %} Si LLDP había quedado pendiente por la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endif %}</p>{% endif %}
+  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">Clave observada: queda <em>pendiente de verificación</em>.</p>{% endif %}
+  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">identidad verificada</span>
+    {% elif hk_state == 'changed' %}<span class="lv lv-down">clave cambiada: CLI bloqueado</span>
+    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">CLI pendiente de verificar</span>
+    {% else %}<span class="muted">este nodo no usa SSH</span>{% endif %}
+    <span class="muted small">El SNMP del nodo no depende de esto.</span></p>
+  {% if hostkeys %}
+  <table class="table compact">
+    <thead><tr><th>Estado</th><th>Puerto</th><th>Tipo</th><th>Huella SHA256</th><th>Origen</th><th></th></tr></thead>
+    <tbody>{% for k in hostkeys %}<tr>
+      <td>{% if k.state == 'trusted' %}verificada{% else %}<strong>pendiente de verificación</strong>{% endif %}</td>
+      <td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td><td><code>{{ k.fingerprint }}</code></td>
+      <td class="small">{{ {'approved': 'aprobada por un admin', 'import': 'inventario importado', 'lab': 'laboratorio', 'observed': 'observada en una conexión'}.get(k.source, k.source) }}{% if k.verified_at %} · {{ k.verified_at.strftime('%Y-%m-%d') }}{% endif %}</td>
+      <td>{% if k.state == 'pending' and is_admin %}
+        <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/{{ k.id }}/approve" class="row">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+          <label class="small">Huella verificada por otra vía <input name="fingerprint" required size="48" placeholder="SHA256:…" autocomplete="off"></label>
+          <button type="submit">Aprobar</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if hostkeys | selectattr('state', 'equalto', 'pending') | list %}<p class="muted small">Compare la huella con la que obtuvo <strong>por una vía confiable</strong> (el inventario, la consola del equipo, otra fuente). Debe teclearla: aprobar sin comprobarla anularía la verificación.</p>{% endif %}
+  {% else %}<p class="muted small">Todavía no hay claves registradas para este nodo.</p>{% endif %}
+  {% if is_admin and effective and effective.method == 'ssh' %}
+  <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/observe" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button type="submit" class="linkbtn" title="Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan). Queda pendiente de verificación.">Observar la clave ahora (queda pendiente)</button>
+  </form>{% endif %}
+</section>
 <section class="card">
   <h2>Consola de solo lectura</h2>
   <p class="muted small">Solo comandos <code>display</code>/<code>show</code> de la lista permitida del perfil del equipo, elegidos de este menú

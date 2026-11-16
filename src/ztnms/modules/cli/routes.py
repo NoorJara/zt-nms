@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 
-from ztnms.core import auth
+from ztnms.core import auth, ssh_hostkeys
 from ztnms.core import cli_credentials as pool
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import CliCredential, Node, Site
+from ztnms.core.models import CliCredential, Node, Site, SshHostKey
 from ztnms.core.roles import UserRole
 from ztnms.modules.cli import access, service
 from ztnms.web.app import render
@@ -295,9 +295,146 @@ async def node_page(
         can_edit=can_edit,
         menu=menu,
         has_spec=spec is not None,
+        hostkeys=await ssh_hostkeys.node_keys(db, node.id),
+        hk_state=(await ssh_hostkeys.states(db, [node.id])).get(node.id),
+        is_admin=UserRole(info.user.role).at_least(state.permissions["cli.manage"]),
         status_code=status_code,
         **ctx,
     )
+
+
+# --- SSH identity (audit #1, ADR-050) ----------------------------------------------------------
+
+
+def _hk_back(node_id: int, **query: str) -> str:
+    from urllib.parse import urlencode
+
+    return (
+        f"/m/cli/nodes/{node_id}?{urlencode(query)}#identidad"
+        if query
+        else f"/m/cli/nodes/{node_id}"
+    )
+
+
+@pages.post("/nodes/{node_id}/hostkeys/observe", dependencies=[CSRF])
+async def hostkey_observe(request: Request, db: DB, info: Admin, node_id: int) -> Response:
+    """Read the device's SSH key WITHOUT authenticating (what ``ssh-keyscan`` does) and record it as
+    PENDING: a capture straight from the connection is never trusted by itself."""
+    import asyncssh
+
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    state = get_state(request)
+    try:
+        acc = (await access.resolve_accesses(db, SecretBox(state.settings.secret_key), node))[0]
+    except access.CliNotConfiguredError as exc:
+        return RedirectResponse(_hk_back(node_id, hk_error=str(exc)[:200]), status_code=303)
+    if acc.method != "ssh":
+        return RedirectResponse(
+            _hk_back(node_id, hk_error="Este nodo no usa SSH."), status_code=303
+        )
+    try:
+        key = await asyncssh.get_server_host_key(str(node.mgmt_ip), acc.port)
+    except (asyncssh.Error, OSError, TimeoutError):
+        key = None
+    if key is None:
+        return RedirectResponse(
+            _hk_back(node_id, hk_error="No se pudo leer la clave del equipo."), status_code=303
+        )
+    check = await ssh_hostkeys.load_check(db, node)
+    fp = key.get_fingerprint("sha256")
+    verdict = check.decide(acc.port, fp)
+    if verdict != "trusted":
+        ev = ssh_hostkeys.HostKeyEvent(
+            verdict, str(node.mgmt_ip), acc.port, key.algorithm.decode(), fp,
+            key.export_public_key("openssh").decode().strip(),
+        )  # fmt: skip
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+
+        assert db.bind is not None  # noqa: S101
+        await ssh_hostkeys.persist(
+            async_sessionmaker(db.bind, expire_on_commit=False), node.id, [ev]
+        )
+    await audit_action(
+        request, db, "node.ssh_key_observe", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: clave SSH observada ({verdict}), pendiente de verificar",
+        after={"fingerprint": fp, "port": acc.port, "verdict": verdict},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(_hk_back(node_id, hk_observed="1"), status_code=303)
+
+
+@pages.post("/nodes/{node_id}/hostkeys/{key_id}/approve", dependencies=[CSRF])
+async def hostkey_approve(
+    request: Request, db: DB, info: Admin, node_id: int, key_id: int
+) -> Response:
+    """Approve a pending key: the admin types the fingerprint they verified by another route."""
+    node = await db.get(Node, node_id)
+    row = await db.get(SshHostKey, key_id)
+    if node is None or row is None or row.node_id != node_id:
+        raise HTTPException(404, "Clave no encontrada.")
+    form = await _form(request)
+    before = [
+        k.fingerprint for k in await ssh_hostkeys.node_keys(db, node_id) if k.state == "trusted"
+    ]
+    try:
+        await ssh_hostkeys.approve(db, key_id, form.get("fingerprint", ""), info.user.id)
+    except ssh_hostkeys.HostKeyError as exc:
+        return RedirectResponse(_hk_back(node_id, hk_error=str(exc)[:300]), status_code=303)
+    retried = await ssh_hostkeys.retry_identity_pending(
+        db, get_state(request).modules.pipeline_stages, [node_id]
+    )
+    await audit_action(
+        request, db, "node.ssh_key_approve", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: clave SSH verificada y aprobada",
+        before={"trusted": before},
+        after={"fingerprint": row.fingerprint, "port": row.port, "source": "approved",
+               "lldp_retried": retried},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(_hk_back(node_id, hk_approved="1"), status_code=303)
+
+
+@pages.get("/hostkeys")
+async def hostkeys_page(request: Request, db: DB, info: Admin) -> Response:
+    summary = await ssh_hostkeys.summary(db)
+    return render(
+        request, "cli/hostkeys.html", info, summary=summary,
+        pending=await ssh_hostkeys.pending_list(db),
+        max_days=ssh_hostkeys.MAX_TRANSITION_DAYS,
+        saved=request.query_params.get("saved", ""),
+        error=request.query_params.get("error", ""),
+    )  # fmt: skip
+
+
+@pages.post("/hostkeys/transition", dependencies=[CSRF])
+async def hostkeys_transition(request: Request, db: DB, info: Admin) -> Response:
+    """Enable (until a date) or end the transition for the nodes that already exist."""
+    from datetime import date
+    from urllib.parse import quote
+
+    form = await _form(request)
+    if form.get("action") == "end":
+        await ssh_hostkeys.disable_transition(db)
+        await audit_action(
+            request, db, "ssh_hostkey.transition", object_type="settings",
+            summary="Transición de claves SSH terminada: se exige verificar todas",
+        )  # fmt: skip
+        await db.commit()
+        return RedirectResponse("/m/cli/hostkeys?saved=ended", status_code=303)
+    try:
+        until = date.fromisoformat(form.get("until", ""))
+        trans = await ssh_hostkeys.enable_transition(db, info.user.id, until)
+    except ValueError as exc:  # also HostKeyError
+        return RedirectResponse(f"/m/cli/hostkeys?error={quote(str(exc)[:200])}", status_code=303)
+    await audit_action(
+        request, db, "ssh_hostkey.transition", object_type="settings",
+        summary=f"Transición de claves SSH hasta {trans.until} para los nodos existentes",
+        after={"until": trans.until.isoformat(), "max_node_id": trans.max_node_id},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse("/m/cli/hostkeys?saved=enabled", status_code=303)
 
 
 @pages.get("/nodes/{node_id}")

@@ -20,6 +20,7 @@ from ztnms.core.cli_spec import CliRefusedError
 from ztnms.core.config import Settings
 from ztnms.core.events import emit
 from ztnms.core.models import LldpNeighbor, Node
+from ztnms.core.ssh_hostkeys import IDENTITY_PENDING
 from ztnms.modules.cli import service as cli_service
 from ztnms.modules.cli.access import CliNotConfiguredError
 from ztnms.modules.cli.parsers import ParseError, get_parser
@@ -28,9 +29,6 @@ from ztnms.modules.discovery.service import catalog
 
 KEY = "lldp_neighbors"
 STALE_AFTER_MISSES = 2
-
-
-IDENTITY_PENDING = "identidad SSH pendiente de verificar"
 
 
 class LldpSkipError(Exception):

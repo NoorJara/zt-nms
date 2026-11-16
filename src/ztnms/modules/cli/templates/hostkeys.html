@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Identidad SSH{% endblock %}
+{% block content %}
+<h1>Identidad SSH de los equipos</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if saved == 'enabled' %}<p class="alert ok" role="status">Transición habilitada.</p>{% elif saved == 'ended' %}<p class="alert ok" role="status">Transición terminada: ahora se exige verificar todas las claves.</p>{% endif %}
+<p class="muted">Antes de enviar una contraseña a un equipo, zt-nms comprueba que sea el equipo correcto: la huella de su clave SSH debe haberse <strong>verificado por una vía confiable</strong>
+  (un inventario, el equipo mismo, una segunda fuente), nunca por la propia conexión. Una clave solo observada queda <em>pendiente de verificación</em>. Si la clave de un equipo ya verificado cambia, la sesión se detiene antes de autenticar, se registra un evento y se abre una alerta.</p>
+<section class="card">
+  <h2>Estado</h2>
+  <p><strong>{{ summary.ssh_nodes }}</strong> nodos usan SSH · <strong>{{ summary.unverified }}</strong> sin una clave verificada
+    {% if summary.changed %}· <strong class="badge-err">{{ summary.changed }}</strong> con una clave cambiada esperando aprobación{% endif %}.</p>
+  <p class="small">El CLI de un nodo sin clave verificada queda <strong>«CLI pendiente de verificar»</strong>; su SNMP no cambia.</p>
+</section>
+<section class="card">
+  <h2>Transición para los nodos que ya existen</h2>
+  {% if summary.transition %}
+  <p class="alert warn" role="status"><strong>Transición activa hasta el {{ summary.transition.until }}.</strong> Los nodos que existían antes de habilitarla y todavía no tienen una clave verificada pueden conectarse como hasta ahora
+    (sus credenciales se envían sin haber verificado al equipo) mientras se registran sus claves como pendientes. Faltan <strong>{{ summary.unverified }}</strong>. Los nodos nuevos siempre exigen verificación,
+    y un equipo con clave verificada la exige aun durante la transición.</p>
+  <form method="post" action="/m/cli/hostkeys/transition">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="action" value="end">
+    <button type="submit" class="danger">Terminar la transición ahora</button>
+  </form>
+  {% else %}
+  <p class="small">Sin transición: todo nodo necesita una clave verificada para recibir credenciales. Para que los equipos que ya estaban sigan operando mientras se verifican sus claves, habilite una
+    transición con fecha de término (máximo {{ max_days }} días). Es una excepción temporal: se muestra un aviso permanente y queda en la auditoría.</p>
+  <form method="post" action="/m/cli/hostkeys/transition" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="action" value="enable">
+    <label>Hasta el <input type="date" name="until" required></label>
+    <button type="submit">Habilitar transición</button>
+  </form>
+  {% endif %}
+</section>
+<section class="card table-wrap">
+  <h2>Claves observadas, pendientes de verificar ({{ pending | length }})</h2>
+  {% if pending %}
+  <table class="table compact">
+    <thead><tr><th>Nodo</th><th>IP</th><th>Puerto</th><th>Tipo</th><th>Huella observada</th><th>Vista</th><th></th></tr></thead>
+    <tbody>{% for k, n in pending %}<tr>
+      <td>{{ n.display_name or n.sys_name or '—' }}</td><td>{{ n.mgmt_ip }}</td><td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td>
+      <td><code>{{ k.fingerprint }}</code></td><td class="small">{{ k.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td><a href="/m/cli/nodes/{{ n.id }}#identidad">Verificar</a></td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="muted small">Pendiente = observada, no verificada: no la apruebe comparándola solo con lo que muestra esta misma conexión.</p>
+  {% else %}<p class="muted small">No hay claves pendientes.</p>{% endif %}
+</section>
+{% endblock %}

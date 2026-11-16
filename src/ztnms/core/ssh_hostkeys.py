@@ -378,3 +378,53 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
         "changed": len(changed),
         "transition": trans if trans and trans.active() else None,
     }
+
+
+IDENTITY_PENDING = "identidad SSH pendiente de verificar"  # the reason the LLDP stage is left with
+
+
+async def retry_identity_pending(db: AsyncSession, stages: Any, node_ids: list[int]) -> int:
+    """After a key was verified: queue the LLDP stage again, ONLY for the nodes whose LLDP was left
+    waiting for the SSH identity. The SNMP discovery of those nodes is not repeated."""
+    if not node_ids:
+        return 0
+    from ztnms.core import pipeline
+    from ztnms.core.models import NodeStage
+
+    rows = (
+        await db.execute(
+            select(NodeStage.node_id).where(
+                NodeStage.node_id.in_(node_ids),
+                NodeStage.stage == "lldp",
+                NodeStage.status == "skipped",
+                NodeStage.reason.like(f"{IDENTITY_PENDING}%"),
+            )
+        )
+    ).all()
+    for (nid,) in rows:
+        await pipeline.enqueue(db, int(nid), stages, only=["lldp"])
+    return len(rows)
+
+
+async def node_keys(db: AsyncSession, node_id: int) -> list[SshHostKey]:
+    return list(
+        (
+            await db.execute(
+                select(SshHostKey)
+                .where(SshHostKey.node_id == node_id, SshHostKey.state != "revoked")
+                .order_by(SshHostKey.state, SshHostKey.id)
+            )
+        ).scalars()
+    )
+
+
+async def pending_list(db: AsyncSession, limit: int = 200) -> list[tuple[SshHostKey, Node]]:
+    """Observed keys waiting for someone to verify them (newest first)."""
+    rows = await db.execute(
+        select(SshHostKey, Node)
+        .join(Node, Node.id == SshHostKey.node_id)
+        .where(SshHostKey.state == "pending")
+        .order_by(SshHostKey.last_seen_at.desc())
+        .limit(limit)
+    )
+    return [(k, n) for k, n in rows.all()]

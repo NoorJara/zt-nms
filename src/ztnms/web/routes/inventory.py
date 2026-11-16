@@ -22,6 +22,7 @@ from ztnms.core import (
     pipeline,
     pops,
     site_status,
+    ssh_hostkeys,
 )
 from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
@@ -278,6 +279,14 @@ async def _sites_page(
     )
 
 
+async def _ssh_transition(db: DB) -> dict[str, Any] | None:
+    """The permanent notice while the dated SSH-identity transition is on (None otherwise)."""
+    trans = await ssh_hostkeys.transition(db)
+    if trans is None or not trans.active():
+        return None
+    return {"until": trans.until, "unverified": (await ssh_hostkeys.summary(db))["unverified"]}
+
+
 @router.get("/pops")
 async def sites(request: Request, db: DB, info: Viewer) -> Response:
     return await _sites_page(request, db, info)
@@ -465,6 +474,8 @@ async def nodes(
         pipeline_state={i: pipeline.summary(stages, by_node.get(i, {})) for i in ids},
         catalog_items=items,
         coverage_of=await coverage.of_nodes(db, ids),
+        hk_of=await ssh_hostkeys.states(db, ids),
+        ssh_transition=await _ssh_transition(db),
         rows=rows,
         sites=pop_options,
         pop_filter=code or "",
@@ -835,6 +846,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         info,
         manuals=manuals,
         status_tiles=await node_status.status_tiles(db, node_id),
+        hk_state=(await ssh_hostkeys.states(db, [node_id])).get(node_id),
         **await _rediscover_ctx(request, db, node),
         **(await _edit_ctx(db, node) if _can(request, info, "core.inventory.edit") else {}),
         **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),
