@@ -58,8 +58,14 @@ async def _bindings(settings: Settings, policy_id: int) -> list[tuple[str, str]]
 
 def test_rules_are_closed_selectors_never_oids_or_metrics() -> None:
     assert set(mp.Match.model_fields) == {
-        "select", "only_up", "only_traffic", "only_physical", "only_values",
+        "select", "only", "only_up", "only_traffic", "only_physical", "only_values",
     }  # fmt: skip
+    # «only» names options of the CLOSED vocabulary (core/expected.py), never metrics or OIDs
+    assert mp.parse_match({"only": ["cpu", "ram"]}).only == ["cpu", "ram"]
+    with pytest.raises(mp.MonPolicyError):
+        mp.parse_match({"only": ["cpu.usage"]})
+    with pytest.raises(mp.MonPolicyError):
+        mp.parse_match({"only": ["1.3.6.1.2.1.25.3.3.1.2"]})
     with pytest.raises(mp.MonPolicyError):
         mp.parse_match({"oid": "1.3.6.1.2.1.2.2"})  # no OIDs in a policy (ADR-024)
     with pytest.raises(mp.MonPolicyError):

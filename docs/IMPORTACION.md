@@ -91,4 +91,8 @@ En «Qué monitorear» de un nodo ya descubierto, cada categoría se expande y m
 
 Para lo que SNMP no da: en «Qué monitorear» del nodo, «Ítem por comando CLI». Se elige un comando de la lista permitida del equipo (solo lectura, sin parámetros), una expresión regular y si se extrae el primer valor capturado o la cantidad de coincidencias. «Probar expresión» funciona con una salida pegada (no toca el equipo) o corriendo el comando una vez. Se lee como mínimo cada 300 s, por una sesión y con un máximo de 10 ítems CLI por nodo. Si el comando falla o la expresión no encuentra nada, el ítem lo dice.
 
-En el alta masiva, cada categoría de la tabla tiene «qué suele traer»: lo que los perfiles describen (estándar y por vendor, ★ = activado por defecto). Es informativo: el catálogo real de cada nodo aparece tras su descubrimiento.
+
+
+## La tabla «Qué monitorear»: las mismas opciones en todas partes
+
+Cada categoría muestra siempre su lista de opciones en español simple (p. ej. Salud del nodo: CPU, RAM, Temperatura, Voltaje, Velocidad de ventiladores, Uptime), marcadas por defecto las ★, más «otros de esta categoría» para lo que no está en la lista. En la **ficha del nodo** cada opción dice si el nodo la tiene (con el valor leído en el descubrimiento) o que no está disponible por SNMP estándar, y ofrece el ítem por OID o por comando CLI. En la **importación** todavía no hay catálogo: cada opción dice qué perfiles la describen. La regla guarda solo las opciones marcadas; cada nodo aporta lo que tenga detrás.

@@ -9,8 +9,10 @@ really has. Categories no profile covers (processes, EIGRP) are always reported 
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 
+from ztnms.core import expected
 from ztnms.modules.discovery.profiles import Catalog
 from ztnms.modules.discovery.spec import TableSpec
 
@@ -113,46 +115,105 @@ def node_coverage(items: list[tuple[str, str]]) -> dict[str, dict[str, Cell]]:
     return table
 
 
-def _readings(tables: list[TableSpec]) -> list[tuple[str, str, bool]]:
-    """(category, metric key, recommended) of every reading the tables describe."""
-    out: list[tuple[str, str, bool]] = []
+def _readings(tables: list[TableSpec]) -> list[tuple[str, str]]:
+    """(category, metric key) of every reading the tables describe."""
+    out: list[tuple[str, str]] = []
     for t in tables:
         for r in t.readings:
-            star = r.recommended or bool(r.recommended_when)
             if r.metric and r.category is not None:
-                out.append((str(getattr(r.category, "value", r.category)), r.metric, star))
+                out.append((str(getattr(r.category, "value", r.category)), r.metric))
             elif r.metric_from is not None:
                 for m in r.metric_from.map.values():
-                    cat = str(getattr(m.category, "value", m.category))
-                    out.append((cat, m.metric, m.recommended or star))
+                    out.append((str(getattr(m.category, "value", m.category)), m.metric))
     return out
 
 
-def typical_items(catalog: Catalog, base: list[TableSpec]) -> dict[str, dict[str, object]]:
-    """What the profiles say a device typically brings, per catalog category: the standard MIBs
-    (every SNMP device) and, per vendor, what its profiles add. Informative only (the import has no
-    catalog yet: each node's real one appears after its discovery). Each entry is (metric, star)."""
+@dataclass(frozen=True, slots=True)
+class OptionState:
+    """How one option of the vocabulary stands: ``found`` (this node has it), ``expected`` (some
+    profile describes it; nothing is known of a node yet), ``missing`` (nothing found / no profile)."""
 
-    def fold(rows: list[tuple[str, str, bool]]) -> dict[str, dict[str, bool]]:
-        by_cat: dict[str, dict[str, bool]] = {}
-        for cat, metric, star in rows:
-            cur = by_cat.setdefault(cat, {})
-            cur[metric] = cur.get(metric, False) or star
-        return by_cat
+    state: str
+    text: str = ""
 
-    generic = fold(_readings(base))
-    vendors: dict[str, dict[str, dict[str, bool]]] = {}
+
+def profile_states(catalog: Catalog, base: list[TableSpec]) -> dict[tuple[str, str], OptionState]:
+    """Before any discovery (the import): which profiles describe each option."""
+    covers: dict[tuple[str, str], set[str]] = {}
+    for cat, metric in _readings(base):
+        key = expected.capability_of(cat, metric)
+        if key:
+            covers.setdefault((cat, key), set()).add("equipos SNMP estándar")
     for profile in catalog.profiles:
         if not profile.vendor:
             continue
-        vendors.setdefault(profile.vendor, {})
-        for cat, items in fold(_readings(list(profile.discover))).items():
-            cur = vendors[profile.vendor].setdefault(cat, {})
-            for metric, star in items.items():
-                if metric not in generic.get(cat, {}):
-                    cur[metric] = cur.get(metric, False) or star
-    out: dict[str, dict[str, object]] = {}
-    for cat in {*generic, *(c for v in vendors.values() for c in v)}:
-        extra = {v: sorted(by[cat].items()) for v, by in sorted(vendors.items()) if by.get(cat)}
-        out[cat] = {"generic": sorted(generic.get(cat, {}).items()), "vendors": extra}
+        for cat, metric in _readings(list(profile.discover)):
+            key = expected.capability_of(cat, metric)
+            if key:
+                covers.setdefault((cat, key), set()).add(profile.vendor)
+    out: dict[tuple[str, str], OptionState] = {}
+    for cat, caps in expected.EXPECTED.items():
+        for cap in caps:
+            who = sorted(covers.get((cat, cap.key), ()))
+            if cap.key == "lldp":
+                out[(cat, cap.key)] = OptionState("expected", "por CLI (SSH/Telnet), no por SNMP")
+            elif who:
+                out[(cat, cap.key)] = OptionState("expected", "lo describen: " + ", ".join(who))
+            else:
+                out[(cat, cap.key)] = OptionState(
+                    "missing",
+                    "ningún perfil lo describe: tras el discovery, ítem por OID o por CLI",
+                )
+    return out
+
+
+def _fmt(value: object) -> str:
+    try:
+        num = float(str(value))
+    except (TypeError, ValueError):
+        return str(value)
+    return f"{num:g}" if abs(num) < 1e6 else f"{num:.3g}"
+
+
+def node_states(
+    rows: list[tuple[str, str, str | None, dict[str, object] | None, float | None]],
+) -> dict[tuple[str, str], OptionState]:
+    """For ONE node: rows are its catalog items as (category, metric, unit, attrs, last value).
+    An option found shows how many items and a value read (at discovery, or the latest polled)."""
+    found: dict[tuple[str, str], list[tuple[str | None, object]]] = {}
+    for cat, metric, unit, attrs, last in rows:
+        key = expected.capability_of(cat, metric)
+        if key:
+            value = last if last is not None else (attrs or {}).get("value_at_discovery")
+            found.setdefault((cat, key), []).append((unit, value))
+    out: dict[tuple[str, str], OptionState] = {}
+    for cat, caps in expected.EXPECTED.items():
+        for cap in caps:
+            items = found.get((cat, cap.key))
+            if not items:
+                out[(cat, cap.key)] = OptionState(
+                    "cli" if cap.key == "lldp" else "missing",
+                    "se lee por CLI, con credencial CLI"
+                    if cap.key == "lldp"
+                    else "no disponible por SNMP estándar en este nodo",
+                )
+                continue
+            values = [(u, v) for u, v in items if v is not None]
+            note = f"{len(items)} ítem(s)" if len(items) > 1 else "1 ítem"
+            if values:
+                unit = values[0][0] or ""
+                nums = []
+                for _u, v in values:
+                    with contextlib.suppress(ValueError):
+                        nums.append(float(str(v)))
+                if nums:
+                    shown = (
+                        _fmt(nums[0])
+                        if len(nums) == 1
+                        else f"{_fmt(min(nums))} a {_fmt(max(nums))}"
+                    )
+                    note += f", ahora {shown} {unit}".rstrip()
+                else:
+                    note += f", ahora {values[0][1]}"
+            out[(cat, cap.key)] = OptionState("found", note)
     return out

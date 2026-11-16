@@ -259,7 +259,7 @@ async def _bulk_choices(db: Any) -> dict[str, Any]:
         "categories": list(Category),
         "rules": {},
         "template_columns": import_template.COLUMNS,
-        "typical": capabilities.typical_items(
+        "states": capabilities.profile_states(
             load_catalog(default_profiles_dir()), load_base(default_profiles_dir())
         ),
     }
@@ -722,27 +722,30 @@ async def _node_monitor_page(
 ) -> Response:
     """The fragment of the node page: the category table (prefilled with the node's rules), what the
     node's catalog covers, and the OID item form. Reuses the import's partials."""
-    from ztnms.core.models import CatalogItem
+    from ztnms.core.models import CatalogItem, MonitoredItem
     from ztnms.core.policy import Category
-    from ztnms.modules.discovery import capabilities
 
     raw = (node.attrs or {}).get("monitor_rules") or []
     rules = {v.category: v for v in monpolicy.views_from_dicts(raw)}
     rows = (
         await db.execute(
             select(CatalogItem.metric_key, CatalogItem.category, CatalogItem.origin,
-                   CatalogItem.attrs, CatalogItem.oid)
+                   CatalogItem.attrs, CatalogItem.oid, CatalogItem.unit, MonitoredItem.last_value)
+            .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
             .where(CatalogItem.node_id == node.id, CatalogItem.gone_at.is_(None))
         )
     ).all()  # fmt: skip
-    mine = [(m, c) for m, c, o, _a, _oid in rows if o == "discovery"]
+    mine = [(m, c) for m, c, o, _a, _oid, _u, _v in rows if o == "discovery"]
+    states = capabilities.node_states(
+        [(c, m, u, a, v) for m, c, o, a, _oid, u, v in rows if o == "discovery"]
+    )
     customs = [
         (a or {}, oid or f"CLI: {(a or {}).get('cli_key', '')}", m)
-        for m, _c, o, a, oid in rows
+        for m, _c, o, a, oid, _u, _v in rows
         if o == "custom"
     ]
     return render(
-        request, "discovery/node_monitor.html", info, node=node, rules=rules,
+        request, "discovery/node_monitor.html", info, node=node, rules=rules, states=states,
         categories=list(Category), requested=[(k, v) for k, v, _w in capabilities.REQUESTED],
         columns=[capabilities.NODE_COLUMN], coverage=capabilities.node_coverage(mine),
         gap_of=capabilities.GAP_CATEGORY, customs=customs, sample_ips=[str(node.mgmt_ip)],

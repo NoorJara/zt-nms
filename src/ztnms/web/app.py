@@ -95,6 +95,9 @@ def _jinja_env(loader: Any) -> Any:
         loader=loader, autoescape=select_autoescape(["html", "xml"]), auto_reload=False
     )
     env.globals["asset_v"] = _asset_version()
+    from ztnms.core import expected
+
+    env.globals["expected"] = expected.EXPECTED  # the closed vocabulary of the options table
     return env
 
 

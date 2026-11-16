@@ -12,10 +12,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import expected
 from ztnms.core.models import (
     CatalogItem,
     MonitoredItem,
@@ -41,10 +42,22 @@ class Match(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     select: Literal["recommended", "all"] = "recommended"
+    # The options (capabilities, ``core/expected.py``) ticked for the category. None = an older rule
+    # (the ★ recommended items decide). With a list only items covered by those options match, plus
+    # the items outside the vocabulary when ``select`` is «all» («otros de esta categoría»).
+    only: list[str] | None = None
     only_up: bool = False  # interfaces administratively and operationally up
     only_traffic: bool = False  # interfaces that carry traffic
     only_physical: bool = False
     only_values: bool = False  # optics that report a value
+
+    @field_validator("only")
+    @classmethod
+    def _known(cls, value: list[str] | None) -> list[str] | None:
+        bad = sorted(set(value or ()) - expected.ALL_KEYS)
+        if bad:
+            raise ValueError(f"opción desconocida: {', '.join(bad)}")
+        return sorted(set(value)) if value is not None else None
 
 
 def parse_match(raw: dict[str, Any] | None) -> Match:
@@ -113,7 +126,11 @@ def _item_matches(
     rule: RuleView, item: CatalogItem, comp: NodeComponent | None, mon: MonitoredItem | None
 ) -> bool:
     m = rule.match
-    if m.select == "recommended" and not item.recommended:
+    if m.only is not None:
+        cap = expected.capability_of(rule.category, item.metric_key)
+        if (cap is None and m.select != "all") or (cap is not None and cap not in m.only):
+            return False
+    elif m.select == "recommended" and not item.recommended:
         return False
     a = (comp.attrs or {}) if comp is not None else {}
     if rule.category == Category.INTERFACES.value:
@@ -286,7 +303,7 @@ async def apply_bindings(
 
 
 FLAGS = ("only_up", "only_traffic", "only_physical", "only_values")
-FORM_PREFIXES = ("use_", "select_", "interval_", *(f"{f}_" for f in FLAGS))
+FORM_PREFIXES = ("use_", "select_", "pick_", "picks_", "interval_", *(f"{f}_" for f in FLAGS))
 
 
 def rules_from_form(form: Any) -> list[dict[str, Any]]:
@@ -298,6 +315,10 @@ def rules_from_form(form: Any) -> list[dict[str, Any]]:
         if not form.get(f"use_{c.value}"):
             continue
         match: dict[str, Any] = {"select": str(form.get(f"select_{c.value}") or "recommended")}
+        if form.get(f"picks_{c.value}"):  # the options table was on the page: [] means «none»
+            match["only"] = [
+                cap.key for cap in expected.of(c.value) if form.get(f"pick_{c.value}_{cap.key}")
+            ]
         for f in FLAGS:
             if form.get(f"{f}_{c.value}"):
                 match[f] = True
