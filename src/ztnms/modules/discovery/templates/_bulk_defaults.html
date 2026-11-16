@@ -1,0 +1,36 @@
+{# The batch defaults of the import screens (paste/CSV and the Excel column mapping): saved credentials, CLI access, policy and the
+   «Qué monitorear» table. Needs `form` (values to preselect), `snmp_creds`, `cli_creds`, `policies`, `categories`, `rules`; `with_pop` + `sites` add the default POP. #}
+    <fieldset class="batch-defaults">
+      <legend>Lo que se aplica a este lote <span class="muted small">(vale para las filas que no lo traen en el archivo)</span></legend>
+{% if with_pop %}
+      <div class="row">
+        <label>POP por defecto
+          <select name="site_id"><option value="">(ninguno: cada fila trae su POP)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+        </label>
+        <span class="muted small">Se usa en las filas cuyo POP no viene en el archivo o no se reconoce.</span>
+      </div>
+      {% endif %}
+      <div class="row">
+        <label>Credencial SNMP primaria
+          <select name="snmp1"><option value="">(heredar del POP / por defecto)</option>{% for c in snmp_creds %}<option value="{{ c.id }}"{% if form.get('snmp1') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}</select></label>
+        <label>Credencial SNMP de respaldo
+          <select name="snmp2"><option value="">(ninguna)</option>{% for c in snmp_creds %}<option value="{{ c.id }}"{% if form.get('snmp2') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}</select></label>
+        <label>Credencial CLI primaria
+          <select name="cli1"><option value="">(heredar)</option>{% for c in cli_creds %}<option value="{{ c.id }}"{% if form.get('cli1') == c.id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+        <label>Credencial CLI de respaldo
+          <select name="cli2"><option value="">(ninguna)</option>{% for c in cli_creds %}<option value="{{ c.id }}"{% if form.get('cli2') == c.id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+        <label>Acceso CLI
+          <select name="protocolo"><option value="">(heredar)</option>{% for k, l in (('ssh', 'SSH'), ('telnet', 'Telnet'), ('none', 'Ninguno')) %}<option value="{{ k }}"{% if form.get('protocolo') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="row">
+        <label>Política de monitoreo del lote
+          <select name="policy_id"><option value="">(ninguna: solo arrancan los recomendados)</option>{% for p in policies %}<option value="{{ p.id }}"{% if form.get('policy_id') == p.id|string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+        <span class="muted small">Se aplica a cada nodo cuando termina su discovery. El discovery es el mismo, completo.</span>
+      </div>
+      <h3>Qué monitorear de lo que descubra cada nodo</h3>
+      <p class="muted small">Es la <strong>misma tabla de las políticas de monitoreo</strong>: por categoría, «★ recomendados» y la casilla «+ los demás» y sus selectores (interfaces: solo UP,
+        con tráfico, físicas; ópticas: solo con valores). El discovery sigue siendo completo; esto solo elige qué queda monitoreado. Si ya tiene una política guardada con
+        esos selectores, elíjala arriba y deje esta tabla vacía. Los <strong>umbrales de alerta</strong> no se fijan aquí: son las reglas de alerta (por defecto, las globales;
+        en las ópticas, los límites que informa el propio transceptor) y se ajustan en «Alertas».</p>
+      {% include "_monpolicy_rules_table.html" %}
+    </fieldset>

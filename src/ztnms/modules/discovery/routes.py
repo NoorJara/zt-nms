@@ -265,6 +265,14 @@ async def _bulk_choices(db: Any) -> dict[str, Any]:
     }
 
 
+def _carried_rules(form: dict[str, str]) -> dict[str, Any]:
+    """The «Qué monitorear» rules of a posted/carried form as rule views, to prefill the table."""
+    try:
+        return {v.category: v for v in monpolicy.views_from_dicts(monpolicy.rules_from_form(form))}
+    except (ValueError, monpolicy.MonPolicyError):
+        return {}
+
+
 async def _bulk_sites(db: Any) -> list[Site]:
     return list(
         (
@@ -342,7 +350,7 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
         mode="pops" if request.query_params.get("mode") == "pops" else "nodes",
         carried=dict(request.query_params),
         sites=await _bulk_sites(db),
-        **await _bulk_choices(db),
+        **await _bulk_choices(db) | {"rules": _carried_rules(dict(request.query_params))},
         roles=list(inv.NodeRole),
         secret_columns=[
             c for c in up.columns if any(w in c.lower() for w in candidates.SECRET_WORDS)
@@ -381,7 +389,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
             mode=options.mode,
             carried=form,
             sites=await _bulk_sites(db),
-            **await _bulk_choices(db),
+            **await _bulk_choices(db) | {"rules": _carried_rules(form)},
             roles=list(inv.NodeRole),
             secret_columns=[],
             error=str(exc),

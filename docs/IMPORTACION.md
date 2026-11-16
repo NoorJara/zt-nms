@@ -96,3 +96,7 @@ Para lo que SNMP no da: en «Qué monitorear» del nodo, «Ítem por comando CLI
 ## La tabla «Qué monitorear»: las mismas opciones en todas partes
 
 Cada categoría muestra siempre su lista de opciones en español simple (p. ej. Salud del nodo: CPU, RAM, Temperatura, Voltaje, Velocidad de ventiladores, Uptime), marcadas por defecto las ★, más «otros de esta categoría» para lo que no está en la lista. En la **ficha del nodo** cada opción dice si el nodo la tiene (con el valor leído en el descubrimiento) o que no está disponible por SNMP estándar, y ofrece el ítem por OID o por comando CLI. En la **importación** todavía no hay catálogo: cada opción dice qué perfiles la describen. La regla guarda solo las opciones marcadas; cada nodo aporta lo que tenga detrás.
+
+## Excel: la pantalla «asignar columnas» también lleva «Lo que se aplica a este lote»
+
+Cuando el Excel no trae todos los encabezados reconocidos, la pantalla de columnas muestra la misma sección que la de pegar lista/CSV (es el mismo componente, `_bulk_defaults.html`): POP por defecto, credencial SNMP y CLI primaria/respaldo **ya guardadas**, acceso CLI, política de monitoreo y la tabla «Qué monitorear». Valen para las filas que el archivo no resuelve (sin columna de credenciales, o con un POP que no se reconoce). Lo elegido en la pantalla de subida llega preseleccionado. Las credenciales siguen sin leerse jamás de un archivo.

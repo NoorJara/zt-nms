@@ -315,10 +315,11 @@ def test_an_unrecognised_column_goes_to_the_mapping_with_the_batch_choices_kept(
     )  # fmt: skip
     assert "/bulk/map/" in r.headers["location"]
     page = web.get(r.headers["location"]).text
-    assert f'name="cli1" value="{seeded["cli_a"]}"' in page
-    assert 'name="protocolo" value="ssh"' in page
-    assert 'name="use_mpls" value="1"' in page  # the table's choices travel through the mapping
-    assert 'name="only_up_interfaces" value="1"' in page
+    # the choices are shown, preselected, in the same section of the first screen (not hidden)
+    assert f'<option value="{seeded["cli_a"]}" selected' in page
+    assert '<option value="ssh" selected' in page
+    assert 'name="use_mpls" value="1" checked' in page  # the table's choices travel through
+    assert 'name="only_up_interfaces" value="1" checked' in page
 
 
 def test_the_documentation_lists_the_same_columns_as_the_template() -> None:

@@ -16,8 +16,7 @@
 </section>
 <form method="post" action="/m/discovery/bulk/map/{{ up.id }}" class="form">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  {% for k in ('site_id', 'no_discovery', 'snmp1', 'snmp2', 'cli1', 'cli2', 'protocolo', 'policy_id') %}{% if carried.get(k) %}<input type="hidden" name="{{ k }}" value="{{ carried[k] }}">{% endif %}{% endfor %}
-  {% for k, v in carried.items() if k.startswith(('use_', 'select_', 'pick_', 'picks_', 'interval_', 'only_')) and v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  {% if carried.get('no_discovery') %}<input type="hidden" name="no_discovery" value="{{ carried['no_discovery'] }}">{% endif %}
   <section class="card">
     <h2>Qué importar</h2>
     <div class="row">
@@ -34,6 +33,11 @@
       </label>
       {% endfor %}
     </div>
+  </section>
+  <section class="card">
+    <h2>Lo que se aplica a este lote</h2>
+    {% set form = carried %}{% set with_pop = true %}
+    {% include "discovery/_bulk_defaults.html" %}
   </section>
   <section class="card">
     <h2>Opciones</h2>

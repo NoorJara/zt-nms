@@ -10,7 +10,15 @@ import re
 import openpyxl
 from sqlalchemy import delete, func, select, text
 
-from tests.integration.webtools import cleanup, client_for, csrf_from, login, make_user, run
+from tests.integration.webtools import (
+    PREFIX,
+    cleanup,
+    client_for,
+    csrf_from,
+    login,
+    make_user,
+    run,
+)
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import AuditLog, ImportUpload, Node, NodeCandidate, NodeStage, Site
@@ -303,8 +311,8 @@ def test_excel_import_flow(settings: Settings) -> None:
             tv = login(c, make_user(settings, UserRole.VIEWER, tag="xlvw"))
             assert _upload(c, tv, xlsx(ROWS)).status_code == 403
     finally:
+        run(_wipe(settings))  # the nodes first: they reference the credential
         cleanup(settings)
-        run(_wipe(settings))
 
 
 async def _community_leak(settings: Settings) -> int:
@@ -343,3 +351,55 @@ async def _drain_jobs(settings: Settings) -> list[str]:
         return done
     finally:
         await engine.dispose()
+
+
+def test_the_column_screen_offers_the_batch_defaults(settings: Settings) -> None:
+    """The Excel mapping screen has the same «Lo que se aplica a este lote» as the paste flow: a
+    SAVED credential and a default POP chosen there apply to the rows the file does not resolve."""
+    from tests.integration.test_web_discovery import create_credential
+
+    run(_wipe(settings))
+    admin = make_user(settings, UserRole.ADMIN, tag="xlbd")
+    try:
+        with client_for(settings, MODULES) as c:
+            token = login(c, admin)
+            cred = create_credential(c, token, f"{PREFIX}xlbd-cred", version="v2c", community="x")
+            r = _upload(c, token, xlsx(ROWS))
+            page = c.get(r.headers["location"]).text
+            assert "Lo que se aplica a este lote" in page
+            for field in ("snmp1", "snmp2", "cli1", "cli2", "protocolo", "policy_id", "site_id"):
+                assert f'name="{field}"' in page, field
+            assert f"{PREFIX}xlbd-cred" in page  # the saved credentials are offered
+            assert 'name="use_base"' in page  # the shared «Qué monitorear» table
+            assert page.count('name="snmp1"') == 1  # no duplicate hidden copy
+            # what was chosen on the first screen arrives preselected, in the same table
+            carried = c.get(r.headers["location"], params={"snmp1": str(cred), "use_base": "1"})
+            assert f'<option value="{cred}" selected' in carried.text
+            assert 'name="use_base" value="1" checked' in carried.text
+            assert carried.text.count('name="snmp1"') == 1
+            _, mapped = _map(c, r.headers["location"], snmp1=str(cred))
+            assert mapped.status_code == 303, mapped.text
+            prev = c.get(mapped.headers["location"])
+            c.post(
+                mapped.headers["location"].split("?")[0] + "/confirm",
+                data={"csrf_token": csrf_from(prev.text)},
+            )
+            run(_drain_jobs(settings))
+
+            async def creds() -> set[int | None]:
+                engine = create_engine(settings, pool_size=1)
+                try:
+                    async with create_session_factory(engine)() as db:
+                        rows = await db.execute(
+                            select(Node.snmp_credential_id).where(
+                                text("host(mgmt_ip) LIKE '198.18.79.%'")
+                            )
+                        )
+                        return set(rows.scalars())
+                finally:
+                    await engine.dispose()
+
+            assert run(creds()) == {cred}  # every created row got the batch credential
+    finally:
+        run(_wipe(settings))  # the nodes first: they reference the credential
+        cleanup(settings)
