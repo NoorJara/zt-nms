@@ -77,12 +77,12 @@ async def _get_ticks(node: Node, profile: SnmpProfile, wait_s: float) -> int | N
     )
 
 
-async def poller_covered_nodes(db: AsyncSession) -> set[int]:
+async def poller_covered_nodes(db: AsyncSession, expected: int = 0) -> set[int]:
     """Nodes whose state the poller maintains (M6): they have active SNMP items AND the poller
     shard that owns them is alive (it recorded a cycle in the last 5 minutes). A shard that fell
     does not hide behind a healthy one, and a node with only CLI items is not covered by the SNMP
     poller: this check keeps covering those and the nodes of a dead shard (audit #5)."""
-    layout = await coverage.shards(db)
+    layout = await coverage.shards(db, expected)
     if layout is None or not layout.alive:
         return set()
     rows = await db.execute(
@@ -106,7 +106,7 @@ async def check_all(
     jobs: list[tuple[int, SnmpProfile]] = []
     async with factory() as db:
         nodes = list((await db.execute(select(Node).where(Node.origin != "internal"))).scalars())
-        covered = await poller_covered_nodes(db)
+        covered = await poller_covered_nodes(db, settings.poller_shards_total)
         nodes = [n for n in nodes if n.id not in covered]
         failed = {
             r for (r,) in (

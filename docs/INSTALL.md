@@ -120,7 +120,7 @@ En una actualización `install.sh`:
   si lo personalizó, agréguelo a mano). **El catálogo pasa a modo «automático» por defecto:** al terminar un discovery (y en cada
   re-discovery) se activan solos los ítems recomendados; lo que usted haya desactivado a mano no se reactiva. Los datos se ven en
   «Ver datos recolectados» de cada nodo. Retención por `ZTNMS_RETENTION_RAW_DAYS` (30) y `ZTNMS_RETENTION_1H_DAYS` (365); varios pollers con
-  `ZTNMS_POLLER_SHARD=<índice>/<total>`.
+  `ZTNMS_POLLER_SHARD=<índice>/<total>` y, en el `.env` común, `ZTNMS_POLLER_SHARDS_TOTAL=<total>` para que el sistema espere un shard que aún no reportó.
 
 - desde 0.8.0: migración 0013 (reglas, alertas, etiquetas y registro de eventos de solo anexado) y módulo nuevo `alerting` + servicio
   `zt-trapd` (si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.7.0 el instalador agrega `alerting`; si lo personalizó, agréguelo a mano).

@@ -5,6 +5,9 @@ evidence that supports it (nothing is invented; with no evidence it says it coul
 
 * ``collector_down`` - the poller shard that owns the node has reported no cycle recently. The
   node's state is then kept by the fallback status check (a plain SNMP request), not by the poller.
+* ``no_first_report`` - the shard is expected but has never reported a cycle (just deployed, or its
+  poller never started). Degraded coverage, not a failure of the node: its state is kept by the
+  fallback status check, so it is not shown as down because of this.
 * ``no_answer``      - the shard is alive and the node does not answer SNMP (state ``down``).
 * ``stale``          - the shard is alive, the node is not down, but its last VALID reading is older
   than three of its own intervals.
@@ -13,10 +16,11 @@ evidence that supports it (nothing is invented; with no evidence it says it coul
   state comes from the fallback status check.
 * ``ok``             - covered and fresh. ``none`` - no active items at all.
 
-The shards that should exist are learned from the poller's own cycles (``poller_cycle.shard``,
-``"index/total"``): the largest ``total`` seen in the last day is the expected layout, and a shard
-is alive when it recorded a cycle in the last ``ALIVE_MIN`` minutes. A node belongs to shard
-``node_id % total`` (the same rule the poller plans with).
+The shards that should exist come from the deployment (``ZTNMS_POLLER_SHARDS_TOTAL``) and, as a
+floor, from the poller's own cycles (``poller_cycle.shard``, ``"index/total"``): the largest
+``total`` of both is the expected layout, so a shard that never reported is still expected
+(``never``). A shard is alive when it recorded a cycle in the last ``ALIVE_MIN`` minutes. A node
+belongs to shard ``node_id % total`` (the same rule the poller plans with).
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ LABELS: Final = {
     "stale": "lectura vencida",
     "no_answer": "sin respuesta",
     "collector_down": "recolector caído",
+    "no_first_report": "sin primer reporte",
 }
 # how serious each situation is for the operator's eye (lv-ok / lv-warn / lv-down / lv-na)
 LEVELS: Final = {
@@ -50,6 +55,7 @@ LEVELS: Final = {
     "stale": "warn",
     "no_answer": "down",
     "collector_down": "down",
+    "no_first_report": "warn",
 }
 
 
@@ -57,6 +63,7 @@ LEVELS: Final = {
 class Shards:
     total: int
     alive: frozenset[int]
+    never: frozenset[int] = frozenset()  # expected, but no cycle recorded in the window
 
     @property
     def dead(self) -> list[int]:
@@ -105,6 +112,7 @@ def classify(
     last_ok_age_s: float | None,
     min_interval_s: int | None,
     shard: str | None = None,
+    shard_never: bool = False,
 ) -> Coverage:
     if snmp_items == 0:
         if cli_items:
@@ -117,6 +125,15 @@ def classify(
             )
         return Coverage(
             "none", "No hay ítems activos: el estado lo da el chequeo alternativo.", None, shard
+        )
+    if not shard_alive and shard_never:
+        return Coverage(
+            "no_first_report",
+            f"El recolector {shard or ''} está configurado pero aún no ha reportado ningún ciclo: "
+            "cobertura degradada, no se pudo verificar. El estado del equipo lo mantiene el "
+            "chequeo alternativo (una consulta SNMP simple).",
+            last_ok_age_s,
+            shard,
         )
     if not shard_alive:
         return Coverage(
@@ -152,9 +169,9 @@ def classify(
     return Coverage("ok", f"Última lectura válida {_age(last_ok_age_s)}.", last_ok_age_s, shard)
 
 
-async def shards(db: AsyncSession) -> Shards | None:
-    """The expected shard layout and which of its shards are alive; ``None`` when no poller has
-    ever reported (nothing to compare with)."""
+async def shards(db: AsyncSession, expected: int = 0) -> Shards | None:
+    """The expected shard layout and which of its shards are alive. ``expected`` is the total the
+    deployment declares (0 = unknown, learn it from the cycles); ``None`` when nothing is known."""
     rows = (
         await db.execute(
             text(
@@ -171,10 +188,15 @@ async def shards(db: AsyncSession) -> Shards | None:
         except ValueError:
             continue
         parsed.append((idx, total, bool(alive)))
-    if not parsed:
+    if not parsed and expected < 1:
         return None
-    total = max(t for _i, t, _a in parsed)
-    return Shards(total, frozenset(i for i, t, a in parsed if t == total and a))
+    total = max([expected, *(t for _i, t, _a in parsed)])
+    seen = frozenset(i for i, t, _a in parsed if t == total)
+    return Shards(
+        total,
+        frozenset(i for i, t, a in parsed if t == total and a),
+        frozenset(range(total)) - seen,
+    )
 
 
 _UNSET: Final = object()
@@ -201,13 +223,16 @@ WHERE n.origin <> 'internal'{only}
 
 
 async def of_nodes(
-    db: AsyncSession, node_ids: list[int] | None = None, layout: object = _UNSET
+    db: AsyncSession,
+    node_ids: list[int] | None = None,
+    layout: object = _UNSET,
+    expected: int = 0,
 ) -> dict[int, Coverage]:
     """Coverage of the given nodes (all of them when ``node_ids`` is None). ``layout`` can be
     passed to avoid reading the shards again."""
     if node_ids is not None and not node_ids:
         return {}
-    lay = await shards(db) if layout is _UNSET else layout
+    lay = await shards(db, expected) if layout is _UNSET else layout
     only = "" if node_ids is None else " AND n.id = ANY(:ids)"
     params = {} if node_ids is None else {"ids": list(node_ids)}
     rows = (await db.execute(text(_INPUTS.format(only=only)), params)).mappings().all()
@@ -217,8 +242,9 @@ async def of_nodes(
         if isinstance(lay, Shards):
             shard = f"{nid % lay.total}/{lay.total}"
             alive = (nid % lay.total) in lay.alive
+            never = (nid % lay.total) in lay.never
         else:  # no poller ever reported: the poller is not running at all
-            shard, alive = None, False
+            shard, alive, never = None, False, False
         out[nid] = classify(
             snmp_items=int(r["snmp_items"]),
             cli_items=int(r["cli_items"]),
@@ -227,13 +253,14 @@ async def of_nodes(
             last_ok_age_s=float(r["last_ok_age_s"]) if r["last_ok_age_s"] is not None else None,
             min_interval_s=int(r["min_interval"]) if r["min_interval"] is not None else None,
             shard=shard,
+            shard_never=never,
         )
     return out
 
 
-async def summary(db: AsyncSession) -> dict[str, object]:
+async def summary(db: AsyncSession, expected: int = 0) -> dict[str, object]:
     """For the health API: the shard layout and how many nodes are in each situation."""
-    lay = await shards(db)
+    lay = await shards(db, expected)
     per = await of_nodes(db, None, lay)
     counts = dict.fromkeys(LABELS, 0)
     for cov in per.values():
@@ -241,6 +268,11 @@ async def summary(db: AsyncSession) -> dict[str, object]:
     return {
         "shards": None
         if lay is None
-        else {"expected": lay.total, "alive": sorted(lay.alive), "dead": lay.dead},
+        else {
+            "expected": lay.total,
+            "alive": sorted(lay.alive),
+            "dead": lay.dead,
+            "never_reported": sorted(lay.never),
+        },
         "nodes": counts,
     }

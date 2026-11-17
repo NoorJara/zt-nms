@@ -473,7 +473,9 @@ async def nodes(
         info,
         pipeline_state={i: pipeline.summary(stages, by_node.get(i, {})) for i in ids},
         catalog_items=items,
-        coverage_of=await coverage.of_nodes(db, ids),
+        coverage_of=await coverage.of_nodes(
+            db, ids, expected=get_state(request).settings.poller_shards_total
+        ),
         hk_of=await ssh_hostkeys.states(db, ids),
         ssh_transition=await _ssh_transition(db),
         rows=rows,
@@ -791,7 +793,11 @@ async def node_status_fragment(request: Request, db: DB, info: Viewer, node_id: 
     if await db.get(Node, node_id) is None:
         raise HTTPException(404, "Nodo no encontrado.")
     tiles = await node_status.status_tiles(db, node_id)
-    cov = (await coverage.of_nodes(db, [node_id])).get(node_id)
+    cov = (
+        await coverage.of_nodes(
+            db, [node_id], expected=get_state(request).settings.poller_shards_total
+        )
+    ).get(node_id)
     return render(
         request, "inventory/_node_status.html", info, node_id=node_id, tiles=tiles, cov=cov
     )

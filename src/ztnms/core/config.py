@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     poller_timeout_s: float = Field(default=3.0, gt=0)
     poller_retries: int = Field(default=1, ge=0)
     poller_shard: str = "0/1"
+    # poller shards the deployment runs (0 = learn it from the cycles); lets the health view
+    # expect a shard that has never reported
+    poller_shards_total: int = Field(default=0, ge=0, le=64)
 
     trap_port: Port = 1162
     trap_bind: str = "0.0.0.0"  # noqa: S104 - the receiver must listen on the management network

@@ -139,7 +139,12 @@ def test_the_interface_and_the_api_tell_the_situations_apart(
     api = web.get("/api/v1/system/health")
     assert api.status_code == 503  # visible from outside the stack
     body = api.json()
-    assert body["coverage"]["shards"] == {"expected": 2, "alive": [0], "dead": [1]}
+    assert body["coverage"]["shards"] == {
+        "expected": 2,
+        "alive": [0],
+        "dead": [1],
+        "never_reported": [],
+    }
     assert body["coverage"]["nodes"]["collector_down"] >= 1
     assert body["subsystems"]["coverage"]["status"] == "degraded"
 
