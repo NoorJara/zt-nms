@@ -473,3 +473,30 @@ def test_https_proxy_install(base_url: str) -> None:
     assert "Secure" in cookies
     assert "HttpOnly" in cookies
     assert c.get(r.headers["location"]).status_code == 200  # the cookie came back over HTTPS
+
+
+# --- install bound to one address (install.sh --web-bind) --------------------------------------
+
+
+def test_web_bind_install(base_url: str) -> None:
+    """Reached on the management address over plain http: the login works (no proxy was asked for)
+    and the session cookie is HttpOnly but not Secure."""
+    assert base_url.startswith("http://")
+    c = client(base_url)
+    page = c.get("/login")
+    assert page.status_code == 200
+    r = c.post(
+        "/login",
+        data={
+            "username": os.environ["ZTNMS_E2E_ADMIN"],
+            "password": os.environ["ZTNMS_E2E_PASSWORD"],
+            "login_csrf": _csrf(page.text),
+            "next": "/",
+        },
+    )
+    assert r.status_code == 303, r.text
+    cookies = " ".join(r.headers.get_list("set-cookie"))
+    assert "ztnms_session=" in cookies
+    assert "HttpOnly" in cookies
+    assert "Secure" not in cookies
+    assert c.get(r.headers["location"]).status_code == 200
