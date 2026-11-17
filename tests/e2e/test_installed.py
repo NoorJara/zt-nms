@@ -148,9 +148,6 @@ def check_inventory(admin: httpx.Client, csrf: str) -> None:
         ).status_code
         == 303
     )
-    site_id = re.search(rf"site=(\d+)\">{re.escape(site)}<", admin.get("/inventory/pops").text)
-    assert site_id
-
     test = admin.post("/m/snmp/test", data={"csrf_token": csrf, "mgmt_ip": TEST_NET_IP, **V3})
     assert "No se pudo consultar" in test.text  # no agent there: timeout, never a crash
 
@@ -159,7 +156,7 @@ def check_inventory(admin: httpx.Client, csrf: str) -> None:
         data={
             "csrf_token": csrf,
             "mgmt_ip": TEST_NET_IP,
-            "site_id": site_id.group(1),
+            "pop": "TE2E01",  # the POP created above, by its mnemonic
             "role": "PE",
         },
     )
