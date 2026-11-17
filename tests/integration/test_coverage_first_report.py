@@ -3,6 +3,7 @@
 and it must not be invisible: it is expected from the deployment's configuration, shown as «sin
 primer reporte» (degraded coverage, not a node failure) and recovers with its first cycle."""
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
@@ -101,3 +102,24 @@ def test_a_configured_shard_that_never_reported_is_visible_and_recovers(
         assert "coverage" not in body["subsystems"]
         print("stage 2 health:", api.status_code, body["status"], body["coverage"]["shards"])
     cleanup(settings)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#5 pending, scale-down 2 -> 1: the layout is max(configured, total seen in the "
+    "last day), "
+    "so the cycles of the old 2-shard layout keep expecting shard 1 for a day after the "
+    "operator "
+    "set ZTNMS_POLLER_SHARDS_TOTAL=1. When the setting is non-zero it should win over the "
+    "history.",
+)
+def test_scaling_down_from_two_shards_to_one_does_not_leave_a_phantom_shard(
+    web: TestClient, settings: Settings
+) -> None:
+    run(_seed(settings))
+    one = settings.model_copy(update={"poller_shards_total": 1})
+    run(_cycles(settings, "0/2", "1/2"))  # the old layout reported a moment ago
+    run(_cycles(settings, "0/2", "1/2", "0/1"))  # ...and the single shard now reports as 0/1
+    lay = run(_layout(settings, one.poller_shards_total))
+    assert lay is not None
+    assert (lay.total, lay.dead) == (1, [])

@@ -55,17 +55,33 @@ def _batch_of(node: Node) -> str | None:
     return str(batch) if batch else None
 
 
-def _in_scope(rule: AlertRule, kind: str, scope_id: int, batch: str | None) -> bool:
-    if kind == "global":
-        return True
-    if kind == "lote":
-        return batch is not None and rule.scope_value == batch
-    return rule.scope_id == scope_id
-
-
 async def operator_rules(db: AsyncSession) -> list[AlertRule]:
     """The operator's rules in force: the drafts of an import that was not confirmed are not."""
     return list((await db.execute(select(AlertRule).where(AlertRule.draft.is_(False)))).scalars())
+
+
+class RuleIndex:
+    """The operator's rules grouped once per pass by (metric, layer, scope), each group keeping the
+    order of the original list (a later rule of the same slot in a layer still wins, as before).
+    ``layer`` answers what the old per-item scan of the whole list answered."""
+
+    def __init__(self, operator: list[AlertRule]) -> None:
+        self._by: dict[tuple[str, str, object], list[AlertRule]] = {}
+        for r in operator:
+            if r.scope_kind == "global":
+                scope: object = None
+            elif r.scope_kind == "lote":
+                scope = r.scope_value
+            else:
+                scope = r.scope_id
+            self._by.setdefault((r.metric_key, r.scope_kind, scope), []).append(r)
+
+    def layer(self, metric: str, kind: str, scope_id: int, batch: str | None) -> list[AlertRule]:
+        if kind == "global":
+            return self._by.get((metric, kind, None), [])
+        if kind == "lote":
+            return self._by.get((metric, kind, batch), []) if batch is not None else []
+        return self._by.get((metric, kind, scope_id), [])
 
 
 class Evaluator:
@@ -91,7 +107,7 @@ class Evaluator:
         metric: str,
         attrs: dict[str, Any],
         profile_specs: list[RuleSpec],
-        operator: list[AlertRule],
+        operator: list[AlertRule] | RuleIndex,
         node_id: int,
         item_id: int,
         batch: str | None = None,
@@ -104,9 +120,9 @@ class Evaluator:
             ]
         )
         # global < import batch < node < item (a batch layer only reaches the nodes of that batch)
+        index = operator if isinstance(operator, RuleIndex) else RuleIndex(operator)
         for kind, scope_id in (("global", 0), ("lote", 0), ("node", node_id), ("item", item_id)):
-            layer = [r for r in operator if r.metric_key == metric and r.scope_kind == kind
-                     and _in_scope(r, kind, scope_id, batch)]  # fmt: skip
+            layer = index.layer(metric, kind, scope_id, batch)
             rules = [self._db_rule(r) for r in layer if r.enabled]
             tomb = {(r.severity, r.op) for r in layer if not r.enabled}
             current = ar.apply_layer(current, rules, tomb)
@@ -132,7 +148,7 @@ class Evaluator:
         stats = PassStats()
         profiles = self.profiles()
         async with self.factory() as db:
-            operator = await operator_rules(db)
+            operator = RuleIndex(await operator_rules(db))  # indexed once per pass
             open_alerts = {
                 a.dedup_key: a
                 for a in (
@@ -177,7 +193,7 @@ class Evaluator:
         item: CatalogItem,
         node: Node,
         profiles: Catalog,
-        operator: list[AlertRule],
+        operator: RuleIndex,
         open_alerts: dict[str, Alert],
         now: float,
     ) -> None:
@@ -280,7 +296,7 @@ class Evaluator:
         self,
         db: AsyncSession,
         stats: PassStats,
-        operator: list[AlertRule],
+        operator: RuleIndex,
         open_alerts: dict[str, Alert],
         now: float,
     ) -> None:
