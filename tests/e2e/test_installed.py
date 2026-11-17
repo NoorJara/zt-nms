@@ -27,7 +27,9 @@ def _csrf(html: str) -> str:
 
 
 def client(base_url: str) -> httpx.Client:
-    return httpx.Client(base_url=base_url, follow_redirects=False, timeout=20)
+    # the HTTPS-proxy test uses a self-signed certificate of its own
+    verify = not os.environ.get("ZTNMS_E2E_SELF_SIGNED")
+    return httpx.Client(base_url=base_url, follow_redirects=False, timeout=20, verify=verify)
 
 
 def login(c: httpx.Client, user: str, password: str) -> httpx.Response:
@@ -436,3 +438,38 @@ def test_data_after_upgrade(base_url: str) -> None:
     r = admin.get("/api/v1/mibdb/resolve", params={"name": "IF-MIB::ifDescr.1"})
     assert r.json()["oid"] == "1.3.6.1.2.1.2.2.1.2.1", r.text
     assert "auth.login" in admin.get("/admin/audit").text
+
+
+# --- install behind an HTTPS proxy (install.sh --https-proxy) ----------------------------------
+
+
+def test_https_proxy_install(base_url: str) -> None:
+    """Reached through the proxy (https): the login works and the session cookie is Secure and
+    HttpOnly. The web port itself (plain http) is NOT reachable from outside the server."""
+    assert base_url.startswith("https://")
+    direct = os.environ["ZTNMS_E2E_DIRECT_URL"]
+    try:
+        httpx.get(f"{direct}/health/ready", timeout=5)
+    except httpx.TransportError:
+        pass  # refused / unreachable: the web only listens on the server's loopback
+    else:
+        raise AssertionError(f"{direct} answered: the web is exposed without the proxy")
+
+    c = client(base_url)
+    page = c.get("/login")
+    assert page.status_code == 200
+    r = c.post(
+        "/login",
+        data={
+            "username": os.environ["ZTNMS_E2E_ADMIN"],
+            "password": os.environ["ZTNMS_E2E_PASSWORD"],
+            "login_csrf": _csrf(page.text),
+            "next": "/",
+        },
+    )
+    assert r.status_code == 303, r.text
+    cookies = " ".join(r.headers.get_list("set-cookie"))
+    assert "ztnms_session=" in cookies
+    assert "Secure" in cookies
+    assert "HttpOnly" in cookies
+    assert c.get(r.headers["location"]).status_code == 200  # the cookie came back over HTTPS

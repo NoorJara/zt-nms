@@ -41,16 +41,18 @@ testenv_ip() {
   docker inspect -f "{{(index .NetworkSettings.Networks \"$TEST_NETWORK\").IPAddress}}" "$TEST_CONTAINER"
 }
 
-# testenv_install <bundle.tar.gz> -> prints installer output (contains the one-time admin password)
+# testenv_install <bundle.tar.gz> [install.sh options] -> prints installer output (contains the
+# one-time admin password)
 testenv_install() {
   local bundle="$1" name
+  shift
   name="$(basename "$bundle" -offline.tar.gz)"
   log "copying $(basename "$bundle") into the test server (only the bundle, no repository)"
   docker exec "$TEST_CONTAINER" mkdir -p /root/bundles
   docker cp "$bundle" "$TEST_CONTAINER:/root/bundles/"
   docker exec "$TEST_CONTAINER" sh -c "cd /root/bundles && tar xzf $(basename "$bundle")"
   log "running install.sh --non-interactive"
-  docker exec "$TEST_CONTAINER" bash -c "cd /root/bundles/$name && ./install.sh --non-interactive"
+  docker exec "$TEST_CONTAINER" bash -c "cd /root/bundles/$name && ./install.sh --non-interactive $*"
 }
 
 testenv_wait_ready() {
