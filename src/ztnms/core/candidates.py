@@ -183,9 +183,15 @@ TARGETS: dict[str, str] = {
     "categorias": "Categorías a monitorear",
 }
 _GUESS = {
-    "ip": ("ip", "ip_noc", "mgmt_ip", "ip_gestion", "ip gestion", "ip de gestión", "address"),
+    "ip": (
+        *("ip", "ip_noc", "mgmt_ip", "ip_gestion", "ip gestion", "ip de gestión", "address"),
+        "equipo_ip",
+    ),
     "ip_safe": ("ip_safe", "ip safe", "ip_segura", "safe_ip"),
-    "nombre": ("hostname", "nombre", "nodo", "name", "sysname", "equipo", "host"),
+    "nombre": (
+        *("hostname", "nombre", "nodo", "name", "sysname", "equipo", "host"),
+        "equipo_nombre",
+    ),
     "tipo_nodo": ("tipo_nodo", "tipo nodo", "tipo de nodo"),
     "pop": ("pop", "nemonico", "nemónico", "sitio", "site", "equipo_pop"),
     "pop_nombre": (
@@ -198,9 +204,9 @@ _GUESS = {
     ),
     "tipo": ("tipo", "tipo_pop", "tipo pop", "tipo_sitio"),  # the POP's type
     "vendor": ("vendor", "fabricante", "marca"),
-    "modelo": ("modelo", "model"),
+    "modelo": ("modelo", "model", "equipo_mpu"),
     "rol": ("rol", "role", "tipo_equipo"),
-    "region": ("region", "región"),
+    "region": ("region", "región", "equipo_region"),
     "comuna": ("comuna",),
     "direccion": (
         "direccion",

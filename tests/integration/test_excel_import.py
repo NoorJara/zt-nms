@@ -367,15 +367,15 @@ def test_the_column_screen_offers_the_batch_defaults(settings: Settings) -> None
             r = _upload(c, token, xlsx(ROWS))
             page = c.get(r.headers["location"]).text
             assert "Lo que se aplica a este lote" in page
-            for field in ("snmp1", "snmp2", "cli1", "cli2", "protocolo", "policy_id", "site_id"):
+            for field in ("snmp1", "snmp2", "cli1", "cli2", "protocolo", "site_id"):
                 assert f'name="{field}"' in page, field
             assert f"{PREFIX}xlbd-cred" in page  # the saved credentials are offered
-            assert 'name="use_base"' in page  # the shared «Qué monitorear» table
+            assert 'name="use_base"' not in page  # what to monitor is chosen after the scan
+            assert 'name="policy_id"' not in page
             assert page.count('name="snmp1"') == 1  # no duplicate hidden copy
             # what was chosen on the first screen arrives preselected, in the same table
-            carried = c.get(r.headers["location"], params={"snmp1": str(cred), "use_base": "1"})
+            carried = c.get(r.headers["location"], params={"snmp1": str(cred)})
             assert f'<option value="{cred}" selected' in carried.text
-            assert 'name="use_base" value="1" checked' in carried.text
             assert carried.text.count('name="snmp1"') == 1
             _, mapped = _map(c, r.headers["location"], snmp1=str(cred))
             assert mapped.status_code == 303, mapped.text

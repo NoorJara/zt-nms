@@ -24,15 +24,28 @@
       <label class="check"><input type="radio" name="mode" value="pops"{% if mode == 'pops' %} checked{% endif %}> Solo POPs planificados (sin nodos)</label>
     </div>
     <h2>Columnas</h2>
+    {% set main = ('ip', 'nombre', 'pop', 'modelo', 'region', 'vendor', 'tipo_nodo', 'ip_safe') %}
+    <p class="muted small">Ya se propuso una asignación según los encabezados; corríjala si hace falta. Lo que deje en «(no importar)» se ignora.</p>
     <div class="row">
-      {% for key, label in targets.items() %}
+      {% for key in main if key in targets %}{% set label = targets[key] %}
       <label>{{ label }}
         <select name="map_{{ key }}"><option value="">(no importar)</option>
-          {% for c in up.columns %}{% set low = c | lower %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
+          {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
         </select>
       </label>
       {% endfor %}
     </div>
+    <details class="adv"><summary>Más columnas (coordenadas, credenciales por nombre, protocolo…)</summary>
+    <div class="row">
+      {% for key, label in targets.items() if key not in main %}
+      <label>{{ label }}
+        <select name="map_{{ key }}"><option value="">(no importar)</option>
+          {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+    </div>
+    </details>
   </section>
   <section class="card">
     <h2>Lo que se aplica a este lote</h2>

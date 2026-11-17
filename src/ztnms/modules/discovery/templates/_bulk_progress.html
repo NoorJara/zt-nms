@@ -11,6 +11,9 @@
   <form method="post" action="/m/discovery/bulk/{{ batch }}/cancel" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Cancelar (lo ya creado se conserva)</button>
   </form>
-  {% else %}{% if job.discover and disc_total %}<p><a class="button-link primary" href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a> <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado</a></p>{% endif %}
+    {% endif %}
+  {% if job.discover %}<p><a class="button-link{% if job.status not in ('queued', 'running') %} primary{% endif %}" href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a> <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado</a>
+    <span class="muted small">{% if job.status in ('queued', 'running') %}Puede entrar ya: trabaja sobre lo que el escaneo lleva guardado; no repite el barrido.{% else %}Trabaja sobre lo observado: no repite el barrido y no activa nada hasta que usted confirme.{% endif %}</span></p>{% endif %}
+  {% if job.status not in ('queued', 'running') %}
   <p><a href="/m/discovery/bulk/{{ batch }}">Ver el resultado fila por fila</a> · <a href="/inventory/nodes">Nodos</a> · <a href="/inventory/pops">POPs</a></p>{% endif %}
 </section>

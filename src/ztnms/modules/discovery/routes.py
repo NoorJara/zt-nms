@@ -334,6 +334,18 @@ async def _stage_workbook(
     return RedirectResponse(f"/m/discovery/bulk/map/{upload_id}?{_carry(form)}", status_code=303)
 
 
+# «Qué monitorear» is not decided before the scan: the mapping screen offers no column for it
+_MAP_HIDDEN = frozenset({"categorias"})
+
+
+def _map_targets() -> dict[str, str]:
+    return {k: v for k, v in candidates.TARGETS.items() if k not in _MAP_HIDDEN}
+
+
+def _map_guess(columns: list[str]) -> dict[str, int]:
+    return {k: v for k, v in candidates.guess_mapping(columns).items() if k not in _MAP_HIDDEN}
+
+
 @pages.get("/bulk/map/{upload_id}")
 async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Response:
     up = await db.get(ImportUpload, upload_id)
@@ -345,8 +357,8 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
         info,
         up=up,
         sample=up.rows[:5],
-        targets=candidates.TARGETS,
-        guess=candidates.guess_mapping(up.columns),
+        targets=_map_targets(),
+        guess=_map_guess(up.columns),
         mode="pops" if request.query_params.get("mode") == "pops" else "nodes",
         carried=dict(request.query_params),
         sites=await _bulk_sites(db),
@@ -367,7 +379,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
     mapping = {
         t: int(form[f"map_{t}"])
-        for t in candidates.TARGETS
+        for t in _map_targets()
         if form.get(f"map_{t}", "").isdigit() and int(form[f"map_{t}"]) < len(up.columns)
     }
     form.setdefault("extract", "0")  # a checkbox: absent means off on this page
@@ -384,7 +396,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
             info,
             up=up,
             sample=up.rows[:5],
-            targets=candidates.TARGETS,
+            targets=_map_targets(),
             guess=mapping,
             mode=options.mode,
             carried=form,

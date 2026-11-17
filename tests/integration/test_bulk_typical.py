@@ -14,7 +14,9 @@ def test_each_category_shows_its_options_in_plain_spanish(settings: Settings) ->
     try:
         with client_for(settings, MODULES) as web:
             login(web, make_user(settings, UserRole.OPERATOR))
-            page = web.get("/m/discovery/bulk").text
+            page = web.get(
+                "/policies/new"
+            ).text  # the shared table (no longer on the import screens)
             for label in (
                 "CPU",
                 "RAM",
@@ -28,7 +30,6 @@ def test_each_category_shows_its_options_in_plain_spanish(settings: Settings) ->
             assert 'name="pick_base_temperatura" value="1" checked' not in page
             assert 'name="picks_interfaces"' in page
             assert "Estado de ventiladores" in page  # Ambiente
-            assert "lo describen:" in page  # what the profiles say, per option
             assert "otros de esta categoría" in page
             assert "cpu.usage" not in page  # no technical keys
     finally:

@@ -99,11 +99,12 @@ Cada categoría muestra siempre su lista de opciones en español simple (p. ej. 
 
 ## Excel: la pantalla «asignar columnas» también lleva «Lo que se aplica a este lote»
 
-Cuando el Excel no trae todos los encabezados reconocidos, la pantalla de columnas muestra la misma sección que la de pegar lista/CSV (es el mismo componente, `_bulk_defaults.html`): POP por defecto, credencial SNMP y CLI primaria/respaldo **ya guardadas**, acceso CLI, política de monitoreo y la tabla «Qué monitorear». Valen para las filas que el archivo no resuelve (sin columna de credenciales, o con un POP que no se reconoce). Lo elegido en la pantalla de subida llega preseleccionado. Las credenciales siguen sin leerse jamás de un archivo.
+Cuando el Excel no trae todos los encabezados reconocidos, la pantalla de columnas muestra la misma sección que la de pegar lista/CSV (es el mismo componente, `_bulk_defaults.html`): POP por defecto, credencial SNMP y CLI primaria/respaldo **ya guardadas**, acceso CLI. **Qué monitorear no se elige en ninguno de los tres pasos previos al escaneo** (subir, asignar columnas, revisar y confirmar; tampoco en «Avanzado»): el escaneo guarda lo observado sin activar nada nuevo y se elige después, en masa. Valen para las filas que el archivo no resuelve (sin columna de credenciales, o con un POP que no se reconoce). Lo elegido en la pantalla de subida llega preseleccionado. Las credenciales siguen sin leerse jamás de un archivo.
 
 
 ## Después de importar: elegir qué monitorear y verificar (lotes de 100 a 1.000 nodos)
 
+0. El recorrido es: cargar Excel → asignar columnas (los encabezados `EQUIPO_IP`, `EQUIPO_NOMBRE`, `EQUIPO_MPU`, `EQUIPO_REGION` y `EQUIPO_POP` se reconocen solos como IP de gestión, hostname, modelo, región y POP, y se pueden corregir) → revisar y confirmar → escanear → elegir qué monitorear. Desde el avance de la importación, **«Elegir qué monitorear»** está visible en cuanto hay discovery, y trabaja sobre lo ya guardado: no repite el barrido.
 1. En la vista previa, **«Importar y descubrir»** crea los nodos y hace el discovery completo (escalonado). El catálogo de cada nodo se **guarda y no se activa nada nuevo** hasta que usted elija
    («Descubrir y aplicar esta política automáticamente» solo aparece si eligió una selección para el lote, y activa sin revisión).
 2. Al terminar, **«Elegir qué monitorear»** agrupa lo descubierto por capacidad (**Salud, Interfaces, Ópticas, Routing, MPLS, Topología, Alarmas y Transporte**, y al final **«Otras capacidades descubiertas»** con lo que el vocabulario no nombra), con filtros por POP, rol, familia y resultado del discovery, y distingue **encontrada**, **no observada**

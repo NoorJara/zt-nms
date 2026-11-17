@@ -285,19 +285,17 @@ def test_the_template_has_the_exact_columns_in_order_and_the_screen_offers_the_c
 
     page = web.get("/m/discovery/bulk").text
     for control in ('name="snmp1"', 'name="snmp2"', 'name="cli1"', 'name="cli2"',
-                    'name="protocolo"', 'name="policy_id"', 'name="mode"',
+                    'name="protocolo"', 'name="mode"',
                     "Descargar plantilla", "/m/discovery/bulk/template.csv"):  # fmt: skip
         assert control in page, control
     for col in import_template.HEADER:
         assert f"<code>{col}</code>" in page  # the columns are documented on the screen
+    # what to monitor is NOT chosen before the scan: no policy, no category table, not in «Avanzado»
+    assert 'name="policy_id"' not in page
     for cat in ("base", "interfaces", "optics", "protocols", "mpls", "lldp", "environment"):
-        assert f'name="use_{cat}"' in page, cat  # the category table of the monitoring policies
-        assert f'name="select_{cat}"' in page
-    for selector in ("only_up_interfaces", "only_traffic_interfaces", "only_physical_interfaces",
-                     "only_values_optics"):  # fmt: skip
-        assert f'name="{selector}"' in page, selector
-    assert "misma tabla de las políticas de monitoreo" in page
-    assert "umbrales de alerta" in page  # thresholds are the alert rules, said on the screen
+        assert f'name="use_{cat}"' not in page, cat
+    assert "no se elige aquí" in page
+    assert "Avanzado" in page
 
 
 def test_an_unrecognised_column_goes_to_the_mapping_with_the_batch_choices_kept(
@@ -318,8 +316,7 @@ def test_an_unrecognised_column_goes_to_the_mapping_with_the_batch_choices_kept(
     # the choices are shown, preselected, in the same section of the first screen (not hidden)
     assert f'<option value="{seeded["cli_a"]}" selected' in page
     assert '<option value="ssh" selected' in page
-    assert 'name="use_mpls" value="1" checked' in page  # the table's choices travel through
-    assert 'name="only_up_interfaces" value="1" checked' in page
+    assert 'name="use_mpls"' not in page  # no monitoring selection on the mapping screen
 
 
 def test_the_documentation_lists_the_same_columns_as_the_template() -> None:

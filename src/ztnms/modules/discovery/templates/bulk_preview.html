@@ -11,26 +11,6 @@
   Estados: {% for k, l in (('', 'todos'), ('pending', 'por agregar'), ('duplicate', 'duplicados'), ('conflict', 'conflictos'), ('invalid', 'errores'), ('added', 'agregados')) %}
   {% if status_filter == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?status={{ k }}&amp;mode={{ mode }}&amp;discover={{ 1 if discover else 0 }}">{{ l }}</a>{% endif %}{{ ' ·' if not loop.last }}{% endfor %}</p>
 {% endif %}
-{% if coverage and mode != 'pops' %}
-<section class="card">
-  <h2>Qué se puede monitorear</h2>
-  <p class="small">Lo que describen los perfiles por vendor del lote; el discovery dirá lo que cada nodo realmente tiene. Lo que falte se puede cubrir con un ítem por OID (solo se aplica a los nodos que no tengan esa categoría).</p>
-  {% set columns = vendors %}{% set gap_url = '/m/discovery/bulk/' ~ batch ~ '?mode=' ~ mode ~ '&discover=' ~ (1 if discover else 0) ~ '&gap=' %}{% set gap_hx = '' %}
-  {% include "discovery/_coverage_table.html" %}
-  {% if item_error %}<p class="alert warn" role="alert">{{ item_error }}</p>{% endif %}
-  {% if item_saved %}<p class="alert ok" role="status">Ítem guardado para el lote.</p>{% endif %}
-  {% if batch_items %}
-  <h3>Ítems por OID del lote</h3>
-  <ul>{% for it in batch_items %}
-    <li><code>{{ it.name }}</code> · {{ it.oid }} · {{ it.value_type }} · {{ it.interval_s }} s ·
-      {{ 'verificado (' ~ it.verified_value ~ ')' if it.verified else 'no verificado' }}
-      <form method="post" action="/m/discovery/bulk/{{ batch }}/items/{{ it.id }}/delete" class="inline">
-        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Quitar</button></form></li>
-  {% endfor %}</ul>{% endif %}
-  {% set item_action = '/m/discovery/bulk/' ~ batch ~ '/items' %}{% set test_action = item_action ~ '/test' %}{% set save_label = 'Guardar ítem para el lote' %}{% set hx_target = '' %}
-  {% include "discovery/_oid_item_form.html" %}
-</section>
-{% endif %}
 {% if alert_on and mode != 'pops' %}
 <section class="card">
   <h2>Umbrales de alerta de este lote</h2>
