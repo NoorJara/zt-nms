@@ -16,11 +16,12 @@ evidence that supports it (nothing is invented; with no evidence it says it coul
   state comes from the fallback status check.
 * ``ok``             - covered and fresh. ``none`` - no active items at all.
 
-The shards that should exist come from the deployment (``ZTNMS_POLLER_SHARDS_TOTAL``) and, as a
-floor, from the poller's own cycles (``poller_cycle.shard``, ``"index/total"``): the largest
-``total`` of both is the expected layout, so a shard that never reported is still expected
-(``never``). A shard is alive when it recorded a cycle in the last ``ALIVE_MIN`` minutes. A node
-belongs to shard ``node_id % total`` (the same rule the poller plans with).
+The shards that should exist come from the deployment (``ZTNMS_POLLER_SHARDS_TOTAL``) and win over
+the history; without it they are learned from the poller's own cycles (``poller_cycle.shard``,
+``"index/total"``, the largest ``total``). A shard that never reported is still expected
+(``never``); cycles recorded under another total are ignored. A shard is alive when it recorded
+a cycle in the last ``ALIVE_MIN`` minutes. A node belongs to shard ``node_id % total`` (the same
+rule the poller plans with).
 """
 
 from __future__ import annotations
@@ -190,7 +191,9 @@ async def shards(db: AsyncSession, expected: int = 0) -> Shards | None:
         parsed.append((idx, total, bool(alive)))
     if not parsed and expected < 1:
         return None
-    total = max([expected, *(t for _i, t, _a in parsed)])
+    # a declared total wins over the history (scaling 2 -> 1 leaves old «x/2» cycles for a day);
+    # without one the layout is learned: the largest total seen
+    total = expected if expected >= 1 else max(t for _i, t, _a in parsed)
     seen = frozenset(i for i, t, _a in parsed if t == total)
     return Shards(
         total,
