@@ -4,6 +4,9 @@
 #   sudo ./install.sh                         # interactive install or update in /opt/zt-nms
 #   sudo ./install.sh --non-interactive       # no prompts; a one-time admin password is printed
 #   ./install.sh --dir /srv/zt-nms --web-port 8480 --admin-user admin
+#   sudo ./install.sh --web-bind 10.20.0.5    # fresh install: web only on the management interface
+#   sudo ./install.sh --https-proxy           # fresh install: web behind an HTTPS reverse proxy
+#                                             # (127.0.0.1, or --web-bind IP) with a Secure session cookie
 #
 # Fresh install: checks requirements, generates .env (random DB password and ZTNMS_SECRET_KEY),
 # loads images, starts the stack and creates the first admin (must change the password).
@@ -16,6 +19,8 @@ TARGET="/opt/zt-nms"
 INTERACTIVE=1
 ADMIN_USER="admin"
 WEB_PORT=""
+WEB_BIND=""
+HTTPS_PROXY=0
 PROJECT="zt-nms"
 # Defaults of ZTNMS_MODULES shipped by earlier versions (extglob case pattern). Extend it on every
 # release: 0.1.0 = about, 0.2.0 = about,snmp,discovery, 0.3.0/0.4.0 = about,snmp,discovery,mibdb,
@@ -24,7 +29,7 @@ PROJECT="zt-nms"
 shopt -s extglob
 PREVIOUS_DEFAULT_MODULES_PATTERN="@(about|about,snmp,discovery|about,snmp,discovery,mibdb|about,snmp,discovery,mibdb,cli,topology,validators|about,snmp,discovery,mibdb,cli,topology,validators,poller|about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting|about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting)"
 
-usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,16p' "$0"; exit "${1:-0}"; }
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -34,6 +39,8 @@ while [[ $# -gt 0 ]]; do
     --non-interactive) INTERACTIVE=0; shift ;;
     --admin-user) ADMIN_USER="$2"; shift 2 ;;
     --web-port) WEB_PORT="$2"; shift 2 ;;
+    --web-bind) WEB_BIND="$2"; shift 2 ;;
+    --https-proxy) HTTPS_PROXY=1; shift ;;
     -h|--help) usage 0 ;;
     *) echo "unknown option: $1" >&2; usage 2 ;;
   esac
@@ -45,6 +52,22 @@ DB_IMAGE="$(cat "$BUNDLE/images/DB_IMAGE")"
 compose() { docker compose -p "$PROJECT" --project-directory "$TARGET" -f "$TARGET/docker-compose.yml" "$@"; }
 env_get() { sed -n "s/^$1=\([^#]*\).*/\1/p" "$TARGET/.env" | tail -1 | tr -d ' "'"'"; }
 random_string() { tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$1" || true; }
+
+# BEGIN web-access
+# Fresh installs only: where the web listens and whether the session cookie is Secure. An existing
+# installation keeps whatever its .env says (this is never called on an update).
+web_access_env() { # $1 = the new .env file; reads WEB_BIND and HTTPS_PROXY
+  local bind="$WEB_BIND"
+  [[ $HTTPS_PROXY -eq 1 && -z "$bind" ]] && bind="127.0.0.1"
+  if [[ -n "$bind" ]]; then
+    [[ "$bind" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die "--web-bind espera una IPv4 (la de la interfaz de gestión)."
+    sed -i "s|^ZTNMS_WEB_BIND=.*|ZTNMS_WEB_BIND=$bind|" "$1"
+  fi
+  if [[ $HTTPS_PROXY -eq 1 ]]; then
+    sed -i "s|^ZTNMS_WEB_HTTPS=[a-z]*|ZTNMS_WEB_HTTPS=true|" "$1"
+  fi
+}
+# END web-access
 
 # --- 1. requirements ---------------------------------------------------------------------------
 say "zt-nms $VERSION — comprobando requisitos"
@@ -85,6 +108,7 @@ if [[ $UPDATE -eq 0 ]]; then
       -e "s|^ZTNMS_WEB_PORT=.*|ZTNMS_WEB_PORT=$WEB_PORT|" \
       -e "s|^ZTNMS_ENV=.*|ZTNMS_ENV=prod|" \
       "$BUNDLE/.env.example" > "$TARGET/.env"
+  web_access_env "$TARGET/.env"
   umask 022
 else
   # Add keys introduced by this version, never overwrite existing values.
@@ -190,7 +214,16 @@ port="$(env_get ZTNMS_WEB_PORT)"
 # hostname -I is not available everywhere (busybox); never fail the install for a hint.
 ip="$( { hostname -I 2>/dev/null || true; } | awk '{print $1}')"
 say "Listo: zt-nms $VERSION"
-echo "   Web:      http://${ip:-<ip-del-servidor>}:${port:-8480}/"
+web_bind="$(env_get ZTNMS_WEB_BIND || true)"
+if [[ "$(env_get ZTNMS_WEB_HTTPS || true)" == "true" ]]; then
+  echo "   Web:      detrás de su proxy HTTPS → ${web_bind:-0.0.0.0}:${port:-8480} (cookie de sesión Secure)"
+else
+  echo "   Web:      http://${ip:-<ip-del-servidor>}:${port:-8480}/"
+  if [[ "${web_bind:-0.0.0.0}" == "0.0.0.0" ]]; then
+    echo "   AVISO:    la web va SIN cifrar y escucha en todas las interfaces. Use la red de gestión o un proxy HTTPS"
+    echo "             (INSTALL.md, «Acceso web»): --web-bind <IP de gestión> o --https-proxy."
+  fi
+fi
 echo "   Datos:    volumen Docker zt-nms_pgdata · configuración: $TARGET/.env"
 btime="$(env_get ZTNMS_BACKUP_TIME || true)"
 echo "   Respaldos: $TARGET/backups (diario a las ${btime:-02:30}) · restaurar: ./packaging/zt-restore.sh"

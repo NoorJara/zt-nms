@@ -88,6 +88,47 @@ MPLS-*-STD, PW-STD, BRIDGE…). Las de cada fabricante (Huawei, Cisco, Raisecom,
 4. Recomendado para redes Huawei: el paquete completo de MIBs del producto (incluye `HUAWEI-MIB`,
    `HUAWEI-ENTITY-EXTENT-MIB`…) y `LLDP-MIB`.
 
+## Acceso web: red de gestión o proxy HTTPS
+
+La web de zt-nms habla **HTTP sin cifrar** (usuarios, contraseñas y la sesión viajan en claro). Por eso, en una instalación nueva, se elige **cómo se accede** (los equipos de red nunca necesitan entrar a la web):
+
+| Opción | Cómo | Qué queda en el `.env` |
+|---|---|---|
+| **Solo la interfaz de gestión** | `sudo ./install.sh --web-bind 10.20.0.5` (la IP de esa interfaz) | `ZTNMS_WEB_BIND=10.20.0.5` · `ZTNMS_WEB_HTTPS=false` |
+| **Detrás de un proxy HTTPS** (recomendado) | `sudo ./install.sh --https-proxy` (proxy en el mismo servidor) o `--https-proxy --web-bind <IP>` (proxy en otro host de la red de gestión) | `ZTNMS_WEB_BIND=127.0.0.1` (o la IP dada) · `ZTNMS_WEB_HTTPS=true` |
+| Sin opciones | `sudo ./install.sh` | `0.0.0.0` y `false`: la web escucha **en todas las interfaces y sin cifrar**; el instalador lo advierte al final |
+
+**Con `ZTNMS_WEB_HTTPS=true` la cookie de sesión se marca `Secure`**: el navegador solo la devuelve por HTTPS. Por eso, con esa variable, entrar por `http://` **no funciona** (el login vuelve a pedirse): se entra siempre por la dirección HTTPS del proxy. Si activa la variable y no ve entrar a nadie, revise primero eso.
+
+El proxy solo reenvía a `127.0.0.1:8480` (o a la IP/puerto de arriba). Ejemplo con Caddy (certificado propio o interno de su organización):
+
+```
+zt-nms.ejemplo.interno {
+    tls /etc/ssl/zt-nms.crt /etc/ssl/zt-nms.key
+    reverse_proxy 127.0.0.1:8480
+}
+```
+
+y con nginx:
+
+```
+server {
+    listen 443 ssl;
+    server_name zt-nms.ejemplo.interno;
+    ssl_certificate     /etc/ssl/zt-nms.crt;
+    ssl_certificate_key /etc/ssl/zt-nms.key;
+    location / {
+        proxy_pass http://127.0.0.1:8480;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+```
+
+Cierre el puerto 8480 del servidor al resto de la red (si el proxy está en el mismo servidor, el enlace a `127.0.0.1` ya lo hace). zt-nms **no abre ni cierra reglas de firewall** (ver reglas del proyecto): eso lo hace su administrador de red.
+
+**Una instalación existente no cambia:** al actualizar, `install.sh` conserva su `.env` tal cual (`ZTNMS_WEB_BIND` y `ZTNMS_WEB_HTTPS` incluidos) y solo imprime un aviso si la web sigue sin cifrar. Para pasar una instalación existente a este esquema, edite a mano `ZTNMS_WEB_BIND` y `ZTNMS_WEB_HTTPS` en `.env` y ejecute `docker compose -p zt-nms up -d`. **Telnet** hacia los equipos no tiene identidad ni cifrado: mantenga esa red de gestión segmentada.
+
 ## 4. Actualización
 Copie el bundle nuevo, extráigalo y ejecute **el mismo comando**:
 ```bash
