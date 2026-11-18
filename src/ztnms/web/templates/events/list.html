@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Eventos{% endblock %}
+{% block content %}
+<h1>Eventos</h1>
+<p class="muted small">Lo que pasó en la red o en el onboarding (nodo agregado, discovery, cambios de estado…). No es el registro de auditoría (quién hizo qué).</p>
+<form method="get" action="/events" class="row">
+  <label>Nodo <input name="node" value="{{ flt.node }}" placeholder="IP o nombre"></label>
+  <label>Tipo <select name="kind"><option value="">(todos)</option>{% for k in kinds %}<option value="{{ k }}"{% if flt.kind == k %} selected{% endif %}>{{ kind_labels.get(k, k) }}</option>{% endfor %}</select></label>
+  <label>Desde <input type="date" name="since" value="{{ flt.since }}"></label>
+  <label>Hasta <input type="date" name="until" value="{{ flt.until }}"></label>
+  <button type="submit">Filtrar</button>
+  <span class="muted small">{{ total }} eventos</span>
+</form>
+<section class="card table-wrap">
+  {% if rows %}
+  <table class="table compact">
+    <thead><tr><th>Fecha (UTC)</th><th>Tipo</th><th>Nodo</th><th>Evento</th></tr></thead>
+    <tbody>{% for e, n, name, msg in rows %}<tr class="ev-{{ e.severity }}">
+      <td class="small">{{ e.at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+      <td>{{ kind_labels.get(e.kind, e.kind) }}</td>
+      <td>{% if n %}<a href="/inventory/nodes/{{ n.id }}">{{ name }}</a>{% elif name %}{{ name }} <span class="muted small">(eliminado)</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td><a href="/events/{{ e.id }}">{{ msg }}</a></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
+    {% set q = '&node=' ~ (flt.node | urlencode) ~ '&kind=' ~ (flt.kind | urlencode) ~ '&since=' ~ flt.since ~ '&until=' ~ flt.until %}
+    {% if page > 1 %}· <a href="/events?page={{ page - 1 }}{{ q }}">anterior</a>{% endif %}
+    {% if page < pages %}· <a href="/events?page={{ page + 1 }}{{ q }}">siguiente</a>{% endif %}</p>{% endif %}
+  {% else %}<p class="muted">No hay eventos con estos filtros.</p>{% endif %}
+</section>
+{% endblock %}

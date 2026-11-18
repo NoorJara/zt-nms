@@ -321,6 +321,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         catalog,
         data,
         documents,
+        events,
         health,
         interfaces,
         inventory,
@@ -336,6 +337,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     app.include_router(auth_pages.router)
     app.include_router(users.router)
     app.include_router(documents.router)
+    app.include_router(events.router)
     app.include_router(policies.router)
     app.include_router(monpolicies.router)
     app.include_router(catalog.router)

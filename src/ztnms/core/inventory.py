@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import SecretBox
-from ztnms.core.events import emit
+from ztnms.core.events import emit, node_ref
 from ztnms.core.models import AppSetting, Node, NodeType, Policy, Site, SnmpCredential
 
 DEFAULT_CREDENTIAL_KEY = "snmp.default_credential_id"
@@ -503,7 +503,17 @@ async def create_node(
     )
     db.add(node)
     await db.flush()
-    await emit(db, "node_added", f"Nodo {ip} agregado", node_id=node.id)
+    await emit(
+        db,
+        "node_added",
+        f"Nodo {ip} agregado",
+        node_id=node.id,
+        data={
+            "node": await node_ref(db, node),
+            "role": chosen_role.value,
+            "tipo": code,
+        },
+    )
     return node
 
 

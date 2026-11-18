@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import node_interfaces
 from ztnms.core.models import Event, Node, NodeComponent
+from ztnms.core.names import tidy_message
 
 STATUSES = ("up", "down", "warning", "unmonitored")
 STARTED = time.time()
@@ -122,23 +123,33 @@ async def alert_counts(db: AsyncSession) -> dict[str, int]:
     }
 
 
+def _event_name(event: Event, node: Node | None) -> str | None:
+    if node is not None:
+        return node.label
+    ref = (event.data or {}).get("node")
+    if isinstance(ref, dict):
+        return str(ref.get("name") or ref.get("ip") or "") or None
+    return None
+
+
 async def recent_events(db: AsyncSession, limit: int = 15) -> list[dict[str, Any]]:
     rows = await db.execute(
-        select(Event, Node.sys_name, Node.mgmt_ip)
+        select(Event, Node)
         .outerjoin(Node, Node.id == Event.node_id)
         .order_by(Event.at.desc(), Event.id.desc())
         .limit(limit)
     )
     return [
         {
+            "id": e.id,
             "at": e.at,
             "kind": e.kind,
             "severity": e.severity,
-            "message": e.message,
+            "message": tidy_message(e.message, _event_name(e, node)),
             "node_id": e.node_id,
-            "node": name or (str(ip) if ip else None),
+            "node": node.label if node is not None else None,
         }
-        for e, name, ip in rows.all()
+        for e, node in rows.all()
     ]
 
 

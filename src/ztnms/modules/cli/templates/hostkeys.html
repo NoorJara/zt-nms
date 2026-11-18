@@ -38,7 +38,7 @@
   <table class="table compact">
     <thead><tr><th>Nodo</th><th>IP</th><th>Puerto</th><th>Tipo</th><th>Huella observada</th><th>Vista</th><th></th></tr></thead>
     <tbody>{% for k, n in pending %}<tr>
-      <td>{{ n.display_name or n.sys_name or '—' }}</td><td>{{ n.mgmt_ip }}</td><td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td>
+      <td>{{ n.shown_name or '—' }}</td><td>{{ n.mgmt_ip }}</td><td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td>
       <td><code>{{ k.fingerprint }}</code></td><td class="small">{{ k.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td>
       <td><a href="/m/cli/nodes/{{ n.id }}#identidad">Verificar</a></td></tr>{% endfor %}</tbody>
   </table>

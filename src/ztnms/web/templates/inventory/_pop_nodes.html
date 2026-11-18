@@ -3,7 +3,7 @@
   <thead><tr><th>IP</th><th>Nodo</th><th>Tipo</th><th>Rol</th><th>Monitoreo</th></tr></thead>
   <tbody>{% for n in nodes %}<tr>
     <td><a href="/inventory/nodes/{{ n.id }}">{{ n.mgmt_ip }}</a></td>
-    <td>{{ n.display_name or n.sys_name or '—' }}</td>
+    <td>{{ n.shown_name or '—' }}</td>
     <td>{{ n.tipo or '—' }}</td>
     <td>{{ n.role }}</td>
     <td><span class="status status-{{ n.mon_status }}">{{ n.mon_status }}</span></td>

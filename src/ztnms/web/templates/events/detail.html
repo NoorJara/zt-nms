@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Evento{% endblock %}
+{% block content %}
+<h1>{{ kind_label }}</h1>
+<p><a href="/events">← Todos los eventos</a></p>
+<section class="card">
+  <p class="ev-{{ event.severity }}"><strong>{{ message }}</strong></p>
+  <dl class="small">
+    <dt>Fecha</dt><dd>{{ event.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
+    <dt>Gravedad</dt><dd>{{ {'info': 'informativo', 'warn': 'aviso', 'error': 'error'}.get(event.severity, event.severity) }}</dd>
+    <dt>Nodo</dt><dd>{% if node %}<a href="/inventory/nodes/{{ node.id }}">{{ node_name }}</a> <span class="muted">({{ node.mgmt_ip }}{% if site %} · sitio {{ site.nemonico or site.name }}{% endif %})</span>
+      {% elif ref %}<strong>{{ node_name }}</strong> <span class="lv lv-na">el nodo fue eliminado</span><br><span class="muted">Lo que el evento guardó: IP {{ ref.get('ip') or '—' }}{% if ref.get('site') %} · sitio {{ ref.site }}{% endif %}{% if ref.get('vendor') %} · {{ ref.vendor }} {{ ref.get('model') or '' }}{% endif %}</span>
+      {% elif event.node_id is none and node_name %}{{ node_name }} <span class="lv lv-na">el nodo fue eliminado</span> <span class="muted">(detalle no registrado: solo se conserva el mensaje)</span>
+      {% else %}<span class="muted">sin nodo asociado</span>{% endif %}</dd>
+  </dl>
+</section>
+
+{% if event.kind == 'discovery' %}
+<section class="card">
+  <h2>Discovery</h2>
+  {% if data.get('result') %}
+  <dl class="small">
+    <dt>Resultado</dt><dd>{{ 'completo' if data.result == 'complete' else 'parcial (se agotó el presupuesto)' }}</dd>
+    <dt>Componentes</dt><dd>{{ data.get('components', 'detalle no registrado') }}{% if data.get('pdus') %} · {{ data.pdus }} PDUs{% endif %}</dd>
+    {% if data.get('held_for_review') %}<dt>Activación</dt><dd>guardó el catálogo sin activar nada nuevo (lote en revisión)</dd>{% endif %}
+  </dl>
+  <h3>Capacidades encontradas (ítems por categoría)</h3>
+  {% if data.get('counts') %}<table class="table compact"><tbody>{% for cat, n in data.counts.items() %}<tr><td>{{ cat }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">Ninguna.</p>{% endif %}
+  <h3>Etapas</h3>
+  {% if data.get('stages') %}<table class="table compact"><thead><tr><th>Etapa</th><th>Estado</th><th>Detalle</th></tr></thead>
+    <tbody>{% for s in data.stages %}<tr><td>{{ s.stage }}</td><td>{{ s.status }}{% if s.status in ('pending', 'running', 'blocked') %} <span class="muted small">(pendiente)</span>{% endif %}</td><td class="small">{{ s.reason or '' }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">Detalle no registrado.</p>{% endif %}
+  <h3>Errores registrados</h3>
+  {% if data.get('errors') %}<ul>{% for t, s in data.errors.items() %}<li><code>{{ t }}</code>: {{ s }}</li>{% endfor %}</ul>
+  {% elif data.get('tables') is not none and data.get('tables') != {} %}<p class="muted">Ninguno: ninguna tabla dio error.</p>
+  {% else %}<p class="muted">Ninguno registrado.</p>{% endif %}
+  {% else %}<p class="muted">Detalle no registrado: este evento es anterior al registro del detalle del discovery; solo se conserva el mensaje.</p>{% endif %}
+  {% if node %}<p class="small">
+    <a href="/inventory/nodes/{{ node.id }}/catalog">Ver el catálogo del nodo</a> <span class="muted">(estado actual: puede haber cambiado desde este evento)</span>
+    {% if batch and discovery_on %} · <a href="/m/discovery/bulk/{{ batch }}/review">Ver el lote de importación</a> <span class="muted">(estado actual del lote)</span>{% endif %}</p>{% endif %}
+</section>
+{% elif event.kind == 'node_added' %}
+<section class="card">
+  <h2>Nodo agregado</h2>
+  {% if ref %}<dl class="small"><dt>IP de gestión</dt><dd>{{ ref.get('ip') or '—' }}</dd><dt>Sitio al agregarlo</dt><dd>{{ ref.get('site') or '—' }}</dd>
+    {% if data.get('role') %}<dt>Rol</dt><dd>{{ data.role }}{% if data.get('tipo') %} · tipo {{ data.tipo }}{% endif %}</dd>{% endif %}</dl>
+  {% else %}<p class="muted">Detalle no registrado: solo se conserva el mensaje.</p>{% endif %}
+  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">Abrir la ficha del nodo</a>
+    {% if batch and discovery_on %} · vino de un <a href="/m/discovery/bulk/{{ batch }}/progress">lote de importación</a> <span class="muted">(estado actual)</span>{% endif %}</p>{% endif %}
+</section>
+{% elif event.kind == 'status' %}
+<section class="card">
+  <h2>Cambio de estado</h2>
+  {% if data.get('to') %}<dl class="small">
+    <dt>Estado anterior</dt><dd>{{ status_labels.get(data.get('from'), data.get('from') or '—') }}</dd>
+    <dt>Estado nuevo</dt><dd>{{ status_labels.get(data.to, data.to) }}</dd>
+    <dt>Motivo registrado</dt><dd>{{ data.get('reason') or 'sin motivo registrado' }}</dd>
+    <dt>Hora</dt><dd>{{ event.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd></dl>
+  {% else %}<p class="muted">Detalle no registrado: este evento es anterior al registro del estado anterior y del motivo; solo se conserva el mensaje.</p>{% endif %}
+  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">Abrir la ficha del nodo</a></p>{% endif %}
+</section>
+{% else %}
+<section class="card">
+  <h2>Detalle</h2>
+  {% set shown = data | dictsort | rejectattr(0, 'equalto', 'node') | list %}
+  {% if shown %}<table class="table compact"><tbody>{% for k, v in shown %}<tr><td>{{ k }}</td><td class="small">{{ v }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">Detalle no registrado: solo se conserva el mensaje.</p>{% endif %}
+  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">Abrir la ficha del nodo</a></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

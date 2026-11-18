@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core.models import Event
+from ztnms.core.models import Event, Node, Site
 
 KINDS = {
     "node_added": "Nodo agregado",
@@ -21,6 +21,20 @@ KINDS = {
     "status": "Cambio de estado",
     "lldp": "Vecinos LLDP",
 }
+
+
+async def node_ref(db: AsyncSession, node: Node) -> dict[str, Any]:
+    """What an event keeps about its node so the detail stays readable after the node is deleted
+    (the event only holds a foreign key that becomes NULL)."""
+    site = await db.get(Site, node.site_id) if node.site_id else None
+    return {
+        "id": node.id,
+        "ip": str(node.mgmt_ip),
+        "name": node.shown_name,
+        "site": (site.nemonico or site.name) if site else None,
+        "vendor": node.vendor,
+        "model": node.model,
+    }
 
 
 async def emit(

@@ -361,9 +361,16 @@ class Node(Base):
         return self.origin == "internal"
 
     @property
+    def shown_name(self) -> str | None:
+        """The operator's name, else the sysName unless it is a placeholder (``<private>``)."""
+        from ztnms.core.names import clean_name
+
+        return clean_name(self.display_name) or clean_name(self.sys_name)
+
+    @property
     def label(self) -> str:
         """What the UI calls this node: the operator's name, else sysName, else the IP."""
-        return self.display_name or self.sys_name or str(self.mgmt_ip)
+        return self.shown_name or str(self.mgmt_ip)
 
 
 class Policy(Base):

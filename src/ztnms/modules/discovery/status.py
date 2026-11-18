@@ -21,7 +21,7 @@ from ztnms.core import coverage
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
-from ztnms.core.events import emit, purge
+from ztnms.core.events import emit, node_ref, purge
 from ztnms.core.inventory import SnmpProfile
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, NodeStage
@@ -200,6 +200,12 @@ async def apply_status(
             text + (f" ({new.reason})" if new.reason else ""),
             node_id=node.id,
             severity=severity,
+            data={
+                "node": await node_ref(db, node),
+                "from": previous,
+                "to": new.status,
+                "reason": new.reason or "",
+            },
         )
 
 

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core.cli_spec import CliRefusedError
 from ztnms.core.config import Settings
-from ztnms.core.events import emit
+from ztnms.core.events import emit, node_ref
 from ztnms.core.models import LldpNeighbor, Node
 from ztnms.core.ssh_hostkeys import IDENTITY_PENDING
 from ztnms.modules.cli import service as cli_service
@@ -220,7 +220,11 @@ async def collect_node(
                 "lldp",
                 f"{node.label}: {summary.new} vecinos nuevos, {summary.gone} perdidos",
                 node_id=node.id,
-                data={"new": summary.new, "gone": summary.gone},
+                data={
+                    "new": summary.new,
+                    "gone": summary.gone,
+                    "node": await node_ref(db, node),
+                },
             )
         await db.commit()
         return summary

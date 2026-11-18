@@ -12,11 +12,13 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
+
 from ztnms.core import candidates, custom_items, monpolicy
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import CryptoError, SecretBox
-from ztnms.core.events import emit
-from ztnms.core.models import Node
+from ztnms.core.events import emit, node_ref
+from ztnms.core.models import Node, NodeStage
 from ztnms.core.modules import StageContext, StageOutcome, StageStatus
 from ztnms.core.policy import Category
 from ztnms.modules.discovery.diff import build_diff, describe
@@ -208,12 +210,30 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
                 node_id=node.id,
                 data=diff,
             )
+        stages = [
+            {"stage": s.stage, "status": s.status, "reason": (s.reason or "")[:200]}
+            for s in (
+                await db.execute(select(NodeStage).where(NodeStage.node_id == node.id))
+            ).scalars()
+        ]
         await emit(
             db,
             "discovery",
             f"Discovery de {node.label}: {len(result.components)} componentes",
             node_id=node.id,
             severity="warn" if result.incomplete else "info",
+            data={
+                "node": await node_ref(db, node),
+                "result": "partial" if result.incomplete else "complete",
+                "components": len(result.components),
+                "pdus": result.pdus,
+                "counts": summary["counts"],
+                "parts": sorted(parts),
+                "tables": result.tables,
+                "errors": {t: s for t, s in result.tables.items() if str(s).startswith("error")},
+                "stages": stages,
+                "held_for_review": bool(held),
+            },
         )
         await db.commit()
     total = sum(summary["counts"].values())

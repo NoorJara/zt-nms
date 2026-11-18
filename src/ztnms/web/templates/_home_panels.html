@@ -60,9 +60,10 @@
     {% for e in events %}
     <li class="ev-{{ e.severity }}"><span class="muted small">{{ e.at.strftime('%m-%d %H:%M') }}</span>
       <span class="ev-kind">{{ {'node_added': 'Nodo', 'discovery': 'Discovery', 'status': 'Estado', 'lldp': 'LLDP'}.get(e.kind, e.kind) }}</span>
-      {% if e.node_id %}<a href="/inventory/nodes/{{ e.node_id }}">{{ e.message }}</a>{% else %}{{ e.message }}{% endif %}</li>
+      <a href="/events/{{ e.id }}">{{ e.message }}</a>{% if e.node_id %} <a class="small" href="/inventory/nodes/{{ e.node_id }}" title="Abrir la ficha del nodo">ficha</a>{% endif %}</li>
     {% endfor %}
   </ul>
+  <p class="small"><a href="/events">Ver todos los eventos</a></p>
   {% else %}<p class="muted">Sin eventos todavía.</p>{% endif %}
 </section>
 </div>
