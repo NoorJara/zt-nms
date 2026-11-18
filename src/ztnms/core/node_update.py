@@ -1,16 +1,24 @@
-"""Update the COORDINATES of existing nodes from an import list (inventory only, ADR-067).
+# ruff: noqa: E501
+"""Bulk update of EXISTING nodes from an import list (inventory, ADR-067).
 
-An option of «Importar nodos»: the nodes already exist and the file only corrects where they are.
-It reuses the upload, the column mapping and the preview of the import. The operator chooses how
-each row finds its node (the management IP or the name); the preview says, per row, the node, its
-site and the coordinates ``current -> new``, and tells apart the rows with no match, ambiguous
-ones and invalid ones.
+The second operation of «Importar nodos» (the first creates nodes): the nodes already exist and the
+file corrects some of their data. The operator chooses how each row finds its node (current IP or
+current name), which fields are updated, and the file says the new values.
 
-* An empty cell keeps what the site already has (a row with empty coordinates changes nothing).
-* Coordinates belong to the SITE (POP) and are shared by every node in it: the preview shows the
-  scope (the site, how many nodes it has and how many of them the file does not mention) and
-  confirming asks to acknowledge it when other nodes are affected.
-* Confirming changes the inventory and nothing else: no discovery, no monitoring change, no job.
+* Only the chosen fields change. A column that is not assigned is out of the update; an empty cell
+  keeps the value the node has; to ERASE an optional value the cell says ``[borrar]``.
+* Each field keeps the rules of its owner (the node edit screen, the POP edit screen, the import):
+  the same validations, the same manual-vs-discovered distinction (vendor / model are the operator's
+  HINTS; what the equipment reports is never written here), nodes keep their identity (id, history,
+  samples, monitoring) when the name or the IP changes.
+* Fields of the POP (coordinates, region, commune, address, POP type) are shared by every node in the
+  site: the preview lists all the affected nodes and confirming asks to acknowledge it.
+* The preview is per change (node, field, current -> new) and tells apart rows with no match,
+  ambiguous ones, invalid ones, IP conflicts and contradictory values for a shared site. Confirming
+  rechecks each value against the current data (a value that changed since the preview is reported as a
+  conflict, never overwritten) and is idempotent: a retry applies nothing twice.
+* Changing the IP, the SNMP credential or the CLI access tells which check applies (identification of
+  the node, SSH identity) and offers to run it; monitoring selection stays in its later flow.
 """
 
 from __future__ import annotations
@@ -22,36 +30,148 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import candidates, pops
+from ztnms.core import cli_credentials as pool
 from ztnms.core import inventory as inv
-from ztnms.core.models import ImportUpload, Node, NodeCandidate, Site
+from ztnms.core.models import (
+    CliCredential,
+    ImportUpload,
+    Node,
+    NodeCandidate,
+    Site,
+    SnmpCredential,
+)
 from ztnms.core.names import clean_name
 
 SOURCE = "inv_update"
-IDENTIFIERS = {"ip": "IP de gestión", "nombre": "Nombre del nodo"}
-# targets of the import's column mapping that this flow uses (the same names as the import)
-TARGETS = {
-    "ip": "IP de gestión",
-    "nombre": "Nodo (nombre / hostname)",
-    "lat": "Latitud",
-    "lon": "Longitud",
+MAX_HISTORY = 500  # nodes whose own history gets an entry per confirmation
+CLEAR = "[borrar]"  # the explicit action that erases an optional value
+IDENTIFIERS = {"ip": "IP de gestión actual", "name": "Nombre actual"}
+
+
+@dataclass(frozen=True, slots=True)
+class Target:
+    """A column of the file: what it is and the headers it is recognised by."""
+
+    label: str
+    names: tuple[str, ...]
+
+
+# mapping target -> column description (in the order the mapping screen shows them)
+TARGETS: dict[str, Target] = {
+    "cur_ip": Target(
+        "IP de gestión ACTUAL (identifica el nodo)",
+        (
+            "ip",
+            "ip_gestion",
+            "ip gestion",
+            "ip de gestión",
+            "mgmt_ip",
+            "equipo_ip",
+            "ip_actual",
+            "ip actual",
+        ),
+    ),
+    "cur_name": Target(
+        "Nombre ACTUAL (identifica el nodo)",
+        ("nombre", "nodo", "hostname", "name", "equipo_nombre", "nombre_actual", "nombre actual"),
+    ),
+    "new_name": Target(
+        "Nombre NUEVO", ("nombre_nuevo", "nodo_nuevo", "nombre nuevo", "nuevo_nombre", "name_new")
+    ),
+    "new_ip": Target(
+        "IP de gestión NUEVA",
+        ("ip_nueva", "ip nueva", "nueva_ip", "ip_nuevo", "new_ip", "ip_gestion_nueva"),
+    ),
+    "safe_ip": Target("IP safe", ("ip_safe", "ip safe", "ip_segura", "safe_ip")),
+    "pop": Target(
+        "Sitio (nemónico del POP de destino)",
+        ("sitio", "pop", "nemonico", "nemónico", "site", "equipo_pop"),
+    ),
+    "role": Target("Rol", ("rol", "role")),
+    "tipo": Target(
+        "Tipo de nodo (ATN, ACSR, R6K, PE, OTRO)", ("tipo_nodo", "tipo nodo", "tipo de nodo")
+    ),
+    "snmp": Target(
+        "Credencial SNMP primaria (nombre guardado)",
+        ("credencial_snmp_primaria", "credencial_snmp", "perfil", "credencial"),
+    ),
+    "snmp_alt": Target(
+        "Credencial SNMP de respaldo (nombre guardado)",
+        ("credencial_snmp_respaldo", "perfil_respaldo"),
+    ),
+    "cli": Target(
+        "Credencial CLI primaria (nombre guardado)", ("credencial_cli_primaria", "credencial_cli")
+    ),
+    "cli_alt": Target("Credencial CLI de respaldo (nombre guardado)", ("credencial_cli_respaldo",)),
+    "protocol": Target(
+        "Acceso CLI (ssh, telnet o ninguno)", ("protocolo", "protocolo_cli", "metodo_cli")
+    ),
+    "cli_port": Target("Puerto CLI", ("puerto_cli", "cli_port", "puerto")),
+    "hint_vendor": Target("Vendor (pista del operador)", ("vendor", "fabricante", "marca")),
+    "hint_model": Target("Modelo (pista del operador)", ("modelo", "model", "equipo_mpu")),
+    "lat": Target("Latitud (del sitio)", ("lat", "latitud", "latitude", "lat_google")),
+    "lon": Target("Longitud (del sitio)", ("lon", "lng", "longitud", "longitude", "lon_google")),
+    "region": Target("Región (del sitio)", ("region", "región", "equipo_region")),
+    "comuna": Target("Comuna (del sitio)", ("comuna",)),
+    "direccion": Target(
+        "Dirección (del sitio)", ("direccion_sitio", "direccion", "dirección", "address_pop")
+    ),
+    "site_tipo": Target(
+        "Tipo de sitio (RE, POP, NOC, DATACENTER)", ("tipo_sitio", "tipo_pop", "tipo pop")
+    ),
 }
+IDENT_TARGETS = ("cur_ip", "cur_name")
+
+
+@dataclass(frozen=True, slots=True)
+class FieldDef:
+    key: str
+    label: str
+    columns: tuple[str, ...]  # targets that must be mapped
+    group: str  # node | site
+    clearable: bool
+    effect: str  # inventory | identify | access
+    note: str = ""
+
+
+FIELDS: dict[str, FieldDef] = {f.key: f for f in (
+    FieldDef("name", "Nombre", ("new_name",), "node", True, "inventory", "El nombre que le da el operador; «[borrar]» vuelve al sysName descubierto."),
+    FieldDef("ip", "IP de gestión", ("new_ip",), "node", False, "identify", "Cambia la IP del MISMO nodo (conserva su historial y su monitoreo)."),
+    FieldDef("safe_ip", "IP safe", ("safe_ip",), "node", True, "inventory"),
+    FieldDef("site", "Sitio del nodo", ("pop",), "node", False, "inventory", "Mueve el nodo a otro POP que ya existe."),
+    FieldDef("role", "Rol", ("role",), "node", False, "inventory"),
+    FieldDef("tipo", "Tipo de nodo", ("tipo",), "node", True, "inventory", "Un tipo puesto aquí es manual: la sugerencia automática no lo reemplaza."),
+    FieldDef("snmp", "Credencial SNMP primaria", ("snmp",), "node", True, "identify", "Por nombre de una credencial guardada; «[borrar]» vuelve a heredar la del sitio."),
+    FieldDef("snmp_alt", "Credencial SNMP de respaldo", ("snmp_alt",), "node", True, "inventory"),
+    FieldDef("cli", "Credencial CLI primaria", ("cli",), "node", True, "access", "Por nombre de una credencial CLI guardada."),
+    FieldDef("cli_alt", "Credencial CLI de respaldo", ("cli_alt",), "node", True, "access"),
+    FieldDef("protocol", "Acceso CLI", ("protocol",), "node", True, "access", "ssh, telnet o ninguno; «[borrar]» hereda del sitio."),
+    FieldDef("cli_port", "Puerto CLI", ("cli_port",), "node", True, "access"),
+    FieldDef("hint_vendor", "Vendor (pista)", ("hint_vendor",), "node", True, "inventory", "Es la pista del operador, que el discovery verifica; el vendor que reporta el equipo no se escribe aquí."),
+    FieldDef("hint_model", "Modelo (pista)", ("hint_model",), "node", True, "inventory", "Igual: pista del operador. El modelo y la versión descubiertos no se editan."),
+    FieldDef("coords", "Coordenadas del sitio", ("lat", "lon"), "site", False, "inventory", "Son del sitio: las comparten todos sus nodos."),
+    FieldDef("region", "Región del sitio", ("region",), "site", True, "inventory"),
+    FieldDef("comuna", "Comuna del sitio", ("comuna",), "site", True, "inventory"),
+    FieldDef("direccion", "Dirección del sitio", ("direccion",), "site", True, "inventory"),
+    FieldDef("site_tipo", "Tipo de sitio", ("site_tipo",), "site", True, "inventory"),
+)}  # fmt: skip
+SITE_LIMITS = {"region": 120, "comuna": 100, "direccion": 300}
+
 # result of a row: what the preview tells apart
-UPDATE, UNCHANGED, NO_MATCH, AMBIGUOUS, INVALID = (
-    "update",
-    "unchanged",
-    "nomatch",
-    "ambiguous",
-    "invalid",
-)
+UPDATE, UNCHANGED, NO_MATCH, AMBIGUOUS, INVALID, CONFLICT = (
+    "update", "unchanged", "nomatch", "ambiguous", "invalid", "conflict",
+)  # fmt: skip
 RESULT_LABELS = {
     UPDATE: "se actualizará",
     UNCHANGED: "sin cambios",
     NO_MATCH: "sin coincidencia",
     AMBIGUOUS: "ambigua",
     INVALID: "inválida",
+    CONFLICT: "en conflicto",
 }
 
 
@@ -61,8 +181,85 @@ class UpdateError(candidates.CandidateError):
 
 @dataclass(frozen=True, slots=True)
 class UpdateOptions:
-    identifier: str = "ip"  # ip | nombre
-    mapping: dict[str, int] = field(default_factory=dict)  # import target -> column index
+    identifier: str = "ip"  # ip | name
+    fields: tuple[str, ...] = ()
+    mapping: dict[str, int] = field(default_factory=dict)  # TARGETS key -> column index
+
+
+def guess_mapping(columns: list[str]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for key, target in TARGETS.items():
+        for idx, col in enumerate(columns):
+            low = col.strip().lower()
+            if any(w in low for w in candidates.SECRET_WORDS):
+                continue
+            if low in target.names and idx not in out.values():
+                out[key] = idx
+                break
+    return out
+
+
+TEMPLATE_HEADERS = {
+    "cur_ip": "ip_gestion", "cur_name": "nodo", "new_name": "nodo_nuevo", "new_ip": "ip_nueva",
+    "safe_ip": "ip_safe", "pop": "sitio", "role": "rol", "tipo": "tipo_nodo",
+    "snmp": "credencial_snmp_primaria", "snmp_alt": "credencial_snmp_respaldo",
+    "cli": "credencial_cli_primaria", "cli_alt": "credencial_cli_respaldo",
+    "protocol": "protocolo", "cli_port": "puerto_cli", "hint_vendor": "vendor",
+    "hint_model": "modelo", "lat": "latitud", "lon": "longitud", "region": "region",
+    "comuna": "comuna", "direccion": "direccion_sitio", "site_tipo": "tipo_sitio",
+}  # fmt: skip
+
+
+def template_columns() -> list[str]:
+    """The header of the update template: the current IP and name identify the node, then one
+    column per field. Every header is one the mapping recognises."""
+    return [TEMPLATE_HEADERS[k] for k in TARGETS]
+
+
+def documented_columns() -> list[tuple[str, str, str]]:
+    """(header, what it is, whose data it is) for the help table of the update screen."""
+    owner = {
+        k: ("Sitio (todos sus nodos)" if f.group == "site" else "Nodo") for k, f in FIELDS.items()
+    }
+    out = []
+    for key, target in TARGETS.items():
+        field_key = next((k for k, f in FIELDS.items() if key in f.columns), None)
+        who = "Identifica el nodo" if key in IDENT_TARGETS else owner.get(field_key or "", "")
+        out.append((TEMPLATE_HEADERS[key], target.label, who))
+    return out
+
+
+def default_fields(mapping: dict[str, int]) -> list[str]:
+    """The fields whose columns the file has: the screen ticks them (the operator can untick)."""
+    return [k for k, f in FIELDS.items() if all(c in mapping for c in f.columns)]
+
+
+def validate_options(options: UpdateOptions) -> None:
+    if options.identifier not in IDENTIFIERS:
+        raise UpdateError("Elija cómo se identifica cada nodo: IP actual o nombre actual.")
+    ident = "cur_ip" if options.identifier == "ip" else "cur_name"
+    if ident not in options.mapping:
+        raise UpdateError(f"Asigne la columna de «{TARGETS[ident].label}».")
+    fields = [f for f in options.fields if f in FIELDS]
+    if not fields:
+        raise UpdateError("Elija al menos un campo para actualizar.")
+    for key in fields:
+        missing = [TARGETS[c].label for c in FIELDS[key].columns if c not in options.mapping]
+        if missing:
+            raise UpdateError(
+                f"Para actualizar «{FIELDS[key].label}» asigne la columna: "
+                + ", ".join(missing)
+                + "."
+            )
+    for cur, new, what in (("cur_name", "new_name", "nombre"), ("cur_ip", "new_ip", "IP")):
+        if (
+            cur in options.mapping
+            and new in options.mapping
+            and options.mapping[cur] == options.mapping[new]
+        ):
+            raise UpdateError(
+                f"La columna del {what} actual y la del {what} nuevo no pueden ser la misma."
+            )
 
 
 def _cell(row: list[str], mapping: dict[str, int], key: str) -> str:
@@ -70,18 +267,281 @@ def _cell(row: list[str], mapping: dict[str, int], key: str) -> str:
     return row[idx].strip() if idx is not None and idx < len(row) else ""
 
 
-def validate_options(options: UpdateOptions) -> None:
-    if options.identifier not in IDENTIFIERS:
-        raise UpdateError("Elija cómo se identifica cada nodo: IP de gestión o nombre.")
-    if options.identifier not in options.mapping:
-        raise UpdateError(f"Asigne la columna de «{IDENTIFIERS[options.identifier]}».")
-    missing = [TARGETS[c] for c in ("lat", "lon") if c not in options.mapping]
-    if missing:
-        raise UpdateError("Asigne la columna de: " + ", ".join(missing) + ".")
+def _is_clear(text: str) -> bool:
+    return text.strip().lower() == CLEAR
 
 
-def _coords_text(coords: tuple[float | None, float | None]) -> str:
-    return "—" if coords[0] is None or coords[1] is None else f"{coords[0]:.5f}, {coords[1]:.5f}"
+def _coords_text(lat: float | None, lon: float | None) -> str:
+    return "—" if lat is None or lon is None else f"{lat:.5f}, {lon:.5f}"
+
+
+def _shown(value: Any) -> str:
+    return "—" if value in (None, "", []) else str(value)
+
+
+@dataclass(slots=True)
+class Lookups:
+    """What a row is checked against (read once per preview)."""
+
+    snmp: dict[str, SnmpCredential]
+    cli: dict[str, CliCredential]
+    by_nem: dict[str, Site]
+    node_types: set[str]
+    roles: dict[str, str]
+    pop_types: set[str]
+    snmp_names: dict[int, str]
+    cli_names: dict[int, str]
+    chains: dict[int, list[int]]
+    sites: dict[int, Site]
+
+
+def _change(
+    key: str, old: Any, new: Any, old_text: str, new_text: str, *, clear: bool = False, **extra: Any
+) -> dict[str, Any]:
+    return {
+        "field": key, "old": old, "new": new, "old_text": old_text, "new_text": new_text,
+        "clear": clear, **extra,
+    }  # fmt: skip
+
+
+def _node_changes(
+    row: list[str], options: UpdateOptions, fields: set[str], node: Node, lk: Lookups,
+    problems: list[str], notes: list[str],
+) -> list[dict[str, Any]]:  # fmt: skip
+    """The changes of the NODE's own fields for one row (validated like the node edit screen)."""
+    out: list[dict[str, Any]] = []
+    m = options.mapping
+
+    def get(key: str) -> tuple[str, bool]:
+        text = _cell(row, m, key)
+        return text, _is_clear(text)
+
+    def need_clearable(key: str) -> bool:
+        if FIELDS[key].clearable:
+            return True
+        problems.append(f"«{FIELDS[key].label}» no se puede borrar")
+        return False
+
+    if "name" in fields:
+        text, clear = get("new_name")
+        if clear and need_clearable("name"):
+            if node.display_name:
+                out.append(
+                    _change(
+                        "name", node.display_name, None, node.display_name, "(sysName)", clear=True
+                    )
+                )
+        elif text and len(text) > 255:
+            problems.append("el nombre nuevo supera 255 caracteres")
+        elif text and text != (node.display_name or ""):
+            out.append(_change("name", node.display_name, text, _shown(node.display_name), text))
+    if "ip" in fields:
+        text, clear = get("new_ip")
+        if clear:
+            need_clearable("ip")
+            text = ""
+        if text:
+            try:
+                ip = inv.normalize_ip(text)
+            except inv.InventoryError as exc:
+                problems.append(f"IP nueva: {exc}")
+            else:
+                if ip != str(node.mgmt_ip):
+                    out.append(_change("ip", str(node.mgmt_ip), ip, str(node.mgmt_ip), ip))
+    if "safe_ip" in fields:
+        text, clear = get("safe_ip")
+        cur = str(node.safe_ip) if node.safe_ip else None
+        if clear and need_clearable("safe_ip"):
+            if cur:
+                out.append(_change("safe_ip", cur, None, cur, "—", clear=True))
+        elif text:
+            try:
+                ip = inv.normalize_ip(text)
+            except inv.InventoryError as exc:
+                problems.append(f"IP safe: {exc}")
+            else:
+                if ip != cur:
+                    out.append(_change("safe_ip", cur, ip, _shown(cur), ip))
+    if "site" in fields:
+        text, clear = get("pop")
+        if clear:
+            need_clearable("site")
+            text = ""
+        if text:
+            code = pops.validate_nemonico(text)
+            target = lk.by_nem.get(code) if code else None
+            if target is None:
+                problems.append(f"el POP «{text}» no existe (créelo antes en «POPs»)")
+            elif target.id != node.site_id:
+                cur_site = lk.sites.get(node.site_id)
+                out.append(
+                    _change("site", node.site_id, target.id,
+                            (cur_site.nemonico or cur_site.name) if cur_site else "—",
+                            target.nemonico or target.name)
+                )  # fmt: skip
+    if "role" in fields:
+        text, clear = get("role")
+        if clear:
+            need_clearable("role")
+            text = ""
+        if text:
+            role = lk.roles.get(text.lower())
+            if role is None:
+                problems.append(f"rol desconocido: {text!r}")
+            elif role != node.role:
+                out.append(_change("role", node.role, role, node.role, role))
+    if "tipo" in fields:
+        text, clear = get("tipo")
+        if clear and need_clearable("tipo"):
+            if node.tipo:
+                out.append(_change("tipo", node.tipo, None, node.tipo, "—", clear=True))
+        elif text:
+            code = text.upper()
+            if code not in lk.node_types:
+                problems.append(f"tipo de nodo desconocido: {text!r}")
+            elif code != (node.tipo or ""):
+                out.append(_change("tipo", node.tipo, code, _shown(node.tipo), code))
+    for key, attr_id, names in (
+        ("snmp", "snmp_credential_id", lk.snmp),
+        ("snmp_alt", "snmp_credential_alt_id", lk.snmp),
+    ):
+        if key not in fields:
+            continue
+        text, clear = get(key)
+        cur_id = getattr(node, attr_id)
+        cur_name = lk.snmp_names.get(cur_id, "—") if cur_id else "—"
+        if clear and need_clearable(key):
+            if cur_id:
+                out.append(
+                    _change(
+                        key,
+                        cur_id,
+                        None,
+                        cur_name,
+                        "(hereda del sitio)" if key == "snmp" else "—",
+                        clear=True,
+                    )
+                )
+        elif text:
+            cred = names.get(text.lower())
+            if cred is None:
+                problems.append(
+                    f"la credencial SNMP «{text}» no existe (se elige por el nombre de una guardada)"
+                )
+            elif cred.id != cur_id:
+                out.append(_change(key, cur_id, cred.id, cur_name, cred.name))
+    chain = lk.chains.get(node.id, [])
+    for key, pos in (("cli", 0), ("cli_alt", 1)):
+        if key not in fields:
+            continue
+        text, clear = get(key)
+        cur_id = chain[pos] if len(chain) > pos else None
+        cur_name = lk.cli_names.get(cur_id, "—") if cur_id else "—"
+        if clear and need_clearable(key):
+            if cur_id:
+                out.append(_change(key, cur_id, None, cur_name, "—", clear=True))
+        elif text:
+            cli_cred = lk.cli.get(text.lower())
+            if cli_cred is None:
+                problems.append(
+                    f"la credencial CLI «{text}» no existe (se elige por el nombre de una guardada)"
+                )
+            elif cli_cred.id != cur_id:
+                out.append(_change(key, cur_id, cli_cred.id, cur_name, cli_cred.name))
+    if "protocol" in fields:
+        text, clear = get("protocol")
+        if clear and need_clearable("protocol"):
+            if node.cli_method:
+                out.append(
+                    _change(
+                        "protocol", node.cli_method, None, node.cli_method, "(hereda)", clear=True
+                    )
+                )
+        elif text:
+            word = {"ninguno": "none", "none": "none"}.get(text.lower(), text.lower())
+            if word not in {c.value for c in inv.CliMethod}:
+                problems.append(f"acceso CLI desconocido: {text!r} (ssh, telnet o ninguno)")
+            elif word != node.cli_method:
+                out.append(
+                    _change("protocol", node.cli_method, word, _shown(node.cli_method), word)
+                )
+    if "cli_port" in fields:
+        text, clear = get("cli_port")
+        if clear and need_clearable("cli_port"):
+            if node.cli_port:
+                out.append(
+                    _change("cli_port", node.cli_port, None, str(node.cli_port), "—", clear=True)
+                )
+        elif text:
+            if not text.isdigit() or not 1 <= int(text) <= 65535:
+                problems.append(f"puerto CLI inválido: {text!r}")
+            elif int(text) != node.cli_port:
+                out.append(
+                    _change("cli_port", node.cli_port, int(text), _shown(node.cli_port), text)
+                )
+    for key, attr, limit in (("hint_vendor", "hint_vendor", 64), ("hint_model", "hint_model", 128)):
+        if key not in fields:
+            continue
+        text, clear = get(key)
+        cur = getattr(node, attr)
+        if clear and need_clearable(key):
+            if cur:
+                out.append(_change(key, cur, None, cur, "—", clear=True))
+        elif text:
+            if len(text) > limit:
+                problems.append(f"{FIELDS[key].label}: máximo {limit} caracteres")
+            elif text != (cur or ""):
+                out.append(_change(key, cur, text, _shown(cur), text))
+    return out
+
+
+def _site_changes(
+    row: list[str], options: UpdateOptions, fields: set[str], site: Site, lk: Lookups,
+    problems: list[str], notes: list[str],
+) -> list[dict[str, Any]]:  # fmt: skip
+    """The changes of the fields of the node's SITE (shared by all its nodes)."""
+    out: list[dict[str, Any]] = []
+    m = options.mapping
+    if "coords" in fields:
+        try:
+            lat, lon, cnotes = candidates.parse_coords(_cell(row, m, "lat"), _cell(row, m, "lon"))
+        except (ValueError, pops.PopError) as exc:
+            problems.append(
+                "coordenadas inválidas: "
+                + (
+                    str(exc)
+                    if isinstance(exc, pops.PopError)
+                    else "use números decimales (p. ej. -33.45)"
+                )
+            )
+        else:
+            notes += cnotes
+            if lat is not None and lon is not None and (lat, lon) != (site.lat, site.lon):
+                out.append(
+                    _change("coords", [site.lat, site.lon], [lat, lon],
+                            _coords_text(site.lat, site.lon), _coords_text(lat, lon), site_id=site.id)
+                )  # fmt: skip
+    for key in ("region", "comuna", "direccion", "site_tipo"):
+        if key not in fields:
+            continue
+        text = _cell(row, m, key)
+        attr = "tipo" if key == "site_tipo" else key
+        cur = getattr(site, attr)
+        if _is_clear(text):
+            if cur:
+                out.append(_change(key, cur, None, cur, "—", clear=True, site_id=site.id))
+        elif text:
+            if key == "site_tipo":
+                text = text.upper()
+                if text not in lk.pop_types:
+                    problems.append(f"tipo de sitio desconocido: {text!r}")
+                    continue
+            elif len(text) > SITE_LIMITS[key]:
+                problems.append(f"{FIELDS[key].label}: máximo {SITE_LIMITS[key]} caracteres")
+                continue
+            if text != (cur or ""):
+                out.append(_change(key, cur, text, _shown(cur), text, site_id=site.id))
+    return out
 
 
 async def preview(
@@ -93,9 +553,8 @@ async def preview(
     upload = await db.get(ImportUpload, upload_id)
     if upload is None:
         raise UpdateError("La carga expiró: suba el archivo otra vez.")
-    nodes = list(
-        (await db.execute(select(Node).where(Node.origin != "internal"))).scalars()
-    )  # the internal node is not a network node
+    fields = {f for f in options.fields if f in FIELDS}
+    nodes = list((await db.execute(select(Node).where(Node.origin != "internal"))).scalars())
     by_ip = {str(n.mgmt_ip): n for n in nodes}
     by_name: dict[str, list[Node]] = defaultdict(list)
     for n in nodes:
@@ -106,6 +565,30 @@ async def preview(
     site_nodes: dict[int, int] = dict(
         (await db.execute(select(Node.site_id, func.count()).group_by(Node.site_id))).all()
     )
+    snmp = list((await db.execute(select(SnmpCredential))).scalars())
+    cli = list((await db.execute(select(CliCredential))).scalars())
+    chains: dict[int, list[int]] = defaultdict(list)
+    if {"cli", "cli_alt"} & fields:
+        from ztnms.core.models import CliCredentialLink
+
+        for sid, cid in await db.execute(
+            select(CliCredentialLink.scope_id, CliCredentialLink.credential_id)
+            .where(CliCredentialLink.scope == "node")
+            .order_by(CliCredentialLink.scope_id, CliCredentialLink.position, CliCredentialLink.id)
+        ):
+            chains[int(sid)].append(int(cid))
+    lk = Lookups(
+        snmp={c.name.lower(): c for c in snmp},
+        cli={c.name.lower(): c for c in cli},
+        by_nem={s.nemonico: s for s in sites.values() if s.nemonico},
+        node_types={t.code for t in await inv.node_type_codes(db)},
+        roles={r.value.lower(): r.value for r in inv.NodeRole},
+        pop_types={t.code for t in await pops.type_codes(db)},
+        snmp_names={c.id: c.name for c in snmp},
+        cli_names={c.id: c.name for c in cli},
+        chains=chains,
+        sites=sites,
+    )
     batch = str(uuid.uuid4())
     out: list[dict[str, Any]] = []
     for line_no, row in enumerate(upload.rows, start=2):
@@ -113,7 +596,8 @@ async def preview(
         problems: list[str] = []
         result = UPDATE
         node: Node | None = None
-        ident = _cell(row, options.mapping, options.identifier)
+        ident_key = "cur_ip" if options.identifier == "ip" else "cur_name"
+        ident = _cell(row, options.mapping, ident_key)
         if not ident:
             result, problems = INVALID, ["sin identificador (celda vacía)"]
         elif options.identifier == "ip":
@@ -131,37 +615,29 @@ async def preview(
                 result, problems = NO_MATCH, [f"no hay un nodo llamado «{ident}»"]
             elif len({n.id for n in found}) > 1:
                 ips = ", ".join(sorted({str(n.mgmt_ip) for n in found})[:4])
-                result = AMBIGUOUS
-                problems = [f"el nombre «{ident}» coincide con varios nodos ({ips})"]
+                result, problems = (
+                    AMBIGUOUS,
+                    [f"el nombre «{ident}» coincide con varios nodos ({ips})"],
+                )
             else:
                 node = found[0]
-        changes: dict[str, Any] = {}
+        changes: list[dict[str, Any]] = []
         site: Site | None = None
-        if node is not None:
-            site = sites.get(node.site_id)
         if node is not None and result == UPDATE:
-            try:
-                lat, lon, cnotes = candidates.parse_coords(
-                    _cell(row, options.mapping, "lat"), _cell(row, options.mapping, "lon")
-                )
-            except (ValueError, pops.PopError) as exc:
+            changes = _node_changes(row, options, fields, node, lk, problems, notes)
+            dest = next((c for c in changes if c["field"] == "site"), None)
+            site = sites.get(int(dest["new"])) if dest else sites.get(node.site_id)
+            if site is not None:
+                changes += _site_changes(row, options, fields, site, lk, problems, notes)
+            if problems:
                 result = INVALID
-                problems.append(
-                    "coordenadas inválidas: "
-                    + (
-                        str(exc)
-                        if isinstance(exc, pops.PopError)
-                        else "use números decimales (p. ej. -33.45)"
-                    )
+            elif not changes:
+                result, problems = (
+                    UNCHANGED,
+                    ["sin cambios (celdas vacías o iguales a lo que ya tiene)"],
                 )
-            else:
-                notes += cnotes
-                cur = (site.lat, site.lon) if site else (None, None)
-                if lat is not None and lon is not None and (lat, lon) != cur:
-                    changes["coords"] = {"old": list(cur), "new": [lat, lon]}
-                else:
-                    result = UNCHANGED
-                    problems = ["sin cambios (celdas vacías o iguales a las del sitio)"]
+        elif node is not None:
+            site = sites.get(node.site_id)
         out.append(
             {
                 "line_no": line_no,
@@ -181,7 +657,7 @@ async def preview(
                 },
             }
         )
-    _flag_conflicts(out)
+    _flag_conflicts(out, by_ip)
     rows = [
         NodeCandidate(
             batch=batch,
@@ -189,13 +665,7 @@ async def preview(
             line_no=o["line_no"],
             mgmt_ip=o["ip"],
             data={**o["data"], "result": o["result"], "problems": o["problems"]},
-            status=(
-                candidates.Status.PENDING
-                if o["result"] == UPDATE
-                else candidates.Status.DUPLICATE
-                if o["result"] == UNCHANGED
-                else candidates.Status.INVALID
-            ),
+            status=_status_of(o["result"]),
             problem="; ".join(o["problems"]) or None,
             created_by=user_id,
         )
@@ -210,10 +680,25 @@ async def preview(
     return batch, {"rows": len(out), **counts}
 
 
-def _flag_conflicts(out: list[dict[str, Any]]) -> None:
-    """Two rows for one node with different coordinates, or two rows that give one shared site
-    different coordinates, are ambiguous: nothing is applied for them (the operator fixes the
-    file). A node repeated with the same coordinates is counted once."""
+def _status_of(result: str) -> str:
+    if result == UPDATE:
+        return candidates.Status.PENDING
+    if result == UNCHANGED:
+        return candidates.Status.DUPLICATE
+    if result == CONFLICT:
+        return candidates.Status.CONFLICT
+    return candidates.Status.INVALID
+
+
+def _mark(o: dict[str, Any], result: str, problem: str) -> None:
+    o["result"] = result
+    o["problems"] = [problem]
+
+
+def _flag_conflicts(out: list[dict[str, Any]], by_ip: dict[str, Node]) -> None:
+    """Cross-row checks. A node in two rows with different values, a new IP that another node has
+    (or that two rows want), and a shared site that the file gives different values for are flagged:
+    nothing is applied for those rows (the operator fixes the file)."""
     seen: dict[int, dict[str, Any]] = {}
     for o in out:
         nid = o["data"]["node_id"]
@@ -223,28 +708,52 @@ def _flag_conflicts(out: list[dict[str, Any]]) -> None:
         if first is None:
             seen[nid] = o
         elif first["data"]["changes"] == o["data"]["changes"]:
-            o["result"] = UNCHANGED
-            o["problems"] = [f"repetida (línea {first['line_no']}), igual a esa"]
+            _mark(o, UNCHANGED, f"repetida (línea {first['line_no']}), igual a esa")
         else:
             for x in (first, o):
-                x["result"] = AMBIGUOUS
-                x["problems"] = [
-                    f"el nodo aparece en las líneas {first['line_no']} y {o['line_no']} "
-                    "con coordenadas distintas"
-                ]
-    per_site: dict[int, list[dict[str, Any]]] = defaultdict(list)
+                _mark(
+                    x,
+                    AMBIGUOUS,
+                    f"el nodo aparece en las líneas {first['line_no']} y {o['line_no']} con datos distintos",
+                )
+    wanted: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for o in out:
-        if o["result"] == UPDATE:
-            per_site[o["data"]["site_id"]].append(o)
-    for rows in per_site.values():
-        if len({tuple(r["data"]["changes"]["coords"]["new"]) for r in rows}) > 1:
-            lines = ", ".join(str(r["line_no"]) for r in rows[:6])
-            for o in rows:
-                o["result"] = AMBIGUOUS
-                o["problems"] = [
-                    f"el sitio «{o['data']['site_label']}» es compartido y el archivo le da "
-                    f"coordenadas distintas (líneas {lines})"
-                ]
+        if o["result"] != UPDATE:
+            continue
+        for c in o["data"]["changes"]:
+            if c["field"] == "ip":
+                wanted[c["new"]].append(o)
+    for ip, rows in wanted.items():
+        holder = by_ip.get(ip)
+        for o in rows:
+            if holder is not None and holder.id != o["data"]["node_id"]:
+                _mark(
+                    o,
+                    CONFLICT,
+                    f"la IP {ip} ya la tiene el nodo {holder.label} (si ese nodo cambia de IP, haga primero ese cambio)",
+                )
+            elif len({r["data"]["node_id"] for r in rows}) > 1:
+                _mark(
+                    o,
+                    CONFLICT,
+                    f"la IP nueva {ip} la piden varias filas (líneas {', '.join(str(r['line_no']) for r in rows[:5])})",
+                )
+    per_site: dict[tuple[int, str], list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    for o in out:
+        if o["result"] != UPDATE:
+            continue
+        for c in o["data"]["changes"]:
+            if "site_id" in c:
+                per_site[(int(c["site_id"]), c["field"])].append((o, c))
+    for (_sid, fkey), pairs in per_site.items():
+        if len({str(c["new"]) for _o, c in pairs}) > 1:
+            lines = ", ".join(str(o["line_no"]) for o, _c in pairs[:6])
+            for o, _c in pairs:
+                _mark(
+                    o,
+                    AMBIGUOUS,
+                    f"«{FIELDS[fkey].label}» es del sitio «{o['data']['site_label']}», compartido, y el archivo le da valores distintos (líneas {lines})",
+                )
 
 
 async def batch_rows(db: AsyncSession, batch: str) -> list[NodeCandidate]:
@@ -259,42 +768,76 @@ async def batch_rows(db: AsyncSession, batch: str) -> list[NodeCandidate]:
     )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class SiteScope:
+    """A field of a shared site that changes: its nodes (all of them are affected)."""
+
     site_id: int
     label: str
+    field: str
+    field_label: str
     old: str
     new: str
-    nodes_total: int
-    nodes_in_file: int
+    nodes: list[tuple[int, str, str]]  # (id, label, ip) of every node of the site
+    in_file: int
 
     @property
     def others(self) -> int:
-        return max(self.nodes_total - self.nodes_in_file, 0)
+        return max(len(self.nodes) - self.in_file, 0)
 
 
-def scope_of(rows: list[NodeCandidate]) -> list[SiteScope]:
-    """The shared sites whose coordinates change, with how many nodes each one has and how many
-    of them the file does not mention (they change too: the coordinates are the site's)."""
-    by_site: dict[int, list[dict[str, Any]]] = defaultdict(list)
+async def scope_of(db: AsyncSession, rows: list[NodeCandidate]) -> list[SiteScope]:
+    """For each (site, field of the site) that the pending rows change: the site's nodes."""
+    groups: dict[tuple[int, str], dict[str, Any]] = {}
     for r in rows:
         d = r.data or {}
-        if r.status == candidates.Status.PENDING and "coords" in (d.get("changes") or {}):
-            by_site[int(d["site_id"])].append(d)
-    out = []
-    for sid, items in by_site.items():
-        c = items[0]["changes"]["coords"]
+        if r.status != candidates.Status.PENDING:
+            continue
+        for c in d.get("changes") or []:
+            if "site_id" not in c:
+                continue
+            g = groups.setdefault(
+                (int(c["site_id"]), c["field"]),
+                {
+                    "label": d["site_label"],
+                    "old": c["old_text"],
+                    "new": c["new_text"],
+                    "ids": set(),
+                },
+            )
+            g["ids"].add(int(d["node_id"]))
+    out: list[SiteScope] = []
+    for (sid, fkey), g in groups.items():
+        found = (
+            await db.execute(
+                select(Node.id, Node, Node.mgmt_ip)
+                .where(Node.site_id == sid, Node.origin != "internal")
+                .order_by(Node.mgmt_ip)
+            )
+        ).all()
+        nodes = [(int(i), n.label, str(ip)) for i, n, ip in found]
         out.append(
             SiteScope(
-                sid,
-                items[0]["site_label"],
-                _coords_text((c["old"][0], c["old"][1])),
-                _coords_text((c["new"][0], c["new"][1])),
-                int(items[0]["site_nodes"]),
-                len({i["node_id"] for i in items}),
+                sid, g["label"], fkey, FIELDS[fkey].label, g["old"], g["new"], nodes, len(g["ids"])
             )
         )
-    return sorted(out, key=lambda s: s.label)
+    return sorted(out, key=lambda s: (s.label, s.field))
+
+
+def effects_of(rows: list[NodeCandidate]) -> dict[str, list[int]]:
+    """Which nodes need a check after the pending rows apply: ``identify`` (IP or SNMP credential
+    changed: the equipment must be identified again) and ``access`` (CLI credentials, method or port
+    changed: the SSH identity is verified at the first connection)."""
+    out: dict[str, set[int]] = {"identify": set(), "access": set()}
+    for r in rows:
+        d = r.data or {}
+        if r.status != candidates.Status.PENDING:
+            continue
+        for c in d.get("changes") or []:
+            eff = FIELDS[c["field"]].effect
+            if eff in out:
+                out[eff].add(int(d["node_id"]))
+    return {k: sorted(v) for k, v in out.items()}
 
 
 def counts_of(rows: list[NodeCandidate]) -> dict[str, int]:
@@ -306,46 +849,182 @@ def counts_of(rows: list[NodeCandidate]) -> dict[str, int]:
     return out
 
 
+class StaleError(Exception):
+    """A value changed since the preview."""
+
+
+def _current(node: Node, site: Site | None, chain: list[int], key: str) -> Any:
+    if key == "name":
+        return node.display_name
+    if key == "ip":
+        return str(node.mgmt_ip)
+    if key == "safe_ip":
+        return str(node.safe_ip) if node.safe_ip else None
+    if key == "site":
+        return node.site_id
+    if key in ("role", "tipo", "cli_port"):
+        return {"role": node.role, "tipo": node.tipo, "cli_port": node.cli_port}[key]
+    if key == "snmp":
+        return node.snmp_credential_id
+    if key == "snmp_alt":
+        return node.snmp_credential_alt_id
+    if key == "cli":
+        return chain[0] if chain else None
+    if key == "cli_alt":
+        return chain[1] if len(chain) > 1 else None
+    if key == "protocol":
+        return node.cli_method
+    if key in ("hint_vendor", "hint_model"):
+        return getattr(node, key)
+    assert site is not None  # noqa: S101 - site fields always come with a site
+    if key == "coords":
+        return [site.lat, site.lon]
+    return getattr(site, "tipo" if key == "site_tipo" else key)
+
+
+async def _apply_change(
+    db: AsyncSession, node: Node, site: Site | None, chain: list[int], c: dict[str, Any]
+) -> bool:
+    """Apply one change if the value is still the one the preview showed. True = changed,
+    False = it already has the new value (a retry). Raises ``StaleError`` when it is something else."""
+    key = c["field"]
+    cur = _current(node, site, chain, key)
+    new = c["new"]
+    if cur == new or (key == "coords" and list(cur) == list(new)):
+        return False
+    old = c["old"]
+    if cur != old and not (key == "coords" and list(cur) == list(old)):
+        raise StaleError(
+            f"«{FIELDS[key].label}» cambió desde la vista previa (era {c['old_text']}, ahora {_cur_text(cur)})"
+        )
+    if key == "name":
+        node.display_name = new
+    elif key == "ip":
+        taken = (
+            await db.execute(select(Node.id).where(Node.mgmt_ip == new, Node.id != node.id))
+        ).scalar_one_or_none()
+        if taken is not None:
+            raise inv.InventoryError(f"Ya existe otro nodo con la IP {new}.")
+        node.mgmt_ip = new
+    elif key == "safe_ip":
+        node.safe_ip = new
+    elif key == "site":
+        node.site_id = int(new)
+    elif key == "role":
+        node.role = inv.NodeRole(new).value
+    elif key == "tipo":
+        node.attrs = {**(node.attrs or {}), "tipo_source": "manual"}  # the suggestion never returns
+        node.tipo = await inv.normalize_tipo(db, new)
+    elif key == "snmp":
+        node.snmp_credential_id = new
+    elif key == "snmp_alt":
+        node.snmp_credential_alt_id = new
+    elif key in ("cli", "cli_alt"):
+        ids: list[int | None] = [chain[0] if chain else None, chain[1] if len(chain) > 1 else None]
+        ids[0 if key == "cli" else 1] = new
+        chain[:] = await pool.set_chain(db, "node", node.id, ids)
+    elif key == "protocol":
+        node.cli_method = new
+    elif key == "cli_port":
+        node.cli_port = new
+    elif key in ("hint_vendor", "hint_model"):
+        setattr(node, key, new)
+    else:
+        assert site is not None  # noqa: S101
+        if key == "coords":
+            await pops.apply_fields(db, site, lat=new[0], lon=new[1])
+        elif key == "site_tipo":
+            await pops.apply_fields(db, site, tipo=new)
+        elif key == "comuna":
+            await pops.apply_fields(db, site, comuna=new)
+        elif key == "direccion":
+            await pops.apply_fields(db, site, direccion=new)
+        else:
+            site.region = new
+    if (
+        node.snmp_credential_id is not None
+        and node.snmp_credential_alt_id == node.snmp_credential_id
+    ):
+        raise inv.InventoryError("El perfil de respaldo debe ser distinto del principal.")
+    return True
+
+
+def _cur_text(value: Any) -> str:
+    if isinstance(value, list):
+        return _coords_text(value[0], value[1])
+    return _shown(value)
+
+
 async def confirm(
     db: AsyncSession, batch: str, *, user_id: int | None, ack_shared: bool
 ) -> dict[str, Any]:
-    """Apply the pending rows to the sites' coordinates. The shared-site scope has to be
-    acknowledged when a site has nodes the file does not mention. Rows are re-checked against the
-    current data (a node or site deleted since the preview is reported, not applied)."""
-    rows = [r for r in await batch_rows(db, batch) if r.status == candidates.Status.PENDING]
+    """Apply the pending rows. The scope over shared sites has to be acknowledged when a site has
+    nodes the file does not mention. Every value is rechecked against the current data (a changed
+    one is a conflict, not overwritten) and a value that already has its new value is not applied
+    twice, so a retry never duplicates anything. Returns the counts and the nodes to check."""
+    pending_q = (
+        select(NodeCandidate)
+        .where(
+            NodeCandidate.batch == batch,
+            NodeCandidate.source == SOURCE,
+            NodeCandidate.status == candidates.Status.PENDING,
+        )
+        .order_by(NodeCandidate.line_no)
+        .with_for_update()
+    )
+    rows = list((await db.execute(pending_q)).scalars())
     if not rows:
+        existing = await batch_rows(db, batch)
+        if any(r.status == candidates.Status.ADDED for r in existing):
+            return {
+                "applied": 0,
+                "failed": 0,
+                "conflicts": 0,
+                "changes": 0,
+                "nodes": [],
+                "identify": [],
+                "access": [],
+                "sample": [],
+                "again": True,
+            }
         raise UpdateError("No hay filas por aplicar en esta carga.")
-    if not ack_shared and any(s.others for s in scope_of(rows)):
+    if not ack_shared and any(s.others for s in await scope_of(db, rows)):
         raise UpdateError(
-            "Confirme que entiende que las coordenadas se aplican al sitio completo, "
+            "Confirme que entiende que los datos del sitio se aplican al sitio completo, "
             "incluidos los nodos que el archivo no menciona."
         )
     now = datetime.now(UTC)
-    applied = failed = 0
-    sites_done: dict[int, tuple[float, float]] = {}
-    changed: list[dict[str, Any]] = []
+    applied = failed = conflicts = changes_n = 0
+    nodes_changed: set[int] = set()
+    identify: set[int] = set()
+    access: set[int] = set()
+    sample: list[dict[str, Any]] = []
+    history: list[dict[str, Any]] = []
     for cand in rows:
         d = cand.data or {}
+        done: list[dict[str, Any]] = []
         try:
             async with db.begin_nested():
-                node = await db.get(Node, int(d["node_id"]))
+                node = await db.get(Node, int(d["node_id"]), with_for_update=True)
                 if node is None:
                     raise UpdateError("el nodo ya no existe")
-                site = await db.get(Site, node.site_id)
-                if site is None:
-                    raise UpdateError("el sitio del nodo ya no existe")
-                ch = d["changes"]["coords"]
-                new = (float(ch["new"][0]), float(ch["new"][1]))
-                if sites_done.get(site.id) != new:
-                    old = (site.lat, site.lon)
-                    await pops.apply_fields(db, site, lat=new[0], lon=new[1])
-                    sites_done[site.id] = new
-                    changed.append(
-                        {"site": site.nemonico or site.name, "old": list(old), "new": list(new)}
-                    )
-        except (UpdateError, inv.InventoryError, pops.PopError, ValueError) as exc:
-            cand.status = candidates.Status.INVALID
+                chain = await pool.chain(db, "node", node.id)
+                for c in d["changes"]:
+                    site_id = int(c["site_id"]) if "site_id" in c else None
+                    site = await db.get(Site, site_id) if site_id is not None else None
+                    if await _apply_change(db, node, site, chain, c):
+                        done.append(c)
+                await db.flush()
+        except StaleError as exc:
+            cand.status = candidates.Status.CONFLICT
             cand.problem = str(exc)
+            cand.data = {**d, "result": CONFLICT, "problems": [str(exc)]}
+            conflicts += 1
+            continue
+        except (UpdateError, inv.InventoryError, pops.PopError, ValueError, IntegrityError) as exc:
+            cand.status = candidates.Status.INVALID
+            cand.problem = str(exc)[:300]
+            cand.data = {**d, "result": INVALID, "problems": [str(exc)[:300]]}
             failed += 1
             continue
         cand.status = candidates.Status.ADDED
@@ -353,10 +1032,38 @@ async def confirm(
         cand.decided_by = user_id
         cand.decided_at = now
         applied += 1
+        if done:
+            nodes_changed.add(int(d["node_id"]))
+            changes_n += len(done)
+            for c in done:
+                eff = FIELDS[c["field"]].effect
+                if eff == "identify":
+                    identify.add(int(d["node_id"]))
+                elif eff == "access":
+                    access.add(int(d["node_id"]))
+            if len(history) < MAX_HISTORY:
+                history.append(
+                    {
+                        "node_id": int(d["node_id"]),
+                        "changes": [
+                            f"{FIELDS[c['field']].label}: {c['old_text']} → {c['new_text']}"
+                            for c in done
+                        ],
+                    }
+                )
+            if len(sample) < 20:
+                sample.append(
+                    {
+                        "node": d["node_label"],
+                        "changes": [
+                            f"{FIELDS[c['field']].label}: {c['old_text']} → {c['new_text']}"
+                            for c in done
+                        ],
+                    }
+                )
     await db.flush()
     return {
-        "applied": applied,
-        "failed": failed,
-        "sites": len(sites_done),
-        "changes": changed[:20],
-    }
+        "applied": applied, "failed": failed, "conflicts": conflicts, "changes": changes_n,
+        "nodes": sorted(nodes_changed), "identify": sorted(identify), "access": sorted(access),
+        "sample": sample, "history": history, "again": False,
+    }  # fmt: skip

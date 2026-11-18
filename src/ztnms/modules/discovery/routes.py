@@ -301,6 +301,8 @@ async def _bulk_form(
         sites=sites,
         roles=list(inv.NodeRole),
         columns=candidates.COLUMNS,
+        mode=ctx.pop("mode", "nodes"),
+        update_columns=node_update.documented_columns(),
         **await _bulk_choices(db),
         status_code=status_code,
         **ctx,
@@ -311,6 +313,8 @@ async def _stage_workbook(
     request: Request, db: DB, info: auth.SessionInfo, upload: Any, form: dict[str, str]
 ) -> Response:
     """An uploaded Excel file: parsed in memory (never stored), then the operator maps columns."""
+    if _mode_of(form) == "update":
+        update_routes.require_edit(request, info)
     settings = get_state(request).settings
     limit = settings.import_max_mb * 1024 * 1024
     data = await upload.read(limit + 1)
@@ -347,10 +351,17 @@ def _map_guess(columns: list[str]) -> dict[str, int]:
     return {k: v for k, v in candidates.guess_mapping(columns).items() if k not in _MAP_HIDDEN}
 
 
-def _coords_map_page(
+def _update_map_page(
     request: Request, info: Any, up: ImportUpload, *, form: dict[str, str],
     error: str | None = None, status_code: int = 200, guess: dict[str, int] | None = None,
 ) -> Response:  # fmt: skip
+    """Column mapping and field choice of «Actualizar nodos existentes»."""
+    guess = guess if guess is not None else node_update.guess_mapping(up.columns)
+    ticked = [k for k in node_update.FIELDS if form.get(f"field_{k}") == "1"] or (
+        node_update.default_fields(guess) if "identifier" not in form or error is None else []
+    )
+    if form.get("posted") == "1":  # the operator's own choice (possibly none) after an error
+        ticked = [k for k in node_update.FIELDS if form.get(f"field_{k}") == "1"]
     return render(
         request,
         "discovery/bulk_map.html",
@@ -358,8 +369,11 @@ def _coords_map_page(
         up=up,
         sample=up.rows[:5],
         targets=node_update.TARGETS,
-        guess=guess if guess is not None else _map_guess(up.columns),
-        mode="coords",
+        ident_targets=node_update.IDENT_TARGETS,
+        update_fields=node_update.FIELDS,
+        ticked=set(ticked),
+        guess=guess,
+        mode="update",
         carried=form,
         identifiers=node_update.IDENTIFIERS,
         sites=[],
@@ -374,29 +388,42 @@ def _coords_map_page(
 
 
 def _mode_of(form: Any) -> str:
-    return str(form.get("mode")) if form.get("mode") in ("pops", "coords") else "nodes"
+    return str(form.get("mode")) if form.get("mode") in ("pops", "update") else "nodes"
 
 
-async def _coords_preview(
-    request: Request,
-    db: DB,
-    info: Adder,
-    upload_id: str,
-    form: dict[str, str],
-    mapping: dict[str, int],
+def _update_options(form: dict[str, str], up: ImportUpload) -> node_update.UpdateOptions:
+    mapping = {
+        t: int(form[f"map_{t}"])
+        for t in node_update.TARGETS
+        if form.get(f"map_{t}", "").isdigit() and int(form[f"map_{t}"]) < len(up.columns)
+    }
+    return node_update.UpdateOptions(
+        identifier=form.get("identifier", "ip"),
+        fields=tuple(k for k in node_update.FIELDS if form.get(f"field_{k}") == "1"),
+        mapping=mapping,
+    )
+
+
+async def _update_preview(
+    request: Request, db: DB, info: Adder, upload_id: str, form: dict[str, str]
 ) -> Response:
-    """The «actualizar coordenadas» option of the import: the same upload and column mapping, and
-    its own preview (rows of existing nodes). Raises ``CandidateError`` for the mapping page."""
-    options = node_update.UpdateOptions(identifier=form.get("identifier", "ip"), mapping=mapping)
+    """The «actualizar nodos existentes» operation of the import: the same upload and column
+    mapping, and its own preview (changes of existing nodes). Raises ``CandidateError`` so the
+    mapping page shows it."""
+    update_routes.require_edit(request, info)
+    up = await db.get(ImportUpload, upload_id)
+    if up is None:
+        raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
+    options = _update_options(form, up)
     async with db.begin_nested():
         batch, summary = await node_update.preview(db, upload_id, options, user_id=info.user.id)
     await audit_action(
         request, db, "candidate.preview", object_type="candidate_batch", object_id=batch,
-        summary=f"Coordenadas de nodos existentes: vista previa de {summary['rows']} filas",
-        after=dict(summary),
+        summary=f"Actualizar nodos existentes: vista previa de {summary['rows']} filas",
+        after={**summary, "fields": list(options.fields), "identifier": options.identifier},
     )  # fmt: skip
     await db.commit()
-    return RedirectResponse(f"/m/discovery/bulk/{batch}?mode=coords", status_code=303)
+    return RedirectResponse(f"/m/discovery/bulk/{batch}?mode=update", status_code=303)
 
 
 @pages.get("/bulk/map/{upload_id}")
@@ -404,8 +431,9 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
     up = await db.get(ImportUpload, upload_id)
     if up is None:
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
-    if _mode_of(request.query_params) == "coords":
-        return _coords_map_page(request, info, up, form=dict(request.query_params))
+    if _mode_of(request.query_params) == "update":
+        update_routes.require_edit(request, info)
+        return _update_map_page(request, info, up, form=dict(request.query_params))
     return render(
         request,
         "discovery/bulk_map.html",
@@ -432,22 +460,19 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
     up = await db.get(ImportUpload, upload_id)
     if up is None:
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
-    if _mode_of(form) == "coords":
-        cmap = {
-            t: int(form[f"map_{t}"])
-            for t in node_update.TARGETS
-            if form.get(f"map_{t}", "").isdigit() and int(form[f"map_{t}"]) < len(up.columns)
-        }
+    if _mode_of(form) == "update":
+        form["posted"] = "1"
         try:
-            return await _coords_preview(request, db, info, upload_id, form, cmap)
+            return await _update_preview(request, db, info, upload_id, form)
         except candidates.CandidateError as exc:
             await db.rollback()
             up2 = await db.get(ImportUpload, upload_id)
             if up2 is None:
                 raise HTTPException(404, "La carga expiró: suba el archivo otra vez.") from None
-            return _coords_map_page(
-                request, info, up2, form=form, error=str(exc), status_code=400, guess=cmap
-            )
+            return _update_map_page(
+                request, info, up2, form=form, error=str(exc), status_code=400,
+                guess=_update_options(form, up2).mapping,
+            )  # fmt: skip
     mapping = {
         t: int(form[f"map_{t}"])
         for t in _map_targets()
@@ -494,6 +519,17 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
     )
 
 
+@pages.get("/bulk/template-update.csv")
+async def bulk_update_template(request: Request, info: Adder) -> Response:
+    update_routes.require_edit(request, info)
+    header = ",".join(node_update.template_columns())
+    return Response(
+        header + "\n",
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="plantilla-actualizar-nodos.csv"'},
+    )
+
+
 @pages.get("/bulk/template.csv")
 async def bulk_template(_info: Adder) -> Response:
     """The import template: the exact columns the system recognises, in a fixed order."""
@@ -506,7 +542,10 @@ async def bulk_template(_info: Adder) -> Response:
 
 @pages.get("/bulk")
 async def bulk(request: Request, db: DB, info: Adder) -> Response:
-    return await _bulk_form(request, db, info, form={})
+    form = {k: v for k, v in request.query_params.items() if k in ("mode", "identifier")}
+    if _mode_of(form) == "update":
+        update_routes.require_edit(request, info)
+    return await _bulk_form(request, db, info, form=form, mode=_mode_of(form))
 
 
 @pages.post("/bulk", dependencies=[CSRF])
@@ -534,22 +573,13 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
         summary=f"Lista recibida: {len(sheet.rows)} filas, {len(sheet.columns)} columnas",
         after={"rows": len(sheet.rows), "columns": len(sheet.columns), "sha256": sheet.sha256},
     )  # fmt: skip
-    mapping = candidates.guess_mapping(sheet.columns)
-    if _mode_of(form) == "coords":
-        cmap = {k: v for k, v in mapping.items() if k in node_update.TARGETS}
-        ident = form.get("identifier", "ip")
-        if ident in cmap and "lat" in cmap and "lon" in cmap:
-            try:
-                return await _coords_preview(request, db, info, upload_id, form, cmap)
-            except candidates.CandidateError as exc:
-                await db.rollback()
-                return await _bulk_form(
-                    request, db, info, form=form, error=str(exc), status_code=400
-                )
+    if _mode_of(form) == "update":  # always through the mapping screen: the fields are chosen there
+        update_routes.require_edit(request, info)
         await db.commit()
         return RedirectResponse(
             f"/m/discovery/bulk/map/{upload_id}?{_carry(form)}", status_code=303
         )
+    mapping = candidates.guess_mapping(sheet.columns)
     options = _options_from(form, mapping)
     known = set(mapping.values())
     unknown = [c for i, c in enumerate(sheet.columns) if i not in known and c]
@@ -586,7 +616,7 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
 def _options_from(form: dict[str, str], mapping: dict[str, int]) -> candidates.ImportOptions:
     """The import options of a posted form (same fields on the paste and the mapping pages)."""
     return candidates.ImportOptions(
-        mode=_mode_of(form),
+        mode="pops" if form.get("mode") == "pops" else "nodes",
         extract=form.get("extract", "1") != "0",
         on_existing="update" if form.get("on_existing") == "update" else "skip",
         default_role=form.get("role") or inv.NodeRole.OTHER.value,
@@ -621,8 +651,9 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
     rows = await candidates.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
-    if rows[0].source == node_update.SOURCE:  # a coordinates update has its own preview rows
-        return update_routes.preview_page(request, info, batch, rows)
+    if rows[0].source == node_update.SOURCE:  # an update of existing nodes has its own preview
+        update_routes.require_edit(request, info)
+        return await update_routes.preview_page(request, db, info, batch, rows)
     qp = request.query_params
     shown = [r for r in rows if not qp.get("status") or r.status == qp["status"]]
     per_page = 100

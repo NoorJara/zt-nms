@@ -5,7 +5,7 @@ encabezado, con las columnas que el sistema reconoce, en este orden. Se completa
 (o se pega) tal cual: si todas las columnas se reconocen, va directo a la vista previa, sin asignarlas a mano.
 
 - Separador: coma, punto y coma o tabulador. Codificación UTF-8. Hasta 5.000 filas por carga.
-- Solo **`ip_gestion`** y **`sitio`** son obligatorias. Todo nodo pertenece a un POP: una fila sin `sitio` no se importa (la vista previa dice cuáles).
+- Al importar nodos nuevos, solo **`ip_gestion`** y **`sitio`** son obligatorias. Todo nodo pertenece a un POP: una fila sin `sitio` no se importa (la vista previa dice cuáles).
 - Las **credenciales** se eligen por el **nombre de una ya guardada** (Credenciales SNMP / Credenciales CLI). Un archivo nunca trae claves ni
   communities: una columna que parezca contenerlas se rechaza.
 - Lo que no traiga una fila lo completan las opciones del lote (credenciales, acceso CLI, política de monitoreo, categorías).
@@ -133,10 +133,23 @@ Después del discovery, en «Elegir qué monitorear → Ver brechas» se marcan 
 En la sección **Interfaces**: «Todas las interfaces descubiertas» o «Filtrar interfaces» (solo UP, físicas, con tráfico, y la **descripción `ifAlias`** con textos a incluir —cualquiera o todos— y a excluir; las interfaces **sin descripción** se marcan y se eligen incluirlas o excluirlas). Marque además qué medir (estado, tráfico, errores, descartes…). «Ver qué se activaría» muestra nodos, interfaces e ítems, cuáles ya están activos y la **lista revisable**. **UP solo decide qué se activa ahora**: una interfaz que después cae sigue monitoreándose y su caída se registra; los redescubrimientos conservan lo activado y las excepciones; repetir no duplica. «Guardar esta selección como política reutilizable» deja los criterios para futuros descubrimientos (y, si se pide, para los redescubrimientos de este lote).
 
 
-## Actualizar las coordenadas de nodos que ya existen (ADR-067)
+## Actualizar nodos que ya existen (ADR-067)
 
-En **Importar nodos**, elija «Actualizar coordenadas de nodos existentes» e indique cómo se identifica cada nodo (IP de gestión o nombre). El archivo (pegado, CSV o Excel) solo
-necesita esa columna más latitud y longitud; las columnas se asignan en la misma pantalla de la importación. La vista previa muestra, por fila, el nodo, su sitio y la coordenada
-**actual → nueva**, y separa las filas *sin coincidencia*, *ambiguas* e *inválidas*. Una celda vacía conserva el dato que ya tiene el sitio. **Las coordenadas son del sitio**: la tabla
-«Alcance sobre los sitios» dice cuántos otros nodos del mismo sitio quedan afectados y hay que reconocerlo para confirmar. Confirmar cambia solo el inventario: no crea nodos, no lanza
-discovery y no toca el monitoreo.
+**Importar nodos** tiene dos operaciones (pestañas arriba): *Importar nodos nuevos* (las columnas obligatorias son `ip_gestion` y `sitio`) y *Actualizar nodos existentes*, que corrige datos
+de nodos ya creados. Las columnas obligatorias **de la actualización** son: una columna que **identifique** cada nodo —su **IP de gestión actual** (`ip_gestion`) o su **nombre actual**
+(`nodo`)— y **al menos una columna** de un campo a cambiar. `sitio` no es obligatorio aquí: si está, mueve el nodo a otro POP que ya existe. Hay una plantilla propia
+(«Descargar plantilla de actualización») y la pantalla explica sus columnas.
+
+1. **Cargar y asignar columnas** (pegar, CSV o Excel). Para **renombrar** use `nodo` (nombre actual) y `nodo_nuevo` (nombre nuevo); para **cambiar la IP**, `ip_gestion` (actual) e `ip_nueva`
+   (nueva): nunca la misma columna para las dos.
+2. **Elegir los campos**: nombre, IP de gestión, IP safe, sitio, rol, tipo de nodo, credenciales SNMP y CLI (por **nombre de una guardada**), acceso y puerto CLI, vendor y modelo (son las
+   **pistas** del operador; lo que el equipo reporta no se edita) y, del **sitio**, coordenadas, región, comuna, dirección y tipo de sitio. La pantalla marca los campos cuya columna existe.
+3. **Solo lo elegido cambia.** Una columna sin asignar queda fuera; una **celda vacía conserva** el valor; para **borrar** un valor opcional escriba `[borrar]` (rol, sitio, IP y coordenadas no se borran).
+4. **Vista previa por cambio**: nodo, campo, valor actual → nuevo, y las filas *sin coincidencia*, *ambiguas*, *inválidas* y *en conflicto* (IP ya usada, valores contradictorios para un sitio compartido).
+   Los datos del **sitio** los comparten todos sus nodos: la tabla «alcance» los lista todos y hay que reconocerlo para confirmar.
+5. **Confirmar.** El nodo conserva su identidad (id, historial, muestras, monitoreo) al cambiar nombre o IP. Cada valor se revalida: si cambió desde la vista previa queda como **conflicto** y no se pisa;
+   repetir la confirmación no duplica nada.
+6. **Efectos.** Nombre y coordenadas son solo inventario. Si cambia la **IP o la credencial SNMP** se ofrece volver a **identificar** el nodo; si cambia el **acceso CLI**, la identidad SSH se verifica en la primera conexión.
+   La selección de monitoreo sigue en su flujo posterior al discovery.
+
+**Campos personalizados:** el inventario todavía no los tiene (agregarlos requiere ampliar el modelo); una columna que no esté en la lista se ignora al no asignarla.

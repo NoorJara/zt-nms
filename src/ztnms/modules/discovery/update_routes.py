@@ -1,8 +1,8 @@
-"""«Actualizar coordenadas de nodos existentes» (ADR-067), an option of «Importar nodos».
+"""«Actualizar nodos existentes» (ADR-067), the second operation of «Importar nodos».
 
 Upload, column mapping and preview are the import's own screens (``routes.py``); this file holds
-what is specific to the coordinates update: the preview page of its rows, the confirmation
-(inventory only: no discovery, no monitoring change) and the discard."""
+what is specific to the update: the preview page of its changes, the confirmation (which can also
+queue the identification of the nodes whose IP or SNMP credential changed) and the discard."""
 
 from __future__ import annotations
 
@@ -12,14 +12,25 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
-from ztnms.core import auth, candidates, node_update
+from ztnms.core import auth, candidates, events, node_update, pipeline
+from ztnms.core.models import Node
+from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
-from ztnms.web.deps import CSRF, DB, require_permission
+from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
-Adder = Annotated[auth.SessionInfo, Depends(require_permission("discovery.add_node"))]
+Editor = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.edit"))]
 update_pages = APIRouter()
 PAGE = 100
+MAX_NODE_EVENTS = 500
+
+
+def require_edit(request: Request, info: auth.SessionInfo) -> None:
+    """Updating existing nodes edits the inventory: it needs that permission, not only «agregar»."""
+    if not UserRole(info.user.role).at_least(get_state(request).permissions["core.inventory.edit"]):
+        raise HTTPException(
+            403, "Actualizar nodos existentes requiere permiso de edición del inventario."
+        )
 
 
 def _filter(rows: list[Any], result: str) -> list[Any]:
@@ -33,14 +44,17 @@ def _filter(rows: list[Any], result: str) -> list[Any]:
     ]
 
 
-def preview_page(request: Request, info: Any, batch: str, rows: list[Any]) -> Response:
-    """The preview of a coordinates update (the batch screen of the import renders it)."""
+async def preview_page(
+    request: Request, db: Any, info: Any, batch: str, rows: list[Any]
+) -> Response:
+    """The preview of an update (the batch screen of the import renders it)."""
     qp = request.query_params
     result = qp.get("result", "")
     shown = _filter(rows, result)
     page = int(qp["page"]) if qp.get("page", "").isdigit() and int(qp["page"]) > 0 else 1
     pending = [r for r in rows if r.status == candidates.Status.PENDING]
-    scope = node_update.scope_of(pending)
+    scope = await node_update.scope_of(db, pending)
+    effects = node_update.effects_of(pending)
     return render(
         request,
         "discovery/update_batch.html",
@@ -53,44 +67,85 @@ def preview_page(request: Request, info: Any, batch: str, rows: list[Any]) -> Re
         result=result,
         counts=node_update.counts_of(rows),
         labels=node_update.RESULT_LABELS,
+        fields=node_update.FIELDS,
         pending=len(pending),
         done=sum(1 for r in rows if r.status == candidates.Status.ADDED),
+        change_count=sum(len((r.data or {}).get("changes") or []) for r in pending),
         scope=scope,
         others=sum(s.others for s in scope),
+        effects=effects,
         flash=qp.get("flash", ""),
         error=qp.get("error", ""),
+        queued=qp.get("queued", ""),
     )
 
 
-@update_pages.post("/bulk/{batch}/coords/confirm", dependencies=[CSRF])
-async def coords_confirm(request: Request, db: DB, info: Adder, batch: str) -> Response:
+@update_pages.post("/bulk/{batch}/update/confirm", dependencies=[CSRF])
+async def update_confirm(request: Request, db: DB, info: Editor, batch: str) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
     try:
         async with db.begin_nested():
             res = await node_update.confirm(
                 db, batch, user_id=info.user.id, ack_shared=form.get("ack_shared") == "1"
             )
+            queued = 0
+            if res["identify"] and form.get("run_identify") == "1":
+                stages = get_state(request).modules.pipeline_stages
+                if stages:
+                    for node_id in res["identify"]:
+                        if await pipeline.enqueue(db, node_id, stages, only=["identify"]):
+                            queued += 1
+            if not res["again"]:
+                await _history(db, res)
     except candidates.CandidateError as exc:
         return RedirectResponse(
-            f"/m/discovery/bulk/{batch}?error={quote(str(exc))}", status_code=303
+            f"/m/discovery/bulk/{batch}?mode=update&error={quote(str(exc))}", status_code=303
+        )
+    if res["again"]:
+        msg = "Esta carga ya se había aplicado: no se repitió ningún cambio."
+        return RedirectResponse(
+            f"/m/discovery/bulk/{batch}?mode=update&flash={quote(msg)}", status_code=303
         )
     await audit_action(
-        request, db, "candidate.coords_confirm", object_type="candidate_batch", object_id=batch,
+        request, db, "candidate.update_confirm", object_type="candidate_batch", object_id=batch,
         summary=(
-            f"Coordenadas de nodos existentes: {res['applied']} filas, {res['sites']} sitios "
-            "con coordenadas nuevas (solo inventario)"
+            f"Actualización de nodos existentes: {res['changes']} cambios "
+            f"en {len(res['nodes'])} nodos"
+            + (f", {res['conflicts']} en conflicto" if res["conflicts"] else "")
+            + (f", {res['failed']} con error" if res["failed"] else "")
         ),
-        after=res,
+        after={**{k: res[k] for k in ("applied", "failed", "conflicts", "changes")},
+               "nodes": len(res["nodes"]), "identify_nodes": len(res["identify"]),
+               "access_nodes": len(res["access"]), "identify_queued": queued,
+               "sample": res["sample"]},
     )  # fmt: skip
     await db.commit()
-    msg = f"Se actualizaron las coordenadas de {res['sites']} sitios ({res['applied']} filas)."
+    msg = f"Se aplicaron {res['changes']} cambios en {len(res['nodes'])} nodos."
+    if res["conflicts"]:
+        msg += f" {res['conflicts']} filas en conflicto (un valor cambió desde la vista previa)."
     if res["failed"]:
         msg += f" {res['failed']} filas no se pudieron aplicar."
-    return RedirectResponse(f"/m/discovery/bulk/{batch}?flash={quote(msg)}", status_code=303)
+    q = f"?mode=update&flash={quote(msg)}&access={len(res['access'])}&idn={len(res['identify'])}"
+    if queued:
+        q += f"&queued={queued}"
+    return RedirectResponse(f"/m/discovery/bulk/{batch}{q}", status_code=303)
 
 
-@update_pages.post("/bulk/{batch}/coords/discard", dependencies=[CSRF])
-async def coords_discard(request: Request, db: DB, info: Adder, batch: str) -> Response:
+async def _history(db: Any, res: dict[str, Any]) -> None:
+    """One event per node that changed, so the node's own history says what happened to it."""
+    for item in res["history"][:MAX_NODE_EVENTS]:
+        node = await db.get(Node, item["node_id"])
+        if node is None:
+            continue
+        await events.emit(
+            db, "node_updated", f"Nodo {node.mgmt_ip}: datos actualizados desde una lista",
+            node_id=node.id,
+            data={"node": await events.node_ref(db, node), "changes": item["changes"]},
+        )  # fmt: skip
+
+
+@update_pages.post("/bulk/{batch}/update/discard", dependencies=[CSRF])
+async def update_discard(request: Request, db: DB, info: Editor, batch: str) -> Response:
     rows = await node_update.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
@@ -100,8 +155,8 @@ async def coords_discard(request: Request, db: DB, info: Adder, batch: str) -> R
             await db.delete(r)
             n += 1
     await audit_action(
-        request, db, "candidate.coords_discard", object_type="candidate_batch", object_id=batch,
-        summary=f"Actualización de coordenadas descartada ({n} filas); no se cambió nada",
+        request, db, "candidate.update_discard", object_type="candidate_batch", object_id=batch,
+        summary=f"Actualización de nodos existentes descartada ({n} filas); no se cambió nada",
     )  # fmt: skip
     await db.commit()
-    return RedirectResponse("/m/discovery/bulk?discarded=1", status_code=303)
+    return RedirectResponse("/m/discovery/bulk?mode=update&discarded=1", status_code=303)

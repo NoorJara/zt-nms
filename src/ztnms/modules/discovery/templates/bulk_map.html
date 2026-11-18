@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Importar nodos — columnas{% endblock %}
 {% block content %}
-<h1>Importar nodos: asignar columnas</h1>
+<h1>{% if mode == 'update' %}Actualizar nodos existentes: columnas y campos{% else %}Importar nodos: asignar columnas{% endif %}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <p class="muted">Hoja «{{ up.sheet }}»: {{ up.row_count }} filas, {{ up.columns | length }} columnas. El archivo no se guardó: solo se
-  conservan estas celdas hasta la vista previa. Asigne cada dato a su columna; lo que no asigne se ignora. Nada se crea hasta confirmar la vista previa.</p>
+  conservan estas celdas hasta la vista previa. Asigne cada dato a su columna; lo que no asigne se ignora. {% if mode == 'update' %}Nada cambia hasta confirmar la vista previa.{% else %}Nada se crea hasta confirmar la vista previa.{% endif %}</p>
 {% if secret_columns %}<p class="alert warn">Las columnas {{ secret_columns | join(', ') }} parecen contener credenciales: <strong>se ignoran</strong>
   (las credenciales SNMP se eligen aparte, nunca desde un archivo).</p>{% endif %}
 <section class="card table-wrap">
@@ -14,26 +14,48 @@
     <tbody>{% for r in sample %}<tr>{% for cell in r %}<td class="small">{{ cell[:60] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table>
 </section>
-{% if mode == 'coords' %}
-<form method="post" action="/m/discovery/bulk/map/{{ up.id }}" class="form">
+{% if mode == 'update' %}
+<form method="post" action="/m/discovery/bulk/map/{{ up.id }}" class="form" id="update-map">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <input type="hidden" name="mode" value="coords">
+  <input type="hidden" name="mode" value="update">
   <section class="card">
-    <h2>Actualizar coordenadas: columnas</h2>
-    <label>Cada nodo se identifica por
+    <h2>1. Cómo se identifica cada nodo</h2>
+    <label>Identificar por
       <select name="identifier">{% for k, l in identifiers.items() %}<option value="{{ k }}"{% if carried.get('identifier', 'ip') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     </label>
     <div class="row">
-      {% for key, label in targets.items() %}
-      <label>{{ label }}
+      {% for key in ident_targets %}
+      <label>{{ targets[key].label }}
         <select name="map_{{ key }}"><option value="">(no usar)</option>
           {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
         </select>
       </label>
       {% endfor %}
     </div>
-    <p class="muted small">Se usan la columna del identificador elegido, la latitud y la longitud. Nada cambia hasta confirmar la vista previa, que muestra la coordenada actual → la nueva y el alcance sobre el sitio.</p>
-    <div class="row"><button type="submit" class="primary">Vista previa</button> <a href="/m/discovery/bulk">Cancelar</a></div>
+    <p class="muted small">Se usa la columna del identificador elegido. Para renombrar o cambiar la IP, la columna del valor <strong>nuevo</strong> es otra (más abajo): nunca la misma.</p>
+  </section>
+  <section class="card">
+    <h2>2. Campos a actualizar</h2>
+    <p class="muted small">Marque lo que quiere cambiar y asigne su columna. <strong>Una columna sin asignar queda fuera</strong>; <strong>una celda vacía conserva</strong> el valor actual; <code>[borrar]</code> en una celda borra un valor opcional.</p>
+    {% for title, keys in (('Datos del nodo', ('name', 'ip', 'safe_ip', 'site', 'role', 'tipo', 'hint_vendor', 'hint_model')), ('Acceso y credenciales (nombres de credenciales ya guardadas)', ('snmp', 'snmp_alt', 'cli', 'cli_alt', 'protocol', 'cli_port')), ('Datos del sitio — los comparten todos los nodos del sitio', ('coords', 'region', 'comuna', 'direccion', 'site_tipo'))) %}
+    <h3>{{ title }}</h3>
+    {% for key in keys %}{% set f = update_fields[key] %}
+    <div class="row update-field" id="field-{{ key }}">
+      <label class="check"><input type="checkbox" name="field_{{ key }}" value="1"{% if key in ticked %} checked{% endif %}> <strong>{{ f.label }}</strong></label>
+      {% for col in f.columns %}
+      <label>{{ targets[col].label }}
+        <select name="map_{{ col }}"><option value="">(no usar)</option>
+          {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(col) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+      {% if f.note %}<span class="muted small">{{ f.note }}</span>{% endif %}
+      {% if f.effect == 'identify' %}<span class="lv lv-warn" title="Al confirmar se ofrece volver a identificar el equipo">requiere comprobar el equipo</span>{% elif f.effect == 'access' %}<span class="lv lv-warn" title="La identidad SSH se verifica en la primera conexión">cambia el acceso</span>{% endif %}
+    </div>
+    {% endfor %}
+    {% endfor %}
+    <p class="muted small">¿Falta un dato? Los campos personalizados no existen todavía en el modelo del inventario: agregarlos exige definir el campo (nombre, tipo, alcance) y guardarlo en el nodo; mientras tanto, una columna que no esté en esta lista se ignora al no asignarla.</p>
+    <div class="row"><button type="submit" class="primary">Vista previa de los cambios</button> <a href="/m/discovery/bulk?mode=update">Cancelar</a></div>
   </section>
 </form>
 {% else %}

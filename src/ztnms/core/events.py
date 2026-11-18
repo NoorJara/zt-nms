@@ -16,6 +16,7 @@ from ztnms.core.models import Event, Node, Site
 
 KINDS = {
     "node_added": "Nodo agregado",
+    "node_updated": "Nodo actualizado",
     "discovery": "Discovery",
     "discovery.change": "Cambios de discovery",
     "status": "Cambio de estado",

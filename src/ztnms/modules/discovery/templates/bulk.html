@@ -2,8 +2,46 @@
 {% block title %}Importar nodos{% endblock %}
 {% block content %}
 <h1>Importar nodos</h1>
+<nav class="tabs" id="import-mode" aria-label="Qué desea hacer">
+  {% if mode == 'update' %}<a href="/m/discovery/bulk">Importar nodos nuevos</a> · <strong>Actualizar nodos existentes</strong>
+  {% else %}<strong>Importar nodos nuevos</strong> · <a href="/m/discovery/bulk?mode=update">Actualizar nodos existentes</a>{% endif %}
+</nav>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if request.query_params.get('discarded') %}<p class="alert ok">Carga descartada: no se agregó nada.</p>{% endif %}
+{% if request.query_params.get('discarded') %}<p class="alert ok">Carga descartada: no se cambió nada.</p>{% endif %}
+{% if mode == 'update' %}
+<p class="muted">Corrija en bloque datos de nodos que <strong>ya existen</strong>: nombre, IP, IP safe, sitio, rol, tipo, credenciales guardadas, acceso CLI, pistas de vendor y modelo, y los datos del
+  sitio (coordenadas, región, comuna, dirección, tipo). No crea nodos ni lanza discovery. Pegue una lista o suba un CSV / Excel; en el paso siguiente asigna las columnas y <strong>elige qué campos se actualizan</strong>.
+  Nada cambia hasta confirmar la vista previa.</p>
+<ul class="muted small">
+  <li><strong>Obligatorio:</strong> una columna que identifique cada nodo —su <strong>IP de gestión actual</strong> (<code>ip_gestion</code>) o su <strong>nombre actual</strong> (<code>nodo</code>)— y <strong>al menos una columna</strong> de un campo a cambiar.</li>
+  <li>Para <strong>renombrar</strong> use dos columnas distintas: <code>nodo</code> (nombre actual) y <code>nodo_nuevo</code> (nombre nuevo). Para <strong>cambiar la IP</strong>: <code>ip_gestion</code> (IP actual) e <code>ip_nueva</code> (IP nueva).</li>
+  <li>Una columna que no asigne <strong>queda fuera</strong> de la actualización. Una <strong>celda vacía conserva</strong> el valor que el nodo ya tiene. Para <strong>borrar</strong> un valor opcional escriba <code>[borrar]</code> en la celda.</li>
+  <li>Los datos del sitio (coordenadas, región, comuna, dirección, tipo de sitio) <strong>los comparten todos los nodos del sitio</strong>: la vista previa lista cuáles se afectan.</li>
+  <li>Las credenciales se piden por el <strong>nombre de una ya guardada</strong>; un archivo nunca trae claves. Vendor y modelo son las <em>pistas</em> del operador (el equipo las verifica); lo que el equipo reporta no se edita.</li>
+</ul>
+<section class="card">
+  <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="mode" value="update">
+    <label>Lista
+      <textarea name="list" rows="8" placeholder="ip_gestion,nodo_nuevo,latitud,longitud&#10;10.0.0.1,CSG-NUEVO-TXI01,-33.45,-70.66">{{ form.get('list', '') }}</textarea>
+    </label>
+    <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(el archivo no se guarda)</span>
+      <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+    <label>Cada nodo se identifica por
+      <select name="identifier"><option value="ip"{% if form.get('identifier', 'ip') == 'ip' %} selected{% endif %}>su IP de gestión actual</option><option value="name"{% if form.get('identifier') == 'name' %} selected{% endif %}>su nombre actual</option></select>
+    </label>
+    <div class="row"><button type="submit" class="primary">Siguiente: asignar columnas y elegir campos</button> <a class="button-link" href="/m/discovery/bulk/template-update.csv" download>Descargar plantilla de actualización</a></div>
+  </form>
+</section>
+<section class="card">
+  <h2>Columnas de la plantilla de actualización</h2>
+  <table class="table compact">
+    <thead><tr><th>Columna</th><th>Qué es</th><th>Dueño del dato</th></tr></thead>
+    <tbody>{% for col, label, owner in update_columns %}<tr><td><code>{{ col }}</code></td><td class="small">{{ label }}</td><td class="small">{{ owner }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% else %}
 <p class="muted">Pegue una lista o suba un CSV / Excel. Lo mínimo para cada nodo es su <code>ip_gestion</code>; el <strong>sitio</strong> (nemónico, p. ej. <code>ZL508</code>) puede venir en el archivo o <strong>obtenerse del nombre del nodo</strong> con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (p. ej. <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>); la vista previa muestra el resultado y le deja <strong>corregirlo</strong> antes de confirmar. Si el sitio no existe, se crea. Todo nodo importado pasa por el discovery completo. Nada se agrega hasta confirmar la vista previa.</p>
 <ul class="muted small">
   <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen y los nodos traen su sitio, va directo a la vista previa; si no, le deja asignarlas.</li>
@@ -13,15 +51,7 @@
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <fieldset class="adv" id="import-mode">
-      <legend>¿Qué desea hacer?</legend>
-      <label class="check"><input type="radio" name="mode" value="nodes"{% if form.get('mode', 'nodes') != 'coords' %} checked{% endif %}> <strong>Importar nodos nuevos</strong> (discovery completo)</label>
-      <label class="check"><input type="radio" name="mode" value="coords"{% if form.get('mode') == 'coords' %} checked{% endif %}> <strong>Actualizar coordenadas de nodos existentes</strong> <span class="muted small">(solo el inventario: no crea nodos, no lanza discovery, no cambia el monitoreo)</span></label>
-      <label>Para actualizar coordenadas, identificar cada nodo por
-        <select name="identifier"><option value="ip"{% if form.get('identifier', 'ip') == 'ip' %} selected{% endif %}>IP de gestión</option><option value="nombre"{% if form.get('identifier') == 'nombre' %} selected{% endif %}>nombre del nodo</option></select>
-      </label>
-      <p class="muted small">Con «Actualizar coordenadas» el archivo solo necesita el identificador, <code>latitud</code> y <code>longitud</code>; lo demás de esta pantalla no se usa. Las coordenadas son del <strong>sitio</strong>: la vista previa muestra <em>actual → nueva</em> y qué otros nodos del mismo sitio quedan afectados. Una celda vacía conserva el dato que ya tiene el sitio.</p>
-    </fieldset>
+<input type="hidden" name="mode" value="nodes">
     <label>Lista
       <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,FS764,PE,-33.45,-70.66&#10;10.0.0.2,FS765,acceso">{{ form.get('list', '') }}</textarea>
     </label>
@@ -52,4 +82,5 @@
     <tbody>{% for col, req, doc in template_columns %}<tr><td><code>{{ col }}</code></td><td>{{ req }}</td><td class="small">{{ doc }}</td></tr>{% endfor %}</tbody>
   </table>
 </section>
+{% endif %}
 {% endblock %}

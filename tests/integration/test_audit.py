@@ -81,8 +81,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/nodes/move"): "node.move",
     ("POST", "/m/discovery/bulk/{batch}/oid/probe"): "oid_probe.run",
     ("POST", "/m/discovery/bulk/{batch}/review/save-policy"): "batch.policy_saved",
-    ("POST", "/m/discovery/bulk/{batch}/coords/confirm"): "candidate.coords_confirm",
-    ("POST", "/m/discovery/bulk/{batch}/coords/discard"): "candidate.coords_discard",
+    ("POST", "/m/discovery/bulk/{batch}/update/confirm"): "candidate.update_confirm",
+    ("POST", "/m/discovery/bulk/{batch}/update/discard"): "candidate.update_discard",
     ("POST", "/m/discovery/bulk/{batch}/oid/{probe_id}/apply"): "oid_probe.apply",
     ("POST", "/m/discovery/bulk/{batch}/rows/{row_id}/site"): "candidate.site",
     ("POST", "/m/discovery/bulk/{batch}/sites"): "candidate.site",
@@ -319,21 +319,28 @@ def test_every_write_action_is_audited_without_secrets(
     web.post(f"/m/discovery/nodes/{node}/identify", data={"csrf_token": token})
     web.post(f"/inventory/nodes/{node}/pipeline/retry", data={"csrf_token": token, "stage": "all"})
     web.post(f"/inventory/nodes/{node}/catalog/base", data={"csrf_token": token, "action": "none"})
-    # coordinates of an existing node from a list (ADR-067): one batch discarded, one confirmed
+    # existing nodes updated from a list (ADR-067): one batch discarded, one confirmed
     for action in ("discard", "confirm"):
         up = web.post(
             "/m/discovery/bulk",
             data={
                 "csrf_token": token,
-                "mode": "coords",
+                "mode": "update",
                 "list": "ip_gestion,latitud,longitud\n172.31.10.13,-33.40,-70.60",
             },
         )
         assert up.status_code == 303, up.text
-        page = web.get(up.headers["location"])
-        batch_id = up.headers["location"].split("/bulk/")[1].split("?")[0]
+        upload_id = up.headers["location"].split("/map/")[1].split("?")[0]
+        mapped = web.post(
+            f"/m/discovery/bulk/map/{upload_id}",
+            data={"csrf_token": token, "mode": "update", "identifier": "ip", "map_cur_ip": "0",
+                  "map_lat": "1", "map_lon": "2", "field_coords": "1"},
+        )  # fmt: skip
+        assert mapped.status_code == 303, mapped.text
+        page = web.get(mapped.headers["location"])
+        batch_id = mapped.headers["location"].split("/bulk/")[1].split("?")[0]
         done = web.post(
-            f"/m/discovery/bulk/{batch_id}/coords/{action}",
+            f"/m/discovery/bulk/{batch_id}/update/{action}",
             data={"csrf_token": csrf_from(page.text), "ack_shared": "1"},
         )
         assert done.status_code == 303, done.text
