@@ -7,9 +7,12 @@
   {% if counts.added %}· {{ counts.added }} agregados{% endif %}{% if counts.rejected %}· {{ counts.rejected }} descartados{% endif %}</p>
 {% if mapped %}
 <p class="small">POPs nuevos a crear: <strong>{{ summary.new_pops }}</strong> · {{ 'POPs' if mode == 'pops' else 'nodos' }} nuevos: <strong>{{ summary.create }}</strong>
-  · a actualizar: <strong>{{ summary.update }}</strong>.
+  · a actualizar: <strong>{{ summary['update'] }}</strong>.
   Estados: {% for k, l in (('', 'todos'), ('pending', 'por agregar'), ('duplicate', 'duplicados'), ('conflict', 'conflictos'), ('invalid', 'errores'), ('added', 'agregados')) %}
   {% if status_filter == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?status={{ k }}&amp;mode={{ mode }}&amp;discover={{ 1 if discover else 0 }}">{{ l }}</a>{% endif %}{{ ' ·' if not loop.last }}{% endfor %}</p>
+{% endif %}
+{% if mode != 'pops' %}
+<details class="adv"{% if alert_rules or alert_saved or alert_error or request.query_params.get('probe') %} open{% endif %}><summary>Opciones del lote: umbrales de alerta y verificar una muestra <span class="muted small">(opcionales)</span></summary>
 {% endif %}
 {% if alert_on and mode != 'pops' %}
 <section class="card">
@@ -48,6 +51,7 @@
   <div id="probe-out"></div>
 </section>
 {% endif %}
+{% if mode != 'pops' %}</details>{% endif %}
 {% if counts.pending %}
 {% if mode != 'pops' %}<p class="muted small">{{ counts.pending }} nodos. «Importar y descubrir» deja el catálogo guardado y le deja elegir qué monitorear por capacidad, con cuántos nodos e ítems se activarían, antes de activar nada.{% if has_policy %} «Descubrir y aplicar esta política» activa solo, sin revisión.{% endif %}</p>{% endif %}
 <div class="row">

@@ -23,6 +23,8 @@
       <label class="check"><input type="radio" name="mode" value="nodes"{% if mode != 'pops' %} checked{% endif %}> Nodos (y sus POPs)</label>
       <label class="check"><input type="radio" name="mode" value="pops"{% if mode == 'pops' %} checked{% endif %}> Solo POPs planificados (sin nodos)</label>
     </div>
+  </section>
+  <section class="card">
     <h2>Columnas</h2>
     {% set main = ('ip', 'nombre', 'pop', 'modelo', 'region', 'vendor', 'tipo_nodo', 'ip_safe') %}
     <p class="muted small">Ya se propuso una asignación según los encabezados; corríjala si hace falta. Lo que deje en «(no importar)» se ignora.</p>
@@ -62,12 +64,12 @@
       <label>Si el nodo / POP ya existe
         <select name="on_existing"><option value="skip">saltarlo (no tocar nada)</option><option value="update"{% if carried.get('on_existing') == 'update' %} selected{% endif %}>actualizarlo (mover de POP / completar datos vacíos)</option></select>
       </label>
-      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if carried.get('overwrite_coords') %} checked{% endif %}> <strong>sobrescribir las coordenadas</strong> de los POP que ya las tienen
-        <span class="muted small">(la vista previa muestra la coordenada actual → la nueva; las que vinieron de la fuente de datos se reemplazan siempre)</span></label>
+      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if carried.get('overwrite_coords') %} checked{% endif %}> <strong>sobrescribir las coordenadas</strong> de los POP que ya las tienen</label>
       <label>Rol por defecto
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == carried.get('role', 'otro') %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
     </div>
+    <p class="muted small">Con «sobrescribir las coordenadas», la vista previa muestra la coordenada actual → la nueva; las que vinieron de la fuente de datos se reemplazan siempre.</p>
     <div class="row"><button type="submit" class="primary">Vista previa</button> <a href="/m/discovery/bulk">Cancelar</a></div>
   </section>
 </form>

@@ -142,6 +142,8 @@ def test_excel_route_from_inventario_scan_then_choose_what_to_monitor(
         assert POP in prev
         assert "se agregará" in prev
         assert "MPU-" not in prev  # the model column was dropped by the operator
+        assert "built-in method" not in prev  # «summary.update» is the dict method: read it by key
+        assert "a actualizar: <strong>0</strong>" in prev
         batch = mapped.headers["location"].split("?")[0].rsplit("/", 1)[-1]
         c = web.post(
             f"/m/discovery/bulk/{batch}/confirm",

@@ -31,7 +31,7 @@
 </section>
 <form method="get" id="sel">
   {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-  {% macro rowlink(kind, g, n) %}{% if n %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': kind} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ n }} nodos</a>{% else %}—{% endif %}{% endmacro %}
+  {% macro rowlink(kind, g, n) %}{% if n %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': kind} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ n }} nodo{{ '' if n == 1 else 's' }}</a>{% else %}—{% endif %}{% endmacro %}
   {% for key, section_label, _cats in sections %}
   {% set rows = by_section[key] %}
   {% if rows %}
@@ -48,7 +48,7 @@
       <tr>
         <td><input type="checkbox" name="{{ g.field }}" value="1"{% if ticked.get(g.field) %} checked{% endif %} aria-label="{{ g.label }}"></td>
         <td><strong>{{ g.label }}</strong>{% if g.star %} <span title="viene marcada por defecto">★</span>{% endif %}{% if g.help %}<br><span class="muted small">{{ g.help }}</span>{% endif %}</td>
-        <td>{% if g.found %}<a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': g.category, 'cap': g.key} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.found | length }} nodos</a> · {{ g.items }} ítems{% if g.active %} <span class="muted small">({{ g.active }} ya activos)</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if g.found %}<a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': g.category, 'cap': g.key} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.found | length }} nodo{{ '' if g.found | length == 1 else 's' }}</a> · {{ g.items }} ítem{{ '' if g.items == 1 else 's' }}{% if g.active %} <span class="muted small">({{ g.active }} ya activos)</span>{% endif %}{% else %}—{% endif %}</td>
         <td>{{ rowlink('absent', g, g.absent | length) }}</td>
         <td>{{ rowlink('pending', g, g.pending | length) }}</td>
         <td class="small">{% if g.absent %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'absent'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">Ver brechas</a>{% elif g.pending %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'pending'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">Ver brechas</a>{% else %}<span class="muted">sin brechas</span>{% endif %}</td>
@@ -71,7 +71,7 @@
         <td><input type="checkbox" name="{{ o.field }}" value="1"{% if ticked.get(o.field) %} checked{% endif %} aria-label="{{ o.metric }}"></td>
         <td><code>{{ o.metric }}</code></td>
         <td class="small">{{ {'salud': 'Salud', 'interfaces': 'Interfaces', 'opticas': 'Ópticas', 'routing': 'Routing', 'mpls': 'MPLS', 'topologia': 'Topología', 'alarmas': 'Alarmas', 'transporte': 'Transporte'}.get(o.section, 'Otras') }}</td>
-        <td><a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': o.category, 'metric': o.metric} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ o.found | length }} nodos</a> · {{ o.items }} ítems{% if o.active %} <span class="muted small">({{ o.active }} ya activos)</span>{% endif %}</td>
+        <td><a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': o.category, 'metric': o.metric} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ o.found | length }} nodo{{ '' if o.found | length == 1 else 's' }}</a> · {{ o.items }} ítem{{ '' if o.items == 1 else 's' }}{% if o.active %} <span class="muted small">({{ o.active }} ya activos)</span>{% endif %}</td>
         <td class="small muted">sin brechas: es lo que se encontró</td>
       </tr>
       {% endfor %}
