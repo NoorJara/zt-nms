@@ -56,7 +56,7 @@ async def list_alerts(
     limit: int = PAGE,
 ) -> list[dict[str, Any]]:
     stmt = (
-        select(Alert, Node.sys_name, Node.mgmt_ip, Site.name)
+        select(Alert, Node, Site.name)
         .outerjoin(Node, Node.id == Alert.node_id)
         .outerjoin(Site, Site.id == Node.site_id)
     )
@@ -73,7 +73,13 @@ async def list_alerts(
         stmt = stmt.where(Site.name == site)
     if node.strip():
         like = f"%{node.strip()}%"
-        stmt = stmt.where(or_(Node.sys_name.ilike(like), func.text(Node.mgmt_ip).like(like)))
+        stmt = stmt.where(
+            or_(
+                Node.display_name.ilike(like),
+                Node.sys_name.ilike(like),
+                func.text(Node.mgmt_ip).like(like),
+            )
+        )
     rows = (await db.execute(stmt.limit(limit))).all()
     return [
         {
@@ -83,7 +89,9 @@ async def list_alerts(
             "title": a.title,
             "source": a.source,
             "node_id": a.node_id,
-            "node": name or (str(ip) if ip else None),
+            "node": (n.shown_name or str(n.mgmt_ip)) if n is not None else None,
+            "node_name": n.shown_name if n is not None else None,
+            "node_ip": str(n.mgmt_ip) if n is not None else None,
             "site": site_name,
             "value": a.value,
             "opened_at": a.opened_at,
@@ -93,7 +101,7 @@ async def list_alerts(
             "resolved_by": a.resolved_by,
             "root_cause": a.root_cause,
         }
-        for a, name, ip, site_name in rows
+        for a, n, site_name in rows
     ]
 
 

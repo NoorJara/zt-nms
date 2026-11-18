@@ -689,11 +689,8 @@ async def _confirm_import(
                             node.safe_ip = data["safe_ip"]
                         if data.get("tipo_nodo") and not node.tipo:
                             node.tipo = data["tipo_nodo"]
-                        if data.get("name"):
-                            node.attrs = {
-                                **(node.attrs or {}),
-                                "given_name": str(data["name"])[:255],
-                            }
+                        if data.get("name"):  # the operator's name: discovery never replaces it
+                            node.display_name = str(data["name"])[:255]
                     else:
                         node = await inv.create_node(
                             db,
@@ -709,9 +706,9 @@ async def _confirm_import(
                             cli_method=_cli_method(data.get("protocol")),
                         )
                         await _after_create(db, node, data, cand.batch)
-                        if data.get("name"):
-                            node.sys_name = str(data["name"])[:255]
-                            node.attrs = {**(node.attrs or {}), "given_name": node.sys_name}
+                        if data.get("name"):  # the imported name is the operator's: it goes in
+                            node.display_name = str(data["name"])[:255]  # ``display_name``, which
+                            # discovery never overwrites (it keeps the device's sysName apart)
                         created.append(node)
                     cand.node_id = node.id
         except (inv.InventoryError, pops.PopError, ValueError) as exc:

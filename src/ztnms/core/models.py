@@ -365,7 +365,24 @@ class Node(Base):
         """The operator's name, else the sysName unless it is a placeholder (``<private>``)."""
         from ztnms.core.names import clean_name
 
-        return clean_name(self.display_name) or clean_name(self.sys_name)
+        return (
+            clean_name(self.display_name)
+            or clean_name((self.attrs or {}).get("given_name"))  # an older import kept it here
+            or clean_name(self.sys_name)
+        )
+
+    @property
+    def discovered_name(self) -> str | None:
+        """The device's own sysName when it is a real name (not a placeholder)."""
+        from ztnms.core.names import clean_name
+
+        return clean_name(self.sys_name)
+
+    @property
+    def name_pending(self) -> bool:
+        """No valid name yet (neither the operator's nor a discovered sysName): the screens show
+        the IP and say «nombre pendiente»."""
+        return self.shown_name is None
 
     @property
     def label(self) -> str:

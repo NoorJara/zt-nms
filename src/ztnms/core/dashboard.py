@@ -17,6 +17,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import node_interfaces
+from ztnms.core.events import event_ident
 from ztnms.core.models import Event, Node, NodeComponent
 from ztnms.core.names import tidy_message
 
@@ -148,6 +149,7 @@ async def recent_events(db: AsyncSession, limit: int = 15) -> list[dict[str, Any
             "message": tidy_message(e.message, _event_name(e, node)),
             "node_id": e.node_id,
             "node": node.label if node is not None else None,
+            "ident": event_ident(e, node),
         }
         for e, node in rows.all()
     ]

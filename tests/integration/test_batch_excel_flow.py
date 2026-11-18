@@ -68,7 +68,11 @@ async def _stored(settings: Settings, ip: str) -> tuple[str | None, str | None, 
                     .where(func.host(Node.mgmt_ip) == ip)
                 )
             ).one()
-            return node.sys_name, site.nemonico, site.region
+            return (
+                node.display_name,
+                site.nemonico,
+                site.region,
+            )  # the imported name is the operator's
     finally:
         await engine.dispose()
 

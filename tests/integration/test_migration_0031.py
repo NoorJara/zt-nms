@@ -34,7 +34,7 @@ def _fresh(settings: Settings, name: str) -> None:
     _sql(settings, "postgres", f'CREATE DATABASE "{name}"')
 
 
-def test_the_head_is_0031_and_a_clean_installation_has_the_final_schema(settings: Settings) -> None:
+def test_the_head_is_0032_and_a_clean_installation_has_the_final_schema(settings: Settings) -> None:
     scratch = "ztnms_mig0031_clean"
     _fresh(settings, scratch)
     try:
@@ -52,7 +52,7 @@ def test_the_head_is_0031_and_a_clean_installation_has_the_final_schema(settings
             _sql(settings, scratch, "SELECT created_at IS NOT NULL AS ok FROM oid_probe")[0]["ok"]
             is True
         )
-        assert "0031" in ScriptDirectory.from_config(cfg).get_heads()
+        assert "0032" in ScriptDirectory.from_config(cfg).get_heads()
     finally:
         _sql(settings, "postgres", f'DROP DATABASE IF EXISTS "{scratch}"')
 
@@ -106,5 +106,46 @@ def test_a_database_with_the_first_form_of_0030_is_brought_to_the_final_schema_k
         assert _sql(settings, scratch, COLUMN)[0]["is_nullable"] == "NO"
         command.upgrade(cfg, "heads")
         assert _sql(settings, scratch, "SELECT count(*) AS n FROM oid_probe")[0]["n"] == 4
+    finally:
+        _sql(settings, "postgres", f'DROP DATABASE IF EXISTS "{scratch}"')
+
+
+def test_migration_0032_moves_the_given_name_to_display_name_and_is_idempotent(
+    settings: Settings,
+) -> None:
+    scratch = "ztnms_mig0032"
+    _fresh(settings, scratch)
+    try:
+        cfg = alembic_config(Settings(db_name=scratch))
+        command.upgrade(cfg, "0031")
+        _sql(settings, scratch, "INSERT INTO site (name) VALUES ('s')")
+        node = "INSERT INTO node (site_id, mgmt_ip, role, status, attrs, display_name) VALUES ((SELECT id FROM site LIMIT 1), '{ip}', 'otro', 'new', '{attrs}', {dn})"
+        _sql(
+            settings,
+            scratch,
+            node.format(ip="198.18.0.1", attrs='{"given_name": "NOMBRE-IMPORTADO"}', dn="NULL"),
+        )
+        _sql(
+            settings,
+            scratch,
+            node.format(ip="198.18.0.2", attrs='{"given_name": "no-pisa"}', dn="'DEL-OPERADOR'"),
+        )
+        _sql(settings, scratch, node.format(ip="198.18.0.3", attrs="{}", dn="NULL"))
+        command.upgrade(cfg, "0032")
+        got = {
+            str(r["ip"]): (r["display_name"], "given_name" in r["attrs"])
+            for r in _sql(
+                settings,
+                scratch,
+                "SELECT host(mgmt_ip) AS ip, display_name, attrs::jsonb AS attrs FROM node",
+            )
+        }
+        assert got == {
+            "198.18.0.1": ("NOMBRE-IMPORTADO", False),
+            "198.18.0.2": ("DEL-OPERADOR", False),
+            "198.18.0.3": (None, False),
+        }
+        command.upgrade(cfg, "heads")  # again: nothing changes
+        assert len(_sql(settings, scratch, "SELECT 1 FROM node")) == 3
     finally:
         _sql(settings, "postgres", f'DROP DATABASE IF EXISTS "{scratch}"')

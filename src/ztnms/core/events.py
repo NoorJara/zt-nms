@@ -38,6 +38,33 @@ async def node_ref(db: AsyncSession, node: Node) -> dict[str, Any]:
     }
 
 
+def event_ident(event: Event, node: Node | None) -> dict[str, Any]:
+    """Which equipment an event is about, for every screen that lists events.
+
+    The name is the one the event KEPT when it happened (``data.node.name``); an old event that kept
+    none shows the node's current name and says so (``name_is_current``); when the node is gone the
+    event's own record is what remains. ``current_name`` is set when the node was renamed since, so
+    the screens can say «hoy: …» next to the historical name."""
+    from ztnms.core.names import clean_name
+
+    ref = (event.data or {}).get("node")
+    ref = ref if isinstance(ref, dict) else {}
+    kept = clean_name(str(ref.get("name") or "")) if ref.get("name") else None
+    live_name = node.shown_name if node is not None else None
+    ip = str(ref.get("ip") or "") or (str(node.mgmt_ip) if node is not None else "")
+    name: str | None = kept or live_name
+    is_current = not kept and bool(live_name)
+    return {
+        "id": node.id if node is not None else None,
+        "name": name,
+        "ip": ip or None,
+        "name_is_current": is_current,
+        "current_name": live_name if (kept and live_name and live_name != kept) else None,
+        "deleted": node is None and event.node_id is None and bool(ref or name),
+        "has_node": node is not None,
+    }
+
+
 async def emit(
     db: AsyncSession,
     kind: str,

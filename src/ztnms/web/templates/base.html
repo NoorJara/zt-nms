@@ -36,7 +36,7 @@
   </div>
 </header>
 {% endif %}
-<main class="{% if user %}page{% else %}page narrow{% endif %}">
+<main class="{% if user %}page{% block page_class %}{% endblock %}{% else %}page narrow{% endif %}">
   {% block content %}{% endblock %}
 </main>
 <footer class="footer">zt-nms {{ version }}</footer>

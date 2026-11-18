@@ -415,7 +415,7 @@ async def nodes(
         site = str(site_id) if found else ""
     flt = export.Filter(site_id=site_id, vendor=vendor, role=role)
     stmt = flt.apply(
-        select(Node, Site.name, Site.nemonico, Site.attrs)
+        select(Node, Site.name, Site.nemonico, Site.attrs, Site.tipo)
         .outerjoin(Site, Site.id == Node.site_id)
         .where(Node.origin != "internal")  # the system's own node is not a network node
         .order_by(Site.nemonico.nulls_last(), Site.name, Node.mgmt_ip)
@@ -432,6 +432,7 @@ async def nodes(
                 func.text(Node.mgmt_ip).like(like),
                 func.text(Node.safe_ip).like(like),
                 Node.sys_name.ilike(like),
+                Node.display_name.ilike(like),
                 Node.model.ilike(like),
                 Node.vendor.ilike(like),
                 Site.nemonico.ilike(like),
@@ -490,6 +491,7 @@ async def nodes(
         empty_sites=(await pops.list_pops(db, empty=True, per_page=1)).total,
         ssh_transition=await _ssh_transition(db),
         rows=rows,
+        site_types={t.code: t.label for t in await pops.type_codes(db)},
         sites=pop_options,
         pop_filter=code or "",
         q=q.strip(),

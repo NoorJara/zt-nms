@@ -53,7 +53,8 @@ async def _wipe(settings: Settings) -> None:
 
 
 def _ips(html: str) -> list[str]:
-    return re.findall(r"/inventory/nodes/\d+\">(198\.18\.78\.\d+)<", html)
+    # the IP is the second line of the node cell (the name is the first, ADR-068)
+    return re.findall(r'class="node-ip">(198\.18\.78\.\d+)<', html)
 
 
 def test_node_list_pagination_and_filters(settings: Settings) -> None:

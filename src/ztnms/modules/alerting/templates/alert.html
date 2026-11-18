@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_node_ident.html" import node_ident %}
 {% block title %}Alerta #{{ alert.id }}{% endblock %}
 {% block content %}
 <h1>{{ alert.title }}</h1>
@@ -10,7 +11,7 @@
     {% if alert.state == 'resolved' %}<span class="lv lv-ok">resuelta</span>{% elif alert.state == 'acknowledged' %}<span class="lv lv-ok">reconocida por {{ alert.acked_by }}</span>{% else %}<span class="lv lv-warn">activa</span>{% endif %}
   </p>
   <dl class="kv">
-    <dt>Nodo</dt><dd>{% if node %}<a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a>{% else %}—{% endif %}</dd>
+    <dt>Nodo</dt><dd>{% if node %}{{ node_ident(node.id, node.shown_name, node.mgmt_ip) }}{% else %}—{% endif %}</dd>
     <dt>Origen</dt><dd>{{ 'umbral (regla ' ~ (alert.rule_key or '?') ~ ')' if alert.source == 'rule' else 'trap SNMP' }}</dd>
     <dt>Abierta</dt><dd>{{ alert.opened_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
     {% if alert.value is not none %}<dt>Último valor</dt><dd>{{ alert.value }} {{ alert.detail.get('unit') or '' }}</dd>{% endif %}

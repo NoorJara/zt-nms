@@ -208,3 +208,43 @@ fieldset.batch-defaults { margin: .8rem 0; padding: .5rem .8rem; border: 1px sol
 fieldset.batch-defaults > legend { font-weight: 600; padding: 0 .4rem; }
 details.row-nodes { display: inline-block; margin-left: .4rem; vertical-align: top; }
 details.row-nodes[open] { display: block; margin: .3rem 0; }
+
+/* --- equipment identification and tables that never need a horizontal scroll -------------------- */
+.page.wide { max-width: 1800px; }
+.node-ident { display: flex; flex-direction: column; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.node-name { font-weight: 600; }
+.node-ip { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.node-ip.pending { font-style: italic; color: var(--warn); }
+.node-note { font-size: .8rem; color: var(--muted); }
+.site-ident { display: flex; flex-direction: column; gap: .1rem; overflow-wrap: anywhere; }
+.site-type { align-self: flex-start; padding: 0 .4rem; border: 1px solid var(--border); border-radius: 3px; font-size: .75rem; font-weight: 600; }
+.site-name { font-size: .82rem; color: var(--muted); }
+.table-wrap.fit { overflow-x: visible; }
+.table.fit { table-layout: auto; width: 100%; }
+.table.fit th, .table.fit td { overflow-wrap: anywhere; vertical-align: top; }
+.table.fit th { overflow-wrap: normal; white-space: nowrap; font-size: .76rem; }  /* headers never break inside a word */
+.table.fit td.nb { overflow-wrap: normal; white-space: nowrap; }  /* short values stay in one piece */
+.table.fit td.sm { overflow-wrap: normal; }  /* may wrap at spaces, never inside a word */
+.table.fit td { font-size: .92rem; line-height: 1.35; }
+.table.fit td.pick, .table.fit th.pick { width: 2rem; padding-right: 0; }
+.table.fit .stack { display: flex; flex-direction: column; gap: .1rem; }
+.table.fit .stack > .sub { font-size: .85rem; color: var(--muted); }
+.bulk-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
+.bulk-actions label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+@media (max-width: 56rem) {
+  /* each row becomes a card with its fields and its selection box */
+  .table.fit, .table.fit tbody, .table.fit tr, .table.fit td, .table.fit thead { display: block; width: 100%; }
+  .table.fit thead tr { display: block; }
+  .table.fit thead th { display: none; border: 0; }
+  .table.fit thead th.pick { display: flex; align-items: center; gap: .5rem; padding: .25rem 0 .6rem; width: auto; }
+  .table.fit thead th.pick::after { content: "Seleccionar todos los de esta página"; font-size: .85rem; color: var(--muted); text-transform: none; letter-spacing: 0; }
+  .table.fit tr { border: 1px solid var(--border); border-radius: 6px; margin: 0 0 .75rem; padding: .4rem .7rem; background: var(--surface); }
+  .table.fit td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .5rem; border: 0; padding: .3rem 0; }
+  .table.fit td::before { content: attr(data-label); color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; padding-top: .1rem; }
+  .table.fit td.pick { grid-template-columns: 7rem auto; width: 100%; padding-right: 0; }
+  .table.fit td.nb { white-space: normal; }
+  .table.fit th { white-space: normal; }
+}
+ul.events li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: .15rem .5rem; align-items: baseline; }
+ul.events li .ev-node { grid-column: 3; }
+ul.events li > a { overflow-wrap: anywhere; }

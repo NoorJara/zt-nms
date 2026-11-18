@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import TEXT
 
 from ztnms.core import auth
 from ztnms.core.audit import scrub
-from ztnms.core.events import KINDS
+from ztnms.core.events import KINDS, event_ident
 from ztnms.core.models import Event, Node, Site
 from ztnms.core.names import tidy_message
 from ztnms.web.app import render
@@ -89,7 +89,7 @@ async def events_list(
         request,
         "events/list.html",
         info,
-        rows=[(e, n, _node_name(e, n), tidy_message(e.message, _node_name(e, n))) for e, n in rows],
+        rows=[(e, event_ident(e, n), tidy_message(e.message, _node_name(e, n))) for e, n in rows],
         total=total,
         page=page,
         pages=max(1, (total + PER_PAGE - 1) // PER_PAGE),
@@ -129,6 +129,7 @@ async def event_detail(request: Request, db: DB, info: Viewer, event_id: int) ->
         node=node,
         site=site,
         node_name=_node_name(event, node),
+        ident=event_ident(event, node),
         message=tidy_message(event.message, _node_name(event, node)),
         batch=batch,
         kind_label=KINDS.get(event.kind, event.kind),

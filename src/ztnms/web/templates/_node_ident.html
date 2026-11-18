@@ -1,0 +1,25 @@
+{#- One way to say which equipment something is about, everywhere: the FULL name as the main line and
+    the management IP as the secondary one. With no valid name (neither the operator's nor a discovered
+    sysName) the IP is the main line and the second line says «nombre pendiente».
+    ``note`` is an optional third line (e.g. the name today, for an event that kept an older one). -#}
+{% macro node_ident(id, name, ip, link=True, note=None) -%}
+<span class="node-ident">
+  {%- if name -%}
+    {%- if id and link -%}<a class="node-name" href="/inventory/nodes/{{ id }}">{{ name }}</a>{%- else -%}<span class="node-name">{{ name }}</span>{%- endif -%}
+    <span class="node-ip">{{ ip or '' }}</span>
+  {%- else -%}
+    {%- if id and link -%}<a class="node-name" href="/inventory/nodes/{{ id }}">{{ ip or '—' }}</a>{%- else -%}<span class="node-name">{{ ip or '—' }}</span>{%- endif -%}
+    <span class="node-ip pending">nombre pendiente</span>
+  {%- endif -%}
+  {%- if note %}<span class="node-note">{{ note }}</span>{% endif -%}
+</span>
+{%- endmacro %}
+
+{#- The site of a node: its mnemonic (or the name while it has none) and its type (R/E, POP, NOC…). -#}
+{% macro site_ident(nemonico, name, tipo, tipo_label, provisional=False) -%}
+<span class="site-ident">
+  {%- if nemonico and not provisional -%}<strong>{{ nemonico }}</strong>{%- else -%}<span class="muted" title="sin nemónico confirmado">{{ name or '—' }}</span>{%- endif -%}
+  {%- if tipo %}<span class="site-type" title="{{ tipo_label or tipo }}">{{ 'R/E' if tipo == 'RE' else tipo }}</span>{% endif -%}
+  {%- if nemonico and not provisional and name and name != nemonico %}<span class="site-name">{{ name }}</span>{% endif -%}
+</span>
+{%- endmacro %}

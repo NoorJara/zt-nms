@@ -1,3 +1,4 @@
+{% from "_node_ident.html" import node_ident %}
 {% macro tile(label, value, href, cls='') -%}
 <a class="tile {{ cls }}" href="{{ href }}"><span class="tile-n">{{ value }}</span><span class="tile-l">{{ label }}</span></a>
 {%- endmacro %}
@@ -60,7 +61,8 @@
     {% for e in events %}
     <li class="ev-{{ e.severity }}"><span class="muted small">{{ e.at.strftime('%m-%d %H:%M') }}</span>
       <span class="ev-kind">{{ {'node_added': 'Nodo', 'discovery': 'Discovery', 'status': 'Estado', 'lldp': 'LLDP'}.get(e.kind, e.kind) }}</span>
-      <a href="/events/{{ e.id }}">{{ e.message }}</a>{% if e.node_id %} <a class="small" href="/inventory/nodes/{{ e.node_id }}" title="Abrir la ficha del nodo">ficha</a>{% endif %}</li>
+      <a href="/events/{{ e.id }}">{{ e.message }}</a>
+      {% if e.ident.name or e.ident.ip %}<span class="ev-node small">{{ node_ident(e.ident.id, e.ident.name, e.ident.ip, link=e.ident.has_node, note=('nombre actual' if e.ident.name_is_current else None)) }}{% if e.ident.current_name %}<span class="node-note">hoy: {{ e.ident.current_name }}</span>{% endif %}</span>{% endif %}</li>
     {% endfor %}
   </ul>
   <p class="small"><a href="/events">Ver todos los eventos</a></p>

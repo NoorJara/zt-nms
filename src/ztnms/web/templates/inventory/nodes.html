@@ -1,5 +1,7 @@
 {% extends "base.html" %}
+{% from "_node_ident.html" import node_ident, site_ident %}
 {% block title %}Nodos{% endblock %}
+{% block page_class %} wide{% endblock %}
 {% block head %}{% if can_apply %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <h1>Nodos</h1>
@@ -54,27 +56,24 @@
   <span class="muted">Anulación de cada nodo; no crea ni cambia ninguna política guardada.</span></p>
 {% endif %}
 <p class="small muted">{{ total }} nodos{% if total > per_page %} · página {{ page }} de {{ pages }}{% endif %}</p>
-<section class="card table-wrap">
+<section class="card table-wrap fit">
   {% if rows %}
-  <table class="table">
-    <thead><tr>{% if can_apply %}<th><input type="checkbox" id="node-pick-all" data-pick-all=".node-pick" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th>{% endif %}<th>IP</th><th>Nombre</th><th>Tipo</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>Sitio</th><th>Estado</th><th>Monitoreo</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
+  <table class="table fit" id="nodes-table">
+    <thead><tr>{% if can_apply %}<th class="pick"><input type="checkbox" id="node-pick-all" data-pick-all=".node-pick" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th>{% endif %}<th>Nodo</th><th>Tipo</th><th>Equipo</th><th>Sistema operativo</th><th>Sitio</th><th>SNMP</th><th>Estado</th><th>Monitoreo</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
     <tbody>
-    {% for n, site_name, nemonico, site_attrs in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
+    {% for n, site_name, nemonico, site_attrs, site_tipo in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
     <tr>
-      {% if can_apply %}<td><input type="checkbox" class="node-pick" name="node_ids" form="bulkdel" value="{{ n.id }}" aria-label="Seleccionar {{ n.mgmt_ip }}"></td>{% endif %}
-      <td><a href="/inventory/nodes/{{ n.id }}">{{ n.mgmt_ip }}</a>{% if n.safe_ip %}<br><span class="muted small" title="IP safe (red de administración)">safe {{ n.safe_ip }}</span>{% endif %}</td>
-      <td>{{ n.shown_name or '—' }}{% if n.display_name and n.sys_name and n.display_name != n.sys_name %}<br><span class="muted small" title="sysName descubierto">{{ n.sys_name }}</span>{% endif %}</td>
-      <td class="small">{{ n.tipo or '—' }}</td>
-      <td>{{ n.vendor or '—' }}</td>
-      <td>{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} <span class="muted small" title="regla sin validar con grabación">(sin validar)</span>{% endif %}</td>
-      <td>{{ n.model or '—' }}</td>
-      <td>{{ n.os or '' }} {{ n.os_version or '' }}{% if fp.get('os_release') %} <span class="small muted">{{ fp.get('os_release') }}</span>{% endif %}</td>
-      <td class="small">{{ sn.get('version', '—') }}</td>
-      <td>{% if nemonico and not (site_attrs or {}).get('nemonico_provisional') %}<strong>{{ nemonico }}</strong>{% else %}<span class="muted" title="sin nemónico confirmado">{{ site_name }}</span>{% endif %}</td>
-      <td><span class="status status-{{ n.status }}">{{ n.status }}</span></td>
-      <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}" title="{{ n.mon_detail or '' }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span>{% set cv = coverage_of.get(n.id) %}{% if cv and not cv.quiet %}<br><span class="lv lv-{{ cv.level }}" title="{{ cv.detail }}">{{ cv.label }}</span>{% endif %}{% set hk = hk_of.get(n.id) %}{% if hk and hk != 'verified' %}<br><span class="lv lv-{{ 'down' if hk == 'changed' else 'warn' }}" title="La identidad SSH del equipo no está verificada: no se le envían credenciales. Su SNMP no cambia.">{{ 'CLI bloqueado: clave SSH cambiada' if hk == 'changed' else 'CLI pendiente de verificar' }}</span>{% endif %}</td>
-      <td>{% set ps = pipeline_state.get(n.id, 'none') %}{% if ps != 'none' %}<span class="stage stage-{{ ps }}">{{ {'pending': 'pendiente', 'running': 'en curso', 'ok': 'ok', 'failed': 'falló', 'blocked': 'bloqueada'}[ps] }}</span>{% else %}—{% endif %}</td>
-      <td>{% if catalog_items.get(n.id) %}<a href="/inventory/nodes/{{ n.id }}/catalog">{{ catalog_items[n.id] }} ítems</a>{% else %}—{% endif %}</td>
+      {% if can_apply %}<td class="pick" data-label="Seleccionar"><input type="checkbox" class="node-pick" name="node_ids" form="bulkdel" value="{{ n.id }}" aria-label="Seleccionar {{ n.shown_name or n.mgmt_ip }}"></td>{% endif %}
+      <td data-label="Nodo">{{ node_ident(n.id, n.shown_name, n.mgmt_ip, note=('sysName: ' ~ n.discovered_name) if (n.shown_name and n.discovered_name and n.shown_name != n.discovered_name) else None) }}{% if n.safe_ip %}<span class="muted small" title="IP safe (red de administración)">safe {{ n.safe_ip }}</span>{% endif %}</td>
+      <td data-label="Tipo" class="small nb">{{ n.tipo or '—' }}</td>
+      <td data-label="Equipo"><div class="stack"><span>{{ n.vendor or '—' }}</span><span class="sub">{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} <span title="regla sin validar con grabación">(sin validar)</span>{% endif %}</span><span class="sub">{{ n.model or '—' }}</span></div></td>
+      <td data-label="Sistema operativo"><div class="stack"><span>{{ n.os or '—' }}</span>{% if n.os_version or fp.get('os_release') %}<span class="sub">{{ n.os_version or '' }}{% if fp.get('os_release') %} {{ fp.get('os_release') }}{% endif %}</span>{% endif %}</div></td>
+      <td data-label="Sitio">{{ site_ident(nemonico, site_name, site_tipo, site_types.get(site_tipo), (site_attrs or {}).get('nemonico_provisional')) }}</td>
+      <td data-label="SNMP" class="small nb">{{ sn.get('version', '—') }}</td>
+      <td data-label="Estado" class="nb"><span class="status status-{{ n.status }}">{{ n.status }}</span></td>
+      <td data-label="Monitoreo" class="sm"><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}" title="{{ n.mon_detail or '' }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span>{% set cv = coverage_of.get(n.id) %}{% if cv and not cv.quiet %}<br><span class="lv lv-{{ cv.level }}" title="{{ cv.detail }}">{{ cv.label }}</span>{% endif %}{% set hk = hk_of.get(n.id) %}{% if hk and hk != 'verified' %}<br><span class="lv lv-{{ 'down' if hk == 'changed' else 'warn' }}" title="La identidad SSH del equipo no está verificada: no se le envían credenciales. Su SNMP no cambia.">{{ 'CLI bloqueado: clave SSH cambiada' if hk == 'changed' else 'CLI pendiente de verificar' }}</span>{% endif %}</td>
+      <td data-label="Incorporación" class="nb">{% set ps = pipeline_state.get(n.id, 'none') %}{% if ps != 'none' %}<span class="stage stage-{{ ps }}">{{ {'pending': 'pendiente', 'running': 'en curso', 'ok': 'ok', 'failed': 'falló', 'blocked': 'bloqueada'}[ps] }}</span>{% else %}—{% endif %}</td>
+      <td data-label="Catálogo" class="nb">{% if catalog_items.get(n.id) %}<a href="/inventory/nodes/{{ n.id }}/catalog">{{ catalog_items[n.id] }} ítems</a>{% else %}—{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

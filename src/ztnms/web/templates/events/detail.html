@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_node_ident.html" import node_ident %}
 {% block title %}Evento{% endblock %}
 {% block content %}
 <h1>{{ kind_label }}</h1>
@@ -8,9 +9,10 @@
   <dl class="small">
     <dt>Fecha</dt><dd>{{ event.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
     <dt>Gravedad</dt><dd>{{ {'info': 'informativo', 'warn': 'aviso', 'error': 'error'}.get(event.severity, event.severity) }}</dd>
-    <dt>Nodo</dt><dd>{% if node %}<a href="/inventory/nodes/{{ node.id }}">{{ node_name }}</a> <span class="muted">({{ node.mgmt_ip }}{% if site %} · sitio {{ site.nemonico or site.name }}{% endif %})</span>
-      {% elif ref %}<strong>{{ node_name }}</strong> <span class="lv lv-na">el nodo fue eliminado</span><br><span class="muted">Lo que el evento guardó: IP {{ ref.get('ip') or '—' }}{% if ref.get('site') %} · sitio {{ ref.site }}{% endif %}{% if ref.get('vendor') %} · {{ ref.vendor }} {{ ref.get('model') or '' }}{% endif %}</span>
-      {% elif event.node_id is none and node_name %}{{ node_name }} <span class="lv lv-na">el nodo fue eliminado</span> <span class="muted">(detalle no registrado: solo se conserva el mensaje)</span>
+    <dt>Nodo</dt><dd>{% if ident.name or ident.ip %}{{ node_ident(ident.id, ident.name, ident.ip, link=ident.has_node, note=('nombre actual del nodo (el evento no guardó el nombre de ese momento)' if ident.name_is_current else 'nombre registrado en el momento del evento')) }}
+      {% if ident.current_name %}<span class="node-note">hoy el nodo se llama: {{ ident.current_name }}</span>{% endif %}
+      {% if node and site %}<span class="muted small">sitio {{ site.nemonico or site.name }}{% if site.tipo %} · {{ 'R/E' if site.tipo == 'RE' else site.tipo }}{% endif %}</span>{% endif %}
+      {% if not node %}<span class="lv lv-na">el nodo fue eliminado</span>{% if ref and ref.get('site') %} <span class="muted small">sitio al registrarse: {{ ref.get('site') }}</span>{% endif %}{% if not ref %} <span class="muted small">(detalle no registrado: solo se conserva el mensaje)</span>{% endif %}{% endif %}
       {% else %}<span class="muted">sin nodo asociado</span>{% endif %}</dd>
   </dl>
 </section>
