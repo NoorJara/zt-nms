@@ -14,6 +14,29 @@
     <tbody>{% for r in sample %}<tr>{% for cell in r %}<td class="small">{{ cell[:60] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table>
 </section>
+{% if mode == 'coords' %}
+<form method="post" action="/m/discovery/bulk/map/{{ up.id }}" class="form">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="mode" value="coords">
+  <section class="card">
+    <h2>Actualizar coordenadas: columnas</h2>
+    <label>Cada nodo se identifica por
+      <select name="identifier">{% for k, l in identifiers.items() %}<option value="{{ k }}"{% if carried.get('identifier', 'ip') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <div class="row">
+      {% for key, label in targets.items() %}
+      <label>{{ label }}
+        <select name="map_{{ key }}"><option value="">(no usar)</option>
+          {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="muted small">Se usan la columna del identificador elegido, la latitud y la longitud. Nada cambia hasta confirmar la vista previa, que muestra la coordenada actual → la nueva y el alcance sobre el sitio.</p>
+    <div class="row"><button type="submit" class="primary">Vista previa</button> <a href="/m/discovery/bulk">Cancelar</a></div>
+  </section>
+</form>
+{% else %}
 <form method="post" action="/m/discovery/bulk/map/{{ up.id }}" class="form">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   {% if carried.get('no_discovery') %}<input type="hidden" name="no_discovery" value="{{ carried['no_discovery'] }}">{% endif %}
@@ -67,4 +90,5 @@
     <div class="row"><button type="submit" class="primary">Vista previa</button> <a href="/m/discovery/bulk">Cancelar</a></div>
   </section>
 </form>
+{% endif %}
 {% endblock %}

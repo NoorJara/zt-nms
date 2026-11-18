@@ -13,7 +13,15 @@
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <input type="hidden" name="mode" value="nodes">
+    <fieldset class="adv" id="import-mode">
+      <legend>¿Qué desea hacer?</legend>
+      <label class="check"><input type="radio" name="mode" value="nodes"{% if form.get('mode', 'nodes') != 'coords' %} checked{% endif %}> <strong>Importar nodos nuevos</strong> (discovery completo)</label>
+      <label class="check"><input type="radio" name="mode" value="coords"{% if form.get('mode') == 'coords' %} checked{% endif %}> <strong>Actualizar coordenadas de nodos existentes</strong> <span class="muted small">(solo el inventario: no crea nodos, no lanza discovery, no cambia el monitoreo)</span></label>
+      <label>Para actualizar coordenadas, identificar cada nodo por
+        <select name="identifier"><option value="ip"{% if form.get('identifier', 'ip') == 'ip' %} selected{% endif %}>IP de gestión</option><option value="nombre"{% if form.get('identifier') == 'nombre' %} selected{% endif %}>nombre del nodo</option></select>
+      </label>
+      <p class="muted small">Con «Actualizar coordenadas» el archivo solo necesita el identificador, <code>latitud</code> y <code>longitud</code>; lo demás de esta pantalla no se usa. Las coordenadas son del <strong>sitio</strong>: la vista previa muestra <em>actual → nueva</em> y qué otros nodos del mismo sitio quedan afectados. Una celda vacía conserva el dato que ya tiene el sitio.</p>
+    </fieldset>
     <label>Lista
       <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,FS764,PE,-33.45,-70.66&#10;10.0.0.2,FS765,acceso">{{ form.get('list', '') }}</textarea>
     </label>

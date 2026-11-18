@@ -131,3 +131,12 @@ Después del discovery, en «Elegir qué monitorear → Ver brechas» se marcan 
 ## Interfaces por estado y descripción en «Elegir qué monitorear» (ADR-066)
 
 En la sección **Interfaces**: «Todas las interfaces descubiertas» o «Filtrar interfaces» (solo UP, físicas, con tráfico, y la **descripción `ifAlias`** con textos a incluir —cualquiera o todos— y a excluir; las interfaces **sin descripción** se marcan y se eligen incluirlas o excluirlas). Marque además qué medir (estado, tráfico, errores, descartes…). «Ver qué se activaría» muestra nodos, interfaces e ítems, cuáles ya están activos y la **lista revisable**. **UP solo decide qué se activa ahora**: una interfaz que después cae sigue monitoreándose y su caída se registra; los redescubrimientos conservan lo activado y las excepciones; repetir no duplica. «Guardar esta selección como política reutilizable» deja los criterios para futuros descubrimientos (y, si se pide, para los redescubrimientos de este lote).
+
+
+## Actualizar las coordenadas de nodos que ya existen (ADR-067)
+
+En **Importar nodos**, elija «Actualizar coordenadas de nodos existentes» e indique cómo se identifica cada nodo (IP de gestión o nombre). El archivo (pegado, CSV o Excel) solo
+necesita esa columna más latitud y longitud; las columnas se asignan en la misma pantalla de la importación. La vista previa muestra, por fila, el nodo, su sitio y la coordenada
+**actual → nueva**, y separa las filas *sin coincidencia*, *ambiguas* e *inválidas*. Una celda vacía conserva el dato que ya tiene el sitio. **Las coordenadas son del sitio**: la tabla
+«Alcance sobre los sitios» dice cuántos otros nodos del mismo sitio quedan afectados y hay que reconocerlo para confirmar. Confirmar cambia solo el inventario: no crea nodos, no lanza
+discovery y no toca el monitoreo.

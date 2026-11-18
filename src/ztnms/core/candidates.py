@@ -225,6 +225,9 @@ _GUESS = {
     "protocolo": ("protocolo", "protocolo_cli", "metodo_cli"),
     "categorias": ("categorias_monitoreo", "categorias", "categorías"),
 }
+GUESS_NAMES = (
+    _GUESS  # public alias: other import flows (core.node_update) recognise the same headers
+)
 SECRET_WORDS = ("community", "comunidad", "password", "contraseña", "clave", "secret")
 STALE_UPLOAD = timedelta(hours=2)
 CHUNK = 1000

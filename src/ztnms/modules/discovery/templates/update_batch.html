@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Actualizar coordenadas — vista previa{% endblock %}
+{% block content %}
+<h1>Actualizar coordenadas de nodos existentes: vista previa</h1>
+{% if flash %}<p class="alert ok" role="status">{{ flash }}</p>{% endif %}
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+<p class="muted small">Solo cambia el inventario: no se crean nodos, no se lanza discovery y no se toca el monitoreo. Las coordenadas son del <strong>sitio</strong> del nodo.
+  Una celda vacía conserva lo que el sitio ya tiene.</p>
+<p>
+  {% for k, l in labels.items() %}<strong>{{ counts[k] }}</strong> {{ l }}{{ ' · ' if not loop.last }}{% endfor %}
+</p>
+<p class="small">Ver:
+  {% if not result %}<strong>todas</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?mode=coords">todas</a>{% endif %}
+  {% for k, l in labels.items() %} · {% if result == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?mode=coords&amp;result={{ k }}">{{ l }}</a>{% endif %}{% endfor %}
+</p>
+{% if scope %}
+<section class="card" id="coords-scope">
+  <h2>Alcance sobre los sitios</h2>
+  <p class="small">Las coordenadas se aplican al <strong>sitio</strong>, que comparten todos sus nodos. Estos sitios cambian:</p>
+  <table class="table compact">
+    <thead><tr><th>Sitio</th><th>Coordenadas actuales → nuevas</th><th>Nodos del sitio</th><th>En el archivo</th><th>Otros nodos afectados</th></tr></thead>
+    <tbody>{% for s in scope %}<tr><td><code>{{ s.label }}</code></td><td>{{ s.old }} → <strong>{{ s.new }}</strong></td><td>{{ s.nodes_total }}</td><td>{{ s.nodes_in_file }}</td>
+      <td>{% if s.others %}<span class="lv lv-warn">{{ s.others }} que el archivo no menciona</span>{% else %}ninguno{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+<section class="card table-wrap">
+  <table class="table compact" id="coords-rows">
+    <thead><tr><th>Línea</th><th>Nodo</th><th>Sitio</th><th>Coordenadas: actual → nueva</th><th>Resultado</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set d = r.data or {} %}{% set res = 'update' if r.status == 'added' else d.get('result') %}
+      <tr class="res-{{ res }}">
+        <td>{{ r.line_no }}</td>
+        <td>{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a> <span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</td>
+        <td>{% if d.get('site_label') %}<code>{{ d['site_label'] }}</code> <span class="muted small">({{ d.get('site_nodes') }} nodos)</span>{% else %}—{% endif %}</td>
+        <td>{% set c = (d.get('changes') or {}).get('coords') %}{% if c %}{% if c['old'][0] is none %}—{% else %}{{ '%.5f, %.5f'|format(c['old'][0], c['old'][1]) }}{% endif %} → <strong>{{ '%.5f, %.5f'|format(c['new'][0], c['new'][1]) }}</strong>{% else %}—{% endif %}
+          {% for n in d.get('notes') or [] %}<div class="small muted">{{ n }}</div>{% endfor %}</td>
+        <td>{% if r.status == 'added' %}<span class="lv lv-ok">actualizada</span>
+          {% elif res == 'update' %}<span class="lv lv-ok">{{ labels['update'] }}</span>
+          {% else %}<span class="lv lv-warn">{{ labels.get(res, res) }}</span> <span class="small">{{ r.problem }}</span>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="5" class="muted">Sin filas en esta vista.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
+    {% if page > 1 %}<a href="/m/discovery/bulk/{{ batch }}?mode=coords&amp;result={{ result }}&amp;page={{ page - 1 }}">anterior</a>{% endif %}
+    {% if page < pages %}<a href="/m/discovery/bulk/{{ batch }}?mode=coords&amp;result={{ result }}&amp;page={{ page + 1 }}">siguiente</a>{% endif %}</p>{% endif %}
+</section>
+{% if pending %}
+<section class="card">
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/coords/confirm" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    {% if others %}<label class="check"><input type="checkbox" name="ack_shared" value="1"> Entiendo que las coordenadas se aplican al sitio completo: cambian también <strong>{{ others }}</strong> nodos que el archivo no menciona.</label>{% endif %}
+    <div class="row"><button type="submit" class="primary">Actualizar las coordenadas de {{ scope | length }} sitios</button>
+      <span class="muted small">{{ pending }} filas · solo inventario</span></div>
+  </form>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/coords/discard" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Descartar</button>
+  </form>
+</section>
+{% elif done %}
+<p><a href="/inventory/nodes">Ver los nodos</a> · <a href="/m/discovery/bulk">Importar</a></p>
+{% else %}
+<p class="alert warn">No hay filas por aplicar. <a href="/m/discovery/bulk">Volver a Importar</a></p>
+{% endif %}
+{% endblock %}
