@@ -54,6 +54,12 @@ async def _status(ctx: WorkerContext) -> None:
     await status_check(ctx)
 
 
+async def _oid_probes(ctx: WorkerContext) -> None:
+    from ztnms.modules.discovery.oid_probe import worker
+
+    await worker(ctx)
+
+
 MODULE = ModuleManifest(
     name="discovery",
     version="1.0.0",
@@ -68,7 +74,10 @@ MODULE = ModuleManifest(
         MenuEntry("Importar", "/m/discovery/bulk", UserRole.OPERATOR),
     ),
     permissions={"discovery.add_node": UserRole.OPERATOR},
-    workers=(WorkerSpec("status_check", ProcessRole.WORKER, _status),),
+    workers=(
+        WorkerSpec("status_check", ProcessRole.WORKER, _status),
+        WorkerSpec("oid_probes", ProcessRole.WORKER, _oid_probes),
+    ),
     pipeline_stages=(
         PipelineStage("identify", "Identificar", 10, _identify),
         PipelineStage("discover", "Descubrir", 20, _discover, depends_on=("identify",)),

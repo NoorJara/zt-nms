@@ -79,6 +79,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/nodes/delete"): "node.delete",
     ("POST", "/inventory/pops/delete"): "site.delete",
     ("POST", "/inventory/nodes/move"): "node.move",
+    ("POST", "/m/discovery/bulk/{batch}/oid/probe"): "oid_probe.run",
+    ("POST", "/m/discovery/bulk/{batch}/oid/{probe_id}/apply"): "oid_probe.apply",
     ("POST", "/m/discovery/bulk/{batch}/rows/{row_id}/site"): "candidate.site",
     ("POST", "/m/discovery/bulk/{batch}/sites"): "candidate.site",
     ("POST", "/inventory/pops/{site_id}/delete"): "site.delete",
@@ -138,6 +140,7 @@ READ_ONLY_POST = {
     ("POST", "/inventory/nodes/delete/preview"),
     ("POST", "/inventory/pops/delete/preview"),
     ("POST", "/inventory/nodes/move/preview"),
+    ("POST", "/m/discovery/bulk/{batch}/oid/{probe_id}/review"),
 }
 SECRETS = (
     "zt-neo4j-secret-audit",
@@ -534,11 +537,58 @@ def test_every_write_action_is_audited_without_secrets(
         finally:
             await eng.dispose()
 
+    probe_node = run(_mk_node())
     moved = web.post(
         "/inventory/nodes/move",
-        data={"csrf_token": token, "node_ids": [run(_mk_node())], "nemonico": "TXAM1"},
+        data={"csrf_token": token, "node_ids": [probe_node], "nemonico": "TXAM1"},
     )
     assert moved.status_code == 200, moved.text
+
+    # the OID probe of «Ver brechas»: queue it, save a result as the worker would, review, activate
+    started = web.post(
+        "/m/discovery/bulk/aud-batch/oid/probe",
+        data={"csrf_token": token, "node_ids": [probe_node], "oid": "1.3.6.1.2.1.1.3.0",
+              "name": "aud oid probe", "value_type": "gauge", "interval_s": "60"},
+    )  # fmt: skip
+    assert started.status_code == 303, started.text
+    pid = int(started.headers["location"].rsplit("/", 1)[-1])
+
+    async def _finish_probe() -> None:
+        from datetime import UTC as _UTC
+        from datetime import datetime as _dt
+
+        from ztnms.core.models import OidProbe as _Probe
+        from ztnms.core.models import OidProbeResult as _Res
+
+        eng = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(eng)() as s_db:
+                probe = await s_db.get(_Probe, pid)
+                res = await s_db.get(_Res, (pid, probe_node))
+                assert probe is not None
+                assert res is not None
+                probe.status, probe.finished_at, probe.done = "done", _dt.now(_UTC), 1
+                res.status, res.at = "valid", _dt.now(_UTC)
+                res.instances = [
+                    {"index": "", "oid": "1.3.6.1.2.1.1.3.0", "value": "5", "name": ""}
+                ]
+                await s_db.commit()
+        finally:
+            await eng.dispose()
+
+    run(_finish_probe())
+    pick = [f"{probe_node}|1.3.6.1.2.1.1.3.0"]
+    review = web.post(
+        f"/m/discovery/bulk/aud-batch/oid/{pid}/review", data={"csrf_token": token, "pick": pick}
+    )
+    assert review.status_code == 200, review.text
+    expect = re.search(r'name="expect" value="([0-9a-f]+)"', review.text)
+    assert expect is not None
+    applied = web.post(
+        f"/m/discovery/bulk/aud-batch/oid/{pid}/apply",
+        data={"csrf_token": token, "expect": expect.group(1), "pick": pick},
+    )
+    assert applied.status_code == 303, applied.text
 
     async def _rm_moved() -> None:
         from sqlalchemy import delete as _delete

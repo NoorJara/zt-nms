@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Verificar el OID{% endblock %}
+{% block content %}
+<h1>Verificar el OID <code>{{ probe.oid }}</code></h1>
+<p><a href="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}">← Resultados de la prueba</a> · <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado del lote</a></p>
+<div id="oid-verify"{% if waiting %} hx-get="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}/verify" hx-trigger="every 10s" hx-target="#oid-verify" hx-swap="innerHTML"{% endif %}>
+{% include "discovery/_bulk_oid_verify_body.html" %}
+</div>
+{% endblock %}

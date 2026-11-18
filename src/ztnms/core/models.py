@@ -934,3 +934,60 @@ class DataSourceCache(Base):
     payload: Mapped[Any] = mapped_column(JSONB)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     origin: Mapped[str] = mapped_column(String(8), default="live", server_default="live")
+
+
+class OidProbe(Base):
+    """One run of «probar un OID en los seleccionados» from «Ver brechas» (ADR-065): what the
+    operator proposed, the progress, and — once confirmed — the selection that was activated."""
+
+    __tablename__ = "oid_probe"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    batch: Mapped[str | None] = mapped_column(String(36), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(80))
+    oid: Mapped[str] = mapped_column(String(200))
+    name_oid: Mapped[str | None] = mapped_column(
+        String(200)
+    )  # optional column that names instances
+    value_type: Mapped[str] = mapped_column(String(8))
+    unit: Mapped[str | None] = mapped_column(String(16))
+    interval_s: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(
+        String(12), default="queued", server_default="queued", index=True
+    )  # queued | running | done | failed
+    total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    done: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    message: Mapped[str | None] = mapped_column(String(300))
+    selection: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    applied: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OidProbeResult(Base):
+    """What one node answered to a probe: a status, the value(s) read and, for a table column, the
+    instances found (index, OID, value and, when asked, a name)."""
+
+    __tablename__ = "oid_probe_result"
+
+    probe_id: Mapped[int] = mapped_column(
+        ForeignKey("oid_probe.id", ondelete="CASCADE"), primary_key=True
+    )
+    node_id: Mapped[int] = mapped_column(
+        ForeignKey("node.id", ondelete="CASCADE"), primary_key=True
+    )
+    # pending | valid | absent | timeout | auth | no_credential | error
+    status: Mapped[str] = mapped_column(
+        String(16), default="pending", server_default="pending", index=True
+    )
+    message: Mapped[str | None] = mapped_column(String(400))
+    is_table: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    instances: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+    detected_type: Mapped[str | None] = mapped_column(String(24))
+    at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

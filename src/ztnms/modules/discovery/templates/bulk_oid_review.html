@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Confirmar la activación{% endblock %}
+{% block content %}
+<h1>Confirmar la activación del OID <code>{{ probe.oid }}</code></h1>
+<section class="card">
+  <p>Métrica <strong>{{ probe.name }}</strong> (<code>custom.{{ probe.name | lower | replace(' ', '_') }}</code>) · tipo {{ type_label }} · unidad {{ probe.unit or '(no indicada)' }} · cada <strong>{{ probe.interval_s }} s</strong>.</p>
+  <p class="alert ok" role="status">En <strong>{{ plan.nodes }}</strong> nodo(s): <strong>{{ plan.new }}</strong> ítem(s) nuevo(s) · <strong>{{ plan.already }}</strong> ya activo(s) (no se tocan) · <strong>{{ plan.excepted }}</strong> excepción(es) que se respetan.</p>
+  <div class="table-wrap"><table class="table compact">
+    <thead><tr><th>Sitio · Nodo</th><th>Instancia</th><th>OID</th><th>Qué pasará</th></tr></thead>
+    <tbody>{% for r in plan.rows %}<tr><td>{{ r.site }} · {{ r.node }}</td><td>{{ r.index or '—' }}{% if r.name %} <span class="muted small">{{ r.name }}</span>{% endif %}</td><td class="small"><code>{{ r.oid }}</code></td>
+      <td>{% if r.state == 'new' %}<span class="lv lv-ok">se activará</span>{% elif r.state == 'already' %}<span class="lv lv-na">ya activo</span>{% else %}<span class="lv lv-warn">se respeta</span> <span class="small muted">{{ r.why }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}/apply" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="expect" value="{{ plan.token }}">
+    {% for p in picks %}<input type="hidden" name="pick" value="{{ p }}">{% endfor %}
+    <button type="submit" class="primary"{% if not plan.new %} disabled{% endif %}>Confirmar y activar {{ plan.new }} ítem(s)</button>
+    <a href="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}">Volver a los resultados</a>
+  </form>
+  <p class="muted small">Se aplica sobre los resultados guardados de la prueba. Si algo cambió (un nodo eliminado, otra selección), se le pide revisar de nuevo. Repetir la activación no duplica nada.</p>
+</section>
+{% endblock %}

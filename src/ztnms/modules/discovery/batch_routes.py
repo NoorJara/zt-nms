@@ -1,8 +1,9 @@
 """The batch screens of an import: «Elegir qué monitorear» (by capability, over the catalog the
 discovery saved) and «Verificar el resultado» (waiting for a first sample / measuring / error).
 
-Nothing here queries a device: it chooses and activates over the saved catalog
-(``core.batch_review``) and reads what the poller already recorded."""
+Choosing and activating work over the saved catalog (``core.batch_review``) and read what the
+poller already recorded. The one thing that asks devices is «probar un OID en los seleccionados»
+(ADR-065): it only queues a probe; the worker asks, in bounded waves, and the results are saved."""
 
 from __future__ import annotations
 
@@ -13,8 +14,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select, text
 
-from ztnms.core import auth, batch_review, candidates, monpolicy
+from ztnms.core import auth, batch_review, candidates, custom_items, monpolicy
 from ztnms.core.models import CatalogItem, MonitoredItem, MonitoringPolicy, Node, Site
+from ztnms.modules.discovery import oid_probe
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -226,6 +228,8 @@ async def gap_page(request: Request, db: DB, info: Adder, batch: str) -> Respons
         request, "discovery/bulk_gap.html", info, batch=batch, stat=stat, kind=kind, rows=rows,
         total=len(ids), page=page, pages=max(1, (len(ids) + PAGE - 1) // PAGE), flt=flt,
         states=batch_review.STATE_LABELS, retryable=retryable, category=category, cap=cap,
+        all_ids=ids[:oid_probe.MAX_NODES], oid_error=qp.get("oid_error", ""),
+        value_types=custom_items.VALUE_TYPE_LABELS,
         section=batch_review.SECTION_LABEL.get(batch_review.SECTION_OF.get(category, ""), "Otras"),
     )  # fmt: skip
 
@@ -327,3 +331,169 @@ async def results_page(request: Request, db: DB, info: Adder, batch: str) -> Res
 
 
 _ = (CatalogItem, MonitoredItem, Site)  # (models of the queries above, kept explicit)
+
+
+# --- «Probar un OID en los seleccionados» from «Ver brechas» (ADR-065) ---------------------
+
+
+def _safe_back(batch: str, value: str) -> str:
+    """Where to return on a mistake: only a screen of this batch."""
+    prefix = f"/m/discovery/bulk/{batch}/"
+    return value if value.startswith(prefix) and "\n" not in value else f"{prefix}review"
+
+
+def _with(url: str, **params: str) -> str:
+    return url + ("&" if "?" in url else "?") + urlencode(params)
+
+
+async def _probe_or_404(db: Any, batch: str, probe_id: int) -> Any:
+    from ztnms.core.models import OidProbe
+
+    probe = await db.get(OidProbe, probe_id)
+    if probe is None or probe.batch != batch:
+        raise HTTPException(404, "Prueba de OID no encontrada.")
+    return probe
+
+
+@batch_pages.post("/bulk/{batch}/oid/probe", dependencies=[CSRF])
+async def oid_probe_start(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    form = await request.form()
+    back = _safe_back(batch, str(form.get("back") or ""))
+    key = "all_ids" if form.get("scope") == "all" else "node_ids"
+    ids = [int(str(v)) for v in form.getlist(key) if str(v).isdigit()]
+    try:
+        spec = custom_items.validate(
+            str(form.get("name", "")),
+            str(form.get("oid", "")),
+            str(form.get("value_type", "gauge")),
+            str(form.get("unit", "")),
+            str(form.get("interval_s", "300") or "300"),
+        )  # fmt: skip
+        probe = await oid_probe.create(
+            db, batch=batch, user_id=info.user.id, spec=spec,
+            name_oid=str(form.get("name_oid", "")), node_ids=ids,
+        )  # fmt: skip
+    except (custom_items.CustomItemError, oid_probe.ProbeError) as exc:
+        await db.rollback()
+        return RedirectResponse(_with(back, oid_error=str(exc)[:200]), status_code=303)
+    await audit_action(
+        request, db, "oid_probe.run", object_type="candidate_batch", object_id=batch,
+        summary=f"Prueba del OID {spec.oid} en {len(ids)} nodos",
+        after={"oid": spec.oid, "name": spec.name, "nodes": len(ids)},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(f"/m/discovery/bulk/{batch}/oid/{probe.id}", status_code=303)
+
+
+async def _results(db: Any, probe_id: int) -> list[tuple[Any, Any, str]]:
+    from ztnms.core.models import OidProbeResult
+
+    rows = (
+        await db.execute(
+            select(OidProbeResult, Node, Site.nemonico)
+            .join(Node, Node.id == OidProbeResult.node_id)
+            .outerjoin(Site, Site.id == Node.site_id)
+            .where(OidProbeResult.probe_id == probe_id)
+            .order_by(Node.mgmt_ip)
+        )
+    ).all()
+    return [(r, n, s or "") for r, n, s in rows]
+
+
+@batch_pages.get("/bulk/{batch}/oid/{probe_id}")
+async def oid_probe_page(
+    request: Request, db: DB, info: Adder, batch: str, probe_id: int
+) -> Response:
+    probe = await _probe_or_404(db, batch, probe_id)
+    rows = await _results(db, probe_id)
+    counts: dict[str, int] = {}
+    for r, _n, _s in rows:
+        counts[r.status] = counts.get(r.status, 0) + 1
+    template = (
+        "discovery/_bulk_oid_body.html"
+        if request.headers.get("HX-Request") == "true"
+        else "discovery/bulk_oid.html"
+    )
+    return render(
+        request, template, info, batch=batch, probe=probe, rows=rows, counts=counts,
+        labels=oid_probe.STATUS_LABELS, running=probe.status in ("queued", "running"),
+        stale=request.query_params.get("stale", ""), error=request.query_params.get("error", ""),
+        type_label=custom_items.VALUE_TYPE_LABELS.get(probe.value_type, probe.value_type),
+    )  # fmt: skip
+
+
+def _picks(form: Any) -> oid_probe.Selection:
+    return oid_probe.parse_selection([str(v) for v in form.getlist("pick")])
+
+
+@batch_pages.post("/bulk/{batch}/oid/{probe_id}/review", dependencies=[CSRF])
+async def oid_probe_review(
+    request: Request, db: DB, info: Adder, batch: str, probe_id: int
+) -> Response:
+    """Before activating: nodes, instances, metric name, type, unit, interval and how many items are
+    new, already active or an existing operator exception. Nothing is created here."""
+    probe = await _probe_or_404(db, batch, probe_id)
+    selection = _picks(await request.form())
+    base = f"/m/discovery/bulk/{batch}/oid/{probe_id}"
+    try:
+        plan = await oid_probe.plan(db, probe, selection)
+    except oid_probe.StaleSelectionError as exc:
+        return RedirectResponse(_with(base, stale=str(exc)), status_code=303)
+    except oid_probe.ProbeError as exc:
+        return RedirectResponse(_with(base, error=str(exc)), status_code=303)
+    return render(
+        request, "discovery/bulk_oid_review.html", info, batch=batch, probe=probe, plan=plan,
+        picks=[f"{n}|{o}" for n, oids in selection.items() for o in oids],
+        type_label=custom_items.VALUE_TYPE_LABELS.get(probe.value_type, probe.value_type),
+    )  # fmt: skip
+
+
+@batch_pages.post("/bulk/{batch}/oid/{probe_id}/apply", dependencies=[CSRF])
+async def oid_probe_apply(
+    request: Request, db: DB, info: Adder, batch: str, probe_id: int
+) -> Response:
+    probe = await _probe_or_404(db, batch, probe_id)
+    form = await request.form()
+    selection = _picks(form)
+    base = f"/m/discovery/bulk/{batch}/oid/{probe_id}"
+    factory = get_state(request).session_factory
+    try:
+        done = await oid_probe.apply(
+            factory, probe.id, selection, str(form.get("expect", "")), user_id=info.user.id
+        )
+    except oid_probe.StaleSelectionError as exc:
+        return RedirectResponse(_with(base, stale=str(exc)), status_code=303)
+    except oid_probe.ProbeError as exc:
+        return RedirectResponse(_with(base, error=str(exc)), status_code=303)
+    await audit_action(
+        request, db, "oid_probe.apply", object_type="candidate_batch", object_id=batch,
+        summary=f"OID {probe.oid}: {done['created']} ítems activados, "
+        f"{done['already']} ya activos, {done['excepted']} excepciones respetadas",
+        after={"oid": probe.oid, "name": probe.name, **done},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(f"{base}/verify?activated={done['created']}", status_code=303)
+
+
+@batch_pages.get("/bulk/{batch}/oid/{probe_id}/verify")
+async def oid_probe_verify(
+    request: Request, db: DB, info: Adder, batch: str, probe_id: int
+) -> Response:
+    """Waiting for the first sample / measuring / read error for the items of the confirmed
+    selection, with their detail, and the ones that were already active."""
+    probe = await _probe_or_404(db, batch, probe_id)
+    rows = await oid_probe.verify_rows(db, probe)
+    counts = {WAIT: 0, MEASURING: 0, ERROR: 0}
+    for r in rows:
+        counts[r["state"]] += 1
+    template = (
+        "discovery/_bulk_oid_verify_body.html"
+        if request.headers.get("HX-Request") == "true"
+        else "discovery/bulk_oid_verify.html"
+    )
+    activated = request.query_params.get("activated", "")
+    return render(
+        request, template, info, batch=batch, probe=probe, rows=rows, counts=counts, labels=LABELS,
+        activated=activated, waiting=counts[WAIT] > 0,
+        already=sum(1 for r in rows if r["was_active"]),
+    )  # fmt: skip

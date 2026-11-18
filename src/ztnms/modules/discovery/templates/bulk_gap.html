@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Brechas{% endblock %}
+{% block head %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>{{ section }} · {{ stat.label }}: {{ 'no observada' if kind == 'absent' else 'pendiente de verificar' }}</h1>
 <p><a href="/m/discovery/bulk/{{ batch }}/review?{{ flt.query() | urlencode }}">← Elegir qué monitorear</a></p>
@@ -14,8 +15,9 @@
 <section class="card table-wrap">
   <h2>{{ total }} nodos</h2>
   <table class="table compact">
-    <thead><tr><th>POP</th><th>Nodo</th><th>Familia</th><th>Discovery</th><th>Motivo conocido</th><th>Qué hacer</th></tr></thead>
+    <thead><tr><th><input type="checkbox" id="oid-pick-all" data-pick-all=".oid-pick" data-pick-count="#oid-pick-count" data-pick-button="#oid-probe-btn" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th><th>Sitio</th><th>Nodo</th><th>Familia</th><th>Discovery</th><th>Motivo conocido</th><th>Qué hacer</th></tr></thead>
     <tbody>{% for r in rows %}<tr>
+      <td><input type="checkbox" class="oid-pick" name="node_ids" form="oidform" value="{{ r.node.id }}" aria-label="Seleccionar {{ r.node.label }}"></td>
       <td>{{ r.node.site }}</td><td><a href="/inventory/nodes/{{ r.node.id }}">{{ r.node.label }}</a><br><span class="muted small">{{ r.node.ip }}</span></td><td>{{ r.node.family }}</td>
       <td class="small">{{ states[r.node.state] }}</td>
       <td class="small">{{ r.reason }}</td>
@@ -26,5 +28,31 @@
   {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
     {% if page > 1 %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">anterior</a>{% endif %}
     {% if page < pages %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">siguiente</a>{% endif %}</p>{% endif %}
+</section>
+<section class="card" id="oid-card">
+  <h2>Probar un OID en los seleccionados</h2>
+  {% if oid_error %}<p class="alert error" role="alert">{{ oid_error }}</p>{% endif %}
+  <p class="muted small">Consulta el OID a cada nodo marcado con <strong>su credencial SNMP guardada</strong> (la del nodo, la de su sitio o la de por defecto, y la de respaldo si la primera no responde). Un OID de un valor (escalar) se lee directo; con el OID de una <strong>columna de tabla</strong> se listan las instancias de cada nodo (sus índices pueden ser distintos) y usted elige cuáles. No se activa nada hasta que revise los resultados y confirme.</p>
+  <form id="oidform" method="post" action="/m/discovery/bulk/{{ batch }}/oid/probe" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+    {% for i in all_ids %}<input type="hidden" name="all_ids" value="{{ i }}">{% endfor %}
+    <div class="row">
+      <label>OID <input name="oid" required placeholder="1.3.6.1.2.1.25.3.3.1.2" size="34"></label>
+      <label>Nombre de la métrica <input name="name" required maxlength="80" placeholder="Carga de CPU"></label>
+      <label>Tipo <select name="value_type">{% for k, l in value_types.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+      <label>Unidad <input name="unit" maxlength="16" size="6" placeholder="%"></label>
+      <label>Intervalo (s) <input name="interval_s" type="number" min="10" value="300" size="6"></label>
+    </div>
+    <details class="adv"><summary>Para una tabla: columna que da nombre a cada instancia (opcional)</summary>
+      <label>OID de la columna de nombre <input name="name_oid" placeholder="1.3.6.1.2.1.2.2.1.2 (ifDescr)" size="34"></label>
+      <p class="muted small">Sin ella, cada instancia se identifica por su índice.</p>
+    </details>
+    <div class="row">
+      <button type="submit" id="oid-probe-btn" class="primary" disabled>Probar el OID en los seleccionados</button>
+      <span id="oid-pick-count" class="muted" aria-live="polite">0 seleccionados</span>
+      {% if total > 0 %}<button type="submit" name="scope" value="all" title="Todos los nodos de esta brecha con los filtros actuales, de todas las páginas">Probar en los {{ all_ids | length }} nodos de esta brecha</button>{% endif %}
+    </div>
+  </form>
 </section>
 {% endblock %}

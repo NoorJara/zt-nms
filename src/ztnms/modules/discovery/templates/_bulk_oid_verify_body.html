@@ -1,0 +1,19 @@
+{% if activated %}<p class="alert ok" role="status">{{ activated }} ítem(s) activado(s). Las primeras muestras llegan según el intervalo de cada ítem ({{ probe.interval_s }} s).</p>{% endif %}
+<section class="card">
+  <div class="tiles">
+    {% for k in ('waiting', 'measuring', 'error') %}<div class="tile tile-{{ {'waiting': 'na', 'measuring': 'ok', 'error': 'down'}[k] }}"><span class="tile-n">{{ counts[k] }}</span><span class="tile-l">{{ labels[k] }}</span></div>{% endfor %}
+  </div>
+  <p class="muted small">Un ítem nuevo está «midiendo» solo con una muestra válida <strong>posterior a su activación</strong>.{% if already %} {{ already }} de estos ítems ya estaban activos antes.{% endif %}</p>
+</section>
+<section class="card table-wrap">
+  <table class="table compact">
+    <thead><tr><th>Nodo</th><th>Instancia</th><th>Estado</th><th>Detalle</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td><a href="/inventory/nodes/{{ r.node.id }}">{{ r.node.label }}</a></td>
+      <td class="small">{{ r.item.instance or '—' }}{% if r.item.attrs.get('instance_name') %} <span class="muted">{{ r.item.attrs.instance_name }}</span>{% endif %}</td>
+      <td><span class="lv lv-{{ {'waiting': 'na', 'measuring': 'ok', 'error': 'down'}[r.state] }}">{{ labels[r.state] }}</span>{% if r.was_active %} <span class="small muted">(ya estaba activo)</span>{% endif %}</td>
+      <td class="small">{% if r.mon.last_error %}{{ r.mon.last_error }}{% elif r.state == 'measuring' %}última muestra válida {{ r.mon.last_at.strftime('%Y-%m-%d %H:%M:%S') }}: {{ r.mon.last_text if r.mon.last_text is not none else r.mon.last_value }}{% else %}activado {{ r.mon.created_at.strftime('%Y-%m-%d %H:%M:%S') }}, aún sin muestra válida{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% if not rows %}<p class="muted">Todavía no hay ítems activados por esta prueba.</p>{% endif %}
+</section>
