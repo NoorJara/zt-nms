@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Importar Excel — columnas{% endblock %}
+{% block title %}Importar nodos — columnas{% endblock %}
 {% block content %}
-<h1>Importar Excel: asignar columnas</h1>
+<h1>Importar nodos: asignar columnas</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <p class="muted">Hoja «{{ up.sheet }}»: {{ up.row_count }} filas, {{ up.columns | length }} columnas. El archivo no se guardó: solo se
   conservan estas celdas hasta la vista previa. Asigne cada dato a su columna; lo que no asigne se ignora. Nada se crea hasta confirmar la vista previa.</p>
@@ -18,13 +18,7 @@
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   {% if carried.get('no_discovery') %}<input type="hidden" name="no_discovery" value="{{ carried['no_discovery'] }}">{% endif %}
   <section class="card">
-    <h2>Qué importar</h2>
-    <div class="row">
-      <label class="check"><input type="radio" name="mode" value="nodes"{% if mode != 'pops' %} checked{% endif %}> Nodos (y sus POPs)</label>
-      <label class="check"><input type="radio" name="mode" value="pops"{% if mode == 'pops' %} checked{% endif %}> Solo POPs planificados (sin nodos)</label>
-    </div>
-  </section>
-  <section class="card">
+    <input type="hidden" name="mode" value="nodes">
     <h2>Columnas</h2>
     {% set main = ('ip', 'nombre', 'pop', 'modelo', 'region', 'vendor', 'tipo_nodo', 'ip_safe') %}
     <p class="muted small">Ya se propuso una asignación según los encabezados; corríjala si hace falta. Lo que deje en «(no importar)» se ignora.</p>
@@ -57,14 +51,14 @@
   <section class="card">
     <h2>Opciones</h2>
     <div class="row">
-      <label class="check"><input type="checkbox" name="extract" value="1" checked> si la columna POP está vacía, extraer el nemónico del hostname con las
-        <a href="/inventory/pops/rules">reglas de nemónico</a> (se valida y se muestra en la vista previa)</label>
+      <label class="check"><input type="checkbox" name="extract" value="1" checked> si el sitio de la fila está vacío, obtenerlo del nombre del nodo con las
+        <a href="/inventory/pops/rules">reglas de nomenclatura</a> (el resultado se muestra en la vista previa y se puede corregir)</label>
     </div>
     <div class="row">
-      <label>Si el nodo / POP ya existe
-        <select name="on_existing"><option value="skip">saltarlo (no tocar nada)</option><option value="update"{% if carried.get('on_existing') == 'update' %} selected{% endif %}>actualizarlo (mover de POP / completar datos vacíos)</option></select>
+      <label>Si el nodo ya existe
+        <select name="on_existing"><option value="skip">saltarlo (no tocar nada)</option><option value="update"{% if carried.get('on_existing') == 'update' %} selected{% endif %}>actualizarlo (mover de sitio / completar datos vacíos)</option></select>
       </label>
-      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if carried.get('overwrite_coords') %} checked{% endif %}> <strong>sobrescribir las coordenadas</strong> de los POP que ya las tienen</label>
+      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if carried.get('overwrite_coords') %} checked{% endif %}> <strong>sobrescribir las coordenadas</strong> de los sitios que ya las tienen</label>
       <label>Rol por defecto
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == carried.get('role', 'otro') %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>

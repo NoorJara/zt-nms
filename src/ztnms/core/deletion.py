@@ -225,10 +225,16 @@ async def _cached_transport_hosts(db: AsyncSession, nemonico: str | None) -> int
 
 
 async def review_pops(
-    db: AsyncSession, site_ids: Sequence[int], *, leaving: Sequence[int] = ()
+    db: AsyncSession,
+    site_ids: Sequence[int],
+    *,
+    leaving: Sequence[int] = (),
+    protect_config: bool = False,
 ) -> list[PopReview]:
     """Review POPs for deletion. ``leaving`` are node ids that are being deleted in the same
-    operation: they do not count as nodes the POP still has. The internal site is never a POP."""
+    operation: they do not count as nodes the POP still has. The internal site is never a POP.
+    With ``protect_config`` (the automatic cleanup of sites a node operation leaves empty) a site
+    that carries its own configuration (credential, CLI access or policies) is kept, not removed."""
     ids = sorted(set(site_ids))
     if not ids:
         return []
@@ -289,6 +295,12 @@ async def review_pops(
             )
         )
         rv.transport_hosts = await _cached_transport_hosts(db, site.nemonico)
+        if protect_config and (
+            site.snmp_credential_id or site.cli_method or site.cli_port or rv.policies
+        ):
+            rv.blockers.append(
+                "tiene credenciales, acceso o políticas propias del sitio: se conserva"
+            )
         if rv.nodes:
             rv.blockers.append(
                 f"tiene {rv.nodes} nodo(s): muévalos o bórrelos con el borrado individual del POP"
@@ -328,12 +340,16 @@ async def pops_left_empty(db: AsyncSession, node_ids: Sequence[int]) -> list[int
 
 
 async def delete_pops(
-    db: AsyncSession, site_ids: Sequence[int], *, leaving: Sequence[int] = ()
+    db: AsyncSession,
+    site_ids: Sequence[int],
+    *,
+    leaving: Sequence[int] = (),
+    protect_config: bool = False,
 ) -> PopsResult:
     """Check each POP again and delete the ones with nothing left that blocks them, with the same
     ``delete_pop`` the individual deletion uses. The others are returned with their reasons."""
     result = PopsResult()
-    for rv in await review_pops(db, site_ids, leaving=leaving):
+    for rv in await review_pops(db, site_ids, leaving=leaving, protect_config=protect_config):
         if not rv.deletable:
             result.skipped.append(rv)
             continue

@@ -125,7 +125,7 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
             assert page.status_code == 200
             assert "TPX001" in page.text
             assert "Nemónico" in page.text
-            assert ">POPs<" in c.get("/").text
+            assert ">POPs<" not in c.get("/").text  # no longer a menu entry (ADR-063)
             assert c.get("/inventory/pops").status_code == 200
             form = c.post(
                 "/inventory/pops",

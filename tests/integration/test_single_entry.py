@@ -195,8 +195,8 @@ def test_the_pop_list_groups_its_nodes_and_the_new_pop_form_is_secondary(
     html = web.get("/inventory/pops", params={"q": "TXE04"}).text
     assert f'hx-get="/inventory/pops/{pop.id}/nodes"' in html  # the row expands to its nodes
     assert "Los POP se crean solos al agregar o importar nodos" in html
-    start = html.index("<summary>Nuevo POP")  # «Nuevo POP» is a collapsed, secondary block
-    assert "sitio planificado" in html[start : start + 120]
+    assert "<summary>Nuevo POP" not in html  # no independent creation of sites any more (ADR-063)
+    assert "se administran <strong>desde los nodos</strong>" in html
     frag = web.get(f"/inventory/pops/{pop.id}/nodes")
     assert frag.status_code == 200
     for needle in ("198.18.234.31", "198.18.234.32", "ATN", "R6K"):
@@ -204,4 +204,4 @@ def test_the_pop_list_groups_its_nodes_and_the_new_pop_form_is_secondary(
     assert "Sin nodos" in web.get("/inventory/pops/999999999/nodes").text
     # editing a POP still opens its form (not hidden in the secondary block)
     edit = web.get(f"/inventory/pops/{pop.id}").text
-    assert "Editar «TXE04»" in edit
+    assert "Editar el sitio «TXE04»" in edit

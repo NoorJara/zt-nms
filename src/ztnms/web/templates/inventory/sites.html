@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "_cli_chain.html" import chain_selects %}
-{% block title %}POPs{% endblock %}
+{% block title %}Sitios{% endblock %}
 {% block head %}{% if is_admin %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
-<h1>POPs</h1>
+<h1>Sitios <span class="muted small">(avanzado)</span></h1>
+<p class="alert warn small" role="note">Los sitios se administran <strong>desde los nodos</strong>: el sitio es un dato del nodo (se importa con él, se cambia con «Cambiar de sitio los seleccionados» y se quita solo al quedar vacío). Esta pantalla queda para <strong>limpiar sitios que quedaron sin nodos</strong> de antes y para editar los datos de uno. <a href="/inventory/nodes">Ir a Nodos</a></p>
 {% if request.query_params.get('deleted') %}<p class="alert ok" role="status">POP borrado.</p>{% endif %}
 <p class="muted small">Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br><strong>Estado</strong>: «Caído» si todos los nodos monitoreados del POP están caídos, «Parcial» si alguno lo está, «Con alertas» si hay un nodo en warning o una alerta abierta; los nodos sin monitorear no cuentan.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
@@ -12,9 +13,9 @@
 <form method="get" action="/inventory/pops" class="row">
   <label>Buscar <input name="q" value="{{ request.query_params.get('q', '') }}" placeholder="nemónico, nombre, comuna o dirección"></label>
   <label>Tipo <select name="tipo"><option value="">(todos)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if request.query_params.get('tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
-  <label class="check"><input type="checkbox" name="empty" value="1"{% if empty_filter %} checked{% endif %}> solo POPs vacíos (sin nodos)</label>
+  <label class="check"><input type="checkbox" name="empty" value="1"{% if empty_filter %} checked{% endif %}> solo sitios vacíos (sin nodos)</label>
   <button type="submit">Filtrar</button>
-  <span class="muted small">{{ pop_page.total }} POPs</span>
+  <span class="muted small">{{ pop_page.total }} sitios</span>
   {% if full %}<input type="hidden" name="cols" value="all">{% endif %}
   <a href="/inventory/pops?cols={{ '' if full else 'all' }}&amp;q={{ request.query_params.get('q', '') | urlencode }}&amp;tipo={{ request.query_params.get('tipo', '') | urlencode }}">{{ 'Ocultar región, comuna, dirección y herencia' if full else 'Ver región, comuna, dirección y herencia SNMP/CLI' }}</a>
   <a href="/inventory/pops/rules">Reglas de nemónico</a>
@@ -22,10 +23,10 @@
 {% if is_admin and sites %}
 <form id="popdel" method="post" action="/inventory/pops/delete/preview" class="small">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <button type="submit" id="pop-del-btn" class="danger" disabled>Borrar los POPs seleccionados…</button>
+  <button type="submit" id="pop-del-btn" class="danger" disabled>Borrar los sitios seleccionados…</button>
   <span id="pop-pick-count" class="muted" aria-live="polite">0 seleccionados</span>
-  <span class="muted">Muestra los nodos y las dependencias antes de confirmar; los POPs con nodos o transporte quedan para revisar.</span>
-  {% if empty_total %}<button type="submit" name="scope" value="all_empty" class="danger" formaction="/inventory/pops/delete/preview" title="Todos los POPs vacíos que coinciden con el filtro actual, de todas las páginas">Borrar los {{ empty_total }} POPs vacíos de este filtro…</button>
+  <span class="muted">Muestra los nodos y las dependencias antes de confirmar; los sitios con nodos o transporte quedan para revisar.</span>
+  {% if empty_total %}<button type="submit" name="scope" value="all_empty" class="danger" formaction="/inventory/pops/delete/preview" title="Todos los sitios vacíos que coinciden con el filtro actual, de todas las páginas">Borrar los {{ empty_total }} sitios vacíos de este filtro…</button>
   <input type="hidden" name="q" value="{{ request.query_params.get('q', '') }}"><input type="hidden" name="tipo" value="{{ request.query_params.get('tipo', '') }}">{% endif %}
 </form>
 {% endif %}
@@ -60,12 +61,12 @@
     {% if pop_page.page > 1 %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page - 1 }}">anterior</a>{% endif %}
     {% if pop_page.page * pop_page.per_page < pop_page.total %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page + 1 }}">siguiente</a>{% endif %}</p>
   {% endif %}
-  {% else %}<p class="muted">No hay POPs todavía.</p>{% endif %}
+  {% else %}<p class="muted">No hay sitios todavía.</p>{% endif %}
 </section>
 {% if can_edit %}
-{% if not editing %}<details class="advanced"><summary>Nuevo POP: un sitio planificado, todavía sin equipos</summary>{% endif %}
+{% if editing %}
 <section class="card">
-  <h2>{% if editing %}Editar «{{ editing.nemonico or editing.name }}»{% else %}Nuevo POP (sin equipos todavía){% endif %}</h2>
+  <h2>Editar el sitio «{{ editing.nemonico or editing.name }}»</h2>
   <form method="post" action="/inventory/pops" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
@@ -105,7 +106,7 @@
     <div class="row"><button type="submit" class="primary">Guardar POP</button>{% if editing %}<a href="/inventory/pops">Cancelar</a>{% endif %}</div>
   </form>
 </section>
-{% if not editing %}</details>{% endif %}
+{% endif %}
 {% if editing and "datasources" in modules %}
 {% if editing.nemonico %}
 <div id="transport-section" hx-get="/m/datasources/fragments/pop/{{ editing.nemonico }}" hx-trigger="load" hx-swap="outerHTML">

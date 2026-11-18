@@ -78,6 +78,9 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/nodes/{node_id}/delete"): "node.delete",
     ("POST", "/inventory/nodes/delete"): "node.delete",
     ("POST", "/inventory/pops/delete"): "site.delete",
+    ("POST", "/inventory/nodes/move"): "node.move",
+    ("POST", "/m/discovery/bulk/{batch}/rows/{row_id}/site"): "candidate.site",
+    ("POST", "/m/discovery/bulk/{batch}/sites"): "candidate.site",
     ("POST", "/inventory/pops/{site_id}/delete"): "site.delete",
     ("POST", "/inventory/nodes/{node_id}/name"): "node.rename",
     ("POST", "/inventory/nodes/{node_id}/edit"): "node.update",
@@ -134,6 +137,7 @@ READ_ONLY_POST = {
     ("POST", "/api/v1/mibdb/resolve"),
     ("POST", "/inventory/nodes/delete/preview"),
     ("POST", "/inventory/pops/delete/preview"),
+    ("POST", "/inventory/nodes/move/preview"),
 }
 SECRETS = (
     "zt-neo4j-secret-audit",
@@ -385,6 +389,25 @@ def test_every_write_action_is_audited_without_secrets(
                     await eng.dispose()
 
             web.post(f"{batch_url}/items/{run(_first_item())}/delete", data={"csrf_token": token})
+        if decision == "confirm":  # correcting the site of a preview row, and giving one to all
+            for ip in ("198.18.240.2", "198.18.240.3"):
+                r2 = web.post(
+                    "/m/discovery/bulk",
+                    data={"csrf_token": token, "list": f"ip,sitio\n{ip},"},
+                )
+                url2 = r2.headers["location"].split("?")[0]
+                page2 = web.get(r2.headers["location"]).text
+                if ip.endswith(".2"):
+                    rid = re.search(r"/rows/(\d+)/site", page2)
+                    assert rid is not None
+                    fix = web.post(
+                        f"{url2}/rows/{rid.group(1)}/site",
+                        data={"csrf_token": token, "nemonico": "TXA2"},
+                    )
+                else:
+                    fix = web.post(f"{url2}/sites", data={"csrf_token": token, "nemonico": "TXA3"})
+                assert fix.status_code == 303
+                web.post(f"{url2}/discard", data={"csrf_token": token})
         if decision == "confirm":  # the batch screen: activate by capability, close the review
             web.post(  # the import job has not made nodes yet: the preview is 0 items in 0 nodes
                 f"{batch_url}/review/apply",
@@ -493,6 +516,49 @@ def test_every_write_action_is_audited_without_secrets(
     )
     run(_clear_backup_requests(settings))
     assert web.post("/admin/backups/run", data={"csrf_token": token}).status_code == 303
+
+    async def _mk_node() -> int:
+        from sqlalchemy import delete as _del
+        from sqlalchemy import func as _fn
+
+        from ztnms.core.models import Node as _Node
+
+        eng = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(eng)() as s_db:
+                await s_db.execute(_del(_Node).where(_fn.host(_Node.mgmt_ip) == "198.18.240.9"))
+                n = _Node(mgmt_ip="198.18.240.9", role="otro", site_id=site)
+                s_db.add(n)
+                await s_db.commit()
+                return int(n.id)
+        finally:
+            await eng.dispose()
+
+    moved = web.post(
+        "/inventory/nodes/move",
+        data={"csrf_token": token, "node_ids": [run(_mk_node())], "nemonico": "TXAM1"},
+    )
+    assert moved.status_code == 200, moved.text
+
+    async def _rm_moved() -> None:
+        from sqlalchemy import delete as _delete
+        from sqlalchemy import func as _func
+
+        from ztnms.core.models import Node as _Node
+        from ztnms.core.models import Site as _Site
+
+        eng = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(eng)() as s_db:
+                await s_db.execute(
+                    _delete(_Node).where(_func.host(_Node.mgmt_ip) == "198.18.240.9")
+                )
+                await s_db.execute(_delete(_Site).where(_Site.nemonico == "TXAM1"))
+                await s_db.commit()
+        finally:
+            await eng.dispose()
+
+    run(_rm_moved())
     web.post("/logout", data={"csrf_token": token})
 
     # password change by a user who must change it

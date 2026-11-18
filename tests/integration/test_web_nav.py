@@ -22,7 +22,9 @@ def test_menu_is_grouped_and_keeps_every_url(settings: Settings) -> None:
                 "Administración",
             ):
                 assert f"<summary>{group}</summary>" in page, group
-            for href in ("/inventory/nodes", "/inventory/pops", "/inventory/pops/map",
+            # the independent POP administration is no longer in the menu (ADR-063)
+            assert 'href="/inventory/pops"' not in page
+            for href in ("/inventory/nodes", "/inventory/pops/map",
                          "/m/discovery/nodes/new", "/m/discovery/bulk", "/inventory/credentials",
                          "/inventory/policies", "/policies", "/m/alerting/", "/m/topology/",
                          "/m/mibdb/", "/m/cli/", "/admin/users", "/admin/audit",

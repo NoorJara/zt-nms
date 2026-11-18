@@ -1,32 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Importar nodos y POPs{% endblock %}
+{% block title %}Importar nodos{% endblock %}
 {% block content %}
-<h1>Importar nodos y POPs</h1>
+<h1>Importar nodos</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('discarded') %}<p class="alert ok">Carga descartada: no se agregó nada.</p>{% endif %}
-<p class="muted">Pegue una lista o suba un CSV / Excel. Lo mínimo para cada nodo es su <code>ip_gestion</code> y su <code>sitio</code> (el nemónico del POP, p. ej. <code>FS764</code>;
-  si el POP no existe, se crea). Todo nodo importado pasa por el discovery completo, igual que si lo agregara uno por uno. Nada se agrega hasta confirmar la vista previa.</p>
+<p class="muted">Pegue una lista o suba un CSV / Excel. Lo mínimo para cada nodo es su <code>ip_gestion</code>; el <strong>sitio</strong> (nemónico, p. ej. <code>ZL508</code>) puede venir en el archivo o <strong>obtenerse del nombre del nodo</strong> con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (p. ej. <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>); la vista previa muestra el resultado y le deja <strong>corregirlo</strong> antes de confirmar. Si el sitio no existe, se crea. Todo nodo importado pasa por el discovery completo. Nada se agrega hasta confirmar la vista previa.</p>
 <ul class="muted small">
-  <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen, va directo a la vista previa; si no, le deja asignarlas.</li>
-  <li>Sin encabezado, el orden es: <code>{{ columns | join(', ') }}</code> (<code>sitio</code> es el nemónico del POP; también se acepta su nombre).</li>
-  <li><strong>Solo POPs planificados</strong> es para sitios que, por ahora, no tienen equipos. Para corregir coordenadas de POP ya existentes, marque «sobrescribir las coordenadas».</li>
-  <li>Una fila de nodo sin POP no se importa (la vista previa dice cuáles): todo nodo pertenece a un POP. Una columna con credenciales (community, clave) se rechaza.</li>
+  <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen y los nodos traen su sitio, va directo a la vista previa; si no, le deja asignarlas.</li>
+  <li>Sin encabezado, el orden es: <code>{{ columns | join(', ') }}</code> (<code>sitio</code> es el nemónico; también se acepta el nombre).</li>
+  <li>Qué monitorear <strong>no se elige aquí</strong>: primero se importa y se descubre, y después se elige en masa sobre lo observado.</li>
 </ul>
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <div class="row">
-      <label class="check"><input type="radio" name="mode" value="nodes"{% if form.get('mode') != 'pops' %} checked{% endif %}> Nodos</label>
-      <label class="check"><input type="radio" name="mode" value="pops"{% if form.get('mode') == 'pops' %} checked{% endif %}> Solo POPs planificados (sin equipos)</label>
-    </div>
+    <input type="hidden" name="mode" value="nodes">
     <label>Lista
       <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,FS764,PE,-33.45,-70.66&#10;10.0.0.2,FS765,acceso">{{ form.get('list', '') }}</textarea>
     </label>
     <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(con un Excel se asignan las columnas en el paso siguiente; el archivo no se guarda)</span>
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
     <details class="adv"><summary>Avanzado</summary>
-      <label>POP por defecto
-        <select name="site_id"><option value="">(ninguno: cada fila trae su POP)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+      <label>Sitio por defecto
+        <select name="site_id"><option value="">(ninguno: cada fila trae su sitio)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
       </label>
     </details>
     <div class="row">
@@ -34,7 +29,7 @@
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role', 'otro') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
       <label class="check"><input type="checkbox" name="no_discovery" value="1"{% if form.get('no_discovery') %} checked{% endif %}> solo crear los nodos, sin lanzar el discovery <span class="muted small">(no recomendado)</span></label>
-      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if form.get('overwrite_coords') %} checked{% endif %}> sobrescribir las coordenadas de POP que ya las tienen</label>
+      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if form.get('overwrite_coords') %} checked{% endif %}> sobrescribir las coordenadas de los sitios que ya las tienen</label>
     </div>
     {% include "discovery/_bulk_defaults.html" %}
     <div class="row"><button type="submit" class="primary">Vista previa</button> <a class="button-link" href="/m/discovery/bulk/template.csv" download>Descargar plantilla</a></div>

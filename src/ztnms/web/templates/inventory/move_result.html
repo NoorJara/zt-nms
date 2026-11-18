@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Resultado{% endblock %}
+{% block content %}
+<h1>Resultado</h1>
+<section class="card">
+  <p class="alert ok" role="status"><strong>{{ result.moved }}</strong> nodo(s) pasaron al sitio <strong>{{ result.label }}</strong>{% if result.created %} (creado ahora){% endif %}.</p>
+  <h2>Sitios quitados por quedar vacíos ({{ result.cleaned.deleted | length }})</h2>
+  {% if result.cleaned.deleted %}<ul>{% for r in result.cleaned.deleted %}<li><strong>{{ r.label }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">Ninguno.</p>{% endif %}
+  {% if result.cleaned.skipped %}
+  <h2>Quedaron para revisión ({{ result.cleaned.skipped | length }})</h2>
+  <ul>{% for r in result.cleaned.skipped %}<li><strong>{{ r.label }}</strong>: {{ r.blockers | join('; ') }}</li>{% endfor %}</ul>
+  {% endif %}
+  <p><a href="{{ back }}">Volver a Nodos</a></p>
+</section>
+{% endblock %}

@@ -120,11 +120,11 @@ def test_the_list_has_the_selection_controls_and_the_empty_filter(
     assert page.count('id="pop-pick-all"') == 1
     assert 'data-pick-all=".pop-pick"' in page
     assert len(re.findall(r'class="pop-pick" name="site_ids"', page)) == 7
-    assert "Borrar los POPs seleccionados…" in page
+    assert "Borrar los sitios seleccionados…" in page
     assert "0 seleccionados" in page
     assert "/static/js/pick_all.js" in page
     assert (
-        "Borrar los 6 POPs vacíos de este filtro…" in page
+        "Borrar los 6 sitios vacíos de este filtro…" in page
     )  # 5 empty + the one with transport only
     only_empty = _list(web, empty="1")
     assert len(re.findall(r'class="pop-pick" name="site_ids"', only_empty)) == 6
@@ -171,7 +171,7 @@ def test_preview_cancel_confirm_and_the_recheck(web: TestClient, settings: Setti
         data={"csrf_token": csrf_from(prev.text), "site_ids": [str(i) for i in chosen]},
     )
     assert done.status_code == 200
-    assert "POPs borrados (2)" in done.text  # TXP02, TXP03
+    assert "Sitios borrados (2)" in done.text  # TXP02, TXP03
     assert "Requieren revisión (3)" in done.text
     assert "tiene 1 nodo(s)" in done.text  # TXP01: re-checked at confirmation, now has a node
     assert [run(_exists(settings, c)) for c in EMPTY] == [True, False, False, True, True]
@@ -191,7 +191,7 @@ def test_all_the_empty_ones_of_a_filter_in_one_operation(
         "/inventory/pops/delete/preview",
         data={"csrf_token": token, "scope": "all_empty", "q": "pbd", "tipo": ""},
     )
-    assert "Borrar 6 POP(s)" in prev.text
+    assert "Borrar 6 sitio(s)" in prev.text
     done = web.post(
         "/inventory/pops/delete",
         data={
@@ -199,7 +199,7 @@ def test_all_the_empty_ones_of_a_filter_in_one_operation(
             "site_ids": re.findall(r'name="site_ids" value="(\d+)"', prev.text),
         },
     )
-    assert "POPs borrados (5)" in done.text  # the five empty ones; the one with transport waits
+    assert "Sitios borrados (5)" in done.text  # the five empty ones; the one with transport waits
     assert "Requieren revisión (1)" in done.text
     assert [run(_exists(settings, c)) for c in EMPTY] == [False] * 5
     assert run(_exists(settings, WITH_TRANSPORT)) is True
@@ -270,12 +270,12 @@ def test_import_then_bulk_delete_nodes_offers_the_pops_they_leave_empty(
     )
     assert prev.status_code == 200
     assert (
-        "POPs que quedarían sin nodos (2)" in prev.text
+        "Sitios que quedarían sin nodos (2)" in prev.text
     )  # TXN01 and TXN02; TXN03 keeps its second node
     assert "TXN01" in prev.text
     assert "TXN02" in prev.text
-    assert "Eliminar también los POPs que queden vacíos" in prev.text
-    assert "TXN03" not in prev.text.split("POPs que quedarían")[1]
+    assert "Eliminar también los sitios que queden vacíos" in prev.text
+    assert "TXN03" not in prev.text.split("Sitios que quedarían")[1]
 
     # WITHOUT the box: only the nodes go, the POPs stay (empty, registered)
     token2 = csrf_from(prev.text)
@@ -326,7 +326,7 @@ def test_import_then_bulk_delete_nodes_offers_the_pops_they_leave_empty(
         data={"csrf_token": token2, "node_ids": picked2, "also_pops": "1", "pop_ids": pop_ids2},
     )
     assert done.status_code == 200
-    assert "POPs borrados (1)" in done.text  # TXN02
+    assert "Sitios borrados (1)" in done.text  # TXN02
     assert "Requieren revisión (1)" in done.text  # TXN01 got a node
     assert "tiene 1 nodo(s)" in done.text
     assert run(_exists(settings, "TXN02")) is False

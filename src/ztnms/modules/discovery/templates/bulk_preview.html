@@ -6,7 +6,7 @@
 <p><strong>{{ counts.pending }}</strong> por agregar · <strong>{{ counts.duplicate }}</strong> duplicados · {% if counts.conflict %}<strong>{{ counts.conflict }}</strong> en conflicto · {% endif %}<strong>{{ counts.invalid }}</strong> con error
   {% if counts.added %}· {{ counts.added }} agregados{% endif %}{% if counts.rejected %}· {{ counts.rejected }} descartados{% endif %}</p>
 {% if mapped %}
-<p class="small">POPs nuevos a crear: <strong>{{ summary.new_pops }}</strong> · {{ 'POPs' if mode == 'pops' else 'nodos' }} nuevos: <strong>{{ summary.create }}</strong>
+<p class="small">Sitios nuevos a crear: <strong>{{ summary.new_pops }}</strong> · {{ 'sitios' if mode == 'pops' else 'nodos' }} nuevos: <strong>{{ summary.create }}</strong>
   · a actualizar: <strong>{{ summary['update'] }}</strong>.
   Estados: {% for k, l in (('', 'todos'), ('pending', 'por agregar'), ('duplicate', 'duplicados'), ('conflict', 'conflictos'), ('invalid', 'errores'), ('added', 'agregados')) %}
   {% if status_filter == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?status={{ k }}&amp;mode={{ mode }}&amp;discover={{ 1 if discover else 0 }}">{{ l }}</a>{% endif %}{{ ' ·' if not loop.last }}{% endfor %}</p>
@@ -70,9 +70,20 @@
   </form>
 </div>
 {% else %}<p><a href="/m/discovery/bulk">Nueva carga</a></p>{% endif %}
+{% if request.query_params.get('site_error') %}<p class="alert error" role="alert">{{ request.query_params.get('site_error') }}</p>{% endif %}
+{% if request.query_params.get('site_set') %}<p class="alert ok" role="status">Sitio asignado a {{ request.query_params.get('site_set') }} fila(s).</p>{% endif %}
+{% if no_site and mode != 'pops' %}<section class="card">
+  <p class="small"><strong>{{ no_site }}</strong> fila(s) no tienen sitio: el archivo no lo trae y las reglas de nomenclatura no lo obtuvieron. Corríjalas una por una en la columna «Sitio», o dele el mismo a todas:</p>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/sites" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Sitio (nemónico) <input name="nemonico" maxlength="20" list="site-list" autocomplete="off" required></label>
+    <button type="submit">Asignarlo a la(s) {{ no_site }} fila(s) sin sitio</button>
+  </form>
+</section>{% endif %}
+<datalist id="site-list">{% for s in site_choices %}<option value="{{ s.nemonico }}">{{ s.name }}</option>{% endfor %}</datalist>
 <section class="card table-wrap">
   <table class="table compact">
-    <thead><tr><th>Línea</th><th>IP gestión</th><th>IP safe</th><th>Nodo</th><th>POP</th><th>Tipo</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>Línea</th><th>IP gestión</th><th>IP safe</th><th>Nodo</th><th>Sitio</th><th>Tipo</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
@@ -80,7 +91,13 @@
       <td>{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.mgmt_ip }}</a>{% else %}{{ r.mgmt_ip or r.data.get('ip') }}{% endif %}</td>
       <td class="small">{{ r.data.get('safe_ip') or '' }}</td>
       <td>{{ r.data.get('name') or '' }}</td>
-      <td>{% if r.data.get('pop_label') %}<strong>{{ r.data.pop_label }}</strong>{% if r.data.get('pop_new') %} <span class="muted small">(nuevo)</span>{% endif %}{% else %}<span class="muted">sin POP</span>{% endif %}</td>
+      <td>{% if r.data.get('pop_label') %}<strong>{{ r.data.pop_label }}</strong>{% if r.data.get('pop_new') %} <span class="muted small">(nuevo)</span>{% endif %}
+        {% set src = (r.data.get('extraction') or {}).get('source') %}<br><span class="muted small">{% if src == 'columna' %}del archivo{% elif src == 'regla' %}por nomenclatura{% elif src == 'corregido' %}corregido{% else %}sitio por defecto{% endif %}</span>
+        {% else %}<span class="muted">sin sitio</span>{% endif %}
+        {% if r.status in ('pending', 'invalid') and mode != 'pops' %}{% set nosite = not r.data.get('pop_label') %}<details class="site-fix"{% if nosite %} open{% endif %}><summary class="small">{{ 'indicar el sitio' if nosite else 'cambiar' }}</summary>
+          <form method="post" action="/m/discovery/bulk/{{ batch }}/rows/{{ r.id }}/site" class="inline">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="status" value="{{ status_filter }}"><input type="hidden" name="page" value="{{ page }}">
+          <input name="nemonico" maxlength="20" size="8" autocomplete="off" list="site-list" placeholder="nemónico" aria-label="Sitio de la línea {{ r.line_no }}" value=""> <button type="submit">Corregir</button></form></details>{% endif %}</td>
       <td class="small">{{ r.data.get('tipo_nodo') or '' }}</td>
       <td>{{ r.data.get('role') or '' }}</td>
       <td class="small">{{ r.data.get('hint_vendor') or '' }} {{ r.data.get('hint_model') or '' }}</td>

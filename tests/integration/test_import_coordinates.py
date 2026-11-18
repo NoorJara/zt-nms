@@ -139,7 +139,7 @@ def test_bad_coordinates_and_rows_without_a_pop_are_explained_in_the_preview(
             assert "coordenadas" in html
             assert "fuera de Chile" in html  # a note, not an error
             assert "invertidas" in html
-            assert "sin POP" in html  # a node needs a POP
+            assert "sin sitio" in html  # a node needs a site
             _confirm_nodes(c, settings, r.headers["location"])
             assert run(_node_pop(settings, "198.18.231.13")) == "TXC013"  # the note does not block
             for ip in ("198.18.231.11", "198.18.231.12", "198.18.231.14"):

@@ -164,9 +164,9 @@ TARGETS: dict[str, str] = {
     "ip_safe": "IP safe",
     "nombre": "Nodo (nombre / hostname)",
     "tipo_nodo": "Tipo de nodo (ATN, ACSR, R6K, PE, OTRO)",
-    "pop": "POP (nemónico)",
-    "pop_nombre": "Nombre del POP",
-    "tipo": "Tipo de POP",
+    "pop": "Sitio (nemónico)",
+    "pop_nombre": "Nombre del sitio",
+    "tipo": "Tipo de sitio",
     "vendor": "Vendor",
     "modelo": "Modelo",
     "rol": "Rol",
@@ -510,7 +510,9 @@ async def preview_mapped(
             and status == Status.PENDING
         ):
             status = Status.INVALID
-            problems.append("sin POP: indique el nemónico del POP (columna sitio) en esa fila")
+            problems.append(
+                "sin sitio: indique el sitio (nemónico) de esta fila, puede corregirlo aquí"
+            )
         out.append(
             {
                 "batch": batch,
@@ -589,6 +591,37 @@ def _pop_diff(site: Site, new: dict[str, Any], overwrite_coords: bool = False) -
     if new["name"] and site.attrs.get("nemonico_provisional"):
         diff.append("nombre")
     return diff
+
+
+_SITE_PROBLEMS = ("sin POP", "sin sitio", "el POP «", "el sitio «", "nemónico dudoso")
+
+
+async def set_row_site(db: AsyncSession, row: NodeCandidate, code: str) -> None:
+    """Correct the site of one row of the preview (ADR-063). Raises ``PopError`` if ``code`` is
+    not a mnemonic. Only the site part of the row changes: the problems about the site are
+    cleared, and a row that was invalid only for lack of a site becomes pending."""
+    valid = pops.validate_nemonico(code)
+    if valid is None:
+        raise pops.PopError("Indique el nemónico del sitio.")
+    site = await pops.by_nemonico(db, valid)
+    data = dict(row.data or {})
+    notes = [
+        n for n in data.get("notes", []) if not n.startswith(("sitio corregido", "nemónico dudoso"))
+    ]
+    notes.append(f"sitio corregido a «{valid}»")
+    data.update(
+        nemonico=valid,
+        pop_label=valid,
+        pop_new=site is None,
+        site_id=site.id if site else None,
+        extraction={"source": "corregido", "rule": None, "status": "ok"},
+        notes=notes,
+    )
+    row.data = data
+    left = [p for p in (row.problem or "").split("; ") if p and not p.startswith(_SITE_PROBLEMS)]
+    row.problem = "; ".join(left) or None
+    if row.status == Status.INVALID and not left:
+        row.status = Status.PENDING
 
 
 async def confirm_rows(

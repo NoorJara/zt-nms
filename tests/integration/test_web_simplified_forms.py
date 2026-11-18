@@ -93,7 +93,7 @@ def test_the_pop_form_has_the_essentials_up_front_and_the_rest_in_advanced(
 ) -> None:
     sid, _node = run(_seed(settings))
     login(web, make_user(settings, UserRole.ADMIN))
-    for url in ("/inventory/pops", f"/inventory/pops/{sid}"):
+    for url in (f"/inventory/pops/{sid}",):  # the site form is only for editing (ADR-063)
         html = web.get(url).text
         start = html.index("<summary>Avanzado")  # the POP form's own «Avanzado»
         for essential in (

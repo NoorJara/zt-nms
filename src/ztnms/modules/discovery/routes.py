@@ -553,6 +553,21 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
         page=page,
         pages=max(1, (len(shown) + per_page - 1) // per_page),
         total=len(shown),
+        no_site=sum(
+            1
+            for r in rows
+            if r.status == candidates.Status.INVALID and not (r.data or {}).get("nemonico")
+        ),
+        site_choices=list(
+            (
+                await db.execute(
+                    select(Site)
+                    .where(Site.nemonico.is_not(None))
+                    .order_by(Site.nemonico)
+                    .limit(2000)
+                )
+            ).scalars()
+        ),
         discover=qp.get("discover") == "1",
         mode=qp.get("mode", "nodes"),
         **await _gap_context(db, batch, rows, qp),
@@ -1129,6 +1144,69 @@ async def bulk_item_delete(
     await db.delete(row)
     await db.commit()
     return RedirectResponse(f"/m/discovery/bulk/{batch}?mode=nodes&discover=1", status_code=303)
+
+
+def _preview_url(batch: str, form: dict[str, str], **extra: str) -> str:
+    from urllib.parse import urlencode
+
+    keep = {k: form[k] for k in ("status", "page", "mode", "discover") if form.get(k)}
+    return f"/m/discovery/bulk/{batch}?" + urlencode({**keep, **extra})
+
+
+@pages.post("/bulk/{batch}/rows/{row_id}/site", dependencies=[CSRF])
+async def bulk_row_site(request: Request, db: DB, info: Adder, batch: str, row_id: int) -> Response:
+    """Correct the site of one row of the preview (the result of the file's column, the nomenclature
+    rules or the batch default is shown there and can be changed before confirming)."""
+    from ztnms.core.models import NodeCandidate
+
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    row = await db.get(NodeCandidate, row_id)
+    if (
+        row is None
+        or row.batch != batch
+        or row.status not in (candidates.Status.PENDING, candidates.Status.INVALID)
+    ):
+        raise HTTPException(404, "Esa fila ya no se puede corregir.")
+    before = (row.data or {}).get("nemonico")
+    try:
+        await candidates.set_row_site(db, row, form.get("nemonico", ""))
+    except pops.PopError as exc:
+        return RedirectResponse(
+            _preview_url(batch, form, site_error=str(exc)[:200]), status_code=303
+        )
+    await audit_action(
+        request, db, "candidate.site", object_type="candidate_batch", object_id=batch,
+        summary=f"Importación: sitio de la línea {row.line_no} corregido",
+        before={"nemonico": before}, after={"nemonico": (row.data or {}).get("nemonico")},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(_preview_url(batch, form), status_code=303)
+
+
+@pages.post("/bulk/{batch}/sites", dependencies=[CSRF])
+async def bulk_rows_site(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    """Give one site to every row of the preview that has none."""
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    rows = [
+        r
+        for r in await candidates.batch_rows(db, batch)
+        if r.status == candidates.Status.INVALID and not (r.data or {}).get("nemonico")
+    ]
+    try:
+        for row in rows:
+            await candidates.set_row_site(db, row, form.get("nemonico", ""))
+    except pops.PopError as exc:
+        await db.rollback()
+        return RedirectResponse(
+            _preview_url(batch, form, site_error=str(exc)[:200]), status_code=303
+        )
+    await audit_action(
+        request, db, "candidate.site", object_type="candidate_batch", object_id=batch,
+        summary=f"Importación: sitio {form.get('nemonico', '').upper()} para {len(rows)} filas",
+        after={"rows": len(rows)},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(_preview_url(batch, form, site_set=str(len(rows))), status_code=303)
 
 
 @pages.post("/bulk/{batch}/confirm", dependencies=[CSRF])

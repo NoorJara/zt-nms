@@ -18,6 +18,7 @@ from ztnms.core import (
     deletion,
     export,
     node_interfaces,
+    node_sites,
     node_status,
     pipeline,
     pops,
@@ -433,6 +434,8 @@ async def nodes(
                 Node.sys_name.ilike(like),
                 Node.model.ilike(like),
                 Node.vendor.ilike(like),
+                Site.nemonico.ilike(like),
+                Site.name.ilike(like),
             )
         )
     if status in ("up", "down", "warning", "unmonitored"):
@@ -484,6 +487,7 @@ async def nodes(
             db, ids, expected=get_state(request).settings.poller_shards_total
         ),
         hk_of=await ssh_hostkeys.states(db, ids),
+        empty_sites=(await pops.list_pops(db, empty=True, per_page=1)).total,
         ssh_transition=await _ssh_transition(db),
         rows=rows,
         sites=pop_options,
@@ -774,7 +778,18 @@ async def node_site_save(request: Request, db: DB, info: Editor, node_id: int) -
                 lat=_opt_float(form.get("lat")),
                 lon=_opt_float(form.get("lon")),
             )
-    except (pops.PopError, ValueError, IntegrityError) as exc:
+            if form.get("access") == "1":  # the access of the site, inherited by its nodes
+                cred = _opt_int(form.get("snmp_credential_id"))
+                if cred is not None and await db.get(SnmpCredential, cred) is None:
+                    raise ValueError("El perfil SNMP elegido no existe.")
+                site.snmp_credential_id = cred
+                method = _opt_enum(inv.CliMethod, form.get("cli_method"))
+                site.cli_method = method.value if method else None
+                site.cli_port = _opt_int(form.get("cli_port"))
+                await pool.set_chain(
+                    db, "site", site.id, [_opt_int(form.get(f"cred_{i}")) for i in (1, 2, 3)]
+                )
+    except (pops.PopError, pool.CliCredentialsError, ValueError, IntegrityError) as exc:
         await db.rollback()
         return RedirectResponse(
             f"/inventory/nodes/{node_id}?site_error={quote(str(exc)[:200])}", status_code=303
@@ -866,6 +881,12 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         node=node,
         site=site,
         pop_types=await pops.type_codes(db),
+        site_cli_credentials=list(
+            (await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars()
+        ),
+        site_chain=await pool.chain(db, "site", node.site_id),
+        site_cli_methods=list(inv.CliMethod),
+        site_credentials=await credential_choices(db),
         effective=effective,
         policy=eff_policy,
         catalog_counts=await catalog_counts(db, node_id),
@@ -1045,7 +1066,7 @@ def _site_ids(form: Any, name: str = "site_ids") -> list[int]:
 
 
 async def _delete_pops_audited(
-    request: Request, db: DB, site_ids: list[int], *, how: str
+    request: Request, db: DB, site_ids: list[int], *, how: str, protect_config: bool = False
 ) -> deletion.PopsResult:
     """Check each POP again and delete the ones that are free to go (the same ``delete_pop`` the
     individual deletion uses); one ``site.delete`` audit entry per POP deleted."""
@@ -1053,7 +1074,7 @@ async def _delete_pops_audited(
         s.id: snap_site(s)
         for s in (await db.execute(select(Site).where(Site.id.in_(site_ids)))).scalars()
     }
-    result = await deletion.delete_pops(db, site_ids)
+    result = await deletion.delete_pops(db, site_ids, protect_config=protect_config)
     for rv in result.deleted:
         await audit_action(
             request,
@@ -1096,12 +1117,77 @@ async def node_delete(request: Request, db: DB, info: Editor, node_id: int) -> R
         raise HTTPException(404, "Nodo no encontrado.")
     try:
         await _audit_nodes_deleted(request, db, [node], action="node.delete", how="")
+        emptied = await deletion.pops_left_empty(db, [node_id])
         await deletion.delete_nodes(db, [node_id])
     except deletion.DeletionError as exc:
         raise HTTPException(409, str(exc)) from None
+    cleaned = await _delete_pops_audited(
+        request, db, emptied, how=" (quedó vacío al borrar el nodo)", protect_config=True
+    )
     await db.commit()
-    log.info("node_deleted", by=info.user.id, node_id=node_id)
+    log.info("node_deleted", by=info.user.id, node_id=node_id, sites=len(cleaned.deleted))
     return RedirectResponse("/inventory/nodes?deleted=1", status_code=303)
+
+
+@router.post("/nodes/move/preview", dependencies=[CSRF])
+async def nodes_move_preview(request: Request, db: DB, info: Editor) -> Response:
+    """«Cambiar de sitio los seleccionados»: what it involves, before doing it."""
+    form = await request.form()
+    ids = _ids(form)
+    code = str(form.get("nemonico") or "")
+    if not ids:
+        return RedirectResponse("/inventory/nodes", status_code=303)
+    try:
+        plan = await node_sites.preview_move(db, ids, code)
+    except pops.PopError as exc:
+        return RedirectResponse(
+            f"/inventory/nodes?move_error={quote(str(exc)[:200])}", status_code=303
+        )
+    return render(
+        request, "inventory/nodes_move_confirm.html", info, ids=ids, count=len(ids),
+        nemonico=plan["nemonico"], target=plan["target"], reviews=plan["reviews"],
+    )  # fmt: skip
+
+
+@router.post("/nodes/move", dependencies=[CSRF])
+async def nodes_move(request: Request, db: DB, info: Editor) -> Response:
+    form = await request.form()
+    ids = _ids(form)
+    code = str(form.get("nemonico") or "")
+    if not ids:
+        return RedirectResponse("/inventory/nodes", status_code=303)
+    snaps = {
+        s.id: snap_site(s)
+        for s in (
+            await db.execute(
+                select(Site).join(Node, Node.site_id == Site.id).where(Node.id.in_(ids))
+            )
+        ).scalars()
+    }
+    nodes = await _load_nodes(db, ids)
+    try:
+        result = await node_sites.move_nodes(db, ids, code)
+    except pops.PopError as exc:
+        await db.rollback()
+        return RedirectResponse(
+            f"/inventory/nodes?move_error={quote(str(exc)[:200])}", status_code=303
+        )
+    for node in nodes:
+        await audit_action(
+            request, db, "node.move", object_type="node", object_id=node.id,
+            summary=f"Nodo {node.mgmt_ip} movido al sitio {result.label}",
+        )  # fmt: skip
+    for rv in result.cleaned.deleted:
+        await audit_action(
+            request, db, "site.delete", object_type="site", object_id=rv.site_id,
+            summary=f"Sitio {rv.label} borrado (quedó vacío al mover nodos)",
+            before=snaps.get(rv.site_id),
+        )  # fmt: skip
+    await db.commit()
+    log.info("nodes_moved", by=info.user.id, count=result.moved, site=result.label)
+    return render(
+        request, "inventory/move_result.html", info, result=result, back="/inventory/nodes"
+    )
 
 
 @router.post("/nodes/delete/preview", dependencies=[CSRF])
@@ -1120,7 +1206,7 @@ async def nodes_delete_preview(request: Request, db: DB, info: AdminOnly) -> Res
         action="/inventory/nodes/delete",
         ids=ids,
         back="/inventory/nodes",
-        empty_pops=await deletion.review_pops(db, empty_ids, leaving=ids),
+        empty_pops=await deletion.review_pops(db, empty_ids, leaving=ids, protect_config=True),
     )
 
 
@@ -1140,7 +1226,9 @@ async def nodes_delete(request: Request, db: DB, info: AdminOnly) -> Response:
     except deletion.DeletionError as exc:
         raise HTTPException(409, str(exc)) from None
     chosen = _site_ids(form, "pop_ids") if form.get("also_pops") == "1" else []
-    popres = await _delete_pops_audited(request, db, chosen, how=" (quedó vacío al borrar nodos)")
+    popres = await _delete_pops_audited(
+        request, db, chosen, how=" (quedó vacío al borrar nodos)", protect_config=True
+    )
     await db.commit()
     log.info("nodes_deleted", by=info.user.id, count=n, pops=len(popres.deleted))
     if not chosen:

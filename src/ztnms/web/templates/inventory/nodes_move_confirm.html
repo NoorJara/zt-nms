@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Cambiar de sitio{% endblock %}
+{% block content %}
+<h1>Cambiar de sitio {{ count }} nodo(s)</h1>
+<section class="card">
+  <p>Los nodos seleccionados pasan al sitio <strong>{{ nemonico }}</strong>{% if target %}{% if target.name != target.nemonico %} (existe: {{ target.name }}){% else %} (ya existe){% endif %}{% else %} (<strong>no existe: se crea</strong>){% endif %}.</p>
+  {% if reviews %}
+  <h2>Sitios que quedarían sin nodos ({{ reviews | length }})</h2>
+  <table class="table compact">
+    <thead><tr><th>Sitio</th><th>Se eliminarían con él</th><th>Impedimentos</th><th>Resultado</th></tr></thead>
+    <tbody>{% for r in reviews %}<tr>
+      <td><strong>{{ r.label }}</strong>{% if r.name and r.name != r.label %}<br><span class="muted small">{{ r.name }}</span>{% endif %}</td>
+      <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{{ r.links_in }} enlace(s) de otros nodos que apuntan a él<br>{% endif %}{% if r.policies %}{{ r.policies }} política(s) / vínculo(s) de credencial CLI{% endif %}{% else %}<span class="muted">nada</span>{% endif %}</td>
+      <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">ninguno</span>{% endfor %}</td>
+      <td>{% if r.deletable %}<span class="lv lv-ok">se quitará</span>{% else %}<span class="lv lv-warn">se queda (revisar)</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  <p class="muted small">Un sitio que se queda vacío se quita solo; al confirmar se vuelve a comprobar cada uno.</p>
+  {% endif %}
+  <form method="post" action="/inventory/nodes/move" class="form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="nemonico" value="{{ nemonico }}">
+    {% for i in ids %}<input type="hidden" name="node_ids" value="{{ i }}">{% endfor %}
+    <button type="submit" class="primary">Cambiar de sitio</button> <a href="/inventory/nodes">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

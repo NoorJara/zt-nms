@@ -212,8 +212,8 @@ def test_excel_import_flow(settings: Settings) -> None:
             assert state["nodes"] == {}  # the preview creates nothing
             assert state["pops"] == {}
             assert state["staged"] == 0  # the staged cells are gone once the preview exists
-            assert "POPs nuevos a crear: <strong>3</strong>" in prev.text
-            for needle in ("se agregará", "error", "duplicado", "sin POP", "nemónico dudoso"):
+            assert "Sitios nuevos a crear: <strong>3</strong>" in prev.text
+            for needle in ("se agregará", "error", "duplicado", "sin sitio", "nemónico dudoso"):
                 assert needle in prev.text, needle
             # confirm, without launching discovery
             confirm = c.post(
@@ -288,7 +288,7 @@ def test_excel_import_flow(settings: Settings) -> None:
             r5 = _upload(c, token, xlsx(pop_rows, hdr))
             _, pm = _map(c, r5.headers["location"], mode="pops")
             p5 = c.get(pm.headers["location"])
-            assert "POPs nuevos a crear: <strong>1</strong>" in p5.text
+            assert "Sitios nuevos a crear: <strong>1</strong>" in p5.text
             assert (
                 c.post(
                     pm.headers["location"].split("?")[0] + "/confirm",

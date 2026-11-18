@@ -113,3 +113,11 @@ Cuando el Excel no trae todos los encabezados reconocidos, la pantalla de column
    descubierto aunque otros nodos del lote sigan pendientes (incluidos los que esperan verificar su clave SSH): vuelva a aplicar la misma selección cuando terminen.
 4. **«Verificar el resultado»** cuenta los ítems como *esperando primera muestra*, *midiendo* (hay una muestra válida posterior a la activación) y *error de lectura*; cada contador abre su lista.
    Para cubrir una capacidad que un equipo no expone, el detalle de la brecha lleva al nodo (ítem por OID, comando CLI o script) y a las MIBs.
+
+
+## Sitio como dato del nodo (ADR-063)
+
+- La operación es **por nodos**: «Inventario → Nodos» es la única entrada. El **sitio** (el nemónico, p. ej. `ZL508`) es un dato del nodo: se busca (el buscador de Nodos también encuentra sitios), se filtra («Sitio») y se cambia en masa con **«Cambiar de sitio los seleccionados…»**.
+- **Importar nodos** (ya no existe «Solo POPs planificados»). El sitio de cada fila sale, en este orden, de la **columna del archivo**, de las **reglas de nomenclatura** (p. ej. `CSG-NOMBRE-ZL508` → `ZL508` con la regla de Ericsson; se editan en «Reglas de nomenclatura») o del sitio por defecto del lote. La **vista previa** muestra el resultado y de dónde salió («del archivo», «por nomenclatura», «corregido») y permite **corregirlo por fila** o darle el mismo sitio a todas las filas sin sitio; un sitio que no existe se crea al confirmar.
+- **Sin segunda limpieza:** un sitio que queda sin nodos al borrar o mover nodos se quita solo (en el borrado en masa viene marcado «Eliminar también los sitios que queden vacíos»). Se **conserva** el sitio que tenga credenciales, acceso o políticas propias, o que el grafo externo liste con equipos de transporte; el resultado dice cuáles y por qué. Los sitios vacíos que ya había **no se tocan** salvo que el operador los limpie desde «Sitios (avanzado)».
+- **Acceso y credenciales del sitio** (perfil SNMP, método y puerto CLI, lista de credenciales CLI que heredan los nodos) se configuran desde la **ficha del nodo**, en «Acceso y credenciales del sitio», y en el lote al importar. Las coordenadas y el tipo del sitio también se editan ahí.

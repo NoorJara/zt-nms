@@ -27,16 +27,16 @@
     {% endif %}
     {% if empty_pops %}
     <fieldset>
-      <legend>POPs que quedarían sin nodos ({{ empty_pops | length }})</legend>
+      <legend>Sitios que quedarían sin nodos ({{ empty_pops | length }})</legend>
       <table class="table compact">
-        <thead><tr><th>POP</th><th>Se eliminarían con él</th><th>Impedimentos</th></tr></thead>
+        <thead><tr><th>Sitio</th><th>Se eliminarían con él</th><th>Impedimentos</th></tr></thead>
         <tbody>{% for r in empty_pops %}<tr>
           <td><strong>{{ r.label }}</strong>{% if r.name and r.name != r.label %}<br><span class="muted small">{{ r.name }}</span>{% endif %}</td>
           <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{{ r.links_in }} enlace(s) de otros nodos que apuntan a él<br>{% endif %}{% if r.policies %}{{ r.policies }} política(s) / vínculo(s) de credencial CLI{% endif %}{% else %}<span class="muted">nada</span>{% endif %}</td>
           <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">ninguno</span>{% endfor %}</td>
         </tr>{% endfor %}</tbody>
       </table>
-      <label class="check"><input type="checkbox" name="also_pops" value="1"> Eliminar también los POPs que queden vacíos <span class="muted small">(se vuelve a comprobar que cada uno siga vacío al confirmar; los que tengan impedimentos quedan para revisión)</span></label>
+      <label class="check"><input type="checkbox" name="also_pops" value="1" checked> Eliminar también los sitios que queden vacíos <span class="muted small">(se vuelve a comprobar que cada uno siga vacío al confirmar; los que tengan impedimentos quedan para revisión)</span></label>
       {% for r in empty_pops %}<input type="hidden" name="pop_ids" value="{{ r.site_id }}">{% endfor %}
     </fieldset>
     {% endif %}

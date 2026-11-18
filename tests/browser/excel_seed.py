@@ -27,13 +27,16 @@ from ztnms.core.roles import UserRole
 
 settings = Settings()
 IPS = ["172.31.10.11", "172.31.10.17", "172.31.10.18"]  # lab nodes, community "zt-huawei"
-POP_CODES = ["TXX01", "TXX02"]
+POP_CODES = ["TXX01", "TXX02", "ZL508"]
 CRED = "zt-browser-lab"
-HEADER = ["EQUIPO_IP", "EQUIPO_NOMBRE", "EQUIPO_MPU", "EQUIPO_REGION", "EQUIPO_POP"]
+HEADER = ["EQUIPO_IP", "EQUIPO_NOMBRE", "EQUIPO_MPU", "EQUIPO_REGION", "EQUIPO_POP", "VENDOR"]
 ROWS = [
-    [IPS[0], "CSG-0001-XX-LAB-A", "NE8000 M8", "Región de Prueba", "TXX01"],
-    [IPS[1], "CSG-0002-XX-LAB-B", "NE40E", "Región de Prueba", "TXX01"],
-    [IPS[2], "CSG-0003-XX-LAB-C", "NE05E", "Región de Prueba", "TXX02"],
+    # the site comes from the file
+    [IPS[0], "CSG-0001-XX-LAB-A", "NE8000 M8", "Región de Prueba", "TXX01", "Huawei"],
+    # no site in the file: the nomenclature rules read it from the hostname (Ericsson: last segment)
+    [IPS[1], "CSG-0002-XX-LAB-ZL508", "NE40E", "Región de Prueba", "", "Ericsson"],
+    # no site and no rule applies: the operator corrects it in the preview
+    [IPS[2], "CSG-0003-XX-LAB-C", "NE05E", "Región de Prueba", "", "Huawei"],
 ]
 
 

@@ -49,7 +49,6 @@ class NavItem:
 CORE_MENU: list[NavItem] = [
     NavItem("Inicio", "/", UserRole.VIEWER),
     NavItem("Nodos", "/inventory/nodes", UserRole.VIEWER),
-    NavItem("POPs", "/inventory/pops", UserRole.VIEWER),
     NavItem("Mapa", "/inventory/pops/map", UserRole.VIEWER),
     NavItem("Documentos", "/documents", UserRole.VIEWER),
     NavItem("Credenciales SNMP", "/inventory/credentials", UserRole.ADMIN),

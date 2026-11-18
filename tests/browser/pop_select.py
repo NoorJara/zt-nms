@@ -105,7 +105,7 @@ with sync_playwright() as p:
     rows, *_ = state(page)
     ok(
         rows == 50 and total(page) == 129,
-        "«solo POPs vacíos» + filter: 129 empty POPs (TXQ999 has nodes), page of 50",
+        "«solo sitios vacíos» + filter: 129 empty POPs (TXQ999 has nodes), page of 50",
     )
 
     # --- three selected, preview, cancel keeps them -----------------------------------------------
@@ -118,7 +118,7 @@ with sync_playwright() as p:
     page.wait_for_load_state()
     body = page.content()
     ok(
-        ("Borrar 3 POP(s)" in body and "se borrarán</strong>" not in body)
+        ("Borrar 3 sitio(s)" in body and "se borrarán</strong>" not in body)
         or "Se borrarán <strong>3</strong>" in body,
         "the confirmation shows the 3 affected POPs",
     )
@@ -141,11 +141,11 @@ with sync_playwright() as p:
         "tiene 2 nodo(s)" in body and "198.18.246.1" in body,
         "preview: TXQ999 needs a review, with its nodes shown",
     )
-    page.click('button:has-text("Borrar 9 POP(s)")')
+    page.click('button:has-text("Borrar 9 sitio(s)")')
     page.wait_for_load_state()
     body = page.content()
     ok(
-        "POPs borrados (9)" in body and "Requieren revisión (1)" in body,
+        "Sitios borrados (9)" in body and "Requieren revisión (1)" in body,
         "result: 9 deleted, 1 needs a review",
     )
     ok(
@@ -160,17 +160,17 @@ with sync_playwright() as p:
     page.goto(f"{BASE}/inventory/pops?q=TXQ")
     btn = page.locator('button[name="scope"][value="all_empty"]')
     ok(
-        "120 POPs vacíos" in btn.inner_text(),
+        "120 sitios vacíos" in btn.inner_text(),
         f"the filter button offers «{btn.inner_text().strip()}»",
     )
     btn.click()
     page.wait_for_load_state()
     body = page.content()
-    ok("Borrar 120 POP(s)" in body, "preview of all the empty ones: 120, from all pages")
-    page.click('button:has-text("Borrar 120 POP(s)")')
+    ok("Borrar 120 sitio(s)" in body, "preview of all the empty ones: 120, from all pages")
+    page.click('button:has-text("Borrar 120 sitio(s)")')
     page.wait_for_load_state()
     body = page.content()
-    ok("POPs borrados (120)" in body, "result: the 120 empty POPs deleted in one operation")
+    ok("Sitios borrados (120)" in body, "result: the 120 empty POPs deleted in one operation")
     page.goto(f"{BASE}/inventory/pops?q=TXQ")
     ok(total(page) == 1, "only TXQ999 (with nodes) remains of the filter")
 
@@ -182,7 +182,7 @@ with sync_playwright() as p:
     body = page.content()
     ok("Borrar 40 nodos" in body, "40 nodes selected for deletion")
     ok(
-        "POPs que quedarían sin nodos (1)" in body and "TXB01" in body,
+        "Sitios que quedarían sin nodos (1)" in body and "TXB01" in body,
         "the confirmation lists TXB01 as left empty",
     )
     ok(
@@ -196,7 +196,7 @@ with sync_playwright() as p:
     body = page.content()
     ok("40</strong> nodo(s) borrados" in body, "result: the 40 nodes deleted")
     ok(
-        "POPs borrados (1)" in body and "TXB01" in body,
+        "Sitios borrados (1)" in body and "TXB01" in body,
         "result: the POP that was left empty deleted too",
     )
     page.goto(f"{BASE}/inventory/pops?q=TXB01")

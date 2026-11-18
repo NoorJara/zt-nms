@@ -4,7 +4,7 @@
 <h1>Resultado del borrado</h1>
 <section class="card">
   {% if nodes_deleted is not none %}<p class="alert ok" role="status"><strong>{{ nodes_deleted }}</strong> nodo(s) borrados.</p>{% endif %}
-  <h2>POPs borrados ({{ result.deleted | length }})</h2>
+  <h2>Sitios borrados ({{ result.deleted | length }})</h2>
   {% if result.deleted %}<ul>{% for r in result.deleted %}<li><strong>{{ r.label }}</strong>{% if r.name and r.name != r.label %} <span class="muted small">{{ r.name }}</span>{% endif %}
     {% if r.links_in or r.policies %}<span class="muted small"> · con él se eliminaron {{ r.links_in }} enlace(s) y {{ r.policies }} política(s)/vínculo(s)</span>{% endif %}</li>{% endfor %}</ul>
   {% else %}<p class="muted">Ninguno.</p>{% endif %}
