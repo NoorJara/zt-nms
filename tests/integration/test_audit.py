@@ -80,6 +80,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/inventory/pops/delete"): "site.delete",
     ("POST", "/inventory/nodes/move"): "node.move",
     ("POST", "/m/discovery/bulk/{batch}/oid/probe"): "oid_probe.run",
+    ("POST", "/m/discovery/bulk/{batch}/review/save-policy"): "batch.policy_saved",
     ("POST", "/m/discovery/bulk/{batch}/oid/{probe_id}/apply"): "oid_probe.apply",
     ("POST", "/m/discovery/bulk/{batch}/rows/{row_id}/site"): "candidate.site",
     ("POST", "/m/discovery/bulk/{batch}/sites"): "candidate.site",
@@ -333,6 +334,19 @@ def test_every_write_action_is_audited_without_secrets(
         },
     )
     assert applied.status_code == 303, applied.text
+    saved_policy = web.post(
+        "/m/discovery/bulk/aud-batch/review/save-policy",
+        data={
+            "csrf_token": token,
+            "cap_interfaces__estado": "1",
+            "if_scope": "filter",
+            "if_up": "1",
+            "if_include": "Six",
+            "policy_name": "aud if policy",
+        },
+    )
+    assert saved_policy.status_code == 303, saved_policy.text
+    assert "if_saved" in saved_policy.headers["location"]
     bind_id = run(_binding_id(settings, pol_id))
     assert (
         web.post(
@@ -529,6 +543,9 @@ def test_every_write_action_is_audited_without_secrets(
         eng = create_engine(settings, pool_size=1)
         try:
             async with create_session_factory(eng)() as s_db:
+                from ztnms.core.models import MonitoringPolicy as _MPol
+
+                await s_db.execute(_del(_MPol).where(_MPol.name == "aud if policy"))  # a leftover
                 await s_db.execute(_del(_Node).where(_fn.host(_Node.mgmt_ip) == "198.18.240.9"))
                 n = _Node(mgmt_ip="198.18.240.9", role="otro", site_id=site)
                 s_db.add(n)

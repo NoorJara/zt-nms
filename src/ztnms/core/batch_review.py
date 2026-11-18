@@ -273,6 +273,7 @@ class Selection:
 
     rules: list[monpolicy.RuleView] = field(default_factory=list)
     metrics: dict[str, set[str]] = field(default_factory=dict)
+    iface: dict[str, str] = field(default_factory=dict)  # the interface criteria as typed (if_*)
 
     def __bool__(self) -> bool:
         return bool(self.rules or self.metrics)
@@ -281,6 +282,43 @@ class Selection:
         out = [f"cap_{r.category}__{k}" for r in self.rules for k in (r.match.only or [])]
         out += [f"metric_{c}__{m}" for c, ms in self.metrics.items() for m in sorted(ms)]
         return out
+
+    def query(self) -> dict[str, str]:
+        """Everything the review form carries (ticked capabilities and interface criteria), as the
+        query parameters that bring the same screen back."""
+        return {**dict.fromkeys(self.fields(), "1"), **self.iface}
+
+
+IFACE_FIELDS = (
+    "if_scope", "if_up", "if_physical", "if_traffic", "if_include", "if_exclude", "if_mode",
+    "if_noalias",
+)  # fmt: skip
+
+
+def _iface_match(form: Any) -> dict[str, Any]:
+    """The interface criteria of the review form as Match values. «Todas las descubiertas» (the
+    default) adds nothing; «Filtrar» adds the state, the selectors and the description texts."""
+    if str(form.get("if_scope") or "all") != "filter":
+        return {}
+    match: dict[str, Any] = {}
+    if form.get("if_up"):
+        match["only_up"] = True
+    if form.get("if_physical"):
+        match["only_physical"] = True
+    if form.get("if_traffic"):
+        match["only_traffic"] = True
+    match.update(
+        monpolicy.alias_match(
+            {
+                "alias_include_interfaces": form.get("if_include", ""),
+                "alias_exclude_interfaces": form.get("if_exclude", ""),
+                "alias_mode_interfaces": form.get("if_mode", "any"),
+                "alias_empty_interfaces": form.get("if_noalias", "auto"),
+            },
+            "_interfaces",
+        )
+    )
+    return match
 
 
 def selection_from_form(form: Any) -> Selection:
@@ -293,10 +331,11 @@ def selection_from_form(form: Any) -> Selection:
         ]
         other = bool(form.get(f"other_{cat.value}"))
         if keys or other:
+            extra = _iface_match(form) if cat.value == Category.INTERFACES.value else {}
             sel.rules.append(
                 monpolicy.RuleView(
                     cat.value,
-                    monpolicy.Match(select="all" if other else "recommended", only=keys),
+                    monpolicy.Match(select="all" if other else "recommended", only=keys, **extra),
                     None,
                 )
             )
@@ -304,6 +343,7 @@ def selection_from_form(form: Any) -> Selection:
         chosen = {k[len(prefix) :] for k, v in form.items() if k.startswith(prefix) and v}
         if chosen:
             sel.metrics[cat.value] = chosen
+    sel.iface = {k: str(form.get(k)) for k in IFACE_FIELDS if form.get(k)}
     return sel
 
 
@@ -347,6 +387,20 @@ class Plan:
     already: int = 0
     intervals: dict[int, int] = field(default_factory=dict)
     todo_by_node: dict[int, int] = field(default_factory=dict)
+    # the interface items behind the selection: (catalog item, was already active)
+    iface_items: list[tuple[Any, bool]] = field(default_factory=list)
+
+    @property
+    def ifaces(self) -> int:
+        return len({i.component_id for i, _a in self.iface_items if i.component_id})
+
+    @property
+    def ifaces_already(self) -> int:
+        return len({i.component_id for i, a in self.iface_items if a and i.component_id})
+
+    @property
+    def iface_nodes(self) -> int:
+        return len({i.node_id for i, _a in self.iface_items})
 
 
 def _label_of(category: str, metric: str) -> tuple[str, str]:
@@ -421,8 +475,12 @@ async def plan(db: AsyncSession, sel: Selection, node_ids: list[int]) -> Plan:
         for item, rule in todo:
             add(item.category, item.metric_key, item.node_id,
                 rule.interval_s or item.suggested_interval_s, False)  # fmt: skip
+            if item.category == Category.INTERFACES.value:
+                out.iface_items.append((item, False))
         for item, _rule in existing:
             add(item.category, item.metric_key, item.node_id, None, True)
+            if item.category == Category.INTERFACES.value:
+                out.iface_items.append((item, True))
     for item, mon in await _metric_items(db, sel.metrics, node_ids):
         add(
             item.category, item.metric_key, item.node_id, item.suggested_interval_s, mon is not None
@@ -546,3 +604,56 @@ async def found_rows(
         {"ids": node_ids, "cat": category, "metrics": metrics},
     )
     return {int(n): (int(i), int(a)) for n, i, a in rows.all()}
+
+
+async def interface_rows(
+    db: AsyncSession, plan: Plan, limit: int = 400
+) -> tuple[list[dict[str, Any]], int]:
+    """The reviewable list behind an interface selection, one line per interface: node, name,
+    description (or «sin descripción»), state and how many of its items are new / already active.
+    Returns (rows, total interfaces) with the rows cut at ``limit``."""
+    from ztnms.core.models import NodeComponent
+
+    by_comp: dict[int, dict[str, int]] = {}
+    node_of: dict[int, int] = {}
+    for item, active in plan.iface_items:
+        if not item.component_id:
+            continue
+        c = by_comp.setdefault(item.component_id, {"new": 0, "active": 0})
+        c["active" if active else "new"] += 1
+        node_of[item.component_id] = item.node_id
+    if not by_comp:
+        return [], 0
+    comps = {
+        c.id: c
+        for c in (
+            await db.execute(select(NodeComponent).where(NodeComponent.id.in_(list(by_comp))))
+        ).scalars()
+    }
+    nodes = {
+        n.id: n
+        for n in (
+            await db.execute(select(Node).where(Node.id.in_(set(node_of.values()))))
+        ).scalars()
+    }
+    rows = []
+    for cid, counts in by_comp.items():
+        comp = comps.get(cid)
+        if comp is None:
+            continue
+        a = comp.attrs or {}
+        alias = str(a.get("alias") or "").strip()
+        admin_down = a.get("admin") == 2
+        rows.append(
+            {
+                "node": nodes[node_of[cid]].label,
+                "ip": str(nodes[node_of[cid]].mgmt_ip),
+                "name": comp.name or comp.key,
+                "alias": alias,
+                "state": "admin down" if admin_down else ("UP" if a.get("up") else "DOWN"),
+                "new": counts["new"],
+                "active": counts["active"],
+            }
+        )
+    rows.sort(key=lambda r: (r["ip"], r["name"]))
+    return rows[:limit], len(rows)

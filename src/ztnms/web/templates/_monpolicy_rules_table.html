@@ -24,6 +24,12 @@
           <label class="check"><input type="checkbox" name="only_up_{{ c.value }}" value="1"{% if r and r.match.only_up %} checked{% endif %}> solo UP</label>
           <label class="check"><input type="checkbox" name="only_traffic_{{ c.value }}" value="1"{% if r and r.match.only_traffic %} checked{% endif %}> con tráfico</label>
           <label class="check"><input type="checkbox" name="only_physical_{{ c.value }}" value="1"{% if r and r.match.only_physical %} checked{% endif %}> físicas</label>
+          <details class="adv"{% if r and (r.match.alias_include or r.match.alias_exclude or r.match.alias_empty != 'auto') %} open{% endif %}><summary>por descripción (ifAlias)</summary>
+            <label>Incluir <span class="muted small">(una por línea)</span> <textarea name="alias_include_{{ c.value }}" rows="2" cols="22">{{ (r.match.alias_include if r else []) | join('\n') }}</textarea></label>
+            <label>Coincidir con <select name="alias_mode_{{ c.value }}"><option value="any"{% if not r or r.match.alias_mode != 'all' %} selected{% endif %}>cualquiera</option><option value="all"{% if r and r.match.alias_mode == 'all' %} selected{% endif %}>todos</option></select></label>
+            <label>Excluir <textarea name="alias_exclude_{{ c.value }}" rows="2" cols="22">{{ (r.match.alias_exclude if r else []) | join('\n') }}</textarea></label>
+            <label>Sin descripción <select name="alias_empty_{{ c.value }}"><option value="auto"{% if not r or r.match.alias_empty == 'auto' %} selected{% endif %}>según los criterios</option><option value="include"{% if r and r.match.alias_empty == 'include' %} selected{% endif %}>incluir</option><option value="exclude"{% if r and r.match.alias_empty == 'exclude' %} selected{% endif %}>excluir</option></select></label>
+          </details>
           {% elif c.value == 'optics' %}
           <label class="check"><input type="checkbox" name="only_values_{{ c.value }}" value="1"{% if r and r.match.only_values %} checked{% endif %}> solo con valores</label>
           {% else %}<span class="muted">—</span>{% endif %}

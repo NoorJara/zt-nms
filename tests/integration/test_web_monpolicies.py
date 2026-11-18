@@ -59,6 +59,8 @@ async def _bindings(settings: Settings, policy_id: int) -> list[tuple[str, str]]
 def test_rules_are_closed_selectors_never_oids_or_metrics() -> None:
     assert set(mp.Match.model_fields) == {
         "select", "only", "only_up", "only_traffic", "only_physical", "only_values",
+        # interfaces by their description (ifAlias): free TEXT to look for, never an OID or a metric
+        "alias_include", "alias_exclude", "alias_mode", "alias_empty",
     }  # fmt: skip
     # «only» names options of the CLOSED vocabulary (core/expected.py), never metrics or OIDs
     assert mp.parse_match({"only": ["cpu", "ram"]}).only == ["cpu", "ram"]

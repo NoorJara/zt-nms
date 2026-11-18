@@ -126,3 +126,8 @@ Cuando el Excel no trae todos los encabezados reconocidos, la pantalla de column
 ## Probar un OID en varios nodos desde «Ver brechas» (ADR-065)
 
 Después del discovery, en «Elegir qué monitorear → Ver brechas» se marcan los nodos (por página, parcial, o todos los de la brecha) y se usa **«Probar un OID en los seleccionados»**: OID, nombre de la métrica, tipo, unidad e intervalo. Con el OID de una **columna de tabla** se listan las instancias de cada nodo (sus índices pueden ser distintos) y se eligen; si hace falta, la columna de nombre (p. ej. `ifDescr`) las rotula. Nada se activa hasta **«Revisar la activación…»** (nodos, instancias, métrica, tipo, unidad, intervalo, ítems nuevos / ya activos / excepciones) y **«Confirmar»**; repetir no duplica y no reactiva lo que se apagó a mano. Luego se sigue en «esperando primera muestra / midiendo / error de lectura».
+
+
+## Interfaces por estado y descripción en «Elegir qué monitorear» (ADR-066)
+
+En la sección **Interfaces**: «Todas las interfaces descubiertas» o «Filtrar interfaces» (solo UP, físicas, con tráfico, y la **descripción `ifAlias`** con textos a incluir —cualquiera o todos— y a excluir; las interfaces **sin descripción** se marcan y se eligen incluirlas o excluirlas). Marque además qué medir (estado, tráfico, errores, descartes…). «Ver qué se activaría» muestra nodos, interfaces e ítems, cuáles ya están activos y la **lista revisable**. **UP solo decide qué se activa ahora**: una interfaz que después cae sigue monitoreándose y su caída se registra; los redescubrimientos conservan lo activado y las excepciones; repetir no duplica. «Guardar esta selección como política reutilizable» deja los criterios para futuros descubrimientos (y, si se pide, para los redescubrimientos de este lote).

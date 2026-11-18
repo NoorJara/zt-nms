@@ -30,6 +30,7 @@ from ztnms.core.policy import Category
 
 SCOPE_TYPES = ("vendor", "pop", "role", "node", "lote")  # lote: an import batch (its nodes)
 ORIGIN = "policy"  # monitored_item.origin of what a policy activated
+MAX_ALIAS_TEXTS = 20
 
 
 class MonPolicyError(Exception):
@@ -50,6 +51,23 @@ class Match(BaseModel):
     only_traffic: bool = False  # interfaces that carry traffic
     only_physical: bool = False
     only_values: bool = False  # optics that report a value
+    # Interfaces by their description (ifAlias, kept in the component's ``alias``). Texts match as a
+    # case-insensitive substring. ``alias_include`` keeps the interfaces whose description matches
+    # ANY (or ALL) of the texts; ``alias_exclude`` drops those that match any. An interface without
+    # a description cannot match an inclusion text: ``alias_empty`` says what happens to it
+    # (auto = it only passes when there is no inclusion text; include / exclude = always).
+    alias_include: list[str] = []
+    alias_exclude: list[str] = []
+    alias_mode: Literal["any", "all"] = "any"
+    alias_empty: Literal["auto", "include", "exclude"] = "auto"
+
+    @field_validator("alias_include", "alias_exclude")
+    @classmethod
+    def _texts(cls, value: list[str]) -> list[str]:
+        clean = [t.strip()[:60] for t in value if t and t.strip()]
+        if len(clean) > MAX_ALIAS_TEXTS:
+            raise ValueError(f"Hasta {MAX_ALIAS_TEXTS} textos por criterio.")
+        return list(dict.fromkeys(clean))
 
     @field_validator("only")
     @classmethod
@@ -122,6 +140,31 @@ async def rules_of(db: AsyncSession, policy_id: int) -> list[RuleView]:
     return [RuleView(r.category, parse_match(r.match), r.interval_s) for r in res.scalars()]
 
 
+def split_texts(raw: str) -> list[str]:
+    """The texts of a form field: one per line (commas and semicolons also separate)."""
+    out = [
+        t.strip()
+        for line in str(raw or "").replace(";", "\n").splitlines()
+        for t in line.split(",")
+    ]
+    return [t for t in out if t]
+
+
+def alias_passes(m: Match, alias: str) -> bool:
+    """Does an interface with this description pass the rule's description criteria?"""
+    text = alias.strip().lower()
+    if not text:
+        if m.alias_empty == "exclude":
+            return False
+        return bool(m.alias_empty == "include" or not m.alias_include)
+    if any(t.lower() in text for t in m.alias_exclude):
+        return False
+    if m.alias_include:
+        hits = [t.lower() in text for t in m.alias_include]
+        return all(hits) if m.alias_mode == "all" else any(hits)
+    return True
+
+
 def _item_matches(
     rule: RuleView, item: CatalogItem, comp: NodeComponent | None, mon: MonitoredItem | None
 ) -> bool:
@@ -139,6 +182,8 @@ def _item_matches(
         if m.only_traffic and not a.get("traffic"):
             return False
         if m.only_physical and not a.get("physical"):
+            return False
+        if not alias_passes(m, str(a.get("alias") or "")):
             return False
     if rule.category == Category.OPTICS.value and m.only_values:
         has = item.attrs.get("value_at_discovery") is not None or (
@@ -324,7 +369,9 @@ async def apply_bindings(
 
 
 FLAGS = ("only_up", "only_traffic", "only_physical", "only_values")
-FORM_PREFIXES = ("use_", "select_", "pick_", "picks_", "interval_", *(f"{f}_" for f in FLAGS))
+FORM_PREFIXES = (
+    "use_", "select_", "pick_", "picks_", "interval_", "alias_", *(f"{f}_" for f in FLAGS)
+)  # fmt: skip
 
 
 def rules_from_form(form: Any) -> list[dict[str, Any]]:
@@ -343,6 +390,8 @@ def rules_from_form(form: Any) -> list[dict[str, Any]]:
         for f in FLAGS:
             if form.get(f"{f}_{c.value}"):
                 match[f] = True
+        if c.value == Category.INTERFACES.value:
+            match.update(alias_match(form, f"_{c.value}"))
         rules.append(
             {
                 "category": c.value,
@@ -351,6 +400,23 @@ def rules_from_form(form: Any) -> list[dict[str, Any]]:
             }
         )
     return rules
+
+
+def alias_match(form: Any, suffix: str) -> dict[str, Any]:
+    """The description criteria of a form (fields ``alias_include<suffix>``…), as Match values.
+    Empty criteria add nothing, so an older rule keeps its meaning."""
+    out: dict[str, Any] = {}
+    include = split_texts(str(form.get(f"alias_include{suffix}") or ""))
+    exclude = split_texts(str(form.get(f"alias_exclude{suffix}") or ""))
+    if include:
+        out["alias_include"] = include
+        out["alias_mode"] = "all" if str(form.get(f"alias_mode{suffix}")) == "all" else "any"
+    if exclude:
+        out["alias_exclude"] = exclude
+    empty = str(form.get(f"alias_empty{suffix}") or "auto")
+    if empty in ("include", "exclude") and (include or exclude or empty == "exclude"):
+        out["alias_empty"] = empty
+    return out
 
 
 def views_from_dicts(raw: list[dict[str, Any]]) -> list[RuleView]:

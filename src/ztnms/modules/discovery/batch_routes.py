@@ -60,11 +60,16 @@ async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Resp
     _nodes_or_404(everything)
     shown = await batch_review.nodes(db, batch, flt)
     policy_id = qp.get("policy", "")
-    ticked = {k: v for k, v in qp.items() if k.startswith(("cap_", "other_", "metric_")) and v}
+    ticked = {
+        k: v for k, v in qp.items() if k.startswith(("cap_", "other_", "metric_", "if_")) and v
+    }
     if policy_id.isdigit() and not ticked:
         ticked = batch_review.selection_from_policy(await monpolicy.rules_of(db, int(policy_id)))
     sel = batch_review.selection_from_form(ticked)
     plan = await batch_review.plan(db, sel, [n.id for n in shown]) if sel else None
+    iface_rows, iface_total = (
+        await batch_review.interface_rows(db, plan) if plan is not None else ([], 0)
+    )
     held = int(
         (
             await db.execute(
@@ -101,6 +106,10 @@ async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Resp
         others=others,
         ticked=ticked,
         plan=plan,
+        iface_rows=iface_rows,
+        iface_total=iface_total,
+        if_saved=qp.get("if_saved", ""),
+        if_error=qp.get("if_error", ""),
         policies=policies,
         policy_id=policy_id,
         held=held,
@@ -121,7 +130,7 @@ async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Res
     flt = batch_review.Filters.of(form)
     shown = await batch_review.nodes(db, batch, flt)
     sel = batch_review.selection_from_form(form)
-    back = {**flt.query(), **dict.fromkeys(sel.fields(), "1")}
+    back = {**flt.query(), **sel.query()}
     if not sel:
         return RedirectResponse(
             f"/m/discovery/bulk/{batch}/review?{urlencode(flt.query())}", status_code=303
@@ -142,13 +151,69 @@ async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Res
                 f"(sobre el catálogo guardado, sin consultar los equipos)",
         after={"items": done.to_activate, "already": done.already, "nodes": plan.nodes,
                "intervals_s": {str(k): v for k, v in plan.intervals.items()},
-               "capabilities": sorted(sel.fields()), "filters": flt.query()},
+               "capabilities": sorted(sel.fields()), "interfaces": sel.iface,
+               "filters": flt.query()},
     )  # fmt: skip
     await db.commit()
     if not shown:
         return RedirectResponse(f"/m/discovery/bulk/{batch}/progress", status_code=303)
     q = urlencode({**flt.query(), "activated": str(done.to_activate)})
     return RedirectResponse(f"/m/discovery/bulk/{batch}/results?{q}", status_code=303)
+
+
+@batch_pages.post("/bulk/{batch}/review/save-policy", dependencies=[CSRF])
+async def review_save_policy(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    """Keep the selection (capabilities and interface criteria) as a reusable monitoring policy
+    for future discoveries; optionally bind it to this batch's nodes so their re-discoveries
+    follow it."""
+    from ztnms.core.roles import UserRole
+
+    state = get_state(request)
+    if not UserRole(info.user.role).at_least(state.permissions["core.monpolicy.manage"]):
+        raise HTTPException(403, "Guardar políticas requiere permiso de gestión de políticas.")
+    form = await _form(request)
+    flt = batch_review.Filters.of(form)
+    sel = batch_review.selection_from_form(form)
+    back = {**flt.query(), **sel.query()}
+    if not sel.rules:
+        return RedirectResponse(
+            f"/m/discovery/bulk/{batch}/review?"
+            + urlencode({**back, "if_error": "Marque capacidades antes de guardar la política."}),
+            status_code=303,
+        )
+    rules = [
+        {
+            "category": r.category,
+            "match": r.match.model_dump(exclude_defaults=True),
+            "interval_s": None,
+        }
+        for r in sel.rules
+    ]
+    try:
+        policy = await monpolicy.create_policy(
+            db, form.get("policy_name", ""), f"Guardada desde el lote {batch[:8]}", rules,
+            user_id=info.user.id,
+        )  # fmt: skip
+        bound = bool(form.get("bind"))
+        if bound:
+            await monpolicy.add_binding(db, policy.id, "lote", batch)
+    except monpolicy.MonPolicyError as exc:
+        await db.rollback()
+        return RedirectResponse(
+            f"/m/discovery/bulk/{batch}/review?" + urlencode({**back, "if_error": str(exc)}),
+            status_code=303,
+        )
+    await audit_action(
+        request, db, "batch.policy_saved", object_type="monitoring_policy", object_id=policy.id,
+        summary=f"Política «{policy.name}» guardada desde el lote"
+        + (" y asociada a sus nodos" if bound else ""),
+        after={"name": policy.name, "interfaces": sel.iface, "bound_to_batch": bound},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(
+        f"/m/discovery/bulk/{batch}/review?" + urlencode({**back, "if_saved": policy.name}),
+        status_code=303,
+    )
 
 
 @batch_pages.post("/bulk/{batch}/review/close", dependencies=[CSRF])
