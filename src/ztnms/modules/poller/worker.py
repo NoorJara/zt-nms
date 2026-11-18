@@ -98,7 +98,7 @@ class Poller:
                 ]
                 continue
             try:
-                value = cli_items.extract(
+                value = await cli_items.extract_bounded_async(
                     res.output,
                     str(it.attrs.get("cli_regex") or ""),
                     str(it.attrs.get("cli_mode") or "valor"),

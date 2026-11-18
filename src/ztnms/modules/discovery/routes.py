@@ -1036,7 +1036,7 @@ async def node_cli_item_test(request: Request, db: DB, info: Adder, node_id: int
             if not result.ok:
                 raise custom_items.CustomItemError(f"El comando falló: {result.error}")
             output = result.output
-        got = cli_items.extract(output, spec.regex, spec.mode, spec.value_type)
+        got = await cli_items.extract_bounded_async(output, spec.regex, spec.mode, spec.value_type)
         if got is None:
             message = "La expresión no encontró nada en la salida."
         else:

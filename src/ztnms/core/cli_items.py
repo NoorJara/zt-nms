@@ -13,8 +13,12 @@ session is slow and costly).
 
 from __future__ import annotations
 
+import asyncio
+import multiprocessing
 import re
 from dataclasses import dataclass
+from queue import Empty
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +32,7 @@ MAX_INTERVAL_S = 86_400
 MAX_CLI_ITEMS_PER_NODE = 10
 MAX_REGEX_LEN = 200
 MAX_OUTPUT_CHARS = 200_000  # the regex never sees more than this
+REGEX_TIMEOUT_S = 3.0  # an evaluation that takes longer is killed (see ``extract_bounded``)
 VALUE_TYPES = ("gauge", "text")
 MODES = {"valor": "Primer valor capturado (grupo 1)", "contar": "Cantidad de coincidencias"}
 _NESTED = re.compile(r"\([^)]*[+*][^)]*\)\s*[+*{]")  # (a+)+ and friends: catastrophic backtracking
@@ -124,6 +129,52 @@ def extract(output: str, regex: str, mode: str, value_type: str) -> str | float 
         return float(raw.replace(",", ""))
     except ValueError:
         raise CustomItemError(f"El valor capturado («{raw[:40]}») no es un número.") from None
+
+
+def _extract_in_child(queue: Any, output: str, regex: str, mode: str, value_type: str) -> None:
+    try:
+        queue.put(("ok", extract(output, regex, mode, value_type)))
+    except CustomItemError as exc:
+        queue.put(("err", str(exc)))
+
+
+def extract_bounded(
+    output: str, regex: str, mode: str, value_type: str, timeout_s: float = REGEX_TIMEOUT_S
+) -> str | float | None:
+    """``extract`` in a separate process with a time limit. The static checks of ``check_regex``
+    cannot rule out every pattern that backtracks without end (``(a|aa)+$`` passes them), and a
+    Python ``re`` match cannot be interrupted from inside: so the evaluation runs in a child that
+    is killed when it exceeds ``timeout_s``. Items are read at most every 300 s and a node has at
+    most ``MAX_CLI_ITEMS_PER_NODE`` of them, so a process per evaluation is affordable."""
+    check_regex(regex, mode)  # cheap and static: refuse the obvious ones without spawning
+    ctx = multiprocessing.get_context("spawn")
+    queue = ctx.Queue(1)
+    child = ctx.Process(
+        target=_extract_in_child, args=(queue, output, regex, mode, value_type), daemon=True
+    )
+    child.start()
+    try:
+        kind, payload = queue.get(timeout=timeout_s)
+    except Empty:
+        raise CustomItemError(
+            f"La expresión tardó más de {timeout_s:g} s en evaluarse y se descartó: "
+            "simplifíquela (evite repeticiones anidadas)."
+        ) from None
+    finally:
+        if child.is_alive():
+            child.kill()
+        child.join(1)
+        queue.close()
+    if kind == "err":
+        raise CustomItemError(str(payload))
+    return payload  # type: ignore[no-any-return]
+
+
+async def extract_bounded_async(
+    output: str, regex: str, mode: str, value_type: str, timeout_s: float = REGEX_TIMEOUT_S
+) -> str | float | None:
+    """The same, without blocking the event loop (the wait happens in a worker thread)."""
+    return await asyncio.to_thread(extract_bounded, output, regex, mode, value_type, timeout_s)
 
 
 def attrs_of(item_attrs: dict[str, object] | None) -> dict[str, str]:
