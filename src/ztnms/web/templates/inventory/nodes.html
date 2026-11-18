@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Nodos{% endblock %}
-{% block head %}{% if can_apply %}<script src="/static/js/node_select.js?v={{ asset_v }}" defer></script>{% endif %}{% endblock %}
+{% block head %}{% if can_apply %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <h1>Nodos</h1>
 <form method="get" action="/inventory/nodes" class="row">
@@ -53,7 +53,7 @@
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr>{% if can_apply %}<th><input type="checkbox" id="node-pick-all" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th>{% endif %}<th>IP</th><th>Nombre</th><th>Tipo</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>POP</th><th>Estado</th><th>Monitoreo</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
+    <thead><tr>{% if can_apply %}<th><input type="checkbox" id="node-pick-all" data-pick-all=".node-pick" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th>{% endif %}<th>IP</th><th>Nombre</th><th>Tipo</th><th>Vendor</th><th>Familia</th><th>Modelo</th><th>SO / versión</th><th>SNMP</th><th>POP</th><th>Estado</th><th>Monitoreo</th><th>Incorporación</th><th>Catálogo</th></tr></thead>
     <tbody>
     {% for n, site_name, nemonico, site_attrs in rows %}{% set fp = (n.attrs or {}).get('fingerprint', {}) %}{% set sn = (n.attrs or {}).get('snmp', {}) %}
     <tr>

@@ -245,6 +245,7 @@ async def _sites_page(
         db,
         q=qp.get("q", ""),
         tipo=qp.get("tipo", ""),
+        empty=qp.get("empty") == "1",
         page=int(qp["page"]) if qp.get("page", "").isdigit() else 1,
         per_page=50,
     )
@@ -261,6 +262,12 @@ async def _sites_page(
         sites=sites,
         counts=counts,
         site_states=await site_status.states(db, [s.id for s in sites]),
+        empty_filter=qp.get("empty") == "1",
+        empty_total=(
+            await pops.list_pops(
+                db, q=qp.get("q", ""), tipo=qp.get("tipo", ""), empty=True, per_page=1
+            )
+        ).total,
         pop_page=page,
         pop_types=await pops.type_codes(db),
         credentials=creds,
@@ -1033,6 +1040,38 @@ def _ids(form: Any) -> list[int]:
     return sorted({int(v) for v in form.getlist("node_ids") if str(v).isdigit()})
 
 
+def _site_ids(form: Any, name: str = "site_ids") -> list[int]:
+    return sorted({int(v) for v in form.getlist(name) if str(v).isdigit()})
+
+
+async def _delete_pops_audited(
+    request: Request, db: DB, site_ids: list[int], *, how: str
+) -> deletion.PopsResult:
+    """Check each POP again and delete the ones that are free to go (the same ``delete_pop`` the
+    individual deletion uses); one ``site.delete`` audit entry per POP deleted."""
+    snaps = {
+        s.id: snap_site(s)
+        for s in (await db.execute(select(Site).where(Site.id.in_(site_ids)))).scalars()
+    }
+    result = await deletion.delete_pops(db, site_ids)
+    for rv in result.deleted:
+        await audit_action(
+            request,
+            db,
+            "site.delete",
+            object_type="site",
+            object_id=rv.site_id,
+            summary=f"POP {rv.label} borrado{how}",
+            before=snaps.get(rv.site_id),
+        )
+    return result
+
+
+_POP_BULK_CAP = (
+    2000  # the «all the empty ones of this filter» button never reaches further than this
+)
+
+
 @router.get("/nodes/{node_id}/delete")
 async def node_delete_confirm(request: Request, db: DB, info: Editor, node_id: int) -> Response:
     node = await db.get(Node, node_id)
@@ -1071,6 +1110,7 @@ async def nodes_delete_preview(request: Request, db: DB, info: AdminOnly) -> Res
     ids = _ids(form)
     if not ids:
         return RedirectResponse("/inventory/nodes", status_code=303)
+    empty_ids = await deletion.pops_left_empty(db, ids)
     return render(
         request,
         "inventory/delete_confirm.html",
@@ -1080,6 +1120,7 @@ async def nodes_delete_preview(request: Request, db: DB, info: AdminOnly) -> Res
         action="/inventory/nodes/delete",
         ids=ids,
         back="/inventory/nodes",
+        empty_pops=await deletion.review_pops(db, empty_ids, leaving=ids),
     )
 
 
@@ -1098,9 +1139,66 @@ async def nodes_delete(request: Request, db: DB, info: AdminOnly) -> Response:
         n = await deletion.delete_nodes(db, ids)
     except deletion.DeletionError as exc:
         raise HTTPException(409, str(exc)) from None
+    chosen = _site_ids(form, "pop_ids") if form.get("also_pops") == "1" else []
+    popres = await _delete_pops_audited(request, db, chosen, how=" (quedó vacío al borrar nodos)")
     await db.commit()
-    log.info("nodes_deleted", by=info.user.id, count=n)
-    return RedirectResponse(f"/inventory/nodes?deleted={n}", status_code=303)
+    log.info("nodes_deleted", by=info.user.id, count=n, pops=len(popres.deleted))
+    if not chosen:
+        return RedirectResponse(f"/inventory/nodes?deleted={n}", status_code=303)
+    # the operator asked for the empty POPs too: say which went and which need a review
+    return render(
+        request, "inventory/delete_result.html", info, nodes_deleted=n, result=popres,
+        back="/inventory/nodes",
+    )  # fmt: skip
+
+
+@router.post("/pops/delete/preview", dependencies=[CSRF])
+async def pops_delete_preview(request: Request, db: DB, info: AdminOnly) -> Response:
+    form = await request.form()
+    if form.get("scope") == "all_empty":  # every empty POP of the current filter, all pages
+        found = await pops.list_pops(
+            db, q=str(form.get("q") or ""), tipo=str(form.get("tipo") or ""), empty=True,
+            per_page=500,
+        )  # fmt: skip
+        ids = [s.id for s, _n in found.rows]
+        page = 2
+        while len(ids) < min(found.total, _POP_BULK_CAP):
+            more = await pops.list_pops(
+                db, q=str(form.get("q") or ""), tipo=str(form.get("tipo") or ""), empty=True,
+                page=page, per_page=500,
+            )  # fmt: skip
+            ids += [s.id for s, _n in more.rows]
+            page += 1
+    else:
+        ids = _site_ids(form)
+    if not ids:
+        return RedirectResponse("/inventory/pops", status_code=303)
+    reviews = await deletion.review_pops(db, ids)
+    return render(
+        request,
+        "inventory/pops_delete_confirm.html",
+        info,
+        reviews=reviews,
+        free=[r for r in reviews if r.deletable],
+        held=[r for r in reviews if not r.deletable],
+        ids=[r.site_id for r in reviews],
+        back="/inventory/pops",
+    )
+
+
+@router.post("/pops/delete", dependencies=[CSRF])
+async def pops_delete(request: Request, db: DB, info: AdminOnly) -> Response:
+    form = await request.form()
+    ids = _site_ids(form)
+    if not ids:
+        return RedirectResponse("/inventory/pops", status_code=303)
+    result = await _delete_pops_audited(request, db, ids, how=" (borrado masivo de POPs)")
+    await db.commit()
+    log.info("pops_deleted", by=info.user.id, deleted=len(result.deleted), held=len(result.skipped))
+    return render(
+        request, "inventory/delete_result.html", info, nodes_deleted=None, result=result,
+        back="/inventory/pops",
+    )  # fmt: skip
 
 
 @router.get("/pops/{site_id}/delete")

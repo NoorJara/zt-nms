@@ -214,6 +214,7 @@ async def list_pops(
     q: str = "",
     tipo: str = "",
     region: str = "",
+    empty: bool = False,
     page: int = 1,
     per_page: int = 50,
 ) -> PopPage:
@@ -242,6 +243,8 @@ async def list_pops(
         stmt = stmt.where(Site.tipo == tipo)
     if region:
         stmt = stmt.where(Site.region == region)
+    if empty:  # POPs with no node at all (e.g. what is left after deleting an import's nodes)
+        stmt = stmt.where(func.coalesce(counts.c.n, 0) == 0)
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
     stmt = stmt.order_by(Site.nemonico.nulls_last(), Site.name).limit(per_page)
     stmt = stmt.offset((page - 1) * per_page)

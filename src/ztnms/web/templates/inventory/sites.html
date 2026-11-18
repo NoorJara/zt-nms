@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_cli_chain.html" import chain_selects %}
 {% block title %}POPs{% endblock %}
+{% block head %}{% if is_admin %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <h1>POPs</h1>
 {% if request.query_params.get('deleted') %}<p class="alert ok" role="status">POP borrado.</p>{% endif %}
@@ -11,19 +12,31 @@
 <form method="get" action="/inventory/pops" class="row">
   <label>Buscar <input name="q" value="{{ request.query_params.get('q', '') }}" placeholder="nemónico, nombre, comuna o dirección"></label>
   <label>Tipo <select name="tipo"><option value="">(todos)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if request.query_params.get('tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="empty" value="1"{% if empty_filter %} checked{% endif %}> solo POPs vacíos (sin nodos)</label>
   <button type="submit">Filtrar</button>
   <span class="muted small">{{ pop_page.total }} POPs</span>
   {% if full %}<input type="hidden" name="cols" value="all">{% endif %}
   <a href="/inventory/pops?cols={{ '' if full else 'all' }}&amp;q={{ request.query_params.get('q', '') | urlencode }}&amp;tipo={{ request.query_params.get('tipo', '') | urlencode }}">{{ 'Ocultar región, comuna, dirección y herencia' if full else 'Ver región, comuna, dirección y herencia SNMP/CLI' }}</a>
   <a href="/inventory/pops/rules">Reglas de nemónico</a>
 </form>
+{% if is_admin and sites %}
+<form id="popdel" method="post" action="/inventory/pops/delete/preview" class="small">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <button type="submit" id="pop-del-btn" class="danger" disabled>Borrar los POPs seleccionados…</button>
+  <span id="pop-pick-count" class="muted" aria-live="polite">0 seleccionados</span>
+  <span class="muted">Muestra los nodos y las dependencias antes de confirmar; los POPs con nodos o transporte quedan para revisar.</span>
+  {% if empty_total %}<button type="submit" name="scope" value="all_empty" class="danger" formaction="/inventory/pops/delete/preview" title="Todos los POPs vacíos que coinciden con el filtro actual, de todas las páginas">Borrar los {{ empty_total }} POPs vacíos de este filtro…</button>
+  <input type="hidden" name="q" value="{{ request.query_params.get('q', '') }}"><input type="hidden" name="tipo" value="{{ request.query_params.get('tipo', '') }}">{% endif %}
+</form>
+{% endif %}
 <section class="card table-wrap">
   {% if sites %}
   <table class="table">
-    <thead><tr><th>Nemónico</th><th>Nombre</th><th>Tipo</th><th>Estado</th>{% if full %}<th>Región</th><th>Comuna</th><th>Dirección</th>{% endif %}<th>Coordenadas</th>{% if full %}<th>Perfil SNMP</th><th>CLI</th>{% endif %}<th>Nodos</th><th></th></tr></thead>
+    <thead><tr>{% if is_admin %}<th><input type="checkbox" id="pop-pick-all" data-pick-all=".pop-pick" data-pick-count="#pop-pick-count" data-pick-button="#pop-del-btn" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th>{% endif %}<th>Nemónico</th><th>Nombre</th><th>Tipo</th><th>Estado</th>{% if full %}<th>Región</th><th>Comuna</th><th>Dirección</th>{% endif %}<th>Coordenadas</th>{% if full %}<th>Perfil SNMP</th><th>CLI</th>{% endif %}<th>Nodos</th><th></th></tr></thead>
     <tbody>
     {% for s in sites %}
     <tr>
+      {% if is_admin %}<td><input type="checkbox" class="pop-pick" name="site_ids" form="popdel" value="{{ s.id }}" aria-label="Seleccionar {{ s.nemonico or s.name }}"></td>{% endif %}
       <td>{% if s.nemonico %}<strong>{{ s.nemonico }}</strong>{% if (s.attrs or {}).get('nemonico_provisional') %} <span class="muted small" title="generado a partir del nombre: confírmelo o corríjalo">(provisional)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{{ s.name }}</td>
       <td>{{ s.tipo or '—' }}</td>
@@ -43,7 +56,7 @@
   </table>
   {% if pop_page.total > pop_page.per_page %}
   <p class="small">Página {{ pop_page.page }} de {{ ((pop_page.total - 1) // pop_page.per_page) + 1 }}
-    {% set base = 'q=' ~ (request.query_params.get('q', '') | urlencode) ~ '&tipo=' ~ (request.query_params.get('tipo', '') | urlencode) ~ ('&cols=all' if full else '') %}
+    {% set base = 'q=' ~ (request.query_params.get('q', '') | urlencode) ~ '&tipo=' ~ (request.query_params.get('tipo', '') | urlencode) ~ ('&empty=1' if empty_filter else '') ~ ('&cols=all' if full else '') %}
     {% if pop_page.page > 1 %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page - 1 }}">anterior</a>{% endif %}
     {% if pop_page.page * pop_page.per_page < pop_page.total %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page + 1 }}">siguiente</a>{% endif %}</p>
   {% endif %}

@@ -79,7 +79,7 @@ def test_the_header_checkbox_exists_and_only_covers_the_rows_of_the_page(
     assert "página 1 de 4" in first
     assert first.count('id="node-pick-all"') == 1  # in the header of the selection column
     assert 'aria-label="Seleccionar todos los de esta página"' in first
-    assert "/static/js/node_select.js" in first  # the script (CSP: script-src 'self')
+    assert "/static/js/pick_all.js" in first  # the script (CSP: script-src 'self')
     ids1 = _picks(first)
     assert len(ids1) == 10  # the page holds 10 of the 40: the checkbox can only reach those
     # the header box has no name: it never travels with a bulk action
