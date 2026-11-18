@@ -25,6 +25,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M14 | Importadores Zabbix/PRTG + migración | ⬜ |
 | M15 | IA/ML (anomalías, RAG, agente) | ⬜ |
 | M16 | Optimización de escala (1.000+ nodos) | ⬜ |
+| — | **Cierre de V1** (`docs/CIERRE-V1.md`): matriz de estado, datos reales necesarios y piezas previas al bundle final | 🟨 preparado 2026-11-18 |
 | M17 | Detección continua de loops L2 (correlación de traps y SNMP) | ⬜ (posterior; fuera del alcance de la interfaz «Elegir qué monitorear») |
 
 ---
