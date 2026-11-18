@@ -383,6 +383,32 @@ def test_restored_install(base_url: str) -> None:
 # --- upgrade ----------------------------------------------------------------------------------
 
 
+def seed_stored_secrets(admin: httpx.Client, csrf: str) -> dict[str, str]:
+    """An SNMP v2c credential and a CLI credential saved on the OLD version (encrypted with its
+    key). Returns what ``ztnms check-secrets --expect-*`` must find after the update."""
+    tag = secrets.token_hex(3)
+    snmp = {"name": f"e2e-keep-snmp-{tag}", "community": f"comm-{secrets.token_hex(4)}"}
+    r = admin.post(
+        "/inventory/credentials",
+        data={"csrf_token": csrf, "name": snmp["name"], "version": "v2c",
+              "community": snmp["community"]},
+    )  # fmt: skip
+    assert r.status_code == 303, r.text
+    cli = {"name": f"e2e-keep-cli-{tag}", "password": f"pw-{secrets.token_hex(4)}"}
+    r = admin.post(
+        "/m/cli/credentials",
+        data={"csrf_token": csrf, "name": cli["name"], "username": "e2e-cli-user",
+              "password": cli["password"], "enable": ""},
+    )  # fmt: skip
+    assert r.status_code == 303, r.text
+    assert snmp["name"] in admin.get("/inventory/credentials").text
+    assert cli["name"] in admin.get("/m/cli/credentials").text
+    return {
+        "snmp_name": snmp["name"], "snmp_community": snmp["community"],
+        "cli_name": cli["name"], "cli_password": cli["password"],
+    }  # fmt: skip
+
+
 def test_seed_before_upgrade(base_url: str) -> None:
     admin, admin_pw, csrf = login_and_set_password(
         base_url, os.environ["ZTNMS_E2E_ADMIN"], os.environ["ZTNMS_E2E_PASSWORD"]
@@ -393,7 +419,9 @@ def test_seed_before_upgrade(base_url: str) -> None:
     assert login(op, users["operator"][0], passwords["operator"]).status_code == 303
     doc_id = upload_document(op, _csrf(op.get("/").text))
     old_version = admin.get("/api/v1/about/info").json()["version"]  # records it in the history
+    secrets_seed = seed_stored_secrets(admin, csrf)
     state = {
+        "stored_secrets": secrets_seed,
         "admin": [os.environ["ZTNMS_E2E_ADMIN"], admin_pw],
         "users": {role: [users[role][0], passwords[role]] for role in users},
         "doc_id": doc_id,
@@ -438,6 +466,10 @@ def test_data_after_upgrade(base_url: str) -> None:
     r = admin.get("/api/v1/mibdb/resolve", params={"name": "IF-MIB::ifDescr.1"})
     assert r.json()["oid"] == "1.3.6.1.2.1.2.2.1.2.1", r.text
     assert "auth.login" in admin.get("/admin/audit").text
+    # the credentials saved before the update are still listed (they are decrypted, not shown)
+    keep = state["stored_secrets"]
+    assert keep["snmp_name"] in admin.get("/inventory/credentials").text
+    assert keep["cli_name"] in admin.get("/m/cli/credentials").text
 
 
 # --- install behind an HTTPS proxy (install.sh --https-proxy) ----------------------------------

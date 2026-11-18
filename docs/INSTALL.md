@@ -129,6 +129,10 @@ Cierre el puerto 8480 del servidor al resto de la red (si el proxy está en el m
 
 **Una instalación existente no cambia:** al actualizar, `install.sh` conserva su `.env` tal cual (`ZTNMS_WEB_BIND` y `ZTNMS_WEB_HTTPS` incluidos) y solo imprime un aviso si la web sigue sin cifrar. Para pasar una instalación existente a este esquema, edite a mano `ZTNMS_WEB_BIND` y `ZTNMS_WEB_HTTPS` en `.env` y ejecute `docker compose -p zt-nms up -d`. **Telnet** hacia los equipos no tiene identidad ni cifrado: mantenga esa red de gestión segmentada.
 
+### Secretos por servicio
+
+`.env` guarda los secretos, pero cada servicio solo recibe los que necesita: la clave `ZTNMS_SECRET_KEY` (descifra las credenciales SNMP y CLI) llega a `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd`, **no** a `zt-migrate`; `ZTNMS_NTFY_TOKEN` solo a `zt-worker`; la contraseña de la base a los servicios de aplicación y al respaldo. No hay que cambiar nada: la clave existente se conserva. Para comprobar que un servicio descifra lo guardado (tras actualizar o restaurar): `docker exec zt-worker ztnms check-secrets` (imprime solo conteos; sale 0 si todo se descifra).
+
 ## 4. Actualización
 Copie el bundle nuevo, extráigalo y ejecute **el mismo comando**:
 ```bash

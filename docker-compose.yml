@@ -18,6 +18,19 @@ x-app: &app
   tmpfs: [/tmp]
   security_opt: ["no-new-privileges:true"]
 
+# Secrets per service (audit #4 / ADR-059). `.env` stays the single place an operator edits, but each
+# service only receives the secrets its function needs: the ones it does not need are delivered EMPTY
+# (the application's own default), which overrides the value `env_file` would pass.
+#   ZTNMS_DB_PASSWORD  every app service (the database and the backup have their own entry)
+#   ZTNMS_SECRET_KEY   api, worker, poller, trapd (they decrypt stored SNMP/CLI/data-source secrets);
+#                      NOT migrate (it only changes the schema and creates the first admin)
+#   ZTNMS_NTFY_TOKEN   worker only (the alert evaluator sends the optional ntfy notification)
+# tests/unit/test_compose_secrets.py keeps this table and the Settings secrets in step.
+x-no-ntfy: &no-ntfy
+  ZTNMS_NTFY_TOKEN: ""
+x-no-key: &no-key
+  ZTNMS_SECRET_KEY: ""
+
 services:
   zt-db:
     # PostgreSQL 16.15 + TimescaleDB 2.31.0 + pgvector 0.8.7 (verified in M0).
@@ -49,7 +62,7 @@ services:
     container_name: zt-migrate
     command: ["migrate"]
     environment:
-      <<: *app-env
+      <<: [*app-env, *no-key, *no-ntfy]
       ZTNMS_ROLE: migrate
     restart: "no"
     depends_on:
@@ -64,7 +77,7 @@ services:
       - ${ZTNMS_MIBS_IMPORT_DIR:-./mibs-import}:/import:ro
     command: ["run"]
     environment:
-      <<: *app-env
+      <<: [*app-env, *no-ntfy]
       ZTNMS_ROLE: api
       ZTNMS_WEB_BIND: 0.0.0.0
       ZTNMS_WEB_PORT: "8480"  # inside the container; the host port is ZTNMS_WEB_PORT below
@@ -109,7 +122,7 @@ services:
     container_name: zt-poller
     command: ["run"]
     environment:
-      <<: *app-env
+      <<: [*app-env, *no-ntfy]
       ZTNMS_ROLE: poller
     restart: unless-stopped
     depends_on:
@@ -131,7 +144,7 @@ services:
     ports:
       - "${ZTNMS_TRAP_HOST_PORT:-1162}:1162/udp"
     environment:
-      <<: *app-env
+      <<: [*app-env, *no-ntfy]
       ZTNMS_ROLE: trapd
       ZTNMS_TRAP_PORT: "1162"
     restart: unless-stopped

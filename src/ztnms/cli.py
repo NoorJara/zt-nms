@@ -4,6 +4,7 @@ Commands:
   run            run the process for ZTNMS_ROLE (api | migrate | poller | trapd | worker)
   migrate        apply migrations of the core and the active modules
   create-admin   create an admin user (password printed once, or read from stdin)
+  check-secrets  decrypt the stored secrets with this service's key (0 ok, 1 failed, 3 no key)
   check-ready    exit 0 if the database is reachable and migrations are up to date
 """
 
@@ -154,6 +155,39 @@ async def _create_admin(
     return 0
 
 
+async def _check_secrets(settings: Settings, expect: dict[str, str]) -> int:
+    import json
+
+    from ztnms.core import secrets_check
+    from ztnms.core.crypto import CryptoError, SecretBox
+    from ztnms.core.db import create_engine, create_session_factory
+
+    try:
+        box = SecretBox(settings.secret_key)
+    except CryptoError as exc:
+        print(json.dumps({"key": "absent", "error": str(exc)}))
+        return 3  # this service was not given the key (by design for some roles)
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            rep = await secrets_check.check(db, box, expect)
+    finally:
+        await engine.dispose()
+    print(
+        json.dumps({"key": "present", "ok": rep.ok, "failed": rep.failed, "expected": rep.expected})
+    )
+    return 0 if rep.healthy else 1
+
+
+def cmd_check_secrets(settings: Settings, _modules: LoadedModules, args: argparse.Namespace) -> int:
+    expect: dict[str, str] = {}
+    for kind, items in (("snmp", args.expect_snmp), ("cli", args.expect_cli)):
+        for item in items or []:
+            name, _, value = item.partition("=")
+            expect[f"{kind}:{name}"] = value
+    return asyncio.run(_check_secrets(settings, expect))
+
+
 def cmd_create_admin(settings: Settings, _modules: LoadedModules, args: argparse.Namespace) -> int:
     password = sys.stdin.readline().rstrip("\n") if args.password_stdin else None
     return asyncio.run(_create_admin(settings, args.username, password, args.if_none))
@@ -205,6 +239,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--if-none", action="store_true", help="do nothing if an active admin exists"
     )
     admin.set_defaults(func=cmd_create_admin)
+
+    chk = sub.add_parser(
+        "check-secrets",
+        help="decrypt the stored SNMP/CLI/data-source secrets with this service key (counts only)",
+    )
+    chk.add_argument("--expect-snmp", action="append", metavar="NAME=COMMUNITY")
+    chk.add_argument("--expect-cli", action="append", metavar="NAME=PASSWORD")
+    chk.set_defaults(func=cmd_check_secrets)
 
     sub.add_parser("check-ready", help="exit 0 if DB is reachable and migrated").set_defaults(
         func=cmd_check_ready

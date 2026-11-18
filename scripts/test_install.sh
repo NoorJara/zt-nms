@@ -49,4 +49,12 @@ log "checks after the restore"
 ZTNMS_E2E_URL="http://$(testenv_ip):8480" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_STATE="$STATE" \
   uv run pytest -q -p no:cacheprovider -m e2e tests/e2e/test_installed.py -k "restored"
 
+log "secrets after the restore: every service that has the key decrypts what the backup brought"
+for svc in zt-api zt-worker zt-poller zt-trapd; do
+  res="$(in_server "docker exec $svc ztnms check-secrets")" || { echo "$svc: $res" >&2; exit 1; }
+  echo "   $svc: $res"
+  grep -q '"failed": {"snmp": 0, "cli": 0, "data_source": 0}' <<<"$res" || { echo "$svc: failures" >&2; exit 1; }
+  grep -q '"snmp": [1-9]' <<<"$res" || { echo "$svc: no SNMP credential came back" >&2; exit 1; }
+done
+
 log "PASS: clean installation of $(basename "$BUNDLE"), scheduled backup and restore on a wiped server"
