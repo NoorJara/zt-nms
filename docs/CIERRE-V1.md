@@ -1,0 +1,98 @@
+# Cierre de la primera versión instalable (V1)
+
+Preparado 2026-11-18 a partir de `ROADMAP.md`, `DECISIONS.md` (ADR-001…067), las pruebas y las comprobaciones del laboratorio. **Solo laboratorio:** nada de esto
+se ha visto contra la red real. Alcance de V1: **PE-RAN, ATN/ACSR, R6K y transporte** (microondas/óptico), con prioridad en **descubrimiento, continuidad de
+recolección, alertas, recuperación y respaldo**.
+
+Leyenda: ✅ implementado **y verificado en el laboratorio** · 🟨 implementado, **necesita datos reales** para validarse · ⬜ falta.
+
+## 1. Funciones transversales
+
+| Función | Estado | Evidencia / qué falta |
+|---|---|---|
+| Alta de nodo, POP/sitio como dato del nodo, importación CSV/Excel/lista, **actualización masiva de existentes** (ADR-063, 067) | ✅ | pruebas de integración + Chromium (Excel, OID, eventos, actualización); sin datos reales de la empresa (regla del repo) |
+| Fingerprint e identificación por perfil (Huawei VRP, Cisco IOS/IOS-XE/XR, Raisecom, Ericsson IPOS/MINI-LINK TN, net-snmp) | ✅ lab · 🟨 real | 5 familias identificadas solas (`test_family_flow`); reglas `PE \bNE40E` y familia `acsr` son **supuestas** (`validated: false`) |
+| Discovery completo, parcial (presupuesto agotado) y por timeout; re-discovery con diff; repetirlo no duplica | ✅ | `test_family_flow`, M10; el nodo que no responde queda «falló» sin identidad |
+| Catálogo por capacidades, políticas, selección masiva, interfaces por UP y descripción, ítems por OID y por comando CLI | ✅ | ADR-043/047/051/065/066, Chromium |
+| Poller: continuidad, contadores (wrap/reinicio), carriles SNMP/CLI, shards | ✅ | `test_poller*`, `scripts/lab_resilience.py` 20/20 en el stack vivo: tras reiniciar el poller la primera muestra llega en **46 s** y tras reiniciar PostgreSQL en **51 s**, sin duplicados ni silencios mayores a un intervalo (ítems de 300 s); `docs/bench/resilience-lab.md` |
+| Benchmark del poller: 50 nodos a 60 s durante **1 h** y los 12 s de lectura por nodo | 🟨 | solo corrida de 3 rondas (`docs/bench/poller-m6.md`): **pendiente 1 h** y perfilar el tiempo por nodo |
+| Alertas (reglas globales/lote/nodo/ítem, histéresis, caída y recuperación), eventos, historial | ✅ | `test_family_flow` (la caída abre y la recuperación cierra), resiliencia en vivo (caída del simulador: alertas abiertas y resueltas solas, historial conservado) |
+| **Detección de nodo caído** | 🟨 decisión de operación | con `ZTNMS_STATUS_CHECK_S=300` y 2 fallos seguidos tarda **5–10 min** en marcar «sin respuesta» y ≈ 5 min en volver a UP; si la operación necesita menos, se baja el valor (mín. 30 s) |
+| Traps v2c (≥ 99 % de 1.000 en 10 s) y su correlación con el nodo | ✅ lab · 🟨 real | falta **un trap UDP real** contra el `zt-trapd` del stack vivo (equipo real o generador fuera del host) |
+| Traps **v1** y **v3** | ⬜ | M7b (ADR-019/036); la red real usa v2c |
+| Notificaciones: **ntfy** | 🟨 | probado solo contra un servidor HTTP local; sin servidor real |
+| Notificaciones: correo, Telegram, Teams, webhook genérico | ⬜ | M7b |
+| **Ventanas de mantenimiento** (silenciar por nodo/sitio) | ⬜ | M7b |
+| **Reportes de disponibilidad** por sitio/nodo | ⬜ | M7b |
+| Auto-monitoreo (Sistema, alerta de atraso del poller) | ✅ | M9 |
+| Respaldo programado y «Respaldar ahora», restauración, instalación limpia y actualización conservando datos | ✅ | `make test-install` / `make test-upgrade` (resultado de esta preparación en la sección 5); restauración de un respaldo vivo en una base aparte con conteos idénticos (`lab_resilience.py`) |
+| Seguridad: identidad SSH, secretos por servicio, HTTPS/proxy, auditoría | ✅ lab · ⬜ Telnet | Telnet **sin identidad** (segmentar la red de gestión; ADR-050/058) |
+| Topología LLDP **por CLI** (ADR-033) | ✅ Huawei (lab) · 🟨 Raisecom (parser con muestras sintéticas) · ⬜ Ericsson | sin parser Ericsson hasta tener una salida real |
+| Mapa de POPs, estado de sitio, impacto de un nodo por LLDP | ✅ lab | el mapa se vio en navegador con teselas OSM; falta ver con coordenadas reales |
+| Fuentes de datos externas / Neo4j de solo lectura (M12) | ✅ lab ficticio · 🟨 real | grafo real sin verificar (propiedades atípicas, tamaño, coste de `shortestPath`) |
+| Correlación de ruta end-to-end e impacto IP+TX (M13) | ⬜ | no es requisito de V1 si el impacto por LLDP y el grafo externo bastan |
+| Importadores Zabbix/PRTG (M14), IA/RAG (M15), escala 1.000+ (M16), loops L2 (M17), afectación 3G/4G/5G (M18) | ⬜ | posteriores a V1 |
+
+## 2. Por familia del alcance
+
+### PE-RAN (Huawei NE40E / CX y afines)
+- ✅ Interfaces, CPU/RAM/temperatura, BGP, OSPF, MPLS (LDP, TE, VRF, pseudowires, BFD), DDM óptico, alarmas, LLDP por CLI — **contra grabaciones** de VRP (`vrp_ne`, `vrp_ne8000`) y el lab.
+- 🟨 La grabación `vrp_ne` está catalogada como NE40E pero su sysDescr **no trae modelo** y el comentario del perfil dice CX (placas CX68): no se corrige sin dato real. Los nombres de `hw_entity_state`/`hw_optical` **no se han verificado** contra un equipo real (sus MIB `OPTIX-*` no compilan).
+- 🟨 El VRP virtualizado (`docs/plans/lab-vrp.md`) se descartó por instrucción: no hay un VRP «vivo» donde probar CLI y SNMP juntos.
+
+### ATN / ACSR (Huawei acceso)
+- ✅ ATN: perfil y grabación **sintética** (`huawei-atn-sim`) con todas las categorías del catálogo; importación por nombre (nemónico del hostname) y tipo de nodo.
+- 🟨 ACSR: la familia `acsr` es un patrón **supuesto**; falta un sysDescr/sysObjectID reales. ATN real: sin grabación pública.
+
+### R6K (Ericsson Router 6000)
+- ✅ Perfil `ericsson-ipos` verificado con la grabación SSR 8020 (interfaces, CPU, MPLS básico); credenciales v2c/v3.
+- 🟨 Sin **modelos confirmados** (sin sugerencia de tipo), sin parser LLDP Ericsson (⬜ hasta una salida real), sin DDM verificado en equipo real.
+
+### Transporte (microondas y óptico)
+- ✅ MINI-LINK TN: potencia Tx/Rx, estado, ES/SES/UAS/BBE, capacidad; categoría `transport_radio`; reglas de alerta de radio; enlaces `transport` en la topología; DDM de Raisecom y Ericsson dentro de `optics`.
+- 🟨 **Modulación adaptativa y capacidad actual** solo se probaron con el nodo **FICTICIO** `.23` (valores inventados).
+- ⬜ `transport_optical` (lambdas, OSNR, EDFA; falta OPT-IF-MIB), `transport_protection` (SNCP/MSP/anillos), Huawei RTN/OptiX (las MIB de radio no compilan), Cisco óptica coherente, BER/SNR/MSE de radio (la MIB no lo expone como magnitud).
+- 🟨 Neo4j real (ver arriba).
+
+## 3. Datos reales que se necesitan (lista concreta)
+
+Todo **anonimizado** y fuera del repositorio (regla de datos de empresa); basta una copia que se pueda convertir a grabación `.snmprec` de laboratorio.
+
+1. **`snmpwalk` completo (`-On`, v2c) de un equipo real de cada tipo**, con el sysDescr y sysObjectID visibles: un **PE-RAN** (NE40E o CX, el que sea), un **ATN**, un **ACSR**, un **R6K** y un **MINI-LINK con modulación adaptativa** (la tabla ACM). Si hay RTN/OptiX o óptica coherente Cisco en el alcance, uno de cada uno.
+2. **Salida de CLI de vecinos LLDP** (`display lldp neighbor`, `show lldp neighbors detail` o equivalente) de Huawei, Raisecom y Ericsson, con un par de vecinos conocidos, para validar el parser Raisecom y escribir el de Ericsson.
+3. **Neo4j real**: etiquetas, propiedades y tipos de relación (`CALL db.schema.visualization()` o un volcado de esquema), cantidad aproximada de nodos/relaciones, una cuenta de **solo lectura** y permiso para medir el coste de `shortestPath`.
+4. **Muestras de nomenclatura**: unos 20 hostnames reales por tipo (ATN, ACSR, R6K, PE) y la columna de nemónico del PE-RAN, para confirmar las reglas de extracción del POP.
+5. **Qué debe alertar y cómo avisar**: lista de alertas deseadas con severidad (p. ej. enlace caído, Rx bajo, modulación degradada, nodo caído, CPU), **canales** de notificación a habilitar (ntfy real, correo/SMTP, Telegram, Teams, webhook) y **ventanas de mantenimiento** habituales.
+6. **Traps**: qué equipos los envían, su versión (v1/v2c/v3) y los OID de enterprise que importan; idealmente **un trap real** hacia el `zt-trapd` del stack de desarrollo.
+7. **Escala y retención**: cantidad de nodos, interfaces medias por nodo, intervalo deseado y cuántos meses de historial, para dimensionar y correr el benchmark de 1 h (y el de 24 h más adelante).
+8. **Servidor destino**: CPU, RAM, disco, SO y versión de Docker/Compose, si hay proxy HTTPS o solo red de gestión, y dónde se copian los respaldos.
+9. **Identidad SSH**: lista (inventario) de huellas `SHA256:` de los equipos con CLI y cuántos solo tienen Telnet.
+10. **Raisecom**: sysDescr y modelo/versión reales (y si exponen DDM por SNMP).
+
+## 4. Módulos y piezas antes del bundle final
+
+**Módulos de fábrica (`ZTNMS_MODULES`)**, ya existentes y verificados: `about, snmp, discovery, mibdb, cli, topology, selfhealth, datasources, validators, poller, alerting` (el `.env` de desarrollo ya los tiene; `make check-env` lo comprueba).
+
+**Falta construir para que V1 cubra el alcance de operación (M7b):**
+1. **Canales de notificación** (correo, Telegram, Teams, webhook) además de ntfy — dentro de `alerting`.
+2. **Ventanas de mantenimiento** por nodo/sitio (silencian alertas, quedan en el historial).
+3. **Disponibilidad** por sitio/nodo (reporte) sobre el estado ya registrado.
+4. **Traps v1 y v3** en `trapd` (si los equipos reales los usan; v2c ya está).
+5. Cerrar el criterio de **transporte óptico/protección** solo si el alcance de V1 lo exige; si no, se declara fuera de V1.
+
+**No necesarios para V1** (placeholders vacíos `ai`, `connectors`, M13–M18).
+
+**Antes de generar el bundle final:** (a) la lista anterior decidida (construida o declarada fuera de V1), (b) los datos reales 1–2 y 5–6 incorporados como perfiles/reglas, (c) benchmark de 1 h (50 nodos) con el tiempo por nodo perfilado, (d) un trap UDP real recibido, (e) versión y tag (`1.0.0`), `make bundle`, `make test-install` y `make test-upgrade` desde la versión previa, (f) copia del `.env` con `ZTNMS_SECRET_KEY` y plan de respaldo fuera del servidor.
+
+## 5. Verificaciones de esta preparación (2026-11-18)
+
+| Verificación | Resultado |
+|---|---|
+| Suite completa (`pytest tests`, sin `test_import_volume` ni `cli_collect`/`counter_wrap`) sobre el árbol con la actualización masiva y los nodos simulados | **975 pasados, 2 saltados, 11 deseleccionados, código 0** |
+| Actualización masiva de nodos existentes (ADR-067) | commit `9996362`; 4 pruebas de integración, escenario de auditoría y 38 comprobaciones en Chromium + 1 de base de datos |
+| Nodos simulados de varias familias, de extremo a extremo (discovery completo/parcial/timeout, interfaces por UP, activación repetida, muestras, OID ausente, caída y recuperación) | commit `70706bb`; `tests/integration/test_family_flow.py` |
+| Resiliencia en el stack vivo con el laboratorio | commit `6abf61f`; 20/20, código 0 (sección 3 de `docs/bench/resilience-lab.md`) |
+| Bundle, instalación limpia y actualización | ver el informe final de la sesión (hashes y códigos) |
+
+**Límites de las pruebas simuladas:** el simulador es estático (las muestras de contadores avanzan, pero un enlace no «cae» solo): la caída de interfaz se inyecta donde el poller convierte la
+respuesta en muestra; la caída de nodos se provoca parando el contenedor del simulador. Nada de esto sustituye a un equipo real.
