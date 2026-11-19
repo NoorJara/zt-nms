@@ -1,9 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Verificar el resultado{% endblock %}
+{% from "discovery/_bulk_steps.html" import bulk_steps %}
+{% block title %}Verificar muestras{% endblock %}
 {% block content %}
-<h1>Verificar el resultado</h1>
+<h1>Verificar muestras</h1>
+{{ bulk_steps(4) }}
 <p class="muted">{{ label }} · {{ nodes_total }} nodos. Cuenta los ítems <strong>activos</strong> de estos nodos. Un ítem cuenta como <em>midiendo</em> cuando recibió una muestra válida <strong>posterior a su activación</strong>.
   <a href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">Avance de la importación</a></p>
+{% if not (counts.waiting or counts.measuring or counts.error) %}
+<p class="muted">{% if flt.query() %}No hay ítems activos con estos filtros. <a href="/m/discovery/bulk/{{ batch }}/results">Quitar filtros</a>
+{% else %}Aún no hay ítems activos en este lote. Vuelve a «Elegir qué monitorear» para activar ítems del catálogo guardado.{% endif %}</p>
+{% endif %}
 {% if activated is not none %}<p class="alert ok" role="status">{{ activated }} ítems activados. Las primeras muestras llegan según el intervalo de cada ítem.</p>{% endif %}
 <section class="card"{% if counts.waiting and not state %} hx-get="?{{ flt.query() | urlencode }}" hx-trigger="every 15s" hx-select="#counters" hx-target="#counters" hx-swap="outerHTML"{% endif %}>
   <div id="counters" class="tiles">
@@ -18,7 +24,7 @@
 <section class="card table-wrap">
   <h2>{{ labels[state] | capitalize }} ({{ total }})</h2>
   <table class="table compact">
-    <thead><tr><th>POP</th><th>Nodo</th><th>Categoría</th><th>Ítem</th><th>Detalle</th></tr></thead>
+    <thead><tr><th>Sitio</th><th>Nodo</th><th>Categoría</th><th>Ítem</th><th>Detalle</th></tr></thead>
     <tbody>{% for r in listing %}<tr>
       <td>{{ r.node.site }}</td><td><a href="/inventory/nodes/{{ r.node.id }}">{{ r.node.label }}</a></td><td>{{ r.category }}</td>
       <td><code>{{ r.metric_key }}</code>{% if r.instance %} <span class="muted small">{{ r.instance }}</span>{% endif %}</td>

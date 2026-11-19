@@ -154,6 +154,11 @@ def test_excel_route_from_inventario_scan_then_choose_what_to_monitor(
             data={"csrf_token": csrf_from(prev), "action": "review"},
         )
         assert c.status_code == 303
+        progress = c.headers["location"]
+        fragment = web.get(progress, headers={"HX-Request": "true"}).text
+        assert 'aria-current="step">Importar<' in fragment
+        assert "Cuando se creen los nodos" in fragment
+        assert f'href="/m/discovery/bulk/{batch}/review"' not in fragment
         assert run(_drain_jobs(settings)) == ["done"]
         name, nem, region = run(_stored(settings, ips[0]))
         assert (name, nem, region) == (f"CSG-{idx[0]:04d}-XX-LAB-TXW{idx[0]}", POP, REGION)
@@ -197,8 +202,9 @@ def test_excel_route_from_inventario_scan_then_choose_what_to_monitor(
         # 5. the result of the same batch shows «Elegir qué monitorear»
         prog = web.get(f"/m/discovery/bulk/{batch}/progress").text
         assert f'href="/m/discovery/bulk/{batch}/review"' in prog
+        assert 'aria-current="step">Descubrir<' in prog
         assert "Elegir qué monitorear" in prog
-        assert "no repite el barrido" in prog
+        assert "Estas pantallas no repiten el barrido" in prog
 
         # 6. the existing table works on what was observed (capabilities / saved policy), no new scan
         review = f"/m/discovery/bulk/{batch}/review"

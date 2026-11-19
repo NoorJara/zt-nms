@@ -1,0 +1,7 @@
+{% macro bulk_steps(current) -%}
+<ol class="batch-steps" aria-label="Pasos de incorporación">
+  {% for step in ('Importar', 'Descubrir', 'Elegir qué monitorear', 'Verificar muestras') %}
+  <li{% if loop.index == current %} aria-current="step"{% endif %}>{{ step }}</li>
+  {% endfor %}
+</ol>
+{%- endmacro %}

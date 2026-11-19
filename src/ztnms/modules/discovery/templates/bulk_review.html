@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "discovery/_bulk_steps.html" import bulk_steps %}
 {% block title %}Elegir qué monitorear{% endblock %}
 {% block content %}
 <h1>Elegir qué monitorear</h1>
+{{ bulk_steps(3) }}
 <p class="muted">{{ label }} · {{ total }} nodos. Esto trabaja sobre el <strong>catálogo que ya guardó el discovery</strong>: no vuelve a consultar los equipos, y repetir una activación no duplica nada ni cambia las excepciones de un nodo.
-  <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">Avance de la importación</a></p>
+  <a href="/m/discovery/bulk/{{ batch }}/results">Verificar muestras</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">Avance de la importación</a></p>
 {% if activated is not none %}<p class="alert ok" role="status">{{ activated }} ítems activados.</p>{% endif %}
 {% if closed is not none %}<p class="alert ok" role="status">Revisión cerrada: {{ closed }} nodos vuelven a seguir las políticas.</p>{% endif %}
 {% if retried is not none %}<p class="alert ok" role="status">Discovery reintentado en {{ retried }} nodos (no se activa nada por sí solo).</p>{% endif %}
@@ -14,7 +16,7 @@
     {% if flt.state or flt.site or flt.role or flt.family %}· <a href="?">quitar filtros</a>{% endif %}</p>
   {% if ssh_pending or ssh_changed %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh_pending }} nodos{% if ssh_changed %} (y {{ ssh_changed }} con la clave SSH cambiada){% endif %}: su SNMP sigue y puede activar lo ya descubierto; LLDP queda pendiente por identidad{% if lldp_waiting %} ({{ lldp_waiting }} nodos){% endif %}. <a href="/m/cli/access?batch={{ batch }}">Credenciales y acceso del lote</a> · <a href="/m/cli/hostkeys?batch={{ batch }}">Revisar y aceptar las claves SSH</a></p>{% endif %}
   <form method="get" class="row">
-    {% for name, label_ in (('site', 'POP'), ('role', 'Rol'), ('family', 'Familia'), ('state', 'Resultado del discovery')) %}
+    {% for name, label_ in (('site', 'Sitio'), ('role', 'Rol'), ('family', 'Familia'), ('state', 'Resultado del discovery')) %}
     <label>{{ label_ }} <select name="{{ name }}"><option value="">(todos)</option>
       {% for v, l in facets[name] %}<option value="{{ v }}"{% if flt[name] == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     {% endfor %}

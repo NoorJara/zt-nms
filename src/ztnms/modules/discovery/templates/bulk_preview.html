@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "discovery/_bulk_steps.html" import bulk_steps %}
 {% block title %}Importar — vista previa{% endblock %}
 {% block content %}
 <h1>Importar: vista previa</h1>
+{% if mode == 'nodes' %}{{ bulk_steps(1) }}{% endif %}
 {% if request.query_params.get('done') %}<p class="alert ok">{{ counts.added }} nodos agregados; su incorporación corre en segundo plano (ver <a href="/inventory/nodes">Nodos</a>).</p>{% endif %}
 <p><strong>{{ counts.pending }}</strong> por agregar · <strong>{{ counts.duplicate }}</strong> duplicados · {% if counts.conflict %}<strong>{{ counts.conflict }}</strong> en conflicto · {% endif %}<strong>{{ counts.invalid }}</strong> con error
   {% if counts.added %}· {{ counts.added }} agregados{% endif %}{% if counts.rejected %}· {{ counts.rejected }} descartados{% endif %}</p>

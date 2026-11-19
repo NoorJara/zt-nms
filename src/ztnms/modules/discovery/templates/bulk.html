@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "discovery/_bulk_steps.html" import bulk_steps %}
 {% block title %}Importar nodos{% endblock %}
 {% block content %}
 <h1>Importar nodos</h1>
+{% if mode == 'nodes' %}{{ bulk_steps(1) }}{% endif %}
 <nav class="tabs" id="import-mode" aria-label="Qué desea hacer">
   {% if mode == 'update' %}<a href="/m/discovery/bulk">Importar nodos nuevos</a> · <strong>Actualizar nodos existentes</strong>
   {% else %}<strong>Importar nodos nuevos</strong> · <a href="/m/discovery/bulk?mode=update">Actualizar nodos existentes</a>{% endif %}

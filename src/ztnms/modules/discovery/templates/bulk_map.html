@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "discovery/_bulk_steps.html" import bulk_steps %}
 {% block title %}Importar nodos — columnas{% endblock %}
 {% block content %}
 <h1>{% if mode == 'update' %}Actualizar nodos existentes: columnas y campos{% else %}Importar nodos: asignar columnas{% endif %}</h1>
+{% if mode == 'nodes' %}{{ bulk_steps(1) }}{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <p class="muted">Hoja «{{ up.sheet }}»: {{ up.row_count }} filas, {{ up.columns | length }} columnas. El archivo no se guardó: solo se
   conservan estas celdas hasta la vista previa. Asigne cada dato a su columna; lo que no asigne se ignora. {% if mode == 'update' %}Nada cambia hasta confirmar la vista previa.{% else %}Nada se crea hasta confirmar la vista previa.{% endif %}</p>

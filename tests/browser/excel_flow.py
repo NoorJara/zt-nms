@@ -35,6 +35,10 @@ def selected(page: Page, target: str) -> str:
     )
 
 
+def current_step(page: Page) -> str:
+    return page.locator('.batch-steps [aria-current="step"]').inner_text()
+
+
 def node_rows(page: Page) -> int:
     return page.locator(".node-pick").count()
 
@@ -70,6 +74,7 @@ with sync_playwright() as p:
     )
     shot(page, "1-cargar")
 
+    ok(current_step(page) == "Importar", "import: the current step is visible from the menu")
     # 2. upload the Excel (with the saved credential chosen for the batch)
     page.set_input_files('input[name="file"]', XLSX)
     page.select_option('select[name="snmp1"]', label=f"{CRED} (v2c)")
@@ -95,6 +100,7 @@ with sync_playwright() as p:
         "«asignar columnas»: no policy and no «Qué monitorear» table",
     )
     ok('name="mode" value="pops"' not in html, "no «solo POPs» option on the mapping screen")
+    ok(current_step(page) == "Importar", "column mapping remains in the import step")
     shot(page, "2-asignar-columnas")
     page.click('button:has-text("Vista previa")')
     page.wait_for_load_state()
@@ -109,6 +115,7 @@ with sync_playwright() as p:
         "row 3: no site, and the screen says so",
     )
     ok("built-in method" not in html, "preview: no template artefact in the counts")
+    ok(current_step(page) == "Importar", "the preview remains in the import step")
     shot(page, "3a-vista-previa-sin-sitio")
     page.fill('input[aria-label="Sitio de la línea 4"]', "txx02")
     page.click('form:has(input[aria-label="Sitio de la línea 4"]) >> button:has-text("Corregir")')
@@ -129,10 +136,7 @@ with sync_playwright() as p:
 
     # 4. descubrir: the progress screen follows the job; «Elegir qué monitorear» is visible
     ok("/progress" in page.url, "confirming goes to the progress screen")
-    ok(
-        page.locator('a:has-text("Elegir qué monitorear")').count() == 1,
-        "«Elegir qué monitorear» is visible on the progress screen",
-    )
+    ok(current_step(page) in ("Importar", "Descubrir"), "progress shows the actual job phase")
     batch = page.url.split("/bulk/")[1].split("/")[0]
     deadline = time.time() + 240
     while time.time() < deadline:
@@ -146,6 +150,11 @@ with sync_playwright() as p:
     ok(
         "Terminada" in txt and "3 nodos creados" in txt,
         f"the import finished with 3 nodes created ({txt[:60]!r})",
+    )
+    ok(current_step(page) == "Descubrir", "finished discovery keeps the current step visible")
+    ok(
+        page.locator('#import-progress a[href$="/review"]').count() == 1,
+        "discovery offers the next action for a batch with nodes",
     )
     shot(page, "4-progreso-terminado")
 
@@ -183,6 +192,7 @@ with sync_playwright() as p:
         and page.locator('select[name="policy"]').count() == 1,
         "columns Encontrada / No observada / Pendiente and a saved policy",
     )
+    ok(current_step(page) == "Elegir qué monitorear", "review shows the current step")
     shot(page, "6a-elegir")
     page.check('input[name="cap_base__uptime"]')
     page.click('button:has-text("Ver qué se activaría")')
@@ -198,6 +208,10 @@ with sync_playwright() as p:
     page.click('button:has-text("Confirmar y activar")')
     page.wait_for_load_state()
     ok("ítems activados" in page.content(), "confirming activates the chosen items")
+    ok(
+        "/results" in page.url and current_step(page) == "Verificar muestras",
+        "activation goes directly to the samples step",
+    )
     shot(page, "6b-activado")
 
     # 6. verificar muestras: the poller reads the activated items; the first valid samples show up
@@ -218,6 +232,13 @@ with sync_playwright() as p:
         f"verify: {measuring} item(s) already «midiendo» (first valid samples from the lab)",
     )
     shot(page, "7-verificar-muestras")
+    page.set_viewport_size({"width": 390, "height": 844})
+    ok(
+        current_step(page) == "Verificar muestras"
+        and page.locator(".batch-steps").evaluate("(list) => list.scrollWidth <= list.clientWidth"),
+        "the step list fits on a narrow screen",
+    )
+    page.set_viewport_size({"width": 1400, "height": 1000})
 
     # 7. the site is a node datum: change it for several nodes at once; the emptied site goes on its own
     page.goto(f"{BASE}/inventory/nodes?pop=ZL508")

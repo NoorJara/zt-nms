@@ -1,19 +1,30 @@
-<section class="card"{% if job.status in ('queued', 'running') %} hx-get="/m/discovery/bulk/{{ batch }}/progress" hx-trigger="every 2s" hx-target="#import-progress" hx-swap="innerHTML"{% endif %}>
+{% from "discovery/_bulk_steps.html" import bulk_steps %}
+{% set active = job.status in ('queued', 'running') %}
+{% if job.discover %}{{ bulk_steps(1 if job.phase == 'create' else 2) }}{% endif %}
+<section class="card"{% if active %} hx-get="/m/discovery/bulk/{{ batch }}/progress" hx-trigger="every 2s" hx-target="#import-progress" hx-swap="innerHTML"{% endif %}>
   <h2>{{ {'queued': 'En cola', 'running': 'En curso', 'done': 'Terminada', 'failed': 'Falló', 'cancelled': 'Cancelada'}[job.status] }}
-    <span class="muted small">· fase: {{ 'creando POPs y nodos' if job.phase == 'create' else 'incorporando nodos (discovery escalonado)' }}</span></h2>
+    <span class="muted small">· fase: {{ 'creando sitios y nodos' if job.phase == 'create' else 'descubriendo nodos por tandas' }}</span></h2>
   <progress max="100" value="{{ job.percent }}" aria-label="avance">{{ job.percent }}%</progress>
   <p>{{ job.done }} de {{ job.total }} filas procesadas ({{ job.percent }}%) · <strong>{{ job.nodes_created }}</strong> nodos creados.</p>
   {% if job.discover %}<p>Discovery: {{ job.queued_for_discovery }} de {{ job.to_discover }} nodos lanzados · {{ job.discovered }} incorporados.
     {% if disc_total %}<br><span class="small">Resultado: {% for k, l in disc_labels.items() %}{{ l }} <strong>{{ disc[k] }}</strong>{{ ' · ' if not loop.last }}{% endfor %}.</span>{% endif %}</p>{% endif %}
   {% if job.message %}<p class="muted">{{ job.message }}</p>{% endif %}
   {% if ssh and (ssh.pending or ssh.changed) %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh.pending }} nodos de este lote esperan que se acepte su clave SSH{% if ssh.changed %}; {{ ssh.changed }} con la clave cambiada{% endif %}. Su discovery SNMP sigue; LLDP queda pendiente por identidad. <a href="/m/cli/access?batch={{ batch }}">Credenciales y acceso del lote</a> · <a href="/m/cli/hostkeys?batch={{ batch }}">Revisar y aceptar las claves</a></p>{% endif %}
-  {% if job.status in ('queued', 'running') %}
+  {% if active %}
   <form method="post" action="/m/discovery/bulk/{{ batch }}/cancel" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Cancelar (lo ya creado se conserva)</button>
   </form>
     {% endif %}
-  {% if job.discover %}<p><a class="button-link{% if job.status not in ('queued', 'running') %} primary{% endif %}" href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a> <a href="/m/discovery/bulk/{{ batch }}/results">Verificar el resultado</a>
-    <span class="muted small">{% if job.status in ('queued', 'running') %}Puede entrar ya: trabaja sobre lo que el escaneo lleva guardado; no repite el barrido.{% else %}Trabaja sobre lo observado: no repite el barrido y no activa nada hasta que usted confirme.{% endif %}</span></p>{% endif %}
-  {% if job.status not in ('queued', 'running') %}
+  {% if job.discover and disc_total %}
+  <p><a class="button-link{% if not active %} primary{% endif %}" href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a>
+    <a href="/m/discovery/bulk/{{ batch }}/results">Verificar muestras</a></p>
+  <p class="muted small">{% if active %}Puedes revisar el catálogo a medida que se guarda. Los nodos pendientes se pueden revisar más adelante.
+    {% else %}Revisa el catálogo guardado y el estado de cada nodo antes de activar ítems.{% endif %} Estas pantallas no repiten el barrido.</p>
+  {% elif active and job.discover %}
+  <p class="muted small">Cuando se creen los nodos, podrás revisar el catálogo del lote.</p>
+  {% elif not job.discover %}
+  <p class="muted small">Este lote solo crea nodos. Puedes iniciar su descubrimiento desde Inventario → Nodos.</p>
+  {% endif %}
+  {% if not active %}
   <p><a href="/m/discovery/bulk/{{ batch }}">Ver el resultado fila por fila</a> · <a href="/inventory/nodes">Nodos</a></p>{% endif %}
 </section>

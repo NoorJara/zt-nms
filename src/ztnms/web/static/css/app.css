@@ -87,6 +87,12 @@ h2.h3 { font-size: 1.05rem; margin: 0 0 .2rem; }
 .tabs { gap: .3rem; flex-wrap: wrap; margin: .5rem 0; }
 .tabs a { padding: .3rem .7rem; border: 1px solid var(--border); border-radius: 4px; text-decoration: none; }
 .tabs a.active { border-color: var(--accent); font-weight: 600; }
+.batch-steps { display: flex; flex-wrap: wrap; gap: .35rem 2rem; margin: .75rem 0;
+  padding: .65rem 1rem .65rem 2rem; border-bottom: 1px solid var(--border); }
+.batch-steps [aria-current="step"] { font-weight: 700; color: var(--accent); }
+@media (max-width: 32rem) {
+  .batch-steps { flex-direction: column; }
+}
 label.item { display: inline-flex; margin: .1rem .6rem .1rem 0; }
 label.item.rec { font-weight: 600; }
 input.interval { width: 4.5rem; padding: .1rem .3rem; }

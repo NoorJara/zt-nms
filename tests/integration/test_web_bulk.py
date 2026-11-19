@@ -172,7 +172,11 @@ def test_csv_of_50_lab_nodes_with_preview_and_duplicates(
     r = web.post(f"{base}/confirm", data={"csrf_token": token})
     assert r.status_code == 303, r.text
     assert run(_drain_jobs(settings)) == ["done"]  # the import runs in the background
-    assert f"{N - 1}</strong> nodos creados" in web.get(r.headers["location"]).text
+    completed = web.get(r.headers["location"]).text
+    assert f"{N - 1}</strong> nodos creados" in completed
+    assert 'aria-current="step"' not in completed
+    assert "Este lote solo crea nodos" in completed
+    assert f'href="{base}/review"' not in completed
     run(_queue_discovery(settings, site))  # every node goes through the full discovery
     drain(settings)
     nodes_page = web.get(f"/inventory/nodes?site={site}").text

@@ -1149,3 +1149,9 @@ Origen: `docs/zt-nms-auditoria-para-claude.zip` (commit auditado `2c4771d`). Se 
 - «Actualizar nodos existentes» confirma los cambios de inventario sin solicitar etapas de descubrimiento por defecto. Conserva el identificador, el historial, las muestras, los campos sin elegir y la selección de monitoreo.
 - Si la vista previa incluye cambios de IP de gestión o credencial SNMP primaria, se ofrece una casilla desmarcada. Si el operador la marca, la confirmación encola `identify` y sus etapas dependientes para los nodos elegibles que realmente cambiaron.
 - Los resultados indican si se encoló el redescubrimiento. Siguen vigentes la revalidación, el reconocimiento del alcance de sitios compartidos y los reintentos idempotentes de ADR-067.
+
+## ADR-074 · 2026-11-19 · aceptada · Orientación en la incorporación de nodos
+
+- Los cuatro pasos se muestran en las pantallas existentes. El paso activo se marca con `aria-current="step"`. El fragmento HTMX de progreso cambia de Importar a Descubrir según la fase del trabajo. Los estados del lote y la evidencia por nodo conservan su significado.
+- Desde progreso, se puede pasar a la selección cuando el lote ya tiene nodos. Una verificación vacía indica cómo activar ítems o quitar el filtro. La activación confirmada sigue llevando a la verificación de muestras.
+- Los trabajos de solo creación muestran su propia salida hacia Inventario → Nodos. La actualización de nodos existentes conserva su recorrido. Sin cambios de rutas, esquema, descubrimiento ni recolección.
