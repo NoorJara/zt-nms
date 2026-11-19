@@ -35,7 +35,8 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 - ✅ Credenciales centralizadas y asignación masiva con alcance, vista previa y reintento por nodo (ADR-071 y ADR-072).
 - ✅ En «Actualizar nodos existentes», guardar inventario deja el redescubrimiento como acción explícita. El resultado distingue si se encoló (ADR-073).
 - ✅ Mostrar el paso actual y la siguiente acción en **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** (ADR-074).
-- ⬜ Ajustar los nombres de las políticas y los textos residuales de «POP» cuando se refieran al sitio asociado al nodo. Revisar pantallas pequeñas e indicadores por nodo en los recorridos tocados.
+- ✅ Distinguir «Cómo recolectar» y «Qué monitorear» en el menú Monitoreo. Usar «Sitio» para el alcance en esas pantallas (ADR-075).
+- ⬜ Revisar los textos residuales de «POP» en inventario, importación y credenciales cuando se refieran al sitio asociado al nodo. Revisar pantallas pequeñas e indicadores por nodo en esos recorridos.
 - ⬜ Medir importación y asignación en lotes del orden de 500 nodos y verificar el retorno a operaciones largas.
 - ⬜ Definir el alcance de M7b y la versión de entrega. La matriz de datos reales, instalación y respaldos está en [CIERRE-V1.md](CIERRE-V1.md).
 

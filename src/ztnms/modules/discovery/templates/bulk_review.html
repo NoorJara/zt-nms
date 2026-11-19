@@ -137,7 +137,7 @@
     <p class="muted small">Se activa por tandas sobre el catálogo guardado. Lo que quede «pendiente» se puede activar cuando termine su discovery: vuelva a aplicar la misma selección. El botón de confirmar solo funciona con los números que usted acaba de ver.</p>
   </section>
 </form>
-{% if if_saved %}<p class="alert ok" role="status">Política «{{ if_saved }}» guardada: ya se puede aplicar a futuros descubrimientos desde «Selección de monitoreo».</p>{% endif %}
+{% if if_saved %}<p class="alert ok" role="status">Política «{{ if_saved }}» guardada: ya se puede aplicar a futuros descubrimientos desde <a href="/policies">Qué monitorear</a>.</p>{% endif %}
 {% if if_error %}<p class="alert error" role="alert">{{ if_error }}</p>{% endif %}
 {% if plan %}
 <section class="card">

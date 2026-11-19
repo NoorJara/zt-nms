@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}{{ title }}{% endblock %}
+{% block title %}Cómo recolectar · {{ title }}{% endblock %}
 {% block content %}
-<h1>{{ title }}</h1>
+<h1>Cómo recolectar · {{ title }}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <p class="muted">Vacío / «heredar» = toma el valor del alcance menos específico.
 {% if scope.value in ('site', 'node') %}El perfil SNMP y el método CLI de un {{ scope.label }} se editan en su ficha.{% endif %}</p>
@@ -46,7 +46,7 @@
       max-repetitions {{ conservative.snmp_max_repetitions }}, timeout {{ conservative.snmp_timeout_s }} s.</p>{% endif %}
   </section>
   {% endfor %}
-  <div class="row"><button type="submit" class="primary">Guardar política</button><a href="/inventory/policies">Volver</a></div>
+  <div class="row"><button type="submit" class="primary">Guardar política</button><a href="/inventory/policies">Volver a Cómo recolectar</a></div>
 </form>
 {% if scope.value != 'global' %}
 <form method="post" action="/inventory/policies/{{ scope.value }}/{{ key }}/delete" class="inline">

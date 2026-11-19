@@ -1,18 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Políticas{% endblock %}
+{% block title %}Cómo recolectar{% endblock %}
 {% block content %}
-<h1>Políticas</h1>
+<h1>Cómo recolectar</h1>
 {% if request.query_params.get('saved') %}<p class="alert ok">Política guardada. Se aplica en el próximo discovery de cada nodo.</p>{% endif %}
 {% if request.query_params.get('deleted') %}<p class="alert ok">Política borrada: ese alcance vuelve a heredar.</p>{% endif %}
-<p class="muted">Una política dice <strong>cómo y cuándo</strong> recolectar, nunca qué OIDs o métricas (eso sale del catálogo
-  de cada equipo). Se hereda global → POP → rol → nodo; gana la más específica, campo por campo.</p>
+<p class="muted">Ajusta intervalos de recolección, tiempos de espera, reintentos y límites del descubrimiento. Los valores se heredan
+  en orden global → sitio → rol → nodo. Para cada campo se usa el valor más específico.</p>
 <section class="card table-wrap">
   <table class="table">
     <thead><tr><th>Alcance</th><th>Destino</th><th>Valores propios</th><th></th></tr></thead>
     <tbody>
     {% for p in rows %}
     <tr>
-      <td>{{ {'global': 'global', 'site': 'POP', 'role': 'rol', 'node': 'nodo'}[p.scope] }}</td>
+      <td>{{ {'global': 'global', 'site': 'sitio', 'role': 'rol', 'node': 'nodo'}[p.scope] }}</td>
       <td>{% if p.scope == 'site' %}{{ sites.get(p.site_id) }}{% elif p.scope == 'role' %}{{ p.role }}{% elif p.scope == 'node' %}<a href="/inventory/nodes/{{ p.node_id }}">{{ nodes.get(p.node_id) }}</a>{% else %}todos los nodos{% endif %}</td>
       <td class="small">{% for k, v in p.settings.items() %}{{ labels[k][1] }} = <code>{{ v }}</code>{% if not loop.last %} · {% endif %}{% else %}<span class="muted">(ninguno)</span>{% endfor %}</td>
       <td><a href="/inventory/policies/{{ p.scope }}/{{ p.site_id or p.role or p.node_id or 'all' }}">Editar</a></td>
@@ -30,10 +30,10 @@
     {% for r in roles %}<a href="/inventory/policies/role/{{ r.value }}">Rol {{ r.value }}</a>{% endfor %}
   </div>
   <form method="get" class="row" action="/inventory/policies/site/0" id="site-pick">
-    <span class="muted small">POP:</span>
+    <span class="muted small">Sitio</span>
     {% for sid, name in sites.items() %}<a href="/inventory/policies/site/{{ sid }}">{{ name }}</a>{% endfor %}
   </form>
-  <p class="muted small">La política de un nodo se edita desde su página («Política»).</p>
+  <p class="muted small">Para ajustar un nodo, abre «Política efectiva» en su ficha.</p>
 </section>
 <section class="card">
   <h2>Presupuesto de discovery</h2>

@@ -32,7 +32,7 @@ SCOPE_LABELS = {
     "node": "este nodo",
     "nodes": "los nodos seleccionados",
     "vendor": "el vendor",
-    "pop": "el POP",
+    "pop": "el sitio",
     "role": "el rol",
     "lote": "el lote de importación",
 }

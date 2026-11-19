@@ -1155,3 +1155,9 @@ Origen: `docs/zt-nms-auditoria-para-claude.zip` (commit auditado `2c4771d`). Se 
 - Los cuatro pasos se muestran en las pantallas existentes. El paso activo se marca con `aria-current="step"`. El fragmento HTMX de progreso cambia de Importar a Descubrir según la fase del trabajo. Los estados del lote y la evidencia por nodo conservan su significado.
 - Desde progreso, se puede pasar a la selección cuando el lote ya tiene nodos. Una verificación vacía indica cómo activar ítems o quitar el filtro. La activación confirmada sigue llevando a la verificación de muestras.
 - Los trabajos de solo creación muestran su propia salida hacia Inventario → Nodos. La actualización de nodos existentes conserva su recorrido. Sin cambios de rutas, esquema, descubrimiento ni recolección.
+
+## ADR-075 · 2026-11-19 · aceptada · Distinguir las políticas en el menú Monitoreo
+
+- «Cómo recolectar» abre `/inventory/policies` para intervalos, espera, reintentos y límites del descubrimiento. «Qué monitorear» abre `/policies` para elegir qué capacidades del catálogo activar.
+- Los encabezados siguen los nombres del menú. La selección por lote enlaza a «Qué monitorear» después de guardar una política reutilizable. Las dos pantallas usan «Sitio» para el alcance sobre los nodos de un sitio.
+- Se conservan las URL, el modelo de políticas y los permisos existentes. El menú sigue siendo la entrada compartida.
