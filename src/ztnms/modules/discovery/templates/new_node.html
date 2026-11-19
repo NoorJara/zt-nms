@@ -3,7 +3,7 @@
 {% block title %}Agregar nodo{% endblock %}
 {% block content %}
 <h1>Agregar nodo</h1>
-<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>POP</strong> (el sitio donde está: su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El resto (nombre, acceso CLI, pistas) está en «Avanzado» y se descubre solo.</p>
+<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>sitio</strong> (su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El resto (nombre, acceso CLI, pistas) está en «Avanzado» y se descubre solo.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <section class="card narrow-card wide">
   <form method="post" action="/m/discovery/nodes/new" class="form" id="node-form">
@@ -11,7 +11,7 @@
     <div class="row">
       <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
       <label>IP safe <span class="muted small">(opcional; red de administración)</span> <input name="safe_ip" value="{{ form.get('safe_ip', '') }}" placeholder="10.1.0.1"></label>
-      <label>POP <span class="muted small">(nemónico; escriba para buscar)</span>
+      <label>Sitio <span class="muted small">(nemónico; escriba para buscar)</span>
         <input name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
         <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
       </label>
@@ -23,17 +23,17 @@
       </label>
     </div>
     <details class="advanced"{% if form.get('pop_name') or form.get('pop_tipo') or form.get('pop_lat') or form.get('pop_lon') %} open{% endif %}>
-      <summary>Datos del sitio, si el POP es nuevo (se crea solo con ese nemónico)</summary>
+      <summary>Datos del sitio si es nuevo (se crea solo con ese nemónico)</summary>
       <div class="row">
-        <label>Nombre del POP <input name="pop_name" maxlength="120" value="{{ form.get('pop_name', '') }}" placeholder="(por defecto, el nemónico)"></label>
+        <label>Nombre del sitio <input name="pop_name" maxlength="120" value="{{ form.get('pop_name', '') }}" placeholder="(por defecto, el nemónico)"></label>
         <label>Tipo <select name="pop_tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if form.get('pop_tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
         <label>Latitud <input name="pop_lat" inputmode="decimal" value="{{ form.get('pop_lat', '') }}" placeholder="-33.4489"></label>
         <label>Longitud <input name="pop_lon" inputmode="decimal" value="{{ form.get('pop_lon', '') }}" placeholder="-70.6693"></label>
       </div>
-      <p class="muted small">Si el POP ya existe, estos datos no se usan. Las coordenadas también pueden llegar después desde una fuente de datos.</p>
+      <p class="muted small">Si el sitio ya existe, estos datos no se usan. Las coordenadas también pueden llegar después desde una fuente de datos.</p>
     </details>
     <div class="row">
-      {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, form.get('snmp_credential_id'), '(heredar del POP / por defecto' ~ (': ' ~ default.name if default else '') ~ ')') }}
+      {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, form.get('snmp_credential_id'), '(heredar del sitio / por defecto' ~ (': ' ~ default.name if default else '') ~ ')') }}
     </div>
     <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('cli_method') or form.get('cli_port') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
       <summary>Avanzado: nombre, credencial SNMP de respaldo, acceso CLI y pistas de vendor/modelo</summary>

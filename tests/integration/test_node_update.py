@@ -361,7 +361,7 @@ def test_fields_validations_unassigned_columns_and_unknown_values(settings: Sett
             for expected in (
                 "rol desconocido",
                 "tipo de nodo desconocido",
-                "no existe (créelo antes",
+                "no existe. Créelo antes al incorporar un nodo",
                 "la credencial SNMP «no-existe» no existe",
                 "la credencial CLI «no-cli» no existe",
                 "acceso CLI desconocido",

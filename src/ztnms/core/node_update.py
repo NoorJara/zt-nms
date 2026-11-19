@@ -88,7 +88,7 @@ TARGETS: dict[str, Target] = {
     ),
     "safe_ip": Target("IP safe", ("ip_safe", "ip safe", "ip_segura", "safe_ip")),
     "pop": Target(
-        "Sitio (nemónico del POP de destino)",
+        "Sitio (nemónico del sitio de destino)",
         ("sitio", "pop", "nemonico", "nemónico", "site", "equipo_pop"),
     ),
     "role": Target("Rol", ("rol", "role")),
@@ -142,7 +142,7 @@ FIELDS: dict[str, FieldDef] = {f.key: f for f in (
     FieldDef("name", "Nombre", ("new_name",), "node", True, "inventory", "El nombre que le da el operador; «[borrar]» vuelve al sysName descubierto."),
     FieldDef("ip", "IP de gestión", ("new_ip",), "node", False, "identify", "Cambia la IP del MISMO nodo (conserva su historial y su monitoreo)."),
     FieldDef("safe_ip", "IP safe", ("safe_ip",), "node", True, "inventory"),
-    FieldDef("site", "Sitio del nodo", ("pop",), "node", False, "inventory", "Mueve el nodo a otro POP que ya existe."),
+    FieldDef("site", "Sitio del nodo", ("pop",), "node", False, "inventory", "Mueve el nodo a otro sitio que ya existe."),
     FieldDef("role", "Rol", ("role",), "node", False, "inventory"),
     FieldDef("tipo", "Tipo de nodo", ("tipo",), "node", True, "inventory", "Un tipo puesto aquí es manual: la sugerencia automática no lo reemplaza."),
     FieldDef("snmp", "Credencial SNMP primaria", ("snmp",), "node", True, "identify", "Por nombre de una credencial guardada; «[borrar]» vuelve a heredar la del sitio."),
@@ -371,7 +371,7 @@ def _node_changes(
             code = pops.validate_nemonico(text)
             target = lk.by_nem.get(code) if code else None
             if target is None:
-                problems.append(f"el POP «{text}» no existe (créelo antes en «POPs»)")
+                problems.append(f"el sitio «{text}» no existe. Créelo antes al incorporar un nodo")
             elif target.id != node.site_id:
                 cur_site = lk.sites.get(node.site_id)
                 out.append(

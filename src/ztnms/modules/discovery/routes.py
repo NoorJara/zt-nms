@@ -97,7 +97,7 @@ async def _resolve_pop(db: Any, form: dict[str, str]) -> int:
     optional site data of the form)."""
     code = pops.validate_nemonico(form.get("pop", ""))
     if code is None:
-        raise inv.InventoryError("Indique el POP (nemónico) del nodo.")
+        raise inv.InventoryError("Indique el sitio (nemónico) del nodo.")
     site = await pops.by_nemonico(db, code)
     if site is not None:
         return int(site.id)

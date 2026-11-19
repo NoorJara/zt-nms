@@ -12,11 +12,11 @@ from __future__ import annotations
 COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("ip_gestion", "sí", "IP con la que se monitorea el nodo (SNMP/CLI). Es la clave: no puede repetirse."),
     ("ip_safe", "no", "Segunda IP (red de administración/segura). Solo informativa por ahora."),
-    ("sitio", "sí", "Nemónico del POP donde está el nodo (p. ej. FS764). Si no existe, se crea."),
+    ("sitio", "sí", "Nemónico del sitio donde está el nodo (p. ej. FS764). Si no existe, se crea."),
     ("nodo", "no", "Nombre/hostname. Si se deja vacío lo descubre el discovery."),
     ("tipo_nodo", "no", "ATN, ACSR, R6K, PE u OTRO. Informa y filtra; da el rol por defecto."),
-    ("latitud", "no", "Latitud del POP (grados decimales; -33.45 o -33,45)."),
-    ("longitud", "no", "Longitud del POP (grados decimales; -70.66 o -70,66)."),
+    ("latitud", "no", "Latitud del sitio (grados decimales; -33.45 o -33,45)."),
+    ("longitud", "no", "Longitud del sitio (grados decimales; -70.66 o -70,66)."),
     ("credencial_snmp_primaria", "no", "Nombre de una credencial SNMP ya guardada."),
     ("credencial_snmp_respaldo", "no", "Nombre de otra credencial SNMP guardada: se prueba si la primaria no responde."),
     ("credencial_cli_primaria", "no", "Nombre de una credencial CLI (SSH/Telnet) ya guardada."),
@@ -26,11 +26,11 @@ COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("rol", "no", "PE, P, agregacion, acceso, transporte u otro. Vacío = el que da tipo_nodo."),
     ("vendor", "no", "Pista del fabricante (se verifica contra lo que dice el equipo)."),
     ("modelo", "no", "Pista del modelo (se verifica contra lo que dice el equipo)."),
-    ("nombre_sitio", "no", "Nombre del POP (solo si el POP es nuevo; por defecto, el nemónico)."),
-    ("tipo_sitio", "no", "Tipo del POP: RE, POP, NOC o DATACENTER."),
-    ("region", "no", "Región del POP."),
-    ("comuna", "no", "Comuna del POP."),
-    ("direccion_sitio", "no", "Dirección del POP."),
+    ("nombre_sitio", "no", "Nombre del sitio (solo si el sitio es nuevo; por defecto, el nemónico)."),
+    ("tipo_sitio", "no", "Tipo del sitio: RE, POP, NOC o DATACENTER."),
+    ("region", "no", "Región del sitio."),
+    ("comuna", "no", "Comuna del sitio."),
+    ("direccion_sitio", "no", "Dirección del sitio."),
 )  # fmt: skip
 
 HEADER = tuple(c for c, _r, _d in COLUMNS)

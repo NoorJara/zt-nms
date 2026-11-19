@@ -182,7 +182,7 @@ ORIGIN_TEXT = {
     "builtin": "de fábrica",
     "env": "techo del servidor",
     "global": "la política global",
-    "site": "la política del POP",
+    "site": "la política del sitio",
     "role": "la política del rol",
     "default": "el valor por defecto",
 }

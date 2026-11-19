@@ -6,7 +6,7 @@
   <p><strong>{{ prev.to_write }}</strong> de {{ prev.nodes }} nodo(s) cambiarán: en <strong>{{ prev.changes_value }}</strong> cambia el valor efectivo
     y en {{ prev.inherited_same }} ya valía eso por herencia (se les fija la anulación de todos modos).
     {{ prev.already_set }} ya tenían esa anulación y no se tocan. Ítem afectado: «{{ label }}».</p>
-  <p class="muted small">Es una anulación de cada nodo (la capa más específica); no se crea ni se modifica ninguna política del POP, del rol, la global ni la de fábrica.</p>
+  <p class="muted small">Es una anulación de cada nodo (la capa más específica); no se crea ni se modifica ninguna política del sitio, del rol, la global ni la de fábrica.</p>
   {% if prev.to_write %}
   <form method="post" action="/policies/node-item/apply" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">

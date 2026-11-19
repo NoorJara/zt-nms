@@ -103,7 +103,7 @@ def test_the_screen_is_a_yes_no_per_item_with_the_effective_value(
     html = web.get(f"/inventory/policies/node/{node}").text
     assert 'type="checkbox"' in html
     assert '<option value="inherit">' not in html  # no third option (heredar / sí / no)
-    assert "heredado de: la política del POP" in html  # optics: from the site
+    assert "heredado de: la política del sitio" in html  # optics: from the site
     assert "heredado de: de fábrica" in html  # the rest
     optics = re.search(r'id="row-discover_optics".*?</div>', html, re.S).group(0)  # type: ignore[union-attr]
     assert "checked" not in optics  # effective value: off
@@ -152,7 +152,7 @@ def test_volver_a_heredar_removes_only_that_override(web: TestClient, settings: 
         f"/inventory/policies/node/{node}/field/discover_optics/reset", data={"csrf_token": token}
     )
     assert r.status_code == 200
-    assert "heredado de: la política del POP" in r.text  # back to the site's value (off)
+    assert "heredado de: la política del sitio" in r.text  # back to the site's value (off)
     assert "Volver a heredar" not in r.text
     assert "checked" not in r.text
     assert run(_node_settings(settings, node)) == {"discover_mpls": False}

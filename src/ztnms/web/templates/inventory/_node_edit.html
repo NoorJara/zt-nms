@@ -5,7 +5,7 @@
   {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
   <div class="row">
     <label>IP de gestión <input name="mgmt_ip" required value="{{ f.get('mgmt_ip', node.mgmt_ip) }}"></label>
-    <label>POP (nemónico) <span class="muted small">(vacío = no cambiar{% if node_site %}; hoy: {{ node_site.nemonico or node_site.name }}{% endif %})</span>
+    <label>Sitio (nemónico) <span class="muted small">(vacío = no cambiar{% if node_site %}; hoy: {{ node_site.nemonico or node_site.name }}{% endif %})</span>
       <input name="pop" list="edit-pop-list" maxlength="20" autocomplete="off" value="{{ f.get('pop', '') }}" placeholder="{{ node_site.nemonico if node_site and node_site.nemonico else '' }}">
       <datalist id="edit-pop-list">{% for s in pop_options %}<option value="{{ s.nemonico }}">{{ s.name }}</option>{% endfor %}</datalist>
     </label>
@@ -19,7 +19,7 @@
     </label>
   </div>
   <div class="row">
-    {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, f.get('snmp_credential_id', node.snmp_credential_id), '(heredar del POP / por defecto)') }}
+    {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, f.get('snmp_credential_id', node.snmp_credential_id), '(heredar del sitio / por defecto)') }}
   </div>
   <details class="advanced"{% if node.snmp_credential_alt_id or node.cli_method or node.cli_port or f.get('cli_method') or f.get('cli_port') %} open{% endif %}>
     <summary>Avanzado: credencial SNMP de respaldo y acceso CLI</summary>

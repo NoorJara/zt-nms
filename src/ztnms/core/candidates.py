@@ -380,10 +380,10 @@ async def preview_mapped(
                     pop_site, nem = named, named.nemonico
                 else:
                     problems.append(
-                        f"el POP «{col_pop}» no existe y no es un nemónico válido ({ext.reason})"
+                        f"el sitio «{col_pop}» no existe y no es un nemónico válido ({ext.reason})"
                     )
             else:
-                notes.append(f"nemónico dudoso ({ext.reason}): queda sin POP")
+                notes.append(f"nemónico dudoso ({ext.reason}): queda sin sitio")
         elif ext.status == "none" and options.mode == "pops":
             problems.append("la fila no tiene nemónico")
         if pop_site is None and nem is None and not col_pop and options.default_pop_id:
@@ -459,7 +459,7 @@ async def preview_mapped(
                 if d.startswith("coordenadas")
             ]
             if cdiff:
-                notes.append("POP «" + str(nem) + "»: " + cdiff[0])
+                notes.append("Sitio «" + str(nem) + "»: " + cdiff[0])
         if options.mode == "pops":
             key = nem or ""
             if not problems:
@@ -495,11 +495,12 @@ async def preview_mapped(
                         problems = ["ya existe un nodo con esa IP (sin cambios)"]
                     elif options.on_existing == "update":
                         action = "update"
-                        notes.append(f"se moverá de «{cur_nem or 'sin POP'}» a «{nem}»")
+                        notes.append(f"se moverá de «{cur_nem or 'sin sitio'}» a «{nem}»")
                     else:
                         status = Status.CONFLICT
                         problems = [
-                            f"ya existe en el POP «{cur_nem or 'sin POP'}»; el archivo dice «{nem}»"
+                            f"ya existe en el sitio «{cur_nem or 'sin sitio'}»; "
+                            f"el archivo dice «{nem}»"
                         ]
                     site_id = cur_site if status != Status.PENDING else site_id
             if ip and ip not in seen:
@@ -656,7 +657,7 @@ async def _confirm_import(
                 )
                 return existing_site
         if not nem:
-            raise inv.InventoryError("sin POP: falta el nemónico del POP")
+            raise inv.InventoryError("sin sitio: falta el nemónico del sitio")
         site = by_nem.get(nem)
         if site is None:
             name = (fields.get("name") or nem)[:120]

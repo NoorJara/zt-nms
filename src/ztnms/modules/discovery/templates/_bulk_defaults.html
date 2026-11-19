@@ -4,14 +4,14 @@
       <legend>Lo que se aplica a este lote <span class="muted small">(vale para las filas que no lo traen en el archivo)</span></legend>
 {% if with_pop %}
       <div class="row">
-        <label>POP por defecto
-          <select name="site_id"><option value="">(ninguno: cada fila trae su POP)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+        <label>Sitio por defecto
+          <select name="site_id"><option value="">(ninguno: cada fila trae su sitio)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
         </label>
-        <span class="muted small">Se usa en las filas cuyo POP no viene en el archivo o no se reconoce.</span>
+        <span class="muted small">Se usa en las filas cuyo sitio no viene en el archivo o no se reconoce.</span>
       </div>
       {% endif %}
       <div class="row">
-        {{ credential_picker('snmp', 'snmp1', 'Credencial SNMP primaria', snmp_creds, form.get('snmp1'), '(heredar del POP / por defecto)') }}
+        {{ credential_picker('snmp', 'snmp1', 'Credencial SNMP primaria', snmp_creds, form.get('snmp1'), '(heredar del sitio / por defecto)') }}
         {{ credential_picker('snmp', 'snmp2', 'Credencial SNMP de respaldo', snmp_creds, form.get('snmp2'), '(ninguna)') }}
         {{ credential_picker('cli', 'cli1', 'Credencial SSH/Telnet primaria', cli_creds, form.get('cli1'), '(heredar)') }}
         {{ credential_picker('cli', 'cli2', 'Credencial SSH/Telnet de respaldo', cli_creds, form.get('cli2'), '(ninguna)') }}

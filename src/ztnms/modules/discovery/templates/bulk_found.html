@@ -6,7 +6,7 @@
 <section class="card table-wrap">
   <h2>{{ total }} nodos</h2>
   <table class="table compact">
-    <thead><tr><th>POP</th><th>Nodo</th><th>Familia</th><th>Ítems en su catálogo</th><th>Ya activos</th></tr></thead>
+    <thead><tr><th>Sitio</th><th>Nodo</th><th>Familia</th><th>Ítems en su catálogo</th><th>Ya activos</th></tr></thead>
     <tbody>{% for r in rows %}<tr>
       <td>{{ r.node.site }}</td><td><a href="/inventory/nodes/{{ r.node.id }}/catalog">{{ r.node.label }}</a><br><span class="muted small">{{ r.node.ip }}</span></td><td>{{ r.node.family }}</td>
       <td>{{ r.items }}</td><td>{{ r.active }}</td></tr>{% endfor %}</tbody>

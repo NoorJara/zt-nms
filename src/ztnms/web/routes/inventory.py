@@ -713,7 +713,10 @@ async def node_edit_save(request: Request, db: DB, info: Editor, node_id: int) -
             if code is not None:
                 target = await pops.by_nemonico(db, code)
                 if target is None:
-                    raise inv.InventoryError(f"El POP {code} no existe (créelo en «POPs»).")
+                    raise inv.InventoryError(
+                        f"El sitio {code} no existe. "
+                        "Puede crearlo al incorporar un nodo en «Inventario → Nodos»."
+                    )
                 node.site_id = target.id
             node.role = inv.NodeRole(form.get("role") or node.role).value
             raw_safe = form.get("safe_ip", "").strip()

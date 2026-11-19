@@ -23,8 +23,10 @@ with sync_playwright() as playwright:
     page.get_by_role("link", name="Credenciales", exact=True).click()
     tabs = page.get_by_role("navigation", name="Credenciales")
     expect(tabs.get_by_role("link", name="SNMP")).to_have_attribute("aria-current", "page")
+    expect(page.get_by_text("nodo → sitio → perfil por defecto", exact=True)).to_be_visible()
     tabs.get_by_role("link", name="SSH/Telnet").click()
     expect(tabs.get_by_role("link", name="SSH/Telnet")).to_have_attribute("aria-current", "page")
+    expect(page.get_by_text("nodo → sitio → por defecto", exact=True)).to_be_visible()
     tabs.get_by_role("link", name="Asignar a nodos").click()
     expect(tabs.get_by_role("link", name="Asignar a nodos")).to_have_attribute(
         "aria-current", "page"
@@ -32,6 +34,7 @@ with sync_playwright() as playwright:
     print("PASS navegación de Credenciales")
 
     page.goto(f"{base}/m/discovery/nodes/new")
+    expect(page.get_by_label("Sitio (nemónico; escriba para buscar)")).to_be_visible()
     ip = page.locator('[name="mgmt_ip"]')
     ip.fill("198.18.250.53")
     primary = page.locator(
