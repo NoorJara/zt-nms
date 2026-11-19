@@ -1,4 +1,4 @@
-"""The real network uses SNMP v2c only: adding a node needs just the community string."""
+"""A node can use a saved SNMP v2c community created from its credential picker."""
 
 from sqlalchemy import select, text
 
@@ -50,7 +50,7 @@ async def _site_id(settings: Settings) -> int:
         await engine.dispose()
 
 
-def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings: Settings) -> None:
+def test_add_node_with_a_profile_created_in_the_credential_dialog(settings: Settings) -> None:
     admin = make_user(settings, UserRole.ADMIN, tag="v2c")
     run(_pre_clean(settings))
     try:
@@ -67,7 +67,21 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
             assert site.status_code == 303
             form = client.get("/m/discovery/nodes/new")
             assert form.status_code == 200
-            assert "Community SNMP v2c" in form.text
+            assert 'data-new-credential="/inventory/credentials/new"' in form.text
+            dialog = client.get("/inventory/credentials/new")
+            assert dialog.status_code == 200
+            assert 'name="community"' in dialog.text
+            credential = client.post(
+                "/inventory/credentials?dialog=1",
+                data={
+                    "name": "v2c-172.31.10.251",
+                    "version": "v2c",
+                    "community": "zt-real-community",
+                    "csrf_token": csrf,
+                },
+            )
+            assert credential.status_code == 201
+            selected_id = credential.json()["id"]
             site_id = str(run(_site_id(settings)))
             r = client.post(
                 "/m/discovery/nodes/new",
@@ -75,22 +89,15 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
                     "mgmt_ip": "172.31.10.251",
                     "pop": nemo_of(site_id),
                     "role": "PE",
-                    "community": "zt-real-community",
+                    "snmp_credential_id": selected_id,
                     "csrf_token": csrf,
                 },
             )
             assert r.status_code == 303, r.text
-            # a second node with the same profile name is a clean error, not a crash
+            # Creating a second profile with the same name gives a validation error.
             dup = client.post(
-                "/m/discovery/nodes/new",
-                data={
-                    "mgmt_ip": "172.31.10.252",
-                    "pop": nemo_of(site_id),
-                    "role": "PE",
-                    "community": "x",
-                    "community_name": "v2c-172.31.10.251",
-                    "csrf_token": csrf,
-                },
+                "/inventory/credentials?dialog=1",
+                data={"name": "v2c-172.31.10.251", "community": "x", "csrf_token": csrf},
             )
             assert dup.status_code == 400
             assert "zt-real-community" not in dup.text
@@ -116,7 +123,7 @@ def test_add_node_with_only_a_community_creates_a_reusable_v2c_profile(settings:
 
         community, cred_id = run(check())
         assert community == "zt-real-community"
-        assert cred_id is not None
+        assert cred_id == selected_id
     finally:
         cleanup(settings)
 

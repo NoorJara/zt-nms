@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_node_ident.html" import node_ident %}
+{% block title %}Asignación de credenciales{% endblock %}
+{% block page_class %} wide{% endblock %}
+{% block content %}
+<h1>Credenciales</h1>
+{% set credential_tab = "assign" %}
+{% include "_credential_tabs.html" %}
+<h2>{{ 'Vista previa de asignación' if token else 'Resultados de asignación' }}</h2>
+<p>
+  {% if scope == 'all' %}Todos los resultados del filtro
+  {% elif scope == 'retry' %}Reintento de nodos fallidos
+  {% else %}Selección de la página
+  {% endif %} · {{ rows | length }} nodo(s)
+</p>
+{% if flt.batch or flt.site or flt.q or flt.ids %}<p class="small muted">
+  {% if flt.batch %}Lote {{ flt.batch }} · {% endif %}
+  {% if flt.site %}Sitio {{ flt.site }} · {% endif %}
+  {% if flt.q %}Búsqueda «{{ flt.q }}» · {% endif %}
+  {% if flt.ids %}Lista de nodos preseleccionados{% endif %}
+</p>{% endif %}
+{% if unavailable %}<p class="alert warn">Fuera del reintento: {{ unavailable }} nodo(s) ya no existen o dejaron de coincidir con el filtro.</p>{% endif %}
+{% if not token %}
+<p role="status">{{ applied }} aplicados · {{ successful | length - applied }} sin cambios · {{ failed | length }} fallidos</p>
+{% endif %}
+<section class="card table-wrap fit">
+  <table class="table fit" id="access-review-table">
+    <thead><tr><th>Nodo</th><th>Cambios (actual → nuevo)</th>{% if not token %}<th>Resultado</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td data-label="Nodo">{{ node_ident(r.id, r.name, r.ip) }}</td>
+      <td data-label="Cambios">
+        {% if r.changes %}
+        <ul>
+          {% for label, before, after in r.changes %}<li><strong>{{ label }}</strong> · {{ before }} → {{ after }}</li>{% endfor %}
+        </ul>
+        {% else %}Sin cambios{% endif %}
+      </td>
+      {% if not token %}<td data-label="Resultado">{{ r.status }}{% if r.error %} · {{ r.error }}{% endif %}</td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if token %}
+<form class="row" method="post" action="/m/cli/access/apply">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <button type="submit" class="primary" name="intent" value="confirm">Confirmar asignación</button>
+  <button type="submit" name="intent" value="cancel">Cancelar</button>
+</form>
+{% else %}
+<div class="row">
+  <a href="{{ retry_url }}">Volver a la selección</a>
+  {% if retry %}
+  <form method="post" action="/m/cli/access/retry">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="token" value="{{ retry }}">
+    <button type="submit">Reintentar fallidos ({{ failed | length }})</button>
+  </form>
+  {% endif %}
+  {% if successful %}
+  <form method="post" action="/m/cli/hostkeys/observe">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="batch" value="{{ flt.batch }}">
+    {% for id in successful %}<input type="hidden" name="node_ids" value="{{ id }}">{% endfor %}
+    <button type="submit">Leer y revisar claves SSH</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

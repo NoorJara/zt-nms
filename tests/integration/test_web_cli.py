@@ -1,5 +1,7 @@
 """M5/E2: CLI credentials and per-node access through the web (never shows or audits a secret)."""
 
+import re
+
 import pytest
 from sqlalchemy import delete, select, text
 
@@ -82,7 +84,9 @@ def test_admin_manages_cli_credentials_and_node_access(settings_clean: Settings)
         assert f"{PREFIX}ops" in page.text
         assert SECRET not in page.text
         # defaults
-        cred_id = int(page.text.split("/m/cli/credentials/")[1].split('"')[0])
+        edit_link = re.search(r'href="/m/cli/credentials/(\d+)">Editar</a>', page.text)
+        assert edit_link
+        cred_id = int(edit_link[1])
         r = client.post(
             "/m/cli/defaults",
             data={

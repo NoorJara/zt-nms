@@ -7,6 +7,7 @@ authentication and has its own review (never accepted in bulk); credentials are 
 import re
 
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import delete, select
 
 from tests.integration.test_ssh_hostkeys import Device, _other_fingerprint
@@ -237,7 +238,7 @@ def test_credentials_are_created_and_assigned_from_the_same_flow(
     n1 = run(_seed(settings, device.port))
 
     page = web.get("/m/cli/access").text
-    assert "+ Nueva credencial" in page and "Aplicar y revisar claves SSH" in page
+    assert "+ Nueva credencial" in page and "Vista previa" in page
     assert 'aria-current="page">Asignar a nodos' in page
     assert 'name="community"' in web.get("/inventory/credentials/new").text
     assert 'name="password"' in web.get("/m/cli/credentials/new").text
@@ -257,20 +258,31 @@ def test_credentials_are_created_and_assigned_from_the_same_flow(
     )
     assert snmp.status_code == cli.status_code == 201
     assert snmp.json()["label"] == "tfu-snmp (v2c)" and cli.json()["label"] == "tfu-cli"
-    done = web.post(
-        "/m/cli/access/apply",
+    preview = web.post(
+        "/m/cli/access/preview",
         data={
-            "csrf_token": token, "node_ids": [str(n1)], "action": "review",
+            "csrf_token": token, "node_ids": [str(n1)],
             "snmp_choice": snmp.json()["id"],
             "cli_method": "ssh", "cli_port": str(device.port),
             "cli_choice": cli.json()["id"],
         },
     )  # fmt: skip
-    assert done.status_code == 303 and "/m/cli/hostkeys" in done.headers["location"]
+    preview_token = _access_token(preview.text)
+    assert "tfu-snmp (v2c)" in preview.text and "tfu-cli" in preview.text
+    assert run(_state(settings, n1))["lldp"] == "skipped"
+    done = web.post(
+        "/m/cli/access/apply",
+        data={"csrf_token": token, "token": preview_token, "intent": "confirm"},
+    )
+    assert done.status_code == 200 and "1 aplicados" in done.text
     assert (
         run(_state(settings, n1))["lldp"] == "pending"
     )  # the LLDP that waited for this access is queued again
-    review = web.get(done.headers["location"]).text
+    observed = web.post(
+        "/m/cli/hostkeys/observe",
+        data={"csrf_token": token, "node_ids": [str(n1)]},
+    )
+    review = web.get(observed.headers["location"]).text
     assert (
         "Claves nuevas por aceptar (1)" in _text(review) and device.fingerprint in review
     )  # the key was read for the review
@@ -321,6 +333,72 @@ def test_credentials_are_created_and_assigned_from_the_same_flow(
     )
     assert again.status_code == 400 and again.json()["error"]
     run(_unlink_and_delete(settings, n1))
+
+
+def _access_token(html: str) -> str:
+    match = re.search(r'name="token" value="([^"]+)"', html)
+    assert match
+    return match[1]
+
+
+def test_access_preview_conflict_retry_and_replay(
+    web: TestClient, settings: Settings, device: Device
+) -> None:
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    n1 = run(_seed(settings, device.port))
+    n2 = run(_seed(settings, device.port, name="n2"))
+    filters = {"ids": f"{n1},{n2}", "q": "127.0.0.", "scope": "all"}
+
+    def preview(**fields: str) -> Response:
+        return web.post("/m/cli/access/preview", data={"csrf_token": token, **filters, **fields})
+
+    def confirm(html: str, intent: str = "confirm") -> Response:
+        return web.post(
+            "/m/cli/access/apply",
+            data={"csrf_token": token, "token": _access_token(html), "intent": intent},
+        )
+
+    planned = preview(cli_port="2323")
+    assert "Todos los resultados del filtro" in planned.text and "2 nodo(s)" in planned.text
+    assert "Puerto configurado" in planned.text and "Método configurado" not in planned.text
+    cancelled = confirm(planned.text, "cancel")
+    assert 'name="q" value="127.0.0."' in cancelled.text and 'value="2323"' in cancelled.text
+    assert run(_state(settings, n1))["lldp"] == "skipped"
+    assert (
+        web.post(
+            "/m/cli/access/apply",
+            data={"csrf_token": token, "token": "alterado", "intent": "confirm"},
+        ).status_code
+        == 400
+    )
+
+    competing = preview(ids=str(n2), cli_port="2424")
+    assert "1 aplicados" in confirm(competing.text).text
+    results = confirm(planned.text)
+    assert "1 aplicados · 0 sin cambios · 1 fallidos" in results.text
+    assert "El acceso cambió desde la vista previa" in results.text
+    retried = web.post(
+        "/m/cli/access/retry",
+        data={"csrf_token": token, "token": _access_token(results.text)},
+    )
+    assert "Reintento de nodos fallidos" in retried.text and "1 nodo(s)" in retried.text
+    assert f"/inventory/nodes/{n1}" not in retried.text
+    assert "2424 → 2323" in retried.text
+    assert "1 aplicados" in confirm(retried.text).text
+    assert "0 aplicados · 2 sin cambios · 0 fallidos" in confirm(planned.text).text
+
+    async def stored() -> list[tuple[str | None, int | None]]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                rows = await db.execute(
+                    select(Node.cli_method, Node.cli_port).where(Node.id.in_([n1, n2]))
+                )
+                return [(method, port) for method, port in rows]
+        finally:
+            await engine.dispose()
+
+    assert run(stored()) == [("ssh", 2323), ("ssh", 2323)]
 
 
 async def _cleanup_creds(settings: Settings) -> None:

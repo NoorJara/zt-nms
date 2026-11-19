@@ -101,8 +101,7 @@ with sync_playwright() as p:
         page.click('a:has-text("Credenciales y acceso del lote")')
         page.wait_for_load_state()
         ok(
-            "/m/cli/access" in page.url
-            and "Aplicar y revisar claves SSH" in page.inner_text("main"),
+            "/m/cli/access" in page.url and "Vista previa" in page.inner_text("main"),
             "«Acceso y credenciales de los nodos» opens for the batch",
         )
         rows = text(page, "#access-table")
@@ -126,7 +125,9 @@ with sync_playwright() as p:
         dialog.wait_for(state="detached")
         ok(page.input_value("#cli-choice").isdigit(), "the saved credential is selected")
         shot(page, "1-acceso-del-lote")
-        page.click('button:has-text("Aplicar y revisar claves SSH")')
+        page.get_by_role("button", name="Vista previa").click()
+        page.get_by_role("button", name="Confirmar asignación").click()
+        page.get_by_role("button", name="Leer y revisar claves SSH").click()
         page.wait_for_load_state()
         ok(
             "/m/cli/hostkeys" in page.url,
@@ -230,11 +231,11 @@ with sync_playwright() as p:
         dialog.locator('button[type="submit"]').click()
         dialog.wait_for(state="detached")
         ok(page.input_value("#snmp-choice").isdigit(), "the saved credential is selected")
-        page.click('button:has-text("Aplicar a los seleccionados")')
+        page.get_by_role("button", name="Vista previa").click()
+        page.get_by_role("button", name="Confirmar asignación").click()
         page.wait_for_load_state()
         ok(
-            "Se aplicó el acceso a 1 nodos" in text(page)
-            and "lab-topo-hw" in text(page, "#access-table"),
+            "1 aplicados" in text(page) and "lab-topo-hw" in text(page, "#access-review-table"),
             "an SNMP credential was created and assigned from the same flow",
         )
         ok(not errors, f"no JavaScript errors ({errors})")

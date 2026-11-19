@@ -135,7 +135,7 @@ def test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest(
     advanced = html[start:end]
     for field in (
         'name="display_name"',
-        'name="community_name"',
+        'name="snmp_credential_alt_id"',
         'name="cli_method"',
         'name="cli_port"',
         'name="hint_vendor"',
@@ -146,11 +146,12 @@ def test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest(
         'name="mgmt_ip"',
         'name="pop"',
         'name="role"',
-        'name="community"',
         'name="snmp_credential_id"',
     ):
         assert field in html
         assert field not in advanced, field  # these stay in view
+    assert 'data-new-credential="/inventory/credentials/new"' in html[:start]
+    assert 'name="community"' not in html
     assert "Lo mínimo" in html
     edit = web.get(f"/inventory/nodes/{node}/edit").text
     start = edit.index("<summary>Avanzado")

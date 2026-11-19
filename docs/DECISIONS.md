@@ -1136,3 +1136,10 @@ Origen: `docs/zt-nms-auditoria-para-claude.zip` (commit auditado `2c4771d`). Se 
 - **Inventario → Credenciales** reúne SNMP, SSH/Telnet y Asignar a nodos mediante pestañas sobre las rutas existentes. Las reglas de acceso siguen en los permisos de cada operación.
 - Los selectores de nodos, importación de nodos nuevos y asignación permiten abrir el formulario compartido en un diálogo. Al guardar, se añade la opción a los selectores del mismo protocolo y se selecciona solo en el que abrió el diálogo. El formulario principal conserva sus campos y el archivo adjunto.
 - El guardado reutiliza las rutas existentes, con sus validaciones, CSRF, cifrado y auditoría. La asignación opera sobre credenciales guardadas y mantiene el paso de revisión SSH de ADR-070.
+
+## ADR-072 · 2026-11-19 · aceptada · Vista previa y reintento de asignación masiva
+
+- **Inventario → Credenciales → Asignar a nodos** pagina 50 equipos y conserva los filtros de lote, sitio, búsqueda y lista de nodos. El operador elige entre las casillas de la página y todos los resultados del filtro.
+- La vista previa fija los nodos elegidos y muestra solo los cambios por equipo. El método y el puerto se pueden ajustar por separado. Se muestran los cambios de acceso efectivo por herencia cuando difieren de los valores configurados directamente. Una credencial SSH/Telnet elegida pasa al primer lugar y conserva las alternativas hasta el límite del pool.
+- La confirmación requiere los permisos de CLI e inventario y un borrador autenticado de 30 minutos, ligado al usuario. Revalida filtros, IP y valores bajo bloqueo de fila. Guarda cada equipo en un punto de recuperación separado dentro de la transacción, conserva los datos ajenos al cambio y reconoce como «Sin cambios» un ajuste que ya se aplicó.
+- Los resultados distinguen aplicados, sin cambios y fallidos. El reintento abre una vista previa nueva limitada a los fallidos. La lectura de claves SSH sigue como acción explícita desde los resultados de asignación.

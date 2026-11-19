@@ -74,11 +74,11 @@ def web(settings: Settings) -> Iterator[TestClient]:
     cleanup(settings)
 
 
-async def _seed(settings: Settings, port: int) -> int:
+async def _seed(settings: Settings, port: int, *, name: str = "n1") -> int:
     engine = create_engine(settings, pool_size=1)
     try:
         async with create_session_factory(engine)() as db:
-            node = await _node(db, settings, port)
+            node = await _node(db, settings, port, name=name)
             why = f"{hk.IDENTITY_PENDING}: la identidad SSH del equipo no está verificada"
             db.add(NodeStage(node_id=node.id, stage="lldp", status="skipped", reason=why))
             await db.commit()

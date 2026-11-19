@@ -4,17 +4,28 @@ read-only web console (E5)."""
 
 from __future__ import annotations
 
+import json
+from time import time
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from ztnms.core import auth, ssh_hostkey_import, ssh_hostkeys
 from ztnms.core import cli_credentials as pool
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
-from ztnms.core.crypto import SecretBox
-from ztnms.core.models import CliCredential, Node, Site, SnmpCredential, SshHostKey
+from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.models import (
+    CliCredential,
+    CliCredentialLink,
+    Node,
+    Site,
+    SnmpCredential,
+    SshHostKey,
+)
 from ztnms.core.roles import UserRole
 from ztnms.modules.cli import access, hostkey_alerts, service
 from ztnms.web.app import render
@@ -677,7 +688,7 @@ async def node_access_save(request: Request, db: DB, info: Operator, node_id: in
     state = get_state(request)
     if not UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]):
         raise HTTPException(403, "Sin permiso para editar el inventario.")
-    node = await db.get(Node, node_id)
+    node = await db.get(Node, node_id, with_for_update=True)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     form = await _form(request)
@@ -712,21 +723,26 @@ async def node_access_save(request: Request, db: DB, info: Operator, node_id: in
     return RedirectResponse(f"/m/cli/nodes/{node.id}?saved=1", status_code=303)
 
 
-# --- access and credentials of many nodes, with the SSH identity step (ADR-070) -------------------
+# --- bulk credentials and access (ADR-070) ------------------------------------------------------
 
-ACCESS_LIMIT = 300
+ACCESS_PAGE_SIZE = 50
+ACCESS_TOKEN_LIFETIME = 1800
+ACCESS_LABELS = {
+    "snmp": "Credencial SNMP primaria",
+    "cli": "Credenciales SSH/Telnet (orden de prueba)",
+    "method": "Método configurado",
+    "port": "Puerto configurado",
+    "effective_method": "Método en uso",
+    "effective_port": "Puerto en uso",
+}
 
 
-async def _access_context(request: Request, db: Any, flt: dict[str, str]) -> dict[str, Any]:
-    from ztnms.core.models import SnmpCredential
+def _access_filters(q: Any) -> dict[str, str]:
+    return {k: str(q.get(k, "")).strip() for k in ("batch", "site", "q", "ids")}
 
-    stmt = (
-        select(Node, Site)
-        .join(Site, Site.id == Node.site_id)
-        .where(Node.origin != "internal")
-        .order_by(Site.nemonico.nulls_last(), Node.mgmt_ip)
-        .limit(ACCESS_LIMIT + 1)
-    )
+
+def _access_query(flt: dict[str, str]) -> Select[Node, Site]:
+    stmt = select(Node, Site).join(Site, Site.id == Node.site_id).where(Node.origin != "internal")
     if flt["batch"]:
         stmt = stmt.where(Node.attrs["import_batch"].astext == flt["batch"])
     if flt["site"]:
@@ -742,140 +758,444 @@ async def _access_context(request: Request, db: Any, flt: dict[str, str]) -> dic
                 Node.sys_name.ilike(like),
             )
         )
-    found = (await db.execute(stmt)).all()
-    nodes = [n for n, _s in found][:ACCESS_LIMIT]
-    st = await ssh_hostkeys.states(db, [n.id for n in nodes])
-    rows = []
-    snmp_names = {c.id: c.name for c in (await db.execute(select(SnmpCredential))).scalars()}
-    cli_names = {c.id: c.name for c in (await db.execute(select(CliCredential))).scalars()}
-    for n, site in found[:ACCESS_LIMIT]:
-        chain = await pool.chain(db, "node", n.id)
-        rows.append(
-            {
-                "node": n,
-                "site": site,
-                "snmp": snmp_names.get(n.snmp_credential_id) if n.snmp_credential_id else None,
-                "method": n.cli_method,
-                "port": n.cli_port,
-                "cli": [cli_names[i] for i in chain if i in cli_names],
-                "ssh": st.get(n.id),
-            }
+    return stmt
+
+
+def _access_url(flt: dict[str, str], page: int = 1) -> str:
+    query = {k: v for k, v in flt.items() if v}
+    if page > 1:
+        query["page"] = str(page)
+    return "/m/cli/access" + ("?" + urlencode(query) if query else "")
+
+
+def _access_page_number(value: str) -> int:
+    return max(1, int(value)) if value.isascii() and value.isdigit() and len(value) <= 8 else 1
+
+
+async def _access_chains(db: DB, ids: list[int]) -> dict[int, list[int]]:
+    links = await db.execute(
+        select(CliCredentialLink.scope_id, CliCredentialLink.credential_id)
+        .where(CliCredentialLink.scope == "node", CliCredentialLink.scope_id.in_(ids))
+        .order_by(CliCredentialLink.position, CliCredentialLink.id)
+    )
+    chains: dict[int, list[int]] = {}
+    for node_id, credential_id in links:
+        chains.setdefault(node_id, []).append(credential_id)
+    return chains
+
+
+async def _access_names(db: DB) -> tuple[dict[int, str], dict[int, str]]:
+    snmp = {
+        cid: f"{name} ({version})"
+        for cid, name, version in await db.execute(
+            select(SnmpCredential.id, SnmpCredential.name, SnmpCredential.version).order_by(
+                SnmpCredential.name
+            )
         )
-    return {
-        "rows": rows,
-        "truncated": len(found) > ACCESS_LIMIT,
-        "snmp_credentials": list(snmp_names.items()),
-        "cli_credentials": list(cli_names.items()),
-        "flt": flt,
     }
+    cli: dict[int, str] = {}
+    for cid, name in await db.execute(
+        select(CliCredential.id, CliCredential.name).order_by(CliCredential.name)
+    ):
+        cli[cid] = name
+    return snmp, cli
 
 
-def _access_filters(q: Any) -> dict[str, str]:
-    return {k: str(q.get(k, "")).strip() for k in ("batch", "site", "q", "ids")}
+async def _access_page(
+    request: Request,
+    db: DB,
+    info: auth.SessionInfo,
+    flt: dict[str, str],
+    page: int,
+    *,
+    form: dict[str, Any] | None = None,
+    selected: list[int] | None = None,
+    error: str = "",
+) -> Response:
+    stmt = _access_query(flt)
+    total = int(
+        await db.scalar(
+            select(func.count()).select_from(stmt.with_only_columns(Node.id).subquery())
+        )
+        or 0
+    )
+    pages_count = max(1, (total + ACCESS_PAGE_SIZE - 1) // ACCESS_PAGE_SIZE)
+    page = min(page, pages_count)
+    found = (
+        await db.execute(
+            stmt.order_by(Site.nemonico.nulls_last(), Node.mgmt_ip, Node.id)
+            .offset((page - 1) * ACCESS_PAGE_SIZE)
+            .limit(ACCESS_PAGE_SIZE)
+        )
+    ).all()
+    ids = [node.id for node, _site in found]
+    states = await ssh_hostkeys.states(db, ids)
+    chains = await _access_chains(db, ids)
+    snmp, cli = await _access_names(db)
+    return render(
+        request, "cli/access.html", info, flt=flt, error=error, form=form or {},
+        page=page, pages_count=pages_count, total=total, selected=set(selected or []),
+        prev_url=_access_url(flt, page - 1), next_url=_access_url(flt, page + 1),
+        snmp_credentials=snmp.items(), cli_credentials=cli.items(), rows=[
+            {"node": n, "site": s, "snmp": snmp.get(n.snmp_credential_id or 0),
+             "method": n.cli_method, "port": n.cli_port, "ssh": states.get(n.id),
+             "cli": [cli[cid] for cid in chains.get(n.id, []) if cid in cli]}
+            for n, s in found
+        ],
+    )  # fmt: skip
 
 
 @pages.get("/access")
 async def access_page(request: Request, db: DB, info: Admin) -> Response:
     q = request.query_params
-    ctx = await _access_context(request, db, _access_filters(q))
+    return await _access_page(
+        request, db, info, _access_filters(q), _access_page_number(q.get("page", ""))
+    )
+
+
+def _access_token(
+    request: Request, info: auth.SessionInfo, purpose: str, data: dict[str, Any]
+) -> str:
+    payload = {
+        "purpose": purpose,
+        "user": info.user.id,
+        "until": int(time()) + ACCESS_TOKEN_LIFETIME,
+        "data": data,
+    }
+    return SecretBox(get_state(request).settings.secret_key).encrypt(json.dumps(payload)).decode()
+
+
+def _read_access_token(
+    request: Request, info: auth.SessionInfo, purpose: str, token: str
+) -> dict[str, Any]:
+    try:
+        payload = json.loads(
+            SecretBox(get_state(request).settings.secret_key).decrypt(token.encode())
+        )
+        if (
+            payload["purpose"] == purpose
+            and payload["user"] == info.user.id
+            and payload["until"] >= time()
+        ):
+            data: dict[str, Any] = payload["data"]
+            return data
+    except (CryptoError, ValueError, KeyError, TypeError):
+        pass
+    raise HTTPException(
+        400, "La vista previa es inválida o venció. Vuelva a preparar la asignación."
+    )
+
+
+def _access_changes(form: dict[str, Any]) -> dict[str, Any]:
+    try:
+        values = {
+            "snmp": _int(form.get("snmp_choice")),
+            "cli": _int(form.get("cli_choice")),
+            "method": form.get("cli_method") or None,
+            "port": _int(form.get("cli_port")),
+        }
+    except ValueError:
+        raise ValueError("Credencial o puerto inválido.") from None
+    if values["method"] not in (None, "ssh", "telnet", "none"):
+        raise ValueError("Método CLI inválido.")
+    port = values["port"]
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("El puerto CLI debe estar entre 1 y 65535.")
+    return {k: v for k, v in values.items() if v is not None}
+
+
+def _access_snapshot(
+    node: Node,
+    site: Site,
+    chain: list[int],
+    defaults: dict[str, object],
+    changes: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    current: dict[str, Any] = {
+        "snmp": node.snmp_credential_id,
+        "cli": chain,
+        "method": node.cli_method,
+        "port": node.cli_port,
+    }
+    before = {key: current[key] for key in changes}
+    after = dict(changes)
+    if "cli" in after:
+        cid = after["cli"]
+        after["cli"] = [cid, *(i for i in chain if i != cid)]
+    if "method" in changes or "port" in changes:
+        for target, configured in ((before, current), (after, current | after)):
+            method = configured["method"] or site.cli_method or defaults["method"]
+            target["effective_method"] = method
+            port = configured["port"] or site.cli_port or defaults.get(f"port_{method}")
+            target["effective_port"] = (
+                (int(str(port)) if port else access.DEFAULT_PORTS[method])
+                if method in access.DEFAULT_PORTS
+                else None
+            )
+    return before, after
+
+
+def _access_view_changes(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    snmp: dict[int, str],
+    cli: dict[int, str],
+) -> list[tuple[str, str, str]]:
+    def label(field: str, value: Any) -> str:
+        if field == "cli" and value:
+            return " → ".join(cli.get(cid, f"#{cid}") for cid in value)
+        if field == "snmp" and value is not None:
+            return snmp.get(value, f"#{value}")
+        if not value:
+            return "—" if field.startswith("effective_") else "(hereda)"
+        return {"ssh": "SSH", "telnet": "Telnet", "none": "Sin acceso"}.get(str(value), str(value))
+
+    return [
+        (ACCESS_LABELS[k], label(k, v), label(k, after[k]))
+        for k, v in before.items()
+        if v != after[k]
+        and not (
+            k.startswith("effective_")
+            and before.get(k.removeprefix("effective_")) == v
+            and after.get(k.removeprefix("effective_")) == after[k]
+        )
+    ]
+
+
+async def _access_preview(
+    request: Request,
+    db: DB,
+    info: auth.SessionInfo,
+    flt: dict[str, str],
+    page: int,
+    form: dict[str, Any],
+    scope: str,
+    ids: list[int],
+) -> Response:
+    try:
+        changes = _access_changes(form)
+        if not changes:
+            raise ValueError("Elija al menos un campo que modificar.")
+        snmp, cli = await _access_names(db)
+        if any(
+            key in changes and changes[key] not in options
+            for key, options in (("snmp", snmp), ("cli", cli))
+        ):
+            raise ValueError("Una de las credenciales elegidas ya no existe.")
+        stmt = _access_query(flt)
+        if scope != "all":
+            stmt = stmt.where(Node.id.in_(ids))
+        found = (
+            await db.execute(stmt.order_by(Site.nemonico.nulls_last(), Node.mgmt_ip, Node.id))
+        ).all()
+        if not found:
+            raise ValueError("No hay nodos para revisar en este alcance.")
+    except ValueError as exc:
+        return await _access_page(
+            request, db, info, flt, page, form=form, selected=ids, error=str(exc)
+        )
+
+    chains = await _access_chains(db, [n.id for n, _s in found])
+    defaults = await access.read_defaults(db)
+    rows = []
+    for node, site in found:
+        before, after = _access_snapshot(node, site, chains.get(node.id, []), defaults, changes)
+        rows.append(
+            {
+                "id": node.id,
+                "name": node.shown_name,
+                "ip": str(node.mgmt_ip),
+                "before": before,
+                "after": after,
+                "changes": _access_view_changes(before, after, snmp, cli),
+            }
+        )
+    data = {
+        "filters": flt,
+        "page": page,
+        "form": form,
+        "scope": scope,
+        "selected": ids,
+        "rows": [{k: row[k] for k in ("id", "name", "ip", "before", "after")} for row in rows],
+    }
     return render(
-        request, "cli/access.html", info,
-        error=q.get("error", ""), applied=q.get("applied", ""), **ctx,
-    )  # fmt: skip
+        request,
+        "cli/access_review.html",
+        info,
+        scope=scope,
+        rows=rows,
+        token=_access_token(request, info, "preview", data),
+        retry_url=_access_url(flt, page),
+        flt=flt,
+        unavailable=len(set(ids) - {row["id"] for row in rows}) if scope == "retry" else 0,
+    )
+
+
+InventoryEditor = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.edit"))]
+
+
+@pages.post("/access/preview", dependencies=[CSRF])
+async def access_preview(
+    request: Request, db: DB, info: Admin, _editor: InventoryEditor
+) -> Response:
+    raw = await request.form()
+    form = {
+        k: str(raw.get(k, ""))
+        for k in ("snmp_choice", "cli_choice", "cli_method", "cli_port", "scope")
+    }
+    scope = "all" if form["scope"] == "all" else "selected"
+    return await _access_preview(
+        request,
+        db,
+        info,
+        _access_filters(raw),
+        _access_page_number(str(raw.get("page", ""))),
+        form,
+        scope,
+        _ids(raw.getlist("node_ids")),
+    )
+
+
+def _apply_access_values(node: Node, after: dict[str, Any], before: dict[str, Any]) -> None:
+    for key, attr in (
+        ("snmp", "snmp_credential_id"),
+        ("method", "cli_method"),
+        ("port", "cli_port"),
+    ):
+        if key in after and after[key] != before[key]:
+            setattr(node, attr, after[key])
 
 
 @pages.post("/access/apply", dependencies=[CSRF])
-async def access_apply(request: Request, db: DB, info: Admin) -> Response:
-    """Give many nodes their SNMP credential, CLI method and CLI credential, and, if asked, read their SSH keys so the person can accept them."""
-    from urllib.parse import quote, urlencode
-
-    state = get_state(request)
+async def access_apply(request: Request, db: DB, info: Admin, _editor: InventoryEditor) -> Response:
     raw = await request.form()
-    form = {k: v for k, v in raw.items() if isinstance(v, str)}
-    flt = _access_filters(form)
-    ids = _ids(raw.getlist("node_ids"))
-    back = "/m/cli/access?" + urlencode({k: v for k, v in flt.items() if v and k != "ids"})
-
-    def fail(msg: str) -> Response:
-        return RedirectResponse(
-            f"{back}{'&' if '?' in back and not back.endswith('?') else ''}error={quote(msg)}",
-            status_code=303,
+    data = _read_access_token(request, info, "preview", str(raw.get("token", "")))
+    flt, page, form = data["filters"], data["page"], data["form"]
+    if raw.get("intent") == "cancel":
+        return await _access_page(
+            request,
+            db,
+            info,
+            flt,
+            page,
+            form=form | {"scope": data["scope"]},
+            selected=data["selected"],
         )
+    if raw.get("intent") != "confirm":
+        raise HTTPException(400, "Confirme los cambios de la vista previa.")
 
-    if not ids:
-        return fail("Elija al menos un nodo.")
-    if not UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]):
-        raise HTTPException(403, "Sin permiso para editar el inventario.")
-    method = form.get("cli_method", "")
-    if method not in ("", "ssh", "telnet", "none"):
-        return fail("Método CLI inválido.")
-    port = _int(form.get("cli_port"))
-    if port is not None and not 1 <= port <= 65535:
-        return fail("Puerto CLI inválido.")
-    try:
-        async with db.begin_nested():
-            snmp_id = _int(form.get("snmp_choice"))
-            cli_id = _int(form.get("cli_choice"))
-            if snmp_id is not None and await db.get(SnmpCredential, snmp_id) is None:
-                raise ValueError("La credencial SNMP elegida no existe.")
-            if cli_id is not None and await db.get(CliCredential, cli_id) is None:
-                raise ValueError("La credencial CLI elegida no existe.")
-            changed = 0
-            for node_id in ids:
-                node = await db.get(Node, node_id)
-                if node is None:
-                    continue
-                if snmp_id is not None:
-                    node.snmp_credential_id = snmp_id
-                if method:
-                    node.cli_method = method
-                    if port is not None:
-                        node.cli_port = port
-                if cli_id is not None:
-                    rest = [i for i in await pool.chain(db, "node", node.id) if i != cli_id]
-                    await pool.set_chain(db, "node", node.id, [cli_id, *rest][:3])
-                changed += 1
-            await db.flush()
-    except (
-        ValueError,
-        pool.CliCredentialsError,
-    ) as exc:
-        await db.rollback()
-        return fail(str(exc)[:300])
-    await audit_action(
-        request, db, "node.access_bulk", object_type="settings",
-        summary=f"Acceso y credenciales aplicados a {changed} nodos",
-        after={"nodes": changed, "snmp_credential_id": snmp_id, "cli_credential_id": cli_id,
-               "cli_method": method or None, "cli_port": port},
-    )  # fmt: skip
-    await ssh_hostkeys.retry_identity_pending(
-        db, state.modules.pipeline_stages, ids
-    )  # LLDP waited for this access
+    changes = _access_changes(form)
+    ids = [r["id"] for r in data["rows"]]
+    found = (
+        await db.execute(
+            _access_query(flt).where(Node.id.in_(ids)).order_by(Node.id).with_for_update(of=Node)
+        )
+    ).all()
+    nodes = {n.id: (n, s) for n, s in found}
+    chains = await _access_chains(db, list(nodes))
+    defaults = await access.read_defaults(db)
+    snmp, cli = await _access_names(db)
+    stages = get_state(request).modules.pipeline_stages
+    successful: list[int] = []
+    failed: list[int] = []
+    applied = 0
+    for row in data["rows"]:
+        nid = row["id"]
+        row["changes"] = _access_view_changes(row["before"], row["after"], snmp, cli)
+        try:
+            if nid not in nodes:
+                raise ValueError("El nodo ya no existe o quedó fuera del filtro.")
+            node, site = nodes[nid]
+            if str(node.mgmt_ip) != row["ip"]:
+                raise ValueError("La IP del nodo cambió desde la vista previa.")
+            before, after = _access_snapshot(node, site, chains.get(nid, []), defaults, changes)
+            if before == after:
+                row["status"] = "Sin cambios"
+            else:
+                if before != row["before"] or after != row["after"]:
+                    raise ValueError("El acceso cambió desde la vista previa.")
+                if len(after.get("cli", [])) > pool.MAX_CHAIN:
+                    raise ValueError(
+                        f"La lista admite hasta {pool.MAX_CHAIN} credenciales. Retire una antes de reintentar."
+                    )
+                if "snmp" in after and after["snmp"] not in snmp:
+                    raise ValueError("La credencial SNMP elegida ya no existe.")
+                async with db.begin_nested():
+                    _apply_access_values(node, after, before)
+                    if "cli" in after and after["cli"] != before["cli"]:
+                        await pool.set_chain(db, "node", nid, after["cli"])
+                    await db.flush()
+                    await ssh_hostkeys.retry_identity_pending(db, stages, [nid])
+                row["status"] = "Aplicado"
+                applied += 1
+            successful.append(nid)
+        except (ValueError, pool.CliCredentialsError, IntegrityError) as exc:
+            failed.append(nid)
+            row["status"] = "Fallido"
+            row["error"] = (
+                "Los datos cambiaron durante la asignación."
+                if isinstance(exc, IntegrityError)
+                else str(exc)
+            )
+
+    if applied:
+        await audit_action(
+            request,
+            db,
+            "node.access_bulk",
+            object_type="settings",
+            summary=f"Acceso y credenciales aplicados a {applied} nodos",
+            after={
+                "nodes": applied,
+                "failed": len(failed),
+                "snmp_credential_id": changes.get("snmp"),
+                "cli_credential_id": changes.get("cli"),
+                "cli_method": changes.get("method"),
+                "cli_port": changes.get("port"),
+            },
+        )
     await db.commit()
-    if form.get("action") == "review":
-        nodes = await ssh_hostkeys.nodes_without_key(db, node_ids=ids)
-        plan: list[tuple[Node, int]] = []
-        for n in nodes:
-            try:
-                plan.append((n, (await _ssh_access(request, db, n)).port))
-            except ValueError:
-                continue
-        keys = await _read_keys(plan)
-        for n, p in plan:
-            if keys.get(n.id) is not None:
-                await _record_key(db, n, p, keys[n.id])
-        await db.commit()
-        return RedirectResponse(
-            "/m/cli/hostkeys?"
-            + urlencode(
-                {
-                    "ids": ",".join(map(str, ids)),
-                    **({"batch": flt["batch"]} if flt["batch"] else {}),
-                }
-            ),
-            status_code=303,
+    retry = (
+        _access_token(
+            request,
+            info,
+            "retry",
+            {
+                "filters": flt,
+                "page": page,
+                "form": form,
+                "ids": failed,
+            },
         )
-    return RedirectResponse(
-        f"{back}{'&' if '?' in back and not back.endswith('?') else ''}applied={changed}",
-        status_code=303,
+        if failed
+        else ""
+    )
+    return render(
+        request,
+        "cli/access_review.html",
+        info,
+        scope=data["scope"],
+        rows=data["rows"],
+        flt=flt,
+        applied=applied,
+        failed=failed,
+        successful=successful,
+        retry=retry,
+        retry_url=_access_url(flt, page),
+    )
+
+
+@pages.post("/access/retry", dependencies=[CSRF])
+async def access_retry(request: Request, db: DB, info: Admin, _editor: InventoryEditor) -> Response:
+    raw = await request.form()
+    data = _read_access_token(request, info, "retry", str(raw.get("token", "")))
+    return await _access_preview(
+        request,
+        db,
+        info,
+        data["filters"],
+        data["page"],
+        data["form"],
+        "retry",
+        data["ids"],
     )
