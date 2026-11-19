@@ -17,6 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Consolidación de interfaz (2026-11-19):** `d46f01f` usa «Sitio» en los recorridos de nodos, importación y credenciales. Ver comprobaciones y puertas de entrega en `docs/HANDOFF.md` y `docs/CIERRE-V1.md`.
 - **Último hito cerrado:** M8 (tag `v0.9.0`, 2026-11-13: POP = sitio con nemónico, importación masiva Excel, paginación, discovery escalonado, enlaces por descripción). `ZTNMS_MODULES` no cambia (sin módulo nuevo): `about,snmp,discovery,mibdb,cli,topology,validators,poller,alerting`.
 - **M9 (Self-Health, ADR-042) cerrado: tag `v0.10.0`** (2026-11-14; nodo interno `zt-nms-self`, módulo `selfhealth`: colector, API `/api/v1/system/health`, pestaña «Sistema», alerta `system.poller.lag` y 3 eventos). **Sin bundle, instalación limpia ni actualización probados** (diferidos por el usuario; `pyproject` está en 0.11.0 desde el commit `1f2f2b2`). **El `.env` de desarrollo necesita el módulo nuevo:** `ZTNMS_MODULES=about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting` (a mano; `make check-env`).
 - **M10 (discovery completo + selección masiva, ADR-043) cerrado 2026-11-14** (commits `45da526`…`f23f3eb`, sin tag ni bundle): perfiles ampliados, catálogo por categorías, políticas de monitoreo (`/policies`, migración 0021), re-discovery con diff (`ZTNMS_REDISCOVERY_INTERVAL_S`). `ZTNMS_MODULES` no cambia.

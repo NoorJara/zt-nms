@@ -164,6 +164,34 @@ Nodos. La actualización de existentes conserva su recorrido. Sin migración.
   migraciones en `ok`. La verificación posterior salió con código 0.
 
 ---
+### Terminología «Sitio» y preparación de la entrega
+
+- `d46f01f`: alta y ficha de nodo, importación y actualización, formularios
+  de credenciales y textos de herencia usan «Sitio». Los alias históricos,
+  valores del tipo POP, claves de formulario, rutas y exportación se conservan.
+  Se siguen reconociendo los prefijos antiguos y nuevos al corregir candidatos.
+- Antigravity, Gemini 3.8 Flash Medium, revisó `REVIEW.diff` en
+  `job-1795129743131-839626138`. Confirmó claves, alias, tipos y rutas.
+  El trabajo previo `job-1795129589677-944694118` no leyó archivos por
+  rutas incompletas y no cuenta como revisión.
+- Chromium: importación Excel (54 PASS), actualización (60 PASS y
+  comprobación de BD) y credenciales (3 PASS, base temporal), todas salida 0.
+  Integración dirigida: 20 aprobadas, salida 0 tras adaptar la aserción al
+  mensaje de validación nuevo. Ruff, formato, mypy y diff check: salida 0.
+  La regresión completa de ADR-074 sigue siendo la última.
+- `make up` salió 0. Readiness respondió HTTP 200, base y migraciones en `ok`.
+- Las puertas de entrega están en [CIERRE-V1](CIERRE-V1.md#puertas-de-entrega-para-el-otro-servidor).
+  El checksum de los bundles históricos 0.9.0 y 0.12.0 pasó (0).
+  El empaquetador serializa construcciones y rechaza un tar o checksum existente (2).
+  Antigravity leyó el diff y `scripts/build_bundle.sh` en `job-1795129989883-770823828`
+  y detectó que publicar primero el tar podía dejarlo sin checksum.
+  Codex invirtió el orden y agregó la limpieza del checksum propio si falla
+  la publicación. Las pruebas controladas cubren concurrencia, fallo de
+  exportación y fallo de publicación. No se construyó un bundle de entrega.
+  Siguiente requisito de laboratorio: benchmark de una hora con 50 nodos y
+  perfil del tiempo por nodo. El bundle nuevo queda pendiente de definir el
+  alcance de V1 y confirmar el origen de una eventual actualización.
+
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
 

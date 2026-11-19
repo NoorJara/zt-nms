@@ -84,6 +84,25 @@ Todo **anonimizado** y fuera del repositorio (regla de datos de empresa); basta 
 
 **Antes de generar el bundle final:** (a) la lista anterior decidida (construida o declarada fuera de V1), (b) los datos reales 1–2 y 5–6 incorporados como perfiles/reglas, (c) benchmark de 1 h (50 nodos) con el tiempo por nodo perfilado, (d) un trap UDP real recibido, (e) versión y tag (`1.0.0`), `make bundle`, `make test-install` y `make test-upgrade` desde la versión previa, (f) copia del `.env` con `ZTNMS_SECRET_KEY` y plan de respaldo fuera del servidor.
 
+### Puertas de entrega para el otro servidor
+
+| Clase | Pendiente verificable |
+|---|---|
+| Instalación técnica | Confirmar requisitos del destino (§3.8), modo de acceso, espacio y destino externo de respaldos. Identificar la versión instalada si se trata de una actualización. Construir el bundle de entrega con versión nueva, commit y checksum. Probar instalación limpia, actualización desde el origen identificado, restauración con la misma clave de cifrado, descifrado de credenciales y continuidad de muestras. |
+| Decisión de alcance V1 | Confirmar qué canales adicionales a ntfy son obligatorios, si mantenimiento y reportes de disponibilidad entran en la primera entrega, y si se incluye óptica/protección. Decidir traps v1/v3 según los emisores reales. Registrar lo que se difiere antes de versionar el bundle final. |
+| Evidencia para operar | Matriz por modelo/versión con SNMP y LLDP, nomenclatura y huellas SSH; trap UDP representativo y entrega al canal escogido; esquema y medición de Neo4j si se habilita; carga y retención para dimensionar. Los resultados de laboratorio se registran como tales. |
+| Diferible | Canales, mantenimiento, disponibilidad y cobertura de traps o transporte que el alcance aprobado deje fuera. La correlación avanzada y los demás hitos posteriores siguen en el roadmap. |
+
+Los resultados históricos de instalación limpia y actualización 0.9.0 → 0.12.0
+corresponden a esos artefactos, anteriores a la migración 0032. El tar de 0.12.0
+puede servir como origen adicional de actualización si representa el destino.
+Los checksums de ambos tar históricos coinciden con sus archivos `.sha256`.
+El empaquetador rechaza una versión si su tar o su checksum ya existen.
+El tar se publica después de su checksum. Una interrupción abrupta entre
+ambos pasos puede dejar solo el checksum, que bloquea la reutilización de la
+versión hasta que el operador compruebe el estado del artefacto.
+El tar de salida necesita una versión distinta.
+
 ## 5. Verificaciones de esta preparación (2026-11-18)
 
 | Verificación | Resultado |

@@ -16,14 +16,29 @@ DB_IMAGE="$(sed -n 's/^ *image: \(timescale\/timescaledb-ha:[^ ]*\).*/\1/p' dock
 [[ -n "$DB_IMAGE" ]] || { echo "cannot find the database image in docker-compose.yml" >&2; exit 1; }
 
 NAME="zt-nms-$VERSION"
-STAGE="dist/$NAME"
 OUT="dist/$NAME-offline.tar.gz"
+mkdir -p dist
+# Hold one lock through image tagging, packing and publication.
+exec 9<dist
+flock 9
+if [[ -e "$OUT" || -L "$OUT" || -e "$OUT.sha256" || -L "$OUT.sha256" ]]; then
+    echo "bundle or checksum already exists for $VERSION; choose a new version" >&2
+    exit 2
+fi
+WORK="$(mktemp -d "dist/.$NAME.XXXXXX")"
+cleanup() {
+    if [[ ! "$OUT" -ef "$WORK/bundle.tar.gz" && "$OUT.sha256" -ef "$WORK/bundle.sha256" ]]; then
+        rm -- "$OUT.sha256"
+    fi
+    rm -rf -- "$WORK"
+}
+trap cleanup EXIT
+STAGE="$WORK/$NAME"
 
 echo "==> building image zt-nms:$VERSION"
 docker build --build-arg "ZTNMS_VERSION=$VERSION" -t "zt-nms:$VERSION" .
 
 echo "==> staging $STAGE"
-rm -rf -- "${STAGE:?}" "$OUT"
 mkdir -p "$STAGE/images"
 sed "s/\${ZTNMS_VERSION:-dev}/$VERSION/" docker-compose.yml > "$STAGE/docker-compose.yml"
 grep -q "image: zt-nms:$VERSION" "$STAGE/docker-compose.yml" || { echo "image tag not set in compose" >&2; exit 1; }
@@ -44,7 +59,11 @@ docker save "$DB_IMAGE" | gzip -1 > "$STAGE/images/zt-db.tar.gz"
 (cd "$STAGE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 
 echo "==> packing $OUT"
-tar -C dist -czf "$OUT" "$NAME"
-rm -rf -- "${STAGE:?}"
-sha256sum "$OUT" | tee "$OUT.sha256"
+tar -C "$WORK" -czf "$WORK/bundle.tar.gz" "$NAME"
+checksum="$(sha256sum < "$WORK/bundle.tar.gz")"
+printf '%s  %s\n' "${checksum%% *}" "$OUT" > "$WORK/bundle.sha256"
+# Publish the archive last so a visible archive always has its checksum.
+ln -T -- "$WORK/bundle.sha256" "$OUT.sha256"
+ln -T -- "$WORK/bundle.tar.gz" "$OUT"
+cat "$OUT.sha256"
 du -h "$OUT"
