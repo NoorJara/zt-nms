@@ -103,6 +103,20 @@ ambos pasos puede dejar solo el checksum, que bloquea la reutilización de la
 versión hasta que el operador compruebe el estado del artefacto.
 El tar de salida necesita una versión distinta.
 
+### Opciones de alcance pendientes de aprobación
+
+- **Candidato instalable de la base actual.** Entrega para piloto interno,
+  con las funciones implementadas y sus límites documentados. La aprobación
+  de V1 operativa y la aceptación de M7b se mantienen como decisiones
+  posteriores. Conserva todas las pruebas técnicas de instalación.
+- **V1 operativa con alcance seleccionado.** Antes del candidato se
+  implementan los canales, mantenimiento, reportes y versiones de traps
+  exigidos para la primera operación. Registrar la selección explícita y
+  las funciones diferidas junto con el alcance óptico/protección.
+- **V1 operativa con M7b completo.** Las cuatro piezas forman parte del hito
+  de entrega. El benchmark de laboratorio, las comprobaciones del destino
+  y el trabajo M11/M12 respaldado por evidencia pueden avanzar en paralelo.
+
 ## 5. Verificaciones de esta preparación (2026-11-18)
 
 | Verificación | Resultado |

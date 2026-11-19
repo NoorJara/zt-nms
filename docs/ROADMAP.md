@@ -19,14 +19,41 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 | M8 | Modelo POP/Sitio + importación masiva Excel | ✅ 2026-11-13 |
 | M9 | NMS Self-Health + métricas internas del sistema | ✅ 2026-11-14 (v0.10.0, ADR-042) |
 | M10 | Discovery completo por vendor profile + selección masiva | ✅ 2026-11-14 (ADR-043; sin bundle/instalación/actualización, diferidos) |
-| M11 | Perfiles de transporte (óptico, microondas, DWDM) | ⬜ |
-| M12 | Fuentes de datos externas + integración Neo4j (solo lectura) | ✅ 2026-11-14 (ADR-045; sin tag ni bundle) |
+| M11 | Perfiles de transporte (óptico, microondas, DWDM) | 🟨 Radio MINI-LINK TN, DDM y enlace de transporte, ADR-044 |
+| M12 | Fuentes de datos externas + integración Neo4j (solo lectura) | ✅ Implementación verificada en laboratorio, ADR-045; validación real pendiente |
 | M13 | Correlación de ruta end-to-end + impacto (IP + TX combinado) | ⬜ |
 | M14 | Importadores Zabbix/PRTG + migración | ⬜ |
 | M15 | IA/ML (anomalías, RAG, agente) | ⬜ |
 | M16 | Optimización de escala (1.000+ nodos) | ⬜ |
 | — | **Cierre de V1** (`docs/CIERRE-V1.md`): matriz de estado, datos reales necesarios y piezas previas al bundle final | 🟨 preparado 2026-11-18 |
 | M17 | Detección continua de loops L2 (correlación de traps y SNMP) | ⬜ (posterior; fuera del alcance de la interfaz «Elegir qué monitorear») |
+
+### Entrega instalable y evolución funcional
+
+- **Entrega instalable de la base:** alcance de V1 y puertas operativas en
+  [CIERRE-V1.md](CIERRE-V1.md). El bundle se genera para un candidato definido,
+  junto con sus pruebas de instalación, actualización y recuperación.
+- **Evolución:** M11 sigue parcial. M12 cumple el criterio original con el
+  grafo de laboratorio. La siguiente validación de M12 requiere permisos de
+  solo lectura, esquema real y tamaño, para comprobar el mapeo y medir los
+  caminos. M13 tiene componentes reutilizables (estado e impacto LLDP local,
+  caminos del grafo externo por separado), falta la correlación IP/MPLS+TX.
+  M14 carece de importadores Zabbix/PRTG. La importación de inventario general
+  no cubre conversión de ítems ni umbrales. M15 tiene módulos reservados e
+  infraestructura de datos, faltan inferencia, anomalías y RAG operativo.
+  M16 ya tiene pool, escritura agrupada, retención/compresión y sharding
+  configurable; faltan las mediciones de 1.000 nodos durante 24 h y la guía
+  basada en ellas.
+- **M7b** es una adenda de alcance, no un cambio de numeración. ADR-036
+  separó alertas, eventos y traps v2c del antiguo M9 funcional. En este
+  roadmap esas capacidades se registran en M5 y el empaquetado queda en M7.
+  El auto-monitoreo pasó a M9 (ADR-042). Canales adicionales, ventanas,
+  disponibilidad y traps v1/v3 quedan como decisiones de V1 en CIERRE-V1.
+  Se conservan las referencias históricas de ADR-036 y ADR-040.
+- **Decisiones abiertas:** candidato instalable de la base frente a
+  V1 operativa, alcance de M7b para esa V1, versiones de traps de la red,
+  alcance óptico/protección y origen de actualización. El benchmark M6 y
+  la validación de código de M11/M12 pueden avanzar de forma independiente.
 
 ---
 
@@ -211,6 +238,16 @@ con estilo punteado y filtro. **Pendiente** (sin MIB, MIB que no compila o sin d
 `transport_protection` y su regla de conmutación (solo documentada), Huawei RTN/OptiX (las MIB de radio no compilan), Cisco óptica coherente (sin datos),
 Raisecom protección de anillo, **BER/SNR/MSE de radio** (la MIB no lo expone como magnitud medida). El criterio de «terminado» se cumple a medias.
 
+**Evidencia necesaria para ampliar cobertura:** por modelo y versión de
+software, sysDescr/sysObjectID, MIB revisada con descripción de unidades e
+índices, y walk anonimizado de las tablas correspondientes. Para BER/SNR/MSE,
+una lectura documentada de esa magnitud y el puerto asociado. Para ACM del
+MINI-LINK, filas reales de `xfCarrierTerminationTable` que permitan comprobar
+perfil actual, máximo seleccionado y capacidades. Para óptica coherente,
+OptiX/RTN y protección de anillo, muestras del equipo con sus tablas de
+sensores, inventario y estado. La protección requiere además una transición
+identificada para verificar el evento y su recuperación.
+
 ## M12 — Fuentes de datos externas + integración Neo4j (solo lectura) ✅
 > **Hecho en M12 (ADR-045), contra un Neo4j de laboratorio con datos ficticios.** Reemplaza el diseño original (módulo `transport`,
 > variables `ZTNMS_NEO4J_*`, tabla `tx_route_cache`): la fuente se configura **desde la web** y vive en la base.
@@ -229,6 +266,11 @@ Raisecom protección de anillo, **BER/SNR/MSE de radio** (la MIB no lo expone co
 cachea y sobrevive a Neo4j caído con su antigüedad; sin fuentes todo funciona igual; tests con Neo4j simulado y contra `zt-lab-neo4j`.
 **Sin verificar:** el grafo real (propiedades atípicas, tamaño, coste de `shortestPath` con miles de nodos). **Fuera → M13:** impacto y correlación con MPLS,
 rutas alternativas, estado de los equipos TX por salto.
+Para validar el grafo real se necesita su versión de Neo4j, mapa de etiquetas,
+propiedades y relaciones, cardinalidades e índices, una cuenta de solo lectura
+y pares de sitios con enlaces y caminos conocidos que permitan medir y
+contrastar resultados. Las pruebas de aislamiento y vida útil de la caché
+pueden usar el mapa y los datos del laboratorio.
 
 ## M13 — Correlación de ruta end-to-end + impacto (IP + TX combinado) ⬜
 > **Objetivo:** ver la ruta completa de un servicio combinando IP/MPLS (local) + transporte (Neo4j).
