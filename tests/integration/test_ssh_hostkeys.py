@@ -204,7 +204,7 @@ async def test_a_changed_key_blocks_alerts_and_never_tries_another_credential(
         assert n == 1
 
 
-async def test_approving_needs_the_verified_fingerprint_and_then_the_fallback_applies(
+async def test_accepting_binds_the_key_and_then_the_fallback_applies(
     fac: async_sessionmaker[AsyncSession], settings: Settings, device: Device
 ) -> None:
     async with fac() as db:
@@ -217,7 +217,7 @@ async def test_approving_needs_the_verified_fingerprint_and_then_the_fallback_ap
         pending = (
             await db.execute(select(SshHostKey).where(SshHostKey.state == "pending"))
         ).scalar_one()
-        with pytest.raises(hk.HostKeyError, match="no coincide"):
+        with pytest.raises(hk.HostKeyError, match="otra clave"):  # the screen showed another one
             await hk.approve(db, pending.id, await _other_fingerprint(), user_id=None)
         with pytest.raises(hk.HostKeyError, match="Huella inválida"):
             await hk.approve(db, pending.id, "aa:bb:cc", user_id=None)

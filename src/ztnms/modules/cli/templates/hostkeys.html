@@ -1,29 +1,91 @@
 {% extends "base.html" %}
+{% from "_node_ident.html" import node_ident %}
 {% block title %}Identidad SSH{% endblock %}
+{% block page_class %} wide{% endblock %}
+{% block head %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Identidad SSH de los equipos</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if saved == 'enabled' %}<p class="alert ok" role="status">Transición habilitada.</p>{% elif saved == 'ended' %}<p class="alert ok" role="status">Transición terminada: ahora se exige verificar todas las claves.</p>{% endif %}
-<p class="muted">Antes de enviar una contraseña a un equipo, zt-nms comprueba que sea el equipo correcto: la huella de su clave SSH debe haberse <strong>verificado por una vía confiable</strong>
-  (un inventario, el equipo mismo, una segunda fuente), nunca por la propia conexión. Una clave solo observada queda <em>pendiente de verificación</em>. Si la clave de un equipo ya verificado cambia, la sesión se detiene antes de autenticar, se registra un evento y se abre una alerta.</p>
+{% if saved == 'enabled' %}<p class="alert ok" role="status">Transición habilitada.</p>{% elif saved == 'ended' %}<p class="alert ok" role="status">Transición terminada: ahora todo equipo nuevo necesita su clave aceptada.</p>{% endif %}
+{% if flash.accepted %}<p class="alert ok" role="status" id="flash">Se aceptó la clave de <strong>{{ flash.accepted }}</strong> equipos{% if flash.changed and flash.changed != '0' %}; <strong>{{ flash.changed }}</strong> con la clave cambiada no se aceptaron en lote (revíselas una por una abajo){% endif %}{% if flash.problems and flash.problems != '0' %}; {{ flash.problems }} con problemas (el equipo presentó otra clave: vuelva a decidir){% endif %}. El CLI y LLDP que esperaban la identidad se reintentan.</p>{% endif %}
+{% if flash.read %}<p class="alert ok" role="status" id="flash">Se leyó la clave de <strong>{{ flash.read }}</strong> equipos{% if flash.failed and flash.failed != '0' %}; {{ flash.failed }} no respondieron{% endif %}. Decida abajo.</p>{% endif %}
+<p class="muted">La primera vez que un equipo presenta su clave SSH, zt-nms <strong>no le envía ninguna contraseña</strong>: le muestra aquí su nombre, IP, puerto y huella.
+  <strong>«Confiar y continuar»</strong> guarda esa clave —y quién la aceptó y cuándo— y desde entonces la autenticación queda ligada a esa misma clave. Si la clave de un equipo ya aceptado cambia, la sesión se detiene antes de autenticar y
+  aparece un aviso para revisarla. Telnet no tiene identidad que confiar.</p>
 <section class="card">
-  <h2>Estado</h2>
-  <p><strong>{{ summary.ssh_nodes }}</strong> nodos usan SSH · <strong>{{ summary.unverified }}</strong> sin una clave verificada
-    {% if summary.changed %}· <strong class="badge-err">{{ summary.changed }}</strong> con una clave cambiada esperando aprobación{% endif %}.</p>
-  <p class="small">El CLI de un nodo sin clave verificada queda <strong>«CLI pendiente de verificar»</strong>; su SNMP no cambia. <a href="/m/cli/hostkeys/import">Importar huellas verificadas en lote</a>.</p>
+  <h2>Estado{% if batch %} <span class="muted small">(lote {{ batch[:8] }}…)</span>{% endif %}</h2>
+  <p><strong>{{ summary.ssh_nodes }}</strong> nodos usan SSH · <strong>{{ new | length }}</strong> claves nuevas por aceptar · <strong>{{ unread | length }}</strong> sin clave leída
+    {% if changed %}· <strong class="badge-err">{{ changed | length }}</strong> con la clave cambiada{% endif %}.
+    <a href="/m/cli/access{% if batch %}?batch={{ batch }}{% endif %}">Acceso y credenciales de los nodos</a></p>
 </section>
+{% if changed %}
+<section class="card" id="changed">
+  <h2 class="badge-err">Claves que cambiaron: revíselas</h2>
+  <p class="alert error" role="alert"><strong>Atención:</strong> estos equipos presentaron una clave SSH distinta de la que se aceptó. La autenticación está <strong>bloqueada</strong> y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado,
+    o alguien haciéndose pasar por él: confirme antes de aceptar. Una clave cambiada nunca se acepta en lote.</p>
+  {% for r in changed %}
+  <div class="card" id="changed-{{ r.node.id }}">
+    <p>{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }} · puerto {{ r.key.port }}</p>
+    <table class="table compact">
+      <thead><tr><th></th><th>Huella SHA256</th><th>Tipo</th><th>Detalle</th></tr></thead>
+      <tbody>
+        <tr><td>Aceptada antes</td><td><code>{{ r.previous.fingerprint }}</code></td><td>{{ r.previous.key_type or '—' }}</td><td class="small">{% if r.previous.verified_at %}{{ r.previous.verified_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% if r.previous_by %} · aceptada por {{ r.previous_by }}{% endif %}</td></tr>
+        <tr><td><strong>Presentada ahora</strong></td><td><code>{{ r.key.fingerprint }}</code></td><td>{{ r.key.key_type or '—' }}</td><td class="small">vista {{ r.key.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</td></tr>
+      </tbody>
+    </table>
+    <form method="post" action="/m/cli/nodes/{{ r.node.id }}/hostkeys/{{ r.key.id }}/approve" class="row">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="fingerprint" value="{{ r.key.fingerprint }}"><input type="hidden" name="back" value="review">
+      <button type="submit" class="danger">Confiar en la clave nueva y continuar</button>
+      <a class="button-link" href="/m/cli/hostkeys{% if batch %}?batch={{ batch }}{% endif %}">Cancelar</a>
+    </form>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+<section class="card table-wrap fit" id="new-keys">
+  <h2>Claves nuevas por aceptar ({{ new | length }})</h2>
+  {% if new %}
+  <form method="post" action="/m/cli/hostkeys/accept">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="batch" value="{{ batch }}">
+    <table class="table fit" id="new-keys-table">
+      <thead><tr><th class="pick"><input type="checkbox" id="key-pick-all" data-pick-all=".key-pick" aria-label="Seleccionar todos" title="Seleccionar todos"></th><th>Nodo</th><th>Puerto</th><th>Tipo de clave</th><th>Huella SHA256 presentada</th><th>Vista</th></tr></thead>
+      <tbody>{% for r in new %}<tr>
+        <td class="pick" data-label="Seleccionar"><input type="checkbox" class="key-pick" name="key_{{ r.key.id }}" value="{{ r.key.fingerprint }}" aria-label="Aceptar la clave de {{ r.node.shown_name or r.node.mgmt_ip }}"></td>
+        <td data-label="Nodo">{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }}</td>
+        <td data-label="Puerto" class="nb">{{ r.key.port }}</td><td data-label="Tipo de clave" class="nb">{{ r.key.key_type or '—' }}</td>
+        <td data-label="Huella"><code>{{ r.key.fingerprint }}</code></td><td data-label="Vista" class="small">{{ r.key.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="row"><button type="submit" class="primary">Confiar y continuar con los seleccionados</button>
+      <a class="button-link" href="/m/cli/hostkeys{% if batch %}?batch={{ batch }}{% endif %}">Cancelar</a>
+      <span class="muted small">Se acepta cada clave tal como se muestra aquí. Lo que no marque queda sin aceptar y su CLI sigue sin enviar contraseñas.</span></p>
+  </form>
+  {% else %}<p class="muted small">No hay claves nuevas por aceptar.</p>{% endif %}
+</section>
+{% if unread %}
+<section class="card table-wrap fit" id="unread">
+  <h2>Nodos SSH cuya clave todavía no se leyó ({{ unread | length }})</h2>
+  <p class="muted small">La clave se lee conectando <strong>sin autenticar</strong> (como <code>ssh-keyscan</code>) y aparece arriba para decidir.</p>
+  <form method="post" action="/m/cli/hostkeys/observe">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="batch" value="{{ batch }}">
+    {% for n in unread %}<input type="hidden" name="node_ids" value="{{ n.id }}">{% endfor %}
+    <p>{% for n in unread[:12] %}{{ n.shown_name or n.mgmt_ip }}{{ ', ' if not loop.last }}{% endfor %}{% if unread | length > 12 %} … y {{ unread | length - 12 }} más{% endif %}</p>
+    <button type="submit" class="primary">Leer las claves de estos {{ unread | length }} nodos</button>
+  </form>
+</section>
+{% endif %}
+<details class="adv"><summary>Avanzado: transición para nodos existentes e importación de huellas ya conocidas</summary>
 <section class="card">
   <h2>Transición para los nodos que ya existen</h2>
   {% if summary.transition %}
-  <p class="alert warn" role="status"><strong>Transición activa hasta el {{ summary.transition.until }}.</strong> Los nodos que existían antes de habilitarla y todavía no tienen una clave verificada pueden conectarse como hasta ahora
-    (sus credenciales se envían sin haber verificado al equipo) mientras se registran sus claves como pendientes. Faltan <strong>{{ summary.unverified }}</strong>. Los nodos nuevos siempre exigen verificación,
-    y un equipo con clave verificada la exige aun durante la transición.</p>
+  <p class="alert warn" role="status"><strong>Transición activa hasta el {{ summary.transition.until }}.</strong> Los nodos que existían antes de habilitarla y todavía no tienen una clave aceptada pueden conectarse como hasta ahora
+    (sus credenciales se envían sin haber verificado al equipo) mientras se registran sus claves. Faltan <strong>{{ summary.unverified }}</strong>. Los nodos nuevos siempre necesitan su clave aceptada,
+    y un equipo con clave aceptada la exige aun durante la transición.</p>
   <form method="post" action="/m/cli/hostkeys/transition">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="action" value="end">
     <button type="submit" class="danger">Terminar la transición ahora</button>
   </form>
   {% else %}
-  <p class="small">Sin transición: todo nodo necesita una clave verificada para recibir credenciales. Para que los equipos que ya estaban sigan operando mientras se verifican sus claves, habilite una
+  <p class="small">Sin transición: todo nodo necesita una clave aceptada para recibir credenciales. Para que los equipos que ya estaban sigan operando mientras se aceptan sus claves, habilite una
     transición con fecha de término (máximo {{ max_days }} días). Es una excepción temporal: se muestra un aviso permanente y queda en la auditoría.</p>
   <form method="post" action="/m/cli/hostkeys/transition" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="action" value="enable">
@@ -31,18 +93,7 @@
     <button type="submit">Habilitar transición</button>
   </form>
   {% endif %}
+  <p class="small"><a href="/m/cli/hostkeys/import">Importar en lote huellas que ya conoce (inventario)</a></p>
 </section>
-<section class="card table-wrap">
-  <h2>Claves observadas, pendientes de verificar ({{ pending | length }})</h2>
-  {% if pending %}
-  <table class="table compact">
-    <thead><tr><th>Nodo</th><th>IP</th><th>Puerto</th><th>Tipo</th><th>Huella observada</th><th>Vista</th><th></th></tr></thead>
-    <tbody>{% for k, n in pending %}<tr>
-      <td>{{ n.shown_name or '—' }}</td><td>{{ n.mgmt_ip }}</td><td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td>
-      <td><code>{{ k.fingerprint }}</code></td><td class="small">{{ k.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td>
-      <td><a href="/m/cli/nodes/{{ n.id }}#identidad">Verificar</a></td></tr>{% endfor %}</tbody>
-  </table>
-  <p class="muted small">Pendiente = observada, no verificada: no la apruebe comparándola solo con lo que muestra esta misma conexión.</p>
-  {% else %}<p class="muted small">No hay claves pendientes.</p>{% endif %}
-</section>
+</details>
 {% endblock %}

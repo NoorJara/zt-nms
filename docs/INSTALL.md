@@ -216,18 +216,18 @@ En una actualización `install.sh`:
   transporte, acceso) **solo si ningún POP los usa** y deja los de sitio (R/E, POP, NOC, data center); y permite tipos de fuente de datos distintos de `neo4j`.
   El menú «Alta masiva» pasa a «Importar»; los nodos sin POP ya no se importan a un sitio `SIN-POP` (la vista previa los marca como inválidos). Los POP que ya
   existen con ese sitio de reserva no se tocan.
-- **Identidad SSH de los equipos (auditoría #1, ADR-050): migración 0028 (`make migrate`; tabla `ssh_host_key`).** Desde esta versión zt-nms **no envía credenciales a un equipo
-  cuya clave SSH no esté verificada** (la huella se verifica por una vía confiable, nunca por la propia conexión). Qué pasa al actualizar:
-  1. El SNMP de todos los nodos sigue igual. El CLI (consola, ítems por comando, LLDP) de los nodos SSH **queda «CLI pendiente de verificar»** hasta que su clave se verifique;
-     LLDP queda pendiente por identidad y se reintenta solo, sin repetir el discovery SNMP.
-  2. **Prepare las claves antes o justo después de actualizar:** en «CLI › Identidad SSH › Importar huellas» cargue las huellas de un inventario o de una verificación independiente
-     (CSV `ip_gestion,huella_sha256[,puerto]` o líneas de `known_hosts`), declarando su origen; o apruebe nodo por nodo tecleando la huella verificada.
-     Una captura directa de `ssh-keyscan` solo entra como pendiente.
-  3. Si necesita que los equipos existentes sigan operando mientras verifica, un **administrador** puede habilitar una **transición con fecha de término** (máx. 90 días):
-     los nodos que ya existían y aún no tienen clave verificada se conectan como hasta ahora y sus claves quedan pendientes. Hay un aviso permanente con cuántos faltan.
-     Los nodos nuevos siempre exigen verificación, y un equipo con clave verificada la exige aun durante la transición.
-  4. Si la clave de un equipo verificado cambia, la sesión se detiene **antes de autenticar**, se registra un evento y se abre una alerta (una por nodo y destino SSH);
-     un administrador la aprueba tecleando la nueva huella tras comprobarla. Telnet no tiene identidad que verificar.
+- **Identidad SSH de los equipos (auditoría #1, ADR-050; simplificada por ADR-070): migración 0028 (`make migrate`; tabla `ssh_host_key`).** zt-nms **no envía credenciales a un equipo cuya
+  clave SSH no haya aceptado una persona**. Desde ADR-070 la aceptación es la habitual de la primera conexión (**«Confiar y continuar»**), sin teclear huellas. Qué pasa al actualizar:
+  1. El SNMP de todos los nodos sigue igual. El CLI (consola, ítems por comando, LLDP) de los nodos SSH **queda «CLI pendiente de verificar»** hasta que se acepte su clave;
+     LLDP queda pendiente por identidad y se reintenta solo al aceptarla, sin repetir el discovery SNMP.
+  2. **Acepte las claves:** «CLI › Identidad SSH» (o desde el lote importado) muestra, por nodo, nombre, IP, puerto y huella con **«Confiar y continuar»** o **«Cancelar»**; se pueden revisar y aceptar
+     **varios equipos a la vez** y «Leer las claves» trae las de los nodos que todavía no presentaron ninguna (conexión sin autenticar). «CLI › Acceso y credenciales de los nodos» crea o elige
+     la credencial SNMP y la CLI y las aplica a muchos nodos antes de ese paso. La aceptación guarda el usuario y la fecha.
+  3. Si necesita que los equipos existentes sigan operando mientras acepta sus claves, un **administrador** puede habilitar una **transición con fecha de término** (máx. 90 días, sección «Avanzado»):
+     los nodos que ya existían y aún no tienen clave aceptada se conectan como hasta ahora y sus claves quedan pendientes. Los nodos nuevos siempre necesitan su clave aceptada.
+     Las huellas de un inventario también pueden importarse en lote (CSV `ip_gestion,huella_sha256[,puerto]` o `known_hosts`).
+  4. Si la clave de un equipo **ya aceptado cambia**, la sesión se detiene **antes de autenticar** (no se envía ninguna contraseña), se registra un evento y se abre una alerta (una por nodo y destino SSH);
+     la pantalla de identidad la muestra aparte («Claves que cambiaron») con la huella anterior y la nueva, y un administrador la acepta **nodo por nodo** tras revisarla (nunca en lote). Telnet no tiene identidad que aceptar.
 
 ## 5. Operación
 ```bash

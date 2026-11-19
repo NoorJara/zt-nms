@@ -3,7 +3,7 @@
 {% block content %}
 <h1>CLI de solo lectura</h1>
 <p class="muted">Elija un nodo para abrir su consola: solo comandos <code>display</code>/<code>show</code> de la lista permitida de su perfil, cada
-ejecución auditada. {% if can_manage %}<a href="/m/cli/credentials">Credenciales CLI y valores por defecto</a> · <a href="/m/cli/hostkeys">Identidad SSH de los equipos</a>{% endif %}</p>
+ejecución auditada. {% if can_manage %}<a href="/m/cli/credentials">Credenciales CLI y valores por defecto</a> · <a href="/m/cli/access">Acceso y credenciales de los nodos</a> · <a href="/m/cli/hostkeys">Identidad SSH de los equipos</a>{% endif %}</p>
 <form method="get" class="row">
   <label>Buscar <input name="q" value="{{ q }}" placeholder="nodo, IP o POP"></label>
   <button type="submit">Filtrar</button>

@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """SSH host keys of the CLI (audit #1, ADR-050): who the device is, before any credential is sent.
 
 A key is only ``trusted`` when somebody verified its fingerprint by a trustworthy route (an
@@ -237,18 +238,32 @@ def dedup_key(node_id: int, target: str) -> str:
 # --- verifying and trusting --------------------------------------------------------------------
 
 
-async def approve(db: AsyncSession, key_id: int, typed: str, user_id: int | None) -> SshHostKey:
-    """An admin approves a PENDING key by typing the fingerprint they verified elsewhere: it must be
-    the one that was observed. The key it replaces (same node and port) becomes ``revoked``."""
+async def approve(db: AsyncSession, key_id: int, shown: str, user_id: int | None) -> SshHostKey:
+    """Trust on first use (ADR-070): a person accepts the key a device PRESENTED, looking at the
+    fingerprint on the screen. ``shown`` is that fingerprint as the screen carried it: it must still
+    be the one stored (the device may have shown another key since the page was drawn). From then on
+    the authentication is bound to that key. The key it replaces (same node and port) becomes
+    ``revoked``; who accepted and when is kept."""
     row = await db.get(SshHostKey, key_id)
     if row is None or row.state != "pending":
-        raise HostKeyError("Esa clave ya no está pendiente de verificar.")
-    if normalize_fingerprint(typed) != row.fingerprint:
+        raise HostKeyError("Esa clave ya no está pendiente: actualice la pantalla.")
+    if normalize_fingerprint(shown) != row.fingerprint:
         raise HostKeyError(
-            "La huella ingresada no coincide con la observada: no se aprobó. Compárela con la que "
-            "obtuvo por una vía confiable."
+            "El equipo presentó otra clave desde que se abrió la pantalla: revísela y vuelva a decidir."
         )
-    await _trust_row(db, row, user_id, "approved", "aprobada comparando la huella")
+    had_trusted = (
+        await db.execute(
+            select(SshHostKey.id).where(
+                SshHostKey.node_id == row.node_id,
+                SshHostKey.port == row.port,
+                SshHostKey.state == "trusted",
+            )
+        )
+    ).first() is not None
+    await _trust_row(
+        db, row, user_id, "accepted",
+        "cambio de clave aceptado tras revisarlo" if had_trusted else "aceptada en la primera conexión",
+    )  # fmt: skip
     return row
 
 
@@ -370,11 +385,22 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
 IDENTITY_PENDING = "identidad SSH pendiente de verificar"  # the reason the LLDP stage is left with
 
 
+# what the LLDP stage is left with while a node still has no CLI access or its SSH identity is not accepted
+WAITING_FOR_ACCESS = (
+    IDENTITY_PENDING,
+    "El nodo no tiene método CLI",
+    "El nodo no tiene credenciales CLI",
+)
+
+
 async def retry_identity_pending(db: AsyncSession, stages: Any, node_ids: list[int]) -> int:
-    """After a key was verified: queue the LLDP stage again, ONLY for the nodes whose LLDP was left
-    waiting for the SSH identity. The SNMP discovery of those nodes is not repeated."""
+    """After a key was accepted or a node got its CLI access: queue the LLDP stage again, ONLY for the
+    nodes whose LLDP was left waiting for that (no CLI method or credential yet, or the SSH identity).
+    The SNMP discovery of those nodes is not repeated."""
     if not node_ids:
         return 0
+    from sqlalchemy import or_
+
     from ztnms.core import pipeline
     from ztnms.core.models import NodeStage
 
@@ -384,7 +410,7 @@ async def retry_identity_pending(db: AsyncSession, stages: Any, node_ids: list[i
                 NodeStage.node_id.in_(node_ids),
                 NodeStage.stage == "lldp",
                 NodeStage.status == "skipped",
-                NodeStage.reason.like(f"{IDENTITY_PENDING}%"),
+                or_(*[NodeStage.reason.like(f"{r}%") for r in WAITING_FOR_ACCESS]),
             )
         )
     ).all()
@@ -415,3 +441,69 @@ async def pending_list(db: AsyncSession, limit: int = 200) -> list[tuple[SshHost
         .limit(limit)
     )
     return [(k, n) for k, n in rows.all()]
+
+
+@dataclass(slots=True)
+class ReviewRow:
+    """One observed key a person has to decide on: a NEW key (the node never had a trusted one) or a
+    CHANGED one (it had, and the device now presents another)."""
+
+    key: SshHostKey
+    node: Node
+    kind: str  # new | changed
+    previous: SshHostKey | None = None  # the trusted key a changed one would replace
+    previous_by: str = ""  # who accepted that key
+
+
+async def review_rows(
+    db: AsyncSession,
+    *,
+    batch: str = "",
+    node_ids: list[int] | None = None,
+    limit: int = 1000,
+) -> list[ReviewRow]:
+    """The observed (``pending``) keys to review, optionally only those of an import batch or of some
+    nodes. A key is ``changed`` when the same node and port already have a trusted one."""
+    stmt = (
+        select(SshHostKey, Node)
+        .join(Node, Node.id == SshHostKey.node_id)
+        .where(SshHostKey.state == "pending")
+        .order_by(Node.mgmt_ip, SshHostKey.port, SshHostKey.id)
+        .limit(limit)
+    )
+    if batch:
+        stmt = stmt.where(Node.attrs["import_batch"].astext == batch)
+    if node_ids is not None:
+        stmt = stmt.where(Node.id.in_(node_ids or [0]))
+    found = (await db.execute(stmt)).all()
+    nodes = {n.id for _k, n in found}
+    trusted: dict[tuple[int, int], SshHostKey] = {}
+    if nodes:
+        for t in (
+            await db.execute(
+                select(SshHostKey).where(
+                    SshHostKey.node_id.in_(nodes), SshHostKey.state == "trusted"
+                )
+            )
+        ).scalars():
+            trusted[(t.node_id, t.port)] = t
+    return [
+        ReviewRow(
+            k, n, "changed" if (n.id, k.port) in trusted else "new", trusted.get((n.id, k.port))
+        )
+        for k, n in found
+    ]
+
+
+async def nodes_without_key(
+    db: AsyncSession, *, batch: str = "", node_ids: list[int] | None = None
+) -> list[Node]:
+    """SSH nodes that have no key at all yet (nothing observed): their key has to be READ first."""
+    stmt = select(Node).where(Node.origin != "internal")
+    if batch:
+        stmt = stmt.where(Node.attrs["import_batch"].astext == batch)
+    if node_ids is not None:
+        stmt = stmt.where(Node.id.in_(node_ids or [0]))
+    nodes = list((await db.execute(stmt.order_by(Node.mgmt_ip))).scalars())
+    st = await states(db, [n.id for n in nodes])
+    return [n for n in nodes if st.get(n.id) == "unregistered"]

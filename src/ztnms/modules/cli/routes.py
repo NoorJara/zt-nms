@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Pages of the ``cli`` module: CLI credentials and defaults (admin), per-node access and the
 read-only web console (E5)."""
 
@@ -13,7 +14,7 @@ from ztnms.core import auth, ssh_hostkey_import, ssh_hostkeys
 from ztnms.core import cli_credentials as pool
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import CliCredential, Node, Site, SshHostKey
+from ztnms.core.models import CliCredential, Node, Site, SnmpCredential, SshHostKey
 from ztnms.core.roles import UserRole
 from ztnms.modules.cli import access, hostkey_alerts, service
 from ztnms.web.app import render
@@ -302,7 +303,7 @@ async def node_page(
     )
 
 
-# --- SSH identity (audit #1, ADR-050) ----------------------------------------------------------
+# --- SSH identity: trust on first use (ADR-070, replaces the typed fingerprint of ADR-050) ------
 
 
 def _hk_back(node_id: int, **query: str) -> str:
@@ -315,60 +316,100 @@ def _hk_back(node_id: int, **query: str) -> str:
     )
 
 
-@pages.post("/nodes/{node_id}/hostkeys/observe", dependencies=[CSRF])
-async def hostkey_observe(request: Request, db: DB, info: Admin, node_id: int) -> Response:
-    """Read the device's SSH key WITHOUT authenticating (what ``ssh-keyscan`` does) and record it as
-    PENDING: a capture straight from the connection is never trusted by itself."""
+async def _ssh_access(request: Request, db: Any, node: Node) -> Any:
+    """The SSH access of a node (method and port), or a message why it has none."""
+    try:
+        acc = (
+            await access.resolve_accesses(
+                db, SecretBox(get_state(request).settings.secret_key), node
+            )
+        )[0]
+    except access.CliNotConfiguredError as exc:
+        raise ValueError(str(exc)[:200]) from None
+    if acc.method != "ssh":
+        raise ValueError("Este nodo no usa SSH.")
+    return acc
+
+
+async def _read_keys(targets: list[tuple[Node, int]]) -> dict[int, Any]:
+    """Read the SSH key each device presents WITHOUT authenticating (what ``ssh-keyscan`` does),
+    a few at a time. ``None`` where the device did not answer."""
+    import asyncio
+
     import asyncssh
 
-    node = await db.get(Node, node_id)
-    if node is None:
-        raise HTTPException(404, "Nodo no encontrado.")
-    state = get_state(request)
-    try:
-        acc = (await access.resolve_accesses(db, SecretBox(state.settings.secret_key), node))[0]
-    except access.CliNotConfiguredError as exc:
-        return RedirectResponse(_hk_back(node_id, hk_error=str(exc)[:200]), status_code=303)
-    if acc.method != "ssh":
-        return RedirectResponse(
-            _hk_back(node_id, hk_error="Este nodo no usa SSH."), status_code=303
-        )
-    try:
-        key = await asyncssh.get_server_host_key(str(node.mgmt_ip), acc.port)
-    except (asyncssh.Error, OSError, TimeoutError):
-        key = None
-    if key is None:
-        return RedirectResponse(
-            _hk_back(node_id, hk_error="No se pudo leer la clave del equipo."), status_code=303
-        )
+    gate = asyncio.Semaphore(8)
+
+    async def one(node: Node, port: int) -> tuple[int, Any]:
+        async with gate:
+            try:
+                return node.id, await asyncssh.get_server_host_key(str(node.mgmt_ip), port)
+            except (asyncssh.Error, OSError, TimeoutError):
+                return node.id, None
+
+    return dict(await asyncio.gather(*(one(n, p) for n, p in targets)))
+
+
+async def _record_key(db: Any, node: Node, port: int, key: Any) -> tuple[str, str]:
+    """Store what a device presented as PENDING (the person decides) and tell what it is:
+    (verdict ``trusted`` | ``unknown`` | ``changed``, fingerprint)."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
     check = await ssh_hostkeys.load_check(db, node)
     fp = key.get_fingerprint("sha256")
-    verdict = check.decide(acc.port, fp)
+    verdict = check.decide(port, fp)
     if verdict != "trusted":
         ev = ssh_hostkeys.HostKeyEvent(
-            verdict, str(node.mgmt_ip), acc.port, key.algorithm.decode(), fp,
+            verdict, str(node.mgmt_ip), port, key.algorithm.decode(), fp,
             key.export_public_key("openssh").decode().strip(),
         )  # fmt: skip
-        from sqlalchemy.ext.asyncio import async_sessionmaker
-
         assert db.bind is not None  # noqa: S101
         await ssh_hostkeys.persist(
             async_sessionmaker(db.bind, expire_on_commit=False), node.id, [ev]
         )
+    return verdict, fp
+
+
+@pages.post("/nodes/{node_id}/hostkeys/observe", dependencies=[CSRF])
+async def hostkey_observe(request: Request, db: DB, info: Admin, node_id: int) -> Response:
+    """Read the device's SSH key without authenticating and show it for the person to decide."""
+    node = await db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    try:
+        acc = await _ssh_access(request, db, node)
+    except ValueError as exc:
+        return RedirectResponse(_hk_back(node_id, hk_error=str(exc)), status_code=303)
+    key = (await _read_keys([(node, acc.port)]))[node.id]
+    if key is None:
+        return RedirectResponse(
+            _hk_back(node_id, hk_error="No se pudo leer la clave del equipo."), status_code=303
+        )
+    verdict, fp = await _record_key(db, node, acc.port, key)
     await audit_action(
         request, db, "node.ssh_key_observe", object_type="node", object_id=node.id,
-        summary=f"Nodo {node.mgmt_ip}: clave SSH observada ({verdict}), pendiente de verificar",
+        summary=f"Nodo {node.mgmt_ip}: clave SSH leída ({verdict}), a la espera de que se decida",
         after={"fingerprint": fp, "port": acc.port, "verdict": verdict},
     )  # fmt: skip
     await db.commit()
     return RedirectResponse(_hk_back(node_id, hk_observed="1"), status_code=303)
 
 
+async def _accepted(request: Request, db: Any, node: Node, row: SshHostKey) -> int:
+    """After a key was trusted: its alert closes and the LLDP that waited for the identity retries."""
+    await hostkey_alerts.close_alert(db, node.id, str(node.mgmt_ip), row.port, "admin")
+    return await ssh_hostkeys.retry_identity_pending(
+        db, get_state(request).modules.pipeline_stages, [node.id]
+    )
+
+
 @pages.post("/nodes/{node_id}/hostkeys/{key_id}/approve", dependencies=[CSRF])
 async def hostkey_approve(
     request: Request, db: DB, info: Admin, node_id: int, key_id: int
 ) -> Response:
-    """Approve a pending key: the admin types the fingerprint they verified by another route."""
+    """«Confiar y continuar» for ONE key: the person accepts the fingerprint the screen showed, and the
+    authentication is bound to it from then on (who and when are kept). A CHANGED key is accepted
+    here too, after reviewing it; never in bulk."""
     node = await db.get(Node, node_id)
     row = await db.get(SshHostKey, key_id)
     if node is None or row is None or row.node_id != node_id:
@@ -381,19 +422,107 @@ async def hostkey_approve(
         await ssh_hostkeys.approve(db, key_id, form.get("fingerprint", ""), info.user.id)
     except ssh_hostkeys.HostKeyError as exc:
         return RedirectResponse(_hk_back(node_id, hk_error=str(exc)[:300]), status_code=303)
-    await hostkey_alerts.close_alert(db, node.id, str(node.mgmt_ip), row.port, "admin")
-    retried = await ssh_hostkeys.retry_identity_pending(
-        db, get_state(request).modules.pipeline_stages, [node_id]
-    )
+    retried = await _accepted(request, db, node, row)
     await audit_action(
         request, db, "node.ssh_key_approve", object_type="node", object_id=node.id,
-        summary=f"Nodo {node.mgmt_ip}: clave SSH verificada y aprobada",
+        summary=f"Nodo {node.mgmt_ip}: clave SSH aceptada ({row.note})",
         before={"trusted": before},
-        after={"fingerprint": row.fingerprint, "port": row.port, "source": "approved",
-               "lldp_retried": retried},
+        after={"fingerprint": row.fingerprint, "port": row.port, "source": "accepted",
+               "accepted_by": info.user.username, "lldp_retried": retried},
     )  # fmt: skip
     await db.commit()
+    if form.get("back") == "review":
+        return RedirectResponse("/m/cli/hostkeys?accepted=1", status_code=303)
     return RedirectResponse(_hk_back(node_id, hk_approved="1"), status_code=303)
+
+
+def _ids(raw: list[Any]) -> list[int]:
+    return [int(x) for x in raw if str(x).isdigit()]
+
+
+@pages.post("/hostkeys/observe", dependencies=[CSRF])
+async def hostkeys_observe_many(request: Request, db: DB, info: Admin) -> Response:
+    """Read the keys of the SSH nodes that have none yet (all of a batch, or the chosen ones): they
+    appear in the review screen, where a person accepts or cancels them."""
+    from urllib.parse import quote
+
+    raw = await request.form()
+    batch = str(raw.get("batch", ""))
+    chosen = _ids(raw.getlist("node_ids"))
+    nodes = await ssh_hostkeys.nodes_without_key(db, batch=batch, node_ids=chosen or None)
+    plan: list[tuple[Node, int]] = []
+    skipped = 0
+    for n in nodes:
+        try:
+            plan.append((n, (await _ssh_access(request, db, n)).port))
+        except ValueError:
+            skipped += 1
+    keys = await _read_keys(plan)
+    read = failed = 0
+    for n, port in plan:
+        key = keys.get(n.id)
+        if key is None:
+            failed += 1
+            continue
+        await _record_key(db, n, port, key)
+        read += 1
+    await audit_action(
+        request, db, "ssh_hostkey.observe", object_type="settings",
+        summary=f"Claves SSH leídas: {read} nodos, {failed} sin respuesta, {skipped} sin acceso SSH",
+        after={"read": read, "failed": failed, "skipped": skipped, "batch": batch},
+    )  # fmt: skip
+    await db.commit()
+    back = f"/m/cli/hostkeys?batch={quote(batch)}&" if batch else "/m/cli/hostkeys?"
+    return RedirectResponse(f"{back}read={read}&failed={failed}", status_code=303)
+
+
+@pages.post("/hostkeys/accept", dependencies=[CSRF])
+async def hostkeys_accept_many(request: Request, db: DB, info: Admin) -> Response:
+    """«Confiar y continuar» for several devices at once. Each selected key is accepted with the
+    fingerprint that was on the screen; a key that CHANGED is never accepted in bulk."""
+    from urllib.parse import quote
+
+    raw = await request.form()
+    batch = str(raw.get("batch", ""))
+    picks = {int(k[4:]): str(v) for k, v in raw.items() if k.startswith("key_") and k[4:].isdigit()}
+    accepted: list[int] = []
+    problems = changed = retried = 0
+    for key_id, shown in picks.items():
+        row = await db.get(SshHostKey, key_id)
+        node = await db.get(Node, row.node_id) if row is not None else None
+        if row is None or node is None:
+            problems += 1
+            continue
+        prior = (
+            await db.execute(
+                select(SshHostKey.id).where(
+                    SshHostKey.node_id == row.node_id, SshHostKey.port == row.port,
+                    SshHostKey.state == "trusted",
+                )
+            )
+        ).first()  # fmt: skip
+        if prior is not None:
+            changed += 1  # a changed key is reviewed one by one
+            continue
+        try:
+            await ssh_hostkeys.approve(db, key_id, shown, info.user.id)
+        except ssh_hostkeys.HostKeyError:
+            problems += 1
+            continue
+        retried += await _accepted(request, db, node, row)
+        accepted.append(node.id)
+    await audit_action(
+        request, db, "ssh_hostkey.accept", object_type="settings",
+        summary=f"Claves SSH aceptadas en lote: {len(accepted)} nodos, {changed} con clave cambiada sin aceptar, {problems} con problemas",
+        after={"accepted_nodes": accepted[:200], "accepted": len(accepted), "changed_skipped": changed,
+               "problems": problems, "lldp_retried": retried, "accepted_by": info.user.username,
+               "batch": batch},
+    )  # fmt: skip
+    await db.commit()
+    back = f"/m/cli/hostkeys?batch={quote(batch)}&" if batch else "/m/cli/hostkeys?"
+    return RedirectResponse(
+        f"{back}accepted={len(accepted)}&problems={problems}&changed={changed}", status_code=303
+    )
 
 
 async def _import_text(request: Request) -> tuple[str, dict[str, str]]:
@@ -473,13 +602,24 @@ async def hostkeys_import_confirm(request: Request, db: DB, info: Admin) -> Resp
 
 @pages.get("/hostkeys")
 async def hostkeys_page(request: Request, db: DB, info: Admin) -> Response:
-    summary = await ssh_hostkeys.summary(db)
+    """The review screen: new keys to accept (one or many), changed keys to review, nodes whose key
+    has not been read yet. ``?batch=`` limits it to the nodes of an import."""
+    q = request.query_params
+    batch = q.get("batch", "")
+    ids = _ids(q.get("ids", "").split(",")) or None  # the nodes just given their access
+    rows = await ssh_hostkeys.review_rows(db, batch=batch, node_ids=ids)
     return render(
-        request, "cli/hostkeys.html", info, summary=summary,
-        pending=await ssh_hostkeys.pending_list(db),
+        request, "cli/hostkeys.html", info,
+        summary=await ssh_hostkeys.summary(db),
+        new=[r for r in rows if r.kind == "new"],
+        changed=[r for r in rows if r.kind == "changed"],
+        unread=await ssh_hostkeys.nodes_without_key(db, batch=batch, node_ids=ids),
+        batch=batch,
+        ids=",".join(map(str, ids or [])),
         max_days=ssh_hostkeys.MAX_TRANSITION_DAYS,
-        saved=request.query_params.get("saved", ""),
-        error=request.query_params.get("error", ""),
+        saved=q.get("saved", ""),
+        error=q.get("error", ""),
+        flash={k: q.get(k, "") for k in ("accepted", "problems", "changed", "read", "failed")},
     )  # fmt: skip
 
 
@@ -558,3 +698,207 @@ async def node_access_save(request: Request, db: DB, info: Operator, node_id: in
     )
     await db.commit()
     return RedirectResponse(f"/m/cli/nodes/{node.id}?saved=1", status_code=303)
+
+
+# --- access and credentials of many nodes, with the SSH identity step (ADR-070) -------------------
+
+ACCESS_LIMIT = 300
+
+
+async def _access_context(request: Request, db: Any, flt: dict[str, str]) -> dict[str, Any]:
+    from ztnms.core.models import SnmpCredential
+
+    stmt = (
+        select(Node, Site)
+        .join(Site, Site.id == Node.site_id)
+        .where(Node.origin != "internal")
+        .order_by(Site.nemonico.nulls_last(), Node.mgmt_ip)
+        .limit(ACCESS_LIMIT + 1)
+    )
+    if flt["batch"]:
+        stmt = stmt.where(Node.attrs["import_batch"].astext == flt["batch"])
+    if flt["site"]:
+        stmt = stmt.where(Site.nemonico == flt["site"].upper())
+    if flt["ids"]:
+        stmt = stmt.where(Node.id.in_(_ids(flt["ids"].split(",")) or [0]))
+    if flt["q"]:
+        like = f"%{flt['q']}%"
+        stmt = stmt.where(
+            or_(
+                func.text(Node.mgmt_ip).like(like),
+                Node.display_name.ilike(like),
+                Node.sys_name.ilike(like),
+            )
+        )
+    found = (await db.execute(stmt)).all()
+    nodes = [n for n, _s in found][:ACCESS_LIMIT]
+    st = await ssh_hostkeys.states(db, [n.id for n in nodes])
+    rows = []
+    snmp_names = {c.id: c.name for c in (await db.execute(select(SnmpCredential))).scalars()}
+    cli_names = {c.id: c.name for c in (await db.execute(select(CliCredential))).scalars()}
+    for n, site in found[:ACCESS_LIMIT]:
+        chain = await pool.chain(db, "node", n.id)
+        rows.append(
+            {
+                "node": n,
+                "site": site,
+                "snmp": snmp_names.get(n.snmp_credential_id) if n.snmp_credential_id else None,
+                "method": n.cli_method,
+                "port": n.cli_port,
+                "cli": [cli_names[i] for i in chain if i in cli_names],
+                "ssh": st.get(n.id),
+            }
+        )
+    return {
+        "rows": rows,
+        "truncated": len(found) > ACCESS_LIMIT,
+        "snmp_credentials": list(snmp_names.items()),
+        "cli_credentials": list(cli_names.items()),
+        "flt": flt,
+    }
+
+
+def _access_filters(q: Any) -> dict[str, str]:
+    return {k: str(q.get(k, "")).strip() for k in ("batch", "site", "q", "ids")}
+
+
+@pages.get("/access")
+async def access_page(request: Request, db: DB, info: Admin) -> Response:
+    q = request.query_params
+    ctx = await _access_context(request, db, _access_filters(q))
+    return render(
+        request, "cli/access.html", info,
+        error=q.get("error", ""), applied=q.get("applied", ""), **ctx,
+    )  # fmt: skip
+
+
+@pages.post("/access/apply", dependencies=[CSRF])
+async def access_apply(request: Request, db: DB, info: Admin) -> Response:
+    """Give many nodes their SNMP credential, CLI method and CLI credential (choosing a saved one or
+    creating it right here), and, if asked, read their SSH keys so the person can accept them."""
+    from urllib.parse import quote, urlencode
+
+    from ztnms.core import inventory as inv
+
+    state = get_state(request)
+    raw = await request.form()
+    form = {k: v for k, v in raw.items() if isinstance(v, str)}
+    flt = _access_filters(form)
+    ids = _ids(raw.getlist("node_ids"))
+    back = "/m/cli/access?" + urlencode({k: v for k, v in flt.items() if v and k != "ids"})
+
+    def fail(msg: str) -> Response:
+        return RedirectResponse(
+            f"{back}{'&' if '?' in back and not back.endswith('?') else ''}error={quote(msg)}",
+            status_code=303,
+        )
+
+    if not ids:
+        return fail("Elija al menos un nodo.")
+    if not UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]):
+        raise HTTPException(403, "Sin permiso para editar el inventario.")
+    method = form.get("cli_method", "")
+    if method not in ("", "ssh", "telnet", "none"):
+        return fail("Método CLI inválido.")
+    port = _int(form.get("cli_port"))
+    if port is not None and not 1 <= port <= 65535:
+        return fail("Puerto CLI inválido.")
+    box = SecretBox(state.settings.secret_key)
+    snmp_id: int | None = None
+    cli_id: int | None = None
+    created: list[str] = []
+    try:
+        async with db.begin_nested():
+            choice = form.get("snmp_choice", "")
+            if choice == "new":
+                if not UserRole(info.user.role).at_least(
+                    state.permissions["core.credentials.manage"]
+                ):
+                    raise ValueError(
+                        "Crear credenciales SNMP requiere permiso de administración de credenciales."
+                    )
+                cred = await inv.save_credential(
+                    db, box, credential=None, name=form.get("snmp_new_name", ""),
+                    version=inv.SnmpVersion.V2C, community=form.get("snmp_new_community") or None,
+                )  # fmt: skip
+                snmp_id = cred.id
+                created.append(f"snmp:{cred.name}")
+            elif choice.isdigit():
+                snmp_id = int(choice)
+            choice = form.get("cli_choice", "")
+            if choice == "new":
+                cc = await access.save_credential(
+                    db, box, credential=None, name=form.get("cli_new_name", ""),
+                    username=form.get("cli_new_user", ""), password=form.get("cli_new_password", ""),
+                    enable=form.get("cli_new_enable", ""),
+                )  # fmt: skip
+                cli_id = cc.id
+                created.append(f"cli:{cc.name}")
+            elif choice.isdigit():
+                cli_id = int(choice)
+            if snmp_id is not None and await db.get(SnmpCredential, snmp_id) is None:
+                raise ValueError("La credencial SNMP elegida no existe.")
+            if cli_id is not None and await db.get(CliCredential, cli_id) is None:
+                raise ValueError("La credencial CLI elegida no existe.")
+            changed = 0
+            for node_id in ids:
+                node = await db.get(Node, node_id)
+                if node is None:
+                    continue
+                if snmp_id is not None:
+                    node.snmp_credential_id = snmp_id
+                if method:
+                    node.cli_method = method
+                    if port is not None:
+                        node.cli_port = port
+                if cli_id is not None:
+                    rest = [i for i in await pool.chain(db, "node", node.id) if i != cli_id]
+                    await pool.set_chain(db, "node", node.id, [cli_id, *rest][:3])
+                changed += 1
+            await db.flush()
+    except (
+        ValueError,
+        inv.InventoryError,
+        access.CliCredentialError,
+        pool.CliCredentialsError,
+    ) as exc:
+        await db.rollback()
+        return fail(str(exc)[:300])
+    await audit_action(
+        request, db, "node.access_bulk", object_type="settings",
+        summary=f"Acceso y credenciales aplicados a {changed} nodos"
+        + (f" (se crearon: {', '.join(created)})" if created else ""),
+        after={"nodes": changed, "snmp_credential_id": snmp_id, "cli_credential_id": cli_id,
+               "cli_method": method or None, "cli_port": port, "created": created},
+    )  # fmt: skip
+    await ssh_hostkeys.retry_identity_pending(
+        db, state.modules.pipeline_stages, ids
+    )  # LLDP waited for this access
+    await db.commit()
+    if form.get("action") == "review":
+        nodes = await ssh_hostkeys.nodes_without_key(db, node_ids=ids)
+        plan: list[tuple[Node, int]] = []
+        for n in nodes:
+            try:
+                plan.append((n, (await _ssh_access(request, db, n)).port))
+            except ValueError:
+                continue
+        keys = await _read_keys(plan)
+        for n, p in plan:
+            if keys.get(n.id) is not None:
+                await _record_key(db, n, p, keys[n.id])
+        await db.commit()
+        return RedirectResponse(
+            "/m/cli/hostkeys?"
+            + urlencode(
+                {
+                    "ids": ",".join(map(str, ids)),
+                    **({"batch": flt["batch"]} if flt["batch"] else {}),
+                }
+            ),
+            status_code=303,
+        )
+    return RedirectResponse(
+        f"{back}{'&' if '?' in back and not back.endswith('?') else ''}applied={changed}",
+        status_code=303,
+    )

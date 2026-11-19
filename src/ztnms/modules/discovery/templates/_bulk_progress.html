@@ -6,7 +6,7 @@
   {% if job.discover %}<p>Discovery: {{ job.queued_for_discovery }} de {{ job.to_discover }} nodos lanzados · {{ job.discovered }} incorporados.
     {% if disc_total %}<br><span class="small">Resultado: {% for k, l in disc_labels.items() %}{{ l }} <strong>{{ disc[k] }}</strong>{{ ' · ' if not loop.last }}{% endfor %}.</span>{% endif %}</p>{% endif %}
   {% if job.message %}<p class="muted">{{ job.message }}</p>{% endif %}
-  {% if ssh and (ssh.pending or ssh.changed) %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh.pending }} nodos de este lote esperan que se verifique su identidad SSH{% if ssh.changed %}; {{ ssh.changed }} con la clave cambiada{% endif %}. Su discovery SNMP sigue; LLDP queda pendiente por identidad. <a href="/m/cli/hostkeys">Verificar claves</a></p>{% endif %}
+  {% if ssh and (ssh.pending or ssh.changed) %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh.pending }} nodos de este lote esperan que se acepte su clave SSH{% if ssh.changed %}; {{ ssh.changed }} con la clave cambiada{% endif %}. Su discovery SNMP sigue; LLDP queda pendiente por identidad. <a href="/m/cli/access?batch={{ batch }}">Credenciales y acceso del lote</a> · <a href="/m/cli/hostkeys?batch={{ batch }}">Revisar y aceptar las claves</a></p>{% endif %}
   {% if job.status in ('queued', 'running') %}
   <form method="post" action="/m/discovery/bulk/{{ batch }}/cancel" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Cancelar (lo ya creado se conserva)</button>

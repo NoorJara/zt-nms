@@ -123,27 +123,27 @@ def test_observe_approve_and_retry_lldp(
     r = web.post(f"/m/cli/nodes/{node}/hostkeys/observe", data={"csrf_token": token})
     assert r.status_code == 303
     page = web.get(f"/m/cli/nodes/{node}").text
-    assert "pendiente de verificación" in page
+    assert "Confiar y continuar" in page
     assert device.fingerprint in page
     st = run(_state(settings, node))
     assert st["keys"] == {device.fingerprint: "pending"}
     assert device.attempts == []  # observing sends no credential
     key_id = run(_key_id(settings, node))
-    # the fingerprint must be typed, and must be the observed one
+    # «Confiar y continuar» carries the fingerprint the screen showed (still the observed one)
     bad = web.post(
         f"/m/cli/nodes/{node}/hostkeys/{key_id}/approve",
         data={"csrf_token": token, "fingerprint": "SHA256:" + "A" * 43},
         follow_redirects=True,
     )
-    assert "no coincide" in bad.text
+    assert "otra clave" in bad.text
     assert run(_state(settings, node))["keys"] == {device.fingerprint: "pending"}
     ok = web.post(
         f"/m/cli/nodes/{node}/hostkeys/{key_id}/approve",
         data={"csrf_token": token, "fingerprint": device.fingerprint},
         follow_redirects=True,
     )
-    assert "Clave verificada y aprobada" in ok.text
-    assert "identidad verificada" in ok.text
+    assert "Clave aceptada" in ok.text
+    assert "clave aceptada" in ok.text
     st = run(_state(settings, node))
     assert st["keys"] == {device.fingerprint: "trusted"}
     assert st["lldp"] == "pending"  # LLDP queued again, nothing else of the node
@@ -178,7 +178,7 @@ def test_only_an_admin_can_approve_or_observe(
     # an operator can still see the state of the node, without the approve form
     page = web.get(f"/m/cli/nodes/{node}").text
     assert "CLI pendiente de verificar" in page
-    assert "Observar la clave ahora" not in page
+    assert "Leer la clave del equipo ahora" not in page
 
 
 def test_the_transition_page_and_the_notice_in_the_node_list(

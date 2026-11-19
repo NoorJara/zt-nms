@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_node_ident.html" import node_ident %}
+{% block title %}Acceso y credenciales{% endblock %}
+{% block page_class %} wide{% endblock %}
+{% block head %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endblock %}
+{% block content %}
+<h1>Acceso y credenciales de los nodos</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if applied %}<p class="alert ok" role="status" id="applied">Se aplicó el acceso a <strong>{{ applied }}</strong> nodos. Siguiente paso: <a href="/m/cli/hostkeys{% if flt.batch %}?batch={{ flt.batch }}{% endif %}">leer y aceptar las claves SSH</a>.</p>{% endif %}
+<p class="muted">Un solo paso para dejar listos varios nodos: elija o <strong>cree aquí</strong> la credencial SNMP y la credencial SSH/Telnet, el método de acceso, y aplíquelos a los nodos marcados. Con «Aplicar y revisar claves SSH» se leen las claves
+  de los equipos (sin autenticar) y pasa a la pantalla donde acepta con <strong>«Confiar y continuar»</strong>. Las credenciales se guardan cifradas; los archivos de importación solo nombran credenciales ya guardadas.</p>
+<form method="get" action="/m/cli/access" class="row">
+  <label>Lote <input name="batch" value="{{ flt.batch }}" placeholder="id del lote de importación"></label>
+  <label>Sitio <input name="site" value="{{ flt.site }}" maxlength="20" placeholder="nemónico"></label>
+  <label>Buscar <input name="q" value="{{ flt.q }}" placeholder="IP o nombre"></label>
+  <button type="submit">Filtrar</button>
+</form>
+<form method="post" action="/m/cli/access/apply" id="access-form">
+<input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+<input type="hidden" name="batch" value="{{ flt.batch }}"><input type="hidden" name="site" value="{{ flt.site }}"><input type="hidden" name="q" value="{{ flt.q }}">
+<section class="card">
+  <h2>Qué aplicar a los nodos marcados</h2>
+  <div class="row">
+    <fieldset class="adv"><legend>Credencial SNMP</legend>
+      <label>Elegir <select name="snmp_choice" id="snmp-choice"><option value="">(sin cambio)</option>{% for id, name in snmp_credentials %}<option value="{{ id }}">{{ name }}</option>{% endfor %}<option value="new">+ Crear una nueva…</option></select></label>
+      <label>Si crea una: nombre <input name="snmp_new_name" maxlength="80" placeholder="p. ej. lab-huawei"></label>
+      <label>Community SNMP v2c <input name="snmp_new_community" type="password" autocomplete="new-password" placeholder="solo al crear"></label>
+      <p class="muted small">¿SNMP v3? Créela en <a href="/inventory/credentials">Credenciales SNMP</a> y elíjala aquí.</p>
+    </fieldset>
+    <fieldset class="adv"><legend>Acceso CLI (SSH o Telnet)</legend>
+      <label>Método <select name="cli_method"><option value="">(sin cambio)</option><option value="ssh">SSH</option><option value="telnet">Telnet (sin identidad que confiar)</option><option value="none">ninguno</option></select></label>
+      <label>Puerto <input name="cli_port" size="5" placeholder="22 / 23"></label>
+      <label>Credencial CLI <select name="cli_choice" id="cli-choice"><option value="">(sin cambio)</option>{% for id, name in cli_credentials %}<option value="{{ id }}">{{ name }}</option>{% endfor %}<option value="new">+ Crear una nueva…</option></select></label>
+      <label>Si crea una: nombre <input name="cli_new_name" maxlength="80" placeholder="p. ej. lab-cli"></label>
+      <label>Usuario <input name="cli_new_user" maxlength="64" autocomplete="off"></label>
+      <label>Contraseña <input name="cli_new_password" type="password" autocomplete="new-password"></label>
+      <label>Enable (opcional) <input name="cli_new_enable" type="password" autocomplete="new-password"></label>
+    </fieldset>
+  </div>
+  <div class="row">
+    <button type="submit" name="action" value="apply">Aplicar a los seleccionados</button>
+    <button type="submit" name="action" value="review" class="primary">Aplicar y revisar claves SSH</button>
+  </div>
+</section>
+<section class="card table-wrap fit">
+  <h2>Nodos{% if truncated %} <span class="muted small">(primeros {{ rows | length }}; afine el filtro)</span>{% endif %}</h2>
+  {% if rows %}
+  <table class="table fit" id="access-table">
+    <thead><tr><th class="pick"><input type="checkbox" id="access-pick-all" data-pick-all=".access-pick" aria-label="Seleccionar todos" title="Seleccionar todos"></th><th>Nodo</th><th>Sitio</th><th>SNMP</th><th>Acceso CLI</th><th>Credencial CLI</th><th>Identidad SSH</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td class="pick" data-label="Seleccionar"><input type="checkbox" class="access-pick" name="node_ids" value="{{ r.node.id }}" aria-label="Seleccionar {{ r.node.shown_name or r.node.mgmt_ip }}"></td>
+      <td data-label="Nodo">{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }}</td>
+      <td data-label="Sitio">{{ r.site.nemonico or r.site.name }}</td>
+      <td data-label="SNMP">{{ r.snmp or '(hereda)' }}</td>
+      <td data-label="Acceso CLI" class="nb">{{ r.method or '(hereda)' }}{% if r.port %}:{{ r.port }}{% endif %}</td>
+      <td data-label="Credencial CLI">{{ r.cli | join(', ') or '—' }}</td>
+      <td data-label="Identidad SSH">{% set s = r.ssh %}{% if s == 'verified' %}<span class="lv lv-ok">clave aceptada</span>{% elif s == 'changed' %}<span class="lv lv-down">clave cambiada</span>{% elif s == 'pending' %}<span class="lv lv-warn">por aceptar</span>{% elif s == 'unregistered' %}<span class="lv lv-warn">clave sin leer</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">No hay nodos con estos filtros.</p>{% endif %}
+</section>
+</form>
+{% endblock %}
