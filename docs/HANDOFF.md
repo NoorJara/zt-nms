@@ -1,0 +1,111 @@
+# Traspaso de zt-nms (actualizado 2026-11-19)
+
+Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas, tokens ni el contenido de `.env`**: las credenciales y claves del laboratorio son fixtures que viven en archivos del repo (se nombran, no se copian) y `ZTNMS_SECRET_KEY` solo existe en el `.env` (no versionado).
+
+Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
+
+---
+## 1. Objetivo del proyecto y criterios de operación y usabilidad
+**zt-nms** es un NMS **zero-template** para redes de transporte multi-vendor (PE-RAN, ATN/ACSR, R6K, transporte microondas/óptico, MPLS): se agrega un nodo → se identifica solo → se descubre lo que expone → el operador elige qué monitorear. Esta VM (`ia-rag`) es **solo desarrollo y laboratorio**; el producto se instalará en otro servidor con Docker Compose (bundle offline). Reglas del repo (leer `CLAUDE.md`): sin templates (ADR-024), LLDP solo por CLI (ADR-033/034), CLI solo lectura por lista permitida, SNMP/SSH/Telnet solo contra el laboratorio, no tocar contenedores que no empiecen con `zt-`, sin `docker compose down -v`, sin `git push` sin pedirlo, datos de la empresa fuera del repo. [Recordado]
+
+**Criterios de operación y usabilidad que pidió el usuario:** un NMS «rápido, accesible, preciso e intuitivo» donde la interfaz explique qué hacer y cómo comprobar el resultado.
+1. Revisar el recorrido completo antes de modificarlo; buscar la función existente y mejorarla desde su entrada habitual (no sumar pantallas paralelas).
+2. **Una función, un lugar principal:** las credenciales SNMP, SSH y Telnet se centralizan en **«Credenciales»**; desde nodos e importación se **eligen o se crean y se regresa al mismo paso conservando el trabajo**; unificar formularios y lógica.
+3. Operación **masiva** (cientos de nodos): filtros, selección con alcance explícito, vista previa y resultados por equipo.
+4. Flujo acordado: **Importar → Descubrir → Elegir qué monitorear → Verificar muestras**; para actualizar inventario, elegir los campos y ver actual → nuevo antes de confirmar.
+5. Interfaz autoexplicativa: nombres claros, acción principal visible, estados comprensibles, ayudas breves junto al campo, opciones avanzadas cuando correspondan; cada error dice qué pasó y qué hacer.
+6. Datos coherentes: nombre completo + IP; el **sitio** como dato asociado (ubicar, agrupar, filtrar); misma terminología en inventario, alertas, eventos, topología y exportaciones; legible en distintos tamaños.
+7. Rendimiento: reutilizar el catálogo guardado, no repetir consultas a equipos, paginación y trabajos en segundo plano con progreso y resultados recuperables; **medir con lotes representativos**.
+8. Cambios completos y acotados; si un ejemplo revela una necesidad general (las coordenadas eran un caso de actualización masiva de campos), atender el alcance; **explicar una contradicción con decisiones anteriores antes de aplicar un cambio incompatible**.
+9. Verificar como operador en Chromium desde el menú hasta el resultado final (navegación, textos, selección masiva, cancelación, reintentos, conservación de datos, errores) y reportar resultados reales.
+**Criterio de aceptación:** abrir el sistema, reconocer el siguiente paso, operar muchos nodos y verificar qué quedó funcionando con la mínima explicación.
+
+---
+## 2. Punto de partida recibido de Claude Code [Verificado al retomar]
+- Rama **`main`**, HEAD **`097f0c5`**. Último tag **`v0.12.0`**; `pyproject.toml` sigue en 0.12.0. No se hizo `git push` en esta sesión.
+- `git status --short`: solo `?? docs/HANDOFF.md` (el traspaso recibido). No hay cambios de producto sin commitear.
+- Commits relevantes (más reciente primero): `097f0c5` identidad SSH por primera conexión (ADR-070) · `da7e521` laboratorio interconectado `zt-lab-topo` (ADR-069) · `7cdcbc0` identificación unificada y tablas sin barra horizontal (ADR-068, migración 0032) · `b2f7bcb`/`c470747` cierre de V1 (`docs/CIERRE-V1.md`) · `6abf61f` resiliencia en el stack vivo · `9996362` actualización masiva de nodos existentes (ADR-067) · `70706bb` nodos simulados de varias familias · `1ad9bf0` migración 0031 · `19ddfda` interfaces por UP/descripción (ADR-066) · `997be1f` OID masivo (ADR-065) · `7835fb7` eventos con detalle.
+
+## 3. Consolidación implementada por Codex (ADR-071, commit `222ff36`)
+
+- **Inventario → Credenciales** reúne las pestañas **SNMP**, **SSH/Telnet** y **Asignar a nodos**. Las URL de gestión y asignación siguen funcionando. El acceso a cada operación se rige por su permiso existente.
+- **+ Nueva credencial** abre los formularios compartidos desde el alta y edición de nodos, sus ajustes CLI, importación de nodos nuevos y asignación. Guarda con las mismas rutas, CSRF, cifrado y auditoría. Agrega la opción a los selectores del mismo tipo y la selecciona solo en el que abrió el diálogo. El formulario principal conserva sus valores y archivos. El alta de nodo usa un perfil guardado o heredado. La asignación aplica credenciales ya guardadas y conserva la revisión de identidad SSH.
+- Sin migración ni módulos nuevos. El CSV ignorado `lab/import/lab-topologia-huellas-ssh.csv` sigue siendo un artefacto del volumen del laboratorio.
+
+| Comprobación de esta sesión | Resultado | Código |
+|---|---|---|
+| `.venv/bin/pytest tests/unit -q -p no:cacheprovider` | 491 pasadas | 0 |
+| Integración (`test_ssh_trust_first_use.py`, `test_inventory_db.py`, `test_excel_import.py`, `test_import_batch.py`) | 19 pasadas en `ztnms_test` | 0 |
+| Chromium vía Playwright 1.49 (`tests/browser/credential_flow.py`) | Menú y tres pestañas, validación SNMP y alta de nodo, cancelación y creación CLI en importación con archivo, texto, protocolo y selecciones conservados | 0 |
+| `.venv/bin/ruff check .`, `.venv/bin/mypy`, `git diff --check` | Correctos | 0 cada uno |
+| `make up` después de `222ff36` | Imagen de desarrollo reconstruida y los seis servicios saludables. `zt-migrate` salió con 0 | 0 |
+| `curl -fsS` a `127.0.0.1:8480/health/ready` | HTTP 200 | 0 |
+
+El recorrido de Chromium se ejecutó sobre una API temporal con el código local y `ztnms_test`. Para repetirlo, ejecutar `python3 tests/browser/credential_flow.py <url> <admin> <contraseña>` en un entorno Playwright con Chromium y una cuenta de prueba. El caso borra las dos credenciales de prueba al terminar.
+
+---
+## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
+Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
+
+| Función terminada | Prueba ejecutada | Resultado | Código |
+|---|---|---|---|
+| Todo el producto hasta ADR-070 | `.venv/bin/pytest tests -q --ignore=tests/integration/test_import_volume.py -k "not cli_collect and not counter_wrap" -p no:cacheprovider` (sobre `097f0c5`) | **990 pasados, 2 saltados, 11 deseleccionados, 1 warning, 26 min 38 s** | **0** (`/tmp/claude-1000/suite-tofu.log`) |
+| Identidad SSH por primera conexión (ADR-070) | `scripts/test_browser_ssh.sh` (Chromium contra `zt-lab-topo`) | 22 + 8 comprobaciones PASS | 0 (`/tmp/claude-1000/ssh-browser.log`) |
+| Laboratorio interconectado (ADR-069) | `scripts/test_browser_topo.sh` (3 fases) | 24 + 11 + 9 PASS | 0 (sin log guardado; capturas en `/tmp/zt-topo-shots/`) |
+| Identificación unificada y tablas (ADR-068) | `scripts/test_browser_ident.sh` (1165 px, amplio, móvil) | 88 PASS | 0 |
+| Actualización masiva de nodos (ADR-067) | `scripts/test_browser_update.sh` | 29 + 9 PASS + chequeo de BD | 0 |
+| Interfaces por UP/descripción (ADR-066) · OID masivo (ADR-065) · eventos | `test_browser_iface.sh` · `test_browser_oid.sh` · `test_browser_events.sh` | 27 · 28 · 26 PASS | 0 |
+| Resiliencia en el stack vivo | `uv run python scripts/lab_resilience.py` (sobre `6abf61f`) | 20/20: tras reiniciar poller y PostgreSQL la primera muestra llega a los 46 s y 51 s; caída del simulador abre alertas y la recuperación las cierra; respaldo restaurado con conteos iguales | 0 (`/tmp/claude-1000/resilience.log`, `docs/bench/resilience-lab.md`) |
+| Bundle, instalación limpia, actualización 0.9.0 → 0.12.0 | `make bundle` · `make test-install` · `make test-upgrade OLD=dist/zt-nms-0.9.0-offline.tar.gz` (sobre `6abf61f`+) | OK los tres | 0 (`/tmp/claude-1000/{bundle4,install4,upgrade4}.log`) |
+
+**Límites de estas pruebas [Probado en sesión]:** todo es contra grabaciones y simuladores. El bundle `dist/zt-nms-0.12.0-offline.tar.gz` **está desactualizado** (anterior a la migración 0032 y a ADR-068/069/070): hay que reconstruirlo. `make test-upgrade` desde «el 0.12.0 anterior» devolvió código 2 (el mismo nombre de versión choca en el servidor de prueba): no se pudo ejecutar. Los logs en `/tmp` pueden desaparecer; esta tabla es el registro.
+
+## 5. Procesos o pruebas en ejecución [Verificado hoy]
+**Ninguno.** `ps` no muestra `pytest`, scripts de navegador, `playwright` ni `docker run` del proyecto. Si un agente anterior dejó monitores o tareas listadas, están terminados: sus resultados están en la sección 4. Para consultar un resultado antiguo: `tail` de los logs de la tabla.
+
+## 6. Estado del entorno y cómo levantarlo y verificarlo
+**[Verificado hoy]** Stack de desarrollo sano: `zt-api`, `zt-worker`, `zt-poller`, `zt-trapd`, `zt-backup`, `zt-db` (healthy); `/health/ready` → **200**; Alembic en **`0032`** más las ramas de módulo `about_0001` y `mibdb_0001` (por eso los tests usan `upgrade heads`). Laboratorio: `zt-lab-snmpsim`, `zt-lab-cli`, `zt-lab-snmpd-v3`, `zt-lab-neo4j`, `zt-lab-topo` (healthy).
+**[Recordado]** `ZTNMS_MODULES` de fábrica: `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting` (`make check-env`). La BD de desarrollo es `ztnms` y **los tests usan `ztnms_test`** (no confundirlas al limpiar; algunas pruebas fallidas dejan filas, p. ej. credenciales `tfu-*`). La BD de desarrollo no tiene nodos de red y tiene guardadas las credenciales `lab-huawei`, `lab-huawei-sw`, `lab-cisco`, `lab-ericsson`, `lab-raisecom`, `lab-generic` (SNMP) y `lab-cli` (CLI).
+```bash
+cd /home/macjara/zt-nms && git status && git log --oneline -5
+make up                                   # construye y levanta el stack, espera sanos
+curl -s -o /dev/null -w "%{http_code}\n" localhost:8480/health/ready   # 200
+docker ps --format '{{.Names}} {{.Status}}' | grep zt-
+.venv/bin/ruff check . && .venv/bin/mypy
+.venv/bin/pytest tests/unit -q -p no:cacheprovider    # rápido; la suite completa tarda ~27 min
+```
+Los scripts de Chromium (`scripts/test_browser_*.sh`) usan el contenedor `mcr.microsoft.com/playwright/python:v1.49.0-noble` con `--network host`; la CSP del producto (`script-src 'self'`) bloquea `wait_for_function` con cadenas: usar bucles en Python.
+
+## 7. Laboratorio
+- **Iniciar:** `make lab-up` (recrea **todo** el laboratorio). Para solo el interconectado: `docker compose -p zt-lab -f lab/docker-compose.lab.yml up -d --build zt-lab-topo`. Regenerar sus archivos: `uv run python lab/scripts/gen_lab_topology.py` (`--check` detecta diferencias). Preparar credenciales y huellas: `uv run python lab/scripts/seed_lab_topo.py`.
+- **`zt-lab-topo`:** 8 nodos ficticios que responden **SNMP y SSH en la misma IP** (172.31.10.110-117): PE-RAN-LAB1/2, R6K, ATN, ACSR, Raisecom, MINI-LINK (ficticio) y un **nodo aislado**; vecinos LLDP por CLI generados desde `lab/topo/topology.yaml`. Topología esperada con diagrama: **`lab/topo/generated/TOPOLOGY.md`**. Caída/recuperación de un enlace: `uv run python lab/scripts/lab_link.py down|up|status L2`.
+- **Archivos para importar desde la web:** `lab/import/lab-topologia.xlsx` y `lab/import/lab-topologia.csv` (columnas de la plantilla de «Importar nodos»). Credenciales guardadas que deben existir antes: SNMP `lab-huawei`, `lab-ericsson`, `lab-raisecom` y CLI `lab-cli` (las crea `seed_lab_topo.py`; los valores son fixtures en `lab/snmpsim/nodes.conf` y `lab/cli-sim/devices.conf`). Las claves SSH se aceptan en la web con «Confiar y continuar» (ADR-070).
+- **Documentación:** `docs/LAB.md` (sección «Laboratorio interconectado»), `docs/IMPORTACION.md`, `docs/INSTALL.md` (identidad SSH).
+- **Estado conocido [Recordado]:** la última prueba de navegador **regeneró la clave SSH de `PE-RAN-LAB2`**; `lab/import/lab-topologia-huellas-ssh.csv` puede estar desfasado (regenerar). Los cambios a `lab/snmpsim/entrypoint.sh` y `healthcheck.py` (variables `OVERLAY_DIR`/`NODES_CONF`, valores por defecto sin cambio) **no se reconstruyeron** en `zt-lab-snmpsim`; aplican en el próximo `make lab-up`. Neo4j del lab es un grafo **ficticio**.
+
+---
+## 8. Decisiones vigentes que reemplazan acuerdos anteriores [Recordado, en `docs/DECISIONS.md`]
+| Nuevo | Reemplaza | Qué cambia |
+|---|---|---|
+| **ADR-070** | ADR-050 (aprobación tecleando la huella) | Identidad SSH por **confianza en la primera conexión**: pantalla con nombre, IP, puerto y huella y «Confiar y continuar» / «Cancelar»; guarda usuario y fecha; una clave aceptada que cambia **bloquea antes de autenticar**, con aviso, alerta y revisión **nodo por nodo** (nunca en lote). Riesgo aceptado: la primera lectura confía en la red. La transición para nodos existentes y la importación de huellas siguen en «Avanzado». |
+| **ADR-067** | `dbee690` («actualizar solo coordenadas») | «Importar nodos» = **Importar nodos nuevos** + **Actualizar nodos existentes** con campos elegibles, `[borrar]` explícito, vista previa por cambio actual → nuevo, alcance sobre el sitio compartido, identidad del nodo conservada. |
+| **ADR-068** | nombre del archivo en `sys_name` | El nombre del operador/importado vive en `display_name` y el discovery no lo pisa; en pantallas, nombre completo + IP o «nombre pendiente». |
+| **ADR-063** | administración independiente de POPs | El sitio es un dato del nodo; Inventario → Nodos es la entrada única. |
+| **ADR-069** | enlaces inferidos por descripción junto a LLDP | El LLDP borra los enlaces inferidos del nodo en cuanto se guardan sus vecinos. |
+Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-047/051 (flujo de lotes), ADR-065/066.
+
+---
+## 9. Pendientes concretos y siguiente tarea
+### Siguiente etapa de consolidación
+1. **Asignar a nodos** (`/m/cli/access`) sigue aplicando a casillas marcadas y muestra como máximo 300 nodos. Agregar alcance explícito («seleccionados» o «todos los del filtro»), vista previa actual → nuevo y resultados por equipo. Revisar el patrón de `discovery/batch_routes.py` y `bulk_gap.html`.
+2. Revisar los nombres de «Políticas» y «Selección de monitoreo» y mostrar los pasos **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** en las pantallas de lote.
+3. Medir el recorrido con lotes de unos 500 nodos (asignación, claves, importación y resultados) y registrarlo. Volver a comprobar esas etapas en Chromium.
+4. El recorrido largo de SSH, que incluye rotación de una clave del laboratorio, se adaptó al diálogo en `tests/browser/ssh_flow.py`. Su ejecución histórica figura arriba. En esta sesión se verificó la asignación y el paso a revisión SSH en integración y se ejecutó el recorrido de credenciales en Chromium.
+
+### Otros pendientes (priorizados)
+- **P1:** decidir **M7b** (canales de notificación distintos de ntfy, ventanas de mantenimiento, reportes de disponibilidad, traps v1/v3) antes del bundle final; reconstruir el bundle y repetir `make test-install` / `make test-upgrade` con versión y tag nuevos al cerrar; reunir los **datos reales** (lista en `docs/CIERRE-V1.md` §3).
+- **Pendiente de datos reales (supuesto hasta entonces):** PE-RAN real (`vrp_ne` no dice si es NE40E o CX), ATN/ACSR (la familia `acsr` es un patrón **supuesto**), R6K (simulación genérica con un SSR 8020), MINI-LINK con ACM (solo el nodo **ficticio**), parser LLDP de Ericsson (no existe) y de Raisecom (muestras sintéticas), Neo4j real, un trap UDP real, ntfy contra un servidor real, benchmark de 1 h con 50 nodos.
+- **P2:** la detección de nodo caído tarda 5-10 min por defecto (`ZTNMS_STATUS_CHECK_S=300`, 2 fallos); el layout automático de la topología solapa etiquetas; Telnet sin identidad; no hay campos personalizados por nodo; M13 (correlación de ruta e impacto) y M14-M18 según `docs/ROADMAP.md`.
+
+### Qué leer, en este orden
+`CLAUDE.md` → `docs/ROADMAP.md` → `docs/DECISIONS.md` (ADR-050, 051, 063 a 070) → `docs/CIERRE-V1.md` → `docs/ARCHITECTURE.md` (fuente de verdad) → `docs/LAB.md` y `lab/topo/generated/TOPOLOGY.md` → `docs/IMPORTACION.md` → `docs/INSTALL.md` → `docs/bench/resilience-lab.md`.
