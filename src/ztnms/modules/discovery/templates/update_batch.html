@@ -1,12 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Actualizar nodos existentes — vista previa{% endblock %}
+{% block title %}Actualizar nodos existentes — {{ "resultados" if done or flash else "vista previa" }}{% endblock %}
 {% block content %}
-<h1>Actualizar nodos existentes: vista previa de los cambios</h1>
+<h1>Actualizar nodos existentes{% if done or flash %} · Resultados{% else %} · Vista previa de los cambios{% endif %}</h1>
 {% if flash %}<p class="alert ok" role="status">{{ flash }}</p>{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if request.query_params.get('queued') %}<p class="alert ok" role="status">Se puso en cola la identificación de {{ request.query_params['queued'] }} nodos (IP o credencial SNMP nuevas): el resultado aparece en cada nodo.</p>{% endif %}
+{% if queued %}
+<p class="alert ok" role="status">Redescubrimiento en cola para {{ queued }} {{ 'nodo' if queued | int == 1 else 'nodos' }}. Puedes consultar el progreso en la ficha de cada nodo.</p>
+{% elif request.query_params.get('idn', '0') | int > 0 %}
+<p class="muted small" role="status">Inventario guardado. Redescubrimientos encolados por esta actualización: 0.</p>
+{% endif %}
 {% if request.query_params.get('access') and request.query_params.get('access') != '0' %}<p class="alert warn" role="status">El acceso CLI cambió en {{ request.query_params['access'] }} nodos: la <strong>identidad SSH</strong> se verifica en la primera conexión (si la clave guardada no coincide, no se envía ninguna credencial). Revísela en <a href="/m/cli/hostkeys">CLI › Identidad SSH</a>.</p>{% endif %}
-<p class="muted small">Cambia solo el <strong>inventario</strong>: no se crean nodos, no se lanza discovery y no se toca la selección de monitoreo (sigue en su flujo posterior al discovery). Cada nodo conserva su identidad, su historial y su monitoreo.</p>
+<p class="muted small">Cada nodo conserva su identidad e historial. La actualización de inventario conserva la selección de monitoreo. El redescubrimiento es opcional.</p>
 <p>
   {% for k, l in labels.items() %}<strong>{{ counts[k] }}</strong> {{ l }}{{ ' · ' if not loop.last }}{% endfor %}
 </p>
@@ -63,9 +67,9 @@
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <p class="small">{{ change_count }} cambios en {{ pending }} nodos. Al confirmar se vuelve a comprobar cada valor: si alguien lo cambió desde esta vista previa, queda como conflicto y no se pisa.</p>
     {% if others %}<label class="check"><input type="checkbox" name="ack_shared" value="1"> Entiendo que los datos del sitio se aplican al sitio completo: cambian también <strong>{{ others }}</strong> nodos que el archivo no menciona.</label>{% endif %}
-    {% if effects.identify %}<label class="check"><input type="checkbox" name="run_identify" value="1" checked> Volver a identificar los <strong>{{ effects.identify | length }}</strong> nodos cuya IP o credencial SNMP cambió (comprueba conectividad e identidad: <code>identify</code>).</label>{% endif %}
+    {% if effects.identify %}<label class="check"><input type="checkbox" name="run_identify" value="1"> Solicitar redescubrimiento después de guardar si cambia la IP de gestión o la credencial SNMP primaria. Candidatos en esta vista previa: <strong>{{ effects.identify | length }}</strong>.</label>{% endif %}
     {% if effects.access %}<p class="small alert warn">El acceso CLI (credenciales, método o puerto) cambia en {{ effects.access | length }} nodos: la identidad SSH se verifica en la primera conexión, no se envía ninguna credencial a un equipo cuya clave no coincide.</p>{% endif %}
-    <div class="row"><button type="submit" class="primary">Aplicar los {{ change_count }} cambios</button> <span class="muted small">solo inventario</span></div>
+    <div class="row"><button type="submit" class="primary">Aplicar los {{ change_count }} cambios</button></div>
   </form>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/update/discard" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Cancelar y descartar</button>

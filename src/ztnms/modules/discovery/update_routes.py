@@ -2,7 +2,8 @@
 
 Upload, column mapping and preview are the import's own screens (``routes.py``); this file holds
 what is specific to the update: the preview page of its changes, the confirmation (which can also
-queue the identification of the nodes whose IP or SNMP credential changed) and the discard."""
+queue discovery starting at identification for nodes whose IP or SNMP credential changed)
+and the discard."""
 
 from __future__ import annotations
 

@@ -50,7 +50,7 @@
       </label>
       {% endfor %}
       {% if f.note %}<span class="muted small">{{ f.note }}</span>{% endif %}
-      {% if f.effect == 'identify' %}<span class="lv lv-warn" title="Al confirmar se ofrece volver a identificar el equipo">requiere comprobar el equipo</span>{% elif f.effect == 'access' %}<span class="lv lv-warn" title="La identidad SSH se verifica en la primera conexión">cambia el acceso</span>{% endif %}
+      {% if f.effect == 'identify' %}<span class="lv lv-warn" title="Al confirmar se puede solicitar un redescubrimiento">redescubrimiento opcional</span>{% elif f.effect == 'access' %}<span class="lv lv-warn" title="La identidad SSH se verifica en la primera conexión">cambia el acceso</span>{% endif %}
     </div>
     {% endfor %}
     {% endfor %}

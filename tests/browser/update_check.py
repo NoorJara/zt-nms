@@ -1,7 +1,7 @@
 # ruff: noqa: E501
 """After the browser run: the nodes are the SAME rows (ids), keep their monitoring and history, the
-values are the expected ones, the conflict row kept the other operator's value, the IP change queued the
-identification, and no import job or discovery was created. usage: python -m tests.browser.update_check <ids.json>"""
+values are the expected ones, the conflict row kept the other operator's value, and discovery was
+queued only for the batch whose operator explicitly requested it. usage: python -m tests.browser.update_check <ids.json>"""
 
 import asyncio
 import json
@@ -124,12 +124,17 @@ async def main() -> None:
             check(upd >= 4, f"each updated node got «Nodo actualizado» in its history ({upd})")
             stages = (
                 await db.execute(
-                    select(NodeStage.stage, NodeStage.status).where(NodeStage.node_id == n2.id)
+                    select(NodeStage.node_id, NodeStage.stage).where(
+                        NodeStage.node_id.in_([n1.id, n2.id])
+                    )
                 )
             ).all()
             check(
-                "identify" in [str(st[0]) for st in stages],
-                "the IP change queued the identification (the live worker may have run it already)",
+                not any(nid == n2.id for nid, _ in stages), "the default IP change queued nothing"
+            )
+            check(
+                (n1.id, "identify") in stages and (n1.id, "discover") in stages,
+                "the explicit IP change queued identify and its discover dependent",
             )
             jobs = (await db.execute(select(func.count()).select_from(ImportJob))).scalar_one()
             check(

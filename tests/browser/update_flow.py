@@ -240,7 +240,7 @@ with sync_playwright() as p:
         )
         ok(
             page.locator('input[name="run_identify"]').count() == 1,
-            "the IP change offers to re-identify the node (connectivity and identity check)",
+            "the IP change offers optional rediscovery",
         )
         ok(
             "Metropolitana" in re.sub(r"\s+", " ", page.inner_text("#update-scope")),
@@ -258,8 +258,8 @@ with sync_playwright() as p:
         page.check('input[name="ack_shared"]')
         token = page.eval_on_selector('#update-confirm input[name="csrf_token"]', "e => e.value")
         ok(
-            page.is_checked('input[name="run_identify"]'),
-            "the identification of the node whose IP changes is offered ticked",
+            not page.is_checked('input[name="run_identify"]'),
+            "rediscovery after an IP change is offered unchecked",
         )
         page.click('button:has-text("Aplicar los")')
         page.wait_for_load_state()
@@ -269,8 +269,8 @@ with sync_playwright() as p:
             "a value that changed since the preview is reported as a conflict",
         )
         ok(
-            "Se puso en cola la identificación de 1 nodos" in main,
-            "the identification was queued for the node whose IP changed",
+            "Redescubrimientos encolados por esta actualización: 0." in main,
+            "the default confirmation saved inventory without scheduling rediscovery",
         )
         ok(
             "cambió desde la vista previa (era"
@@ -295,6 +295,15 @@ with sync_playwright() as p:
         ok(
             "COMBI-2" in page.inner_text("main") and "198.18.243.102" in page.inner_text("main"),
             "node 2 keeps its page (same id) with the new name and IP",
+        )
+        upload(page, "redescubrir.xlsx")
+        to_preview(page, {"ip"})
+        page.check('input[name="run_identify"]')
+        page.click('button:has-text("Aplicar los")')
+        page.wait_for_load_state()
+        ok(
+            "Redescubrimiento en cola para 1 nodo." in page.inner_text("main"),
+            "a separate batch schedules rediscovery when explicitly selected",
         )
         ok(not errors, f"no JavaScript errors ({errors})")
     browser.close()

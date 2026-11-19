@@ -30,6 +30,15 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 
 ---
 
+## Consolidación de recorridos de operación
+
+- ✅ Credenciales centralizadas y asignación masiva con alcance, vista previa y reintento por nodo (ADR-071 y ADR-072).
+- ✅ En «Actualizar nodos existentes», guardar inventario deja el redescubrimiento como acción explícita. El resultado distingue si se encoló (ADR-073).
+- ⬜ Unificar los pasos visibles de incorporación **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** y revisar la acción siguiente desde el progreso y los resultados de cada lote.
+- ⬜ Ajustar los nombres de las políticas y los textos residuales de «POP» cuando se refieran al sitio asociado al nodo. Revisar pantallas pequeñas e indicadores por nodo en los recorridos tocados.
+- ⬜ Medir importación y asignación en lotes del orden de 500 nodos y verificar el retorno a operaciones largas.
+- ⬜ Definir el alcance de M7b y la versión de entrega. La matriz de datos reales, instalación y respaldos está en [CIERRE-V1.md](CIERRE-V1.md).
+
 ## M0 — Esqueleto del repo y laboratorio mínimo ✅
 - Estructura `src/ztnms/` según ARCHITECTURE §3, `pyproject.toml` (uv), `ruff`, `mypy`, `pytest`, `Makefile`.
 - `docker-compose.yml` con `zt-db` (TimescaleDB + pgvector) y Alembic inicializado.

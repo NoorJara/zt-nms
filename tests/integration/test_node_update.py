@@ -7,6 +7,7 @@ conflict, a retry applies nothing twice, cancelling changes nothing."""
 
 import re
 
+import pytest
 from sqlalchemy import delete, func, select
 
 from tests.integration.test_web_discovery import create_credential
@@ -249,7 +250,10 @@ def _confirm(c, batch: str, page: str, **extra: str):  # type: ignore[no-untyped
     )
 
 
-def test_rename_and_ip_keep_the_node_its_history_and_monitoring(settings: Settings) -> None:
+@pytest.mark.parametrize("request_discovery", [False, True], ids=["inventory-only", "opt-in"])
+def test_rename_and_ip_keep_the_node_its_history_and_monitoring(
+    settings: Settings, request_discovery: bool
+) -> None:
     run(_seed(settings))
     try:
         user = make_user(settings, UserRole.ADMIN)
@@ -274,7 +278,11 @@ def test_rename_and_ip_keep_the_node_its_history_and_monitoring(settings: Settin
             assert "NUEVO-1 (borrar)" not in t  # a normal change is not shown as an erase
             assert "en conflicto" in t and "ya la tiene el nodo" in t
             assert run(_state(settings)) == before  # the preview changed nothing
-            res = _confirm(c, batch, page, run_identify="1")
+            preview = re.search(r'<input[^>]+name="run_identify"[^>]*>', page)
+            assert preview is not None
+            assert "checked" not in preview[0]
+            options = {"run_identify": "1"} if request_discovery else {}
+            res = _confirm(c, batch, page, **options)
             assert res.status_code == 303 and "flash=" in res.headers["location"]
             after = run(_state(settings))
             n1 = ids["198.18.244.1"]
@@ -287,9 +295,17 @@ def test_rename_and_ip_keep_the_node_its_history_and_monitoring(settings: Settin
             )  # monitoring and history stay on the node
             assert after["updated_events"] == 3  # each changed node says what happened to it
             assert after["jobs"] == before["jobs"]  # inventory only: no import job
-            assert ("identify", "pending") in run(
-                _stages(settings, n1)
-            )  # the IP changed: the identification is queued
+            for ip in ("198.18.244.1", "198.18.244.2"):
+                stages = run(_stages(settings, ids[ip]))
+                if request_discovery:
+                    assert ("identify", "pending") in stages
+                else:
+                    assert stages == []
+            results = c.get(res.headers["location"]).text
+            if request_discovery:
+                assert "Redescubrimiento en cola para 2 nodos" in results
+            else:
+                assert "Redescubrimientos encolados por esta actualización: 0." in results
             assert run(_stages(settings, ids["198.18.244.3"])) == []  # a name change needs no check
             # retry: nothing is applied twice
             again = _confirm(c, batch, page)

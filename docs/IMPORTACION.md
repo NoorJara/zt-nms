@@ -149,7 +149,6 @@ de nodos ya creados. Las columnas obligatorias **de la actualización** son: una
    Los datos del **sitio** los comparten todos sus nodos: la tabla «alcance» los lista todos y hay que reconocerlo para confirmar.
 5. **Confirmar.** El nodo conserva su identidad (id, historial, muestras, monitoreo) al cambiar nombre o IP. Cada valor se revalida: si cambió desde la vista previa queda como **conflicto** y no se pisa;
    repetir la confirmación no duplica nada.
-6. **Efectos.** Nombre y coordenadas son solo inventario. Si cambia la **IP o la credencial SNMP** se ofrece volver a **identificar** el nodo; si cambia el **acceso CLI**, la identidad SSH se verifica en la primera conexión.
-   La selección de monitoreo sigue en su flujo posterior al discovery.
+6. **Consultar resultados.** La confirmación actualiza el inventario y conserva la selección de monitoreo por defecto. Para volver a descubrir los nodos cuya **IP de gestión o credencial SNMP primaria** cambió, marca la casilla opcional antes de confirmar. Comienza por identificación y continúa con sus etapas dependientes. Si cambia el **acceso CLI**, la identidad SSH se verifica en la primera conexión.
 
 **Campos personalizados:** el inventario todavía no los tiene (agregarlos requiere ampliar el modelo); una columna que no esté en la lista se ignora al no asignarla.

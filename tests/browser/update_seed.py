@@ -175,6 +175,11 @@ if sys.argv[1] == "setup":
           ["198.18.243.4", "COMBI-4", "198.18.243.1", "", "", ""],
           ["198.18.243.99", "NADA", "", "", "", ""],
           ["198.18.243.1", "", "", "inventado", "", ""]])  # fmt: skip
+    book(
+        out / "redescubrir.xlsx",
+        ["ip_gestion", "ip_nueva"],
+        [["198.18.243.1", "198.18.243.101"]],
+    )
     print(make_user(settings, UserRole.ADMIN, tag="updbrowser"), PASSWORD)
 else:
     run(wipe())
