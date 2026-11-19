@@ -101,6 +101,38 @@ regidos por ADR-067.
 - El traspaso de la colaboración, los comandos y el historial del puente
   viven fuera del proyecto en `~/.local/share/codex-gemini-pilot/`.
 
+### Indicador de incorporación de nodos (ADR-074, commit `c244e5e`)
+
+Desde **Inventario → Nodos → Importar nodos**, la carga, el mapeo y la
+vista previa muestran el paso **Importar**. El progreso pasa a **Descubrir**
+cuando cambia la fase. Las pantallas **Elegir qué monitorear** y **Verificar
+muestras** marcan su propio paso. Los trabajos de solo creación remiten a
+Nodos. La actualización de existentes conserva su recorrido. Sin migración.
+
+- Chromium: 54 comprobaciones, código 0, en una base temporal con API,
+  worker y poller. Se verificaron el paso activo, 390 px y dos ítems con
+  primera muestra válida. Registro recuperado en `/tmp/zt-onboarding-chromium.log`.
+- Antigravity (Gemini 3.8 Flash Medium): el primer trabajo
+  `job-1795123004728-603115311` falló. Buscó `review.diff` en minúsculas y
+  metadatos Git ausentes. El evento de denegación carece de ruta. El probe
+  `job-1795123312656-458561000` leyó `_bulk_progress.html` por ruta absoluta.
+  La revisión reanudada `job-1795125106131-883011825` leyó el `REVIEW.diff`
+  vigente y devolvió un dictamen útil sin denegaciones, comandos ni ediciones.
+  Confirmó el avance según la fase, los enlaces condicionados al lote,
+  la rama de solo creación y la cobertura Chromium. Sin bloqueo demostrado.
+- La primera ejecución de integración falló con código 1 por interferencia
+  en la base compartida. En una base exclusiva pasaron ocho casos y uno
+  falló por esperar el texto anterior. Se conservó la comprobación con
+  el nuevo texto. Ese caso pasó al repetirlo, código 0.
+- Regresión en una base temporal exclusiva con las exclusiones de la
+  sección 4: 992 aprobadas, 2 omitidas, 11 deseleccionadas y un aviso de
+  SQLAlchemy sobre `regconfig`. Código 0 en 27 min 27 s. Omitidas:
+  nodo interno ausente en la base de prueba y grabaciones reales ausentes.
+  Registro en `/tmp/zt-onboarding-regression-isolated.log`.
+- `make up` sobre `c244e5e` terminó con código 0. `zt-migrate` salió con 0.
+  `zt-api`, `zt-db`, `zt-worker`, `zt-poller`, `zt-trapd` y `zt-backup`
+  quedaron saludables. `/health/ready` devolvió HTTP 200, código 0.
+
 ---
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
@@ -157,8 +189,7 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 ### Pendientes de consolidación
 
 El registro principal está en [ROADMAP.md](ROADMAP.md#consolidación-de-recorridos-de-operación).
-El siguiente cambio acotado es mostrar el paso actual y la acción siguiente
-en el recorrido de incorporación de nodos.
+Los siguientes pendientes registrados son terminología, legibilidad y medición de lotes.
 
 ### Otros pendientes (priorizados)
 - **P1:** decidir **M7b** (canales de notificación distintos de ntfy, ventanas de mantenimiento, reportes de disponibilidad, traps v1/v3) antes del bundle final; reconstruir el bundle y repetir `make test-install` / `make test-upgrade` con versión y tag nuevos al cerrar; reunir los **datos reales** (lista en `docs/CIERRE-V1.md` §3).
