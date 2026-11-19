@@ -1,3 +1,4 @@
+{% from "_credential_picker.html" import credential_picker with context %}
 {# The batch defaults of the import screens (paste/CSV and the Excel column mapping): saved credentials, CLI access and the default POP (what to monitor is chosen after the scan). Needs `form` (values to preselect), `snmp_creds`, `cli_creds`, `policies`, `categories`, `rules`; `with_pop` + `sites` add the default POP. #}
     <fieldset class="batch-defaults">
       <legend>Lo que se aplica a este lote <span class="muted small">(vale para las filas que no lo traen en el archivo)</span></legend>
@@ -10,14 +11,10 @@
       </div>
       {% endif %}
       <div class="row">
-        <label>Credencial SNMP primaria
-          <select name="snmp1"><option value="">(heredar del POP / por defecto)</option>{% for c in snmp_creds %}<option value="{{ c.id }}"{% if form.get('snmp1') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}</select></label>
-        <label>Credencial SNMP de respaldo
-          <select name="snmp2"><option value="">(ninguna)</option>{% for c in snmp_creds %}<option value="{{ c.id }}"{% if form.get('snmp2') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}</select></label>
-        <label>Credencial CLI primaria
-          <select name="cli1"><option value="">(heredar)</option>{% for c in cli_creds %}<option value="{{ c.id }}"{% if form.get('cli1') == c.id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
-        <label>Credencial CLI de respaldo
-          <select name="cli2"><option value="">(ninguna)</option>{% for c in cli_creds %}<option value="{{ c.id }}"{% if form.get('cli2') == c.id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+        {{ credential_picker('snmp', 'snmp1', 'Credencial SNMP primaria', snmp_creds, form.get('snmp1'), '(heredar del POP / por defecto)') }}
+        {{ credential_picker('snmp', 'snmp2', 'Credencial SNMP de respaldo', snmp_creds, form.get('snmp2'), '(ninguna)') }}
+        {{ credential_picker('cli', 'cli1', 'Credencial SSH/Telnet primaria', cli_creds, form.get('cli1'), '(heredar)') }}
+        {{ credential_picker('cli', 'cli2', 'Credencial SSH/Telnet de respaldo', cli_creds, form.get('cli2'), '(ninguna)') }}
         <label>Acceso CLI
           <select name="protocolo"><option value="">(heredar)</option>{% for k, l in (('ssh', 'SSH'), ('telnet', 'Telnet'), ('none', 'Ninguno')) %}<option value="{{ k }}"{% if form.get('protocolo') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
       </div>

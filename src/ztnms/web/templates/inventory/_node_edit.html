@@ -1,3 +1,4 @@
+{% from "_credential_picker.html" import credential_picker with context %}
 {% set f = form or {} %}
 <form method="post" action="/inventory/nodes/{{ node.id }}/edit" class="form" hx-post="/inventory/nodes/{{ node.id }}/edit" hx-target="#node-edit" hx-swap="innerHTML">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
@@ -18,20 +19,12 @@
     </label>
   </div>
   <div class="row">
-    <label>Perfil SNMP
-      <select name="snmp_credential_id"><option value="">(heredar del POP / por defecto)</option>
-        {% for c in credentials %}<option value="{{ c.id }}"{% if (f.get('snmp_credential_id') or node.snmp_credential_id|string) == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
-      </select>
-    </label>
+    {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, f.get('snmp_credential_id', node.snmp_credential_id), '(heredar del POP / por defecto)') }}
   </div>
   <details class="advanced"{% if node.snmp_credential_alt_id or node.cli_method or node.cli_port or f.get('cli_method') or f.get('cli_port') %} open{% endif %}>
     <summary>Avanzado: credencial SNMP de respaldo y acceso CLI</summary>
     <div class="row">
-      <label>Perfil SNMP de respaldo <span class="muted small">(se prueba si el principal no responde)</span>
-        <select name="snmp_credential_alt_id"><option value="">(ninguno)</option>
-          {% for c in credentials %}<option value="{{ c.id }}"{% if (f.get('snmp_credential_alt_id') or node.snmp_credential_alt_id|string) == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
-        </select>
-      </label>
+      {{ credential_picker('snmp', 'snmp_credential_alt_id', 'Credencial SNMP de respaldo', credentials, f.get('snmp_credential_alt_id', node.snmp_credential_alt_id), '(ninguna)') }}
     </div>
     <div class="row">
     <label>Acceso CLI

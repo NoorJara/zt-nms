@@ -51,7 +51,7 @@ CORE_MENU: list[NavItem] = [
     NavItem("Nodos", "/inventory/nodes", UserRole.VIEWER),
     NavItem("Mapa", "/inventory/pops/map", UserRole.VIEWER),
     NavItem("Documentos", "/documents", UserRole.VIEWER),
-    NavItem("Credenciales SNMP", "/inventory/credentials", UserRole.ADMIN),
+    NavItem("Credenciales", "/inventory/credentials", UserRole.ADMIN),
     NavItem("Políticas", "/inventory/policies", UserRole.ADMIN),
     NavItem("Selección de monitoreo", "/policies", UserRole.VIEWER),
     NavItem("Usuarios", "/admin/users", UserRole.ADMIN),
@@ -105,7 +105,14 @@ def _asset_version() -> str:
     import hashlib
 
     digest = hashlib.sha256()
-    for rel in ("css/app.css", "js/topology.js", "js/catalog.js", "js/pop_map.js", "js/nav.js"):
+    for rel in (
+        "css/app.css",
+        "js/topology.js",
+        "js/catalog.js",
+        "js/pop_map.js",
+        "js/nav.js",
+        "js/credential_picker.js",
+    ):
         path = WEB_DIR / "static" / rel
         if path.is_file():
             digest.update(path.read_bytes())
@@ -177,11 +184,26 @@ def render(
     """Render a page. User data comes from the request's immutable :class:`Viewer` snapshot."""
     state: WebState = request.app.state.zt
     viewer: Viewer | None = getattr(request.state, "viewer", None) if info is not None else None
+
+    def allows(permission: str) -> bool:
+        minimum = state.permissions.get(permission)
+        return viewer is not None and minimum is not None and viewer.role.at_least(minimum)
+
     ctx = {
+        "can_manage_snmp": allows("core.credentials.manage"),
+        "can_manage_cli": "cli" in state.modules.names and allows("cli.manage"),
+        "can_assign_credentials": allows("core.inventory.edit"),
         "request": request,
         "user": viewer,
         "role": viewer.role if viewer else None,
-        "nav": nav_menu(nav_for(state, viewer.role), request.url.path) if viewer else [],
+        "nav": nav_menu(
+            nav_for(state, viewer.role),
+            "/inventory/credentials"
+            if request.url.path.startswith(("/m/cli/credentials", "/m/cli/access"))
+            else request.url.path,
+        )
+        if viewer
+        else [],
         "csrf_token": viewer.csrf_token if viewer else "",
         "csrf_field": CSRF_FIELD,
         "version": state.version,

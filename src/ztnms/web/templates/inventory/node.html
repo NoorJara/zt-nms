@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_cli_chain.html" import chain_selects %}
+{% from "_credential_picker.html" import credential_picker with context %}
+{% from "_cli_chain.html" import chain_selects with context %}
 {% block title %}{{ node.label }}{% endblock %}
 {% block content %}
 <h1 id="node-name">{% include "inventory/_node_name.html" %}</h1>
@@ -116,9 +117,7 @@
       <summary>Acceso y credenciales del sitio <span class="muted small">(los heredan sus nodos que no tienen propios)</span></summary>
       <input type="hidden" name="access" value="1">
       <div class="row">
-        <label>Perfil SNMP del sitio
-          <select name="snmp_credential_id"><option value="">(heredar el perfil por defecto)</option>
-            {% for c in site_credentials %}<option value="{{ c.id }}"{% if site.snmp_credential_id == c.id %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}</select></label>
+        {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP del sitio', site_credentials, site.snmp_credential_id, '(heredar el perfil por defecto)') }}
         <label>Método CLI por defecto
           <select name="cli_method"><option value="">(heredar global)</option>{% for m in site_cli_methods %}<option value="{{ m.value }}"{% if site.cli_method == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select></label>
         <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ site.cli_port or '' }}"></label>

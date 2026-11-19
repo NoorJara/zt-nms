@@ -115,10 +115,16 @@ with sync_playwright() as p:
                 "input.access-pick"
             ).uncheck()
         page.select_option('select[name="cli_method"]', "ssh")
-        page.select_option("#cli-choice", "new")
-        page.fill('input[name="cli_new_name"]', "lab-topo-cli")
-        page.fill('input[name="cli_new_user"]', "ztlab")
-        page.fill('input[name="cli_new_password"]', "zt-lab-cli-pass")
+        page.locator("[data-credential-picker]", has=page.locator("#cli-choice")).get_by_role(
+            "button"
+        ).click()
+        dialog = page.get_by_role("dialog")
+        dialog.locator('[name="name"]').fill("lab-topo-cli")
+        dialog.locator('[name="username"]').fill("ztlab")
+        dialog.locator('[name="password"]').fill("zt-lab-cli-pass")
+        dialog.locator('button[type="submit"]').click()
+        dialog.wait_for(state="detached")
+        ok(page.input_value("#cli-choice").isdigit(), "the saved credential is selected")
         shot(page, "1-acceso-del-lote")
         page.click('button:has-text("Aplicar y revisar claves SSH")')
         page.wait_for_load_state()
@@ -215,9 +221,15 @@ with sync_playwright() as p:
         # --- an SNMP credential created from the same screen (assigned to the isolated node) ---------------------------------------
         page.goto(f"{BASE}/m/cli/access?q=AISLADO")
         page.check("input.access-pick")
-        page.select_option("#snmp-choice", "new")
-        page.fill('input[name="snmp_new_name"]', "lab-topo-hw")
-        page.fill('input[name="snmp_new_community"]', "zt-huawei")
+        page.locator("[data-credential-picker]", has=page.locator("#snmp-choice")).get_by_role(
+            "button"
+        ).click()
+        dialog = page.get_by_role("dialog")
+        dialog.locator('[name="name"]').fill("lab-topo-hw")
+        dialog.locator('[name="community"]').fill("zt-huawei")
+        dialog.locator('button[type="submit"]').click()
+        dialog.wait_for(state="detached")
+        ok(page.input_value("#snmp-choice").isdigit(), "the saved credential is selected")
         page.click('button:has-text("Aplicar a los seleccionados")')
         page.wait_for_load_state()
         ok(

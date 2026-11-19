@@ -248,3 +248,12 @@ details.row-nodes[open] { display: block; margin: .3rem 0; }
 ul.events li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: .15rem .5rem; align-items: baseline; }
 ul.events li .ev-node { grid-column: 3; }
 ul.events li > a { overflow-wrap: anywhere; }
+
+dialog.card[aria-label^="Nueva credencial"] {
+  margin: auto;
+  width: min(42rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+}
+dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 60%); }
+[data-credential-picker] > button { margin-top: .25rem; }

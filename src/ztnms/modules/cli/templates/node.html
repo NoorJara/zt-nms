@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_cli_chain.html" import chain_selects %}
+{% from "_cli_chain.html" import chain_selects with context %}
 {% block title %}CLI · {{ node.label }}{% endblock %}
 {% block content %}
 <h1>CLI de {{ node.label }}</h1>

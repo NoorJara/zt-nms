@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, or_, select
 
 from ztnms.core import auth, ssh_hostkey_import, ssh_hostkeys
@@ -86,6 +86,11 @@ async def credentials(request: Request, db: DB, info: Admin) -> Response:
     return await _credentials_page(request, db, info)
 
 
+@pages.get("/credentials/new")
+async def credential_new(request: Request, info: Admin) -> Response:
+    return render(request, "cli/_credential_form.html", info, dialog=True)
+
+
 @pages.get("/credentials/{cred_id}")
 async def credential_edit(request: Request, db: DB, info: Admin, cred_id: int) -> Response:
     cred = await db.get(CliCredential, cred_id)
@@ -97,7 +102,10 @@ async def credential_edit(request: Request, db: DB, info: Admin, cred_id: int) -
 @pages.post("/credentials", dependencies=[CSRF])
 async def credential_save(request: Request, db: DB, info: Admin) -> Response:
     form = await _form(request)
+    dialog = request.query_params.get("dialog") == "1"
     cred_id = _int(form.get("id"))
+    if dialog and cred_id is not None:
+        raise HTTPException(400, "El diálogo solo permite crear credenciales.")
     existing = await db.get(CliCredential, cred_id) if cred_id else None
     if cred_id and existing is None:
         raise HTTPException(404, "Credencial no encontrada.")
@@ -113,6 +121,8 @@ async def credential_save(request: Request, db: DB, info: Admin) -> Response:
                 enable=form.get("enable", ""),
             )
     except access.CliCredentialError as exc:
+        if dialog:
+            return JSONResponse({"error": str(exc)}, status_code=400)
         return await _credentials_page(
             request, db, info, error=str(exc), editing=existing, status_code=400
         )
@@ -130,6 +140,8 @@ async def credential_save(request: Request, db: DB, info: Admin) -> Response:
         },
     )
     await db.commit()
+    if dialog:
+        return JSONResponse({"id": cred.id, "label": cred.name}, status_code=201)
     return RedirectResponse("/m/cli/credentials?saved=1", status_code=303)
 
 
@@ -774,11 +786,8 @@ async def access_page(request: Request, db: DB, info: Admin) -> Response:
 
 @pages.post("/access/apply", dependencies=[CSRF])
 async def access_apply(request: Request, db: DB, info: Admin) -> Response:
-    """Give many nodes their SNMP credential, CLI method and CLI credential (choosing a saved one or
-    creating it right here), and, if asked, read their SSH keys so the person can accept them."""
+    """Give many nodes their SNMP credential, CLI method and CLI credential, and, if asked, read their SSH keys so the person can accept them."""
     from urllib.parse import quote, urlencode
-
-    from ztnms.core import inventory as inv
 
     state = get_state(request)
     raw = await request.form()
@@ -803,39 +812,10 @@ async def access_apply(request: Request, db: DB, info: Admin) -> Response:
     port = _int(form.get("cli_port"))
     if port is not None and not 1 <= port <= 65535:
         return fail("Puerto CLI inválido.")
-    box = SecretBox(state.settings.secret_key)
-    snmp_id: int | None = None
-    cli_id: int | None = None
-    created: list[str] = []
     try:
         async with db.begin_nested():
-            choice = form.get("snmp_choice", "")
-            if choice == "new":
-                if not UserRole(info.user.role).at_least(
-                    state.permissions["core.credentials.manage"]
-                ):
-                    raise ValueError(
-                        "Crear credenciales SNMP requiere permiso de administración de credenciales."
-                    )
-                cred = await inv.save_credential(
-                    db, box, credential=None, name=form.get("snmp_new_name", ""),
-                    version=inv.SnmpVersion.V2C, community=form.get("snmp_new_community") or None,
-                )  # fmt: skip
-                snmp_id = cred.id
-                created.append(f"snmp:{cred.name}")
-            elif choice.isdigit():
-                snmp_id = int(choice)
-            choice = form.get("cli_choice", "")
-            if choice == "new":
-                cc = await access.save_credential(
-                    db, box, credential=None, name=form.get("cli_new_name", ""),
-                    username=form.get("cli_new_user", ""), password=form.get("cli_new_password", ""),
-                    enable=form.get("cli_new_enable", ""),
-                )  # fmt: skip
-                cli_id = cc.id
-                created.append(f"cli:{cc.name}")
-            elif choice.isdigit():
-                cli_id = int(choice)
+            snmp_id = _int(form.get("snmp_choice"))
+            cli_id = _int(form.get("cli_choice"))
             if snmp_id is not None and await db.get(SnmpCredential, snmp_id) is None:
                 raise ValueError("La credencial SNMP elegida no existe.")
             if cli_id is not None and await db.get(CliCredential, cli_id) is None:
@@ -858,18 +838,15 @@ async def access_apply(request: Request, db: DB, info: Admin) -> Response:
             await db.flush()
     except (
         ValueError,
-        inv.InventoryError,
-        access.CliCredentialError,
         pool.CliCredentialsError,
     ) as exc:
         await db.rollback()
         return fail(str(exc)[:300])
     await audit_action(
         request, db, "node.access_bulk", object_type="settings",
-        summary=f"Acceso y credenciales aplicados a {changed} nodos"
-        + (f" (se crearon: {', '.join(created)})" if created else ""),
+        summary=f"Acceso y credenciales aplicados a {changed} nodos",
         after={"nodes": changed, "snmp_credential_id": snmp_id, "cli_credential_id": cli_id,
-               "cli_method": method or None, "cli_port": port, "created": created},
+               "cli_method": method or None, "cli_port": port},
     )  # fmt: skip
     await ssh_hostkeys.retry_identity_pending(
         db, state.modules.pipeline_stages, ids

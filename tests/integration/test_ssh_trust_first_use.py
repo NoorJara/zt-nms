@@ -236,24 +236,34 @@ def test_credentials_are_created_and_assigned_from_the_same_flow(
     token = login(web, make_user(settings, UserRole.ADMIN))
     n1 = run(_seed(settings, device.port))
 
-    async def clean_nodes_access() -> (
-        None
-    ):  # the seeded node starts with another credential chain: it is replaced here
-        return None
-
     page = web.get("/m/cli/access").text
-    assert (
-        "Crear una nueva…" in page
-        and "Aplicar y revisar claves SSH" in page
-        and "127.0.0.1" in page
+    assert "+ Nueva credencial" in page and "Aplicar y revisar claves SSH" in page
+    assert 'aria-current="page">Asignar a nodos' in page
+    assert 'name="community"' in web.get("/inventory/credentials/new").text
+    assert 'name="password"' in web.get("/m/cli/credentials/new").text
+
+    snmp = web.post(
+        "/inventory/credentials?dialog=1",
+        data={"csrf_token": token, "name": "tfu-snmp", "community": "secreto-snmp-123"},
     )
+    cli = web.post(
+        "/m/cli/credentials?dialog=1",
+        data={
+            "csrf_token": token,
+            "name": "tfu-cli",
+            "username": "operador",
+            "password": "secreto-cli-456",
+        },
+    )
+    assert snmp.status_code == cli.status_code == 201
+    assert snmp.json()["label"] == "tfu-snmp (v2c)" and cli.json()["label"] == "tfu-cli"
     done = web.post(
         "/m/cli/access/apply",
         data={
             "csrf_token": token, "node_ids": [str(n1)], "action": "review",
-            "snmp_choice": "new", "snmp_new_name": "tfu-snmp", "snmp_new_community": "secreto-snmp-123",
+            "snmp_choice": snmp.json()["id"],
             "cli_method": "ssh", "cli_port": str(device.port),
-            "cli_choice": "new", "cli_new_name": "tfu-cli", "cli_new_user": "operador", "cli_new_password": "secreto-cli-456", "cli_new_enable": "",
+            "cli_choice": cli.json()["id"],
         },
     )  # fmt: skip
     assert done.status_code == 303 and "/m/cli/hostkeys" in done.headers["location"]
@@ -305,19 +315,11 @@ def test_credentials_are_created_and_assigned_from_the_same_flow(
 
     snmp_ok, cli_first, port, _chain, leak = run(check())
     assert snmp_ok and cli_first and port == device.port and leak is None  # no secret in the audit
-    # a name that already exists is refused, nothing is applied
     again = web.post(
-        "/m/cli/access/apply",
-        data={
-            "csrf_token": token,
-            "node_ids": [str(n1)],
-            "cli_choice": "new",
-            "cli_new_name": "tfu-cli",
-            "cli_new_user": "x",
-            "cli_new_password": "y",
-        },
+        "/m/cli/credentials?dialog=1",
+        data={"csrf_token": token, "name": "tfu-cli", "username": "x", "password": "y"},
     )
-    assert "error=" in again.headers["location"]
+    assert again.status_code == 400 and again.json()["error"]
     run(_unlink_and_delete(settings, n1))
 
 

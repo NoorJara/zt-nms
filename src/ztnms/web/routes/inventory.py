@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -135,6 +135,11 @@ async def credentials(request: Request, db: DB, info: CredAdmin) -> Response:
     return await _credentials_page(request, db, info)
 
 
+@router.get("/credentials/new")
+async def credential_new(request: Request, info: CredAdmin) -> Response:
+    return render(request, "inventory/_credential_form.html", info, dialog=True, enums=_enums())
+
+
 @router.get("/credentials/{cred_id}")
 async def credential_edit(request: Request, db: DB, info: CredAdmin, cred_id: int) -> Response:
     cred = await db.get(SnmpCredential, cred_id)
@@ -146,7 +151,10 @@ async def credential_edit(request: Request, db: DB, info: CredAdmin, cred_id: in
 @router.post("/credentials", dependencies=[CSRF])
 async def credential_save(request: Request, db: DB, info: CredAdmin) -> Response:
     form = await _form(request)
+    dialog = request.query_params.get("dialog") == "1"
     cred_id = _opt_int(form.get("id"))
+    if dialog and cred_id is not None:
+        raise HTTPException(400, "El diálogo solo permite crear credenciales.")
     existing = await db.get(SnmpCredential, cred_id) if cred_id else None
     if cred_id and existing is None:
         raise HTTPException(404, "Perfil no encontrado.")
@@ -161,6 +169,8 @@ async def credential_save(request: Request, db: DB, info: CredAdmin) -> Response
             if form.get("make_default"):
                 await inv.set_default_credential(db, cred.id, user_id=info.user.id)
     except (inv.InventoryError, ValueError) as exc:
+        if dialog:
+            return JSONResponse({"error": str(exc)}, status_code=400)
         return await _credentials_page(
             request, db, info, error=str(exc), editing=existing, status_code=400
         )
@@ -183,6 +193,10 @@ async def credential_save(request: Request, db: DB, info: CredAdmin) -> Response
     )
     await db.commit()
     log.info("credential_saved", by=info.user.id, credential_id=cred.id, version=cred.version)
+    if dialog:
+        return JSONResponse(
+            {"id": cred.id, "label": f"{cred.name} ({cred.version})"}, status_code=201
+        )
     return RedirectResponse("/inventory/credentials?saved=1", status_code=303)
 
 

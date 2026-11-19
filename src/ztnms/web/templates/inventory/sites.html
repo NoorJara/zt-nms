@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_cli_chain.html" import chain_selects %}
+{% from "_cli_chain.html" import chain_selects with context %}
 {% block title %}Sitios{% endblock %}
 {% block head %}{% if is_admin %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endif %}{% endblock %}
 {% block content %}

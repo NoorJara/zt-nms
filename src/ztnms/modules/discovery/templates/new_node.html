@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_credential_picker.html" import credential_picker with context %}
 {% block title %}Agregar nodo{% endblock %}
 {% block content %}
 <h1>Agregar nodo</h1>
@@ -31,33 +32,17 @@
       </div>
       <p class="muted small">Si el POP ya existe, estos datos no se usan. Las coordenadas también pueden llegar después desde una fuente de datos.</p>
     </details>
-    <input type="hidden" name="version" value="v2c">
     <div class="row">
-      <label>Community SNMP v2c <span class="muted small">(la red usa v2c: basta esto)</span>
-        <input name="community" type="password" autocomplete="off" value="" placeholder="community">
-      </label>
+      {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, form.get('snmp_credential_id'), '(heredar del POP / por defecto' ~ (': ' ~ default.name if default else '') ~ ')') }}
     </div>
-    <div class="row">
-      <label>…o un perfil SNMP ya existente
-        <select name="snmp_credential_id">
-          <option value="">(heredar del POP / por defecto{% if default %}: {{ default.name }}{% endif %})</option>
-          {% for c in credentials %}<option value="{{ c.id }}"{% if form.get('snmp_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
-        </select>
-      </label>
-    </div>
-    <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('community_name') or form.get('cli_method') or form.get('cli_port') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
-      <summary>Avanzado: nombre, credencial SNMP de respaldo, nombre del perfil, acceso CLI y pistas de vendor/modelo</summary>
+    <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('cli_method') or form.get('cli_port') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
+      <summary>Avanzado: nombre, credencial SNMP de respaldo, acceso CLI y pistas de vendor/modelo</summary>
       <div class="row">
-        <label>Credencial SNMP de respaldo <span class="muted small">(se prueba si la principal no responde)</span>
-          <select name="snmp_credential_alt_id"><option value="">(ninguna)</option>{% for c in credentials %}<option value="{{ c.id }}"{% if form.get('snmp_credential_alt_id') == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}</select>
-        </label>
+        {{ credential_picker('snmp', 'snmp_credential_alt_id', 'Credencial SNMP de respaldo', credentials, form.get('snmp_credential_alt_id'), '(ninguna)') }}
       </div>
       <div class="row">
       <label>Nombre <span class="muted small">(opcional; si lo deja vacío se usa el sysName del equipo)</span>
         <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="CSG-0000-XX-LUGAR-ZM982">
-      </label>
-      <label>Guardar como perfil <span class="muted small">(opcional; si queda vacío: v2c-&lt;IP&gt;)</span>
-        <input name="community_name" maxlength="80" value="{{ form.get('community_name', '') }}">
       </label>
       </div>
       <div class="row">
