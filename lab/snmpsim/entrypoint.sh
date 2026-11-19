@@ -9,6 +9,7 @@
 set -euo pipefail
 
 NODES_CONF="${NODES_CONF:-/etc/zt-lab/nodes.conf}"
+OVERLAY_DIR="${OVERLAY_DIR:-/recordings/overlays}"
 DATA_DIR=/run/zt-data
 CACHE_DIR=/run/zt-cache   # snmpsim index cache; rebuilt on every start so it never goes stale
 IFACE="${IFACE:-eth0}"
@@ -33,9 +34,9 @@ while read -r ip community recording v3spec; do
   mkdir -p "$DATA_DIR/node$n"
   cp "$src" "$DATA_DIR/node$n/$community.snmprec"
   # Optional synthetic overlay (made-up values merged over the recording, e.g. optical power).
-  if [[ -f "/recordings/overlays/$ip.snmprec" ]]; then
-    python /usr/local/bin/zt-merge-overlay "$DATA_DIR/node$n/$community.snmprec" "/recordings/overlays/$ip.snmprec"
-    echo "        overlay /recordings/overlays/$ip.snmprec merged"
+  if [[ -f "$OVERLAY_DIR/$ip.snmprec" ]]; then
+    python /usr/local/bin/zt-merge-overlay "$DATA_DIR/node$n/$community.snmprec" "$OVERLAY_DIR/$ip.snmprec"
+    echo "        overlay $OVERLAY_DIR/$ip.snmprec merged"
   fi
   engines+=(--v3-engine-id auto --data-dir="$DATA_DIR/node$n" "--agent-udpv4-endpoint=$ip:161")
   # Optional 4th column v3:<user>:<auth>:<auth-key>:<priv>:<priv-key> adds a v3 user to this engine.

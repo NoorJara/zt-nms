@@ -13,13 +13,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core.cli_spec import CliRefusedError
 from ztnms.core.config import Settings
 from ztnms.core.events import emit, node_ref
-from ztnms.core.models import LldpNeighbor, Node
+from ztnms.core.models import LldpNeighbor, Node, TopologyLink
 from ztnms.core.ssh_hostkeys import IDENTITY_PENDING
 from ztnms.modules.cli import service as cli_service
 from ztnms.modules.cli.access import CliNotConfiguredError
@@ -214,6 +214,10 @@ async def collect_node(
             raise RuntimeError(f"no se entendió la salida LLDP: {exc}") from None
         summary = await store(db, node, records)
         await rematch_unlinked(db)
+        if summary.seen:
+            # LLDP always wins (ADR-041): a node that now has neighbours keeps no link inferred from
+            # its interface descriptions (they would show a second, weaker line for the same wire)
+            await db.execute(delete(TopologyLink).where(TopologyLink.node_id == node.id))
         if summary.new or summary.gone:
             await emit(
                 db,

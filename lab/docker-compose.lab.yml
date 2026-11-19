@@ -70,6 +70,34 @@ services:
       retries: 6
       start_period: 10s
 
+  zt-lab-topo:
+    # The INTERCONNECTED lab (SNMP + SSH/Telnet of 8 nodes in one container, so a node answers both on the
+    # same IP): PE-RAN, ATN/ACSR, R6K and transport nodes linked by LLDP, one isolated node. Generated from
+    # topo/topology.yaml by lab/scripts/gen_lab_topology.py. Links go down/up with `zt-topo-link`.
+    build:
+      context: .
+      dockerfile: topo/Dockerfile
+    image: zt-lab/topo:1.0.0
+    container_name: zt-lab-topo
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]          # one secondary IP per simulated node
+    volumes:
+      - ./recordings:/recordings:ro
+      - ./cli-sim/outputs:/outputs:ro
+      - ./topo/generated:/etc/zt-lab/topo:ro
+      - zt-lab-topo-keys:/keys      # the devices' SSH host keys (made once, so fingerprints are stable)
+      - zt-lab-topo-state:/state    # which links are down
+    networks:
+      zt-lab-sim:
+        ipv4_address: 172.31.10.119
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/zt-lab-topo-cli.ready && NODES_CONF=/etc/zt-lab/topo/nodes.conf python /usr/local/bin/zt-snmpsim-healthcheck"]
+      interval: 5s
+      timeout: 20s
+      retries: 3
+      start_period: 90s
+      start_interval: 3s
+
   zt-lab-neo4j:
     # FICTITIOUS transport graph (M12, ADR-045): a Neo4j Community server loaded by
     # lab/scripts/seed_neo4j.py with invented data. zt-nms only READS it. Published on
@@ -100,6 +128,10 @@ services:
 volumes:
   zt-lab-neo4j-data:
     name: zt-lab-neo4j-data
+  zt-lab-topo-keys:
+    name: zt-lab-topo-keys
+  zt-lab-topo-state:
+    name: zt-lab-topo-state
 
 networks:
   zt-lab-sim:

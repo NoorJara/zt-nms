@@ -1,0 +1,149 @@
+# Interconnected SIMULATED nodes of the lab (zt-lab-topo). LAB ONLY: every name, site, coordinate and
+# MAC is fictitious. Source of truth: lab/scripts/gen_lab_topology.py turns this file into
+# lab/topo/generated/ (SNMP nodes, CLI devices, overlays, topology.json) and the import files of
+# lab/import/. Management IPs 172.31.10.110-117 (the simulated range of zt-lab-sim).
+#
+# sim kinds (how much of the equipment is real data):
+#   recording   a REAL anonymised recording of that family (LibreNMS, lab only)
+#   generic     a generic simulation standing in for a family that still needs real data
+#   ficticio    values invented for the lab (ADR-044)
+sites:
+  TXL01: {name: "TXL01 POP de agregación (lab)", tipo: POP, lat: -33.4372, lon: -70.6506}
+  TXL02: {name: "TXL02 Radio Estación PE-RAN (lab)", tipo: RE, lat: -33.5120, lon: -70.7560}
+  TXL03: {name: "TXL03 Acceso ATN (lab)", tipo: RE, lat: -33.4020, lon: -70.5740}
+  TXL04: {name: "TXL04 Acceso ACSR (lab)", tipo: RE, lat: -33.3650, lon: -70.5200}
+  TXL05: {name: "TXL05 Transporte (lab)", tipo: RE, lat: -33.3300, lon: -70.4700}
+  TXL06: {name: "TXL06 Nodo aislado (lab)", tipo: RE, lat: -33.6100, lon: -70.5900}
+
+nodes:
+  - id: pe1
+    hostname: PE-RAN-LAB1
+    ip: 172.31.10.110
+    site: TXL01
+    role: PE
+    tipo_nodo: PE
+    family: PE-RAN (Huawei NE8000)
+    vendor: Huawei
+    model: NE8000 M8
+    recording: librenms/vrp_ne8000-m8.snmprec
+    sim: recording
+    note: "grabación real de un NE8000 M8; el modelo de PE-RAN real (NE40E o CX) está pendiente de confirmar"
+    snmp_credential: lab-huawei
+    community: zt-huawei
+    persona: huawei_vrp
+  - id: pe2
+    hostname: PE-RAN-LAB2
+    ip: 172.31.10.111
+    site: TXL02
+    role: PE
+    tipo_nodo: PE
+    family: PE-RAN (Huawei NE40E/CX)
+    vendor: Huawei
+    model: NE40E-X8A
+    recording: librenms/vrp_ne.snmprec
+    sim: recording
+    note: "grabación real de un VRP sin modelo en el sysDescr (¿NE40E o CX?): pendiente del dato real"
+    snmp_credential: lab-huawei
+    community: zt-huawei
+    persona: huawei_vrp
+  - id: r6k
+    hostname: R6K-LAB-TXL01
+    ip: 172.31.10.112
+    site: TXL01
+    role: agregacion
+    tipo_nodo: R6K
+    family: R6K (Ericsson Router 6000)
+    vendor: Ericsson
+    model: Router 6672
+    recording: librenms/ericsson-ipos_ssr8020.snmprec
+    sim: generic
+    note: "simulación GENÉRICA con la grabación de un SSR 8020 (IPOS); el R6K real está pendiente. Sin LLDP por CLI (no hay parser Ericsson)"
+    snmp_credential: lab-ericsson
+    community: zt-ericsson
+    persona: null
+  - id: atn
+    hostname: CSG-ATN-LAB-TXL03
+    ip: 172.31.10.113
+    site: TXL03
+    role: acceso
+    tipo_nodo: ATN
+    family: ATN (Huawei ATN 910C)
+    vendor: Huawei
+    model: ATN 910C-B
+    recording: synthetic/huawei-atn-sim.snmprec
+    sim: generic
+    note: "ATN sintético escrito para el lab (todas las categorías del catálogo); el ATN real está pendiente"
+    snmp_credential: lab-huawei
+    community: zt-huawei
+    persona: huawei_vrp
+  - id: acsr
+    hostname: CSG-ACSR-LAB-TXL04
+    ip: 172.31.10.114
+    site: TXL04
+    role: acceso
+    tipo_nodo: ACSR
+    family: ACSR (Huawei)
+    vendor: Huawei
+    model: ACSR-LAB
+    recording: synthetic/huawei-atn-sim.snmprec
+    sim: generic
+    note: "simulación GENÉRICA (reutiliza el ATN sintético): el patrón de la familia acsr está sin validar, falta un sysDescr/sysObjectID reales"
+    snmp_credential: lab-huawei
+    community: zt-huawei
+    persona: huawei_vrp
+  - id: rc
+    hostname: RC-SW-LAB-TXL05
+    ip: 172.31.10.115
+    site: TXL05
+    role: transporte
+    tipo_nodo: OTRO
+    family: Transporte (Raisecom ROS)
+    vendor: Raisecom
+    model: RAX711-C-R
+    recording: librenms/raisecom-ros.snmprec
+    sim: recording
+    note: "grabación real de un Raisecom RAX711; el parser LLDP de Raisecom sigue con muestras sintéticas"
+    snmp_credential: lab-raisecom
+    community: zt-raisecom
+    persona: raisecom_ros
+  - id: mw
+    hostname: MW-TN-LAB-TXL05
+    ip: 172.31.10.116
+    site: TXL05
+    role: transporte
+    tipo_nodo: OTRO
+    family: Transporte (Ericsson MINI-LINK TN)
+    vendor: Ericsson
+    model: MINI-LINK TN
+    recording: synthetic/ericsson-minilink-ficticio.snmprec
+    sim: ficticio
+    note: "FICTICIO (ADR-044): modulación adaptativa y capacidad inventadas; sin LLDP por CLI (no hay parser Ericsson)"
+    snmp_credential: lab-ericsson
+    community: zt-ericsson
+    persona: null
+  - id: iso
+    hostname: CSG-ATN-AISLADO-TXL06
+    ip: 172.31.10.117
+    site: TXL06
+    role: acceso
+    tipo_nodo: ATN
+    family: ATN (Huawei ATN 910C)
+    vendor: Huawei
+    model: ATN 910C-B
+    recording: synthetic/huawei-atn-sim.snmprec
+    sim: generic
+    note: "nodo AISLADO a propósito: sin ningún enlace ni vecino"
+    snmp_credential: lab-huawei
+    community: zt-huawei
+    persona: huawei_vrp
+
+# Links. ``lldp`` says which ends advertise LLDP through their CLI (a neighbour is visible from an end only
+# when THAT end has LLDP and the link is up). Both true = reciprocal; one true = seen from one side only.
+links:
+  - {id: L1, kind: ethernet,  a: {node: pe1,  port: GigabitEthernet0/8/0, lldp: true}, b: {node: pe2,  port: GigabitEthernet0/3/4, lldp: true}, why: "núcleo PE–PE"}
+  - {id: L2, kind: ethernet,  a: {node: pe1,  port: GigabitEthernet0/8/1, lldp: true}, b: {node: atn,  port: GigabitEthernet0/2/0, lldp: true}, why: "uplink principal del acceso"}
+  - {id: L3, kind: ethernet,  a: {node: pe2,  port: GigabitEthernet0/3/5, lldp: true}, b: {node: atn,  port: GigabitEthernet0/2/1, lldp: true}, why: "enlace REDUNDANTE del acceso"}
+  - {id: L4, kind: ethernet,  a: {node: atn,  port: GigabitEthernet0/2/2, lldp: true}, b: {node: acsr, port: GigabitEthernet0/2/0, lldp: true}, why: "ATN → ACSR"}
+  - {id: L5, kind: ethernet,  a: {node: pe1,  port: GigabitEthernet0/8/2, lldp: true}, b: {node: r6k,  port: "port ethernet 6/1", lldp: false}, why: "PE → R6K (solo lo ve el PE)"}
+  - {id: L6, kind: ethernet,  a: {node: acsr, port: GigabitEthernet0/2/1, lldp: true}, b: {node: rc,   port: gigaethernet1/2/1, lldp: true}, why: "ACSR → Raisecom"}
+  - {id: L7, kind: transport, a: {node: rc,   port: gigaethernet1/2/2, lldp: true}, b: {node: mw,   port: ficticio-ge-1, lldp: false}, why: "Raisecom → radioenlace MINI-LINK (solo lo ve el Raisecom)"}

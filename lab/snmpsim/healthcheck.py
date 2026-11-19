@@ -5,6 +5,7 @@ socket check is not enough.
 """
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -45,7 +46,10 @@ async def check(engine: SnmpEngine, ip: str, community: str) -> bool:
 async def main() -> int:
     engine = SnmpEngine()
     try:
-        results = [await check(engine, ip, c) for ip, c in nodes(Path("/etc/zt-lab/nodes.conf"))]
+        results = [
+            await check(engine, ip, c)
+            for ip, c in nodes(Path(os.environ.get("NODES_CONF", "/etc/zt-lab/nodes.conf")))
+        ]
     finally:
         engine.close_dispatcher()
     return 0 if results and all(results) else 1

@@ -317,3 +317,26 @@ cualquier sentencia que no sea de lectura.
 `zt-lab-cli` genera una clave de host **nueva en cada arranque**. Como zt-nms exige una clave verificada antes de enviar credenciales (ADR-050), los tests registran la clave del
 simulador como verificada (`tests/integration/cli_lab.py::trust_lab_key`, vía de confianza del laboratorio: se lee del contenedor recién levantado). Si reinicia el simulador a mano,
 la clave anterior queda como «cambiada» y el CLI de esos nodos se bloquea hasta que se apruebe la nueva (o se vuelvan a crear los nodos de prueba).
+
+
+## Laboratorio interconectado (`zt-lab-topo`, ADR-069)
+Ocho nodos **ficticios y enlazados** que contestan **SNMP v2c y SSH/Telnet en la misma IP** (172.31.10.110-117, un solo contenedor `zt-lab-topo`, 172.31.10.119):
+PE-RAN (Huawei), R6K (Ericsson), ATN y ACSR (Huawei acceso), transporte (Raisecom y un MINI-LINK) y **un nodo aislado**. La topología se define en
+`lab/topo/topology.yaml` y `lab/scripts/gen_lab_topology.py` genera todo lo demás (`lab/topo/generated/`, `lab/import/`); la topología esperada, con su diagrama, está en
+**`lab/topo/generated/TOPOLOGY.md`**.
+
+- **Familias:** las que tienen la grabación real de un equipo de esa familia (PE-RAN Huawei NE8000 y VRP, Raisecom RAX711) y las que son **simulación genérica o ficticia pendientes de datos reales**
+  (R6K con un SSR 8020, ATN sintético, ACSR que reutiliza el ATN, MINI-LINK ficticio): la lista sale marcada en `TOPOLOGY.md` y en `topology.yaml` (`sim: generic|ficticio`).
+- **Vecinos LLDP por CLI** (ADR-033): cada equipo con CLI (`huawei_vrp`, `raisecom_ros`) muestra sus vecinos en `display lldp neighbor` / `show lldp remote detail`, **generados desde la topología**
+  con el nombre, el identificador de chasis (MAC ficticia), los puertos local y remoto y la IP de gestión del vecino. Un extremo solo ve a su vecino si tiene LLDP y el enlace está arriba: los enlaces
+  L1–L4 y L6 son **recíprocos**, L5 (PE → R6K) y L7 (Raisecom → MINI-LINK) solo se ven desde un lado (Ericsson no tiene parser LLDP). Los puertos son interfaces que existen en la grabación del nodo
+  (el generador lo comprueba).
+- **Caída y recuperación de un enlace:** `uv run python lab/scripts/lab_link.py down L2` (`up L2`, `status`). Cambia **los dos extremos**: el `ifOperStatus` SNMP de ambos puertos (variación `subprocess`
+  de snmpsim) y el vecino LLDP de cada lado. zt-nms ve el vecino perdido tras dos recolecciones (se conserva como «perdido») y el estado del enlace cuando el poller lee los puertos (≤ 5 min).
+- **Claves SSH:** cada equipo tiene su propia clave ed25519, **persistente** (volumen `zt-lab-topo-keys`), así sus huellas no cambian al reiniciar. `lab/scripts/seed_lab_topo.py` las copia a
+  `lab/import/lab-topologia-huellas-ssh.csv` (no se versiona) para importarlas por el procedimiento existente: **CLI › Identidad SSH › Importar** (origen «inventario», con la declaración).
+- **Archivos para importar desde la web:** `lab/import/lab-topologia.xlsx` y `lab/import/lab-topologia.csv` (columnas de la plantilla de «Importar nodos»; se reconocen sin asignar a mano).
+  **Antes de importar deben existir** las credenciales guardadas SNMP `lab-huawei`, `lab-ericsson`, `lab-raisecom` y la CLI `lab-cli` (`uv run python lab/scripts/seed_lab_topo.py` las crea).
+  Comunidades y clave CLI son fixtures del laboratorio (`lab/snmpsim/nodes.conf`, `lab/cli-sim/devices.conf`).
+- **Levantarlo:** `make lab-up` (o `docker compose -p zt-lab -f lab/docker-compose.lab.yml up -d --build zt-lab-topo`). Regenerar: `uv run python lab/scripts/gen_lab_topology.py` (`--check` verifica que no haya diferencias).
+- **Pruebas:** `tests/unit/test_lab_topology_files.py`, `tests/integration/test_lab_topology.py` y `scripts/test_browser_topo.sh` (Chromium: importar → columnas → confirmar → SNMP → huellas SSH → LLDP → elegir monitoreo → muestras → topología; enlace caído y recuperado).
