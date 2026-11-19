@@ -43,6 +43,25 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
 
 El recorrido de Chromium se ejecutó sobre una API temporal con el código local y `ztnms_test`. Para repetirlo, ejecutar `python3 tests/browser/credential_flow.py <url> <admin> <contraseña>` en un entorno Playwright con Chromium y una cuenta de prueba. El caso borra las dos credenciales de prueba al terminar.
 
+### Asignación masiva de credenciales (ADR-072, commit `b427d21`)
+
+- La pantalla de asignación conserva filtros y pagina de a 50 equipos. El alcance puede ser la selección de la página o el filtro completo.
+- La vista previa muestra actual → nuevo por nodo para SNMP, la lista SSH/Telnet, el método y el puerto. Los campos sin elección se conservan. Cancelar restaura la selección y los valores del formulario.
+- Al confirmar se revalidan los valores revisados. Los resultados identifican equipos aplicados, sin cambios y fallidos. El reintento prepara una vista previa solo para los fallidos. Desde los resultados se puede leer y revisar las claves SSH.
+
+| Comprobación | Resultado | Código |
+|---|---|---|
+| Chromium (`tests/browser/access_flow.py`) | 52 nodos sintéticos en dos páginas. Filtros, selección parcial, cancelación, confirmación y un conflicto reintentado por separado | 0 |
+| Chromium (`scripts/test_browser_ssh.sh`) | 24 comprobaciones antes de rotar PE-RAN-LAB2 y 8 después. Bloqueo, alerta, revisión individual y recuperación de LLDP | 0 |
+| Integración (`test_ssh_trust_first_use.py`, `test_ssh_hostkeys_web.py`, `test_inventory_db.py`) | 18 pasaron | 0 |
+| Integración de las pruebas corregidas (`test_web_cli.py`, `test_web_simplified_forms.py`, `test_web_v2c.py`) | 8 pasaron | 0 |
+| Ruff, mypy y `git diff --check` | Pasaron | 0 cada uno |
+| Regresión con las exclusiones de la sección 4 | 991 pasaron, 2 omitidas, 11 deseleccionadas, 1 aviso de SQLAlchemy sobre `regconfig`. 26 min 55 s | 0 (`/tmp/zt-access-regression-rerun.log`) |
+| `make up` después de `b427d21` | Imagen reconstruida, seis servicios saludables y `zt-migrate` salió con 0 | 0 |
+| `curl -fsS` a `127.0.0.1:8480/health/ready` | HTTP 200 | 0 |
+
+El primer intento de integración falló con código 1 por una IP duplicada al preparar dos nodos. Se corrigió el fixture y la repetición pasó. La primera regresión completa salió con código 1 (988 pasaron, 3 fallaron, 2 saltadas, 11 deseleccionadas). Se corrigieron tres pruebas que buscaban el campo de comunidad en línea o confundían el enlace del diálogo con el enlace de edición CLI. Registro inicial en `/tmp/zt-access-regression.log`. Chromium de asignación usó una API temporal con `ztnms_test`. Para recrear el caso de `access_flow.py`, preparar el sitio de prueba `QABULK` con los nodos `Bulk lab 01` a `Bulk lab 52`, SSH y puerto 22, más un nodo de nombre fuera del filtro. El recorrido SSH usó la API local contra desarrollo y el simulador del laboratorio. Capturas en `/tmp/zt-ssh-bulk-shots`. La rotación actualizó la clave del simulador y puede dejar desfasado el CSV de huellas ignorado por Git.
+
 ---
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
@@ -96,11 +115,9 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
-### Siguiente etapa de consolidación
-1. **Asignar a nodos** (`/m/cli/access`) sigue aplicando a casillas marcadas y muestra como máximo 300 nodos. Agregar alcance explícito («seleccionados» o «todos los del filtro»), vista previa actual → nuevo y resultados por equipo. Revisar el patrón de `discovery/batch_routes.py` y `bulk_gap.html`.
-2. Revisar los nombres de «Políticas» y «Selección de monitoreo» y mostrar los pasos **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** en las pantallas de lote.
-3. Medir el recorrido con lotes de unos 500 nodos (asignación, claves, importación y resultados) y registrarlo. Volver a comprobar esas etapas en Chromium.
-4. El recorrido largo de SSH, que incluye rotación de una clave del laboratorio, se adaptó al diálogo en `tests/browser/ssh_flow.py`. Su ejecución histórica figura arriba. En esta sesión se verificó la asignación y el paso a revisión SSH en integración y se ejecutó el recorrido de credenciales en Chromium.
+### Pendientes de consolidación sin iniciar
+- Revisar los nombres de «Políticas» y «Selección de monitoreo» y mostrar los pasos **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** en las pantallas de lote.
+- Medir tiempos con lotes de unos 500 nodos. Esta sesión verificó 52 equipos en Chromium.
 
 ### Otros pendientes (priorizados)
 - **P1:** decidir **M7b** (canales de notificación distintos de ntfy, ventanas de mantenimiento, reportes de disponibilidad, traps v1/v3) antes del bundle final; reconstruir el bundle y repetir `make test-install` / `make test-upgrade` con versión y tag nuevos al cerrar; reunir los **datos reales** (lista en `docs/CIERRE-V1.md` §3).
@@ -108,4 +125,4 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 - **P2:** la detección de nodo caído tarda 5-10 min por defecto (`ZTNMS_STATUS_CHECK_S=300`, 2 fallos); el layout automático de la topología solapa etiquetas; Telnet sin identidad; no hay campos personalizados por nodo; M13 (correlación de ruta e impacto) y M14-M18 según `docs/ROADMAP.md`.
 
 ### Qué leer, en este orden
-`CLAUDE.md` → `docs/ROADMAP.md` → `docs/DECISIONS.md` (ADR-050, 051, 063 a 070) → `docs/CIERRE-V1.md` → `docs/ARCHITECTURE.md` (fuente de verdad) → `docs/LAB.md` y `lab/topo/generated/TOPOLOGY.md` → `docs/IMPORTACION.md` → `docs/INSTALL.md` → `docs/bench/resilience-lab.md`.
+`CLAUDE.md` → `docs/ROADMAP.md` → `docs/DECISIONS.md` (ADR-050, 051, 063 a 072) → `docs/CIERRE-V1.md` → `docs/ARCHITECTURE.md` (fuente de verdad) → `docs/LAB.md` y `lab/topo/generated/TOPOLOGY.md` → `docs/IMPORTACION.md` → `docs/INSTALL.md` → `docs/bench/resilience-lab.md`.
