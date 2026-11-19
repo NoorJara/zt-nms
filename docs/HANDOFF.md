@@ -62,6 +62,45 @@ El recorrido de Chromium se ejecutó sobre una API temporal con el código local
 
 El primer intento de integración falló con código 1 por una IP duplicada al preparar dos nodos. Se corrigió el fixture y la repetición pasó. La primera regresión completa salió con código 1 (988 pasaron, 3 fallaron, 2 saltadas, 11 deseleccionadas). Se corrigieron tres pruebas que buscaban el campo de comunidad en línea o confundían el enlace del diálogo con el enlace de edición CLI. Registro inicial en `/tmp/zt-access-regression.log`. Chromium de asignación usó una API temporal con `ztnms_test`. Para recrear el caso de `access_flow.py`, preparar el sitio de prueba `QABULK` con los nodos `Bulk lab 01` a `Bulk lab 52`, SSH y puerto 22, más un nodo de nombre fuera del filtro. El recorrido SSH usó la API local contra desarrollo y el simulador del laboratorio. Capturas en `/tmp/zt-ssh-bulk-shots`. La rotación actualizó la clave del simulador y puede dejar desfasado el CSV de huellas ignorado por Git.
 
+### Actualizar inventario sin redescubrimiento por defecto (ADR-073, commit `406df23`)
+
+Desde **Inventario → Nodos → Importar nodos → Actualizar nodos existentes**,
+la confirmación guarda el inventario y mantiene el monitoreo por defecto.
+Si cambia la IP de gestión o la credencial SNMP primaria, se puede marcar
+«Solicitar redescubrimiento» para encolar `identify` y sus dependientes.
+Los resultados distinguen ambos casos. Sin migración, módulo ni cambio de
+versiones. El alcance de sitios compartidos, cancelación y reintento siguen
+regidos por ADR-067.
+
+- Chromium (`scripts/test_browser_update.sh` sobre una API local y una base
+  temporal exclusiva): 29 + 10 comprobaciones y chequeo de base de datos
+  correctos, código 0. La confirmación por defecto dejó cero etapas y el lote
+  separado con la casilla marcada encoló `identify` y `discover`.
+- Integración (`tests/integration/test_node_update.py` y `test_pipeline.py`):
+  11 pasaron, código 0. Ruff, mypy y `git diff --check`: código 0.
+- Regresión con las exclusiones de la sección 4: 992 pasaron, 2 omitidas,
+  11 deseleccionadas y un aviso de SQLAlchemy sobre `regconfig`. Salida 0
+  en 26 min 58 s. Registro en `/tmp/zt-update-opt-in-regression.log`.
+- Revisión de diseño de Antigravity: `job-1795119872489-281780537` confirmó el
+  alcance transitivo de `enqueue` e identificó la falta de cobertura del
+  POST sin la opción. Un primer envío encontró una denegación de shell y un
+  seguimiento agotó el plazo. La revisión válida usó lectura de archivos.
+- Revisión final de Antigravity: `job-1795120858835-583083705`, sin bloqueo
+  demostrado. Revisó el diff vigente y la cobertura informada, con cero
+  comandos de shell y cero archivos modificados por el colaborador.
+- `make up` sobre `406df23`: código 0. `zt-migrate` salió con 0.
+  `zt-api`, `zt-db`, `zt-worker`, `zt-poller`, `zt-trapd` y `zt-backup`
+  quedaron saludables. `/health/ready`: HTTP 200, código 0.
+  `ztnms check-secrets`: código 0. Descifró 6 SNMP, 1 CLI y 1 fuente de
+  datos, con cero fallos.
+- Los resultados de esta sesión corresponden al código actual y a datos
+  sintéticos. Instalación limpia, actualización desde 0.9.0 y restauración
+  se probaron en la preparación anterior del bundle 0.12.0. Para V1 sigue
+  pendiente definir M7b, reunir los datos reales y preparar un bundle de
+  versión distinta, candidato 1.0.0 según `docs/CIERRE-V1.md`.
+- El traspaso de la colaboración, los comandos y el historial del puente
+  viven fuera del proyecto en `~/.local/share/codex-gemini-pilot/`.
+
 ---
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
@@ -115,9 +154,11 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
-### Pendientes de consolidación sin iniciar
-- Revisar los nombres de «Políticas» y «Selección de monitoreo» y mostrar los pasos **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** en las pantallas de lote.
-- Medir tiempos con lotes de unos 500 nodos. Esta sesión verificó 52 equipos en Chromium.
+### Pendientes de consolidación
+
+El registro principal está en [ROADMAP.md](ROADMAP.md#consolidación-de-recorridos-de-operación).
+El siguiente cambio acotado es mostrar el paso actual y la acción siguiente
+en el recorrido de incorporación de nodos.
 
 ### Otros pendientes (priorizados)
 - **P1:** decidir **M7b** (canales de notificación distintos de ntfy, ventanas de mantenimiento, reportes de disponibilidad, traps v1/v3) antes del bundle final; reconstruir el bundle y repetir `make test-install` / `make test-upgrade` con versión y tag nuevos al cerrar; reunir los **datos reales** (lista en `docs/CIERRE-V1.md` §3).
