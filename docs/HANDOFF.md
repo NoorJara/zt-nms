@@ -133,6 +133,36 @@ Nodos. La actualización de existentes conserva su recorrido. Sin migración.
   `zt-api`, `zt-db`, `zt-worker`, `zt-poller`, `zt-trapd` y `zt-backup`
   quedaron saludables. `/health/ready` devolvió HTTP 200, código 0.
 
+### Navegación de políticas (ADR-075, commit `9d71e35`)
+
+- **Monitoreo → Cómo recolectar** abre los ajustes de intervalos, espera,
+  reintentos y límites del descubrimiento. **Monitoreo → Qué monitorear**
+  abre las políticas de activación de capacidades. Los encabezados coinciden
+  con el menú. Guardar una política desde un lote enlaza a «Qué monitorear».
+  En estas pantallas se usa «Sitio» para ese alcance. Sin cambios de URL,
+  permisos o esquema.
+- Antigravity (Gemini 3.8 Flash Medium) leyó `policies.html` y
+  `monpolicies.html` en `job-1795128602830-703807309`. Propuso un enlace
+  directo entre las pantallas. Codex conservó la entrada común del menú y
+  comprobó la visibilidad por rol. El primer despacho se rechazó antes de
+  generar trabajo por omitir el límite de inactividad.
+- Revisión final `job-1795128907020-479038827`: leyó `REVIEW.diff` y
+  confirmó destinos, enlace desde el lote y clave interna `pop` intacta.
+  Sin bloqueos demostrados, denegaciones, comandos ni escrituras.
+- Chromium en una base temporal: tres escenarios pasaron, código 0.
+  Administración en escritorio, navegación y cancelación en las dos
+  pantallas, y perfil de lectura a 390 px con acceso directo 403 a los
+  ajustes de recolección.
+- Integración dirigida a políticas de recolección, selección y nodo y a
+  revisión de lote: 16 aprobadas, código 0. Ruff, mypy y diff check: 0.
+  La última regresión completa sigue siendo la de ADR-074. Para el cambio
+  de nombres y enlaces se ejercitaron las rutas y permisos afectados.
+- El log de `make up` muestra la reconstrucción y los seis servicios
+  saludables. El código de salida de esa ejecución no se pudo recuperar.
+  La inspección posterior confirmó `zt-migrate` con salida 0 y los seis
+  servicios saludables. `/health/ready` devolvió HTTP 200, con base y
+  migraciones en `ok`. La verificación posterior salió con código 0.
+
 ---
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
@@ -189,7 +219,7 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 ### Pendientes de consolidación
 
 El registro principal está en [ROADMAP.md](ROADMAP.md#consolidación-de-recorridos-de-operación).
-Los siguientes pendientes registrados son terminología, legibilidad y medición de lotes.
+El siguiente pendiente registrado es revisar «POP» cuando se refiere al sitio asociado al nodo en inventario, importación y credenciales. Después quedan legibilidad y medición de lotes.
 
 ### Otros pendientes (priorizados)
 - **P1:** decidir **M7b** (canales de notificación distintos de ntfy, ventanas de mantenimiento, reportes de disponibilidad, traps v1/v3) antes del bundle final; reconstruir el bundle y repetir `make test-install` / `make test-upgrade` con versión y tag nuevos al cerrar; reunir los **datos reales** (lista en `docs/CIERRE-V1.md` §3).
