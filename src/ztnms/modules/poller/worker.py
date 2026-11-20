@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from dataclasses import dataclass
 from datetime import timedelta
 
 from sqlalchemy import text
@@ -32,6 +33,24 @@ STATS_EVERY_S = 60.0
 KEEP_CYCLES_DAYS = 7
 
 
+@dataclass(slots=True)
+class _CycleStats:
+    nodes: int = 0
+    items: int = 0
+    samples: int = 0
+    errors: int = 0
+    ms: int = 0
+    lag: float = 0.0
+
+    def merge(self, other: _CycleStats) -> None:
+        self.nodes += other.nodes
+        self.items += other.items
+        self.samples += other.samples
+        self.errors += other.errors
+        self.ms += other.ms
+        self.lag = max(self.lag, other.lag)
+
+
 class Poller:
     """State of one poller shard. ``tick`` is separate from the loop so tests can drive it."""
 
@@ -54,7 +73,7 @@ class Poller:
         self.reserved: set[int] = set()
         self.tasks: set[asyncio.Task[None]] = set()
         self.inflight = asyncio.Semaphore(settings.poller_max_inflight)
-        self._acc = {"nodes": 0, "items": 0, "samples": 0, "errors": 0, "ms": 0, "lag": 0.0}
+        self._acc = _CycleStats()
         self._since = time.monotonic()
 
     async def _cli_read(self, job: NodeJob) -> Reading:
@@ -142,7 +161,7 @@ class Poller:
             self._record(job, res)
         except Exception as exc:  # one broken node must never stop the poller
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
-            self._acc["errors"] += len(job.items)
+            self._acc.errors += len(job.items)
         finally:
             self.reserved.difference_update(i.monitored_id for i in job.items)
             if job.kind == "cli":
@@ -156,12 +175,12 @@ class Poller:
 
     def _record(self, job: NodeJob, res: JobResult) -> None:
         a = self._acc
-        a["nodes"] += 1
-        a["items"] += len(job.items)
-        a["samples"] += len(res.numeric) + len(res.states)
-        a["errors"] += res.errors
-        a["ms"] += res.duration_ms
-        a["lag"] = max(a["lag"], res.lag_s)
+        a.nodes += 1
+        a.items += len(job.items)
+        a.samples += len(res.numeric) + len(res.states)
+        a.errors += res.errors
+        a.ms += res.duration_ms
+        a.lag = max(a.lag, res.lag_s)
 
     async def tick(self) -> int:
         """Plan and start the jobs that are due. Returns how many were started."""
@@ -194,27 +213,35 @@ class Poller:
 
     async def flush_stats(self) -> None:
         a = self._acc
-        if not a["nodes"] and not a["errors"]:
+        if not a.nodes and not a.errors:
             return
+        # Jobs can complete while SQL or commit is in flight. They belong to the new window.
+        self._acc = _CycleStats()
         shard = self.settings.shard
-        async with self.factory() as db:
-            db.add(
-                PollerCycle(
-                    shard=f"{shard.index}/{shard.total}",
-                    nodes=int(a["nodes"]),
-                    items=int(a["items"]),
-                    samples=int(a["samples"]),
-                    errors=int(a["errors"]),
-                    duration_ms=int(a["ms"] / max(a["nodes"], 1)),
-                    lag_s=float(a["lag"]),
+        committed = False
+        try:
+            async with self.factory() as db:
+                db.add(
+                    PollerCycle(
+                        shard=f"{shard.index}/{shard.total}",
+                        nodes=a.nodes,
+                        items=a.items,
+                        samples=a.samples,
+                        errors=a.errors,
+                        duration_ms=a.ms // max(a.nodes, 1),
+                        lag_s=a.lag,
+                    )
                 )
-            )
-            await db.execute(
-                text("DELETE FROM poller_cycle WHERE at < now() - CAST(:keep AS interval)"),
-                {"keep": timedelta(days=KEEP_CYCLES_DAYS)},
-            )
-            await db.commit()
-        self._acc = {"nodes": 0, "items": 0, "samples": 0, "errors": 0, "ms": 0, "lag": 0.0}
+                await db.execute(
+                    text("DELETE FROM poller_cycle WHERE at < now() - CAST(:keep AS interval)"),
+                    {"keep": timedelta(days=KEEP_CYCLES_DAYS)},
+                )
+                await db.commit()
+                committed = True
+        except (Exception, asyncio.CancelledError):
+            if not committed:
+                self._acc.merge(a)
+            raise
 
     async def drain(self) -> None:
         """Wait for the jobs in flight (tests, shutdown)."""

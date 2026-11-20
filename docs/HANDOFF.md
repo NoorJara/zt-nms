@@ -489,6 +489,34 @@ LLDP guardadas, sin deducir reenvío de servicio.
   contrastados, pares de sitios y tramos del grafo real, y datos de
   afectación y redundancia de servicios.
 
+### M16 · Estadísticas del poller durante la escritura de una ventana
+
+El acumulador cambia antes del primer await de base de datos. Los
+trabajos concurrentes quedan en la siguiente ventana. Si la escritura
+falla antes de confirmar, se combinan sumas y máximo de atraso con los
+resultados nuevos. Una pérdida de conexión con confirmación ambigua
+puede duplicar una ventana de estadísticas al reintentar.
+
+| Escenario | Esperado | Evidencia | Pendiente |
+|---|---|---|---|
+| Commit demorado y trabajos concurrentes | Dos ventanas conservan muestras, errores, duración y lag | Integración PostgreSQL con commit detenido mediante eventos | Medir cadencia bajo carga. |
+| Rollback antes de confirmar | Una ventana combinada conserva suma, promedio y máximo | Integración PostgreSQL que falla antes de confirmar | Confirmación ambigua no deduplicada. |
+
+- 26 pruebas dirigidas del poller aprobaron (0), con Ruff y mypy (0).
+  Las pruebas usaron la base de integración y lectores controlados.
+  `make up` y la actualización de la demo devolvieron 0. Las
+  migraciones finalizaron y ambos readiness devolvieron HTTP 200.
+- Antigravity Flash Medium revisó propuesta y diff mediante una lectura
+  cada uno, sin ejecutar pruebas (`job-1795190064829-596278208` y
+  `job-1795190203872-596278209`).
+- El ensayo histórico de 50 nodos registró 31.760 de 43.200 muestras
+  previstas. El planificador calcula el vencimiento a partir de
+  `last_polled_at`, guardado al terminar la lectura. El siguiente ensayo
+  debe separar espera, lectura y persistencia antes de cambiar cadencia,
+  conservar el mínimo de CLI y comprobar que el atraso no provoca
+  sondeos en ráfaga. No se repitió el benchmark ni se tocó su script.
+  [Protocolo y evidencia histórica](bench/poller-m6.md).
+
 ### Fuentes de datos y transporte
 
 El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.

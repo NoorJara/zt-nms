@@ -2,6 +2,7 @@
 interval, counters to rates (wrap, reset, reboot), states written only on change, last values,
 errors, node state, shards, cycle statistics."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -308,3 +309,54 @@ async def test_shards_split_the_nodes(fac: async_sessionmaker[AsyncSession]) -> 
     assert seen[0] & seen[1] == set()
     if len(mine) == 2:  # the two nodes landed on different shards
         assert all(len(v) == 1 for v in seen.values())
+
+
+@pytest.mark.parametrize("commit_fails", [False, True])
+async def test_job_stats_survive_an_inflight_flush(
+    fac: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    commit_fails: bool,
+) -> None:
+    poller = Poller(fac, settings)
+    item = runner.PollItem(1, 1, CPU, "gauge", "cpu.usage", {})
+    job = runner.NodeJob(1, "fixture", None, [item], 1.0, 0)
+    poller._record(
+        job, runner.JobResult(1, True, None, None, numeric=[(1, 5.0)], duration_ms=20, lag_s=3)
+    )
+    flushing, recorded = asyncio.Event(), asyncio.Event()
+    real_commit = AsyncSession.commit
+
+    async def delayed_commit(session: AsyncSession) -> None:
+        flushing.set()
+        await asyncio.wait_for(recorded.wait(), timeout=5)
+        if commit_fails:
+            raise RuntimeError("simulated rollback before commit")
+        await real_commit(session)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AsyncSession, "commit", delayed_commit)
+        async with asyncio.TaskGroup() as tasks:
+
+            async def flush() -> None:
+                if commit_fails:
+                    with pytest.raises(RuntimeError, match="simulated rollback"):
+                        await poller.flush_stats()
+                else:
+                    await poller.flush_stats()
+
+            tasks.create_task(flush())
+            await asyncio.wait_for(flushing.wait(), timeout=5)
+            poller._record(
+                job, runner.JobResult(1, False, None, None, errors=1, duration_ms=80, lag_s=7)
+            )
+            recorded.set()
+
+    await poller.flush_stats()
+    async with fac() as db:
+        cycles = await db.scalars(select(PollerCycle).order_by(PollerCycle.id))
+        observed = [(c.nodes, c.items, c.samples, c.errors, c.duration_ms, c.lag_s) for c in cycles]
+    if commit_fails:
+        assert observed == [(2, 2, 1, 1, 50, 7)]
+    else:
+        assert observed == [(1, 1, 1, 0, 20, 3), (1, 1, 0, 1, 80, 7)]

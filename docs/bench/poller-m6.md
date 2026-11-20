@@ -49,8 +49,10 @@ de noviembre, el recolector volcó los contadores cada tick de dos segundos,
 mientras el worker normal vuelca cada 60 s. El volcado puede perder trabajos
 que terminan mientras se espera el commit, porque el acumulador se sustituye
 después del `await`. Por eso los errores y los tiempos derivados de
-`poller_cycle` describen la telemetría registrada y pueden subcontar. Esta
-limitación se debe corregir antes de usar esa telemetría como criterio de M16.
+`poller_cycle` describen la telemetría registrada y pueden subcontar. Esa limitación afecta el informe histórico. El poller actual cambia de
+acumulador antes de escribir la ventana, conserva los trabajos que terminan
+durante la escritura y repone los contadores si falla antes de confirmar.
+El desfase de cadencia sigue pendiente de un nuevo ensayo.
 
 ## Resultado de una hora, 19 de noviembre de 2026
 
