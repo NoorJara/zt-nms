@@ -606,6 +606,23 @@ el ensayo midió tiempos mayores y forzó tandas, sin medir el
 solapamiento sostenido. Codex ejecutó las verificaciones. M16 sigue
 parcial y conserva la cadencia y el script pendiente del benchmark.
 
+### M16 · Línea base breve de cadencia
+
+`measure_poller_phases.py --sustained-seconds 135` usó los mismos
+cuatro destinos, una base exclusiva y el bloqueo del simulador.
+El planificador mantuvo su tick normal de 2 s y el vencimiento
+natural de 60 s. Terminó con código 0. Se programaron 12 trabajos y
+se persistieron 9 muestras. Los seis intervalos medidos fueron de
+61,731 a 62,265 s. La base temporal se retiró al terminar. El producto
+conserva su cadencia. M16 sigue parcial, pendiente de medición bajo
+carga representativa.
+[Protocolo y tiempos por IP](bench/poller-m6.md#línea-base-con-vencimientos-naturales).
+Evidencia en `/tmp/zt-m16-phases/sustained.json`.
+Antigravity Flash Medium confirmó por lectura de `sustained` el
+vencimiento natural (`job-1795199601860-596278216`), sin ejecutar
+pruebas. El intento de diff completo `job-1795199437703-596278215`
+agotó su plazo y se excluye. Ruff y mypy terminaron con 0.
+
 ### Fuentes de datos y transporte
 
 El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.

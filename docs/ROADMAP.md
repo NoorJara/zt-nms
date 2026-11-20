@@ -385,8 +385,10 @@ eventos del lab citando los datos usados; detecta anomalía en una métrica sin 
 
 El ensayo de fases separó espera, lectura y persistencia en 40 trabajos
 SNMP con el laboratorio existente. Conserva el orden de planificación,
-intervalos y tiempos mínimos de CLI. Falta probar una cadencia sostenida
-con un conjunto representativo antes de ajustar el planificador.
+intervalos y tiempos mínimos de CLI. Una línea base breve con vencimientos
+naturales observó seis intervalos de 61,731 a 62,265 s para 60 s
+configurados. Falta medir con carga representativa antes de ajustar el
+planificador.
 
 El poller conserva las métricas de trabajos completados mientras se
 confirma otra ventana de estadísticas. La prueba de PostgreSQL cubre

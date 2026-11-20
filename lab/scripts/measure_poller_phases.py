@@ -5,10 +5,12 @@ Run from the repo root with .venv/bin/python. The script has its own database
 and shares the simulator lock with the Chromium L2 exercise. JSON goes to stdout.
 """
 
+import argparse
 import asyncio
 import fcntl
 import json
 import os
+import time
 from uuid import uuid4
 
 import asyncpg
@@ -22,7 +24,7 @@ from ztnms.core.migrations import upgrade
 from ztnms.core.models import CatalogItem, MonitoredItem
 from ztnms.core.modules import load_modules
 from ztnms.modules.poller.runner import JobResult, NodeJob
-from ztnms.modules.poller.worker import Poller
+from ztnms.modules.poller.worker import STATS_EVERY_S, TICK_S, Poller
 
 # The unresponsive address comes first so it can occupy the only slot.
 NO_AGENT = "172.31.10.118"
@@ -52,7 +54,23 @@ class MeasuredPoller(Poller):
         )
 
 
-async def measure(settings: Settings) -> dict[str, object]:
+async def sustained(poller: MeasuredPoller, seconds: int) -> int:
+    """Exercise natural due times at the worker's ordinary tick interval."""
+    start = last_stats = time.monotonic()
+    started_jobs = 0
+    poller.measurements = []
+    while time.monotonic() - start < seconds:
+        started_jobs += await poller.tick()
+        if time.monotonic() - last_stats >= STATS_EVERY_S:
+            last_stats = time.monotonic()
+            await poller.flush_stats()
+        await asyncio.sleep(TICK_S)
+    await poller.drain()
+    await poller.flush_stats()
+    return started_jobs
+
+
+async def measure(settings: Settings, sustained_seconds: int = 0) -> dict[str, object]:
     engine = create_engine(settings, pool_size=5)
     sessions = create_session_factory(engine)
     try:
@@ -92,6 +110,41 @@ async def measure(settings: Settings) -> dict[str, object]:
                 )
             await db.commit()
 
+        if sustained_seconds:
+            cap = len(PORTS)
+            poller = MeasuredPoller(
+                sessions, settings.model_copy(update={"poller_max_inflight": cap})
+            )
+            started = await sustained(poller, sustained_seconds)
+            if len(poller.measurements) != started:
+                raise RuntimeError("Some scheduled jobs did not finish")
+            async with sessions() as db:
+                rows = (
+                    await db.execute(
+                        text("""
+                        SELECT host(n.mgmt_ip), s.time
+                        FROM sample s JOIN catalog_item c ON c.id = s.item_id
+                        JOIN node n ON n.id = c.node_id
+                        ORDER BY n.mgmt_ip, s.time
+                    """)
+                    )
+                ).all()
+            timestamps: dict[str, list[str]] = {}
+            for host, timestamp in rows:
+                timestamps.setdefault(host, []).append(timestamp.isoformat())
+            if set(timestamps) != PORTS.keys() - {NO_AGENT}:
+                raise RuntimeError(f"Unexpected sample hosts: {sorted(timestamps)}")
+            return {
+                "sustained_seconds": sustained_seconds,
+                "interval_s": INTERVAL,
+                "tick_s": TICK_S,
+                "cap": cap,
+                "started_jobs": started,
+                "persisted_samples": len(rows),
+                "sample_timestamps": timestamps,
+                "jobs": poller.measurements,
+            }
+
         records = []
         for cap in (1, 4):
             poller = MeasuredPoller(
@@ -130,7 +183,7 @@ async def measure(settings: Settings) -> dict[str, object]:
         await engine.dispose()
 
 
-async def main() -> None:
+async def main(sustained_seconds: int) -> None:
     source = Settings()
     if source.db_host not in {"localhost", "127.0.0.1", "::1"}:
         raise SystemExit("This probe requires the local development database.")
@@ -157,7 +210,7 @@ async def main() -> None:
             await asyncio.to_thread(
                 upgrade, settings, load_modules(["about", "snmp", "discovery", "poller"])
             )
-            print(json.dumps(await measure(settings), indent=2))
+            print(json.dumps(await measure(settings, sustained_seconds), indent=2))
         finally:
             await admin.execute(f'DROP DATABASE "{scratch}"')
     finally:
@@ -165,8 +218,13 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sustained-seconds", type=int, default=0)
+    args = parser.parse_args()
+    if args.sustained_seconds and args.sustained_seconds < 2 * INTERVAL + 10:
+        parser.error("sustained mode requires at least 130 seconds")
     # Same existing lock as the L2 verifiers. Never follow a symlink at that path.
     fd = os.open("/tmp/zt-noc-lab-topology.lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)  # noqa: S108
     with os.fdopen(fd, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        asyncio.run(main())
+        asyncio.run(main(args.sustained_seconds))

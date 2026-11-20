@@ -122,3 +122,30 @@ concurrencia, por lo que la mediana del lector puede superar el timeout
 configurado del protocolo. Este ensayo no separa tiempo del agente,
 procesamiento local y contención del simulador. Tampoco mide cadencia
 sostenida ni dimensionamiento en producción.
+
+### Línea base con vencimientos naturales
+
+```bash
+.venv/bin/python lab/scripts/measure_poller_phases.py --sustained-seconds 135 > /tmp/zt-poller-sustained.json
+```
+
+Utiliza los mismos cuatro destinos, cuatro cupos, intervalo de 60 s y el
+tick normal de producción. A diferencia del ensayo por tandas, nunca
+reinicia `last_polled_at`. El guion espera los trabajos pendientes
+antes de leer el tiempo de las muestras persistidas por IP.
+
+La ejecución de 135 s terminó con código **0**. Programó 12 trabajos,
+recibió 9 respuestas válidas y persistió tres muestras por cada agente
+SNMP. El destino sin agente no generó muestras.
+
+| IP del laboratorio | Primer intervalo | Segundo intervalo |
+|---|---:|---:|
+| `172.31.10.110` | 61,736 s | 62,265 s |
+| `172.31.10.111` | 61,733 s | 62,254 s |
+| `172.31.10.113` | 61,731 s | 62,257 s |
+
+El exceso observado sobre 60 s estuvo entre 1,731 y 2,265 s en esta
+muestra breve de seis intervalos. El ensayo aporta una línea base
+para una comparación bajo carga. Separar despacho, lectura y
+persistencia sigue siendo importante si cambia el conjunto de nodos.
+Evidencia por muestra y por trabajo en `/tmp/zt-m16-phases/sustained.json`.
