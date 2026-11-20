@@ -1219,7 +1219,7 @@ umbrales de Zabbix/PRTG. Los adaptadores SQL amplían M12 y reutilizan M8.
 
 ## ADR-077 · 2026-11-20 · Camino alternativo observado en LLDP (M13)
 
-El detalle de un enlace activo con nodos y puertos conocidos permite
+El detalle de un enlace activo o perdido con nodos y puertos conocidos permite
 buscar otro camino LLDP. La consulta reutiliza el mismo criterio de
 normalización de puertos del grafo y excluye observaciones de cualquiera
 de los dos puertos seleccionados. Un recorrido por amplitud devuelve el

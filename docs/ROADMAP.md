@@ -349,11 +349,13 @@ la actualización masiva de M8.
   * "Si cae el enlace MW entre FS792 y ZM431, ¿qué PEs quedan sin conectividad?"
   * "¿Tiene FS792 ruta de backup de transporte?" (paths alternativos en Neo4j).
 - Mapa de redundancia: mostrar caminos de backup en ambas capas.
-**Disponible en el grafo local.** En el detalle de un enlace LLDP activo,
+**Disponible en el grafo local.** En el detalle de un enlace LLDP registrado,
 «Buscar otro camino LLDP» excluye sus dos puertos y muestra el itinerario
 conocido, o la ausencia de otro camino observado. La información por
 puerto y las observaciones unilaterales quedan visibles. Esto cubre una
-parte del análisis de redundancia local.
+parte del análisis de redundancia local. Chromium en la demo confirmó
+L1 + L3 con L2 disponible, perdido y recuperado. SNMP confirmó UP,
+DOWN y UP en sus dos puertos. El ensayo no generó tráfico de servicio.
 [ADR-077](DECISIONS.md#adr-077--2026-11-20--camino-alternativo-observado-en-lldp-m13).
 
 **Terminado cuando:** se puede consultar la ruta de un LSP y ver cada hop IP + TX;

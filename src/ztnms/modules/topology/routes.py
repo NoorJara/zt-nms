@@ -216,8 +216,7 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
 
 def _can_check_alternative(row: LldpNeighbor) -> bool:
     return (
-        row.state == "active"
-        and row.remote_node_id is not None
+        row.remote_node_id is not None
         and row.remote_node_id != row.node_id
         and bool(canon_if(row.local_if))
         and bool(canon_if(row.remote_if))

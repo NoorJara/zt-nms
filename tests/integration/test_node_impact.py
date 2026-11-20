@@ -116,7 +116,9 @@ def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
     ids = run(_seed(settings))
     login(web, make_user(settings, UserRole.VIEWER))
 
-    async def arrange(*, parallel: bool = False, stale: bool = False) -> tuple[int, int]:
+    async def arrange(
+        *, parallel: bool = False, stale: bool = False, selected_stale: bool = False
+    ) -> tuple[int, int]:
         engine = create_engine(settings, pool_size=1)
         try:
             async with create_session_factory(engine)() as db:
@@ -134,7 +136,9 @@ def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
                 )
                 assert ring is not None
                 assert bridge is not None
-                if not parallel and not stale:
+                if selected_stale:
+                    ring.state = "stale"
+                if not (parallel or stale or selected_stale):
                     db.add(
                         LldpNeighbor(
                             node_id=ids["a"],
@@ -180,6 +184,9 @@ def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
         "Sin otro camino en el grafo LLDP registrado"
         in web.get(f"/m/topology/panel/link/{bridge}/alternative").text
     )
+    run(arrange(selected_stale=True))
+    assert "Buscar otro camino LLDP" in web.get(f"/m/topology/panel/link/{ring}").text
+    assert "Camino observado de 3 saltos" in web.get(route).text
     run(arrange(stale=True))
     assert "Sin otro camino en el grafo LLDP registrado" in web.get(route).text
     run(arrange(parallel=True))

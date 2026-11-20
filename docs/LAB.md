@@ -371,8 +371,9 @@ PE-RAN (Huawei), R6K (Ericsson), ATN y ACSR (Huawei acceso), transporte (Raiseco
    y revise exclusiones por descripción. Use **Verificar el resultado**
    para comprobar la primera muestra. Permita hasta un intervalo de sondeo.
 
-La instancia conserva sus datos entre ejecuciones. Empieza con credenciales
-y archivos cargables, con las ocho IP disponibles para recorrer el alta.
+La instancia conserva sus datos entre ejecuciones. La corrida M13 dejó
+los tres nodos del triángulo L1/L2/L3 en la demo. Los archivos de carga
+conservan el plan completo de ocho IP.
 Use solo IP de los simuladores de esta guía. La instancia tiene su propio
 PostgreSQL y volumen y comparte `zt-lab-sim` con los demás recorridos.
 Para ensayar L2, coordine una ventana exclusiva para el simulador y
@@ -385,7 +386,7 @@ No use el puerto 8480 para cargar datos de este ejercicio.
 | M8 · Importación y actualización | Repetir Excel/CSV por IP sin duplicar. Actualizar solo los campos seleccionados y conservar identidad. | Matriz NOC y ADR-073 | Ejecutar el recorrido manual en el nuevo puerto. |
 | M3/M10 · Discovery y selección | Completo, parcial, fallido y primera muestra posterior a activación. Reintento sin nuevos ítems. | Recorridos anteriores `diagnostics`, `workflow` y topología | El parcial reproducible usa el límite de 12 PDUs en la base temporal del verificador. |
 | M4/M5/M7 · Grafo, alertas y recuperación | 7 enlaces, 5 recíprocos y 2 unilaterales, 1 nodo aislado. L2 DOWN/UP actualiza muestras, alertas y vecinos sin duplicarlos. | Recorrido L2 anterior, con muestras y alertas del simulador | Ensayar solo con el simulador reservado. Registrar aparte un trap UDP de equipo real. |
-| M13 · Camino alternativo LLDP | Distinguir anillo de tres saltos, enlace paralelo y ausencia de alternativa al perder un vecino. | Pruebas dirigidas con filas LLDP sintéticas | Comparar el camino de L2 con L1 + L3 en el ejercicio manual. La continuidad de un servicio requiere evidencia MPLS y de transporte. |
+| M13 · Camino alternativo LLDP | Con L2 disponible, perdido y recuperado, mostrar L1 + L3 y conservar los IDs LLDP. | Chromium en la demo, puerto 8496. Detalle LLDP y SNMP en vivo de ambos extremos. | La continuidad de un servicio requiere pruebas de tráfico y evidencia MPLS y de transporte. |
 | M11/M12 · Transporte | Evidencia RF por puerto y camino Neo4j con mapa de esquema | 35 pruebas dirigidas sobre `9aa5ee1`, grafo y casos RF ficticios | Walks RF y esquema y caminos del grafo real. |
 
 ### Demostración operativa aislada

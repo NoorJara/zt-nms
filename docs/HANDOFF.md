@@ -479,12 +479,29 @@ LLDP guardadas, sin deducir reenvío de servicio.
   sintéticas comprobó anillo, paralelos, vecinos perdidos y falta de
   alternativa. No alteró los simuladores. Ruff y mypy pasaron (0).
 - `make up` y la actualización de la demo terminaron con código 0.
-  Ambos readiness devolvieron HTTP 200. Pendiente comparar desde la
-  sesión de operador el desvío L2 → L1 + L3.
+  Ambos readiness devolvieron HTTP 200. Después se verificó el desvío
+  desde la sesión de operador de la demo.
 - Antigravity Flash Medium contrastó el diseño en `job-1795189319798-596278205`.
   Señaló paralelos, unilateralidad y la diferencia con el reenvío real.
   Los intentos del diff `job-1795189741846-596278206` y
   `job-1795190038687-596278207` agotaron sus plazos y no cuentan.
+- Chromium 131, sesión con rol operador en `8496`, comprobó L2 activo
+  con ambos puertos UP, perdido con ambos puertos DOWN y activo de
+  nuevo con ambos puertos UP. En cada fase abrió el detalle por el
+  selector del grafo y comprobó los puertos de L1 + L3. Ambos IDs LLDP
+  de L2 se conservaron. Resultado 0. Las primeras corridas del
+  verificador salieron 2 por permisos del archivo y 1 por un selector
+  que incluía la cabecera de fila. No llegaron a cambiar L2.
+- Se reservó el simulador con el bloqueo existente, se confirmó que el
+  inventario de desarrollo no usaba las tres IP del triángulo y se
+  verificó el estado restaurado. La cuenta temporal quedó desactivada.
+  El recorrido conserva los tres nodos de prueba en la demo.
+  Evidencia: `/tmp/zt-m13-operator/proof.nhP0Xv`. El ensayo confirma
+  adyacencias y estado de interfaces, sin medir tráfico de servicio.
+- Revisión final estática de Antigravity Flash Medium
+  `job-1795192114047-596278210`, exitosa, dos lecturas y ningún comando.
+  Confirmó vecinos activos, exclusión de ambos puertos y alcance del
+  texto. Codex ejecutó Chromium y las tres pruebas afectadas (0).
 - M13 sigue parcial. Faltan segmentos MPLS con etiquetas y next-hop
   contrastados, pares de sitios y tramos del grafo real, y datos de
   afectación y redundancia de servicios.
