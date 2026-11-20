@@ -12,6 +12,9 @@
   var picker = document.getElementById("topo-elements");
   var detailsButton = document.getElementById("topo-details-button");
 
+  var selectedId = "";
+  var expand = document.getElementById("topo-expand");
+
   function setDetailText(text) {
     detail.textContent = "";
     var p = document.createElement("p");
@@ -53,7 +56,7 @@
     document.getElementById("topo-empty").hidden = meta.nodes > 0;
     cy.elements().remove();
     cy.add(graph.elements.nodes.concat(graph.elements.edges));
-    var previous = picker.value;
+    var previous = selectedId || picker.value;
     var nodes = new Map(graph.elements.nodes.map(function (item) { return [item.data.id, item.data]; }));
     picker.replaceChildren();
     [
@@ -74,6 +77,7 @@
     });
     if (Array.from(picker.options).some(function (option) { return option.value === previous; })) {
       picker.value = previous;
+      cy.getElementById(previous).select();
     }
     picker.disabled = detailsButton.disabled = !picker.options.length;
     layout();
@@ -154,6 +158,7 @@
     cy.on("mouseout", "edge", function () { if (tip) { tip.hidden = true; } });
     function inspect(element) {
       var d = element.data();
+      selectedId = d.id;
       picker.value = d.id;
       if (element.isNode()) {
         if (d.status === "external") { externalPanel(d); return; }
@@ -165,6 +170,14 @@
         ajax("/m/topology/panel/link/" + d.neighbour_id, "Leyendo el enlace en vivo (SNMP, unos segundos)…");
       }
     }
+    picker.addEventListener("change", function () { selectedId = picker.value; });
+    expand.addEventListener("click", function () {
+      var expanded = document.getElementById("topo-layout").classList.toggle("topo-expanded");
+      expand.setAttribute("aria-pressed", String(expanded));
+      expand.textContent = expanded ? "Volver a vista dividida" : "Ampliar detalle";
+      cy.resize();
+      cy.fit(undefined, 35);
+    });
     cy.on("tap", "node, edge", function (evt) { inspect(evt.target); });
     document.getElementById("topo-detail-picker").addEventListener("submit", function (event) {
       event.preventDefault();

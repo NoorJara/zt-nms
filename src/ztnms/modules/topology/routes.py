@@ -84,6 +84,38 @@ def _validators_active(request: Request) -> bool:
     return get_state(request).modules.get("validators") is not None
 
 
+def node_connections(rows: list[dict[str, Any]], node_id: int) -> list[dict[str, Any]]:
+    """Orient each port pair to this node while retaining the original observations."""
+    groups: dict[tuple[object, int], dict[str, Any]] = {}
+    for row in rows:
+        outbound = row["node_id"] == node_id
+        if outbound:
+            peer_id = row["remote_node_id"]
+            peer = row["remote_node"] or row["remote_sys_name"] or row["chassis_id"]
+            local, remote = row["local_if"], row["remote_if"]
+        else:
+            peer_id = row["node_id"]
+            peer = row["node"]
+            local, remote = row["remote_if"], row["local_if"]
+        endpoint = f"n{peer_id}" if peer_id is not None else f"x{row['chassis_id']}"
+        pair = graph_mod.port_pair(f"n{node_id}", local, endpoint, remote)
+        suffix = 0 if canon_if(local) and canon_if(remote) else row["id"]
+        group = groups.setdefault(
+            (pair, suffix),
+            {
+                "peer": peer,
+                "local": local,
+                "remote": remote,
+                "outbound": False,
+                "inbound": False,
+                "observations": [],
+            },
+        )
+        group["outbound" if outbound else "inbound"] = True
+        group["observations"].append(row)
+    return list(groups.values())
+
+
 @pages.get("/panel/node/{node_id}")
 async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Response:
     node = await db.get(Node, node_id)
@@ -102,7 +134,8 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         info,
         node=node,
         site=site,
-        rows=rows,
+        connections=node_connections(rows, node_id),
+        observation_count=len(rows),
         live=live,
         validators=_validators_active(request),
     )

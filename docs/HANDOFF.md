@@ -466,6 +466,46 @@ recrea y el ejercicio de caída requiere una ventana exclusiva.
   conserva la contraseña temporal original después de su cambio.
   La demo no recibe traps UDP.
 
+### Topología · Distribución y observaciones LLDP
+
+Filtros, disposición y visibilidad tienen grupos independientes.
+En escritorio, «Ampliar detalle» coloca el panel a ancho completo y
+conserva selección y lectura. En intermedio y móvil, el detalle queda
+debajo del grafo. Las tablas conservan el tamaño de letra y los puertos
+completos, con desplazamiento horizontal propio y foco por teclado.
+
+El panel de nodo cuenta vecindades activas por par normalizado de
+puertos y cuenta por separado las observaciones. Las direcciones
+recíprocas se agrupan y se pueden desplegar las filas originales.
+Paralelos y observaciones unilaterales conservan sus puertos y
+dirección. La lista de vecinos sigue mostrando una observación por fila.
+
+- Prueba de transporte recuperada. Fallaba al comprobar literalmente
+  «Ocultar capa de transporte». Se conservó la etiqueta y la prueba
+  comprobó que el filtro sigue dejando fuera los enlaces de radio y
+  que el panel sigue mostrando su evidencia. Una prueba adicional
+  contó inicialmente dos enlaces en vez de tres: el fixture conserva
+  PE → D. Se corrigió ese recuento y se verificaron los puertos.
+- Regresión dirigida: 20 pruebas aprobadas (0). Chromium 131: seis
+  combinaciones aprobadas (0), 1440, 1040 y 390 px en ambas instancias.
+  Se comprobó que filtros, teclado, expansión, selección, filas LLDP y
+  desplazamiento local funcionan. Codex inspeccionó las capturas.
+- En 8496 se usaron datos vivos de la demo. En 8480 se comprobó primero
+  su estado vacío real y después se reprodujeron respuestas de la demo
+  para grafo y paneles. El último tramo valida presentación, no el
+  backend LLDP de 8480. CSS y JS coincidieron byte a byte entre orígenes.
+- En la sesión previa se recuperó la imagen ya cargada y ambas migraciones
+  habían terminado con 0. El despliegue posterior de la etiqueta final
+  registró `make up` 0, `operator_demo.sh up` 0 y readiness HTTP 200
+  en ambas, con la misma plantilla y servicios saludables.
+- Antigravity Flash Medium analizó captura y código inicial
+  (`job-1795195183370-596278213`) y revisó el diff final sin hallazgos
+  bloqueantes (`job-1795199202433-596278214`). Solo revisó archivos.
+  El primer Chromium salió 1 por un localizador de prueba. El
+  verificador final acotó el selector al formulario.
+- Capturas, bitácora y huellas en `/tmp/zt-topology-layout/capturas-topologia.zip`.
+  La prueba desactivó sus cuentas temporales al terminar.
+
 ### M13 · Camino alternativo en el grafo LLDP
 
 Desde Topología, el detalle de un enlace permite excluir sus dos

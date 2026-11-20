@@ -1,28 +1,36 @@
 <h3>{{ node.label }}</h3>
 <p class="small">
   <span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(node.mon_status, node.mon_status) }}</span>
-  {{ node.mgmt_ip }} · {{ node.vendor or '?' }}{% if node.model %} {{ node.model }}{% endif %}{% if site %} · POP {{ site.name }}{% endif %}
+  {{ node.mgmt_ip }} · {{ node.vendor or '?' }}{% if node.model %} {{ node.model }}{% endif %}{% if site %} · Sitio {{ site.name }}{% endif %}
   {% if node.mon_detail %}<br><span class="muted">{{ node.mon_detail }}</span>{% endif %}
 </p>
 {% if live %}
 <p class="small">En vivo: {{ live.status }}{% if live.reachable %} · CPU {{ '%.0f%%' | format(live.cpu_percent) if live.cpu_percent is not none else 'n/d' }} · RAM {{ '%.0f%%' | format(live.ram_percent) if live.ram_percent is not none else 'n/d' }}{% if live.uptime_s is not none %} · uptime {{ live.uptime_s // 86400 }} d{% endif %}{% else %} · {{ live.error }}{% endif %}</p>
 {% if live.reasons %}<p class="small muted">{{ live.reasons | join(' · ') }}</p>{% endif %}
 {% endif %}
-<h4>Vecinos LLDP ({{ rows | length }})</h4>
-{% if rows %}
-<table class="table compact">
-<thead><tr><th>Interfaz local</th><th>Vecino</th><th>Interfaz remota</th></tr></thead>
+<h4>Vecinos LLDP</h4>
+{% if connections %}
+<p class="muted">{{ connections | length }} {{ 'vecindad activa' if connections | length == 1 else 'vecindades activas' }} · {{ observation_count }} {{ 'observación' if observation_count == 1 else 'observaciones' }} por extremo</p>
+<div class="topo-table-scroll" role="region" aria-label="Vecindades LLDP y puertos" tabindex="0">
+<table class="table">
+<thead><tr><th>Interfaz local</th><th>Vecino</th><th>Interfaz remota</th><th>Observado por</th></tr></thead>
 <tbody>
-{% for r in rows %}
-{# the row is stored from the point of view of the node that saw it: orient it to the node shown #}
-{% if r.node_id == node.id %}
-<tr><td><code>{{ r.local_if }}</code></td><td>{{ r.remote_node or r.remote_sys_name or r.chassis_id }}</td><td><code>{{ r.remote_if }}</code></td></tr>
-{% else %}
-<tr><td><code>{{ r.remote_if }}</code></td><td>{{ r.node }} <span class="muted small">(lo ve a este nodo)</span></td><td><code>{{ r.local_if }}</code></td></tr>
-{% endif %}
+{% for link in connections %}
+<tr><td><code>{{ link.local or '—' }}</code></td><td>{{ link.peer }}</td><td><code>{{ link.remote or '—' }}</code></td>
+<td><details>
+  <summary>{% if link.inbound and link.outbound %}Ambos extremos{% elif link.outbound %}Este nodo{% else %}El vecino{% endif %}</summary>
+  <ul class="topo-observations">
+  {% for observation in link.observations %}
+  <li>{{ observation.node }} <code>{{ observation.local_if or '—' }}</code> vio
+      {{ observation.remote_node or observation.remote_sys_name or observation.chassis_id }}
+      <code>{{ observation.remote_if or '—' }}</code></li>
+  {% endfor %}
+  </ul>
+</details></td></tr>
 {% endfor %}
 </tbody></table>
-{% else %}<p class="muted small">Sin vecinos activos.</p>{% endif %}
+</div>
+{% else %}<p class="muted">Sin vecindades activas.</p>{% endif %}
 <p class="small">
   {% if validators and not live %}<a href="#" hx-get="/m/topology/panel/node/{{ node.id }}?live=1" hx-target="#detail">Leer estado en vivo</a> ·{% endif %}
   <a href="/inventory/nodes/{{ node.id }}">Ficha del nodo</a>{% if validators %} · <a href="/m/validators/?node_id={{ node.id }}">Validador</a>{% endif %}

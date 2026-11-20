@@ -7,18 +7,24 @@
 {% block content %}
 <h1>Topología de red</h1>
 <p class="muted">Vecinos LLDP descubiertos por CLI y enlaces inferidos por descripción. <a href="/m/topology/neighbours">Ver vecinos como lista</a></p>
-<form id="topo-filters" class="row topo-tools" autocomplete="off">
+<form id="topo-filters" class="topo-tools" autocomplete="off">
+  <fieldset class="topo-fields"><legend>Filtrar nodos</legend>
   <label>Sitio <select name="site"><option value="">Todos</option></select></label>
   <label>Fabricante <select name="vendor"><option value="">Todos</option></select></label>
   <label>Estado
     <select name="status"><option value="">(todos)</option>
       <option value="up">UP</option><option value="warning">WARNING</option><option value="down">DOWN</option><option value="unmonitored">sin monitorear</option>
     </select></label>
+  </fieldset>
+  <fieldset class="topo-fields"><legend>Mapa</legend>
   <label>Disposición
     <select name="layout"><option value="cose">Automática (fuerzas)</option><option value="concentric">Concéntrica</option><option value="circle">Círculo</option><option value="grid">Cuadrícula</option></select></label>
-  <label class="check"><input type="checkbox" name="isolated" value="1"> Mostrar nodos sin vecinos</label>
-  <label class="check"><input type="checkbox" name="hide_inferred" value="1"> Ocultar enlaces inferidos por descripción</label>
-  <label class="check"><input type="checkbox" name="hide_transport" value="1"> Ocultar capa de transporte (radio)</label>
+  </fieldset>
+  <fieldset class="topo-options"><legend>Visualización</legend>
+  <label class="check"><input type="checkbox" name="isolated" value="1"> Nodos sin vecinos</label>
+  <label class="check"><input type="checkbox" name="hide_inferred" value="1"> Ocultar enlaces inferidos</label>
+  <label class="check"><input type="checkbox" name="hide_transport" value="1"> Ocultar capa de transporte</label>
+  </fieldset>
   <span id="topo-status" class="muted small" role="status"></span>
 </form>
 <details class="topo-legend small" open>
@@ -31,10 +37,13 @@
   </ul>
 </details>
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
-<div class="topo-layout">
+<div id="topo-layout" class="topo-layout">
   <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
-  <aside class="card topo-detail" aria-label="Detalle de topología">
-    <h2>Detalle de topología</h2>
+  <aside id="topo-panel" class="card topo-detail" aria-label="Detalle de topología">
+    <div class="topo-panel-header">
+      <h2>Detalle de topología</h2>
+      <button id="topo-expand" type="button" aria-pressed="false" aria-controls="topo-panel">Ampliar detalle</button>
+    </div>
     <form id="topo-detail-picker" class="form topo-detail-picker">
       <label>Nodo o enlace <select id="topo-elements" disabled></select></label>
       <div><button type="submit" id="topo-details-button" disabled>Ver detalle</button> <span class="muted small">LLDP consulta los puertos por SNMP.</span></div>
@@ -42,5 +51,5 @@
     <div id="detail" aria-live="polite"><p class="muted">Seleccione en el grafo o en la lista.</p></div>
   </aside>
 </div>
-<p id="topo-empty" class="muted" hidden>No hay nodos para esta combinación. Pruebe «Mostrar nodos sin vecinos» o cambie los filtros. Para descubrir LLDP, revise el acceso CLI en <a href="/inventory/nodes">Inventario → Nodos</a>.</p>
+<p id="topo-empty" class="muted" hidden>No hay nodos para esta combinación. Pruebe «Nodos sin vecinos» o cambie los filtros. Para descubrir LLDP, revise el acceso CLI en <a href="/inventory/nodes">Inventario → Nodos</a>.</p>
 {% endblock %}

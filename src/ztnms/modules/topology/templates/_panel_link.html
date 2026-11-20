@@ -2,7 +2,7 @@
 <span class="lv lv-{{ {'OK': 'ok', 'DEGRADADO': 'warn', 'DOWN': 'down'}.get(level, 'na') }}">{{ level }}</span>
 {%- endmacro %}
 {% macro dbm(v) %}{% if v is none or v is undefined %}—{% else %}{{ '%.1f' | format(v) }} dBm{% endif %}{% endmacro %}
-<h3>{{ row.local_if }} ↔ {{ row.remote_if }}</h3>
+<h3><code>{{ row.local_if }}</code> ↔ <code>{{ row.remote_if }}</code></h3>
 <p class="small muted">{{ node.label if node else '?' }} ↔ {{ (remote.label) if remote else (row.remote_sys_name or row.remote_chassis_id) }}
   · LLDP {{ 'activo' if row.state == 'active' else 'perdido' }} · visto {{ row.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
 <p class="link-state"><span class="lv lv-{{ {'down': 'down', 'degraded': 'degraded', 'ok': 'ok', 'warn': 'warn', 'unknown': 'na'}[verdict.state] }}">{{ verdict.headline }}</span>
@@ -16,7 +16,8 @@
 {% endif %}
 {% if live %}
 <p>{{ badge(live.level) }} <span class="small muted">lectura SNMP en vivo de ambos extremos</span></p>
-<table class="table compact">
+<div class="topo-table-scroll" role="region" aria-label="Lecturas de puertos" tabindex="0">
+<table class="table">
   <thead><tr><th></th><th>Local</th><th>Remoto</th></tr></thead>
   <tbody>
     <tr><th>Nodo</th><td>{{ live.local.node }}</td><td>{{ live.remote.node or '— (no monitoreado)' }}</td></tr>
@@ -30,6 +31,7 @@
       <td>{% if live.remote.errors %}{{ live.remote.errors.get('if.in_discards', 'n/d') }} / {{ live.remote.errors.get('if.out_discards', 'n/d') }}{% else %}n/d{% endif %}</td></tr>
   </tbody>
 </table>
+</div>
 {% for n in live.local.notes %}<p class="small muted">Local: {{ n }}</p>{% endfor %}
 {% for n in live.remote.notes %}<p class="small muted">Remoto: {{ n }}</p>{% endfor %}
 {% elif validators %}<p class="muted">No hay lectura en vivo para este enlace.</p>

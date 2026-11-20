@@ -146,15 +146,30 @@ ul.events li { padding: .25rem 0; border-bottom: 1px solid var(--border); }
 .ev-kind { font-weight: 600; margin: 0 .35rem; } .ev-error { border-left: 3px solid #b42318; padding-left: .4rem; } .ev-warn { border-left: 3px solid #b7791f; padding-left: .4rem; }
 
 /* Topology graph (M5b) */
-.topo-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 28rem); gap: 1rem; align-items: start; }
-.topo-canvas { height: 34rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
-.topo-detail { min-height: 34rem; max-height: calc(100vh - 8rem); overflow: auto; resize: vertical; margin-bottom: 0;
-  overflow-wrap: anywhere; }  /* all the neighbours stay reachable: scroll, drag the corner to enlarge, long names wrap */
-.topo-detail table td { vertical-align: top; }
-.topo-detail table { table-layout: auto; }
-.topo-detail table th, .topo-detail table td { padding: .3rem .4rem; }
+.topo-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.topo-layout.topo-expanded { grid-template-columns: minmax(0, 1fr); }
+.topo-expanded .topo-canvas { height: 24rem; }
+.topo-canvas { height: 32rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.topo-detail { min-width: 0; margin-bottom: 0; overflow-wrap: anywhere; }
+.topo-detail .small { font-size: .95rem; }
+.topo-panel-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.topo-panel-header h2 { margin: 0; }
+.topo-table-scroll { overflow-x: auto; max-width: 100%; }
+.topo-detail table { table-layout: auto; min-width: max-content; }
+.topo-detail table th, .topo-detail table td { padding: .45rem .6rem; vertical-align: top; font-size: 1rem; }
+.topo-detail table td { max-width: 23rem; }
+.topo-detail :is(td, li) code { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.topo-detail h3 code { white-space: nowrap; overflow-wrap: normal; }
+.topo-detail h3 { overflow-x: auto; }
 .legend .lv { margin-right: .35rem; }
-@media (max-width: 60rem) { .topo-layout { grid-template-columns: 1fr; } .topo-canvas { height: 26rem; } }
+@media (max-width: 72rem) {
+  .topo-layout { grid-template-columns: minmax(0, 1fr); }
+  .topo-canvas, .topo-expanded .topo-canvas { height: 26rem; }
+  #topo-expand { display: none; }
+}
+@media (max-width: 40rem) {
+  .topo-canvas, .topo-expanded .topo-canvas { height: 20rem; }
+}
 
 /* Data view charts (M6): colours only through classes (the CSP forbids inline styles). */
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 1rem; }
@@ -291,7 +306,14 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .overview-panel p:last-child { margin-bottom: 0; }
 .overview-details { margin-top: 1rem; }
 .overview-details > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
-.topo-tools { margin: 0 0 .85rem; align-items: center; }
+.topo-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem 1.25rem; margin-bottom: .85rem; }
+.topo-tools fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .75rem; border: 0; padding: 0; margin: 0; min-width: 0; max-width: 100%; }
+.topo-tools legend { padding: 0; margin-bottom: .3rem; font-weight: 650; }
+.topo-fields label { display: grid; gap: .15rem; min-width: 0; }
+.topo-fields select { width: 100%; min-width: min(8rem, 100%); max-width: 100%; }
+.topo-tools .topo-options { gap: .15rem .9rem; }
+.topo-options .check { display: flex; align-items: center; gap: .35rem; min-height: 2.75rem; white-space: nowrap; }
+#topo-status { flex: 1 0 100%; }
 .topo-legend { margin: .75rem 0; }
 .topo-legend > summary { cursor: pointer; font-weight: 650; }
 .topo-legend ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: .35rem 1.3rem; padding-left: 1.25rem; margin: .5rem 0; }
@@ -302,7 +324,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
   .nav > a, .nav-group > summary, .nav-menu a { min-height: 2.75rem; }
   .nav-menu a { white-space: normal; }
   .overview-actions > a { min-height: 2.75rem; display: inline-flex; align-items: center; }
-  .topo-detail { min-height: 0; max-height: none; resize: none; }
 }
 
 .overview-stats td { font-variant-numeric: tabular-nums; }

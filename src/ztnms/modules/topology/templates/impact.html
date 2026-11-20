@@ -17,16 +17,16 @@
   <h2>Aislados ({{ isolated | length }})</h2>
   {% if isolated %}
   <table class="table compact">
-    <thead><tr><th>POP</th><th>Nodo</th><th>IP</th><th>Estado</th></tr></thead>
+    <thead><tr><th>Sitio</th><th>Nodo</th><th>IP</th><th>Estado</th></tr></thead>
     <tbody>
     {% for g in pops %}{% for n in g.nodes %}
-    <tr><td>{{ g.name }}{% if g.own %} <span class="muted small">(el POP de este nodo)</span>{% endif %}</td>
+    <tr><td>{{ g.name }}{% if g.own %} <span class="muted small">(el sitio de este nodo)</span>{% endif %}</td>
       <td><a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a></td><td><code>{{ n.mgmt_ip }}</code></td>
       <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span></td></tr>
     {% endfor %}{% endfor %}
     </tbody>
   </table>
-  <p class="small">{{ pops | length }} POP(s) con nodos aislados.</p>
+  <p class="small">{{ pops | length }} {{ 'sitio con nodos aislados' if pops | length == 1 else 'sitios con nodos aislados' }}.</p>
   {% else %}<p class="muted small">Ningún nodo queda aislado: todos conservan un camino.</p>{% endif %}
 </section>
 <section class="card">

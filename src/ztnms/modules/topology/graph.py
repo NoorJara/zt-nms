@@ -48,7 +48,7 @@ class _Edge:
     evidence: str = ""
 
 
-def _port_pair[T](a: T, a_port: str, b: T, b_port: str) -> frozenset[tuple[T, str]]:
+def port_pair[T](a: T, a_port: str, b: T, b_port: str) -> frozenset[tuple[T, str]]:
     return frozenset({(a, canon_if(a_port)), (b, canon_if(b_port))})
 
 
@@ -67,7 +67,7 @@ def alternate_path(rows: list[LldpNeighbor], selected: LldpNeighbor) -> list[Obs
     if target is None:
         return []
     source = selected.node_id
-    removed = _port_pair(source, selected.local_if, target, selected.remote_if)
+    removed = port_pair(source, selected.local_if, target, selected.remote_if)
     adj: dict[int, dict[int, LldpNeighbor]] = {}
     directions: dict[frozenset[tuple[int, str]], set[int]] = {}
     for row in rows:
@@ -76,7 +76,7 @@ def alternate_path(rows: list[LldpNeighbor], selected: LldpNeighbor) -> list[Obs
             continue
         if not canon_if(row.local_if) or not canon_if(row.remote_if):
             continue
-        pair = _port_pair(a, row.local_if, b, row.remote_if)
+        pair = port_pair(a, row.local_if, b, row.remote_if)
         if not pair.isdisjoint(removed):
             continue
         directions.setdefault(pair, set()).add(a)
@@ -93,7 +93,7 @@ def alternate_path(rows: list[LldpNeighbor], selected: LldpNeighbor) -> list[Obs
             local, remote = row.local_if, row.remote_if
             if row.node_id != a:
                 local, remote = remote, local
-            pair = _port_pair(a, local, b, remote)
+            pair = port_pair(a, local, b, remote)
             previous[b] = ObservedHop(a, local, b, remote, len(directions[pair]) == 2)
             queue.append(b)
 
@@ -300,7 +300,7 @@ async def build_graph(
                     "seen_by": [],
                 },
             )["seen_by"].append(nodes[r.node_id].label)
-        key = _port_pair(a, r.local_if, b, r.remote_if)
+        key = port_pair(a, r.local_if, b, r.remote_if)
         edge = edges.get(key)
         if edge is None:
             edge = edges[key] = _Edge(a, b, r.local_if, r.remote_if)

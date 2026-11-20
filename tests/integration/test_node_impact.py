@@ -175,6 +175,11 @@ def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
 
     ring, bridge = run(arrange())
     assert "Buscar otro camino LLDP" in web.get(f"/m/topology/panel/link/{ring}").text
+    node_route = f"/m/topology/panel/node/{ids['pe']}"
+    node_panel = web.get(node_route).text
+    assert "2 vecindades activas · 3 observaciones por extremo" in node_panel
+    assert "Ambos extremos" in node_panel
+    assert "Este nodo" in node_panel
     route = f"/m/topology/panel/link/{ring}/alternative"
     response = web.get(route)
     assert response.status_code == 200
@@ -194,3 +199,7 @@ def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
     assert "Enlace paralelo observado" in parallel
     assert "<code>e10</code>" in parallel
     assert "<code>p10</code>" in parallel
+    parallel_panel = web.get(node_route).text
+    assert "3 vecindades activas · 3 observaciones por extremo" in parallel_panel
+    assert "<code>e10</code>" in parallel_panel
+    assert "El vecino" in parallel_panel

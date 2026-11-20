@@ -74,6 +74,11 @@ pendiente. [Matriz y evidencia](HANDOFF.md#bloque-visual-noc-y-recorrido-integra
 - **M6 · Interfaz compartida.** Jerarquía de Inicio, acciones de inventario,
   formularios, estados y foco. Conservar menú por mouse, clic, teclado y toque.
   Comparar escritorio y móvil con capturas del mismo recorrido.
+- **M6/M7 · Detalle de topología.** Filtros agrupados, detalle ampliable y
+  tablas con puertos completos. Vecindades por par de puertos y
+  observaciones por extremo se cuentan por separado. Validado en
+  Chromium con datos vivos de demo y reproducción de presentación en
+  desarrollo. [Evidencia](HANDOFF.md#topología--distribución-y-observaciones-lldp).
 - **M7 · Laboratorio y topología.** Conservar los ocho nodos, validar puertos
   y dirección LLDP, abrir detalles por teclado y probar caída y recuperación.
 - **M1, M3–M5, M8 y M10 · Recorrido integral.** Alta manual, accesos,
