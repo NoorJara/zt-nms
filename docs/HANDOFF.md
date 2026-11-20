@@ -655,6 +655,38 @@ agotó su plazo y se excluye. Ruff y mypy terminaron con 0.
   otro simulador. La corrida anterior reutilizó ADR-069 y el diff de
   `scripts/bench_poller.py` permanece intacto.
 
+### M16 · Punto de recuperación y colaboración
+
+Base verificada: `72f817e` (24 pruebas, `make up` 0, readiness
+HTTP 200). Recuperar la medición de `8e35a06` antes de repetirla
+(`/tmp/zt-m16-four-phases.json`, código 0). Conservar el diff de
+`scripts/bench_poller.py`. Pendiente inmediato: medir la admisión
+SNMP bajo carga y definir orden, límites y dispersión con esa
+evidencia. Luego integrar ventanas en «Cómo recolectar».
+
+- Codex integra, implementa y ejecuta pruebas y despliegue.
+  Antigravity responde preguntas delimitadas en una copia vigente
+  de `pilot.sh review-copy`, rol `tester`. La herramienta conoce
+  el rol `implementer`, pero esta sesión autoriza únicamente
+  copias de revisión y rol `tester`. Un worktree aislado no cambia
+  ese límite.
+- Acotar archivos y criterios de aceptación. Usar revisión de diseño
+  ante decisiones relevantes y revisión final según el riesgo.
+  Verificar referencias y límites sin repetir la exploración.
+  Corregir la causa de un intento fallido antes de repetirlo.
+- Ejecutar las pruebas afectadas con bases y simuladores sin conflicto.
+  Reservar la regresión completa para cambios transversales o el cierre
+  de un bloque que la justifique. En trabajos largos, guardar log y
+  código de salida y consultar por hitos. Registrar quién ejecutó cada
+  trabajo y el consumo por trabajo cuando el puente lo devuelva.
+  Usar el modelo habitual salvo cuando la decisión justifique mayor
+  razonamiento.
+- Consumo informado por el puente para el último bloque M16 (tokens
+  totales por trabajo): medición, diseño 14.377 y diff 13.693;
+  reservas, diseño 26.497 y diff 21.016. Codex ejecutó la medición,
+  las pruebas, los commits y el despliegue. El puente no informa el
+  consumo de Codex.
+
 ### M16 · Reservas de tareas del poller
 
 - Pruebas de reproducción antes del ajuste, código 1. Una cancelación
