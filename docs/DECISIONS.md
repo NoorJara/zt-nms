@@ -1161,3 +1161,56 @@ Origen: `docs/zt-nms-auditoria-para-claude.zip` (commit auditado `2c4771d`). Se 
 - «Cómo recolectar» abre `/inventory/policies` para intervalos, espera, reintentos y límites del descubrimiento. «Qué monitorear» abre `/policies` para elegir qué capacidades del catálogo activar.
 - Los encabezados siguen los nombres del menú. La selección por lote enlaza a «Qué monitorear» después de guardar una política reutilizable. Las dos pantallas usan «Sitio» para el alcance sobre los nodos de un sitio.
 - Se conservan las URL, el modelo de políticas y los permisos existentes. El menú sigue siendo la entrada compartida.
+
+## ADR-076 · 2026-11-20 · propuesta · Fuentes SQL para enriquecer inventario
+
+ADR-045 mantiene Neo4j como grafo externo de transporte y su caché. SQL
+se suma al mismo módulo y menú de **Fuentes de datos** como capacidad
+separada de inventario. El registro distingue adaptadores de topología
+de adaptadores de filas. Solo aparecen motores que ya tienen prueba de
+conexión y lectura operativas. El diseño cubre PostgreSQL, MySQL/MariaDB
+y SQL Server, por etapas. Falta identificar el motor de la fuente real.
+PostgreSQL interno y la lista histórica de motores no identifican esa
+fuente.
+
+- **Conexión.** Reusar alta, estado, auditoría, cifrado y programas de
+  `datasources`. Una credencial externa nombrada se elige o crea desde
+  el formulario de fuente y se almacena cifrada. Las credenciales
+  actuales de Neo4j siguen funcionando por su ruta vigente. El adaptador
+  exige una cuenta con acceso de lectura acotado y establece límites de
+  conexión, consulta y filas. La primera etapa lee una tabla o vista
+  elegida del catálogo. Los identificadores proceden del catálogo y se
+  citan por dialecto, y los valores se parametrizan. Una consulta libre
+  queda para una etapa con validación específica del motor.
+- **Vista previa.** Transformar la lectura acotada en filas y usar la
+  asignación de columnas y el servicio de actualización masiva de
+  inventario (ADR-067/073), con entrada a su vista previa habitual.
+  Elegir IP de gestión o nombre como identificador y marcar los campos
+  que la fuente puede actualizar. Mostrar coincidencias, ambigüedades,
+  errores, alcance de sitios compartidos y actual → nuevo. Un exceso
+  del límite se informa y deja la vista sin aplicación.
+- **Precedencia.** Vacío en origen conserva el destino. La primera
+  política programable rellena campos vacíos elegidos y deja los
+  valores manuales o descubiertos. Una política futura de sustitución
+  requiere trazabilidad por campo y comprobar que el valor vigente aún
+  corresponde a la escritura de esa misma fuente. Las diferencias se
+  pueden revisar por separado. Solo se actualizan registros existentes.
+  El programa no configura borrados, cambios de identidad, discovery
+  ni activación de monitoreo.
+- **Ejecución.** Una sincronización manual parte de una vista previa.
+  Una programación exige identidad, mapeo y campos aprobados, valida
+  de nuevo inventario y alcance compartido, serializa por fuente y
+  registra encontradas, ambiguas, omitidas, conflictos y aplicadas.
+  Repetir la misma lectura deja inventario intacto. Un fallo de la
+  fuente termina esa ejecución con su historial y mantiene operativo
+  el NMS. La interfaz separa error de conexión de error de esquema.
+- **Aceptación del primer motor.** Motor real confirmado, base de
+  laboratorio del mismo dialecto, prueba de conexión correcta y
+  fallida, tabla/vista acotada, credencial guardada o nueva, coincidencia
+  ambigua, actualización repetida, valores vacíos/manuales y campos
+  fuera de selección conservados en Chromium. Verificar también que la
+  programación deja historial y que Neo4j sigue sirviendo transporte.
+
+**Roadmap.** M12 provee el marco de fuentes. M8 y ADR-067/073 proveen la
+actualización de inventario. M14 conserva la conversión de ítems y
+umbrales de Zabbix/PRTG. Los adaptadores SQL amplían M12 y reutilizan M8.

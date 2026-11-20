@@ -105,6 +105,7 @@ pendiente. [Matriz y evidencia](HANDOFF.md#bloque-visual-noc-y-recorrido-integra
 - ✅ Mostrar el paso actual y la siguiente acción en **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** (ADR-074).
 - ✅ Distinguir «Cómo recolectar» y «Qué monitorear» en el menú Monitoreo. Usar «Sitio» para el alcance en esas pantallas (ADR-075).
 - ✅ Usar «Sitio» para el sitio asociado al nodo en el alta, la ficha, importación, credenciales y textos de herencia. Se conservan los formatos y valores de compatibilidad.
+- ✅ Configurar SSH/Telnet durante el alta manual, con creación de credencial, herencia visible y respaldo. Verificado en Chromium con autenticación real del simulador y LLDP (`444a247`).
 - ✅ Abrir los submenús en escritorio al pasar el mouse. El clic, el teclado y el toque siguen disponibles. Verificado en Chromium contra desarrollo.
 - ⬜ Revisar pantallas pequeñas e indicadores por nodo en esos recorridos.
 - ⬜ Medir importación y asignación en lotes del orden de 500 nodos y verificar el retorno a operaciones largas.
@@ -313,6 +314,17 @@ propiedades y relaciones, cardinalidades e índices, una cuenta de solo lectura
 y pares de sitios con enlaces y caminos conocidos que permitan medir y
 contrastar resultados. Las pruebas de aislamiento y vida útil de la caché
 pueden usar el mapa y los datos del laboratorio.
+
+### Ampliación M12 · Fuentes SQL de inventario
+
+- **Pendiente de confirmar motor.** PostgreSQL, MySQL/MariaDB y SQL Server
+  se incorporan por etapas. Solo se mostrará un motor con conexión y
+  lectura operativas.
+- Neo4j conserva la topología externa. SQL reutilizará conexiones,
+  estado, programación y cifrado de M12 y la revisión actual → nuevo
+  de M8/ADR-067/073. Aplicará únicamente campos y coincidencias aprobados.
+- Ver diseño propuesto y pruebas de aceptación en
+  [ADR-076](DECISIONS.md#adr-076--2026-11-20--propuesta--fuentes-sql-para-enriquecer-inventario).
 
 ## M13 — Correlación de ruta end-to-end + impacto (IP + TX combinado) ◐ parcial
 > **Objetivo:** ver la ruta completa de un servicio combinando IP/MPLS (local) + transporte (Neo4j).

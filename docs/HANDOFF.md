@@ -394,6 +394,61 @@ requiere evidencia de puertos RF, MIB y walks reales. Neo4j requiere el
 esquema y caminos reales de referencia. El siguiente bloque funcional
 queda pendiente de revisión.
 
+### Alta manual con acceso SSH/Telnet
+
+`444a247` agrega el bloque visible **Acceso SSH/Telnet** después de SNMP
+primaria en **Inventario → Agregar nodo**. Heredar muestra método, puerto,
+credenciales y el origen de cada uno. SSH/Telnet reutiliza el diálogo
+central con enable opcional. Guardar selecciona la credencial creada y
+Cancelar deja la selección y el borrador vigentes. Sin CLI deja fuera
+puerto y cadena propios. El puerto se puede dejar en el valor resuelto o
+editarlo. Los respaldos se aplican en orden y viven en un desplegable.
+
+Contraste inicial con Antigravity Flash Medium,
+`job-1795186762456-596278197`, exitoso. La alternativa de ocultar todos
+los campos después de elegir el método ahorraba espacio, pero hacía
+difícil reconocer la herencia. Se mantuvo el bloque visible y se mostró
+el origen por atributo. El primer intento de revisión del diff
+`job-1795186889637-596278198` agotó su tiempo. El seguimiento
+`job-1795187919768-596278199` leyó el código del alta y confirmó atomicidad,
+descarte en Sin CLI y ausencia de exposición de secretos. El dictamen
+del diff `job-1795188087282-596278201` verificó el orden de respaldo.
+Señaló que se pasan huecos a `set_chain`. Codex comprobó el contrato
+del helper, que descarta huecos y repetidos antes de persistir.
+Sin comandos ni pruebas a cargo del tester.
+
+- Chromium `ZTNMS_NOC_SCENARIOS=manual-cli`: **0**. Desde Inventario se
+  verificó herencia por sitio, cancelar y crear credencial, conservar IP
+  y selección, SSH nuevo con cancelar/aceptar su identidad, Telnet con
+  puerto y respaldo, autenticación y LLDP con ambos protocolos. Un
+  segundo intento de autenticación Telnet con credencial incorrecta
+  mostró el error de consola. La primera ejecución salió **1** por un
+  localizador ambiguo entre el atajo de Inicio y el enlace del menú.
+  El verificador quedó acotado a Inventario.
+- Integración dirigida `test_web_discovery.py`,
+  `test_ssh_trust_first_use.py` y `test_web_cli.py`: 15 pasaron, **0**.
+  Ruff, mypy y `git diff --check`: **0**. Sin repetir el bloque anterior.
+- `make up`: **0**. `zt-migrate`: **0**. Readiness HTTP **200**.
+  Se verificaron hashes de los seis archivos de producto en la imagen y
+  el estado saludable de los seis servicios de desarrollo.
+- Capturas en `/tmp/zt-manual-cli-shots`. Bitácoras
+  `/tmp/zt-manual-cli{,-integration,-up}.log`. Las pruebas de acceso
+  usaron Huawei simulado y una base temporal exclusiva.
+
+### Fuentes SQL de inventario
+
+[ADR-076](DECISIONS.md#adr-076--2026-11-20--propuesta--fuentes-sql-para-enriquecer-inventario)
+registra el diseño independiente del dialecto. El marco de fuentes de
+M12 sigue alojando Neo4j para transporte. SQL reutilizará el proceso de
+actualización masiva de M8, con credencial externa cifrada, lectura
+acotada, mapeo y vista previa. M14 conserva su alcance de migración.
+Pendiente confirmar el motor real para implementar, registrar y probar
+el primer adaptador. Se conserva la integración Neo4j operativa.
+Antigravity Flash High, `job-1795188052821-596278200`, revisó el ADR y
+el registro de tipos. Contrastó reutilizar M8 con un importador paralelo
+y revisó el límite de M14. La política de completar solo vacíos pertenece
+a la propuesta SQL y deberá aplicarse antes de confirmar con M8.
+
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
 
