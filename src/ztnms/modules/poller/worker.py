@@ -139,7 +139,7 @@ class Poller:
             "(equipos lentos o muchas sesiones)",
         )
 
-    async def _one(self, job: NodeJob) -> None:
+    async def _one(self, job: NodeJob, queued_at: float) -> None:
         try:
             if job.kind == "cli":
                 # its own lane: a CLI job never takes a place of the SNMP lane, and it waits for
@@ -149,15 +149,21 @@ class Poller:
                         self.cli_slots.acquire(), self.settings.poller_cli_wait_s
                     )
                 except TimeoutError:
-                    res = await run_job(self.factory, job, self._cli_busy, self.baselines)
+                    res = await run_job(
+                        self.factory, job, self._cli_busy, self.baselines, queued_at=queued_at
+                    )
                 else:
                     try:
-                        res = await run_job(self.factory, job, self.cli_reader, self.baselines)
+                        res = await run_job(
+                            self.factory, job, self.cli_reader, self.baselines, queued_at=queued_at
+                        )
                     finally:
                         self.cli_slots.release()
             else:
                 async with self.inflight:
-                    res = await run_job(self.factory, job, self.reader, self.baselines)
+                    res = await run_job(
+                        self.factory, job, self.reader, self.baselines, queued_at=queued_at
+                    )
             self._record(job, res)
         except Exception as exc:  # one broken node must never stop the poller
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
@@ -205,7 +211,7 @@ class Poller:
             else:
                 self.running[job.node_id] = self.running.get(job.node_id, 0) + 1
             self.reserved.update(i.monitored_id for i in job.items)  # before anything can await
-            task = asyncio.create_task(self._one(job))
+            task = asyncio.create_task(self._one(job, time.monotonic()))
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)
             started += 1

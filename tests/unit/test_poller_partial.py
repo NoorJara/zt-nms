@@ -2,9 +2,11 @@
 node's reachability is kept apart from the error of each affected item."""
 
 import time
+from types import SimpleNamespace
 from typing import Any, ClassVar
 
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from ztnms.modules.poller import runner
 from ztnms.modules.poller.runner import Baselines, NodeJob, PollItem, interpret, snmp_reader
@@ -84,3 +86,23 @@ async def test_no_request_answered_is_the_node_not_answering(fake: type[FakeClie
     res = interpret(_job(5), reading, Baselines(), time.time())
     assert not res.answered
     assert res.errors == 5
+
+
+async def test_job_timing_keeps_queue_reader_and_store_separate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = iter([2.0, 3.0, 4.0, 6.0])
+    monkeypatch.setattr(
+        runner, "time", SimpleNamespace(monotonic=lambda: next(clock), time=lambda: 100.0)
+    )
+
+    async def reader(_job: NodeJob) -> runner.Reading:
+        return runner.Reading(False, "timeout")
+
+    async def store(*_args: object) -> tuple[int, int]:
+        return 0, 0
+
+    monkeypatch.setattr(runner, "store", store)
+    result = await runner.run_job(async_sessionmaker(), _job(1), reader, Baselines(), queued_at=1.0)
+    assert (result.queue_ms, result.read_ms, result.persist_ms) == (1000, 1000, 2000)
+    assert result.duration_ms == 2000  # existing duration includes interpretation, before store

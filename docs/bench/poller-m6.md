@@ -76,3 +76,49 @@ ventanas registradas. El script actual pondera las ventanas por trabajos.
 El informe original no conserva las filas necesarias para recalcular esa
 media. El recuento persistido ya refleja el desfase de la cadencia aunque
 se corrija la pérdida de telemetría.
+
+## Separación de fases en el laboratorio
+
+Ejecute desde la raíz con el stack de desarrollo y `zt-lab-topo` activos.
+
+```bash
+.venv/bin/python lab/scripts/measure_poller_phases.py > /tmp/zt-poller-phases.json
+```
+
+La medición utiliza tres agentes SNMP del laboratorio (PE-RAN-LAB1,
+PE-RAN-LAB2 y CSG-ATN-LAB-TXL03) y el destino sin agente `172.31.10.118`.
+Lee un `ifOperStatus` por nodo más sysUpTime. Usa una base temporal
+exclusiva, conserva el bloqueo de simulador durante toda la corrida y
+no cambia enlaces ni claves. Encola cinco tandas de cuatro trabajos
+para cada cupo de concurrencia (1 y 4), con el destino mudo primero,
+timeout configurado de 3 s y cero reintentos. Fuerza que los ítems venzan
+en cada tanda para separar las fases del efecto del intervalo de 60 s.
+
+- **Espera:** desde la creación de la tarea hasta entrar al lector.
+  Incluye despacho y semáforo. El atraso previo al planificador queda
+  en la métrica de lag existente.
+- **Lectura:** desde entrar al lector hasta obtener `Reading`. Incluye
+  preparación y cierre del cliente y tiempo de respuesta o agotamiento.
+  La interpretación queda fuera de esta fase y dentro de `duration_ms`.
+- **Persistencia:** la llamada a `store` con la escritura de muestras
+  y estado, notificación transaccional, commit y cierre de sesión.
+
+La corrida terminó con código **0**, 40 trabajos y 30 muestras
+persistidas. Diez trabajos agotaron la espera de respuesta SNMP.
+Medianas en milisegundos en la tabla. El detalle por trabajo conserva
+los tiempos sin agrupar en `/tmp/zt-m16-phases/jobs.json`.
+
+| Cupos | Resultado SNMP | Trabajos | Espera | Lectura | Persistencia |
+|---:|---|---:|---:|---:|---:|
+| 1 | Responde | 15 | 4.238,06 | 561,00 | 14,82 |
+| 1 | Sin respuesta | 5 | 0,07 | 3.586,25 | 17,90 |
+| 4 | Responde | 15 | 163,00 | 1.961,65 | 12,47 |
+| 4 | Sin respuesta | 5 | 0,06 | 5.052,74 | 16,27 |
+
+El cupo único puso las lecturas válidas detrás del destino sin
+respuesta. Con cuatro cupos bajó la espera y creció el tiempo dentro
+del lector. El reloj mide tiempo de pared de toda la fase bajo
+concurrencia, por lo que la mediana del lector puede superar el timeout
+configurado del protocolo. Este ensayo no separa tiempo del agente,
+procesamiento local y contención del simulador. Tampoco mide cadencia
+sostenida ni dimensionamiento en producción.

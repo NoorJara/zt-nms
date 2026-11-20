@@ -534,6 +534,38 @@ puede duplicar una ventana de estadísticas al reintentar.
   sondeos en ráfaga. No se repitió el benchmark ni se tocó su script.
   [Protocolo y evidencia histórica](bench/poller-m6.md).
 
+### M16 · Medición separada de espera, lectura y persistencia
+
+40 trabajos SNMP y 30 muestras persistidas. Se reutilizaron tres nodos
+de ADR-069 y el destino silencioso `172.31.10.118`. El ensayo tuvo
+bloqueo exclusivo y PostgreSQL con nombre y ciclo de vida propios.
+No modificó enlaces, claves, datos de la demo ni datos operativos.
+Las 18 pruebas dirigidas del poller, Ruff y mypy dieron código 0.
+`make up` permitió continuar a la actualización de la demo. El
+comando compuesto terminó con 143 después al inicializar la demo.
+La comprobación independiente terminó 0: ambas migraciones 0,
+servicios saludables, HTTP 200 y los dos pollers cargan los nuevos
+campos con la misma imagen de desarrollo.
+
+| Escenario | Esperado | Observado y evidencia | Pendiente |
+|---|---|---|---|
+| 1 cupo con destino mudo primero | Los trabajos válidos esperan el cupo | Medianas espera/lectura/escritura de los válidos 4.238/561/15 ms | Medir carga sostenida. |
+| 4 cupos para los mismos destinos | Menos espera y persistencia registrada | Medianas de los válidos 163/1.962/12 ms. El lector consumió más tiempo de pared. | Separar preparación local, latencia y contención antes de extrapolar. |
+
+El guion `lab/scripts/measure_poller_phases.py` salió 0. La primera
+ejecución salió 1 porque el OID `ifNumber.0` falta en una grabación,
+así que se usaron los ifIndex de los overlays. El JSON por trabajo
+quedó en `/tmp/zt-m16-phases/jobs.json`.
+[Protocolo y resultados](bench/poller-m6.md#separación-de-fases-en-el-laboratorio).
+
+Antigravity Flash Medium revisó la propuesta y el diff en
+`job-1795192908935-596278211` y `job-1795193522269-596278212`.
+Validó la separación de fases y la semántica previa de `duration_ms`.
+Su estimación de drenado de unos 3 s con un solo cupo no se usa:
+el ensayo midió tiempos mayores y forzó tandas, sin medir el
+solapamiento sostenido. Codex ejecutó las verificaciones. M16 sigue
+parcial y conserva la cadencia y el script pendiente del benchmark.
+
 ### Fuentes de datos y transporte
 
 El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.

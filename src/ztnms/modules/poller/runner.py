@@ -78,6 +78,9 @@ class JobResult:
     duration_ms: int = 0
     lag_s: float = 0.0
     kind: str = "snmp"
+    queue_ms: float = 0.0
+    read_ms: float = 0.0
+    persist_ms: float = 0.0
 
 
 Reader = Callable[[NodeJob], Awaitable[Reading]]
@@ -380,12 +383,19 @@ async def run_job(
     job: NodeJob,
     reader: Reader,
     baselines: Baselines,
+    *,
+    queued_at: float,
 ) -> JobResult:
     started = time.monotonic()
     reading = await reader(job)
+    read_finished = time.monotonic()
     res = interpret(job, reading, baselines, time.time())
-    res.duration_ms = int((time.monotonic() - started) * 1000)
+    persist_started = time.monotonic()
+    res.duration_ms = int((persist_started - started) * 1000)
+    res.queue_ms = (started - queued_at) * 1000
+    res.read_ms = (read_finished - started) * 1000
     await store(factory, res, datetime.now(UTC))
+    res.persist_ms = (time.monotonic() - persist_started) * 1000
     return res
 
 

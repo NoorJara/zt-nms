@@ -31,7 +31,7 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. Caminos Neo4j por separado. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
 | M14 · Migración Zabbix/PRTG | Pendiente | Importación general de inventario reutilizable. | Adaptadores, normalización de ítems/umbrales y ensayo de paridad con 100 hosts. | Herramienta de origen, exportaciones o API de prueba y equivalencias. |
 | M15 · Anomalías, RAG y agente | Pendiente | pgvector e infraestructura de datos reutilizable. | Inferencia opcional, RAG con citas, detección de una anomalía y herramientas de lectura. | Fuentes autorizadas, backend y presupuesto. |
-| M16 · Escala de 1.000 nodos | Parcial | Pool, COPY, compresión/retención, sharding y corrección del acumulador de telemetría. [Ensayo histórico de 50 nodos](bench/poller-m6.md) con 73,5 % de muestras teóricas. | Resolver el déficit de cadencia, medir 1.000 nodos a 60 s durante 24 h y publicar dimensionamiento. | Carga, hardware y objetivos operativos representativos. |
+| M16 · Escala de 1.000 nodos | Parcial | Pool, COPY, compresión/retención, sharding, corrección del acumulador y medición separada de espera, lectura y persistencia. [Ensayo histórico de 50 nodos](bench/poller-m6.md) con 73,5 % de muestras teóricas. | Resolver el déficit de cadencia, medir 1.000 nodos a 60 s durante 24 h y publicar dimensionamiento. | Carga, hardware y objetivos operativos representativos. |
 
 M17 y M18 se mantienen descritos al final. El cierre de la entrega V1
 tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
@@ -377,6 +377,11 @@ el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 eventos del lab citando los datos usados; detecta anomalía en una métrica sin regla estática.
 
 ## M16 — Optimización de escala (1.000+ nodos) ◐ parcial
+
+El ensayo de fases separó espera, lectura y persistencia en 40 trabajos
+SNMP con el laboratorio existente. Conserva el orden de planificación,
+intervalos y tiempos mínimos de CLI. Falta probar una cadencia sostenida
+con un conjunto representativo antes de ajustar el planificador.
 
 El poller conserva las métricas de trabajos completados mientras se
 confirma otra ventana de estadísticas. La prueba de PostgreSQL cubre
