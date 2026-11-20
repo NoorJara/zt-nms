@@ -395,7 +395,8 @@ horario, mostrar pausa y antigüedad de la última muestra.
 **Orden de implementación.**
 1. Medir cola, red, procesamiento y persistencia. Verificar liberación
    y reutilización de los semáforos AsyncIO existentes.
-2. Corregir reservas y medir con una cola de admisión acotada, ordenar
+2. Reservas corregidas para cancelación temprana y ticks superpuestos.
+   Falta medir con una cola de admisión acotada, ordenar
    por vencimiento y prioridad con antigüedad, distribuir arranques y
    vigilar presión de PostgreSQL. Mantener carriles SNMP y CLI.
 3. Integrar horarios efectivos, vista previa y estado fuera de

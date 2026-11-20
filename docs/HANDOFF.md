@@ -655,6 +655,30 @@ agotó su plazo y se excluye. Ruff y mypy terminaron con 0.
   otro simulador. La corrida anterior reutilizó ADR-069 y el diff de
   `scripts/bench_poller.py` permanece intacto.
 
+### M16 · Reservas de tareas del poller
+
+- Pruebas de reproducción antes del ajuste, código 1. Una cancelación
+  previa a entrar en la corrutina dejaba reservado el ítem y dos ticks
+  concurrentes admitían dos veces el mismo trabajo.
+- El callback de finalización libera las reservas incluso si la tarea
+  no empezó. Un lock serializa lectura de elegibles y reserva en cada
+  instancia del poller. Los semáforos de SNMP y CLI conservan sus cupos
+  y liberación independientes. Las 24 pruebas dirigidas terminaron
+  con 0. Ruff y mypy terminaron con 0.
+  Desarrollo actualizado con `make up` (0), servicios saludables y HTTP 200.
+- Antigravity Flash Medium advirtió que el callback se ejecuta en un
+  paso posterior del bucle y cuestionó el lock para el worker secuencial
+  (`job-1795200769612-596278219`). La regresión concurrente justificó
+  proteger la entrada `tick()`. El diff final fue revisado sin
+  hallazgos bloqueantes (`job-1795201059449-596278220`). No ejecutó pruebas.
+- En un reinicio reaparecen los ítems que siguen vencidos según su
+  última lectura persistida. El planificador agrupa por nodo y carril
+  y no reconstruye el historial de intervalos vencidos. La reserva
+  es local a un proceso por shard. Quedan la admisión SNMP acotada,
+  prioridad con antigüedad y dispersión de arranques antes de medir
+  presión representativa en PostgreSQL. Las ventanas y su vista
+  previa siguen pendientes.
+
 ### Fuentes de datos y transporte
 
 El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.

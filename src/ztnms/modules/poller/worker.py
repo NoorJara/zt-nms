@@ -7,6 +7,7 @@ import asyncio
 import time
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -72,6 +73,7 @@ class Poller:
         # job ends however it ends (answer, error, cancel): a failed item can be planned again
         self.reserved: set[int] = set()
         self.tasks: set[asyncio.Task[None]] = set()
+        self._tick_lock = asyncio.Lock()
         self.inflight = asyncio.Semaphore(settings.poller_max_inflight)
         self._acc = _CycleStats()
         self._since = time.monotonic()
@@ -168,16 +170,19 @@ class Poller:
         except Exception as exc:  # one broken node must never stop the poller
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
             self._acc.errors += len(job.items)
-        finally:
-            self.reserved.difference_update(i.monitored_id for i in job.items)
-            if job.kind == "cli":
-                self.running_cli.discard(job.node_id)
+
+    def _finished(self, job: NodeJob, task: asyncio.Task[None]) -> None:
+        # A task cancelled before its first step never enters _one().
+        self.tasks.discard(task)
+        self.reserved.difference_update(i.monitored_id for i in job.items)
+        if job.kind == "cli":
+            self.running_cli.discard(job.node_id)
+        else:
+            left = self.running[job.node_id] - 1
+            if left:
+                self.running[job.node_id] = left
             else:
-                left = self.running.get(job.node_id, 1) - 1
-                if left <= 0:
-                    self.running.pop(job.node_id, None)
-                else:
-                    self.running[job.node_id] = left
+                self.running.pop(job.node_id)
 
     def _record(self, job: NodeJob, res: JobResult) -> None:
         a = self._acc
@@ -189,7 +194,11 @@ class Poller:
         a.lag = max(a.lag, res.lag_s)
 
     async def tick(self) -> int:
-        """Plan and start the jobs that are due. Returns how many were started."""
+        """Plan and start due jobs without racing another tick on the same shard worker."""
+        async with self._tick_lock:
+            return await self._tick()
+
+    async def _tick(self) -> int:
         async with self.factory() as db:
             jobs = await plan(
                 db,
@@ -213,7 +222,7 @@ class Poller:
             self.reserved.update(i.monitored_id for i in job.items)  # before anything can await
             task = asyncio.create_task(self._one(job, time.monotonic()))
             self.tasks.add(task)
-            task.add_done_callback(self.tasks.discard)
+            task.add_done_callback(partial(self._finished, job))
             started += 1
         return started
 

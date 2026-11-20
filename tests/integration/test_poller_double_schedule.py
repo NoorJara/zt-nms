@@ -257,3 +257,40 @@ async def test_a_released_slot_starts_the_next_waiter_without_another_tick(
         keep_busy.set()
         await asyncio.wait_for(poller.drain(), timeout=5)
     assert poller.reserved == set()
+
+
+async def test_cancel_before_the_coroutine_starts_releases_reservation(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        await _node(db, IP, [("cpu.usage", CPU, "gauge", {})])
+        await db.commit()
+    reader = HoldingReader()
+    poller = Poller(fac, settings, reader)
+    assert await poller.tick() == 1
+    task = next(iter(poller.tasks))
+    assert not reader.jobs
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert poller.reserved == set()
+    assert poller.running == {}
+    reader.release.set()
+    assert await poller.tick() == 1
+    await poller.drain()
+
+
+async def test_overlapping_ticks_admit_one_job_per_item(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        await _node(db, IP, [("cpu.usage", CPU, "gauge", {})])
+        await db.commit()
+    reader = HoldingReader()
+    poller = Poller(fac, settings, reader)
+    try:
+        counts = await asyncio.gather(poller.tick(), poller.tick())
+        assert sorted(counts) == [0, 1]
+    finally:
+        reader.release.set()
+        await asyncio.wait_for(poller.drain(), timeout=5)
+    assert len(reader.jobs) == 1
