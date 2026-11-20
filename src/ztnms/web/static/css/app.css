@@ -21,7 +21,7 @@ code { background: #eef1f5; padding: 0 .3em; border-radius: 3px; }
 .nav-group > summary::-webkit-details-marker { display: none; }
 .nav-group > summary::after { content: " \25BE"; font-size: .8em; }
 .nav-group[open] > summary, .nav-group.active > summary, .nav-group > summary:hover { background: rgba(255,255,255,.14); color: #fff; }
-.nav-menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 14rem; margin-top: .2rem; padding: .3rem;
+.nav-menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 14rem; padding: .3rem;
   background: #16263d; border: 1px solid rgba(255,255,255,.2); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
 .nav-menu a { display: block; white-space: nowrap; }
 @media (max-width: 48rem) {
