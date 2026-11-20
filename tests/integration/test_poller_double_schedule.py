@@ -294,3 +294,37 @@ async def test_overlapping_ticks_admit_one_job_per_item(
         reader.release.set()
         await asyncio.wait_for(poller.drain(), timeout=5)
     assert len(reader.jobs) == 1
+
+
+async def test_overdue_burst_is_bounded_and_oldest_enters_first(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        for i in range(1, 25):
+            await _node(db, f"198.18.250.{i}", [("cpu.usage", CPU, "gauge", {})])
+        await db.execute(
+            text(
+                "UPDATE monitored_item SET last_polled_at = now() - interval '1 hour' "
+                "WHERE catalog_item_id IN (SELECT c.id FROM catalog_item c JOIN node n ON n.id=c.node_id "
+                "WHERE n.mgmt_ip=inet '198.18.250.24')"
+            )
+        )
+        await db.commit()
+    reader = HoldingReader()
+    poller = Poller(fac, settings.model_copy(update={"poller_max_inflight": 2}), reader)
+    try:
+        first = await poller.tick()
+        assert first == 4, f"admitted {first} tasks for two slots"
+        await _wait_for(lambda: len(reader.jobs) == 2)
+        assert len(poller.tasks) == 4
+        async with fac() as db:
+            oldest = await db.scalar(
+                text(
+                    "SELECT c.id FROM catalog_item c JOIN node n ON n.id=c.node_id "
+                    "WHERE n.mgmt_ip=inet '198.18.250.24'"
+                )
+            )
+        assert reader.jobs[0] == [oldest]
+    finally:
+        reader.release.set()
+        await poller.drain()

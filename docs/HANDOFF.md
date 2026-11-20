@@ -806,3 +806,17 @@ en M5, el empaquetado en M7 y la salud del NMS en M9.
 
 ### Qué leer, en este orden
 `CLAUDE.md` → `docs/ROADMAP.md` → `docs/DECISIONS.md` (ADR-050, 051, 063 a 072) → `docs/CIERRE-V1.md` → `docs/ARCHITECTURE.md` (fuente de verdad) → `docs/LAB.md` y `lab/topo/generated/TOPOLOGY.md` → `docs/IMPORTACION.md` → `docs/INSTALL.md` → `docs/bench/resilience-lab.md`.
+
+### M16 · Admisión acotada del poller
+
+Con 24 equipos sintéticos vencidos y dos cupos, la versión anterior
+admitió 24 tareas (prueba de reproducción, código 1). La versión actual
+admite cuatro, con dos lectores activos. Cada carril mantiene hasta un
+trabajo en espera por cupo. Al liberar cupos el worker puede replanificar
+sin esperar el tick ordinario. Ordena por atraso y prioriza Base y
+Alarmas en empates. Espacia arranques por carril.
+
+18 pruebas dirigidas, código 0. `make up` 0, readiness HTTP 200.
+Antigravity revisó el diff (`job-1795201932728-596278222`, 22.379 tokens).
+Señaló que la consulta base aún puede leer todos los vencidos. Falta
+medir presión sobre PostgreSQL con carga representativa.

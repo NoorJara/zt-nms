@@ -30,6 +30,8 @@ from ztnms.modules.poller.runner import (
 
 log = get_logger("ztnms.poller")
 TICK_S = 2.0
+START_SPACING_S = 0.01
+REFILL_COALESCE_S = 0.05
 STATS_EVERY_S = 60.0
 KEEP_CYCLES_DAYS = 7
 
@@ -74,6 +76,9 @@ class Poller:
         self.reserved: set[int] = set()
         self.tasks: set[asyncio.Task[None]] = set()
         self._tick_lock = asyncio.Lock()
+        self._refill = asyncio.Event()
+        self._refill_lanes: set[str] = set()
+        self._next_start = {"snmp": 0.0, "cli": 0.0}
         self.inflight = asyncio.Semaphore(settings.poller_max_inflight)
         self._acc = _CycleStats()
         self._since = time.monotonic()
@@ -141,6 +146,21 @@ class Poller:
             "(equipos lentos o muchas sesiones)",
         )
 
+    async def _stagger(self, lane: str) -> None:
+        now = time.monotonic()
+        start = max(now, self._next_start[lane])
+        self._next_start[lane] = start + START_SPACING_S
+        if start > now:
+            await asyncio.sleep(start - now)
+
+    async def wait_for_work(self) -> None:
+        try:
+            await asyncio.wait_for(self._refill.wait(), timeout=TICK_S)
+        except TimeoutError:
+            return
+        self._refill.clear()
+        await asyncio.sleep(REFILL_COALESCE_S)
+
     async def _one(self, job: NodeJob, queued_at: float) -> None:
         try:
             if job.kind == "cli":
@@ -156,6 +176,7 @@ class Poller:
                     )
                 else:
                     try:
+                        await self._stagger("cli")
                         res = await run_job(
                             self.factory, job, self.cli_reader, self.baselines, queued_at=queued_at
                         )
@@ -163,6 +184,7 @@ class Poller:
                         self.cli_slots.release()
             else:
                 async with self.inflight:
+                    await self._stagger("snmp")
                     res = await run_job(
                         self.factory, job, self.reader, self.baselines, queued_at=queued_at
                     )
@@ -183,6 +205,8 @@ class Poller:
                 self.running[job.node_id] = left
             else:
                 self.running.pop(job.node_id)
+        if job.kind in self._refill_lanes:
+            self._refill.set()
 
     def _record(self, job: NodeJob, res: JobResult) -> None:
         a = self._acc
@@ -199,6 +223,10 @@ class Poller:
             return await self._tick()
 
     async def _tick(self) -> int:
+        room = {
+            "snmp": max(0, 2 * self.settings.poller_max_inflight - sum(self.running.values())),
+            "cli": max(0, 2 * self.settings.poller_cli_sessions - len(self.running_cli)),
+        }
         async with self.factory() as db:
             jobs = await plan(
                 db,
@@ -208,14 +236,16 @@ class Poller:
                 },
                 skip_cli_nodes=set(self.running_cli),
                 skip_items=set(self.reserved),
+                limits=room,
             )
         started = 0
-        cli_room = max(0, 2 * self.settings.poller_cli_sessions - len(self.running_cli))
+        self._refill_lanes = {
+            lane
+            for lane, capacity in room.items()
+            if sum(job.kind == lane for job in jobs) == capacity
+        }
         for job in jobs:
             if job.kind == "cli":
-                if cli_room <= 0:
-                    continue  # the CLI queue is full: this job is planned again on a later tick
-                cli_room -= 1
                 self.running_cli.add(job.node_id)
             else:
                 self.running[job.node_id] = self.running.get(job.node_id, 0) + 1
@@ -285,4 +315,4 @@ async def poller(ctx: WorkerContext) -> None:
                 await p.flush_stats()
         except Exception as exc:  # keep the loop alive
             log.warning("poller_tick_failed", error=type(exc).__name__)
-        await asyncio.sleep(TICK_S)
+        await p.wait_for_work()

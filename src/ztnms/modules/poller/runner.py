@@ -154,7 +154,7 @@ CLI_MIN_INTERVAL_S = 300  # a CLI item is never read more often than this, whate
 DUE_SQL = text(
     f"""
     SELECT m.id AS monitored_id, c.id AS item_id, c.node_id, c.oid, c.value_type, c.metric_key,
-           c.attrs,
+           c.category, c.attrs,
            COALESCE(c.attrs->>'source', 'snmp') AS source,
            COALESCE(EXTRACT(EPOCH FROM (now() - (m.last_polled_at
                     + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
@@ -183,6 +183,7 @@ async def plan(
     skip_nodes: set[int] | None = None,
     skip_cli_nodes: set[int] | None = None,
     skip_items: set[int] | None = None,
+    limits: dict[str, int] | None = None,
 ) -> list[NodeJob]:
     """Jobs with everything that is due now (this shard's nodes only): one SNMP job per node and,
     apart, one CLI job per node for its command items (a slow SSH session never holds up SNMP).
@@ -200,10 +201,13 @@ async def plan(
         .all()
     )
     by_node: dict[tuple[int, str], list[PollItem]] = {}
+    priority: set[tuple[int, str]] = set()
     for r in rows:
         kind = "cli" if r["source"] == "cli" else "snmp"
         if r["node_id"] in ((skip_cli_nodes if kind == "cli" else skip_nodes) or ()):
             continue
+        if r["category"] in {"base", "alarms"}:
+            priority.add((r["node_id"], kind))
         by_node.setdefault((r["node_id"], kind), []).append(
             PollItem(
                 r["monitored_id"],
@@ -220,7 +224,16 @@ async def plan(
         return []
     box = SecretBox(settings.secret_key)
     jobs: list[NodeJob] = []
-    for (node_id, kind), items in by_node.items():
+    order = sorted(
+        by_node, key=lambda key: (-max(i.lag_s for i in by_node[key]), key not in priority, key)
+    )
+    room = limits.copy() if limits is not None else None
+    for node_id, kind in order:
+        if room is not None:
+            if room[kind] == 0:
+                continue
+            room[kind] -= 1
+        items = by_node[(node_id, kind)]
         node = await db.get(Node, node_id)
         if node is None:
             continue
