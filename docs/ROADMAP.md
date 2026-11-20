@@ -82,6 +82,14 @@ pendiente. [Matriz y evidencia](HANDOFF.md#bloque-visual-noc-y-recorrido-integra
 - El bundle del otro servidor sigue pendiente de alcance y validación.
   M11–M16 conservan sus criterios y los límites de evidencia de datos reales.
 
+### Laboratorio de operador persistente
+
+M7 y M8 disponen de una instancia de desarrollo separada en el puerto
+8496. Reutiliza ADR-069, las credenciales simuladas y los archivos
+Excel/CSV, con su propio volumen PostgreSQL. M1, M3–M5 y M10 conservan
+la evidencia del recorrido aislado. El nuevo puerto tiene comprobación
+de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-manual-en-la-instancia-persistente).
+
 ### Próximas tres prioridades
 
 1. **Instalar la base.** Acordar versión, destino, origen de la actualización

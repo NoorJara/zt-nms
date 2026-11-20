@@ -12,10 +12,10 @@
 
 The communities and the CLI password are LAB FIXTURES (lab/snmpsim/nodes.conf, lab/cli-sim/devices.conf)."""
 
+import argparse
 import asyncio
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 from sqlalchemy import select
@@ -42,10 +42,12 @@ async def seed() -> None:
                 existing = (
                     await db.execute(select(SnmpCredential).where(SnmpCredential.name == name))
                 ).scalar_one_or_none()
+                if existing is not None:
+                    continue
                 await inv.save_credential(
                     db,
                     box,
-                    credential=existing,
+                    credential=None,
                     name=name,
                     version=inv.SnmpVersion.V2C,
                     community=community,
@@ -83,6 +85,11 @@ def hostkeys() -> None:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--credentials-only", action="store_true")
+    args = parser.parse_args()
+    if args.credentials_only and Settings().db_name != "operator_demo":
+        parser.error("--credentials-only requires the operator_demo database")
     asyncio.run(seed())
-    hostkeys()
-    sys.exit(0)
+    if not args.credentials_only:
+        hostkeys()

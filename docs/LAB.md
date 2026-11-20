@@ -342,6 +342,49 @@ PE-RAN (Huawei), R6K (Ericsson), ATN y ACSR (Huawei acceso), transporte (Raiseco
 - **Pruebas:** `tests/unit/test_lab_topology_files.py`, `tests/integration/test_lab_topology.py` y `scripts/test_browser_topo.sh` (Chromium: importar → columnas → confirmar → SNMP → huellas SSH → LLDP → elegir monitoreo → muestras → topología; enlace caído y recuperado).
 
 
+### Recorrido manual en la instancia persistente
+
+1. En el servidor de desarrollo, ejecute `bash lab/scripts/operator_demo.sh up`
+   con `zt-lab-topo` activo. Abra <http://127.0.0.1:8496/>. Desde su equipo,
+   use un túnel SSH (`ssh -N -L 8496:127.0.0.1:8496 <servidor-dev>`).
+   El usuario inicial es `lab-operador`. La contraseña temporal está en
+   `lab/.env.operator-demo-login` en el servidor y se cambia al entrar.
+2. En **Inventario → Agregar nodo**, use `172.31.10.110`, sitio `TXL01`,
+   nombre `PE-RAN-LAB1`, SNMP `lab-huawei` y SSH `lab-cli`. En acceso CLI
+   lea y acepte la identidad del simulador para continuar. Para Telnet,
+   se puede usar `172.31.10.113`, sitio `TXL03`, nombre
+   `CSG-ATN-LAB-TXL03`, los mismos perfiles y puerto 23.
+3. Descargue [Excel](http://127.0.0.1:8496/static/lab/lab-topologia.xlsx)
+   o [CSV](http://127.0.0.1:8496/static/lab/lab-topologia.csv). En
+   **Inventario → Importar nodos**, revise la vista previa y elija
+   **Importar y descubrir**. Las IP incorporadas a mano deberían figurar
+   como existentes. Repita con el otro formato para comprobar que no se
+   creen nodos duplicados. Para modificar un dato de inventario, use
+   **Actualizar nodos existentes** y revise el valor actual y el propuesto.
+4. Acepte las identidades pendientes en **CLI → Identidad SSH** y abra
+   **Topología → Vecinos LLDP**. Compare los puertos y direcciones con
+   el [plan generado](../lab/topo/generated/TOPOLOGY.md). En el grafo
+   active **Mostrar aislados** para ver `TXL06`.
+5. En el lote, abra **Elegir qué monitorear**, seleccione interfaces UP
+   y revise exclusiones por descripción. Use **Verificar el resultado**
+   para comprobar la primera muestra. Permita hasta un intervalo de sondeo.
+
+La instancia conserva sus datos entre ejecuciones. Empieza con credenciales
+y archivos cargables, con las ocho IP disponibles para recorrer el alta.
+Use solo IP de los simuladores de esta guía. La instancia tiene su propio
+PostgreSQL y volumen y comparte `zt-lab-sim` con los demás recorridos.
+Para ensayar L2, coordine una ventana exclusiva para el simulador y
+restaure el enlace al terminar. El lanzador nunca cambia su estado.
+No use el puerto 8480 para cargar datos de este ejercicio.
+
+| Escenario | Esperado | Evidencia | Pendiente |
+|---|---|---|---|
+| M1/M6 · Alta, SNMP y acceso CLI | Alta manual, perfil guardado o nuevo, clave SSH pendiente, rechazo con perfil incorrecto | Chromium anterior, [alta manual](HANDOFF.md#alta-manual-con-acceso-sshtelnet) y [matriz NOC](HANDOFF.md#bloque-visual-noc-y-recorrido-integrado) | Para SNMP silencioso, usar `172.31.10.118` o un perfil v2c con comunidad incorrecta. Para identidad cambiada, usar el escenario aislado `ssh`. |
+| M8 · Importación y actualización | Repetir Excel/CSV por IP sin duplicar. Actualizar solo los campos seleccionados y conservar identidad. | Matriz NOC y ADR-073 | Ejecutar el recorrido manual en el nuevo puerto. |
+| M3/M10 · Discovery y selección | Completo, parcial, fallido y primera muestra posterior a activación. Reintento sin nuevos ítems. | Recorridos anteriores `diagnostics`, `workflow` y topología | El parcial reproducible usa el límite de 12 PDUs en la base temporal del verificador. |
+| M4/M5/M7 · Grafo, alertas y recuperación | 7 enlaces, 5 recíprocos y 2 unilaterales, 1 nodo aislado. L2 DOWN/UP actualiza muestras, alertas y vecinos sin duplicarlos. | Recorrido L2 anterior, con muestras y alertas del simulador | Ensayar solo con el simulador reservado. Registrar aparte un trap UDP de equipo real. |
+| M11/M12 · Transporte | Evidencia RF por puerto y camino Neo4j con mapa de esquema | 35 pruebas dirigidas sobre `9aa5ee1`, grafo y casos RF ficticios | Walks RF y esquema y caminos del grafo real. |
+
 ### Demostración operativa aislada
 
 - [Excel](../lab/import/lab-topologia.xlsx) y [CSV](../lab/import/lab-topologia.csv)

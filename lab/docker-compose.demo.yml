@@ -1,0 +1,101 @@
+# Persistent operator demo. Use only with lab/scripts/operator_demo.sh.
+name: zt-operator-demo
+
+x-app: &app
+  image: zt-nms:dev
+  pull_policy: never
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  environment: &app-env
+    ZTNMS_DB_HOST: demo-db
+    ZTNMS_DB_PORT: "5432"
+    ZTNMS_DB_NAME: operator_demo
+    ZTNMS_DB_USER: operator_demo
+    ZTNMS_DB_PASSWORD: ${DEMO_DB_PASSWORD:?use the demo launcher}
+    ZTNMS_MODULES: about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting
+  networks: [demo]
+  depends_on:
+    demo-db:
+      condition: service_healthy
+
+x-runtime: &runtime
+  <<: *app
+  command: [run]
+  restart: unless-stopped
+  networks: [demo, zt-lab-sim]
+  depends_on:
+    demo-migrate:
+      condition: service_completed_successfully
+  healthcheck:
+    test: [CMD, ztnms, check-ready]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+
+services:
+  demo-db:
+    image: timescale/timescaledb-ha:pg16.15-ts2.31.0
+    pull_policy: never
+    restart: unless-stopped
+    command: [postgres, -c, timescaledb.telemetry_level=off]
+    environment:
+      POSTGRES_DB: operator_demo
+      POSTGRES_USER: operator_demo
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?use the demo launcher}
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, operator_demo, -d, operator_demo]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - demo-data:/home/postgres/pgdata
+    networks: [demo]
+
+  demo-migrate:
+    <<: *app
+    command: [migrate]
+
+  demo-api:
+    <<: *runtime
+    environment:
+      <<: *app-env
+      ZTNMS_SECRET_KEY: ${DEMO_SECRET_KEY:?use the demo launcher}
+      ZTNMS_ROLE: api
+      ZTNMS_WEB_BIND: 0.0.0.0
+      ZTNMS_WEB_PORT: "8480"
+      ZTNMS_WEB_HTTPS: "false"
+    ports:
+      - "127.0.0.1:8496:8480"
+    volumes:
+      - ./import/lab-topologia.csv:/opt/venv/lib/python3.12/site-packages/ztnms/web/static/lab/lab-topologia.csv:ro
+      - ./import/lab-topologia.xlsx:/opt/venv/lib/python3.12/site-packages/ztnms/web/static/lab/lab-topologia.xlsx:ro
+      - ./scripts/seed_lab_topo.py:/opt/ztnms/seed_lab_topo.py:ro
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8480/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  demo-worker:
+    <<: *runtime
+    environment:
+      <<: *app-env
+      ZTNMS_SECRET_KEY: ${DEMO_SECRET_KEY:?use the demo launcher}
+      ZTNMS_ROLE: worker
+
+  demo-poller:
+    <<: *runtime
+    environment:
+      <<: *app-env
+      ZTNMS_SECRET_KEY: ${DEMO_SECRET_KEY:?use the demo launcher}
+      ZTNMS_ROLE: poller
+
+volumes:
+  demo-data:
+
+networks:
+  demo:
+    internal: true
+  zt-lab-sim:
+    external: true

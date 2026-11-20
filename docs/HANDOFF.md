@@ -441,6 +441,31 @@ Sin comandos ni pruebas a cargo del tester.
   `/tmp/zt-manual-cli{,-integration,-up}.log`. Las pruebas de acceso
   usaron Huawei simulado y una base temporal exclusiva.
 
+### Laboratorio de operador persistente
+
+Web de desarrollo del ejercicio en `127.0.0.1:8496`, con base
+`operator_demo`, volumen propio y credenciales de laboratorio. Los equipos
+y sitios ficticios TXL01–TXL06 están en los archivos de carga. El inventario
+del ejercicio empieza disponible para practicar altas desde la web.
+Las instancias comparten el simulador existente. El lanzador no lo
+recrea y el ejercicio de caída requiere una ventana exclusiva.
+[Guía, descargas y matriz por módulo](LAB.md#recorrido-manual-en-la-instancia-persistente).
+
+- Configuración Compose, arranque y segundo arranque: código 0.
+  Migración 0, cuatro servicios saludables y readiness HTTP 200 en
+  8496 y 8480. CSV y Excel descargados coinciden byte a byte con Git.
+  Chromium confirmó el ingreso en 8496. Tres pruebas del generador
+  aprobaron (0). El recorrido funcional conserva la evidencia previa.
+- Antigravity Gemini 3.8 Flash Medium revisó la propuesta
+  (`job-1795188938501-596278203`) y el diff
+  (`job-1795189213686-596278204`) con lecturas estáticas en sendas copias.
+  Comprobó el aislamiento de la base y el estado compartido de L2.
+  El primer intento `job-1795188860542-596278202` tuvo una acción
+  denegada y se excluye. Codex ejecutó las verificaciones.
+- Detalle para una revisión posterior. El archivo privado de alta
+  conserva la contraseña temporal original después de su cambio.
+  La demo no recibe traps UDP.
+
 ### Fuentes de datos y transporte
 
 El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.
