@@ -1,4 +1,4 @@
-# Traspaso de zt-nms (actualizado 2026-11-19)
+# Traspaso de zt-nms (actualizado 2026-11-20)
 
 Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas, tokens ni el contenido de `.env`**: las credenciales y claves del laboratorio son fixtures que viven en archivos del repo (se nombran, no se copian) y `ZTNMS_SECRET_KEY` solo existe en el `.env` (no versionado).
 
@@ -188,9 +188,104 @@ Nodos. La actualización de existentes conserva su recorrido. Sin migración.
   Codex invirtió el orden y agregó la limpieza del checksum propio si falla
   la publicación. Las pruebas controladas cubren concurrencia, fallo de
   exportación y fallo de publicación. No se construyó un bundle de entrega.
-  Siguiente requisito de laboratorio: benchmark de una hora con 50 nodos y
-  perfil del tiempo por nodo. El bundle nuevo queda pendiente de definir el
+  El ensayo de una hora se recuperó y figura en la sección siguiente. Sigue
+  pendiente perfilar el tiempo por nodo. El bundle nuevo requiere definir el
   alcance de V1 y confirmar el origen de una eventual actualización.
+
+### Reconciliación M0–M16 y benchmark M6
+
+- [ROADMAP](ROADMAP.md) separa entrega instalable y evolución. M11 está
+  parcial, M12 está implementado con validación de laboratorio, M13–M16
+  tienen piezas reutilizables y criterios finales pendientes. M7b proviene
+  de ADR-036. Las alternativas de alcance siguen abiertas en [CIERRE-V1](CIERRE-V1.md).
+- Corrida de 50 nodos completada el 19 de noviembre de 2026 a las 21:25
+  de Santiago, código 0. En 60,2 min persistió 31.760 de 43.200 muestras
+  teóricas (73,5 %) con 20,9 s de atraso máximo registrado. El objetivo de
+  cadencia quedó pendiente. Evidencia original en
+  `/tmp/zt-m6-hour.In9ZIiBP/{run.log,report.md,exit-code}` y resumen en
+  [bench/poller-m6.md](bench/poller-m6.md).
+- Antigravity (Gemini 3.8 Flash Medium) verificó el aislamiento y distinguió
+  los recuentos persistidos y teóricos en `job-1795131320840-716324830`.
+  Señaló que la duración de lectura requiere ponderar por trabajos de cada
+  ventana. El trabajo inicial `job-1795130761767-697095091` agotó su
+  tiempo sin devolver una revisión verificable.
+- Diseño M11: clasificar como transporte solo con evidencia vigente del
+  puerto. Antigravity leyó `descriptors.py` y `ericsson-minilink-tn.yaml`
+  en `job-1795130918981-507998823`. Separó el ifIndex de RF frente a
+  los índices de RAU y portadora y señaló el caso de discovery parcial.
+  Siguiente paso sujeto a la aprobación de inicio de hito de `CLAUDE.md`:
+  vincular la evidencia RF al ifIndex vigente del puerto local, excluir los
+  índices de RAU y portadora y probar discovery parcial, puertos Ethernet y
+  enlaces LLDP.
+
+### Mejoras recientes y evidencia
+
+| Mejora y commit | Problema y acción del operador | Estado y evidencia | Límite concreto |
+|---|---|---|---|
+| Detalle de eventos · `7835fb7` | El resumen perdía contexto. Desde Inicio → Últimos eventos se puede abrir el detalle o filtrar el historial por nodo, tipo y fecha. | Implementado y probado, 26 comprobaciones Chromium. Disponible en el código desplegado. | Las filas históricas muestran solo el detalle que quedó guardado. |
+| OID en lote · `997be1f` | Un OID ausente podía confundirse con un fallo. Desde «Ver brechas» se prueban nodos seleccionados y se activan solo las instancias revisadas. | Implementado y probado, 28 comprobaciones Chromium y laboratorio. Migraciones 0030/0031 en el desarrollo actual. | Requiere OID y credenciales válidas por nodo. El resultado depende de las lecturas del lote. |
+| Selección de interfaces · `19ddfda` | La activación masiva carecía de alcance por estado y descripción. «Elegir qué monitorear» permite filtrar, revisar y guardar los criterios como política. | Implementada y probada, 27 comprobaciones Chromium antes y después de una caída del laboratorio. Disponible en el código desplegado. | UP selecciona la activación inicial. Las interfaces ya activadas conservan el monitoreo al caer. |
+| Resiliencia · `6abf61f` | Faltaba evidencia de recuperación. En desarrollo se comprobó la continuidad de muestras, la recuperación de alertas y «Respaldar ahora» con restauración. | Implementada y probada 20/20 en el stack vivo. Primeras muestras a los 46 s tras reiniciar poller y 51 s tras reiniciar PostgreSQL. | Intervalo de 300 s y equipos simulados. La entrega actual requiere un ensayo de restauración del candidato. |
+| Identidad y tablas · `7cdcbc0` | Discovery podía reemplazar el nombre. Nodos, Alertas y Eventos muestran nombre completo e IP; las listas se adaptan a pantallas estrechas. | Implementada, probada y desplegada. 88 comprobaciones Chromium, migración 0032. | Los eventos anteriores muestran los detalles que quedaron guardados. |
+| Laboratorio interconectado · `da7e521` | Los simuladores no mostraban un recorrido común de inventario y vecinos. En Topología se pueden revisar los enlaces descubiertos tras importar y confiar en las claves. | Implementado, probado y activo en desarrollo. 44 comprobaciones Chromium, más pruebas unitarias y de integración. | Ocho equipos ficticios. La cobertura de parsers de equipos reales sigue abierta. |
+| Identidad SSH · `097f0c5` | La aprobación manual de huellas trababa lotes. Revisar las primeras claves desde el lote y revisar una clave cambiada en la ficha individual. | Implementada, probada y desplegada. Chromium 22 + 8 comprobaciones con rotación en el laboratorio original; flujo de credenciales 24 + 8 en una verificación posterior. | La primera conexión confía en la red. Telnet carece de identidad y las claves cambiadas requieren decisión individual. |
+| Credenciales · `222ff36` | Los formularios dispersaban credenciales y podían perder el avance. Inventario → Credenciales centraliza SNMP y SSH/Telnet; el alta y la importación pueden abrir el mismo formulario conservando valores. | Implementada, probada y desplegada. 491 unitarias, 19 de integración, Chromium y readiness tras `make up`. | Permisos vigentes y casos de laboratorio; falta medir lotes representativos. |
+| Asignación masiva · `b427d21` | Era difícil ver alcance, conflictos y reintentos. Inventario → Credenciales → Asignar a nodos muestra actual → nuevo y permite reintentar los fallidos. | Implementada, probada y desplegada. Chromium con 52 nodos, conflicto y reintento. Regresión 991 aprobadas con exclusiones y readiness tras despliegue. | Falta medición de aproximadamente 500 nodos; identidad SSH cambiada se revisa por nodo. |
+| Actualizar inventario · `9996362`, `406df23` | Los cambios de inventario podían abrir trabajo de discovery. Inventario → Nodos → Importar nodos → Actualizar nodos existentes permite elegir campos, revisar y solicitar redescubrimiento expresamente. | Implementada, probada y desplegada. Chromium 29 + 10 y control de BD, 11 integraciones, regresión 992 aprobadas con exclusiones. | Campos del modelo vigente; los cambios en un sitio compartido requieren confirmación. |
+| Incorporación guiada · `c244e5e` | No era claro qué etapa seguía. Importar nodos marca Importar, Descubrir, Elegir qué monitorear y Verificar muestras. | Implementada, probada y desplegada. Chromium 54 comprobaciones, dos primeras muestras y 390 px; última regresión recuperada 992 aprobadas, 2 omitidas y 11 deseleccionadas. | Prueba con base y simuladores; falta verificar la vuelta a operaciones largas en lotes representativos. |
+| Configuración de monitoreo · `9d71e35` | El menú confundía ajustes de recolección con selección. Monitoreo ofrece «Cómo recolectar» y «Qué monitorear». | Implementada, probada y desplegada. Chromium en tres escenarios, 16 integraciones, acceso directo 403 para lectura y readiness. | Permisos, rutas y esquema existentes. |
+| Terminología de sitio · `d46f01f` | «POP» se usaba para el sitio genérico. Alta, ficha, importación y credenciales usan «Sitio». | Implementada, probada y desplegada. Chromium 54 + 60 + 3 comprobaciones, control de BD, 20 integraciones, readiness 200. | El tipo POP, los alias y formatos históricos siguen disponibles. |
+| Protección de bundles · `00349a0` | Una nueva corrida podía sobrescribir la distribución existente. El empaquetador serializa construcciones y protege el archivo y su checksum. | Implementada y probada en desarrollo. Fallos controlados de exportación/publicación y concurrencia, checksums históricos correctos. | El candidato offline nuevo sigue pendiente. |
+| Menú compartido · `0aff61e` | En escritorio los grupos requerían clic. Pasar el mouse abre la vista previa; llegar a una opción mantiene el grupo abierto. Clic fija el grupo y el siguiente clic lo cierra. | Implementado, probado y desplegado. Chromium 131.0.6778.33 contra `:8480`, escritorio 1400 px y móvil táctil 390 px. `aria-expanded`, Escape con retorno de foco, clic exterior, Tab, Enter, Espacio, toque y navegación a Nodos. | Hover reservado a puntero mouse en el diseño de escritorio. Navegación móvil comprobada en emulación táctil. |
+| Usabilidad y rendimiento de lotes | Recuperar operaciones largas y medir importación/asignación con carga representativa. | Pendiente. El ensayo del poller de una hora tiene su propio informe. | Faltan mediciones sobre los recorridos actuales de aproximadamente 500 nodos. |
+
+**Verificación del menú.** `make up` reconstruyó desarrollo. Chromium
+descargó JavaScript y CSS con HTTP 200 y caché desactivada, comparó sus
+bytes con el checkout y observó `ba0b75f5d4` → `7acd85d679`. Bitácoras
+`/tmp/zt-nav-hover-up.log` y `/tmp/zt-nav-hover-chromium.log`.
+El primer intento de la prueba pidió el cuerpo del recurso después de
+una navegación. Otro intento apuntó a una parte de la página cubierta
+por el submenú. Se corrigieron ambas acciones del verificador.
+
+### Permisos del piloto Work
+
+`pilot.sh work` se adjunta a la sesión tmux existente o lanza `_work`
+en la raíz del proyecto. `_work` conserva `workspace-write`, agrega
+la raíz de copias de revisión y configura `on-request` con revisión
+humana para solicitudes fuera de regla. La consulta de Antigravity
+usa el modo de solo lectura sobre su copia.
+
+Lectura, edición, pruebas y checks de pre-commit se ejecutan en el
+sandbox. La regla local `.codex/rules/zt-work.rules` del checkout
+confiable permite el auxiliar externo
+`~/.local/share/codex-gemini-pilot/work-dev` para las operaciones fijas
+`health`, `services`, `chromium`, `build`, `stage` y `commit`.
+El auxiliar se limita al checkout de desarrollo. La consulta HTTP
+apunta únicamente a `127.0.0.1:8480/health/ready`. Chromium usa una
+imagen local y prueba ese endpoint. Las verificaciones Chromium con
+guiones propios y `make up` siguen por la vía de aprobación.
+
+El build autorizado usa la etiqueta de desarrollo, admite acceso a
+repositorios públicos para las dependencias fijadas y corta la red
+al empaquetar o ejecutar código del proyecto. Cambiar la receta,
+el contexto excluido o las dependencias requiere aprobación aparte. Los commits del auxiliar
+requieren mensaje y archivos explícitos, sin enmienda. Se ejecutan
+los checks de pre-commit previamente en el sandbox, pues el auxiliar
+crea un commit sin ejecutar hooks ni firmar en el host.
+
+La CLI 0.170.0 admite Auto-review, pero su selector envía también
+solicitudes sensibles al revisor. Para mantener confirmación humana
+en borrados persistentes, destrucción, producción, publicación y
+gastos adicionales, las operaciones rutinarias usan la regla acotada
+y el resto conserva confirmación humana. Las reglas se cargan al
+iniciar Codex. Salir al terminar el trabajo y reabrir con
+`pilot.sh work --last`; adjuntarse a la sesión tmux existente conserva
+los permisos que ya tenía esa sesión. En el host se verificaron
+readiness HTTP, los once servicios saludables y la respuesta de
+readiness en Chromium sin instalar una imagen. El parser de reglas
+distingue el auxiliar de las invocaciones generales de Git, Docker,
+Bash y Python. Las reglas locales exigen aprobación para comandos
+directos de publicación y acciones destructivas comunes.
 
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
@@ -209,7 +304,9 @@ Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `t
 **Límites de estas pruebas [Probado en sesión]:** todo es contra grabaciones y simuladores. El bundle `dist/zt-nms-0.12.0-offline.tar.gz` **está desactualizado** (anterior a la migración 0032 y a ADR-068/069/070): hay que reconstruirlo. `make test-upgrade` desde «el 0.12.0 anterior» devolvió código 2 (el mismo nombre de versión choca en el servidor de prueba): no se pudo ejecutar. Los logs en `/tmp` pueden desaparecer; esta tabla es el registro.
 
 ## 5. Procesos o pruebas en ejecución [Verificado hoy]
-**Ninguno.** `ps` no muestra `pytest`, scripts de navegador, `playwright` ni `docker run` del proyecto. Si un agente anterior dejó monitores o tareas listadas, están terminados: sus resultados están en la sección 4. Para consultar un resultado antiguo: `tail` de los logs de la tabla.
+La corrida M6 terminó y su sesión `zt-m6-hour` ya no existe. Al retomar,
+tmux mostró únicamente la sesión `zt-nms` adjunta y Docker mostró los seis
+servicios de desarrollo y los cinco del laboratorio saludables.
 
 ## 6. Estado del entorno y cómo levantarlo y verificarlo
 **[Verificado hoy]** Stack de desarrollo sano: `zt-api`, `zt-worker`, `zt-poller`, `zt-trapd`, `zt-backup`, `zt-db` (healthy); `/health/ready` → **200**; Alembic en **`0032`** más las ramas de módulo `about_0001` y `mibdb_0001` (por eso los tests usan `upgrade heads`). Laboratorio: `zt-lab-snmpsim`, `zt-lab-cli`, `zt-lab-snmpd-v3`, `zt-lab-neo4j`, `zt-lab-topo` (healthy).
@@ -247,11 +344,19 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 ### Pendientes de consolidación
 
 El registro principal está en [ROADMAP.md](ROADMAP.md#consolidación-de-recorridos-de-operación).
-El siguiente pendiente registrado es revisar «POP» cuando se refiere al sitio asociado al nodo en inventario, importación y credenciales. Después quedan legibilidad y medición de lotes.
+La revisión de «POP» en inventario, importación y credenciales quedó en
+`d46f01f`. La medición M6 de una hora ya se recuperó. Quedan por investigar
+el déficit de muestras y el atraso, y por corregir la pérdida de recuentos
+en el volcado concurrente de estadísticas antes de validar M16.
+
+Las tres prioridades y la matriz por hito están en
+[ROADMAP](ROADMAP.md#estado-verificable-de-m0m16). M7b sigue siendo una
+adenda de alcance de V1. Las alertas y traps v2c existentes se registran
+en M5, el empaquetado en M7 y la salud del NMS en M9.
 
 ### Otros pendientes (priorizados)
 - **P1:** decidir **M7b** (canales de notificación distintos de ntfy, ventanas de mantenimiento, reportes de disponibilidad, traps v1/v3) antes del bundle final; reconstruir el bundle y repetir `make test-install` / `make test-upgrade` con versión y tag nuevos al cerrar; reunir los **datos reales** (lista en `docs/CIERRE-V1.md` §3).
-- **Pendiente de datos reales (supuesto hasta entonces):** PE-RAN real (`vrp_ne` no dice si es NE40E o CX), ATN/ACSR (la familia `acsr` es un patrón **supuesto**), R6K (simulación genérica con un SSR 8020), MINI-LINK con ACM (solo el nodo **ficticio**), parser LLDP de Ericsson (no existe) y de Raisecom (muestras sintéticas), Neo4j real, un trap UDP real, ntfy contra un servidor real, benchmark de 1 h con 50 nodos.
+- **Pendiente de datos reales (supuesto hasta entonces):** PE-RAN real (`vrp_ne` no dice si es NE40E o CX), ATN/ACSR (la familia `acsr` es un patrón **supuesto**), R6K (simulación genérica con un SSR 8020), MINI-LINK con ACM (solo el nodo **ficticio**), parser LLDP de Ericsson (no existe) y de Raisecom (muestras sintéticas), Neo4j real, un trap UDP real, ntfy contra un servidor real.
 - **P2:** la detección de nodo caído tarda 5-10 min por defecto (`ZTNMS_STATUS_CHECK_S=300`, 2 fallos); el layout automático de la topología solapa etiquetas; Telnet sin identidad; no hay campos personalizados por nodo; M13 (correlación de ruta e impacto) y M14-M18 según `docs/ROADMAP.md`.
 
 ### Qué leer, en este orden

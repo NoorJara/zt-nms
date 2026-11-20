@@ -1,32 +1,40 @@
 # Roadmap — zt-nms
 
 Regla: un hito a la vez. Un hito se cierra solo cuando cumple **todos** sus criterios y `make test` pasa.
-Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
+Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
-| Hito | Nombre | Estado |
-|---|---|---|
-| M0 | Esqueleto del repo y laboratorio mínimo | ✅ |
-| M1 | Cliente SNMP + fingerprint | ✅ |
-| M2 | Base de MIBs compilada | ✅ |
-| M3 | Discovery dirigido + catálogo | ✅ |
-| M4 | Poller + series de tiempo | ✅ |
-| M5 | Alertas + receptor de traps | ✅ |
-| M6 | UI de operación | ✅ |
-| M7 | Topología + laboratorio completo + empaquetado offline | ✅ |
-| M8 | Modelo POP/Sitio + importación masiva Excel | ✅ 2026-11-13 |
-| M9 | NMS Self-Health + métricas internas del sistema | ✅ 2026-11-14 (v0.10.0, ADR-042) |
-| M10 | Discovery completo por vendor profile + selección masiva | ✅ 2026-11-14 (ADR-043; sin bundle/instalación/actualización, diferidos) |
-| M11 | Perfiles de transporte (óptico, microondas, DWDM) | 🟨 Radio MINI-LINK TN, DDM y enlace de transporte, ADR-044 |
-| M12 | Fuentes de datos externas + integración Neo4j (solo lectura) | ✅ Implementación verificada en laboratorio, ADR-045; validación real pendiente |
-| M13 | Correlación de ruta end-to-end + impacto (IP + TX combinado) | ⬜ |
-| M14 | Importadores Zabbix/PRTG + migración | ⬜ |
-| M15 | IA/ML (anomalías, RAG, agente) | ⬜ |
-| M16 | Optimización de escala (1.000+ nodos) | ⬜ |
-| — | **Cierre de V1** (`docs/CIERRE-V1.md`): matriz de estado, datos reales necesarios y piezas previas al bundle final | 🟨 preparado 2026-11-18 |
-| M17 | Detección continua de loops L2 (correlación de traps y SNMP) | ⬜ (posterior; fuera del alcance de la interfaz «Elegir qué monitorear») |
+## Estado verificable de M0–M16
+
+El estado funcional se refiere a los criterios del hito. Las verificaciones
+de entrega corresponden a una versión y se registran en
+[CIERRE-V1](CIERRE-V1.md). La última regresión recuperada tiene exclusiones,
+detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-probado-en-sesión-anterior).
+
+| Hito y objetivo | Estado real | Implementado y evidencia | Qué falta para aceptar | Datos o decisión |
+|---|---|---|---|---|
+| M0 · Esqueleto y laboratorio mínimo | Terminado | Paquete, configuración, Compose, migraciones, herramientas y simuladores. Base y migraciones verificadas por readiness de desarrollo. | Cumplido en desarrollo. | Ninguna para el hito. |
+| M1 · SNMP e identificación | Terminado | Cliente async, credenciales v2c/v3, identificación por perfil y validador. Regresión y simuladores SNMP del HANDOFF. | Cumplido en laboratorio. | sysObjectID/sysDescr y muestras reales para validar variantes de la red. |
+| M2 · Base de MIB compilada | Terminado | Compilación, búsqueda, resolución y carga vía módulo mibdb; migración de módulo reportada en HANDOFF. | La cobertura de MIB privadas se amplía con los perfiles que las requieren. | MIB autorizadas de cada versión y sus dependencias. |
+| M3 · Discovery dirigido y catálogo | Terminado | Sondeo, walks presupuestados y catálogo persistente. Flujo multifamilia, timeout y discovery parcial en `70706bb`. | Cumplido en laboratorio para las tablas soportadas. | Grabaciones reales para ampliar cobertura. |
+| M4 · Poller y series temporales | Terminado | Planificador, reservas, contadores, COPY e hypertables. Resiliencia 20/20 en `6abf61f`. | Cadencia bajo carga y escala se siguen en M16. | Ventanas de recolección y presupuesto operativo para dimensionar. |
+| M5 · Alertas y traps | Terminado | Reglas, estados, eventos, receptor v2c y decodificación. La caída y recuperación del simulador abrieron y resolvieron alertas en `6abf61f`. | La recepción de un trap de equipo real sigue pendiente para V1. | Confirmar versiones emitidas, canales y alcance M7b. |
+| M6 · UI de operación | Terminado | Alta, catálogo, alertas, eventos, login y validación SNMP. Recorridos Chromium en HANDOFF. | Quedan mejoras de legibilidad y lotes. El ensayo de cadencia de una hora quedó por debajo del objetivo. | Tamaño representativo de lotes y criterio de capacidad de V1. |
+| M7 · Topología, laboratorio y bundle | Terminado | LLDP por CLI y topología. Laboratorio interconectado `da7e521`; instalación y actualización histórica del bundle 0.12.0. | Reconstruir y verificar el candidato que se llevará al otro servidor. | Versión, servidor destino y origen de actualización. |
+| M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en `2781eb9` y mejoras en `9996362`. [Volumen histórico](bench/import-m8.md) de 1.000 y 10.000 filas sin discovery. | Falta la nueva medición de aproximadamente 500 nodos. La última regresión recuperada excluyó el test de volumen. | Muestra representativa y reglas reales de nombres y sitios. |
+| M9 · Salud del NMS | Parcial | Nodo interno, métricas y alerta de atraso `939a43c`. v0.10.0 se cerró con excepciones. | Recursos por contenedor y profundidad de NOTIFY quedaron fuera; corregir pérdida en el volcado de estadísticas y verificar el candidato de entrega. | Confirmar si las excepciones de ADR-042 siguen aceptadas. |
+| M10 · Discovery por perfil y selección masiva | Parcial | Tablas ampliadas, catálogo, políticas, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB y walks reales de Huawei; confirmar alcance original o reducido. |
+| M11 · Perfiles de transporte | Parcial | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
+| M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
+| M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto LLDP local y caminos Neo4j por separado en `core/impact.py` y `datasources`. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
+| M14 · Migración Zabbix/PRTG | Pendiente | Importación general de inventario reutilizable. | Adaptadores, normalización de ítems/umbrales y ensayo de paridad con 100 hosts. | Herramienta de origen, exportaciones o API de prueba y equivalencias. |
+| M15 · Anomalías, RAG y agente | Pendiente | pgvector e infraestructura de datos reutilizable. | Inferencia opcional, RAG con citas, detección de una anomalía y herramientas de lectura. | Fuentes autorizadas, backend y presupuesto. |
+| M16 · Escala de 1.000 nodos | Parcial | Pool, COPY, compresión/retención y sharding. [Ensayo 50 nodos](bench/poller-m6.md) con 73,5 % de muestras teóricas. | Resolver déficit y telemetría, medir 1.000 nodos a 60 s durante 24 h y publicar dimensionamiento. | Carga, hardware y objetivos operativos representativos. |
+
+M17 y M18 se mantienen descritos al final. El cierre de la entrega V1
+tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
 
 ### Entrega instalable y evolución funcional
 
@@ -52,8 +60,22 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
   Se conservan las referencias históricas de ADR-036 y ADR-040.
 - **Decisiones abiertas:** candidato instalable de la base frente a
   V1 operativa, alcance de M7b para esa V1, versiones de traps de la red,
-  alcance óptico/protección y origen de actualización. El benchmark M6 y
-  la validación de código de M11/M12 pueden avanzar de forma independiente.
+  alcance óptico/protección y origen de actualización. El diagnóstico de
+  cadencia del poller y la validación de M11/M12 pueden avanzar en paralelo.
+
+### Próximas tres prioridades
+
+1. **Instalar la base.** Acordar versión, destino, origen de la actualización
+   y alcance de M7b. Construir el bundle con checksum y probar instalación
+   limpia, actualización y restauración con la clave original. La evidencia
+   actual corresponde al bundle histórico.
+2. **Validar transporte y Neo4j.** Obtener MIB, walks y puertos RF de
+   referencia, más un grafo de solo lectura con caminos contrastables.
+   Esto permite cerrar los criterios de M11 y M12 con evidencia real.
+3. **Preparar la evolución.** Corregir la medición y cadencia antes del
+   benchmark de M16. La correlación M13 requiere la validación de M12.
+   Priorizar los importadores M14 según el origen elegido y evaluar M15
+   con corpus, backend y presupuesto acordados.
 
 ---
 
@@ -64,6 +86,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 - ✅ Mostrar el paso actual y la siguiente acción en **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** (ADR-074).
 - ✅ Distinguir «Cómo recolectar» y «Qué monitorear» en el menú Monitoreo. Usar «Sitio» para el alcance en esas pantallas (ADR-075).
 - ✅ Usar «Sitio» para el sitio asociado al nodo en el alta, la ficha, importación, credenciales y textos de herencia. Se conservan los formatos y valores de compatibilidad.
+- ✅ Abrir los submenús en escritorio al pasar el mouse. El clic, el teclado y el toque siguen disponibles. Verificado en Chromium contra desarrollo.
 - ⬜ Revisar pantallas pequeñas e indicadores por nodo en esos recorridos.
 - ⬜ Medir importación y asignación en lotes del orden de 500 nodos y verificar el retorno a operaciones largas.
 - ⬜ Definir el alcance de M7b y la versión de entrega. La matriz de datos reales, instalación y respaldos está en [CIERRE-V1.md](CIERRE-V1.md).
@@ -122,7 +145,7 @@ Estado: ⬜ pendiente · 🟨 en curso · ✅ terminado
 **Terminado cuando:** un operador sube un Excel de 200 nodos, el sistema los importa con discovery
 escalonado, asigna POP por nemónico y muestra progreso. Tests pasan, bundle generado, tag v0.9.0.
 
-## M9 — NMS Self-Health + métricas internas del sistema ✅
+## M9 — NMS Self-Health + métricas internas del sistema ◐ parcial
 > **v0.10.0** · Cerrado 2026-11-14 (ADR-042). Cerrado a petición del usuario **sin** bundle, instalación limpia ni actualización probados
 > (diferidos): antes de entregar M9 a un servidor hay que correr `make bundle`, `make test-install` y `make test-upgrade`.
 > Diferencias con el diseño de abajo: el nodo interno se llama `zt-nms-self`; los recursos por contenedor (Docker stats/cAdvisor) y la profundidad
@@ -144,7 +167,7 @@ escalonado, asigna POP por nemónico y muestra progreso. Tests pasan, bundle gen
 una alerta se genera si el poller lleva >2 ciclos de atraso; los datos se escriben en las mismas
 hypertables (el NMS se monitorea a sí mismo con su propia infraestructura).
 
-## M10 — Discovery completo por vendor profile + selección masiva ✅
+## M10 — Discovery completo por vendor profile + selección masiva ◐ parcial
 > **Cerrado 2026-11-14 (ADR-043)**, sin versión nueva ni bundle, instalación limpia o actualización probados (diferidos, como M9). Pendiente a propósito
 > (ver ADR-043): QoS, ARP/MAC y el LSDB de OSPF no se descubren; «recomendado por la flota» no existe (solo el del perfil); las tablas Huawei nuevas
 > no se pudieron verificar de nombre (sus MIBs no compilan: `make profiles-check` las muestra como SKIP).
@@ -248,7 +271,7 @@ OptiX/RTN y protección de anillo, muestras del equipo con sus tablas de
 sensores, inventario y estado. La protección requiere además una transición
 identificada para verificar el evento y su recuperación.
 
-## M12 — Fuentes de datos externas + integración Neo4j (solo lectura) ✅
+## M12 — Fuentes de datos externas + integración Neo4j (solo lectura) ◐ parcial para operación real
 > **Hecho en M12 (ADR-045), contra un Neo4j de laboratorio con datos ficticios.** Reemplaza el diseño original (módulo `transport`,
 > variables `ZTNMS_NEO4J_*`, tabla `tx_route_cache`): la fuente se configura **desde la web** y vive en la base.
 - **12.1 Marco de fuentes:** tabla `data_source` (migración 0023, secreto Fernet, mapa de esquema, TTL, intervalo, estado), módulo `datasources` con la
@@ -272,7 +295,7 @@ y pares de sitios con enlaces y caminos conocidos que permitan medir y
 contrastar resultados. Las pruebas de aislamiento y vida útil de la caché
 pueden usar el mapa y los datos del laboratorio.
 
-## M13 — Correlación de ruta end-to-end + impacto (IP + TX combinado) ⬜
+## M13 — Correlación de ruta end-to-end + impacto (IP + TX combinado) ◐ parcial
 > **Objetivo:** ver la ruta completa de un servicio combinando IP/MPLS (local) + transporte (Neo4j).
 
 - Correlación de caminos MPLS: MPLS-LSR-MIB (in-label → out-label → next-hop) para trazar LSP hop-by-hop.
@@ -301,7 +324,7 @@ el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 **Terminado cuando:** con IA desactivada todo funciona igual; con IA activa, responde preguntas sobre
 eventos del lab citando los datos usados; detecta anomalía en una métrica sin regla estática.
 
-## M16 — Optimización de escala (1.000+ nodos) ⬜
+## M16 — Optimización de escala (1.000+ nodos) ◐ parcial
 - Connection pooling avanzado, bulk inserts optimizados, compression policies agresivas.
 - Sharding del poller por partición de nodos.
 - Caché de resultados de discovery y catálogo.

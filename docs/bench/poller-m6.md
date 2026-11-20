@@ -14,3 +14,63 @@ Generado 2026-11-13 02:23 UTC en `ia-rag` (laboratorio, no producción).
 
 El objetivo de M6 es 50 nodos a 60 s sin atraso durante 1 h (`--cycles 60`). Una corrida corta valida
 la mecánica y el orden de magnitud; no sustituye a la corrida larga.
+
+## Protocolo de una hora con fallos parciales
+
+Desde el checkout de desarrollo, con PostgreSQL accesible localmente y la
+imagen de laboratorio `zt-lab/snmpsim:1.2.2` preparada:
+
+```bash
+ZTNMS_DB_HOST=127.0.0.1 ZTNMS_POLLER_SHARD=0/1 \
+ZTNMS_POLLER_MAX_INFLIGHT=50 ZTNMS_POLLER_TIMEOUT_S=3 ZTNMS_POLLER_RETRIES=1 \
+.venv/bin/python scripts/bench_poller.py \
+  --nodes 50 --items 16 --interval 60 --cycles 60 --timeout-nodes 5 \
+  --out /tmp/zt-poller-m6-hour.md
+```
+
+- 800 ítems: 16 valores numéricos de cada grabación, tratados como gauges
+  para medir una lectura y escritura por ítem sin baselines de contadores.
+- 45 destinos responden por SNMP v2c y los cinco últimos se asignan a IP sin
+  agente. El 10 % corresponde a destinos fijos con timeout previsto.
+- Capacidad teórica en una hora: 43.200 muestras de los respondedores y
+  4.800 lecturas de ítem de destinos sin agente. El planificador calcula el
+  siguiente vencimiento a partir de la última lectura, por lo que las
+  rondas reales pueden diferir de las teóricas.
+- Base de datos temporal con nombre aleatorio en el PostgreSQL de desarrollo.
+  Red Docker exclusiva del ensayo (`172.31.29.0/24`) y contenedor propio.
+  Los contadores de PostgreSQL corresponden a la base temporal. El servidor
+  y el hardware siguen compartidos con desarrollo.
+- Host del ensayo iniciado el 19 de noviembre de 2026: Ubuntu 22.04.5 LTS,
+  Xeon E5-2696 v4, 32 CPU lógicas accesibles, 34,4 GiB de RAM y Python 3.12.16.
+  CPU y RSS del informe corresponden al proceso del poller en el ensayo.
+
+La tabla `sample` es la referencia para el volumen persistido. En la corrida
+de noviembre, el recolector volcó los contadores cada tick de dos segundos,
+mientras el worker normal vuelca cada 60 s. El volcado puede perder trabajos
+que terminan mientras se espera el commit, porque el acumulador se sustituye
+después del `await`. Por eso los errores y los tiempos derivados de
+`poller_cycle` describen la telemetría registrada y pueden subcontar. Esta
+limitación se debe corregir antes de usar esa telemetría como criterio de M16.
+
+## Resultado de una hora, 19 de noviembre de 2026
+
+El ensayo finalizó con código **0** en **60,2 min**. La configuración fue la
+del protocolo anterior. El objetivo de sostener el intervalo de 60 s sin
+atraso quedó pendiente.
+
+| Medición | Resultado |
+|---|---:|
+| Muestras persistidas / teóricas | 31.760 / 43.200 (73,5 %) |
+| Muestras registradas en `poller_cycle` | 15.824 |
+| Errores de ítem registrados / intentos teóricos a destinos sin agente | 3.328 / 4.800 |
+| Estado final en destinos con agente | 720 ítems sin error |
+| Estado final en destinos sin agente | 80 ítems sin respuesta |
+| Atraso máximo registrado / mediana de máximos por ventana | 20,9 s / 9,4 s |
+| CPU media de un núcleo / RSS máxima | 35,4 % / 337 MB |
+| Crecimiento de la base temporal / interbloqueos registrados | 4.292.608 bytes / 0 |
+
+El informe original mostró 15.534 ms como media no ponderada de las
+ventanas registradas. El script actual pondera las ventanas por trabajos.
+El informe original no conserva las filas necesarias para recalcular esa
+media. El recuento persistido ya refleja el desfase de la cadencia aunque
+se corrija la pérdida de telemetría.

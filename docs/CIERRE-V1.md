@@ -15,7 +15,7 @@ Leyenda: ✅ implementado **y verificado en el laboratorio** · 🟨 implementad
 | Discovery completo, parcial (presupuesto agotado) y por timeout; re-discovery con diff; repetirlo no duplica | ✅ | `test_family_flow`, M10; el nodo que no responde queda «falló» sin identidad |
 | Catálogo por capacidades, políticas, selección masiva, interfaces por UP y descripción, ítems por OID y por comando CLI | ✅ | ADR-043/047/051/065/066, Chromium |
 | Poller: continuidad, contadores (wrap/reinicio), carriles SNMP/CLI, shards | ✅ | `test_poller*`, `scripts/lab_resilience.py` 20/20 en el stack vivo: tras reiniciar el poller la primera muestra llega en **46 s** y tras reiniciar PostgreSQL en **51 s**, sin duplicados ni silencios mayores a un intervalo (ítems de 300 s); `docs/bench/resilience-lab.md` |
-| Benchmark del poller: 50 nodos a 60 s durante **1 h** y los 12 s de lectura por nodo | 🟨 | solo corrida de 3 rondas (`docs/bench/poller-m6.md`): **pendiente 1 h** y perfilar el tiempo por nodo |
+| Benchmark del poller: 50 nodos a 60 s durante **1 h** | 🟨 | [Ensayo completo](bench/poller-m6.md): 31.760/43.200 muestras y atraso registrado de 20,9 s. Queda corregir la cadencia y perfilar el tiempo por nodo con telemetría fiable. |
 | Alertas (reglas globales/lote/nodo/ítem, histéresis, caída y recuperación), eventos, historial | ✅ | `test_family_flow` (la caída abre y la recuperación cierra), resiliencia en vivo (caída del simulador: alertas abiertas y resueltas solas, historial conservado) |
 | **Detección de nodo caído** | 🟨 decisión de operación | con `ZTNMS_STATUS_CHECK_S=300` y 2 fallos seguidos tarda **5–10 min** en marcar «sin respuesta» y ≈ 5 min en volver a UP; si la operación necesita menos, se baja el valor (mín. 30 s) |
 | Traps v2c (≥ 99 % de 1.000 en 10 s) y su correlación con el nodo | ✅ lab · 🟨 real | falta **un trap UDP real** contra el `zt-trapd` del stack vivo (equipo real o generador fuera del host) |
@@ -64,7 +64,7 @@ Todo **anonimizado** y fuera del repositorio (regla de datos de empresa); basta 
 4. **Muestras de nomenclatura**: unos 20 hostnames reales por tipo (ATN, ACSR, R6K, PE) y la columna de nemónico del PE-RAN, para confirmar las reglas de extracción del POP.
 5. **Qué debe alertar y cómo avisar**: lista de alertas deseadas con severidad (p. ej. enlace caído, Rx bajo, modulación degradada, nodo caído, CPU), **canales** de notificación a habilitar (ntfy real, correo/SMTP, Telegram, Teams, webhook) y **ventanas de mantenimiento** habituales.
 6. **Traps**: qué equipos los envían, su versión (v1/v2c/v3) y los OID de enterprise que importan; idealmente **un trap real** hacia el `zt-trapd` del stack de desarrollo.
-7. **Escala y retención**: cantidad de nodos, interfaces medias por nodo, intervalo deseado y cuántos meses de historial, para dimensionar y correr el benchmark de 1 h (y el de 24 h más adelante).
+7. **Escala y retención**: cantidad de nodos, interfaces medias por nodo, intervalo deseado y cuántos meses de historial, para dimensionar, corregir el déficit medido en el ensayo de 1 h y preparar el de 24 h.
 8. **Servidor destino**: CPU, RAM, disco, SO y versión de Docker/Compose, si hay proxy HTTPS o solo red de gestión, y dónde se copian los respaldos.
 9. **Identidad SSH**: lista (inventario) de huellas `SHA256:` de los equipos con CLI y cuántos solo tienen Telnet.
 10. **Raisecom**: sysDescr y modelo/versión reales (y si exponen DDM por SNMP).
@@ -82,7 +82,7 @@ Todo **anonimizado** y fuera del repositorio (regla de datos de empresa); basta 
 
 **No necesarios para V1** (placeholders vacíos `ai`, `connectors`, M13–M18).
 
-**Antes de generar el bundle final:** (a) la lista anterior decidida (construida o declarada fuera de V1), (b) los datos reales 1–2 y 5–6 incorporados como perfiles/reglas, (c) benchmark de 1 h (50 nodos) con el tiempo por nodo perfilado, (d) un trap UDP real recibido, (e) versión y tag (`1.0.0`), `make bundle`, `make test-install` y `make test-upgrade` desde la versión previa, (f) copia del `.env` con `ZTNMS_SECRET_KEY` y plan de respaldo fuera del servidor.
+**Antes de generar el bundle final:** (a) la lista anterior decidida (construida o declarada fuera de V1), (b) los datos reales 1–2 y 5–6 incorporados como perfiles/reglas, (c) cerrar el déficit del benchmark de 1 h (50 nodos) y perfilar el tiempo por nodo, (d) un trap UDP real recibido, (e) versión y tag (`1.0.0`), `make bundle`, `make test-install` y `make test-upgrade` desde la versión previa, (f) copia del `.env` con `ZTNMS_SECRET_KEY` y plan de respaldo fuera del servidor.
 
 ### Puertas de entrega para el otro servidor
 
