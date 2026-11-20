@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import asyncssh
 import openpyxl
 from sqlalchemy import delete, func, select
 
@@ -69,11 +70,60 @@ def lab(*args: str) -> str:
     ).stdout.strip()
 
 
-if sys.argv[1] == "setup":
+def require_isolated() -> None:
+    assert settings.db_name.startswith("ztnms_noc_browser_")
+
+
+async def prior_key(out: Path) -> None:
+    """Simulate an earlier trust record without changing any key in the shared lab."""
+    require_isolated()
+    ip = "172.31.10.111"
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    fingerprint = key.get_fingerprint("sha256")
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            row = (
+                await db.execute(
+                    select(SshHostKey)
+                    .join(Node)
+                    .where(
+                        func.host(Node.mgmt_ip) == ip,
+                        SshHostKey.state == "trusted",
+                        SshHostKey.port == 22,
+                    )
+                )
+            ).scalar_one()
+            row.fingerprint = fingerprint
+            row.public_key = key.export_public_key().decode("ascii").strip()
+            await db.commit()
+    finally:
+        await engine.dispose()
+    fixture = out / "fingerprints.csv"
+    with fixture.open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        rows = list(reader)
+        headers = reader.fieldnames
+    assert headers
+    for row_data in rows:
+        if row_data["ip_gestion"] == ip:
+            row_data["huella_sha256"] = fingerprint
+    with fixture.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=headers)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+if sys.argv[1] == "prior-key":
+    run(prior_key(Path(sys.argv[2])))
+elif sys.argv[1] in {"setup", "setup-isolated"}:
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    run(wipe())
-    lab("exec", "zt-lab-topo", "sh", "-c", "echo '{}' > /state/links.json")
+    if sys.argv[1] == "setup-isolated":
+        require_isolated()
+    else:
+        run(wipe())
+        lab("exec", "zt-lab-topo", "sh", "-c", "echo '{}' > /state/links.json")
     mod = runpy.run_path(
         str(ROOT / "lab" / "scripts" / "seed_lab_topo.py"), run_name="seed_lab_topo_as_lib"
     )

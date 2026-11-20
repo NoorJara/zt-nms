@@ -14,6 +14,7 @@ from pathlib import Path
 from playwright.sync_api import Page, sync_playwright
 
 PHASE, BASE, USER, PASSWORD, SHOTS = sys.argv[1:6]
+VERIFY_ALERTS = "--verify-alerts" in sys.argv[6:]
 TOPO = json.loads(Path("/topo/topology.json").read_text(encoding="utf-8"))
 NODES = {n["id"]: n for n in TOPO["nodes"]}
 CHECKS: list[str] = []
@@ -82,7 +83,7 @@ def planned_edges() -> dict[str, frozenset]:
 
 
 def wait_status(page: Page, text: str, seconds: int = 40) -> str:
-    """The topology page writes «N nodos · M enlaces LLDP» in #topo-status when the graph is drawn."""
+    """The topology page reports the visible nodes and links in #topo-status when the graph is drawn."""
     deadline = time.time() + seconds
     status = ""
     while time.time() < deadline:
@@ -104,6 +105,30 @@ def wait_state(page: Page, link: frozenset, wanted, seconds: int = 480) -> tuple
             break
         time.sleep(20)
     return edges, time.time() - start
+
+
+def verify_alert(page: Page, *, resolved: bool) -> None:
+    path = "/m/alerting/?view=history" if resolved else "/m/alerting/"
+    alert = (
+        page.get_by_role("link")
+        .filter(has_text="Interfaz caída")
+        .filter(has_text="GigabitEthernet0/8/1")
+    )
+    for _ in range(12):
+        page.goto(BASE + path)
+        if alert.count():
+            break
+        time.sleep(2)
+    ok(alert.count() == 1, f"L2 interface alert is {'resolved' if resolved else 'active'}")
+    alert.click()
+    timeline = page.get_by_role("heading", name="Línea de tiempo").locator("..")
+    ok(timeline.get_by_text("opened", exact=True).count() == 1, "alert history records the opening")
+    if resolved:
+        ok(
+            timeline.get_by_text("resolved", exact=True).count() == 1,
+            "alert history records automatic recovery",
+        )
+    shot(page, "10b-alerta-recuperada" if resolved else "9b-alerta-abierta")
 
 
 def rediscover(page: Page, name: str) -> None:
@@ -134,7 +159,9 @@ with sync_playwright() as p:
 
     if PHASE == "1":
         # --- import the Excel from the web ------------------------------------------------------------------
-        page.goto(f"{BASE}/m/discovery/bulk")
+        page.get_by_text("Inventario", exact=True).click()
+        page.get_by_role("link", name="Nodos", exact=True).click()
+        page.get_by_role("link", name="Importar nodos", exact=True).click()
         page.set_input_files('input[name="file"]', "/import/lab-topologia.xlsx")
         page.click('button:has-text("Vista previa")')
         page.wait_for_load_state()
@@ -203,6 +230,22 @@ with sync_playwright() as p:
             "each family was identified by itself (Huawei, Ericsson, Raisecom)",
         )
         shot(page, "4-nodos")
+
+        page.get_by_role("link", name="Importar nodos", exact=True).click()
+        page.set_input_files('input[name="file"]', "/import/lab-topologia.csv")
+        page.get_by_role("button", name="Vista previa", exact=True).click()
+        if "/bulk/map/" in page.url:
+            page.get_by_role("button", name="Vista previa", exact=True).click()
+        text = re.sub(r"\s+", " ", page.inner_text("main"))
+        ok(
+            "0 por agregar" in text and "8 duplicados" in text,
+            "re-importing the plan as CSV shows eight existing nodes",
+        )
+        ok(
+            page.get_by_role("button", name="Importar y descubrir").count() == 0,
+            "there are no new nodes to confirm",
+        )
+        shot(page, "4b-csv-duplicados")
 
         # --- SSH identity: the fingerprints of the lab by the existing procedure --------------------------------
         page.goto(f"{BASE}/m/cli/hostkeys/import")
@@ -285,8 +328,20 @@ with sync_playwright() as p:
             time.sleep(1)
         ok(shown > 7, f"«Mostrar nodos sin vecinos» adds nodes without neighbours ({shown} nodes)")
         ok(page.locator("#cy canvas").count() >= 1, "the graph is drawn")
-        shot(page, "8-topologia")
         g = graph(page)
+        if page.locator("#topo-elements").count():
+            option = page.locator("#topo-elements optgroup[label=Enlaces] option").first
+            label = option.text_content() or ""
+            ok(
+                "↔" in label and " · " in label,
+                "native topology picker lists both node names and ports",
+            )
+            page.select_option("#topo-elements", option.get_attribute("value"))
+            page.get_by_role("button", name="Ver detalle").focus()
+            page.keyboard.press("Enter")
+            page.locator("#detail table").first.wait_for(timeout=40000)
+            ok(page.locator("#detail").inner_text().strip() != "", "keyboard opens link details")
+        shot(page, "8-topologia")
         labels = {n["data"]["label"] for n in g["elements"]["nodes"]}
         ok(
             labels >= {n["hostname"] for n in TOPO["nodes"]},
@@ -372,6 +427,8 @@ with sync_playwright() as p:
             page.goto(f"{BASE}/m/topology/")
             wait_status(page, "enlaces")
             shot(page, "9-enlace-caido")
+            if VERIFY_ALERTS:
+                verify_alert(page, resolved=False)
         else:
             got = neighbour_rows(page)
             ok(got == want, f"back as planned: the same neighbours ({sorted(want ^ got)[:3]})")
@@ -393,6 +450,8 @@ with sync_playwright() as p:
                 f"the neighbour table has {rows_all} rows: reactivated, not duplicated",
             )
             shot(page, "10-recuperado")
+            if VERIFY_ALERTS:
+                verify_alert(page, resolved=True)
         ok(not errors, f"no JavaScript errors ({errors})")
     browser.close()
 

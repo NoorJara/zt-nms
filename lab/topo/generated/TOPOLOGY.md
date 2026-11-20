@@ -16,9 +16,9 @@ graph LR
   pe1 <-->|"L2: GigabitEthernet0/8/1 / GigabitEthernet0/2/0"| atn
   pe2 <-->|"L3: GigabitEthernet0/3/5 / GigabitEthernet0/2/1"| atn
   atn <-->|"L4: GigabitEthernet0/2/2 / GigabitEthernet0/2/0"| acsr
-  pe1 ---|"L5: GigabitEthernet0/8/2 / port ethernet 6/1"| r6k
+  pe1 -->|"L5: GigabitEthernet0/8/2 / port ethernet 6/1"| r6k
   acsr <-->|"L6: GigabitEthernet0/2/1 / gigaethernet1/2/1"| rc
-  rc -.-|"L7: gigaethernet1/2/2 / ficticio-ge-1"| mw
+  rc -.->|"L7: gigaethernet1/2/2 / ficticio-ge-1"| mw
   %% iso is isolated on purpose
 ```
 

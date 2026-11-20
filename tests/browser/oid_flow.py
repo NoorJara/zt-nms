@@ -245,7 +245,9 @@ with sync_playwright() as p:
 
     # a node that does not answer (another credential, set from its own page): a timeout
     page.goto(f"{BASE}/inventory/nodes?q=172.31.10.17")
-    page.click('a:has-text("172.31.10.17")')
+    page.locator("#nodes-table tbody tr").filter(has_text="172.31.10.17").locator(
+        "a.node-name"
+    ).click()
     page.wait_for_load_state()
     page.click("#node-edit-card summary")
     page.select_option('select[name="snmp_credential_id"]', label="zt-browser-oid-bad (v2c)")

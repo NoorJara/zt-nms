@@ -230,6 +230,16 @@ def xlsx_bytes(data: dict) -> bytes:
     return buf.getvalue()
 
 
+def workbook_rows(source: Path | io.BytesIO) -> list[tuple[object, ...]]:
+    workbook = openpyxl.load_workbook(source, read_only=True)
+    try:
+        sheet = workbook.active
+        assert sheet is not None
+        return list(sheet.values)
+    finally:
+        workbook.close()
+
+
 def diagram(data: dict) -> str:
     lines = ["```mermaid", "graph LR"]
     for n in data["nodes"]:
@@ -237,12 +247,16 @@ def diagram(data: dict) -> str:
     for link in data["links"]:
         a, b = link["a"], link["b"]
         arrow = "<-->" if a["lldp"] and b["lldp"] else "-->"
-        style = "---" if link["kind"] == "ethernet" else "-.-"
+        style = "-->" if link["kind"] == "ethernet" else "-.->"
         text = f"{link['id']}: {a['port']} / {b['port']}"
         if a["lldp"] and b["lldp"]:
             lines.append(f'  {a["node"]} {arrow}|"{text}"| {b["node"]}')
-        else:
+        elif a["lldp"]:
             lines.append(f'  {a["node"]} {style}|"{text}"| {b["node"]}')
+        elif b["lldp"]:
+            lines.append(f'  {b["node"]} {style}|"{text}"| {a["node"]}')
+        else:
+            lines.append(f'  {a["node"]} -.-|"{text}"| {b["node"]}')
     linked = {link[e]["node"] for link in data["links"] for e in ("a", "b")}
     for n in data["nodes"]:
         if n["id"] not in linked:
@@ -322,7 +336,12 @@ def main() -> int:
         stale = [
             p.relative_to(ROOT)
             for p, b in files.items()
-            if not p.exists() or (p.suffix != ".xlsx" and p.read_bytes() != b)
+            if not p.exists()
+            or (
+                workbook_rows(p) != workbook_rows(io.BytesIO(b))
+                if p.suffix == ".xlsx"
+                else p.read_bytes() != b
+            )
         ]
         if stale:
             print("stale generated files (run the generator):", *stale, sep="\n  ")
