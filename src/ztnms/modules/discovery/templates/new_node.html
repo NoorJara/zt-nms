@@ -3,7 +3,7 @@
 {% block title %}Agregar nodo{% endblock %}
 {% block content %}
 <h1>Agregar nodo</h1>
-<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>sitio</strong> (su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El resto (nombre, acceso CLI, pistas) está en «Avanzado» y se descubre solo.</p>
+<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>sitio</strong> (su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El acceso SSH o Telnet se configura después de la credencial SNMP.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <section class="card narrow-card wide">
   <form method="post" action="/m/discovery/nodes/new" class="form" id="node-form">
@@ -12,7 +12,7 @@
       <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
       <label>IP safe <span class="muted small">(opcional; red de administración)</span> <input name="safe_ip" value="{{ form.get('safe_ip', '') }}" placeholder="10.1.0.1"></label>
       <label>Sitio <span class="muted small">(nemónico; escriba para buscar)</span>
-        <input name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
+        <input id="new-node-site" name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
         <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
       </label>
       <label>Tipo de nodo
@@ -35,8 +35,42 @@
     <div class="row">
       {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, form.get('snmp_credential_id'), '(heredar del sitio / por defecto' ~ (': ' ~ default.name if default else '') ~ ')') }}
     </div>
-    <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('cli_method') or form.get('cli_port') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
-      <summary>Avanzado: nombre, credencial SNMP de respaldo, acceso CLI y pistas de vendor/modelo</summary>
+    {% if cli_active %}
+    <fieldset class="new-node-cli">
+      <legend>Acceso SSH/Telnet</legend>
+      <label>Método de acceso
+        <select id="new-node-cli-method" name="cli_method">
+          {% for value, label in (('', 'Heredar'), ('none', 'Sin CLI'), ('ssh', 'SSH'), ('telnet', 'Telnet')) %}
+          <option value="{{ value }}"{% if form.get('cli_method', '') == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div id="new-node-cli-preview" class="muted small" role="status"
+           hx-get="/m/discovery/nodes/new/cli-preview"
+           hx-trigger="load, change from:#new-node-site, change from:#new-node-cli-method, change from:#new-node-cli-port, change from:#new-node-cli-first, change from:#new-node-cli-second, change from:#new-node-cli-third"
+           hx-include="#new-node-site, #new-node-cli-method, #new-node-cli-port, #new-node-cli-first, #new-node-cli-second, #new-node-cli-third" hx-sync="this:replace">
+        La CLI permite consultar el equipo en modo de solo lectura y descubrir vecinos LLDP cuando el perfil lo admite.
+      </div>
+      <div class="form new-node-cli-options">
+        <div class="row">
+          {{ credential_picker('cli', 'cred_1', 'Credencial SSH/Telnet', cli_options, form.get('cred_1'), '(heredar credenciales)', picker_id='new-node-cli-first', create_label='+ Crear credencial') }}
+          <label>Puerto CLI <input id="new-node-cli-port" name="cli_port" type="number" min="1" max="65535"
+            value="{{ form.get('cli_port', '') }}" placeholder="Usar el puerto predeterminado"></label>
+        </div>
+        <p class="muted small">SSH requiere aceptar la identidad del equipo antes de autenticar. Telnet transmite las credenciales en texto plano; úselo solo en una red de gestión aislada.</p>
+        <details class="advanced"{% if form.get('cred_2') or form.get('cred_3') %} open{% endif %}>
+          <summary>Credenciales de respaldo</summary>
+          <p class="muted small">Se prueban en orden si la autenticación es rechazada. Una lista propia sustituye la lista heredada.</p>
+          <div class="row">
+            {{ credential_picker('cli', 'cred_2', 'Primer respaldo', cli_options, form.get('cred_2'), '(ninguno)', picker_id='new-node-cli-second', create_label='+ Crear credencial') }}
+            {{ credential_picker('cli', 'cred_3', 'Segundo respaldo', cli_options, form.get('cred_3'), '(ninguno)', picker_id='new-node-cli-third', create_label='+ Crear credencial') }}
+          </div>
+        </details>
+      </div>
+    </fieldset>
+    {% endif %}
+    <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
+      <summary>Avanzado: nombre, credencial SNMP de respaldo y pistas de fabricante/modelo</summary>
       <div class="row">
         {{ credential_picker('snmp', 'snmp_credential_alt_id', 'Credencial SNMP de respaldo', credentials, form.get('snmp_credential_alt_id'), '(ninguna)') }}
       </div>
@@ -44,12 +78,6 @@
       <label>Nombre <span class="muted small">(opcional; si lo deja vacío se usa el sysName del equipo)</span>
         <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="CSG-0000-XX-LUGAR-ZM982">
       </label>
-      </div>
-      <div class="row">
-      <label>Acceso CLI
-        <select name="cli_method"><option value="">(heredar)</option>{% for m in cli_methods %}<option value="{{ m.value }}"{% if form.get('cli_method') == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select>
-      </label>
-      <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ form.get('cli_port', '') }}" placeholder="22 / 23"></label>
       </div>
     <div class="row">
       <label>Pista de vendor <span class="muted small">(opcional)</span>
@@ -62,7 +90,6 @@
     </div>
     <p class="muted small">La pista se verifica contra lo que dice el equipo: si no coincide se avisa y gana lo detectado;
       mientras el equipo no responda, se muestra la pista.</p>
-    <p class="muted small">Telnet viaja en texto plano: se permite, pero el nodo quedará marcado. La CLI se usa a partir de M5, solo lectura.</p>
     </details>
     <div class="row">
       <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">Probar credenciales</button>

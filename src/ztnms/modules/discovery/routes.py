@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from ztnms.core import (
     auth,
     candidates,
+    cli_credentials,
     cli_items,
     custom_items,
     import_jobs,
@@ -24,7 +25,8 @@ from ztnms.core import (
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import ImportUpload, Node, Site, SnmpCredential
+from ztnms.core.models import CliCredential, ImportUpload, Node, Site, SnmpCredential
+from ztnms.modules.cli.access import access_endpoint
 from ztnms.modules.discovery import capabilities
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
 from ztnms.modules.discovery.spec import load_base
@@ -75,6 +77,12 @@ async def _form_page(
     creds = list((await db.execute(select(SnmpCredential).order_by(SnmpCredential.name))).scalars())
     default_id = await inv.get_default_credential_id(db)
     default = next((c for c in creds if c.id == default_id), None)
+    cli_active = get_state(request).modules.get("cli") is not None
+    cli_options = (
+        list((await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars())
+        if cli_active
+        else []
+    )
     return render(
         request,
         "discovery/new_node.html",
@@ -85,7 +93,8 @@ async def _form_page(
         default=default,
         roles=list(inv.NodeRole),
         node_types=await inv.node_type_codes(db),
-        cli_methods=list(inv.CliMethod),
+        cli_active=cli_active,
+        cli_options=cli_options,
         vendors=await _vendors(),
         status_code=status_code,
         **ctx,
@@ -114,6 +123,58 @@ async def new_node(request: Request, db: DB, info: Adder) -> Response:
     return await _form_page(request, db, info, form={})
 
 
+@pages.get("/nodes/new/cli-preview")
+async def new_node_cli_preview(
+    request: Request,
+    db: DB,
+    info: Adder,
+    pop: str = "",
+    cli_method: str = "",
+    cli_port: str = "",
+    cred_1: str = "",
+    cred_2: str = "",
+    cred_3: str = "",
+) -> Response:
+    if get_state(request).modules.get("cli") is None:
+        raise HTTPException(404)
+    try:
+        code = pops.validate_nemonico(pop)
+    except pops.PopError:
+        code = None
+    site = await pops.by_nemonico(db, code) if code else None
+    method, port, method_source, port_source = await access_endpoint(
+        db,
+        site,
+        cli_method if cli_method in ("ssh", "telnet", "none") else None,
+        int(cli_port)
+        if cli_port.isdecimal() and len(cli_port) <= 5 and 1 <= int(cli_port) <= 65535
+        else None,
+    )
+    chosen = dict.fromkeys(
+        int(raw)
+        for raw in (cred_1, cred_2, cred_3)
+        if raw.isdecimal() and len(raw) <= 10 and int(raw) <= 2147483647
+    )
+    if chosen:
+        credentials = [cred for cid in chosen if (cred := await db.get(CliCredential, cid))]
+        source = "node"
+    else:
+        credentials, source = await cli_credentials.effective_chain(
+            db, 0, site.id if site else None
+        )
+    return render(
+        request,
+        "discovery/_new_node_cli_preview.html",
+        info,
+        method=method,
+        port=port,
+        method_source=method_source,
+        port_source=port_source,
+        credentials=credentials,
+        credential_source=source,
+    )
+
+
 @pages.post("/nodes/new", dependencies=[CSRF])
 async def create_node(request: Request, db: DB, info: Adder) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
@@ -132,6 +193,16 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                     community=form["community"],
                 )
                 cred_id = created.id
+            method = inv.CliMethod(form["cli_method"]) if form.get("cli_method") else None
+            port = _opt_int(form.get("cli_port")) if method != inv.CliMethod.NONE else None
+            if port is not None and not 1 <= port <= 65535:
+                raise inv.InventoryError("El puerto CLI debe estar entre 1 y 65535.")
+            cli_ids = (
+                [_opt_int(form.get(f"cred_{slot}")) for slot in (1, 2, 3)]
+                if method != inv.CliMethod.NONE
+                and get_state(request).modules.get("cli") is not None
+                else []
+            )
             site_id = await _resolve_pop(db, form)
             node = await inv.create_node(
                 db,
@@ -142,13 +213,20 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 snmp_credential_alt_id=_opt_int(form.get("snmp_credential_alt_id")),
                 safe_ip=form.get("safe_ip"),
                 tipo=form.get("tipo_nodo"),
-                cli_method=inv.CliMethod(form["cli_method"]) if form.get("cli_method") else None,
-                cli_port=_opt_int(form.get("cli_port")),
+                cli_method=method,
+                cli_port=port,
                 hint_vendor=form.get("hint_vendor"),
                 hint_model=form.get("hint_model"),
                 display_name=form.get("display_name"),
             )
-    except (inv.InventoryError, pops.PopError, ValueError) as exc:
+            if any(cli_ids):
+                await cli_credentials.set_chain(db, "node", node.id, cli_ids)
+    except (
+        inv.InventoryError,
+        pops.PopError,
+        cli_credentials.CliCredentialsError,
+        ValueError,
+    ) as exc:
         return await _form_page(request, db, info, form=form, error=str(exc), status_code=400)
     queued = await pipeline.enqueue(db, node.id, get_state(request).modules.pipeline_stages)
     await audit_action(

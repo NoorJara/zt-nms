@@ -17,7 +17,7 @@ IMAGE=mcr.microsoft.com/playwright/python:v1.49.0-noble
 pids=()
 work=$(mktemp -d /tmp/zt-noc-browser.XXXXXXXX)
 suite="${ZTNMS_NOC_SCENARIOS:-topology}"
-case "$suite" in topology|workflow|ssh|diagnostics|sites) ;; *) exit 2 ;; esac
+case "$suite" in topology|workflow|ssh|diagnostics|sites|manual-cli) ;; *) exit 2 ;; esac
 state_touched=0
 db_created=0
 
@@ -130,6 +130,8 @@ browser() {
             elif [[ "$1" == ssh ]]; then
                 read -r ssh_user ssh_pass < <(tail -1 /data/ssh/account)
                 python3 -u /t/ssh_flow.py "$3" "$2" "$ssh_user" "$ssh_pass" /data/ssh /shots
+            elif [[ "$1" == manual-cli ]]; then
+                python3 -u /t/manual_cli_flow.py "$2" "$user" "$pass"
             elif [[ "$1" == diagnostics ]]; then
                 python3 -u /t/noc_diagnostics.py "$2" "$user" "$pass"
             elif [[ "$1" == bulk-access ]]; then
@@ -153,6 +155,40 @@ start_api "$PWD/src" "$SHOTS/api.log"
 pids+=("$!")
 .venv/bin/ztnms run --role poller > "$SHOTS/poller.log" 2>&1 &
 pids+=("$!")
+if [[ "$suite" == manual-cli ]]; then
+    "$PY" - <<'PY_CLI'
+import asyncio
+
+from sqlalchemy import select
+
+from ztnms.core.cli_credentials import set_chain
+from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.models import CliCredential, Site
+
+async def main():
+    settings = Settings()
+    if not settings.db_name.startswith("ztnms_noc_browser_"):
+        raise SystemExit("Expected the temporary browser database")
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            site = Site(nemonico="TXCLI", name="Acceso CLI de laboratorio", cli_method="ssh")
+            db.add(site)
+            await db.flush()
+            cred_id = (await db.execute(
+                select(CliCredential.id).where(CliCredential.name == "lab-cli")
+            )).scalar_one()
+            await set_chain(db, "site", site.id, [cred_id])
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+asyncio.run(main())
+PY_CLI
+    browser manual-cli
+    exit
+fi
 if [[ "$suite" == sites ]]; then
     bash scripts/test_browser_excel.sh "$SHOTS" "$URL"
     exit

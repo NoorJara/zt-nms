@@ -44,21 +44,34 @@ async def _setting(db: AsyncSession, key: str) -> object:
     return None if row is None else row.value
 
 
+async def access_endpoint(
+    db: AsyncSession, site: Site | None, method: str | None, port: int | None
+) -> tuple[str | None, int | None, str, str]:
+    """Resolve the method and port independently, including their origins."""
+    method_source = "node" if method else "site" if site and site.cli_method else "default"
+    if not method:
+        configured = (site.cli_method if site else None) or await _setting(db, DEFAULT_METHOD_KEY)
+        method = str(configured) if configured else None
+    if not method or method == "none":
+        return method, None, method_source, "none"
+    if method not in DEFAULT_PORTS:
+        raise CliNotConfiguredError(f"Método CLI no soportado: {method!r}.")
+    if port:
+        return method, port, method_source, "node"
+    if site and site.cli_port:
+        return method, site.cli_port, method_source, "site"
+    configured_port = await _setting(db, DEFAULT_PORT_KEYS[method])
+    if configured_port:
+        return method, int(str(configured_port)), method_source, "default"
+    return method, DEFAULT_PORTS[method], method_source, "protocol"
+
+
 async def resolve_accesses(db: AsyncSession, box: SecretBox, node: Node) -> list[CliAccess]:
     """Method, port and the ORDERED credential sets to try (node -> site -> default, ADR-034)."""
     site = await db.get(Site, node.site_id)
-    method = node.cli_method or (site.cli_method if site else None)
-    if not method:
-        default = await _setting(db, DEFAULT_METHOD_KEY)
-        method = str(default) if default else None
-    if not method or method == "none":
+    method, port, _, _ = await access_endpoint(db, site, node.cli_method, node.cli_port)
+    if method is None or port is None:
         raise CliNotConfiguredError("El nodo no tiene método CLI (ssh o telnet).")
-    if method not in DEFAULT_PORTS:
-        raise CliNotConfiguredError(f"Método CLI no soportado: {method!r}.")
-    port = node.cli_port or (site.cli_port if site else None)
-    if not port:
-        configured = await _setting(db, DEFAULT_PORT_KEYS[method])
-        port = int(str(configured)) if configured else DEFAULT_PORTS[method]
     creds, source = await pool.effective_chain(db, node.id, node.site_id)
     if not creds:
         raise CliNotConfiguredError(
