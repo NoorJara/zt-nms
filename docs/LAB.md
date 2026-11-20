@@ -320,7 +320,7 @@ la clave anterior queda como «cambiada» y el CLI de esos nodos se bloquea hast
 
 
 ## Laboratorio interconectado (`zt-lab-topo`, ADR-069)
-Ocho nodos **ficticios y enlazados** que contestan **SNMP v2c y SSH/Telnet en la misma IP** (172.31.10.110-117, un solo contenedor `zt-lab-topo`, 172.31.10.119):
+Ocho nodos **ficticios** que contestan **SNMP v2c**. Los seis con persona CLI contestan además **SSH y Telnet en la misma IP** (172.31.10.110-117, un solo contenedor `zt-lab-topo`, 172.31.10.119):
 PE-RAN (Huawei), R6K (Ericsson), ATN y ACSR (Huawei acceso), transporte (Raisecom y un MINI-LINK) y **un nodo aislado**. La topología se define en
 `lab/topo/topology.yaml` y `lab/scripts/gen_lab_topology.py` genera todo lo demás (`lab/topo/generated/`, `lab/import/`); la topología esperada, con su diagrama, está en
 **`lab/topo/generated/TOPOLOGY.md`**.
@@ -340,3 +340,34 @@ PE-RAN (Huawei), R6K (Ericsson), ATN y ACSR (Huawei acceso), transporte (Raiseco
   Comunidades y clave CLI son fixtures del laboratorio (`lab/snmpsim/nodes.conf`, `lab/cli-sim/devices.conf`).
 - **Levantarlo:** `make lab-up` (o `docker compose -p zt-lab -f lab/docker-compose.lab.yml up -d --build zt-lab-topo`). Regenerar: `uv run python lab/scripts/gen_lab_topology.py` (`--check` verifica que no haya diferencias).
 - **Pruebas:** `tests/unit/test_lab_topology_files.py`, `tests/integration/test_lab_topology.py` y `scripts/test_browser_topo.sh` (Chromium: importar → columnas → confirmar → SNMP → huellas SSH → LLDP → elegir monitoreo → muestras → topología; enlace caído y recuperado).
+
+
+### Demostración operativa aislada
+
+- [Excel](../lab/import/lab-topologia.xlsx) y [CSV](../lab/import/lab-topologia.csv)
+  son el mismo plan. La comprobación del generador compara también las filas
+  del Excel. [Nodos, puertos y dirección LLDP](../lab/topo/generated/TOPOLOGY.md).
+- `bash scripts/test_browser_noc.sh /tmp/zt-noc-evidence` usa el PostgreSQL
+  local con una base exclusiva temporal, y API, worker y poller propios.
+  Requiere el laboratorio activo, Playwright 1.49 y el puerto 8494 libre.
+  Use `ZTNMS_NOC_BASELINE=fbd6513` para capturar las mismas vistas de
+  la revisión anterior. `ZTNMS_NOC_SCENARIOS=workflow` ejecuta SNMP,
+  Telnet, credenciales y filtros. `diagnostics` ejecuta interrupción
+  HTMX, discovery parcial/fallido y OID. `ssh` ejecuta identidad y
+  asignación masiva. `sites` ejecuta mapeo, nomenclatura y corrección.
+  Cada invocación crea su propia base desechable.
+- L2 acopla dos fenómenos: cambia el estado SNMP de ambos puertos y
+  retira los anuncios CLI de ambos extremos. La muestra de interfaz y
+  la pérdida LLDP se verifican por separado. El script conserva y restaura
+  los estados del laboratorio. Ejecutarlo de forma exclusiva respecto de
+  otras pruebas que modifiquen esos enlaces. La prueba acorta a 30 s
+  el intervalo de los dos ítems de L2 dentro de su propia base para
+  observar la apertura y cierre de las alertas a partir de muestras.
+- El SNMPv3 usa `zt-lab-snmpd-v3` en `172.31.10.21`, que autentica con
+  net-snmp y reenvía consultas al Raisecom simulado. El destino
+  `172.31.10.118` permanece sin agente para probar ausencia de respuesta.
+  El usuario v3 del ejercicio se define en `lab/snmpd-v3/v3-users.conf`.
+- Los puertos del plan tienen alias sintéticos coherentes y su estado depende
+  del enlace. El generador limpia alias de puertos ajenos al plan para evitar
+  inferencias de sitios de las grabaciones. Los puertos del plan sirven como
+  casos de inclusión o exclusión por texto de descripción.

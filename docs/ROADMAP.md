@@ -63,6 +63,25 @@ tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
   alcance óptico/protección y origen de actualización. El diagnóstico de
   cadencia del poller y la validación de M11/M12 pueden avanzar en paralelo.
 
+### Experiencia operativa y laboratorio verificados en desarrollo
+
+El bloque se verificó de punta a punta con datos aislados en el laboratorio
+interconectado de M7. Interfaz `fbee502` y pruebas de laboratorio `f257252`.
+Chromium comprobó los recorridos y la regresión final pasó 992 casos.
+Desarrollo sirve la revisión verificada. El candidato offline queda
+pendiente. [Matriz y evidencia](HANDOFF.md#bloque-visual-noc-y-recorrido-integrado).
+
+- **M6 · Interfaz compartida.** Jerarquía de Inicio, acciones de inventario,
+  formularios, estados y foco. Conservar menú por mouse, clic, teclado y toque.
+  Comparar escritorio y móvil con capturas del mismo recorrido.
+- **M7 · Laboratorio y topología.** Conservar los ocho nodos, validar puertos
+  y dirección LLDP, abrir detalles por teclado y probar caída y recuperación.
+- **M1, M3–M5, M8 y M10 · Recorrido integral.** Alta manual, accesos,
+  importación, estados del discovery, selección, primera muestra y alertas.
+  Registrar escenario por escenario en el [HANDOFF](HANDOFF.md).
+- El bundle del otro servidor sigue pendiente de alcance y validación.
+  M11–M16 conservan sus criterios y los límites de evidencia de datos reales.
+
 ### Próximas tres prioridades
 
 1. **Instalar la base.** Acordar versión, destino, origen de la actualización

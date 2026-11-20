@@ -287,6 +287,113 @@ distingue el auxiliar de las invocaciones generales de Git, Docker,
 Bash y Python. Las reglas locales exigen aprobación para comandos
 directos de publicación y acciones destructivas comunes.
 
+### Bloque visual NOC y recorrido integrado
+
+Base de comparación `fbd6513` más el benchmark pendiente, identificado
+antes de tocar el producto. El cambio de `scripts/bench_poller.py` prepara
+un benchmark con base/red temporales, carga controlada y telemetría
+ponderada. Sigue fuera de este bloque y conserva su diff.
+
+La consola comparte color petróleo, superficies claras, foco visible,
+controles y espaciado. Inicio muestra los contadores reales de cobertura,
+alertas y salud y ofrece las acciones disponibles por permiso. En el alta
+masiva, el formato detallado queda accesible y la tabla se desplaza dentro
+de su contenedor. El progreso conserva su última lectura si falla el refresco. Topología mantiene el grafo y agrega un selector nativo
+para inspeccionar el mismo nodo o enlace por teclado, con nombres y puertos.
+
+Revisiones de Antigravity, siempre en copias de `pilot.sh review-copy`:
+
+- Flash Medium, `job-1795144763675-596278192`, exitoso. Leyó tres fragmentos
+  de Inicio y CSS. Señaló visibilidad de foco, refresco HTMX, estado de
+  alertas desactivadas y lectura redundante de medidores.
+- Flash High, `job-1795144816176-596278193`, agotó el plazo. No cuenta como
+  revisión. El seguimiento acotado `job-1795147348044-596278194` fue exitoso
+  con dos lecturas y cero denegaciones. Señaló el bloqueo independiente de
+  LLDP por identidad SSH y qué acciones faltan ante carga fallida o grafo vacío.
+  La vista conserva los datos ante fallos de sondeo y señala cómo recuperar
+  el progreso. La topología vacía remite a filtros y al acceso CLI.
+- Flash Medium, `job-1795151105700-596278195`, exitoso con tres lecturas.
+  Confirmó el selector, la sincronización con el canvas y el aviso de carga.
+  La API ya excluye enlaces cuyos extremos no están en el mapa del grafo.
+- Flash Medium, `job-1795151587945-596278196`, exitoso con dos lecturas.
+  Contrastó el plan con la matriz y comprobó la separación entre la
+  evidencia histórica, actual y pendiente. Revisó coherencia documental.
+  Ninguno ejecutó pruebas. Las capturas de Chromium fueron inspeccionadas
+  por Codex. El tester recibió únicamente archivos de texto.
+
+**Matriz del recorrido actual.** Codex ejecuta Chromium 131 sobre API,
+worker y poller temporales en `:8494`, con una base de nombre aleatorio
+en PostgreSQL local. La regresión usa `ztnms_test`. Como la regresión y
+el recorrido L2 pueden cambiar el mismo simulador, se ejecutan en serie
+mediante `/tmp/zt-noc-lab-topology.lock`. Los recorridos complementarios
+solo leen simuladores desde sus bases separadas. El generador verificó
+los 14 artefactos, incluido el contenido del Excel. El laboratorio usa el mismo plan de ocho nodos.
+
+| Escenario | Esperado | Observado y resultado | Límite | Evidencia |
+|---|---|---|---|---|
+| Comparación visual M6 | Navegación utilizable y sin desborde de página | Cinco vistas por revisión y dispositivo. Menú mouse/táctil y Escape. El desborde móvil de Importar pasó de 148 px a 0. Pasó. | Móvil emulado a 390 px. | `before-*` y `after-*`, bitácora Chromium. |
+| Alta manual y SNMP M1/M6 | Crear, conservar borrador y distinguir acceso | Alta con perfil v2c guardado y sin CLI. Creación de perfil v3 desde la ficha, IP y sitio conservados. Agente v3 respondió. Comunidad v2c incorrecta y destino sin agente devolvieron ausencia de respuesta. Pasó. | SNMP v2c no distingue por respuesta un destino silencioso de una comunidad incorrecta. | `zt-noc-workflow.log`, `11-snmpv3.png`. |
+| Excel y CSV M8 | Mapeo, vista previa, sitio, credenciales y repetición | Ocho filas nuevas desde Excel, cero altas al repetir por CSV. El recorrido adicional comprobó sitio explícito, nomenclatura y corrección antes de confirmar. Cancelar el diálogo de credenciales conserva la carga. Pasó. | `Descartar` elimina la vista previa deliberadamente. Volver desde una vista ya creada a reasignar columnas requiere volver a cargar el archivo. | `1-columnas.png`, `4b-csv-duplicados.png`, `zt-noc-sites.log` (54). |
+| SSH M1/M7 | Cancelar, aceptar y conservar revisión individual de claves discrepantes | Pasó. Seis claves nuevas leídas, cancelación individual, aceptación individual y por lote. La huella discrepante bloqueó la autenticación, generó alerta, se revisó aparte y recuperó LLDP. | Se sembró una huella anterior distinta solo en la base desechable. El servidor SSH del laboratorio presentó su clave vigente. | `zt-noc-ssh.log` (24 + 8), `5-clave-cambiada-nodo.png`, `6-clave-cambiada.png`. |
+| Telnet y asignación M1/M6 | Éxito/rechazo Telnet y reintento del alcance correcto | Pasó Telnet real en el puerto 23 del Huawei simulado con `display version`, y credencial incorrecta rechazada con error visible. En 52 nodos se comprobó vista previa, cancelación, conflicto y reintento de una fila. | Una persona Huawei y credenciales de laboratorio. Las alternativas y la herencia se conservan en las pruebas de integración. | `12-telnet-ok.png`, `13-telnet-rechazado.png`, `zt-noc-workflow.log`, `zt-noc-ssh.log`. |
+| Discovery, selección y muestras M3/M4/M10 | Distinguir completo, parcial, fallido, primera muestra y reinscripción | Pasó. El lote de ocho mostró 246 ítems midiendo. Otra carga mostró un parcial y un fallido y se recuperó de un sondeo HTMX abortado. La selección por UP y descripción incluyó/excluyó puertos y un segundo envío creó cero ítems. El OID ausente se distinguió de timeout y las muestras verificadas fueron posteriores a la activación. | Límite parcial fijado en 12 PDUs. En el ensayo aislado de filtros la caída se inyectó en los datos de prueba. L2 usa lecturas reales del simulador. | `3-importado.png`, `7-muestras.png`, `zt-noc-diagnostics.log` (28 OID), `zt-noc-workflow.log` (21 + 6 interfaces). |
+| Topología M7 | Puertos y enlaces del plan; detalle accesible | Cinco enlaces recíprocos y dos vistos desde un extremo. El octavo nodo aparece sin enlaces al mostrar aislados. Detalle de enlace por teclado. Pasó. | Los vecinos se generan por CLI; las lecturas de puerto son SNMP. | `6-vecinos.png`, `8-topologia.png`. |
+| Pérdida, caída y recuperación M4/M5/M7 | Distinguir pérdida LLDP de muestra DOWN y validar recuperación | L2 perdió dos vecindades (10 de 12 activas), conservadas como perdidas. El poller reflejó DOWN y el camino L3 siguió operativo. Al subir L2 volvieron 12 vecinos y 7 enlaces sin duplicar tras repetir discovery. Pasó. La base temporal registró dos alertas activas durante la caída. Chromium verificó en el ciclo final la apertura y resolución automática de la alerta del puerto L2 y su línea de tiempo. | L2 modifica ambos fenómenos en el simulador. Se observaron por separado. La lectura DOWN tardó 261 s y la recuperación 241 s después del discovery, con intervalo de 300 s. | `9-enlace-caido.png`, `10-recuperado.png`, `9b-alerta-abierta.png`, `10b-alerta-recuperada.png`. |
+
+Capturas en `/tmp/zt-noc-{proof,workflow,diagnostics,ssh,sites}-current`
+y bitácoras `/tmp/zt-noc-{run,workflow,diagnostics,ssh,sites}.log`.
+La primera prueba de acceso completo falló por un localizador anidado en el
+verificador Telnet. La corrida complementaria corrigió el selector y
+comprobó la respuesta de error real. La primera prueba OID usó un enlace
+antiguo por IP y se repitió con el vínculo actual del nombre. La fase de
+caída inicial se ejecutó dos veces dentro del mismo proceso después de editar
+el lanzador durante la espera. Se contabiliza una fase de caída; la base y
+el simulador no se compartieron con otras pruebas de escritura.
+
+La primera regresión obtuvo 990 aprobadas, 2 fallidas, 2 omitidas y
+11 deseleccionadas. Las dos fallas eran textos de ayuda y herencia antiguos.
+Se ajustaron las aserciones al texto actual. La repetición dirigida pasó
+ambos casos (código 0, 16,60 s). Regresión final con código 0:
+992 aprobadas, 2 omitidas, 11 deseleccionadas y un aviso sobre
+`regconfig` en 26 min 56 s. Se excluyó `test_import_volume.py` y se
+aplicó `-k 'not cli_collect and not counter_wrap'` tal como en la
+regresión anterior. Omitidas explícitas: nodo interno ausente en la base
+de pruebas y grabaciones reales ausentes.
+
+El registro de la suite terminó a las 11:09:02 y el recorrido final tomó
+el bloqueo de topología a las 11:09:05, hora de Santiago. El primer cierre
+salió con código 1 al buscar la alerta: el localizador regex de Playwright
+interpretó las barras del puerto como delimitadores. Se cambió por filtros
+literales sobre el título y el puerto. El producto quedó igual.
+SSH/asignación, diagnóstico/OID e importación por sitios salieron con código 0. El
+lanzador complementario salió con 1 por el primer caso OID. Sus fases
+de acceso e interfaces pasaron y OID pasó en el lanzador de diagnóstico.
+
+Para repetir y descargar los archivos sintéticos,
+ver [LAB](LAB.md#demostración-operativa-aislada),
+[Excel](../lab/import/lab-topologia.xlsx) y [CSV](../lab/import/lab-topologia.csv).
+**Cierre local.** Interfaz `fbee502`, laboratorio y runner `f257252`.
+La corrida final de topología y acceso salió con código 0. Chromium confirmó
+la alerta activa al caer L2, su resolución automática al recuperar las
+muestras y los eventos de apertura y resolución. Capturas y bitácora en
+`/tmp/zt-noc-topology-final` y `/tmp/zt-noc-topology-final.log`.
+El intervalo de 30 s solo se aplicó a los dos puertos L2 en la base
+desechable. La comprobación de estados anterior y posterior del simulador
+fue idéntica.
+
+`make up` salió con código 0 en desarrollo, seis servicios saludables,
+`zt-migrate` con salida 0 y readiness HTTP 200. Se verificaron bytes de
+CSS y JavaScript servidos y las plantillas instaladas de Inicio, Nodos,
+Importación, Progreso, Topología y CLI. Ruff, mypy y `git diff --check`
+salieron con código 0. Inventario de prueba en bases separadas.
+
+La verificación habilita preparar un candidato offline de la base.
+Quedan el alcance de M7b y las pruebas de instalación, actualización y
+restauración del candidato. M11–M16 mantienen sus brechas. Transporte
+requiere evidencia de puertos RF, MIB y walks reales. Neo4j requiere el
+esquema y caminos reales de referencia. El siguiente bloque funcional
+queda pendiente de revisión.
+
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.
 
