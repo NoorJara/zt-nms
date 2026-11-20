@@ -8,7 +8,7 @@
   Cada cambio se guarda al instante como una anulación <strong>solo de este nodo</strong>: no cambia la política del sitio, del rol, la global ni la de fábrica.
   El orden de herencia (nodo → rol → sitio → global → fábrica) solo se muestra como detalle. · <a href="/inventory/nodes/{{ node.id }}">Volver al nodo</a></p>
 {% for group, intro, rows in sections %}
-<section class="card">
+<section class="card"{% if group == "Horarios" %} id="horarios"{% elif group == "Catálogo" %} id="intervalos"{% endif %}>
   <h2>{{ group }}</h2>
   <p class="muted small">{{ intro }}</p>
   {% for r in rows %}{% include "_policy_row.html" %}{% endfor %}

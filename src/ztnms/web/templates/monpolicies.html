@@ -2,6 +2,7 @@
 {% block title %}Qué monitorear{% endblock %}
 {% block content %}
 <h1>Qué monitorear</h1>
+<p class="muted small">{% if role == 'admin' %}Para horarios e intervalos, abre <a href="/inventory/policies">Cómo recolectar</a>.{% else %}Los administradores modifican los horarios e intervalos en «Cómo recolectar». Puedes consultar la política efectiva desde la ficha del nodo.{% endif %}</p>
 <p class="muted">Una política guarda <strong>qué activar</strong> del catálogo de cada equipo (por categoría y con selectores como «solo UP»), no listas de OIDs ni de métricas. Se aplica a un nodo, a una selección, a un vendor, a un sitio o a un rol; si se guarda la asociación, lo que se descubra después se activa solo.</p>
 {% if saved %}<p class="alert ok">{% if saved == 'created' %}Política creada.{% elif saved == 'updated' %}Política guardada.{% elif saved == 'deleted' %}Política eliminada.{% elif saved == 'unbound' %}Asociación quitada.{% else %}{{ saved }} ítem(s) activados.{% endif %}</p>{% endif %}
 {% if can_manage %}<p><a class="button-link" href="/policies/new">+ Nueva política</a></p>{% endif %}

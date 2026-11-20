@@ -8,7 +8,7 @@
 <form method="post" action="/inventory/policies/{{ scope.value }}/{{ key }}" class="form">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   {% for group, fields in groups.items() %}
-  <section class="card">
+  <section class="card"{% if group == "Horarios" %} id="horarios"{% elif group == "Catálogo" %} id="intervalos"{% endif %}>
     <h2>{{ group }}</h2>
     <div class="row wrap">
     {% for name, label, help in fields %}

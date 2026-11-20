@@ -156,6 +156,8 @@ BUILTIN: dict[str, Any] = {
     "discover_alarms": True,
     "discover_transport_radio": True,
     "rediscovery_hours": 24,
+    "poll_window": "siempre",
+    "rediscovery_window": "siempre",
     "topology_refresh_hours": 12,
     "catalog_mode": CatalogMode.AUTO.value,  # ADR-035 D3: recommended items start by themselves
     "interval_base_s": 300,

@@ -33,7 +33,7 @@
     {{ kv('Atraso máximo', n(p, 'max_lag_s', 1), ' s (' ~ n(p, 'lag_cycles', 1) ~ ' ciclos)') }}
     {{ kv('Ítems monitoreados', n(p, 'monitored_items')) }}
   </tbody></table>
-  <details>
+  <details id="cupos-recolector" open>
     <summary>Cupos avanzados del recolector</summary>
     <p class="muted">Cada recolector informa una instantánea. Los cupos efectivos vienen de la configuración del servicio: ZTNMS_POLLER_MAX_INFLIGHT, ZTNMS_POLLER_PER_NODE y ZTNMS_POLLER_CLI_SESSIONS.</p>
     {% for shard, load, timestamp in poller_load %}

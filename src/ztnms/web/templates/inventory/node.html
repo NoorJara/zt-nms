@@ -52,7 +52,9 @@
 </section>
 <section class="card">
   <h2>Catálogo y datos</h2>
-  <p><a class="button-link" href="/inventory/nodes/{{ node.id }}/data">Ver datos recolectados</a></p>
+  <p><a class="button-link" href="/inventory/nodes/{{ node.id }}/data">Ver datos recolectados</a>
+    · <a href="#politica-efectiva">Consultar horarios e intervalos</a>
+    {% if role == 'admin' %} · <a href="/inventory/policies/node/{{ node.id }}#horarios">Editar horarios e intervalos</a>{% endif %}</p>
   {% if catalog_counts %}
   <p>{% for c in categories %}{% set n = catalog_counts.get(c.value) %}{% if n and n.total %}<a href="/inventory/nodes/{{ node.id }}/catalog?category={{ c.value }}">{{ c.label }}</a> {{ n.total }} <span class="muted small">(rec. {{ n.recommended }}, activos {{ n.monitored }})</span>{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p>
   <a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a>
@@ -131,7 +133,7 @@
   {% endif %}
 </section>
 {% endif %}
-<section class="card">
+<section class="card" id="politica-efectiva">
   <h2>Política efectiva</h2>
   <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → sitio → rol → nodo).
     {% if role == 'admin' %}<a href="/inventory/policies/node/{{ node.id }}">Editar la política de este nodo</a>{% endif %}</p>
