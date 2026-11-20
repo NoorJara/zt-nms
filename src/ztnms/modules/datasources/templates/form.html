@@ -8,7 +8,7 @@
   <form method="post" action="{{ '/m/datasources/' ~ source.id if source else '/m/datasources/' }}" class="stack">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
-      <label>Tipo
+      <label>Conector
         <select name="type"{% if source %} disabled{% endif %}>{% for key, t in types.items() %}<option value="{{ key }}">{{ t.label }}</option>{% endfor %}</select>
       </label>
       {% if source %}<input type="hidden" name="type" value="{{ source.type }}">{% endif %}

@@ -1,12 +1,14 @@
 """M11 / 11.3 (ADR-044): links of kind ``transport`` in the topology.
 
 A link inferred from an interface description (ADR-041) is a ``transport`` link when the local
-interface carries radio readings (``transport_radio`` catalog items); the graph draws it as its own
-layer and the filter can hide it. Synthetic data only (198.18.82.0/24, mnemonics TX*).
+interface has current RF readings for the same ifIndex and discovery pass. The graph draws
+it as its own layer and the filter can hide it. Synthetic data (198.18.82.0/24, mnemonics TX*).
 """
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from sqlalchemy import delete, select, text
 
 from tests.integration.webtools import cleanup, client_for, login, make_user, run
@@ -26,7 +28,7 @@ async def _wipe(settings: Settings) -> None:
     engine = create_engine(settings, pool_size=1)
     try:
         async with create_session_factory(engine)() as db:
-            sites = select(Site.id).where(Site.nemonico.like("TX%"))
+            sites = select(Site.id).where(Site.name.in_(["tx TX1", "tx TX2", "tx TX3"]))
             await db.execute(delete(Node).where(Node.site_id.in_(sites)))
             await db.execute(delete(Site).where(Site.nemonico.like("TX%")))
             await db.commit()
@@ -51,21 +53,34 @@ async def _seed(settings: Settings) -> dict[str, int]:
                     snmp_credential_id=None,
                 )  # fmt: skip
                 node.sys_name = f"tx-{name}"
+                node.attrs = {"discovery": {"tables": {"xf_radio": "found"}}}
                 ids[name] = node.id
             # node a: a radio port and an Ethernet port, both naming a neighbouring POP
-            for key, alias in (("R1/1", "radio a TX2"), ("Gi0/0/1", "uplink a TX3")):
+            seen = datetime.now(UTC)
+            for index, (key, alias) in enumerate(
+                (("R1/1", "radio a TX2"), ("Gi0/0/1", "uplink a TX3")), start=1
+            ):
                 db.add(
                     NodeComponent(
                         node_id=ids["a"],
                         kind="interface",
                         key=key,
+                        snmp_index=str(index),
+                        last_seen_at=seen,
                         attrs={"type": 6, "alias": alias},
                     )
                 )
+            rf = NodeComponent(
+                node_id=ids["a"], kind="radio", key="old-label", snmp_index="1",
+                attrs={"_table": "xf_radio"}, last_seen_at=seen,
+            )  # fmt: skip
+            db.add(rf)
+            await db.flush()
             db.add(
                 CatalogItem(
                     node_id=ids["a"], category="transport_radio", metric_key="radio.rx_power",
-                    instance="R1/1", oid="1.3.6.1.4.1.193.81.3.4.3.1.3.1.10.1",
+                    component_id=rf.id, last_seen_at=seen, attrs={"table": "xf_radio"},
+                    instance="old-label", oid="1.3.6.1.4.1.193.81.3.4.3.1.3.1.10.1",
                     value_type="gauge", unit="dBm", suggested_interval_s=300,
                 )
             )  # fmt: skip
@@ -155,6 +170,61 @@ def test_radio_ports_make_transport_links_and_the_filter_hides_them(settings: Se
         assert after["R1/1"] == (before, "descriptor")
         run(_rebuild(settings, list(ids.values())))
         assert run(_kinds(settings, a)) == after  # idempotent
+    finally:
+        run(_wipe(settings))
+
+
+@pytest.mark.parametrize("case", ["rau", "carrier", "renumbered", "partial", "gone", "closed"])
+def test_only_current_rf_port_evidence_is_transport(settings: Settings, case: str) -> None:
+    run(_wipe(settings))
+    ids = run(_seed(settings))
+    a = ids["a"]
+
+    async def change_evidence() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                item = (
+                    await db.execute(select(CatalogItem).where(CatalogItem.node_id == a))
+                ).scalar_one()
+                rf = await db.get(NodeComponent, item.component_id)
+                assert rf is not None
+                if case in {"rau", "carrier"}:
+                    table = "xf_rau" if case == "rau" else "xf_carrier"
+                    item.instance = "R1/1"
+                    item.attrs = {"table": table}
+                    rf.attrs = {"_table": table}
+                elif case == "renumbered":
+                    iface = (
+                        await db.execute(
+                            select(NodeComponent).where(
+                                NodeComponent.node_id == a,
+                                NodeComponent.kind == "interface",
+                                NodeComponent.key == "R1/1",
+                            )
+                        )
+                    ).scalar_one()
+                    iface.snmp_index = "17"
+                    iface.last_seen_at = datetime.now(UTC) + timedelta(seconds=1)
+                elif case == "partial":
+                    node = await db.get(Node, a)
+                    assert node is not None
+                    node.attrs = {"discovery": {"tables": {"xf_radio": "error"}}}
+                elif case == "gone":
+                    item.gone_at = datetime.now(UTC)
+                else:
+                    rf.valid_to = datetime.now(UTC)
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    try:
+        run(_rebuild(settings, [a]))
+        before = run(_kinds(settings, a))["R1/1"]
+        assert before[1] == "transport"
+        run(change_evidence())
+        run(_rebuild(settings, [a]))
+        assert run(_kinds(settings, a))["R1/1"] == (before[0], "descriptor")
     finally:
         run(_wipe(settings))
 

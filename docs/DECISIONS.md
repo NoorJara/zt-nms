@@ -1164,14 +1164,16 @@ Origen: `docs/zt-nms-auditoria-para-claude.zip` (commit auditado `2c4771d`). Se 
 
 ## ADR-076 · 2026-11-20 · propuesta · Fuentes SQL para enriquecer inventario
 
-ADR-045 mantiene Neo4j como grafo externo de transporte y su caché. SQL
-se suma al mismo módulo y menú de **Fuentes de datos** como capacidad
-separada de inventario. El registro distingue adaptadores de topología
-de adaptadores de filas. Solo aparecen motores que ya tienen prueba de
-conexión y lectura operativas. El diseño cubre PostgreSQL, MySQL/MariaDB
-y SQL Server, por etapas. Falta identificar el motor de la fuente real.
-PostgreSQL interno y la lista histórica de motores no identifican esa
-fuente.
+**Estado al 2026-11-20. Propuesta futura.** El operador confirmó que su
+fuente actual es Neo4j. ADR-045 mantiene su integración de solo lectura,
+el mapa de esquema y la caché de transporte. Es el único conector
+disponible hoy en **Fuentes de datos**. SQL queda fuera del alcance
+actual y su incorporación no condiciona la validación de Neo4j.
+
+El diseño histórico propone incorporar PostgreSQL, MySQL/MariaDB y SQL
+Server por etapas para inventario y enriquecimiento. Cada motor se
+ofrecería cuando su conexión y lectura sean operativas. Los criterios
+siguientes se conservan para cuando exista una fuente SQL concreta.
 
 - **Conexión.** Reusar alta, estado, auditoría, cifrado y programas de
   `datasources`. Una credencial externa nombrada se elige o crea desde

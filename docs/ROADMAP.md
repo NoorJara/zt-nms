@@ -281,6 +281,12 @@ con estilo punteado y filtro. **Pendiente** (sin MIB, MIB que no compila o sin d
 `transport_protection` y su regla de conmutación (solo documentada), Huawei RTN/OptiX (las MIB de radio no compilan), Cisco óptica coherente (sin datos),
 Raisecom protección de anillo, **BER/SNR/MSE de radio** (la MIB no lo expone como magnitud medida). El criterio de «terminado» se cumple a medias.
 
+**Clasificación de topología.** Cuando el enlace se infiere a partir de
+una descripción, el tipo transporte requiere evidencia de `xf_radio`
+en el mismo `ifIndex` y almacenada en la misma pasada de discovery. Un
+discovery sin evidencia RF vigente conserva la inferencia por descripción.
+LLDP mantiene la prioridad.
+
 **Evidencia necesaria para ampliar cobertura:** por modelo y versión de
 software, sysDescr/sysObjectID, MIB revisada con descripción de unidades e
 índices, y walk anonimizado de las tablas correspondientes. Para BER/SNR/MSE,
@@ -315,16 +321,14 @@ y pares de sitios con enlaces y caminos conocidos que permitan medir y
 contrastar resultados. Las pruebas de aislamiento y vida útil de la caché
 pueden usar el mapa y los datos del laboratorio.
 
-### Ampliación M12 · Fuentes SQL de inventario
+### Propuesta futura de M12 · Fuentes SQL de inventario
 
-- **Pendiente de confirmar motor.** PostgreSQL, MySQL/MariaDB y SQL Server
-  se incorporan por etapas. Solo se mostrará un motor con conexión y
-  lectura operativas.
-- Neo4j conserva la topología externa. SQL reutilizará conexiones,
-  estado, programación y cifrado de M12 y la revisión actual → nuevo
-  de M8/ADR-067/073. Aplicará únicamente campos y coincidencias aprobados.
-- Ver diseño propuesto y pruebas de aceptación en
-  [ADR-076](DECISIONS.md#adr-076--2026-11-20--propuesta--fuentes-sql-para-enriquecer-inventario).
+La fuente actual del operador es Neo4j, único conector disponible en
+**Fuentes de datos**. SQL queda como ampliación futura, sin implementación
+ni dependencia para el transporte. La propuesta conserva el diseño por
+etapas para PostgreSQL, MySQL/MariaDB y SQL Server y la reutilización de
+la actualización masiva de M8.
+[ADR-076](DECISIONS.md#adr-076--2026-11-20--propuesta--fuentes-sql-para-enriquecer-inventario).
 
 ## M13 — Correlación de ruta end-to-end + impacto (IP + TX combinado) ◐ parcial
 > **Objetivo:** ver la ruta completa de un servicio combinando IP/MPLS (local) + transporte (Neo4j).

@@ -213,10 +213,14 @@ Nodos. La actualización de existentes conserva su recorrido. Sin migración.
   puerto. Antigravity leyó `descriptors.py` y `ericsson-minilink-tn.yaml`
   en `job-1795130918981-507998823`. Separó el ifIndex de RF frente a
   los índices de RAU y portadora y señaló el caso de discovery parcial.
-  Siguiente paso sujeto a la aprobación de inicio de hito de `CLAUDE.md`:
-  vincular la evidencia RF al ifIndex vigente del puerto local, excluir los
-  índices de RAU y portadora y probar discovery parcial, puertos Ethernet y
-  enlaces LLDP.
+  M11 incorpora ese criterio en los enlaces inferidos por descripción.
+  Se exige el mismo ifIndex y la misma pasada de discovery para interfaz y
+  radio, con el catálogo vigente. LLDP conserva la prioridad.
+  Integración dirigida de topología, enlaces por descripción, Fuentes
+  de datos, caché, Neo4j de laboratorio y vistas de transporte: 35
+  pruebas aprobadas, código 0. Los casos RF usan datos sintéticos.
+  Desplegado en desarrollo con `make up` (0). `zt-migrate` terminó
+  con 0, los seis servicios quedaron saludables y `/health/ready` dio HTTP 200.
 
 ### Mejoras recientes y evidencia
 
@@ -396,6 +400,8 @@ queda pendiente de revisión.
 
 ### Alta manual con acceso SSH/Telnet
 
+Bloque cerrado por el operador el 2026-11-20 con la evidencia existente.
+
 `444a247` agrega el bloque visible **Acceso SSH/Telnet** después de SNMP
 primaria en **Inventario → Agregar nodo**. Heredar muestra método, puerto,
 credenciales y el origen de cada uno. SSH/Telnet reutiliza el diálogo
@@ -435,19 +441,26 @@ Sin comandos ni pruebas a cargo del tester.
   `/tmp/zt-manual-cli{,-integration,-up}.log`. Las pruebas de acceso
   usaron Huawei simulado y una base temporal exclusiva.
 
-### Fuentes SQL de inventario
+### Fuentes de datos y transporte
 
-[ADR-076](DECISIONS.md#adr-076--2026-11-20--propuesta--fuentes-sql-para-enriquecer-inventario)
-registra el diseño independiente del dialecto. El marco de fuentes de
-M12 sigue alojando Neo4j para transporte. SQL reutilizará el proceso de
-actualización masiva de M8, con credencial externa cifrada, lectura
-acotada, mapeo y vista previa. M14 conserva su alcance de migración.
-Pendiente confirmar el motor real para implementar, registrar y probar
-el primer adaptador. Se conserva la integración Neo4j operativa.
-Antigravity Flash High, `job-1795188052821-596278200`, revisó el ADR y
-el registro de tipos. Contrastó reutilizar M8 con un importador paralelo
-y revisó el límite de M14. La política de completar solo vacíos pertenece
-a la propuesta SQL y deberá aplicarse antes de confirmar con M8.
+El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.
+**Fuentes de datos** ofrece Neo4j para topología de transporte, con su
+configuración, mapa de esquema y caché existentes. SQL queda como
+propuesta futura de inventario y enriquecimiento. Reutilizaría la
+actualización masiva de M8 y queda fuera de los criterios actuales de M12.
+M14 conserva su alcance de migración. Antigravity Flash High revisó el
+diseño histórico y el registro de tipos en `job-1795188052821-596278200`.
+[ADR-076](DECISIONS.md#adr-076--2026-11-20--propuesta--fuentes-sql-para-enriquecer-inventario).
+
+M11 y M12 siguen parciales. Para ampliar M11 se requieren modelos y
+versiones de software, sysDescr/sysObjectID, MIB y walks anonimizados que
+relacionen los índices y unidades con puertos reales. Validar con
+muestras de ACM, óptica o protección según la capacidad evaluada.
+Para M12 se requiere acceso autorizado de solo lectura a Neo4j, URI Bolt,
+base y versión, mapa de etiquetas, relaciones y propiedades, cardinalidades
+e índices, y pares de sitios con caminos físicos y lógicos conocidos.
+Las credenciales se gestionan fuera de Git. El laboratorio aporta
+evidencia del flujo y la caché con un grafo ficticio.
 
 ## 4. Pruebas históricas de Claude Code [Probado en sesión anterior]
 Commit probado: **`097f0c5`** salvo donde se indica. Exclusiones de la suite: `tests/integration/test_import_volume.py` (por archivo) y `-k "not cli_collect and not counter_wrap"`; con 9 e2e son los 11 deseleccionados.

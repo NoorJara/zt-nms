@@ -27,7 +27,7 @@ from ztnms.core.models import CatalogItem, LldpNeighbor, Node, NodeComponent, Si
 CONFIDENCE = {"alias": 0.5, "descr": 0.3}  # LLDP is 1.0 by definition
 LOOPBACK_IF_TYPE = 24
 KINDS = ("descriptor", "transport")
-TRANSPORT_CATEGORY = "transport_radio"  # catalog category of radio ports (M11, ADR-044)
+RF_TABLE = "xf_radio"  # MINI-LINK RF port table indexed by IF-MIB ifIndex
 MAX_TEXT = 255
 
 
@@ -76,14 +76,26 @@ def interface_findings(
     return out, ambiguous
 
 
-async def _radio_interfaces(db: AsyncSession, node_id: int) -> set[str]:
-    """Interface names of the node that carry radio readings: their links are transport links."""
+async def _radio_ports(db: AsyncSession, node_id: int) -> set[tuple[str, datetime]]:
+    """RF port indices with readings from the same stored discovery as the component."""
     rows = await db.execute(
-        select(CatalogItem.instance)
-        .where(CatalogItem.node_id == node_id, CatalogItem.category == TRANSPORT_CATEGORY)
+        select(NodeComponent.snmp_index, NodeComponent.last_seen_at)
+        .join(CatalogItem, CatalogItem.component_id == NodeComponent.id)
+        .where(
+            NodeComponent.node_id == node_id,
+            NodeComponent.kind == "radio",
+            NodeComponent.valid_to.is_(None),
+            NodeComponent.attrs["_table"].astext == RF_TABLE,
+            CatalogItem.node_id == node_id,
+            CatalogItem.origin == "discovery",
+            CatalogItem.category == "transport_radio",
+            CatalogItem.attrs["table"].astext == RF_TABLE,
+            CatalogItem.gone_at.is_(None),
+            CatalogItem.last_seen_at == NodeComponent.last_seen_at,
+        )
         .distinct()
     )
-    return {inst for (inst,) in rows if inst}
+    return {(index, seen_at) for index, seen_at in rows if index and seen_at is not None}
 
 
 async def _lldp_nodes(db: AsyncSession) -> set[int]:
@@ -124,13 +136,15 @@ async def rebuild(
     ):
         node_counts[sid].append(nid)
     with_lldp = await _lldp_nodes(db)
-    stmt = select(Node.id, Node.site_id).where(Node.origin != "internal")
+    stmt = select(Node.id, Node.site_id, Node.attrs["discovery"]["tables"]).where(
+        Node.origin != "internal"
+    )
     if node_ids is not None:
         stmt = stmt.where(Node.id.in_(node_ids))
     nodes = list((await db.execute(stmt)).all())
     stats = {"nodes": 0, "links": 0, "removed": 0, "ambiguous": 0, "skipped_lldp": 0}
     now = datetime.now(UTC)
-    for nid, site_id in nodes:
+    for nid, site_id, tables in nodes:
         if nid in with_lldp or not known:
             stats["skipped_lldp"] += int(nid in with_lldp)
             res = await db.execute(delete(TopologyLink).where(TopologyLink.node_id == nid))
@@ -138,18 +152,28 @@ async def rebuild(
             continue
         comps = (
             await db.execute(
-                select(NodeComponent.key, NodeComponent.attrs).where(
-                    NodeComponent.node_id == nid, NodeComponent.kind == "interface"
+                select(
+                    NodeComponent.key,
+                    NodeComponent.attrs,
+                    NodeComponent.snmp_index,
+                    NodeComponent.last_seen_at,
+                ).where(
+                    NodeComponent.node_id == nid,
+                    NodeComponent.kind == "interface",
+                    NodeComponent.valid_to.is_(None),
                 )
             )
         ).all()
         own = sites[site_id].nemonico if site_id in sites else None
         findings, amb = interface_findings(
-            {k: a or {} for k, a in comps}, pattern, known, fields, own
+            {k: a or {} for k, a, _, _ in comps}, pattern, known, fields, own
         )
         stats["nodes"] += 1
         stats["ambiguous"] += amb
-        radio = await _radio_interfaces(db, nid)
+        rf_ports = (
+            await _radio_ports(db, nid) if tables and tables.get(RF_TABLE) == "found" else set()
+        )
+        radio = {key for key, _, index, seen_at in comps if (index, seen_at) in rf_ports}
         keep: set[tuple[str, int]] = set()
         for f in findings:
             site = by_nem[f.matched]
