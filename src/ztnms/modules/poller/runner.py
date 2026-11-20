@@ -80,6 +80,7 @@ class JobResult:
     kind: str = "snmp"
     queue_ms: float = 0.0
     read_ms: float = 0.0
+    process_ms: float = 0.0
     persist_ms: float = 0.0
 
 
@@ -394,6 +395,7 @@ async def run_job(
     res.duration_ms = int((persist_started - started) * 1000)
     res.queue_ms = (started - queued_at) * 1000
     res.read_ms = (read_finished - started) * 1000
+    res.process_ms = (persist_started - read_finished) * 1000
     await store(factory, res, datetime.now(UTC))
     res.persist_ms = (time.monotonic() - persist_started) * 1000
     return res

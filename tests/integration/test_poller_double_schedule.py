@@ -6,6 +6,7 @@ still in flight. A simulated reader holds the first SNMP job until it is told to
 import asyncio
 from typing import Any
 
+import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -202,3 +203,57 @@ async def test_a_cancelled_read_releases_its_items(
     reader.release.set()
     assert await poller.tick() == 1  # the item can be planned again
     await poller.drain()
+
+
+@pytest.mark.parametrize("finish", ["success", "failure", "timeout", "cancel"])
+async def test_a_released_slot_starts_the_next_waiter_without_another_tick(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, finish: str
+) -> None:
+    hosts = [f"198.18.250.{i}" for i in range(1, 5)]
+    async with fac() as db:
+        for host in hosts:
+            await _node(db, host, [("cpu.usage", CPU, "gauge", {})])
+        await db.commit()
+
+    release = asyncio.Event()
+    keep_busy = asyncio.Event()
+    entries: dict[str, asyncio.Task[Any]] = {}
+    active = peak = 0
+
+    async def reader(job: runner.NodeJob) -> runner.Reading:
+        nonlocal active, peak
+        task = asyncio.current_task()
+        assert task is not None
+        entries[job.host] = task
+        active += 1
+        peak = max(peak, active)
+        try:
+            if job.host == hosts[0]:
+                await release.wait()
+                if finish == "failure":
+                    raise RuntimeError("fixture transport error")
+                if finish == "timeout":
+                    return runner.Reading(False, "fixture timeout")
+            elif job.host == hosts[1]:
+                await keep_busy.wait()
+            return runner.Reading(True, None, {UPTIME: 1000, CPU: 5})
+        finally:
+            active -= 1
+
+    poller = Poller(fac, settings.model_copy(update={"poller_max_inflight": 2}), reader)
+    try:
+        assert await poller.tick() == 4
+        await _wait_for(lambda: len(entries) == 2)
+        assert set(entries) == set(hosts[:2])
+        if finish == "cancel":
+            entries[hosts[0]].cancel()
+        else:
+            release.set()
+        await _wait_for(lambda: len(entries) == 4)
+        assert not entries[hosts[1]].done()
+        assert peak == 2
+    finally:
+        release.set()
+        keep_busy.set()
+        await asyncio.wait_for(poller.drain(), timeout=5)
+    assert poller.reserved == set()

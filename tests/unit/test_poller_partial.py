@@ -104,5 +104,10 @@ async def test_job_timing_keeps_queue_reader_and_store_separate(
 
     monkeypatch.setattr(runner, "store", store)
     result = await runner.run_job(async_sessionmaker(), _job(1), reader, Baselines(), queued_at=1.0)
-    assert (result.queue_ms, result.read_ms, result.persist_ms) == (1000, 1000, 2000)
+    assert (result.queue_ms, result.read_ms, result.process_ms, result.persist_ms) == (
+        1000,
+        1000,
+        1000,
+        2000,
+    )
     assert result.duration_ms == 2000  # existing duration includes interpretation, before store

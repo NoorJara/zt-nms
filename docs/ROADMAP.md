@@ -383,6 +383,26 @@ eventos del lab citando los datos usados; detecta anomalía en una métrica sin 
 
 ## M16 — Optimización de escala (1.000+ nodos) ◐ parcial
 
+**Alcance vigente.** Reutilizar «Cómo recolectar» para frecuencias
+individuales y masivas, días, horas y zona IANA, con herencia y
+excepciones. Las métricas habituales sin configuración parten de
+300 s. Los intervalos activos se conservan hasta un cambio explícito.
+El operador debe ver el impacto y próximas ejecuciones antes de
+confirmar. Rediscovery e inventario se programan por separado del
+monitoreo y de las ventanas de mantenimiento de alertas. Fuera de
+horario, mostrar pausa y antigüedad de la última muestra.
+
+**Orden de implementación.**
+1. Medir cola, red, procesamiento y persistencia. Verificar liberación
+   y reutilización de los semáforos AsyncIO existentes.
+2. Corregir reservas y medir con una cola de admisión acotada, ordenar
+   por vencimiento y prioridad con antigüedad, distribuir arranques y
+   vigilar presión de PostgreSQL. Mantener carriles SNMP y CLI.
+3. Integrar horarios efectivos, vista previa y estado fuera de
+   ventana en las pantallas existentes. Probar reloj controlado,
+   medianoche y cambios de zona. Al reabrir o reiniciar, combinar
+   vencimientos perdidos en una sola lectura por ítem.
+
 El ensayo de fases separó espera, lectura y persistencia en 40 trabajos
 SNMP con el laboratorio existente. Conserva el orden de planificación,
 intervalos y tiempos mínimos de CLI. Una línea base breve con vencimientos

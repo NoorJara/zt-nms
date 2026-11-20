@@ -10,6 +10,7 @@ import asyncio
 import fcntl
 import json
 import os
+import resource
 import time
 from uuid import uuid4
 
@@ -49,6 +50,7 @@ class MeasuredPoller(Poller):
                 "samples": len(res.numeric),
                 "queue_ms": round(res.queue_ms, 3),
                 "read_ms": round(res.read_ms, 3),
+                "process_ms": round(res.process_ms, 3),
                 "persist_ms": round(res.persist_ms, 3),
             }
         )
@@ -115,7 +117,9 @@ async def measure(settings: Settings, sustained_seconds: int = 0) -> dict[str, o
             poller = MeasuredPoller(
                 sessions, settings.model_copy(update={"poller_max_inflight": cap})
             )
+            cpu_started = time.process_time()
             started = await sustained(poller, sustained_seconds)
+            cpu_seconds = time.process_time() - cpu_started
             if len(poller.measurements) != started:
                 raise RuntimeError("Some scheduled jobs did not finish")
             async with sessions() as db:
@@ -140,6 +144,8 @@ async def measure(settings: Settings, sustained_seconds: int = 0) -> dict[str, o
                 "tick_s": TICK_S,
                 "cap": cap,
                 "started_jobs": started,
+                "cpu_seconds": round(cpu_seconds, 3),
+                "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                 "persisted_samples": len(rows),
                 "sample_timestamps": timestamps,
                 "jobs": poller.measurements,

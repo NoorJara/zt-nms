@@ -623,6 +623,38 @@ vencimiento natural (`job-1795199601860-596278216`), sin ejecutar
 pruebas. El intento de diff completo `job-1795199437703-596278215`
 agotó su plazo y se excluye. Ruff y mypy terminaron con 0.
 
+### M16 · Cuatro fases y reutilización de cupos
+
+- Espera, lectura de red, procesamiento y persistencia se miden por
+  trabajo. Se conserva la semántica histórica de `duration_ms`.
+  Desarrollo actualizado con `make up` (0), servicios saludables y HTTP 200.
+  Las 22 pruebas dirigidas terminaron con 0. Con dos cupos SNMP y
+  cuatro tareas, dos entran y dos esperan. En éxito, error, timeout
+  simulado y cancelación en curso, el siguiente lector entra sin
+  otro tick mientras el segundo cupo sigue ocupado. Las pruebas de
+  carril CLI permanecen verdes.
+- Laboratorio con cuatro destinos y vencimientos naturales durante
+  135 s, código 0. 12 trabajos, 9 muestras de 9 esperadas de agentes
+  con respuesta y 3 intentos sin respuesta. Cadencia observada
+  61,901–62,014 s para 60 s configurados; CPU 6,779 s y RSS máxima
+  128.644 KiB del proceso de prueba. Medianas con respuesta
+  espera 94,479 ms, lectura 1.640,791 ms, procesamiento 0,018 ms y
+  persistencia 13,536 ms. `/tmp/zt-m16-four-phases.json`.
+- Antigravity Flash Medium revisó propuesta y diff en
+  `job-1795200568852-596278217` y `job-1795200701995-596278218`.
+  La reanudación inmediata comprobada aplica a trabajos admitidos.
+  Los que el planificador omite, por ejemplo por cupos CLI o por
+  nodo, se reconsideran en un tick posterior. El revisor no ejecutó pruebas.
+- «Cómo recolectar» ya define frecuencias por categoría y herencia
+  global → sitio → rol → nodo. En general parte de 300 s. Discovery
+  usa esa política al sugerir intervalos, y el poller respeta el valor
+  guardado por ítem. La vista previa masiva actual modifica flags de
+  discovery. Quedan programación semanal, previsión y visualización
+  explícita de pausas. El benchmark pendiente ya incluye aislamiento,
+  agentes mudos y estadísticas de recursos reutilizables, pero crea
+  otro simulador. La corrida anterior reutilizó ADR-069 y el diff de
+  `scripts/bench_poller.py` permanece intacto.
+
 ### Fuentes de datos y transporte
 
 El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.
