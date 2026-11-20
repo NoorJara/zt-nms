@@ -8,6 +8,7 @@ fetched on demand by the detail panels through the validator.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,6 +46,63 @@ class _Edge:
     confidence: float = 1.0  # LLDP is certain by definition
     link_id: int = 0  # topology_link.id for inferred links
     evidence: str = ""
+
+
+def _port_pair[T](a: T, a_port: str, b: T, b_port: str) -> frozenset[tuple[T, str]]:
+    return frozenset({(a, canon_if(a_port)), (b, canon_if(b_port))})
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedHop:
+    source: int
+    source_port: str
+    target: int
+    target_port: str
+    reciprocal: bool
+
+
+def alternate_path(rows: list[LldpNeighbor], selected: LldpNeighbor) -> list[ObservedHop]:
+    """Shortest LLDP path after removing observations using either selected port."""
+    target = selected.remote_node_id
+    if target is None:
+        return []
+    source = selected.node_id
+    removed = _port_pair(source, selected.local_if, target, selected.remote_if)
+    adj: dict[int, dict[int, LldpNeighbor]] = {}
+    directions: dict[frozenset[tuple[int, str]], set[int]] = {}
+    for row in rows:
+        a, b = row.node_id, row.remote_node_id
+        if b is None or a == b or row.state != "active":
+            continue
+        if not canon_if(row.local_if) or not canon_if(row.remote_if):
+            continue
+        pair = _port_pair(a, row.local_if, b, row.remote_if)
+        if not pair.isdisjoint(removed):
+            continue
+        directions.setdefault(pair, set()).add(a)
+        adj.setdefault(a, {}).setdefault(b, row)
+        adj.setdefault(b, {}).setdefault(a, row)
+
+    queue = deque([source])
+    previous: dict[int, ObservedHop | None] = {source: None}
+    while queue and target not in previous:
+        a = queue.popleft()
+        for b, row in sorted(adj.get(a, {}).items()):
+            if b in previous:
+                continue
+            local, remote = row.local_if, row.remote_if
+            if row.node_id != a:
+                local, remote = remote, local
+            pair = _port_pair(a, local, b, remote)
+            previous[b] = ObservedHop(a, local, b, remote, len(directions[pair]) == 2)
+            queue.append(b)
+
+    path: list[ObservedHop] = []
+    hop = previous.get(target)
+    while hop is not None:
+        path.append(hop)
+        hop = previous[hop.source]
+    return path[::-1]
 
 
 def _node_id(node_id: int) -> str:
@@ -242,7 +300,7 @@ async def build_graph(
                     "seen_by": [],
                 },
             )["seen_by"].append(nodes[r.node_id].label)
-        key = frozenset({(a, canon_if(r.local_if)), (b, canon_if(r.remote_if))})
+        key = _port_pair(a, r.local_if, b, r.remote_if)
         edge = edges.get(key)
         if edge is None:
             edge = edges[key] = _Edge(a, b, r.local_if, r.remote_if)

@@ -1216,3 +1216,19 @@ siguientes se conservan para cuando exista una fuente SQL concreta.
 **Roadmap.** M12 provee el marco de fuentes. M8 y ADR-067/073 proveen la
 actualización de inventario. M14 conserva la conversión de ítems y
 umbrales de Zabbix/PRTG. Los adaptadores SQL amplían M12 y reutilizan M8.
+
+## ADR-077 · 2026-11-20 · Camino alternativo observado en LLDP (M13)
+
+El detalle de un enlace activo con nodos y puertos conocidos permite
+buscar otro camino LLDP. La consulta reutiliza el mismo criterio de
+normalización de puertos del grafo y excluye observaciones de cualquiera
+de los dos puertos seleccionados. Un recorrido por amplitud devuelve el
+camino de menos saltos y distingue un enlace paralelo directo de un
+camino con nodos intermedios. Los saltos vistos desde un extremo se
+identifican en el resultado.
+
+El cálculo lee las observaciones locales y excluye los vecinos perdidos,
+los extremos sin identificar y los enlaces inferidos. No son pruebas
+de reenvío, diversidad física, disponibilidad o conmutación. El impacto
+de un nodo conserva su análisis existente. Correlacionar un LSP con
+Neo4j requiere la ruta MPLS, el mapa y los caminos reales de referencia.

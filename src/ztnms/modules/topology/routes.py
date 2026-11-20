@@ -13,6 +13,7 @@ from sqlalchemy.orm import aliased
 
 from ztnms.core import auth, impact, pipeline
 from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
+from ztnms.modules.cli.parsers.lldp import canon_if
 from ztnms.modules.topology import graph as graph_mod
 from ztnms.modules.topology import health as health_mod
 from ztnms.web.app import render
@@ -207,8 +208,48 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
         node=node,
         remote=remote,
         verdict=verdict,
+        can_check_alternative=_can_check_alternative(row),
         live=live,
         validators=_validators_active(request),
+    )
+
+
+def _can_check_alternative(row: LldpNeighbor) -> bool:
+    return (
+        row.state == "active"
+        and row.remote_node_id is not None
+        and row.remote_node_id != row.node_id
+        and bool(canon_if(row.local_if))
+        and bool(canon_if(row.remote_if))
+    )
+
+
+@pages.get("/panel/link/{neighbour_id}/alternative")
+async def link_alternative(request: Request, db: DB, info: Reader, neighbour_id: int) -> Response:
+    row = await db.get(LldpNeighbor, neighbour_id)
+    if row is None:
+        raise HTTPException(404, "Enlace no encontrado.")
+    available = _can_check_alternative(row)
+    path: list[graph_mod.ObservedHop] = []
+    labels: dict[int, str] = {}
+    if available:
+        active = await db.scalars(
+            select(LldpNeighbor)
+            .where(LldpNeighbor.state == "active", LldpNeighbor.remote_node_id.is_not(None))
+            .order_by(LldpNeighbor.id)
+        )
+        path = graph_mod.alternate_path(list(active), row)
+        ids = {node_id for hop in path for node_id in (hop.source, hop.target)}
+        if ids:
+            nodes = await db.scalars(select(Node).where(Node.id.in_(ids)))
+            labels = {node.id: node.label for node in nodes}
+    return render(
+        request,
+        "topology/_link_alternative.html",
+        info,
+        available=available,
+        path=path,
+        labels=labels,
     )
 
 

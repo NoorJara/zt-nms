@@ -8,6 +8,12 @@
 <p class="link-state"><span class="lv lv-{{ {'down': 'down', 'degraded': 'degraded', 'ok': 'ok', 'warn': 'warn', 'unknown': 'na'}[verdict.state] }}">{{ verdict.headline }}</span>
   {% if verdict.reason %}<span class="small">{{ verdict.reason }}</span>{% endif %}
   <span class="muted small">(datos guardados: operStatus y Rx de los dos extremos, estado de los nodos y LLDP)</span></p>
+{% if can_check_alternative %}
+<button type="button" class="btn secondary"
+        hx-get="/m/topology/panel/link/{{ row.id }}/alternative"
+        hx-target="next .link-alternative" hx-disabled-elt="this">Buscar otro camino LLDP</button>
+<div class="link-alternative" role="status"></div>
+{% endif %}
 {% if live %}
 <p>{{ badge(live.level) }} <span class="small muted">lectura SNMP en vivo de ambos extremos</span></p>
 <table class="table compact">

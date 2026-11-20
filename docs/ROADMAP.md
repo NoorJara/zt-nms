@@ -28,7 +28,7 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M10 · Discovery por perfil y selección masiva | Parcial | Tablas ampliadas, catálogo, políticas, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB y walks reales de Huawei; confirmar alcance original o reducido. |
 | M11 · Perfiles de transporte | Parcial | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
-| M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto LLDP local y caminos Neo4j por separado en `core/impact.py` y `datasources`. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
+| M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. Caminos Neo4j por separado. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
 | M14 · Migración Zabbix/PRTG | Pendiente | Importación general de inventario reutilizable. | Adaptadores, normalización de ítems/umbrales y ensayo de paridad con 100 hosts. | Herramienta de origen, exportaciones o API de prueba y equivalencias. |
 | M15 · Anomalías, RAG y agente | Pendiente | pgvector e infraestructura de datos reutilizable. | Inferencia opcional, RAG con citas, detección de una anomalía y herramientas de lectura. | Fuentes autorizadas, backend y presupuesto. |
 | M16 · Escala de 1.000 nodos | Parcial | Pool, COPY, compresión/retención y sharding. [Ensayo 50 nodos](bench/poller-m6.md) con 73,5 % de muestras teóricas. | Resolver déficit y telemetría, medir 1.000 nodos a 60 s durante 24 h y publicar dimensionamiento. | Carga, hardware y objetivos operativos representativos. |
@@ -100,7 +100,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
    referencia, más un grafo de solo lectura con caminos contrastables.
    Esto permite cerrar los criterios de M11 y M12 con evidencia real.
 3. **Preparar la evolución.** Corregir la medición y cadencia antes del
-   benchmark de M16. La correlación M13 requiere la validación de M12.
+   benchmark de M16. La correlación combinada de M13 requiere validar los datos MPLS y M12.
    Priorizar los importadores M14 según el origen elegido y evaluar M15
    con corpus, backend y presupuesto acordados.
 
@@ -349,6 +349,13 @@ la actualización masiva de M8.
   * "Si cae el enlace MW entre FS792 y ZM431, ¿qué PEs quedan sin conectividad?"
   * "¿Tiene FS792 ruta de backup de transporte?" (paths alternativos en Neo4j).
 - Mapa de redundancia: mostrar caminos de backup en ambas capas.
+**Disponible en el grafo local.** En el detalle de un enlace LLDP activo,
+«Buscar otro camino LLDP» excluye sus dos puertos y muestra el itinerario
+conocido, o la ausencia de otro camino observado. La información por
+puerto y las observaciones unilaterales quedan visibles. Esto cubre una
+parte del análisis de redundancia local.
+[ADR-077](DECISIONS.md#adr-077--2026-11-20--camino-alternativo-observado-en-lldp-m13).
+
 **Terminado cuando:** se puede consultar la ruta de un LSP y ver cada hop IP + TX;
 el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 

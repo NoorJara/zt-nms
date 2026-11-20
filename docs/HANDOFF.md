@@ -466,6 +466,29 @@ recrea y el ejercicio de caída requiere una ventana exclusiva.
   conserva la contraseña temporal original después de su cambio.
   La demo no recibe traps UDP.
 
+### M13 · Camino alternativo en el grafo LLDP
+
+Desde Topología, el detalle de un enlace permite excluir sus dos
+puertos y buscar otro camino entre sus extremos. El resultado separa
+un enlace paralelo directo de un itinerario con nodos intermedios e
+identifica los saltos vistos por un solo extremo. Usa las observaciones
+LLDP guardadas, sin deducir reenvío de servicio.
+[ADR-077](DECISIONS.md#adr-077--2026-11-20--camino-alternativo-observado-en-lldp-m13).
+
+- 31 pruebas dirigidas aprobaron (0). La integración HTTP con filas
+  sintéticas comprobó anillo, paralelos, vecinos perdidos y falta de
+  alternativa. No alteró los simuladores. Ruff y mypy pasaron (0).
+- `make up` y la actualización de la demo terminaron con código 0.
+  Ambos readiness devolvieron HTTP 200. Pendiente comparar desde la
+  sesión de operador el desvío L2 → L1 + L3.
+- Antigravity Flash Medium contrastó el diseño en `job-1795189319798-596278205`.
+  Señaló paralelos, unilateralidad y la diferencia con el reenvío real.
+  Los intentos del diff `job-1795189741846-596278206` y
+  `job-1795190038687-596278207` agotaron sus plazos y no cuentan.
+- M13 sigue parcial. Faltan segmentos MPLS con etiquetas y next-hop
+  contrastados, pares de sitios y tramos del grafo real, y datos de
+  afectación y redundancia de servicios.
+
 ### Fuentes de datos y transporte
 
 El operador confirmó el 2026-11-20 que la fuente actual es Neo4j.

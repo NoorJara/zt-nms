@@ -364,7 +364,9 @@ PE-RAN (Huawei), R6K (Ericsson), ATN y ACSR (Huawei acceso), transporte (Raiseco
 4. Acepte las identidades pendientes en **CLI → Identidad SSH** y abra
    **Topología → Vecinos LLDP**. Compare los puertos y direcciones con
    el [plan generado](../lab/topo/generated/TOPOLOGY.md). En el grafo
-   active **Mostrar aislados** para ver `TXL06`.
+   active **Mostrar aislados** para ver `TXL06`. En el detalle de L2,
+   **Buscar otro camino LLDP** debe mostrar el desvío por PE-RAN-LAB2
+   con L1 y L3 cuando los tres enlaces están activos.
 5. En el lote, abra **Elegir qué monitorear**, seleccione interfaces UP
    y revise exclusiones por descripción. Use **Verificar el resultado**
    para comprobar la primera muestra. Permita hasta un intervalo de sondeo.
@@ -383,6 +385,7 @@ No use el puerto 8480 para cargar datos de este ejercicio.
 | M8 · Importación y actualización | Repetir Excel/CSV por IP sin duplicar. Actualizar solo los campos seleccionados y conservar identidad. | Matriz NOC y ADR-073 | Ejecutar el recorrido manual en el nuevo puerto. |
 | M3/M10 · Discovery y selección | Completo, parcial, fallido y primera muestra posterior a activación. Reintento sin nuevos ítems. | Recorridos anteriores `diagnostics`, `workflow` y topología | El parcial reproducible usa el límite de 12 PDUs en la base temporal del verificador. |
 | M4/M5/M7 · Grafo, alertas y recuperación | 7 enlaces, 5 recíprocos y 2 unilaterales, 1 nodo aislado. L2 DOWN/UP actualiza muestras, alertas y vecinos sin duplicarlos. | Recorrido L2 anterior, con muestras y alertas del simulador | Ensayar solo con el simulador reservado. Registrar aparte un trap UDP de equipo real. |
+| M13 · Camino alternativo LLDP | Distinguir anillo de tres saltos, enlace paralelo y ausencia de alternativa al perder un vecino. | Pruebas dirigidas con filas LLDP sintéticas | Comparar el camino de L2 con L1 + L3 en el ejercicio manual. La continuidad de un servicio requiere evidencia MPLS y de transporte. |
 | M11/M12 · Transporte | Evidencia RF por puerto y camino Neo4j con mapa de esquema | 35 pruebas dirigidas sobre `9aa5ee1`, grafo y casos RF ficticios | Walks RF y esquema y caminos del grafo real. |
 
 ### Demostración operativa aislada

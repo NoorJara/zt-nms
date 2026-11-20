@@ -108,3 +108,82 @@ def test_a_lost_link_does_not_count_as_a_backup(web: TestClient, settings: Setti
     # d - b was stale: the ring is broken, so losing a now isolates b, c (and d only via the PE)
     body = web.get(f"/api/v1/topology/impact/{ids['a']}").json()
     assert {n["id"] for n in body["isolated"]} == {ids["b"], ids["c"]}
+
+
+def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
+    web: TestClient, settings: Settings
+) -> None:
+    ids = run(_seed(settings))
+    login(web, make_user(settings, UserRole.VIEWER))
+
+    async def arrange(*, parallel: bool = False, stale: bool = False) -> tuple[int, int]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                ring = await db.scalar(
+                    select(LldpNeighbor).where(
+                        LldpNeighbor.node_id == ids["pe"],
+                        LldpNeighbor.remote_node_id == ids["a"],
+                    )
+                )
+                bridge = await db.scalar(
+                    select(LldpNeighbor).where(
+                        LldpNeighbor.node_id == ids["b"],
+                        LldpNeighbor.remote_node_id == ids["c"],
+                    )
+                )
+                assert ring is not None
+                assert bridge is not None
+                if not parallel and not stale:
+                    db.add(
+                        LldpNeighbor(
+                            node_id=ids["a"],
+                            local_if="p0",
+                            remote_node_id=ids["pe"],
+                            remote_if="E 0",
+                            remote_chassis_id="reverse",
+                            remote_port_id="p0",
+                            state="active",
+                        )
+                    )
+                if parallel:
+                    db.add(
+                        LldpNeighbor(
+                            node_id=ids["a"],
+                            local_if="p10",
+                            remote_node_id=ids["pe"],
+                            remote_if="e10",
+                            remote_chassis_id="parallel",
+                            remote_port_id="p10",
+                            state="active",
+                        )
+                    )
+                if stale:
+                    adjacencies = await db.scalars(
+                        select(LldpNeighbor).where(LldpNeighbor.node_id == ids["d"])
+                    )
+                    for row in adjacencies:
+                        row.state = "stale"
+                await db.commit()
+                return ring.id, bridge.id
+        finally:
+            await engine.dispose()
+
+    ring, bridge = run(arrange())
+    assert "Buscar otro camino LLDP" in web.get(f"/m/topology/panel/link/{ring}").text
+    route = f"/m/topology/panel/link/{ring}/alternative"
+    response = web.get(route)
+    assert response.status_code == 200
+    assert "Camino observado de 3 saltos" in response.text
+    assert "visto desde un extremo" in response.text
+    assert (
+        "Sin otro camino en el grafo LLDP registrado"
+        in web.get(f"/m/topology/panel/link/{bridge}/alternative").text
+    )
+    run(arrange(stale=True))
+    assert "Sin otro camino en el grafo LLDP registrado" in web.get(route).text
+    run(arrange(parallel=True))
+    parallel = web.get(route).text
+    assert "Enlace paralelo observado" in parallel
+    assert "<code>e10</code>" in parallel
+    assert "<code>p10</code>" in parallel
