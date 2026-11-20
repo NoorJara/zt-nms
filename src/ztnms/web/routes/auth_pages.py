@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 
 from ztnms.core import auth, node_interfaces
 from ztnms.core.logging import get_logger
+from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, SESSION_COOKIE, CurrentSession, get_state, optional_session
@@ -119,6 +120,9 @@ async def home(request: Request, db: DB, info: CurrentSession) -> Response:
         "home.html",
         info,
         modules=state.modules.modules,
+        can_add=state.modules.get("discovery") is not None
+        and UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]),
+        topology_active=state.modules.get("topology") is not None,
         **await _panels(request, db, info),
     )
 

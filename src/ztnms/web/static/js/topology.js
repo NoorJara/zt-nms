@@ -9,6 +9,8 @@
   var form = document.getElementById("topo-filters");
   var detail = document.getElementById("detail");
   var status = document.getElementById("topo-status");
+  var picker = document.getElementById("topo-elements");
+  var detailsButton = document.getElementById("topo-details-button");
 
   function setDetailText(text) {
     detail.textContent = "";
@@ -38,7 +40,7 @@
 
   function layout() {
     var name = form.elements.layout.value || "cose";
-    var opts = { name: name, animate: false, padding: 30, fit: true };
+    var opts = { name: name, animate: false, padding: 35, fit: true, nodeDimensionsIncludeLabels: true };
     if (name === "cose") { opts.nodeRepulsion = function () { return 9000; }; opts.idealEdgeLength = function () { return 110; }; }
     cy.layout(opts).run();
   }
@@ -47,10 +49,33 @@
     var meta = graph.meta;
     fillSelect(form.elements.site, meta.filters.sites);
     fillSelect(form.elements.vendor, meta.filters.vendors);
-    status.textContent = meta.nodes + " nodos · " + meta.edges + " enlaces LLDP";
+    status.textContent = meta.nodes + " nodos · " + meta.edges + " enlaces";
     document.getElementById("topo-empty").hidden = meta.nodes > 0;
     cy.elements().remove();
     cy.add(graph.elements.nodes.concat(graph.elements.edges));
+    var previous = picker.value;
+    var nodes = new Map(graph.elements.nodes.map(function (item) { return [item.data.id, item.data]; }));
+    picker.replaceChildren();
+    [
+      { label: "Nodos", items: graph.elements.nodes },
+      { label: "Enlaces", items: graph.elements.edges }
+    ].forEach(function (group) {
+      if (!group.items.length) { return; }
+      var options = document.createElement("optgroup");
+      options.label = group.label;
+      group.items.forEach(function (item) {
+        var d = item.data;
+        var label = d.source
+          ? nodes.get(d.source).label + " · " + d.label + " · " + nodes.get(d.target).label
+          : d.label + (d.mgmt_ip ? " · " + d.mgmt_ip : "");
+        options.appendChild(new Option(label, d.id));
+      });
+      picker.appendChild(options);
+    });
+    if (Array.from(picker.options).some(function (option) { return option.value === previous; })) {
+      picker.value = previous;
+    }
+    picker.disabled = detailsButton.disabled = !picker.options.length;
     layout();
   }
 
@@ -59,7 +84,9 @@
     fetch("/api/v1/topology/graph?" + query(), { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
       .then(render)
-      .catch(function (e) { status.textContent = "No se pudo cargar el grafo: " + e.message; });
+      .catch(function (e) {
+        status.textContent = "No se pudo actualizar la topología (" + e.message + "). Cambie un filtro o recargue la página.";
+      });
   }
 
   function externalPanel(d) {
@@ -91,7 +118,9 @@
       style: [
         { selector: "node", style: {
           "background-color": function (n) { return COLORS[n.data("status")] || COLORS.unmonitored; },
-          label: "data(label)", color: "#344054", "font-size": 11, "text-valign": "bottom", "text-margin-y": 4,
+          label: "data(label)", color: "#172b38", "font-size": 12, "font-weight": 600,
+          "text-wrap": "wrap", "text-max-width": 145, "text-valign": "bottom", "text-margin-y": 6,
+          "text-background-color": "#fff", "text-background-opacity": 0.9, "text-background-padding": 2,
           width: 26, height: 26, "border-width": 2, "border-color": "#fff" } },
         { selector: "node.external", style: { shape: "diamond", "background-color": "#fff", "border-color": "#98a2b3", "border-width": 2, "border-style": "dashed" } },
         { selector: "node.external.broken", style: { "border-color": "#b42318", "background-color": "#fee4e2", "border-width": 3 } },
@@ -123,18 +152,27 @@
       tip.hidden = false;
     });
     cy.on("mouseout", "edge", function () { if (tip) { tip.hidden = true; } });
-    cy.on("tap", "node", function (evt) {
-      var d = evt.target.data();
-      if (d.status === "external") { externalPanel(d); return; }
-      if (d.status === "pop") { popPanel(d); return; }
-      ajax("/m/topology/panel/node/" + d.node_id, "Cargando nodo…");
-    });
-    cy.on("tap", "edge", function (evt) {
-      if (evt.target.data("kind") === "descriptor" || evt.target.data("kind") === "transport") {
-        ajax("/m/topology/panel/descriptor/" + evt.target.data("link_id"), "Cargando enlace inferido…");
-        return;
+    function inspect(element) {
+      var d = element.data();
+      picker.value = d.id;
+      if (element.isNode()) {
+        if (d.status === "external") { externalPanel(d); return; }
+        if (d.status === "pop") { popPanel(d); return; }
+        ajax("/m/topology/panel/node/" + d.node_id, "Cargando nodo…");
+      } else if (d.kind === "descriptor" || d.kind === "transport") {
+        ajax("/m/topology/panel/descriptor/" + d.link_id, "Cargando enlace inferido…");
+      } else {
+        ajax("/m/topology/panel/link/" + d.neighbour_id, "Leyendo el enlace en vivo (SNMP, unos segundos)…");
       }
-      ajax("/m/topology/panel/link/" + evt.target.data("neighbour_id"), "Leyendo el enlace en vivo (SNMP, unos segundos)…");
+    }
+    cy.on("tap", "node, edge", function (evt) { inspect(evt.target); });
+    document.getElementById("topo-detail-picker").addEventListener("submit", function (event) {
+      event.preventDefault();
+      var element = cy.getElementById(picker.value);
+      if (!element.length) { return; }
+      cy.elements(":selected").unselect();
+      element.select();
+      inspect(element);
     });
     form.addEventListener("change", function (e) { if (e.target.name === "layout") { layout(); } else { load(); } });
     form.addEventListener("submit", function (e) { e.preventDefault(); load(); });

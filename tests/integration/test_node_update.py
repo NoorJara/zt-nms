@@ -519,7 +519,9 @@ def test_identify_by_name_ambiguity_the_template_and_permissions(settings: Setti
             # the screen adapts to the mode, and the help says which columns each operation needs
             assert "Actualizar nodos existentes" in c.get("/m/discovery/bulk?mode=update").text
             assert "Obligatorio:" in c.get("/m/discovery/bulk?mode=update").text
-            assert "Lo mínimo para cada nodo es su" in c.get("/m/discovery/bulk").text
+            create_help = c.get("/m/discovery/bulk").text
+            assert "Cada fila requiere una IP de gestión" in create_help
+            assert "reglas de nomenclatura" in create_help
         with client_for(settings, MODULES) as v:
             login(v, viewer)
             assert (

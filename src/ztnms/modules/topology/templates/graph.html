@@ -6,11 +6,10 @@
 {% endblock %}
 {% block content %}
 <h1>Topología de red</h1>
-<p class="muted">Grafo de los vecinos <strong>LLDP descubiertos por CLI</strong> (no es un mapa geográfico). Pulse un nodo o un enlace para ver su detalle;
-el enlace se lee en vivo por SNMP en ambos extremos. <a href="/m/topology/neighbours">Ver como lista</a></p>
-<form id="topo-filters" class="row" autocomplete="off">
-  <label>POP <select name="site"><option value="">(todos)</option></select></label>
-  <label>Vendor <select name="vendor"><option value="">(todos)</option></select></label>
+<p class="muted">Vecinos LLDP descubiertos por CLI y enlaces inferidos por descripción. <a href="/m/topology/neighbours">Ver vecinos como lista</a></p>
+<form id="topo-filters" class="row topo-tools" autocomplete="off">
+  <label>Sitio <select name="site"><option value="">Todos</option></select></label>
+  <label>Fabricante <select name="vendor"><option value="">Todos</option></select></label>
   <label>Estado
     <select name="status"><option value="">(todos)</option>
       <option value="up">UP</option><option value="warning">WARNING</option><option value="down">DOWN</option><option value="unmonitored">sin monitorear</option>
@@ -22,18 +21,26 @@ el enlace se lee en vivo por SNMP en ambos extremos. <a href="/m/topology/neighb
   <label class="check"><input type="checkbox" name="hide_transport" value="1"> Ocultar capa de transporte (radio)</label>
   <span id="topo-status" class="muted small" role="status"></span>
 </form>
-<p class="small legend">
-  <span class="lv lv-ok">UP / enlace OK</span> <span class="lv lv-warn">WARNING / enlace dudoso</span> <span class="lv lv-down">DOWN</span>
-  <span class="lv lv-na">sin monitorear / sin datos</span> · rombo punteado = vecino que no está en zt-nms · línea punteada = perdido o visto por un solo extremo ·
-  <span class="lv lv-down">rojo continuo grueso = enlace DOWN o sin luz</span>
-  <span class="lv lv-degraded">naranja = potencia Rx degradada</span> (verde = OK, gris = sin datos; con el vecino fuera de zt-nms, rombo y línea punteada rojos si el puerto local está caído o sin luz) ·
-  <span class="lv lv-warn">línea violeta a trazos = inferido de la descripción de la interfaz (confianza menor que LLDP)</span>,
-  <span class="lv lv-degraded">línea de puntos gruesa = enlace de transporte (puerto de radio)</span>, hexágono = POP
-</p>
+<details class="topo-legend small" open>
+  <summary>Leyenda de topología</summary>
+  <ul>
+    <li><span class="lv lv-ok">Operativo</span> <span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span></li>
+    <li>Línea gruesa: puerto caído o sin luz. Naranja: potencia Rx degradada.</li>
+    <li>Línea punteada: vecino observado por un extremo. Trazos: vecindad perdida o inferencia por descripción.</li>
+    <li>Puntos gruesos: transporte. Rombo: vecino externo. Hexágono: sitio inferido.</li>
+  </ul>
+</details>
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
 <div class="topo-layout">
   <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
-  <aside id="detail" class="card topo-detail" aria-live="polite"><p class="muted">Seleccione un nodo o un enlace.</p></aside>
+  <aside class="card topo-detail" aria-label="Detalle de topología">
+    <h2>Detalle de topología</h2>
+    <form id="topo-detail-picker" class="form topo-detail-picker">
+      <label>Nodo o enlace <select id="topo-elements" disabled></select></label>
+      <div><button type="submit" id="topo-details-button" disabled>Ver detalle</button> <span class="muted small">LLDP consulta los puertos por SNMP.</span></div>
+    </form>
+    <div id="detail" aria-live="polite"><p class="muted">Seleccione en el grafo o en la lista.</p></div>
+  </aside>
 </div>
-<p id="topo-empty" class="muted" hidden>Todavía no hay enlaces LLDP. Se descubren por CLI: el nodo necesita método y credencial CLI (pestaña «CLI»).</p>
+<p id="topo-empty" class="muted" hidden>No hay nodos para esta combinación. Pruebe «Mostrar nodos sin vecinos» o cambie los filtros. Para descubrir LLDP, revise el acceso CLI en <a href="/inventory/nodes">Inventario → Nodos</a>.</p>
 {% endblock %}

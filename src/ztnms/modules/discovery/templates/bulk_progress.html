@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Importación en curso{% endblock %}
+{% block head %}<script src="/static/js/view_refresh.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Importación</h1>
+<p id="import-progress-notice" class="alert warn" role="status" hidden>No se pudo actualizar el progreso. Se conserva el último resultado recibido. Recargue si el aviso persiste.</p>
 <div id="import-progress">{% include "discovery/_bulk_progress.html" %}</div>
 {% endblock %}

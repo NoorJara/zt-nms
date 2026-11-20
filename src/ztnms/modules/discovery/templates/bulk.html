@@ -38,18 +38,20 @@
 </section>
 <section class="card">
   <h2>Columnas de la plantilla de actualización</h2>
-  <table class="table compact">
+  <div class="table-wrap"><table class="table compact">
     <thead><tr><th>Columna</th><th>Qué es</th><th>Dueño del dato</th></tr></thead>
     <tbody>{% for col, label, owner in update_columns %}<tr><td><code>{{ col }}</code></td><td class="small">{{ label }}</td><td class="small">{{ owner }}</td></tr>{% endfor %}</tbody>
-  </table>
+  </table></div>
 </section>
 {% else %}
-<p class="muted">Pegue una lista o suba un CSV / Excel. Lo mínimo para cada nodo es su <code>ip_gestion</code>; el <strong>sitio</strong> (nemónico, p. ej. <code>ZL508</code>) puede venir en el archivo o <strong>obtenerse del nombre del nodo</strong> con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (p. ej. <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>); la vista previa muestra el resultado y le deja <strong>corregirlo</strong> antes de confirmar. Si el sitio no existe, se crea. Todo nodo importado pasa por el discovery completo. Nada se agrega hasta confirmar la vista previa.</p>
+<p>Suba un CSV o Excel, o pegue una lista. La vista previa muestra qué se agregará y permite corregir el sitio antes de confirmar. Después del discovery podrá elegir qué monitorear.</p>
+<details class="advanced"><summary>Formato y reglas de sitio</summary>
+<p class="muted small">Cada fila requiere una IP de gestión. El sitio puede venir en el archivo o derivarse con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (por ejemplo <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>). Si el sitio indicado no existe, se crea al confirmar.</p>
 <ul class="muted small">
   <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen y los nodos traen su sitio, va directo a la vista previa; si no, le deja asignarlas.</li>
   <li>Sin encabezado, el orden es: <code>{{ columns | join(', ') }}</code> (<code>sitio</code> es el nemónico; también se acepta el nombre).</li>
-  <li>Qué monitorear <strong>no se elige aquí</strong>: primero se importa y se descubre, y después se elige en masa sobre lo observado.</li>
 </ul>
+</details>
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
@@ -79,10 +81,10 @@
   <h2>Columnas de la plantilla</h2>
   <p class="muted small">La plantilla CSV trae estas columnas en este orden (solo <code>ip_gestion</code> y <code>sitio</code> son obligatorias). Las credenciales se eligen por
     <strong>nombre de una ya guardada</strong>, nunca con texto libre ni claves en el archivo.</p>
-  <table class="table compact">
+  <div class="table-wrap"><table class="table compact">
     <thead><tr><th>Columna</th><th>¿Obligatoria?</th><th>Qué es</th></tr></thead>
     <tbody>{% for col, req, doc in template_columns %}<tr><td><code>{{ col }}</code></td><td>{{ req }}</td><td class="small">{{ doc }}</td></tr>{% endfor %}</tbody>
-  </table>
+  </table></div>
 </section>
 {% endif %}
 {% endblock %}

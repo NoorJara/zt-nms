@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_cli_chain.html" import chain_selects with context %}
 {% block title %}CLI · {{ node.label }}{% endblock %}
+{% block head %}<script src="/static/js/cli_console.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>CLI de {{ node.label }}</h1>
 <p><a href="/inventory/nodes/{{ node.id }}">← Volver al nodo</a></p>

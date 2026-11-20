@@ -4,12 +4,12 @@
 {%- endmacro %}
 {% macro meter(pct) -%}
 {% if pct is none %}<span class="muted">n/d</span>{% else %}
-<meter class="meter" min="0" max="100" low="75" high="90" optimum="10" value="{{ pct }}" aria-label="{{ pct }}%">{{ pct }}%</meter> {{ '%.0f' | format(pct) }}%
+<meter class="meter" min="0" max="100" low="75" high="90" optimum="10" value="{{ pct }}" aria-hidden="true"></meter> {{ '%.0f' | format(pct) }}%
 {%- endif %}
 {%- endmacro %}
-{% if alerting_active %}
-<section class="card">
+<section class="card overview-panel">
   <h2>Alertas activas</h2>
+  {% if alerting_active %}
   <div class="tiles">
     {{ tile('Críticas', alerts.critical, '/m/alerting/?severity=critical', 'tile-down' if alerts.critical else 'tile-ok') }}
     {{ tile('Avisos', alerts.warning, '/m/alerting/?severity=warning', 'tile-warn' if alerts.warning else 'tile-ok') }}
@@ -17,11 +17,11 @@
     {{ tile('Reconocidas', alerts.acknowledged, '/m/alerting/', 'tile-na') }}
   </div>
   <p class="muted small">Sin reconocer, por severidad. <a href="/m/alerting/">Ver alertas</a> · <a href="/m/alerting/traps">traps recibidos</a></p>
+  {% else %}<p class="muted">El módulo de alertas está desactivado.</p>{% endif %}
 </section>
-{% endif %}
 <div class="grid-2">
-<section class="card">
-  <h2>Nodos</h2>
+<section class="card overview-panel">
+  <h2>Cobertura de nodos</h2>
   <div class="tiles">
     {{ tile('Total', nodes.total, '/inventory/nodes') }}
     {{ tile('UP', nodes.up, '/inventory/nodes?status=up', 'tile-ok') }}
@@ -29,22 +29,22 @@
     {{ tile('WARNING', nodes.warning, '/inventory/nodes?status=warning', 'tile-warn') }}
     {{ tile('Sin monitorear', nodes.unmonitored, '/inventory/nodes?status=unmonitored', 'tile-na') }}
   </div>
-  <p class="muted small">Estado por chequeo SNMP de <code>sysUpTime</code> (cada 5 min por defecto).</p>
+  <p class="muted small">UP, DOWN y WARNING reflejan el último chequeo de disponibilidad SNMP.</p>
 </section>
-<section class="card">
+<section class="card overview-panel">
   <h2>Interfaces</h2>
   {% set oob = False %}{% include "_if_tiles.html" %}
   <p class="muted small">«Activas»: operativas en el último discovery. Errores y potencias salen de las últimas lecturas del poller; «sin datos» = todavía no hay ítems activos de ese tipo. El <a href="/m/validators/">Validador</a> las lee en vivo.</p>
 </section>
 </div>
 <div class="grid-2">
-<section class="card">
+<section class="card overview-panel">
   <h2>Servidor zt-nms</h2>
-  <table class="table compact"><tbody>
-    <tr><th>CPU</th><td>{{ meter(server.cpu_percent) }} <span class="muted small">({{ server.cpus }} núcleos)</span></td></tr>
-    <tr><th>RAM</th><td>{{ meter(server.ram_percent) }} <span class="muted small">{% if server.ram_total_mb %}{{ server.ram_used_mb }} / {{ server.ram_total_mb }} MB{% endif %}</span></td></tr>
-    <tr><th>Disco</th><td>{{ meter(server.disk_percent) }} <span class="muted small">{% if server.disk_free_gb is not none %}{{ server.disk_free_gb }} GB libres{% endif %}</span></td></tr>
-    <tr><th>Uptime</th><td>{% if server.uptime_s is not none %}{{ server.uptime_s // 86400 }} d {{ (server.uptime_s % 86400) // 3600 }} h{% else %}n/d{% endif %}
+  <table class="table compact overview-stats"><tbody>
+    <tr><th scope="row">CPU</th><td>{{ meter(server.cpu_percent) }} <span class="muted small">({{ server.cpus }} núcleos)</span></td></tr>
+    <tr><th scope="row">RAM</th><td>{{ meter(server.ram_percent) }} <span class="muted small">{% if server.ram_total_mb %}{{ server.ram_used_mb }} / {{ server.ram_total_mb }} MB{% endif %}</span></td></tr>
+    <tr><th scope="row">Disco</th><td>{{ meter(server.disk_percent) }} <span class="muted small">{% if server.disk_free_gb is not none %}{{ server.disk_free_gb }} GB libres{% endif %}</span></td></tr>
+    <tr><th scope="row">Uptime</th><td>{% if server.uptime_s is not none %}{{ server.uptime_s // 86400 }} d {{ (server.uptime_s % 86400) // 3600 }} h{% else %}n/d{% endif %}
       <span class="muted small">· aplicación {{ server.app_uptime_s // 3600 }} h {{ (server.app_uptime_s % 3600) // 60 }} min</span></td></tr>
   </tbody></table>
   <p class="muted small">Visto desde el {{ server.scope }} donde corre la web.</p>
@@ -52,9 +52,9 @@
   {% if poller and poller.alive %}
   <p class="small"><span class="lv lv-ok">activo</span> última ronda hace {{ poller.age_s | int }} s · {{ poller.nodes }} nodos, {{ poller.items }} ítems, {{ poller.samples }} muestras · atraso máx. {{ '%.0f' | format(poller.lag_s) }} s{% if poller.errors %} · <span class="lv lv-warn">{{ poller.errors }} errores de lectura</span>{% endif %}</p>
   {% elif poller %}<p class="small"><span class="lv lv-down">detenido</span> sin rondas desde hace {{ (poller.age_s // 60) | int }} min: revise <code>zt-poller</code>.</p>
-  {% else %}<p class="small muted">El poller todavía no ha recolectado nada (active ítems en el catálogo de un nodo).</p>{% endif %}
+  {% else %}<p class="small muted">Aún no hay rondas del poller. Abra el catálogo de un nodo y elija qué monitorear.</p>{% endif %}
 </section>
-<section class="card">
+<section class="card overview-panel">
   <h2>Últimos eventos</h2>
   {% if events %}
   <ul class="events">

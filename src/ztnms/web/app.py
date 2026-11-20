@@ -111,6 +111,8 @@ def _asset_version() -> str:
         "js/catalog.js",
         "js/pop_map.js",
         "js/nav.js",
+        "js/view_refresh.js",
+        "js/cli_console.js",
         "js/credential_picker.js",
     ):
         path = WEB_DIR / "static" / rel

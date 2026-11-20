@@ -1,18 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Inicio{% endblock %}
+{% block head %}<script src="/static/js/view_refresh.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 {% if request.query_params.get('changed') %}<p class="alert ok">Contraseña actualizada.</p>{% endif %}
-<h1>Inicio</h1>
-<p class="muted small">{{ user.username }} · rol <strong>{{ role.label }}</strong> · se actualiza solo cada 30 s</p>
+<header class="overview-head">
+  <div><h1>Estado de la red</h1><p class="muted small">Actualización automática cada 30 s</p></div>
+  <div class="overview-actions">
+    {% if can_add %}
+    <a class="button-link primary" href="/m/discovery/bulk">Importar nodos</a>
+    <a class="button-link" href="/m/discovery/nodes/new">Agregar nodo</a>
+    {% else %}
+    <a class="button-link primary" href="/inventory/nodes">Ver nodos</a>
+    {% endif %}
+    {% if topology_active %}<a class="button-link" href="/m/topology/">Ver topología</a>{% endif %}
+  </div>
+</header>
 <div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>
 <div id="home-if-table" aria-live="polite" class="card"></div>
-<section class="card">
-  <h2>Módulos activos</h2>
+<details class="card overview-details">
+  <summary>Módulos activos</summary>
   {% if modules %}
   <table class="table compact">
-    <thead><tr><th>Módulo</th><th>Versión</th><th>Descripción</th></tr></thead>
+    <thead><tr><th scope="col">Módulo</th><th scope="col">Versión</th><th scope="col">Descripción</th></tr></thead>
     <tbody>
     {% for m in modules %}<tr><td>{{ m.name }}</td><td>{{ m.version }}</td><td>{{ m.description }}</td></tr>{% endfor %}
     </tbody>
@@ -20,5 +31,5 @@
   {% else %}
   <p class="muted">No hay módulos activos (<code>ZTNMS_MODULES</code> vacío).</p>
   {% endif %}
-</section>
+</details>
 {% endblock %}
