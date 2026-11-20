@@ -58,3 +58,26 @@ def test_save_policy_and_see_it_on_the_node(web: TestClient, settings: Settings)
     assert "auto" in html
     assert "Re-discovery cada (h)" in html
     assert web.get("/inventory/policies/role/inexistente").status_code == 404
+
+
+def test_collection_window_preview_preserves_node_exception(
+    web: TestClient, settings: Settings
+) -> None:
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    cred = create_credential(web, token, f"{PREFIX}window", version="v2c", community="zt-generic")
+    site = create_site(web, token, f"{PREFIX}Horario", cred)
+    node = add_node(web, token, "198.18.247.1", site, None)
+    url = f"/inventory/policies/site/{site}"
+    data = {"csrf_token": token, "poll_window": "5 22:00-06:00 America/Santiago"}
+    preview = web.post(url, data={**data, "preview": "1"})
+    assert preview.status_code == 200
+    assert "1 de 1 equipos cambian" in preview.text
+    assert "198.18.247.1" in preview.text
+    assert web.post(url, data=data).status_code == 303
+    node_url = f"/inventory/policies/node/{node}/field/poll_window"
+    preview = web.post(node_url, data={"csrf_token": token, "value": "siempre", "preview": "1"})
+    assert preview.status_code == 200
+    assert "Confirmar cambio" in preview.text
+    assert web.post(node_url, data={"csrf_token": token, "value": "siempre"}).status_code == 200
+    preview = web.post(url, data={**data, "poll_window": "6 22:00-06:00 UTC", "preview": "1"})
+    assert "0 de 1 equipos cambian" in preview.text

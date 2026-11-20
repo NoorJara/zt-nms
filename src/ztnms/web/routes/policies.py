@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth
+from ztnms.core import auth, weekly
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
 from ztnms.core.logging import get_logger
@@ -96,6 +97,57 @@ def _scope(value: str) -> pol.Scope:
         raise HTTPException(404, "Alcance desconocido.") from None
 
 
+PREVIEW_FIELDS = weekly.FIELDS | {k for k in pol.FIELD_LABELS if k.startswith("interval_")}
+
+
+async def _preview(
+    db: DB, scope: pol.Scope, target: dict[str, Any], proposed: dict[str, Any]
+) -> dict[str, Any]:
+    key = (scope.value, next(iter(target.values()), None))
+    policies = await db.scalars(select(Policy))
+    before = {pol.scope_key(p): p.settings for p in policies}
+    after = {**before, key: proposed}
+    query = (
+        select(Node.id, Node.site_id, Node.role, Node.display_name, Node.mgmt_ip)
+        .where(Node.origin != "internal")
+        .order_by(Node.id)
+    )
+    for column, value in target.items():
+        query = query.where((Node.id if column == "node_id" else getattr(Node, column)) == value)
+    nodes = (await db.execute(query)).all()
+    now = datetime.now(UTC)
+    openings: dict[str, str] = {}
+    examples: list[tuple[str, list[tuple[Any, ...]]]] = []
+    changed = 0
+    fields = sorted(PREVIEW_FIELDS & (before.get(key, {}).keys() | proposed.keys()))
+    for nid, sid, role, label, ip in nodes:
+        changes = []
+        for name in fields:
+            old_origin, old = pol.inherited_value(before, nid, sid, role, name)
+            origin, value = pol.inherited_value(after, nid, sid, role, name)
+            if (old_origin, old) == (origin, value):
+                continue
+            next_time = "sin ventana"
+            if name in weekly.FIELDS and value and value != "siempre":
+                if value not in openings:
+                    window = weekly.parse(value)
+                    if window is not None:
+                        openings[value] = (
+                            window.next_open(now)
+                            .astimezone(window.zone)
+                            .isoformat(timespec="minutes")
+                        )
+                next_time = openings[value]
+            elif name.startswith("interval_") and value:
+                next_time = (now + timedelta(seconds=value)).isoformat(timespec="minutes")
+            changes.append((pol.FIELD_LABELS[name][1], old, old_origin, value, origin, next_time))
+        if changes:
+            changed += 1
+            if len(examples) < 5:
+                examples.append((label or str(ip), changes))
+    return {"nodes": len(nodes), "changed": changed, "examples": examples}
+
+
 async def _form(
     request: Request,
     db: DB,
@@ -107,6 +159,7 @@ async def _form(
     *,
     error: str | None = None,
     status_code: int = 200,
+    preview: dict[str, Any] | None = None,
 ) -> Response:
     creds = list((await db.execute(select(SnmpCredential).order_by(SnmpCredential.name))).scalars())
     groups: dict[str, list[tuple[str, str, str]]] = {}
@@ -128,6 +181,7 @@ async def _form(
         ceilings=pol.ceilings(get_state(request).settings),
         conservative=pol.CONSERVATIVE_FIRST_RUN,
         error=error,
+        preview=preview,
         status_code=status_code,
     )
 
@@ -151,6 +205,23 @@ async def save(request: Request, db: DB, info: Manager, scope: str, key: str) ->
             form,
             error="Valor numérico inválido.",
             status_code=400,
+        )
+    if "preview" in form:
+        try:
+            proposed = pol.parse_settings(data).explicit()
+        except pol.PolicyError as exc:
+            return await _form(
+                request, db, info, sc, key, target, data, error=str(exc), status_code=400
+            )
+        return await _form(
+            request,
+            db,
+            info,
+            sc,
+            key,
+            target,
+            data,
+            preview=await _preview(db, sc, target, proposed),
         )
     current = await pol.get_policy(db, sc, **target)
     before = dict(current.settings) if current else {}
@@ -197,6 +268,7 @@ NODE_SECTIONS = (
         "Frecuencias: cada cuánto se vuelve a descubrir el equipo y se refresca su "
         "topología (en horas).",
     ),
+    ("Horarios", "Días 1 a 7 (lunes a domingo). Siempre anula una ventana heredada."),
     (
         "Catálogo",
         "Catálogo: si los ítems recomendados se activan solos y cada cuántos segundos se "
@@ -207,6 +279,8 @@ BUDGET_FIELDS = tuple(n for n, (g, _l, _h) in pol.FIELD_LABELS.items() if g == "
 
 
 def _kind(name: str) -> str:
+    if name in weekly.FIELDS:
+        return "window"
     if name.startswith("discover_"):
         return "bool"
     return "select" if name == "catalog_mode" else "number"
@@ -284,6 +358,7 @@ def _node_only(scope: str, key: str) -> int:
 async def _field_response(
     request: Request, db: DB, info: auth.SessionInfo, node_id: int, name: str,
     *, error: str | None = None, raw: str | None = None,
+    preview: dict[str, Any] | None = None,
 ) -> Response:  # fmt: skip
     node = await db.get(Node, node_id)
     if node is None:
@@ -291,7 +366,7 @@ async def _field_response(
     eff, own, ceilings = await _node_state(request, db, node)
     return render(
         request, "_policy_row.html", info, node=node,
-        r=_row(name, eff, own, ceilings, error=error, raw=raw),
+        r=_row(name, eff, own, ceilings, error=error, raw=raw), preview=preview,
     )  # fmt: skip
 
 
@@ -308,6 +383,15 @@ async def set_field(
     raw = values[-1] if values else ""
     try:
         value = pol.parse_override(name, raw)
+        if "preview" in form and name in PREVIEW_FIELDS:
+            row = await pol.get_policy(db, pol.Scope.NODE, node_id=node_id)
+            proposed = dict(row.settings) if row else {}
+            proposed.pop(name, None)
+            if value is not None:
+                proposed[name] = value
+            proposed = pol.parse_settings(proposed).explicit()
+            preview = await _preview(db, pol.Scope.NODE, {"node_id": node_id}, proposed)
+            return await _field_response(request, db, info, node_id, name, raw=raw, preview=preview)
         async with db.begin_nested():
             if value is None:
                 before, after = await pol.clear_node_override(

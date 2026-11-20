@@ -158,3 +158,33 @@ async def _site_id(settings: Settings) -> int:
             )
     finally:
         await engine.dispose()
+
+
+def test_paused_optional_items_do_not_replace_reachability_checks(
+    web: TestClient, settings: Settings
+) -> None:
+    from datetime import UTC, datetime
+
+    from ztnms.core import policy as pol
+
+    ids = run(_seed(settings))
+
+    async def check() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await pol.save_policy(
+                    db,
+                    pol.Scope.NODE,
+                    {"poll_window": "5 22:00-06:00 America/Santiago"},
+                    user_id=None,
+                    node_id=ids["s0"],
+                )
+                closed = datetime(2026, 1, 24, 0, tzinfo=UTC)
+                opened = datetime(2026, 1, 24, 2, tzinfo=UTC)
+                assert ids["s0"] not in await poller_covered_nodes(db, now=closed)
+                assert ids["s0"] in await poller_covered_nodes(db, now=opened)
+        finally:
+            await engine.dispose()
+
+    run(check())

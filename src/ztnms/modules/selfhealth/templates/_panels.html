@@ -29,10 +29,22 @@
     {{ kv('Nodos por ciclo', n(p, 'nodes_per_cycle')) }}
     {{ kv('Nodos con timeout', n(p, 'timeouts')) }}
     {{ kv('Nodos inalcanzables', n(p, 'unreachable_nodes')) }}
-    {{ kv('Tareas activas', n(p, 'active_tasks')) }}
+    {{ kv('Tareas activas de discovery e importación', n(p, 'active_tasks')) }}
     {{ kv('Atraso máximo', n(p, 'max_lag_s', 1), ' s (' ~ n(p, 'lag_cycles', 1) ~ ' ciclos)') }}
     {{ kv('Ítems monitoreados', n(p, 'monitored_items')) }}
   </tbody></table>
+  <details>
+    <summary>Cupos avanzados del recolector</summary>
+    <p class="muted">Cada recolector informa una instantánea. Los cupos efectivos vienen de la configuración del servicio: ZTNMS_POLLER_MAX_INFLIGHT, ZTNMS_POLLER_PER_NODE y ZTNMS_POLLER_CLI_SESSIONS.</p>
+    {% for shard, load, timestamp in poller_load %}
+    <h3>Recolector {{ shard }} · {{ timestamp.strftime('%H:%M:%S') }} UTC</h3>
+    <table class="table compact"><thead><tr><th>Carril</th><th>Cupos</th><th>Activos</th><th>En espera admitidos</th></tr></thead><tbody>
+    <tr><td>SNMP</td><td>{{ load.snmp_slots }} ({{ load.snmp_per_node }} por nodo)</td><td>{{ load.snmp_active }}</td><td>{{ load.snmp_waiting }}</td></tr>
+    <tr><td>SSH/Telnet</td><td>{{ load.cli_slots }} (1 por nodo)</td><td>{{ load.cli_active }}</td><td>{{ load.cli_waiting }}</td></tr>
+    </tbody></table>
+    <p>Atraso máximo observado en la ventana: {{ load.lag_s }} s.</p>
+    {% else %}<p>Sin instantáneas recientes de los recolectores.</p>{% endfor %}
+  </details>
 </section>
 {% set d = subs.db.metrics %}
 <section class="card" id="card-db">

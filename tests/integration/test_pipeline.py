@@ -275,3 +275,38 @@ async def test_rediscovery_interval_comes_from_the_environment_unless_a_policy_s
         await db.commit()
     await pipeline.schedule_rediscovery(factory, hourly, STAGES[:1])
     assert await _rows(factory, node) == {}
+
+
+async def test_rediscovery_window_controls_only_the_periodic_scheduler(
+    factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    (node_id,) = await _nodes(factory, 1)
+    closed = datetime(2026, 1, 24, 0, tzinfo=UTC)
+    opened = datetime(2026, 1, 24, 2, tzinfo=UTC)
+    async with factory() as db:
+        await db.execute(
+            update(Node)
+            .where(Node.id == node_id)
+            .values(last_discovery_at=closed - timedelta(days=2))
+        )
+        await pol.save_policy(
+            db,
+            pol.Scope.NODE,
+            {
+                "rediscovery_hours": 1,
+                "rediscovery_window": "5 22:00-06:00 America/Santiago",
+            },
+            node_id=node_id,
+            user_id=None,
+        )
+        await db.commit()
+
+    await pipeline.schedule_rediscovery(factory, settings, STAGES[:1], now=closed)
+    assert await _rows(factory, node_id) == {}
+    await pipeline.schedule_rediscovery(factory, settings, STAGES[:1], now=opened)
+    assert "a" in await _rows(factory, node_id)
+    async with factory() as db:
+        await db.execute(delete(NodeStage).where(NodeStage.node_id == node_id))
+        await pipeline.enqueue(db, node_id, STAGES[:1])
+        await db.commit()
+    assert "a" in await _rows(factory, node_id)

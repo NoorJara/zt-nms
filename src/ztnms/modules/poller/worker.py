@@ -5,17 +5,18 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ztnms.core import series
+from ztnms.core import series, weekly
 from ztnms.core.config import Settings
 from ztnms.core.logging import get_logger
-from ztnms.core.models import PollerCycle
+from ztnms.core.models import AppSetting, PollerCycle
 from ztnms.core.modules import WorkerContext
 from ztnms.modules.poller.runner import (
     Baselines,
@@ -78,6 +79,7 @@ class Poller:
         self._tick_lock = asyncio.Lock()
         self._refill = asyncio.Event()
         self._refill_lanes: set[str] = set()
+        self._active = {"snmp": 0, "cli": 0}
         self._next_start = {"snmp": 0.0, "cli": 0.0}
         self.inflight = asyncio.Semaphore(settings.poller_max_inflight)
         self._acc = _CycleStats()
@@ -161,6 +163,47 @@ class Poller:
         self._refill.clear()
         await asyncio.sleep(REFILL_COALESCE_S)
 
+    async def _run_eligible(self, job: NodeJob, reader: Reader, queued_at: float) -> None:
+        now = datetime.now(UTC)
+        items = [item for item in job.items if weekly.permits(item.window, now)]
+        if not items:
+            return
+        eligible = job if len(items) == len(job.items) else replace(job, items=items)
+        result = await run_job(self.factory, eligible, reader, self.baselines, queued_at=queued_at)
+        self._record(eligible, result)
+
+    async def _run_in_slot(self, job: NodeJob, reader: Reader, queued_at: float) -> None:
+        self._active[job.kind] += 1
+        try:
+            await self._stagger(job.kind)
+            await self._run_eligible(job, reader, queued_at)
+        finally:
+            self._active[job.kind] -= 1
+
+    async def publish_load(self) -> None:
+        shard = self.settings.shard
+        now = datetime.now(UTC)
+        value = {
+            "snmp_slots": self.settings.poller_max_inflight,
+            "snmp_per_node": self.settings.poller_per_node,
+            "cli_slots": self.settings.poller_cli_sessions,
+            "snmp_active": self._active["snmp"],
+            "cli_active": self._active["cli"],
+            "snmp_waiting": sum(self.running.values()) - self._active["snmp"],
+            "cli_waiting": len(self.running_cli) - self._active["cli"],
+            "lag_s": round(self._acc.lag, 2),
+        }
+        stmt = insert(AppSetting).values(
+            key=f"poller.load.{shard.index}/{shard.total}", value=value, updated_at=now
+        )
+        async with self.factory() as db:
+            await db.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=[AppSetting.key], set_={"value": value, "updated_at": now}
+                )
+            )
+            await db.commit()
+
     async def _one(self, job: NodeJob, queued_at: float) -> None:
         try:
             if job.kind == "cli":
@@ -171,24 +214,15 @@ class Poller:
                         self.cli_slots.acquire(), self.settings.poller_cli_wait_s
                     )
                 except TimeoutError:
-                    res = await run_job(
-                        self.factory, job, self._cli_busy, self.baselines, queued_at=queued_at
-                    )
+                    await self._run_eligible(job, self._cli_busy, queued_at)
                 else:
                     try:
-                        await self._stagger("cli")
-                        res = await run_job(
-                            self.factory, job, self.cli_reader, self.baselines, queued_at=queued_at
-                        )
+                        await self._run_in_slot(job, self.cli_reader, queued_at)
                     finally:
                         self.cli_slots.release()
             else:
                 async with self.inflight:
-                    await self._stagger("snmp")
-                    res = await run_job(
-                        self.factory, job, self.reader, self.baselines, queued_at=queued_at
-                    )
-            self._record(job, res)
+                    await self._run_in_slot(job, self.reader, queued_at)
         except Exception as exc:  # one broken node must never stop the poller
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
             self._acc.errors += len(job.items)
@@ -306,12 +340,13 @@ async def poller(ctx: WorkerContext) -> None:
         log.warning("series_policies_failed", error=type(exc).__name__)
     p = Poller(ctx.db, settings)
     log.info("poller_ready", shard=settings.poller_shard, max_inflight=settings.poller_max_inflight)
-    last_stats = time.monotonic()
+    last_stats = time.monotonic() - STATS_EVERY_S
     while True:
         try:
             await p.tick()
             if time.monotonic() - last_stats >= STATS_EVERY_S:
                 last_stats = time.monotonic()
+                await p.publish_load()
                 await p.flush_stats()
         except Exception as exc:  # keep the loop alive
             log.warning("poller_tick_failed", error=type(exc).__name__)

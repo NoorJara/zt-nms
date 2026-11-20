@@ -18,10 +18,11 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import weekly
 from ztnms.core.config import Settings
 from ztnms.core.models import AppSetting, Node, Policy, Site, SnmpCredential
 
@@ -101,6 +102,8 @@ class PolicySettings(BaseModel):
     # When.
     rediscovery_hours: int | None = Field(default=None, ge=0, le=8760)  # 0 = only on demand
     topology_refresh_hours: int | None = Field(default=None, ge=1, le=8760)  # used from M5
+    poll_window: str | None = Field(default=None, max_length=120)
+    rediscovery_window: str | None = Field(default=None, max_length=120)
     # Catalog.
     catalog_mode: CatalogMode | None = None
     interval_base_s: int | None = Interval
@@ -119,6 +122,12 @@ class PolicySettings(BaseModel):
     snmp_max_repetitions: int | None = Field(default=None, ge=1, le=100)
     snmp_timeout_s: float | None = Field(default=None, ge=0.5, le=60)
     snmp_retries: int | None = Field(default=None, ge=0, le=5)
+
+    @field_validator("poll_window", "rediscovery_window")
+    @classmethod
+    def validate_window(cls, value: str | None) -> str | None:
+        weekly.parse(value)
+        return value
 
     def explicit(self) -> dict[str, Any]:
         """Only the fields this scope sets."""
@@ -461,6 +470,16 @@ FIELD_LABELS: dict[str, tuple[str, str, str]] = {
     "discover_environment": ("Discovery", "Environment (fuentes de poder, ventiladores)", ""),
     "discover_alarms": ("Discovery", "Alarmas del equipo", ""),
     "discover_transport_radio": ("Discovery", "Transporte: radio (microondas)", ""),
+    "poll_window": (
+        "Horarios",
+        "Monitoreo periódico",
+        "Base y Alarmas siguen activas. Ejemplo: 1,2,3,4,5 22:00-06:00 America/Santiago",
+    ),
+    "rediscovery_window": (
+        "Horarios",
+        "Redescubrimiento automático",
+        "Ejemplo: 1,2,3,4,5 22:00-06:00 America/Santiago",
+    ),
     "rediscovery_hours": (
         "Frecuencias",
         "Re-discovery cada (h)",
@@ -488,3 +507,20 @@ FIELD_LABELS: dict[str, tuple[str, str, str]] = {
     "snmp_timeout_s": ("Presupuesto", "Timeout SNMP (s)", ""),
     "snmp_retries": ("Presupuesto", "Reintentos SNMP", ""),
 }
+
+
+type ScopeKey = tuple[str, int | str | None]
+
+
+def scope_key(policy: Policy) -> ScopeKey:
+    return policy.scope, policy.node_id or policy.site_id or policy.role
+
+
+def inherited_value(
+    layers: dict[ScopeKey, dict[str, Any]], node_id: int, site_id: int, role: str, name: str
+) -> tuple[str, Any]:
+    for scope, key in (("node", node_id), ("role", role), ("site", site_id), ("global", None)):
+        value = layers.get((scope, key), {}).get(name)
+        if value is not None:
+            return scope, value
+    return "builtin", BUILTIN.get(name)

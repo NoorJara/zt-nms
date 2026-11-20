@@ -162,9 +162,15 @@ async def measure(settings: Settings, sustained_seconds: int = 0) -> dict[str, o
                     await db.execute(update(MonitoredItem).values(last_polled_at=None))
                     await db.commit()
                 poller.measurements = []
-                if await poller.tick() != len(PORTS):
+                started = 0
+                async with asyncio.timeout(30):
+                    while started < len(PORTS):
+                        started += await poller.tick()
+                        if started < len(PORTS):
+                            await poller.wait_for_work()
+                    await poller.drain()
+                if started != len(PORTS):
                     raise RuntimeError("Unexpected number of scheduled jobs")
-                await poller.drain()
                 if len(poller.measurements) != len(PORTS):
                     raise RuntimeError("Some jobs failed to produce a measurement")
                 for row in poller.measurements:

@@ -11,12 +11,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 
-from ztnms.core import auth, charts, series
+from ztnms.core import auth, charts, series, weekly
 from ztnms.core import policy as pol
 from ztnms.core.models import CatalogItem, MonitoredItem, Node
 from ztnms.core.series_enums import HEALTHY
 from ztnms.web.app import render
-from ztnms.web.deps import DB, require_permission
+from ztnms.web.deps import DB, get_state, require_permission
 
 router = APIRouter(prefix="/inventory")
 Viewer = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.view"))]
@@ -173,6 +173,20 @@ async def charts_for_rows(db: DB, rows: list[Row], rng: Any) -> list[dict[str, A
     return out
 
 
+async def _collection_context(request: Request, db: DB, node: Node) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    policy = await pol.effective_policy(db, node, get_state(request).settings)
+    closed = not weekly.permits(policy.get("poll_window"), now)
+
+    def age(stamp: datetime | None) -> str:
+        if stamp is None:
+            return "sin muestras"
+        minutes = max(0, int((now - stamp).total_seconds() // 60))
+        return f"hace {minutes} min" if minutes else "hace menos de 1 min"
+
+    return {"collection_closed": closed, "critical_categories": weekly.CRITICAL, "sample_age": age}
+
+
 @router.get("/nodes/{node_id}/data")
 async def node_data(
     request: Request, db: DB, info: Viewer, node_id: int, range: str = "24h"
@@ -210,6 +224,7 @@ async def node_data(
         errors=sum(1 for r in rows if r.mon.last_error),
         display_value=display_value,
         health=health,
+        **await _collection_context(request, db, node),
     )
 
 
@@ -247,4 +262,5 @@ async def instance_data(
         charts=await charts_for_rows(db, rows, rng),
         display_value=display_value,
         health=health,
+        **await _collection_context(request, db, node),
     )

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ instance }} · {{ node.label }}{% endblock %}
 {% block content %}
+{% if collection_closed and category not in critical_categories %}
+<p class="alert" role="status">Fuera de horario · el historial conserva las últimas muestras.
+{% for r in rows %}<span>{{ r.item.metric_key }} {{ sample_age(r.mon.last_at) }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
 <h1>{{ instance or category }}</h1>
 <p><a href="/inventory/nodes/{{ node.id }}/data?range={{ range_key }}">← Datos de {{ node.label }}</a></p>
 <form method="get" class="row">

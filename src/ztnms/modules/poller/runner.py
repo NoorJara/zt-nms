@@ -12,15 +12,16 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import bindparam, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import inventory as inv
-from ztnms.core import series
+from ztnms.core import policy as pol
+from ztnms.core import series, weekly
 from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
-from ztnms.core.models import Node, NodeStage
+from ztnms.core.models import Node, NodeStage, Policy
 from ztnms.core.series_enums import state_name
 from ztnms.modules.discovery.status import apply_status
 from ztnms.modules.poller.interpret import Prev, counter_rate, scaled
@@ -41,6 +42,7 @@ class PollItem:
     attrs: dict[str, Any]
     lag_s: float = 0.0
     source: str = "snmp"  # snmp | cli (an item read from a command output, piece C2)
+    window: str | None = None
 
 
 @dataclass(slots=True)
@@ -154,9 +156,10 @@ CLI_MIN_INTERVAL_S = 300  # a CLI item is never read more often than this, whate
 DUE_SQL = text(
     f"""
     SELECT m.id AS monitored_id, c.id AS item_id, c.node_id, c.oid, c.value_type, c.metric_key,
-           c.category, c.attrs,
+           c.category, c.attrs, n.site_id, n.role,
            COALESCE(c.attrs->>'source', 'snmp') AS source,
-           COALESCE(EXTRACT(EPOCH FROM (now() - (m.last_polled_at
+           COALESCE(EXTRACT(EPOCH FROM (COALESCE(CAST(:now AS timestamptz), now())
+                    - (m.last_polled_at
                     + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
                                                   THEN {CLI_MIN_INTERVAL_S} ELSE 0 END)
                       * interval '1 second'))), 0) AS lag_s
@@ -170,10 +173,10 @@ DUE_SQL = text(
       AND (m.last_polled_at IS NULL
            OR m.last_polled_at + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
                                                             THEN {CLI_MIN_INTERVAL_S} ELSE 0 END)
-                * interval '1 second' <= now())
+                * interval '1 second' <= COALESCE(CAST(:now AS timestamptz), now()))
     ORDER BY c.node_id, c.id
     """  # noqa: S608 - a module constant, not input
-)
+).bindparams(bindparam("now", value=None))
 
 
 async def plan(
@@ -184,29 +187,47 @@ async def plan(
     skip_cli_nodes: set[int] | None = None,
     skip_items: set[int] | None = None,
     limits: dict[str, int] | None = None,
+    now: datetime | None = None,
 ) -> list[NodeJob]:
     """Jobs with everything that is due now (this shard's nodes only): one SNMP job per node and,
     apart, one CLI job per node for its command items (a slow SSH session never holds up SNMP).
     ``skip_items`` are the monitored items whose job is still in flight: they are not planned
     again, so a node with several SNMP slots only gets a second job for OTHER due items."""
+    now = now or datetime.now(UTC)
     shard = settings.shard
     rows = (
         (
             await db.execute(
                 DUE_SQL,
-                {"total": shard.total, "idx": shard.index, "skip": sorted(skip_items or ())},
+                {
+                    "total": shard.total,
+                    "idx": shard.index,
+                    "skip": sorted(skip_items or ()),
+                    "now": now,
+                },
             )
         )
         .mappings()
         .all()
     )
     by_node: dict[tuple[int, str], list[PollItem]] = {}
+    layers = {}
+    if rows:
+        policies = await db.scalars(select(Policy).where(Policy.settings.op("?")("poll_window")))
+        layers = {pol.scope_key(p): p.settings for p in policies}
     priority: set[tuple[int, str]] = set()
     for r in rows:
         kind = "cli" if r["source"] == "cli" else "snmp"
         if r["node_id"] in ((skip_cli_nodes if kind == "cli" else skip_nodes) or ()):
             continue
-        if r["category"] in {"base", "alarms"}:
+        window = None
+        if r["category"] not in weekly.CRITICAL and layers:
+            _, window = pol.inherited_value(
+                layers, r["node_id"], r["site_id"], r["role"], "poll_window"
+            )
+            if not weekly.permits(window, now):
+                continue
+        if r["category"] in weekly.CRITICAL:
             priority.add((r["node_id"], kind))
         by_node.setdefault((r["node_id"], kind), []).append(
             PollItem(
@@ -218,6 +239,7 @@ async def plan(
                 dict(r["attrs"] or {}),
                 max(0.0, float(r["lag_s"])),
                 kind,
+                window,
             )
         )
     if not by_node:

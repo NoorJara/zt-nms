@@ -660,9 +660,9 @@ agotó su plazo y se excluye. Ruff y mypy terminaron con 0.
 Base verificada: `72f817e` (24 pruebas, `make up` 0, readiness
 HTTP 200). Recuperar la medición de `8e35a06` antes de repetirla
 (`/tmp/zt-m16-four-phases.json`, código 0). Conservar el diff de
-`scripts/bench_poller.py`. Pendiente inmediato: medir la admisión
-SNMP bajo carga y definir orden, límites y dispersión con esa
-evidencia. Luego integrar ventanas en «Cómo recolectar».
+`scripts/bench_poller.py`. La continuación quedó registrada en «Admisión acotada del poller»
+y «Horarios y cupos». El pendiente es validar escala y presión de
+PostgreSQL con carga representativa.
 
 - Codex integra, implementa y ejecuta pruebas y despliegue.
   Antigravity responde preguntas delimitadas en una copia vigente
@@ -820,3 +820,48 @@ Alarmas en empates. Espacia arranques por carril.
 Antigravity revisó el diff (`job-1795201932728-596278222`, 22.379 tokens).
 Señaló que la consulta base aún puede leer todos los vencidos. Falta
 medir presión sobre PostgreSQL con carga representativa.
+
+### M16 · Horarios y cupos en el recorrido del operador
+
+- **Monitoreo → Cómo recolectar → Política global, Sitio, Rol o Nodo**.
+  En Horarios, `1,2,3,4,5 22:00-06:00 America/Santiago` abre de lunes a
+  viernes a las 22:00 y conserva el tramo de madrugada. `siempre`
+  anula la ventana heredada y un campo vacío vuelve a heredar. Revisar
+  antes de confirmar. Los horarios de monitoreo y redescubrimiento
+  automático son independientes. La incorporación y el discovery
+  manual siguen ejecutándose bajo demanda. Los intervalos aplican
+  al catálogo sin reescribir ítems activos.
+- **Inventario → Nodos → Datos** indica «Fuera de horario» y antigüedad.
+  Base y Alarmas quedan continuos. Si todos los ítems SNMP del nodo
+  quedan fuera de horario, el chequeo de disponibilidad toma el relevo.
+  Una tarea en espera se vuelve a filtrar justo antes de leer.
+- **Sistema → Poller → Cupos avanzados del recolector** muestra cupos,
+  activos, espera admitida y atraso por recolector. La instantánea
+  se actualiza cada minuto. Los cupos efectivos vienen de
+  `ZTNMS_POLLER_MAX_INFLIGHT`, `ZTNMS_POLLER_PER_NODE` y
+  `ZTNMS_POLLER_CLI_SESSIONS`.
+- Ensayo actual con el laboratorio interconectado, código 0,
+  40 trabajos y 30 muestras. Diez trabajos esperaron a un destino
+  sin respuesta. La espera del lector se mide desde la admisión,
+  por lo que no incluye el tiempo de trabajos todavía sin admitir.
+  Evidencia en `/tmp/zt-m16-admission-verified.json`. El primer intento
+  salió 1: el guion suponía una única tanda y ahora usa la replanificación.
+  El benchmark pendiente conserva su diff.
+- 65 pruebas dirigidas y 3 de cobertura de disponibilidad, código 0.
+  Se probaron medianoche en Santiago, salto y repetición por DST,
+  excepción por nodo, separación de discovery manual y programado y
+  conservación de la vigilancia. Un intento previo salió 1 por dos
+  compatibilidades recuperadas: valor de reloj para consumidores de
+  DUE_SQL y etiqueta de tareas activas del panel.
+- Chromium en demo terminó 0. Abrió «Cómo recolectar» desde el menú,
+  revisó el alcance global, confirmó una excepción del nodo de
+  laboratorio, vio su pausa en Datos y restauró la herencia. También
+  comprobó la instantánea de Sistema. Capturas y bitácora en
+  `/tmp/zt-m16-window-browser/proof.37s782`.
+- `make up` y `operator_demo.sh up` finalizaron con 0. Ambos
+  `/health/ready` devolvieron HTTP 200. Antigravity, en solo lectura,
+  revisó semana y vista previa (`job-1795202893054-596278223`,
+  15.315 tokens) y relevo de disponibilidad
+  (`job-1795203167165-596278224`, 15.463 tokens). Un intento inicial
+  del diseño de admisión quedó denegado y no se contabiliza.
+  Codex implementó, midió, probó y desplegó.

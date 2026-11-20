@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import policy as pol
+from ztnms.core import weekly
 from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.logging import get_logger
@@ -333,11 +334,13 @@ async def schedule_rediscovery(
     factory: async_sessionmaker[AsyncSession],
     settings: Settings,
     stages: Sequence[PipelineStage],
+    *,
+    now: datetime | None = None,
 ) -> int:
     """Queue every node whose re-discovery interval elapsed since its last discovery: the policy's
     ``rediscovery_hours`` when one sets it, else ``ZTNMS_REDISCOVERY_INTERVAL_S`` (M10)."""
     queued = 0
-    now = datetime.now(UTC)
+    now = now or datetime.now(UTC)
     async with factory() as db:
         busy = select(NodeStage.node_id).where(NodeStage.status.in_(ACTIVE))
         nodes = list(
@@ -358,7 +361,9 @@ async def schedule_rediscovery(
             )
             if seconds <= 0 or node.last_discovery_at is None:
                 continue
-            if now - node.last_discovery_at >= timedelta(seconds=seconds):
+            if now - node.last_discovery_at >= timedelta(seconds=seconds) and weekly.permits(
+                policy.get("rediscovery_window"), now
+            ):
                 await enqueue(db, node.id, stages)
                 queued += 1
         await db.commit()

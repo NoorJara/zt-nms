@@ -17,14 +17,15 @@ from datetime import UTC, datetime
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ztnms.core import coverage
+from ztnms.core import coverage, weekly
 from ztnms.core import inventory as inv
+from ztnms.core import policy as pol
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.events import emit, node_ref, purge
 from ztnms.core.inventory import SnmpProfile
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Node, NodeStage
+from ztnms.core.models import Node, NodeStage, Policy
 from ztnms.core.modules import WorkerContext
 from ztnms.modules.snmp.client import SnmpClient, SnmpError
 
@@ -77,7 +78,9 @@ async def _get_ticks(node: Node, profile: SnmpProfile, wait_s: float) -> int | N
     )
 
 
-async def poller_covered_nodes(db: AsyncSession, expected: int = 0) -> set[int]:
+async def poller_covered_nodes(
+    db: AsyncSession, expected: int = 0, *, now: datetime | None = None
+) -> set[int]:
     """Nodes whose state the poller maintains (M6): they have active SNMP items AND the poller
     shard that owns them is alive (it recorded a cycle in the last 5 minutes). A shard that fell
     does not hide behind a healthy one, and a node with only CLI items is not covered by the SNMP
@@ -87,15 +90,26 @@ async def poller_covered_nodes(db: AsyncSession, expected: int = 0) -> set[int]:
         return set()
     rows = await db.execute(
         text(
-            "SELECT DISTINCT c.node_id FROM monitored_item m "
+            "SELECT c.node_id, n.site_id, n.role, "
+            "bool_or(c.category IN ('base', 'alarms')) AS continuous FROM monitored_item m "
             "JOIN catalog_item c ON c.id = m.catalog_item_id "
+            "JOIN node n ON n.id = c.node_id "
             "WHERE m.enabled AND c.gone_at IS NULL AND m.origin <> 'internal' "
             "AND COALESCE(c.attrs->>'source', 'snmp') <> 'cli' "
-            "AND (c.node_id % :total) = ANY(:alive)"
+            "AND (c.node_id % :total) = ANY(:alive) "
+            "GROUP BY c.node_id, n.site_id, n.role"
         ),
         {"total": layout.total, "alive": sorted(layout.alive)},
     )
-    return {int(r) for (r,) in rows.all()}
+    policies = await db.scalars(select(Policy).where(Policy.settings.op("?")("poll_window")))
+    layers = {pol.scope_key(p): p.settings for p in policies}
+    now = now or datetime.now(UTC)
+    return {
+        node
+        for node, site, role, continuous in rows.all()
+        if continuous
+        or weekly.permits(pol.inherited_value(layers, node, site, role, "poll_window")[1], now)
+    }
 
 
 async def check_all(

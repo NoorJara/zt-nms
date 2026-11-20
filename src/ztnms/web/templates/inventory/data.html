@@ -31,8 +31,10 @@
 {% for cat in categories %}
 <section class="card table-wrap">
   <h2>{{ cat.label }}</h2>
+  {% set paused = collection_closed and cat.value not in critical_categories %}
+  {% if paused %}<p class="muted">Fuera de horario · se conserva la última muestra.</p>{% endif %}
   <table class="table compact">
-    <thead><tr><th>Instancia</th><th>Valores actuales</th><th></th></tr></thead>
+    <thead><tr><th>Instancia</th><th>{{ 'Últimas muestras' if paused else 'Valores actuales' }}</th><th></th></tr></thead>
     <tbody>
     {% for g in by_cat[cat.value] %}
     <tr>
@@ -41,7 +43,9 @@
         {% for r in g.rows %}
         <span class="kv-inline" title="{{ r.item.oid }}{% if r.mon.last_at %} · {{ r.mon.last_at.strftime('%H:%M:%S') }} UTC{% endif %}">
           <span class="muted small">{{ r.item.metric_key }}</span>
-          {% if r.mon.last_error %}<span class="lv lv-warn" title="{{ r.mon.last_error }}">error</span>
+          {% if paused %}<strong>{{ display_value(r) if r.mon.last_at else '—' }}</strong>
+          <span class="muted small">{{ sample_age(r.mon.last_at) }}</span>
+          {% elif r.mon.last_error %}<span class="lv lv-warn" title="{{ r.mon.last_error }}">error</span>
           {% else %}{% set h = health(r) %}<strong class="{{ 'state-ok-text' if h == 'ok' else ('state-bad-text' if h == 'bad' else '') }}">{{ display_value(r) }}</strong>{% endif %}
         </span>
         {% endfor %}

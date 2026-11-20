@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 
 from ztnms.core import auth, coverage
+from ztnms.core.models import AppSetting
 from ztnms.modules.selfhealth import health, sparkline
 from ztnms.web.app import render
 from ztnms.web.deps import DB, get_state, require_permission
@@ -63,7 +65,19 @@ async def _panel_ctx(db: DB) -> dict[str, Any]:
     for name, (key, unit, label) in SPARKS.items():
         sparks[name] = sparkline.svg(await sparkline.last_points(db, key), label=label, unit=unit)
     last_ts = report["subsystems"]["discovery"]["metrics"].get("last_completed_ts") or 0
+    now = datetime.now(UTC)
+    load = await db.scalars(
+        select(AppSetting)
+        .where(
+            AppSetting.key.startswith("poller.load."),
+            AppSetting.updated_at >= now - timedelta(minutes=3),
+        )
+        .order_by(AppSetting.key)
+    )
     return {
+        "poller_load": [
+            (row.key.removeprefix("poller.load."), row.value, row.updated_at) for row in load
+        ],
         "report": report,
         "sparks": sparks,
         "now": datetime.now(UTC),

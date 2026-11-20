@@ -35,18 +35,25 @@
           <option value="">(heredar)</option>
           {% for m in ('ssh', 'telnet', 'none') %}<option value="{{ m }}"{% if v == m %} selected{% endif %}>{{ m }}</option>{% endfor %}
         </select>
+      {% elif name in ('poll_window', 'rediscovery_window') %}
+        <input name="{{ name }}" value="{{ v or '' }}" size="42" placeholder="heredar">
       {% else %}
         <input name="{{ name }}" inputmode="decimal" value="{{ v if v is not none else '' }}" placeholder="{% if ceilings.get(name) %}máx. {{ ceilings[name] }}{% else %}heredar{% endif %}">
       {% endif %}
       </label>
     {% endfor %}
     </div>
+    {% if group == 'Horarios' %}
+    <p class="muted">Días 1 a 7, de lunes a domingo. «siempre» mantiene esa tarea sin ventana incluso si se heredaría un horario. El redescubrimiento manual y la incorporación de nodos siguen disponibles.</p>
+    {% endif %}
     {% if group == 'Presupuesto' %}<p class="muted small">Primer discovery contra una red real, sugerido: PDUs {{ conservative.discovery_max_pdus }},
       segundos {{ conservative.discovery_max_seconds }}, nodos en paralelo {{ conservative.discovery_parallel }},
       max-repetitions {{ conservative.snmp_max_repetitions }}, timeout {{ conservative.snmp_timeout_s }} s.</p>{% endif %}
   </section>
   {% endfor %}
-  <div class="row"><button type="submit" class="primary">Guardar política</button><a href="/inventory/policies">Volver a Cómo recolectar</a></div>
+  {% if preview %}{% include "_collection_preview.html" %}{% endif %}
+  <div class="row"><button type="submit" class="primary" name="preview" value="1">Revisar cambios</button>
+    {% if preview %}<button type="submit">Confirmar política</button>{% endif %}<a href="/inventory/policies">Volver a Cómo recolectar</a></div>
 </form>
 {% if scope.value != 'global' %}
 <form method="post" action="/inventory/policies/{{ scope.value }}/{{ key }}/delete" class="inline">

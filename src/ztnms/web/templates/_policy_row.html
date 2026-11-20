@@ -2,7 +2,8 @@
    override of THIS node. «Volver a heredar» is a separate action, not a third option of the control. #}
 {% set url = '/inventory/policies/node/' ~ node.id ~ '/field/' ~ r.name %}
 <div class="prow" id="row-{{ r.name }}">
-  <form hx-post="{{ url }}" hx-trigger="change" hx-target="#row-{{ r.name }}" hx-swap="outerHTML" class="inline">
+  {% set reviewed = r.kind == 'window' or r.name.startswith('interval_') %}
+  <form hx-post="{{ url }}"{% if not reviewed %} hx-trigger="change"{% endif %} hx-target="#row-{{ r.name }}" hx-swap="outerHTML" class="inline">
     {% if r.kind == 'bool' %}
     <input type="hidden" name="value" value="off">
     <label class="check"><input type="checkbox" name="value" value="on"{% if r.value %} checked{% endif %}> {{ r.label }}</label>
@@ -11,12 +12,19 @@
       <select name="value">
         {% for key, text in {'ask': 'preguntar', 'auto': 'activar recomendados automáticamente'}.items() %}<option value="{{ key }}"{% if r.value == key %} selected{% endif %}>{{ text }}</option>{% endfor %}
       </select></label>
+    {% elif r.kind == 'window' %}
+    <label>{{ r.label }} <input name="value" value="{{ r.value or '' }}" size="38" placeholder="heredar"></label>
     {% else %}
     <label>{{ r.label }}
       <input name="value" inputmode="decimal" value="{{ r.value if r.value is not none else '' }}" class="input-narrow"
              placeholder="{{ 'sin valor' if r.value is none else '' }}" aria-describedby="help-{{ r.name }}"></label>
     {% endif %}
+    {% if reviewed %}
+    <button type="submit" name="preview" value="1">Revisar cambio</button>
+    {% if preview %}<button type="submit">Confirmar cambio</button>{% endif %}
+    {% endif %}
   </form>
+  {% if preview %}{% include "_collection_preview.html" %}{% endif %}
   <span class="muted small" id="help-{{ r.name }}">
     {% if r.overridden %}propio de este nodo ·
       <button type="button" class="linkbtn" hx-post="{{ url }}/reset" hx-target="#row-{{ r.name }}" hx-swap="outerHTML">{{ 'Volver a heredar' if r.kind != 'number' and r.kind != 'select' else 'Usar el de la política' }}</button>

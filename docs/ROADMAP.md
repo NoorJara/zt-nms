@@ -392,24 +392,32 @@ confirmar. Rediscovery e inventario se programan por separado del
 monitoreo y de las ventanas de mantenimiento de alertas. Fuera de
 horario, mostrar pausa y antigüedad de la última muestra.
 
-**Orden de implementación.**
-1. Medir cola, red, procesamiento y persistencia. Verificar liberación
-   y reutilización de los semáforos AsyncIO existentes.
-2. Reservas corregidas para cancelación temprana y ticks superpuestos.
-   Falta medir con una cola de admisión acotada, ordenar
-   por vencimiento y prioridad con antigüedad, distribuir arranques y
-   vigilar presión de PostgreSQL. Mantener carriles SNMP y CLI.
-3. Integrar horarios efectivos, vista previa y estado fuera de
-   ventana en las pantallas existentes. Probar reloj controlado,
-   medianoche y cambios de zona. Al reabrir o reiniciar, combinar
-   vencimientos perdidos en una sola lectura por ítem.
+**Implementado y verificado en desarrollo.**
 
-El ensayo de fases separó espera, lectura y persistencia en 40 trabajos
-SNMP con el laboratorio existente. Conserva el orden de planificación,
-intervalos y tiempos mínimos de CLI. Una línea base breve con vencimientos
-naturales observó seis intervalos de 61,731 a 62,265 s para 60 s
-configurados. Falta medir con carga representativa antes de ajustar el
-planificador.
+- Admisión acotada por carril, replanificación al liberar reservas,
+  prioridad de Base y Alarmas en empates de vencimiento, y arranques
+  espaciados. La admisión se limita antes de preparar accesos y crear
+  tareas. El resultado no cambia los límites configurados.
+- **Monitoreo → Cómo recolectar** dispone de intervalos y horarios
+  semanales de monitoreo y redescubrimiento automático. Alcance global,
+  por sitio, rol o nodo. La vista previa muestra el alcance, el origen
+  efectivo, excepciones y ejemplos de apertura o intervalo. El
+  intervalo de los ítems que ya existen permanece en su valor guardado.
+- **Inventario → Nodos → Datos** distingue «Fuera de horario» y muestra
+  la antigüedad de la última muestra. Base y Alarmas continúan, y el
+  chequeo SNMP de disponibilidad cubre nodos sin lecturas continuas.
+  La pausa no es mantenimiento de alertas. En reapertura o reinicio
+  cada ítem tiene un vencimiento pendiente, no un historial por recuperar.
+- **Sistema → Poller → Cupos avanzados del recolector** muestra cupos,
+  activos y espera admitida por carril y recolector en instantáneas de
+  un minuto. Los cupos se ajustan en la configuración del servicio.
+
+**Pendiente de escala.** La consulta de candidatos aún puede leer
+todos los vencidos del shard. Falta medir presión de PostgreSQL,
+equidad sostenida y dispersión de arranques con carga representativa,
+y cumplir el ensayo de 1.000 nodos durante 24 h. Las importaciones
+siguen siendo disparadas por el operador. La vista previa muestra
+ejemplos, no garantiza la hora exacta a la que habrá un cupo.
 
 El poller conserva las métricas de trabajos completados mientras se
 confirma otra ventana de estadísticas. La prueba de PostgreSQL cubre

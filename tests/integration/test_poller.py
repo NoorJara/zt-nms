@@ -360,3 +360,50 @@ async def test_job_stats_survive_an_inflight_flush(
         assert observed == [(2, 2, 1, 1, 50, 7)]
     else:
         assert observed == [(1, 1, 1, 0, 20, 3), (1, 1, 0, 1, 80, 7)]
+
+
+async def test_window_defers_optional_metrics_without_disabling_base(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    from datetime import UTC, datetime
+
+    from ztnms.core import policy as pol
+
+    async with fac() as db:
+        node, ids = await _node(
+            db,
+            "198.18.250.1",
+            [
+                ("cpu.usage", CPU, "gauge", {}),
+                ("if.oper", OPER, "gauge", {}),
+            ],
+        )
+        base = await db.get(CatalogItem, ids["cpu.usage"])
+        assert base is not None
+        base.category = "base"
+        await pol.save_policy(
+            db,
+            pol.Scope.NODE,
+            {"poll_window": "5 22:00-06:00 America/Santiago"},
+            node_id=node.id,
+            user_id=None,
+        )
+        await db.commit()
+    async with fac() as db:
+        closed = datetime(2026, 1, 24, 0, tzinfo=UTC)
+        opened = datetime(2026, 1, 24, 2, tzinfo=UTC)
+        jobs = await runner.plan(db, settings, now=closed)
+        assert [item.oid for job in jobs if job.node_id == node.id for item in job.items] == [CPU]
+        jobs = await runner.plan(db, settings, now=opened)
+        assert {item.oid for job in jobs if job.node_id == node.id for item in job.items} == {
+            CPU,
+            OPER,
+        }
+        await pol.save_policy(
+            db, pol.Scope.NODE, {"poll_window": "siempre"}, node_id=node.id, user_id=None
+        )
+        jobs = await runner.plan(db, settings, now=closed)
+        assert {item.oid for job in jobs if job.node_id == node.id for item in job.items} == {
+            CPU,
+            OPER,
+        }
