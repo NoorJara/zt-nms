@@ -4,6 +4,31 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## M13 · Mapa operacional compartido (bloque B, primera etapa)
+
+Base de recuperación anterior `cc56bdc` (M16 A cerrado). Inicio y
+Transporte → Topología usan la misma plantilla, Cytoscape y API. En el
+mapa hay búsqueda que resalta, filtros de alcance y capas de enlaces,
+ajuste, centrado de selección, zoom, restauración, pantalla completa
+y detalle expandible o redimensionable en escritorio. En móvil, el
+detalle queda debajo del mapa. La navegación se puede contraer en la
+vista operacional y recuperar con Escape. Buscar, filtrar y mover no
+dispara peticiones de grafo. Las acciones LLDP por CLI y puertos SNMP
+siguen siendo independientes.
+
+19 pruebas focales (0), incluyendo el filtro y panel de transporte.
+Capturas Chromium del laboratorio en `/tmp/zt-m13-map-checkpoint`.
+El tour público devolvió la portada y los iframes en Chromium; el
+capítulo “Network Mapping” no se pudo inspeccionar. La comparación
+visual específica con ese capítulo queda por hacer.
+
+Siguiente subbloque: agrupación inicial por sitio y evidencia agregada
+sin contar nodos sin verificar como caídos. Luego impacto, frescura y
+alertas por fuente, capas restantes, teclado/táctil y medición de
+100–1.000 nodos. No hay colectores de enrutamiento nuevos. ROADMAP
+registra OSPF primero y las etapas de LDP/MPLS, BGP/MP-BGP y servicios
+con criterios y dependencia de fuentes reales.
+
 ## M16 · Primer GET y observabilidad (bloque A)
 
 Base `a247d9f`. Reutilizar la hora de reparto ya cerrada (44.160/44.160

@@ -12,7 +12,15 @@
   var picker = document.getElementById("topo-elements");
   var detailsButton = document.getElementById("topo-details-button");
 
+  if (!form) { return; }
+
   var selectedId = "";
+  var graph;
+  var layoutNeeded = true;
+  var positions = new Map();
+  var shell = document.getElementById("topo-shell");
+  var canvas = document.getElementById("cy");
+  var search = document.getElementById("topo-search");
   var expand = document.getElementById("topo-expand");
 
   function setDetailText(text) {
@@ -23,11 +31,55 @@
     detail.appendChild(p);
   }
 
-  function query() {
-    var data = new FormData(form);
-    var params = new URLSearchParams();
-    data.forEach(function (v, k) { if (v && k !== "layout") { params.append(k, v); } });
-    return params.toString();
+  function filteredElements() {
+    var filter = new FormData(form);
+    var isolated = filter.has("isolated");
+    var hideUnknown = filter.get("vendor") || filter.get("status");
+    var managed = new Set(graph.elements.nodes.filter(function (item) {
+      return item.data.node_id;
+    }).map(function (item) { return item.data.id; }));
+    var scope = new Set(graph.elements.nodes.filter(function (item) {
+      return item.data.node_id && ["site", "vendor", "status"].every(function (key) {
+        return !filter.get(key) || String(item.data[key] || "").toLowerCase() === filter.get(key).toLowerCase();
+      });
+    }).map(function (item) { return item.data.id; }));
+    var edges = graph.elements.edges.filter(function (item) {
+      var d = item.data;
+      if (!scope.has(d.source) && !scope.has(d.target)) { return false; }
+      if (hideUnknown && (!managed.has(d.source) || !managed.has(d.target))) { return false; }
+      if (d.kind === "transport") { return !filter.has("hide_transport"); }
+      if (d.kind === "descriptor") { return !filter.has("hide_inferred"); }
+      if (!d.lldp_active) { return !filter.has("hide_stale"); }
+      return !filter.has(d.both_sides ? "hide_confirmed" : "hide_oneway");
+    });
+    var endpoints = new Set(edges.flatMap(function (item) { return [item.data.source, item.data.target]; }));
+    var nodes = graph.elements.nodes.filter(function (item) {
+      return endpoints.has(item.data.id) || (isolated && scope.has(item.data.id));
+    }).map(function (item) {
+      return item.data.node_id && !scope.has(item.data.id)
+        ? { data: item.data, classes: item.classes + " context" }
+        : item;
+    });
+    return { nodes: nodes, edges: edges };
+  }
+
+  function highlight() {
+    var terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var matches = 0;
+    cy.batch(function () {
+      cy.elements().forEach(function (element) {
+        var d = element.data();
+        var endpoints = element.isEdge() ? [element.source().data().label, element.target().data().label] : [];
+        var text = [d.label, d.mgmt_ip, d.site, d.vendor, d.model, d.status, d.kind,
+          d.state, d.source_if, d.target_if].concat(endpoints).join(" ").toLowerCase();
+        var match = terms.length > 0 && terms.every(function (term) { return text.includes(term); });
+        if (match) { matches += 1; }
+        element.toggleClass("search-hit", match);
+        element.toggleClass("search-context", terms.length > 0 && !match);
+      });
+    });
+    status.textContent = cy.nodes().length + " nodos · " + cy.edges().length + " enlaces"
+      + (terms.length ? " · " + matches + " coincidencias" : "");
   }
 
   function fillSelect(sel, values, current) {
@@ -48,20 +100,34 @@
     cy.layout(opts).run();
   }
 
-  function render(graph) {
-    var meta = graph.meta;
-    fillSelect(form.elements.site, meta.filters.sites);
-    fillSelect(form.elements.vendor, meta.filters.vendors);
-    status.textContent = meta.nodes + " nodos · " + meta.edges + " enlaces";
-    document.getElementById("topo-empty").hidden = meta.nodes > 0;
-    cy.elements().remove();
-    cy.add(graph.elements.nodes.concat(graph.elements.edges));
+  function render() {
+    var elements = filteredElements();
+    var items = elements.nodes.concat(elements.edges);
+    var visible = new Set(items.map(function (item) { return item.data.id; }));
+    var addedNodes = false;
+    document.getElementById("topo-empty").hidden = elements.nodes.length > 0;
+    cy.batch(function () {
+      var removed = cy.elements().filter(function (element) { return !visible.has(element.id()); });
+      removed.nodes().forEach(function (node) { positions.set(node.id(), { ...node.position() }); });
+      removed.remove();
+      items.forEach(function (item) {
+        var existing = cy.getElementById(item.data.id);
+        if (existing.length) {
+          existing.data(item.data);
+          existing.classes(item.classes);
+        } else {
+          var position = positions.get(item.data.id);
+          cy.add(position ? { ...item, position: position } : item);
+          addedNodes = addedNodes || Boolean(!item.data.source && !position);
+        }
+      });
+    });
     var previous = selectedId || picker.value;
-    var nodes = new Map(graph.elements.nodes.map(function (item) { return [item.data.id, item.data]; }));
+    var nodes = new Map(elements.nodes.map(function (item) { return [item.data.id, item.data]; }));
     picker.replaceChildren();
     [
-      { label: "Nodos", items: graph.elements.nodes },
-      { label: "Enlaces", items: graph.elements.edges }
+      { label: "Nodos", items: elements.nodes },
+      { label: "Enlaces", items: elements.edges }
     ].forEach(function (group) {
       if (!group.items.length) { return; }
       var options = document.createElement("optgroup");
@@ -80,16 +146,25 @@
       cy.getElementById(previous).select();
     }
     picker.disabled = detailsButton.disabled = !picker.options.length;
-    layout();
+    if (layoutNeeded || addedNodes) { layout(); }
+    layoutNeeded = false;
+    highlight();
   }
 
   function load() {
     status.textContent = "cargando…";
-    fetch("/api/v1/topology/graph?" + query(), { credentials: "same-origin", headers: { Accept: "application/json" } })
+    fetch("/api/v1/topology/graph?isolated=1", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
-      .then(render)
+      .then(function (data) {
+        graph = data;
+        var knownNodes = new Set(data.elements.nodes.map(function (item) { return item.data.id; }));
+        positions.forEach(function (_, id) { if (!knownNodes.has(id)) { positions.delete(id); } });
+        fillSelect(form.elements.site, graph.meta.filters.sites);
+        fillSelect(form.elements.vendor, graph.meta.filters.vendors);
+        render();
+      })
       .catch(function (e) {
-        status.textContent = "No se pudo actualizar la topología (" + e.message + "). Cambie un filtro o recargue la página.";
+        status.textContent = "No se pudo actualizar la topología (" + e.message + "). Recargue la página para reintentar.";
       });
   }
 
@@ -103,7 +178,7 @@
 
   function popPanel(d) {
     detail.textContent = "";
-    var h = document.createElement("h3"); h.textContent = "POP " + d.label; detail.appendChild(h);
+    var h = document.createElement("h3"); h.textContent = "Sitio inferido: " + d.label; detail.appendChild(h);
     var p = document.createElement("p"); p.className = "muted";
     p.textContent = "Punto de presencia con varios equipos (o ninguno monitoreado): lo nombran las interfaces de " + (d.seen_by || []).join(", ") + ". Enlaces inferidos por descripción, no por LLDP.";
     detail.appendChild(p);
@@ -114,9 +189,57 @@
     window.htmx.ajax("GET", url, { target: "#detail", swap: "innerHTML" });
   }
 
+  function wireControls() {
+    var toolbar = shell.querySelector(".topo-map-tools");
+    var full = toolbar.querySelector('[data-topo-action="full"]');
+    var center = toolbar.querySelector('[data-topo-action="center"]');
+    var width = document.getElementById("topo-width");
+    var navigation = document.getElementById("topo-nav");
+    if (!shell.requestFullscreen) { full.hidden = true; }
+    toolbar.addEventListener("click", function (event) {
+      switch (event.target.dataset.topoAction) {
+        case "zoom-in":
+        case "zoom-out":
+          cy.zoom({
+            level: cy.zoom() * (event.target.dataset.topoAction === "zoom-in" ? 1.25 : 0.8),
+            renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 }
+          });
+          break;
+        case "fit": cy.fit(undefined, 35); break;
+        case "center": cy.center(cy.elements(":selected")); break;
+        case "reset": positions.clear(); layout(); break;
+        case "full":
+          if (document.fullscreenElement === shell) { document.exitFullscreen(); }
+          else { shell.requestFullscreen().catch(function () { status.textContent = "Pantalla completa no disponible."; }); }
+          break;
+      }
+    });
+    center.disabled = true;
+    cy.on("select unselect add remove", function () { center.disabled = !cy.elements(":selected").length; });
+    document.addEventListener("fullscreenchange", function () {
+      var active = document.fullscreenElement === shell;
+      full.setAttribute("aria-pressed", String(active));
+      full.textContent = active ? "Salir de pantalla completa" : "Pantalla completa";
+    });
+    width.addEventListener("input", function () { shell.style.setProperty("--topo-panel-width", width.value + "%"); });
+    new ResizeObserver(function () { cy.resize(); }).observe(canvas);
+    if (navigation) {
+      var nav = document.querySelector(".topbar > nav");
+      function setNav(collapsed) {
+        nav.hidden = collapsed;
+        navigation.setAttribute("aria-pressed", String(collapsed));
+        navigation.textContent = collapsed ? "Mostrar navegación" : "Contraer navegación";
+      }
+      navigation.addEventListener("click", function () { setNav(!nav.hidden); });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && nav.hidden && !document.fullscreenElement) { setNav(false); }
+      });
+    }
+  }
+
   function init() {
     cy = window.cytoscape({
-      container: document.getElementById("cy"),
+      container: canvas,
       wheelSensitivity: 0.3,
       minZoom: 0.15, maxZoom: 3,
       style: [
@@ -142,20 +265,25 @@
         { selector: "edge.degraded", style: { width: 4 } },
         { selector: "edge.down", style: { width: 6, "line-style": "solid" } },
         { selector: "edge.down.oneway", style: { "line-style": "dotted" } },
+        { selector: "edge.search-hit", style: { "overlay-color": "#175cd3", "overlay-opacity": 0.22 } },
+        { selector: "node.search-hit", style: { "border-color": "#175cd3", "border-width": 4 } },
+        { selector: ".search-context", style: { opacity: 0.3 } },
         { selector: ":selected", style: { "border-color": "#175cd3", "border-width": 4, "overlay-opacity": 0.08 } }
       ]
     });
     var tip = document.getElementById("cy-tip");
-    cy.on("mouseover", "edge", function (evt) {
-      var text = evt.target.data("tip");
-      if (!tip || !text) { return; }
-      tip.textContent = text;  // device-derived text: never HTML
-      var box = document.getElementById("cy").getBoundingClientRect();
-      tip.style.left = (box.left + window.scrollX + evt.renderedPosition.x + 12) + "px";
-      tip.style.top = (box.top + window.scrollY + evt.renderedPosition.y + 12) + "px";
+    cy.on("mouseover", "node, edge", function (evt) {
+      var d = evt.target.data();
+      var text = evt.target.isNode()
+        ? [d.label, d.mgmt_ip, d.site, d.vendor, d.model, d.status].filter(Boolean).join(" · ")
+        : [d.tip || d.label, d.kind, d.last_seen].filter(Boolean).join(" · ");
+      if (!text) { return; }
+      tip.textContent = text;
+      tip.style.left = Math.max(8, Math.min(evt.originalEvent.clientX + 12, window.innerWidth - 260)) + "px";
+      tip.style.top = Math.max(8, evt.originalEvent.clientY - 52) + "px";
       tip.hidden = false;
     });
-    cy.on("mouseout", "edge", function () { if (tip) { tip.hidden = true; } });
+    cy.on("mouseout", "node, edge", function () { tip.hidden = true; });
     function inspect(element) {
       var d = element.data();
       selectedId = d.id;
@@ -187,8 +315,13 @@
       element.select();
       inspect(element);
     });
-    form.addEventListener("change", function (e) { if (e.target.name === "layout") { layout(); } else { load(); } });
-    form.addEventListener("submit", function (e) { e.preventDefault(); load(); });
+    form.addEventListener("change", function (e) {
+      if (e.target.name === "layout") { layout(); }
+      else if (graph) { render(); }
+    });
+    form.addEventListener("submit", function (e) { e.preventDefault(); });
+    search.addEventListener("input", highlight);
+    wireControls();
     document.body.addEventListener("topology-graph-changed", load);
     ["htmx:responseError", "htmx:sendError", "htmx:timeout"].forEach(function (name) {
       document.body.addEventListener(name, function (event) {

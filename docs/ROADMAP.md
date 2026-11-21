@@ -372,6 +372,48 @@ DOWN y UP en sus dos puertos. El ensayo no generó tráfico de servicio.
 **Terminado cuando:** se puede consultar la ruta de un LSP y ver cada hop IP + TX;
 el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 
+### Mapa operacional · Primera etapa
+
+Inicio y Transporte → Topología comparten Cytoscape, el grafo guardado y
+el mismo detalle. Búsqueda por datos del mapa y filtros de sitio, fabricante,
+estado y enlace actúan en el navegador. Quedan pendientes la agrupación
+inicial por sitio con estado, alertas y frescura verificables, las restantes
+capas, el enfoque de impacto, carga incremental y mediciones de 100–1.000
+nodos. La evidencia del camino LLDP conserva el alcance descrito arriba.
+
+### Evolución obligatoria de M13 · Topología de enrutamiento y servicios (pendiente)
+
+ZT-NMS es un NMS generalista, local y Zero-Template. El mapa de transporte
+aporta contexto. La evolución debe contrastar vecindad física LLDP/CDP,
+interfaces SNMP, IGP (OSPF e IS-IS donde corresponda), BGP/MP-BGP,
+LDP/MPLS, transporte Neo4j y dependencias de servicio. Cada relación
+conserva fuente, protocolo, perspectiva, fecha, confianza y evidencia.
+
+1. **OSPF primero**, por ser el IGP principal de la red MPLS del operador.
+   Aceptación con datos reales y una falla conocida: verificar router ID,
+   áreas, vecinos, ABR/ASBR, métricas, árbol SPF, mejor camino, ECMP,
+   alternativa y cambios en el tiempo contra la perspectiva de los routers.
+2. **LDP/MPLS.** Contrastar el camino IP calculado con FEC, etiquetas,
+   LFIB y siguiente salto instalado. Verificar un LSP real antes y después
+   de un cambio de ruta.
+3. **BGP/MP-BGP.** Verificar sesiones, ASN, reflectores, siguiente salto,
+   prefijos, VRF/VPN y AS_PATH con evidencia de los equipos. BGP-LS queda
+   como fuente opcional, condicionada al soporte y autorización.
+4. **Servicio y transporte.** Para un servicio conocido, relacionar
+   interfaces, rutas y alternativas, LSP y dependencias Neo4j. Mostrar
+   métricas, alertas, antigüedad e impacto por fuente. Una sesión BGP y una
+   adyacencia física son relaciones diferentes. Acreditar continuidad
+   requiere evidencia de reenvío o tráfico del servicio.
+
+Dependencias: datos reales de equipos, inventario de servicios y acceso
+autorizado a las fuentes de enrutamiento y transporte. El mapa base usa
+recolectores vigentes. Los recolectores nuevos quedan pendientes.
+
+**Evaluación posterior de navegación.** Comparar el menú actual con un
+sidebar plegable usando Inicio, importación, alta, aplicación de política,
+Topología, alertas y salud del poller. La adopción depende de resultados
+en tareas reales y de preservar rutas, permisos, teclado y móvil.
+
 ## M14 — Importadores Zabbix/PRTG + migración ⬜
 - Módulo `importers/`: lee hosts, ítems SNMP, umbrales e intervalos desde API de Zabbix
   (`host.get`, `item.get`, `trigger.get`) o PRTG (API v1 `sensortree` + v2).

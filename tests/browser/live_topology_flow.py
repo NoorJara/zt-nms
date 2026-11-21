@@ -12,6 +12,9 @@ with sync_playwright() as playwright:
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
     page.locator('main button[type="submit"]').click()
+    expect(page.locator("#topo-shell.topo-compact")).to_be_visible()
+    expect(page.locator("#topo-status")).to_contain_text("enlaces")
+    page.screenshot(path="/shots/topologia-inicio.png", full_page=True)
     page.locator("nav.nav").get_by_text("Transporte", exact=True).click()
     page.locator("nav.nav").get_by_role("link", name="Topología", exact=True).click()
     detail = page.locator("#detail")
@@ -28,7 +31,47 @@ with sync_playwright() as playwright:
     def neighbours() -> list[dict]:
         return page.request.get(f"{base}/api/v1/topology/lldp").json()["neighbours"]
 
+    expect(page.locator("#topo-status")).to_contain_text("enlaces")
+    interactions = []
+    page.on("request", lambda request: interactions.append(request.url))
+    page.locator("#topo-search").fill("CSG-ATN-LAB-TXL03")
+    expect(page.locator("#topo-status")).to_contain_text("coincidencias")
+    page.locator("#topo-search").fill("")
+    page.get_by_text("Filtros y disposición", exact=True).click()
+    isolated = page.get_by_label("Incluir nodos sin vecinos")
+    isolated.check()
+    isolated.uncheck()
+    page.get_by_text("Filtros y disposición", exact=True).click()
+    page.get_by_role("button", name="Acercar", exact=True).click()
+    page.get_by_role("button", name="Ajustar mapa").click()
+    page.get_by_role("button", name="Contraer navegación").click()
+    expect(page.locator("nav.nav")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("nav.nav")).to_be_visible()
+    assert not [url for url in interactions if "/api/v1/topology/" in url], interactions
+    print("PASS mapa compartido y búsqueda, filtros, zoom y navegación sin nuevas consultas")
+
     link("CSG-ATN-LAB-TXL03")
+    selected = page.locator("#topo-elements").input_value()
+    page.get_by_role("button", name="Centrar selección").focus()
+    page.keyboard.press("Enter")
+    full = page.get_by_role("button", name="Pantalla completa", exact=True)
+    full.click()
+    expect(page.get_by_role("button", name="Salir de pantalla completa")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    page.get_by_role("button", name="Salir de pantalla completa").click()
+    expect(full).to_have_attribute("aria-pressed", "false")
+    page.get_by_role("button", name="Ajustar mapa").click()
+    page.screenshot(path="/shots/topologia-1440.png", full_page=True)
+    for width in (1040, 390):
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(detail.get_by_role("button", name="Actualizar vecinos LLDP")).to_be_visible()
+        assert page.locator("#topo-elements").input_value() == selected
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.get_by_role("button", name="Ajustar mapa").click()
+        page.screenshot(path=f"/shots/topologia-{width}.png", full_page=True)
+    page.set_viewport_size({"width": 1440, "height": 1000})
     before = neighbours()
     expect(detail).to_contain_text("2020-01-01")
     expect(detail.get_by_role("region", name="Lecturas de puertos")).to_have_count(0)

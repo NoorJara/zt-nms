@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "src" / "ztnms"
 JS = (ROOT / "web" / "static" / "js" / "topology.js").read_text()
-PAGE = (ROOT / "modules" / "topology" / "templates" / "graph.html").read_text()
+PAGE = (ROOT / "modules" / "topology" / "templates" / "_map.html").read_text()
+ASSETS = (ROOT / "modules" / "topology" / "templates" / "_assets.html").read_text()
 ROUTES = (ROOT / "modules" / "topology" / "routes.py").read_text()
 
 
@@ -36,6 +37,6 @@ def test_the_script_never_writes_html_and_loads_only_local_files() -> None:
     assert not re.search(r"\.(inner|outer)HTML\s*=", JS)
     assert "insertAdjacentHTML" not in JS
     assert "document.write" not in JS
-    srcs = re.findall(r'src="([^"]+)"', PAGE)
+    srcs = re.findall(r'src="([^"]+)"', ASSETS)
     assert srcs
     assert all(s.startswith("/static/") for s in srcs)

@@ -1,0 +1,81 @@
+<section id="topo-shell" class="topo-shell{% if topo_compact %} topo-compact{% endif %}" aria-labelledby="topo-title">
+<div class="topo-heading">
+{% if topo_compact %}
+<h2 id="topo-title">Topología de red</h2>
+<a class="button-link" href="/m/topology/">Abrir mapa operacional</a>
+{% else %}
+<h1 id="topo-title">Topología de red</h1>
+<button id="topo-nav" type="button" aria-pressed="false">Contraer navegación</button>
+{% endif %}
+</div>
+{% if not topo_compact %}
+<p class="muted">Vecinos LLDP descubiertos por CLI y enlaces inferidos por descripción. <a href="/m/topology/neighbours">Ver vecinos como lista</a></p>
+{% endif %}
+<label class="topo-search">Buscar en el mapa
+  <input id="topo-search" type="search" placeholder="Nombre, IP, sitio o interfaz">
+</label>
+<details id="topo-controls" class="topo-legend">
+<summary>Filtros y disposición</summary>
+<form id="topo-filters" class="topo-tools" autocomplete="off">
+  <fieldset class="topo-fields"><legend>Filtrar nodos</legend>
+  <label>Sitio <select name="site"><option value="">Todos</option></select></label>
+  <label>Fabricante <select name="vendor"><option value="">Todos</option></select></label>
+  <label>Estado
+    <select name="status"><option value="">(todos)</option>
+      <option value="up">UP</option><option value="warning">WARNING</option><option value="down">DOWN</option><option value="unmonitored">sin monitorear</option>
+    </select></label>
+  </fieldset>
+  <fieldset class="topo-fields"><legend>Mapa</legend>
+  <label>Disposición
+    <select name="layout"><option value="cose">Automática (fuerzas)</option><option value="concentric">Concéntrica</option><option value="circle">Círculo</option><option value="grid">Cuadrícula</option></select></label>
+  </fieldset>
+  <fieldset class="topo-options"><legend>Visualización</legend>
+  <label class="check"><input type="checkbox" name="isolated" value="1"> Incluir nodos sin vecinos</label>
+  <label class="check"><input type="checkbox" name="hide_confirmed" value="1"> Ocultar LLDP confirmado</label>
+  <label class="check"><input type="checkbox" name="hide_oneway" value="1"> Ocultar LLDP unilateral</label>
+  <label class="check"><input type="checkbox" name="hide_stale" value="1"> Ocultar LLDP perdido</label>
+  <label class="check"><input type="checkbox" name="hide_inferred" value="1"> Ocultar enlaces inferidos</label>
+  <label class="check"><input type="checkbox" name="hide_transport" value="1"> Ocultar capa de transporte</label>
+  </fieldset>
+</form>
+</details>
+<span id="topo-status" class="muted small" role="status"></span>
+<details class="topo-legend small">
+  <summary>Leyenda de topología</summary>
+  <ul>
+    <li><span class="lv lv-ok">Operativo</span> <span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span></li>
+    <li>Línea gruesa: puerto caído o sin luz. Naranja: potencia Rx degradada.</li>
+    <li>Línea punteada: vecino observado por un extremo. Trazos: vecindad perdida o inferencia por descripción.</li>
+    <li>Puntos gruesos: transporte. Rombo: vecino externo. Hexágono: sitio inferido.</li>
+  </ul>
+</details>
+<div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
+<div id="topo-layout" class="topo-layout">
+  <div class="topo-map">
+    <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
+    <div class="topo-map-tools" role="group" aria-label="Controles del mapa">
+      <button type="button" data-topo-action="zoom-in" aria-label="Acercar" title="Acercar">+</button>
+      <button type="button" data-topo-action="zoom-out" aria-label="Alejar" title="Alejar">−</button>
+      <button type="button" data-topo-action="fit">Ajustar mapa</button>
+      <button type="button" data-topo-action="center">Centrar selección</button>
+      <button type="button" data-topo-action="reset">Restaurar disposición</button>
+      <button type="button" data-topo-action="full" aria-pressed="false">Pantalla completa</button>
+    </div>
+    <p id="topo-empty" class="muted" hidden>No hay nodos para esta combinación. Pruebe «Nodos sin vecinos» o cambie los filtros.</p>
+  </div>
+  <aside id="topo-panel" class="card topo-detail" aria-label="Detalle de topología">
+    <div class="topo-panel-header">
+      <h2>Detalle de topología</h2>
+      <button id="topo-expand" type="button" aria-pressed="false" aria-controls="topo-panel">Ampliar detalle</button>
+    </div>
+    <label class="topo-width">Ancho del detalle
+      <input id="topo-width" type="range" min="28" max="48" value="34">
+    </label>
+    <form id="topo-detail-picker" class="form topo-detail-picker">
+      <label>Nodo o enlace <select id="topo-elements" disabled></select></label>
+      <div><button type="submit" id="topo-details-button" disabled>Ver detalle</button> <span class="muted small">Vecinos LLDP por SSH/Telnet. Estado de puertos por SNMP.</span></div>
+    </form>
+    <div id="detail" aria-live="polite"><p class="muted">Seleccione en el grafo o en la lista.</p></div>
+  </aside>
+</div>
+</section>
