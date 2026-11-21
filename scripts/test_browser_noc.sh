@@ -17,7 +17,7 @@ IMAGE=mcr.microsoft.com/playwright/python:v1.49.0-noble
 pids=()
 work=$(mktemp -d /tmp/zt-noc-browser.XXXXXXXX)
 suite="${ZTNMS_NOC_SCENARIOS:-topology}"
-case "$suite" in topology|workflow|ssh|diagnostics|sites|manual-cli|named-policy) ;; *) exit 2 ;; esac
+case "$suite" in topology|workflow|ssh|diagnostics|sites|manual-cli|named-policy|topology-live) ;; *) exit 2 ;; esac
 state_touched=0
 db_created=0
 
@@ -130,6 +130,8 @@ browser() {
             elif [[ "$1" == ssh ]]; then
                 read -r ssh_user ssh_pass < <(tail -1 /data/ssh/account)
                 python3 -u /t/ssh_flow.py "$3" "$2" "$ssh_user" "$ssh_pass" /data/ssh /shots
+            elif [[ "$1" == topology-live ]]; then
+                python3 -u /t/live_topology_flow.py "$2" "$user" "$pass"
             elif [[ "$1" == named-policy ]]; then
                 python3 -u /t/named_policy_flow.py "$2" "$user" "$pass"
             elif [[ "$1" == manual-cli ]]; then
@@ -153,6 +155,13 @@ if [[ -n "${ZTNMS_NOC_BASELINE:-}" ]]; then
     pids=()
 fi
 start_api "$PWD/src" "$SHOTS/api.log"
+if [[ "$suite" == topology-live ]]; then
+    exec 9>/tmp/zt-noc-lab-topology.lock
+    flock -w "${ZTNMS_NOC_LAB_WAIT:-0}" 9
+    "$PY" -m tests.browser.live_topology_seed
+    browser topology-live
+    exit
+fi
 .venv/bin/ztnms run --role worker > "$SHOTS/worker.log" 2>&1 &
 pids+=("$!")
 .venv/bin/ztnms run --role poller > "$SHOTS/poller.log" 2>&1 &

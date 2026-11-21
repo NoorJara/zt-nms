@@ -1,0 +1,16 @@
+<h4>Resultado LLDP por extremo</h4>
+<ul>
+  {% for end in ends %}
+  <li>
+    <strong>{{ end.node }}</strong> · {{ end.source }} ·
+    {{ end.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC · {{ end.status }}
+    {% if end.observation %} · {{ end.observation }}{% endif %}
+    {% if end.summary %}
+    · {{ end.summary.seen }} vecinos leídos, {{ end.summary.new }} nuevos, {{ end.summary.gone }} pasaron a perdidos.
+    {% else %}
+    {% if end.note %}<br>{{ end.note }}{% endif %}
+    <br>Se conserva la información guardada de este extremo.
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>

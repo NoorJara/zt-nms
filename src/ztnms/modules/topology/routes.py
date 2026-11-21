@@ -4,6 +4,7 @@ LLDP is learned ONLY by CLI (ADR-033). The graph is a graph of the network, not 
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -12,10 +13,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
 from ztnms.core import auth, impact, pipeline
+from ztnms.core.crypto import CryptoError
 from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
+from ztnms.core.roles import UserRole
+from ztnms.modules.cli.access import CliNotConfiguredError, access_endpoint
 from ztnms.modules.cli.parsers.lldp import canon_if
 from ztnms.modules.topology import graph as graph_mod
 from ztnms.modules.topology import health as health_mod
+from ztnms.modules.topology import lldp
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -123,11 +128,6 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         raise HTTPException(404, "Nodo no encontrado.")
     site = await db.get(Site, node.site_id)
     rows = await neighbours(db, node_id=node_id, state="active")
-    live: dict[str, Any] | None = None
-    if _validators_active(request) and request.query_params.get("live"):
-        from ztnms.modules.validators import service
-
-        live = (await service.validate_node(db, get_state(request).settings, node_id))["nodes"][0]
     return render(
         request,
         "topology/_panel_node.html",
@@ -136,7 +136,7 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         site=site,
         connections=node_connections(rows, node_id),
         observation_count=len(rows),
-        live=live,
+        can_refresh=_can_refresh(request, info),
         validators=_validators_active(request),
     )
 
@@ -224,15 +224,6 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
     remote = await db.get(Node, row.remote_node_id) if row.remote_node_id else None
     # the SAME verdict as the graph colours it with: state, word and why
     verdict = await graph_mod.neighbour_verdict(db, row, _limits(request))
-    live: dict[str, Any] | None = None
-    if _validators_active(request) and node is not None:
-        from ztnms.modules.validators import service
-
-        result = await service.validate_nodes(
-            db, get_state(request).settings, [node], link_ids={neighbour_id}, include_stale=True
-        )
-        links = result["nodes"][0]["links"]
-        live = links[0] if links else None
     return render(
         request,
         "topology/_panel_link.html",
@@ -242,8 +233,144 @@ async def link_panel(request: Request, db: DB, info: Reader, neighbour_id: int) 
         remote=remote,
         verdict=verdict,
         can_check_alternative=_can_check_alternative(row),
-        live=live,
+        can_refresh=_can_refresh(request, info),
         validators=_validators_active(request),
+    )
+
+
+def _can_refresh(request: Request, info: auth.SessionInfo) -> bool:
+    role = get_state(request).permissions.get("topology.refresh")
+    return role is not None and UserRole(info.user.role).at_least(role)
+
+
+async def _live_lldp(
+    request: Request, db: DB, node: Node | None, row: LldpNeighbor | None, *, reverse: bool = False
+) -> dict[str, Any]:
+    view: dict[str, Any] = {
+        "node": node.label if node else "Vecino fuera de inventario",
+        "at": datetime.now(UTC),
+        "source": "CLI",
+        "status": "Sin acceso configurado",
+    }
+    if node is None:
+        return view
+    direction = (row.remote_if, row.local_if) if row and reverse else None
+    try:
+        method, port, _, _ = await access_endpoint(
+            db, await db.get(Site, node.site_id), node.cli_method, node.cli_port
+        )
+        if port is not None and method is not None:
+            view["source"] = f"{method.upper()} · puerto {port}"
+        state = get_state(request)
+        summary = await lldp.collect_node(state.session_factory, state.settings, node.id)
+    except (lldp.LldpSkipError, CliNotConfiguredError) as exc:
+        view["status"] = "Consulta no ejecutada"
+        view["note"] = str(exc)
+    except (RuntimeError, CryptoError) as exc:
+        view["status"] = "Falló la consulta"
+        view["note"] = str(exc)
+    else:
+        view.update(status="Consulta completada", at=summary.observed_at, summary=summary)
+        if row is not None:
+            if reverse and direction is not None:
+                candidate_ports = tuple(canon_if(port) for port in direction)
+                if not all(candidate_ports):
+                    view["observation"] = "Puertos insuficientes para confirmar el enlace"
+                    return view
+                matched = any(
+                    peer_id == row.node_id
+                    and (canon_if(rec.local_if), canon_if(rec.remote_if)) == candidate_ports
+                    for rec, peer_id in summary.observations
+                )
+            else:
+                matched = any(
+                    (rec.local_if, rec.chassis_id, rec.port_id)
+                    == (row.local_if, row.remote_chassis_id, row.remote_port_id)
+                    for rec, _peer_id in summary.observations
+                )
+            view["observation"] = "Enlace observado" if matched else "Enlace no observado"
+    return view
+
+
+async def _lldp_response(
+    request: Request,
+    db: DB,
+    info: auth.SessionInfo,
+    ends: list[dict[str, Any]],
+    *,
+    object_type: str,
+    object_id: int,
+) -> Response:
+    await audit_action(
+        request,
+        db,
+        "topology.refresh",
+        object_type=object_type,
+        object_id=object_id,
+        summary="Actualización LLDP en vivo",
+        after={"ends": [{k: end[k] for k in ("node", "source", "status")} for end in ends]},
+    )
+    await db.commit()
+    response = render(request, "topology/_live_lldp.html", info, ends=ends)
+    if any(end.get("summary") for end in ends):
+        response.headers["HX-Trigger"] = "topology-graph-changed"
+    return response
+
+
+@pages.post("/panel/node/{node_id}/lldp", dependencies=[CSRF])
+async def node_live_lldp(request: Request, db: DB, info: Refresher, node_id: int) -> Response:
+    node = await db.get(Node, node_id)
+    if node is None or node.origin == "internal":
+        raise HTTPException(404, "Nodo no encontrado.")
+    result = await _live_lldp(request, db, node, None)
+    return await _lldp_response(request, db, info, [result], object_type="node", object_id=node_id)
+
+
+@pages.post("/panel/link/{neighbour_id}/lldp", dependencies=[CSRF])
+async def link_live_lldp(request: Request, db: DB, info: Refresher, neighbour_id: int) -> Response:
+    row = await db.get(LldpNeighbor, neighbour_id)
+    if row is None:
+        raise HTTPException(404, "Enlace no encontrado.")
+    node = await db.get(Node, row.node_id)
+    remote = await db.get(Node, row.remote_node_id) if row.remote_node_id else None
+    local = await _live_lldp(request, db, node, row)
+    other = await _live_lldp(request, db, remote, row, reverse=True)
+    return await _lldp_response(
+        request, db, info, [local, other], object_type="lldp_neighbor", object_id=neighbour_id
+    )
+
+
+@pages.post("/panel/link/{neighbour_id}/ports", dependencies=[CSRF])
+async def link_live_ports(request: Request, db: DB, info: Reader, neighbour_id: int) -> Response:
+    row = await db.get(LldpNeighbor, neighbour_id)
+    if row is None or not _validators_active(request):
+        raise HTTPException(404, "Lectura SNMP no disponible.")
+    node = await db.get(Node, row.node_id)
+    live: dict[str, Any] | None = None
+    if node is not None:
+        from ztnms.modules.validators import service
+
+        result = await service.validate_nodes(
+            db, get_state(request).settings, [node], link_ids={neighbour_id}, include_stale=True
+        )
+        links = result["nodes"][0]["links"]
+        live = links[0] if links else None
+    return render(request, "topology/_live_ports.html", info, live=live, at=datetime.now(UTC))
+
+
+@pages.post("/panel/node/{node_id}/ports", dependencies=[CSRF])
+async def node_live_ports(request: Request, db: DB, info: Reader, node_id: int) -> Response:
+    if not _validators_active(request) or await db.get(Node, node_id) is None:
+        raise HTTPException(404, "Lectura SNMP no disponible.")
+    from ztnms.modules.validators import service
+
+    report = await service.validate_node(db, get_state(request).settings, node_id)
+    return render(
+        request,
+        "topology/_live_node_snmp.html",
+        info,
+        live=report["nodes"][0],
+        at=datetime.now(UTC),
     )
 
 

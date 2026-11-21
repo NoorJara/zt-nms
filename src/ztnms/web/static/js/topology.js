@@ -167,7 +167,7 @@
       } else if (d.kind === "descriptor" || d.kind === "transport") {
         ajax("/m/topology/panel/descriptor/" + d.link_id, "Cargando enlace inferido…");
       } else {
-        ajax("/m/topology/panel/link/" + d.neighbour_id, "Leyendo el enlace en vivo (SNMP, unos segundos)…");
+        ajax("/m/topology/panel/link/" + d.neighbour_id, "Cargando enlace…");
       }
     }
     picker.addEventListener("change", function () { selectedId = picker.value; });
@@ -189,6 +189,15 @@
     });
     form.addEventListener("change", function (e) { if (e.target.name === "layout") { layout(); } else { load(); } });
     form.addEventListener("submit", function (e) { e.preventDefault(); load(); });
+    document.body.addEventListener("topology-graph-changed", load);
+    ["htmx:responseError", "htmx:sendError", "htmx:timeout"].forEach(function (name) {
+      document.body.addEventListener(name, function (event) {
+        var request = event.detail.elt;
+        if (request && request.matches(".topo-live-request")) {
+          request.nextElementSibling.textContent = "No se pudo completar la consulta. Reintente.";
+        }
+      });
+    });
     load();
   }
 

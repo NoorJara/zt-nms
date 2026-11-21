@@ -70,6 +70,7 @@ class NodeLive:
     monitored: bool = True  # False: no SNMP credential applies, nothing was tried
     first: dict[str, Value] = field(default_factory=dict)
     second: dict[str, Value] = field(default_factory=dict)
+    read_at: datetime | None = None
 
 
 Reader = Callable[[ReadJob], Awaitable[NodeLive]]
@@ -85,28 +86,28 @@ async def snmp_reader(job: ReadJob) -> NodeLive:
         return NodeLive(False, "sin credencial SNMP", monitored=False)
     live = NodeLive(True)
 
-    async def pull(client: SnmpClient, oids: Sequence[str]) -> dict[str, Value]:
-        out: dict[str, Value] = {}
+    async def pull(client: SnmpClient, oids: Sequence[str], out: dict[str, Value]) -> None:
         for i in range(0, len(oids), PDU_SIZE):
             got = await client.get(list(oids[i : i + PDU_SIZE]))
             out.update({norm_oid(k): v for k, v in got.items()})
-        return out
 
     async def run() -> None:
         async with SnmpClient(
             str(job.node.mgmt_ip), job.profile, timeout=job.timeout_s, retries=job.retries
         ) as client:
-            live.first = await pull(client, job.oids)
+            await pull(client, job.oids, live.first)
             if job.counter_oids and job.sample_s > 0:
                 await asyncio.sleep(job.sample_s)
-                live.second = await pull(client, job.counter_oids)
+                await pull(client, job.counter_oids, live.second)
 
     try:
         await asyncio.wait_for(run(), job.deadline_s)
     except SnmpError as exc:
-        return NodeLive(False, exc.message)
+        live.error = exc.message
     except (TimeoutError, OSError):
-        return NodeLive(False, "tiempo de espera agotado")
+        live.error = "tiempo de espera agotado"
+    if live.error:
+        live.reachable = bool(live.first)
     return live
 
 
@@ -237,6 +238,8 @@ async def plan(
         for oc in (c for c in comp_list if c.kind == "optic"):
             optic_by_comp[oc.id] = oc
     for it in items:
+        if (it.attrs or {}).get("source") == "cli":
+            continue
         p = plans[it.node_id]
         if it.metric_key in BASE_METRICS | MPLS_METRICS:
             if p.full:
@@ -311,6 +314,7 @@ def _end_view(
             "node": None,
             "interface": ep.if_name,
             "monitored": False,
+            "reading": "Sin nodo en inventario",
             "rx_dbm": None,
             "tx_dbm": None,
             "rx_level": None,
@@ -328,7 +332,9 @@ def _end_view(
         "node_id": p.node.id,
         "node": p.node.label,
         "interface": ep.if_name,
+        "read_at": live.read_at,
         "monitored": True,
+        "reading": "Completa",
         # always present (None when the interface has no optics): templates never see a gap
         "rx_dbm": None,
         "tx_dbm": None,
@@ -340,7 +346,11 @@ def _end_view(
         "oper": None,
     }
     if ep.comp is None:
-        view.update(level=Level.UNKNOWN.value, notes=["interfaz no encontrada en el inventario"])
+        view.update(
+            level=Level.UNKNOWN.value,
+            reading="Sin datos de interfaz",
+            notes=["interfaz no encontrada en el inventario"],
+        )
         return view
     view["interface"] = ep.comp.key
     values = live.first
@@ -385,8 +395,20 @@ def _end_view(
         tx=tx_lv,
         errors_growing=growing,
     )
-    if not live.reachable:
-        level, notes = Level.UNKNOWN, [f"nodo sin respuesta: {live.error}"]
+    if not live.monitored:
+        view["reading"] = "Sin credencial SNMP"
+        level, notes = Level.UNKNOWN, [live.error or "acceso SNMP sin configurar"]
+    elif not live.reachable:
+        view["reading"] = "Fallida"
+        level, notes = Level.UNKNOWN, [live.error or "sin respuesta SNMP"]
+    elif live.error:
+        view["reading"] = "Parcial"
+        notes.append(live.error)
+    elif oper is None or admin is None or any(value is None for value in errors.values()):
+        view["reading"] = "Parcial"
+        notes.append("Estado o contadores sin valor en los OIDs disponibles")
+    if view["rx_dbm"] is None and view["tx_dbm"] is None:
+        notes.append("Potencias sin valor para este puerto")
     view.update(
         admin=ev.status_name(int(admin)) if admin is not None else None,
         oper=ev.status_name(int(oper)) if oper is not None else None,
@@ -443,6 +465,7 @@ def _node_view(
         "status": status,
         "reasons": reasons,
         "reachable": live.reachable,
+        "monitored": live.monitored,
         "error": live.error,
         "stored_status": p.node.mon_status,
         "cpu_percent": None if cpu is None else round(cpu, 1),
@@ -493,7 +516,9 @@ async def validate_nodes(
         if job is None:
             return nid, NodeLive(False, "sin plan de lectura")
         async with sem:
-            return nid, await reader(job)
+            live = await reader(job)
+            live.read_at = datetime.now(UTC) if live.monitored else None
+            return nid, live
 
     lives = dict(await asyncio.gather(*(one(nid) for nid in plans)))
     scope_ids = [n.id for n in scope_nodes]
@@ -519,7 +544,7 @@ async def validate_nodes(
         entry["site"] = site.name if site else None
     return {
         "generated_at": datetime.now(UTC).isoformat(),
-        "source": "SNMP en vivo (potencias, interfaces, MPLS) + LLDP por CLI",
+        "source": "SNMP en vivo (potencias, interfaces, MPLS) y observaciones LLDP guardadas",
         "nodes": nodes_out,
     }
 

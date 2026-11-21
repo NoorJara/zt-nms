@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core.cli_spec import CliRefusedError
@@ -41,6 +41,8 @@ class CollectSummary:
     new: int = 0
     gone: int = 0
     linked: int = 0
+    observed_at: datetime | None = None
+    observations: list[tuple[LldpRecord, int | None]] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -94,7 +96,7 @@ async def store(
     db: AsyncSession, node: Node, records: list[LldpRecord], now: datetime | None = None
 ) -> CollectSummary:
     now = now or datetime.now(UTC)
-    summary = CollectSummary(seen=len(records))
+    summary = CollectSummary(seen=len(records), observed_at=now)
     existing = {
         (r.local_if, r.remote_chassis_id, r.remote_port_id): r
         for r in (
@@ -106,6 +108,7 @@ async def store(
         key = (rec.local_if, rec.chassis_id, rec.port_id)
         present.add(key)
         remote_id = await match_remote(db, node, rec)
+        summary.observations.append((rec, remote_id))
         row = existing.get(key)
         if row is None:
             row = LldpNeighbor(
@@ -212,6 +215,9 @@ async def collect_node(
             records = get_parser(item.parser)(result.output)
         except ParseError as exc:
             raise RuntimeError(f"no se entendió la salida LLDP: {exc}") from None
+        # A scheduled collector and an operator may finish reading at the same time. LLDP
+        # writes can also learn chassis IDs on peers, so serialize only the short write phase.
+        await db.execute(text("SELECT pg_advisory_xact_lock(233, 5)"))
         summary = await store(db, node, records)
         await rematch_unlinked(db)
         if summary.seen:

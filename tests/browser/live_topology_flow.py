@@ -1,0 +1,68 @@
+"""Verify independent SSH/Telnet LLDP and SNMP actions against real simulators."""
+
+import re
+import sys
+
+from playwright.sync_api import expect, sync_playwright
+
+base, username, password = sys.argv[1:]
+with sync_playwright() as playwright:
+    page = playwright.chromium.launch().new_page(viewport={"width": 1440, "height": 1000})
+    page.goto(f"{base}/login")
+    page.locator('[name="username"]').fill(username)
+    page.locator('[name="password"]').fill(password)
+    page.locator('main button[type="submit"]').click()
+    page.locator("nav.nav").get_by_text("Transporte", exact=True).click()
+    page.locator("nav.nav").get_by_role("link", name="Topología", exact=True).click()
+    detail = page.locator("#detail")
+
+    def link(peer: str, local: str = "PE-RAN-LAB1") -> None:
+        picker = page.locator("#topo-elements")
+        options = picker.locator("optgroup[label='Enlaces'] option")
+        option = options.filter(has_text=re.compile(f"{local}.*{peer}|{peer}.*{local}"))
+        expect(option).to_have_count(1)
+        picker.select_option(option.get_attribute("value"))
+        page.get_by_role("button", name="Ver detalle", exact=True).click()
+        expect(detail.get_by_role("button", name="Actualizar vecinos LLDP")).to_be_visible()
+
+    def neighbours() -> list[dict]:
+        return page.request.get(f"{base}/api/v1/topology/lldp").json()["neighbours"]
+
+    link("CSG-ATN-LAB-TXL03")
+    before = neighbours()
+    expect(detail).to_contain_text("2020-01-01")
+    expect(detail.get_by_role("region", name="Lecturas de puertos")).to_have_count(0)
+    detail.get_by_role("button", name="Leer estado de puertos en vivo").click()
+    expect(detail.get_by_role("region", name="Lecturas de puertos")).to_contain_text("up")
+    assert before == neighbours(), "SNMP changed stored LLDP observations"
+    detail.get_by_role("button", name="Actualizar vecinos LLDP").click()
+    expect(detail).to_contain_text("SSH · puerto 22", timeout=45000)
+    expect(detail).to_contain_text("TELNET · puerto 23")
+    expect(detail.get_by_text("Enlace observado", exact=False)).to_have_count(2)
+    assert before != neighbours(), "successful CLI did not update LLDP observations"
+    expect(detail).to_contain_text("SNMP · Completa")
+    page.get_by_role("button", name="Ampliar detalle").click()
+    page.screenshot(path="/shots/topologia-ssh-telnet-snmp.png", full_page=True)
+    print("PASS SSH y Telnet efectivos en L2, puertos SNMP y marcas LLDP independientes")
+
+    link("PE-RAN-LAB2")
+    detail.get_by_role("button", name="Actualizar vecinos LLDP").click()
+    expect(detail).to_contain_text("Consulta no ejecutada", timeout=45000)
+    expect(detail).to_contain_text("Enlace observado")
+    expect(detail).to_contain_text("Se conserva la información guardada de este extremo")
+    detail.get_by_role("button", name="Leer estado de puertos en vivo").click()
+    expect(detail).to_contain_text("SNMP · Fallida", timeout=45000)
+    expect(detail).to_contain_text("Lectura incompleta")
+    expect(detail.get_by_role("region", name="Lecturas de puertos")).to_contain_text("up")
+    expect(detail.get_by_text("DOWN", exact=True)).to_have_count(0)
+    page.screenshot(path="/shots/topologia-fallo-parcial.png", full_page=True)
+    print("PASS identidad SSH pendiente y fallo SNMP remoto no se muestran como caída")
+
+    link("CSG-ACSR-LAB-TXL04", local="CSG-ATN-LAB-TXL03")
+    prior = [row for row in neighbours() if row["node"] == "CSG-ACSR-LAB-TXL04"]
+    assert prior
+    detail.get_by_role("button", name="Actualizar vecinos LLDP").click()
+    expect(detail).to_contain_text("Falló la consulta", timeout=45000)
+    expect(detail).to_contain_text("Enlace observado")
+    assert prior == [row for row in neighbours() if row["node"] == "CSG-ACSR-LAB-TXL04"]
+    print("PASS autenticación Telnet rechazada conserva LLDP del extremo fallido")

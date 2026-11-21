@@ -1,0 +1,10 @@
+{% macro action(url, label, progress, enabled) %}
+{% if enabled %}
+<form class="row topo-live-request" hx-post="{{ url }}" hx-target="next .topo-live-result" hx-disabled-elt="find button" hx-sync="this:drop">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <button type="submit">{{ label }}</button>
+  <span class="htmx-indicator small" role="status">{{ progress }}</span>
+</form>
+<div class="topo-live-result" aria-live="polite"></div>
+{% endif %}
+{% endmacro %}

@@ -4,6 +4,36 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## Topología · Actualización en vivo por fuente
+
+Desde **Transporte → Topología → Detalle**, abrir un nodo o enlace muestra
+evidencia guardada. «Actualizar vecinos LLDP» requiere rol operador y usa
+el recolector LLDP de discovery por SSH/Telnet con la configuración
+efectiva, lista permitida y revisión de identidad SSH. Devuelve fecha,
+fuente y resultado por extremo. Una consulta que falla conserva la evidencia
+guardada. El mapa vuelve a solicitar las observaciones después de una
+colección correcta, manteniendo el detalle abierto.
+
+«Leer estado de puertos en vivo» llama al validador SNMP sobre las
+capacidades del catálogo. Informa el resultado parcial o fallido por
+extremo y conserva los valores recibidos. La lectura por sí sola no
+escribe vecindades ni altera su fecha. Las políticas de monitoreo y la
+selección Zero-Template conservan sus reglas.
+
+Chromium sobre base temporal y simulador interconectado, código 0.
+L2 comprobó SSH/22 y Telnet/23 con confirmación LLDP recíproca y lectura
+SNMP independiente. L1 comprobó identidad SSH pendiente y fallo SNMP
+remoto mientras respondía el local. L4 comprobó rechazo de Telnet y
+comparó las observaciones guardadas del extremo fallido antes y después.
+Capturas y log en `/tmp/zt-topology-live-proof` y
+`/tmp/zt-topology-live-proof.log`. Diseño revisado en lectura por
+Antigravity (`job-1795235219694-596278230`, 26.041 tokens).
+24 pruebas dirigidas (0). Revisión final focal en lectura
+`job-1795235746521-596278232` verificó conservación en fallo CLI y
+retención parcial en SNMP. El supuesto sobre `LldpRecord.remote_if` se
+descartó al comprobar que la propiedad existe y con el caso recíproco
+real. Pendiente registrar el despliegue.
+
 ## M16 · Ensayo escalonado de 8, 25 y 50 nodos
 
 Benchmark instrumentado en `618cd84` sobre el producto `449829c`.

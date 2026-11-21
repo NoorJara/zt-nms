@@ -1,0 +1,5 @@
+<p class="small muted">{{ at.strftime("%Y-%m-%d %H:%M:%S") }} UTC</p>
+{% if live %}
+<p class="small">SNMP · {{ "Lectura parcial" if live.reachable and live.error else ("Lectura recibida" if live.reachable else ("Lectura sin respuesta" if live.monitored else "Acceso SNMP sin configurar")) }}{% if live.reachable %} · CPU {{ '%.0f%%' | format(live.cpu_percent) if live.cpu_percent is not none else 'n/d' }} · RAM {{ '%.0f%%' | format(live.ram_percent) if live.ram_percent is not none else 'n/d' }}{% if live.uptime_s is not none %} · uptime {{ live.uptime_s // 86400 }} d{% endif %}{% else %} · {{ live.error }}{% endif %}</p>
+{% if live.reachable and live.error %}<p class="small muted">{{ live.error }}</p>{% endif %}
+{% endif %}

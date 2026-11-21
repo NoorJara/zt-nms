@@ -1,0 +1,37 @@
+{% macro badge(level) -%}
+<span class="lv lv-{{ {'OK': 'ok', 'DEGRADADO': 'warn', 'DOWN': 'down'}.get(level, 'na') }}">{{ level }}</span>
+{%- endmacro %}
+{% macro dbm(v) %}{% if v is none or v is undefined %}—{% else %}{{ '%.1f' | format(v) }} dBm{% endif %}{% endmacro %}
+<p class="small muted">Lectura de puertos · SNMP · {{ at.strftime("%Y-%m-%d %H:%M:%S") }} UTC</p>
+{% if live %}
+{% if live.local.reading == "Completa" and live.remote.reading == "Completa" %}
+<p>{{ badge(live.level) }}</p>
+{% else %}
+<p><span class="lv lv-warn">Lectura incompleta</span></p>
+{% endif %}
+<ul>
+  {% for title, end in (("Local", live.local), ("Remoto", live.remote)) %}
+  <li>{{ title }}{% if end.node %} · {{ end.node }}{% endif %} · SNMP ·
+      {{ end.reading }}{% if end.reading == "Completa" %} para los OIDs consultados{% endif %}
+      {% if end.read_at %} · {{ end.read_at.strftime("%H:%M:%S") }} UTC{% endif %}</li>
+  {% endfor %}
+</ul>
+<div class="topo-table-scroll" role="region" aria-label="Lecturas de puertos" tabindex="0">
+<table class="table">
+  <thead><tr><th></th><th>Local</th><th>Remoto</th></tr></thead>
+  <tbody>
+    <tr><th>Nodo</th><td>{{ live.local.node }}</td><td>{{ live.remote.node or '— (no monitoreado)' }}</td></tr>
+    <tr><th>Interfaz</th><td><code>{{ live.local.interface }}</code></td><td><code>{{ live.remote.interface }}</code></td></tr>
+    <tr><th>Oper / admin</th><td>{{ live.local.oper or '?' }} / {{ live.local.admin or '?' }}</td><td>{{ live.remote.oper or '?' }} / {{ live.remote.admin or '?' }}</td></tr>
+    <tr><th>Tx</th><td>{{ dbm(live.local.tx_dbm) }}</td><td>{{ dbm(live.remote.tx_dbm) }}</td></tr>
+    <tr><th>Rx</th><td>{{ dbm(live.local.rx_dbm) }} {% if live.local.rx_level %}{{ badge(live.local.rx_level) }}{% endif %}</td><td>{{ dbm(live.remote.rx_dbm) }} {% if live.remote.rx_level %}{{ badge(live.remote.rx_level) }}{% endif %}</td></tr>
+    <tr><th>Errores in/out</th><td>{{ live.local.errors.get('if.in_errors', 'n/d') }} / {{ live.local.errors.get('if.out_errors', 'n/d') }}{% if live.local.errors_growing %} <span class="lv lv-warn">en aumento</span>{% endif %}</td>
+      <td>{% if live.remote.errors %}{{ live.remote.errors.get('if.in_errors', 'n/d') }} / {{ live.remote.errors.get('if.out_errors', 'n/d') }}{% if live.remote.errors_growing %} <span class="lv lv-warn">en aumento</span>{% endif %}{% else %}n/d{% endif %}</td></tr>
+    <tr><th>Descartes in/out</th><td>{{ live.local.errors.get('if.in_discards', 'n/d') }} / {{ live.local.errors.get('if.out_discards', 'n/d') }}</td>
+      <td>{% if live.remote.errors %}{{ live.remote.errors.get('if.in_discards', 'n/d') }} / {{ live.remote.errors.get('if.out_discards', 'n/d') }}{% else %}n/d{% endif %}</td></tr>
+  </tbody>
+</table>
+</div>
+{% for n in live.local.notes %}<p class="small muted">Local: {{ n }}</p>{% endfor %}
+{% for n in live.remote.notes %}<p class="small muted">Remoto: {{ n }}</p>{% endfor %}
+{% else %}<p>Sin datos de puertos para este enlace.</p>{% endif %}
