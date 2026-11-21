@@ -4,7 +4,60 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
-## M13 · Mapa operacional compartido (bloque B, primera etapa)
+## M13 · Corrección visual del mapa (bloque B)
+
+`150073e` separó el widget compacto y el drawer. Chromium como operador
+en ambas instancias (0) verificó Inicio, transferencia de foco y Escape
+a 1440/1040/390 px. Primero se preservó el avance funcional en `fd88430`
+(agrupación, alertas, frescura y enfoque directo). Antigravity Flash
+Medium revisó agrupación y enlaces paralelos por lectura
+(`job-1795278736863-596278241`, 24.601 tokens, sin cambios ni pruebas).
+Se corrigió después la agregación para que filtrar nunca convierta una
+afectación parcial en total. La única revisión nueva se usó en ese diff.
+
+`c7a3742` lleva Inicio arriba de Alertas/Cobertura y mantiene el mapa
+completo jerárquico, ancho y delimitado aun sin nodos. Búsqueda dentro
+del canvas, filtros/capas/leyenda a la izquierda y zoom/ajuste/centrado/
+pantalla completa a la derecha. Selector accesible detrás del botón
+«Seleccionar elemento», drawer superpuesto o debajo en móvil. La línea
+tenue sitio–nodo solo indica pertenencia. Inicio diferencia telemetría
+reciente con cero trabajos («ocioso») de falta de señal, sin modificar
+el recolector. Los colores de disponibilidad, alertas y horario
+mantienen significados separados.
+
+Corrección final `01a8be5` y `0f6c3db`. El canvas recibe clics en
+el espacio entre controles; el drawer se cierra por botón, Escape o clic
+exterior. Los enlaces curvos preservan paralelos; en móvil se distribuyen
+los niveles en dos columnas. La franja de Inicio mide 338 px a 1440 px
+y muestra los nodos principales sin reducir las etiquetas del grafo.
+
+Desarrollo y demo ejecutan la misma imagen
+`sha256:78a5628b69bcd7cf71eeca1e9977a0e17c6fd51ee3a072e5d9b13885510d5ad5`.
+`make up` 0, `operator_demo.sh up` 0, ambas migraciones 0 y
+`/health/ready` HTTP 200. Chromium desplegado (0), operador en ambas
+instancias y API sin interceptar: desarrollo vacío con acciones
+Agregar/Importar y demo con tres equipos de inventario y dos vecinos
+externos. Inicio y Topología a 1440/1040/390 px; navegación con foco,
+táctil emulado, Escape y clic exterior, conservación del ancho del
+canvas y cero peticiones extra al grafo al buscar, filtrar y ajustar.
+Capturas en `/tmp/zt-topo-visual-deployed/proof.rceTfT` y ZIP en
+`/tmp/zt-topo-visual-deployed/capturas-topologia.zip`.
+19 pruebas focales (0) más caso de telemetría ociosa (1 prueba, 0).
+La comparación visual se hizo con la descripción aportada de
+Network Mapping.
+Después de revisar las capturas, Chromium aislado (0) ejecutó
+`ZTNMS_NOC_MAP_SCALE=1 ZTNMS_NOC_SCENARIOS=topology-live
+scripts/test_browser_noc.sh /tmp/zt-topo-scale-final`. El caso vivo
+repitió SSH/Telnet, SNMP y fallos parciales. Los escenarios sintéticos
+interceptaron solo el endpoint del grafo: 100/1.000 nodos listos en
+227/429 ms, expandir en 110/155 ms y heap JS de 6,0/9,7 MiB, una
+petición de grafo cada uno. Se comprobó parcial vs total y paralelos
+en el selector. Log `/tmp/zt-topo-scale-final.log`. La captura de
+1.000 evidencia un límite de densidad en cadenas largas: la vista
+global necesita zoom o filtros. Tampoco mide la consulta de PostgreSQL. Quedan validación operacional a escala y descarga
+incremental de red. M16 no se tocó en este bloque.
+
+## M13 · Evidencia histórica del mapa compartido (`ff70f5a`)
 
 Base de recuperación anterior `cc56bdc` (M16 A cerrado). Inicio y
 Transporte → Topología usan la misma plantilla, Cytoscape y API. En el

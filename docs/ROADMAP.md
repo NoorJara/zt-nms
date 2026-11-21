@@ -372,15 +372,24 @@ DOWN y UP en sus dos puertos. El ensayo no generó tráfico de servicio.
 **Terminado cuando:** se puede consultar la ruta de un LSP y ver cada hop IP + TX;
 el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 
-### Mapa operacional · Primera etapa
+### Mapa operacional · Interfaz y verificación parcial
 
 Inicio y Transporte → Topología comparten Cytoscape, el grafo guardado y
-el mismo detalle en desarrollo y demo (`ff70f5a`). Chromium verificó
-el operador a 1440, 1040 y 390 px. Búsqueda por datos del mapa y filtros de sitio, fabricante,
-estado y enlace actúan en el navegador. Quedan pendientes la agrupación
-inicial por sitio con estado, alertas y frescura verificables, las restantes
-capas, el enfoque de impacto, carga incremental y mediciones de 100–1.000
-nodos. La evidencia del camino LLDP conserva el alcance descrito arriba.
+el mismo detalle. El widget compacto va antes de Alertas/Cobertura. La
+vista operacional conserva el canvas delimitado con o sin inventario y
+usa jerarquía superior–inferior y controles superpuestos. Integra sitio
+con alertas por severidad, cobertura de comprobación y fecha guardada,
+enfoque de vecindad directa y detalle LLDP/puertos separado por
+protocolo. La afectación total requiere comprobación de cada nodo del
+sitio. Los enlaces agrupados conservan sus miembros y la expansión es
+local. La primera descarga trae el grafo completo sin historial de
+muestras. Quedan carga incremental de red, capacidad a escala
+operacional y correlación con datos reales de transporte y servicios.
+Chromium en ambas instancias probó 1440/1040/390 px (`0f6c3db`).
+La proyección sintética de 100 y 1.000 nodos respondió en 227 y 429 ms
+en ese ensayo; con 1.000 nodos en cadena, las etiquetas globales requieren
+zoom o filtros. La medición del navegador usó un grafo interceptado y
+no acredita capacidad del backend.
 
 ### Evolución obligatoria de M13 · Topología de enrutamiento y servicios (pendiente)
 
