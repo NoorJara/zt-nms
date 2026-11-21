@@ -66,6 +66,7 @@ async def graph_api(
     isolated: str = "",
     hide_inferred: str = "",
     hide_transport: str = "",
+    view: str = "",
 ) -> dict[str, Any]:
     """Cytoscape JSON of the network graph: LLDP links (kind ``lldp``, confidence 1) and links
     inferred from interface descriptions (kind ``descriptor``, or ``transport`` when the local
@@ -74,6 +75,7 @@ async def graph_api(
         db,
         _filters(site, vendor, status, isolated, hide_inferred, hide_transport),
         _limits(request),
+        map_view=view == "map",
     )
 
 

@@ -7,7 +7,8 @@ from playwright.sync_api import expect, sync_playwright
 
 base, username, password = sys.argv[1:]
 with sync_playwright() as playwright:
-    page = playwright.chromium.launch().new_page(viewport={"width": 1440, "height": 1000})
+    context = playwright.chromium.launch().new_context(viewport={"width": 1440, "height": 1000})
+    page = context.new_page()
     page.goto(f"{base}/login")
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
@@ -50,8 +51,8 @@ with sync_playwright() as playwright:
     page.locator("#topo-search").fill("")
     page.get_by_text("Filtros y disposición", exact=True).click()
     isolated = page.get_by_label("Incluir nodos sin vecinos")
-    isolated.check()
     isolated.uncheck()
+    isolated.check()
     page.get_by_text("Filtros y disposición", exact=True).click()
     page.get_by_role("button", name="Acercar", exact=True).click()
     page.get_by_role("button", name="Ajustar mapa").click()
@@ -61,6 +62,21 @@ with sync_playwright() as playwright:
     expect(page.locator("nav.nav")).to_be_visible()
     assert not [url for url in interactions if "/api/v1/topology/" in url], interactions
     print("PASS mapa compartido y búsqueda, filtros, zoom y navegación sin nuevas consultas")
+
+    sites = page.locator("#topo-elements optgroup[label='Sitios'] option")
+    expect(sites.first).to_be_attached()
+    page.locator("#topo-elements").select_option(sites.first.get_attribute("value"))
+    page.get_by_role("button", name="Ver detalle", exact=True).click()
+    expect(detail).to_contain_text("Disponibilidad guardada")
+    page.get_by_role("button", name="Expandir sitio").click()
+    expect(page.get_by_role("button", name="Contraer sitio")).to_be_focused()
+    page.get_by_role("button", name="Enfocar impacto").click()
+    expect(page.get_by_role("button", name="Quitar enfoque")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    page.get_by_role("button", name="Quitar enfoque").click()
+    page.get_by_role("button", name="Contraer sitio").click()
+    page.keyboard.press("Escape")
 
     geometry = page.locator("#cy").bounding_box()
     link("CSG-ATN-LAB-TXL03")
@@ -122,3 +138,98 @@ with sync_playwright() as playwright:
     expect(detail).to_contain_text("Enlace observado")
     assert prior == [row for row in neighbours() if row["node"] == "CSG-ACSR-LAB-TXL04"]
     print("PASS autenticación Telnet rechazada conserva LLDP del extremo fallido")
+
+    def graph_fixture(graph_calls, payload):
+        def fulfill(route):
+            graph_calls.append(route.request.url)
+            route.fulfill(json=payload)
+
+        return fulfill
+
+    for count in (100, 1000):
+        names = [f"Sitio sintético {i:02d}" for i in range(count // 20)]
+        nodes = [
+            {
+                "data": {
+                    "id": f"n{i + 1}",
+                    "node_id": i + 1,
+                    "label": f"Equipo sintético {i:04d}",
+                    "site_id": i // 20 + 1,
+                    "site": names[i // 20],
+                    "status": "down" if i < 40 else "up",
+                    "checked_at": None if i == 1 else "2026-11-21T10:00:00Z",
+                    "sample_at": None,
+                    "collection_closed": i == 0,
+                    "alerts": {"critical": 1} if i < 2 else {},
+                },
+                "classes": "down" if i < 40 else "up",
+            }
+            for i in range(count)
+        ]
+        edges = [
+            {
+                "data": {
+                    "id": f"l{i}",
+                    "source": f"n{i}",
+                    "target": f"n{i + 1}",
+                    "label": f"GigabitEthernet0/3/{i}",
+                    "kind": "lldp",
+                    "state": "unknown",
+                    "lldp_active": True,
+                    "both_sides": i % 3 == 0,
+                    "neighbour_id": i,
+                },
+                "classes": "unknown" if i % 3 == 0 else "unknown oneway",
+            }
+            for i in range(1, count - 1)
+        ]
+        edges.append({**edges[0], "data": {**edges[0]["data"], "id": "l-parallel"}})
+        synthetic = page.context.new_page()
+        graph_calls = []
+
+        synthetic.route(
+            "**/api/v1/topology/graph?*",
+            graph_fixture(
+                graph_calls,
+                {
+                    "elements": {"nodes": nodes, "edges": edges},
+                    "meta": {"filters": {"sites": names, "vendors": []}},
+                },
+            ),
+        )
+        cdp = page.context.new_cdp_session(synthetic)
+        cdp.send("Performance.enable")
+        synthetic.goto(f"{base}/m/topology/")
+        expect(synthetic.locator("#topo-status")).to_contain_text("enlaces visibles")
+        ready = synthetic.evaluate("performance.now()")
+        site_picker = synthetic.locator("#topo-elements")
+        for site_id, expected in ((1, "Afectación parcial"), (2, "Afectación total")):
+            site_picker.select_option(f"site:{site_id}")
+            synthetic.get_by_role("button", name="Ver detalle").click()
+            expect(synthetic.locator("#detail")).to_contain_text(expected)
+        site_picker.select_option("site:1")
+        synthetic.get_by_role("button", name="Ver detalle").click()
+        start = synthetic.evaluate("performance.now()")
+        synthetic.get_by_role("button", name="Expandir sitio").click()
+        expect(synthetic.get_by_role("button", name="Contraer sitio")).to_be_focused()
+        expansion = synthetic.evaluate("performance.now()") - start
+        options = site_picker.locator("optgroup[label='Enlaces'] option").filter(
+            has_text="GigabitEthernet0/3/1 · Equipo sintético 0001"
+        )
+        expect(options).to_have_count(2)
+        synthetic.keyboard.press("Escape")
+        synthetic.locator("#topo-search").fill("Equipo sintético 0003")
+        expect(synthetic.locator("#topo-status")).to_contain_text("coincidencias")
+        assert len(graph_calls) == 1, graph_calls
+        metrics = {
+            metric["name"]: metric["value"]
+            for metric in cdp.send("Performance.getMetrics")["metrics"]
+        }
+        print(
+            f"SYNTHETIC {count} nodos · {len(edges)} enlaces · listo {ready:.0f} ms "
+            f"· expandir {expansion:.0f} ms "
+            f"· JS heap {metrics['JSHeapUsedSize'] / 1048576:.1f} MiB "
+            f"· hilo principal {metrics['TaskDuration'] * 1000:.0f} ms · 1 petición de grafo"
+        )
+        synthetic.screenshot(path=f"/shots/topologia-sintetica-{count}.png", full_page=True)
+        synthetic.close()

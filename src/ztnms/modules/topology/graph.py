@@ -8,14 +8,25 @@ fetched on demand by the detail panels through the validator.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
+from ztnms.core import monpolicy, policy, weekly
+from ztnms.core.models import (
+    Alert,
+    CatalogItem,
+    LldpNeighbor,
+    MonitoredItem,
+    Node,
+    Policy,
+    Site,
+    TopologyLink,
+)
 from ztnms.modules.cli.parsers.lldp import canon_if
 from ztnms.modules.topology import health
 
@@ -244,8 +255,54 @@ async def neighbour_verdict(db: AsyncSession, row: LldpNeighbor, limits: health.
     )
 
 
+async def _map_evidence(db: AsyncSession, nodes: dict[int, Node]) -> dict[int, dict[str, Any]]:
+    if not nodes:
+        return {}
+    ids = list(nodes)
+    alerts: dict[int, dict[str, int]] = defaultdict(dict)
+    for nid, severity, count in await db.execute(
+        select(Alert.node_id, Alert.severity, func.count())
+        .where(Alert.node_id.in_(ids), Alert.state != "resolved")
+        .group_by(Alert.node_id, Alert.severity)
+    ):
+        if nid is not None:
+            alerts[nid][severity] = count
+    samples = {}
+    for nid, last_sample, scheduled in await db.execute(
+        select(
+            CatalogItem.node_id,
+            func.max(MonitoredItem.last_at),
+            func.count().filter(CatalogItem.category.not_in(weekly.CRITICAL)),
+        )
+        .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+        .where(CatalogItem.node_id.in_(ids), MonitoredItem.enabled.is_(True))
+        .group_by(CatalogItem.node_id)
+    ):
+        samples[nid] = (last_sample, scheduled)
+    layers = {
+        policy.scope_key(p): p.settings
+        for p in await db.scalars(select(Policy).where(Policy.settings.op("?")("poll_window")))
+    }
+    named = await monpolicy.collection_layers(db)
+    now = datetime.now(UTC)
+    result = {}
+    for nid, node in nodes.items():
+        sample, scheduled = samples.get(nid, (None, 0))
+        layers[("named", nid)] = monpolicy.linked_windows(
+            named, nid, node.site_id, node.role, node.vendor, (node.attrs or {}).get("import_batch")
+        )
+        _, window = policy.inherited_value(layers, nid, node.site_id, node.role, "poll_window")
+        result[nid] = {
+            "alerts": alerts[nid],
+            "sample_at": sample.isoformat() if sample else None,
+            "checked_at": node.mon_status_at.isoformat() if node.mon_status_at else None,
+            "collection_closed": bool(scheduled and not weekly.permits(window, now)),
+        }
+    return result
+
+
 async def build_graph(
-    db: AsyncSession, flt: Filters, limits: health.Limits | None = None
+    db: AsyncSession, flt: Filters, limits: health.Limits | None = None, *, map_view: bool = False
 ) -> dict[str, Any]:
     limits = limits or health.Limits()
     sites = {s.id: s for s in (await db.execute(select(Site))).scalars()}
@@ -350,6 +407,7 @@ async def build_graph(
                 ln.kind, ln.confidence, ln.id, ln.evidence,
             )  # fmt: skip
 
+    evidence = await _map_evidence(db, nodes) if map_view else {}
     linked = {e.a for e in edges.values()} | {e.b for e in edges.values()}
     out_nodes: list[dict[str, Any]] = []
     status_of: dict[str, str] = {}
@@ -367,6 +425,11 @@ async def build_graph(
                     "node_id": n.id,
                     "label": n.label,
                     "mgmt_ip": str(n.mgmt_ip),
+                    **evidence.get(n.id, {}),
+                    "site_id": n.site_id,
+                    "role": n.role,
+                    "family": n.family,
+                    "tipo": n.tipo,
                     "vendor": n.vendor,
                     "model": n.model,
                     "site": site.name if site else None,

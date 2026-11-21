@@ -29,7 +29,7 @@
     <select name="layout"><option value="cose">Automática (fuerzas)</option><option value="concentric">Concéntrica</option><option value="circle">Círculo</option><option value="grid">Cuadrícula</option></select></label>
   </fieldset>
   <fieldset class="topo-options"><legend>Visualización</legend>
-  <label class="check"><input type="checkbox" name="isolated" value="1"> Incluir nodos sin vecinos</label>
+  <label class="check"><input type="checkbox" name="isolated" value="1" checked> Incluir nodos sin vecinos</label>
   <label class="check"><input type="checkbox" name="hide_confirmed" value="1"> Ocultar LLDP confirmado</label>
   <label class="check"><input type="checkbox" name="hide_oneway" value="1"> Ocultar LLDP unilateral</label>
   <label class="check"><input type="checkbox" name="hide_stale" value="1"> Ocultar LLDP perdido</label>
@@ -42,6 +42,7 @@
   <summary>Leyenda de topología</summary>
   <ul>
     <li><span class="lv lv-ok">Operativo</span> <span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span></li>
+    <li>Borde marrón: alertas abiertas. Borde discontinuo: métricas fuera de horario. El relleno indica disponibilidad.</li>
     <li>Línea gruesa: puerto caído o sin luz. Naranja: potencia Rx degradada.</li>
     <li>Línea punteada: vecino observado por un extremo. Trazos: vecindad perdida o inferencia por descripción.</li>
     <li>Puntos gruesos: transporte. Rombo: vecino externo. Hexágono: sitio inferido.</li>
@@ -76,6 +77,7 @@
   <aside id="topo-panel" class="card topo-detail" aria-labelledby="topo-detail-title" hidden>
     <div class="topo-panel-header">
       <h2 id="topo-detail-title">Detalle de topología</h2>
+      <button id="topo-impact" type="button" aria-pressed="false">Enfocar impacto</button>
       <button id="topo-close" type="button">Cerrar detalle</button>
     </div>
     <div id="detail" aria-live="polite"></div>

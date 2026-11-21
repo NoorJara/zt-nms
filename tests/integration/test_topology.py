@@ -213,6 +213,19 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
             assert ">Topología<" in client.get("/").text  # the tab
             body = client.get("/api/v1/topology/graph", params={"site": cli_lab.SITE}).json()
             assert {"elements", "meta"} <= set(body)
+            evidence = client.get(
+                "/api/v1/topology/graph",
+                params={"site": cli_lab.SITE, "view": "map", "isolated": 1},
+            )
+            assert evidence.status_code == 200
+            lookup = {
+                row["data"]["id"]: row["data"] for row in evidence.json()["elements"]["nodes"]
+            }
+            node = lookup[f"n{ids['zt-atn-sim']}"]
+            assert node["site_id"]
+            assert node["alerts"] == {}
+            assert node["sample_at"] is None
+            assert node["collection_closed"] is False
             assert any(
                 n["data"]["node_id"] == ids["zt-xr-sim"]
                 for n in body["elements"]["nodes"]
