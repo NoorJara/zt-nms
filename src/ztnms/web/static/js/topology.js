@@ -269,7 +269,17 @@
     }
     if (name === "cose") { opts.nodeRepulsion = function () { return 9000; }; opts.idealEdgeLength = function () { return 110; }; }
     cy.layout(opts).run();
-    if (name === "breadthfirst" && narrowMap.matches && !compact) { wrapDepths(); }
+    if (compact && cy.nodes().length) {
+      var bounds = cy.nodes().boundingBox({ includeLabels: false });
+      var xScale = Math.min(1, Math.max(1, cy.width() - 112) / Math.max(1, bounds.w));
+      var yScale = Math.min(1, Math.max(1, cy.height() - 110) / Math.max(1, bounds.h));
+      cy.nodes().positions(function (node) {
+        return { x: (node.position("x") - bounds.x1) * xScale,
+          y: (node.position("y") - bounds.y1) * yScale };
+      });
+    } else if (name === "breadthfirst" && narrowMap.matches) {
+      wrapDepths();
+    }
     fitMap();
   }
 
@@ -295,7 +305,7 @@
 
   function fitMap() {
     if (!cy.nodes().length) { return; }
-    cy.fit(undefined, narrowMap.matches ? 54 : 64);
+    cy.fit(undefined, compact ? 30 : narrowMap.matches ? 54 : 64);
     var visualLimit = compact ? 0.95 : 1.1;
     if (cy.zoom() > visualLimit) { cy.zoom(visualLimit); cy.center(); }
   }

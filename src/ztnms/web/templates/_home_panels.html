@@ -60,7 +60,7 @@
   {% endif %}
   {% if poller and poller.cycle %}
   {% set cycle = poller.cycle %}
-  <p class="small muted">Última ronda con trabajo hace {{ cycle.age_s | int }} s · {{ cycle.nodes }} nodos, {{ cycle.items }} ítems, {{ cycle.samples }} muestras · atraso máx. {{ '%.0f' | format(cycle.lag_s) }} s{% if cycle.errors %} · {{ cycle.errors }} errores de lectura{% endif %}.</p>
+  <p class="small muted">Última ronda con trabajo hace {% if cycle.age_s >= 3600 %}{{ (cycle.age_s // 3600) | int }} h{% elif cycle.age_s >= 60 %}{{ (cycle.age_s // 60) | int }} min{% else %}{{ cycle.age_s | int }} s{% endif %} · {{ cycle.nodes }} nodos, {{ cycle["items"] }} ítems, {{ cycle.samples }} muestras · atraso máx. {{ '%.0f' | format(cycle.lag_s) }} s{% if cycle.errors %} · {{ cycle.errors }} errores de lectura{% endif %}.</p>
   {% endif %}
 </section>
 <section class="card overview-panel">
