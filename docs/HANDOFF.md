@@ -4,6 +4,60 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## M13 · Cierre visual de Inicio y Topología
+
+Punto de recuperación de producto `9eb21ce`. Revisadas las seis
+referencias locales. Se conserva la identidad de zt-nms y el sprite
+Tabler local v3.34.1 con licencia MIT. Inicio organiza el minimapa
+jerárquico y los indicadores existentes. «Sitios afectados» cuenta
+sitios con al menos un nodo caído según el estado guardado.
+Topología reúne búsqueda, filtros, capas, selección y cámara en la
+barra superior. El contexto va debajo del mapa y solo muestra pestañas
+con contenido. Pantalla completa incluye mapa y contexto; Escape sale
+con la selección intacta. El inventario vacío ofrece alta o importación
+según permisos y los filtros sin resultados ofrecen restablecerlos.
+Pertenencia, enlaces resumidos y relaciones directas conservan
+tratamientos distintos. El bloque no cambia qué evidencia recoge la red.
+
+- Chromium focal (0) a 1440/1040/390 px: navegación, paneles, sitio,
+  nodo y enlace en pantalla completa, Escape, vacío, filtros y fixture
+  sintético de 24 equipos. También pasó el recorrido SSH/Telnet y SNMP
+  con fallos parciales del laboratorio. Integración focal: 17 aprobadas
+  (0). Ruff, mypy focal, sintaxis JS y diff check: 0.
+- Antigravity `job-1795297417019-718346772`, Gemini 3.8 Flash Medium,
+  revisó el diff una vez, sin denegaciones, comandos ni escrituras.
+  Confirmó rutas de navegación. Codex contrastó tres observaciones:
+  Inicio retorna antes de registrar controles del mapa completo, el
+  contexto queda estable ante clics dentro del espacio de trabajo y
+  Escape conserva detalle al salir de pantalla completa. Chromium
+  probó esos recorridos. El reporte registra una llamada con error.
+- Imagen desplegada en :8480 y :8496
+  `sha256:bc036fdbbf849886b390dc680c56ebe04d21aa6a78ad41ec6a2e1539be11aa4f`.
+  Construcción y despliegue 0, dos migraciones 0 y readiness HTTP 200.
+  PostgreSQL y los volúmenes conservan sus identificadores.
+- Capturas en `dist/proofs/topology-final-2026-11-21/`. El fixture
+  sintético solo intercepta el grafo en su pestaña de prueba.
+  Chromium 131 (0) a las tres anchuras también mostró las páginas
+  y el grafo guardado de las bases desplegadas (desarrollo 0 equipos,
+  demo 3). Para evitar cambiar cuentas o sesiones se reprodujeron las
+  respuestas renderizadas con una sesión en memoria y transacciones
+  de solo lectura. Los recursos estáticos se sirvieron en :8480/:8496.
+- M13 OSPF sigue bloqueado por falta del mismo cambio observado en
+  routers reales, incluidos área, coste, vecindades y siguiente salto.
+  Queda pendiente validar la composición a densidades operacionales con
+  datos reales. El trabajo funcional retomado por separado es M12.
+
+### M12 · Fallos de persistencia de la caché
+
+`73e7a43` aísla la escritura del snapshot con un savepoint. Un error
+local conserva la última caché confirmada y permite guardar el resultado
+de la conexión, sin cambiar el contrato de lectura de Neo4j. La regresión
+provocó un error SQL después de escribir y falló con salida 1 antes de la
+corrección. Después pasaron las 9 pruebas focales de caché y fuentes
+de datos (0) con Neo4j de laboratorio. Commit de laboratorio pendiente
+de despliegue, independiente de la imagen visual instalada. La validación
+con el grafo real conserva sus requisitos.
+
 ## M13 · Composición de la topología tras comparar referencias
 
 Punto de recuperación `183d011`, base previa `a81a85c`.

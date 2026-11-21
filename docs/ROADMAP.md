@@ -339,6 +339,9 @@ propiedades y relaciones, cardinalidades e índices, una cuenta de solo lectura
 y pares de sitios con enlaces y caminos conocidos que permitan medir y
 contrastar resultados. Las pruebas de aislamiento y vida útil de la caché
 pueden usar el mapa y los datos del laboratorio.
+La sincronización conserva la última caché confirmada si falla una
+escritura local. `73e7a43` separa esa escritura del resultado de
+conexión y lo verifica con un fallo SQL controlado en laboratorio.
 
 ### Propuesta futura de M12 · Fuentes SQL de inventario
 
@@ -398,6 +401,11 @@ Inicio e iconos locales. El mapa jerárquico ajusta altura y encuadre a las
 filas visibles. Debajo, el detalle conserva la identidad de la selección
 y muestra pestañas según la evidencia disponible. Los trazos de pertenencia
 y de enlaces resumidos tienen rótulos y estilos distintos.
+El cierre visual `9eb21ce` organiza el minimapa, navegación contextual
+y tarjetas de Inicio con datos existentes. En Topología, el espacio
+de trabajo completo entra en pantalla completa; Escape conserva la
+selección al salir. Los estados vacío y filtrado tienen acciones propias.
+Esta etapa visual queda cerrada. Los pendientes de M13 son funcionales.
 
 ### Evolución obligatoria de M13 · Topología de enrutamiento y servicios (pendiente)
 
