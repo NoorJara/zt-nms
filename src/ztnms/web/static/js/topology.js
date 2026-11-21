@@ -26,6 +26,7 @@
 
   var selectedId = "";
   var graph;
+  var fetching = false;
   var layoutNeeded = true;
   var positions = new Map();
   var shell = document.getElementById("topo-shell");
@@ -475,7 +476,9 @@
   }
 
   function load() {
-    status.textContent = "cargando…";
+    if (fetching) { return; }
+    fetching = true;
+    if (!graph) { status.textContent = "cargando…"; }
     fetch("/api/v1/topology/graph?isolated=1&view=map", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
       .then(function (data) {
@@ -487,10 +490,11 @@
           fillSelect(form.elements.vendor, graph.meta.filters.vendors);
         }
         render();
+        shell.classList.add("topo-ready");
       })
       .catch(function (e) {
         status.textContent = "No se pudo actualizar la topología (" + e.message + "). Recargue la página para reintentar.";
-      });
+      }).finally(function () { fetching = false; });
   }
 
   function externalPanel(d) {
@@ -735,7 +739,10 @@
       tip.hidden = false;
     });
     cy.on("mouseout", "node, edge", function () { tip.hidden = true; });
-    new ResizeObserver(function () { cy.resize(); }).observe(canvas);
+    new ResizeObserver(function () {
+      cy.resize();
+      if (compact && graph) { layout(); }
+    }).observe(canvas);
     if (!compact) {
       narrowMap.addEventListener("change", function () { if (graph) { cy.style().update(); layout(); } });
     }
@@ -747,6 +754,9 @@
       else { inspect(target, pickerMenu.querySelector("summary")); }
     });
     if (compact) {
+      document.body.addEventListener("htmx:afterSwap", function (event) {
+        if (event.detail.target.id === "home-panels") { load(); }
+      });
       load();
       return;
     }

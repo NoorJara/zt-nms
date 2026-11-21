@@ -354,7 +354,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 @media (max-width: 40rem) {
   .topo-shell:not(:fullscreen) .topo-detail { position: static; width: 100%; margin-top: .75rem; }
   .topo-shell:fullscreen .topo-detail { width: 100%; right: 0; }
-  .topo-compact .topo-map { display: none; }
 }
 
 .topo-shell:not(.topo-compact) .topo-canvas { height: clamp(29rem, 75dvh, 57rem); }
@@ -487,4 +486,9 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
   .app-sidebar-layout { display: flex; flex-direction: column; }
   .app-sidebar { position: static; height: auto; padding: .55rem .8rem; overflow: visible; gap: .55rem; }
   .app-sidebar.sidebar-collapsed :is(.nav, .account) { display: none; }
+}
+
+.topo-compact .topo-canvas { height: clamp(21.4rem, 37dvh, 27rem); }
+.topo-compact.topo-ready .topo-summary:not(:focus-within) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }

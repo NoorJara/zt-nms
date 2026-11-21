@@ -108,7 +108,8 @@
   <span id="topo-status" class="muted small" role="status"></span>
   {% if not topo_compact %}<span class="muted small">Agrupación visual · evidencia guardada</span>{% endif %}
   {% if topo_compact %}
-  <div id="topo-summary" class="topo-summary" aria-label="Sitios y nodos"></div>
+  <nav id="topo-summary" class="topo-summary" aria-label="Alternativa accesible al minimapa"></nav>
+  <noscript><p><a href="/m/topology/neighbours">Consultar vecinos guardados</a></p></noscript>
   {% endif %}
 </div>
 {% if topo_compact %}
