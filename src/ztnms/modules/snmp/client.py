@@ -190,6 +190,7 @@ class SnmpTiming:
     udp_receives: int = 0
     first_udp_at: float | None = None
     last_datagram_at: float | None = None
+    finished_at: float | None = None
     sent_at: float | None = None
     received_at: float | None = None
 
@@ -204,6 +205,7 @@ class SnmpTiming:
             self.received_at = now
 
     def finish(self, started: float, finished: float) -> None:
+        self.finished_at = finished
         sent = self.sent_at if self.sent_at is not None else finished
         received = self.received_at if self.received_at is not None else finished
         self.prepare_ms += (sent - started) * 1000
@@ -280,6 +282,7 @@ class SnmpClient:
         self._auth = auth_data(profile)
         self._context = ContextData(contextName=profile.context_name or "")
         self._timing = timing
+        self.reusable = True
         if timing is not None and started is not None:
             self._engine.observer.register_observer(
                 timing.observe, "rfc3412.sendPdu", "rfc3412.receiveMessage:response"
@@ -316,6 +319,17 @@ class SnmpClient:
 
     async def get(self, oids: Sequence[str]) -> dict[str, str | int | None]:
         """GET several OIDs in one PDU. Missing objects map to None."""
+        try:
+            return await self._timed_get(oids)
+        except BaseException:
+            self.reusable = False
+            raise
+
+    @property
+    def timing(self) -> SnmpTiming | None:
+        return self._timing
+
+    async def _timed_get(self, oids: Sequence[str]) -> dict[str, str | int | None]:
         timing = self._timing
         if timing is None:
             return await self._get(oids)

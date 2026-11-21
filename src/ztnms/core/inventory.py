@@ -12,6 +12,7 @@ import ipaddress
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -95,6 +96,7 @@ class SnmpProfile:
     priv_protocol: PrivProtocol | None = None
     priv_key: str | None = field(default=None, repr=False)
     context_name: str = ""
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +179,7 @@ def decrypt_profile(box: SecretBox, cred: SnmpCredential) -> SnmpProfile:
         priv_protocol=PrivProtocol(cred.priv_protocol) if cred.priv_protocol else None,
         priv_key=secrets.get("priv_key"),
         context_name=cred.context_name or "",
+        updated_at=cred.updated_at,
     )
 
 

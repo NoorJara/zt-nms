@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from hashlib import blake2s
 from typing import Any
@@ -22,10 +22,11 @@ from ztnms.core import policy as pol
 from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
-from ztnms.core.models import Node, NodeStage, Policy
+from ztnms.core.models import CatalogItem, MonitoredItem, Node, NodeStage, Policy
 from ztnms.core.series_enums import state_name
 from ztnms.modules.discovery.status import apply_status
 from ztnms.modules.poller.interpret import Prev, counter_rate, scaled
+from ztnms.modules.poller.snmp_cache import SnmpCache
 from ztnms.modules.snmp.client import ErrorKind, SnmpClient, SnmpError, SnmpTiming
 
 SYS_UPTIME = "1.3.6.1.2.1.1.3.0"  # read with every job: reboot detection and node state
@@ -103,6 +104,9 @@ class JobResult:
     pool_ms: float = 0.0
     sql_ms: float = 0.0
     commit_ms: float = 0.0
+    sql_started_at: datetime | None = None
+    sql_committed_at: datetime | None = None
+    next_due_at: datetime | None = None
     coalesced: int = 0
     schedule: list[PollItem] = field(default_factory=list)
     failure_kind: ErrorKind | None = None
@@ -123,11 +127,13 @@ def norm_oid(oid: str) -> str:
 _ANSWERED_WITH_ERROR = {ErrorKind.ERROR_STATUS, ErrorKind.PROTOCOL}
 
 
-async def snmp_reader(job: NodeJob) -> Reading:
+async def snmp_reader(job: NodeJob, *, cache: SnmpCache | None = None) -> Reading:
     """Read the job's OIDs in requests of ``PDU_SIZE``. A failed request never discards what the
     earlier ones returned: the node's reachability (some request was answered) is kept apart from
     the error of each affected item (``item_errors``)."""
     if job.profile is None:
+        if cache is not None:
+            cache.invalidate(job.host)
         return Reading(False, "sin credencial SNMP", configured=False)
     oids = [SYS_UPTIME, *sorted({norm_oid(i.oid) for i in job.items})]
     chunks = [oids[i : i + PDU_SIZE] for i in range(0, len(oids), PDU_SIZE)]
@@ -136,10 +142,15 @@ async def snmp_reader(job: NodeJob) -> Reading:
     answered = False
     first_error = "tiempo de espera agotado"
     failure_kind = ErrorKind.TIMEOUT
-    try:
-        async with SnmpClient(
+    connection = (
+        cache.lease(job.host, job.profile, job.timeout_s, job.retries, job.trace.snmp)
+        if cache is not None
+        else SnmpClient(
             job.host, job.profile, timeout=job.timeout_s, retries=job.retries, timing=job.trace.snmp
-        ) as client:
+        )
+    )
+    try:
+        async with connection as client:
             for n, chunk in enumerate(chunks):
                 try:
                     got = await client.get(chunk)
@@ -159,6 +170,8 @@ async def snmp_reader(job: NodeJob) -> Reading:
                     break
                 answered = True
                 values.update({norm_oid(k): v for k, v in got.items()})
+            if cache is not None and client.timing is not None:
+                job.trace.snmp = replace(client.timing)
     except SnmpError as exc:  # opening the client failed: nothing was read
         return Reading(False, exc.message, failure_kind=exc.kind)
     except (TimeoutError, OSError):
@@ -211,6 +224,54 @@ def phase_offset(host: str, lane: str, interval_s: int) -> int:
     """Stable per address and lane. Leave two seconds for ordinary tick granularity."""
     bucket = int.from_bytes(blake2s(f"{host}/{lane}".encode(), digest_size=4).digest(), "big")
     return bucket % max(1, interval_s - 2)
+
+
+async def next_snmp_release(
+    db: AsyncSession,
+    node: Node,
+    settings: Settings,
+    policy: pol.EffectivePolicy,
+    *,
+    now: datetime,
+) -> datetime | None:
+    """Earliest configured SNMP release, before checking live shard and cupo availability."""
+    rows = await db.execute(
+        select(
+            MonitoredItem.interval_s,
+            MonitoredItem.poll_slot_at,
+            MonitoredItem.last_polled_at,
+            MonitoredItem.created_at,
+            CatalogItem.category,
+        )
+        .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+        .where(
+            CatalogItem.node_id == node.id,
+            CatalogItem.gone_at.is_(None),
+            MonitoredItem.enabled.is_(True),
+            MonitoredItem.origin != "internal",
+            CatalogItem.attrs["source"].astext.is_distinct_from("cli"),
+        )
+        .distinct()
+    )
+    earliest = None
+    host = str(node.mgmt_ip)
+    for interval, slot, last, created, category in rows:
+        previous = slot or last
+        nominal = previous + timedelta(seconds=interval) if previous is not None else created
+        release = max(now, nominal)
+        if settings.poller_spread_starts:
+            current, _ = advance_slot(nominal, release, interval)
+            release = max(
+                release, current + timedelta(seconds=phase_offset(host, "snmp", interval))
+            )
+        window = (
+            weekly.parse(policy.get("poll_window")) if category not in weekly.CRITICAL else None
+        )
+        if window is not None:
+            release = window.next_open(release)
+        if earliest is None or release < earliest:
+            earliest = release
+    return earliest
 
 
 async def plan(
@@ -459,6 +520,7 @@ async def store(
     async with factory() as db:
         await db.connection()
         sql_started = time.monotonic()
+        res.sql_started_at = datetime.now(UTC)
         res.pool_ms = (sql_started - checkout) * 1000
         await series.write_samples(db, at, res.numeric)
         previous = await series.last_status(db, [s[0] for s in res.states])
@@ -493,6 +555,9 @@ async def store(
                     item.interval_s,
                 )
                 slots[item.monitored_id] = slot
+                next_due = slot + timedelta(seconds=item.interval_s)
+                if res.next_due_at is None or next_due < res.next_due_at:
+                    res.next_due_at = next_due
                 res.coalesced += skipped
         await series.update_last(db, at, res.last, poll_slots=slots)
         await db.flush()
@@ -500,6 +565,7 @@ async def store(
         res.sql_ms = (commit_started - sql_started) * 1000
         await db.commit()
         res.commit_ms = (time.monotonic() - commit_started) * 1000
+        res.sql_committed_at = datetime.now(UTC)
     return len(res.numeric), len(changed)
 
 

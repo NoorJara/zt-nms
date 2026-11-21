@@ -574,3 +574,69 @@ Artefactos en `/tmp/zt-m16-spread` y
 M16 permanece parcial. Quedan el coste del primer GET y la validación
 de una eventual reutilización segura, y una política de backoff
 operativa con evidencia independiente y próxima comprobación visible.
+
+## Reutilización segura SNMPv2c y observabilidad
+
+La hora con reparto y cliente nuevo de `1e04c9b` es la comparación de
+referencia. La repetición conserva red/base temporal, 46 agentes SNMP v2c
+y cuatro destinos sin agente, 16 ítems más sysUpTime, 60 s, 500 cupos,
+timeout 3 s y un reintento. Añade una caché inactiva por shard y marcas
+de UDP, SQL, commit y próximo vencimiento. No repite 8 ni 25.
+
+| Indicador | Reparto, cliente nuevo | Reparto y reutilización |
+| --- | ---: | ---: |
+| Muestras persistidas | 44.160/44.160 | 44.160/44.160 |
+| Admitidos / iniciados / terminados | 3.000/3.000/3.000 | 3.000/3.000/3.000 |
+| Trabajos por IP | 60 | 60 |
+| Errores de ítem sin agente | 3.840 | 3.840 |
+| Solapamientos / vencimientos condensados | 0/0 | 0/0 |
+| Cadencia p50 / p95 / máximo (s) | 59,99 / 61,92 / 63,72 | 59,92 / 61,13 / 61,94 |
+| Cadencia hasta 55 / (55,60] / (60,65] / >65 s (ítems) | 0 / 21.744 / 21.680 / 0 | 0 / 22.112 / 21.312 / 0 |
+| Arranques máximos por 5 s | 9 | 9 |
+| Poller, CPU media de un núcleo / RSS pico MiB | 47,20 % / 295,7 | 8,54 % / 324,8 |
+
+Los 46 agentes conservaron 960 muestras cada uno. El peor p95 por IP
+fue **61,54 s**. Los 43.424 intervalos son de ítems y varios comparten la
+misma marca de trabajo. Las diferencias por grupo son sobre trabajos
+reales, incluidos los que reintentaron.
+
+| Grupo (fase wall, p50 / p95 / máximo, ms) | Trabajos | Preparación hasta despacho | UDP hasta respuesta o expiración | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Agente con cliente nuevo | 46 | 907 / 2.450 / 2.941 | 13 / 610 / 853 | 1.533 / 4.762 / 4.795 |
+| Agente con cliente reutilizado | 2.714 | 4,09 / 9,16 / 1.114 | 10 / 16 / 712 | 46 / 515 / 1.570 |
+| Sin agente | 240 | 396 / 1.056 / 1.620 | 6.435 / 7.386 / 12.624 | 7.022 / 7.980 / 13.194 |
+
+El primer coste se repite cada vez que se crea un cliente, incluso para el
+mismo destino, credencial, proceso y ronda. El p95 de apertura del
+transporte nuevo con agente fue 1.787 ms y el de cliente reutilizado 0 ms.
+Los destinos con agente entregaron un datagrama de respuesta por trabajo.
+Los cuatro destinos sin agente generaron dos envíos y cero respuestas.
+Las marcas del transporte proceden del proceso y no miden tránsito puro.
+El p95 global de espera del pool, SQL y commit fue 17,55, 23,32 y 4,67 ms,
+respectivamente. El total de cada trabajo se midió de forma directa.
+
+La caché registró 2.714 reutilizaciones, 286 aperturas y 240 descartes
+por fallo. Retuvo 46 entradas antes del cierre, con tope inactivo 128 y
+TTL de 180 s. El plan resuelve el perfil efectivo de cada trabajo. Al
+adquirir, se compara perfil, ID, revisión, destino y condiciones de lectura.
+Una entrada prestada nunca se comparte. Los errores, la revocación
+observada, la caducidad y la parada cierran el cliente. Cada shard tiene
+su propio límite inactivo y los cupos SNMP existentes siguen limitando
+operaciones activas. SNMPv3 sigue usando un cliente nuevo.
+
+PostgreSQL tuvo CPU p95/máxima muestreada 9,43/13,01 % de un núcleo y el
+simulador 1,92/2,79 %. Mínimos de 25,24 GiB de RAM disponible y 21,02 GiB
+de disco libre. Cero archivos temporales y deadlocks en la base de prueba.
+La hora registró código **0** después de verificar el cierre de los
+recursos temporales. Se usó una única sesión tmux y el mismo ejecutor
+con `--exit-file`.
+
+La ficha de nodo muestra causa, última comprobación SNMP y próxima
+recolección elegible según política, sujeta a cupos. El chequeo de
+respaldo muestra su intervalo efectivo. Sistema → Poller expone límites,
+aciertos, rotación, caducidad y descartes. La recuperación con backoff sigue
+condicionada a evidencia independiente. No se añadió ICMP ni mantenimiento
+de recolector. M16 sigue parcial.
+
+[Mediciones, distribuciones y trazas resumidas](poller-m16-results.json).
+Datos completos locales en `/tmp/zt-m16-cache`.

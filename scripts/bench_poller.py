@@ -28,7 +28,7 @@ import tempfile
 import time
 from contextlib import ExitStack
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TextIO
 from uuid import uuid4
@@ -326,10 +326,24 @@ class ObservedPoller(Poller):
     def _record(self, job: NodeJob, res: JobResult) -> None:
         super()._record(job, res)
         timing = job.trace.snmp
+        monotonic_now = time.monotonic()
+        now = datetime.now(UTC)
+
+        def utc_of(stamp: float | None) -> str | None:
+            return (now + timedelta(seconds=stamp - monotonic_now)).isoformat() if stamp else None
+
         self._event(
             job,
             "completed",
             started_at=job.trace.started_at.isoformat() if job.trace.started_at else None,
+            sql_started_at=str(res.sql_started_at) if res.sql_started_at else None,
+            sql_committed_at=str(res.sql_committed_at) if res.sql_committed_at else None,
+            next_due_at=str(res.next_due_at) if res.next_due_at else None,
+            udp_sent_at=utc_of(timing.first_udp_at) if timing else None,
+            udp_received_at=utc_of(timing.last_datagram_at) if timing else None,
+            timeout_at=utc_of(timing.finished_at)
+            if timing and res.failure_kind and res.failure_kind.value == "timeout"
+            else None,
             samples=len(res.numeric),
             error=res.error,
             errors=res.errors,
@@ -509,6 +523,8 @@ async def measure(
                 await pending
             await poller.drain()
             await poller.flush_stats()
+            cache_metrics = poller.snmp_cache.metrics()
+            poller.snmp_cache.close()
     trace = [json.loads(row) for row in jobs_path.read_text().splitlines()]
     job_data = [row for row in trace if row["event"] == "completed"]
     accounting = {}
@@ -589,6 +605,7 @@ async def measure(
         "protocol": "SNMP v2c",
         "spread_starts": settings.poller_spread_starts,
         "accounting": accounting,
+        "snmp_cache": cache_metrics,
         "interval_s": args.interval,
         "elapsed_s": round(elapsed, 2),
         "duration_s": duration,

@@ -43,6 +43,11 @@
     <tr><td>SSH/Telnet</td><td>{{ load.cli_slots }} (1 por nodo)</td><td>{{ load.cli_active }}</td><td>{{ load.cli_waiting }}</td></tr>
     </tbody></table>
     <p>Atraso máximo observado en la ventana: {{ load.lag_s }} s.</p>
+    {% if load.snmp_cache %}{% set cache = load.snmp_cache %}
+    <p class="small">Caché SNMPv2c · {{ cache.idle }}/{{ cache.limit }} clientes inactivos · {{ cache.leased }} prestados · caduca tras {{ cache.idle_s }} s.
+      {{ cache.hits }} reutilizaciones · {{ cache.misses }} aperturas · {{ cache.rotated }} cambios de credencial ·
+      {{ cache.expired }} caducados · {{ cache.evicted }} desalojos · {{ cache.failed }} descartes por fallo.</p>
+    {% endif %}
     {% else %}<p>Sin instantáneas recientes de los recolectores.</p>{% endfor %}
   </details>
 </section>

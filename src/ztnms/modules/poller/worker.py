@@ -28,6 +28,7 @@ from ztnms.modules.poller.runner import (
     run_job,
     snmp_reader,
 )
+from ztnms.modules.poller.snmp_cache import SnmpCache
 
 log = get_logger("ztnms.poller")
 TICK_S = 2.0
@@ -66,7 +67,12 @@ class Poller:
     ) -> None:
         self.factory = factory
         self.settings = settings
-        self.reader = reader
+        self.snmp_cache = SnmpCache(
+            settings.poller_snmp_cache_size, settings.poller_snmp_cache_idle_s
+        )
+        self.reader = (
+            partial(snmp_reader, cache=self.snmp_cache) if reader is snmp_reader else reader
+        )
         self.baselines = Baselines()
         self.cli_reader: Reader = self._cli_read
         self.cli_slots = asyncio.Semaphore(settings.poller_cli_sessions)
@@ -192,6 +198,7 @@ class Poller:
             "snmp_waiting": sum(self.running.values()) - self._active["snmp"],
             "cli_waiting": len(self.running_cli) - self._active["cli"],
             "lag_s": round(self._acc.lag, 2),
+            "snmp_cache": self.snmp_cache.metrics(),
         }
         stmt = insert(AppSetting).values(
             key=f"poller.load.{shard.index}/{shard.total}", value=value, updated_at=now
@@ -258,6 +265,7 @@ class Poller:
             return await self._tick()
 
     async def _tick(self) -> int:
+        self.snmp_cache.expire()
         room = {
             "snmp": max(0, 2 * self.settings.poller_max_inflight - sum(self.running.values())),
             "cli": max(0, 2 * self.settings.poller_cli_sessions - len(self.running_cli)),
@@ -343,13 +351,19 @@ async def poller(ctx: WorkerContext) -> None:
     p = Poller(ctx.db, settings)
     log.info("poller_ready", shard=settings.poller_shard, max_inflight=settings.poller_max_inflight)
     last_stats = time.monotonic() - STATS_EVERY_S
-    while True:
-        try:
-            await p.tick()
-            if time.monotonic() - last_stats >= STATS_EVERY_S:
-                last_stats = time.monotonic()
-                await p.publish_load()
-                await p.flush_stats()
-        except Exception as exc:  # keep the loop alive
-            log.warning("poller_tick_failed", error=type(exc).__name__)
-        await p.wait_for_work()
+    try:
+        while True:
+            try:
+                await p.tick()
+                if time.monotonic() - last_stats >= STATS_EVERY_S:
+                    last_stats = time.monotonic()
+                    await p.publish_load()
+                    await p.flush_stats()
+            except Exception as exc:  # keep the loop alive
+                log.warning("poller_tick_failed", error=type(exc).__name__)
+            await p.wait_for_work()
+    finally:
+        p.snmp_cache.close()
+        for task in p.tasks:
+            task.cancel()
+        await p.drain()

@@ -34,6 +34,7 @@ from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import CatalogItem, CliCredential, Node, NodeStage, Site, SnmpCredential
 from ztnms.core.roles import UserRole
+from ztnms.modules.poller.runner import next_snmp_release
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action, snap_credential, snap_node, snap_site
 from ztnms.web.deps import CSRF, DB, get_state, require_permission, require_role
@@ -831,8 +832,11 @@ async def node_site_save(request: Request, db: DB, info: Editor, node_id: int) -
 @router.get("/nodes/{node_id}/status")
 async def node_status_fragment(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
     """HTMX fragment: the node's current CPU / RAM / uptime / temperature (polled values)."""
-    if await db.get(Node, node_id) is None:
+    node = await db.get(Node, node_id)
+    if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
+    settings = get_state(request).settings
+    policy = await pol.effective_policy(db, node, settings)
     tiles = await node_status.status_tiles(db, node_id)
     cov = (
         await coverage.of_nodes(
@@ -840,7 +844,15 @@ async def node_status_fragment(request: Request, db: DB, info: Viewer, node_id: 
         )
     ).get(node_id)
     return render(
-        request, "inventory/_node_status.html", info, node_id=node_id, tiles=tiles, cov=cov
+        request,
+        "inventory/_node_status.html",
+        info,
+        node=node,
+        node_id=node_id,
+        tiles=tiles,
+        cov=cov,
+        next_snmp=await next_snmp_release(db, node, settings, policy, now=datetime.now(UTC)),
+        availability_interval=settings.status_check_s,
     )
 
 
@@ -893,6 +905,10 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         info,
         manuals=manuals,
         status_tiles=await node_status.status_tiles(db, node_id),
+        next_snmp=await next_snmp_release(
+            db, node, get_state(request).settings, eff_policy, now=datetime.now(UTC)
+        ),
+        availability_interval=get_state(request).settings.status_check_s,
         hk_state=(await ssh_hostkeys.states(db, [node_id])).get(node_id),
         **await _rediscover_ctx(request, db, node),
         **(await _edit_ctx(db, node) if _can(request, info, "core.inventory.edit") else {}),

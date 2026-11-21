@@ -4,6 +4,30 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## M16 · Primer GET y observabilidad (bloque A)
+
+Base `a247d9f`. Reutilizar la hora de reparto ya cerrada (44.160/44.160
+muestras, p95 61,92 s, cierre 0). No repetirla. Se añadió caché de
+clientes v2c por shard, IP y perfil efectivo con revisión. El límite
+inactivo es 128 y el TTL 180 s. Se descarta la sesión por rotación,
+revocación, fallo o cancelación. SNMPv3 conserva su cliente fresco.
+La ficha añade última comprobación y próxima recolección elegible,
+y Sistema → Poller muestra contadores. No hay ICMP ni backoff operativo.
+El modelo 1/2/4/8 de la etapa anterior no se trata como señal de
+disponibilidad real ni se repite.
+
+Hora nueva de 50, código 0 y limpieza registrada. 44.160/44.160
+muestras, 3.000 trabajos sin solapamiento y 2.714 reutilizaciones.
+Cadencia 59,92/61,13/61,94 s p50/p95/máx. CPU media del poller 8,54 %
+de un núcleo y RSS pico 324,8 MiB. La preparación del GET de un agente
+pasó de 907 ms medianos en la primera sesión a 4,09 ms al reutilizar.
+Pruebas focales 55 (0), Chromium 0. Capturas en
+`/tmp/zt-m16-cache/chromium`. Antigravity revisó el diseño y la caché
+(`job-1795271464832-596278237`, `job-1795272734886-596278238`).
+Antes de iniciar Topología, registrar el despliegue de desarrollo y
+salud de ambas instancias.
+[Resultado](bench/poller-m6.md#reutilización-segura-snmpv2c-y-observabilidad).
+
 ## M16 · Variación residual y reparto de arranques
 
 `1e04c9b` aplica un offset estable por IP y carril desde el vencimiento

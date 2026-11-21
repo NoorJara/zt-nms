@@ -17,7 +17,7 @@ IMAGE=mcr.microsoft.com/playwright/python:v1.49.0-noble
 pids=()
 work=$(mktemp -d /tmp/zt-noc-browser.XXXXXXXX)
 suite="${ZTNMS_NOC_SCENARIOS:-topology}"
-case "$suite" in topology|workflow|ssh|diagnostics|sites|manual-cli|named-policy|topology-live) ;; *) exit 2 ;; esac
+case "$suite" in topology|workflow|ssh|diagnostics|sites|manual-cli|named-policy|topology-live|poller-observability) ;; *) exit 2 ;; esac
 state_touched=0
 db_created=0
 
@@ -132,6 +132,8 @@ browser() {
                 python3 -u /t/ssh_flow.py "$3" "$2" "$ssh_user" "$ssh_pass" /data/ssh /shots
             elif [[ "$1" == topology-live ]]; then
                 python3 -u /t/live_topology_flow.py "$2" "$user" "$pass"
+            elif [[ "$1" == poller-observability ]]; then
+                python3 -u /t/poller_observability.py "$2" "$user" "$pass"
             elif [[ "$1" == named-policy ]]; then
                 python3 -u /t/named_policy_flow.py "$2" "$user" "$pass"
             elif [[ "$1" == manual-cli ]]; then
@@ -162,10 +164,17 @@ if [[ "$suite" == topology-live ]]; then
     browser topology-live
     exit
 fi
+if [[ "$suite" == poller-observability ]]; then
+    "$PY" -m tests.browser.poller_observability seed
+fi
 .venv/bin/ztnms run --role worker > "$SHOTS/worker.log" 2>&1 &
 pids+=("$!")
 .venv/bin/ztnms run --role poller > "$SHOTS/poller.log" 2>&1 &
 pids+=("$!")
+if [[ "$suite" == poller-observability ]]; then
+    browser poller-observability
+    exit
+fi
 if [[ "$suite" == named-policy ]]; then
     browser named-policy
     exit

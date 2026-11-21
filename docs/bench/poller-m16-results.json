@@ -5226,5 +5226,1110 @@
         4.25
       ]
     }
+  },
+  "cache_replay": {
+    "protocol": "SNMP v2c",
+    "spread_starts": true,
+    "accounting": {
+      "responsive": {
+        "nominal_item_attempts": 44160,
+        "admitted_jobs": 2760,
+        "admitted_items": 44160,
+        "started_jobs": 2760,
+        "started_items": 44160,
+        "completed_jobs": 2760,
+        "completed_items": 44160,
+        "unfinished_jobs": 0,
+        "item_errors": 0,
+        "persisted_samples": 44160,
+        "coalesced_item_deadlines": 0
+      },
+      "no_agent": {
+        "nominal_item_attempts": 3840,
+        "admitted_jobs": 240,
+        "admitted_items": 3840,
+        "started_jobs": 240,
+        "started_items": 3840,
+        "completed_jobs": 240,
+        "completed_items": 3840,
+        "unfinished_jobs": 0,
+        "item_errors": 3840,
+        "persisted_samples": 0,
+        "coalesced_item_deadlines": 0
+      }
+    },
+    "snmp_cache": {
+      "hits": 2714,
+      "misses": 286,
+      "expired": 0,
+      "evicted": 0,
+      "rotated": 0,
+      "failed": 240,
+      "limit": 128,
+      "idle_s": 180,
+      "idle": 46,
+      "leased": 0
+    },
+    "interval_s": 60,
+    "elapsed_s": 3601.83,
+    "duration_s": 3600,
+    "nodes": 50,
+    "items_per_node": 16,
+    "node_manifest": [
+      {
+        "ip": "172.31.29.30",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.31",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.32",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.33",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.34",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.35",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.36",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.37",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.38",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.39",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.40",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.41",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.42",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.43",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.44",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.45",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.46",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.47",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.48",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.49",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.50",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.51",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.52",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.53",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.54",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.55",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.56",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.57",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.58",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.59",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.60",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.61",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.62",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.63",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.64",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.65",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.66",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.67",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.68",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.69",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.70",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.71",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.72",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.73",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.74",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.75",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.76",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": false
+      },
+      {
+        "ip": "172.31.29.77",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": false
+      },
+      {
+        "ip": "172.31.29.78",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": false
+      },
+      {
+        "ip": "172.31.29.79",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": false
+      }
+    ],
+    "expected_responsive_samples": 44160,
+    "expected_timeout_attempts": 3840,
+    "samples": 44160,
+    "sample_pct": 100.0,
+    "errors": 3840,
+    "attempted_items": 48000,
+    "expected_unattempted_items": 0,
+    "cadence_s": {
+      "p50": 59.922,
+      "p95": 61.1292,
+      "max": 61.9368
+    },
+    "cadence_by_node": {
+      "172.31.29.30": {
+        "p50": 59.9206,
+        "p95": 61.4151,
+        "max": 61.4898
+      },
+      "172.31.29.31": {
+        "p50": 59.9494,
+        "p95": 61.3939,
+        "max": 61.4424
+      },
+      "172.31.29.32": {
+        "p50": 59.9153,
+        "p95": 61.4043,
+        "max": 61.4296
+      },
+      "172.31.29.33": {
+        "p50": 59.925,
+        "p95": 61.4093,
+        "max": 61.4824
+      },
+      "172.31.29.34": {
+        "p50": 59.9302,
+        "p95": 60.9688,
+        "max": 61.0024
+      },
+      "172.31.29.35": {
+        "p50": 59.9148,
+        "p95": 61.3965,
+        "max": 61.4389
+      },
+      "172.31.29.36": {
+        "p50": 59.907,
+        "p95": 61.3911,
+        "max": 61.4584
+      },
+      "172.31.29.37": {
+        "p50": 59.9221,
+        "p95": 60.9865,
+        "max": 61.0354
+      },
+      "172.31.29.38": {
+        "p50": 59.9144,
+        "p95": 61.3624,
+        "max": 61.438
+      },
+      "172.31.29.39": {
+        "p50": 59.9212,
+        "p95": 60.9841,
+        "max": 61.0181
+      },
+      "172.31.29.40": {
+        "p50": 59.9291,
+        "p95": 61.4114,
+        "max": 61.4811
+      },
+      "172.31.29.41": {
+        "p50": 59.9149,
+        "p95": 61.4186,
+        "max": 61.4852
+      },
+      "172.31.29.42": {
+        "p50": 60.0359,
+        "p95": 61.4568,
+        "max": 61.5953
+      },
+      "172.31.29.43": {
+        "p50": 59.9165,
+        "p95": 61.4012,
+        "max": 61.4316
+      },
+      "172.31.29.44": {
+        "p50": 59.9147,
+        "p95": 61.3804,
+        "max": 61.4449
+      },
+      "172.31.29.45": {
+        "p50": 59.9295,
+        "p95": 61.4928,
+        "max": 61.548
+      },
+      "172.31.29.46": {
+        "p50": 59.9411,
+        "p95": 61.3936,
+        "max": 61.4412
+      },
+      "172.31.29.47": {
+        "p50": 60.0797,
+        "p95": 61.0941,
+        "max": 61.5082
+      },
+      "172.31.29.48": {
+        "p50": 59.9319,
+        "p95": 61.006,
+        "max": 61.4507
+      },
+      "172.31.29.49": {
+        "p50": 59.9244,
+        "p95": 61.3735,
+        "max": 61.5703
+      },
+      "172.31.29.50": {
+        "p50": 59.92,
+        "p95": 61.3979,
+        "max": 61.4393
+      },
+      "172.31.29.51": {
+        "p50": 59.9188,
+        "p95": 61.3687,
+        "max": 61.4466
+      },
+      "172.31.29.52": {
+        "p50": 59.9119,
+        "p95": 61.3651,
+        "max": 61.4406
+      },
+      "172.31.29.53": {
+        "p50": 59.9942,
+        "p95": 60.9357,
+        "max": 61.1099
+      },
+      "172.31.29.54": {
+        "p50": 59.9046,
+        "p95": 61.3666,
+        "max": 61.4494
+      },
+      "172.31.29.55": {
+        "p50": 59.9124,
+        "p95": 61.4123,
+        "max": 61.4443
+      },
+      "172.31.29.56": {
+        "p50": 59.9057,
+        "p95": 61.4023,
+        "max": 61.46
+      },
+      "172.31.29.57": {
+        "p50": 59.9257,
+        "p95": 60.996,
+        "max": 61.4458
+      },
+      "172.31.29.58": {
+        "p50": 60.0258,
+        "p95": 61.4075,
+        "max": 61.9361
+      },
+      "172.31.29.59": {
+        "p50": 59.9133,
+        "p95": 61.477,
+        "max": 61.5334
+      },
+      "172.31.29.60": {
+        "p50": 59.9197,
+        "p95": 61.4138,
+        "max": 61.4912
+      },
+      "172.31.29.61": {
+        "p50": 59.9171,
+        "p95": 61.389,
+        "max": 61.5882
+      },
+      "172.31.29.62": {
+        "p50": 59.9263,
+        "p95": 61.3981,
+        "max": 61.587
+      },
+      "172.31.29.63": {
+        "p50": 59.9175,
+        "p95": 61.4058,
+        "max": 61.472
+      },
+      "172.31.29.64": {
+        "p50": 59.5141,
+        "p95": 61.468,
+        "max": 61.9368
+      },
+      "172.31.29.65": {
+        "p50": 59.9148,
+        "p95": 61.3653,
+        "max": 61.4406
+      },
+      "172.31.29.66": {
+        "p50": 59.922,
+        "p95": 61.359,
+        "max": 61.5447
+      },
+      "172.31.29.67": {
+        "p50": 59.9084,
+        "p95": 61.1167,
+        "max": 61.163
+      },
+      "172.31.29.68": {
+        "p50": 59.9321,
+        "p95": 61.0001,
+        "max": 61.4563
+      },
+      "172.31.29.69": {
+        "p50": 59.9341,
+        "p95": 61.0085,
+        "max": 61.4484
+      },
+      "172.31.29.70": {
+        "p50": 59.9237,
+        "p95": 61.3871,
+        "max": 61.5777
+      },
+      "172.31.29.71": {
+        "p50": 59.9183,
+        "p95": 61.535,
+        "max": 61.5816
+      },
+      "172.31.29.72": {
+        "p50": 60.0122,
+        "p95": 61.3884,
+        "max": 61.4424
+      },
+      "172.31.29.73": {
+        "p50": 59.905,
+        "p95": 61.4053,
+        "max": 61.4558
+      },
+      "172.31.29.74": {
+        "p50": 59.8745,
+        "p95": 61.0387,
+        "max": 61.614
+      },
+      "172.31.29.75": {
+        "p50": 59.9075,
+        "p95": 61.031,
+        "max": 61.4175
+      }
+    },
+    "cadence_buckets": {
+      "45": 0,
+      "50": 0,
+      "55": 0,
+      "60": 22112,
+      "65": 43424,
+      "70": 43424,
+      "75": 43424,
+      "80": 43424,
+      "90": 43424,
+      "120": 43424
+    },
+    "cadence_points": 43424,
+    "phases": {
+      "lag_s": {
+        "p50": 1.0215,
+        "p95": 1.9356,
+        "max": 2.8879
+      },
+      "queue_ms": {
+        "p50": 10.3595,
+        "p95": 51.0682,
+        "max": 1069.8997
+      },
+      "read_ms": {
+        "p50": 18.5316,
+        "p95": 6735.7636,
+        "max": 13176.6413
+      },
+      "process_ms": {
+        "p50": 0.0404,
+        "p95": 0.0748,
+        "max": 9.4568
+      },
+      "persist_ms": {
+        "p50": 17.1954,
+        "p95": 81.6905,
+        "max": 1408.7441
+      },
+      "wall_ms": {
+        "p50": 48.6687,
+        "p95": 6914.2355,
+        "max": 13193.7431
+      },
+      "snmp_client_ms": {
+        "p50": 0.0,
+        "p95": 88.8732,
+        "max": 705.6726
+      },
+      "snmp_prepare_ms": {
+        "p50": 4.23,
+        "p95": 413.5634,
+        "max": 2940.8849
+      },
+      "snmp_network_wait_ms": {
+        "p50": 13.3365,
+        "p95": 6172.4604,
+        "max": 12624.5392
+      },
+      "snmp_response_ms": {
+        "p50": 0.2416,
+        "p95": 1.0335,
+        "max": 1082.4394
+      },
+      "target_ms": {
+        "p50": 0.547,
+        "p95": 6.7412,
+        "max": 2593.494
+      },
+      "transport_open_ms": {
+        "p50": 0.0,
+        "p95": 387.9766,
+        "max": 2588.3649
+      },
+      "udp_dispatch_ms": {
+        "p50": 0.0102,
+        "p95": 0.617,
+        "max": 1821.4852
+      },
+      "udp_wait_ms": {
+        "p50": 10.737,
+        "p95": 6169.777,
+        "max": 12624.0836
+      },
+      "pool_ms": {
+        "p50": 3.0652,
+        "p95": 17.5545,
+        "max": 1192.1597
+      },
+      "sql_ms": {
+        "p50": 10.3534,
+        "p95": 23.3242,
+        "max": 1363.6293
+      },
+      "commit_ms": {
+        "p50": 2.8337,
+        "p95": 4.6742,
+        "max": 1053.3359
+      }
+    },
+    "response_phases": {
+      "ok": {
+        "p50": 18.1829,
+        "p95": 380.2435,
+        "max": 3480.2676
+      },
+      "failed": {
+        "p50": 6992.3398,
+        "p95": 7951.6178,
+        "max": 13176.6413
+      }
+    },
+    "postgres_delta": {
+      "bytes": 5332992,
+      "xact_commit": 4524,
+      "xact_rollback": 6824,
+      "blks_read": 16,
+      "blks_hit": 5415168,
+      "temp_bytes": 0,
+      "deadlocks": 0
+    },
+    "cpu_pct_one_core": 8.54,
+    "rss_peak_mib": 324.8,
+    "active_peak": 8,
+    "waiting_peak": 7,
+    "pdu_size": 20,
+    "timeout_s": 3.0,
+    "retries": 1,
+    "limit": 500,
+    "stopped": null,
+    "per_ip": {
+      "172.31.29.30": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.31": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.32": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.33": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.34": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.35": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.36": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.37": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.38": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.39": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.40": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.41": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.42": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.43": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.44": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.45": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.46": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.47": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.48": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.49": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.50": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.51": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.52": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.53": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.54": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.55": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.56": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.57": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.58": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.59": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.60": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.61": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.62": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.63": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.64": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.65": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.66": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.67": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.68": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.69": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.70": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.71": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.72": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.73": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.74": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.75": {
+        "completed": 60,
+        "samples": 960,
+        "errors": 0
+      },
+      "172.31.29.76": {
+        "completed": 60,
+        "samples": 0,
+        "errors": 960
+      },
+      "172.31.29.77": {
+        "completed": 60,
+        "samples": 0,
+        "errors": 960
+      },
+      "172.31.29.78": {
+        "completed": 60,
+        "samples": 0,
+        "errors": 960
+      },
+      "172.31.29.79": {
+        "completed": 60,
+        "samples": 0,
+        "errors": 960
+      }
+    },
+    "job_overlap_count": 0,
+    "max_starts_in_utc_5_s": 9,
+    "grouped_phases": {
+      "cold_ok": {
+        "jobs": 46,
+        "phases_p50_p95_max_ms": {
+          "snmp_client_ms": [
+            84.7086,
+            95.225,
+            175.5176
+          ],
+          "snmp_prepare_ms": [
+            907.0342,
+            2449.9832,
+            2940.8849
+          ],
+          "transport_open_ms": [
+            632.5489,
+            1786.821,
+            2588.3649
+          ],
+          "udp_dispatch_ms": [
+            0.7162,
+            1409.2071,
+            1821.4852
+          ],
+          "udp_wait_ms": [
+            13.3828,
+            610.3049,
+            852.6244
+          ],
+          "pool_ms": [
+            3.03,
+            34.8,
+            733.6595
+          ],
+          "sql_ms": [
+            16.4823,
+            1358.7937,
+            1363.6293
+          ],
+          "commit_ms": [
+            2.9769,
+            11.157,
+            1053.3359
+          ],
+          "wall_ms": [
+            1533.3245,
+            4762.1382,
+            4795.1613
+          ]
+        },
+        "datagrams": {
+          "1/1": 46
+        }
+      },
+      "warm_ok": {
+        "jobs": 2714,
+        "phases_p50_p95_max_ms": {
+          "snmp_client_ms": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "snmp_prepare_ms": [
+            4.0911,
+            9.1592,
+            1113.9601
+          ],
+          "transport_open_ms": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "udp_dispatch_ms": [
+            0.0098,
+            0.0231,
+            0.0716
+          ],
+          "udp_wait_ms": [
+            10.3547,
+            16.2711,
+            711.6657
+          ],
+          "pool_ms": [
+            2.942,
+            18.3092,
+            1192.1597
+          ],
+          "sql_ms": [
+            10.4182,
+            23.3242,
+            1109.1211
+          ],
+          "commit_ms": [
+            2.7736,
+            4.7818,
+            75.728
+          ],
+          "wall_ms": [
+            46.4121,
+            515.1728,
+            1569.9516
+          ]
+        },
+        "datagrams": {
+          "1/1": 2714
+        }
+      },
+      "without_agent": {
+        "jobs": 240,
+        "phases_p50_p95_max_ms": {
+          "snmp_client_ms": [
+            89.8522,
+            106.1563,
+            705.6726
+          ],
+          "snmp_prepare_ms": [
+            396.1566,
+            1055.8207,
+            1620.3525
+          ],
+          "transport_open_ms": [
+            387.998,
+            1052.3634,
+            1120.8178
+          ],
+          "udp_dispatch_ms": [
+            0.6634,
+            4.4797,
+            802.1044
+          ],
+          "udp_wait_ms": [
+            6435.3529,
+            7386.3773,
+            12624.0836
+          ],
+          "pool_ms": [
+            3.3488,
+            4.3055,
+            1072.3808
+          ],
+          "sql_ms": [
+            9.6437,
+            12.2999,
+            18.0045
+          ],
+          "commit_ms": [
+            3.2218,
+            3.9113,
+            5.8635
+          ],
+          "wall_ms": [
+            7021.6696,
+            7980.4766,
+            13193.7431
+          ]
+        },
+        "datagrams": {
+          "2/0": 240
+        }
+      }
+    },
+    "server": {
+      "available_ram_gib_min": 25.24,
+      "free_disk_gib_min": 21.02,
+      "postgres_cpu_pct": [
+        2.305,
+        9.43,
+        13.01
+      ],
+      "simulator_cpu_pct": [
+        0.75,
+        1.92,
+        2.79
+      ]
+    },
+    "exit": 0
   }
 }

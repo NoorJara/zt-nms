@@ -1,5 +1,10 @@
 <section class="card" id="node-status" hx-get="/inventory/nodes/{{ node_id }}/status" hx-trigger="every 30s" hx-swap="outerHTML">
   <h2>Estado actual</h2>
+  <p class="small">Disponibilidad SNMP · {{ {'up': 'responde', 'warning': 'advertencia', 'down': 'sin respuesta registrada', 'unmonitored': 'sin comprobar'}.get(node.mon_status, node.mon_status) }}{% if node.mon_detail %} · {{ node.mon_detail }}{% endif %}.
+    {% if node.mon_status_at %} Última comprobación {{ node.mon_status_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC.{% endif %}
+  </p>
+  {% if next_snmp %}<p class="small">Próxima recolección SNMP elegible según política: {{ next_snmp.strftime('%Y-%m-%d %H:%M:%S') }} UTC. El inicio depende del recolector y sus cupos.</p>{% endif %}
+  <p class="muted small">Si el poller no cubre el nodo, la sonda de respaldo consulta sysUpTime cada {{ availability_interval }} s.</p>
   <div class="tiles">
     {% for t in tiles %}
     <span class="tile tile-{{ t.state }}" title="{{ t.detail or ('Sin lectura reciente: el dato no existe en este nodo, no está en monitoreo o el poller no lo leyó en los últimos 15 min') }}"{% if t.state == 'na' %} aria-label="{{ t.label }}: no disponible"{% endif %}>
