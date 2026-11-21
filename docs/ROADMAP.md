@@ -342,6 +342,8 @@ pueden usar el mapa y los datos del laboratorio.
 La sincronización conserva la última caché confirmada si falla una
 escritura local. `73e7a43` separa esa escritura del resultado de
 conexión y lo verifica con un fallo SQL controlado en laboratorio.
+El despliegue de `bfe3575` incorpora ese cambio en desarrollo. El pase de
+consultas y caché con el grafo ficticio tuvo 20 pruebas aprobadas.
 
 ### Propuesta futura de M12 · Fuentes SQL de inventario
 
@@ -377,9 +379,10 @@ el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 
 ### Mapa operacional · Interfaz y verificación parcial
 
-Inicio y Transporte → Topología comparten Cytoscape, el grafo guardado y
-el mismo detalle. El widget compacto va antes de Alertas/Cobertura. La
-vista operacional conserva el canvas delimitado con o sin inventario y
+Desde `bfe3575`, Inicio presenta el resumen operativo y el acceso rápido
+«Ver topología».
+Transporte → Topología concentra Cytoscape, el grafo guardado y el
+detalle. La vista operacional conserva el canvas delimitado con o sin inventario y
 usa jerarquía superior–inferior y controles superpuestos. Integra sitio
 con alertas por severidad, cobertura de comprobación y fecha guardada,
 enfoque de vecindad directa y detalle LLDP/puertos separado por
@@ -396,13 +399,14 @@ no acredita capacidad del backend.
 La revisión de composición `51efde2` separa el alcance visual, los tipos
 registrados, la disponibilidad y las alertas. Las ramas de agrupación
 están diferenciadas del grafo guardado. No se añadió una fuente de datos.
-La composición incluye navegación global separada, minimapa compartido en
-Inicio e iconos locales. El mapa jerárquico ajusta altura y encuadre a las
+La composición incluye navegación global separada e iconos locales.
+El mapa jerárquico ajusta altura y encuadre a las
 filas visibles. Debajo, el detalle conserva la identidad de la selección
 y muestra pestañas según la evidencia disponible. Los trazos de pertenencia
 y de enlaces resumidos tienen rótulos y estilos distintos.
-El cierre visual `9eb21ce` organiza el minimapa, navegación contextual
-y tarjetas de Inicio con datos existentes. En Topología, el espacio
+El cierre visual `9eb21ce` organizó navegación contextual y tarjetas de
+Inicio con datos existentes. La decisión posterior retira su minimapa
+y la carga del renderizador y del grafo desde Inicio. En Topología, el espacio
 de trabajo completo entra en pantalla completa; Escape conserva la
 selección al salir. Los estados vacío y filtrado tienen acciones propias.
 Esta etapa visual queda cerrada. Los pendientes de M13 son funcionales.

@@ -4,7 +4,34 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
-## M13 · Cierre visual de Inicio y Topología
+## Inicio · Resumen operativo separado de Topología
+
+`bfe3575` sustituye la composición histórica con minimapa en Inicio.
+La cabecera reúne Importar nodos, Agregar nodo y Ver topología según
+permisos y módulos. El área principal comienza con Resumen, Alertas,
+Interfaces e Incidencias. Inicio solo actualiza los indicadores del
+fragmento `/ui/home/panels`. El mapa y su espacio de trabajo siguen en
+Transporte → Topología.
+
+- Integración focal: 17 aprobadas (0). El pase final de permisos y
+  disponibilidad del módulo tuvo 7 aprobadas (0). Chromium de laboratorio
+  (0) verificó el refresco, las solicitudes de Inicio y el recorrido
+  conservado de Topología, incluida pantalla completa y detalle.
+- Chromium 131 (0) reprodujo el HTML de las dos bases con una sesión en
+  memoria y transacciones de solo lectura. Los recursos se sirvieron desde
+  las instancias desplegadas. A 1440/1040/390 px, desarrollo (0 equipos)
+  y demo (3) actualizaron indicadores sin cargar Cytoscape, el script de
+  Topología ni solicitar el grafo. Capturas en
+  `dist/proofs/home-operational-2026-11-21/`.
+- Construcción, despliegue y migraciones: 0. Readiness HTTP 200 en :8480
+  y :8496. Se conservaron contenedores y volúmenes de PostgreSQL.
+  Imagen `sha256:543f4f9009380a1c45a5c6515d0cb7e1ce1848223c697163336039b9de0a48ab`.
+- Se retomó M12. Esta imagen incorpora `73e7a43` y desarrollo tiene el
+  módulo activo. La verificación independiente del grafo ficticio y la
+  caché pasó 20 pruebas (0). El contraste en Neo4j real y M13/OSPF esperan
+  evidencia de red.
+
+## M13 · Cierre visual histórico de Inicio y Topología
 
 Punto de recuperación de producto `9eb21ce`. Revisadas las seis
 referencias locales. Se conserva la identidad de zt-nms y el sprite
