@@ -1,13 +1,24 @@
 {% from "topology/_live_action.html" import action with context %}
 <section data-context="Resumen">
-<h3 id="topo-node-summary">{{ node.label }}</h3>
-<p class="small">
-  <span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(node.mon_status, node.mon_status) }}</span>
-  {{ node.mgmt_ip }} · {{ node.vendor or '?' }}{% if node.model %} {{ node.model }}{% endif %}{% if site %} · Sitio {{ site.name }}{% endif %}
-  {% if node.mon_detail %}<br><span class="muted">{{ node.mon_detail }}</span>{% endif %}
+<div class="topo-evidence-grid">
+  <section class="topo-evidence-card">
+    <h3 id="topo-node-summary">Identidad</h3>
+    <p><strong>{{ node.label }}</strong> · <code>{{ node.mgmt_ip }}</code></p>
+    {% if node.vendor or node.model or site %}
+    <p class="muted small">{{ node.vendor or '' }} {{ node.model or '' }}{% if site %} · {{ site.name }}{% endif %}</p>
+    {% endif %}
+  </section>
+  <section class="topo-evidence-card">
+    <h3>Disponibilidad</h3>
+    <p><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'Sin verificar'}.get(node.mon_status, node.mon_status) }}</span></p>
+    {% if node.mon_detail %}<p class="muted small">{{ node.mon_detail }}</p>{% endif %}
+  </section>
+</div>
+<p class="topo-detail-links">
+  <a href="/inventory/nodes/{{ node.id }}">Ficha del nodo</a>
+  {% if has_samples %}<a href="/inventory/nodes/{{ node.id }}/data">Datos recolectados</a>{% endif %}
+  {% if validators %}<a href="/m/validators/?node_id={{ node.id }}">Validador</a>{% endif %}
 </p>
-<p><a href="/inventory/nodes/{{ node.id }}">Ficha del nodo</a>
-{% if validators %} · <a href="/m/validators/?node_id={{ node.id }}">Validador</a>{% endif %}</p>
 </section>
 {% if has_catalog %}
 <section data-context="Capacidades">

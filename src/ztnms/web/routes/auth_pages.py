@@ -94,10 +94,12 @@ async def logout(request: Request, db: DB, info: CurrentSession) -> Response:
 
 
 async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, Any]:
-    from ztnms.core import dashboard
+    from ztnms.core import dashboard, site_status
 
     return {
         "nodes": await dashboard.node_counts(db),
+        "sites": await site_status.summary(db),
+        "topology_active": get_state(request).modules.get("topology") is not None,
         "interfaces": await dashboard.interface_counts(db),
         # the interface filter the operator picked (kept across the 30 s refresh of the panels)
         "iffilter": node_interfaces.normalize_filter(request.query_params.get("iffilter"))
@@ -122,7 +124,6 @@ async def home(request: Request, db: DB, info: CurrentSession) -> Response:
         modules=state.modules.modules,
         can_add=state.modules.get("discovery") is not None
         and UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]),
-        topology_active=state.modules.get("topology") is not None,
         **await _panels(request, db, info),
     )
 

@@ -10,25 +10,11 @@
 </div>
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
 <div id="topo-layout" class="topo-layout">
-  <div class="topo-map">
-    <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
-    {% if not topo_compact %}
-    <div id="topo-empty" class="topo-empty-state" hidden>
-      <h2>No hay nodos en el mapa</h2>
-      <p class="muted">Agregue equipos para ver su red o revise los filtros.</p>
-      <div>
-        {% if can_add %}
-        <a class="button-link primary" href="/m/discovery/nodes/new">Agregar nodo</a>
-        <a class="button-link" href="/m/discovery/bulk">Importar nodos</a>
-        {% else %}
-        <a class="button-link" href="/inventory/nodes">Ver inventario</a>
-        {% endif %}
-      </div>
-    </div>
-    <div class="topo-map-left">
+  {% if not topo_compact %}
+    <div class="topo-map-left" id="topo-toolbar" hidden>
       <label class="topo-search">
         {{ icon("search") }}
-        <input id="topo-search" type="search" aria-label="Buscar en el mapa" placeholder="Buscar nombre, IP, sitio o interfaz">
+        <input id="topo-search" type="search" aria-label="Buscar en el mapa" placeholder="Buscar nodo, IP, sitio o puerto">
       </label>
 <form id="topo-filters" autocomplete="off">
 <details id="topo-controls" class="topo-popover">
@@ -45,10 +31,11 @@
   <fieldset class="topo-fields"><legend>Mapa</legend>
   <label>Disposición
     <select name="layout"><option value="breadthfirst">Jerárquica</option><option value="cose">Automática (fuerzas)</option><option value="concentric">Concéntrica</option><option value="circle">Círculo</option><option value="grid">Cuadrícula</option></select></label>
+  <button type="button" class="topo-inline-action" data-topo-action="reset" title="Restaurar disposición">{{ icon("reset") }} Restaurar disposición</button>
   </fieldset>
   </div>
 </details>
-<details class="topo-popover">
+<details id="topo-layers" class="topo-popover">
   <summary aria-label="Capas del mapa" title="Capas del mapa">{{ icon("layers") }}</summary>
   <div class="topo-tools topo-popover-body">
   <fieldset class="topo-options"><legend>Visualización</legend>
@@ -59,25 +46,22 @@
   <label class="check"><input type="checkbox" name="hide_inferred" value="1"> Ocultar enlaces inferidos</label>
   <label class="check"><input type="checkbox" name="hide_transport" value="1"> Ocultar capa de transporte</label>
   </fieldset>
-  </div>
-</details>
-</form>
-<details class="topo-popover small">
-  <summary aria-label="Leyenda de topología" title="Leyenda de topología">{{ icon("list") }}</summary>
-  <div class="topo-popover-body"><ul>
+  <details class="topo-legend">
+    <summary>Leyenda de topología</summary>
+    <ul>
     <li><span class="lv lv-ok">Operativo</span> <span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span></li>
     <li>Icono y relleno: tipo registrado. Aro: disponibilidad. Insignia oscura: nodos del sitio. Insignia naranja: alertas abiertas.</li>
     <li>Aro discontinuo: recolección fuera de horario.</li>
     <li>Línea gruesa: puerto caído o sin luz. Naranja: potencia Rx degradada.</li>
-    <li>Línea punteada: vecino observado por un extremo. Trazos: vecindad perdida o inferencia por descripción.</li>
+    <li>Línea continua: observación confirmada. Puntos: unilateral. Trazos grises: perdida. Trazos violetas: inferida.</li>
     <li>Trazo tenue: agrupación de inventario. «Red» identifica el alcance visual.</li>
     <li>Puntos gruesos: transporte. Icono de enlace: vecino externo.</li>
-  </ul></div>
+  </ul>
+  </details>
+  <a href="/m/topology/neighbours">Ver vecinos como lista</a>
+  </div>
 </details>
-      <div class="topo-map-tools" role="group" aria-label="Disposición del mapa">
-        <button type="button" data-topo-action="reset" aria-label="Restaurar disposición" title="Restaurar disposición">{{ icon("reset") }}</button>
-        <a class="button-link" href="/m/topology/neighbours" title="Ver vecinos como lista" aria-label="Ver vecinos como lista">{{ icon("list") }}</a>
-      </div>
+</form>
     <div class="topo-map-tools topo-camera" role="group" aria-label="Controles del mapa">
       <button type="button" data-topo-action="zoom-in" aria-label="Acercar" title="Acercar">{{ icon("zoom-in") }}</button>
       <button type="button" data-topo-action="zoom-out" aria-label="Alejar" title="Alejar">{{ icon("zoom-out") }}</button>
@@ -93,15 +77,43 @@
 </form>
     </details>
     </div>
+{% endif %}
+  <div class="topo-map">
+    <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
+    <div id="topo-empty" class="topo-empty-state" hidden>
+      <svg class="topo-empty-art" viewBox="0 0 160 82" aria-hidden="true" fill="none">
+        <path d="M80 28v12m0 0c0 14-43 6-43 24m43-24c0 14 43 6 43 24" stroke="currentColor" stroke-width="2" stroke-dasharray="4 5"/>
+        <circle cx="80" cy="21" r="17" fill="#dcf1f2"/>
+        <circle cx="37" cy="65" r="13" fill="#e7e2f8"/>
+        <circle cx="123" cy="65" r="13" fill="#dcf1f2"/>
+        <path d="M74 17h12v8H74zm-41 45h8v6h-8zm86 0h8v6h-8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
+      <h2>Tu red empieza aquí</h2>
+      <p>Después de agregar equipos, consulta sus vecinos descubiertos aquí.</p>
+      <div class="topo-empty-actions">
+        {% if can_add %}
+        <a class="button-link primary" href="/m/discovery/nodes/new">Agregar nodo</a>
+        <a class="button-link" href="/m/discovery/bulk">Importar nodos</a>
+        {% else %}
+        <a class="button-link" href="/inventory/nodes">Ver inventario</a>
+        {% endif %}
+      </div>
+    </div>
+    {% if not topo_compact %}
+    <div id="topo-filter-empty" class="topo-empty-state" hidden>
+      <h2>No hay resultados para estos filtros</h2>
+      <button type="button" id="topo-clear-filters">Restablecer filtros</button>
+    </div>
     {% endif %}
   </div>
-
 </div>
 <div class="topo-footer">
   <span id="topo-status" class="muted small" role="status"></span>
   {% if not topo_compact %}
-  <span class="topo-edge-key muted small"><span class="topo-group-key" aria-hidden="true"></span> Pertenencia al sitio</span>
-  <span class="topo-edge-key muted small"><span class="topo-bundle-key" aria-hidden="true"></span> Enlaces resumidos entre grupos</span>
+  <div id="topo-edge-keys" class="topo-edge-keys" hidden>
+    <span class="topo-edge-key"><span class="topo-group-key" aria-hidden="true"></span> Pertenencia al sitio</span>
+    <span class="topo-edge-key"><span class="topo-bundle-key" aria-hidden="true"></span> Enlaces resumidos</span>
+  </div>
   {% endif %}
   {% if topo_compact %}
   <nav id="topo-summary" class="topo-summary" aria-label="Alternativa accesible al minimapa"></nav>
@@ -109,7 +121,7 @@
   {% endif %}
 </div>
   {% if not topo_compact %}
-  <p id="topo-context-prompt" class="topo-context-prompt muted">Seleccione un sitio, nodo o enlace para consultar su evidencia.</p>
+  <p id="topo-context-prompt" class="topo-context-prompt muted" hidden>Seleccione un sitio, nodo o enlace para consultar su evidencia.</p>
   <aside id="topo-panel" class="card topo-detail" aria-labelledby="topo-detail-title" hidden>
     <div id="topo-context-tabs" class="topo-context-tabs" role="tablist" aria-label="Detalle del elemento"></div>
     <div class="topo-panel-header">
@@ -121,7 +133,4 @@
     <div id="detail" aria-live="polite"></div>
   </aside>
   {% endif %}
-{% if topo_compact %}
-<p id="topo-empty" class="muted" hidden>Agregue o importe nodos desde <a href="/inventory/nodes">Inventario → Nodos</a> para empezar a ver su red.</p>
-{% endif %}
 </section>

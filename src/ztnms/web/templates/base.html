@@ -18,8 +18,9 @@
 <header class="topbar app-sidebar" id="app-sidebar">
   <div class="sidebar-head">
     <a class="brand" href="/" aria-label="zt-nms"><span>zt-nms</span></a>
-    <button id="app-nav-toggle" type="button" aria-controls="app-nav" aria-expanded="true" aria-label="Contraer navegación" title="Contraer navegación">{{ icon("menu") }}</button>
+    <button id="app-nav-toggle" type="button" aria-controls="app-sidebar-content" aria-expanded="true" aria-label="Contraer navegación" title="Contraer navegación">{{ icon("menu") }}</button>
   </div>
+  <div id="app-sidebar-content" class="sidebar-content">
   <nav class="nav" id="app-nav" aria-label="Navegación principal">
     {% for item in nav %}
     {% if item.children %}
@@ -39,6 +40,7 @@
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
       <button type="submit" class="link">Salir</button>
     </form>
+  </div>
   </div>
 </header>
 {% endif %}

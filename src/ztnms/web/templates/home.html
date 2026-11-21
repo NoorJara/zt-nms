@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Inicio{% endblock %}
+{% block page_class %} home-page{% endblock %}
 {% block head %}
 <script src="/static/js/view_refresh.js?v={{ asset_v }}" defer></script>
 {% if topology_active %}{% include "topology/_assets.html" %}{% endif %}
@@ -15,12 +16,17 @@
     {% else %}
     <a class="button-link primary" href="/inventory/nodes">Ver nodos</a>
     {% endif %}
-    {% if topology_active %}<a class="button-link" href="/m/topology/">Ver topología</a>{% endif %}
   </div>
 </header>
 {% if topology_active %}
 {% with topo_compact=true %}{% include "topology/_map.html" %}{% endwith %}
 {% endif %}
+<nav class="home-context" aria-label="Secciones de Inicio">
+  <a href="#home-health">Resumen</a>
+  <a href="#home-alerts">Alertas</a>
+  <a href="#home-interfaces">Interfaces</a>
+  <a href="#home-events">Incidencias</a>
+</nav>
 <div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>

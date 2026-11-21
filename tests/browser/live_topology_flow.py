@@ -90,6 +90,9 @@ with sync_playwright() as playwright:
     expect(sites.first).to_be_attached()
     select_detail(page, sites.first.get_attribute("value"))
     expect(detail).to_contain_text("Disponibilidad guardada")
+    collapse = page.get_by_role("button", name="Contraer sitio")
+    if collapse.count():
+        collapse.click()
     page.get_by_role("button", name="Expandir sitio").click()
     expect(page.get_by_role("button", name="Contraer sitio")).to_be_focused()
     page.get_by_role("button", name="Enfocar impacto").click()
@@ -114,8 +117,21 @@ with sync_playwright() as playwright:
     expect(page.get_by_role("button", name="Salir de pantalla completa")).to_have_attribute(
         "aria-pressed", "true"
     )
-    page.get_by_role("button", name="Salir de pantalla completa").click()
+    select_detail(page, sites.first.get_attribute("value"))
+    expect(detail).to_contain_text("Disponibilidad guardada")
+    first_node = page.locator("#topo-elements optgroup[label='Nodos'] option[value^='n']").first
+    select_detail(page, first_node.get_attribute("value"))
+    expect(page.get_by_role("tab", name="Resumen")).to_have_attribute("aria-selected", "true")
+    page.get_by_role("tab", name="Capacidades").click()
+    expect(detail.get_by_role("link", name="Abrir catálogo")).to_be_visible()
+    page.screenshot(path="/shots/topologia-nodo.png", full_page=True)
+    link("CSG-ATN-LAB-TXL03")
+    expect(page.get_by_role("tab", name="LLDP")).to_be_in_viewport()
+    expect(detail.get_by_role("button", name="Actualizar vecinos LLDP")).to_be_in_viewport()
+    page.screenshot(path="/shots/topologia-fullscreen.png", full_page=True)
+    page.keyboard.press("Escape")
     expect(full).to_have_attribute("aria-pressed", "false")
+    expect(detail.get_by_role("button", name="Actualizar vecinos LLDP")).to_be_visible()
     page.get_by_role("button", name="Ajustar mapa").click()
     page.screenshot(path="/shots/topologia-1440.png", full_page=True)
     for width in (1040, 390):
@@ -167,6 +183,107 @@ with sync_playwright() as playwright:
     expect(detail).to_contain_text("Enlace observado")
     assert prior == [row for row in neighbours() if row["node"] == "CSG-ACSR-LAB-TXL04"]
     print("PASS autenticación Telnet rechazada conserva LLDP del extremo fallido")
+
+    empty = page.context.new_page()
+    empty.route(
+        "**/api/v1/topology/graph?*",
+        lambda route: route.fulfill(
+            json={
+                "elements": {"nodes": [], "edges": []},
+                "meta": {"filters": {"sites": [], "vendors": []}},
+            }
+        ),
+    )
+    empty.goto(f"{base}/m/topology/")
+    expect(empty.get_by_role("heading", name="Tu red empieza aquí")).to_be_visible()
+    expect(empty.get_by_role("link", name="Agregar nodo")).to_be_visible()
+    expect(empty.locator("#topo-toolbar")).to_be_hidden()
+    expect(empty.locator("#topo-status")).to_be_hidden()
+    expect(empty.get_by_role("tablist")).to_have_count(0)
+    assert 300 <= empty.locator("#cy").bounding_box()["height"] <= 380
+    empty.screenshot(path="/shots/topologia-vacia.png", full_page=True)
+    empty.close()
+    page.goto(f"{base}/m/topology/")
+    expect(page.locator("#topo-status")).to_contain_text("enlaces visibles")
+    page.locator("#topo-controls > summary").click()
+    page.locator("#topo-filters select[name=status]").select_option("down")
+    expect(page.get_by_role("heading", name="No hay resultados para estos filtros")).to_be_visible()
+    expect(page.get_by_role("link", name="Agregar nodo")).to_have_count(0)
+    page.get_by_role("button", name="Restablecer filtros").click()
+    expect(page.locator("#topo-status")).to_be_visible()
+
+    synthetic = page.context.new_page()
+    sites_fixture = ["Acceso de laboratorio", "Núcleo de laboratorio", "Transporte de laboratorio"]
+    types = [
+        ("P", "PE"),
+        ("agregacion", "ATN"),
+        ("agregacion", "ACSR"),
+        ("acceso", ""),
+        ("transporte", "R6K"),
+        ("servidor", "SERVER"),
+        ("", ""),
+    ]
+    fixture_nodes = [
+        {
+            "data": {
+                "id": f"n{n + 1}",
+                "node_id": n + 1,
+                "label": f"Lab {n + 1:02d}",
+                "site_id": n // 8 + 1,
+                "site": sites_fixture[n // 8],
+                "role": types[n % 7][0],
+                "tipo": types[n % 7][1],
+                "status": ("up", "warning", "down")[n % 3],
+                "checked_at": "2026-11-21T12:00:00Z",
+                "alerts": {"warning": 1} if n % 6 == 0 else {},
+            },
+            "classes": "",
+        }
+        for n in range(24)
+    ]
+    fixture_edges = [
+        {
+            "data": {
+                "id": f"f{n}",
+                "source": f"n{n}",
+                "target": f"n{n + 1}",
+                "label": f"Puerto {n}",
+                "kind": "transport" if n % 6 == 0 else "lldp",
+                "state": "ok",
+                "lldp_active": n % 5 != 0,
+                "both_sides": n % 4 != 0,
+            },
+            "classes": "transport"
+            if n % 6 == 0
+            else "stale"
+            if n % 5 == 0
+            else "oneway"
+            if n % 4 == 0
+            else "ok",
+        }
+        for n in range(1, 24)
+    ]
+    synthetic.route(
+        "**/api/v1/topology/graph?*",
+        lambda route: route.fulfill(
+            json={
+                "elements": {"nodes": fixture_nodes, "edges": fixture_edges},
+                "meta": {"filters": {"sites": sites_fixture, "vendors": []}},
+            }
+        ),
+    )
+    synthetic.goto(f"{base}/m/topology/")
+    expect(synthetic.locator("#topo-status")).to_contain_text("24 nodos")
+    for site_id in range(1, 4):
+        select_detail(synthetic, f"site:{site_id}")
+        synthetic.get_by_role("button", name="Expandir sitio").click()
+    synthetic.get_by_role("button", name="Cerrar detalle").click()
+    synthetic.get_by_role("heading", name="Topología de red").evaluate(
+        "(heading) => { heading.textContent = 'Topología sintética · 24 equipos'; }"
+    )
+    synthetic.screenshot(path="/shots/topologia-sintetica-24.png", full_page=True)
+    synthetic.close()
+    print("PASS fullscreen con contexto, estados vacíos y composición sintética de 24 equipos")
 
     def graph_fixture(graph_calls, payload):
         def fulfill(route):

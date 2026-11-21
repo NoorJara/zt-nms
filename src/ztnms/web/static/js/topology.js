@@ -3,7 +3,7 @@
  * the network goes through textContent: nothing from a device is ever written as HTML. */
 (function () {
   "use strict";
-  var COLORS = { up: "#1f7a3a", down: "#b42318", warning: "#b7791f", unmonitored: "#667085", external: "#98a2b3" };
+  var COLORS = { up: "#158050", down: "#c34047", warning: "#b46d13", unmonitored: "#8495a8", external: "#8495a8" };
   var ROOT = "view:network";
   var ICONS = {
     root: ["#32495f", "M4 4h6v5H4z M14 4h6v5h-6z M9 15h6v5H9z M7 9v3h10V9 M12 12v3"],
@@ -19,7 +19,7 @@
   };
   var markerCache = new Map();
   var symbols = new Map();
-  var EDGE = { ok: "#1f7a3a", warn: "#b7791f", degraded: "#e8590c", down: "#b42318", unknown: "#98a2b3", inferred: "#7a5af8" };
+  var EDGE = { ok: "#26839a", warn: "#a36d20", degraded: "#c75a23", down: "#c34047", unknown: "#7b8ba1", inferred: "#7456b3" };
   var cy = null;
   var form = document.getElementById("topo-filters");
   var detail = document.getElementById("detail");
@@ -44,6 +44,9 @@
   var evidence = document.getElementById("topo-selection-evidence");
   var contextTabs = document.getElementById("topo-context-tabs");
   var contextPrompt = document.getElementById("topo-context-prompt");
+  var toolbar = document.getElementById("topo-toolbar");
+  var empty = document.getElementById("topo-empty");
+  var filterEmpty = document.getElementById("topo-filter-empty");
   var pendingFocus = new URLSearchParams(window.location.search).get("focus");
   var map = canvas.parentElement;
   var returnFocus;
@@ -130,7 +133,7 @@
           : (STATUS[site.status] || "Sin verificar");
       site.verified = verified.length;
       site.alertCount = Object.values(site.alerts).reduce(function (total, count) { return total + count; }, 0);
-      site.mapLabel = shortLabel(site.label, 18) + " · " + site.members.length + (site.alertCount ? " · ⚠ " + site.alertCount : "");
+      site.mapLabel = shortLabel(site.label, 18) + " · " + site.members.length;
     });
     return sites;
   }
@@ -155,7 +158,7 @@
       siteCards.forEach(function (site) {
         site.members.slice().sort(function (a, b) {
           return (links.get(b.id) || 0) - (links.get(a.id) || 0) || a.label.localeCompare(b.label);
-        }).slice(0, 2).forEach(function (node) { primary.add(node.id); });
+        }).slice(0, elements.nodes.length <= 12 ? 4 : 2).forEach(function (node) { primary.add(node.id); });
       });
     }
     var membership = [];
@@ -317,9 +320,9 @@
       if (!levels.has(y)) { levels.set(y, []); }
       levels.get(y).push(node);
     });
-    var perRow = narrowMap.matches ? 2 : Math.max(2, Math.floor((cy.width() - 130) / 132));
-    var gapX = narrowMap.matches ? 122 : 145;
-    var gapY = compact ? 64 : narrowMap.matches ? 87 : 96;
+    var perRow = narrowMap.matches ? 2 : Math.max(2, Math.floor((cy.width() - 80) / 145));
+    var gapX = narrowMap.matches ? 138 : cy.nodes().length <= 12 ? 174 : 148;
+    var gapY = compact ? 74 : 90;
     var row = 0;
     cy.batch(function () {
       Array.from(levels.keys()).sort(function (a, b) { return a - b; }).forEach(function (y) {
@@ -335,7 +338,7 @@
       });
     });
     if (!compact) {
-      map.style.setProperty("--topo-map-height", Math.min(860, 150 + row * 75) + "px");
+      map.style.setProperty("--topo-map-height", Math.min(800, 130 + row * 66) + "px");
       cy.resize();
     }
   }
@@ -347,14 +350,15 @@
       return;
     }
     var bounds = cy.elements().boundingBox();
-    var top = compact ? 24 : narrowMap.matches ? 126 : 64;
-    var side = compact ? 28 : narrowMap.matches ? 26 : 75;
-    var zoom = Math.max(cy.minZoom(), Math.min(compact ? 1.02 : 1.12,
+    var top = 24;
+    var side = narrowMap.matches ? 22 : 44;
+    var zoom = Math.max(cy.minZoom(), Math.min(compact ? 1.08 : 1.22,
       (cy.width() - side * 2) / Math.max(bounds.w, 1),
-      (cy.height() - top - 28) / Math.max(bounds.h, 1)));
+      (cy.height() - top * 2) / Math.max(bounds.h, 1)));
     cy.viewport({
       zoom: zoom,
-      pan: { x: cy.width() / 2 - (bounds.x1 + bounds.w / 2) * zoom, y: top - bounds.y1 * zoom }
+      pan: { x: cy.width() / 2 - (bounds.x1 + bounds.w / 2) * zoom,
+        y: cy.height() / 2 - (bounds.y1 + bounds.h / 2) * zoom }
     });
   }
 
@@ -401,7 +405,36 @@
     });
     var nodeCountChanged = cy.nodes().length !== projection.nodes.length;
     var addedNodes = false;
-    document.getElementById("topo-empty").hidden = elements.nodes.length > 0;
+    var hasInventory = graph.elements.nodes.some(function (item) { return item.data.node_id; });
+    shell.classList.toggle("topo-no-results", !visibleNodes);
+    empty.hidden = hasInventory;
+    if (!compact) {
+      toolbar.hidden = !hasInventory;
+      filterEmpty.hidden = !hasInventory || Boolean(visibleNodes);
+      if (hasInventory && !visibleNodes) {
+        var focusInPopover = toolbar.contains(document.activeElement);
+        toolbar.querySelectorAll(".topo-popover[open]").forEach(function (menu) { menu.open = false; });
+        if (focusInPopover) { document.getElementById("topo-clear-filters").focus(); }
+      }
+      if (!visible.has(selectedId) && !searchable.has(selectedId)) {
+        selectedId = "";
+        if (!panel.hidden) { closePanel(false); }
+      }
+      contextPrompt.hidden = !visibleNodes || !panel.hidden;
+      document.getElementById("topo-edge-keys").hidden = !visibleNodes;
+      toolbar.querySelectorAll('[data-topo-action]:not([data-topo-action="full"])').forEach(function (button) {
+        button.disabled = !visibleNodes || (button.dataset.topoAction === "center" && !selectedId);
+      });
+      toolbar.querySelector('[data-topo-action="full"]').disabled =
+        !visibleNodes && document.fullscreenElement !== shell;
+      document.getElementById("topo-controls").classList.toggle("filters-active",
+        ["site", "vendor", "status"].some(function (name) { return Boolean(form.elements[name].value); }) ||
+        form.elements.layout.value !== "breadthfirst");
+      document.getElementById("topo-layers").classList.toggle("filters-active",
+        Array.from(form.querySelectorAll('input[type="checkbox"]')).some(function (input) {
+          return input.checked !== input.defaultChecked;
+        }));
+    }
     cy.batch(function () {
       var removed = cy.elements().filter(function (element) { return !visible.has(element.id()); });
       removed.nodes().forEach(function (node) { positions.set(node.id(), { ...node.position() }); });
@@ -418,7 +451,6 @@
         }
       });
     });
-    map.hidden = compact && elements.nodes.length === 0;
     if (compact) {
       renderSummary(elements.nodes);
     } else {
@@ -504,6 +536,10 @@
     fetch("/api/v1/topology/graph?isolated=1&view=map", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
       .then(function (data) {
+        if (!graph && !compact && data.elements.nodes.length <= 12 && !pendingFocus) {
+          data.elements.nodes.map(function (item) { return siteKey(item.data); })
+            .filter(Boolean).forEach(function (key) { expandedSites.add(key); });
+        }
         graph = data;
         var knownNodes = new Set(data.elements.nodes.map(function (item) { return item.data.id; }));
         positions.forEach(function (_, id) { if (!knownNodes.has(id) && !id.startsWith("site:")) { positions.delete(id); } });
@@ -585,6 +621,9 @@
       var label = active ? "Salir de pantalla completa" : "Pantalla completa";
       full.setAttribute("aria-label", label);
       full.title = label;
+      full.disabled = !active && !visibleNodes;
+      cy.resize();
+      fitMap();
     });
   }
 
@@ -671,6 +710,10 @@
     }
     contextTabs.hidden = sections.length === 0;
     if (!sections.length) { return; }
+    var contextOrder = ["Resumen", "Capacidades", "Interfaces", "Alertas", "LLDP", "Datos"];
+    sections.sort(function (a, b) {
+      return contextOrder.indexOf(a.dataset.context) - contextOrder.indexOf(b.dataset.context);
+    });
     var tabs = sections.map(function (section, i) {
       var button = document.createElement("button");
       button.type = "button";
@@ -722,7 +765,7 @@
   function closePanel(restoreFocus) {
     detailVersion++;
     panel.hidden = true;
-    contextPrompt.hidden = false;
+    contextPrompt.hidden = !visibleNodes;
     cy.elements().removeClass("selection-context");
     detailsButton.setAttribute("aria-expanded", "false");
     if (restoreFocus !== false && returnFocus) { returnFocus.focus(); }
@@ -739,6 +782,8 @@
     drawImpact();
     returnFocus = opener;
     panel.hidden = false;
+    document.getElementById("topo-detail-title").textContent =
+      d.source ? (d.members ? "Enlaces resumidos" : layerName(d)) : d.label;
     contextPrompt.hidden = true;
     contextTabs.replaceChildren();
     contextTabs.hidden = true;
@@ -749,7 +794,7 @@
       : d.node_id ? brief(d) : "";
     detailsButton.setAttribute("aria-expanded", "true");
     close.focus({ preventScroll: true });
-    if (matchMedia("(max-width: 640px)").matches && !document.fullscreenElement) {
+    if (narrowMap.matches || document.fullscreenElement === shell) {
       panel.scrollIntoView({ block: "nearest" });
     }
     if (element.isNode()) {
@@ -792,8 +837,8 @@
   function badge(value, y, color) {
     if (!value) { return ""; }
     var text = value > 99 ? "99+" : String(value);
-    return '<rect x="33" y="' + y + '" width="21" height="14" rx="7" fill="' + color +
-      '" stroke="white"/><text x="43.5" y="' + (y + 10) +
+    return '<rect x="40" y="' + y + '" width="21" height="14" rx="7" fill="' + color +
+      '" stroke="white"/><text x="50.5" y="' + (y + 10) +
       '" fill="white" font-family="sans-serif" font-size="9" font-weight="700" text-anchor="middle">' +
       text + '</text>';
   }
@@ -809,13 +854,13 @@
     var key = bits.join(":");
     if (!markerCache.has(key)) {
       var definition = ICONS[type];
-      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="56" height="45" viewBox="0 0 56 45">' +
-        '<circle cx="25" cy="22" r="18" fill="white" stroke="' + ring + '" stroke-width="2.5"' +
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="62" height="52" viewBox="0 0 62 52">' +
+        '<circle cx="29" cy="26" r="22" fill="white" stroke="' + ring + '" stroke-width="2.5"' +
         (d.collection_closed ? ' stroke-dasharray="3 2"' : '') + '/>' +
-        '<circle cx="25" cy="22" r="14" fill="' + definition[0] + '"/>' +
-        '<g transform="translate(15 12) scale(.83)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="29" cy="26" r="18" fill="' + definition[0] + '"/>' +
+        '<g transform="translate(17 14)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
         (symbols.get(type === "root" ? "scope" : type === "transport" ? "radio" : type) || '<path d="' + definition[1] + '"/>') + '</g>' +
-        badge(count, 1, "#32495f") + badge(alerts, 29, "#a64821") + '</svg>';
+        badge(count, 1, "#32495f") + badge(alerts, 36, "#a64821") + '</svg>';
       if (markerCache.size >= 256) { markerCache.delete(markerCache.keys().next().value); }
       markerCache.set(key, "data:image/svg+xml," + encodeURIComponent(svg));
     }
@@ -833,7 +878,7 @@
           label: function (n) { return shortLabel(n.data("label") || "", narrowMap.matches ? 15 : 21); },
           color: "#172b38", "font-size": 12, "font-weight": 650,
           "text-wrap": "none", "text-valign": "bottom", "text-margin-y": 2,
-          width: 52, height: 42, "border-width": 0 } },
+          width: 62, height: 52, "border-width": 0 } },
         { selector: "node.visual-root", style: { "font-size": 14, "font-weight": 750 } },
         { selector: ".impact-context", style: { opacity: 0.2 } },
         { selector: "node.context", style: { opacity: 0.55 } },
@@ -845,14 +890,15 @@
           "line-color": "#a6b9c4", "line-style": "dashed", width: 1, "z-index": 0
         } },
         { selector: "edge.scope-branch", style: { "line-color": "#91a4b6", "line-style": "dashed", "events": "no" } },
-        { selector: "edge.stale", style: { "line-style": "dashed" } },
+        { selector: "edge.stale", style: { "line-color": "#8d9cb1", "line-style": "dashed" } },
         { selector: "edge.descriptor", style: { "line-style": "dashed", width: 1.5, "line-dash-pattern": [4, 4] } },
         { selector: "edge.oneway", style: { "line-style": "dotted" } },
         // Transport layer (M11): dotted, thicker, round dots. The colour is the state's, as always.
         { selector: "edge.transport", style: { "line-style": "dotted", width: 2, "line-cap": "round", "line-dash-pattern": [1, 7] } },
         { selector: "edge.degraded", style: { width: 2.5 } },
         { selector: "edge.down", style: { width: 3, "line-style": "solid" } },
-        { selector: "edge.down.oneway", style: { "line-style": "dotted" } },
+        { selector: "edge.down.oneway, edge.transport.down", style: { "line-style": "dotted" } },
+        { selector: "edge.stale.down, edge.descriptor.down", style: { "line-style": "dashed" } },
         { selector: "edge.bundled", style: { "line-style": "dashed", "line-dash-pattern": [8, 4, 2, 4] } },
         { selector: "edge.search-hit", style: { "overlay-color": "#175cd3", "overlay-opacity": 0.22 } },
         { selector: "node.search-hit", style: { "border-color": "#175cd3", "border-width": 4 } },
@@ -894,7 +940,10 @@
       var target = evt.target;
       if (target.id() === ROOT || target.hasClass("scope-branch")) { return; }
       if (target.hasClass("membership")) { target = target.target(); }
-      if (compact) { window.location.assign(topologyLink(target.id())); }
+      if (compact) {
+        var members = target.data("members");
+        window.location.assign(topologyLink(target.isEdge() && members ? members[0].id : target.id()));
+      }
       else { inspect(target, pickerMenu.querySelector("summary")); }
     });
     if (compact) {
@@ -911,7 +960,7 @@
     });
     document.addEventListener("pointerdown", function (event) {
       var control = event.target.closest(".topo-map-tools, .topo-map-left, .topo-picker-menu");
-      if (!panel.hidden && !panel.contains(event.target) && !control) {
+      if (!document.fullscreenElement && !panel.hidden && !shell.contains(event.target) && !control) {
         closePanel(false);
       }
       shell.querySelectorAll(".topo-popover[open]").forEach(function (menu) {
@@ -919,6 +968,11 @@
       });
     });
     shell.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && document.fullscreenElement === shell) {
+        event.preventDefault();
+        document.exitFullscreen();
+        return;
+      }
       if (event.key === "Escape" && !panel.hidden) {
         event.preventDefault();
         closePanel();
@@ -934,10 +988,17 @@
       inspect(element, pickerMenu.querySelector("summary"));
     });
     form.addEventListener("change", function (e) {
-      if (e.target.name === "layout") { layout(); }
-      else if (graph) { render(); }
+      if (e.target.name === "layout") { layoutNeeded = true; }
+      if (graph) { render(); }
     });
     form.addEventListener("submit", function (e) { e.preventDefault(); });
+    document.getElementById("topo-clear-filters").addEventListener("click", function () {
+      form.reset();
+      search.value = "";
+      layoutNeeded = true;
+      render();
+      search.focus();
+    });
     search.addEventListener("input", highlight);
     wireControls();
     document.body.addEventListener("topology-graph-changed", load);
