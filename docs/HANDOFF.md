@@ -31,7 +31,13 @@ repitieron las etapas de 8/25. Evidencia en `/tmp/zt-m16-spread`.
 Antigravity revisó en lectura el diseño
 (`job-1795243169267-596278235`, 18.552 tokens) y el diff de fase y estado
 (`job-1795243471527-596278236`, 19.402 tokens). Codex ejecutó las
-mediciones y pruebas. M16 sigue parcial.
+mediciones y pruebas. Pruebas focales finales: 50 aprobadas, código 0.
+Desarrollo ejecuta `90df578` en la imagen
+`sha256:2334429d4fa7f328204399017c07eb98df2bc928004438160b673c88472a12a9`.
+`make up` y migraciones salieron 0. :8480 y :8496 devolvieron HTTP 200
+en `/health/ready`. La demo conservó la imagen previa. La consulta
+posterior confirmó la retirada de la base, el contenedor y la red
+del benchmark. M16 sigue parcial.
 [Comparación y límites](bench/poller-m6.md#hora-comparable-con-arranques-repartidos).
 
 ## M16 · Cadencia por vencimientos
