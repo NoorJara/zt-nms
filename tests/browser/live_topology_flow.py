@@ -33,6 +33,17 @@ with sync_playwright() as playwright:
     forwarded.press("Enter")
     expect(page.locator("#topo-panel")).to_be_visible()
     expect(page.get_by_role("button", name="Cerrar detalle")).to_be_focused()
+    expect(page.get_by_role("tab", name="Datos", exact=True)).to_have_count(0)
+    expect(page.get_by_role("tab", name="Alertas", exact=True)).to_have_count(0)
+    assert (
+        page.locator("#topo-context-tabs").bounding_box()["y"]
+        >= page.locator("#cy").bounding_box()["y"] + page.locator("#cy").bounding_box()["height"]
+    )
+    tab = page.get_by_role("tab", name="Resumen", exact=True)
+    tab.focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("tab", name="Capacidades")).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_role("link", name="Abrir catálogo")).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.locator("#topo-panel")).to_be_hidden()
     page.locator("nav.nav").get_by_role("link", name="Inicio", exact=True).click()
@@ -47,6 +58,7 @@ with sync_playwright() as playwright:
         option = options.filter(has_text=re.compile(f"{local}.*{peer}|{peer}.*{local}"))
         expect(option).to_have_count(1)
         select_detail(page, option.get_attribute("value"))
+        page.get_by_role("tab", name="LLDP", exact=True).click()
         expect(detail.get_by_role("button", name="Actualizar vecinos LLDP")).to_be_visible()
 
     def neighbours() -> list[dict]:
@@ -90,7 +102,9 @@ with sync_playwright() as playwright:
 
     geometry = page.locator("#cy").bounding_box()
     link("CSG-ATN-LAB-TXL03")
-    assert page.locator("#cy").bounding_box() == geometry
+    expect(page.locator("#topo-selection-evidence")).to_contain_text("PE-RAN-LAB1")
+    expect(page.locator("#topo-selection-evidence")).to_contain_text("CSG-ATN-LAB-TXL03")
+    assert page.locator("#cy").bounding_box()["width"] == geometry["width"]
     expect(page.get_by_text("Ancho del detalle", exact=True)).to_have_count(0)
     selected = page.locator("#topo-elements").input_value()
     page.get_by_role("button", name="Centrar selección").focus()
@@ -115,9 +129,11 @@ with sync_playwright() as playwright:
     before = neighbours()
     expect(detail).to_contain_text("2020-01-01")
     expect(detail.get_by_role("region", name="Lecturas de puertos")).to_have_count(0)
+    page.get_by_role("tab", name="Interfaces", exact=True).click()
     detail.get_by_role("button", name="Leer estado de puertos en vivo").click()
     expect(detail.get_by_role("region", name="Lecturas de puertos")).to_contain_text("up")
     assert before == neighbours(), "SNMP changed stored LLDP observations"
+    page.get_by_role("tab", name="LLDP", exact=True).click()
     detail.get_by_role("button", name="Actualizar vecinos LLDP").click()
     expect(detail).to_contain_text("SSH · puerto 22", timeout=45000)
     expect(detail).to_contain_text("TELNET · puerto 23")
@@ -128,10 +144,12 @@ with sync_playwright() as playwright:
     print("PASS SSH y Telnet efectivos en L2, puertos SNMP y marcas LLDP independientes")
 
     link("PE-RAN-LAB2")
+    page.get_by_role("tab", name="LLDP", exact=True).click()
     detail.get_by_role("button", name="Actualizar vecinos LLDP").click()
     expect(detail).to_contain_text("Consulta no ejecutada", timeout=45000)
     expect(detail).to_contain_text("Enlace observado")
     expect(detail).to_contain_text("Se conserva la información guardada de este extremo")
+    page.get_by_role("tab", name="Interfaces", exact=True).click()
     detail.get_by_role("button", name="Leer estado de puertos en vivo").click()
     expect(detail).to_contain_text("SNMP · Fallida", timeout=45000)
     expect(detail).to_contain_text("Lectura incompleta")
@@ -143,6 +161,7 @@ with sync_playwright() as playwright:
     link("CSG-ACSR-LAB-TXL04", local="CSG-ATN-LAB-TXL03")
     prior = [row for row in neighbours() if row["node"] == "CSG-ACSR-LAB-TXL04"]
     assert prior
+    page.get_by_role("tab", name="LLDP", exact=True).click()
     detail.get_by_role("button", name="Actualizar vecinos LLDP").click()
     expect(detail).to_contain_text("Falló la consulta", timeout=45000)
     expect(detail).to_contain_text("Enlace observado")

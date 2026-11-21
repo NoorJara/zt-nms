@@ -1,11 +1,32 @@
 {% from "topology/_live_action.html" import action with context %}
-<h3>{{ node.label }}</h3>
+<section data-context="Resumen">
+<h3 id="topo-node-summary">{{ node.label }}</h3>
 <p class="small">
   <span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(node.mon_status, node.mon_status) }}</span>
   {{ node.mgmt_ip }} · {{ node.vendor or '?' }}{% if node.model %} {{ node.model }}{% endif %}{% if site %} · Sitio {{ site.name }}{% endif %}
   {% if node.mon_detail %}<br><span class="muted">{{ node.mon_detail }}</span>{% endif %}
 </p>
-<h4>Vecinos LLDP guardados al abrir</h4>
+<p><a href="/inventory/nodes/{{ node.id }}">Ficha del nodo</a>
+{% if validators %} · <a href="/m/validators/?node_id={{ node.id }}">Validador</a>{% endif %}</p>
+</section>
+{% if has_catalog %}
+<section data-context="Capacidades">
+  <h3>Capacidades descubiertas</h3>
+  <p><a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a> · <a href="/inventory/nodes/{{ node.id }}#politica-efectiva">Configuración efectiva</a></p>
+</section>
+{% endif %}
+{% if has_interfaces %}
+<section data-context="Interfaces">
+  <h3>Interfaces</h3>
+  <p><a href="/inventory/nodes/{{ node.id }}#interfaces">Ver inventario de interfaces</a></p>
+{{ action("/m/topology/panel/node/" ~ node.id ~ "/ports", "Leer estado SNMP en vivo", "Consultando el nodo por SNMP…", validators) }}
+</section>
+{% endif %}
+<section data-context="Alertas" data-node-alerts hidden></section>
+{% if connections %}
+<section data-context="LLDP">
+<details id="topo-node-lldp" class="topo-context-section" open>
+<summary>Vecinos LLDP guardados al abrir</summary>
 {{ action("/m/topology/panel/node/" ~ node.id ~ "/lldp", "Actualizar vecinos LLDP", "Consultando LLDP por CLI…", can_refresh) }}
 {% if connections %}
 <p class="muted">{{ connections | length }} {{ 'vecindad activa' if connections | length == 1 else 'vecindades activas' }} · {{ observation_count }} {{ 'observación' if observation_count == 1 else 'observaciones' }} por extremo</p>
@@ -29,7 +50,13 @@
 </tbody></table>
 </div>
 {% else %}<p class="muted">Sin vecindades activas.</p>{% endif %}
-{{ action("/m/topology/panel/node/" ~ node.id ~ "/ports", "Leer estado SNMP en vivo", "Consultando el nodo por SNMP…", validators) }}
-<p class="small">
-  <a href="/inventory/nodes/{{ node.id }}">Ficha del nodo</a>{% if validators %} · <a href="/m/validators/?node_id={{ node.id }}">Validador</a>{% endif %}
-</p>
+</details>
+</section>
+{% endif %}
+{% if has_samples %}
+<section data-context="Datos">
+  <h3>Muestras guardadas</h3>
+  <p data-node-sample></p>
+  <p><a href="/inventory/nodes/{{ node.id }}/data">Datos recolectados</a></p>
+</section>
+{% endif %}

@@ -1,3 +1,4 @@
+{% from "_icon.html" import icon %}
 <section id="topo-shell" class="topo-shell{% if topo_compact %} topo-compact{% endif %}" aria-labelledby="topo-title">
 <div class="topo-heading">
 {% if topo_compact %}
@@ -26,11 +27,12 @@
     </div>
     <div class="topo-map-left">
       <label class="topo-search">
+        {{ icon("search") }}
         <input id="topo-search" type="search" aria-label="Buscar en el mapa" placeholder="Buscar nombre, IP, sitio o interfaz">
       </label>
 <form id="topo-filters" autocomplete="off">
 <details id="topo-controls" class="topo-popover">
-  <summary aria-label="Filtros y disposición" title="Filtros y disposición">≔</summary>
+  <summary aria-label="Filtros y disposición" title="Filtros y disposición">{{ icon("filter") }}</summary>
   <div class="topo-tools topo-popover-body">
   <fieldset class="topo-fields"><legend>Filtrar nodos</legend>
   <label>Sitio <select name="site"><option value="">Todos</option></select></label>
@@ -47,7 +49,7 @@
   </div>
 </details>
 <details class="topo-popover">
-  <summary aria-label="Capas del mapa" title="Capas del mapa">▱</summary>
+  <summary aria-label="Capas del mapa" title="Capas del mapa">{{ icon("layers") }}</summary>
   <div class="topo-tools topo-popover-body">
   <fieldset class="topo-options"><legend>Visualización</legend>
   <label class="check"><input type="checkbox" name="isolated" value="1" checked> Incluir nodos sin vecinos</label>
@@ -61,7 +63,7 @@
 </details>
 </form>
 <details class="topo-popover small">
-  <summary aria-label="Leyenda de topología" title="Leyenda de topología">ⓘ</summary>
+  <summary aria-label="Leyenda de topología" title="Leyenda de topología">{{ icon("list") }}</summary>
   <div class="topo-popover-body"><ul>
     <li><span class="lv lv-ok">Operativo</span> <span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span></li>
     <li>Icono y relleno: tipo registrado. Aro: disponibilidad. Insignia oscura: nodos del sitio. Insignia naranja: alertas abiertas.</li>
@@ -73,18 +75,18 @@
   </ul></div>
 </details>
       <div class="topo-map-tools" role="group" aria-label="Disposición del mapa">
-        <button type="button" data-topo-action="reset" aria-label="Restaurar disposición" title="Restaurar disposición">↶</button>
-        <a class="button-link" href="/m/topology/neighbours" title="Ver vecinos como lista" aria-label="Ver vecinos como lista">≡</a>
+        <button type="button" data-topo-action="reset" aria-label="Restaurar disposición" title="Restaurar disposición">{{ icon("reset") }}</button>
+        <a class="button-link" href="/m/topology/neighbours" title="Ver vecinos como lista" aria-label="Ver vecinos como lista">{{ icon("list") }}</a>
       </div>
     <div class="topo-map-tools topo-camera" role="group" aria-label="Controles del mapa">
-      <button type="button" data-topo-action="zoom-in" aria-label="Acercar" title="Acercar">+</button>
-      <button type="button" data-topo-action="zoom-out" aria-label="Alejar" title="Alejar">−</button>
-      <button type="button" data-topo-action="fit" aria-label="Ajustar mapa" title="Ajustar mapa">⊡</button>
-      <button type="button" data-topo-action="center" aria-label="Centrar selección" title="Centrar selección">◎</button>
-      <button type="button" data-topo-action="full" aria-label="Pantalla completa" title="Pantalla completa" aria-pressed="false">⛶</button>
+      <button type="button" data-topo-action="zoom-in" aria-label="Acercar" title="Acercar">{{ icon("zoom-in") }}</button>
+      <button type="button" data-topo-action="zoom-out" aria-label="Alejar" title="Alejar">{{ icon("zoom-out") }}</button>
+      <button type="button" data-topo-action="fit" aria-label="Ajustar mapa" title="Ajustar mapa">{{ icon("fit") }}</button>
+      <button type="button" data-topo-action="center" aria-label="Centrar selección" title="Centrar selección">{{ icon("center") }}</button>
+      <button type="button" data-topo-action="full" aria-label="Pantalla completa" title="Pantalla completa" aria-pressed="false">{{ icon("full") }}</button>
     </div>
     <details id="topo-picker-menu" class="topo-popover topo-picker-menu">
-    <summary aria-label="Seleccionar elemento" title="Seleccionar elemento">⌖</summary>
+    <summary aria-label="Seleccionar elemento" title="Seleccionar elemento">{{ icon("select") }}</summary>
     <form id="topo-detail-picker" class="topo-detail-picker topo-popover-body">
   <label>Nodo, sitio o enlace <select id="topo-elements" disabled></select></label>
   <button type="submit" id="topo-details-button" aria-controls="topo-panel" aria-expanded="false" disabled>Ver detalle</button>
@@ -93,25 +95,32 @@
     </div>
     {% endif %}
   </div>
-  {% if not topo_compact %}
-  <aside id="topo-panel" class="card topo-detail" aria-labelledby="topo-detail-title" hidden>
-    <div class="topo-panel-header">
-      <h2 id="topo-detail-title">Detalle de topología</h2>
-      <button id="topo-impact" type="button" aria-pressed="false">Enfocar impacto</button>
-      <button id="topo-close" type="button">Cerrar detalle</button>
-    </div>
-    <div id="detail" aria-live="polite"></div>
-  </aside>
-  {% endif %}
+
 </div>
 <div class="topo-footer">
   <span id="topo-status" class="muted small" role="status"></span>
-  {% if not topo_compact %}<span class="muted small">Agrupación visual · evidencia guardada</span>{% endif %}
+  {% if not topo_compact %}
+  <span class="topo-edge-key muted small"><span class="topo-group-key" aria-hidden="true"></span> Pertenencia al sitio</span>
+  <span class="topo-edge-key muted small"><span class="topo-bundle-key" aria-hidden="true"></span> Enlaces resumidos entre grupos</span>
+  {% endif %}
   {% if topo_compact %}
   <nav id="topo-summary" class="topo-summary" aria-label="Alternativa accesible al minimapa"></nav>
   <noscript><p><a href="/m/topology/neighbours">Consultar vecinos guardados</a></p></noscript>
   {% endif %}
 </div>
+  {% if not topo_compact %}
+  <p id="topo-context-prompt" class="topo-context-prompt muted">Seleccione un sitio, nodo o enlace para consultar su evidencia.</p>
+  <aside id="topo-panel" class="card topo-detail" aria-labelledby="topo-detail-title" hidden>
+    <div id="topo-context-tabs" class="topo-context-tabs" role="tablist" aria-label="Detalle del elemento"></div>
+    <div class="topo-panel-header">
+      <h2 id="topo-detail-title">Detalle de topología</h2>
+      <button id="topo-impact" type="button" aria-pressed="false">Enfocar impacto</button>
+      <button id="topo-close" type="button">Cerrar detalle</button>
+    </div>
+    <p id="topo-selection-evidence" class="small muted" hidden></p>
+    <div id="detail" aria-live="polite"></div>
+  </aside>
+  {% endif %}
 {% if topo_compact %}
 <p id="topo-empty" class="muted" hidden>Agregue o importe nodos desde <a href="/inventory/nodes">Inventario → Nodos</a> para empezar a ver su red.</p>
 {% endif %}

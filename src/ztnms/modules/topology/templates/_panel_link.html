@@ -1,4 +1,5 @@
 {% from "topology/_live_action.html" import action with context %}
+<section data-context="Resumen">
 <h3><code>{{ row.local_if }}</code> ↔ <code>{{ row.remote_if }}</code></h3>
 <p class="small muted">{{ node.label if node else '?' }} ↔ {{ (remote.label) if remote else (row.remote_sys_name or row.remote_chassis_id) }}
   · LLDP guardado al abrir {{ 'activo' if row.state == 'active' else 'perdido' }} · visto {{ row.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
@@ -11,5 +12,15 @@
         hx-target="next .link-alternative" hx-disabled-elt="this">Buscar otro camino LLDP</button>
 <div class="link-alternative" role="status"></div>
 {% endif %}
+</section>
+<section data-context="LLDP">
+<h3>Vecindad LLDP</h3>
+<p class="small muted">Guardada {{ 'activa' if row.state == 'active' else 'perdida' }} · {{ row.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
 {{ action("/m/topology/panel/link/" ~ row.id ~ "/lldp", "Actualizar vecinos LLDP", "Consultando LLDP por CLI…", can_refresh) }}
+</section>
+{% if validators %}
+<section data-context="Interfaces">
+<h3>Estado de puertos por SNMP</h3>
 {{ action("/m/topology/panel/link/" ~ row.id ~ "/ports", "Leer estado de puertos en vivo", "Consultando puertos por SNMP…", validators) }}
+</section>
+{% endif %}

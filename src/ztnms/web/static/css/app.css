@@ -492,3 +492,37 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .topo-compact.topo-ready .topo-summary:not(:focus-within) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
+
+/* The context is the next section, so graph and operations remain visible together. */
+.topo-shell:not(.topo-compact) .topo-canvas { height: clamp(24rem, var(--topo-map-height, 50dvh), 54rem); }
+.topo-shell:not(.topo-compact):fullscreen .topo-canvas { height: max(24rem, calc(100dvh - 7rem)); }
+.topo-shell > .topo-detail {
+  position: static; width: 100%; max-height: none; margin-top: .75rem;
+  box-shadow: none;
+}
+.topo-shell > .topo-detail[hidden] { display: none; }
+.topo-context-links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding-bottom: .55rem; border-bottom: 1px solid var(--border); }
+.topo-context-section { border-block: 1px solid var(--border); padding-block: .55rem; margin-block: .65rem; }
+.topo-context-section summary { cursor: pointer; font-weight: 650; }
+@media (max-width: 40rem) {
+  .topo-shell:not(.topo-compact):not(:fullscreen) .topo-canvas { height: clamp(28rem, var(--topo-map-height, 66dvh), 54rem); }
+}
+
+.app-icon { width: 1.22rem; height: 1.22rem; flex: none; vertical-align: middle; }
+.topo-search { position: relative; }
+.topo-search > .app-icon { position: absolute; top: .55rem; left: .55rem; color: var(--muted); }
+.topo-search input { padding-left: 2rem; }
+
+.topo-context-prompt { padding: .6rem .25rem; }
+.topo-edge-key { display: inline-flex; align-items: center; gap: .35rem; }
+.topo-group-key { width: 1.5rem; border-top: 1px dashed #91a4b6; }
+.topo-bundle-key { width: 1.5rem; border-top: 2px dashed var(--muted); }
+.topo-context-tabs {
+  display: flex; gap: .35rem; flex-wrap: wrap; align-items: center;
+  padding-bottom: .55rem; margin-bottom: .55rem; border-bottom: 1px solid var(--border);
+}
+.topo-context-tabs[hidden] { display: none; }
+.topo-context-tabs button { min-height: 2.45rem; padding: .3rem .7rem; }
+.topo-context-tabs button[aria-selected="true"] { color: #fff; background: var(--accent); }
+.topo-context-tabs button { display: inline-flex; align-items: center; gap: .35rem; }
+.topo-context-tabs .app-icon { width: 1.05rem; height: 1.05rem; }

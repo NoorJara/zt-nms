@@ -9,12 +9,20 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import aliased
 
 from ztnms.core import auth, impact, pipeline
 from ztnms.core.crypto import CryptoError
-from ztnms.core.models import LldpNeighbor, Node, Site, TopologyLink
+from ztnms.core.models import (
+    CatalogItem,
+    LldpNeighbor,
+    MonitoredItem,
+    Node,
+    NodeComponent,
+    Site,
+    TopologyLink,
+)
 from ztnms.core.roles import UserRole
 from ztnms.modules.cli.access import CliNotConfiguredError, access_endpoint
 from ztnms.modules.cli.parsers.lldp import canon_if
@@ -134,6 +142,24 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         raise HTTPException(404, "Nodo no encontrado.")
     site = await db.get(Site, node.site_id)
     rows = await neighbours(db, node_id=node_id, state="active")
+    current_catalog = select(CatalogItem.id).where(
+        CatalogItem.node_id == node_id, CatalogItem.gone_at.is_(None)
+    )
+    has_catalog, has_interfaces, has_samples = (
+        await db.execute(
+            select(
+                current_catalog.exists(),
+                exists().where(
+                    NodeComponent.node_id == node_id,
+                    NodeComponent.kind == "interface",
+                    NodeComponent.valid_to.is_(None),
+                ),
+                current_catalog.join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+                .where(MonitoredItem.enabled.is_(True), MonitoredItem.last_at.is_not(None))
+                .exists(),
+            )
+        )
+    ).one()
     return render(
         request,
         "topology/_panel_node.html",
@@ -144,6 +170,9 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         observation_count=len(rows),
         can_refresh=_can_refresh(request, info),
         validators=_validators_active(request),
+        has_catalog=has_catalog,
+        has_interfaces=has_interfaces,
+        has_samples=has_samples,
     )
 
 
