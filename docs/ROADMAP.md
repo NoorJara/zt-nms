@@ -390,6 +390,14 @@ La proyección sintética de 100 y 1.000 nodos respondió en 227 y 429 ms
 en ese ensayo; con 1.000 nodos en cadena, las etiquetas globales requieren
 zoom o filtros. La medición del navegador usó un grafo interceptado y
 no acredita capacidad del backend.
+La revisión de composición `51efde2` separa el alcance visual, los tipos
+registrados, la disponibilidad y las alertas. Las ramas de agrupación
+están diferenciadas del grafo guardado. No se añadió una fuente de datos.
+La composición incluye navegación global separada, minimapa compartido en
+Inicio e iconos locales. El mapa jerárquico ajusta altura y encuadre a las
+filas visibles. Debajo, el detalle conserva la identidad de la selección
+y muestra pestañas según la evidencia disponible. Los trazos de pertenencia
+y de enlaces resumidos tienen rótulos y estilos distintos.
 
 ### Evolución obligatoria de M13 · Topología de enrutamiento y servicios (pendiente)
 
@@ -418,6 +426,11 @@ conserva fuente, protocolo, perspectiva, fecha, confianza y evidencia.
 Dependencias: datos reales de equipos, inventario de servicios y acceso
 autorizado a las fuentes de enrutamiento y transporte. El mapa base usa
 recolectores vigentes. Los recolectores nuevos quedan pendientes.
+Para el primer contraste OSPF, el catálogo actual aporta vecinos y
+contadores de área. Falta un par de routers con router IDs e interfaces
+conocidas, área y coste, y una captura autorizada de vecindades y siguiente
+salto antes y después del mismo incidente o cambio. Con esa evidencia se
+pueden comprobar dirección, ECMP y cambios de camino en el primer tramo.
 
 **Evaluación posterior de navegación.** Comparar el menú actual con un
 sidebar plegable usando Inicio, importación, alta, aplicación de política,

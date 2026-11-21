@@ -1,8 +1,62 @@
-# Traspaso de zt-nms (actualizado 2026-11-20)
+# Traspaso de zt-nms (actualizado 2026-11-21)
 
 Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas, tokens ni el contenido de `.env`**: las credenciales y claves del laboratorio son fixtures que viven en archivos del repo (se nombran, no se copian) y `ZTNMS_SECRET_KEY` solo existe en el `.env` (no versionado).
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
+
+## M13 · Composición de la topología tras comparar referencias
+
+Punto de recuperación `183d011`, base previa `a81a85c`.
+Se recuperó el diff visual del reinicio y se inspeccionaron las seis
+referencias locales (PNG, JPEG y JPEG XL). Inicio mantiene el minimapa
+gráfico y la navegación global queda fuera del canvas. En Topología, el
+detalle y las pestañas aparecen debajo del mapa. Las pestañas de nodo
+reflejan catálogo, interfaces, alertas, vecindades y muestras disponibles.
+El encuadre jerárquico se ajusta a las filas visibles y al ancho del mapa.
+Pertenencia y resúmenes entre grupos llevan trazos distintos de las
+relaciones directas. La selección conserva sus extremos al cambiar de
+pestaña y se descartan respuestas de selecciones anteriores.
+
+Chromium focal (0) con base efímera y simuladores: minimapa, detalle,
+ausencia de pestañas vacías, teclado, filtros, zoom, 1440/1040/390 px,
+LLDP SSH/Telnet y lectura SNMP separadas. Capturas bajo
+`dist/proofs/topology-2026-11-21/`, fuera de `/tmp`. Integración
+`test_topology.py` y `test_topology_transport.py`: 14 aprobadas (0).
+Ruff, mypy focal, sintaxis JavaScript y diff check: 0.
+Antigravity Gemini 3.8 Flash Medium revisó `DELTA.diff`
+(`job-1795295748704-718346771`): una lectura, cero denegaciones,
+comandos o escrituras. Revisó pestañas, selección rápida y redimensionado,
+sin señalar un fallo concreto. El primer intento
+`job-1795295617159-718346770` expiró y no cuenta como revisión.
+Construcción y despliegue: 0. Las dos API ejecutan la imagen
+`sha256:a2000fcfa594c6efc5e7c81fe9325df1b9cec8d2c9183bd3a1f633c98efd5c0e`.
+Ambas migraciones salieron 0 y `/health/ready` devolvió HTTP 200 en
+:8480 y :8496, con base y migraciones en `ok`. Los contenedores de
+PostgreSQL y sus montajes `zt-nms_pgdata` y
+`zt-operator-demo_demo-data` conservaron sus identificadores.
+El benchmark de una hora no se volvió a ejecutar. El diff de
+`scripts/bench_poller.py` estaba vacío respecto de HEAD al recuperar
+y el archivo quedó intacto, con el trabajo en el historial.
+
+Siguiente pendiente funcional de M13: contraste OSPF. El catálogo ya
+recoge vecinos y contadores de área. El contraste de caminos y eventos
+requiere datos reales autorizados de routers antes y después del
+mismo cambio, como se detalla en el roadmap.
+
+Base `a0528ae`. Se inspeccionaron individualmente las cuatro imágenes
+de `~/.local/share/zt-nms-references/topology/`: mapa y paneles, mapa
+jerárquico, disposición general y Network Mapping. La demo de partida
+se capturó en Chromium (0) a 1440/1040/390 px en
+`/tmp/zt-topo-visual-deployed/proof.S4N35v`.
+
+`51efde2` concentra selección, capas y cámara en una barra lateral
+del canvas (filas agrupadas en móvil). La navegación global se conserva
+fuera del mapa y se pliega al entrar directamente desde móvil. «Red»
+es una agrupación visual, con trazos tenues distintos de los enlaces
+guardados. Los iconos derivan del rol registrado, las insignias cuentan
+miembros y alertas y el aro indica disponibilidad. Los nombres completos
+se conservan en la información emergente, selector y detalle. El bloque
+solo modifica las plantillas y recursos del mapa.
 
 ## M13 · Corrección visual del mapa (bloque B)
 
