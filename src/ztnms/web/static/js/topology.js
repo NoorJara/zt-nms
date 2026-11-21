@@ -8,9 +8,11 @@
   var ICONS = {
     root: ["#32495f", "M4 4h6v5H4z M14 4h6v5h-6z M9 15h6v5H9z M7 9v3h10V9 M12 12v3"],
     site: ["#196875", "M3 20h18 M5 20V8l7-4 7 4v12 M10 20v-5h4v5 M9 10h.1 M15 10h.1"],
-    router: ["#205b91", "M4 9h16v6H4z M8 5l2 2-2 2 M9 7H5 M16 19l-2-2 2-2 M15 17h4"],
-    switch: ["#237669", "M3 7h18v10H3z M7 10v4 M12 10v4 M17 10v4"],
-    transport: ["#674881", "M4 5h16v4H4z M4 11h16v4H4z M4 17h16v3H4z M8 7h.1 M8 13h.1 M8 19h.1"],
+    router: ["#5d49b5", "M4 9h16v6H4z M8 5l2 2-2 2 M9 7H5 M16 19l-2-2 2-2 M15 17h4"],
+    switch: ["#087a74", "M3 7h18v10H3z M7 10v4 M12 10v4 M17 10v4"],
+    aggregation: ["#176b85", "M3 6h18v4H3z M7 10v4h10v-4 M7 14v4 M17 14v4 M4 18h6 M14 18h6"],
+    radio: ["#865714", "M12 14v6 M8 20h8 M12 10h.1 M8 6a6 6 0 0 0 0 8 M16 6a6 6 0 0 1 0 8 M5 3a10 10 0 0 0 0 14 M19 3a10 10 0 0 1 0 14"],
+    transport: ["#865714", "M4 5h16v4H4z M4 11h16v4H4z M4 17h16v3H4z M8 7h.1 M8 13h.1 M8 19h.1"],
     external: ["#5d6c7f", "M10 8l2-2a4 4 0 0 1 6 6l-2 2 M14 16l-2 2a4 4 0 0 1-6-6l2-2 M9 15l6-6"],
     unknown: ["#556881", "M5 5h14v14H5z M8 9h8 M8 15h4"]
   };
@@ -650,9 +652,11 @@
     if (d.id === ROOT) { return "root"; }
     if (d.id.startsWith("site:") || d.status === "pop") { return "site"; }
     if (d.status === "external") { return "external"; }
+    if (d.tipo === "R6K") { return "radio"; }
+    if (["ATN", "ACSR"].includes(d.tipo) || d.role === "agregacion") { return "aggregation"; }
     if (["P", "PE"].includes(d.role) || d.tipo === "PE") { return "router"; }
     if (d.role === "transporte") { return "transport"; }
-    if (["agregacion", "acceso"].includes(d.role)) { return "switch"; }
+    if (d.role === "acceso") { return "switch"; }
     return "unknown";
   }
 
