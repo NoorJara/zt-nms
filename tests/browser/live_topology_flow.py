@@ -67,9 +67,10 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Acercar", exact=True).click()
     page.get_by_role("button", name="Ajustar mapa").click()
     page.get_by_role("button", name="Contraer navegación").click()
-    expect(page.locator("nav.nav")).to_be_hidden()
-    page.keyboard.press("Escape")
-    expect(page.locator("nav.nav")).to_be_visible()
+    expect(page.locator("#app-sidebar")).to_have_class(re.compile("sidebar-collapsed"))
+    page.get_by_role("button", name="Mostrar navegación").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#app-sidebar")).not_to_have_class(re.compile("sidebar-collapsed"))
     assert not [url for url in interactions if "/api/v1/topology/" in url], interactions
     print("PASS mapa compartido y búsqueda, filtros, zoom y navegación sin nuevas consultas")
 

@@ -31,8 +31,8 @@ def test_every_entry_appears_once_and_none_is_lost() -> None:
 def test_groups_hide_what_the_role_cannot_see() -> None:
     menu = nav_menu(_items(UserRole.VIEWER), "/")
     labels = [e["label"] for e in menu]
-    assert "Administración" in labels  # Documentos is visible to a viewer
-    admin = next(e for e in menu if e["label"] == "Administración")
+    assert "Operación" in labels  # Documentos is visible to a viewer
+    admin = next(e for e in menu if e["label"] == "Operación")
     assert [c["path"] for c in admin["children"]] == ["/documents"]
     assert "/inventory/credentials" not in _all_paths(menu)
 
@@ -43,7 +43,7 @@ def test_the_group_of_the_current_page_is_active_and_the_longest_match_wins() ->
     assert inv["active"]
     on = [c["label"] for c in inv["children"] if c["active"]]
     assert on == ["Mapa"]  # not «POPs» too
-    assert menu[-1]["label"] == "Acerca de"  # loose, last
+    assert next(e for e in menu if e["label"] == "Sistema")["children"][-1]["path"] == "/m/about/"
 
 
 def test_group_names_and_paths_are_unique() -> None:

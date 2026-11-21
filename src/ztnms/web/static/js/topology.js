@@ -518,7 +518,6 @@
     var toolbar = document.getElementById("topo-layout");
     var full = toolbar.querySelector('[data-topo-action="full"]');
     var center = toolbar.querySelector('[data-topo-action="center"]');
-    var navigation = document.getElementById("topo-nav");
     if (!shell.requestFullscreen) { full.hidden = true; }
     toolbar.addEventListener("click", function (event) {
       switch (event.target.dataset.topoAction) {
@@ -547,25 +546,6 @@
       full.setAttribute("aria-label", label);
       full.title = label;
     });
-    if (navigation) {
-      var nav = document.querySelector(".topbar > nav");
-      function setNav(collapsed) {
-        nav.hidden = collapsed;
-        navigation.setAttribute("aria-pressed", String(collapsed));
-        var label = collapsed ? "Mostrar navegación" : "Contraer navegación";
-        navigation.setAttribute("aria-label", label);
-        navigation.title = label;
-        navigation.textContent = label;
-      }
-      navigation.addEventListener("click", function () { setNav(!nav.hidden); });
-      if (narrowMap.matches) { setNav(true); }
-      narrowMap.addEventListener("change", function (event) {
-        if (!event.matches) { setNav(false); }
-      });
-      document.addEventListener("keydown", function (event) {
-        if (!event.defaultPrevented && event.key === "Escape" && nav.hidden && !document.fullscreenElement) { setNav(false); }
-      });
-    }
   }
 
   function reveal(id) {

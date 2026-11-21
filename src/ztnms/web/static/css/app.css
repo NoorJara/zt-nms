@@ -444,3 +444,47 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
   .topo-layout > .topo-detail { max-height: none; }
   .topo-shell:fullscreen .topo-detail { right: 0; }
 }
+
+/* Authenticated application shell. Navigation occupies its own column. */
+.app-sidebar-layout {
+  --sidebar-width: 14.65rem;
+  display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+}
+.app-sidebar-layout.sidebar-narrow { --sidebar-width: 4.1rem; }
+.app-sidebar {
+  grid-area: 1 / 1 / span 2; position: sticky; top: 0; align-self: start;
+  width: 100%; height: 100dvh; padding: .8rem .55rem; background: #102a3a;
+  flex-flow: column nowrap; align-items: stretch; gap: 1rem; overflow-y: auto;
+}
+.sidebar-head { display: flex; gap: .5rem; justify-content: space-between; align-items: center; }
+.sidebar-head .brand { margin-left: .4rem; }
+#app-nav-toggle {
+  background: transparent; color: var(--nav-text); border-color: #476478; min-width: 2.4rem;
+  min-height: 2.4rem; padding: .25rem; line-height: 1;
+}
+.app-sidebar .nav { flex: 1 0 auto; display: flex; flex-direction: column; gap: .2rem; }
+.app-sidebar .nav > a, .app-sidebar .nav-group > summary { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; }
+.app-sidebar .nav-group > summary::after { margin-inline-start: auto; }
+.app-sidebar .nav-icon { text-align: center; width: 1.25rem; flex: none; font-size: 1.25rem; line-height: 1; }
+.app-sidebar .nav-menu { position: static; margin: .2rem 0 0 .8rem; border: 0; border-left: 1px solid #486475; border-radius: 0; box-shadow: none; min-width: 0; padding: .1rem .15rem .1rem .35rem; }
+.app-sidebar .nav-menu a { white-space: normal; font-size: .9rem; }
+.app-sidebar .account { flex-wrap: wrap; gap: .35rem .65rem; border-top: 1px solid #486475; padding: .7rem .4rem 0; }
+.app-sidebar .account .who { width: 100%; overflow-wrap: anywhere; }
+.app-sidebar-layout > .page { grid-area: 1 / 2; min-width: 0; }
+.app-sidebar-layout > .footer { grid-area: 2 / 2; }
+@media (min-width: 48.01rem) {
+  .sidebar-collapsed :is(.nav-label, .brand span) {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+  }
+  .sidebar-collapsed .sidebar-head { flex-direction: column; gap: .9rem; }
+  .sidebar-collapsed .sidebar-head .brand { margin-left: 0; min-height: 1.6rem; }
+  .sidebar-collapsed .nav-group > summary::after,
+  .sidebar-collapsed .nav-menu, .sidebar-collapsed .account { display: none; }
+  .sidebar-collapsed .nav > a, .sidebar-collapsed .nav-group > summary { justify-content: center; padding-inline: 0; }
+}
+@media (max-width: 48rem) {
+  .app-sidebar-layout { display: flex; flex-direction: column; }
+  .app-sidebar { position: static; height: auto; padding: .55rem .8rem; overflow: visible; gap: .55rem; }
+  .app-sidebar.sidebar-collapsed :is(.nav, .account) { display: none; }
+}

@@ -11,20 +11,24 @@
   <script src="/static/js/credential_picker.js?v={{ asset_v }}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
+<body{% if user %} class="app-sidebar-layout"{% endif %}{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
 {% if user %}
-<header class="topbar">
-  <a class="brand" href="/">zt-nms</a>
-  <nav class="nav">
+{% set nav_icons = {'Inicio': '⌂', 'Inventario': '▤', 'Monitoreo': '⌁', 'Transporte': '◇', 'Operación': '⚙', 'Sistema': '◉'} %}
+<header class="topbar app-sidebar" id="app-sidebar">
+  <div class="sidebar-head">
+    <a class="brand" href="/" aria-label="zt-nms"><span>zt-nms</span></a>
+    <button id="app-nav-toggle" type="button" aria-controls="app-nav" aria-expanded="true" aria-label="Contraer navegación" title="Contraer navegación">☰</button>
+  </div>
+  <nav class="nav" id="app-nav" aria-label="Navegación principal">
     {% for item in nav %}
     {% if item.children %}
     <details class="nav-group{% if item.active %} active{% endif %}">
-      <summary>{{ item.label }}</summary>
+      <summary title="{{ item.label }}"><span class="nav-icon" aria-hidden="true">{{ nav_icons.get(item.label, "·") }}</span><span class="nav-label">{{ item.label }}</span></summary>
       <div class="nav-menu">
-        {% for c in item.children %}<a href="{{ c.path }}"{% if c.active %} class="active"{% endif %}>{{ c.label }}</a>{% endfor %}
+        {% for c in item.children %}<a href="{{ c.path }}"{% if c.active %} class="active" aria-current="page"{% endif %}>{{ c.label }}</a>{% endfor %}
       </div>
     </details>
-    {% else %}<a href="{{ item.path }}"{% if item.active %} class="active"{% endif %}>{{ item.label }}</a>{% endif %}
+    {% else %}<a href="{{ item.path }}" title="{{ item.label }}"{% if item.active %} class="active" aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">{{ nav_icons.get(item.label, "·") }}</span><span class="nav-label">{{ item.label }}</span></a>{% endif %}
     {% endfor %}
   </nav>
   <div class="account">

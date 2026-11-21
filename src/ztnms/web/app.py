@@ -121,20 +121,18 @@ def _asset_version() -> str:
     return digest.hexdigest()[:10]
 
 
-# The top menu groups the entries into drop-downs. It is a pure presentation map (path -> group):
+# The sidebar groups existing entries. It is a pure presentation map (path -> group):
 # no URL changes, modules do not know about it, and an entry nobody mapped (a new module) still
 # shows, loose, so it never disappears.
 NAV_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Inventario", ("/inventory/nodes", "/inventory/pops", "/inventory/pops/map",
                     "/m/discovery/nodes/new", "/m/discovery/bulk", "/inventory/credentials")),
-    ("Monitoreo", ("/inventory/policies", "/policies", "/m/alerting/", "/m/validators/",
-                   "/m/selfhealth/")),
+    ("Monitoreo", ("/inventory/policies", "/policies", "/m/alerting/")),
     ("Transporte", ("/m/topology/", "/m/datasources/")),
-    ("Herramientas", ("/m/mibdb/", "/m/cli/")),
-    ("Administración", ("/admin/users", "/admin/audit", "/admin/backups", "/documents")),
+    ("Operación", ("/m/validators/", "/m/mibdb/", "/m/cli/", "/documents", "/events")),
+    ("Sistema", ("/m/selfhealth/", "/admin/users", "/admin/audit", "/admin/backups", "/m/about/")),
 )  # fmt: skip
 NAV_FIRST = ("/",)  # loose, before the groups
-NAV_LAST = ("/m/about/",)  # loose, after the groups
 
 
 def _active_path(items: list[NavItem], path: str) -> str | None:
@@ -150,10 +148,14 @@ def nav_menu(items: list[NavItem], path: str) -> list[dict[str, Any]]:
     by_path = {i.path: i for i in items}
 
     def leaf(i: NavItem) -> dict[str, Any]:
-        return {"label": i.label, "path": i.path, "active": i.path == active}
+        return {
+            "label": "Salud" if i.path == "/m/selfhealth/" else i.label,
+            "path": i.path,
+            "active": i.path == active,
+        }
 
     out: list[dict[str, Any]] = [leaf(by_path[p]) for p in NAV_FIRST if p in by_path]
-    used = set(NAV_FIRST) | set(NAV_LAST)
+    used = set(NAV_FIRST)
     for label, paths in NAV_GROUPS:
         children = [leaf(by_path[p]) for p in paths if p in by_path]
         used |= set(paths)
@@ -161,7 +163,6 @@ def nav_menu(items: list[NavItem], path: str) -> list[dict[str, Any]]:
             out.append({"label": label, "children": children,
                         "active": any(c["active"] for c in children)})  # fmt: skip
     out += [leaf(i) for i in items if i.path not in used]  # unmapped (new module): still shown
-    out += [leaf(by_path[p]) for p in NAV_LAST if p in by_path]
     return out
 
 
