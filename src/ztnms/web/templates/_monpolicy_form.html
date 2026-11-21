@@ -1,0 +1,38 @@
+{% if policy %}
+<section class="card">
+  <h2>Nodos vinculados ({{ linked_nodes | length }})</h2>
+  {% if linked_nodes %}
+  <ul>{% for node in linked_nodes %}<li><a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></li>{% endfor %}</ul>
+  {% else %}<p>Esta política todavía no tiene nodos vinculados.</p>{% endif %}
+</section>
+{% endif %}
+<form method="post" action="{{ ('/policies/' ~ policy.id if policy else '/policies') ~ ('?picker=1' if picker else '') }}" class="form">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <label>Nombre <input name="name" maxlength="80" required value="{{ values.name if values else (policy.name if policy else '') }}"></label>
+  <label>Descripción <input name="description" value="{{ values.description if values else (policy.description if policy else '') }}"></label>
+  <h2>Qué monitorear</h2>
+  {% include "_monpolicy_rules_table.html" %}
+  <fieldset>
+    <legend>Cómo recolectar</legend>
+    <p class="muted small">Días 1 a 7, de lunes a domingo. Ejemplo: 1,2,3,4,5 22:00-06:00 America/Santiago. «siempre» anula un horario heredado. Las excepciones del nodo prevalecen.</p>
+    {% set windows = values.collection if values else (policy.collection if policy else {}) %}
+    <label>Ventana de monitoreo <input name="poll_window" value="{{ windows.get('poll_window', '') }}" maxlength="120" placeholder="heredar"></label>
+    <label>Ventana de redescubrimiento <input name="rediscovery_window" value="{{ windows.get('rediscovery_window', '') }}" maxlength="120" placeholder="heredar"></label>
+  </fieldset>
+  {% if impact %}
+  <section aria-label="Vista previa de cambios">
+    <h2>Vista previa de cambios</h2>
+    <p>{{ impact.to_activate }} ítems disponibles quedarían elegibles al volver a aplicar la política. 0 desactivaciones. Se conservan todos los intervalos guardados y las excepciones.</p>
+    {% for field, label in [('poll_window', 'Monitoreo'), ('rediscovery_window', 'Redescubrimiento')] %}
+    <p>{{ label }} · {{ before.get(field, 'Heredar') }} → {{ windows.get(field, 'Heredar') }}</p>
+    {% endfor %}
+    <p>{{ impact.excluded }} exclusiones o ítems desactivados a mano se conservan.</p>
+    <p>Guardar cambia las ventanas de los nodos vinculados que las heredan. Para activar ítems ya descubiertos, use «Aplicar política» y confirme.</p>
+  </section>
+  {% endif %}
+  <div class="row">
+    {% if policy and not impact %}<button type="submit" name="preview" value="1" class="primary">Revisar cambios</button>
+    {% else %}<button type="submit" class="primary">{{ 'Guardar política reutilizable' if picker else 'Guardar' }}</button>{% endif %}
+    {% if not picker %}<a href="/policies">Cancelar</a>{% endif %}
+  </div>
+</form>

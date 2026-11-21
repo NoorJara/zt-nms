@@ -276,14 +276,19 @@ async def catalog_stage(ctx: StageContext) -> StageOutcome:
         if node is None:
             return StageOutcome(StageStatus.FAILED, "el nodo ya no existe")
         held = candidates.review_holds(node.attrs)
-        created = 0 if held else await activate(db, node.id, ctx.policy)
+        selected = bool((node.attrs or {}).get("named_policy_selection")) and bool(
+            await monpolicy.bindings_for_node(db, node)
+        )
+        created = 0 if held or selected else await activate(db, node.id, ctx.policy)
         counts = await catalog_counts(db, node.id)
         await db.commit()
     mode = ctx.policy.catalog_mode.value
     parts = ", ".join(f"{k} {v['total']}" for k, v in sorted(counts.items()) if v["total"])
     text = f"modo {'automático' if mode == 'auto' else 'preguntar'}: {created} activados"
     if held:
-        text = "catálogo guardado: a la espera de la revisión del lote, nada nuevo se activa"
+        text = "catálogo guardado: a la espera de revisión, nada nuevo se activa"
+    elif selected:
+        text = "catálogo guardado: se usa la política seleccionada"
     if parts:
         text += f" · {parts}"
     return StageOutcome(

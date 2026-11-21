@@ -290,11 +290,11 @@ def test_the_template_has_the_exact_columns_in_order_and_the_screen_offers_the_c
         assert control in page, control
     for col in import_template.HEADER:
         assert f"<code>{col}</code>" in page  # the columns are documented on the screen
-    # what to monitor is NOT chosen before the scan: no policy, no category table, not in «Avanzado»
-    assert 'name="policy_id"' not in page
+    # A reusable choice is available before discovery; the per-device category form is not.
+    assert 'name="policy_id"' in page
     for cat in ("base", "interfaces", "optics", "protocols", "mpls", "lldp", "environment"):
         assert f'name="use_{cat}"' not in page, cat
-    assert "no se elige aquí" in page
+    assert "Nueva política reutilizable" in page
     assert "Avanzado" in page
 
 

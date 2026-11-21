@@ -25,7 +25,7 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M7 · Topología, laboratorio y bundle | Terminado | LLDP por CLI y topología. Laboratorio interconectado `da7e521`; instalación y actualización histórica del bundle 0.12.0. | Reconstruir y verificar el candidato que se llevará al otro servidor. | Versión, servidor destino y origen de actualización. |
 | M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en `2781eb9` y mejoras en `9996362`. [Volumen histórico](bench/import-m8.md) de 1.000 y 10.000 filas sin discovery. | Falta la nueva medición de aproximadamente 500 nodos. La última regresión recuperada excluyó el test de volumen. | Muestra representativa y reglas reales de nombres y sitios. |
 | M9 · Salud del NMS | Parcial | Nodo interno, métricas y alerta de atraso `939a43c`. v0.10.0 se cerró con excepciones. | Recursos por contenedor y profundidad de NOTIFY quedaron fuera; corregir pérdida en el volcado de estadísticas y verificar el candidato de entrega. | Confirmar si las excepciones de ADR-042 siguen aceptadas. |
-| M10 · Discovery por perfil y selección masiva | Parcial | Tablas ampliadas, catálogo, políticas, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB y walks reales de Huawei; confirmar alcance original o reducido. |
+| M10 · Discovery por perfil y selección masiva | Parcial | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB y walks reales de Huawei; confirmar alcance original o reducido. |
 | M11 · Perfiles de transporte | Parcial | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
 | M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. Caminos Neo4j por separado. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
@@ -207,6 +207,12 @@ hypertables (el NMS se monitorea a sí mismo con su propia infraestructura).
 > **Objetivo:** que al agregar un nodo, el sistema descubra TODO lo que tiene según su vendor
 > profile y el operador elija qué monitorear — individualmente, por grupo o masivamente.
 > Filosofía: nivel LibreNMS en auto-discovery, PRTG en presentación al usuario.
+
+**Políticas reutilizables.** El mismo selector se usa en el alta individual, la importación y la
+asignación masiva. El vínculo conserva los horarios heredados y las excepciones del nodo.
+La vigencia de una muestra se distingue de la activación del ítem. Los intervalos ya guardados se
+conservan y editar la política no deshabilita monitoreo existente. La validación del recorrido y
+sus códigos de salida quedan en [HANDOFF](HANDOFF.md).
 
 ### 10.1 Discovery exhaustivo por profile
 - El vendor profile define TODAS las tablas conocidas para ese vendor/familia (no solo las básicas).

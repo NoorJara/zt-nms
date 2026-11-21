@@ -16,8 +16,8 @@ from sqlalchemy import bindparam, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import inventory as inv
+from ztnms.core import monpolicy, series, weekly
 from ztnms.core import policy as pol
-from ztnms.core import series, weekly
 from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
@@ -156,7 +156,7 @@ CLI_MIN_INTERVAL_S = 300  # a CLI item is never read more often than this, whate
 DUE_SQL = text(
     f"""
     SELECT m.id AS monitored_id, c.id AS item_id, c.node_id, c.oid, c.value_type, c.metric_key,
-           c.category, c.attrs, n.site_id, n.role,
+           c.category, c.attrs, n.site_id, n.role, n.vendor, n.attrs->>'import_batch' AS batch,
            COALESCE(c.attrs->>'source', 'snmp') AS source,
            COALESCE(EXTRACT(EPOCH FROM (COALESCE(CAST(:now AS timestamptz), now())
                     - (m.last_polled_at
@@ -215,13 +215,18 @@ async def plan(
     if rows:
         policies = await db.scalars(select(Policy).where(Policy.settings.op("?")("poll_window")))
         layers = {pol.scope_key(p): p.settings for p in policies}
+    named = await monpolicy.collection_layers(db) if rows else {}
     priority: set[tuple[int, str]] = set()
     for r in rows:
         kind = "cli" if r["source"] == "cli" else "snmp"
         if r["node_id"] in ((skip_cli_nodes if kind == "cli" else skip_nodes) or ()):
             continue
         window = None
-        if r["category"] not in weekly.CRITICAL and layers:
+        if r["category"] not in weekly.CRITICAL:
+            if named and ("named", r["node_id"]) not in layers:
+                layers[("named", r["node_id"])] = monpolicy.linked_windows(
+                    named, r["node_id"], r["site_id"], r["role"], r["vendor"], r["batch"]
+                )
             _, window = pol.inherited_value(
                 layers, r["node_id"], r["site_id"], r["role"], "poll_window"
             )

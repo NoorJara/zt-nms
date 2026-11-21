@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_credential_picker.html" import credential_picker with context %}
 {% block title %}Agregar nodo{% endblock %}
+{% from "_monitoring_picker.html" import monitoring_picker with context %}
 {% block content %}
 <h1>Agregar nodo</h1>
 <p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>sitio</strong> (su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El acceso SSH o Telnet se configura después de la credencial SNMP.</p>
@@ -94,6 +95,12 @@
     <div class="row">
       <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">Probar credenciales</button>
       <span id="test-busy" class="htmx-indicator muted small">probando…</span>
+      <fieldset>
+        <legend>Política de monitoreo</legend>
+        {{ monitoring_picker(policies, form.get("policy_id") if form is defined else none) }}
+        <label class="check"><input type="checkbox" name="apply_policy" value="1"{% if form is defined and form.get('apply_policy') == '1' %} checked{% endif %}> Aplicar automáticamente la política elegida tras discovery</label>
+        <p class="muted small">Sin confirmación, revise qué activar desde la ficha del nodo.</p>
+      </fieldset>
       <button type="submit" class="primary">Agregar e incorporar</button>
     </div>
     <div id="test-result"></div>

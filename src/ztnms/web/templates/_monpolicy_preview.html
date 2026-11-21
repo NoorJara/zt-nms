@@ -1,3 +1,5 @@
 {% if prev is none %}<span class="muted">Elija una política para ver cuántos ítems se activarían.</span>
-{% else %}<strong>{{ prev.to_activate }}</strong> ítem(s) se activarían en {{ prev.nodes }} nodo(s){% if prev.by_category %} ({% for c, n in prev.by_category.items() %}{{ labels.get(c, c) }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}. {{ prev.already }} ya estaban monitoreados o apagados a mano.
+{% else %}<strong>{{ prev.to_activate }}</strong> ítem(s) se activarían en {{ prev.nodes }} nodo(s){% if prev.by_category %} ({% for c, n in prev.by_category.items() %}{{ labels.get(c, c) }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}. {{ prev.measured }} con primera muestra registrada, {{ prev.awaiting_sample }} activos pendientes de muestra. {{ prev.excluded }} exclusiones o ítems apagados conservados.
+<p>Capacidades por equipo: {{ prev.available }} disponibles · {{ prev.missing }} no encontradas · {{ prev.pending }} pendientes de verificar.</p>
+<p>0 desactivaciones. Los intervalos de los ítems existentes se conservan. {% if windows %}Ventanas al vincular: {{ windows.values() | join(' · ') }}. Las excepciones del nodo prevalecen.{% endif %}</p>
 {% endif %}

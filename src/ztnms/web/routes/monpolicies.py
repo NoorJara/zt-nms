@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
 from ztnms.core import auth
@@ -73,6 +73,7 @@ async def _policy(db: DB, policy_id: int) -> MonitoringPolicy:
 def _snap(policy: MonitoringPolicy, rules: list[mp.RuleView]) -> dict[str, Any]:
     return {
         "name": policy.name,
+        "collection": policy.collection,
         "rules": [
             {"category": r.category, "match": r.match.model_dump(), "interval_s": r.interval_s}
             for r in rules
@@ -177,6 +178,14 @@ def _can(request: Request, info: auth.SessionInfo) -> bool:
     )
 
 
+def _collection_from(form: Any) -> dict[str, str]:
+    return {
+        name: str(form.get(name) or "")
+        for name in ("poll_window", "rediscovery_window")
+        if name in form
+    }
+
+
 async def _form_page(
     request: Request,
     info: auth.SessionInfo,
@@ -184,17 +193,27 @@ async def _form_page(
     db: DB,
     error: str = "",
     status_code: int = 200,
+    **extra: Any,
 ) -> Response:
     rules = {r.category: r for r in await mp.rules_of(db, policy.id)} if policy else {}
+    picker = request.query_params.get("picker") == "1"
+    context = {
+        "linked_nodes": await mp.bound_nodes(db, policy.id) if policy else [],
+        "picker": picker,
+        **extra,
+    }
+    if "rules" in context:
+        rules = context.pop("rules")
     return render(
         request,
-        "monpolicy_edit.html",
+        "_monpolicy_form.html" if picker else "monpolicy_edit.html",
         info,
         policy=policy,
         rules=rules,
         categories=list(Category),
         error=error,
         status_code=status_code,
+        **context,
     )
 
 
@@ -221,7 +240,7 @@ async def apply_dialog(request: Request, db: DB, info: Manager) -> Response:
         node_ids=ids if scope_type == "nodes" else [],
         scope_label=SCOPE_LABELS.get(scope_type, scope_type),
         nodes_in_scope=len(ids),
-        can_bind=scope_type != "nodes",
+        can_bind=True,
         back=q.get("back", "/policies"),
     )
 
@@ -241,6 +260,7 @@ async def preview(request: Request, db: DB, info: Manager) -> Response:
         "_monpolicy_preview.html",
         info,
         prev=prev,
+        windows=policy.collection,
         labels={c.value: c.label for c in Category},
     )
 
@@ -254,10 +274,29 @@ async def apply(request: Request, db: DB, info: Manager) -> Response:
     policy = await _policy(db, int(pid))
     scope_type, scope_value, ids = await _scope_nodes(db, form)
     rules = await mp.rules_of(db, policy.id)
-    prev = await mp.apply_rules(db, rules, ids, user_id=info.user.id)
     bound = False
-    if form.get("save_binding") and scope_type in mp.SCOPE_TYPES:
-        bound = await mp.add_binding(db, policy.id, scope_type, scope_value)
+    if form.get("save_binding"):
+        if scope_type in ("node", "nodes") and ids:
+            stmt = (
+                select(Node)
+                .where(Node.id.in_(ids), Node.attrs["import_review"].as_boolean().is_(True))
+                .order_by(Node.id)
+                .with_for_update()
+            )
+            for node in await db.scalars(stmt):
+                attrs = dict(node.attrs or {})
+                if (
+                    attrs.get("named_policy_selection")
+                    and not attrs.get("import_batch")
+                    and attrs.pop("import_review", None)
+                ):
+                    node.attrs = attrs
+        if scope_type == "nodes":
+            for node_id in ids:
+                bound = await mp.add_binding(db, policy.id, "node", str(node_id)) or bound
+        elif scope_type in mp.SCOPE_TYPES:
+            bound = await mp.add_binding(db, policy.id, scope_type, scope_value)
+    prev = await mp.apply_rules(db, rules, ids, user_id=info.user.id)
     await audit_action(
         request,
         db,
@@ -305,8 +344,11 @@ async def create_policy(request: Request, db: DB, info: Manager) -> Response:
                 str(form.get("description") or ""),
                 _rules_from_form(form),
                 user_id=info.user.id,
+                collection=_collection_from(form),
             )
     except mp.MonPolicyError as exc:
+        if request.query_params.get("picker") == "1":
+            return JSONResponse({"error": str(exc)}, status_code=400)
         return await _form_page(request, info, None, db, str(exc), 400)
     rules = await mp.rules_of(db, policy.id)
     await audit_action(
@@ -319,6 +361,8 @@ async def create_policy(request: Request, db: DB, info: Manager) -> Response:
         after=_snap(policy, rules),
     )
     await db.commit()
+    if request.query_params.get("picker") == "1":
+        return JSONResponse({"id": policy.id, "label": policy.name})
     return RedirectResponse("/policies?saved=created", status_code=303)
 
 
@@ -333,15 +377,37 @@ async def update_policy(request: Request, db: DB, info: Manager, policy_id: int)
     before = _snap(policy, await mp.rules_of(db, policy.id))
     form = await request.form()
     try:
+        raw_rules = _rules_from_form(form)
+        collection = mp.validate_collection(_collection_from(form))
+        if form.get("preview"):
+            views = mp.validate_rules(raw_rules)
+            nodes = await mp.bound_nodes(db, policy.id)
+            return await _form_page(
+                request,
+                info,
+                policy,
+                db,
+                rules={r.category: r for r in views},
+                values={
+                    "name": form.get("name"),
+                    "description": form.get("description"),
+                    "collection": collection,
+                },
+                before=policy.collection,
+                impact=await mp.preview(db, views, [node.id for node in nodes]),
+            )
         async with db.begin_nested():
             await mp.update_policy(
                 db,
                 policy,
                 str(form.get("name") or ""),
                 str(form.get("description") or ""),
-                _rules_from_form(form),
+                raw_rules,
+                collection=collection if _collection_from(form) else None,
             )
     except mp.MonPolicyError as exc:
+        if request.query_params.get("picker") == "1":
+            return JSONResponse({"error": str(exc)}, status_code=400)
         return await _form_page(request, info, policy, db, str(exc), 400)
     after = _snap(policy, await mp.rules_of(db, policy.id))
     await audit_action(
@@ -355,6 +421,8 @@ async def update_policy(request: Request, db: DB, info: Manager, policy_id: int)
         after=after,
     )
     await db.commit()
+    if request.query_params.get("picker") == "1":
+        return JSONResponse({"id": policy.id, "label": policy.name})
     return RedirectResponse("/policies?saved=updated", status_code=303)
 
 

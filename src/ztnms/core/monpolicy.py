@@ -14,9 +14,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import expected
+from ztnms.core import expected, weekly
 from ztnms.core.models import (
     CatalogItem,
     MonitoredItem,
@@ -102,6 +103,12 @@ class Preview:
     to_activate: int = 0
     already: int = 0  # matched but already monitored (or turned off by the operator)
     by_category: dict[str, int] = field(default_factory=dict)
+    excluded: int = 0
+    measured: int = 0
+    awaiting_sample: int = 0
+    available: int = 0
+    missing: int = 0
+    pending: int = 0
 
 
 def validate_rules(rules: list[dict[str, Any]]) -> list[RuleView]:
@@ -250,9 +257,17 @@ async def _plan(
         return todo, prev
     by_cat = {r.category: r for r in rules}
     excluded: dict[int, set[str]] = {}
-    for nid, nattrs in (
-        await db.execute(select(Node.id, Node.attrs).where(Node.id.in_(node_ids)))
+    verified: set[tuple[int, str]] = set()
+    available: set[tuple[int, str]] = set()
+    for nid, nattrs, last_discovery in (
+        await db.execute(
+            select(Node.id, Node.attrs, Node.last_discovery_at).where(Node.id.in_(node_ids))
+        )
     ).all():
+        discovery = (nattrs or {}).get("discovery") or {}
+        if last_discovery and not discovery.get("incomplete"):
+            parts = discovery.get("parts", by_cat)
+            verified.update((nid, category) for category in by_cat if category in parts)
         ex = overrides_of(nattrs)[1]
         if ex:
             excluded[nid] = ex
@@ -270,18 +285,29 @@ async def _plan(
         if only_items is not None and item.id not in only_items:
             continue
         rule = by_cat[item.category]
+        available.add((item.node_id, item.category))
         if item_key(item) in excluded.get(item.node_id, ()):
+            prev.excluded += 1
             continue  # the operator turned this one off on this node
         if not _item_matches(rule, item, comp, mon):
             continue
         if mon is not None:
             prev.already += 1
+            if not mon.enabled:
+                prev.excluded += 1
+            elif mon.last_at is None:
+                prev.awaiting_sample += 1
+            else:
+                prev.measured += 1
             if existing is not None:
                 existing.append((item, rule))
             continue
         todo.append((item, rule))
         prev.to_activate += 1
         prev.by_category[item.category] = prev.by_category.get(item.category, 0) + 1
+    prev.available = len(available)
+    prev.missing = len(verified - available)
+    prev.pending = len(node_ids) * len(by_cat) - prev.available - prev.missing
     return todo, prev
 
 
@@ -318,17 +344,29 @@ async def apply_rules(
 ) -> Preview:
     """Activate what the rules choose on those nodes. Idempotent: existing rows are untouched."""
     todo, prev = await _plan(db, rules, node_ids, only_items)
-    for item, rule in todo:
-        db.add(
-            MonitoredItem(
-                catalog_item_id=item.id,
-                interval_s=rule.interval_s or item.suggested_interval_s,
-                enabled=True,
-                origin=ORIGIN,
-                created_by=user_id,
-            )
+    if todo:
+        stmt = (
+            insert(MonitoredItem)
+            .on_conflict_do_nothing(index_elements=[MonitoredItem.catalog_item_id])
+            .returning(MonitoredItem.catalog_item_id)
         )
-    await db.flush()
+        values = [
+            {
+                "catalog_item_id": item.id,
+                "interval_s": rule.interval_s or item.suggested_interval_s,
+                "enabled": True,
+                "origin": ORIGIN,
+                "created_by": user_id,
+            }
+            for item, rule in todo
+        ]
+        created = set(await db.scalars(stmt, values))
+        prev.by_category.clear()
+        for item, _rule in todo:
+            if item.id in created:
+                prev.by_category[item.category] = prev.by_category.get(item.category, 0) + 1
+        prev.already += prev.to_activate - len(created)
+        prev.to_activate = len(created)
     return prev
 
 
@@ -555,18 +593,70 @@ async def add_binding(db: AsyncSession, policy_id: int, scope_type: str, scope_v
     if scope_type not in SCOPE_TYPES:
         raise MonPolicyError(f"Alcance desconocido: {scope_type!r}.")
     value = scope_value.lower() if scope_type == "vendor" else scope_value
-    found = await db.execute(
-        select(MonitoringPolicyBinding.id).where(
-            MonitoringPolicyBinding.policy_id == policy_id,
-            MonitoringPolicyBinding.scope_type == scope_type,
-            MonitoringPolicyBinding.scope_value == value,
-        )
+    result = await db.execute(
+        insert(MonitoringPolicyBinding)
+        .values(policy_id=policy_id, scope_type=scope_type, scope_value=value)
+        .on_conflict_do_nothing(constraint="uq_mp_binding_scope")
+        .returning(MonitoringPolicyBinding.id)
     )
-    if found.first() is not None:
-        return False
-    db.add(MonitoringPolicyBinding(policy_id=policy_id, scope_type=scope_type, scope_value=value))
-    await db.flush()
-    return True
+    return result.scalar_one_or_none() is not None
+
+
+def validate_collection(raw: dict[str, str]) -> dict[str, str]:
+    if raw.keys() - weekly.FIELDS:
+        raise MonPolicyError("Una política guardada solo admite ventanas de recolección.")
+    collection = {name: value.strip() for name, value in raw.items() if value.strip()}
+    for value in collection.values():
+        try:
+            weekly.parse(value)
+        except ValueError as exc:
+            raise MonPolicyError(str(exc)) from None
+    return collection
+
+
+async def bound_nodes(db: AsyncSession, policy_id: int) -> list[Node]:
+    rows = await db.scalars(
+        select(MonitoringPolicyBinding).where(MonitoringPolicyBinding.policy_id == policy_id)
+    )
+    ids: set[int] = set()
+    for row in rows:
+        ids.update(await nodes_for_scope(db, row.scope_type, row.scope_value))
+    if not ids:
+        return []
+    return list(await db.scalars(select(Node).where(Node.id.in_(ids)).order_by(Node.id)))
+
+
+async def collection_layers(
+    db: AsyncSession,
+) -> dict[tuple[str, str], dict[str, str]]:
+    rows = await db.execute(
+        select(MonitoringPolicyBinding, MonitoringPolicy.collection)
+        .join(MonitoringPolicy, MonitoringPolicy.id == MonitoringPolicyBinding.policy_id)
+        .where(MonitoringPolicy.collection != {})
+        .order_by(MonitoringPolicy.id)
+    )
+    layers: dict[tuple[str, str], dict[str, str]] = {}
+    for binding, values in rows:
+        layers.setdefault((binding.scope_type, binding.scope_value), {}).update(values)
+    return layers
+
+
+def linked_windows(
+    layers: dict[tuple[str, str], dict[str, str]],
+    node_id: int,
+    site_id: int,
+    role: str,
+    vendor: str | None,
+    batch: str | None,
+) -> dict[str, str]:
+    keys = [
+        ("vendor", (vendor or "").lower()),
+        ("pop", str(site_id)),
+        ("role", role),
+        ("lote", batch or ""),
+        ("node", str(node_id)),
+    ]
+    return {name: value for key in keys for name, value in layers.get(key, {}).items()}
 
 
 async def create_policy(
@@ -576,6 +666,7 @@ async def create_policy(
     rules: list[dict[str, Any]],
     *,
     user_id: int | None,
+    collection: dict[str, str] | None = None,
 ) -> MonitoringPolicy:
     name = name.strip()
     if not 1 <= len(name) <= 80:
@@ -583,7 +674,12 @@ async def create_policy(
     views = validate_rules(rules)
     if (await db.execute(select(MonitoringPolicy.id).where(MonitoringPolicy.name == name))).first():
         raise MonPolicyError("Ya existe una política con ese nombre.")
-    pol = MonitoringPolicy(name=name, description=description.strip(), created_by=user_id)
+    pol = MonitoringPolicy(
+        name=name,
+        description=description.strip(),
+        created_by=user_id,
+        collection=validate_collection(collection or {}),
+    )
     db.add(pol)
     await db.flush()
     _set_rules(db, pol.id, views)
@@ -609,6 +705,8 @@ async def update_policy(
     name: str,
     description: str,
     rules: list[dict[str, Any]],
+    *,
+    collection: dict[str, str] | None = None,
 ) -> None:
     name = name.strip()
     if not 1 <= len(name) <= 80:
@@ -623,6 +721,8 @@ async def update_policy(
         raise MonPolicyError("Ya existe una política con ese nombre.")
     policy.name = name
     policy.description = description.strip()
+    if collection is not None:
+        policy.collection = validate_collection(collection)
     old = await db.execute(
         select(MonitoringPolicyRule).where(MonitoringPolicyRule.policy_id == policy.id)
     )

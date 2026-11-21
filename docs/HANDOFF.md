@@ -4,6 +4,17 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## Políticas reutilizables · M10 (continuación de a79515d)
+
+- Monitoreo → Qué monitorear (`/policies`) crea y edita políticas con nombre y descripción, selectores del catálogo, intervalos para activaciones nuevas y ventanas semanales de monitoreo y redescubrimiento. La edición muestra nodos vinculados y ventanas anteriores y propuestas.
+- Inventario → Importar nodos (`/m/discovery/bulk`) y Agregar nodo (`/m/discovery/nodes/new`) comparten el selector y los diálogos. Crear una política se confirma con «Guardar política reutilizable». El lote y el alta individual exigen confirmación expresa para activar automáticamente después del discovery.
+- Inventario → Nodos (`/inventory/nodes`) → seleccionar nodos → Aplicar política a los seleccionados → Revisar aplicación → Confirmar y activar. Vincular hereda las ventanas y deja la selección disponible para futuros descubrimientos. Sin vínculo se hace una sola activación. El catálogo central conserva las credenciales.
+- Una excepción del nodo prevalece sobre las ventanas vinculadas. La ficha permite volver a heredar. Los intervalos ya guardados y los ítems desactivados a mano se conservan. Editar los selectores cambia las elegibilidades futuras. Para activar sobre el catálogo ya descubierto, use «Aplicar política» con su vista previa.
+- Evidencia recuperada y nueva. La primera ejecución de Chromium salió 1 y no emitió la solicitud de vista previa al seleccionar. Con «Revisar aplicación», el recorrido de creación/cancelación desde CSV, alta manual, asignación a dos nodos, edición modal y conservación de la excepción semanal salió 0 en `/tmp/zt-named-policy-browser-exception`. La ejecución dirigida dio 44 aprobadas (0), y la comprobación focal posterior dio 9 aprobadas (0). Logs en `/tmp/zt-named-policy-final-tests.log` y `/tmp/zt-named-policy-postfix-tests.log`.
+- Chromium final salió 0. Asignación a dos nodos con 9 activaciones, primera muestra, reintento con cero nuevas activaciones y edición con excepción semanal vigente. Capturas en `/tmp/zt-named-policy-browser-proof`, log y código en `/tmp/zt-named-policy-browser-proof.log` y `.exit`. La prueba focal del código final dio 3 aprobadas (0).
+- Antigravity, revisión de lectura `job-1795221755381-596278227` sin comandos ni escrituras (Gemini 3.8 Flash Medium, 34.135 tokens reportados). Confirmó las inserciones idempotentes y las exclusiones. Su observación sobre activación automática omitía la llamada existente a `apply_bindings` en la etapa de discovery, antes de catálogo.
+- Recuperación. Conservar el diff de `scripts/bench_poller.py` (SHA-256 `edb32e893da8fc31c60aed712690e61555d78b01089dbda07258101ca092fa46`). Registrar los códigos de despliegue y readiness de desarrollo y demo antes de dar el bloque por cerrado.
+
 ---
 ## 1. Objetivo del proyecto y criterios de operación y usabilidad
 **zt-nms** es un NMS **zero-template** para redes de transporte multi-vendor (PE-RAN, ATN/ACSR, R6K, transporte microondas/óptico, MPLS): se agrega un nodo → se identifica solo → se descubre lo que expone → el operador elige qué monitorear. Esta VM (`ia-rag`) es **solo desarrollo y laboratorio**; el producto se instalará en otro servidor con Docker Compose (bundle offline). Reglas del repo (leer `CLAUDE.md`): sin templates (ADR-024), LLDP solo por CLI (ADR-033/034), CLI solo lectura por lista permitida, SNMP/SSH/Telnet solo contra el laboratorio, no tocar contenedores que no empiecen con `zt-`, sin `docker compose down -v`, sin `git push` sin pedirlo, datos de la empresa fuera del repo. [Recordado]
@@ -865,3 +876,49 @@ medir presión sobre PostgreSQL con carga representativa.
   (`job-1795203167165-596278224`, 15.463 tokens). Un intento inicial
   del diseño de admisión quedó denegado y no se contabiliza.
   Codex implementó, midió, probó y desplegó.
+
+### M16 · Recuperación tras pausa
+
+- Base verificada `ca8ea3b`, con admisión acotada en `7de03bb`. El
+  único cambio pendiente al comprobar Git era `scripts/bench_poller.py`.
+  Su diff conserva SHA-256
+  `edb32e893da8fc31c60aed712690e61555d78b01089dbda07258101ca092fa46`.
+- En la sesión no aparecieron procesos de pruebas, medición, Chromium
+  de verificación ni despliegue activos. Los servicios de desarrollo y
+  demo quedaron en ejecución tras el último despliegue, con readiness
+  HTTP 200 en ambos. No se volvió a consultar readiness para esta pausa.
+- Códigos guardados 0. Despliegue en
+  `/tmp/zt-m16-final-{up,demo}.{log,exit}`, pruebas en
+  `/tmp/zt-m16-{windows,coverage}-verified.{log,exit}`, medición en
+  `/tmp/zt-m16-admission-verified.{json,log,exit}` y Chromium en
+  `/tmp/zt-m16-window-browser/proof.37s782`.
+- Retomar con medición representativa de la consulta de vencidos y su
+  presión en PostgreSQL, equidad sostenida y dispersión de arranques.
+  Sigue pendiente el ensayo de 1.000 nodos durante 24 h. Reutilizar
+  resultados actuales mientras el código afectado no cambie y
+  coordinar el simulador compartido antes de medir.
+
+### M16 · Acceso visible a horarios y cupos
+
+`a79515d` desplegado en :8480 y :8496. Las huellas de los ocho
+archivos modificados coinciden en ambas imágenes. `make up` y
+`operator_demo.sh up` 0, ambas respuestas de readiness HTTP 200.
+Pasaron 15 pruebas dirigidas (0) y cuatro recorridos Chromium con
+roles administrador y operador (0), desde Inicio y por enlaces visibles.
+Dos intentos previos del verificador fallaron al localizar el encabezado
+de cupos por rol accesible; el localizador final se acotó a la tabla.
+
+- **Monitoreo → Cómo recolectar → Horarios globales / Intervalos globales**
+  permite modificar con rol administrador. Operador ve «Qué monitorear»
+  y recibe 403 si intenta abrir directamente la edición de recolección.
+- **Inventario → Nodos → ficha** permite consultar horarios e intervalos.
+  Administrador también abre «Editar horarios e intervalos». En la demo
+  se confirmó una excepción temporal, se comprobó la antigüedad en Datos
+  y se restauró la política inicial. :8480 solo tiene el nodo interno y
+  muestra el inventario de equipos vacío.
+- **Monitoreo → Sistema → Consultar cupos del recolector** abre
+  la tabla de consulta, sin formulario de edición.
+
+Capturas y bitácora en `/tmp/zt-m16-nav/capturas-horarios-y-cupos.zip`.
+El recorrido desactivó las cuentas temporales. El diff pendiente de
+`scripts/bench_poller.py` se conserva.

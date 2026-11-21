@@ -54,6 +54,7 @@
 </section>
 {% endif %}
 {% if mode != 'pops' %}</details>{% endif %}
+{% if policy_names %}<p>Política guardada: <strong>{{ policy_names | join(", ") }}</strong></p>{% endif %}
 {% if counts.pending %}
 {% if mode != 'pops' %}<p class="muted small">{{ counts.pending }} nodos. «Importar y descubrir» deja el catálogo guardado y le deja elegir qué monitorear por capacidad, con cuántos nodos e ítems se activarían, antes de activar nada.{% if has_policy %} «Descubrir y aplicar esta política» activa solo, sin revisión.{% endif %}</p>{% endif %}
 <div class="row">

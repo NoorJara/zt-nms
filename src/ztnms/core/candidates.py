@@ -776,6 +776,8 @@ async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batc
     its CLI credential list (primary, then backup)."""
     attrs = dict(node.attrs or {})
     attrs["import_batch"] = batch
+    if data.get("policy_id"):
+        attrs["named_policy_selection"] = True
     if data.get("review"):
         attrs["import_review"] = True
     if data.get("rules"):

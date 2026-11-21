@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ztnms.core import coverage, weekly
+from ztnms.core import coverage, monpolicy, weekly
 from ztnms.core import inventory as inv
 from ztnms.core import policy as pol
 from ztnms.core.config import Settings
@@ -90,23 +90,27 @@ async def poller_covered_nodes(
         return set()
     rows = await db.execute(
         text(
-            "SELECT c.node_id, n.site_id, n.role, "
+            "SELECT c.node_id, n.site_id, n.role, n.vendor, n.attrs->>'import_batch', "
             "bool_or(c.category IN ('base', 'alarms')) AS continuous FROM monitored_item m "
             "JOIN catalog_item c ON c.id = m.catalog_item_id "
             "JOIN node n ON n.id = c.node_id "
             "WHERE m.enabled AND c.gone_at IS NULL AND m.origin <> 'internal' "
             "AND COALESCE(c.attrs->>'source', 'snmp') <> 'cli' "
             "AND (c.node_id % :total) = ANY(:alive) "
-            "GROUP BY c.node_id, n.site_id, n.role"
+            "GROUP BY c.node_id, n.site_id, n.role, n.vendor, n.attrs"
         ),
         {"total": layout.total, "alive": sorted(layout.alive)},
     )
     policies = await db.scalars(select(Policy).where(Policy.settings.op("?")("poll_window")))
     layers = {pol.scope_key(p): p.settings for p in policies}
+    named = await monpolicy.collection_layers(db)
+    records = rows.all()
+    for node, site, role, vendor, batch, _continuous in records:
+        layers[("named", node)] = monpolicy.linked_windows(named, node, site, role, vendor, batch)
     now = now or datetime.now(UTC)
     return {
         node
-        for node, site, role, continuous in rows.all()
+        for node, site, role, _vendor, _batch, continuous in records
         if continuous
         or weekly.permits(pol.inherited_value(layers, node, site, role, "poll_window")[1], now)
     }

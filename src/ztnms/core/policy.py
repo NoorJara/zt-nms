@@ -420,6 +420,17 @@ async def effective_policy(db: AsyncSession, node: Node, settings: Settings) -> 
     role_pol = await get_policy(db, Scope.ROLE, role=node.role)
     if role_pol is not None:
         layers.append(("role", role_pol.settings or {}))
+    from ztnms.core import monpolicy
+
+    named = monpolicy.linked_windows(
+        await monpolicy.collection_layers(db),
+        node.id,
+        node.site_id,
+        node.role,
+        node.vendor,
+        (node.attrs or {}).get("import_batch"),
+    )
+    layers.append(("named", named))
     node_pol = await get_policy(db, Scope.NODE, node_id=node.id)
     node_values = dict(node_pol.settings or {}) if node_pol else {}
     for name in ACCESS_FIELDS:
@@ -521,7 +532,13 @@ def scope_key(policy: Policy) -> ScopeKey:
 def inherited_value(
     layers: dict[ScopeKey, dict[str, Any]], node_id: int, site_id: int, role: str, name: str
 ) -> tuple[str, Any]:
-    for scope, key in (("node", node_id), ("role", role), ("site", site_id), ("global", None)):
+    for scope, key in (
+        ("node", node_id),
+        ("named", node_id),
+        ("role", role),
+        ("site", site_id),
+        ("global", None),
+    ):
         value = layers.get((scope, key), {}).get(name)
         if value is not None:
             return scope, value

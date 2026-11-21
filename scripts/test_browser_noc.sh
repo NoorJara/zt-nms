@@ -17,7 +17,7 @@ IMAGE=mcr.microsoft.com/playwright/python:v1.49.0-noble
 pids=()
 work=$(mktemp -d /tmp/zt-noc-browser.XXXXXXXX)
 suite="${ZTNMS_NOC_SCENARIOS:-topology}"
-case "$suite" in topology|workflow|ssh|diagnostics|sites|manual-cli) ;; *) exit 2 ;; esac
+case "$suite" in topology|workflow|ssh|diagnostics|sites|manual-cli|named-policy) ;; *) exit 2 ;; esac
 state_touched=0
 db_created=0
 
@@ -130,6 +130,8 @@ browser() {
             elif [[ "$1" == ssh ]]; then
                 read -r ssh_user ssh_pass < <(tail -1 /data/ssh/account)
                 python3 -u /t/ssh_flow.py "$3" "$2" "$ssh_user" "$ssh_pass" /data/ssh /shots
+            elif [[ "$1" == named-policy ]]; then
+                python3 -u /t/named_policy_flow.py "$2" "$user" "$pass"
             elif [[ "$1" == manual-cli ]]; then
                 python3 -u /t/manual_cli_flow.py "$2" "$user" "$pass"
             elif [[ "$1" == diagnostics ]]; then
@@ -155,6 +157,10 @@ start_api "$PWD/src" "$SHOTS/api.log"
 pids+=("$!")
 .venv/bin/ztnms run --role poller > "$SHOTS/poller.log" 2>&1 &
 pids+=("$!")
+if [[ "$suite" == named-policy ]]; then
+    browser named-policy
+    exit
+fi
 if [[ "$suite" == manual-cli ]]; then
     "$PY" - <<'PY_CLI'
 import asyncio

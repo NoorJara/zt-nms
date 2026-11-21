@@ -141,7 +141,7 @@
     <tbody>
     {% for name, (group, label, help) in policy_fields.items() %}{% set v = policy.values.get(name) %}{% if v and name != 'snmp_credential_id' %}
     <tr><td class="small">{{ group }}</td><td>{{ label }}</td><td><code>{{ {True: 'sí', False: 'no'}.get(v.value, v.value) if v.value is sameas true or v.value is sameas false else v.value }}</code>{% if v.clamped %} <span class="muted small">(limitado por el techo del servidor)</span>{% endif %}</td>
-      <td class="muted small">{{ {'builtin': 'de fábrica', 'env': 'techo del servidor', 'global': 'global', 'site': 'sitio', 'role': 'rol', 'node': 'nodo', 'default': 'por defecto'}[v.origin] }}</td></tr>
+      <td class="muted small">{{ {'builtin': 'de fábrica', 'env': 'techo del servidor', 'global': 'global', 'site': 'sitio', 'role': 'rol', 'node': 'nodo', 'named': 'política guardada vinculada', 'default': 'por defecto'}[v.origin] }}</td></tr>
     {% endif %}{% endfor %}
     </tbody>
   </table>

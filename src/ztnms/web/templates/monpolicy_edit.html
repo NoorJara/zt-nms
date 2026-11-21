@@ -3,11 +3,5 @@
 {% block content %}
 <h1>{{ 'Editar política «' ~ policy.name ~ '»' if policy else 'Nueva política de monitoreo' }}</h1>
 {% if error %}<p class="alert error">{{ error }}</p>{% endif %}
-<form method="post" action="{{ '/policies/' ~ policy.id if policy else '/policies' }}" class="form">
-  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <label>Nombre <input name="name" maxlength="80" required value="{{ policy.name if policy else '' }}"></label>
-  <label>Descripción <input name="description" value="{{ policy.description if policy else '' }}"></label>
-  {% include "_monpolicy_rules_table.html" %}
-  <div class="row"><button type="submit" class="primary">Guardar</button> <a href="/policies">Cancelar</a></div>
-</form>
+{% include "_monpolicy_form.html" %}
 {% endblock %}

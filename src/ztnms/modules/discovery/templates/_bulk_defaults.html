@@ -1,3 +1,4 @@
+{% from "_monitoring_picker.html" import monitoring_picker with context %}
 {% from "_credential_picker.html" import credential_picker with context %}
 {# The batch defaults of the import screens (paste/CSV and the Excel column mapping): saved credentials, CLI access and the default POP (what to monitor is chosen after the scan). Needs `form` (values to preselect), `snmp_creds`, `cli_creds`, `policies`, `categories`, `rules`; `with_pop` + `sites` add the default POP. #}
     <fieldset class="batch-defaults">
@@ -18,5 +19,6 @@
         <label>Acceso CLI
           <select name="protocolo"><option value="">(heredar)</option>{% for k, l in (('ssh', 'SSH'), ('telnet', 'Telnet'), ('none', 'Ninguno')) %}<option value="{{ k }}"{% if form.get('protocolo') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
       </div>
-      <p class="muted small">Qué monitorear <strong>no se elige aquí</strong>: el escaneo guarda lo que cada nodo expone sin activar nada nuevo, y después usted elige qué monitorear, en masa, sobre lo observado.</p>
+      {{ monitoring_picker(policies, form.get("policy_id")) }}
+      <p class="muted small">Al importar podrá revisar el catálogo o confirmar la aplicación automática de la política seleccionada. Crear una política con nombre la guarda para otros lotes.</p>
     </fieldset>

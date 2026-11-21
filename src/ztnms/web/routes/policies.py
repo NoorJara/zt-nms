@@ -108,7 +108,15 @@ async def _preview(
     before = {pol.scope_key(p): p.settings for p in policies}
     after = {**before, key: proposed}
     query = (
-        select(Node.id, Node.site_id, Node.role, Node.display_name, Node.mgmt_ip)
+        select(
+            Node.id,
+            Node.site_id,
+            Node.role,
+            Node.display_name,
+            Node.mgmt_ip,
+            Node.vendor,
+            Node.attrs,
+        )
         .where(Node.origin != "internal")
         .order_by(Node.id)
     )
@@ -120,7 +128,15 @@ async def _preview(
     examples: list[tuple[str, list[tuple[Any, ...]]]] = []
     changed = 0
     fields = sorted(PREVIEW_FIELDS & (before.get(key, {}).keys() | proposed.keys()))
-    for nid, sid, role, label, ip in nodes:
+    from ztnms.core import monpolicy
+
+    named = await monpolicy.collection_layers(db)
+    for nid, sid, role, label, ip, vendor, attrs in nodes:
+        layer = monpolicy.linked_windows(
+            named, nid, sid, role, vendor, (attrs or {}).get("import_batch")
+        )
+        before[("named", nid)] = layer
+        after[("named", nid)] = layer
         changes = []
         for name in fields:
             old_origin, old = pol.inherited_value(before, nid, sid, role, name)
@@ -255,6 +271,7 @@ ORIGIN_TEXT = {
     "global": "la política global",
     "site": "la política del sitio",
     "role": "la política del rol",
+    "named": "la política guardada vinculada",
     "default": "el valor por defecto",
 }
 NODE_SECTIONS = (

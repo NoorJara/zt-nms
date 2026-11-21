@@ -25,7 +25,14 @@ from ztnms.core import (
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import CliCredential, ImportUpload, Node, Site, SnmpCredential
+from ztnms.core.models import (
+    CliCredential,
+    ImportUpload,
+    MonitoringPolicy,
+    Node,
+    Site,
+    SnmpCredential,
+)
 from ztnms.modules.cli.access import access_endpoint
 from ztnms.modules.discovery import capabilities
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
@@ -96,6 +103,7 @@ async def _form_page(
         cli_active=cli_active,
         cli_options=cli_options,
         vendors=await _vendors(),
+        policies=list(await db.scalars(select(MonitoringPolicy).order_by(MonitoringPolicy.name))),
         status_code=status_code,
         **ctx,
     )
@@ -219,6 +227,14 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 hint_model=form.get("hint_model"),
                 display_name=form.get("display_name"),
             )
+            policy_id = _opt_int(form.get("policy_id"))
+            if policy_id is not None:
+                if await db.get(MonitoringPolicy, policy_id) is None:
+                    raise inv.InventoryError("La política elegida ya no existe.")
+                await monpolicy.add_binding(db, policy_id, "node", str(node.id))
+                node.attrs = {**(node.attrs or {}), "named_policy_selection": True}
+                if form.get("apply_policy") != "1":
+                    node.attrs = {**(node.attrs or {}), "import_review": True}
             if any(cli_ids):
                 await cli_credentials.set_chain(db, "node", node.id, cli_ids)
     except (
@@ -737,6 +753,16 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
     per_page = 100
     page = max(1, int(qp["page"])) if qp.get("page", "").isdigit() else 1
     mapped = any((r.data or {}).get("kind") for r in rows)
+    policy_ids = {row.data["policy_id"] for row in rows if (row.data or {}).get("policy_id")}
+    policy_names = (
+        list(
+            await db.scalars(
+                select(MonitoringPolicy.name).where(MonitoringPolicy.id.in_(policy_ids))
+            )
+        )
+        if policy_ids
+        else []
+    )
     return render(
         request,
         "discovery/bulk_preview.html",
@@ -769,6 +795,7 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
         mode=qp.get("mode", "nodes"),
         **await _gap_context(db, batch, rows, qp),
         batch_label=_batch_label(rows),
+        policy_names=policy_names,
         has_policy=any(
             (r.data or {}).get("policy_id") or (r.data or {}).get("rules")
             for r in rows
@@ -964,6 +991,10 @@ async def _node_monitor_page(
 
     raw = (node.attrs or {}).get("monitor_rules") or []
     rules = {v.category: v for v in monpolicy.views_from_dicts(raw)}
+    if not raw:
+        for policy_id in await monpolicy.bindings_for_node(db, node):
+            for rule in await monpolicy.rules_of(db, policy_id):
+                rules.setdefault(rule.category, rule)
     rows = (
         await db.execute(
             select(CatalogItem.metric_key, CatalogItem.category, CatalogItem.origin,
@@ -1014,6 +1045,8 @@ async def node_monitor_save(request: Request, db: DB, info: Adder, node_id: int)
         return await _node_monitor_page(request, db, info, node, error=str(exc))
     attrs = dict(node.attrs or {})
     attrs["monitor_rules"] = rules
+    if not attrs.get("import_batch"):
+        attrs.pop("import_review", None)
     node.attrs = attrs
     activated = await monpolicy.apply_node_categories(db, node, user_id=info.user.id)
     await audit_action(
@@ -1424,6 +1457,8 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
         review = action == "review"
     else:
         discover, review = form.get("discover") == "1", False
+    if action != "policy" and any((row.data or {}).get("policy_id") for row in rows):
+        review = True
     if review:
         await candidates.mark_review(db, batch)
     # an import can be thousands of rows: the worker runs it in the background
