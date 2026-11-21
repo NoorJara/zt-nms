@@ -4,6 +4,17 @@
 (function () {
   "use strict";
   var COLORS = { up: "#1f7a3a", down: "#b42318", warning: "#b7791f", unmonitored: "#667085", external: "#98a2b3" };
+  var ROOT = "view:network";
+  var ICONS = {
+    root: ["#32495f", "M4 4h6v5H4z M14 4h6v5h-6z M9 15h6v5H9z M7 9v3h10V9 M12 12v3"],
+    site: ["#196875", "M3 20h18 M5 20V8l7-4 7 4v12 M10 20v-5h4v5 M9 10h.1 M15 10h.1"],
+    router: ["#205b91", "M4 9h16v6H4z M8 5l2 2-2 2 M9 7H5 M16 19l-2-2 2-2 M15 17h4"],
+    switch: ["#237669", "M3 7h18v10H3z M7 10v4 M12 10v4 M17 10v4"],
+    transport: ["#674881", "M4 5h16v4H4z M4 11h16v4H4z M4 17h16v3H4z M8 7h.1 M8 13h.1 M8 19h.1"],
+    external: ["#5d6c7f", "M10 8l2-2a4 4 0 0 1 6 6l-2 2 M14 16l-2 2a4 4 0 0 1-6-6l2-2 M9 15l6-6"],
+    unknown: ["#556881", "M5 5h14v14H5z M8 9h8 M8 15h4"]
+  };
+  var markerCache = new Map();
   var EDGE = { ok: "#1f7a3a", warn: "#b7791f", degraded: "#e8590c", down: "#b42318", unknown: "#98a2b3", inferred: "#7a5af8" };
   var cy = null;
   var form = document.getElementById("topo-filters");
@@ -178,6 +189,21 @@
       bundled.get(key).data.members.push(d);
       return false;
     });
+    if (nodes.length) {
+      nodes.unshift({
+        data: { id: ROOT, label: "Red", kind: "visual-root" },
+        classes: "visual-root",
+        selectable: false
+      });
+      siteCards.forEach(function (site) {
+        membership.push({
+          data: { id: "scope:" + site.id, source: ROOT, target: site.id,
+            label: "Sitio en la vista", kind: "site" },
+          classes: "membership scope-branch",
+          selectable: false
+        });
+      });
+    }
     var drawEdges = edges.concat(Array.from(bundled.values()), membership).map(function (item) { return { ...item }; });
     var parallels = new Map();
     drawEdges.forEach(function (item) {
@@ -196,11 +222,12 @@
   }
 
   function brief(d) {
+    if (d.id === ROOT) { return "Red · Agrupación visual de los sitios en esta vista"; }
     if (d.id.startsWith("site:")) {
       return [d.label, d.condition, d.members.length + " nodos", d.alertCount + " alertas abiertas",
         d.verified + " con comprobación", dateLabel(d.checked_at)].join(" · ");
     }
-    return [d.label, d.mgmt_ip, d.site, d.vendor, d.model, STATUS[d.status],
+    return [d.label, d.mgmt_ip, d.site, d.vendor, d.model, d.tipo || d.role, STATUS[d.status],
       d.collection_closed ? "Fuera de horario de métricas programadas" : "",
       d.node_id ? (d.sample_at ? "Última muestra: " + dateLabel(d.sample_at) : "Sin muestras") : "",
       d.alerts && Object.entries(d.alerts).map(function ([severity, n]) { return severity + " " + n; }).join(", ")
@@ -269,36 +296,32 @@
     }
     if (name === "cose") { opts.nodeRepulsion = function () { return 9000; }; opts.idealEdgeLength = function () { return 110; }; }
     cy.layout(opts).run();
-    if (compact && cy.nodes().length) {
-      var bounds = cy.nodes().boundingBox({ includeLabels: false });
-      var xScale = Math.min(1, Math.max(1, cy.width() - 112) / Math.max(1, bounds.w));
-      var yScale = Math.min(1, Math.max(1, cy.height() - 110) / Math.max(1, bounds.h));
-      cy.nodes().positions(function (node) {
-        return { x: (node.position("x") - bounds.x1) * xScale,
-          y: (node.position("y") - bounds.y1) * yScale };
-      });
-    } else if (name === "breadthfirst" && narrowMap.matches) {
-      wrapDepths();
-    }
+    if (name === "breadthfirst") { spaceLevels(); }
     fitMap();
   }
 
-  function wrapDepths() {
+  function spaceLevels() {
     var levels = new Map();
     cy.nodes().forEach(function (node) {
       var y = Math.round(node.position("y"));
       if (!levels.has(y)) { levels.set(y, []); }
       levels.get(y).push(node);
     });
+    var perRow = narrowMap.matches ? 2 : Math.max(2, Math.floor((cy.width() - 130) / 132));
+    var gapX = narrowMap.matches ? 122 : 145;
+    var gapY = compact ? 64 : narrowMap.matches ? 87 : 96;
     var row = 0;
     cy.batch(function () {
       Array.from(levels.keys()).sort(function (a, b) { return a - b; }).forEach(function (y) {
         var nodes = levels.get(y).sort(function (a, b) { return a.position("x") - b.position("x"); });
         nodes.forEach(function (node, i) {
-          var pair = Math.min(2, nodes.length - 2 * Math.floor(i / 2));
-          node.position({ x: pair === 1 ? 64 : (i % 2) * 128, y: (row + Math.floor(i / 2)) * 92 });
+          var inRow = Math.min(perRow, nodes.length - perRow * Math.floor(i / perRow));
+          node.position({
+            x: ((i % perRow) - (inRow - 1) / 2) * gapX,
+            y: (row + Math.floor(i / perRow)) * gapY
+          });
         });
-        row += Math.ceil(nodes.length / 2);
+        row += Math.ceil(nodes.length / perRow);
       });
     });
   }
@@ -308,12 +331,18 @@
     cy.fit(undefined, compact ? 30 : narrowMap.matches ? 54 : 64);
     var visualLimit = compact ? 0.95 : 1.1;
     if (cy.zoom() > visualLimit) { cy.zoom(visualLimit); cy.center(); }
+    if (compact || form.elements.layout.value === "breadthfirst") {
+      var top = compact ? 28 : narrowMap.matches ? 138 : 76;
+      var bounds = cy.elements().renderedBoundingBox();
+      if (bounds.h < cy.height() - top - 36) { cy.panBy({ x: 0, y: top - bounds.y1 }); }
+    }
   }
 
   function rank(node) {
+    if (node.id() === ROOT) { return 5; }
     if (node.id() === selectedId) { return 4; }
     if (node.hasClass("site-group")) { return 3; }
-    if (node.data("role") === "core" || node.data("tipo") === "PE") { return 2; }
+    if (["P", "PE"].includes(node.data("role")) || node.data("tipo") === "PE") { return 2; }
     return node.data("node_id") ? 1 : 0;
   }
 
@@ -336,6 +365,7 @@
     searchable = new Map(elements.nodes.concat(elements.edges).map(function (item) { return [item.data.id, item.data]; }));
     var projection = project(elements);
     var items = projection.nodes.concat(projection.edges);
+    if (projection.nodes.length) { layoutNeeded = layoutNeeded || !cy.getElementById(ROOT).length; }
     var visible = new Set(items.map(function (item) { return item.data.id; }));
     var memberPositions = new Map();
     expandedSites.forEach(function (key) {
@@ -373,7 +403,7 @@
     } else {
       renderPicker(elements);
     }
-    if (layoutNeeded || addedNodes || (narrowMap.matches && !compact && memberPositions.size)) { layout(); }
+    if (layoutNeeded || addedNodes || memberPositions.size) { layout(); }
     layoutNeeded = false;
     highlight();
     drawImpact();
@@ -525,9 +555,13 @@
         var label = collapsed ? "Mostrar navegación" : "Contraer navegación";
         navigation.setAttribute("aria-label", label);
         navigation.title = label;
-        navigation.textContent = collapsed ? "⇥" : "⇤";
+        navigation.textContent = label;
       }
       navigation.addEventListener("click", function () { setNav(!nav.hidden); });
+      if (narrowMap.matches) { setNav(true); }
+      narrowMap.addEventListener("change", function (event) {
+        if (!event.matches) { setNav(false); }
+      });
       document.addEventListener("keydown", function (event) {
         if (!event.defaultPrevented && event.key === "Escape" && nav.hidden && !document.fullscreenElement) { setNav(false); }
       });
@@ -628,6 +662,48 @@
     }
   }
 
+  function markerType(d) {
+    if (d.id === ROOT) { return "root"; }
+    if (d.id.startsWith("site:") || d.status === "pop") { return "site"; }
+    if (d.status === "external") { return "external"; }
+    if (["P", "PE"].includes(d.role) || d.tipo === "PE") { return "router"; }
+    if (d.role === "transporte") { return "transport"; }
+    if (["agregacion", "acceso"].includes(d.role)) { return "switch"; }
+    return "unknown";
+  }
+
+  function badge(value, y, color) {
+    if (!value) { return ""; }
+    var text = value > 99 ? "99+" : String(value);
+    return '<rect x="33" y="' + y + '" width="21" height="14" rx="7" fill="' + color +
+      '" stroke="white"/><text x="43.5" y="' + (y + 10) +
+      '" fill="white" font-family="sans-serif" font-size="9" font-weight="700" text-anchor="middle">' +
+      text + '</text>';
+  }
+
+  function marker(node) {
+    var d = node.data();
+    var type = markerType(d);
+    var count = type === "site" && d.members ? d.members.length : 0;
+    var alerts = Object.values(d.alerts || {}).reduce(function (total, n) { return total + n; }, 0);
+    var ring = type === "root" ? "#718699" : COLORS[d.status] || COLORS.unmonitored;
+    // Key on the displayed values, so varied inventory sizes share a bounded set of icons.
+    var bits = [type, ring, Boolean(d.collection_closed), Math.min(count, 100), Math.min(alerts, 100)];
+    var key = bits.join(":");
+    if (!markerCache.has(key)) {
+      var definition = ICONS[type];
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="56" height="45" viewBox="0 0 56 45">' +
+        '<circle cx="25" cy="22" r="18" fill="white" stroke="' + ring + '" stroke-width="2.5"' +
+        (d.collection_closed ? ' stroke-dasharray="3 2"' : '') + '/>' +
+        '<circle cx="25" cy="22" r="14" fill="' + definition[0] + '"/>' +
+        '<path d="' + definition[1] + '" transform="translate(15 12) scale(.83)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>' +
+        badge(count, 1, "#32495f") + badge(alerts, 29, "#a64821") + '</svg>';
+      if (markerCache.size >= 256) { markerCache.delete(markerCache.keys().next().value); }
+      markerCache.set(key, "data:image/svg+xml," + encodeURIComponent(svg));
+    }
+    return markerCache.get(key);
+  }
+
   function init() {
     cy = window.cytoscape({
       container: canvas,
@@ -635,23 +711,14 @@
       minZoom: 0.15, maxZoom: 3,
       style: [
         { selector: "node", style: {
-          "background-color": function (n) { return COLORS[n.data("status")] || COLORS.unmonitored; },
-          label: function (n) { return shortLabel(n.data("label") || "", 17); },
+          "background-opacity": 0, "background-image": marker, "background-fit": "contain",
+          label: function (n) { return shortLabel(n.data("label") || "", narrowMap.matches ? 15 : 21); },
           color: "#172b38", "font-size": 12, "font-weight": 650,
-          "text-wrap": "none", "text-valign": "bottom", "text-margin-y": 6,
-          "text-background-color": "#fff", "text-background-opacity": 0.9, "text-background-padding": 2,
-          width: 22, height: 22, "border-width": 2, "border-color": "#fff" } },
-        { selector: "node.site-group", style: {
-          shape: "round-rectangle", width: 35, height: 25, label: "data(mapLabel)", "border-color": "#527286"
-        } },
-        { selector: "node[?collection_closed]", style: { "border-style": "dashed", "border-color": "#536e98" } },
-        { selector: "node.has-alerts", style: { "border-color": "#984020", "border-width": 4 } },
+          "text-wrap": "none", "text-valign": "bottom", "text-margin-y": 2,
+          width: 52, height: 42, "border-width": 0 } },
+        { selector: "node.visual-root", style: { "font-size": 14, "font-weight": 750 } },
         { selector: ".impact-context", style: { opacity: 0.2 } },
-        { selector: "node.external", style: { shape: "diamond", "background-color": "#fff", "border-color": "#98a2b3", "border-width": 2, "border-style": "dashed" } },
-        { selector: "node.external.broken", style: { "border-color": "#b42318", "background-color": "#fee4e2", "border-width": 3 } },
-        { selector: "node.pop", style: { shape: "hexagon", "background-color": "#eef4ff", "border-color": "#7a5af8", "border-width": 2, "border-style": "dashed" } },
         { selector: "node.context", style: { opacity: 0.55 } },
-        { selector: "node.down", style: { shape: "round-rectangle" } },
         { selector: "edge", style: {
           width: 1.5, "curve-style": "unbundled-bezier",
           "control-point-distances": "data(curve)", "control-point-weights": 0.5, "line-color": function (e) { return EDGE[e.data("state")] || EDGE.unknown; },
@@ -659,6 +726,7 @@
         { selector: "edge.membership", style: {
           "line-color": "#a6b9c4", "line-style": "dashed", width: 1, "z-index": 0
         } },
+        { selector: "edge.scope-branch", style: { "line-color": "#91a4b6", "line-style": "dashed", "events": "no" } },
         { selector: "edge.stale", style: { "line-style": "dashed" } },
         { selector: "edge.descriptor", style: { "line-style": "dashed", width: 1.5, "line-dash-pattern": [4, 4] } },
         { selector: "edge.oneway", style: { "line-style": "dotted" } },
@@ -689,10 +757,11 @@
     cy.on("mouseout", "node, edge", function () { tip.hidden = true; });
     new ResizeObserver(function () { cy.resize(); }).observe(canvas);
     if (!compact) {
-      narrowMap.addEventListener("change", function () { if (graph) { layout(); } });
+      narrowMap.addEventListener("change", function () { if (graph) { cy.style().update(); layout(); } });
     }
     cy.on("tap", "node, edge", function (evt) {
       var target = evt.target;
+      if (target.id() === ROOT || target.hasClass("scope-branch")) { return; }
       if (target.hasClass("membership")) { target = target.target(); }
       if (compact) { window.location.assign(topologyLink(target.id())); }
       else { inspect(target, pickerMenu.querySelector("summary")); }

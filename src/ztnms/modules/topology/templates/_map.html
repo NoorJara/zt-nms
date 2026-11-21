@@ -5,6 +5,7 @@
 <a class="button-link" href="/m/topology/">Abrir topología completa</a>
 {% else %}
 <h1 id="topo-title">Topología de red</h1>
+<button id="topo-nav" type="button" aria-pressed="false">Contraer navegación</button>
 {% endif %}
 </div>
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
@@ -64,20 +65,19 @@
   <summary aria-label="Leyenda de topología" title="Leyenda de topología">ⓘ</summary>
   <div class="topo-popover-body"><ul>
     <li><span class="lv lv-ok">Operativo</span> <span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span></li>
-    <li>Borde marrón: alertas abiertas. Borde discontinuo: métricas fuera de horario. El relleno indica disponibilidad.</li>
+    <li>Icono y relleno: tipo registrado. Aro: disponibilidad. Insignia oscura: nodos del sitio. Insignia naranja: alertas abiertas.</li>
+    <li>Aro discontinuo: recolección fuera de horario.</li>
     <li>Línea gruesa: puerto caído o sin luz. Naranja: potencia Rx degradada.</li>
     <li>Línea punteada: vecino observado por un extremo. Trazos: vecindad perdida o inferencia por descripción.</li>
-    <li>Trazo tenue entre sitio y nodo: pertenencia al inventario.</li>
-    <li>Puntos gruesos: transporte. Rombo: vecino externo. Hexágono: sitio inferido.</li>
+    <li>Trazo tenue: agrupación de inventario. «Red» identifica el alcance visual.</li>
+    <li>Puntos gruesos: transporte. Icono de enlace: vecino externo.</li>
   </ul></div>
 </details>
       <div class="topo-map-tools" role="group" aria-label="Disposición del mapa">
         <button type="button" data-topo-action="reset" aria-label="Restaurar disposición" title="Restaurar disposición">↶</button>
-        <button id="topo-nav" type="button" aria-label="Contraer navegación" title="Contraer navegación" aria-pressed="false">⇤</button>
         <a class="button-link" href="/m/topology/neighbours" title="Ver vecinos como lista" aria-label="Ver vecinos como lista">≡</a>
       </div>
-    </div>
-    <div class="topo-map-tools topo-map-right" role="group" aria-label="Controles del mapa">
+    <div class="topo-map-tools topo-camera" role="group" aria-label="Controles del mapa">
       <button type="button" data-topo-action="zoom-in" aria-label="Acercar" title="Acercar">+</button>
       <button type="button" data-topo-action="zoom-out" aria-label="Alejar" title="Alejar">−</button>
       <button type="button" data-topo-action="fit" aria-label="Ajustar mapa" title="Ajustar mapa">⊡</button>
@@ -91,6 +91,7 @@
   <button type="submit" id="topo-details-button" aria-controls="topo-panel" aria-expanded="false" disabled>Ver detalle</button>
 </form>
     </details>
+    </div>
     {% endif %}
   </div>
   {% if not topo_compact %}
@@ -106,6 +107,7 @@
 </div>
 <div class="topo-footer">
   <span id="topo-status" class="muted small" role="status"></span>
+  {% if not topo_compact %}<span class="muted small">Agrupación visual · evidencia guardada</span>{% endif %}
   {% if topo_compact %}
   <div id="topo-summary" class="topo-summary" aria-label="Sitios y nodos"></div>
   {% endif %}
