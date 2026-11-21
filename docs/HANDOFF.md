@@ -32,7 +32,12 @@ Antigravity (`job-1795235219694-596278230`, 26.041 tokens).
 `job-1795235746521-596278232` verificó conservación en fallo CLI y
 retención parcial en SNMP. El supuesto sobre `LldpRecord.remote_if` se
 descartó al comprobar que la propiedad existe y con el caso recíproco
-real. Pendiente registrar el despliegue.
+real. El primer intento de revisión final venció y queda excluido.
+Despliegue de `f1c69c6`: `make up` y `operator_demo.sh up` salieron 0,
+ambas migraciones salieron 0 y `/health/ready` devolvió HTTP 200 en :8480
+y :8496. Ambas API usan la misma imagen
+`sha256:b6d028490e12857cce3ae40b1f675d781813ebb657a929554258da89223723e9`.
+Logs en `/tmp/zt-topology-live-deploy-{dev,demo}.log`.
 
 ## M16 · Ensayo escalonado de 8, 25 y 50 nodos
 
