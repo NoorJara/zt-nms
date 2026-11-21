@@ -23,9 +23,10 @@ from ztnms.core.series_enums import HEALTHY
 from ztnms.modules.alerting import rules as ar
 from ztnms.modules.alerting import service
 from ztnms.modules.discovery.profiles import Catalog, default_profiles_dir, load_catalog
+from ztnms.modules.discovery.status import WARN_AFTER_FAILURES
 
 log = get_logger("ztnms.alerting")
-NODE_HEALTHY = frozenset({"up", "warning"})  # node.status: only "down" is an alert
+NODE_HEALTHY = frozenset({"up", "warning"})
 FRESH_FACTOR = 3  # a reading older than this many intervals is stale: it neither opens nor closes
 MIN_FRESH_S = 600
 
@@ -300,24 +301,27 @@ class Evaluator:
         open_alerts: dict[str, Alert],
         now: float,
     ) -> None:
-        """The node-down rule: the poller (or the status check) keeps ``node.mon_status``."""
+        """Repeated SNMP silence still alerts without labelling the node as physically down."""
         for node in (await db.execute(select(Node))).scalars():
             if node.mon_status == "unmonitored":
                 continue  # no reading: neither open nor close
             rules = self.rules_for("node.status", {}, [], operator, node.id, 0, _batch_of(node))
             if not rules:
                 continue
+            state = node.mon_status
+            if state == "warning" and node.mon_fail_count >= WARN_AFTER_FAILURES:
+                state = "snmp_silent"
             key = node_key(node.id)
             current_alert = open_alerts.get(key)
             decision = decide(
-                rules, None, node.mon_status, NODE_HEALTHY,
+                rules, None, state, NODE_HEALTHY,
                 Current(current_alert.severity) if current_alert else None,
                 self.pending.get(key), now,
             )  # fmt: skip
             label = node.label
             await self._apply(
                 db, stats, key, decision, current_alert, open_alerts, node,
-                _VirtualItem(), None, node.mon_status, label,
+                _VirtualItem(), None, state, label,
             )  # fmt: skip
 
 

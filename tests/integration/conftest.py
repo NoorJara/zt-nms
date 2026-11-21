@@ -69,7 +69,9 @@ def test_database() -> Iterator[None]:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings()
+    # Most integration scenarios drive a single immediate tick. Scheduling tests opt into
+    # deterministic release phases explicitly and use controlled time.
+    return Settings().model_copy(update={"poller_spread_starts": False})
 
 
 @pytest.fixture

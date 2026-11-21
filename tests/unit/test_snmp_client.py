@@ -74,3 +74,14 @@ def test_client_repr_has_no_secrets() -> None:
         assert "very-secret" not in repr(client)
     finally:
         client.close()
+
+
+async def test_fresh_client_after_credential_change_uses_a_separate_engine() -> None:
+    first = profile_from_fields(name="p", version=SnmpVersion.V2C, community="old-fixture")
+    replacement = profile_from_fields(name="p", version=SnmpVersion.V2C, community="new-fixture")
+    async with c.SnmpClient("192.0.2.10", first) as old:
+        pass
+    async with c.SnmpClient("192.0.2.10", replacement) as new:
+        assert new._engine is not old._engine
+        assert new.profile is replacement
+        assert new._auth is not old._auth

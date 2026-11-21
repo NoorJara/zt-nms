@@ -6,33 +6,33 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
 
 ## M16 · Variación residual y reparto de arranques
 
-Punto de recuperación posterior a `144cc99`. Usar las trazas existentes
-en `/tmp/zt-m16-deadline/50-deadline.jobs.jsonl`. Cada uno de los 46
-destinos con agente entregó 960 muestras, cuatro IP sin agente tuvieron
-960 errores de ítem cada una. Comparar la cadencia por IP y el patrón
-por intervalos de 5 s, además de los percentiles globales.
+`1e04c9b` aplica un offset estable por IP y carril desde el vencimiento
+nominal. Mantiene ancla, prioridad y reservas. La hora de 50 terminó 0,
+con 44.160/44.160 muestras y 960 por agente. Cadencia p50/p95/máx.
+59,99/61,92/63,72 s, antes 60,14/73,27/85,63. Arranques en 5 s bajaron
+de 44 a 9. Todos los intervalos estuvieron entre 55 y 65 s. 240
+trabajos sin agente, 3.840 errores de ítem y cero solapamientos.
 
-El reparto candidato usa el hash de IP y carril sobre el intervalo
-nominal. Mantiene ancla persistida, prioridad y reservas. La traza
-opcional mide apertura/resolución de transporte y entrega/recepción UDP.
-El sondeo frío/caliente directo sobre ocho agentes terminó 0. Sin caché
-de sesiones. Se distinguen acceso SNMP rechazado, silencio transitorio
-y silencio repetido; la sonda actual es SNMP sysUpTime, no una prueba
-independiente de conectividad. Un backoff operativo necesita evidencia
-independiente válida y señal de recuperación.
+La traza del sondeo (0) separa resolución, apertura y entrada/salida
+UDP sin guardar contenido. En ocho clientes concurrentes, el primer
+GET tuvo 2.075 ms medianos de preparación y 1.548 ms del despacho
+a UDP, frente a 37 ms de UDP hasta la respuesta. El segundo GET
+reutiliza el cliente dentro de la sesión. La caché sigue en diseño
+hasta cubrir rotación y SNMPv3. El backoff fue un modelo de 60 ciclos
+con tope de 8. SNMP sysUpTime sigue siendo la disponibilidad efectiva
+y hace falta una señal independiente antes de activar el backoff.
+Silencio repetido y rechazo explícito se distinguen. El silencio
+repetido conserva su alerta SNMP sin etiquetar caída física.
 
-El 143 histórico pertenece al ejecutor. Su emisor no quedó registrado;
-la medición, las 3.000 finalizaciones y la limpieza se verificaron por
-separado. El nuevo ejecutor usa tmux independiente y escribe su código
-atómico después de `CLEANUP complete`. Control corto de ciclo y cierre
-0, pruebas dirigidas 48 (0). No interrumpir ni repetir la hora activa.
-
-Ruta de evidencia: `/tmp/zt-m16-spread`. El proceso secuencial es
-`run.sh` en tmux `-L zt-m16-spread`, sesión `m16-spread`.
-Recuperar `50-spread.{log,exit,json,jobs.jsonl,resources.jsonl}` y
-comparar con `analyze.py`. Antigravity revisó el diseño
-(`job-1795243169267-596278235`, 18.552 tokens). Recuperar revisión
-final. Desarrollo y demo siguen sirviendo su imagen anterior.
+El 143 histórico carece de emisor identificado. El control corto y la
+hora nueva escribieron `CLEANUP complete` y código 0, mediante tmux
+independiente y `--exit-file` atómico después de la limpieza. No se
+repitieron las etapas de 8/25. Evidencia en `/tmp/zt-m16-spread`.
+Antigravity revisó en lectura el diseño
+(`job-1795243169267-596278235`, 18.552 tokens) y el diff de fase y estado
+(`job-1795243471527-596278236`, 19.402 tokens). Codex ejecutó las
+mediciones y pruebas. M16 sigue parcial.
+[Comparación y límites](bench/poller-m6.md#hora-comparable-con-arranques-repartidos).
 
 ## M16 · Cadencia por vencimientos
 

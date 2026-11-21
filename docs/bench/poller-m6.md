@@ -486,3 +486,91 @@ liberaría la restricción en el siguiente offset elegible. Para activarlo
 faltan señal independiente, persistencia del estado y de la próxima
 comprobación, y pruebas del camino de recuperación. Ningún timeout
 se usa como prueba de caída física.
+
+### Hora comparable con arranques repartidos
+
+Recolector y traza del commit `1e04c9b`. Se mantuvieron 50 destinos,
+46 con agente y 4 sin agente, 16 ítems y sysUpTime por trabajo, SNMP
+v2c, 60 s, 500 cupos, timeout 3 s y un reintento. Base y red
+temporales. Se activó `ZTNMS_POLLER_SPREAD_STARTS=true` y se añadió
+telemetría opcional del transporte al benchmark. Se mantuvo un cliente
+nuevo por trabajo. El reparto calcula el offset de IP/carril desde
+el vencimiento nominal y guarda la fase base sin incorporar la demora
+de ejecución. La espera mínima existente entre arranques sigue activa.
+
+```bash
+ZTNMS_POLLER_SPREAD_STARTS=true .venv/bin/python -u scripts/bench_poller.py --nodes 50 --timeout-nodes 4 --items 16 --interval 60 --cycles 60 --out /tmp/zt-m16-spread/50-spread.md --exit-file /tmp/zt-m16-spread/50-spread.exit
+```
+
+Ejecutar la hora en una sesión persistente para que el límite de la
+terminal no controle su vida. La prueba corta y la hora nueva
+registraron `CLEANUP complete` antes de escribir el código atómico 0.
+En la ejecución histórica se verificaron las 3.000 finalizaciones,
+el resumen SQL y la ausencia de recursos temporales. El 143 provino
+del ejecutor y no se identificó el origen de SIGTERM. No se
+considera una terminación prevista ni un código 0 del wrapper.
+
+| Indicador | Anclado, sin reparto | Anclado, con reparto |
+| --- | ---: | ---: |
+| Muestras persistidas | 44.160 / 44.160 | 44.160 / 44.160 |
+| Trabajos por IP | 60 | 60 |
+| Errores de ítem sin agente | 3.840 | 3.840 |
+| Solapamientos por IP / vencimientos condensados | 0 / 0 | 0 / 0 |
+| Cadencia p50 / p95 / máximo (s) | 60,14 / 73,27 / 85,63 | 59,99 / 61,92 / 63,72 |
+| Atraso de plan p50 / p95 / máximo (s) | 3,60 / 14,25 / 24,91 | 1,13 / 2,07 / 3,95 |
+| Arranques máximos en 5 s de reloj UTC | 44 | 9 |
+| Pico de trabajos activos / esperando admisión efectiva | 50 / 50 | 9 / 7 |
+| Poller, CPU media de un núcleo / RAM pico MiB | 50,57 % / 323,7 | 47,20 % / 295,7 |
+
+En cada una de las 46 IP con agente se guardaron 960 muestras antes y
+después. Para comparar bandas se usaron 2.714 brechas reconstruidas,
+una por par de trabajos consecutivos del mismo destino. Los 16 ítems
+del trabajo comparten hora de muestra y no agregan observaciones
+independientes.
+
+| Banda de cadencia | Antes (pares por destino) | Después |
+| --- | ---: | ---: |
+| Hasta 55 s | 436 | 0 |
+| Más de 55 y hasta 65 s | 1.898 | 2.714 |
+| Más de 65 y hasta 75 s | 308 | 0 |
+| Más de 75 s | 72 | 0 |
+
+Antes, los tres p95 por IP más altos fueron `.36`, `.37` y `.38`,
+alrededor de 82,08 s. Después ninguno de ellos quedó entre los tres
+peores y el p95 por IP más alto fue 63,12 s. La mediana de los
+p95 por IP pasó de 72,98 a 61,41 s. La relación entre brecha y
+diferencia de espera en el motor SNMP entre dos trabajos consecutivos
+tuvo correlación 0,988 antes y 0,842 después. La correlación anterior
+con diferencias de checkout, SQL y commit fue inferior a 0,10 en
+valor absoluto. La espera del motor incluye trabajo local y tiempos
+de red. La correlación por sí sola no atribuye demoras al simulador.
+
+| Fase p95 (ms) | Antes | Después |
+| --- | ---: | ---: |
+| Cola desde admisión | 3.241,21 | 272,46 |
+| Preparación hasta despacho SNMP | 18.068,26 | 1.833,59 |
+| Espera de respuesta en el motor SNMP | 17.078,61 | 7.891,48 |
+| Checkout del pool | 261,09 | 25,77 |
+| SQL y flush | 253,26 | 1.157,87 |
+| Commit | 18,32 | 11,46 |
+| Total por trabajo | 28.339,97 | 8.867,95 |
+
+Después, los 2.760 trabajos con agente registraron un envío y una
+respuesta UDP por trabajo, con espera p95 de 454,34 ms. En los 240
+trabajos sin agente se observaron dos envíos y cero respuestas,
+con espera p95 de 9.362,31 ms. El tiempo de apertura de transporte
+p95 en los trabajos con agente fue de 1.750,93 ms y la entrega a
+UDP queda separada en la traza. No se suman percentiles. PostgreSQL
+y simulador alcanzaron respectivamente 14,32 % y 4,25 % de un
+núcleo en las muestras. El host conservó al menos 25,55 GiB de RAM
+disponible y 21,58 GiB de disco libre. Sin deadlocks ni archivos
+temporales. Se registró el aumento del p95 de SQL/flush aunque
+bajara el tiempo total. La CPU del simulador se muestreó por puntos,
+así que las marcas de UDP y el sondeo de primer GET dan evidencia
+adicional sobre dónde se concentra la espera.
+
+Artefactos en `/tmp/zt-m16-spread` y
+[resumen de equidad, fases y recursos](poller-m16-results.json).
+M16 permanece parcial. Quedan el coste del primer GET y la validación
+de una eventual reutilización segura, y una política de backoff
+operativa con evidencia independiente y próxima comprobación visible.

@@ -77,12 +77,13 @@ async def test_status_machine_over_the_lab(
     async with fac() as db:
         dead_node = await db.get(Node, ids[1])
         assert dead_node is not None
-        assert dead_node.mon_status == "down"
+        assert dead_node.mon_status == "warning"
+        assert dead_node.mon_fail_count == 2
         events = (
             await db.execute(select(Event).where(Event.kind == "status", Event.node_id.in_(ids)))
         ).scalars()
         texts = [e.message for e in events]
-        assert any("→ DOWN" in t for t in texts), texts
+        assert any("consultas consecutivas" in t for t in texts), texts
         added = (
             await db.execute(
                 select(Event).where(Event.kind == "node_added", Event.node_id.in_(ids))

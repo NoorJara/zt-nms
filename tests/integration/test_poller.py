@@ -307,7 +307,7 @@ async def test_shards_split_the_nodes(fac: async_sessionmaker[AsyncSession]) -> 
     mine = {a.id % 2: a.id, b.id % 2: b.id}
     seen: dict[int, set[int]] = {}
     for idx in (0, 1):
-        s = Settings(poller_shard=f"{idx}/2")
+        s = Settings(poller_shard=f"{idx}/2", poller_spread_starts=False)
         async with fac() as db:
             jobs = await runner.plan(db, s)
         seen[idx] = {j.node_id for j in jobs if j.node_id in (a.id, b.id)}

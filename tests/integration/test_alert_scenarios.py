@@ -285,6 +285,7 @@ async def test_node_down_alert_and_recovery(
     a = (await _alerts(fac, node_id))["status:active"]
     assert (a.severity, a.item_id) == ("critical", None)
     assert "Nodo sin respuesta" in a.title
+    assert a.detail["state"] == "snmp_silent"
     dev.values[HOST] = values()
     await _poll(poller, fac)
     await ev.run_once()
