@@ -4,12 +4,14 @@ FICTITIOUS lab graph. When the source stops answering the last data is served wi
 from collections.abc import AsyncIterator
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.integration.conftest import LAB_NEO4J_PASSWORD, LAB_NEO4J_USER
 from ztnms.core import inventory as inv
 from ztnms.core import pops
 from ztnms.core.config import Settings
+from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import DataSource, DataSourceCache, Node, Site
 from ztnms.modules.datasources import cache, service, transport
@@ -205,3 +207,36 @@ async def test_a_source_that_just_failed_is_not_asked_again_at_once(db: tuple) -
         second = await cache.get(s, src, "k", fetch)
         assert first.state == second.state == "unavailable"
         assert calls == 1  # the second view did not wait for a source known to be down
+
+
+async def test_snapshot_write_failure_keeps_the_last_committed_cache(
+    db: tuple[async_sessionmaker[AsyncSession], Settings], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory, settings = db
+    box = service.secret_box(settings.secret_key)
+    async with factory() as session:
+        source = await _source(session, settings)
+        source_id = source.id
+        await cache.store(session, source_id, "test-snapshot", {"version": "last-good"})
+        await session.commit()
+
+        async def broken_snapshot(
+            session: AsyncSession, _box: SecretBox, source: DataSource
+        ) -> None:
+            await cache.store(session, source.id, "test-snapshot", {"version": "incomplete"})
+            await session.execute(text("SELECT 1 / 0"))
+
+        monkeypatch.setattr(transport, "snapshot", broken_snapshot)
+        summary = await sync_source(session, box, source)
+        await session.commit()
+        assert summary["ok"]
+        assert "error" in summary["snapshot"]
+
+    async with factory() as session:
+        row = await session.get(DataSourceCache, (source_id, "test-snapshot"))
+        assert row is not None
+        assert row.payload == {"version": "last-good"}
+        source = await session.get(DataSource, source_id)
+        assert source is not None
+        assert source.last_status == "ok"
+        assert source.last_sync_summary == summary

@@ -26,7 +26,10 @@ async def sync_source(db: AsyncSession, box: SecretBox, source: DataSource) -> d
         try:
             from ztnms.modules.datasources import transport
 
-            summary["snapshot"] = await transport.snapshot(db, box, source)
+            # Keep the successful connection check even if local cache writes fail.
+            async with db.begin_nested():
+                snapshot = await transport.snapshot(db, box, source)
+            summary["snapshot"] = snapshot
         except Exception as exc:  # the status is good; the snapshot can be retried
             log.warning("datasource_snapshot_failed", source=source.name, error=type(exc).__name__)
             summary["snapshot"] = {"error": type(exc).__name__}
