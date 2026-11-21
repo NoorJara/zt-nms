@@ -403,3 +403,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 }
 
 .page.topology-page { max-width: 105rem; }
+
+.topo-map-left { pointer-events: none; }
+.topo-map-left :is(input, summary, button, a, .topo-popover-body) { pointer-events: auto; }

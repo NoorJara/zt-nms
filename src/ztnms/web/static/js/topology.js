@@ -178,7 +178,21 @@
       bundled.get(key).data.members.push(d);
       return false;
     });
-    return { nodes: nodes, edges: edges.concat(Array.from(bundled.values()), membership) };
+    var drawEdges = edges.concat(Array.from(bundled.values()), membership).map(function (item) { return { ...item }; });
+    var parallels = new Map();
+    drawEdges.forEach(function (item) {
+      var d = item.data;
+      var key = JSON.stringify([d.source, d.target].sort());
+      if (!parallels.has(key)) { parallels.set(key, []); }
+      parallels.get(key).push(item);
+    });
+    parallels.forEach(function (pair) {
+      pair.forEach(function (item, index) {
+        var d = item.data;
+        item.data = { ...d, curve: (13 + index * 15) * (d.source < d.target ? 1 : -1) };
+      });
+    });
+    return { nodes: nodes, edges: drawEdges };
   }
 
   function brief(d) {
@@ -519,6 +533,7 @@
       keys.filter(Boolean).forEach(function (key) { expandedSites.add(key); });
       selectedId = id;
       render();
+      fitMap();
     }
     return cy.getElementById(id);
   }
@@ -628,7 +643,8 @@
         { selector: "node.context", style: { opacity: 0.55 } },
         { selector: "node.down", style: { shape: "round-rectangle" } },
         { selector: "edge", style: {
-          width: 1.5, "curve-style": "bezier", "line-color": function (e) { return EDGE[e.data("state")] || EDGE.unknown; },
+          width: 1.5, "curve-style": "unbundled-bezier",
+          "control-point-distances": "data(curve)", "control-point-weights": 0.5, "line-color": function (e) { return EDGE[e.data("state")] || EDGE.unknown; },
           "target-arrow-shape": "none" } },
         { selector: "edge.membership", style: {
           "line-color": "#a6b9c4", "line-style": "dashed", width: 1, "z-index": 0
