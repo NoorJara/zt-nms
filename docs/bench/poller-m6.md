@@ -397,3 +397,92 @@ la fase de arranque dentro del intervalo, usando marcas más cercanas
 al UDP para distinguir preparación de espera. Confirmar el efecto
 sobre SNMPv2c y la seguridad del estado de SNMPv3 antes de reutilizar
 clientes. Mantener la prueba de 50 y 60 s para la comparación.
+
+## Variación residual y reparto determinista
+
+La hora de `e721fe7` tuvo la misma cantidad de muestras por destino
+con agente (960 en cada una de 46 IP). Las cuatro IP mudas tuvieron
+60 trabajos y 960 errores de ítem cada una. Esto mide equidad de
+cobertura. La cadencia por IP se reconstruye de las trazas restando
+la persistencia medida de cada trabajo a su marca de finalización.
+La serie SQL de esa hora conserva los percentiles globales publicados.
+
+### Separación del primer GET
+
+```bash
+.venv/bin/python -u scripts/bench_poller.py --nodes 8 --live-lab --items 16 --client-probe --out /tmp/zt-m16-spread/client-probe.jsonl --exit-file /tmp/zt-m16-spread/client-probe.exit
+```
+
+Tres rondas por modo, 24 sesiones en serie y 24 en paralelo, dos GET
+por sesión. La resolución del destino, creación del motor, apertura
+del transporte, paso de despacho SNMP a `sendto` y recepción vía
+`datagram_received` se capturan en la misma traza. La apertura se
+solapa con parte de la preparación y despacho. Las marcas de UDP
+son del proceso y todavía incorporan el bucle de eventos.
+
+| Mediana de primer GET (ms) | Serie | Ocho concurrentes |
+| --- | ---: | ---: |
+| Crear cliente | 81,70 | 80,86 |
+| Crear target/resolución | 0,44 | 1.671,24 |
+| Preparación hasta despacho SNMP | 435,26 | 2.075,43 |
+| Apertura asíncrona del transporte | 430,64 | 1.909,30 |
+| Motor SNMP → entrega a UDP | 0,16 | 1.548,15 |
+| Primer envío UDP → recepción | 10,98 | 37,23 |
+| Segundo GET, preparación hasta despacho | 5,39 | 24,74 |
+| Segundo GET, UDP → recepción | 5,24 | 20,49 |
+
+Cada primer GET de los agentes del sondeo registró un envío y una
+recepción. La repetición con el mismo destino y perfil vuelve a
+pagar el coste al crear otro cliente en el mismo proceso y ronda.
+Reutilizar el cliente dentro de la misma sesión reduce la latencia.
+La prueba es v2c y no aísla la rotación de credencial en el mismo
+agente ni los pasos USM de v3. Los 18,07 s p95 de la hora anterior
+no contienen marcas UDP y su reparto interno no se puede reconstruir
+exactamente. La repetición instrumentada aporta ese desglose en la
+nueva condición de arranques repartidos.
+
+**Diseño candidato de reutilización.** Caché por proceso y shard,
+clave por dirección, puerto, protocolo, ID/revisión de credencial
+efectiva y contexto. La revisión puede usar `SnmpCredential.updated_at`
+en la resolución. Revalidar al adquirir, cerrar el cliente de una
+revisión vieja y abrir uno nuevo cuando cambien los permisos o el
+destino. Una sola operación por entrada y sin compartir estado USM
+entre dispositivos. LRU con tope de entradas, TTL de inactividad,
+cierre en cancelación inválida o parada y contadores de aciertos,
+evicciones, rotaciones y entradas activas. La prueba de esta fase
+conserva el cliente nuevo por trabajo, de modo que el reparto sea
+el cambio causal principal. Todavía falta validar la invalidación
+y la reutilización v3 antes de adoptar una caché.
+
+### Disponibilidad y backoff
+
+La disponibilidad vigente (ADR-033 D1) usa un GET de sysUpTime por
+SNMP. Si el shard vivo cubre el nodo, la lectura del poller aporta
+la evidencia a su intervalo efectivo. De lo contrario el worker
+usa la sonda de respaldo cada `ZTNMS_STATUS_CHECK_S` (300 s por
+defecto), timeout 2 s y sin reintentos. Nodos fuera de horario
+pueden seguir cubiertos por Base o Alarmas. En caso contrario los
+revisa la sonda de respaldo. No se identificó una sonda ICMP ni una
+ventana de mantenimiento del recolector.
+
+| Evidencia | Interpretación |
+| --- | --- |
+| Respuesta válida de sysUpTime | Responde por el acceso SNMP efectivo. |
+| Un timeout | Última lectura sin respuesta, evidencia transitoria. |
+| Silencio repetido | Advertencia de SNMP sin respuesta. Mantiene alerta con esa causa. |
+| Rechazo explícito de acceso | Advertencia de credencial/acceso, reinicia la racha de timeouts. Un timeout v2c no permite detectar community incorrecta. |
+| Fuera de horario | La política impide la recolección opcional en ese momento. |
+| Mantenimiento | Sin calendario aparte en la implementación revisada. |
+| Comando SSH/Telnet válido | Evidencia positiva de ese acceso, incluso cuando SNMP no contesta. Una configuración CLI no acredita conectividad. |
+
+Las señales anteriores no permiten confirmar indisponibilidad
+independiente a partir de silencio SNMP. El backoff se evaluó como
+hipótesis, sin aplicarlo a nodos reales ni al benchmark comparable.
+En un caso sintético de 60 ciclos de indisponibilidad confirmada
+independientemente, los saltos 1/2/4/8 realizarían 10 consultas de ítems
+(ciclos 0, 1, 3, 7, 15, 23, 31, 39, 47 y 55).
+La sonda crítica conservaría su ciclo. Una señal válida de recuperación
+liberaría la restricción en el siguiente offset elegible. Para activarlo
+faltan señal independiente, persistencia del estado y de la próxima
+comprobación, y pruebas del camino de recuperación. Ningún timeout
+se usa como prueba de caída física.

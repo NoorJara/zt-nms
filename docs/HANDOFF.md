@@ -4,6 +4,36 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## M16 · Variación residual y reparto de arranques
+
+Punto de recuperación posterior a `144cc99`. Usar las trazas existentes
+en `/tmp/zt-m16-deadline/50-deadline.jobs.jsonl`. Cada uno de los 46
+destinos con agente entregó 960 muestras, cuatro IP sin agente tuvieron
+960 errores de ítem cada una. Comparar la cadencia por IP y el patrón
+por intervalos de 5 s, además de los percentiles globales.
+
+El reparto candidato usa el hash de IP y carril sobre el intervalo
+nominal. Mantiene ancla persistida, prioridad y reservas. La traza
+opcional mide apertura/resolución de transporte y entrega/recepción UDP.
+El sondeo frío/caliente directo sobre ocho agentes terminó 0. Sin caché
+de sesiones. Se distinguen acceso SNMP rechazado, silencio transitorio
+y silencio repetido; la sonda actual es SNMP sysUpTime, no una prueba
+independiente de conectividad. Un backoff operativo necesita evidencia
+independiente válida y señal de recuperación.
+
+El 143 histórico pertenece al ejecutor. Su emisor no quedó registrado;
+la medición, las 3.000 finalizaciones y la limpieza se verificaron por
+separado. El nuevo ejecutor usa tmux independiente y escribe su código
+atómico después de `CLEANUP complete`. Control corto de ciclo y cierre
+0, pruebas dirigidas 48 (0). No interrumpir ni repetir la hora activa.
+
+Ruta de evidencia: `/tmp/zt-m16-spread`. El proceso secuencial es
+`run.sh` en tmux `-L zt-m16-spread`, sesión `m16-spread`.
+Recuperar `50-spread.{log,exit,json,jobs.jsonl,resources.jsonl}` y
+comparar con `analyze.py`. Antigravity revisó el diseño
+(`job-1795243169267-596278235`, 18.552 tokens). Recuperar revisión
+final. Desarrollo y demo siguen sirviendo su imagen anterior.
+
 ## M16 · Cadencia por vencimientos
 
 Continuación de `618cd84`, `5035c9e` y el sondeo `7760051`.

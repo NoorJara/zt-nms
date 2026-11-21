@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     web_port: Port = 8480
 
     poller_max_inflight: int = Field(default=500, ge=1)
+    poller_spread_starts: bool = True
     poller_per_node: int = Field(default=1, ge=1)
     poller_cli_sessions: int = Field(default=5, ge=1)  # simultaneous CLI reads of items (C2)
     # a CLI job waits at most this long for a CLI slot, then it is recorded as an error of its own

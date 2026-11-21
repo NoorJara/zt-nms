@@ -17,11 +17,11 @@ def test_answering_node_is_up() -> None:
     assert step().status == "up"
 
 
-def test_one_lost_check_keeps_the_state_two_make_it_down() -> None:
+def test_one_lost_check_keeps_the_state_two_warn() -> None:
     first = step(answered=False, ticks=None)
     assert (first.status, first.fail_count) == ("up", 1)
     second = step(answered=False, ticks=None, fail_count=1)
-    assert (second.status, second.fail_count) == ("down", 2)
+    assert (second.status, second.fail_count) == ("warning", 2)
     assert step(previous="down", fail_count=2).status == "up"  # it came back
 
 
@@ -30,3 +30,14 @@ def test_reboot_and_failed_stage_are_warnings() -> None:
     assert step(ticks=DAY, previous_ticks=DAY + 500).status == "warning"  # counter went backwards
     assert step(stage_failed=True).status == "warning"
     assert step(ticks=90 * 100, previous_ticks=None).status == "warning"  # just booted
+
+
+def test_explicit_credentials_do_not_extend_a_timeout_streak() -> None:
+    from ztnms.modules.snmp.client import ErrorKind
+
+    result = step(answered=False, fail_count=6, failure_kind=ErrorKind.AUTH_FAILURE)
+    assert (result.status, result.fail_count) == ("warning", 0)
+    assert result.reason == "acceso SNMP rechazado"
+    timeout = step(answered=False, fail_count=result.fail_count, failure_kind=ErrorKind.TIMEOUT)
+    assert timeout.fail_count == 1
+    assert step(previous="warning", fail_count=1).status == "up"

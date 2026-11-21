@@ -237,7 +237,7 @@ async def test_counter_wrap_reset_and_reboot_over_polls(
     assert len(await _samples(fac, ids["if.out_octets"])) == 1
 
 
-async def test_unreachable_node_errors_down_state_and_cycle_stats(
+async def test_unreachable_node_errors_warning_and_cycle_stats(
     fac: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:
     async with fac() as db:
@@ -253,7 +253,9 @@ async def test_unreachable_node_errors_down_state_and_cycle_stats(
         assert item.last_error == "tiempo de espera agotado"
         n = await db.get(Node, node.id)
         assert n is not None
-        assert n.mon_status == "down"  # two lost checks, like the sysUpTime check
+        assert (
+            n.mon_status == "warning"
+        )  # repeated SNMP silence does not prove physical reachability
     await p.flush_stats()
     async with fac() as db:
         cycles = (await db.execute(select(PollerCycle))).scalars().all()
@@ -465,3 +467,39 @@ async def test_deadline_survives_late_read_and_restart_without_catchup(
         jobs = await runner.plan(db, settings, now=anchor + timedelta(seconds=360))
         assert len(jobs) == 1
         assert jobs[0].items[0].due_at == anchor + timedelta(seconds=360)
+
+
+def test_phase_spread_is_stable_and_covers_the_interval() -> None:
+    hosts = [f"172.31.29.{i}" for i in range(30, 80)]
+    phases = {host: runner.phase_offset(host, "snmp", 60) for host in hosts}
+    assert phases == {host: runner.phase_offset(host, "snmp", 60) for host in reversed(hosts)}
+    assert min(phases.values()) < 10
+    assert max(phases.values()) > 48
+    assert len(set(phases.values())) > 25
+
+
+async def test_restart_keeps_phase_and_waits_for_each_hosts_release(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    settings = settings.model_copy(update={"poller_spread_starts": True})
+    nominal = datetime(2026, 1, 1, tzinfo=UTC)
+    host = "172.31.10.243"
+    offset = runner.phase_offset(host, "snmp", 60)
+    assert offset > 0
+    async with fac() as db:
+        await _node(db, host, [("cpu.usage", CPU, "gauge", {})], interval=60)
+        await db.execute(text("UPDATE monitored_item SET poll_slot_at = :slot"), {"slot": nominal})
+        await db.commit()
+        for round_no in (1, 7):
+            due = nominal + timedelta(minutes=round_no)
+            eligible = due + timedelta(seconds=offset)
+            assert not await runner.plan(db, settings, now=eligible - timedelta(milliseconds=1))
+            jobs = await runner.plan(db, settings, now=eligible)
+            assert len(jobs) == 1
+            assert jobs[0].host == host
+            assert jobs[0].items[0].offset_s == offset
+            slot, skipped = runner.advance_slot(
+                jobs[0].items[0].due_at or nominal, eligible - timedelta(seconds=offset), 60
+            )
+            assert slot == due
+            assert skipped == round_no - 1

@@ -10,6 +10,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from hashlib import blake2s
 from typing import Any
 
 from sqlalchemy import bindparam, select, text
@@ -45,6 +46,7 @@ class PollItem:
     window: str | None = None
     due_at: datetime | None = None
     interval_s: int = 0
+    offset_s: int = 0
 
 
 @dataclass(slots=True)
@@ -76,6 +78,8 @@ class Reading:
     error: str | None = None
     values: dict[str, Value] = field(default_factory=dict)
     item_errors: dict[str, str] = field(default_factory=dict)  # key -> why this item has no value
+    failure_kind: ErrorKind | None = None
+    configured: bool = True
 
 
 @dataclass(slots=True)
@@ -101,6 +105,8 @@ class JobResult:
     commit_ms: float = 0.0
     coalesced: int = 0
     schedule: list[PollItem] = field(default_factory=list)
+    failure_kind: ErrorKind | None = None
+    configured: bool = True
     started_at: datetime | None = None
 
 
@@ -122,13 +128,14 @@ async def snmp_reader(job: NodeJob) -> Reading:
     earlier ones returned: the node's reachability (some request was answered) is kept apart from
     the error of each affected item (``item_errors``)."""
     if job.profile is None:
-        return Reading(False, "sin credencial SNMP")
+        return Reading(False, "sin credencial SNMP", configured=False)
     oids = [SYS_UPTIME, *sorted({norm_oid(i.oid) for i in job.items})]
     chunks = [oids[i : i + PDU_SIZE] for i in range(0, len(oids), PDU_SIZE)]
     values: dict[str, Value] = {}
     item_errors: dict[str, str] = {}
     answered = False
     first_error = "tiempo de espera agotado"
+    failure_kind = ErrorKind.TIMEOUT
     try:
         async with SnmpClient(
             job.host, job.profile, timeout=job.timeout_s, retries=job.retries, timing=job.trace.snmp
@@ -139,6 +146,7 @@ async def snmp_reader(job: NodeJob) -> Reading:
                 except SnmpError as exc:
                     if not answered and not item_errors:
                         first_error = exc.message
+                        failure_kind = exc.kind
                     if exc.kind in _ANSWERED_WITH_ERROR:
                         answered = True  # the device replied: only this request's items are lost
                         for oid in chunk:
@@ -152,11 +160,11 @@ async def snmp_reader(job: NodeJob) -> Reading:
                 answered = True
                 values.update({norm_oid(k): v for k, v in got.items()})
     except SnmpError as exc:  # opening the client failed: nothing was read
-        return Reading(False, exc.message)
+        return Reading(False, exc.message, failure_kind=exc.kind)
     except (TimeoutError, OSError):
         return Reading(False, "tiempo de espera agotado")
     if not answered:
-        return Reading(False, first_error)
+        return Reading(False, first_error, failure_kind=failure_kind)
     return Reading(True, None, values, item_errors)
 
 
@@ -176,7 +184,7 @@ DUE_SQL = text(
     SELECT m.id AS monitored_id, c.id AS item_id, c.node_id, c.oid, c.value_type, c.metric_key,
            c.category, c.attrs, n.site_id, n.role, n.vendor, n.attrs->>'import_batch' AS batch,
            COALESCE(c.attrs->>'source', 'snmp') AS source,
-           timing.interval_s, due.at AS due_at,
+           timing.interval_s, due.at AS due_at, m.created_at, host(n.mgmt_ip) AS host,
            COALESCE(EXTRACT(EPOCH FROM (CAST(:now AS timestamptz) - due.at)), 0) AS lag_s
     FROM monitored_item m
     JOIN catalog_item c ON c.id = m.catalog_item_id
@@ -197,6 +205,12 @@ DUE_SQL = text(
     ORDER BY c.node_id, c.id
     """  # noqa: S608 - a module constant, not input
 ).bindparams(bindparam("now", value=None))
+
+
+def phase_offset(host: str, lane: str, interval_s: int) -> int:
+    """Stable per address and lane. Leave two seconds for ordinary tick granularity."""
+    bucket = int.from_bytes(blake2s(f"{host}/{lane}".encode(), digest_size=4).digest(), "big")
+    return bucket % max(1, interval_s - 2)
 
 
 async def plan(
@@ -252,6 +266,17 @@ async def plan(
             )
             if not weekly.permits(window, now):
                 continue
+        due_at = r["due_at"]
+        lag_s = max(0.0, float(r["lag_s"]))
+        offset = 0
+        if settings.poller_spread_starts:
+            due_at = due_at or r["created_at"]
+            offset = phase_offset(r["host"], kind, r["interval_s"])
+            current, _ = advance_slot(due_at, now, r["interval_s"])
+            eligible_at = current + timedelta(seconds=offset)
+            if now < eligible_at:
+                continue
+            lag_s = (now - eligible_at).total_seconds()
         if r["category"] in weekly.CRITICAL:
             priority.add((r["node_id"], kind))
         by_node.setdefault((r["node_id"], kind), []).append(
@@ -262,11 +287,12 @@ async def plan(
                 r["value_type"],
                 r["metric_key"],
                 dict(r["attrs"] or {}),
-                max(0.0, float(r["lag_s"])),
+                lag_s,
                 kind,
                 window,
-                r["due_at"],
+                due_at,
                 r["interval_s"],
+                offset,
             )
         )
     if not by_node:
@@ -350,7 +376,16 @@ def _int(value: Value) -> int | None:
 
 
 def interpret(job: NodeJob, reading: Reading, baselines: Baselines, now_epoch: float) -> JobResult:
-    res = JobResult(job.node_id, reading.ok, reading.error, None, lag_s=job.lag_s, kind=job.kind)
+    res = JobResult(
+        job.node_id,
+        reading.ok,
+        reading.error,
+        None,
+        lag_s=job.lag_s,
+        kind=job.kind,
+        failure_kind=reading.failure_kind,
+        configured=reading.configured,
+    )
     if not reading.ok:
         res.errors = len(job.items)
         res.last = [
@@ -444,15 +479,18 @@ async def store(
                 node,
                 answered=res.answered,
                 ticks=res.uptime_ticks,
-                unmonitored=False,
+                unmonitored=not res.configured,
                 stage_failed=failed,
+                failure_kind=res.failure_kind,
             )
         slots = {}
         through = datetime.now(UTC)
         for item in res.schedule:
             if item.interval_s > 0:
                 slot, skipped = advance_slot(
-                    item.due_at or res.started_at or at, through, item.interval_s
+                    item.due_at or res.started_at or at,
+                    through - timedelta(seconds=item.offset_s),
+                    item.interval_s,
                 )
                 slots[item.monitored_id] = slot
                 res.coalesced += skipped

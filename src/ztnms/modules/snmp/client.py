@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from pysnmp.carrier.asyncio.dgram.udp import UdpAsyncioTransport
 from pysnmp.hlapi.v3arch.asyncio import (
     CommunityData,
     ContextData,
@@ -181,6 +182,14 @@ class SnmpTiming:
     network_wait_ms: float = 0.0
     response_ms: float = 0.0
     dispatches: int = 0
+    target_ms: float = 0.0
+    transport_open_ms: float = 0.0
+    udp_dispatch_ms: float = 0.0
+    udp_wait_ms: float = 0.0
+    udp_sends: int = 0
+    udp_receives: int = 0
+    first_udp_at: float | None = None
+    last_datagram_at: float | None = None
     sent_at: float | None = None
     received_at: float | None = None
 
@@ -200,6 +209,52 @@ class SnmpTiming:
         self.prepare_ms += (sent - started) * 1000
         self.network_wait_ms += (received - sent) * 1000
         self.response_ms += (finished - received) * 1000
+        if self.first_udp_at is not None:
+            self.udp_dispatch_ms += (self.first_udp_at - sent) * 1000
+            udp_end = self.last_datagram_at if self.last_datagram_at is not None else finished
+            self.udp_wait_ms += (udp_end - self.first_udp_at) * 1000
+
+
+class _ObservedSocket:
+    def __init__(self, transport: Any, timing: SnmpTiming) -> None:
+        self.transport = transport
+        self.timing = timing
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.transport, name)
+
+    def sendto(self, data: bytes, addr: Any = None) -> None:
+        self.timing.udp_sends += 1
+        if self.timing.first_udp_at is None:
+            self.timing.first_udp_at = time.monotonic()
+        self.timing.last_datagram_at = None
+        self.transport.sendto(data, addr)
+
+
+class _ObservedUdp(UdpAsyncioTransport):  # type: ignore[misc]
+    def __init__(self, timing: SnmpTiming) -> None:
+        super().__init__()
+        self.timing = timing
+        self.opened_at = time.monotonic()
+
+    def connection_made(self, transport: Any) -> None:
+        self.timing.transport_open_ms += (time.monotonic() - self.opened_at) * 1000
+        super().connection_made(_ObservedSocket(transport, self.timing))
+
+    def datagram_received(self, datagram: bytes, transport_address: Any) -> None:
+        self.timing.udp_receives += 1
+        self.timing.last_datagram_at = time.monotonic()
+        super().datagram_received(datagram, transport_address)
+
+
+class _ObservedTarget(UdpTransportTarget):  # type: ignore[misc]
+    def __init__(self, *args: Any, timing: SnmpTiming, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.timing = timing
+
+    def open_client_mode(self) -> Any:
+        self.transport = _ObservedUdp(self.timing).open_client_mode(self.iface)
+        return self.transport
 
 
 class SnmpClient:
@@ -245,9 +300,19 @@ class SnmpClient:
         self._engine.close_dispatcher()
 
     async def _target(self) -> UdpTransportTarget:
-        return await UdpTransportTarget.create(
-            (self.host, self.port), timeout=self.timeout, retries=self.retries
-        )
+        timing = self._timing
+        address = (self.host, self.port)
+        if timing is None:
+            return await UdpTransportTarget.create(
+                address, timeout=self.timeout, retries=self.retries
+            )
+        started = time.monotonic()
+        try:
+            return await _ObservedTarget.create(
+                address, timeout=self.timeout, retries=self.retries, timing=timing
+            )
+        finally:
+            timing.target_ms += (time.monotonic() - started) * 1000
 
     async def get(self, oids: Sequence[str]) -> dict[str, str | int | None]:
         """GET several OIDs in one PDU. Missing objects map to None."""
@@ -255,6 +320,7 @@ class SnmpClient:
         if timing is None:
             return await self._get(oids)
         timing.sent_at = timing.received_at = None
+        timing.first_udp_at = timing.last_datagram_at = None
         started = time.monotonic()
         try:
             return await self._get(oids)

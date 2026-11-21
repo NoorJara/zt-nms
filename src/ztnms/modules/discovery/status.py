@@ -4,7 +4,8 @@ current ``mon_status``:
 
 * ``up``          answers, no recent reboot and no failed pipeline stage;
 * ``warning``     answers but rebooted within the last hour, or a pipeline stage failed;
-* ``down``        did not answer twice in a row (one lost check keeps the previous state);
+* repeated silence or an explicit SNMP access error is a warning; this check cannot prove
+  physical or independent network unreachability;
 * ``unmonitored`` no SNMP credential applies.
 """
 
@@ -27,12 +28,19 @@ from ztnms.core.inventory import SnmpProfile
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, NodeStage, Policy
 from ztnms.core.modules import WorkerContext
-from ztnms.modules.snmp.client import SnmpClient, SnmpError
+from ztnms.modules.snmp.client import ErrorKind, SnmpClient, SnmpError
 
 log = get_logger("ztnms.status")
 SYS_UPTIME = "1.3.6.1.2.1.1.3.0"
 RECENT_REBOOT_TICKS = 3600 * 100  # TimeTicks are 1/100 s
-DOWN_AFTER_FAILURES = 2
+WARN_AFTER_FAILURES = 2
+ACCESS_FAILURES = {
+    ErrorKind.UNKNOWN_USER,
+    ErrorKind.AUTH_FAILURE,
+    ErrorKind.DECRYPTION,
+    ErrorKind.SECURITY_LEVEL,
+    ErrorKind.NO_ACCESS,
+}
 PARALLEL = 20
 LABELS = {"up": "UP", "down": "DOWN", "warning": "WARNING", "unmonitored": "sin monitorear"}
 
@@ -52,13 +60,22 @@ def next_status(
     ticks: int | None,
     previous_ticks: int | None,
     stage_failed: bool,
+    failure_kind: ErrorKind | None = None,
 ) -> Next:
     """The state machine, pure (unit tested)."""
     if not answered:
+        if failure_kind in ACCESS_FAILURES:
+            return Next("warning", 0, "acceso SNMP rechazado")
+        if failure_kind not in (None, ErrorKind.TIMEOUT):
+            return Next("warning", 0, "consulta SNMP fallida")
         fails = fail_count + 1
-        if fails >= DOWN_AFTER_FAILURES:
-            return Next("down", fails, "no responde por SNMP")
-        return Next(previous if previous != "unmonitored" else "unmonitored", fails)
+        if fails >= WARN_AFTER_FAILURES:
+            return Next("warning", fails, "SNMP sin respuesta en consultas consecutivas")
+        return Next(
+            previous if previous != "down" else "warning",
+            fails,
+            "SNMP sin respuesta en la última consulta",
+        )
     rebooted = ticks is not None and previous_ticks is not None and ticks < previous_ticks
     if rebooted or (ticks is not None and ticks < RECENT_REBOOT_TICKS):
         return Next("warning", 0, "reinicio reciente")
@@ -151,25 +168,29 @@ async def check_all(
         await db.commit()
     sem = asyncio.Semaphore(PARALLEL)
 
-    async def one(node_id: int, profile: SnmpProfile) -> tuple[int, int | None, bool]:
+    async def one(
+        node_id: int, profile: SnmpProfile
+    ) -> tuple[int, int | None, bool, ErrorKind | None]:
         async with factory() as db:
             node = await db.get(Node, node_id)
         if node is None:
-            return node_id, None, False
+            return node_id, None, False, None
         async with sem:
             try:
-                return node_id, await _get_ticks(node, profile, 2.0), True
-            except (SnmpError, TimeoutError, OSError):
-                return node_id, None, False
+                return node_id, await _get_ticks(node, profile, 2.0), True, None
+            except SnmpError as exc:
+                return node_id, None, False, exc.kind
+            except (TimeoutError, OSError):
+                return node_id, None, False, ErrorKind.TIMEOUT
 
     results = await asyncio.gather(*(one(i, p) for i, p in jobs))
     async with factory() as db:
-        for node_id, ticks, answered in results:
+        for node_id, ticks, answered, failure_kind in results:
             found = await db.get(Node, node_id)
             if found is not None:
                 await apply_status(
                     db, found, answered=answered, ticks=ticks, unmonitored=False,
-                    stage_failed=node_id in failed,
+                    stage_failed=node_id in failed, failure_kind=failure_kind,
                 )  # fmt: skip
         await purge(db, settings.event_retention_days)
         await db.commit()
@@ -187,6 +208,7 @@ async def apply_status(
     ticks: int | None,
     unmonitored: bool,
     stage_failed: bool,
+    failure_kind: ErrorKind | None = None,
 ) -> None:
     now = datetime.now(UTC)
     previous = node.mon_status
@@ -200,6 +222,7 @@ async def apply_status(
             ticks=ticks,
             previous_ticks=node.mon_uptime_ticks,
             stage_failed=stage_failed,
+            failure_kind=failure_kind,
         )
     node.mon_fail_count = new.fail_count
     node.mon_status_at = now

@@ -27,6 +27,7 @@ import sys
 import tempfile
 import time
 from contextlib import ExitStack
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
@@ -204,11 +205,14 @@ async def run_isolated(
             sim = "zt-lab-topo" if args.live_lab else lab_name
             return await measure(args, settings, nodes, responsive, sim)
         finally:
-            if container_created:
-                docker("rm", "-f", lab_name, check=False)
-            if network_created:
-                docker("network", "rm", lab_name, check=False)
-            await admin(settings, f'DROP DATABASE "{SCRATCH}" WITH (FORCE)')
+            try:
+                if container_created:
+                    docker("rm", "-f", lab_name)
+                if network_created:
+                    docker("network", "rm", lab_name)
+            finally:
+                await admin(settings, f'DROP DATABASE "{SCRATCH}" WITH (FORCE)')
+            print("CLEANUP complete", flush=True)
 
 
 async def probe(ip: str, community: str, oids: list[str], settings: Settings) -> None:
@@ -228,13 +232,19 @@ async def measure_client(
         ip, community, _, oids = node
         profile = bench.profile_for("v2c", community, "")
         started = time.monotonic()
+        timing = SnmpTiming()
         client = bench.SnmpClient(
-            ip, profile, timeout=settings.poller_timeout_s, retries=settings.poller_retries
+            ip,
+            profile,
+            timeout=settings.poller_timeout_s,
+            retries=settings.poller_retries,
+            timing=timing,
         )
         opened = time.monotonic()
         async with client:
             first = await client.get([SYS_UPTIME, *oids])
             first_finished = time.monotonic()
+            cold = asdict(timing)
             second = await client.get([SYS_UPTIME, *oids])
             second_finished = time.monotonic()
         finished = time.monotonic()
@@ -242,6 +252,8 @@ async def measure_client(
             "mode": mode,
             "ip": ip,
             "engine_ms": 1000 * (opened - started),
+            "cold": cold,
+            "warm": {k: v - cold[k] for k, v in asdict(timing).items() if k.endswith("_ms")},
             "first_get_ms": 1000 * (first_finished - opened),
             "reused_get_ms": 1000 * (second_finished - first_finished),
             "close_ms": 1000 * (finished - second_finished),
@@ -336,6 +348,12 @@ class ObservedPoller(Poller):
             snmp_network_wait_ms=timing.network_wait_ms if timing else 0,
             snmp_response_ms=timing.response_ms if timing else 0,
             snmp_dispatches=timing.dispatches if timing else 0,
+            target_ms=timing.target_ms if timing else 0,
+            transport_open_ms=timing.transport_open_ms if timing else 0,
+            udp_dispatch_ms=timing.udp_dispatch_ms if timing else 0,
+            udp_wait_ms=timing.udp_wait_ms if timing else 0,
+            udp_sends=timing.udp_sends if timing else 0,
+            udp_receives=timing.udp_receives if timing else 0,
             oldest_due_at=min(
                 (item.due_at.isoformat() for item in job.items if item.due_at), default=None
             ),
@@ -523,15 +541,22 @@ async def measure(
                 )
             )
         ).all()
-        gaps = list(
-            await db.scalars(
+        gap_rows = (
+            await db.execute(
                 text("""
-            SELECT EXTRACT(EPOCH FROM time - previous)::float
-            FROM (SELECT time, lag(time) OVER (PARTITION BY item_id ORDER BY time) AS previous
-                  FROM sample) intervals WHERE previous IS NOT NULL
+            SELECT host(n.mgmt_ip), EXTRACT(EPOCH FROM time - previous)::float
+            FROM (SELECT item_id, time, lag(time) OVER (PARTITION BY item_id ORDER BY time) AS previous
+                  FROM sample) intervals
+            JOIN catalog_item c ON c.id = intervals.item_id
+            JOIN node n ON n.id = c.node_id
+            WHERE previous IS NOT NULL
         """)
             )
-        )
+        ).all()
+        gaps = [gap for _host, gap in gap_rows]
+        gaps_by_host = {}
+        for host, gap in gap_rows:
+            gaps_by_host.setdefault(host, []).append(gap)
         after = await database_metrics(db)
         total = (await db.execute(text("SELECT count(*) FROM sample"))).scalar_one()
     weighted_duration_ms = jobs = 0
@@ -562,6 +587,7 @@ async def measure(
     sample_pct = 100 * total / max(expected, 1)
     metrics = {
         "protocol": "SNMP v2c",
+        "spread_starts": settings.poller_spread_starts,
         "accounting": accounting,
         "interval_s": args.interval,
         "elapsed_s": round(elapsed, 2),
@@ -582,6 +608,11 @@ async def measure(
             0, args.nodes * args.items * args.cycles - sum(j["items"] for j in job_data)
         ),
         "cadence_s": percentiles(gaps),
+        "cadence_by_node": {host: percentiles(values) for host, values in gaps_by_host.items()},
+        "cadence_buckets": {
+            str(bound): sum(gap <= bound for gap in gaps)
+            for bound in (45, 50, 55, 60, 65, 70, 75, 80, 90, 120)
+        },
         "cadence_points": len(gaps),
         "phases": {
             key: percentiles([job[key] for job in job_data])
@@ -596,6 +627,10 @@ async def measure(
                 "snmp_prepare_ms",
                 "snmp_network_wait_ms",
                 "snmp_response_ms",
+                "target_ms",
+                "transport_open_ms",
+                "udp_dispatch_ms",
+                "udp_wait_ms",
                 "pool_ms",
                 "sql_ms",
                 "commit_ms",
@@ -663,5 +698,17 @@ if __name__ == "__main__":
         help="write the read-only SNMP client comparison as JSONL",
     )
     ap.add_argument("--db-container", default="zt-db")
+    ap.add_argument("--exit-file", type=Path, help="atomic exit status written after cleanup")
+    args = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
-    sys.exit(asyncio.run(main(ap.parse_args())))
+    code = 1
+    try:
+        code = asyncio.run(main(args))
+    except KeyboardInterrupt:
+        code = 130
+    finally:
+        if args.exit_file:
+            temporary = args.exit_file.with_suffix(".tmp")
+            temporary.write_text(f"{code}\n", encoding="utf-8")
+            temporary.replace(args.exit_file)
+    sys.exit(code)
