@@ -22,6 +22,20 @@ El tour público devolvió la portada y los iframes en Chromium; el
 capítulo “Network Mapping” no se pudo inspeccionar. La comparación
 visual específica con ese capítulo queda por hacer.
 
+Checkpoint `ff70f5a` instalado en ambas instancias con la misma
+imagen `sha256:684cf553a2836e720f4f037f213ebda95eeecd6219af97cb9bcfc6b4a9c31163`.
+`make up` y `operator_demo.sh up` devolvieron 0, ambas migraciones 0
+y `/health/ready` HTTP 200 en :8480 y :8496. Chromium desde Inicio
+como operador temporal (0), 1440/1040/390 px y táctil emulado a
+390 px. API sin interceptar: desarrollo vacío y demo con 5 nodos
+en el grafo guardado. Capturas y log en
+`/tmp/zt-m13-map-deployed/proof.5EoQ6O`. Laboratorio vivo (0) aparte
+validó LLDP SSH/Telnet, puertos SNMP y fallos parciales.
+Antigravity tester no produjo revisión válida de B. El primer intento
+`job-1795277384122-596278239` fue denegado al listar por terminal.
+El segundo `job-1795277461198-596278240`, solo lectura, agotó su
+plazo sin respuesta. Permisos del puente sin cambios.
+
 Siguiente subbloque: agrupación inicial por sitio y evidencia agregada
 sin contar nodos sin verificar como caídos. Luego impacto, frescura y
 alertas por fuente, capas restantes, teclado/táctil y medición de
