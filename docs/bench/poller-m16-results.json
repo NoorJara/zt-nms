@@ -1,0 +1,1339 @@
+{
+  "revision": "618cd84",
+  "profile": "16 numeric items and a sysUpTime per job",
+  "oids_by_recording": {
+    "librenms/vrp_ne8000-m8.snmprec": [
+      "1.3.6.1.2.1.2.2.1.3.1",
+      "1.3.6.1.2.1.2.2.1.3.2",
+      "1.3.6.1.2.1.2.2.1.3.3",
+      "1.3.6.1.2.1.2.2.1.3.4",
+      "1.3.6.1.2.1.2.2.1.3.16",
+      "1.3.6.1.2.1.2.2.1.3.17",
+      "1.3.6.1.2.1.2.2.1.3.18",
+      "1.3.6.1.2.1.2.2.1.3.19",
+      "1.3.6.1.2.1.2.2.1.3.20",
+      "1.3.6.1.2.1.2.2.1.3.21",
+      "1.3.6.1.2.1.2.2.1.3.22",
+      "1.3.6.1.2.1.2.2.1.3.23",
+      "1.3.6.1.2.1.2.2.1.3.24",
+      "1.3.6.1.2.1.2.2.1.3.25",
+      "1.3.6.1.2.1.2.2.1.3.54",
+      "1.3.6.1.2.1.2.2.1.3.62"
+    ],
+    "librenms/vrp_ne.snmprec": [
+      "1.3.6.1.2.1.2.2.1.3.1",
+      "1.3.6.1.2.1.2.2.1.3.2",
+      "1.3.6.1.2.1.2.2.1.3.3",
+      "1.3.6.1.2.1.2.2.1.3.4",
+      "1.3.6.1.2.1.2.2.1.3.10",
+      "1.3.6.1.2.1.2.2.1.3.11",
+      "1.3.6.1.2.1.2.2.1.3.12",
+      "1.3.6.1.2.1.2.2.1.3.13",
+      "1.3.6.1.2.1.2.2.1.3.14",
+      "1.3.6.1.2.1.2.2.1.3.15",
+      "1.3.6.1.2.1.2.2.1.3.16",
+      "1.3.6.1.2.1.2.2.1.3.17",
+      "1.3.6.1.2.1.2.2.1.3.18",
+      "1.3.6.1.2.1.2.2.1.3.19",
+      "1.3.6.1.2.1.2.2.1.3.20",
+      "1.3.6.1.2.1.2.2.1.3.21"
+    ],
+    "librenms/ericsson-ipos_ssr8020.snmprec": [
+      "1.3.6.1.2.1.2.2.1.3.1",
+      "1.3.6.1.2.1.2.2.1.3.2",
+      "1.3.6.1.2.1.2.2.1.3.3",
+      "1.3.6.1.2.1.2.2.1.3.4",
+      "1.3.6.1.2.1.2.2.1.3.5",
+      "1.3.6.1.2.1.2.2.1.3.6",
+      "1.3.6.1.2.1.2.2.1.3.7",
+      "1.3.6.1.2.1.2.2.1.3.8",
+      "1.3.6.1.2.1.2.2.1.3.9",
+      "1.3.6.1.2.1.2.2.1.3.10",
+      "1.3.6.1.2.1.2.2.1.3.11",
+      "1.3.6.1.2.1.2.2.1.3.12",
+      "1.3.6.1.2.1.2.2.1.3.13",
+      "1.3.6.1.2.1.2.2.1.3.14",
+      "1.3.6.1.2.1.2.2.1.3.15",
+      "1.3.6.1.2.1.2.2.1.3.16"
+    ],
+    "synthetic/huawei-atn-sim.snmprec": [
+      "1.3.6.1.2.1.2.2.1.1.1",
+      "1.3.6.1.2.1.2.2.1.1.2",
+      "1.3.6.1.2.1.2.2.1.1.3",
+      "1.3.6.1.2.1.2.2.1.1.4",
+      "1.3.6.1.2.1.2.2.1.1.5",
+      "1.3.6.1.2.1.2.2.1.1.6",
+      "1.3.6.1.2.1.2.2.1.1.7",
+      "1.3.6.1.2.1.2.2.1.1.8",
+      "1.3.6.1.2.1.2.2.1.3.1",
+      "1.3.6.1.2.1.2.2.1.3.2",
+      "1.3.6.1.2.1.2.2.1.3.3",
+      "1.3.6.1.2.1.2.2.1.3.4",
+      "1.3.6.1.2.1.2.2.1.3.5",
+      "1.3.6.1.2.1.2.2.1.3.6",
+      "1.3.6.1.2.1.2.2.1.3.7",
+      "1.3.6.1.2.1.2.2.1.3.8"
+    ],
+    "librenms/raisecom-ros.snmprec": [
+      "1.3.6.1.2.1.2.2.1.3.268435456",
+      "1.3.6.1.2.1.2.2.1.3.272637955",
+      "1.3.6.1.2.1.2.2.1.3.272637959",
+      "1.3.6.1.2.1.2.2.1.3.272637963",
+      "1.3.6.1.2.1.2.2.1.3.272637967",
+      "1.3.6.1.2.1.2.2.1.3.272646147",
+      "1.3.6.1.2.1.2.2.1.3.272646151",
+      "1.3.6.1.2.1.2.2.1.3.272646155",
+      "1.3.6.1.2.1.2.2.1.3.272646159",
+      "1.3.6.1.2.1.2.2.1.3.272646163",
+      "1.3.6.1.2.1.2.2.1.3.272646167",
+      "1.3.6.1.2.1.2.2.1.3.272646171",
+      "1.3.6.1.2.1.2.2.1.3.272646175",
+      "1.3.6.1.2.1.2.2.1.3.272646179",
+      "1.3.6.1.2.1.2.2.1.3.272646183",
+      "1.3.6.1.2.1.2.2.1.3.272646187"
+    ],
+    "synthetic/ericsson-minilink-ficticio.snmprec": [
+      "1.3.6.1.2.1.2.2.1.1.101",
+      "1.3.6.1.2.1.2.2.1.1.201",
+      "1.3.6.1.2.1.2.2.1.1.202",
+      "1.3.6.1.2.1.2.2.1.1.301",
+      "1.3.6.1.2.1.2.2.1.3.101",
+      "1.3.6.1.2.1.2.2.1.3.201",
+      "1.3.6.1.2.1.2.2.1.3.202",
+      "1.3.6.1.2.1.2.2.1.3.301",
+      "1.3.6.1.2.1.2.2.1.4.101",
+      "1.3.6.1.2.1.2.2.1.4.201",
+      "1.3.6.1.2.1.2.2.1.4.202",
+      "1.3.6.1.2.1.2.2.1.4.301",
+      "1.3.6.1.2.1.2.2.1.5.101",
+      "1.3.6.1.2.1.2.2.1.5.201",
+      "1.3.6.1.2.1.2.2.1.5.202",
+      "1.3.6.1.2.1.2.2.1.5.301"
+    ]
+  },
+  "runs": {
+    "08-live": {
+      "protocol": "SNMP v2c",
+      "interval_s": 60,
+      "elapsed_s": 900.08,
+      "duration_s": 900,
+      "nodes": 8,
+      "items_per_node": 16,
+      "node_manifest": [
+        {
+          "ip": "172.31.10.110",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.10.111",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.10.112",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.10.113",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.10.114",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.10.115",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.10.116",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.10.117",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        }
+      ],
+      "expected_responsive_samples": 1920,
+      "expected_timeout_attempts": 0,
+      "samples": 1792,
+      "sample_pct": 93.333,
+      "errors": 0,
+      "attempted_items": 1792,
+      "expected_unattempted_items": 128,
+      "cadence_s": {
+        "p50": 64.8652,
+        "p95": 65.0858,
+        "max": 65.0935
+      },
+      "cadence_points": 1664,
+      "phases": {
+        "lag_s": {
+          "p50": 0.3082,
+          "p95": 0.3992,
+          "max": 0.4454
+        },
+        "queue_ms": {
+          "p50": 313.9558,
+          "p95": 656.5681,
+          "max": 809.5393
+        },
+        "read_ms": {
+          "p50": 4188.7383,
+          "p95": 4543.425,
+          "max": 4628.5245
+        },
+        "process_ms": {
+          "p50": 0.0393,
+          "p95": 0.066,
+          "max": 0.0725
+        },
+        "persist_ms": {
+          "p50": 54.958,
+          "p95": 132.4147,
+          "max": 171.6361
+        }
+      },
+      "response_phases": {
+        "ok": {
+          "p50": 4188.7383,
+          "p95": 4543.425,
+          "max": 4628.5245
+        },
+        "failed": null
+      },
+      "postgres_delta": {
+        "bytes": 483328,
+        "xact_commit": 389,
+        "xact_rollback": 1034,
+        "blks_read": 24,
+        "blks_hit": 217374,
+        "temp_bytes": 0,
+        "deadlocks": 0
+      },
+      "cpu_pct_one_core": 7.33,
+      "rss_peak_mib": 150.0,
+      "active_peak": 8,
+      "waiting_peak": 8,
+      "pdu_size": 20,
+      "timeout_s": 3.0,
+      "retries": 1,
+      "limit": 500,
+      "stopped": null,
+      "groups": {
+        "responsive": {
+          "jobs": 112,
+          "errors": 0,
+          "samples": 1792
+        },
+        "no_agent": {
+          "jobs": 0,
+          "errors": 0,
+          "samples": 0
+        }
+      },
+      "resource_rollup": {
+        "services": {
+          "postgres": {
+            "cpu_pct_p50_p95_max": [
+              2.26,
+              9.24,
+              11.35
+            ],
+            "peak_ram_mib": 574.6,
+            "block_io_initial": "121MB / 9.69GB",
+            "block_io_final": "122MB / 9.74GB"
+          },
+          "simulator": {
+            "cpu_pct_p50_p95_max": [
+              5.21,
+              100.4,
+              100.95
+            ],
+            "peak_ram_mib": 113.7,
+            "block_io_initial": "3.51MB / 4.28MB",
+            "block_io_final": "3.51MB / 4.28MB"
+          }
+        },
+        "probes": 30,
+        "host_avail_gib_min": 26.31,
+        "host_disk_free_gib_min": 21.49,
+        "host_io_full_avg10_max": 3.14,
+        "host_load1_max": 3.4765625,
+        "pending_tail_max": 0,
+        "active_tail_max": 0,
+        "waiting_peak_by_third": [
+          8,
+          8,
+          0
+        ]
+      },
+      "exit": 0
+    },
+    "25-sim": {
+      "protocol": "SNMP v2c",
+      "interval_s": 60,
+      "elapsed_s": 900.57,
+      "duration_s": 900,
+      "nodes": 25,
+      "items_per_node": 16,
+      "node_manifest": [
+        {
+          "ip": "172.31.29.30",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.31",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.32",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.33",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.34",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.35",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.36",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.37",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.38",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.39",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.40",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.41",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.42",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.43",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.44",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.45",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.46",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.47",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.48",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.49",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.50",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.51",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.52",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.53",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": false
+        },
+        {
+          "ip": "172.31.29.54",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": false
+        }
+      ],
+      "expected_responsive_samples": 5520,
+      "expected_timeout_attempts": 480,
+      "samples": 5008,
+      "sample_pct": 90.725,
+      "errors": 416,
+      "attempted_items": 5424,
+      "expected_unattempted_items": 576,
+      "cadence_s": {
+        "p50": 67.6979,
+        "p95": 74.0181,
+        "max": 74.0286
+      },
+      "cadence_points": 4640,
+      "phases": {
+        "lag_s": {
+          "p50": 0.5425,
+          "p95": 6.4559,
+          "max": 7.7291
+        },
+        "queue_ms": {
+          "p50": 388.7755,
+          "p95": 1799.3607,
+          "max": 2510.1849
+        },
+        "read_ms": {
+          "p50": 5220.7685,
+          "p95": 12922.9062,
+          "max": 17871.2598
+        },
+        "process_ms": {
+          "p50": 0.0389,
+          "p95": 0.0645,
+          "max": 0.0916
+        },
+        "persist_ms": {
+          "p50": 77.5394,
+          "p95": 1739.1424,
+          "max": 5586.5857
+        }
+      },
+      "response_phases": {
+        "ok": {
+          "p50": 5017.2394,
+          "p95": 12884.6082,
+          "max": 13834.3593
+        },
+        "failed": {
+          "p50": 7268.0998,
+          "p95": 17795.2001,
+          "max": 17871.2598
+        }
+      },
+      "postgres_delta": {
+        "bytes": 1040384,
+        "xact_commit": 703,
+        "xact_rollback": 1111,
+        "blks_read": 16,
+        "blks_hit": 819171,
+        "temp_bytes": 0,
+        "deadlocks": 0
+      },
+      "cpu_pct_one_core": 21.98,
+      "rss_peak_mib": 206.4,
+      "active_peak": 25,
+      "waiting_peak": 25,
+      "pdu_size": 20,
+      "timeout_s": 3.0,
+      "retries": 1,
+      "limit": 500,
+      "stopped": null,
+      "groups": {
+        "responsive": {
+          "jobs": 313,
+          "errors": 0,
+          "samples": 5008
+        },
+        "no_agent": {
+          "jobs": 26,
+          "errors": 416,
+          "samples": 0
+        }
+      },
+      "resource_rollup": {
+        "services": {
+          "postgres": {
+            "cpu_pct_p50_p95_max": [
+              1.63,
+              7.85,
+              11.17
+            ],
+            "peak_ram_mib": 600.5,
+            "block_io_initial": "122MB / 9.77GB",
+            "block_io_final": "122MB / 9.83GB"
+          },
+          "simulator": {
+            "cpu_pct_p50_p95_max": [
+              0.48,
+              0.57,
+              1.3
+            ],
+            "peak_ram_mib": 69.05,
+            "block_io_initial": "11.1MB / 13.2MB",
+            "block_io_final": "11.1MB / 13.2MB"
+          }
+        },
+        "probes": 29,
+        "host_avail_gib_min": 26.13,
+        "host_disk_free_gib_min": 21.49,
+        "host_io_full_avg10_max": 0.0,
+        "host_load1_max": 3.71337890625,
+        "pending_tail_max": 0,
+        "active_tail_max": 0,
+        "waiting_peak_by_third": [
+          2,
+          9,
+          0
+        ]
+      },
+      "exit": 0
+    },
+    "50-sim": {
+      "protocol": "SNMP v2c",
+      "interval_s": 60,
+      "elapsed_s": 3605.27,
+      "duration_s": 3600,
+      "nodes": 50,
+      "items_per_node": 16,
+      "node_manifest": [
+        {
+          "ip": "172.31.29.30",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.31",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.32",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.33",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.34",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.35",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.36",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.37",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.38",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.39",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.40",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.41",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.42",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.43",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.44",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.45",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.46",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.47",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.48",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.49",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.50",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.51",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.52",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.53",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.54",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.55",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.56",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.57",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.58",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.59",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.60",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.61",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.62",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.63",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.64",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.65",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.66",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.67",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.68",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.69",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.70",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.71",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.72",
+          "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.73",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.74",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.75",
+          "recording": "librenms/raisecom-ros.snmprec",
+          "responds": true
+        },
+        {
+          "ip": "172.31.29.76",
+          "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+          "responds": false
+        },
+        {
+          "ip": "172.31.29.77",
+          "recording": "synthetic/huawei-atn-sim.snmprec",
+          "responds": false
+        },
+        {
+          "ip": "172.31.29.78",
+          "recording": "librenms/vrp_ne8000-m8.snmprec",
+          "responds": false
+        },
+        {
+          "ip": "172.31.29.79",
+          "recording": "librenms/vrp_ne.snmprec",
+          "responds": false
+        }
+      ],
+      "expected_responsive_samples": 44160,
+      "expected_timeout_attempts": 3840,
+      "samples": 36480,
+      "sample_pct": 82.609,
+      "errors": 3136,
+      "attempted_items": 39616,
+      "expected_unattempted_items": 8384,
+      "cadence_s": {
+        "p50": 73.1962,
+        "p95": 75.9511,
+        "max": 88.9023
+      },
+      "cadence_points": 35744,
+      "phases": {
+        "lag_s": {
+          "p50": 1.7548,
+          "p95": 8.0548,
+          "max": 20.2051
+        },
+        "queue_ms": {
+          "p50": 578.6244,
+          "p95": 1678.8981,
+          "max": 4161.2175
+        },
+        "read_ms": {
+          "p50": 7950.3452,
+          "p95": 14086.6739,
+          "max": 31001.9147
+        },
+        "process_ms": {
+          "p50": 0.0394,
+          "p95": 0.0693,
+          "max": 0.2224
+        },
+        "persist_ms": {
+          "p50": 141.8516,
+          "p95": 7224.3693,
+          "max": 8050.342
+        }
+      },
+      "response_phases": {
+        "ok": {
+          "p50": 7275.4153,
+          "p95": 13755.4482,
+          "max": 28586.4099
+        },
+        "failed": {
+          "p50": 8326.3875,
+          "p95": 15606.2927,
+          "max": 31001.9147
+        }
+      },
+      "postgres_delta": {
+        "bytes": 4726784,
+        "xact_commit": 4498,
+        "xact_rollback": 4522,
+        "blks_read": 16,
+        "blks_hit": 5938251,
+        "temp_bytes": 0,
+        "deadlocks": 0
+      },
+      "cpu_pct_one_core": 40.36,
+      "rss_peak_mib": 327.7,
+      "active_peak": 50,
+      "waiting_peak": 50,
+      "pdu_size": 20,
+      "timeout_s": 3.0,
+      "retries": 1,
+      "limit": 500,
+      "stopped": null,
+      "groups": {
+        "responsive": {
+          "jobs": 2280,
+          "errors": 0,
+          "samples": 36480
+        },
+        "no_agent": {
+          "jobs": 196,
+          "errors": 3136,
+          "samples": 0
+        }
+      },
+      "resource_rollup": {
+        "services": {
+          "postgres": {
+            "cpu_pct_p50_p95_max": [
+              2.065,
+              8.27,
+              15.54
+            ],
+            "peak_ram_mib": 626.5,
+            "block_io_initial": "122MB / 9.86GB",
+            "block_io_final": "122MB / 10.1GB"
+          },
+          "simulator": {
+            "cpu_pct_p50_p95_max": [
+              0.755,
+              0.91,
+              4.21
+            ],
+            "peak_ram_mib": 98.73,
+            "block_io_initial": "24.6kB / 25.2MB",
+            "block_io_final": "24.6kB / 25.2MB"
+          }
+        },
+        "probes": 112,
+        "host_avail_gib_min": 25.97,
+        "host_disk_free_gib_min": 21.48,
+        "host_io_full_avg10_max": 0.0,
+        "host_load1_max": 3.42822265625,
+        "pending_tail_max": 0,
+        "active_tail_max": 4,
+        "waiting_peak_by_third": [
+          12,
+          13,
+          13
+        ]
+      },
+      "exit": 2
+    }
+  },
+  "client_probe": {
+    "exit": 0,
+    "summary": {
+      "serial": {
+        "readings": 24,
+        "phases": {
+          "engine_ms": {
+            "p50": 85.787,
+            "p95": 155.195,
+            "max": 170.372
+          },
+          "get_and_close_ms": {
+            "p50": 454.261,
+            "p95": 500.097,
+            "max": 561.63
+          }
+        },
+        "missing_numeric": 0,
+        "missing_uptime": 3
+      },
+      "concurrent": {
+        "readings": 24,
+        "phases": {
+          "engine_ms": {
+            "p50": 76.034,
+            "p95": 127.915,
+            "max": 152.785
+          },
+          "get_and_close_ms": {
+            "p50": 3539.318,
+            "p95": 3934.556,
+            "max": 4008.034
+          }
+        },
+        "missing_numeric": 0,
+        "missing_uptime": 3
+      }
+    },
+    "readings": [
+      {
+        "mode": "serial",
+        "ip": "172.31.10.110",
+        "engine_ms": 79.01207299437374,
+        "get_and_close_ms": 451.0378239210695,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.111",
+        "engine_ms": 82.5076550245285,
+        "get_and_close_ms": 450.5925920093432,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.112",
+        "engine_ms": 80.12703503482044,
+        "get_and_close_ms": 402.01537299435586,
+        "missing_numeric": 0,
+        "uptime_missing": true
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.113",
+        "engine_ms": 170.37190403789282,
+        "get_and_close_ms": 404.2699969140813,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.114",
+        "engine_ms": 91.44950401969254,
+        "get_and_close_ms": 486.4086169982329,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.115",
+        "engine_ms": 82.25864497944713,
+        "get_and_close_ms": 462.9734030459076,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.116",
+        "engine_ms": 82.64215604867786,
+        "get_and_close_ms": 472.8127729613334,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.117",
+        "engine_ms": 80.98748500924557,
+        "get_and_close_ms": 444.32162097655237,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.110",
+        "engine_ms": 81.30695694126189,
+        "get_and_close_ms": 4008.0342889996246,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.111",
+        "engine_ms": 79.6892560319975,
+        "get_and_close_ms": 3934.556163032539,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.112",
+        "engine_ms": 78.20040895603597,
+        "get_and_close_ms": 3862.505002063699,
+        "missing_numeric": 0,
+        "uptime_missing": true
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.113",
+        "engine_ms": 81.5223150420934,
+        "get_and_close_ms": 3793.462208006531,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.114",
+        "engine_ms": 85.60435101389885,
+        "get_and_close_ms": 3707.9973079962656,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.115",
+        "engine_ms": 84.14757007267326,
+        "get_and_close_ms": 3634.2918520094827,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.116",
+        "engine_ms": 152.78487501200289,
+        "get_and_close_ms": 3481.6349770408124,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.117",
+        "engine_ms": 84.47312097996473,
+        "get_and_close_ms": 3402.9853410320356,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.110",
+        "engine_ms": 81.48637996055186,
+        "get_and_close_ms": 472.20077097881585,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.111",
+        "engine_ms": 88.33471708931029,
+        "get_and_close_ms": 466.2683979840949,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.112",
+        "engine_ms": 85.6024450622499,
+        "get_and_close_ms": 479.78777496609837,
+        "missing_numeric": 0,
+        "uptime_missing": true
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.113",
+        "engine_ms": 87.9359400132671,
+        "get_and_close_ms": 464.22093093860894,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.114",
+        "engine_ms": 88.39448902290314,
+        "get_and_close_ms": 407.8943890053779,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.115",
+        "engine_ms": 155.1945760147646,
+        "get_and_close_ms": 399.71872500609607,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.116",
+        "engine_ms": 80.65066405106336,
+        "get_and_close_ms": 457.4850939679891,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.117",
+        "engine_ms": 85.9705830225721,
+        "get_and_close_ms": 434.6089609898627,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.110",
+        "engine_ms": 69.78661194443703,
+        "get_and_close_ms": 3666.232161107473,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.111",
+        "engine_ms": 73.86760297231376,
+        "get_and_close_ms": 3602.5234470143914,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.112",
+        "engine_ms": 70.92994905542582,
+        "get_and_close_ms": 3537.944676936604,
+        "missing_numeric": 0,
+        "uptime_missing": true
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.113",
+        "engine_ms": 72.96720193699002,
+        "get_and_close_ms": 3471.57336701639,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.114",
+        "engine_ms": 118.7813529977575,
+        "get_and_close_ms": 3359.290360007435,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.115",
+        "engine_ms": 70.83866000175476,
+        "get_and_close_ms": 3301.161683979444,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.116",
+        "engine_ms": 71.41769991721958,
+        "get_and_close_ms": 3229.9601620761678,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.117",
+        "engine_ms": 73.69204598944634,
+        "get_and_close_ms": 3162.9094450036064,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.110",
+        "engine_ms": 87.35836099367589,
+        "get_and_close_ms": 561.630005016923,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.111",
+        "engine_ms": 88.43588700983673,
+        "get_and_close_ms": 500.09689992293715,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.112",
+        "engine_ms": 87.34275703318417,
+        "get_and_close_ms": 498.2300190022215,
+        "missing_numeric": 0,
+        "uptime_missing": true
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.113",
+        "engine_ms": 86.92869497463107,
+        "get_and_close_ms": 472.82637702301145,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.114",
+        "engine_ms": 86.92502207122743,
+        "get_and_close_ms": 441.83381798211485,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.115",
+        "engine_ms": 73.4865649137646,
+        "get_and_close_ms": 399.23951600212604,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.116",
+        "engine_ms": 75.6446379236877,
+        "get_and_close_ms": 417.5853320630267,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.117",
+        "engine_ms": 85.07974294479936,
+        "get_and_close_ms": 364.27688400726765,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.110",
+        "engine_ms": 82.52952096518129,
+        "get_and_close_ms": 3801.7528200289235,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.111",
+        "engine_ms": 127.91487004142255,
+        "get_and_close_ms": 3680.343133979477,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.112",
+        "engine_ms": 72.40484608337283,
+        "get_and_close_ms": 3614.478572970256,
+        "missing_numeric": 0,
+        "uptime_missing": true
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.113",
+        "engine_ms": 86.84264600742608,
+        "get_and_close_ms": 3540.69110006094,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.114",
+        "engine_ms": 73.10974202118814,
+        "get_and_close_ms": 3467.7711839322,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.115",
+        "engine_ms": 69.25212300848216,
+        "get_and_close_ms": 3411.8685519788414,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.116",
+        "engine_ms": 72.68541899975389,
+        "get_and_close_ms": 3339.4433869980276,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.117",
+        "engine_ms": 72.6012010127306,
+        "get_and_close_ms": 3273.513561929576,
+        "missing_numeric": 0,
+        "uptime_missing": false
+      }
+    ]
+  }
+}

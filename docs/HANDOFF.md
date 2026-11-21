@@ -4,27 +4,46 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
-## M16 · Ensayo escalonado en curso
+## M16 · Ensayo escalonado de 8, 25 y 50 nodos
 
-Base `449829c`, con el benchmark pendiente de traspaso reutilizado en
-`scripts/bench_poller.py`. El bloque de políticas queda cerrado.
-Línea base de 8 agentes SNMP v2c iniciada con las 8 respuestas de
-preflight, 16 ítems por nodo y 60 s durante 15 min. Evidencia aislada en
-`/tmp/zt-m16-staged/08-live.{log,exit,json,jobs.jsonl,resources.jsonl}`.
-No volver a ejecutar si el proceso sigue activo o ya dejó salida. La
-base temporal y el bloqueo de topología pertenecen al proceso del
-benchmark. La demo queda en su propia base.
+Benchmark instrumentado en `618cd84` sobre el producto `449829c`.
+El bloque de políticas permanece cerrado. Corridas secuenciales de
+15, 15 y 60 min, 16 ítems SNMP v2c por nodo a 60 s. La primera
+consultó los ocho agentes del laboratorio y las otras repitieron sus
+grabaciones con agentes en IP distintas y 2/4 destinos sin agente.
+La demo quedó en su propia base y no se reconstruyeron servicios.
 
-El proceso de continuación `/tmp/zt-m16-staged/continue.sh` espera el
-código de la línea base y encadena 25 nodos (15 min) y 50 (60 min).
-Guarda `continue.log`, `continue.exit` y el código de cada etapa en el
-mismo directorio. Antes de avanzar comprueba cobertura teórica ≥90 %,
-cero deadlocks y holgura de memoria y disco en las tres últimas muestras.
-Revisión de diseño `job-1795227839543-596278228`, solo lectura,
-27.875 tokens reportados. Confirmó el aislamiento lógico y señaló el
-ruido del PostgreSQL compartido y la limitación de CPU muestreada. Guardar las cifras de las etapas
-terminadas, el estado de cada fase y la revisión de Antigravity.
-[Protocolo](bench/poller-m6.md#ensayo-escalonado-m16). M16 sigue parcial.
+| Nodos | Muestras | Cadencia p95 | Errores de ítem | Salida |
+| --- | ---: | ---: | ---: | ---: |
+| 8 | 1.792/1.920 | 65,09 s | 0 | 0 |
+| 25 | 5.008/5.520 | 74,02 s | 416 | 0 |
+| 50 | 36.480/44.160 | 75,95 s | 3.136 | 2 |
+
+La hora concluyó sin activar guardas. Código 2 por cobertura de
+82,61 %, debajo del umbral del 90 %. Los errores fueron únicamente
+de los destinos sin agente. Capacidad libre en la última etapa:
+25,97 GiB de RAM y 21,48 GiB de disco como mínimos. La CPU
+muestreada del simulador aislado no superó el 4,21 % de un núcleo y
+el muestreo no descarta picos. Sondeo SNMP sin DB (0) reprodujo un
+aumento de latencia con ocho clientes concurrentes. La consulta a
+Docker y PostgreSQL después confirmó que no quedaron recursos del
+benchmark. Evidencia en `/tmp/zt-m16-staged`, incluidos los códigos,
+y [resumen JSON](bench/poller-m16-results.json).
+
+Antigravity Gemini 3.8 Flash Medium revisó el diseño por lectura en
+`job-1795227839543-596278228` (27.875 tokens reportados), sin ejecutar
+comandos ni pruebas. Señaló la posible interferencia del PostgreSQL
+compartido y el submuestreo de ráfagas de CPU. Revisión de resultados
+`job-1795234864394-596278229` (25.055 tokens reportados) confirmó
+denominadores y el límite de la cola admitida. No leyó los datos
+crudos ni ejecutó pruebas. Codex ejecutó, resumió e integró las
+mediciones. Después de retirar la carga, :8480 y :8496 devolvieron
+HTTP 200 en `/health/ready`.
+
+M16 sigue parcial. Siguiente bloque: medir cliente/transporte y
+separar espera del pool y SQL dentro de persistencia, corregir la
+cadencia acumulativa y repetir la carga de 50 con el mismo perfil.
+[Protocolo y tabla completa](bench/poller-m6.md#ensayo-escalonado-m16).
 
 ## Políticas reutilizables · M10 (continuación de a79515d)
 

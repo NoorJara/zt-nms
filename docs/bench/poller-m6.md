@@ -196,3 +196,105 @@ El código 2 indica una guarda activada o menos del 90 % de las muestras
 teóricas de destinos que responden. Revisar recursos y errores antes de
 pasar a la etapa siguiente. Esta carga mide el poller SNMP, sin
 representar mezcla de protocolos, failover ni 1.000 nodos.
+
+### Resultado comparativo del 21 de noviembre de 2026
+
+Host con 32 CPU lógicas y 34 GiB de RAM. Recolector `449829c` y
+benchmark `618cd84`. Cupos SNMP efectivos 500, timeout de 3 s con un
+reintento. Las tres corridas fueron secuenciales, con los mismos
+intervalos, agrupación y selección de OIDs. El simulador aislado de
+las etapas de 25 y 50 arrancó 23 y 46 agentes consultables, respectivamente.
+Los demás destinos fueron IP sin agente. Hay grabaciones de equipos
+Huawei, Ericsson y Raisecom y fixtures sintéticos de ATN y MINI-LINK.
+Los clones aumentan la carga en red y persistencia, sin agregar nuevas
+familias ni reproducir el comportamiento dinámico de equipos reales.
+
+| Etapa | Duración | Muestras esperadas de nodos con agente | Muestras | Errores de ítem | Brecha de intentos de todos los nodos | Salida |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 existentes | 15 min | 1.920 | 1.792 (93,33 %) | 0 | 128 | 0 |
+| 25 aislados (2 sin agente) | 15 min | 5.520 | 5.008 (90,73 %) | 416 | 576 | 0 |
+| 50 aislados (4 sin agente) | 60 min | 44.160 | 36.480 (82,61 %) | 3.136 | 8.384 | 2 |
+
+Todos los errores registrados corresponden a los destinos sin agente.
+La etapa de 50 completó la duración y salió 2 por cobertura teórica
+inferior al 90 %. No se activó una guarda de recursos. La brecha se
+calcula contra 16 ítems por nodo por ronda para toda la flota, incluidos
+los destinos sin agente. Mide la distancia frente al objetivo de cadencia. Los destinos con agente entregaron los 16 valores en cada
+trabajo completado.
+
+| Métrica, p50 / p95 / máximo | 8 | 25 | 50 |
+| --- | ---: | ---: | ---: |
+| Cadencia entre muestras (s) | 64,87 / 65,09 / 65,09 | 67,70 / 74,02 / 74,03 | 73,20 / 75,95 / 88,90 |
+| Retraso al planificar (s) | 0,31 / 0,40 / 0,45 | 0,54 / 6,46 / 7,73 | 1,75 / 8,05 / 20,21 |
+| Espera desde admisión (ms) | 314 / 657 / 810 | 389 / 1.799 / 2.510 | 579 / 1.679 / 4.161 |
+| Lectura con preparación del cliente (ms) | 4.189 / 4.543 / 4.629 | 5.221 / 12.923 / 17.871 | 7.950 / 14.087 / 31.002 |
+| Procesamiento (ms) | 0,039 / 0,066 / 0,073 | 0,039 / 0,065 / 0,092 | 0,039 / 0,069 / 0,222 |
+| Persistencia de pared (ms) | 55 / 132 / 172 | 78 / 1.739 / 5.587 | 142 / 7.224 / 8.050 |
+
+Las lecturas con agente de la etapa 50 tuvieron p95 de 13,76 s.
+Los destinos sin agente tuvieron p95 de 15,61 s. La espera incluye
+la dispersión de arranques y la espera de cupos. La persistencia de
+pared incluye esperar el pool y el bucle de eventos, además de SQL.
+El pico activo fue 8 / 25 / 50. La cola admitida justo después de
+planificar llegó a 8 / 25 / 50. Al muestrear cada ~30 s, los máximos
+por tercio fueron 8/8/0, 2/9/0 y 12/13/13, respectivamente. No se
+observó crecimiento sostenido en esa cola entre los dos últimos
+tercios a 50. No se midió directamente el tamaño de todos los ítems
+vencidos que aún no habían sido admitidos.
+
+| Recursos | 8 | 25 | 50 |
+| --- | ---: | ---: | ---: |
+| Poller, CPU media de un núcleo / pico RSS MiB | 7,33 % / 150,0 | 21,98 % / 206,4 | 40,36 % / 327,7 |
+| PostgreSQL, CPU p50/p95/máx. / pico MiB | 2,26/9,24/11,35 % / 574,60 | 1,63/7,85/11,17 % / 600,50 | 2,07/8,27/15,54 % / 626,50 |
+| Simulador, CPU p50/p95/máx. / pico MiB | 5,21/100,40/100,95 % / 113,70 | 0,48/0,57/1,30 % / 69,05 | 0,76/0,91/4,21 % / 98,73 |
+| RAM disponible y disco libre mínimos (GiB) | 26,31 / 21,49 | 26,13 / 21,49 | 25,97 / 21,48 |
+| Presión de I/O del host, máximo `full avg10` | 3,14 % | 0 % | 0 % |
+| PostgreSQL temporal, bloques leídos/aciertos | 24 / 217.374 | 16 / 819.171 | 16 / 5.938.251 |
+| PostgreSQL temporal, crecimiento MiB | 0,46 | 0,99 | 4,51 |
+
+Sin archivos temporales ni deadlocks en las tres bases de prueba.
+En 50, el contador de escritura del contenedor PostgreSQL compartido
+pasó de 9,86 a 10,1 GB; el del simulador se mantuvo en 25,2 MB. El
+muestreo de CPU por Docker puede perder picos, sobre todo cuando las
+consultas vencen juntas. El capturador auxiliar acumulado por cgroup
+no obtuvo datos (código 1), por lo que no se usa para atribuir costes.
+La base temporal separa inventario y muestras, con I/O físico
+compartido con desarrollo.
+
+[Resultados reproducibles en JSON](poller-m16-results.json).
+Registros completos y salidas locales en `/tmp/zt-m16-staged`.
+
+#### Comprobación breve del cliente SNMP
+
+Después de retirar las bases y el simulador temporal, se consultaron los
+ocho agentes originales, tres veces en serie y tres en paralelo. El
+sondeo de solo lectura conservó el bloqueo del laboratorio y salió 0.
+Los 16 OIDs numéricos regresaron en las 48 lecturas. El Ericsson SSR
+no informó el OID auxiliar sysUpTime en seis lecturas, sin afectar las
+muestras numéricas.
+
+```bash
+.venv/bin/python -u scripts/bench_poller.py --nodes 8 --live-lab --items 16 --client-probe --out /tmp/zt-m16-staged/client-probe.jsonl
+```
+
+| Pared p50 / p95 / máximo (ms) | Serie | Ocho concurrentes |
+| --- | ---: | ---: |
+| Construcción síncrona de SnmpClient | 85,79 / 155,20 / 170,37 | 76,03 / 127,92 / 152,79 |
+| Desde cliente creado hasta fin del GET y cierre | 454,26 / 500,10 / 561,63 | 3.539,32 / 3.934,56 / 4.008,03 |
+
+El simulador compartido de 8 rozó un núcleo en algunas muestras.
+En 25 y 50, el simulador aislado estuvo por debajo del 5 % de un núcleo
+en todos los puntos observados mientras aumentaron la latencia de
+lectura, la CPU del poller y el tiempo de persistencia. Esto no confirma
+que el simulador aislado impusiera el límite. El sondeo reproduce
+parte del aumento con ocho lecturas concurrentes y sin PostgreSQL.
+Su tiempo reúne preparación de GET, bucle de eventos, transporte y
+respuesta del simulador, por lo que aún falta separar el tiempo en
+tránsito del tiempo hasta que el bucle de eventos procesa la respuesta.
+
+**Siguiente pendiente de M16.** Medir la inicialización y liberación de
+sesiones y el tiempo antes de enviar y después de recibir el PDU.
+Separar también espera por conexión, SQL y esperas del bucle dentro
+de persistencia. Corregir después la deriva que genera programar
+desde la última lectura terminada, manteniendo reservas, ventanas y
+recuperación sin ráfagas. Reusar la misma carga de 50 para comparar.

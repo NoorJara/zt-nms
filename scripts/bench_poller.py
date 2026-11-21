@@ -6,7 +6,7 @@ against a uniquely named scratch database, dropped at the end. The default workl
 50 nodes, 16 gauges per node, and a 60-second interval. Use ``--timeout-nodes`` to leave
 the final addresses without agents.
 
-    uv run python scripts/bench_poller.py [--nodes 50] [--interval 60] [--cycles 5] [--out FILE.md]
+    uv run python scripts/bench_poller.py --out FILE.md [--nodes 50] [--interval 60] [--cycles 5]
 
 The M6 goal is "50 nodes at 60 s with no lag for 1 h": use ``--cycles 60`` for the full run."""
 
@@ -126,6 +126,8 @@ async def main(args: argparse.Namespace) -> int:
         for line in (ROOT / "lab/topo/generated/nodes.conf").read_text().splitlines()
         if line.startswith("172.")
     ]
+    if args.client_probe and not args.live_lab:
+        raise ValueError("--client-probe requires --live-lab")
     if args.live_lab and (args.nodes != len(fixtures) or args.timeout_nodes):
         raise ValueError("the live topology lab baseline must use all eight existing agents")
     nodes: list[tuple[str, str, str, list[str]]] = []
@@ -142,6 +144,8 @@ async def main(args: argparse.Namespace) -> int:
             fd = os.open(path, os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW, 0o600)
             stack.callback(os.close, fd)
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.client_probe:
+            return await measure_client(args, settings, nodes)
         return await run_isolated(args, settings, lab_name, root, nodes, responsive)
 
 
@@ -212,6 +216,42 @@ async def probe(ip: str, community: str, oids: list[str], settings: Settings) ->
         ip, profile, timeout=settings.poller_timeout_s, retries=settings.poller_retries
     ) as client:
         await client.get(oids[:PDU_SIZE])
+
+
+async def measure_client(
+    args: argparse.Namespace, settings: Settings, nodes: list[tuple[str, str, str, list[str]]]
+) -> int:
+    """Contrast a single request with eight concurrent requests, without DB writes."""
+
+    async def query(mode: str, node: tuple[str, str, str, list[str]]) -> dict:
+        ip, community, _, oids = node
+        profile = bench.profile_for("v2c", community, "")
+        started = time.monotonic()
+        client = bench.SnmpClient(
+            ip, profile, timeout=settings.poller_timeout_s, retries=settings.poller_retries
+        )
+        opened = time.monotonic()
+        async with client:
+            values = await client.get([SYS_UPTIME, *oids])
+        finished = time.monotonic()
+        return {
+            "mode": mode,
+            "ip": ip,
+            "engine_ms": 1000 * (opened - started),
+            "get_and_close_ms": 1000 * (finished - opened),
+            "missing_numeric": sum(values.get(oid) is None for oid in oids),
+            "uptime_missing": values.get(SYS_UPTIME) is None,
+        }
+
+    output = Path(args.out)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for _ in range(3):
+        for node in nodes:
+            rows.append(await query("serial", node))
+        rows.extend(await asyncio.gather(*(query("concurrent", node) for node in nodes)))
+    await asyncio.to_thread(output.write_text, "".join(json.dumps(row) + "\n" for row in rows))
+    return 0
 
 
 class ObservedPoller(Poller):
@@ -528,6 +568,11 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     ap.add_argument("--recording-root", type=Path, default=ROOT / "lab" / "recordings")
     ap.add_argument("--live-lab", action="store_true")
+    ap.add_argument(
+        "--client-probe",
+        action="store_true",
+        help="write the read-only SNMP client comparison as JSONL",
+    )
     ap.add_argument("--db-container", default="zt-db")
     signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
     sys.exit(asyncio.run(main(ap.parse_args())))
