@@ -24,8 +24,12 @@ pasó de 907 ms medianos en la primera sesión a 4,09 ms al reutilizar.
 Pruebas focales 55 (0), Chromium 0. Capturas en
 `/tmp/zt-m16-cache/chromium`. Antigravity revisó el diseño y la caché
 (`job-1795271464832-596278237`, `job-1795272734886-596278238`).
-Antes de iniciar Topología, registrar el despliegue de desarrollo y
-salud de ambas instancias.
+Bloque A cerrado en `988423c`. Desarrollo despliega esa versión
+(`make up` 0, migración 0); todos los servicios saludables. `:8480`
+y `:8496` devolvieron HTTP 200 en `/health/ready`. La demo conserva
+su imagen y sus datos. Limpieza de la base, red y contenedor temporal
+confirmada por consulta externa. M16 sigue parcial en escala, caché v3
+y backoff condicionado a evidencia independiente.
 [Resultado](bench/poller-m6.md#reutilización-segura-snmpv2c-y-observabilidad).
 
 ## M16 · Variación residual y reparto de arranques
