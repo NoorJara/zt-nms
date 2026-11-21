@@ -32,10 +32,20 @@ Antigravity revisó hipótesis (`job-1795236358684-596278233`,
 19.686 tokens). Confirmó compatibilidad, coalescencia y fases SQL.
 Codex ejecutó las pruebas.
 
-Recuperar el resultado de
-50 nodos `/tmp/zt-m16-deadline/50-deadline.*` y la revisión focal del
-diff. Solo una hora de 50 nodos y ningún benchmark simultáneo.
-La demo permanece en sus datos y servicios habituales.
+Corrida de 50 nodos durante una hora, sin otros benchmarks.
+3.000 admitidos, iniciados y terminados. 44.160/44.160 muestras,
+3.840 errores de ítem solo en IP sin agente. Cero vencimientos
+condensados y solapamientos por IP. Cadencia p50/p95/máx.
+60,14/73,27/85,63 s. El ejecutor devolvió 143 tras escribir el resultado
+completo y el resumen. El wrapper no guardó su código. Confirmada la
+retirada de la base, contenedor y red temporales.
+
+Pendiente reducir preparación y despacho SNMP, y la variación de
+cadencia. M16 sigue parcial. Trazas en `/tmp/zt-m16-deadline`,
+[ensayo y fases](bench/poller-m6.md#repetición-de-50-a-60-s-con-vencimientos-persistidos).
+Desarrollo ejecuta `e721fe7`. `make up` y la migración salieron 0.
+`/health/ready` devolvió HTTP 200 en :8480 y :8496. La demo conserva
+su imagen anterior y sus datos. Log en `/tmp/zt-m16-deadline/dev-up.log`.
 
 ## Topología · Actualización en vivo por fuente
 

@@ -1876,5 +1876,561 @@
         "missing_uptime": 0
       }
     ]
+  },
+  "deadline_replay": {
+    "protocol": "SNMP v2c",
+    "accounting": {
+      "responsive": {
+        "nominal_item_attempts": 44160,
+        "admitted_jobs": 2760,
+        "admitted_items": 44160,
+        "started_jobs": 2760,
+        "started_items": 44160,
+        "completed_jobs": 2760,
+        "completed_items": 44160,
+        "unfinished_jobs": 0,
+        "item_errors": 0,
+        "persisted_samples": 44160,
+        "coalesced_item_deadlines": 0
+      },
+      "no_agent": {
+        "nominal_item_attempts": 3840,
+        "admitted_jobs": 240,
+        "admitted_items": 3840,
+        "started_jobs": 240,
+        "started_items": 3840,
+        "completed_jobs": 240,
+        "completed_items": 3840,
+        "unfinished_jobs": 0,
+        "item_errors": 3840,
+        "persisted_samples": 0,
+        "coalesced_item_deadlines": 0
+      }
+    },
+    "interval_s": 60,
+    "elapsed_s": 3601.51,
+    "duration_s": 3600,
+    "nodes": 50,
+    "items_per_node": 16,
+    "node_manifest": [
+      {
+        "ip": "172.31.29.30",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.31",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.32",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.33",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.34",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.35",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.36",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.37",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.38",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.39",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.40",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.41",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.42",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.43",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.44",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.45",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.46",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.47",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.48",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.49",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.50",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.51",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.52",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.53",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.54",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.55",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.56",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.57",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.58",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.59",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.60",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.61",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.62",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.63",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.64",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.65",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.66",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.67",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.68",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.69",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.70",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.71",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.72",
+        "recording": "librenms/ericsson-ipos_ssr8020.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.73",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.74",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.75",
+        "recording": "librenms/raisecom-ros.snmprec",
+        "responds": true
+      },
+      {
+        "ip": "172.31.29.76",
+        "recording": "synthetic/ericsson-minilink-ficticio.snmprec",
+        "responds": false
+      },
+      {
+        "ip": "172.31.29.77",
+        "recording": "synthetic/huawei-atn-sim.snmprec",
+        "responds": false
+      },
+      {
+        "ip": "172.31.29.78",
+        "recording": "librenms/vrp_ne8000-m8.snmprec",
+        "responds": false
+      },
+      {
+        "ip": "172.31.29.79",
+        "recording": "librenms/vrp_ne.snmprec",
+        "responds": false
+      }
+    ],
+    "expected_responsive_samples": 44160,
+    "expected_timeout_attempts": 3840,
+    "samples": 44160,
+    "sample_pct": 100.0,
+    "errors": 3840,
+    "attempted_items": 48000,
+    "expected_unattempted_items": 0,
+    "cadence_s": {
+      "p50": 60.1373,
+      "p95": 73.2702,
+      "max": 85.6343
+    },
+    "cadence_points": 43424,
+    "phases": {
+      "lag_s": {
+        "p50": 3.5959,
+        "p95": 14.2524,
+        "max": 24.9052
+      },
+      "queue_ms": {
+        "p50": 1159.4343,
+        "p95": 3241.2109,
+        "max": 4397.3676
+      },
+      "read_ms": {
+        "p50": 17998.0706,
+        "p95": 25315.9356,
+        "max": 30895.383
+      },
+      "process_ms": {
+        "p50": 0.0409,
+        "p95": 0.0708,
+        "max": 0.1916
+      },
+      "persist_ms": {
+        "p50": 212.6925,
+        "p95": 754.2923,
+        "max": 10171.5436
+      },
+      "wall_ms": {
+        "p50": 19757.0525,
+        "p95": 28339.9659,
+        "max": 34605.8765
+      },
+      "snmp_client_ms": {
+        "p50": 86.304,
+        "p95": 101.2275,
+        "max": 1197.8558
+      },
+      "snmp_prepare_ms": {
+        "p50": 8480.5005,
+        "p95": 18068.2587,
+        "max": 24262.9344
+      },
+      "snmp_network_wait_ms": {
+        "p50": 6945.8565,
+        "p95": 17078.612,
+        "max": 23903.623
+      },
+      "snmp_response_ms": {
+        "p50": 3.8177,
+        "p95": 28.0875,
+        "max": 670.1442
+      },
+      "pool_ms": {
+        "p50": 102.9884,
+        "p95": 261.0891,
+        "max": 5265.7246
+      },
+      "sql_ms": {
+        "p50": 70.486,
+        "p95": 253.2561,
+        "max": 8333.2938
+      },
+      "commit_ms": {
+        "p50": 7.396,
+        "p95": 18.3169,
+        "max": 9838.6527
+      }
+    },
+    "response_phases": {
+      "ok": {
+        "p50": 17504.7909,
+        "p95": 24577.7153,
+        "max": 28275.7541
+      },
+      "failed": {
+        "p50": 23310.8457,
+        "p95": 28130.9734,
+        "max": 30895.383
+      }
+    },
+    "postgres_delta": {
+      "bytes": 5431296,
+      "xact_commit": 5294,
+      "xact_rollback": 4386,
+      "blks_read": 16,
+      "blks_hit": 6260287,
+      "temp_bytes": 0,
+      "deadlocks": 0
+    },
+    "cpu_pct_one_core": 50.57,
+    "rss_peak_mib": 323.7,
+    "active_peak": 50,
+    "waiting_peak": 50,
+    "pdu_size": 20,
+    "timeout_s": 3.0,
+    "retries": 1,
+    "limit": 500,
+    "stopped": null,
+    "due_gap_distribution_s": {
+      "60.0": 2900
+    },
+    "trace_count": {
+      "admitted": 3000,
+      "started": 3000,
+      "completed": 3000,
+      "overlaps_by_ip": 0
+    },
+    "by_destination": {
+      "responsive": {
+        "phases": {
+          "wall_ms": {
+            "p50": 19105.843,
+            "p95": 27663.558,
+            "max": 29353.636
+          },
+          "read_ms": {
+            "p50": 17504.791,
+            "p95": 24577.715,
+            "max": 28275.754
+          },
+          "queue_ms": {
+            "p50": 1056.501,
+            "p95": 2937.662,
+            "max": 4047.422
+          },
+          "snmp_client_ms": {
+            "p50": 86.464,
+            "p95": 101.228,
+            "max": 1197.856
+          },
+          "snmp_prepare_ms": {
+            "p50": 8000.601,
+            "p95": 16815.116,
+            "max": 22629.718
+          },
+          "snmp_network_wait_ms": {
+            "p50": 6973.294,
+            "p95": 17319.28,
+            "max": 23903.623
+          },
+          "snmp_response_ms": {
+            "p50": 6.029,
+            "p95": 28.735,
+            "max": 670.144
+          },
+          "pool_ms": {
+            "p50": 111.961,
+            "p95": 274.377,
+            "max": 5265.725
+          },
+          "sql_ms": {
+            "p50": 77.207,
+            "p95": 260.63,
+            "max": 8333.294
+          },
+          "commit_ms": {
+            "p50": 7.782,
+            "p95": 19.436,
+            "max": 9838.653
+          }
+        },
+        "jobs_per_ip_distribution": {
+          "60": 46
+        },
+        "pdu_dispatch_count_distribution": {
+          "1": 2760
+        }
+      },
+      "no_agent": {
+        "phases": {
+          "wall_ms": {
+            "p50": 26374.662,
+            "p95": 32156.886,
+            "max": 34605.877
+          },
+          "read_ms": {
+            "p50": 23310.846,
+            "p95": 28130.973,
+            "max": 30895.383
+          },
+          "queue_ms": {
+            "p50": 2918.789,
+            "p95": 3875.714,
+            "max": 4397.368
+          },
+          "snmp_client_ms": {
+            "p50": 84.591,
+            "p95": 100.957,
+            "max": 855.076
+          },
+          "snmp_prepare_ms": {
+            "p50": 16179.717,
+            "p95": 21144.299,
+            "max": 24262.934
+          },
+          "snmp_network_wait_ms": {
+            "p50": 6931.712,
+            "p95": 7767.92,
+            "max": 7986.312
+          },
+          "snmp_response_ms": {
+            "p50": 0.0,
+            "p95": 0.0,
+            "max": 0.0
+          },
+          "pool_ms": {
+            "p50": 4.337,
+            "p95": 6.927,
+            "max": 10.127
+          },
+          "sql_ms": {
+            "p50": 12.392,
+            "p95": 17.647,
+            "max": 21.528
+          },
+          "commit_ms": {
+            "p50": 3.263,
+            "p95": 5.483,
+            "max": 7.887
+          }
+        },
+        "jobs_per_ip_distribution": {
+          "60": 4
+        },
+        "pdu_dispatch_count_distribution": {
+          "2": 240
+        }
+      }
+    },
+    "max_wall_trace": {
+      "ip": "172.31.29.79",
+      "at": "2026-11-21T04:56:36.569726+00:00",
+      "started_at": "2026-11-21T04:56:05.876728+00:00",
+      "oldest_due_at": null,
+      "queue_ms": 3912.933220039122,
+      "read_ms": 30668.480288935825,
+      "snmp_prepare_ms": 24262.934423051775,
+      "snmp_network_wait_ms": 6332.80453691259,
+      "process_ms": 0.022716005332767963,
+      "pool_ms": 4.3541970662772655,
+      "sql_ms": 13.433901011012495,
+      "commit_ms": 6.474653957411647,
+      "wall_ms": 34605.87653098628,
+      "samples": 0,
+      "errors": 16
+    },
+    "server": {
+      "available_ram_gib_min": 25.76,
+      "free_disk_gib_min": 21.32,
+      "snapshots": 105
+    },
+    "executor_exit": 143,
+    "responsive_finishing_during_timeout_jobs": 1813,
+    "revision": "e721fe7",
+    "benchmark_measurement_complete": true,
+    "script_wrapper_exit_recorded": false
   }
 }

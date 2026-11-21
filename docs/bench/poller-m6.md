@@ -319,3 +319,81 @@ Separar también espera por conexión, SQL y esperas del bucle dentro
 de persistencia. Corregir después la deriva que genera programar
 desde la última lectura terminada, manteniendo reservas, ventanas y
 recuperación sin ráfagas. Reusar la misma carga de 50 para comparar.
+
+## Repetición de 50 a 60 s con vencimientos persistidos
+
+Recolector `e721fe7`. Corrida de 3.601,51 s sobre una base temporal y
+una red aislada. Mismas grabaciones, 46 agentes SNMP v2c y cuatro
+destinos sin agente, 16 OIDs numéricos más sysUpTime por trabajo,
+intervalo de 60 s, cupos 500, timeout de 3 s y un reintento.
+La corrección persiste el vencimiento independiente de la fecha de
+lectura y añade trazas de trabajo. La prueba no repitió 8 ni 25.
+
+```bash
+.venv/bin/python -u scripts/bench_poller.py --nodes 50 --timeout-nodes 4 --items 16 --interval 60 --cycles 60 --out /tmp/zt-m16-deadline/50-deadline.md
+```
+
+| Grupo | Intentos de ítem nominales | Admitidos | Iniciados | Terminados | Errores de ítem | Muestras persistidas |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Antes · 46 destinos con agente | 44.160 | sin traza | sin traza | 36.480 | 0 | 36.480 |
+| Antes · 4 destinos sin agente | 3.840 | sin traza | sin traza | 3.136 | 3.136 | 0 |
+| Después · 46 destinos con agente | 44.160 | 44.160 | 44.160 | 44.160 | 0 | 44.160 |
+| Después · 4 destinos sin agente | 3.840 | 3.840 | 3.840 | 3.840 | 3.840 | 0 |
+
+En la corrida anterior se registraron 2.280 trabajos terminados con agente
+y 196 sin agente. Los 8.384 intentos teóricos sin trabajo terminado
+(7.680 con agente y 704 sin agente) se explican principalmente por la
+deriva al calcular el siguiente vencimiento desde el final de la lectura.
+Las trazas anteriores no permiten reconstruir todos los arranques.
+La corrida nueva registró 2.760 trabajos con agente y 240 sin agente.
+Cada IP inició y terminó 60 trabajos. Los 2.900 incrementos observables
+entre vencimientos persistidos fueron de 60 s. Hubo cero vencimientos
+condensados y cero solapamientos por IP. Hubo 1.813 trabajos con agente
+que terminaron mientras otro destino esperaba un timeout. Esto demuestra
+progreso concurrente en esta carga, con los cupos efectivos de la prueba.
+
+| Comparación (s) | Antes p50 / p95 / máximo | Después p50 / p95 / máximo |
+| --- | ---: | ---: |
+| Cadencia entre muestras | 73,20 / 75,95 / 88,90 | 60,14 / 73,27 / 85,63 |
+| Atraso al planificar | 1,75 / 8,05 / 20,21 | 3,60 / 14,25 / 24,91 |
+| Lectura total | 7,95 / 14,09 / 31,00 | 18,00 / 25,32 / 30,90 |
+| Persistencia de pared | 0,142 / 7,224 / 8,050 | 0,213 / 0,754 / 10,172 |
+
+El anclaje corrigió la pérdida acumulativa de ejecuciones en la hora.
+El p95 de muestras y el atraso aún evidencian variación de latencia.
+La cadencia fija conservó grupos de arranques y elevó la CPU media
+del poller de 40,36 % a 50,57 % de un núcleo. Hubo como mínimo
+25,76 GiB de RAM disponible y 21,32 GiB de disco libre.
+
+| Fase nueva por trabajo | p50 (ms) | p95 (ms) | Máximo (ms) |
+| --- | ---: | ---: | ---: |
+| Crear cliente SNMP | 86,30 | 101,23 | 1.197,86 |
+| Preparar desde GET hasta despacho | 8.480,50 | 18.068,26 | 24.262,93 |
+| Del despacho a respuesta o timeout en el motor SNMP | 6.945,86 | 17.078,61 | 23.903,62 |
+| De respuesta del motor hasta retorno de GET | 3,82 | 28,09 | 670,14 |
+| Checkout de conexión PostgreSQL | 102,99 | 261,09 | 5.265,72 |
+| SQL y flush | 70,49 | 253,26 | 8.333,29 |
+| Commit | 7,40 | 18,32 | 9.838,65 |
+| Total medido, desde admisión hasta terminar | 19.757,05 | 28.339,97 | 34.605,88 |
+
+Las fases están asociadas al mismo identificador de trabajo. Sus
+percentiles son distribuciones separadas. El total se mide por trabajo.
+Las marcas del motor SNMP incluyen espera del bucle y reintentos,
+por lo que la fase de red no equivale a RTT puro en el cable.
+SQL mide tiempo de pared en el cliente. El trabajo de mayor duración
+fue un destino sin agente del primer ciclo. Sus 34,61 s incluyeron
+3,91 s de cola, 24,26 s hasta despacho y 6,33 s desde despacho hasta
+el final de la espera, en esa misma traza.
+
+Log, JSON, recursos y trazas en `/tmp/zt-m16-deadline`.
+El ejecutor devolvió **143** tras escribir los artefactos finales.
+La ventana de medición, las 3.000 finalizaciones y el conteo SQL
+quedaron registrados. El wrapper no llegó a escribir su archivo
+`.exit`. Se verificó por separado que no quedaron bases, redes ni
+contenedores temporales. [Resumen JSON](poller-m16-results.json).
+
+**Pendiente de M16.** Reducir el coste de primer GET y distribuir
+la fase de arranque dentro del intervalo, usando marcas más cercanas
+al UDP para distinguir preparación de espera. Confirmar el efecto
+sobre SNMPv2c y la seguridad del estado de SNMPv3 antes de reutilizar
+clientes. Mantener la prueba de 50 y 60 s para la comparación.
