@@ -1,9 +1,10 @@
 # ruff: noqa: E501  (the Markdown report is a long literal)
 """Poller benchmark (M6, ADR-035). LAB ONLY.
 
-Starts the temporary 50-node simulator of bench_snmp.py, creates the nodes with 20 active items each
-in a SCRATCH database (``ztnms_bench``, dropped at the end) and runs the real poller for N cycles of
-``--interval`` seconds, measuring per-cycle lag, job duration, errors and the process CPU/RSS.
+Starts a temporary simulator on a dedicated Docker network and runs the real poller
+against a uniquely named scratch database, dropped at the end. The default workload is
+50 nodes, 16 gauges per node, and a 60-second interval. Use ``--timeout-nodes`` to leave
+the final addresses without agents.
 
     uv run python scripts/bench_poller.py [--nodes 50] [--interval 60] [--cycles 5] [--out FILE.md]
 
@@ -13,20 +14,27 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import fcntl
 import importlib.util
+import json
 import os
 import platform
 import resource
+import signal
 import statistics
+import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TextIO
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-SCRATCH = "ztnms_bench"
+SCRATCH = f"ztnms_bench_{uuid4().hex[:12]}"
 os.environ["ZTNMS_DB_NAME"] = SCRATCH
 os.environ.setdefault("ZTNMS_DB_HOST", "127.0.0.1")
 
@@ -38,6 +46,7 @@ spec.loader.exec_module(bench)
 
 import asyncpg  # noqa: E402
 from sqlalchemy import text  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 from ztnms.core import inventory as inv  # noqa: E402
 from ztnms.core.config import Settings  # noqa: E402
@@ -46,25 +55,46 @@ from ztnms.core.db import create_engine, create_session_factory  # noqa: E402
 from ztnms.core.migrations import upgrade  # noqa: E402
 from ztnms.core.models import CatalogItem, MonitoredItem  # noqa: E402
 from ztnms.core.modules import load_modules  # noqa: E402
-from ztnms.modules.poller.worker import Poller  # noqa: E402
+from ztnms.modules.poller.runner import PDU_SIZE, SYS_UPTIME, JobResult, NodeJob  # noqa: E402
+from ztnms.modules.poller.worker import STATS_EVERY_S, Poller  # noqa: E402
 
 
-def numeric_oids(root: Path, candidates: list[str]) -> list[str]:
-    """Keep only OIDs whose recorded value is numeric (a gauge of text would be a bench error)."""
-    numeric = {
-        "2",
-        "65",
-        "66",
-        "67",
-        "70",
-    }  # snmprec: Integer, Counter32, Gauge32, TimeTicks, Counter64
-    keep: set[str] = set()
-    for rec in root.rglob("*.snmprec"):
-        for line in rec.read_text(errors="replace").splitlines():
-            parts = line.split("|", 2)
-            if len(parts) == 3 and parts[1] in numeric:
-                keep.add(parts[0])
-    return [o for o in candidates if o in keep]
+def numeric_oids(recording: Path, count: int) -> list[str]:
+    """Select numeric values from the actual recording served by this node."""
+    numeric = {"2", "65", "66", "67", "70"}
+    oids = {}
+    for line in recording.read_text(errors="replace").splitlines():
+        parts = line.split("|", 2)
+        if (
+            len(parts) == 3
+            and parts[1] in numeric
+            and parts[0].startswith("1.3.6.1.2.1.")
+            and parts[0] != SYS_UPTIME
+        ):
+            oids[parts[0]] = None
+    if len(oids) < count:
+        raise ValueError(f"{recording.name}: only {len(oids)} matching OIDs, need {count}")
+    return list(oids)[:count]
+
+
+def docker(*args: str, check: bool = True) -> None:
+    subprocess.run(["docker", *args], check=check, stdout=subprocess.DEVNULL)
+
+
+async def database_metrics(db: AsyncSession) -> dict[str, int]:
+    return dict(
+        (
+            await db.execute(
+                text("""
+        SELECT pg_database_size(datname) AS bytes, xact_commit, xact_rollback,
+               blks_read, blks_hit, temp_bytes, deadlocks
+        FROM pg_stat_database WHERE datname = current_database()
+    """)
+            )
+        )
+        .mappings()
+        .one()
+    )
 
 
 async def admin(settings: Settings, sql: str) -> None:
@@ -83,22 +113,199 @@ async def admin(settings: Settings, sql: str) -> None:
 
 async def main(args: argparse.Namespace) -> int:
     settings = Settings()
-    await admin(settings, f'DROP DATABASE IF EXISTS "{SCRATCH}" WITH (FORCE)')
-    await admin(settings, f'CREATE DATABASE "{SCRATCH}"')
-    workdir = Path(tempfile.mkdtemp(prefix="zt-bench-poller-"))
-    try:
-        await asyncio.to_thread(
-            upgrade, settings, load_modules(["about", "snmp", "discovery", "poller"])
-        )  # alembic runs its own loop
-        nodes = bench.start_lab(args.nodes, workdir)
-        await bench.wait_ready(nodes)
-        engine = create_engine(settings, pool_size=10)
-        fac = create_session_factory(engine)
-        box = SecretBox(settings.secret_key)
-        async with fac() as db:
-            site = await inv.save_site(db, site=None, name="bench")
-            for ip, community, _user, oids in nodes:
-                cred = await inv.save_credential(
+    if settings.db_host not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("run the lab benchmark against a local PostgreSQL server")
+    if not 0 <= args.timeout_nodes < args.nodes <= 100:
+        raise ValueError("require 0 <= timeout nodes < nodes <= 100")
+    if min(args.items, args.interval, args.cycles) < 1:
+        raise ValueError("items, interval and cycles must be positive")
+    lab_name = f"zt-{SCRATCH.replace('_', '-')}"
+    root = args.recording_root.resolve()
+    fixtures = [
+        line.split()
+        for line in (ROOT / "lab/topo/generated/nodes.conf").read_text().splitlines()
+        if line.startswith("172.")
+    ]
+    if args.live_lab and (args.nodes != len(fixtures) or args.timeout_nodes):
+        raise ValueError("the live topology lab baseline must use all eight existing agents")
+    nodes: list[tuple[str, str, str, list[str]]] = []
+    responsive = args.nodes - args.timeout_nodes
+    for i in range(args.nodes):
+        live_ip, community, rec = fixtures[i % len(fixtures)]
+        ip = live_ip if args.live_lab else f"172.31.29.{30 + i}"
+        nodes.append((ip, community, rec, numeric_oids(root / rec, args.items)))
+    locks = [Path(tempfile.gettempdir()) / "zt-m16-bench-poller.lock"]
+    if args.live_lab:
+        locks.append(Path(tempfile.gettempdir()) / "zt-noc-lab-topology.lock")
+    with ExitStack() as stack:
+        for path in locks:
+            fd = os.open(path, os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW, 0o600)
+            stack.callback(os.close, fd)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return await run_isolated(args, settings, lab_name, root, nodes, responsive)
+
+
+async def run_isolated(
+    args: argparse.Namespace,
+    settings: Settings,
+    lab_name: str,
+    root: Path,
+    nodes: list[tuple[str, str, str, list[str]]],
+    responsive: int,
+) -> int:
+    network_created = False
+    container_created = False
+    with tempfile.TemporaryDirectory(prefix="zt-bench-poller-") as directory:
+        await admin(settings, f'CREATE DATABASE "{SCRATCH}"')
+        try:
+            if not args.live_lab:
+                docker("network", "create", "--subnet", "172.31.29.0/24", lab_name)
+                network_created = True
+                conf = Path(directory) / "nodes.conf"
+                conf.write_text(
+                    "".join(
+                        f"{ip} {community} {rec}\n" for ip, community, rec, _ in nodes[:responsive]
+                    )
+                )
+                docker(
+                    "run",
+                    "-d",
+                    "--name",
+                    lab_name,
+                    "--network",
+                    lab_name,
+                    "--ip",
+                    "172.31.29.9",
+                    "--cap-add",
+                    "NET_ADMIN",
+                    "-v",
+                    f"{root}:/recordings:ro",
+                    "-v",
+                    f"{conf}:/etc/zt-lab/nodes.conf:ro",
+                    "zt-lab/snmpsim:1.2.2",
+                )
+                container_created = True
+            await asyncio.to_thread(
+                upgrade, settings, load_modules(["about", "snmp", "discovery", "poller"])
+            )
+            await bench.wait_ready(nodes[:responsive])
+            preflight = await asyncio.gather(
+                *(
+                    probe(ip, community, oids, settings)
+                    for ip, community, _, oids in nodes[:responsive]
+                )
+            )
+            print(f"PREFLIGHT {len(preflight)} responding agents", flush=True)
+            sim = "zt-lab-topo" if args.live_lab else lab_name
+            return await measure(args, settings, nodes, responsive, sim)
+        finally:
+            if container_created:
+                docker("rm", "-f", lab_name, check=False)
+            if network_created:
+                docker("network", "rm", lab_name, check=False)
+            await admin(settings, f'DROP DATABASE "{SCRATCH}" WITH (FORCE)')
+
+
+async def probe(ip: str, community: str, oids: list[str], settings: Settings) -> None:
+    profile = bench.profile_for("v2c", community, "")
+    async with bench.SnmpClient(
+        ip, profile, timeout=settings.poller_timeout_s, retries=settings.poller_retries
+    ) as client:
+        await client.get(oids[:PDU_SIZE])
+
+
+class ObservedPoller(Poller):
+    def __init__(self, factory, settings: Settings, stream: TextIO) -> None:
+        super().__init__(factory, settings)
+        self.stream = stream
+        self.active_peak = self.wait_peak = 0
+
+    async def _run_in_slot(self, job: NodeJob, reader, queued_at: float) -> None:
+        self.active_peak = max(self.active_peak, self._active[job.kind] + 1)
+        await super()._run_in_slot(job, reader, queued_at)
+
+    async def tick(self) -> int:
+        started = await super().tick()
+        self.wait_peak = max(self.wait_peak, len(self.tasks) - sum(self._active.values()))
+        return started
+
+    def _record(self, job: NodeJob, res: JobResult) -> None:
+        super()._record(job, res)
+        append_json(
+            self.stream,
+            {
+                "at": datetime.now(UTC).isoformat(),
+                "ip": job.host,
+                "items": len(job.items),
+                "samples": len(res.numeric),
+                "error": res.error,
+                "errors": res.errors,
+                "lag_s": res.lag_s,
+                "queue_ms": res.queue_ms,
+                "read_ms": res.read_ms,
+                "process_ms": res.process_ms,
+                "persist_ms": res.persist_ms,
+            },
+        )
+
+
+def append_json(stream: TextIO, data: dict) -> None:
+    print(json.dumps(data), file=stream, flush=True)
+
+
+def resource_snapshot(sim: str, db_container: str) -> dict:
+    result = subprocess.run(
+        ["docker", "stats", "--no-stream", "--format", "{{json .}}", db_container, sim],
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=15,
+    )
+    free = os.statvfs(ROOT)
+    memory = {
+        key: int(value.split()[0])
+        for key, value in (
+            line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines()
+        )
+    }
+    return {
+        "services": [json.loads(row) for row in result.stdout.splitlines() if row.strip()],
+        "free_gib": round(free.f_bavail * free.f_frsize / 2**30, 2),
+        "available_gib": round(memory["MemAvailable"] / 2**20, 2),
+        "load": list(os.getloadavg()),
+        "io_pressure": Path("/proc/pressure/io").read_text().splitlines(),
+    }
+
+
+def percentiles(values: list[float]) -> dict[str, float] | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    import math
+
+    return {
+        "p50": round(statistics.median(ordered), 4),
+        "p95": round(ordered[math.ceil(0.95 * len(ordered)) - 1], 4),
+        "max": round(ordered[-1], 4),
+    }
+
+
+async def measure(
+    args: argparse.Namespace,
+    settings: Settings,
+    nodes: list[tuple[str, str, str, list[str]]],
+    responsive: int,
+    sim: str,
+) -> int:
+    engine = create_engine(settings, pool_size=10)
+    fac = create_session_factory(engine)
+    box = SecretBox(settings.secret_key)
+    async with fac() as db:
+        site = await inv.save_site(db, site=None, name="bench")
+        credentials = {}
+        for ip, community, _recording, oids in nodes:
+            if community not in credentials:
+                credentials[community] = await inv.save_credential(
                     db,
                     box,
                     credential=None,
@@ -106,98 +313,221 @@ async def main(args: argparse.Namespace) -> int:
                     version=inv.SnmpVersion.V2C,
                     community=community,
                 )
-                node = await inv.create_node(
-                    db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE,
-                    snmp_credential_id=cred.id,
+            cred = credentials[community]
+            node = await inv.create_node(
+                db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE,
+                snmp_credential_id=cred.id,
+            )  # fmt: skip
+            for n, oid in enumerate(oids):
+                ci = CatalogItem(
+                    node_id=node.id, category="base", metric_key=f"bench.m{n}", instance=str(n),
+                    oid=oid, value_type="gauge", suggested_interval_s=args.interval, attrs={},
                 )  # fmt: skip
-                for n, oid in enumerate(numeric_oids(args.recording_root, oids)):
-                    ci = CatalogItem(
-                        node_id=node.id, category="base", metric_key=f"bench.m{n}", instance=str(n),
-                        oid=oid, value_type="gauge", suggested_interval_s=args.interval, attrs={},
-                    )  # fmt: skip
-                    db.add(ci)
-                    await db.flush()
-                    db.add(
-                        MonitoredItem(
-                            catalog_item_id=ci.id, interval_s=args.interval, enabled=True,
-                            origin="manual",
-                        )
-                    )  # fmt: skip
-            await db.commit()
-        poller = Poller(fac, settings)
-        started = time.monotonic()
-        cpu0 = time.process_time()
-        lags: list[float] = []
-        durations: list[float] = []
-        errors = samples = 0
-        ticks = 0
-        while time.monotonic() - started < args.cycles * args.interval:
-            t0 = time.monotonic()
-            await poller.tick()
-            ticks += 1
-            await asyncio.sleep(max(0.0, 2.0 - (time.monotonic() - t0)))
-        await poller.drain()
-        await poller.flush_stats()
-        async with fac() as db:
-            rows = (
-                await db.execute(
-                    text("SELECT lag_s, duration_ms, errors, samples FROM poller_cycle ORDER BY at")
-                )
-            ).all()
-            total = (await db.execute(text("SELECT count(*) FROM sample"))).scalar_one()
-        for lag, dur, err, smp in rows:
-            lags.append(float(lag))
-            durations.append(float(dur))
-            errors += int(err)
-            samples += int(smp)
-        async with fac() as db:
-            kinds = (
-                await db.execute(
-                    text(
-                        "SELECT COALESCE(last_error, 'ok') AS e, count(*) FROM monitored_item "
-                        "GROUP BY 1 ORDER BY 2 DESC LIMIT 6"
+                db.add(ci)
+                await db.flush()
+                db.add(
+                    MonitoredItem(
+                        catalog_item_id=ci.id, interval_s=args.interval, enabled=True,
+                        origin="manual",
                     )
+                )  # fmt: skip
+        await db.commit()
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    jobs_path = out.with_suffix(".jobs.jsonl")
+    host_path = out.with_suffix(".resources.jsonl")
+    async with fac() as db:
+        before = await database_metrics(db)
+    duration = args.cycles * args.interval
+    print(
+        f"START {datetime.now(UTC).isoformat()} {args.nodes} nodes, {args.items} items/node, "
+        f"{args.timeout_nodes} timeouts, {duration} seconds",
+        flush=True,
+    )
+    started = time.monotonic()
+    cpu0 = time.process_time()
+    ticks = 0
+    stopped = None
+    next_resource = started
+    next_stats = started
+    pending = None
+    with jobs_path.open("w") as jobs, host_path.open("w") as resources:
+        poller = ObservedPoller(fac, settings, jobs)
+        try:
+            while (now := time.monotonic()) - started < duration:
+                await poller.tick()
+                ticks += 1
+                if now >= next_stats:
+                    await poller.flush_stats()
+                    next_stats = now + STATS_EVERY_S
+                if now >= next_resource and pending is None:
+                    pending = asyncio.create_task(
+                        asyncio.to_thread(resource_snapshot, sim, args.db_container)
+                    )
+                    next_resource = now + 30
+                if pending is not None and pending.done():
+                    reading = pending.result()
+                    pending = None
+                    reading.update(
+                        {
+                            "second": round(now - started, 2),
+                            "poller_rss_mib": round(
+                                resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1
+                            ),
+                            "poller_active": sum(poller._active.values()),
+                            "poller_waiting": len(poller.tasks) - sum(poller._active.values()),
+                            "admitted_peak": poller.active_peak,
+                            "waiting_peak": poller.wait_peak,
+                            "poller_cpu_pct": round(
+                                100 * (time.process_time() - cpu0) / max(1, now - started), 2
+                            ),
+                        }
+                    )
+                    async with fac() as db:
+                        reading["postgres"] = await database_metrics(db)
+                    append_json(resources, reading)
+                    if reading["free_gib"] < 10 or reading["available_gib"] < 4:
+                        stopped = "guard: disk free below 10 GiB or available memory below 4 GiB"
+                        break
+                    if reading["load"][0] > 2 * (os.cpu_count() or 1):
+                        stopped = "guard: one-minute load exceeds twice logical CPUs"
+                        break
+                await poller.wait_for_work()
+        finally:
+            if pending is not None:
+                await pending
+            await poller.drain()
+            await poller.flush_stats()
+    job_data = [json.loads(row) for row in jobs_path.read_text().splitlines()]
+    lags: list[float] = []
+    samples = errors = 0
+    async with fac() as db:
+        rows = (
+            await db.execute(
+                text(
+                    "SELECT lag_s, duration_ms, nodes, errors, samples FROM poller_cycle ORDER BY at"
                 )
-            ).all()
-        breakdown = "; ".join(f"{e}: {n}" for e, n in kinds)
-        elapsed = time.monotonic() - started
-        cpu = (time.process_time() - cpu0) / elapsed * 100
-        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
-        async with fac() as db:
-            n_items = (await db.execute(text("SELECT count(*) FROM monitored_item"))).scalar_one()
-        expected = n_items * args.cycles
-        sample_pct = 100 * total / max(expected, 1)
-        report = f"""# Poller benchmark (M6)
+            )
+        ).all()
+        gaps = list(
+            await db.scalars(
+                text("""
+            SELECT EXTRACT(EPOCH FROM time - previous)::float
+            FROM (SELECT time, lag(time) OVER (PARTITION BY item_id ORDER BY time) AS previous
+                  FROM sample) intervals WHERE previous IS NOT NULL
+        """)
+            )
+        )
+        after = await database_metrics(db)
+        total = (await db.execute(text("SELECT count(*) FROM sample"))).scalar_one()
+    weighted_duration_ms = jobs = 0
+    for lag, dur, nodes_polled, err, smp in rows:
+        lags.append(float(lag))
+        weighted_duration_ms += int(dur) * int(nodes_polled)
+        jobs += int(nodes_polled)
+        errors += int(err)
+        samples += int(smp)
+    async with fac() as db:
+        kinds = (
+            await db.execute(
+                text(
+                    "SELECT COALESCE(last_error, 'ok') AS e, count(*) FROM monitored_item "
+                    "GROUP BY 1 ORDER BY 2 DESC LIMIT 6"
+                )
+            )
+        ).all()
+    breakdown = "; ".join(f"{e}: {n}" for e, n in kinds)
+    elapsed = time.monotonic() - started
+    cpu = (time.process_time() - cpu0) / elapsed * 100
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    async with fac() as db:
+        n_items = (await db.execute(text("SELECT count(*) FROM monitored_item"))).scalar_one()
+    expected = responsive * args.items * args.cycles
+    expected_timeouts = args.timeout_nodes * args.items * args.cycles
+    db_delta = {key: after[key] - before[key] for key in before}
+    sample_pct = 100 * total / max(expected, 1)
+    metrics = {
+        "protocol": "SNMP v2c",
+        "interval_s": args.interval,
+        "elapsed_s": round(elapsed, 2),
+        "duration_s": duration,
+        "nodes": args.nodes,
+        "items_per_node": args.items,
+        "node_manifest": [
+            {"ip": ip, "recording": rec, "oids": oids, "responds": i < responsive}
+            for i, (ip, _community, rec, oids) in enumerate(nodes)
+        ],
+        "expected_responsive_samples": expected,
+        "expected_timeout_attempts": expected_timeouts,
+        "samples": total,
+        "sample_pct": round(sample_pct, 3),
+        "errors": errors,
+        "attempted_items": sum(j["items"] for j in job_data),
+        "expected_unattempted_items": max(
+            0, args.nodes * args.items * args.cycles - sum(j["items"] for j in job_data)
+        ),
+        "cadence_s": percentiles(gaps),
+        "cadence_points": len(gaps),
+        "phases": {
+            key: percentiles([job[key] for job in job_data])
+            for key in ("lag_s", "queue_ms", "read_ms", "process_ms", "persist_ms")
+        },
+        "response_phases": {
+            status: percentiles(
+                [job["read_ms"] for job in job_data if bool(job["error"]) == failed]
+            )
+            for status, failed in (("ok", False), ("failed", True))
+        },
+        "postgres_delta": db_delta,
+        "cpu_pct_one_core": round(cpu, 2),
+        "rss_peak_mib": round(rss, 1),
+        "active_peak": poller.active_peak,
+        "waiting_peak": poller.wait_peak,
+        "pdu_size": PDU_SIZE,
+        "timeout_s": settings.poller_timeout_s,
+        "retries": settings.poller_retries,
+        "limit": settings.poller_max_inflight,
+        "stopped": stopped,
+    }
+    out.with_suffix(".json").write_text(json.dumps(metrics, indent=2) + "\n")
+
+    report = f"""# Poller benchmark (M6)
 
 Generado {datetime.now(UTC):%Y-%m-%d %H:%M} UTC en `{platform.node()}` (laboratorio, no producción).
 
 - Nodos simulados: **{args.nodes}** con **{n_items}** ítems activos en total (snmpsim, una sesión SNMP v2c por nodo y ronda)
-- Intervalo: **{args.interval} s**, rondas: **{args.cycles}** ({elapsed / 60:.1f} min)
+- **{args.items} ítems/nodo**; **{args.timeout_nodes}/{args.nodes} nodos sin agente** en IPs de la red aislada.
+- Intervalo: **{args.interval} s**, rondas teóricas: **{args.cycles}** ({elapsed / 60:.1f} min)
 - Muestras escritas: **{total}** de ~{expected} esperadas ({sample_pct:.0f} %);
-  errores de lectura: **{errors}**
+  errores de ítem: **{errors}**, frente a **{expected_timeouts}** intentos teóricos sobre nodos sin agente.
+- Muestras contabilizadas por el poller: **{samples}**.
+- Configuración: concurrencia SNMP **{settings.poller_max_inflight}**, timeout **{settings.poller_timeout_s} s**, reintentos **{settings.poller_retries}**; {ticks} ticks.
+- Variación en la base temporal (PostgreSQL, contadores acumulados): **{db_delta}**.
 - Último estado de los ítems: {breakdown}
 - Atraso máximo (segundos de retraso respecto del vencimiento de un ítem):
-  **{max(lags, default=0):.1f} s** (mediana {statistics.median(lags) if lags else 0:.1f} s)
-- Duración media de la lectura de un nodo: **{statistics.mean(durations) if durations else 0:.0f} ms**
+  **{max(lags, default=0):.1f} s** (mediana de los máximos por ventana {statistics.median(lags) if lags else 0:.1f} s)
+- Duración de lectura aproximada por trabajo de nodo: **{weighted_duration_ms / max(jobs, 1):.0f} ms** (media de ventanas ponderada por sus {jobs} trabajos)
 - Proceso del poller (este benchmark): CPU media **{cpu:.1f} %** de un núcleo, RSS máx. **{rss:.0f} MB**
 
 El objetivo de M6 es 50 nodos a 60 s sin atraso durante 1 h (`--cycles 60`). Una corrida corta valida
 la mecánica y el orden de magnitud; no sustituye a la corrida larga.
 """
-        Path(args.out).write_text(report, encoding="utf-8")
-        print(report)
-        await engine.dispose()
-        return 0
-    finally:
-        bench.stop_lab()
-        await admin(settings, f'DROP DATABASE IF EXISTS "{SCRATCH}" WITH (FORCE)')
+    Path(args.out).write_text(report, encoding="utf-8")
+    print(report)
+    await engine.dispose()
+    return 2 if stopped or sample_pct < 90 else 0
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--nodes", type=int, default=50)
+    ap.add_argument("--items", type=int, default=16)
+    ap.add_argument("--timeout-nodes", type=int, default=0)
     ap.add_argument("--interval", type=int, default=60)
     ap.add_argument("--cycles", type=int, default=5)
-    ap.add_argument("--out", default="docs/bench/poller-m6.md")
+    ap.add_argument("--out", required=True)
     ap.add_argument("--recording-root", type=Path, default=ROOT / "lab" / "recordings")
+    ap.add_argument("--live-lab", action="store_true")
+    ap.add_argument("--db-container", default="zt-db")
+    signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
     sys.exit(asyncio.run(main(ap.parse_args())))

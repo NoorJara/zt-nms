@@ -4,6 +4,28 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## M16 · Ensayo escalonado en curso
+
+Base `449829c`, con el benchmark pendiente de traspaso reutilizado en
+`scripts/bench_poller.py`. El bloque de políticas queda cerrado.
+Línea base de 8 agentes SNMP v2c iniciada con las 8 respuestas de
+preflight, 16 ítems por nodo y 60 s durante 15 min. Evidencia aislada en
+`/tmp/zt-m16-staged/08-live.{log,exit,json,jobs.jsonl,resources.jsonl}`.
+No volver a ejecutar si el proceso sigue activo o ya dejó salida. La
+base temporal y el bloqueo de topología pertenecen al proceso del
+benchmark. La demo queda en su propia base.
+
+El proceso de continuación `/tmp/zt-m16-staged/continue.sh` espera el
+código de la línea base y encadena 25 nodos (15 min) y 50 (60 min).
+Guarda `continue.log`, `continue.exit` y el código de cada etapa en el
+mismo directorio. Antes de avanzar comprueba cobertura teórica ≥90 %,
+cero deadlocks y holgura de memoria y disco en las tres últimas muestras.
+Revisión de diseño `job-1795227839543-596278228`, solo lectura,
+27.875 tokens reportados. Confirmó el aislamiento lógico y señaló el
+ruido del PostgreSQL compartido y la limitación de CPU muestreada. Guardar las cifras de las etapas
+terminadas, el estado de cada fase y la revisión de Antigravity.
+[Protocolo](bench/poller-m6.md#ensayo-escalonado-m16). M16 sigue parcial.
+
 ## Políticas reutilizables · M10 (continuación de a79515d)
 
 - Monitoreo → Qué monitorear (`/policies`) crea y edita políticas con nombre y descripción, selectores del catálogo, intervalos para activaciones nuevas y ventanas semanales de monitoreo y redescubrimiento. La edición muestra nodos vinculados y ventanas anteriores y propuestas.

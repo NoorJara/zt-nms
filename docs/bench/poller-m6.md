@@ -149,3 +149,50 @@ muestra breve de seis intervalos. El ensayo aporta una línea base
 para una comparación bajo carga. Separar despacho, lectura y
 persistencia sigue siendo importante si cambia el conjunto de nodos.
 Evidencia por muestra y por trabajo en `/tmp/zt-m16-phases/sustained.json`.
+
+## Ensayo escalonado M16
+
+Desde el checkout con la imagen local del simulador, las grabaciones
+del laboratorio y la configuración de PostgreSQL de desarrollo.
+Mantener un solo benchmark activo. Evitar recorridos que cambien el
+simulador compartido o produzcan carga de discovery durante la medición.
+
+```bash
+mkdir -p /tmp/zt-m16-staged
+.venv/bin/python -u scripts/bench_poller.py --nodes 8 --live-lab --items 16 --interval 60 --cycles 15 --out /tmp/zt-m16-staged/08-live.md
+.venv/bin/python -u scripts/bench_poller.py --nodes 25 --timeout-nodes 2 --items 16 --interval 60 --cycles 15 --out /tmp/zt-m16-staged/25-sim.md
+.venv/bin/python -u scripts/bench_poller.py --nodes 50 --timeout-nodes 4 --items 16 --interval 60 --cycles 60 --out /tmp/zt-m16-staged/50-sim.md
+```
+
+El benchmark abre una base con nombre único por etapa en el PostgreSQL
+local y la retira al cerrar. La primera etapa lee los ocho destinos de
+`lab/topo/generated/nodes.conf` sin modificar su estado ni la base de
+la demo. Las etapas de escala repiten las grabaciones con IPs distintas
+en la red temporal del benchmark. Los destinos sin agente no reciben
+procesos de simulación. No hay SSH, Telnet ni SNMPv3 en este perfil.
+Cada nodo tiene 16 OIDs numéricos de su grabación tratados como valores
+directos para aislar la recolección de la lógica de tasas. El poller
+pide además sysUpTime y agrupa hasta 20 OIDs en cada GET SNMP v2c.
+
+El reloj real lleva el vencimiento a 60 s. La primera consulta vence
+al iniciar y puede coincidir con el arranque de las bibliotecas. Cada
+etapa genera un resumen JSON, un registro por trabajo y otro de recursos
+cada ~30 s. La cadencia mide diferencias entre muestras del mismo ítem.
+El retraso usa el máximo de vencimiento de ítem observado por trabajo.
+La cola es la de trabajos admitidos que aún no han adquirido un cupo.
+La diferencia entre intentos teóricos e intentos registrados se informa
+por separado de los errores. Los vencimientos se reprograman desde la
+última consulta, por lo que esa diferencia es una brecha de la cadencia
+objetivo, no un contador interno de descartes.
+
+Las medidas de fases salen del poller real. El muestreo de Docker
+incluye PostgreSQL de desarrollo y el simulador correspondiente.
+El primero puede recibir actividad de otros servicios de desarrollo.
+El simulador de ocho nodos también atiende a la demo. PostgreSQL reporta
+contadores de la base temporal. La presión de I/O es la del host.
+El ensayo se detiene si el disco libre baja de 10 GiB, la RAM disponible
+baja de 4 GiB o la carga de un minuto excede el doble de las CPU lógicas.
+El código 2 indica una guarda activada o menos del 90 % de las muestras
+teóricas de destinos que responden. Revisar recursos y errores antes de
+pasar a la etapa siguiente. Esta carga mide el poller SNMP, sin
+representar mezcla de protocolos, failover ni 1.000 nodos.
