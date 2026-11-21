@@ -15,6 +15,17 @@ with sync_playwright() as playwright:
     expect(page.locator("#topo-shell.topo-compact")).to_be_visible()
     expect(page.locator("#topo-status")).to_contain_text("enlaces")
     page.screenshot(path="/shots/topologia-inicio.png", full_page=True)
+    expect(page.locator("#topo-filters")).to_have_count(0)
+    expect(page.locator("#topo-panel")).to_have_count(0)
+    forwarded = page.locator('#topo-summary a[href*="focus=n"]').first
+    forwarded.focus()
+    forwarded.press("Enter")
+    expect(page.locator("#topo-panel")).to_be_visible()
+    expect(page.get_by_role("button", name="Cerrar detalle")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#topo-panel")).to_be_hidden()
+    page.locator("nav.nav").get_by_role("link", name="Inicio", exact=True).click()
+
     page.locator("nav.nav").get_by_text("Transporte", exact=True).click()
     page.locator("nav.nav").get_by_role("link", name="Topología", exact=True).click()
     detail = page.locator("#detail")
@@ -51,7 +62,10 @@ with sync_playwright() as playwright:
     assert not [url for url in interactions if "/api/v1/topology/" in url], interactions
     print("PASS mapa compartido y búsqueda, filtros, zoom y navegación sin nuevas consultas")
 
+    geometry = page.locator("#cy").bounding_box()
     link("CSG-ATN-LAB-TXL03")
+    assert page.locator("#cy").bounding_box() == geometry
+    expect(page.get_by_text("Ancho del detalle", exact=True)).to_have_count(0)
     selected = page.locator("#topo-elements").input_value()
     page.get_by_role("button", name="Centrar selección").focus()
     page.keyboard.press("Enter")
@@ -84,7 +98,6 @@ with sync_playwright() as playwright:
     expect(detail.get_by_text("Enlace observado", exact=False)).to_have_count(2)
     assert before != neighbours(), "successful CLI did not update LLDP observations"
     expect(detail).to_contain_text("SNMP · Completa")
-    page.get_by_role("button", name="Ampliar detalle").click()
     page.screenshot(path="/shots/topologia-ssh-telnet-snmp.png", full_page=True)
     print("PASS SSH y Telnet efectivos en L2, puertos SNMP y marcas LLDP independientes")
 

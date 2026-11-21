@@ -12,7 +12,6 @@
   var picker = document.getElementById("topo-elements");
   var detailsButton = document.getElementById("topo-details-button");
 
-  if (!form) { return; }
 
   var selectedId = "";
   var graph;
@@ -21,7 +20,14 @@
   var shell = document.getElementById("topo-shell");
   var canvas = document.getElementById("cy");
   var search = document.getElementById("topo-search");
-  var expand = document.getElementById("topo-expand");
+  if (!shell) { return; }
+  var compact = shell.classList.contains("topo-compact");
+  var panel = document.getElementById("topo-panel");
+  var close = document.getElementById("topo-close");
+  var pendingFocus = new URLSearchParams(window.location.search).get("focus");
+  var map = canvas.parentElement;
+  var returnFocus;
+  var STATUS = { up: "Disponible", down: "Caído", warning: "Degradado", unmonitored: "Sin verificar" };
 
   function setDetailText(text) {
     detail.textContent = "";
@@ -32,6 +38,7 @@
   }
 
   function filteredElements() {
+    if (compact) { return graph.elements; }
     var filter = new FormData(form);
     var isolated = filter.has("isolated");
     var hideUnknown = filter.get("vendor") || filter.get("status");
@@ -64,7 +71,7 @@
   }
 
   function highlight() {
-    var terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    var terms = (search ? search.value : "").trim().toLowerCase().split(/\s+/).filter(Boolean);
     var matches = 0;
     cy.batch(function () {
       cy.elements().forEach(function (element) {
@@ -94,7 +101,7 @@
   }
 
   function layout() {
-    var name = form.elements.layout.value || "cose";
+    var name = compact ? "grid" : form.elements.layout.value || "cose";
     var opts = { name: name, animate: false, padding: 35, fit: true, nodeDimensionsIncludeLabels: true };
     if (name === "cose") { opts.nodeRepulsion = function () { return 9000; }; opts.idealEdgeLength = function () { return 110; }; }
     cy.layout(opts).run();
@@ -122,6 +129,43 @@
         }
       });
     });
+    map.hidden = elements.nodes.length === 0;
+    if (compact) {
+      renderSummary(elements.nodes);
+    } else {
+      renderPicker(elements);
+    }
+    if (layoutNeeded || addedNodes) { layout(); }
+    layoutNeeded = false;
+    highlight();
+    if (!compact) { restoreFocusFromLink(); }
+  }
+
+  function topologyLink(id) {
+    return "/m/topology/?focus=" + encodeURIComponent(id);
+  }
+
+  function renderSummary(nodes) {
+    var summary = document.getElementById("topo-summary");
+    var managed = nodes.map(function (item) { return item.data; }).filter(function (d) { return d.node_id; });
+    var sites = new Set(managed.map(function (d) { return d.site; }).filter(Boolean));
+    summary.replaceChildren();
+    Array.from(sites).slice(0, 4).forEach(function (site) {
+      var link = document.createElement("a");
+      link.href = topologyLink("site:" + site);
+      link.textContent = site + " · " + managed.filter(function (d) { return d.site === site; }).length;
+      summary.append(link);
+    });
+    managed.slice(0, 4).forEach(function (d) {
+      var link = document.createElement("a");
+      link.href = topologyLink(d.id);
+      link.textContent = d.label + " · " + (STATUS[d.status] || "Sin verificar");
+      link.title = [d.label, d.mgmt_ip, d.site].filter(Boolean).join(" · ");
+      summary.append(link);
+    });
+  }
+
+  function renderPicker(elements) {
     var previous = selectedId || picker.value;
     var nodes = new Map(elements.nodes.map(function (item) { return [item.data.id, item.data]; }));
     picker.replaceChildren();
@@ -146,9 +190,25 @@
       cy.getElementById(previous).select();
     }
     picker.disabled = detailsButton.disabled = !picker.options.length;
-    if (layoutNeeded || addedNodes) { layout(); }
-    layoutNeeded = false;
-    highlight();
+  }
+
+  function restoreFocusFromLink() {
+    if (!pendingFocus) { return; }
+    var id = pendingFocus;
+    pendingFocus = null;
+    if (id.startsWith("site:")) {
+      form.elements.site.value = id.slice(5);
+      document.getElementById("topo-controls").open = true;
+    } else {
+      form.elements.isolated.checked = true;
+    }
+    render();
+    var element = cy.getElementById(id);
+    if (element.length) {
+      element.select();
+      cy.center(element);
+      inspect(element, detailsButton);
+    }
   }
 
   function load() {
@@ -159,8 +219,10 @@
         graph = data;
         var knownNodes = new Set(data.elements.nodes.map(function (item) { return item.data.id; }));
         positions.forEach(function (_, id) { if (!knownNodes.has(id)) { positions.delete(id); } });
-        fillSelect(form.elements.site, graph.meta.filters.sites);
-        fillSelect(form.elements.vendor, graph.meta.filters.vendors);
+        if (form) {
+          fillSelect(form.elements.site, graph.meta.filters.sites);
+          fillSelect(form.elements.vendor, graph.meta.filters.vendors);
+        }
         render();
       })
       .catch(function (e) {
@@ -193,7 +255,6 @@
     var toolbar = shell.querySelector(".topo-map-tools");
     var full = toolbar.querySelector('[data-topo-action="full"]');
     var center = toolbar.querySelector('[data-topo-action="center"]');
-    var width = document.getElementById("topo-width");
     var navigation = document.getElementById("topo-nav");
     if (!shell.requestFullscreen) { full.hidden = true; }
     toolbar.addEventListener("click", function (event) {
@@ -221,8 +282,6 @@
       full.setAttribute("aria-pressed", String(active));
       full.textContent = active ? "Salir de pantalla completa" : "Pantalla completa";
     });
-    width.addEventListener("input", function () { shell.style.setProperty("--topo-panel-width", width.value + "%"); });
-    new ResizeObserver(function () { cy.resize(); }).observe(canvas);
     if (navigation) {
       var nav = document.querySelector(".topbar > nav");
       function setNav(collapsed) {
@@ -232,10 +291,38 @@
       }
       navigation.addEventListener("click", function () { setNav(!nav.hidden); });
       document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && nav.hidden && !document.fullscreenElement) { setNav(false); }
+        if (!event.defaultPrevented && event.key === "Escape" && nav.hidden && !document.fullscreenElement) { setNav(false); }
       });
     }
   }
+
+  function closePanel() {
+    panel.hidden = true;
+    detailsButton.setAttribute("aria-expanded", "false");
+    if (returnFocus) { returnFocus.focus(); }
+  }
+
+  function inspect(element, opener) {
+      var d = element.data();
+      selectedId = d.id;
+      picker.value = d.id;
+      returnFocus = opener;
+      panel.hidden = false;
+      detailsButton.setAttribute("aria-expanded", "true");
+      close.focus({ preventScroll: true });
+      if (matchMedia("(max-width: 640px)").matches && !document.fullscreenElement) {
+        panel.scrollIntoView({ block: "nearest" });
+      }
+      if (element.isNode()) {
+        if (d.status === "external") { externalPanel(d); return; }
+        if (d.status === "pop") { popPanel(d); return; }
+        ajax("/m/topology/panel/node/" + d.node_id, "Cargando nodo…");
+      } else if (d.kind === "descriptor" || d.kind === "transport") {
+        ajax("/m/topology/panel/descriptor/" + d.link_id, "Cargando enlace inferido…");
+      } else {
+        ajax("/m/topology/panel/link/" + d.neighbour_id, "Cargando enlace…");
+      }
+    }
 
   function init() {
     cy = window.cytoscape({
@@ -284,36 +371,29 @@
       tip.hidden = false;
     });
     cy.on("mouseout", "node, edge", function () { tip.hidden = true; });
-    function inspect(element) {
-      var d = element.data();
-      selectedId = d.id;
-      picker.value = d.id;
-      if (element.isNode()) {
-        if (d.status === "external") { externalPanel(d); return; }
-        if (d.status === "pop") { popPanel(d); return; }
-        ajax("/m/topology/panel/node/" + d.node_id, "Cargando nodo…");
-      } else if (d.kind === "descriptor" || d.kind === "transport") {
-        ajax("/m/topology/panel/descriptor/" + d.link_id, "Cargando enlace inferido…");
-      } else {
-        ajax("/m/topology/panel/link/" + d.neighbour_id, "Cargando enlace…");
-      }
-    }
-    picker.addEventListener("change", function () { selectedId = picker.value; });
-    expand.addEventListener("click", function () {
-      var expanded = document.getElementById("topo-layout").classList.toggle("topo-expanded");
-      expand.setAttribute("aria-pressed", String(expanded));
-      expand.textContent = expanded ? "Volver a vista dividida" : "Ampliar detalle";
-      cy.resize();
-      cy.fit(undefined, 35);
+    new ResizeObserver(function () { cy.resize(); }).observe(canvas);
+    cy.on("tap", "node, edge", function (evt) {
+      if (compact) { window.location.assign(topologyLink(evt.target.id())); }
+      else { inspect(evt.target, detailsButton); }
     });
-    cy.on("tap", "node, edge", function (evt) { inspect(evt.target); });
+    if (compact) {
+      load();
+      return;
+    }
+    close.addEventListener("click", closePanel);
+    shell.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !panel.hidden) {
+        event.preventDefault();
+        closePanel();
+      }
+    });
     document.getElementById("topo-detail-picker").addEventListener("submit", function (event) {
       event.preventDefault();
       var element = cy.getElementById(picker.value);
       if (!element.length) { return; }
       cy.elements(":selected").unselect();
       element.select();
-      inspect(element);
+      inspect(element, detailsButton);
     });
     form.addEventListener("change", function (e) {
       if (e.target.name === "layout") { layout(); }

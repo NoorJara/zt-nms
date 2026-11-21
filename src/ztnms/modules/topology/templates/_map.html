@@ -2,7 +2,7 @@
 <div class="topo-heading">
 {% if topo_compact %}
 <h2 id="topo-title">Topología de red</h2>
-<a class="button-link" href="/m/topology/">Abrir mapa operacional</a>
+<a class="button-link" href="/m/topology/">Abrir topología completa</a>
 {% else %}
 <h1 id="topo-title">Topología de red</h1>
 <button id="topo-nav" type="button" aria-pressed="false">Contraer navegación</button>
@@ -10,7 +10,6 @@
 </div>
 {% if not topo_compact %}
 <p class="muted">Vecinos LLDP descubiertos por CLI y enlaces inferidos por descripción. <a href="/m/topology/neighbours">Ver vecinos como lista</a></p>
-{% endif %}
 <label class="topo-search">Buscar en el mapa
   <input id="topo-search" type="search" placeholder="Nombre, IP, sitio o interfaz">
 </label>
@@ -39,7 +38,6 @@
   </fieldset>
 </form>
 </details>
-<span id="topo-status" class="muted small" role="status"></span>
 <details class="topo-legend small">
   <summary>Leyenda de topología</summary>
   <ul>
@@ -49,10 +47,21 @@
     <li>Puntos gruesos: transporte. Rombo: vecino externo. Hexágono: sitio inferido.</li>
   </ul>
 </details>
+{% endif %}
+<span id="topo-status" class="muted small" role="status"></span>
+{% if topo_compact %}
+<div id="topo-summary" class="topo-summary" aria-label="Sitios y nodos"></div>
+{% else %}
+<form id="topo-detail-picker" class="topo-detail-picker">
+  <label>Nodo, sitio o enlace <select id="topo-elements" disabled></select></label>
+  <button type="submit" id="topo-details-button" aria-controls="topo-panel" aria-expanded="false" disabled>Ver detalle</button>
+</form>
+{% endif %}
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
 <div id="topo-layout" class="topo-layout">
   <div class="topo-map">
     <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
+    {% if not topo_compact %}
     <div class="topo-map-tools" role="group" aria-label="Controles del mapa">
       <button type="button" data-topo-action="zoom-in" aria-label="Acercar" title="Acercar">+</button>
       <button type="button" data-topo-action="zoom-out" aria-label="Alejar" title="Alejar">−</button>
@@ -61,21 +70,21 @@
       <button type="button" data-topo-action="reset">Restaurar disposición</button>
       <button type="button" data-topo-action="full" aria-pressed="false">Pantalla completa</button>
     </div>
-    <p id="topo-empty" class="muted" hidden>No hay nodos para esta combinación. Pruebe «Nodos sin vecinos» o cambie los filtros.</p>
+    {% endif %}
   </div>
-  <aside id="topo-panel" class="card topo-detail" aria-label="Detalle de topología">
+  {% if not topo_compact %}
+  <aside id="topo-panel" class="card topo-detail" aria-labelledby="topo-detail-title" hidden>
     <div class="topo-panel-header">
-      <h2>Detalle de topología</h2>
-      <button id="topo-expand" type="button" aria-pressed="false" aria-controls="topo-panel">Ampliar detalle</button>
+      <h2 id="topo-detail-title">Detalle de topología</h2>
+      <button id="topo-close" type="button">Cerrar detalle</button>
     </div>
-    <label class="topo-width">Ancho del detalle
-      <input id="topo-width" type="range" min="28" max="48" value="34">
-    </label>
-    <form id="topo-detail-picker" class="form topo-detail-picker">
-      <label>Nodo o enlace <select id="topo-elements" disabled></select></label>
-      <div><button type="submit" id="topo-details-button" disabled>Ver detalle</button> <span class="muted small">Vecinos LLDP por SSH/Telnet. Estado de puertos por SNMP.</span></div>
-    </form>
-    <div id="detail" aria-live="polite"><p class="muted">Seleccione en el grafo o en la lista.</p></div>
+    <div id="detail" aria-live="polite"></div>
   </aside>
+  {% endif %}
 </div>
+{% if topo_compact %}
+<p id="topo-empty" class="muted" hidden>Agregue o importe nodos desde <a href="/inventory/nodes">Inventario → Nodos</a> para empezar a ver su red.</p>
+{% else %}
+<p id="topo-empty" class="muted" hidden>No hay nodos para esta combinación. Revise los filtros o <a href="/inventory/nodes">abra Inventario</a>.</p>
+{% endif %}
 </section>
