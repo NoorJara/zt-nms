@@ -292,8 +292,29 @@ Su tiempo reúne preparación de GET, bucle de eventos, transporte y
 respuesta del simulador, por lo que aún falta separar el tiempo en
 tránsito del tiempo hasta que el bucle de eventos procesa la respuesta.
 
-**Siguiente pendiente de M16.** Medir la inicialización y liberación de
-sesiones y el tiempo antes de enviar y después de recibir el PDU.
+#### Primer GET frente a sesión reutilizada
+
+El mismo modo `--client-probe` ahora registra dos GET consecutivos por
+sesión, que distinguen la penalización del primer GET. La captura
+`/tmp/zt-m16-staged/client-reuse.jsonl` salió 0. Hubo 24 sesiones por
+grupo (96 PDUs en total), con los mismos 16 OIDs numéricos y sysUpTime.
+Todos los valores numéricos retornaron.
+
+| Pared p50 / p95 / máximo (ms) | Serie | Ocho concurrentes |
+| --- | ---: | ---: |
+| Crear el cliente | 79,79 / 98,59 / 140,88 | 74,77 / 82,54 / 116,19 |
+| Primer GET | 433,50 / 553,37 / 558,76 | 3.720,27 / 4.058,54 / 4.129,56 |
+| Segundo GET en el mismo cliente | 15,14 / 24,95 / 57,63 | 59,83 / 121,86 / 123,78 |
+| Cierre del cliente | 0,046 / 0,065 / 0,099 | 0,047 / 0,077 / 0,082 |
+
+La diferencia se concentra en el primer GET, que incluye preparación
+interna y transporte. Conviene medir el despacho UDP y la recepción
+por separado antes de cambiar cómo se reutilizan sesiones o motores,
+especialmente para SNMPv3. La prueba se limita a SNMP v2c de laboratorio
+y no cambia la configuración del poller.
+
+**Siguiente pendiente de M16.** Medir el tiempo antes de enviar y
+después de recibir el PDU.
 Separar también espera por conexión, SQL y esperas del bucle dentro
 de persistencia. Corregir después la deriva que genera programar
 desde la última lectura terminada, manteniendo reservas, ventanas y

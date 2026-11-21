@@ -75,7 +75,12 @@ crudos ni ejecutó pruebas. Codex ejecutó, resumió e integró las
 mediciones. Después de retirar la carga, :8480 y :8496 devolvieron
 HTTP 200 en `/health/ready`.
 
-M16 sigue parcial. Siguiente bloque: medir cliente/transporte y
+Sondeo añadido después de Topología: 96 PDUs a los ocho agentes, sin
+DB, código 0. Con ocho clientes concurrentes, p95 del primer GET
+4.058,54 ms y del segundo en el mismo cliente 121,86 ms. La captura
+quedó en `/tmp/zt-m16-staged/client-reuse.jsonl` y en el resumen JSON.
+
+M16 sigue parcial. Siguiente bloque: medir despacho y recepción UDP y
 separar espera del pool y SQL dentro de persistencia, corregir la
 cadencia acumulativa y repetir la carga de 50 con el mismo perfil.
 [Protocolo y tabla completa](bench/poller-m6.md#ensayo-escalonado-m16).

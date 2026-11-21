@@ -1335,5 +1335,546 @@
         "uptime_missing": false
       }
     ]
+  },
+  "client_reuse_probe": {
+    "exit": 0,
+    "summary": {
+      "serial": {
+        "sessions": 24,
+        "pdus": 48,
+        "phases": {
+          "engine_ms": {
+            "p50": 79.785,
+            "p95": 98.593,
+            "max": 140.88
+          },
+          "first_get_ms": {
+            "p50": 433.495,
+            "p95": 553.371,
+            "max": 558.763
+          },
+          "reused_get_ms": {
+            "p50": 15.137,
+            "p95": 24.954,
+            "max": 57.626
+          },
+          "close_ms": {
+            "p50": 0.046,
+            "p95": 0.065,
+            "max": 0.099
+          }
+        },
+        "missing_numeric": 0
+      },
+      "concurrent": {
+        "sessions": 24,
+        "pdus": 48,
+        "phases": {
+          "engine_ms": {
+            "p50": 74.767,
+            "p95": 82.535,
+            "max": 116.186
+          },
+          "first_get_ms": {
+            "p50": 3720.265,
+            "p95": 4058.543,
+            "max": 4129.564
+          },
+          "reused_get_ms": {
+            "p50": 59.831,
+            "p95": 121.863,
+            "max": 123.779
+          },
+          "close_ms": {
+            "p50": 0.047,
+            "p95": 0.077,
+            "max": 0.082
+          }
+        },
+        "missing_numeric": 0
+      }
+    },
+    "readings": [
+      {
+        "mode": "serial",
+        "ip": "172.31.10.110",
+        "engine_ms": 85.60990798287094,
+        "first_get_ms": 515.8000889932737,
+        "reused_get_ms": 13.474660110659897,
+        "close_ms": 0.0654489267617464,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.111",
+        "engine_ms": 86.13170101307333,
+        "first_get_ms": 471.60252497997135,
+        "reused_get_ms": 12.718876940198243,
+        "close_ms": 0.09853602387011051,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.112",
+        "engine_ms": 81.66540099773556,
+        "first_get_ms": 477.5614480022341,
+        "reused_get_ms": 13.739435002207756,
+        "close_ms": 0.05134509410709143,
+        "missing_numeric": 0,
+        "missing_uptime": 2
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.113",
+        "engine_ms": 83.30748707521707,
+        "first_get_ms": 413.33108593244106,
+        "reused_get_ms": 13.804031070321798,
+        "close_ms": 0.051212962716817856,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.114",
+        "engine_ms": 140.87959099560976,
+        "first_get_ms": 335.9787770314142,
+        "reused_get_ms": 11.41449494753033,
+        "close_ms": 0.04161905962973833,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.115",
+        "engine_ms": 69.84265905339271,
+        "first_get_ms": 381.23599102254957,
+        "reused_get_ms": 12.826888007111847,
+        "close_ms": 0.04276796244084835,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.116",
+        "engine_ms": 72.26983096916229,
+        "first_get_ms": 397.95771706849337,
+        "reused_get_ms": 11.370526975952089,
+        "close_ms": 0.0483769690617919,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.117",
+        "engine_ms": 70.45989797916263,
+        "first_get_ms": 383.9086650405079,
+        "reused_get_ms": 12.214471935294569,
+        "close_ms": 0.04161300603300333,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.110",
+        "engine_ms": 69.07642004080117,
+        "first_get_ms": 3888.6220220010728,
+        "reused_get_ms": 86.24089497607201,
+        "close_ms": 0.059499056078493595,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.111",
+        "engine_ms": 70.33425499685109,
+        "first_get_ms": 3825.213305070065,
+        "reused_get_ms": 79.5692679239437,
+        "close_ms": 0.07356400601565838,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.112",
+        "engine_ms": 73.57900601346046,
+        "first_get_ms": 3770.45041997917,
+        "reused_get_ms": 69.29997901897877,
+        "close_ms": 0.0663029495626688,
+        "missing_numeric": 0,
+        "missing_uptime": 2
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.113",
+        "engine_ms": 69.35703998897225,
+        "first_get_ms": 3720.8708729594946,
+        "reused_get_ms": 59.124423074536026,
+        "close_ms": 0.08249992970377207,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.114",
+        "engine_ms": 116.18557397741824,
+        "first_get_ms": 3604.716605041176,
+        "reused_get_ms": 59.352378943003714,
+        "close_ms": 0.049595022574067116,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.115",
+        "engine_ms": 71.25944702420384,
+        "first_get_ms": 3534.022239036858,
+        "reused_get_ms": 61.67770200408995,
+        "close_ms": 0.04785496275871992,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.116",
+        "engine_ms": 69.14625596255064,
+        "first_get_ms": 3476.480187033303,
+        "reused_get_ms": 52.73060698527843,
+        "close_ms": 0.04644598811864853,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.117",
+        "engine_ms": 76.0247609578073,
+        "first_get_ms": 3428.1036800239235,
+        "reused_get_ms": 27.668092981912196,
+        "close_ms": 0.037139980122447014,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.110",
+        "engine_ms": 89.6625790046528,
+        "first_get_ms": 558.7625530315563,
+        "reused_get_ms": 23.144839913584292,
+        "close_ms": 0.048290006816387177,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.111",
+        "engine_ms": 98.5930230235681,
+        "first_get_ms": 485.48433801624924,
+        "reused_get_ms": 24.95415194425732,
+        "close_ms": 0.05456502549350262,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.112",
+        "engine_ms": 88.91359600238502,
+        "first_get_ms": 494.9335689889267,
+        "reused_get_ms": 12.584805022925138,
+        "close_ms": 0.04866695962846279,
+        "missing_numeric": 0,
+        "missing_uptime": 2
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.113",
+        "engine_ms": 81.57894609030336,
+        "first_get_ms": 398.7672720104456,
+        "reused_get_ms": 18.589150975458324,
+        "close_ms": 0.038214027881622314,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.114",
+        "engine_ms": 69.3805180490017,
+        "first_get_ms": 430.3845730610192,
+        "reused_get_ms": 23.258136003278196,
+        "close_ms": 0.036673969589173794,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.115",
+        "engine_ms": 68.93292395398021,
+        "first_get_ms": 443.19307000841945,
+        "reused_get_ms": 16.470374073833227,
+        "close_ms": 0.040480983443558216,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.116",
+        "engine_ms": 72.77467800304294,
+        "first_get_ms": 414.9046440143138,
+        "reused_get_ms": 11.723814066499472,
+        "close_ms": 0.03728491719812155,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.117",
+        "engine_ms": 76.30975695792586,
+        "first_get_ms": 351.2511169537902,
+        "reused_get_ms": 57.62608104851097,
+        "close_ms": 0.03916898276656866,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.110",
+        "engine_ms": 67.48354295268655,
+        "first_get_ms": 3817.7507740911096,
+        "reused_get_ms": 121.86259194277227,
+        "close_ms": 0.0770490150898695,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.111",
+        "engine_ms": 69.43111808504909,
+        "first_get_ms": 3770.5687609268352,
+        "reused_get_ms": 123.77943901810795,
+        "close_ms": 0.0465660123154521,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.112",
+        "engine_ms": 68.32895195111632,
+        "first_get_ms": 3714.614266064018,
+        "reused_get_ms": 111.69243894983083,
+        "close_ms": 0.0383890001103282,
+        "missing_numeric": 0,
+        "missing_uptime": 2
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.113",
+        "engine_ms": 73.75532400328666,
+        "first_get_ms": 3664.9518279591575,
+        "reused_get_ms": 90.25612205732614,
+        "close_ms": 0.034918892197310925,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.114",
+        "engine_ms": 78.72238103300333,
+        "first_get_ms": 3607.6424699276686,
+        "reused_get_ms": 75.5921839736402,
+        "close_ms": 0.03966502845287323,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.115",
+        "engine_ms": 75.5618039984256,
+        "first_get_ms": 3559.845066978596,
+        "reused_get_ms": 48.02083200775087,
+        "close_ms": 0.06352097261697054,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.116",
+        "engine_ms": 74.94944799691439,
+        "first_get_ms": 3485.051476978697,
+        "reused_get_ms": 48.05841005872935,
+        "close_ms": 0.03375194501131773,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.117",
+        "engine_ms": 74.38146905042231,
+        "first_get_ms": 3410.7656829291955,
+        "reused_get_ms": 50.477259093895555,
+        "close_ms": 0.03983697388321161,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.110",
+        "engine_ms": 87.98714308068156,
+        "first_get_ms": 553.370889974758,
+        "reused_get_ms": 12.888771947473288,
+        "close_ms": 0.04966103006154299,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.111",
+        "engine_ms": 87.13857806287706,
+        "first_get_ms": 436.60520296543837,
+        "reused_get_ms": 12.261974974535406,
+        "close_ms": 0.04144397098571062,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.112",
+        "engine_ms": 76.97813003323972,
+        "first_get_ms": 420.4385889461264,
+        "reused_get_ms": 22.48692000284791,
+        "close_ms": 0.04180206451565027,
+        "missing_numeric": 0,
+        "missing_uptime": 2
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.113",
+        "engine_ms": 79.84751102048904,
+        "first_get_ms": 415.68812099285424,
+        "reused_get_ms": 23.34342699032277,
+        "close_ms": 0.04123593680560589,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.114",
+        "engine_ms": 79.46171995718032,
+        "first_get_ms": 428.4037180477753,
+        "reused_get_ms": 23.5592529643327,
+        "close_ms": 0.044460990466177464,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.115",
+        "engine_ms": 73.93472001422197,
+        "first_get_ms": 444.4677670253441,
+        "reused_get_ms": 24.252811912447214,
+        "close_ms": 0.05023099947720766,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.116",
+        "engine_ms": 79.19163792394102,
+        "first_get_ms": 461.559226969257,
+        "reused_get_ms": 24.190730066038668,
+        "close_ms": 0.058213016018271446,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "serial",
+        "ip": "172.31.10.117",
+        "engine_ms": 79.72259097732604,
+        "first_get_ms": 438.01051704213023,
+        "reused_get_ms": 23.359768907539546,
+        "close_ms": 0.0634330790489912,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.110",
+        "engine_ms": 81.49218803737313,
+        "first_get_ms": 4129.563704947941,
+        "reused_get_ms": 73.49649106618017,
+        "close_ms": 0.06617093458771706,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.111",
+        "engine_ms": 77.26062694564462,
+        "first_get_ms": 4058.543118997477,
+        "reused_get_ms": 71.76677696406841,
+        "close_ms": 0.04712003283202648,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.112",
+        "engine_ms": 81.11945202108473,
+        "first_get_ms": 3989.061002037488,
+        "reused_get_ms": 60.308972955681384,
+        "close_ms": 0.04505203105509281,
+        "missing_numeric": 0,
+        "missing_uptime": 2
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.113",
+        "engine_ms": 81.24648302327842,
+        "first_get_ms": 3925.6758840056136,
+        "reused_get_ms": 44.88200903870165,
+        "close_ms": 0.05680089816451073,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.114",
+        "engine_ms": 82.53502694424242,
+        "first_get_ms": 3843.125060084276,
+        "reused_get_ms": 47.18801402486861,
+        "close_ms": 0.04866393283009529,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.115",
+        "engine_ms": 81.02586807217449,
+        "first_get_ms": 3798.884533927776,
+        "reused_get_ms": 32.765511074103415,
+        "close_ms": 0.05314301233738661,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.116",
+        "engine_ms": 79.2723000049591,
+        "first_get_ms": 3719.65940494556,
+        "reused_get_ms": 32.9086109995842,
+        "close_ms": 0.03649306017905474,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      },
+      {
+        "mode": "concurrent",
+        "ip": "172.31.10.117",
+        "engine_ms": 74.5838979491964,
+        "first_get_ms": 3645.1013679616153,
+        "reused_get_ms": 35.08538205642253,
+        "close_ms": 0.034646946005523205,
+        "missing_numeric": 0,
+        "missing_uptime": 0
+      }
+    ]
   }
 }

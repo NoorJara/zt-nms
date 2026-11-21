@@ -232,15 +232,22 @@ async def measure_client(
         )
         opened = time.monotonic()
         async with client:
-            values = await client.get([SYS_UPTIME, *oids])
+            first = await client.get([SYS_UPTIME, *oids])
+            first_finished = time.monotonic()
+            second = await client.get([SYS_UPTIME, *oids])
+            second_finished = time.monotonic()
         finished = time.monotonic()
         return {
             "mode": mode,
             "ip": ip,
             "engine_ms": 1000 * (opened - started),
-            "get_and_close_ms": 1000 * (finished - opened),
-            "missing_numeric": sum(values.get(oid) is None for oid in oids),
-            "uptime_missing": values.get(SYS_UPTIME) is None,
+            "first_get_ms": 1000 * (first_finished - opened),
+            "reused_get_ms": 1000 * (second_finished - first_finished),
+            "close_ms": 1000 * (finished - second_finished),
+            "missing_numeric": sum(
+                data.get(oid) is None for data in (first, second) for oid in oids
+            ),
+            "missing_uptime": sum(data.get(SYS_UPTIME) is None for data in (first, second)),
         }
 
     output = Path(args.out)
