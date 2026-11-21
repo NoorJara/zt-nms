@@ -89,3 +89,35 @@ def test_home_panel_counters_filter_server_and_events(settings: Settings) -> Non
     finally:
         _drop_events(settings)
         cleanup(settings)
+
+
+def test_home_distinguishes_idle_poller_from_missing_telemetry(settings: Settings) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from ztnms.core import dashboard
+    from ztnms.core.models import AppSetting
+
+    async def verify() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                now = datetime.now(UTC)
+                report = AppSetting(
+                    key="poller.load.home-test",
+                    value={"snmp_active": 0, "cli_active": 0, "snmp_waiting": 0, "cli_waiting": 0},
+                    updated_at=now,
+                )
+                db.add(report)
+                await db.flush()
+                fresh = await dashboard.poller_health(db)
+                assert fresh is not None
+                assert fresh["reporting"]
+                assert fresh["jobs"] == 0
+                report.updated_at = now - timedelta(minutes=6)
+                await db.flush()
+                stale = await dashboard.poller_health(db)
+                assert stale is None or not stale["reporting"]
+        finally:
+            await engine.dispose()
+
+    run(verify())

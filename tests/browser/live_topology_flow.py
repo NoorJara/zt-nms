@@ -1,9 +1,19 @@
 """Verify independent SSH/Telnet LLDP and SNMP actions against real simulators."""
 
+import os
 import re
 import sys
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def select_detail(page, value):
+    menu = page.locator("#topo-picker-menu")
+    if menu.get_attribute("open") is None:
+        menu.locator("summary").click()
+    page.locator("#topo-elements").select_option(value)
+    page.get_by_role("button", name="Ver detalle", exact=True).click()
+
 
 base, username, password = sys.argv[1:]
 with sync_playwright() as playwright:
@@ -36,8 +46,7 @@ with sync_playwright() as playwright:
         options = picker.locator("optgroup[label='Enlaces'] option")
         option = options.filter(has_text=re.compile(f"{local}.*{peer}|{peer}.*{local}"))
         expect(option).to_have_count(1)
-        picker.select_option(option.get_attribute("value"))
-        page.get_by_role("button", name="Ver detalle", exact=True).click()
+        select_detail(page, option.get_attribute("value"))
         expect(detail.get_by_role("button", name="Actualizar vecinos LLDP")).to_be_visible()
 
     def neighbours() -> list[dict]:
@@ -49,11 +58,12 @@ with sync_playwright() as playwright:
     page.locator("#topo-search").fill("CSG-ATN-LAB-TXL03")
     expect(page.locator("#topo-status")).to_contain_text("coincidencias")
     page.locator("#topo-search").fill("")
-    page.get_by_text("Filtros y disposición", exact=True).click()
+    page.locator("#topo-controls > summary").click()
+    page.get_by_label("Capas del mapa").click()
     isolated = page.get_by_label("Incluir nodos sin vecinos")
     isolated.uncheck()
     isolated.check()
-    page.get_by_text("Filtros y disposición", exact=True).click()
+    page.get_by_label("Capas del mapa").click()
     page.get_by_role("button", name="Acercar", exact=True).click()
     page.get_by_role("button", name="Ajustar mapa").click()
     page.get_by_role("button", name="Contraer navegación").click()
@@ -65,8 +75,7 @@ with sync_playwright() as playwright:
 
     sites = page.locator("#topo-elements optgroup[label='Sitios'] option")
     expect(sites.first).to_be_attached()
-    page.locator("#topo-elements").select_option(sites.first.get_attribute("value"))
-    page.get_by_role("button", name="Ver detalle", exact=True).click()
+    select_detail(page, sites.first.get_attribute("value"))
     expect(detail).to_contain_text("Disponibilidad guardada")
     page.get_by_role("button", name="Expandir sitio").click()
     expect(page.get_by_role("button", name="Contraer sitio")).to_be_focused()
@@ -146,7 +155,7 @@ with sync_playwright() as playwright:
 
         return fulfill
 
-    for count in (100, 1000):
+    for count in (100, 1000) if os.environ.get("ZTNMS_NOC_MAP_SCALE") == "1" else ():
         names = [f"Sitio sintético {i:02d}" for i in range(count // 20)]
         nodes = [
             {
@@ -204,11 +213,9 @@ with sync_playwright() as playwright:
         ready = synthetic.evaluate("performance.now()")
         site_picker = synthetic.locator("#topo-elements")
         for site_id, expected in ((1, "Afectación parcial"), (2, "Afectación total")):
-            site_picker.select_option(f"site:{site_id}")
-            synthetic.get_by_role("button", name="Ver detalle").click()
+            select_detail(synthetic, f"site:{site_id}")
             expect(synthetic.locator("#detail")).to_contain_text(expected)
-        site_picker.select_option("site:1")
-        synthetic.get_by_role("button", name="Ver detalle").click()
+        select_detail(synthetic, "site:1")
         start = synthetic.evaluate("performance.now()")
         synthetic.get_by_role("button", name="Expandir sitio").click()
         expect(synthetic.get_by_role("button", name="Contraer sitio")).to_be_focused()

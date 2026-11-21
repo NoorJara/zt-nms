@@ -61,6 +61,7 @@ def verify_panel(page: Page, phase: str, state: str, oper: str) -> None:
     option = picker.locator("option").filter(has_text="GigabitEthernet0/8/1")
     option = option.filter(has_text="GigabitEthernet0/2/0")
     expect(option).to_have_count(1, timeout=20000)
+    page.locator("#topo-picker-menu > summary").click()
     picker.select_option(option.get_attribute("value"))
     page.get_by_role("button", name="Ver detalle").click()
     detail = page.locator("#detail")

@@ -87,6 +87,8 @@ def wait_status(page: Page, text: str, seconds: int = 40) -> str:
     deadline = time.time() + seconds
     status = ""
     while time.time() < deadline:
+        page.get_by_label("Capas del mapa").click()
+        page.uncheck('input[name="isolated"]')
         status = page.inner_text("#topo-status")
         if text in status:
             break
@@ -336,6 +338,7 @@ with sync_playwright() as p:
                 "↔" in label and " · " in label,
                 "native topology picker lists both node names and ports",
             )
+            page.locator("#topo-picker-menu > summary").click()
             page.select_option("#topo-elements", option.get_attribute("value"))
             page.get_by_role("button", name="Ver detalle").focus()
             page.keyboard.press("Enter")

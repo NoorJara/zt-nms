@@ -22,15 +22,19 @@
   var search = document.getElementById("topo-search");
   if (!shell) { return; }
   var compact = shell.classList.contains("topo-compact");
+  var narrowMap = window.matchMedia("(max-width: 640px)");
   var panel = document.getElementById("topo-panel");
   var close = document.getElementById("topo-close");
   var pendingFocus = new URLSearchParams(window.location.search).get("focus");
   var map = canvas.parentElement;
   var returnFocus;
+  var pickerMenu = document.getElementById("topo-picker-menu");
   var expandedSites = new Set();
   var impactId = "";
   var siteCards = new Map();
   var searchable = new Map();
+  var visibleNodes = 0;
+  var visibleLinks = 0;
   var impact = document.getElementById("topo-impact");
   var STATUS = { up: "Disponible", down: "Caído", warning: "Degradado", unmonitored: "Sin verificar" };
 
@@ -106,12 +110,13 @@
           : (STATUS[site.status] || "Sin verificar");
       site.verified = verified.length;
       site.alertCount = Object.values(site.alerts).reduce(function (total, count) { return total + count; }, 0);
-      site.mapLabel = site.label + " · " + site.members.length + (site.alertCount ? " · ⚠ " + site.alertCount : "");
+      site.mapLabel = shortLabel(site.label, 18) + " · " + site.members.length + (site.alertCount ? " · ⚠ " + site.alertCount : "");
     });
     return sites;
   }
 
   function layerName(d) {
+    if (d.kind === "site") { return "Agrupación de inventario"; }
     if (d.kind !== "lldp") { return d.kind === "transport" ? "Transporte" : "Inferido"; }
     if (!d.lldp_active) { return "LLDP perdido"; }
     return d.both_sides ? "LLDP confirmado" : "LLDP unilateral";
@@ -119,9 +124,32 @@
 
   function project(elements) {
     var representatives = new Map();
+    var primary = new Set();
+    if (compact && siteCards.size <= 8) {
+      var links = new Map();
+      elements.edges.forEach(function (item) {
+        [item.data.source, item.data.target].forEach(function (id) {
+          links.set(id, (links.get(id) || 0) + 1);
+        });
+      });
+      siteCards.forEach(function (site) {
+        site.members.slice().sort(function (a, b) {
+          return (links.get(b.id) || 0) - (links.get(a.id) || 0) || a.label.localeCompare(b.label);
+        }).slice(0, 2).forEach(function (node) { primary.add(node.id); });
+      });
+    }
+    var membership = [];
     var nodes = elements.nodes.filter(function (item) {
       var key = siteKey(item.data);
-      if (!key || expandedSites.has(key)) { return true; }
+      if (!key) { return true; }
+      if (expandedSites.has(key) || primary.has(item.data.id)) {
+        membership.push({
+          data: { id: "membership:" + item.data.id, source: key, target: item.data.id,
+            label: "Pertenece al sitio", kind: "site" },
+          classes: "membership"
+        });
+        return true;
+      }
       representatives.set(item.data.id, key);
       return false;
     });
@@ -150,7 +178,7 @@
       bundled.get(key).data.members.push(d);
       return false;
     });
-    return { nodes: nodes, edges: edges.concat(Array.from(bundled.values())) };
+    return { nodes: nodes, edges: edges.concat(Array.from(bundled.values()), membership) };
   }
 
   function brief(d) {
@@ -193,7 +221,8 @@
         element.toggleClass("search-context", terms.length > 0 && !match);
       });
     });
-    status.textContent = searchable.size + " elementos en alcance · " + cy.edges().length + " enlaces visibles"
+    status.textContent = visibleNodes + " nodos · " + visibleLinks + " enlaces guardados · "
+      + cy.edges().not(".membership").length + " enlaces visibles"
       + (terms.length ? " · " + matches + " coincidencias" : "");
   }
 
@@ -209,14 +238,69 @@
   }
 
   function layout() {
-    var name = compact || cy.nodes().length > 100 ? "grid" : form.elements.layout.value || "cose";
-    var opts = { name: name, animate: false, padding: 35, fit: true, nodeDimensionsIncludeLabels: true };
+    var name = compact ? "breadthfirst" : form.elements.layout.value || "breadthfirst";
+    var opts = { name: name, animate: false, fit: false, nodeDimensionsIncludeLabels: true };
+    if (name === "breadthfirst") {
+      var roots = cy.collection();
+      cy.elements().components().forEach(function (component) {
+        var candidates = component.nodes().toArray();
+        candidates.sort(function (a, b) {
+          return rank(b) - rank(a) || b.degree() - a.degree() || a.id().localeCompare(b.id());
+        });
+        if (candidates.length) { roots = roots.union(candidates[0]); }
+      });
+      opts.roots = roots;
+      opts.directed = false;
+      opts.spacingFactor = 1.18;
+    }
     if (name === "cose") { opts.nodeRepulsion = function () { return 9000; }; opts.idealEdgeLength = function () { return 110; }; }
     cy.layout(opts).run();
+    if (name === "breadthfirst" && narrowMap.matches && !compact) { wrapDepths(); }
+    fitMap();
+  }
+
+  function wrapDepths() {
+    var levels = new Map();
+    cy.nodes().forEach(function (node) {
+      var y = Math.round(node.position("y"));
+      if (!levels.has(y)) { levels.set(y, []); }
+      levels.get(y).push(node);
+    });
+    var row = 0;
+    cy.batch(function () {
+      Array.from(levels.keys()).sort(function (a, b) { return a - b; }).forEach(function (y) {
+        var nodes = levels.get(y).sort(function (a, b) { return a.position("x") - b.position("x"); });
+        nodes.forEach(function (node, i) {
+          var pair = Math.min(2, nodes.length - 2 * Math.floor(i / 2));
+          node.position({ x: pair === 1 ? 64 : (i % 2) * 128, y: (row + Math.floor(i / 2)) * 92 });
+        });
+        row += Math.ceil(nodes.length / 2);
+      });
+    });
+  }
+
+  function fitMap() {
+    if (!cy.nodes().length) { return; }
+    cy.fit(undefined, narrowMap.matches ? 54 : 64);
+    var visualLimit = compact ? 0.95 : 1.1;
+    if (cy.zoom() > visualLimit) { cy.zoom(visualLimit); cy.center(); }
+  }
+
+  function rank(node) {
+    if (node.id() === selectedId) { return 4; }
+    if (node.hasClass("site-group")) { return 3; }
+    if (node.data("role") === "core" || node.data("tipo") === "PE") { return 2; }
+    return node.data("node_id") ? 1 : 0;
+  }
+
+  function shortLabel(value, limit) {
+    return value.length > limit ? value.slice(0, limit - 1) + "…" : value;
   }
 
   function render() {
     var elements = filteredElements();
+    visibleNodes = elements.nodes.length;
+    visibleLinks = elements.edges.length;
     var visibleSites = new Set(elements.nodes.map(function (item) { return siteKey(item.data); }));
     siteCards = new Map(Array.from(summarizeSites(graph.elements.nodes)).filter(function ([key]) {
       return visibleSites.has(key);
@@ -259,13 +343,13 @@
         }
       });
     });
-    map.hidden = elements.nodes.length === 0;
+    map.hidden = compact && elements.nodes.length === 0;
     if (compact) {
       renderSummary(elements.nodes);
     } else {
       renderPicker(elements);
     }
-    if (layoutNeeded || addedNodes) { layout(); }
+    if (layoutNeeded || addedNodes || (narrowMap.matches && !compact && memberPositions.size)) { layout(); }
     layoutNeeded = false;
     highlight();
     drawImpact();
@@ -332,7 +416,7 @@
     if (element.length) {
       element.select();
       cy.center(element);
-      inspect(element, detailsButton);
+      inspect(element, pickerMenu.querySelector("summary"));
     }
   }
 
@@ -377,7 +461,7 @@
   }
 
   function wireControls() {
-    var toolbar = shell.querySelector(".topo-map-tools");
+    var toolbar = document.getElementById("topo-layout");
     var full = toolbar.querySelector('[data-topo-action="full"]');
     var center = toolbar.querySelector('[data-topo-action="center"]');
     var navigation = document.getElementById("topo-nav");
@@ -391,7 +475,7 @@
             renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 }
           });
           break;
-        case "fit": cy.fit(undefined, 35); break;
+        case "fit": fitMap(); break;
         case "center": cy.center(cy.elements(":selected")); break;
         case "reset": positions.clear(); layout(); break;
         case "full":
@@ -405,14 +489,19 @@
     document.addEventListener("fullscreenchange", function () {
       var active = document.fullscreenElement === shell;
       full.setAttribute("aria-pressed", String(active));
-      full.textContent = active ? "Salir de pantalla completa" : "Pantalla completa";
+      var label = active ? "Salir de pantalla completa" : "Pantalla completa";
+      full.setAttribute("aria-label", label);
+      full.title = label;
     });
     if (navigation) {
       var nav = document.querySelector(".topbar > nav");
       function setNav(collapsed) {
         nav.hidden = collapsed;
         navigation.setAttribute("aria-pressed", String(collapsed));
-        navigation.textContent = collapsed ? "Mostrar navegación" : "Contraer navegación";
+        var label = collapsed ? "Mostrar navegación" : "Contraer navegación";
+        navigation.setAttribute("aria-label", label);
+        navigation.title = label;
+        navigation.textContent = collapsed ? "⇥" : "⇤";
       }
       navigation.addEventListener("click", function () { setNav(!nav.hidden); });
       document.addEventListener("keydown", function (event) {
@@ -479,10 +568,10 @@
     detail.append(list);
   }
 
-  function closePanel() {
+  function closePanel(restoreFocus) {
     panel.hidden = true;
     detailsButton.setAttribute("aria-expanded", "false");
-    if (returnFocus) { returnFocus.focus(); }
+    if (restoreFocus !== false && returnFocus) { returnFocus.focus(); }
   }
 
   function inspect(element, opener) {
@@ -522,12 +611,13 @@
       style: [
         { selector: "node", style: {
           "background-color": function (n) { return COLORS[n.data("status")] || COLORS.unmonitored; },
-          label: "data(label)", color: "#172b38", "font-size": 12, "font-weight": 600,
-          "text-wrap": "wrap", "text-max-width": 145, "text-valign": "bottom", "text-margin-y": 6,
+          label: function (n) { return shortLabel(n.data("label") || "", 17); },
+          color: "#172b38", "font-size": 12, "font-weight": 650,
+          "text-wrap": "none", "text-valign": "bottom", "text-margin-y": 6,
           "text-background-color": "#fff", "text-background-opacity": 0.9, "text-background-padding": 2,
-          width: 26, height: 26, "border-width": 2, "border-color": "#fff" } },
+          width: 22, height: 22, "border-width": 2, "border-color": "#fff" } },
         { selector: "node.site-group", style: {
-          shape: "round-rectangle", width: 50, height: 32, label: "data(mapLabel)", "border-color": "#527286"
+          shape: "round-rectangle", width: 35, height: 25, label: "data(mapLabel)", "border-color": "#527286"
         } },
         { selector: "node[?collection_closed]", style: { "border-style": "dashed", "border-color": "#536e98" } },
         { selector: "node.has-alerts", style: { "border-color": "#984020", "border-width": 4 } },
@@ -538,15 +628,18 @@
         { selector: "node.context", style: { opacity: 0.55 } },
         { selector: "node.down", style: { shape: "round-rectangle" } },
         { selector: "edge", style: {
-          width: 3, "curve-style": "bezier", "line-color": function (e) { return EDGE[e.data("state")] || EDGE.unknown; },
+          width: 1.5, "curve-style": "bezier", "line-color": function (e) { return EDGE[e.data("state")] || EDGE.unknown; },
           "target-arrow-shape": "none" } },
+        { selector: "edge.membership", style: {
+          "line-color": "#a6b9c4", "line-style": "dashed", width: 1, "z-index": 0
+        } },
         { selector: "edge.stale", style: { "line-style": "dashed" } },
-        { selector: "edge.descriptor", style: { "line-style": "dashed", width: 2, "line-dash-pattern": [4, 4] } },
+        { selector: "edge.descriptor", style: { "line-style": "dashed", width: 1.5, "line-dash-pattern": [4, 4] } },
         { selector: "edge.oneway", style: { "line-style": "dotted" } },
         // Transport layer (M11): dotted, thicker, round dots. The colour is the state's, as always.
-        { selector: "edge.transport", style: { "line-style": "dotted", width: 4, "line-cap": "round", "line-dash-pattern": [1, 7] } },
-        { selector: "edge.degraded", style: { width: 4 } },
-        { selector: "edge.down", style: { width: 6, "line-style": "solid" } },
+        { selector: "edge.transport", style: { "line-style": "dotted", width: 2, "line-cap": "round", "line-dash-pattern": [1, 7] } },
+        { selector: "edge.degraded", style: { width: 2.5 } },
+        { selector: "edge.down", style: { width: 3, "line-style": "solid" } },
         { selector: "edge.down.oneway", style: { "line-style": "dotted" } },
         { selector: "edge.search-hit", style: { "overlay-color": "#175cd3", "overlay-opacity": 0.22 } },
         { selector: "node.search-hit", style: { "border-color": "#175cd3", "border-width": 4 } },
@@ -569,12 +662,14 @@
     });
     cy.on("mouseout", "node, edge", function () { tip.hidden = true; });
     new ResizeObserver(function () { cy.resize(); }).observe(canvas);
+    if (!compact) {
+      narrowMap.addEventListener("change", function () { if (graph) { layout(); } });
+    }
     cy.on("tap", "node, edge", function (evt) {
-      if (compact) {
-        var d = evt.target.data();
-        window.location.assign(topologyLink(d.id));
-      }
-      else { inspect(evt.target, detailsButton); }
+      var target = evt.target;
+      if (target.hasClass("membership")) { target = target.target(); }
+      if (compact) { window.location.assign(topologyLink(target.id())); }
+      else { inspect(target, pickerMenu.querySelector("summary")); }
     });
     if (compact) {
       load();
@@ -584,6 +679,15 @@
     impact.addEventListener("click", function () {
       impactId = impactId === selectedId ? "" : selectedId;
       drawImpact();
+    });
+    document.addEventListener("pointerdown", function (event) {
+      var control = event.target.closest(".topo-map-tools, .topo-map-left, .topo-picker-menu");
+      if (!panel.hidden && !panel.contains(event.target) && !control) {
+        closePanel(false);
+      }
+      shell.querySelectorAll(".topo-popover[open]").forEach(function (menu) {
+        if (!menu.contains(event.target)) { menu.open = false; }
+      });
     });
     shell.addEventListener("keydown", function (event) {
       if (event.key === "Escape" && !panel.hidden) {
@@ -597,7 +701,8 @@
       if (!element.length) { return; }
       cy.elements(":selected").unselect();
       element.select();
-      inspect(element, detailsButton);
+      pickerMenu.open = false;
+      inspect(element, pickerMenu.querySelector("summary"));
     });
     form.addEventListener("change", function (e) {
       if (e.target.name === "layout") { layout(); }

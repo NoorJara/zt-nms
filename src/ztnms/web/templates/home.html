@@ -18,13 +18,13 @@
     {% if topology_active %}<a class="button-link" href="/m/topology/">Ver topología</a>{% endif %}
   </div>
 </header>
+{% if topology_active %}
+{% with topo_compact=true %}{% include "topology/_map.html" %}{% endwith %}
+{% endif %}
 <div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>
 <div id="home-if-table" aria-live="polite" class="card"></div>
-{% if topology_active %}
-{% with topo_compact=true %}{% include "topology/_map.html" %}{% endwith %}
-{% endif %}
 <details class="card overview-details">
   <summary>Módulos activos</summary>
   {% if modules %}

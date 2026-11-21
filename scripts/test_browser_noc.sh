@@ -120,7 +120,7 @@ browser() {
     docker run --rm --pull=never --network host --name "zt-noc-browser-$port" \
         -v "$PWD/tests/browser:/t:ro" -v "$work/import:/import:ro" \
         -v "$PWD/lab/topo/generated:/topo:ro" -v "$work/account:/data/account:ro" -v "$work/ssh:/data/ssh:ro" \
-        -v "$SHOTS:/shots" "$IMAGE" bash -eu -c '
+        -v "$SHOTS:/shots" -e "ZTNMS_NOC_MAP_SCALE=${ZTNMS_NOC_MAP_SCALE:-0}" "$IMAGE" bash -eu -c '
             python3 -m pip install -q --break-system-packages playwright==1.49.0
             read -r user pass < <(tail -1 /data/account)
             if [[ "$1" == comparison ]]; then

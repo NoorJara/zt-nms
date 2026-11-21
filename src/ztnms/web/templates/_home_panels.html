@@ -49,10 +49,19 @@
   </tbody></table>
   <p class="muted small">Visto desde el {{ server.scope }} donde corre la web.</p>
   <h3>Poller</h3>
-  {% if poller and poller.alive %}
-  <p class="small"><span class="lv lv-ok">activo</span> última ronda hace {{ poller.age_s | int }} s · {{ poller.nodes }} nodos, {{ poller.items }} ítems, {{ poller.samples }} muestras · atraso máx. {{ '%.0f' | format(poller.lag_s) }} s{% if poller.errors %} · <span class="lv lv-warn">{{ poller.errors }} errores de lectura</span>{% endif %}</p>
-  {% elif poller %}<p class="small"><span class="lv lv-down">detenido</span> sin rondas desde hace {{ (poller.age_s // 60) | int }} min: revise <code>zt-poller</code>.</p>
-  {% else %}<p class="small muted">Aún no hay rondas del poller. Abra el catálogo de un nodo y elija qué monitorear.</p>{% endif %}
+  {% if poller and poller.reporting %}
+  <p class="small"><span class="lv lv-ok">{{ "activo" if poller.jobs else "ocioso" }}</span>
+    {% if poller.jobs %}{{ poller.jobs }} trabajos activos o en espera.{% else %}En servicio, sin trabajos activos ni en espera.{% endif %}
+  </p>
+  {% elif poller %}
+  <p class="small"><span class="lv lv-warn">sin señal reciente</span> Revise el servicio <code>zt-poller</code>.</p>
+  {% else %}
+  <p class="small muted">Aún no hay confirmación de actividad del poller.</p>
+  {% endif %}
+  {% if poller and poller.cycle %}
+  {% set cycle = poller.cycle %}
+  <p class="small muted">Última ronda con trabajo hace {{ cycle.age_s | int }} s · {{ cycle.nodes }} nodos, {{ cycle.items }} ítems, {{ cycle.samples }} muestras · atraso máx. {{ '%.0f' | format(cycle.lag_s) }} s{% if cycle.errors %} · {{ cycle.errors }} errores de lectura{% endif %}.</p>
+  {% endif %}
 </section>
 <section class="card overview-panel">
   <h2>Últimos eventos</h2>

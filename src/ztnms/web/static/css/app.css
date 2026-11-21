@@ -337,21 +337,11 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .topo-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
 .topo-heading :is(h1, h2) { margin: 0; }
 .topo-map { position: relative; min-width: 0; }
-.topo-map-tools { position: absolute; top: .5rem; left: .5rem; display: grid; gap: .25rem; justify-items: start; }
-.topo-map-tools button { min-height: 2.5rem; background: var(--surface); }
-.topo-search { display: grid; gap: .25rem; width: min(25rem, 100%); margin-block: .75rem; }
-.topo-search input { width: 100%; }
-.topo-compact .topo-canvas { height: 22rem; }
 #topo-empty { margin: .5rem 0 0; }
 .topbar > nav[hidden] { display: none; }
 .topo-shell .cy-tip { position: fixed; max-width: min(24rem, 65vw); }
 .topo-shell:fullscreen { box-sizing: border-box; padding: 1rem; margin: 0; background: var(--surface); overflow: auto; }
 .topo-shell:fullscreen .topo-canvas { height: max(24rem, calc(100dvh - 12rem)); }
-
-@media (max-width: 600px) {
-  .topo-map-tools { position: static; display: flex; flex-wrap: wrap; margin-top: .5rem; }
-  .topo-map-tools button { min-height: 2.75rem; }
-}
 
 .topo-layout { position: relative; }
 .topo-layout > .topo-detail { position: absolute; inset: 0 0 auto auto; z-index: 2; box-sizing: border-box; width: min(28rem, 42%); max-height: 100%; overflow: auto; box-shadow: 0 4px 18px #172b3833; }
@@ -363,6 +353,53 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .topo-summary a { padding: .2rem .35rem; }
 @media (max-width: 40rem) {
   .topo-shell:not(:fullscreen) .topo-detail { position: static; width: 100%; margin-top: .75rem; }
-  .topo-shell:fullscreen .topo-detail { width: 100%; }
+  .topo-shell:fullscreen .topo-detail { width: 100%; right: 0; }
   .topo-compact .topo-map { display: none; }
 }
+
+.topo-shell:not(.topo-compact) .topo-canvas { height: clamp(29rem, 75dvh, 57rem); }
+.topo-compact .topo-canvas { height: clamp(17.5rem, 36dvh, 22.5rem); }
+.topo-canvas { background: #fff; }
+.topo-shell .cy-tip { z-index: 7; }
+.topo-map-left { position: absolute; z-index: 4; inset: .65rem auto auto .65rem; width: min(19rem, calc(100% - 4.5rem)); }
+.topo-search { display: block; margin-bottom: .45rem; }
+.topo-search input { width: 100%; background: #fff; box-shadow: 0 2px 7px #172b381a; }
+.topo-map-tools { display: grid; justify-items: start; gap: .3rem; }
+.topo-map-right { position: absolute; z-index: 3; inset: .65rem .65rem auto auto; }
+.topo-map-tools :is(button, a), .topo-popover > summary {
+  display: grid; place-items: center; padding: 0; width: 2.5rem; height: 2.5rem;
+  border: 1px solid var(--border); border-radius: .45rem; background: #fff;
+  color: var(--text); font-size: 1.25rem; line-height: 1; box-shadow: 0 2px 7px #172b381a;
+}
+.topo-popover { position: relative; width: fit-content; margin-bottom: .3rem; }
+.topo-popover > summary { list-style: none; cursor: pointer; }
+.topo-popover > summary::-webkit-details-marker { display: none; }
+.topo-popover[open] > summary { border-color: var(--accent, #21647e); }
+.topo-popover-body {
+  position: absolute; inset: 0 auto auto 2.85rem; z-index: 5; width: min(28rem, calc(100vw - 8.1rem));
+  max-height: min(52dvh, 23rem); overflow: auto; box-sizing: border-box;
+  margin: 0; padding: .75rem; background: #fff; border: 1px solid var(--border);
+  border-radius: .5rem; box-shadow: 0 7px 20px #172b3830;
+}
+.topo-popover-body .check { white-space: normal; }
+.topo-popover-body ul { padding-left: 1.25rem; margin: 0; }
+.topo-picker-menu { position: absolute; z-index: 4; left: .65rem; bottom: .45rem; }
+.topo-picker-menu .topo-popover-body { top: auto; bottom: 0; }
+.topo-layout > .topo-detail { z-index: 5; right: 3.75rem; }
+.topo-empty-state {
+  position: absolute; inset: 0; display: grid; align-content: center; justify-items: center;
+  padding: 2.5rem 3.75rem 1rem; text-align: center; pointer-events: none;
+}
+.topo-empty-state[hidden] { display: none; }
+.topo-empty-state h2, .topo-empty-state p { margin: .3rem 0; }
+.topo-empty-state a { pointer-events: auto; margin: .25rem; }
+.topo-footer { margin-top: .45rem; }
+.topo-compact { margin-block: .8rem 1.2rem; }
+.topo-compact .topo-heading { margin-bottom: .55rem; }
+@media (max-width: 40rem) {
+  .topo-map-tools :is(button, a), .topo-popover > summary { width: 2.75rem; height: 2.75rem; }
+  .topo-shell:not(.topo-compact) .topo-canvas { height: max(29rem, 65dvh); }
+  .topo-shell:fullscreen .topo-layout { isolation: isolate; }
+}
+
+.page.topology-page { max-width: 105rem; }

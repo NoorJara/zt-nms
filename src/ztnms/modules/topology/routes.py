@@ -81,7 +81,11 @@ async def graph_api(
 
 @pages.get("/")
 async def graph_page(request: Request, db: DB, info: Reader) -> Response:
-    return render(request, "topology/graph.html", info)
+    state = get_state(request)
+    can_add = state.modules.get("discovery") is not None and UserRole(info.user.role).at_least(
+        state.permissions["core.inventory.edit"]
+    )
+    return render(request, "topology/graph.html", info, can_add=can_add)
 
 
 # --- detail panels (HTMX fragments; the live readings reuse the validator) --------------------

@@ -83,7 +83,22 @@ async def _live_problems(db: AsyncSession) -> tuple[int | None, int | None]:
 
 
 async def poller_health(db: AsyncSession) -> dict[str, Any] | None:
-    """The poller's own health (ADR-023) from its cycle records; None if it never ran."""
+    """Use the periodic load reports for liveness and cycle records for completed work."""
+    load = (
+        (
+            await db.execute(
+                text(
+                    "SELECT count(*) AS reporting, "
+                    "COALESCE(sum((value->>'snmp_active')::int + (value->>'cli_active')::int "
+                    "+ (value->>'snmp_waiting')::int + (value->>'cli_waiting')::int), 0) AS jobs "
+                    "FROM app_setting WHERE key LIKE 'poller.load.%' "
+                    "AND updated_at > now() - interval '5 minutes'"
+                )
+            )
+        )
+        .mappings()
+        .one()
+    )
     row = (
         (
             await db.execute(
@@ -97,9 +112,13 @@ async def poller_health(db: AsyncSession) -> dict[str, Any] | None:
         .mappings()
         .first()
     )
-    if row is None:
+    if row is None and not load["reporting"]:
         return None
-    return {**dict(row), "alive": row["age_s"] < 300}
+    return {
+        "cycle": dict(row) if row is not None else None,
+        "reporting": bool(load["reporting"]),
+        "jobs": int(load["jobs"]),
+    }
 
 
 async def alert_counts(db: AsyncSession) -> dict[str, int]:
