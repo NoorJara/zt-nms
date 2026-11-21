@@ -1,16 +1,10 @@
 {% from "_icon.html" import icon %}
-<section id="topo-shell" class="topo-shell{% if topo_compact %} topo-compact{% endif %}" aria-labelledby="topo-title">
+<section id="topo-shell" class="topo-shell" aria-labelledby="topo-title">
 <div class="topo-heading">
-{% if topo_compact %}
-<h2 id="topo-title">Topología de red</h2>
-<a class="button-link" href="/m/topology/">Abrir topología completa</a>
-{% else %}
 <h1 id="topo-title">Topología de red</h1>
-{% endif %}
 </div>
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
 <div id="topo-layout" class="topo-layout">
-  {% if not topo_compact %}
     <div class="topo-map-left" id="topo-toolbar" hidden>
       <label class="topo-search">
         {{ icon("search") }}
@@ -77,7 +71,6 @@
 </form>
     </details>
     </div>
-{% endif %}
   <div class="topo-map">
     <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
     <div id="topo-empty" class="topo-empty-state" hidden>
@@ -99,28 +92,19 @@
         {% endif %}
       </div>
     </div>
-    {% if not topo_compact %}
     <div id="topo-filter-empty" class="topo-empty-state" hidden>
       <h2>No hay resultados para estos filtros</h2>
       <button type="button" id="topo-clear-filters">Restablecer filtros</button>
     </div>
-    {% endif %}
   </div>
 </div>
 <div class="topo-footer">
   <span id="topo-status" class="muted small" role="status"></span>
-  {% if not topo_compact %}
   <div id="topo-edge-keys" class="topo-edge-keys" hidden>
     <span class="topo-edge-key"><span class="topo-group-key" aria-hidden="true"></span> Pertenencia al sitio</span>
     <span class="topo-edge-key"><span class="topo-bundle-key" aria-hidden="true"></span> Enlaces resumidos</span>
   </div>
-  {% endif %}
-  {% if topo_compact %}
-  <nav id="topo-summary" class="topo-summary" aria-label="Alternativa accesible al minimapa"></nav>
-  <noscript><p><a href="/m/topology/neighbours">Consultar vecinos guardados</a></p></noscript>
-  {% endif %}
 </div>
-  {% if not topo_compact %}
   <p id="topo-context-prompt" class="topo-context-prompt muted" hidden>Seleccione un sitio, nodo o enlace para consultar su evidencia.</p>
   <aside id="topo-panel" class="card topo-detail" aria-labelledby="topo-detail-title" hidden>
     <div id="topo-context-tabs" class="topo-context-tabs" role="tablist" aria-label="Detalle del elemento"></div>
@@ -132,5 +116,4 @@
     <p id="topo-selection-evidence" class="small muted" hidden></p>
     <div id="detail" aria-live="polite"></div>
   </aside>
-  {% endif %}
 </section>

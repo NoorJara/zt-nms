@@ -353,7 +353,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
   background-size: 19px 19px;
 }
 .topo-shell .topo-canvas { height: clamp(330px, var(--topo-map-height, 50dvh), 800px); }
-.topo-compact .topo-canvas { height: clamp(320px, 36dvh, 420px); }
 .topo-shell.topo-no-results .topo-map,
 .topo-shell.topo-no-results .topo-canvas { height: 340px; }
 .topo-shell .cy-tip { position: fixed; z-index: 12; max-width: min(24rem, 65vw); }
@@ -408,11 +407,8 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .topo-no-results .topo-footer { display: none; }
 .topo-edge-keys { font-size: .82rem; color: var(--muted); }
 .topo-edge-keys[hidden] { display: none; }
-.topo-summary { display: flex; gap: .4rem; flex-wrap: wrap; }
-.topo-summary:empty { display: none; }
-.topo-summary a { padding: .2rem .35rem; }
 .topo-shell:fullscreen { padding: clamp(.6rem, 2vw, 1.65rem); margin: 0; background: var(--bg); overflow: auto; }
-.topo-shell:not(.topo-compact):fullscreen .topo-canvas {
+.topo-shell:fullscreen .topo-canvas {
   height: clamp(245px, var(--topo-map-height, 44dvh), 48dvh);
 }
 .page.topology-page, .page.home-page { max-width: 105rem; }
@@ -473,9 +469,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
   }
 }
 
-.topo-compact.topo-ready .topo-summary:not(:focus-within) {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
-}
 .topo-shell > .topo-detail {
   position: static; margin-top: .4rem;
   box-shadow: var(--map-shadow);

@@ -99,7 +99,6 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
     return {
         "nodes": await dashboard.node_counts(db),
         "sites": await site_status.summary(db),
-        "topology_active": get_state(request).modules.get("topology") is not None,
         "interfaces": await dashboard.interface_counts(db),
         # the interface filter the operator picked (kept across the 30 s refresh of the panels)
         "iffilter": node_interfaces.normalize_filter(request.query_params.get("iffilter"))
@@ -117,13 +116,16 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
 @router.get("/")
 async def home(request: Request, db: DB, info: CurrentSession) -> Response:
     state = get_state(request)
+    role = UserRole(info.user.role)
+    topology_role = state.permissions.get("topology.view")
     return render(
         request,
         "home.html",
         info,
         modules=state.modules.modules,
         can_add=state.modules.get("discovery") is not None
-        and UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]),
+        and role.at_least(state.permissions["core.inventory.edit"]),
+        can_view_topology=topology_role is not None and role.at_least(topology_role),
         **await _panels(request, db, info),
     )
 

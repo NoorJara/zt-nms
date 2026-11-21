@@ -210,7 +210,12 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
             assert re.search(r"/static/js/topology\.js\?v=[0-9a-f]{10}", page.text)
             assert re.search(r"/static/css/app\.css\?v=[0-9a-f]{10}", page.text)  # cache-busting
             assert 'class="topo-canvas"' in page.text
-            assert ">Topología<" in client.get("/").text  # the tab
+            home = client.get("/").text
+            assert home.count(">Ver topología</a>") == 1
+            assert "topo-shell" not in home
+            assert "cytoscape" not in home
+            assert ">Agregar nodo</a>" not in home
+            assert ">Importar nodos</a>" not in home
             body = client.get("/api/v1/topology/graph", params={"site": cli_lab.SITE}).json()
             assert {"elements", "meta"} <= set(body)
             evidence = client.get(

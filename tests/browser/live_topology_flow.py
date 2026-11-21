@@ -19,18 +19,28 @@ base, username, password = sys.argv[1:]
 with sync_playwright() as playwright:
     context = playwright.chromium.launch().new_context(viewport={"width": 1440, "height": 1000})
     page = context.new_page()
+    page.clock.install()
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
     page.goto(f"{base}/login")
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
     page.locator('main button[type="submit"]').click()
-    expect(page.locator("#topo-shell.topo-compact")).to_be_visible()
-    expect(page.locator("#topo-status")).to_contain_text("enlaces")
+    expect(page.get_by_role("navigation", name="Secciones de Inicio")).to_be_visible()
+    expect(page.locator("#topo-shell, #cy")).to_have_count(0)
+    for label in ("Importar nodos", "Agregar nodo", "Ver topología"):
+        expect(page.locator(".overview-actions").get_by_role("link", name=label)).to_have_count(1)
+    with page.expect_response(lambda response: "/ui/home/panels" in response.url) as refresh:
+        page.clock.fast_forward(31_000)
+    assert refresh.value.ok
+    assert not any(
+        re.search(r"/api/v1/topology/|cytoscape|/static/js/topology\.js", url) for url in requests
+    ), requests
     page.screenshot(path="/shots/topologia-inicio.png", full_page=True)
-    expect(page.locator("#topo-filters")).to_have_count(0)
-    expect(page.locator("#topo-panel")).to_have_count(0)
-    forwarded = page.locator('#topo-summary a[href*="focus=n"]').first
-    forwarded.focus()
-    forwarded.press("Enter")
+    page.get_by_role("link", name="Ver topología", exact=True).click()
+    first = page.locator("#topo-elements optgroup[label='Nodos'] option[value^='n']").first
+    expect(first).to_be_attached()
+    page.goto(f"{base}/m/topology/?focus={first.get_attribute('value')}")
     expect(page.locator("#topo-panel")).to_be_visible()
     expect(page.get_by_role("button", name="Cerrar detalle")).to_be_focused()
     expect(page.get_by_role("tab", name="Datos", exact=True)).to_have_count(0)
@@ -84,7 +94,7 @@ with sync_playwright() as playwright:
     page.keyboard.press("Enter")
     expect(page.locator("#app-sidebar")).not_to_have_class(re.compile("sidebar-collapsed"))
     assert not [url for url in interactions if "/api/v1/topology/" in url], interactions
-    print("PASS mapa compartido y búsqueda, filtros, zoom y navegación sin nuevas consultas")
+    print("PASS Inicio sin grafo y Topología con búsqueda, filtros, zoom y navegación")
 
     sites = page.locator("#topo-elements optgroup[label='Sitios'] option")
     expect(sites.first).to_be_attached()

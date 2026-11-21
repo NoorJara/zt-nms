@@ -66,6 +66,7 @@ def test_home_panel_counters_filter_server_and_events(settings: Settings) -> Non
             login(client, user)
             page = client.get("/")
             assert page.status_code == 200
+            assert ">Ver topología</a>" not in page.text  # module inactive
             assert 'hx-trigger="every 30s"' in page.text  # refreshes by itself
             assert "/inventory/nodes?status=down" in page.text  # clickable counters
             assert "Servidor zt-nms" in page.text
