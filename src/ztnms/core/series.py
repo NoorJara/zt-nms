@@ -74,6 +74,8 @@ async def update_last(
     db: AsyncSession,
     at: datetime,
     rows: Sequence[tuple[int, float | None, str | None, str | None]],
+    *,
+    poll_slots: dict[int, datetime] | None = None,
 ) -> None:
     """Set the last reading of monitored items: (monitored_id, value, text, error).
 
@@ -85,6 +87,7 @@ async def update_last(
         text(
             "UPDATE monitored_item m SET "
             " last_polled_at = :t,"
+            " poll_slot_at = COALESCE(u.slot, m.poll_slot_at),"
             " last_value = CASE WHEN u.val IS NOT NULL OR u.txt IS NOT NULL"
             "                   THEN u.val ELSE m.last_value END,"
             " last_text = CASE WHEN u.val IS NOT NULL OR u.txt IS NOT NULL"
@@ -93,7 +96,8 @@ async def update_last(
             "               THEN :t ELSE m.last_at END,"
             " last_error = u.err "
             "FROM unnest(CAST(:ids AS int[]), CAST(:vals AS float8[]), "
-            "            CAST(:txts AS text[]), CAST(:errs AS text[])) AS u(id, val, txt, err) "
+            "            CAST(:txts AS text[]), CAST(:errs AS text[]), "
+            "            CAST(:slots AS timestamptz[])) AS u(id, val, txt, err, slot) "
             "WHERE m.id = u.id"
         ),
         {
@@ -102,6 +106,7 @@ async def update_last(
             "vals": [r[1] for r in rows],
             "txts": [r[2] for r in rows],
             "errs": [r[3] for r in rows],
+            "slots": [(poll_slots or {}).get(r[0]) for r in rows],
         },
     )
 

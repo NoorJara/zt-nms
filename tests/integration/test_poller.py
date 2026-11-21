@@ -4,6 +4,7 @@ errors, node state, shards, cycle statistics."""
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -108,7 +109,10 @@ class FakeDevice:
 async def _due_now(fac: async_sessionmaker[AsyncSession]) -> None:
     async with fac() as db:
         await db.execute(
-            text("UPDATE monitored_item SET last_polled_at = now() - interval '1 hour'")
+            text(
+                "UPDATE monitored_item SET poll_slot_at = NULL, "
+                "last_polled_at = now() - interval '1 hour'"
+            )
         )
         await db.commit()
 
@@ -407,3 +411,57 @@ async def test_window_defers_optional_metrics_without_disabling_base(
             CPU,
             OPER,
         }
+
+
+async def test_deadline_survives_late_read_and_restart_without_catchup(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    anchor = datetime(2026, 1, 1, tzinfo=UTC)
+    now = anchor
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return now if tz else now.replace(tzinfo=None)
+
+    monkeypatch.setattr(runner, "datetime", Clock)
+    async with fac() as db:
+        _, ids = await _node(db, "172.31.10.242", [("cpu.usage", CPU, "gauge", {})], interval=60)
+        await db.execute(
+            text("UPDATE monitored_item SET last_polled_at = :at WHERE catalog_item_id = :id"),
+            {"at": anchor, "id": ids["cpu.usage"]},
+        )
+        await db.commit()
+
+    async def late_reader(_job: runner.NodeJob) -> runner.Reading:
+        nonlocal now
+        now += timedelta(seconds=20)
+        return runner.Reading(True, values={CPU: 4})
+
+    now = anchor + timedelta(seconds=60)
+    poller = Poller(fac, settings, reader=late_reader)
+    assert await poller.tick() == 1
+    await poller.drain()
+    async with fac() as db:
+        mon = await db.scalar(
+            select(MonitoredItem).where(MonitoredItem.catalog_item_id == ids["cpu.usage"])
+        )
+        assert mon is not None
+        assert mon.last_polled_at == anchor + timedelta(seconds=80)
+        assert mon.poll_slot_at == anchor + timedelta(seconds=60)
+        assert not await runner.plan(db, settings, now=anchor + timedelta(seconds=119))
+        jobs = await runner.plan(db, settings, now=anchor + timedelta(seconds=120))
+        assert len(jobs) == 1
+        assert jobs[0].items[0].due_at == anchor + timedelta(seconds=120)
+
+    # Restart a worker after three more deadlines have elapsed.
+    now = anchor + timedelta(seconds=301)
+    restarted = Poller(fac, settings, reader=late_reader)
+    assert await restarted.tick() == 1
+    await restarted.drain()
+    assert await restarted.tick() == 0
+    async with fac() as db:
+        assert not await runner.plan(db, settings, now=anchor + timedelta(seconds=359))
+        jobs = await runner.plan(db, settings, now=anchor + timedelta(seconds=360))
+        assert len(jobs) == 1
+        assert jobs[0].items[0].due_at == anchor + timedelta(seconds=360)

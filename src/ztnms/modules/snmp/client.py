@@ -172,6 +172,36 @@ class WalkResult:
     complete: bool  # False when stopped by the PDU or time budget
 
 
+@dataclass(slots=True)
+class SnmpTiming:
+    """Job-local timing at the SNMP engine boundary. No PDU contents are retained."""
+
+    client_ms: float = 0.0
+    prepare_ms: float = 0.0
+    network_wait_ms: float = 0.0
+    response_ms: float = 0.0
+    dispatches: int = 0
+    sent_at: float | None = None
+    received_at: float | None = None
+
+    def observe(self, _engine: Any, event: str, _values: Any, _context: Any) -> None:
+        now = time.monotonic()
+        if event == "rfc3412.sendPdu":
+            self.dispatches += 1
+            self.received_at = None
+            if self.sent_at is None:
+                self.sent_at = now
+        else:
+            self.received_at = now
+
+    def finish(self, started: float, finished: float) -> None:
+        sent = self.sent_at if self.sent_at is not None else finished
+        received = self.received_at if self.received_at is not None else finished
+        self.prepare_ms += (sent - started) * 1000
+        self.network_wait_ms += (received - sent) * 1000
+        self.response_ms += (finished - received) * 1000
+
+
 class SnmpClient:
     """One client per node operation. Holds its own SnmpEngine (v3 USM state is per engine)."""
 
@@ -183,7 +213,9 @@ class SnmpClient:
         port: int = SNMP_PORT,
         timeout: float = 3.0,
         retries: int = 1,
+        timing: SnmpTiming | None = None,
     ) -> None:
+        started = time.monotonic() if timing else None
         self.host = host
         self.port = port
         self.profile = profile
@@ -192,6 +224,12 @@ class SnmpClient:
         self._engine = SnmpEngine()
         self._auth = auth_data(profile)
         self._context = ContextData(contextName=profile.context_name or "")
+        self._timing = timing
+        if timing is not None and started is not None:
+            self._engine.observer.register_observer(
+                timing.observe, "rfc3412.sendPdu", "rfc3412.receiveMessage:response"
+            )
+            timing.client_ms += (time.monotonic() - started) * 1000
 
     def __repr__(self) -> str:
         version = self.profile.version.value
@@ -213,6 +251,17 @@ class SnmpClient:
 
     async def get(self, oids: Sequence[str]) -> dict[str, str | int | None]:
         """GET several OIDs in one PDU. Missing objects map to None."""
+        timing = self._timing
+        if timing is None:
+            return await self._get(oids)
+        timing.sent_at = timing.received_at = None
+        started = time.monotonic()
+        try:
+            return await self._get(oids)
+        finally:
+            timing.finish(started, time.monotonic())
+
+    async def _get(self, oids: Sequence[str]) -> dict[str, str | int | None]:
         err_ind, err_status, err_index, var_binds = await get_cmd(
             self._engine,
             self._auth,

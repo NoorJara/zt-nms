@@ -79,7 +79,7 @@ async def _node(db: AsyncSession) -> tuple[Node, int]:
 async def _due(fac: async_sessionmaker[AsyncSession], seconds: int) -> None:
     async with fac() as db:
         await db.execute(
-            text("UPDATE monitored_item SET last_polled_at = now() - make_interval(secs => :s)"),
+            text("UPDATE monitored_item SET poll_slot_at = NULL, last_polled_at = now() - make_interval(secs => :s)"),
             {"s": seconds},
         )
         await db.commit()

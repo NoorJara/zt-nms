@@ -347,7 +347,7 @@ async def _samples_and_failures(settings: Settings, expected_items: int) -> dict
             async with factory() as db:
                 await db.execute(
                     text(
-                        "UPDATE monitored_item SET last_polled_at = now() - interval '1 hour' WHERE id = ANY(:ids)"
+                        "UPDATE monitored_item SET poll_slot_at = NULL, last_polled_at = now() - interval '1 hour' WHERE id = ANY(:ids)"
                     ),
                     {"ids": mine},
                 )

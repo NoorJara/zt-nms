@@ -151,7 +151,7 @@ def test_add_node_with_a_community_and_see_data(settings: Settings) -> None:
                         async with fac() as db:
                             await db.execute(
                                 text(
-                                    "UPDATE monitored_item SET last_polled_at = now() - interval '1 hour'"
+                                    "UPDATE monitored_item SET poll_slot_at = NULL, last_polled_at = now() - interval '1 hour'"
                                 )
                             )
                             await db.commit()

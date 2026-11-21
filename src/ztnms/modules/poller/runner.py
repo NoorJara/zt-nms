@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import bindparam, select, text
@@ -25,7 +25,7 @@ from ztnms.core.models import Node, NodeStage, Policy
 from ztnms.core.series_enums import state_name
 from ztnms.modules.discovery.status import apply_status
 from ztnms.modules.poller.interpret import Prev, counter_rate, scaled
-from ztnms.modules.snmp.client import ErrorKind, SnmpClient, SnmpError
+from ztnms.modules.snmp.client import ErrorKind, SnmpClient, SnmpError, SnmpTiming
 
 SYS_UPTIME = "1.3.6.1.2.1.1.3.0"  # read with every job: reboot detection and node state
 PDU_SIZE = 20
@@ -43,6 +43,16 @@ class PollItem:
     lag_s: float = 0.0
     source: str = "snmp"  # snmp | cli (an item read from a command output, piece C2)
     window: str | None = None
+    due_at: datetime | None = None
+    interval_s: int = 0
+
+
+@dataclass(slots=True)
+class JobTrace:
+    started_at: datetime | None = None
+    snmp: SnmpTiming | None = None
+    failure: str | None = None
+    completed: bool = False
 
 
 @dataclass(slots=True)
@@ -55,6 +65,7 @@ class NodeJob:
     retries: int
     lag_s: float = 0.0
     kind: str = "snmp"  # snmp | cli: the CLI lane has its own jobs, limits and reader
+    trace: JobTrace = field(default_factory=JobTrace)
 
 
 @dataclass(slots=True)
@@ -84,6 +95,13 @@ class JobResult:
     read_ms: float = 0.0
     process_ms: float = 0.0
     persist_ms: float = 0.0
+    wall_ms: float = 0.0
+    pool_ms: float = 0.0
+    sql_ms: float = 0.0
+    commit_ms: float = 0.0
+    coalesced: int = 0
+    schedule: list[PollItem] = field(default_factory=list)
+    started_at: datetime | None = None
 
 
 Reader = Callable[[NodeJob], Awaitable[Reading]]
@@ -113,7 +131,7 @@ async def snmp_reader(job: NodeJob) -> Reading:
     first_error = "tiempo de espera agotado"
     try:
         async with SnmpClient(
-            job.host, job.profile, timeout=job.timeout_s, retries=job.retries
+            job.host, job.profile, timeout=job.timeout_s, retries=job.retries, timing=job.trace.snmp
         ) as client:
             for n, chunk in enumerate(chunks):
                 try:
@@ -158,22 +176,24 @@ DUE_SQL = text(
     SELECT m.id AS monitored_id, c.id AS item_id, c.node_id, c.oid, c.value_type, c.metric_key,
            c.category, c.attrs, n.site_id, n.role, n.vendor, n.attrs->>'import_batch' AS batch,
            COALESCE(c.attrs->>'source', 'snmp') AS source,
-           COALESCE(EXTRACT(EPOCH FROM (COALESCE(CAST(:now AS timestamptz), now())
-                    - (m.last_polled_at
-                    + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
-                                                  THEN {CLI_MIN_INTERVAL_S} ELSE 0 END)
-                      * interval '1 second'))), 0) AS lag_s
+           timing.interval_s, due.at AS due_at,
+           COALESCE(EXTRACT(EPOCH FROM (CAST(:now AS timestamptz) - due.at)), 0) AS lag_s
     FROM monitored_item m
     JOIN catalog_item c ON c.id = m.catalog_item_id
     JOIN node n ON n.id = c.node_id
+    CROSS JOIN LATERAL (
+        SELECT GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
+                                          THEN {CLI_MIN_INTERVAL_S} ELSE 0 END) AS interval_s
+    ) timing
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(m.poll_slot_at, m.last_polled_at)
+             + make_interval(secs => timing.interval_s) AS at
+    ) due
     WHERE m.enabled AND c.gone_at IS NULL
       AND m.origin <> 'internal'  -- the system's own metrics are fed by code, never by SNMP
       AND (n.id % :total) = :idx
       AND m.id <> ALL(CAST(:skip AS int[]))  -- items whose job is still in flight (audit #6)
-      AND (m.last_polled_at IS NULL
-           OR m.last_polled_at + GREATEST(m.interval_s, CASE WHEN c.attrs->>'source' = 'cli'
-                                                            THEN {CLI_MIN_INTERVAL_S} ELSE 0 END)
-                * interval '1 second' <= COALESCE(CAST(:now AS timestamptz), now()))
+      AND (due.at IS NULL OR due.at <= CAST(:now AS timestamptz))
     ORDER BY c.node_id, c.id
     """  # noqa: S608 - a module constant, not input
 ).bindparams(bindparam("now", value=None))
@@ -245,6 +265,8 @@ async def plan(
                 max(0.0, float(r["lag_s"])),
                 kind,
                 window,
+                r["due_at"],
+                r["interval_s"],
             )
         )
     if not by_node:
@@ -387,16 +409,26 @@ def interpret(job: NodeJob, reading: Reading, baselines: Baselines, now_epoch: f
 # --- store --------------------------------------------------------------------------------------
 
 
+def advance_slot(first_due: datetime, through: datetime, interval_s: int) -> tuple[datetime, int]:
+    """Skip earlier deadlines once and retain the deadline phase across overruns and restarts."""
+    interval = timedelta(seconds=interval_s)
+    skipped = max(0, (through - first_due) // interval)
+    return first_due + skipped * interval, skipped
+
+
 async def store(
     factory: async_sessionmaker[AsyncSession], res: JobResult, at: datetime
 ) -> tuple[int, int]:
     """Write one node's results. Returns (numeric samples, state changes written)."""
+    checkout = time.monotonic()
     async with factory() as db:
+        await db.connection()
+        sql_started = time.monotonic()
+        res.pool_ms = (sql_started - checkout) * 1000
         await series.write_samples(db, at, res.numeric)
         previous = await series.last_status(db, [s[0] for s in res.states])
         changed = [(i, name) for i, _m, _metric, name in res.states if previous.get(i) != name]
         await series.write_status(db, at, changed)
-        await series.update_last(db, at, res.last)
         await notify(db, "poller_round", str(res.node_id))  # wakes the alert evaluator on commit
         node = await db.get(Node, res.node_id)
         if node is not None and res.kind == "snmp":  # a CLI read says nothing of the node's state
@@ -415,7 +447,21 @@ async def store(
                 unmonitored=False,
                 stage_failed=failed,
             )
+        slots = {}
+        through = datetime.now(UTC)
+        for item in res.schedule:
+            if item.interval_s > 0:
+                slot, skipped = advance_slot(
+                    item.due_at or res.started_at or at, through, item.interval_s
+                )
+                slots[item.monitored_id] = slot
+                res.coalesced += skipped
+        await series.update_last(db, at, res.last, poll_slots=slots)
+        await db.flush()
+        commit_started = time.monotonic()
+        res.sql_ms = (commit_started - sql_started) * 1000
         await db.commit()
+        res.commit_ms = (time.monotonic() - commit_started) * 1000
     return len(res.numeric), len(changed)
 
 
@@ -428,6 +474,7 @@ async def run_job(
     queued_at: float,
 ) -> JobResult:
     started = time.monotonic()
+    job.trace.started_at = datetime.now(UTC)
     reading = await reader(job)
     read_finished = time.monotonic()
     res = interpret(job, reading, baselines, time.time())
@@ -436,8 +483,13 @@ async def run_job(
     res.queue_ms = (started - queued_at) * 1000
     res.read_ms = (read_finished - started) * 1000
     res.process_ms = (persist_started - read_finished) * 1000
+    res.schedule = job.items
+    res.started_at = job.trace.started_at
     await store(factory, res, datetime.now(UTC))
-    res.persist_ms = (time.monotonic() - persist_started) * 1000
+    job.trace.completed = True
+    finished = time.monotonic()
+    res.persist_ms = (finished - persist_started) * 1000
+    res.wall_ms = (finished - queued_at) * 1000
     return res
 
 

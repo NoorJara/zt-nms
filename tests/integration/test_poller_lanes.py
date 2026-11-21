@@ -131,7 +131,10 @@ async def test_a_cli_job_that_waits_too_long_is_an_error_of_its_own(
     p = Poller(fac, tight, reader=FakeDevice())
     async with fac() as db:
         await db.execute(
-            text("UPDATE monitored_item SET last_polled_at = now() - interval '1 hour'")
+            text(
+                "UPDATE monitored_item SET poll_slot_at = NULL, "
+                "last_polled_at = now() - interval '1 hour'"
+            )
         )
         await db.commit()
     await p.tick()

@@ -224,6 +224,7 @@ class Poller:
                 async with self.inflight:
                     await self._run_in_slot(job, self.reader, queued_at)
         except Exception as exc:  # one broken node must never stop the poller
+            job.trace.failure = type(exc).__name__
             log.warning("poll_job_failed", node_id=job.node_id, error=type(exc).__name__)
             self._acc.errors += len(job.items)
 
@@ -272,23 +273,24 @@ class Poller:
                 skip_items=set(self.reserved),
                 limits=room,
             )
-        started = 0
         self._refill_lanes = {
             lane
             for lane, capacity in room.items()
             if sum(job.kind == lane for job in jobs) == capacity
         }
         for job in jobs:
-            if job.kind == "cli":
-                self.running_cli.add(job.node_id)
-            else:
-                self.running[job.node_id] = self.running.get(job.node_id, 0) + 1
-            self.reserved.update(i.monitored_id for i in job.items)  # before anything can await
-            task = asyncio.create_task(self._one(job, time.monotonic()))
-            self.tasks.add(task)
-            task.add_done_callback(partial(self._finished, job))
-            started += 1
-        return started
+            self._admit(job)
+        return len(jobs)
+
+    def _admit(self, job: NodeJob) -> None:
+        if job.kind == "cli":
+            self.running_cli.add(job.node_id)
+        else:
+            self.running[job.node_id] = self.running.get(job.node_id, 0) + 1
+        self.reserved.update(i.monitored_id for i in job.items)  # before anything can await
+        task = asyncio.create_task(self._one(job, time.monotonic()))
+        self.tasks.add(task)
+        task.add_done_callback(partial(self._finished, job))
 
     async def flush_stats(self) -> None:
         a = self._acc

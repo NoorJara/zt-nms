@@ -4,6 +4,39 @@ Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
+## M16 · Cadencia por vencimientos
+
+Continuación de `618cd84`, `5035c9e` y el sondeo `7760051`.
+Resultados recuperados en `/tmp/zt-m16-staged`: 8/25/50 salieron 0/0/2;
+sondeos breve y reutilizado 0; captura auxiliar cgroup 1 sin datos.
+La hora anterior registró 2.280 trabajos terminados en destinos con
+agente (36.480 muestras) y 196 en IPs sin agente (3.136 errores).
+No había instrumentación separada de admisión y arranque. Frente a
+60 intervalos teóricos faltaron 7.680 intentos en el grupo con agente y
+704 en el grupo sin agente. La programación anterior añadía 60 s a la
+hora de fin de lectura y esa demora se acumulaba.
+
+La migración 0034 conserva un vencimiento de referencia independiente
+de `last_polled_at`. Las filas previas usan la lectura previa como
+ancla inicial. Se mantienen reservas y límites y se condensan slots
+vencidos en una sola lectura, sin reproducir el historial. El nuevo
+benchmark separa pronóstico nominal, admisión, inicio real,
+finalización, errores, vencimientos condensados y muestras escritas.
+La traza agrega los tiempos de preparación, despacho/respuesta SNMP
+en el motor, checkout, SQL y commit en el mismo identificador de trabajo.
+
+53 pruebas dirigidas salieron 0, incluido reloj controlado con una
+lectura tardía, reinicio sin ráfaga y reservas frente a timeout.
+Antigravity revisó hipótesis (`job-1795236358684-596278233`,
+19.434 tokens) y el diff focal (`job-1795236751797-596278234`,
+19.686 tokens). Confirmó compatibilidad, coalescencia y fases SQL.
+Codex ejecutó las pruebas.
+
+Recuperar el resultado de
+50 nodos `/tmp/zt-m16-deadline/50-deadline.*` y la revisión focal del
+diff. Solo una hora de 50 nodos y ningún benchmark simultáneo.
+La demo permanece en sus datos y servicios habituales.
+
 ## Topología · Actualización en vivo por fuente
 
 Desde **Transporte → Topología → Detalle**, abrir un nodo o enlace muestra

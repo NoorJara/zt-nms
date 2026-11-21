@@ -57,6 +57,7 @@ from ztnms.core.models import CatalogItem, MonitoredItem  # noqa: E402
 from ztnms.core.modules import load_modules  # noqa: E402
 from ztnms.modules.poller.runner import PDU_SIZE, SYS_UPTIME, JobResult, NodeJob  # noqa: E402
 from ztnms.modules.poller.worker import STATS_EVERY_S, Poller  # noqa: E402
+from ztnms.modules.snmp.client import SnmpTiming  # noqa: E402
 
 
 def numeric_oids(recording: Path, count: int) -> list[str]:
@@ -266,6 +267,40 @@ class ObservedPoller(Poller):
         super().__init__(factory, settings)
         self.stream = stream
         self.active_peak = self.wait_peak = 0
+        self.job_ids: dict[int, str] = {}
+
+    def _admit(self, job: NodeJob) -> None:
+        self.job_ids[id(job.trace)] = uuid4().hex
+        job.trace.snmp = SnmpTiming()
+        self._event(job, "admitted")
+        super()._admit(job)
+
+    def _event(self, job: NodeJob, event: str, **details: object) -> None:
+        append_json(
+            self.stream,
+            {
+                "event": event,
+                "job": self.job_ids[id(job.trace)],
+                "at": datetime.now(UTC).isoformat(),
+                "ip": job.host,
+                "items": len(job.items),
+                **details,
+            },
+        )
+
+    def _finished(self, job: NodeJob, task: asyncio.Task[None]) -> None:
+        try:
+            if not job.trace.completed:
+                self._event(
+                    job,
+                    "unfinished",
+                    started_at=job.trace.started_at.isoformat() if job.trace.started_at else None,
+                    failure=job.trace.failure
+                    or ("cancelled" if task.cancelled() else "not attempted"),
+                )
+        finally:
+            self.job_ids.pop(id(job.trace))
+            super()._finished(job, task)
 
     async def _run_in_slot(self, job: NodeJob, reader, queued_at: float) -> None:
         self.active_peak = max(self.active_peak, self._active[job.kind] + 1)
@@ -278,21 +313,32 @@ class ObservedPoller(Poller):
 
     def _record(self, job: NodeJob, res: JobResult) -> None:
         super()._record(job, res)
-        append_json(
-            self.stream,
-            {
-                "at": datetime.now(UTC).isoformat(),
-                "ip": job.host,
-                "items": len(job.items),
-                "samples": len(res.numeric),
-                "error": res.error,
-                "errors": res.errors,
-                "lag_s": res.lag_s,
-                "queue_ms": res.queue_ms,
-                "read_ms": res.read_ms,
-                "process_ms": res.process_ms,
-                "persist_ms": res.persist_ms,
-            },
+        timing = job.trace.snmp
+        self._event(
+            job,
+            "completed",
+            started_at=job.trace.started_at.isoformat() if job.trace.started_at else None,
+            samples=len(res.numeric),
+            error=res.error,
+            errors=res.errors,
+            coalesced=res.coalesced,
+            lag_s=res.lag_s,
+            queue_ms=res.queue_ms,
+            read_ms=res.read_ms,
+            process_ms=res.process_ms,
+            persist_ms=res.persist_ms,
+            wall_ms=res.wall_ms,
+            pool_ms=res.pool_ms,
+            sql_ms=res.sql_ms,
+            commit_ms=res.commit_ms,
+            snmp_client_ms=timing.client_ms if timing else 0,
+            snmp_prepare_ms=timing.prepare_ms if timing else 0,
+            snmp_network_wait_ms=timing.network_wait_ms if timing else 0,
+            snmp_response_ms=timing.response_ms if timing else 0,
+            snmp_dispatches=timing.dispatches if timing else 0,
+            oldest_due_at=min(
+                (item.due_at.isoformat() for item in job.items if item.due_at), default=None
+            ),
         )
 
 
@@ -445,7 +491,28 @@ async def measure(
                 await pending
             await poller.drain()
             await poller.flush_stats()
-    job_data = [json.loads(row) for row in jobs_path.read_text().splitlines()]
+    trace = [json.loads(row) for row in jobs_path.read_text().splitlines()]
+    job_data = [row for row in trace if row["event"] == "completed"]
+    accounting = {}
+    for group, targets in (
+        ("responsive", {row[0] for row in nodes[:responsive]}),
+        ("no_agent", {row[0] for row in nodes[responsive:]}),
+    ):
+        events = [row for row in trace if row["ip"] in targets]
+        completed = [row for row in events if row["event"] == "completed"]
+        accounting[group] = {
+            "nominal_item_attempts": len(targets) * args.items * args.cycles,
+            "admitted_jobs": sum(row["event"] == "admitted" for row in events),
+            "admitted_items": sum(row["items"] for row in events if row["event"] == "admitted"),
+            "started_jobs": sum(bool(row.get("started_at")) for row in events),
+            "started_items": sum(row["items"] for row in events if row.get("started_at")),
+            "completed_jobs": len(completed),
+            "completed_items": sum(row["items"] for row in completed),
+            "unfinished_jobs": sum(row["event"] == "unfinished" for row in events),
+            "item_errors": sum(row["errors"] for row in completed),
+            "persisted_samples": sum(row["samples"] for row in completed),
+            "coalesced_item_deadlines": sum(row["coalesced"] for row in completed),
+        }
     lags: list[float] = []
     samples = errors = 0
     async with fac() as db:
@@ -495,6 +562,7 @@ async def measure(
     sample_pct = 100 * total / max(expected, 1)
     metrics = {
         "protocol": "SNMP v2c",
+        "accounting": accounting,
         "interval_s": args.interval,
         "elapsed_s": round(elapsed, 2),
         "duration_s": duration,
@@ -517,7 +585,21 @@ async def measure(
         "cadence_points": len(gaps),
         "phases": {
             key: percentiles([job[key] for job in job_data])
-            for key in ("lag_s", "queue_ms", "read_ms", "process_ms", "persist_ms")
+            for key in (
+                "lag_s",
+                "queue_ms",
+                "read_ms",
+                "process_ms",
+                "persist_ms",
+                "wall_ms",
+                "snmp_client_ms",
+                "snmp_prepare_ms",
+                "snmp_network_wait_ms",
+                "snmp_response_ms",
+                "pool_ms",
+                "sql_ms",
+                "commit_ms",
+            )
         },
         "response_phases": {
             status: percentiles(

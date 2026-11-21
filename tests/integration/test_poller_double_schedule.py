@@ -304,7 +304,7 @@ async def test_overdue_burst_is_bounded_and_oldest_enters_first(
             await _node(db, f"198.18.250.{i}", [("cpu.usage", CPU, "gauge", {})])
         await db.execute(
             text(
-                "UPDATE monitored_item SET last_polled_at = now() - interval '1 hour' "
+                "UPDATE monitored_item SET poll_slot_at = NULL, last_polled_at = now() - interval '1 hour' "
                 "WHERE catalog_item_id IN (SELECT c.id FROM catalog_item c JOIN node n ON n.id=c.node_id "
                 "WHERE n.mgmt_ip=inet '198.18.250.24')"
             )
