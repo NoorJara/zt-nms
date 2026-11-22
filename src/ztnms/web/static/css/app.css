@@ -299,8 +299,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .overview-panel .tile { flex: 1 1 7rem; min-width: 0; background: var(--surface-subtle); }
 .overview-panel .tile-selected { background: #e7f3f8; }
 .overview-panel p:last-child { margin-bottom: 0; }
-.overview-details { margin-top: 1rem; }
-.overview-details > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .topo-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem 1.25rem; margin-bottom: .85rem; }
 .topo-tools fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .75rem; border: 0; padding: 0; margin: 0; min-width: 0; max-width: 100%; }
 .topo-tools legend { padding: 0; margin-bottom: .3rem; font-weight: 650; }
@@ -505,12 +503,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 
 
 /* Network overview. The same surfaces and spacing frame the shared map and the evidence cards. */
-.home-context {
-  display: flex; gap: .3rem; flex-wrap: wrap; margin: 0 0 .9rem;
-  padding: .35rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
-}
-.home-context a { text-decoration: none; padding: .4rem .7rem; border-radius: .45rem; }
-.home-context a:is(:hover, :focus-visible) { background: #e5f3f4; }
 .home-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .9rem; }
 .home-grid > section { margin: 0; min-width: 0; box-shadow: 0 5px 18px #1b42590b; }
 .home-grid h2 { display: flex; align-items: center; gap: .5rem; }
@@ -518,8 +510,8 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .home-health { grid-column: span 5; }
 .home-sites { grid-column: span 3; }
 .home-alerts { grid-column: span 4; }
-.home-interfaces, .home-events { grid-column: span 7; }
-.home-poller, .home-server { grid-column: span 5; }
+.home-grid :is(.home-interfaces, .home-events) { grid-column: span 12; }
+.home-poller, .home-server { grid-column: span 6; }
 .home-sites h2 .app-icon { color: #7159b0; }
 .home-alerts h2 .app-icon { color: #ab481f; }
 .home-metric { font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -527,11 +519,10 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .home-grid .tile { min-width: 0; padding: .55rem; }
 .home-grid .tile-l { overflow-wrap: break-word; }
 .home-grid .home-alerts .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.home-page #home-if-table:empty { display: none; }
+.home-interfaces #home-if-table { overflow-x: auto; }
 @media (max-width: 75rem) {
   .home-grid > section { grid-column: span 6; }
-  .home-grid .home-events { grid-column: span 12; }
 }
 @media (max-width: 48rem) {
-  .home-grid > section, .home-grid .home-events { grid-column: span 12; }
+  .home-grid > section { grid-column: span 12; }
 }

@@ -380,7 +380,8 @@ el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 ### Mapa operacional · Interfaz y verificación parcial
 
 Desde `bfe3575`, Inicio presenta el resumen operativo y el acceso rápido
-«Ver topología».
+«Ver topología». Las tarjetas se muestran en una sola vista con acceso
+directo a la tabla filtrada desde Interfaces.
 Transporte → Topología concentra Cytoscape, el grafo guardado y el
 detalle. La vista operacional conserva el canvas delimitado con o sin inventario y
 usa jerarquía superior–inferior y controles superpuestos. Integra sitio

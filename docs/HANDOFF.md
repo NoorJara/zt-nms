@@ -6,10 +6,23 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
 
 ## Inicio · Resumen operativo separado de Topología
 
+La vista operativa ya muestra las tarjetas directamente, sin la fila de
+enlaces internos ni el bloque de módulos. La cabecera conserva las
+acciones por rol. El filtro de interfaces abre su tabla dentro de la
+tarjeta y la conserva al refrescar.
+Tres pruebas de Inicio pasaron (0). Chromium 131 (0) verificó el
+orden, los accesos, el refresco sin grafo y la tabla filtrada a
+1440/1040/390 px con los datos de desarrollo y demo en solo lectura.
+La primera captura detectó desborde de la tabla en móvil y el pase
+final comprobó que el desplazamiento se limita a la tarjeta.
+Capturas en `dist/proofs/home-single-view-2026-11-21/`.
+Ambas API se actualizaron (0), con readiness HTTP 200 y las bases
+intactas. Imagen
+`sha256:9f5137c422c9c3ae8abb398820872aa52c25361dcf6f0deec015ab35d05425cf`.
+
 `bfe3575` sustituye la composición histórica con minimapa en Inicio.
 La cabecera reúne Importar nodos, Agregar nodo y Ver topología según
-permisos y módulos. El área principal comienza con Resumen, Alertas,
-Interfaces e Incidencias. Inicio solo actualiza los indicadores del
+permisos y módulos. Inicio solo actualiza los indicadores del
 fragmento `/ui/home/panels`. El mapa y su espacio de trabajo siguen en
 Transporte → Topología.
 

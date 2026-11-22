@@ -122,7 +122,6 @@ async def home(request: Request, db: DB, info: CurrentSession) -> Response:
         request,
         "home.html",
         info,
-        modules=state.modules.modules,
         can_add=state.modules.get("discovery") is not None
         and role.at_least(state.permissions["core.inventory.edit"]),
         can_view_topology=topology_role is not None and role.at_least(topology_role),

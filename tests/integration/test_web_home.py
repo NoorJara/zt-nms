@@ -67,6 +67,19 @@ def test_home_panel_counters_filter_server_and_events(settings: Settings) -> Non
             page = client.get("/")
             assert page.status_code == 200
             assert ">Ver topología</a>" not in page.text  # module inactive
+            assert "Secciones de Inicio" not in page.text
+            assert "Módulos activos" not in page.text
+            sections = (
+                "Disponibilidad de nodos",
+                "Sitios afectados",
+                "Alertas activas",
+                "> Interfaces</h2>",
+                "> Poller</h2>",
+                "Servidor zt-nms",
+                "Últimos eventos",
+            )
+            positions = [page.text.index(section) for section in sections]
+            assert positions == sorted(positions)
             assert 'hx-trigger="every 30s"' in page.text  # refreshes by itself
             assert "/inventory/nodes?status=down" in page.text  # clickable counters
             assert "Servidor zt-nms" in page.text

@@ -18,27 +18,7 @@
     {% if can_view_topology %}<a class="button-link" href="/m/topology/">Ver topología</a>{% endif %}
   </div>
 </header>
-<nav class="home-context" aria-label="Secciones de Inicio">
-  <a href="#home-health">Resumen</a>
-  <a href="#home-alerts">Alertas</a>
-  <a href="#home-interfaces">Interfaces</a>
-  <a href="#home-events">Incidencias</a>
-</nav>
 <div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>
-<div id="home-if-table" aria-live="polite" class="card"></div>
-<details class="card overview-details">
-  <summary>Módulos activos</summary>
-  {% if modules %}
-  <table class="table compact">
-    <thead><tr><th scope="col">Módulo</th><th scope="col">Versión</th><th scope="col">Descripción</th></tr></thead>
-    <tbody>
-    {% for m in modules %}<tr><td>{{ m.name }}</td><td>{{ m.version }}</td><td>{{ m.description }}</td></tr>{% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="muted">No hay módulos activos (<code>ZTNMS_MODULES</code> vacío).</p>
-  {% endif %}
-</details>
 {% endblock %}

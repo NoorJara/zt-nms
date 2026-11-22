@@ -138,7 +138,7 @@ def test_home_counters_filter_the_global_interface_table(settings: Settings) -> 
             for label in LABELS.values():
                 assert _tile(home.text, label)  # the four counters are links
             assert 'hx-get="/inventory/interfaces/table?filter=errors"' in home.text
-            assert 'id="home-if-table"' in home.text
+            assert 'id="home-if-table" hx-preserve' in home.text
             assert 'hx-include="#home-if-filter"' in home.text  # the 30 s refresh keeps the filter
 
             real = run(_counts(settings))

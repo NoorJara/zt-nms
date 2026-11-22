@@ -9,7 +9,7 @@
 {%- endif %}
 {%- endmacro %}
 <div class="home-grid">
-<section id="home-health" class="card overview-panel home-health">
+<section class="card overview-panel home-health">
   <h2>{{ icon("topology") }} Disponibilidad de nodos</h2>
   <div class="tiles">
     {{ tile('Total', nodes.total, '/inventory/nodes') }}
@@ -25,7 +25,7 @@
   <strong class="home-metric">{{ sites.down + sites.partial }}</strong>
   <p class="muted small">Sitios con al menos un nodo caído según el último estado guardado.</p>
 </section>
-<section id="home-alerts" class="card overview-panel home-alerts">
+<section class="card overview-panel home-alerts">
   <h2>{{ icon("alerts") }} Alertas activas</h2>
   {% if alerting_active %}
   <div class="tiles">
@@ -37,10 +37,11 @@
   <p class="muted small">Sin reconocer, por severidad. <a href="/m/alerting/">Ver alertas</a> · <a href="/m/alerting/traps">traps recibidos</a></p>
   {% else %}<p class="muted">El módulo de alertas está desactivado.</p>{% endif %}
 </section>
-<section id="home-interfaces" class="card overview-panel home-interfaces">
+<section class="card overview-panel home-interfaces">
   <h2>{{ icon("interfaces") }} Interfaces</h2>
   {% set oob = False %}{% include "_if_tiles.html" %}
   <p class="muted small">«Activas»: operativas en el último discovery. Errores y potencias salen de las últimas lecturas del poller; «sin datos» = todavía no hay ítems activos de ese tipo. El <a href="/m/validators/">Validador</a> las lee en vivo.</p>
+  <div id="home-if-table" hx-preserve aria-live="polite" role="region" aria-label="Detalle de interfaces" tabindex="0"></div>
 </section>
 <section class="card overview-panel home-poller">
   <h2>{{ icon("monitor") }} Poller</h2>
@@ -58,7 +59,18 @@
   <p class="small muted">Última ronda con trabajo hace {% if cycle.age_s >= 3600 %}{{ (cycle.age_s // 3600) | int }} h{% elif cycle.age_s >= 60 %}{{ (cycle.age_s // 60) | int }} min{% else %}{{ cycle.age_s | int }} s{% endif %} · {{ cycle.nodes }} nodos, {{ cycle["items"] }} ítems, {{ cycle.samples }} muestras · atraso máx. {{ '%.0f' | format(cycle.lag_s) }} s{% if cycle.errors %} · {{ cycle.errors }} errores de lectura{% endif %}.</p>
   {% endif %}
 </section>
-<section id="home-events" class="card overview-panel home-events">
+<section class="card overview-panel home-server">
+  <h2>{{ icon("server") }} Servidor zt-nms</h2>
+  <table class="table compact overview-stats"><tbody>
+    <tr><th scope="row">CPU</th><td>{{ meter(server.cpu_percent) }} <span class="muted small">({{ server.cpus }} núcleos)</span></td></tr>
+    <tr><th scope="row">RAM</th><td>{{ meter(server.ram_percent) }} <span class="muted small">{% if server.ram_total_mb %}{{ server.ram_used_mb }} / {{ server.ram_total_mb }} MB{% endif %}</span></td></tr>
+    <tr><th scope="row">Disco</th><td>{{ meter(server.disk_percent) }} <span class="muted small">{% if server.disk_free_gb is not none %}{{ server.disk_free_gb }} GB libres{% endif %}</span></td></tr>
+    <tr><th scope="row">Uptime</th><td>{% if server.uptime_s is not none %}{{ server.uptime_s // 86400 }} d {{ (server.uptime_s % 86400) // 3600 }} h{% else %}n/d{% endif %}
+      <span class="muted small">· aplicación {{ server.app_uptime_s // 3600 }} h {{ (server.app_uptime_s % 3600) // 60 }} min</span></td></tr>
+  </tbody></table>
+  <p class="muted small">Visto desde el {{ server.scope }} donde corre la web.</p>
+</section>
+<section class="card overview-panel home-events">
   <h2>{{ icon("list") }} Últimos eventos</h2>
   {% if events %}
   <ul class="events">
@@ -71,17 +83,6 @@
   </ul>
   <p class="small"><a href="/events">Ver todos los eventos</a></p>
   {% else %}<p class="muted">Sin eventos todavía.</p>{% endif %}
-</section>
-<section class="card overview-panel home-server">
-  <h2>{{ icon("server") }} Servidor zt-nms</h2>
-  <table class="table compact overview-stats"><tbody>
-    <tr><th scope="row">CPU</th><td>{{ meter(server.cpu_percent) }} <span class="muted small">({{ server.cpus }} núcleos)</span></td></tr>
-    <tr><th scope="row">RAM</th><td>{{ meter(server.ram_percent) }} <span class="muted small">{% if server.ram_total_mb %}{{ server.ram_used_mb }} / {{ server.ram_total_mb }} MB{% endif %}</span></td></tr>
-    <tr><th scope="row">Disco</th><td>{{ meter(server.disk_percent) }} <span class="muted small">{% if server.disk_free_gb is not none %}{{ server.disk_free_gb }} GB libres{% endif %}</span></td></tr>
-    <tr><th scope="row">Uptime</th><td>{% if server.uptime_s is not none %}{{ server.uptime_s // 86400 }} d {{ (server.uptime_s % 86400) // 3600 }} h{% else %}n/d{% endif %}
-      <span class="muted small">· aplicación {{ server.app_uptime_s // 3600 }} h {{ (server.app_uptime_s % 3600) // 60 }} min</span></td></tr>
-  </tbody></table>
-  <p class="muted small">Visto desde el {{ server.scope }} donde corre la web.</p>
 </section>
 </div>
 <p class="muted small">Actualizado {{ now.strftime('%H:%M:%S') }} UTC</p>

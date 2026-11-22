@@ -26,7 +26,7 @@ with sync_playwright() as playwright:
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
     page.locator('main button[type="submit"]').click()
-    expect(page.get_by_role("navigation", name="Secciones de Inicio")).to_be_visible()
+    expect(page.get_by_role("heading", name="Disponibilidad de nodos")).to_be_visible()
     expect(page.locator("#topo-shell, #cy")).to_have_count(0)
     for label in ("Importar nodos", "Agregar nodo", "Ver topología"):
         expect(page.locator(".overview-actions").get_by_role("link", name=label)).to_have_count(1)
