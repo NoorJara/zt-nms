@@ -28,6 +28,11 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
 
 ## M7b · Candidato instalable local 0.13.0-rc.2
 
+Primera línea base instalable del piloto actual, aceptada para
+instalación limpia y restauración aislada. El tag local `v0.13.0-rc.2`
+se fija al commit del manifiesto. Entre ese commit y `6f4a37f` solo
+cambiaron este HANDOFF y el roadmap. Se conserva el bundle existente.
+
 - Artefacto `dist/zt-nms-0.13.0-rc.2-offline.tar.gz`, 1 101 641 567 bytes.
   SHA-256 `e47492a190feddee472a869520b7854f94334902cf0db5ac095e01d424e72610`.
   Manifiesto del commit `e6db9aefa4c79796ae3c728e22d793873e22ee9f` con
@@ -36,7 +41,7 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   El paquete base sigue en 0.12.0. La imagen y el instalador reportan el RC.
   El tar normaliza su metadato desde Git. Falta demostrar identidad
   binaria entre builds con dependencias externas resueltas por separado.
-- `rc.1` queda conservado como intento fallido. `make test-install` salió
+- `rc.1` queda **rechazado como instalable** y se conserva como evidencia. `make test-install` salió
   2 porque un `umask 077` heredado quitó al UID 10001 acceso a
   `alerts/default.yaml`. La prueba de lectura de `rc.2` salió 0, con modo
   664. La verificación de colisión con la versión histórica salió 2 y no
@@ -45,8 +50,9 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   del 18-11-2026, con HEAD en `6abf61fa72ac64a6bfdbeb652d79c9df2ad61130`
   según el reflog. El tag `v0.12.0` apunta a `f92b1f8`. El tar carece de
   etiqueta de revisión, por lo que no certifica que ese árbol estuviera
-  limpio. Falta el `.env` con la clave de la instalación histórica.
-  Actualización y respaldo previo de esa instalación sin ejecutar.
+  limpio. Faltan el entorno histórico y su `.env` con la clave original.
+  Actualización desde 0.12.0 sin certificar y respaldo previo de esa
+  instalación sin ejecutar.
 - `make bundle VERSION=0.13.0-rc.2`, checksum externo y
   `make test-install VERSION=0.13.0-rc.2`: 0. El proyecto
   `zt-m7b-rc2` usó el motor Docker temporal `zt-m7b-rc2-engine`, red
@@ -75,6 +81,14 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   de `pg_restore` y evalúa sus diagnósticos. La prueba positiva valida
   la recuperación ensayada. Queda pendiente un ensayo de fallo abrupto
   antes de usar ese procedimiento en producción.
+
+Siguiente bloque independiente del piloto: inyectar la interrupción de
+`pg_restore` con un respaldo y un motor desechables. Comprobar que el
+restaurador devuelve un error y que la aplicación queda detenida hasta
+recuperar una base válida. El rollback de versión y la certificación de
+actualización requieren el origen histórico y su clave. M12 continúa
+después con el esquema y la cuenta de solo lectura del Neo4j real y con
+pares de sitios de camino conocido para validar la fuente de transporte.
 
 ## Topología · Cierre del detalle contextual
 

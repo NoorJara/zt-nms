@@ -103,12 +103,17 @@ ambos pasos puede dejar solo el checksum, que bloquea la reutilización de la
 versión hasta que el operador compruebe el estado del artefacto.
 El tar de salida necesita una versión distinta.
 
-### Opciones de alcance pendientes de aprobación
+### Línea base aceptada para el piloto interno
 
-- **Candidato instalable de la base actual.** Entrega para piloto interno,
-  con las funciones implementadas y sus límites documentados. La aprobación
-  de V1 operativa y la aceptación de M7b se mantienen como decisiones
-  posteriores. Conserva todas las pruebas técnicas de instalación.
+`0.13.0-rc.2` verifica instalación limpia y restauración aislada.
+`rc.1` queda rechazado por los permisos de lectura de la imagen.
+Siguen pendientes la certificación de actualización desde 0.12.0
+por falta del entorno histórico y su clave, el rollback de versión y
+el ensayo de interrupción abrupta durante la restauración.
+[Detalle y evidencia del piloto](HANDOFF.md#m7b--candidato-instalable-local-0130-rc2).
+
+### Opciones de alcance operativo pendientes de aprobación
+
 - **V1 operativa con alcance seleccionado.** Antes del candidato se
   implementan los canales, mantenimiento, reportes y versiones de traps
   exigidos para la primera operación. Registrar la selección explícita y

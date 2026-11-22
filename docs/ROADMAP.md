@@ -167,11 +167,13 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 
 ### M7b · Candidato instalable actualizado
 
-`0.13.0-rc.2` supera instalación offline limpia y restauración aislada
-en ia-rag, con manifiesto, checksum y migraciones verificadas. Queda por
-ensayar la actualización desde 0.12.0 cuando se recupere la configuración
-original con su clave. El candidato es de laboratorio. Las decisiones de
-alcance M7b para V1 operativa siguen en CIERRE-V1.
+`0.13.0-rc.2` es la primera línea base instalable aceptada del piloto,
+con instalación offline limpia y restauración verificadas en ia-rag.
+`rc.1` queda rechazado por el defecto de permisos en la imagen.
+La actualización desde 0.12.0 sigue sin certificar por falta del
+entorno histórico y su clave. Quedan pendientes el rollback de versión
+y el ensayo de interrupción abrupta durante la restauración.
+Las decisiones de alcance M7b para V1 operativa siguen en CIERRE-V1.
 [Artefacto, evidencia y bloqueo](HANDOFF.md#m7b--candidato-instalable-local-0130-rc2).
 
 ## M8 — Modelo POP/Sitio + importación masiva Excel ✅
