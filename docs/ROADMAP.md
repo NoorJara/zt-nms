@@ -410,7 +410,10 @@ Inicio con datos existentes. La decisión posterior retira su minimapa
 y la carga del renderizador y del grafo desde Inicio. En Topología, el espacio
 de trabajo completo entra en pantalla completa; Escape conserva la
 selección al salir. Los estados vacío y filtrado tienen acciones propias.
-Esta etapa visual queda cerrada. Los pendientes de M13 son funcionales.
+La selección, el resaltado y el panel comparten estado. Resumen muestra
+la carga o el error HTTP y las respuestas tardías se descartan tras un
+cambio de selección. El cierre funcional se verificó en la demo a
+1440, 1040 y 390 px. Los pendientes de M13 son funcionales.
 
 ### Evolución obligatoria de M13 · Topología de enrutamiento y servicios (pendiente)
 

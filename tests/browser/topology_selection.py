@@ -1,0 +1,220 @@
+"""Selection and fullscreen against deployed assets and read-only application responses."""
+
+import json
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+HOOK = """(() => {
+  const fetch = window.fetch.bind(window);
+  window.fetch = (...args) => {
+    const result = fetch(...args);
+    if (args[0] !== window.testDelayEndpoint) return result;
+    return new Promise((resolve, reject) => {
+      window.testReleaseDetail = () => result.then(resolve, reject);
+    });
+  };
+  Object.defineProperty(window, "cytoscape", {
+    configurable: true,
+    set(factory) {
+      const observed = (...args) => (window.testTopology = factory(...args));
+      Object.defineProperty(window, "cytoscape", {value: observed, configurable: true});
+    }
+  });
+})();"""
+
+
+def follow_snapshot(page, base, data, failure):
+    def respond(route):
+        url = urlsplit(route.request.url)
+        path = url.path + ("?" + url.query if url.query else "")
+        if path == failure[0]:
+            route.fulfill(status=503, body="Controlled outage")
+        elif path in data["pages"]:
+            route.fulfill(**data["pages"][path])
+        else:
+            route.continue_()
+
+    page.route(f"{base}/**", respond)
+
+
+def capture(page, label):
+    page.evaluate("document.scrollingElement.scrollTop = 0")
+    page.screenshot(path=f"/shots/{label}.png", full_page=True)
+
+
+def element_id(page, selector):
+    return page.evaluate("(selector) => testTopology.elements(selector).first().id()", selector)
+
+
+def tap(page, id_, *, mouse=True):
+    where = page.evaluate(
+        """(id) => {
+          const element = testTopology.getElementById(id);
+          return element.isNode() ? element.renderedPosition() : element.renderedMidpoint();
+        }""",
+        id_,
+    )
+    if mouse:
+        page.locator("#cy").click(position=where)
+    else:
+        page.evaluate("(id) => testTopology.getElementById(id).emit('tap')", id_)
+
+
+def summary(page, label):
+    expect(page.locator("#topo-context-prompt")).to_be_hidden()
+    expect(page.get_by_role("tab", name="Resumen", exact=True)).to_have_attribute(
+        "aria-selected", "true"
+    )
+    expect(page.get_by_role("tabpanel", name="Resumen", exact=True)).to_contain_text(label)
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch()
+    repro = os.environ.get("ZTNMS_TOPO_REPRO") == "1"
+    environments = ((8496, "demo"),) if repro else ((8480, "desarrollo"), (8496, "demo"))
+    for port, name in environments:
+        base = f"http://127.0.0.1:{port}"
+        data = json.loads(Path(f"/readout/{name}.json").read_text())
+        for width in (1440,) if repro else (1440, 1040, 390):
+            print(f"Chromium {name} {width}")
+            context = browser.new_context(viewport={"width": width, "height": 1000})
+            context.add_init_script(HOOK)
+            page = context.new_page()
+            errors = []
+            responses = []
+            page.on("pageerror", lambda error, errors=errors: errors.append(str(error)))
+            page.on(
+                "response", lambda res, responses=responses: responses.append((res.url, res.status))
+            )
+            failure = [None]
+            follow_snapshot(page, base, data, failure)
+            page.goto(f"{base}/m/topology/")
+            expect(page.locator("#topo-shell")).to_have_class(re.compile("topo-ready"))
+            assert (base + "/static/vendor/tabler/icons.svg", 200) in responses
+            if width == 1440:
+                sidebar = page.locator("#app-sidebar")
+                expect(sidebar.get_by_role("link", name="Inicio", exact=True)).to_be_visible()
+                box = sidebar.bounding_box()
+                assert box is not None
+                assert box["x"] >= 0
+                assert box["width"] >= 216
+            if not data["managed"]:
+                expect(page.locator("#topo-empty")).to_be_visible()
+                expect(page.locator("#topo-panel")).to_be_hidden()
+                assert not errors, errors
+                context.close()
+                continue
+
+            node = element_id(page, 'node[label = "PE-RAN-LAB1"]')
+            node_id = page.evaluate("(id) => testTopology.getElementById(id).data('node_id')", node)
+            endpoint = f"/m/topology/panel/node/{node_id}"
+            if repro:
+                tap(page, node)
+                expect(page.locator("#detail")).to_contain_text("PE-RAN-LAB1")
+                page.get_by_role("button", name="Cerrar detalle").click()
+                assert not page.evaluate("testTopology.elements(':selected').length"), (
+                    "El mapa conserva la selección mientras el mensaje inicial está visible"
+                )
+                continue
+
+            site = element_id(page, "node.site-group")
+            tap(page, site)
+            summary(page, "Disponibilidad guardada")
+            page.evaluate("(url) => { window.testDelayEndpoint = url; }", endpoint)
+            tap(page, node)
+            summary(page, "Cargando nodo")
+            page.evaluate("() => { window.testDelayEndpoint = null; window.testReleaseDetail(); }")
+            summary(page, "PE-RAN-LAB1")
+            assert (base + endpoint, 200) in responses
+            capture(page, f"{name}-nodo-{width}")
+            if width == 1440:
+                capture(page, f"{name}-navegacion")
+
+            direct = element_id(page, "edge[neighbour_id]")
+            neighbour = page.evaluate(
+                "(id) => testTopology.getElementById(id).data('neighbour_id')", direct
+            )
+            link_endpoint = f"/m/topology/panel/link/{neighbour}"
+            tap(page, direct, mouse=False)
+            summary(page, "LLDP guardado")
+            assert (base + link_endpoint, 200) in responses
+            capture(page, f"{name}-enlace-{width}")
+
+            external = element_id(page, 'node[status = "external"]')
+            page.evaluate("(url) => { window.testDelayEndpoint = url; }", endpoint)
+            tap(page, node, mouse=False)
+            summary(page, "Cargando nodo")
+            tap(page, external, mouse=False)
+            summary(page, "Vecino LLDP que no está en zt-nms")
+            page.evaluate("""async () => {
+                window.testDelayEndpoint = null;
+                await window.testReleaseDetail();
+                await new Promise(requestAnimationFrame);
+            }""")
+            summary(page, "Vecino LLDP que no está en zt-nms")
+            tap(page, site, mouse=False)
+            page.get_by_role("button", name="Contraer sitio").click()
+            bundled = element_id(page, "edge.bundled")
+            tap(page, bundled, mouse=False)
+            summary(page, "enlaces guardados")
+            expect(page.locator("#detail button").first).to_be_visible()
+
+            failure[0] = endpoint
+            menu = page.locator("#topo-picker-menu")
+            menu.locator("summary").click()
+            page.locator("#topo-elements").select_option(node)
+            page.get_by_role("button", name="Ver detalle").click()
+            summary(page, "HTTP 503")
+            expect(page.get_by_role("alert").filter(has_text="HTTP 503")).to_be_visible()
+            assert (base + endpoint, 503) in responses
+            failure[0] = None
+            tap(page, node, mouse=False)
+            summary(page, "PE-RAN-LAB1")
+
+            print("Paneles, error y carga verificados")
+            page.get_by_role("button", name="Pantalla completa", exact=True).click()
+            expect(page.get_by_role("button", name="Salir de pantalla completa")).to_be_visible()
+            summary(page, "PE-RAN-LAB1")
+            assert page.evaluate("""["cy", "topo-toolbar", "topo-context-tabs", "detail"].every(
+                    id => document.fullscreenElement.contains(document.getElementById(id)))""")
+            for id_, label in (
+                (site, "Disponibilidad guardada"),
+                (external, "Vecino LLDP"),
+                (direct, "LLDP guardado"),
+                (node, "PE-RAN-LAB1"),
+            ):
+                tap(page, id_, mouse=False)
+                summary(page, label)
+            tap(page, site, mouse=False)
+            page.get_by_role("button", name="Contraer sitio").click()
+            tap(page, element_id(page, "edge.bundled"), mouse=False)
+            summary(page, "enlaces guardados")
+            tap(page, site, mouse=False)
+            page.get_by_role("button", name="Expandir sitio").click()
+            tap(page, node, mouse=False)
+            summary(page, "PE-RAN-LAB1")
+            tabs = page.get_by_role("tab")
+            tabs.filter(has_text="Interfaces").click()
+            expect(page.get_by_role("tabpanel", name="Interfaces", exact=True)).to_be_visible()
+            tabs.filter(has_text="Resumen").click()
+            summary(page, "PE-RAN-LAB1")
+            capture(page, f"{name}-fullscreen-{width}")
+            print("Detalle en pantalla completa verificado")
+            page.keyboard.press("Escape")
+            expect(page.get_by_role("button", name="Pantalla completa", exact=True)).to_be_visible()
+            summary(page, "PE-RAN-LAB1")
+            before = responses.count((base + endpoint, 200))
+            with page.expect_response(base + endpoint):
+                tap(page, node, mouse=False)
+            summary(page, "Identidad")
+            assert responses.count((base + endpoint, 200)) == before + 1
+            page.get_by_role("button", name="Cerrar detalle").click()
+            expect(page.locator("#topo-context-prompt")).to_be_visible()
+            assert not page.evaluate("testTopology.elements(':selected, .detail-selected').length")
+            assert not errors, errors
+            print(f"PASS {name} {width}: selección, paneles HTTP, fullscreen, Escape y navegación")
+            context.close()

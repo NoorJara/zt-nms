@@ -1,8 +1,68 @@
-# Traspaso de zt-nms (actualizado 2026-11-21)
+# Traspaso de zt-nms (actualizado 2026-11-22)
 
 Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas, tokens ni el contenido de `.env`**: las credenciales y claves del laboratorio son fixtures que viven en archivos del repo (se nombran, no se copian) y `ZTNMS_SECRET_KEY` solo existe en el `.env` (no versionado).
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
+
+## Política permanente de colaboración
+
+- Codex coordina, implementa, integra, prueba, verifica en Chromium,
+  despliega y documenta. Antigravity revisa en lectura los cambios de
+  seguridad, credenciales, secretos, migraciones, persistencia,
+  concurrencia, poller, empaquetado, actualización, arquitectura y
+  diffs transversales de alto riesgo.
+- Para CSS, textos, iconos, disposición y correcciones visuales acotadas,
+  la aceptación es en Chromium con capturas reales. Consultar al revisor
+  si el cambio incluye lógica de datos, permisos o seguridad.
+- Un trabajo como máximo por bloque, sobre el diff final ya probado.
+  Enviar la pregunta, los archivos pertinentes, las invariantes y la
+  evidencia mínima. Usar Gemini 3.8 Flash Medium. High se reserva para
+  arquitectura o invariantes complejas con autorización explícita.
+- Registrar los trabajos expirados y seguir con Codex, sin reintentar
+  automáticamente. Si la revisión es una puerta de seguridad, mantener
+  esa puerta pendiente. Conservar permisos y configuración del puente.
+- Reutilizar las pruebas y capturas válidas. Cerrar un bloque a la vez y
+  registrar commit y punto de recuperación. Con menos del 20 % de cuota,
+  no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
+  tokens informados y verificaciones de Codex.
+
+## Topología · Selección, detalle y pantalla completa
+
+El mapa y el panel comparten la selección. Cerrar el detalle quita el
+resaltado. Seleccionar un equipo o enlace activa Resumen de inmediato
+y muestra carga o el error HTTP. Una respuesta tardía se descarta si
+cambió la selección. Escape conserva el detalle. El selector accesible
+incluye los enlaces agrupados visibles.
+
+En Chromium, desarrollo (:8480) cubrió inventario vacío y demo (:8496)
+cubrió sitio, PE-RAN-LAB1, enlace LLDP directo y agrupado y vecino
+externo a 1440, 1040 y 390 px. Se comprobó el cambio de selección,
+HTTP 503 controlado, pestañas, navegación global y pantalla completa
+con el detalle. La prueba reproduce las respuestas reales de las rutas
+con una sesión de operador en memoria y PostgreSQL en solo lectura y
+carga los recursos de ambas instancias desplegadas. No crea inventario.
+Reproducción del defecto anterior: 1. Focal de Chromium: 0. Integración
+(`test_topology.py` y `test_topology_transport.py`): 14 aprobadas (0).
+Ruff, mypy, sintaxis y diff: 0. Capturas en
+`dist/proofs/topology-selection-2026-11-21/`. Para repetir el recorrido:
+`bash scripts/test_browser_topology_selection.sh dist/proofs/topology-selection`.
+
+Tabler Icons 3.34.1 se sirve localmente desde
+`src/ztnms/web/static/vendor/tabler/icons.svg` (HTTP 200 verificado).
+La versión y procedencia están en el `README.md` adyacente y la licencia
+MIT en `LICENSE`. Los marcadores gráficos usan esos símbolos.
+
+Antigravity revisó el diff final por el cambio en el estado asíncrono.
+Trabajo `job-1795318370511-620152052`, Gemini 3.8 Flash Medium,
+`succeeded`, 29 214 tokens informados, sin acciones denegadas, ediciones
+ni comandos. El análisis del JS corroboró el descarte de respuestas
+tardías y el uso exclusivo de relaciones existentes. Su cita de líneas
+de la prueba no coincide con el archivo. La verificación del recorrido
+se apoya en la ejecución de Chromium de Codex.
+
+Construcción y despliegue: 0. Readiness HTTP 200 en las dos instancias,
+con base y migraciones en `ok`; se conservaron las bases y volúmenes.
+Imagen `sha256:654768f8c974dd265b1803dcb5122429c59d70f536e2367de8d7787833a4b20f`.
 
 ## Inicio · Resumen operativo separado de Topología
 
