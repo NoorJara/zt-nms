@@ -40,7 +40,8 @@ SOURCE="$WORK/source"
 mkdir "$SOURCE"
 git archive "$COMMIT" -- Dockerfile .dockerignore pyproject.toml uv.lock src profiles validations alerts \
     mibs/ietf docker-compose.yml .env.example packaging/install.sh packaging/zt-backup.sh \
-    packaging/zt-restore.sh docs/INSTALL.md | tar -x -C "$SOURCE"
+    packaging/zt-restore.sh docs/INSTALL.md |
+    tar -x --same-permissions --no-same-owner -C "$SOURCE"
 
 echo "==> building image zt-nms:$VERSION"
 docker build --build-arg "ZTNMS_VERSION=$VERSION" --build-arg "SOURCE_DATE_EPOCH=$EPOCH" \

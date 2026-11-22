@@ -45,7 +45,7 @@ testenv_start() {
     --network "$TEST_NETWORK" -e DOCKER_TLS_CERTDIR= -e "ZTNMS_PROJECT=$TEST_PROJECT" \
     -e "ZTNMS_DB_HOST_PORT=${ZTNMS_TEST_DB_PORT:-127.0.0.1:5433}" \
     -e "ZTNMS_TRAP_HOST_PORT=${ZTNMS_TEST_TRAP_PORT:-1162}" \
-    -v /var/lib/docker "$TEST_IMAGE")"
+    -v /var/lib/docker "$TEST_IMAGE" dockerd --host=unix:///var/run/docker.sock)"
   for _ in $(seq 1 60); do
     docker exec "$TEST_CONTAINER" docker info >/dev/null 2>&1 && break
     sleep 1
