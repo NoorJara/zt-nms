@@ -1450,8 +1450,23 @@ por falta de sitio y al cargar el mismo archivo no quedaron altas
 pendientes. 167 sitios, archivo 27 KB. Lectura 0,3 s, preparación
 0,1 s, vista previa 0,4 s, creación 8,4 s y vista previa repetida
 0,4 s. Pico Python 5 MB, RSS del proceso 360 MB. Sin discovery ni
-consultas a equipos. Falta medir la asignación masiva de credenciales
-y comprobar el acceso del operador al progreso al volver a la web.
+consultas a equipos.
+
+La asignación por filtro a 500 nodos sintéticos aplicó una credencial
+SNMP a los 500. La vista previa no escribió y todos los cambios se
+comprobaron en base. Vista previa 0,33 s, confirmación 2,15 s, prueba
+1 aprobada en 7,60 s, salida 0. El primer fixture sin sitio obligatorio
+salió 1. El retorno a la URL de progreso guardada, con una sesión web
+nueva, devolvió el resultado de 10 de 10 y el acceso fila por fila en
+HTML completo y HTMX. Prueba focal 1 aprobada en 4,80 s, salida 0.
+Pre-commit 0. Bloque de pruebas y evidencia, sin cambio de servicios.
+
+La próxima prioridad de evolución es M11. Para verificar el tipo de
+enlace de transporte falta una referencia RF por puerto con sus dos
+extremos, la versión y el modelo del equipo, y la MIB y walk autorizados
+del mismo equipo. M12 continúa con el criterio de laboratorio ya
+cubierto. Su aceptación con el grafo real requiere accesos y caminos
+de referencia. Los ensayos largos de M16 quedan fuera de esta ejecución.
 
 ### M8 · Colores del mapa y actualización de inventario
 

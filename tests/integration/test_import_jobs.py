@@ -10,11 +10,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, func, select, text, update
 
+from tests.integration.webtools import cleanup, client_for, login, make_user
 from ztnms.core import candidates, import_jobs
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import ImportJob, Node, NodeCandidate, NodeStage, Site
-from ztnms.core.modules import PipelineStage, StageContext, StageOutcome
+from ztnms.core.modules import PipelineStage, StageContext, StageOutcome, load_modules
+from ztnms.core.roles import UserRole
 
 BATCH = "00000000-0000-0000-0000-000000000080"
 
@@ -261,5 +263,16 @@ def test_a_job_abandoned_by_a_dead_worker_is_resumed(
         assert done.status == "done"
         assert nodes == 10  # no node twice, none missing
         assert done.nodes_created == 7  # the 3 from the dead worker were already counted by hand
+        progress_url = f"/m/discovery/bulk/{BATCH}/progress"
+        username = make_user(settings, UserRole.ADMIN)
+        with client_for(settings, load_modules(["about", "snmp", "discovery"])) as browser:
+            login(browser, username)
+            for headers in ({}, {"HX-Request": "true"}):
+                reopened = browser.get(progress_url, headers=headers)
+                assert reopened.status_code == 200
+                assert "Terminada" in reopened.text
+                assert "10 de 10 filas procesadas" in reopened.text
+                assert "Ver el resultado fila por fila" in reopened.text
     finally:
         run(_wipe(settings))
+        cleanup(settings)

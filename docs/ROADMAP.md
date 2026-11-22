@@ -124,7 +124,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 - ✅ «Colorear por estado» en Inventario → Mapa. Chromium verificó control y estado vacío con la demo y los cuatro colores y su reversión con un fixture aislado a 1440 y 390 px.
 - ✅ Actualizar inventario. Vista previa y resultado agrupados por línea en móvil, con enlaces directos y conservación del borrador tras rechazar la confirmación. Verificado a 390 y 1440 px.
 - ⬜ Revisar pantallas pequeñas e indicadores por nodo en esos recorridos.
-- ◐ Importación de 500 filas y recuperación del trabajo del importador verificadas en base aislada. Falta medir la asignación masiva y verificar cómo el operador vuelve al progreso.
+- ✅ Importación de 500 filas y asignación a 500 nodos verificadas en bases aisladas. Una sesión nueva puede abrir la URL guardada del progreso tras recuperar el trabajo y acceder al resultado por fila. La entrada desde ese enlace se verificó por HTTP autenticado.
 - ⬜ Definir el alcance de M7b y la versión de entrega. La matriz de datos reales, instalación y respaldos está en [CIERRE-V1.md](CIERRE-V1.md).
 
 ## M0 — Esqueleto del repo y laboratorio mínimo ✅

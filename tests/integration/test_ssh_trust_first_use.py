@@ -5,10 +5,11 @@ key; a batch is reviewed and accepted from one screen; a key that CHANGED after 
 authentication and has its own review (never accepted in bulk); credentials are created and assigned from the same flow."""
 
 import re
+from time import perf_counter
 
 from fastapi.testclient import TestClient
 from httpx import Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from tests.integration.test_ssh_hostkeys import Device, _other_fingerprint
 from tests.integration.test_ssh_hostkeys_web import _key_id, _seed, _state, _wipe, device, web
@@ -16,7 +17,15 @@ from tests.integration.webtools import csrf_from, login, make_user, run
 from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AppUser, AuditLog, CliCredential, Node, SnmpCredential, SshHostKey
+from ztnms.core.models import (
+    AppUser,
+    AuditLog,
+    CliCredential,
+    Node,
+    Site,
+    SnmpCredential,
+    SshHostKey,
+)
 from ztnms.core.roles import UserRole
 
 
@@ -339,6 +348,78 @@ def _access_token(html: str) -> str:
     match = re.search(r'name="token" value="([^"]+)"', html)
     assert match
     return match[1]
+
+
+def test_access_assigns_all_500_filtered_nodes(web: TestClient, settings: Settings) -> None:
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    prefix = "m8-lote-500-"
+
+    async def nodes(*, cleanup: bool = False, credential: int | None = None) -> int:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                match = Node.display_name.startswith(prefix, autoescape=True)
+                if cleanup:
+                    await db.execute(delete(Node).where(match))
+                    await db.execute(delete(Site).where(Site.nemonico == "TESTM8-500"))
+                    await db.execute(delete(SnmpCredential).where(SnmpCredential.name == prefix))
+                elif credential is None:
+                    site = Site(name="Sitio sintético M8", nemonico="TESTM8-500")
+                    db.add(site)
+                    await db.flush()
+                    db.add_all(
+                        [
+                            Node(
+                                display_name=f"{prefix}{i}",
+                                mgmt_ip=f"198.19.{60 + i // 250}.{1 + i % 250}",
+                                site_id=site.id,
+                                role="otro",
+                            )
+                            for i in range(500)
+                        ]
+                    )
+                else:
+                    count = await db.scalar(
+                        select(func.count())
+                        .select_from(Node)
+                        .where(match, Node.snmp_credential_id == credential)
+                    )
+                    return int(count or 0)
+                await db.commit()
+                return 0
+        finally:
+            await engine.dispose()
+
+    try:
+        run(nodes())
+        created = web.post(
+            "/inventory/credentials?dialog=1",
+            data={"csrf_token": token, "name": prefix, "community": "fixture-m8"},
+        )
+        assert created.status_code == 201
+        credential = int(created.json()["id"])
+        start = perf_counter()
+        preview = web.post(
+            "/m/cli/access/preview",
+            data={"csrf_token": token, "q": prefix, "scope": "all", "snmp_choice": credential},
+        )
+        preview_s = perf_counter() - start
+        assert preview.status_code == 200 and "500 nodo(s)" in preview.text
+        assert run(nodes(credential=credential)) == 0
+        start = perf_counter()
+        result = web.post(
+            "/m/cli/access/apply",
+            data={"csrf_token": token, "token": _access_token(preview.text), "intent": "confirm"},
+        )
+        apply_s = perf_counter() - start
+        assert (
+            result.status_code == 200
+            and "500 aplicados · 0 sin cambios · 0 fallidos" in result.text
+        )
+        assert run(nodes(credential=credential)) == 500
+        print(f"ACCESS_VOLUME nodes=500 preview={preview_s:.2f}s apply={apply_s:.2f}s")
+    finally:
+        run(nodes(cleanup=True))
 
 
 def test_access_preview_conflict_retry_and_replay(
