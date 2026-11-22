@@ -64,8 +64,8 @@ def parse_range(value: str) -> tuple[str, Any]:
     return key, series.RANGES[key].delta
 
 
-async def monitored(db: DB, node_id: int) -> list[Row]:
-    res = await db.execute(
+async def monitored(db: DB, node_id: int, *, limit: int | None = None) -> list[Row]:
+    query = (
         select(CatalogItem, MonitoredItem)
         .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
         .where(
@@ -75,7 +75,9 @@ async def monitored(db: DB, node_id: int) -> list[Row]:
         )
         .order_by(CatalogItem.category, CatalogItem.instance, CatalogItem.metric_key)
     )
-    return [Row(i, m) for i, m in res.all()]
+    if limit is not None:
+        query = query.limit(limit)
+    return [Row(i, m) for i, m in (await db.execute(query)).all()]
 
 
 def display_value(row: Row) -> str:

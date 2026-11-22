@@ -54,6 +54,7 @@ async def list_alerts(
     node: str = "",
     site: str = "",
     limit: int = PAGE,
+    node_id: int | None = None,
 ) -> list[dict[str, Any]]:
     stmt = (
         select(Alert, Node, Site.name)
@@ -69,6 +70,8 @@ async def list_alerts(
         )
     if severity in SEVERITIES:
         stmt = stmt.where(Alert.severity == severity)
+    if node_id is not None:
+        stmt = stmt.where(Alert.node_id == node_id)
     if site:
         stmt = stmt.where(Site.name == site)
     if node.strip():

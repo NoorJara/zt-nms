@@ -181,10 +181,60 @@ def check_roles(page):
     capture(page, "demo-sitio-1440")
 
 
+def check_context_preview(page, width, failure):
+    node = element_id(page, 'node[label = "PE-RAN-LAB1"]')
+    node_id = page.evaluate("(id) => testTopology.getElementById(id).data('node_id')", node)
+    requests = []
+    page.on("request", lambda request: requests.append((request.method, request.url)))
+    if width == 1440:
+        failure[0] = f"/m/topology/panel/node/{node_id}"
+    tap(page, node)
+    if failure[0]:
+        summary(page, "HTTP 503")
+        failure[0] = None
+        page.get_by_role("button", name="Reintentar", exact=True).click()
+    summary(page, "Última comprobación")
+    if width == 1440:
+        for label in ("Capacidades", "Interfaces", "Alertas", "LLDP", "Datos"):
+            page.get_by_role("tab", name=label, exact=True).click()
+            panel = page.get_by_role("tabpanel", name=label, exact=True)
+            count = panel.locator("tbody tr").count()
+            assert 1 <= count <= 10, (label, count)
+            expect(panel.get_by_role("link", name=re.compile("Ver todos"))).to_be_visible()
+        alert_tab = page.get_by_role("tab", name="Alertas", exact=True)
+        alert_tab.click()
+        panel = page.get_by_role("tabpanel", name="Alertas", exact=True)
+        assert panel.locator('tbody a[href^="/m/alerting/alert/"]').count() > 0
+        capture(page, "demo-detalle-escritorio")
+        page.get_by_role("button", name="Pantalla completa", exact=True).click()
+        expect(page.get_by_role("button", name="Salir de pantalla completa")).to_be_visible()
+        expect(alert_tab).to_have_attribute("aria-selected", "true")
+        expect(panel).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("button", name="Pantalla completa", exact=True)).to_be_visible()
+        expect(alert_tab).to_have_attribute("aria-selected", "true")
+        expect(page.locator("#topo-detail-title")).to_have_text("PE-RAN-LAB1")
+        external = element_id(page, 'node[status = "external"]')
+        tap(page, external, mouse=False)
+        summary(page, "Elemento externo no administrado")
+        expect(page.get_by_role("tab")).to_have_count(1)
+    else:
+        page.get_by_role("tab", name="Interfaces", exact=True).click()
+        panel = page.get_by_role("tabpanel", name="Interfaces", exact=True)
+        expect(panel.locator("tbody tr").first).to_be_visible()
+        page.locator("#topo-context-tabs").scroll_into_view_if_needed()
+        page.screenshot(path="/shots/demo-detalle-movil.png", full_page=True)
+    assert all(method == "GET" and "/topology/graph" not in url for method, url in requests)
+    print(f"PASS detalle contextual demo {width} px")
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     repro = os.environ.get("ZTNMS_TOPO_REPRO") == "1"
-    environments = ((8496, "demo"),) if repro else ((8480, "desarrollo"), (8496, "demo"))
+    context_preview = os.environ.get("ZTNMS_TOPO_CONTEXT") == "1"
+    environments = (
+        ((8496, "demo"),) if repro or context_preview else ((8480, "desarrollo"), (8496, "demo"))
+    )
     widths = tuple(map(int, os.environ.get("ZTNMS_TOPO_WIDTHS", "1440,1040,390").split(",")))
     for port, name in environments:
         base = f"http://127.0.0.1:{port}"
@@ -218,6 +268,12 @@ with sync_playwright() as playwright:
                 assert not errors, errors
                 if width == 1440:
                     capture(page, "desarrollo-vacio-1440")
+                context.close()
+                continue
+
+            if context_preview:
+                check_context_preview(page, width, failure)
+                assert not errors, errors
                 context.close()
                 continue
 

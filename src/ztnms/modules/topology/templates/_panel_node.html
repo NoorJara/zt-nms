@@ -1,4 +1,6 @@
 {% from "topology/_live_action.html" import action with context %}
+{% set base = "/inventory/nodes/" ~ node.id %}
+{% macro all_records(path, label) %}<p><a href="{{ path }}">Ver todos · {{ label }}</a></p>{% endmacro %}
 <section data-context="Resumen">
 <div class="topo-evidence-grid">
   <section class="topo-evidence-card">
@@ -11,64 +13,112 @@
   </section>
   <section class="topo-evidence-card">
     <h3>Disponibilidad</h3>
-    <p><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'Sin verificar'}.get(node.mon_status, node.mon_status) }}</span></p>
+    <p><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(node.mon_status, 'na') }}">{{ {'up': 'Disponible', 'down': 'Caído confirmado', 'warning': 'Degradado', 'unmonitored': 'Sin verificar'}.get(node.mon_status, node.mon_status) }}</span></p>
     {% if node.mon_detail %}<p class="muted small">{{ node.mon_detail }}</p>{% endif %}
+    <p>Última comprobación: {{ date(node.mon_status_at) }}</p>
+    <p>Última muestra: {{ date(last_sample) }}</p>
   </section>
 </div>
 <p class="topo-detail-links">
   <a href="/inventory/nodes/{{ node.id }}">Ficha del nodo</a>
-  {% if has_samples %}<a href="/inventory/nodes/{{ node.id }}/data">Datos recolectados</a>{% endif %}
+  {% if last_sample %}<a href="/inventory/nodes/{{ node.id }}/data">Datos recolectados</a>{% endif %}
   {% if validators %}<a href="/m/validators/?node_id={{ node.id }}">Validador</a>{% endif %}
 </p>
 </section>
-{% if has_catalog %}
 <section data-context="Capacidades">
-  <h3>Capacidades descubiertas</h3>
-  <p><a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a> · <a href="/inventory/nodes/{{ node.id }}#politica-efectiva">Configuración efectiva</a></p>
-</section>
-{% endif %}
-{% if has_interfaces %}
-<section data-context="Interfaces">
-  <h3>Interfaces</h3>
-  <p><a href="/inventory/nodes/{{ node.id }}#interfaces">Ver inventario de interfaces</a></p>
-{{ action("/m/topology/panel/node/" ~ node.id ~ "/ports", "Leer estado SNMP en vivo", "Consultando el nodo por SNMP…", validators) }}
-</section>
-{% endif %}
-<section data-context="Alertas" data-node-alerts hidden></section>
-{% if connections %}
-<section data-context="LLDP">
-<details id="topo-node-lldp" class="topo-context-section" open>
-<summary>Vecinos LLDP guardados al abrir</summary>
-{{ action("/m/topology/panel/node/" ~ node.id ~ "/lldp", "Actualizar vecinos LLDP", "Consultando LLDP por CLI…", can_refresh) }}
-{% if connections %}
-<p class="muted">{{ connections | length }} {{ 'vecindad activa' if connections | length == 1 else 'vecindades activas' }} · {{ observation_count }} {{ 'observación' if observation_count == 1 else 'observaciones' }} por extremo</p>
-<div class="topo-table-scroll" role="region" aria-label="Vecindades LLDP y puertos" tabindex="0">
+<h3>Capacidades encontradas</h3>
+{% if catalogue %}
+<div class="topo-table-scroll" role="region" aria-label="Capacidades encontradas" tabindex="0">
 <table class="table">
-<thead><tr><th>Interfaz local</th><th>Vecino</th><th>Interfaz remota</th><th>Observado por</th></tr></thead>
+<thead><tr><th>Capacidad e ítem</th><th>Instancia</th><th>Estado</th></tr></thead>
 <tbody>
-{% for link in connections %}
-<tr><td><code>{{ link.local or '—' }}</code></td><td>{{ link.peer }}</td><td><code>{{ link.remote or '—' }}</code></td>
-<td><details>
-  <summary>{% if link.inbound and link.outbound %}Ambos extremos{% elif link.outbound %}Este nodo{% else %}El vecino{% endif %}</summary>
-  <ul class="topo-observations">
-  {% for observation in link.observations %}
-  <li>{{ observation.node }} <code>{{ observation.local_if or '—' }}</code> vio
-      {{ observation.remote_node or observation.remote_sys_name or observation.chassis_id }}
-      <code>{{ observation.remote_if or '—' }}</code></li>
-  {% endfor %}
-  </ul>
-</details></td></tr>
+{% for item, mon in catalogue[:limit] %}
+<tr><td>{{ capability(item) }} · <code>{{ item.metric_key }}</code></td>
+<td>{{ item.instance or '—' }}</td>
+<td>{{ 'Definido por el operador' if item.origin == 'custom' else 'Encontrado' }} ·
+{% if not mon or not mon.enabled %}Sin activar{% elif mon.last_error %}Error de lectura{% elif not mon.last_at %}Esperando primera muestra{% else %}Con muestras{% endif %}</td></tr>
 {% endfor %}
 </tbody></table>
 </div>
-{% else %}<p class="muted">Sin vecindades activas.</p>{% endif %}
-</details>
+{% else %}<p>El nodo aún no tiene capacidades guardadas en su catálogo.</p>{% endif %}
+{{ all_records(base ~ "/catalog", "Qué monitorear") }}
+</section>
+
+<section data-context="Interfaces">
+<h3>Interfaces guardadas</h3>
+{% if interfaces %}
+{% set status = {1: 'UP', 2: 'DOWN', 3: 'Prueba', 4: 'Desconocido', 5: 'Dormido', 6: 'Ausente', 7: 'Capa inferior caída'} %}
+<div class="topo-table-scroll" role="region" aria-label="Interfaces guardadas" tabindex="0">
+<table class="table">
+<thead><tr><th>Interfaz y última información guardada</th></tr></thead>
+<tbody>
+{% for port, sample in interfaces[:limit] %}
+<tr><td><code>{{ port.name }}</code>{% if port.alias or port.descr %}<br>{{ port.alias or port.descr }}{% endif %}
+<br>Admin {{ status.get(port.admin, '—') }} · Oper {{ status.get(port.oper, '—') }}{% if port.speed_mbps is not none %} · {{ port.speed_mbps }} Mbps{% endif %}
+{% if sample %}<br><span class="small muted"><code>{{ sample.item.metric_key }}</code> · {{ value(sample) }} · {{ date(sample.mon.last_at) }}</span>
+{% else %}<br><span class="small muted">Sin muestras de este puerto</span>{% endif %}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% else %}<p>El inventario de este nodo aún no contiene interfaces guardadas.</p>{% endif %}
+{{ all_records(base ~ "#interfaces", "Interfaces del nodo") }}
+{{ action("/m/topology/panel/node/" ~ node.id ~ "/ports", "Leer estado SNMP en vivo", "Consultando el nodo por SNMP…", validators) }}
+</section>
+
+{% if alerts is not none %}
+<section data-context="Alertas">
+<h3>Alertas abiertas</h3>
+{% if alerts %}
+<div class="topo-table-scroll" role="region" aria-label="Alertas abiertas" tabindex="0">
+<table class="table">
+<thead><tr><th>Severidad</th><th>Alerta</th><th>Inicio</th><th>Estado</th></tr></thead>
+<tbody>
+{% for alert in alerts[:limit] %}
+<tr><td>{{ alert.severity }}</td><td><a href="/m/alerting/alert/{{ alert.id }}">{{ alert.title }}</a></td>
+<td>{{ date(alert.opened_at) }}</td><td>{{ 'Reconocida' if alert.state == 'acknowledged' else 'Sin reconocer' }}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% else %}<p>Este nodo no tiene alertas abiertas guardadas.</p>{% endif %}
+{{ all_records("/m/alerting/?node=" ~ (node.mgmt_ip | urlencode), "Alertas del nodo") }}
 </section>
 {% endif %}
-{% if has_samples %}
+
+<section data-context="LLDP">
+<h3>Vecinos LLDP guardados al abrir</h3>
+{% if neighbours %}
+<div class="topo-table-scroll" role="region" aria-label="Observaciones LLDP" tabindex="0">
+<table class="table">
+<thead><tr><th>Observador · Interfaz local</th><th>Vecino · Interfaz remota</th><th>Estado</th><th>Última observación</th></tr></thead>
+<tbody>
+{% for row in neighbours[:limit] %}
+<tr><td>{{ row.node }} · <code>{{ row.local_if }}</code></td>
+<td>{{ row.remote_node or row.remote_sys_name or row.chassis_id }}{% if not row.remote_node_id %} · externo{% endif %} · <code>{{ row.remote_if or '—' }}</code></td>
+<td>{{ 'Activa' if row.state == 'active' else 'Perdida' }}</td><td>{{ row.last_observed }}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% else %}<p>Este nodo aún no tiene observaciones LLDP guardadas.</p>{% endif %}
+{{ all_records("/m/topology/neighbours?node_id=" ~ node.id, "Observaciones LLDP") }}
+{% if cli_method in ('ssh', 'telnet') %}
+{{ action("/m/topology/panel/node/" ~ node.id ~ "/lldp", "Actualizar vecinos LLDP (" ~ (cli_method | upper) ~ ")", "Consultando el nodo por CLI…", true) }}
+{% endif %}
+</section>
+
 <section data-context="Datos">
-  <h3>Muestras guardadas</h3>
-  <p data-node-sample></p>
-  <p><a href="/inventory/nodes/{{ node.id }}/data">Datos recolectados</a></p>
+<h3>Muestras guardadas</h3>
+{% if samples %}
+<div class="topo-table-scroll" role="region" aria-label="Muestras guardadas" tabindex="0">
+<table class="table">
+<thead><tr><th>Ítem</th><th>Último valor</th><th>Fecha de muestra</th></tr></thead>
+<tbody>
+{% for sample in samples[:limit] %}
+<tr><td><code>{{ sample.item.metric_key }}</code>{% if sample.item.instance %} · {{ sample.item.instance }}{% endif %}</td>
+<td>{% if sample.mon.last_at %}{{ value(sample) }}{% elif sample.mon.last_error %}Error de lectura{% else %}Esperando primera muestra{% endif %}</td>
+<td>{{ date(sample.mon.last_at) }}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% else %}<p>Este nodo aún no tiene ítems activados con los que recolectar datos.</p>{% endif %}
+{{ all_records(base ~ "/data", "Datos recolectados") }}
 </section>
-{% endif %}

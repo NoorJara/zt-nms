@@ -26,6 +26,30 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
   tokens informados y verificaciones de Codex.
 
+## Topología · Cierre del detalle contextual
+
+El panel existente de nodo devuelve Resumen y hasta diez registros
+guardados por pestaña. «Ver todos» abre la pantalla operativa ya
+existente. Las pestañas comparten la carga y el error con Reintentar.
+Cambiar de pestaña no vuelve a pedir el grafo ni consulta equipos.
+El vecino externo muestra su evidencia LLDP y el límite de lo observado.
+
+Pruebas directas: 6 aprobadas (0). Chromium de demo verifica las seis
+pestañas de PE-RAN-LAB1, error controlado y reintento, vecino externo
+y conservación de pestaña y selección al salir de pantalla completa
+(0). Se repitió solo la vista compacta de interfaces a 390 px (0).
+Construcción y despliegue (0). Readiness HTTP 200 en :8480 y :8496,
+con bases y volúmenes conservados. Imagen
+`sha256:262c1821b6931a27c1f1cdc3651d96fea2e2eb33b67baf97812326d1f69d30ad`.
+Capturas en `dist/proofs/topology-context/`. Para repetir el alcance:
+`ZTNMS_TOPO_CONTEXT=1 ZTNMS_TOPO_WIDTHS=1440,390 bash scripts/test_browser_topology_selection.sh dist/proofs/topology-context`.
+Antigravity excluido, sin trabajo ni consumo.
+
+El alcance ampliado queda como mejora futura: filtros, paginación dentro
+del mapa y detalle agregado de sitios y enlaces. Topología queda cerrada;
+las dependencias para el candidato instalable y para M11–M13 siguen
+registradas en el roadmap.
+
 ## Topología · Función y ubicación de los equipos
 
 El backend centraliza la clasificación en `topology/classification.py`

@@ -16,6 +16,7 @@ done
 docker run --rm --pull=never --network host --cap-drop=ALL --security-opt=no-new-privileges \
     --user "$(id -u):$(id -g)" -v "$work:/readout:ro" -v "$PWD/tests/browser:/tests:ro" \
     -v "$shots:/shots" -e "ZTNMS_TOPO_REPRO=${ZTNMS_TOPO_REPRO:-0}" \
+    -e "ZTNMS_TOPO_CONTEXT=${ZTNMS_TOPO_CONTEXT:-0}" \
     -e "ZTNMS_TOPO_ROLES=${ZTNMS_TOPO_ROLES:-0}" \
     -e "ZTNMS_TOPO_WIDTHS=${ZTNMS_TOPO_WIDTHS:-1440,1040,390}" \
     mcr.microsoft.com/playwright/python:v1.49.0-noble bash -ec '

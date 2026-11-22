@@ -4,12 +4,13 @@ LLDP is learned ONLY by CLI (ADR-033). The graph is a graph of the network, not 
 
 from __future__ import annotations
 
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import exists, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
 
 from ztnms.core import auth, impact, pipeline
@@ -19,20 +20,21 @@ from ztnms.core.models import (
     LldpNeighbor,
     MonitoredItem,
     Node,
-    NodeComponent,
     Site,
     TopologyLink,
 )
 from ztnms.core.roles import UserRole
+from ztnms.modules.alerting.routes import list_alerts
 from ztnms.modules.cli.access import CliNotConfiguredError, access_endpoint
 from ztnms.modules.cli.parsers.lldp import canon_if
+from ztnms.modules.topology import context, lldp
 from ztnms.modules.topology import graph as graph_mod
 from ztnms.modules.topology import health as health_mod
-from ztnms.modules.topology import lldp
 from ztnms.modules.topology.classification import classify
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
+from ztnms.web.routes.data import display_value, monitored
 
 Reader = Annotated[auth.SessionInfo, Depends(require_permission("topology.view"))]
 Refresher = Annotated[auth.SessionInfo, Depends(require_permission("topology.refresh"))]
@@ -104,76 +106,55 @@ def _validators_active(request: Request) -> bool:
     return get_state(request).modules.get("validators") is not None
 
 
-def node_connections(rows: list[dict[str, Any]], node_id: int) -> list[dict[str, Any]]:
-    """Orient each port pair to this node while retaining the original observations."""
-    groups: dict[tuple[object, int], dict[str, Any]] = {}
-    for row in rows:
-        outbound = row["node_id"] == node_id
-        if outbound:
-            peer_id = row["remote_node_id"]
-            peer = row["remote_node"] or row["remote_sys_name"] or row["chassis_id"]
-            local, remote = row["local_if"], row["remote_if"]
-        else:
-            peer_id = row["node_id"]
-            peer = row["node"]
-            local, remote = row["remote_if"], row["local_if"]
-        endpoint = f"n{peer_id}" if peer_id is not None else f"x{row['chassis_id']}"
-        pair = graph_mod.port_pair(f"n{node_id}", local, endpoint, remote)
-        suffix = 0 if canon_if(local) and canon_if(remote) else row["id"]
-        group = groups.setdefault(
-            (pair, suffix),
-            {
-                "peer": peer,
-                "local": local,
-                "remote": remote,
-                "outbound": False,
-                "inbound": False,
-                "observations": [],
-            },
-        )
-        group["outbound" if outbound else "inbound"] = True
-        group["observations"].append(row)
-    return list(groups.values())
-
-
 @pages.get("/panel/node/{node_id}")
 async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Response:
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     site = await db.get(Site, node.site_id)
-    rows = await neighbours(db, node_id=node_id, state="active")
-    current_catalog = select(CatalogItem.id).where(
-        CatalogItem.node_id == node_id, CatalogItem.gone_at.is_(None)
+    limit = context.PREVIEW
+    catalogue = await context.catalog(db, node_id)
+    interfaces = await context.interfaces(db, node_id)
+    samples = await monitored(db, node_id, limit=limit)
+    rows = await neighbours(db, node_id=node_id, limit=limit)
+    state = get_state(request)
+    alerts_role = state.permissions.get("alerting.view")
+    alerts = (
+        await list_alerts(db, node_id=node_id, limit=limit)
+        if alerts_role is not None and UserRole(info.user.role).at_least(alerts_role)
+        else None
     )
-    has_catalog, has_interfaces, has_samples = (
-        await db.execute(
-            select(
-                current_catalog.exists(),
-                exists().where(
-                    NodeComponent.node_id == node_id,
-                    NodeComponent.kind == "interface",
-                    NodeComponent.valid_to.is_(None),
-                ),
-                current_catalog.join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
-                .where(MonitoredItem.enabled.is_(True), MonitoredItem.last_at.is_not(None))
-                .exists(),
-            )
+    last_sample = await db.scalar(
+        select(func.max(MonitoredItem.last_at))
+        .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+        .where(
+            CatalogItem.node_id == node_id,
+            CatalogItem.gone_at.is_(None),
+            MonitoredItem.enabled.is_(True),
         )
-    ).one()
+    )
+    method = None
+    if _can_refresh(request, info):
+        with suppress(CliNotConfiguredError):
+            method, _, _, _ = await access_endpoint(db, site, node.cli_method, node.cli_port)
     return render(
         request,
         "topology/_panel_node.html",
         info,
         node=node,
         classification=classify(node, site),
-        connections=node_connections(rows, node_id),
-        observation_count=len(rows),
-        can_refresh=_can_refresh(request, info),
+        catalogue=catalogue,
+        interfaces=interfaces,
+        samples=samples,
+        neighbours=rows,
+        alerts=alerts,
+        last_sample=last_sample,
+        limit=limit,
+        cli_method=method,
         validators=_validators_active(request),
-        has_catalog=has_catalog,
-        has_interfaces=has_interfaces,
-        has_samples=has_samples,
+        date=context.date,
+        value=display_value,
+        capability=context.capability,
     )
 
 
@@ -452,7 +433,12 @@ async def link_alternative(request: Request, db: DB, info: Reader, neighbour_id:
 
 
 async def neighbours(
-    db: DB, *, node_id: int | None = None, site: str | None = None, state: str | None = None
+    db: DB,
+    *,
+    node_id: int | None = None,
+    site: str | None = None,
+    state: str | None = None,
+    limit: int | None = None,
 ) -> list[dict[str, Any]]:
     local, remote = aliased(Node), aliased(Node)
     stmt = (
@@ -470,6 +456,8 @@ async def neighbours(
         stmt = stmt.where(Site.name == site)
     if state:
         stmt = stmt.where(LldpNeighbor.state == state)
+    if limit is not None:
+        stmt = stmt.order_by(LldpNeighbor.id).limit(limit)
     out = []
     for n, lnode, rnode, site_name in (await db.execute(stmt)).all():
         out.append(
@@ -488,6 +476,7 @@ async def neighbours(
                 "remote_mgmt_ip": str(n.remote_mgmt_ip) if n.remote_mgmt_ip else None,
                 "state": n.state,
                 "last_seen_at": n.last_seen_at.isoformat(),
+                **({"last_observed": context.date(n.last_seen_at)} if limit is not None else {}),
             }
         )
     return out

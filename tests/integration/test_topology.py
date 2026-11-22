@@ -248,6 +248,11 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
             # a full table: local interface, neighbour, remote interface
             assert "Interfaz local" in node_panel.text
             assert "Interfaz remota" in node_panel.text
+            assert 'data-context="Capacidades"' in node_panel.text
+            assert "aún no tiene capacidades guardadas" in node_panel.text
+            assert 'data-context="Datos"' in node_panel.text
+            assert "aún no tiene ítems activados" in node_panel.text
+            assert "Actualizar vecinos LLDP (" not in node_panel.text
             link_panel = client.get(f"/m/topology/panel/link/{neighbour_id}")
             assert link_panel.status_code == 200
             assert "GigabitEthernet0/0/" in link_panel.text

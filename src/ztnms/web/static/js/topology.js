@@ -552,7 +552,7 @@
     detail.textContent = "";
     var h = document.createElement("h3"); h.textContent = d.label; detail.appendChild(h);
     var p = document.createElement("p"); p.className = "muted";
-    p.textContent = "Vecino LLDP que no está en zt-nms. Chassis " + d.chassis_id + (d.mgmt_ip ? " · IP " + d.mgmt_ip : "") + ". Lo ven: " + (d.seen_by || []).join(", ") + ". " + brief(d);
+    p.textContent = "Vecino LLDP que no está en zt-nms. Elemento externo no administrado. Sin catálogo, alertas ni muestras propias. Chassis " + d.chassis_id + (d.mgmt_ip ? " · IP " + d.mgmt_ip : "") + ". Lo ven: " + (d.seen_by || []).join(", ") + ". " + brief(d);
     detail.appendChild(p);
   }
 
@@ -579,7 +579,12 @@
       window.htmx.process(detail);
     }).catch(function (error) {
       if (version !== detailVersion) { return; }
-      setDetailText("No se pudo cargar el detalle (" + error.message + "). Seleccione el elemento otra vez.", "alert");
+      setDetailText("No se pudo cargar el detalle (" + error.message + ").", "alert");
+      var retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "Reintentar";
+      retry.addEventListener("click", function () { ajax(url, label, ++detailVersion); });
+      detail.append(retry);
       bindContext();
     });
   }
@@ -682,17 +687,6 @@
 
   function bindContext() {
     contextTabs.replaceChildren();
-    var data = searchable.get(selectedId) || {};
-    var sample = detail.querySelector("[data-node-sample]");
-    if (sample) { sample.textContent = data.sample_at ? "Última muestra: " + dateLabel(data.sample_at) : "Sin muestras"; }
-    var alerts = detail.querySelector("[data-node-alerts]");
-    if (alerts) {
-      var counts = Object.entries(data.alerts || {});
-      if (counts.length) {
-        alerts.textContent = counts.map(function ([severity, count]) { return severity + ": " + count; }).join(" · ");
-        alerts.hidden = false;
-      } else { alerts.remove(); }
-    }
     var sections = Array.from(detail.querySelectorAll("[data-context]"));
     if (!sections.length && detail.textContent.trim()) {
       var summary = document.createElement("section");
