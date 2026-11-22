@@ -19,43 +19,43 @@
   {% for k, l in labels.items() %} · {% if result == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?mode=update&amp;result={{ k }}">{{ l }}</a>{% endif %}{% endfor %}
 </p>
 {% if scope %}
-<section class="card" id="update-scope">
+<section class="card table-wrap fit" id="update-scope">
   <h2>Datos del sitio: alcance sobre todos sus nodos</h2>
   <p class="small">Estos datos son del <strong>sitio</strong> y los comparten todos sus nodos: se aplican a todos, estén o no en el archivo.</p>
-  <table class="table compact">
+  <table class="table compact fit sample-results">
     <thead><tr><th>Sitio</th><th>Campo</th><th>Actual → nuevo</th><th>Nodos afectados</th><th>No mencionados en el archivo</th></tr></thead>
     <tbody>{% for s in scope %}<tr>
-      <td><code>{{ s.label }}</code></td><td>{{ s.field_label }}</td><td>{{ s.old }} → <strong>{{ s.new }}</strong></td>
-      <td>{{ s.nodes | length }}: {% for id, label, ip in s.nodes[:12] %}<a href="/inventory/nodes/{{ id }}">{{ label }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if s.nodes | length > 12 %} … y {{ s.nodes | length - 12 }} más{% endif %}</td>
-      <td>{% if s.others %}<span class="lv lv-warn">{{ s.others }}</span>{% else %}ninguno{% endif %}</td></tr>{% endfor %}</tbody>
+      <td data-label="Sitio"><code>{{ s.label }}</code></td><td data-label="Campo">{{ s.field_label }}</td><td data-label="Actual → nuevo"><span>{{ s.old }} → <strong>{{ s.new }}</strong></span></td>
+      <td data-label="Nodos afectados"><span>{{ s.nodes | length }}: {% for id, label, ip in s.nodes[:12] %}<a href="/inventory/nodes/{{ id }}">{{ label }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if s.nodes | length > 12 %} … y {{ s.nodes | length - 12 }} más{% endif %}</span></td>
+      <td data-label="Fuera del archivo">{% if s.others %}<span class="lv lv-warn">{{ s.others }}</span>{% else %}ninguno{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
 </section>
 {% endif %}
-<section class="card table-wrap">
-  <table class="table compact" id="update-rows">
+<section class="card table-wrap fit">
+  <table class="table compact fit" id="update-rows">
     <thead><tr><th>Línea</th><th>Nodo</th><th>Campo</th><th>Valor actual → nuevo</th><th>Resultado</th></tr></thead>
-    <tbody>
     {% for r in rows %}{% set d = r.data or {} %}{% set res = 'update' if r.status == 'added' else d.get('result') %}{% set chs = d.get('changes') or [] %}
       {% set n = (chs | length) if (chs and res in ('update', 'conflict', 'invalid', 'ambiguous')) else 1 %}
+      <tbody class="update-file-row" id="fila-{{ r.line_no }}">
       <tr class="res-{{ res }}">
-        <td rowspan="{{ n }}">{{ r.line_no }}</td>
-        <td rowspan="{{ n }}">{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a><br><span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</td>
+        <td data-label="Línea" rowspan="{{ n }}"><a href="#fila-{{ r.line_no }}" aria-label="Resultado de la línea {{ r.line_no }}">{{ r.line_no }}</a></td>
+        <td data-label="Nodo" rowspan="{{ n }}"><span>{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a><br><span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</span></td>
         {% if chs and res in ('update', 'conflict', 'invalid', 'ambiguous') %}
-          <td class="field">{{ fields[chs[0].field].label }}{% if chs[0].site_id %} <span class="muted small">(sitio {{ d.get('site_label') }}, {{ d.get('site_nodes') }} nodos)</span>{% endif %}</td>
-          <td class="change">{{ chs[0].old_text }} → <strong>{{ chs[0].new_text }}</strong>{% if chs[0]['clear'] %} <span class="muted small">(borrar)</span>{% endif %}</td>
-        {% else %}<td>—</td><td>—</td>{% endif %}
-        <td rowspan="{{ n }}">{% if r.status == 'added' %}<span class="lv lv-ok">actualizada</span>
+          <td data-label="Campo" class="field"><span>{{ fields[chs[0].field].label }}{% if chs[0].site_id %} <span class="muted small">(sitio {{ d.get('site_label') }}, {{ d.get('site_nodes') }} nodos)</span>{% endif %}</span></td>
+          <td data-label="Actual → nuevo" class="change"><span>{{ chs[0].old_text }} → <strong>{{ chs[0].new_text }}</strong>{% if chs[0]['clear'] %} <span class="muted small">(borrar)</span>{% endif %}</span></td>
+        {% else %}<td data-label="Campo">—</td><td data-label="Actual → nuevo">—</td>{% endif %}
+        <td data-label="Resultado" rowspan="{{ n }}"><div>{% if r.status == 'added' %}<span class="lv lv-ok">actualizada</span>
           {% elif res == 'update' %}<span class="lv lv-ok">{{ labels['update'] }}</span>
           {% else %}<span class="lv lv-warn">{{ labels.get(res, res) }}</span> <span class="small">{{ r.problem }}</span>{% endif %}
-          {% for note in d.get('notes') or [] %}<div class="small muted">{{ note }}</div>{% endfor %}</td>
+          {% for note in d.get('notes') or [] %}<div class="small muted">{{ note }}</div>{% endfor %}</div></td>
       </tr>
       {% if chs and res in ('update', 'conflict', 'invalid', 'ambiguous') %}{% for c in chs[1:] %}
       <tr class="res-{{ res }}">
-        <td class="field">{{ fields[c.field].label }}{% if c.site_id %} <span class="muted small">(sitio {{ d.get('site_label') }}, {{ d.get('site_nodes') }} nodos)</span>{% endif %}</td>
-        <td class="change">{{ c.old_text }} → <strong>{{ c.new_text }}</strong>{% if c['clear'] %} <span class="muted small">(borrar)</span>{% endif %}</td>
+        <td data-label="Campo" class="field"><span>{{ fields[c.field].label }}{% if c.site_id %} <span class="muted small">(sitio {{ d.get('site_label') }}, {{ d.get('site_nodes') }} nodos)</span>{% endif %}</span></td>
+        <td data-label="Actual → nuevo" class="change"><span>{{ c.old_text }} → <strong>{{ c.new_text }}</strong>{% if c['clear'] %} <span class="muted small">(borrar)</span>{% endif %}</span></td>
       </tr>{% endfor %}{% endif %}
-    {% else %}<tr><td colspan="5" class="muted">Sin filas en esta vista.</td></tr>{% endfor %}
-    </tbody>
+      </tbody>
+    {% else %}<tbody><tr><td colspan="5" class="muted">Sin filas en esta vista.</td></tr></tbody>{% endfor %}
   </table>
   {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
     {% if page > 1 %}<a href="/m/discovery/bulk/{{ batch }}?mode=update&amp;result={{ result }}&amp;page={{ page - 1 }}">anterior</a>{% endif %}

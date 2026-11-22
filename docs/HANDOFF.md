@@ -1441,6 +1441,25 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M8 · Colores del mapa y actualización de inventario
+
+- En el fixture JSON aislado, Chromium verificó disponible (verde),
+  degradado (ámbar), caído (rojo) y sin verificar (gris), a 1440 y
+  390 px. Al desactivar el control los cuatro volvieron al azul
+  de origen. Salida 0. El primer arnés buscaba SVG, pero Leaflet
+  utiliza canvas. Evidencia en `dist/proofs/pop-map-status-2026-11-22/`.
+  La demo no recibió escrituras ni consultas a equipos.
+- Actualizar inventario agrupa los cambios de una línea en móvil y
+  conserva la tabla y el alcance compartido en escritorio. El número de
+  línea enlaza al resultado de esa fila. Las cinco pruebas de integración
+  pasaron contra `ztnms_test`, salida 0. La prueba focal ampliada confirmó
+  que una confirmación rechazada conserva el borrador y la causa, salida
+  0. Chromium reprodujo HTML de esa prueba a 390 y 1440 px, salida 0.
+  Capturas en `dist/proofs/update-inventory-2026-11-22/`.
+- `work-dev build` y actualización de solo `zt-api`, salida 0.
+  Readiness de desarrollo devolvió 200 con base y migraciones OK.
+  Antigravity excluido por tratarse de presentación.
+
 ### M8 · Mapa y verificación de muestras
 
 - Recuperación inicial en `70cc648`, árbol limpio. Chromium en 1440 px

@@ -273,6 +273,10 @@ details.row-nodes[open] { display: block; margin: .3rem 0; }
   .table.fit thead th.pick::after { content: "Seleccionar todos los de esta página"; font-size: .85rem; color: var(--muted); text-transform: none; letter-spacing: 0; }
   .table.fit tr { border: 1px solid var(--border); border-radius: 6px; margin: 0 0 .75rem; padding: .4rem .7rem; background: var(--surface); }
   .table.sample-results thead tr { border: 0; margin: 0; padding: 0; }
+  #update-rows thead tr { border: 0; margin: 0; padding: 0; }
+  #update-rows .update-file-row { border: 1px solid var(--border); border-radius: 6px; margin-bottom: .75rem; background: var(--surface); }
+  #update-rows .update-file-row tr { border: 0; margin: 0; }
+  #update-rows .update-file-row tr + tr { border-top: 1px solid var(--border); border-radius: 0; }
   .table.fit td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .5rem; border: 0; padding: .3rem 0; }
   .table.fit td::before { content: attr(data-label); color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; padding-top: .1rem; }
   .table.fit td.pick { grid-template-columns: 7rem auto; width: 100%; padding-right: 0; }

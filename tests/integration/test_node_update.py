@@ -452,6 +452,11 @@ def test_shared_site_scope_contradictions_stale_values_and_cancel(settings: Sett
             # without acknowledging the shared scope: refused, nothing changes
             refused = _confirm(c, batch, page)
             assert "error=" in refused.headers["location"] and run(_state(settings)) == before
+            reopened = c.get(refused.headers["location"])
+            assert reopened.status_code == 200
+            assert 'role="alert"' in reopened.text and 'id="update-confirm"' in reopened.text
+            assert 'href="#fila-2"' in reopened.text and 'id="fila-2"' in reopened.text
+            assert "Metropolitana" in _text(reopened.text)
 
             # another operator changes a value after the preview: it is reported, not overwritten
             async def _someone_else() -> None:
@@ -474,6 +479,8 @@ def test_shared_site_scope_contradictions_stale_values_and_cancel(settings: Sett
             assert after["sites"][f"{NEM}02"][:2] == (-40.0, -72.0)  # type: ignore[index]  # the other operator's value stays
             assert after["sites"][f"{NEM}03"] == before["sites"][f"{NEM}03"]  # type: ignore[index]  # contradictory: untouched
             done = c.get(ok.headers["location"])
+            assert 'aria-label="Resultado de la línea 2"' in done.text
+            assert "actualizada" in _text(done.text)
             assert "cambió desde la vista previa" in _text(done.text) and "en conflicto" in _text(
                 done.text
             )

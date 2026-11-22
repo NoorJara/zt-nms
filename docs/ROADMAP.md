@@ -121,7 +121,8 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 - ✅ Configurar SSH/Telnet durante el alta manual, con creación de credencial, herencia visible y respaldo. Verificado en Chromium con autenticación real del simulador y LLDP (`444a247`).
 - ✅ Abrir los submenús en escritorio al pasar el mouse. El clic, el teclado y el toque siguen disponibles. Verificado en Chromium contra desarrollo.
 - ✅ Leer el resultado por ítem de «Verificar muestras» con nombre completo e IP, en tabla de escritorio y tarjetas móviles. Prueba de paginación y Chromium con fixture de presentación.
-- ◐ «Colorear por estado» en Inventario → Mapa. Chromium confirmó el control con datos guardados de la demo. Verificar el cambio de color cuando exista un sitio con coordenadas persistidas.
+- ✅ «Colorear por estado» en Inventario → Mapa. Chromium verificó control y estado vacío con la demo y los cuatro colores y su reversión con un fixture aislado a 1440 y 390 px.
+- ✅ Actualizar inventario. Vista previa y resultado agrupados por línea en móvil, con enlaces directos y conservación del borrador tras rechazar la confirmación. Verificado a 390 y 1440 px.
 - ⬜ Revisar pantallas pequeñas e indicadores por nodo en esos recorridos.
 - ⬜ Medir importación y asignación en lotes del orden de 500 nodos y verificar el retorno a operaciones largas.
 - ⬜ Definir el alcance de M7b y la versión de entrega. La matriz de datos reales, instalación y respaldos está en [CIERRE-V1.md](CIERRE-V1.md).
