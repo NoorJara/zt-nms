@@ -15,7 +15,10 @@ NAME="$(basename "$BUNDLE" -offline.tar.gz)"
 in_server() { docker exec "$TEST_CONTAINER" bash -c "$*"; }
 
 testenv_start
-out="$(testenv_install "$BUNDLE" | tee /dev/stderr)"
+rc=0
+out="$(testenv_install "$BUNDLE" --web-port "$TEST_WEB_PORT")" || rc=$?
+printf '%s\n' "$out" | sed '/^Contraseña temporal:/d'
+[[ $rc -eq 0 ]] || exit "$rc"
 admin_pw="$(sed -n 's/^Contraseña temporal: *//p' <<<"$out" | tail -1)"
 [[ -n "$admin_pw" ]] || { echo "installer did not print a one-time admin password" >&2; exit 1; }
 testenv_wait_ready
@@ -24,8 +27,8 @@ log "moving the daily backup to 00:00 so the scheduled backup runs now"
 in_server "cd /opt/zt-nms && sed -i 's/^ZTNMS_BACKUP_TIME=.*/ZTNMS_BACKUP_TIME=00:00/' .env \
   && docker compose -p zt-nms up -d --wait zt-backup >/dev/null"
 
-log "end-to-end checks against http://$(testenv_ip):8480"
-ZTNMS_E2E_URL="http://$(testenv_ip):8480" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_PASSWORD="$admin_pw" \
+log "end-to-end checks against http://$(testenv_ip):$TEST_WEB_PORT"
+ZTNMS_E2E_URL="http://$(testenv_ip):$TEST_WEB_PORT" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_PASSWORD="$admin_pw" \
   ZTNMS_E2E_STATE="$STATE" \
   uv run pytest -q -p no:cacheprovider -m e2e tests/e2e/test_installed.py -k "fresh"
 
@@ -44,9 +47,11 @@ in_server "cd /root/bundles/$NAME && ./install.sh --non-interactive" >/dev/null
 testenv_wait_ready
 in_server "cd /opt/zt-nms && ./packaging/zt-restore.sh --yes /root/dr/$backup"
 testenv_wait_ready
+in_server "cmp -s /root/dr/.env /opt/zt-nms/.env"
+log "restore retained the original configuration and encryption key"
 
 log "checks after the restore"
-ZTNMS_E2E_URL="http://$(testenv_ip):8480" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_STATE="$STATE" \
+ZTNMS_E2E_URL="http://$(testenv_ip):$TEST_WEB_PORT" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_STATE="$STATE" \
   uv run pytest -q -p no:cacheprovider -m e2e tests/e2e/test_installed.py -k "restored"
 
 log "secrets after the restore: every service that has the key decrypts what the backup brought"

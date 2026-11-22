@@ -4,28 +4,43 @@
 #   zt-test-isolated  internal Docker network: no route to the internet, reachable from this host
 set -euo pipefail
 
-TEST_CONTAINER="zt-test-dind"
-TEST_NETWORK="zt-test-isolated"
+TEST_CONTAINER="${ZTNMS_TEST_CONTAINER:-zt-test-dind}"
+TEST_NETWORK="${ZTNMS_TEST_NETWORK:-zt-test-isolated}"
+TEST_WEB_PORT="${ZTNMS_TEST_WEB_PORT:-8480}"
+TEST_CREATED_CONTAINER=""
+TEST_CREATED_NETWORK=""
 TEST_IMAGE="zt-test/dind-host:29.9.2"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 log() { printf '\n[testenv] %s\n' "$*"; }
 
 testenv_cleanup() {
-  # Only our own zt-test-* resources. -v removes the container's anonymous /var/lib/docker volume.
-  docker rm -fv "$TEST_CONTAINER" >/dev/null 2>&1 || true
-  docker network rm "$TEST_NETWORK" >/dev/null 2>&1 || true
+  if [[ -n "$TEST_CREATED_CONTAINER" ]]; then
+    docker rm -fv "$TEST_CREATED_CONTAINER" >/dev/null
+    TEST_CREATED_CONTAINER=""
+  fi
+  if [[ -n "$TEST_CREATED_NETWORK" ]]; then
+    docker network rm "$TEST_CREATED_NETWORK" >/dev/null
+    TEST_CREATED_NETWORK=""
+  fi
 }
 
 testenv_start() {
-  testenv_cleanup
-  log "building $TEST_IMAGE"
-  docker build -q -t "$TEST_IMAGE" "$ROOT/packaging/testenv" >/dev/null
-  docker network create --internal "$TEST_NETWORK" >/dev/null
+  if docker container inspect "$TEST_CONTAINER" >/dev/null 2>&1 ||
+     docker network inspect "$TEST_NETWORK" >/dev/null 2>&1; then
+    echo "test server name or network already in use; choose new names" >&2
+    return 1
+  fi
+  if [[ "${ZTNMS_TEST_REUSE_IMAGE:-0}" == 1 ]]; then
+    docker image inspect "$TEST_IMAGE" >/dev/null
+  else
+    log "building $TEST_IMAGE"
+    docker build -q -t "$TEST_IMAGE" "$ROOT/packaging/testenv" >/dev/null
+  fi
+  TEST_CREATED_NETWORK="$(docker network create --internal "$TEST_NETWORK")"
   log "starting isolated server $TEST_CONTAINER (network $TEST_NETWORK, no internet)"
-  docker run -d --privileged --name "$TEST_CONTAINER" --hostname zt-test-server \
-    --network "$TEST_NETWORK" -e DOCKER_TLS_CERTDIR= -v /var/lib/docker \
-    "$TEST_IMAGE" >/dev/null
+  TEST_CREATED_CONTAINER="$(docker run -d --privileged --name "$TEST_CONTAINER" --hostname zt-test-server \
+    --network "$TEST_NETWORK" -e DOCKER_TLS_CERTDIR= -v /var/lib/docker "$TEST_IMAGE")"
   for _ in $(seq 1 60); do
     docker exec "$TEST_CONTAINER" docker info >/dev/null 2>&1 && break
     sleep 1
@@ -48,15 +63,15 @@ testenv_install() {
   shift
   name="$(basename "$bundle" -offline.tar.gz)"
   log "copying $(basename "$bundle") into the test server (only the bundle, no repository)"
-  docker exec "$TEST_CONTAINER" mkdir -p /root/bundles
-  docker cp "$bundle" "$TEST_CONTAINER:/root/bundles/"
-  docker exec "$TEST_CONTAINER" sh -c "cd /root/bundles && tar xzf $(basename "$bundle")"
+  docker exec "$TEST_CONTAINER" mkdir -p /root/bundles || return
+  docker cp "$bundle" "$TEST_CONTAINER:/root/bundles/" || return
+  docker exec "$TEST_CONTAINER" tar -xzf "/root/bundles/$(basename "$bundle")" -C /root/bundles || return
   log "running install.sh --non-interactive"
-  docker exec "$TEST_CONTAINER" bash -c "cd /root/bundles/$name && ./install.sh --non-interactive $*"
+  docker exec -w "/root/bundles/$name" "$TEST_CONTAINER" ./install.sh --non-interactive "$@"
 }
 
 testenv_wait_ready() {
-  local url="http://$(testenv_ip):8480/health/ready"
+  local url="http://$(testenv_ip):$TEST_WEB_PORT/health/ready"
   for _ in $(seq 1 60); do
     curl -sf -m 3 "$url" >/dev/null && return 0
     sleep 2
