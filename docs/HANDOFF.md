@@ -1441,13 +1441,40 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M8 · Mapa y verificación de muestras
+
+- Recuperación inicial en `70cc648`, árbol limpio. Chromium en 1440 px
+  activó y desactivó «Colorear por estado» con respuestas HTML y JSON
+  renderizadas por la demo :8496 desde PostgreSQL en solo lectura.
+  Había tres sitios sin coordenadas y cero marcadores. Queda pendiente
+  comprobar el color de un marcador con coordenadas guardadas. El
+  primer intento del arnés salió 1 porque la lista estaba plegada; al
+  abrirla y repetir la comprobación focal salió 0, sin errores JS.
+  Captura en `dist/proofs/pop-map-status-2026-11-22/`.
+- **Importar → Verificar muestras.** Las listas por estado muestran
+  nombre completo e IP con el componente de Inventario y pasan de
+  tabla a tarjetas en pantallas pequeñas. Chromium con la plantilla y
+  CSS actuales, fixture aislado, 390 y 1440 px, salida 0. Capturas en
+  `dist/proofs/batch-results-2026-11-22/`. Regresión dirigida de
+  conteos y listas paginadas, 1 aprobada con salida 0 contra
+  `ztnms_test`. El primer intento salió 1 por la restricción TCP del
+  sandbox. Ruff, formateo y mypy pasaron en pre-commit.
+- Compilación con `work-dev build` y actualización de solo `zt-api`
+  con Compose `--no-build --no-deps --wait`, ambas con salida 0.
+  Readiness 200 en desarrollo y demo. Desarrollo devolvió base y
+  migraciones OK. La demo conservó su despliegue.
+- Codex realizó el bloque. Antigravity excluido por tratarse de
+  presentación y pruebas dirigidas. Siguiente bloque local,
+  revisar a 390 px la vista previa actual → nuevo de Actualizar
+  inventario y su retorno al resultado por fila.
+
 ### Pendientes de consolidación
 
 El registro principal está en [ROADMAP.md](ROADMAP.md#consolidación-de-recorridos-de-operación).
 La revisión de «POP» en inventario, importación y credenciales quedó en
-`d46f01f`. La medición M6 de una hora ya se recuperó. Quedan por investigar
-el déficit de muestras y el atraso, y por corregir la pérdida de recuentos
-en el volcado concurrente de estadísticas antes de validar M16.
+`d46f01f`. El volcado concurrente de estadísticas ya se corrigió en
+`68dcf10`. La evidencia más reciente de cadencia está en
+[el benchmark del poller](bench/poller-m6.md).
 
 Las tres prioridades y la matriz por hito están en
 [ROADMAP](ROADMAP.md#estado-verificable-de-m0m16). M7b sigue siendo una

@@ -392,7 +392,9 @@ def test_results_counters_and_their_paginated_lists(web: TestClient, settings: S
     assert counts["measuring"] + counts["error"] + counts["waiting"] == total
     # each counter opens its list, 50 per page
     lst = web.get(f"/m/discovery/bulk/{BATCH}/results", params={"show": "waiting"}).text
-    assert lst.count("<td>TXB0") == min(50, counts["waiting"])
+    assert lst.count('<td data-label="Sitio">TXB0') == min(50, counts["waiting"])
+    assert 'class="node-ip pending">nombre pendiente' in lst
+    assert re.search(r'class="node-name" href="/inventory/nodes/\d+">198\.19\.', lst)
     assert "Página 1 de" in lst
     p2 = web.get(f"/m/discovery/bulk/{BATCH}/results", params={"show": "waiting", "page": 2}).text
     assert "Página 2 de" in p2

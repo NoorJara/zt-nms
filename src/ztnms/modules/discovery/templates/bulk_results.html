@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "discovery/_bulk_steps.html" import bulk_steps %}
+{% from "_node_ident.html" import node_ident %}
 {% block title %}Verificar muestras{% endblock %}
 {% block content %}
 <h1>Verificar muestras</h1>
@@ -21,14 +22,16 @@
   <p class="muted small">Descubrimiento de los nodos: {% for k, l in states.items() %}{{ l }} {{ node_states[k] }}{{ ' · ' if not loop.last }}{% endfor %}.</p>
 </section>
 {% if state %}
-<section class="card table-wrap">
+<section class="card table-wrap fit">
   <h2>{{ labels[state] | capitalize }} ({{ total }})</h2>
-  <table class="table compact">
+  <table class="table compact fit sample-results" role="table">
     <thead><tr><th>Sitio</th><th>Nodo</th><th>Categoría</th><th>Ítem</th><th>Detalle</th></tr></thead>
     <tbody>{% for r in listing %}<tr>
-      <td>{{ r.node.site }}</td><td><a href="/inventory/nodes/{{ r.node.id }}">{{ r.node.label }}</a></td><td>{{ r.category }}</td>
-      <td><code>{{ r.metric_key }}</code>{% if r.instance %} <span class="muted small">{{ r.instance }}</span>{% endif %}</td>
-      <td class="small">{% if r.last_error %}{{ r.last_error }}{% elif state == 'measuring' %}última muestra válida {{ r.last_at.strftime('%Y-%m-%d %H:%M') }}{% else %}activado {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}, aún sin muestra válida{% endif %}</td></tr>{% endfor %}</tbody>
+      <td data-label="Sitio">{{ r.node.site }}</td>
+      <td data-label="Nodo">{{ node_ident(r.node.id, r.node.label if r.node.label != r.node.ip else none, r.node.ip) }}</td>
+      <td data-label="Categoría">{{ r.category }}</td>
+      <td data-label="Ítem"><span><code>{{ r.metric_key }}</code>{% if r.instance %} <span class="muted small">{{ r.instance }}</span>{% endif %}</span></td>
+      <td data-label="Detalle" class="small">{% if r.last_error %}{{ r.last_error }}{% elif state == 'measuring' %}última muestra válida {{ r.last_at.strftime('%Y-%m-%d %H:%M') }}{% else %}activado {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}, aún sin muestra válida{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
     {% if page > 1 %}· <a href="?show={{ state }}&amp;page={{ page - 1 }}{% for fk, fv in flt.query().items() %}&amp;{{ fk }}={{ fv }}{% endfor %}">anterior</a>{% endif %}
