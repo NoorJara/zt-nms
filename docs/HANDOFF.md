@@ -1441,6 +1441,18 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M8 · Importación breve de 500 filas y recuperación
+
+La prueba focal de volumen y la recuperación tras la pérdida simulada
+del worker pasaron juntas en una base desechable, 2 aprobadas en
+13,12 s, salida 0. De 500 filas, 450 se crearon, 50 se rechazaron
+por falta de sitio y al cargar el mismo archivo no quedaron altas
+pendientes. 167 sitios, archivo 27 KB. Lectura 0,3 s, preparación
+0,1 s, vista previa 0,4 s, creación 8,4 s y vista previa repetida
+0,4 s. Pico Python 5 MB, RSS del proceso 360 MB. Sin discovery ni
+consultas a equipos. Falta medir la asignación masiva de credenciales
+y comprobar el acceso del operador al progreso al volver a la web.
+
 ### M8 · Colores del mapa y actualización de inventario
 
 - En el fixture JSON aislado, Chromium verificó disponible (verde),

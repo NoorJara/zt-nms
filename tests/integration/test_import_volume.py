@@ -1,5 +1,5 @@
-"""M8/D4: volume. 1,000 and 10,000 synthetic rows through the whole import (read, stage, map and
-preview, create) with time and memory measured; the figures are printed (``pytest -s``) and
+"""M8/D4: volume. 500, 1,000 and 10,000 synthetic rows through the whole import (read, stage, map
+and preview, create) with time and memory measured; the figures are printed (``pytest -s``) and
 recorded in docs/bench/import-m8.md. Synthetic data only (198.18.0.0/16 and made-up mnemonics)."""
 
 import asyncio
@@ -138,6 +138,7 @@ async def _measure(settings: Settings, rows: int) -> dict[str, float]:
 @pytest.mark.parametrize(
     "rows",
     [
+        500,
         1_000,
         pytest.param(
             10_000,
