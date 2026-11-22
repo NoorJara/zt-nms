@@ -21,7 +21,7 @@ ADMIN_USER="admin"
 WEB_PORT=""
 WEB_BIND=""
 HTTPS_PROXY=0
-PROJECT="zt-nms"
+PROJECT="${ZTNMS_PROJECT:-zt-nms}"
 # Defaults of ZTNMS_MODULES shipped by earlier versions (extglob case pattern). Extend it on every
 # release: 0.1.0 = about, 0.2.0 = about,snmp,discovery, 0.3.0/0.4.0 = about,snmp,discovery,mibdb,
 # 0.5.0/0.6.0 = about,snmp,discovery,mibdb,cli,topology,validators, 0.7.0 = ...,poller,
@@ -46,6 +46,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -t 0 ]] || INTERACTIVE=0
+[[ "$PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "ZTNMS_PROJECT inválido."
 
 VERSION="$(cat "$BUNDLE/VERSION")"
 DB_IMAGE="$(cat "$BUNDLE/images/DB_IMAGE")"
@@ -102,7 +103,9 @@ fi
 if [[ $UPDATE -eq 0 ]]; then
   [[ -n "$WEB_PORT" ]] || WEB_PORT=8480
   port_in_use "$WEB_PORT" && die "El puerto $WEB_PORT ya está en uso. Use --web-port."
-  port_in_use 5433 && die "El puerto 127.0.0.1:5433 (PostgreSQL de zt-nms) ya está en uso."
+  db_port="${ZTNMS_DB_HOST_PORT:-127.0.0.1:5433}"
+  db_port="${db_port##*:}"
+  port_in_use "$db_port" && die "El puerto $db_port (PostgreSQL de zt-nms) ya está en uso."
   umask 077
   sed -e "s|^ZTNMS_DB_PASSWORD=.*|ZTNMS_DB_PASSWORD=$(random_string 32)|" \
       -e "s|^ZTNMS_WEB_PORT=.*|ZTNMS_WEB_PORT=$WEB_PORT|" \
@@ -224,7 +227,7 @@ else
     echo "             (INSTALL.md, «Acceso web»): --web-bind <IP de gestión> o --https-proxy."
   fi
 fi
-echo "   Datos:    volumen Docker zt-nms_pgdata · configuración: $TARGET/.env"
+echo "   Datos:    volumen Docker ${PROJECT}_pgdata · configuración: $TARGET/.env"
 btime="$(env_get ZTNMS_BACKUP_TIME || true)"
 echo "   Respaldos: $TARGET/backups (diario a las ${btime:-02:30}) · restaurar: ./packaging/zt-restore.sh"
 echo "   Comandos: cd $TARGET && docker compose -p $PROJECT ps | logs | down"

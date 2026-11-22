@@ -2,7 +2,7 @@
 # This file is shipped in the offline bundle: images only, never pulled (pull_policy: never).
 # Development adds docker-compose.dev.yml (builds zt-nms:dev). Settings come from .env.
 # Never `docker compose down -v` without confirmation: it deletes the database volume.
-name: zt-nms
+name: ${ZTNMS_PROJECT:-zt-nms}
 
 x-app: &app
   image: zt-nms:${ZTNMS_VERSION:-dev}
@@ -193,8 +193,8 @@ services:
 
 volumes:
   pgdata:
-    name: zt-nms_pgdata
+    name: ${ZTNMS_PROJECT:-zt-nms}_pgdata
 
 networks:
   zt-nms:
-    name: zt-nms
+    name: ${ZTNMS_PROJECT:-zt-nms}

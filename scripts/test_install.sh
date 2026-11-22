@@ -13,6 +13,14 @@ STATE="$(mktemp -d)"
 trap 'rm -rf -- "$STATE"; [[ "$KEEP" == "--keep" ]] || testenv_cleanup' EXIT
 NAME="$(basename "$BUNDLE" -offline.tar.gz)"
 in_server() { docker exec "$TEST_CONTAINER" bash -c "$*"; }
+verify_ready() {
+  testenv_wait_ready
+  local migration
+  migration="$(in_server "docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' zt-migrate")"
+  [[ "$migration" == "exited 0" ]]
+  curl -fsS --max-time 5 -w ' HTTP %{http_code}\n' "http://$(testenv_ip):$TEST_WEB_PORT/health/ready"
+  log "migrate: $migration"
+}
 
 testenv_start
 rc=0
@@ -21,11 +29,11 @@ printf '%s\n' "$out" | sed '/^Contraseña temporal:/d'
 [[ $rc -eq 0 ]] || exit "$rc"
 admin_pw="$(sed -n 's/^Contraseña temporal: *//p' <<<"$out" | tail -1)"
 [[ -n "$admin_pw" ]] || { echo "installer did not print a one-time admin password" >&2; exit 1; }
-testenv_wait_ready
+verify_ready
 
 log "moving the daily backup to 00:00 so the scheduled backup runs now"
 in_server "cd /opt/zt-nms && sed -i 's/^ZTNMS_BACKUP_TIME=.*/ZTNMS_BACKUP_TIME=00:00/' .env \
-  && docker compose -p zt-nms up -d --wait zt-backup >/dev/null"
+  && docker compose -p $TEST_PROJECT up -d --wait zt-backup >/dev/null"
 
 log "end-to-end checks against http://$(testenv_ip):$TEST_WEB_PORT"
 ZTNMS_E2E_URL="http://$(testenv_ip):$TEST_WEB_PORT" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_PASSWORD="$admin_pw" \
@@ -40,13 +48,13 @@ backup="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['backu
 
 log "disaster recovery: wipe the server, keep only $backup and .env"
 in_server "mkdir -p /root/dr && cp /opt/zt-nms/.env /root/dr/.env && cp /opt/zt-nms/backups/$backup /root/dr/ \
-  && cd /opt/zt-nms && docker compose -p zt-nms down -v >/dev/null 2>&1 && cd / && rm -rf /opt/zt-nms"
-in_server "! docker volume ls -q | grep -q zt-nms_pgdata" || { echo "data volume survived the wipe" >&2; exit 1; }
+  && cd /opt/zt-nms && docker compose -p $TEST_PROJECT down -v >/dev/null 2>&1 && cd / && rm -rf /opt/zt-nms"
+in_server "! docker volume ls -q | grep -Fxq ${TEST_PROJECT}_pgdata" || { echo "data volume survived the wipe" >&2; exit 1; }
 in_server "mkdir -p /opt/zt-nms && cp /root/dr/.env /opt/zt-nms/.env"
 in_server "cd /root/bundles/$NAME && ./install.sh --non-interactive" >/dev/null
-testenv_wait_ready
+verify_ready
 in_server "cd /opt/zt-nms && ./packaging/zt-restore.sh --yes /root/dr/$backup"
-testenv_wait_ready
+verify_ready
 in_server "cmp -s /root/dr/.env /opt/zt-nms/.env"
 log "restore retained the original configuration and encryption key"
 

@@ -7,6 +7,8 @@ set -euo pipefail
 TEST_CONTAINER="${ZTNMS_TEST_CONTAINER:-zt-test-dind}"
 TEST_NETWORK="${ZTNMS_TEST_NETWORK:-zt-test-isolated}"
 TEST_WEB_PORT="${ZTNMS_TEST_WEB_PORT:-8480}"
+TEST_PROJECT="${ZTNMS_TEST_PROJECT:-zt-nms}"
+[[ "$TEST_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "invalid test project" >&2; exit 2; }
 TEST_CREATED_CONTAINER=""
 TEST_CREATED_NETWORK=""
 TEST_IMAGE="zt-test/dind-host:29.9.2"
@@ -40,7 +42,10 @@ testenv_start() {
   TEST_CREATED_NETWORK="$(docker network create --internal "$TEST_NETWORK")"
   log "starting isolated server $TEST_CONTAINER (network $TEST_NETWORK, no internet)"
   TEST_CREATED_CONTAINER="$(docker run -d --privileged --name "$TEST_CONTAINER" --hostname zt-test-server \
-    --network "$TEST_NETWORK" -e DOCKER_TLS_CERTDIR= -v /var/lib/docker "$TEST_IMAGE")"
+    --network "$TEST_NETWORK" -e DOCKER_TLS_CERTDIR= -e "ZTNMS_PROJECT=$TEST_PROJECT" \
+    -e "ZTNMS_DB_HOST_PORT=${ZTNMS_TEST_DB_PORT:-127.0.0.1:5433}" \
+    -e "ZTNMS_TRAP_HOST_PORT=${ZTNMS_TEST_TRAP_PORT:-1162}" \
+    -v /var/lib/docker "$TEST_IMAGE")"
   for _ in $(seq 1 60); do
     docker exec "$TEST_CONTAINER" docker info >/dev/null 2>&1 && break
     sleep 1
