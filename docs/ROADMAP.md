@@ -165,6 +165,15 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 - `make bundle` (instalación offline) + guía de dimensionamiento.
 - Cache-busting con hash de contenido en CSS/JS.
 
+### M7b · Candidato instalable actualizado
+
+`0.13.0-rc.2` supera instalación offline limpia y restauración aislada
+en ia-rag, con manifiesto, checksum y migraciones verificadas. Queda por
+ensayar la actualización desde 0.12.0 cuando se recupere la configuración
+original con su clave. El candidato es de laboratorio. Las decisiones de
+alcance M7b para V1 operativa siguen en CIERRE-V1.
+[Artefacto, evidencia y bloqueo](HANDOFF.md#m7b--candidato-instalable-local-0130-rc2).
+
 ## M8 — Modelo POP/Sitio + importación masiva Excel ✅
 > **v0.9.0** · Cerrado 2026-11-13 (ADR-037, ADR-040, ADR-041 en `docs/DECISIONS.md`)
 - ADR de POP: POP = nemónico = sitio físico. 1 POP → N nodos. Servicios MPLS no pertenecen a un POP.

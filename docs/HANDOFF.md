@@ -26,6 +26,56 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
   tokens informados y verificaciones de Codex.
 
+## M7b · Candidato instalable local 0.13.0-rc.2
+
+- Artefacto `dist/zt-nms-0.13.0-rc.2-offline.tar.gz`, 1 101 641 567 bytes.
+  SHA-256 `e47492a190feddee472a869520b7854f94334902cf0db5ac095e01d424e72610`.
+  Manifiesto del commit `e6db9aefa4c79796ae3c728e22d793873e22ee9f` con
+  las imágenes exactas. `0959185` incorpora procedencia, `4f0d3ba`
+  aísla los recursos y `e6db9ae` conserva permisos de archivos del código.
+  El paquete base sigue en 0.12.0. La imagen y el instalador reportan el RC.
+  El tar normaliza su metadato desde Git. Falta demostrar identidad
+  binaria entre builds con dependencias externas resueltas por separado.
+- `rc.1` queda conservado como intento fallido. `make test-install` salió
+  2 porque un `umask 077` heredado quitó al UID 10001 acceso a
+  `alerts/default.yaml`. La prueba de lectura de `rc.2` salió 0, con modo
+  664. La verificación de colisión con la versión histórica salió 2 y no
+  cambió su artefacto.
+- El histórico 0.12.0 pasó SHA-256 (0). Su imagen se creó a las 19:18:35
+  del 18-11-2026, con HEAD en `6abf61fa72ac64a6bfdbeb652d79c9df2ad61130`
+  según el reflog. El tag `v0.12.0` apunta a `f92b1f8`. El tar carece de
+  etiqueta de revisión, por lo que no certifica que ese árbol estuviera
+  limpio. Falta el `.env` con la clave de la instalación histórica.
+  Actualización y respaldo previo de esa instalación sin ejecutar.
+- `make bundle VERSION=0.13.0-rc.2`, checksum externo y
+  `make test-install VERSION=0.13.0-rc.2`: 0. El proyecto
+  `zt-m7b-rc2` usó el motor Docker temporal `zt-m7b-rc2-engine`, red
+  interna `zt-m7b-rc2-isolated`, volumen `zt-m7b-rc2_pgdata` y puertos
+  18480 web, 15433 PostgreSQL en loopback y 21162 traps. El motor
+  expuso solo su socket Unix. Se comprobó falta de acceso a Internet.
+- Instalación limpia y restauración recibieron HTTP 200 de
+  `/health/ready`, con migraciones `exited 0`. Una prueba E2E inicial y
+  otra posterior pasaron. Se tomó respaldo, se recreó exclusivamente el
+  volumen de ensayo y se restauraron usuarios, documento, búsqueda y
+  auditoría. El `.env` conservó su contenido byte a byte. API, worker,
+  poller y trapd descifraron la credencial SNMP de prueba con cero fallos.
+  La actualización y el rollback de versión siguen sin ensayar.
+- Se retiró el motor temporal con su volumen y su red. Se compararon IDs
+  de API y PostgreSQL, imágenes en uso y nombres de volúmenes antes y
+  después. Desarrollo :8480 y demo :8496 conservaron HTTP 200. Espacio
+  disponible, 22 832 398 336 bytes en el preflight,
+  23 693 103 104 antes del build final y 23 431 249 920 al terminar.
+  El presupuesto previo para construir y ensayar fue 12 GiB.
+- Antigravity hizo una sola revisión de recuperación con Gemini 3.8
+  Flash Medium, `job-1795325001166-620152053`, resultado `succeeded`,
+  27 244 tokens. Confirmó las comprobaciones de respaldo no vacío y
+  el alcance de limpieza por IDs. Codex verificó que el aislamiento
+  depende también del motor separado, porque Compose conserva nombres
+  de contenedor fijos. El restaurador todavía descarta el código directo
+  de `pg_restore` y evalúa sus diagnósticos. La prueba positiva valida
+  la recuperación ensayada. Queda pendiente un ensayo de fallo abrupto
+  antes de usar ese procedimiento en producción.
+
 ## Topología · Cierre del detalle contextual
 
 El panel existente de nodo devuelve Resumen y hasta diez registros
