@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from copy import deepcopy
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -42,6 +43,10 @@ def follow_snapshot(page, base, data, failure):
 
 
 def capture(page, label):
+    canvas = page.locator("#cy").bounding_box()
+    if canvas:
+        page.mouse.move(canvas["x"] + 4, canvas["y"] + 8)
+    page.mouse.move(0, 0)
     page.evaluate("document.scrollingElement.scrollTop = 0")
     page.screenshot(path=f"/shots/{label}.png", full_page=True)
 
@@ -72,14 +77,90 @@ def summary(page, label):
     expect(page.get_by_role("tabpanel", name="Resumen", exact=True)).to_contain_text(label)
 
 
+def check_demo_links(page):
+    links = page.evaluate("""testTopology.edges('[neighbour_id]').map(e =>
+        [e.source().data('label'), e.target().data('label')].sort().join(' / '))""")
+    assert {
+        "PE-RAN-LAB1 / PE-RAN-LAB2",
+        "CSG-ATN-LAB-TXL03 / PE-RAN-LAB1",
+        "CSG-ATN-LAB-TXL03 / PE-RAN-LAB2",
+    } <= set(links)
+
+
+def check_parallel_paths(context, base, data):
+    fixture = deepcopy(data)
+    graph_path = "/api/v1/topology/graph?isolated=1&view=map"
+    graph = json.loads(fixture["pages"][graph_path]["body"])
+    nodes = graph["elements"]["nodes"]
+    pe = [node["data"]["id"] for node in nodes if node["data"]["label"].startswith("PE-RAN-")]
+    edges = graph["elements"]["edges"]
+    original = next(
+        edge for edge in edges if {edge["data"]["source"], edge["data"]["target"]} == set(pe)
+    )
+    synthetic = deepcopy(original)
+    synthetic["data"].update(
+        id="fixture-parallel",
+        source=original["data"]["target"],
+        target=original["data"]["source"],
+        label="Puertos sintéticos del fixture",
+    )
+    synthetic["data"].pop("neighbour_id")
+    edges.append(synthetic)
+    fixture["pages"][graph_path]["body"] = json.dumps(graph)
+    page = context.new_page()
+    follow_snapshot(page, base, fixture, [None])
+    page.goto(f"{base}/m/topology/")
+    expect(page.locator("#topo-shell")).to_have_class(re.compile("topo-ready"))
+    page.locator("h1").evaluate(
+        "(el) => { el.textContent += ' · Fixture sintético de paralelos'; }"
+    )
+    actual = original["data"]["id"]
+    midpoints, offsets = page.evaluate(
+        """ids => {
+        const links = ids.map(id => testTopology.getElementById(id));
+        return [links.map(edge => edge.renderedMidpoint()),
+                links.map(edge => edge.data('parallelOffset'))];
+    }""",
+        [actual, "fixture-parallel"],
+    )
+    assert len(set(offsets)) == 2
+    assert sum(offsets) == 0
+    assert abs(midpoints[0]["y"] - midpoints[1]["y"]) > 6, midpoints
+    capture(page, "fixture-paralelos-1440")
+
+    site_id = next(node["data"]["site_id"] for node in nodes if node["data"]["id"] == pe[0])
+    tap(page, f"site:{site_id}", mouse=False)
+    page.get_by_role("button", name="Contraer sitio").click()
+    bundle = page.evaluate(
+        """original => testTopology.edges('.bundled').filter(edge =>
+        edge.data('members').some(link => link.id === original)).first().id()""",
+        actual,
+    )
+    members, label = page.evaluate(
+        """id => {
+        const link = testTopology.getElementById(id);
+        return [link.data('members').map(member => member.id), link.style('label')];
+    }""",
+        bundle,
+    )
+    assert set(members) == {actual, "fixture-parallel"}
+    assert label == "\u00d72"
+    tap(page, bundle, mouse=False)
+    summary(page, "2 enlaces guardados")
+    expect(page.locator("#detail li")).to_have_count(2)
+    capture(page, "fixture-resumen-x2-1440")
+    page.close()
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     repro = os.environ.get("ZTNMS_TOPO_REPRO") == "1"
     environments = ((8496, "demo"),) if repro else ((8480, "desarrollo"), (8496, "demo"))
+    widths = tuple(map(int, os.environ.get("ZTNMS_TOPO_WIDTHS", "1440,1040,390").split(",")))
     for port, name in environments:
         base = f"http://127.0.0.1:{port}"
         data = json.loads(Path(f"/readout/{name}.json").read_text())
-        for width in (1440,) if repro else (1440, 1040, 390):
+        for width in (1440,) if repro else widths:
             print(f"Chromium {name} {width}")
             context = browser.new_context(viewport={"width": width, "height": 1000})
             context.add_init_script(HOOK)
@@ -106,6 +187,8 @@ with sync_playwright() as playwright:
                 expect(page.locator("#topo-empty")).to_be_visible()
                 expect(page.locator("#topo-panel")).to_be_hidden()
                 assert not errors, errors
+                if width == 1440:
+                    capture(page, "desarrollo-vacio-1440")
                 context.close()
                 continue
 
@@ -121,9 +204,17 @@ with sync_playwright() as playwright:
                 )
                 continue
 
+            check_demo_links(page)
+            capture(page, f"{name}-general-{width}")
             site = element_id(page, "node.site-group")
             tap(page, site)
             summary(page, "Disponibilidad guardada")
+            if width == 1440:
+                capture(page, f"{name}-sitio-{width}")
+                atn = element_id(page, 'node[label = "CSG-ATN-LAB-TXL03"]')
+                tap(page, atn)
+                summary(page, "CSG-ATN-LAB-TXL03")
+                capture(page, f"{name}-atn-{width}")
             page.evaluate("(url) => { window.testDelayEndpoint = url; }", endpoint)
             tap(page, node)
             summary(page, "Cargando nodo")
@@ -216,5 +307,7 @@ with sync_playwright() as playwright:
             expect(page.locator("#topo-context-prompt")).to_be_visible()
             assert not page.evaluate("testTopology.elements(':selected, .detail-selected').length")
             assert not errors, errors
+            if width == 1440:
+                check_parallel_paths(context, base, data)
             print(f"PASS {name} {width}: selección, paneles HTTP, fullscreen, Escape y navegación")
             context.close()

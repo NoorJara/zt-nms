@@ -3,19 +3,19 @@
  * the network goes through textContent: nothing from a device is ever written as HTML. */
 (function () {
   "use strict";
-  var COLORS = { up: "#158050", down: "#c34047", warning: "#b46d13", unmonitored: "#8495a8", external: "#8495a8" };
+  var RINGS = { up: "#219362", down: "#d04d54", warning: "#c88624", closed: "#718da8", unknown: "#a0a9b8" };
   var ROOT = "view:network";
-  var ICONS = {
-    root: "#32495f",
-    site: "#196875",
-    router: "#5d49b5",
-    switch: "#087a74",
-    aggregation: "#176b85",
-    radio: "#865714",
-    transport: "#865714",
-    external: "#5d6c7f",
-    server: "#506a83",
-    unknown: "#556881"
+  var MARKERS = {
+    root: { color: "#21596e", size: 49, glyph: "scope" },
+    site: { color: "#219a95", size: 44 },
+    router: { color: "#8052c9", size: 39 },
+    switch: { color: "#347ac6", size: 39 },
+    aggregation: { color: "#d87837", size: 39 },
+    radio: { color: "#ce608c", size: 39 },
+    external: { color: "#8893a4", size: 34 },
+    inferred: { color: "#8893a4", size: 34, glyph: "site" },
+    server: { color: "#268eaf", size: 39 },
+    unknown: { color: "#757f90", size: 39 }
   };
   var markerCache = new Map();
   var symbols = new Map();
@@ -211,9 +211,12 @@
       parallels.get(key).push(item);
     });
     parallels.forEach(function (pair) {
+      pair.sort(function (a, b) { return a.data.id.localeCompare(b.data.id); });
       pair.forEach(function (item, index) {
-        var d = item.data;
-        item.data = { ...d, curve: (13 + index * 15) * (d.source < d.target ? 1 : -1) };
+        item.data = {
+          ...item.data,
+          parallelOffset: (index - (pair.length - 1) / 2) * 26
+        };
       });
     });
     return { nodes: nodes, edges: drawEdges };
@@ -296,6 +299,7 @@
     cy.layout(opts).run();
     if (name === "breadthfirst") { spaceLevels(); }
     else { map.style.removeProperty("--topo-map-height"); }
+    routeEdges();
     fitMap();
   }
 
@@ -307,12 +311,21 @@
       levels.get(y).push(node);
     });
     var perRow = narrowMap.matches ? 2 : Math.max(2, Math.floor((cy.width() - 80) / 145));
-    var gapX = narrowMap.matches ? 138 : cy.nodes().length <= 12 ? 174 : 148;
-    var gapY = 90;
+    var gapX = narrowMap.matches ? 150 : cy.nodes().length <= 12 ? 210 : 154;
+    var gapY = 96;
     var row = 0;
     cy.batch(function () {
       Array.from(levels.keys()).sort(function (a, b) { return a - b; }).forEach(function (y) {
-        var nodes = levels.get(y).sort(function (a, b) { return a.position("x") - b.position("x"); });
+        function anchor(node) {
+          var parent = cy.getElementById(siteKey(node.data()) || "");
+          if (parent.length) { return parent.position("x"); }
+          if (node.data("status") === "external") {
+            var neighbour = node.neighborhood("node").first();
+            if (neighbour.length) { return neighbour.position("x"); }
+          }
+          return node.position("x");
+        }
+        var nodes = levels.get(y).sort(function (a, b) { return anchor(a) - anchor(b); });
         nodes.forEach(function (node, i) {
           var inRow = Math.min(perRow, nodes.length - perRow * Math.floor(i / perRow));
           node.position({
@@ -325,6 +338,26 @@
     });
     map.style.setProperty("--topo-map-height", Math.min(800, 130 + row * 66) + "px");
     cy.resize();
+  }
+
+  function routeEdges() {
+    cy.batch(function () {
+      cy.edges().forEach(function (edge) {
+        var forward = edge.data("source") < edge.data("target");
+        var from = (forward ? edge.source() : edge.target()).position();
+        var to = (forward ? edge.target() : edge.source()).position();
+        var dx = to.x - from.x;
+        var dy = to.y - from.y;
+        var bend = 0;
+        if (Math.abs(dy) < 12 && Math.abs(dx) > 260) {
+          bend = Math.sign(dx) * 98;
+        } else if (Math.abs(dx) > 30) {
+          bend = Math.sign(dx * dy) * Math.min(22, Math.abs(dx) / 7);
+        }
+        if (edge.hasClass("membership")) { bend *= 0.55; }
+        edge.data("curve", (bend + edge.data("parallelOffset")) * (forward ? 1 : -1));
+      });
+    });
   }
 
   function fitMap() {
@@ -435,6 +468,7 @@
     });
     renderPicker(elements, projection);
     if (layoutNeeded || nodeCountChanged || addedNodes || memberPositions.size) { layout(); }
+    else { routeEdges(); }
     layoutNeeded = false;
     highlight();
     drawImpact();
@@ -577,6 +611,7 @@
       full.title = label;
       full.disabled = !active && !visibleNodes;
       cy.resize();
+      routeEdges();
       fitMap();
     });
   }
@@ -790,46 +825,50 @@
 
   function markerType(d) {
     if (d.id === ROOT) { return "root"; }
-    if (d.id.startsWith("site:") || d.status === "pop") { return "site"; }
+    if (d.id.startsWith("site:")) { return "site"; }
+    if (d.status === "pop") { return "inferred"; }
     if (d.status === "external") { return "external"; }
     if (d.role === "servidor" || d.tipo === "SERVER") { return "server"; }
     if (d.tipo === "R6K") { return "radio"; }
     if (["ATN", "ACSR"].includes(d.tipo) || d.role === "agregacion") { return "aggregation"; }
     if (["P", "PE"].includes(d.role) || d.tipo === "PE") { return "router"; }
-    if (d.role === "transporte") { return "transport"; }
     if (d.role === "acceso") { return "switch"; }
     return "unknown";
   }
 
-  function badge(value, y, color) {
-    if (!value) { return ""; }
-    var text = value > 99 ? "99+" : String(value);
-    return '<rect x="40" y="' + y + '" width="21" height="14" rx="7" fill="' + color +
-      '" stroke="white"/><text x="50.5" y="' + (y + 10) +
-      '" fill="white" font-family="sans-serif" font-size="9" font-weight="700" text-anchor="middle">' +
-      text + '</text>';
+  function markerSize(node) {
+    return MARKERS[markerType(node.data())].size;
   }
 
   function marker(node) {
     var d = node.data();
     var type = markerType(d);
-    var count = type === "site" && d.members ? d.members.length : 0;
-    var alerts = Object.values(d.alerts || {}).reduce(function (total, n) { return total + n; }, 0);
-    var ring = type === "root" ? "#718699" : COLORS[d.status] || COLORS.unmonitored;
-    // Key on the displayed values, so varied inventory sizes share a bounded set of icons.
-    var bits = [type, ring, Boolean(d.collection_closed), Math.min(count, 100), Math.min(alerts, 100)];
-    var key = bits.join(":");
+    var spec = MARKERS[type];
+    var alerts = Math.min(100, Object.values(d.alerts || {}).reduce(function (total, n) { return total + n; }, 0));
+    var ring = RINGS[d.collection_closed ? "closed" : d.status] || RINGS.unknown;
+    var key = [type, ring, alerts].join(":");
     if (!markerCache.has(key)) {
-      var glyph = symbols.get(type === "root" ? "scope" : type === "transport" ? "radio" : type);
-      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="62" height="52" viewBox="0 0 62 52">' +
-        '<circle cx="29" cy="26" r="22" fill="white" stroke="' + ring + '" stroke-width="2.5"' +
-        (d.collection_closed ? ' stroke-dasharray="3 2"' : '') + '/>' +
-        '<circle cx="29" cy="26" r="18" fill="' + ICONS[type] + '"/>' +
-        '<g transform="translate(17 14)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-        (glyph || "") + '</g>' +
-        badge(count, 1, "#32495f") + badge(alerts, 36, "#a64821") + '</svg>';
+      var center = spec.size / 2;
+      var glyphSize = spec.size * 0.56;
+      var origin = center - glyphSize / 2;
+      var glyph = symbols.get(spec.glyph || type);
+      var imageSize = spec.size + 10;
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + imageSize + '" height="' +
+        imageSize + '" viewBox="-5 -5 ' + imageSize + ' ' + imageSize + '">' +
+        '<circle cx="' + center + '" cy="' + center + '" r="' + (center - 1) + '" fill="' + spec.color +
+        '" stroke="' + ring + '" stroke-width="1.7"/>' +
+        '<g transform="translate(' + origin + ' ' + origin + ') scale(' + (glyphSize / 24) +
+        ')" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        (glyph || "") + '</g>';
+      if (alerts) {
+        var x = spec.size - 6;
+        var count = alerts === 100 ? "99+" : String(alerts);
+        svg += '<rect x="' + (x - 7) + '" y="-3" width="16" height="13" rx="6" fill="#9b4150" stroke="white"/>' +
+          '<text x="' + (x + 1) + '" y="6.4" fill="white" font-family="sans-serif" font-size="8" font-weight="700" text-anchor="middle">' +
+          count + '</text>';
+      }
       if (markerCache.size >= 256) { markerCache.delete(markerCache.keys().next().value); }
-      markerCache.set(key, "data:image/svg+xml," + encodeURIComponent(svg));
+      markerCache.set(key, "data:image/svg+xml," + encodeURIComponent(svg + '</svg>'));
     }
     return markerCache.get(key);
   }
@@ -842,24 +881,30 @@
       minZoom: 0.15, maxZoom: 3,
       style: [
         { selector: "node", style: {
-          "background-opacity": 0, "background-image": marker, "background-fit": "contain",
+          shape: "ellipse", "background-opacity": 0, "background-image": marker, "background-fit": "none",
+          "background-width": function (n) { return markerSize(n) + 10; },
+          "background-height": function (n) { return markerSize(n) + 10; },
+          "background-clip": "none", "bounds-expansion": 5, "z-index": 3,
           label: function (n) { return shortLabel(n.data("label") || "", narrowMap.matches ? 15 : 21); },
           color: "#172b38", "font-size": 12, "font-weight": 650,
-          "text-wrap": "none", "text-valign": "bottom", "text-margin-y": 2,
-          width: 62, height: 52, "border-width": 0 } },
+          "text-wrap": "none", "text-valign": "bottom", "text-margin-y": 5,
+          "text-background-color": "#f3f7fb", "text-background-opacity": 1,
+          "text-background-padding": 2, "text-background-shape": "roundrectangle",
+          width: markerSize, height: markerSize, "border-width": 0 } },
         { selector: "node.visual-root", style: { "font-size": 14, "font-weight": 750 } },
         { selector: ".impact-context", style: { opacity: 0.2 } },
         { selector: "node.context", style: { opacity: 0.55 } },
         { selector: "edge", style: {
-          width: 1.5, "curve-style": "unbundled-bezier",
+          width: 2, "curve-style": "unbundled-bezier", "z-index": 1,
+          "source-distance-from-node": 3, "target-distance-from-node": 3,
           "control-point-distances": "data(curve)", "control-point-weights": 0.5, "line-color": function (e) { return EDGE[e.data("state")] || EDGE.unknown; },
           "target-arrow-shape": "none" } },
         { selector: "edge.membership", style: {
-          "line-color": "#a6b9c4", "line-style": "dashed", width: 1, "z-index": 0
+          "line-color": "#aebdca", "line-style": "dashed", "line-dash-pattern": [3, 5], width: 1, "z-index": 0
         } },
         { selector: "edge.scope-branch", style: { "line-color": "#91a4b6", "line-style": "dashed", "events": "no" } },
         { selector: "edge.stale", style: { "line-color": "#8d9cb1", "line-style": "dashed" } },
-        { selector: "edge.descriptor", style: { "line-style": "dashed", width: 1.5, "line-dash-pattern": [4, 4] } },
+        { selector: "edge.descriptor", style: { "line-style": "dashed", width: 1.6, "line-dash-pattern": [7, 4, 2, 4] } },
         { selector: "edge.oneway", style: { "line-style": "dotted" } },
         // Transport layer (M11): dotted, thicker, round dots. The colour is the state's, as always.
         { selector: "edge.transport", style: { "line-style": "dotted", width: 2, "line-cap": "round", "line-dash-pattern": [1, 7] } },
@@ -867,15 +912,25 @@
         { selector: "edge.down", style: { width: 3, "line-style": "solid" } },
         { selector: "edge.down.oneway, edge.transport.down", style: { "line-style": "dotted" } },
         { selector: "edge.stale.down, edge.descriptor.down", style: { "line-style": "dashed" } },
-        { selector: "edge.bundled", style: { "line-style": "dashed", "line-dash-pattern": [8, 4, 2, 4] } },
+        { selector: "edge.bundled", style: {
+          width: 3, "line-color": "#657b98", "line-style": "dashed", "line-dash-pattern": [9, 5],
+          label: function (e) { return "×" + e.data("members").length; },
+          color: "#425876", "font-size": 11, "font-weight": 700,
+          "text-background-color": "#f3f7fb", "text-background-opacity": 1,
+          "text-background-padding": 3, "text-background-shape": "roundrectangle"
+        } },
         { selector: "edge.search-hit", style: { "overlay-color": "#175cd3", "overlay-opacity": 0.22 } },
         { selector: "node.search-hit", style: { "border-color": "#175cd3", "border-width": 4 } },
         { selector: ".search-context", style: { opacity: 0.3 } },
-        { selector: ".selection-context, .hover-context", style: { opacity: 0.42 } },
-        { selector: ".detail-selected", style: { "border-color": "#175cd3", "border-width": 4, "overlay-opacity": 0.08 } }
+        { selector: ".hover-context", style: { opacity: 0.68 } },
+        { selector: "node.selection-context", style: { opacity: 0.78 } },
+        { selector: "edge.selection-context", style: { opacity: 0.58 } },
+        { selector: "node.detail-selected", style: { "underlay-color": "#497fc4", "underlay-padding": 5, "underlay-opacity": 0.24, "underlay-shape": "ellipse" } },
+        { selector: "edge.detail-selected", style: { "line-color": "#175cb5", "underlay-color": "#4a8bdb", "underlay-opacity": 0.17, "underlay-padding": 3, "z-index": 2 } }
       ]
     });
     var tip = document.getElementById("cy-tip");
+    cy.on("dragfree", "node", routeEdges);
     cy.on("mouseover", "node, edge", function (evt) {
       if (panel.hidden) { emphasize(evt.target, "hover-context"); }
       var d = evt.target.data();

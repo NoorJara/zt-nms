@@ -26,6 +26,37 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
   tokens informados y verificaciones de Codex.
 
+## Topología · Iconos y rutas visuales
+
+La raíz, los sitios, los PE, el ATN y los vecinos externos se distinguen
+por su silueta Tabler, tamaño y color. Un aro fino representa el estado
+guardado o el horario de recolección. Cada marcador admite una sola
+insignia de alertas. El sprite local sigue fijado en Tabler 3.34.1, MIT.
+
+La leyenda diferencia pertenencia, LLDP, inferencia y enlaces resumidos.
+Las curvas paralelas se separan simétricamente y los resúmenes muestran
+`×N` a partir de los miembros existentes, con los puertos en el detalle.
+El triángulo PE-RAN-LAB1, PE-RAN-LAB2 y CSG-ATN-LAB-TXL03 pertenece a la
+demo. Las capturas de paralelos y `×2` usan un fixture rotulado que agrega
+un enlace solo a la respuesta en Chromium, sin escribir en PostgreSQL.
+Capturas en `dist/proofs/topology-markers-final/`. Reproducción:
+`bash scripts/test_browser_topology_selection.sh dist/proofs/topology-markers-final`.
+
+Antigravity excluido por alcance visual. Codex comparó las referencias
+locales y las capturas. Chromium registró `PASS` a 1440 y 1040 px en
+la demo. El lanzador de la corrida completa terminó con 143 al llegar
+a móvil. La repetición focal `ZTNMS_TOPO_WIDTHS=390` confirmó la demo
+y el estado vacío en desarrollo (salida 0). La prueba estática
+`test_topology_frontend.py`
+deja 3 aprobadas y 1 fallo (salida 1). Se reprodujo la misma aserción
+sobre el JavaScript de `20cfe6f`: el panel inserta un fragmento HTML
+servido por la aplicación. Esta comprobación está fuera del ajuste
+visual; se conserva la prueba para revisar ese contrato por separado.
+Construcción y despliegue (0) en :8480 y :8496 con readiness HTTP 200,
+base y migraciones en `ok`. Contenedores y volúmenes de PostgreSQL
+conservados. Imagen
+`sha256:ccf1a1881c01aa5b5eacc43925efedf23d47f80e16777338a56d3b3050e34482`.
+
 ## Topología · Selección, detalle y pantalla completa
 
 El mapa y el panel comparten la selección. Cerrar el detalle quita el

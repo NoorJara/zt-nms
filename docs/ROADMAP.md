@@ -413,7 +413,9 @@ selección al salir. Los estados vacío y filtrado tienen acciones propias.
 La selección, el resaltado y el panel comparten estado. Resumen muestra
 la carga o el error HTTP y las respuestas tardías se descartan tras un
 cambio de selección. El cierre funcional se verificó en la demo a
-1440, 1040 y 390 px. Los pendientes de M13 son funcionales.
+1440, 1040 y 390 px. El ajuste posterior distingue función y estado
+en los marcadores, separa curvas paralelas y cuenta sus miembros en
+la vista resumida. Los pendientes de M13 son funcionales.
 
 ### Evolución obligatoria de M13 · Topología de enrutamiento y servicios (pendiente)
 

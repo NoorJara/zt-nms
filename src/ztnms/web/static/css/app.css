@@ -490,7 +490,9 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .topo-context-prompt { margin: .4rem 0 0; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .topo-edge-key { display: inline-flex; align-items: center; gap: .35rem; }
 .topo-group-key { width: 1.5rem; border-top: 1px dashed #91a4b6; }
-.topo-bundle-key { width: 1.5rem; border-top: 2px dashed var(--muted); }
+.topo-lldp-key { width: 1.5rem; border-top: 2px solid #26839a; }
+.topo-inferred-key { width: 1.5rem; border-top: 2px dashed #7456b3; }
+.topo-bundle-key { width: 1.5rem; border-top: 3px dashed #657b98; }
 .topo-context-tabs {
   display: flex; gap: .35rem; flex-wrap: wrap; align-items: center;
   padding-bottom: .55rem; margin-bottom: .55rem; border-bottom: 1px solid var(--border);
