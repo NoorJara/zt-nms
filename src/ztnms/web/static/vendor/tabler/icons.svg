@@ -52,13 +52,11 @@
     <path d="M14 16l1 0" />
     <path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16" />
   </symbol>
+  <!-- Wired router: zt-nms glyph for network topology, using the Tabler stroke grid. -->
   <symbol id="router" viewBox="0 0 24 24">
-    <path d="M3 13m0 2a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z" />
-    <path d="M17 17l0 .01" />
-    <path d="M13 17l0 .01" />
-    <path d="M15 13l0 -2" />
-    <path d="M11.75 8.75a4 4 0 0 1 6.5 0" />
-    <path d="M8.5 6.5a8 8 0 0 1 13 0" />
+    <path d="M12 9v-6m-2 2 2-2 2 2m-2 10v6m-2-2 2 2 2-2" />
+    <path d="M9 12h-6m2-2-2 2 2 2m10-2h6m-2-2 2 2-2 2" />
+    <circle cx="12" cy="12" r="3" />
   </symbol>
   <symbol id="aggregation" viewBox="0 0 24 24">
     <path d="M6 9a6 6 0 1 0 12 0a6 6 0 0 0 -12 0" />

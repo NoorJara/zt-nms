@@ -8,9 +8,11 @@
   var MARKERS = {
     root: { color: "#21596e", size: 49, glyph: "scope" },
     site: { color: "#219a95", size: 44 },
-    router: { color: "#8052c9", size: 39 },
-    switch: { color: "#347ac6", size: 39 },
-    aggregation: { color: "#d87837", size: 39 },
+    provider_edge: { color: "#8052c9", size: 43, glyph: "router" },
+    core_router: { color: "#8052c9", size: 43, glyph: "router" },
+    site_gateway: { color: "#347ac6", size: 37, glyph: "router" },
+    aggregation_extension: { color: "#d87837", size: 37, glyph: "switch" },
+    access_extension: { color: "#347ac6", size: 36, glyph: "switch" },
     radio: { color: "#ce608c", size: 39 },
     external: { color: "#8893a4", size: 34 },
     inferred: { color: "#8893a4", size: 34, glyph: "site" },
@@ -111,7 +113,7 @@
       var key = siteKey(d);
       if (!key) { return; }
       if (!sites.has(key)) {
-        sites.set(key, { id: key, label: d.site, members: [], alerts: {}, checked_at: null });
+        sites.set(key, { id: key, label: d.location_name || d.site, location_type: d.location_type, members: [], alerts: {}, checked_at: null });
       }
       var site = sites.get(key);
       site.members.push(d);
@@ -225,10 +227,13 @@
   function brief(d) {
     if (d.id === ROOT) { return "Red · Agrupación visual de los sitios en esta vista"; }
     if (d.id.startsWith("site:")) {
-      return [d.label, d.condition, d.members.length + " nodos", d.alertCount + " alertas abiertas",
+      return [d.label, d.location_type, d.condition, d.members.length + " nodos", d.alertCount + " alertas abiertas",
         d.verified + " con comprobación", dateLabel(d.checked_at)].join(" · ");
     }
-    return [d.label, d.mgmt_ip, d.site, d.vendor, d.model, d.tipo || d.role, STATUS[d.status],
+    return [d.label, d.mgmt_ip, d.functional_label,
+      "Ubicación: " + (d.location_name ? [d.location_name, d.location_type].filter(Boolean).join(" / ") : "Sin registrar"),
+      d.role_source_label ? "Fuente: " + d.role_source_label : "", d.role_evidence,
+      d.vendor, d.model, STATUS[d.status],
       d.collection_closed ? "Fuera de horario de métricas programadas" : "",
       d.node_id ? (d.sample_at ? "Última muestra: " + dateLabel(d.sample_at) : "Sin muestras") : "",
       d.alerts && Object.entries(d.alerts).map(function ([severity, n]) { return severity + " " + n; }).join(", ")
@@ -383,7 +388,7 @@
     if (node.id() === ROOT) { return 5; }
     if (node.id() === selectedId) { return 4; }
     if (node.hasClass("site-group")) { return 3; }
-    if (["P", "PE"].includes(node.data("role")) || node.data("tipo") === "PE") { return 2; }
+    if (["provider_edge", "core_router"].includes(node.data("functional_role"))) { return 2; }
     return node.data("node_id") ? 1 : 0;
   }
 
@@ -547,7 +552,7 @@
     detail.textContent = "";
     var h = document.createElement("h3"); h.textContent = d.label; detail.appendChild(h);
     var p = document.createElement("p"); p.className = "muted";
-    p.textContent = "Vecino LLDP que no está en zt-nms. Chassis " + d.chassis_id + (d.mgmt_ip ? " · IP " + d.mgmt_ip : "") + ". Lo ven: " + (d.seen_by || []).join(", ") + ".";
+    p.textContent = "Vecino LLDP que no está en zt-nms. Chassis " + d.chassis_id + (d.mgmt_ip ? " · IP " + d.mgmt_ip : "") + ". Lo ven: " + (d.seen_by || []).join(", ") + ". " + brief(d);
     detail.appendChild(p);
   }
 
@@ -827,13 +832,7 @@
     if (d.id === ROOT) { return "root"; }
     if (d.id.startsWith("site:")) { return "site"; }
     if (d.status === "pop") { return "inferred"; }
-    if (d.status === "external") { return "external"; }
-    if (d.role === "servidor" || d.tipo === "SERVER") { return "server"; }
-    if (d.tipo === "R6K") { return "radio"; }
-    if (["ATN", "ACSR"].includes(d.tipo) || d.role === "agregacion") { return "aggregation"; }
-    if (["P", "PE"].includes(d.role) || d.tipo === "PE") { return "router"; }
-    if (d.role === "acceso") { return "switch"; }
-    return "unknown";
+    return Object.hasOwn(MARKERS, d.functional_role) ? d.functional_role : "unknown";
   }
 
   function markerSize(node) {

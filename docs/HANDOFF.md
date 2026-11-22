@@ -26,6 +26,42 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
   tokens informados y verificaciones de Codex.
 
+## Topología · Función y ubicación de los equipos
+
+El backend centraliza la clasificación en `topology/classification.py`
+y entrega `functional_role`, `role_source`, `location_type` y
+`location_name`. El tooltip y Resumen muestran la misma función y
+evidencia. El lugar viene del sitio guardado. El nombre del equipo,
+la vecindad LLDP y las capacidades genéricas no determinan su función
+por sí solos.
+
+En demo, PE-RAN-LAB1 y PE-RAN-LAB2 tienen rol PE guardado.
+CSG-ATN-LAB-TXL03 tiene tipo ATN, familia `atn`, modelo Huawei
+ATN 910C-B y rol `acceso`. Su catálogo visto incluye base, interfaces,
+LLDP, MPLS, óptica y protocolos. Se visualiza como Extensión ATN de
+acceso. CSG-ACSR-LAB-TXL04 solo está observado por LLDP y se
+visualiza como vecino externo. Los sitios de la demo carecen de
+tipo de ubicación registrado. Los casos CSG y ACSR administrados se
+cubrieron en unitarias.
+
+Las 24 pruebas afectadas pasaron (0). La prueba estática ahora verifica
+que la única inserción HTML recibe fragmentos de las tres rutas fijas
+del servidor, con la protección de versión de la selección. Se mantuvo
+el renderizado y se conserva la comprobación de recursos locales.
+El intento de integración dentro del sandbox falló por permiso de socket
+(1); la repetición autorizada usó la base aislada `ztnms_test` (0).
+La corrida anterior con salida 143 había registrado PASS a 1440 y
+1040 px. El tramo de 390 px se comprobó aparte con salida 0. Chromium
+focal de clasificación (0) y capturas en
+`dist/proofs/topology-functional-roles/`. Antigravity excluido por
+alcance, sin trabajo ni consumo.
+
+Build y despliegue (0). Readiness HTTP 200 en :8480 y :8496, migraciones
+y bases en `ok`, con contenedores y volúmenes PostgreSQL conservados.
+Imagen `sha256:75a30bfc1d880982cb982368fbc8d8e33c5b8b248e51a17d45730f9363e6530a`.
+El siguiente trabajo de M13 depende de evidencia de OSPF real. M12
+también requiere el esquema y rutas de referencia del grafo real.
+
 ## Topología · Iconos y rutas visuales
 
 La raíz, los sitios, los PE, el ATN y los vecinos externos se distinguen

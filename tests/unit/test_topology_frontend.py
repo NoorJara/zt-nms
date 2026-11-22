@@ -1,5 +1,5 @@
 """No JS runtime is available here, so check the wiring of topology.js statically: every element id
-it looks up exists in the page, every URL it calls is a real route, and it never writes HTML."""
+it looks up exists in the page, and only server-rendered detail is inserted as HTML."""
 
 import re
 from pathlib import Path
@@ -32,11 +32,24 @@ def test_urls_called_by_the_script_are_routes() -> None:
     assert '@pages.get("/panel/link/{neighbour_id}")' in ROUTES
 
 
-def test_the_script_never_writes_html_and_loads_only_local_files() -> None:
-    # htmx swaps server-rendered (escaped) fragments; the script itself never assigns HTML
-    assert not re.search(r"\.(inner|outer)HTML\s*=", JS)
+def test_html_insertion_is_limited_to_the_server_detail_fragment() -> None:
+    sinks = re.findall(r"\b\w+\.(?:inner|outer)HTML\s*=[^;]*;", JS)
+    assert sinks == ["detail.innerHTML = html;"]
+    ajax = JS[JS.index("function ajax(") : JS.index("function wireControls(")]
+    assert 'fetch(url, { redirect: "error" })' in ajax
+    assert "return response.text();" in ajax
+    assert "if (version !== detailVersion) { return; }" in ajax
+    assert "detail.innerHTML = html;" in ajax
+    assert re.findall(r'ajax\("([^"]+)"', JS) == [
+        "/m/topology/panel/node/",
+        "/m/topology/panel/descriptor/",
+        "/m/topology/panel/link/",
+    ]
     assert "insertAdjacentHTML" not in JS
     assert "document.write" not in JS
+
+
+def test_the_page_loads_only_local_files() -> None:
     srcs = re.findall(r'src="([^"]+)"', ASSETS)
     assert srcs
     assert all(s.startswith("/static/") for s in srcs)

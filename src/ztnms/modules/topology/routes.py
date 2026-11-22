@@ -29,6 +29,7 @@ from ztnms.modules.cli.parsers.lldp import canon_if
 from ztnms.modules.topology import graph as graph_mod
 from ztnms.modules.topology import health as health_mod
 from ztnms.modules.topology import lldp
+from ztnms.modules.topology.classification import classify
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -165,7 +166,7 @@ async def node_panel(request: Request, db: DB, info: Reader, node_id: int) -> Re
         "topology/_panel_node.html",
         info,
         node=node,
-        site=site,
+        classification=classify(node, site),
         connections=node_connections(rows, node_id),
         observation_count=len(rows),
         can_refresh=_can_refresh(request, info),

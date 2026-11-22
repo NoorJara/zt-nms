@@ -29,6 +29,7 @@ from ztnms.core.models import (
 )
 from ztnms.modules.cli.parsers.lldp import canon_if
 from ztnms.modules.topology import health
+from ztnms.modules.topology.classification import classify
 
 STATUSES = ("up", "down", "warning", "unmonitored")
 
@@ -354,6 +355,13 @@ async def build_graph(
                     "chassis_id": r.remote_chassis_id,
                     "mgmt_ip": str(r.remote_mgmt_ip) if r.remote_mgmt_ip else None,
                     "status": "external",
+                    "functional_role": "external",
+                    "functional_label": "Vecino externo",
+                    "role_source": "discovered",
+                    "role_source_label": "Identificación descubierta",
+                    "role_evidence": "Vecindad LLDP",
+                    "location_type": None,
+                    "location_name": None,
                     "seen_by": [],
                 },
             )["seen_by"].append(nodes[r.node_id].label)
@@ -426,6 +434,7 @@ async def build_graph(
                     "label": n.label,
                     "mgmt_ip": str(n.mgmt_ip),
                     **evidence.get(n.id, {}),
+                    **classify(n, site),
                     "site_id": n.site_id,
                     "role": n.role,
                     "family": n.family,

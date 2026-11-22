@@ -4,9 +4,10 @@
   <section class="topo-evidence-card">
     <h3 id="topo-node-summary">Identidad</h3>
     <p><strong>{{ node.label }}</strong> · <code>{{ node.mgmt_ip }}</code></p>
-    {% if node.vendor or node.model or site %}
-    <p class="muted small">{{ node.vendor or '' }} {{ node.model or '' }}{% if site %} · {{ site.name }}{% endif %}</p>
-    {% endif %}
+    <p><strong>{{ classification.functional_label }}</strong></p>
+    <p class="muted small">Fuente: {{ classification.role_source_label }}{% if classification.role_evidence %} · {{ classification.role_evidence }}{% endif %}</p>
+    <p class="muted small">Ubicación: {{ classification.location_name or 'Sin registrar' }}{% if classification.location_type %} · {{ classification.location_type }}{% endif %}</p>
+    {% if node.vendor or node.model %}<p class="muted small">{{ node.vendor or '' }} {{ node.model or '' }}</p>{% endif %}
   </section>
   <section class="topo-evidence-card">
     <h3>Disponibilidad</h3>

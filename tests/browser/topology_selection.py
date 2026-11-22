@@ -152,6 +152,35 @@ def check_parallel_paths(context, base, data):
     page.close()
 
 
+def check_roles(page):
+    capture(page, "demo-funciones-1440")
+    for name, role, label, shot in (
+        ("PE-RAN-LAB1", "provider_edge", "Router PE · Provider Edge", "pe1"),
+        ("PE-RAN-LAB2", "provider_edge", "Router PE · Provider Edge", "pe2"),
+        ("CSG-ATN-LAB-TXL03", "access_extension", "Extensión ATN", "atn"),
+        ("CSG-ACSR-LAB-TXL04", "external", "Vecino externo", "externo"),
+    ):
+        node = element_id(page, f'node[label = "{name}"]')
+        evidence = page.evaluate("(id) => testTopology.getElementById(id).data()", node)
+        assert evidence["functional_role"] == role
+        assert evidence["functional_label"] == label
+        assert evidence["role_source"] in {"explicit", "discovered"}
+        if role != "external":
+            assert evidence["location_name"]
+            assert evidence["role_evidence"]
+        tap(page, node)
+        summary(page, label)
+        expect(page.get_by_role("tabpanel", name="Resumen", exact=True)).to_contain_text("Fuente:")
+        capture(page, f"demo-{shot}-1440")
+        print(
+            f"{name}: {role}, {evidence['role_source']}, {evidence['role_evidence']}, "
+            f"{evidence['location_name']}, {evidence['location_type']}"
+        )
+    tap(page, element_id(page, "node.site-group"))
+    summary(page, "Disponibilidad guardada")
+    capture(page, "demo-sitio-1440")
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     repro = os.environ.get("ZTNMS_TOPO_REPRO") == "1"
@@ -189,6 +218,12 @@ with sync_playwright() as playwright:
                 assert not errors, errors
                 if width == 1440:
                     capture(page, "desarrollo-vacio-1440")
+                context.close()
+                continue
+
+            if os.environ.get("ZTNMS_TOPO_ROLES") == "1":
+                check_roles(page)
+                assert not errors, errors
                 context.close()
                 continue
 
