@@ -7,6 +7,8 @@ Secrets never appear in logs or exceptions.
 
 from __future__ import annotations
 
+import asyncio
+import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -14,6 +16,7 @@ from enum import StrEnum
 from typing import Any
 
 from pysnmp.carrier.asyncio.dgram.udp import UdpAsyncioTransport
+from pysnmp.entity.rfc3413.cmdgen import GetCommandGenerator
 from pysnmp.hlapi.v3arch.asyncio import (
     CommunityData,
     ContextData,
@@ -35,6 +38,7 @@ from pysnmp.hlapi.v3arch.asyncio import (
     usmHMAC384SHA512AuthProtocol,
     usmHMACSHAAuthProtocol,
 )
+from pysnmp.hlapi.v3arch.asyncio.lcd import CommandGeneratorLcdConfigurator
 from pysnmp.proto import errind, rfc1902, rfc1905
 
 from ztnms.core.inventory import AuthProtocol, PrivProtocol, SecurityLevel, SnmpProfile, SnmpVersion
@@ -55,6 +59,8 @@ PRIV_PROTOCOLS = {
 }
 
 SNMP_PORT = 161
+_NUMERIC_OID = re.compile(r"[0-9]+(?:\.[0-9]+)+")
+_GET_CONFIG = CommandGeneratorLcdConfigurator()
 
 
 class ErrorKind(StrEnum):
@@ -342,14 +348,23 @@ class SnmpClient:
             timing.finish(started, time.monotonic())
 
     async def _get(self, oids: Sequence[str]) -> dict[str, str | int | None]:
-        err_ind, err_status, err_index, var_binds = await get_cmd(
-            self._engine,
-            self._auth,
-            await self._target(),
-            self._context,
-            *(ObjectType(ObjectIdentity(oid)) for oid in oids),
-            lookupMib=False,
-        )
+        target = await self._target()
+        if (
+            self.profile.version == SnmpVersion.V2C
+            and oids
+            and all(_NUMERIC_OID.fullmatch(oid) for oid in oids)
+        ):
+            result = await self._get_numeric(target, oids)
+        else:
+            result = await get_cmd(
+                self._engine,
+                self._auth,
+                target,
+                self._context,
+                *(ObjectType(ObjectIdentity(oid)) for oid in oids),
+                lookupMib=False,
+            )
+        err_ind, err_status, err_index, var_binds = result
         if err_ind:
             raise SnmpError(classify(err_ind), str(err_ind))
         if err_status:
@@ -357,6 +372,37 @@ class SnmpClient:
                 ErrorKind.ERROR_STATUS, f"{err_status.prettyPrint()} at {int(err_index)}"
             )
         return {str(name): to_python(value) for name, value in var_binds}
+
+    async def _get_numeric(self, target: UdpTransportTarget, oids: Sequence[str]) -> Any:
+        # Polling uses numeric OIDs already resolved by discovery. Passing wire
+        # varbinds avoids starting a MIB compiler for every fresh engine.
+        address, _params = _GET_CONFIG.configure(
+            self._engine, self._auth, target, self._context.contextName
+        )
+        future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+
+        def completed(
+            _engine: Any,
+            _handle: Any,
+            error: Any,
+            status: Any,
+            index: Any,
+            bindings: Any,
+            _context: Any,
+        ) -> None:
+            if not future.done():
+                future.set_result((error, status, index, bindings))
+
+        GetCommandGenerator().send_varbinds(
+            self._engine,
+            address,
+            self._context.contextEngineId,
+            self._context.contextName,
+            tuple((rfc1902.ObjectName(oid), rfc1905.unSpecified) for oid in oids),
+            completed,
+            None,
+        )
+        return await future
 
     async def walk(
         self,

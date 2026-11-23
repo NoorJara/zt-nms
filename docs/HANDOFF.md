@@ -66,6 +66,23 @@ distingue trabajos e ítems programados, admitidos, iniciados,
 completados y persistidos. Se comprobó el límite a 60 s con
 todos los offsets y ocho pruebas focales, salida 0.
 
+## M16 · Preparación de GET SNMP
+
+El perfil global con cProfile produjo tiempos inválidos al atravesar
+la ejecución asíncrona. La reproducción síncrona de diez motores y
+una resolución numérica por motor atribuyó 61,48 de 62,59 segundos
+de CPU a crear el compilador ASN.1. Se mantuvo el flujo de SNMPv3,
+las consultas simbólicas y el mecanismo de invalidación de credenciales.
+Solo los GET v2c con todos los OID numéricos pasan directamente los
+varbinds al generador de mensajes.
+
+Con el arnés anclado y sin perfilador, cuatro shards recogieron
+8.000/8.000 muestras con dos rondas por destino, p95 de cadencia
+61,65 s, p95 de atraso 2,11 s y cero errores, timeouts o duplicados.
+Se conservó el presupuesto de 16 lecturas y 20 conexiones.
+El muestreo de CPU por proceso y trabajo queda disponible en el
+arnés. La capacidad sostenida y los equipos reales siguen pendientes.
+
 ## M16 · Checkpoint de cuatro shards
 
 Cuatro procesos de 250 destinos, cupo 4 cada uno, con el mismo

@@ -85,3 +85,78 @@ async def test_fresh_client_after_credential_change_uses_a_separate_engine() -> 
         assert new._engine is not old._engine
         assert new.profile is replacement
         assert new._auth is not old._auth
+
+
+@pytest.mark.parametrize("indication", [None, errind.requestTimedOut])
+async def test_numeric_v2c_uses_wire_bindings_without_mib_resolution(
+    monkeypatch: pytest.MonkeyPatch, indication: object
+) -> None:
+    oid = "1.3.6.1.2.1.1.3.0"
+    profile = profile_from_fields(name="test", version=SnmpVersion.V2C, community="fixture")
+
+    async def no_mib_lookup(*_args, **_kwargs):
+        pytest.fail("the numeric GET must avoid the symbolic binding resolver")
+
+    async def target(_client):
+        return object()
+
+    class Generator:
+        def send_varbinds(self, engine, address, _engine_id, _name, bindings, callback, context):
+            assert address == "test-address"
+            assert [(str(name), value) for name, value in bindings] == [(oid, rfc1905.unSpecified)]
+            callback(
+                engine,
+                1,
+                indication,
+                0,
+                0,
+                [(rfc1902.ObjectName(oid), rfc1902.TimeTicks(42))],
+                context,
+            )
+
+    monkeypatch.setattr(c.SnmpClient, "_target", target)
+    monkeypatch.setattr(c, "get_cmd", no_mib_lookup)
+    monkeypatch.setattr(c, "GetCommandGenerator", Generator)
+    monkeypatch.setattr(c._GET_CONFIG, "configure", lambda *_args: ("test-address", "params"))
+    async with c.SnmpClient("127.0.0.1", profile) as client:
+        if indication is None:
+            assert await client.get([oid]) == {oid: 42}
+            assert client.reusable
+        else:
+            with pytest.raises(c.SnmpError) as caught:
+                await client.get([oid])
+            assert caught.value.kind == c.ErrorKind.TIMEOUT
+            assert not client.reusable
+
+
+@pytest.mark.parametrize(
+    ("version", "oid"),
+    [
+        (SnmpVersion.V2C, "sysUpTime.0"),
+        (SnmpVersion.V3, "1.3.6.1.2.1.1.3.0"),
+    ],
+)
+async def test_symbolic_and_v3_requests_keep_existing_get_path(
+    monkeypatch: pytest.MonkeyPatch, version: SnmpVersion, oid: str
+) -> None:
+    profile = profile_from_fields(
+        name="test",
+        version=version,
+        community="fixture",
+        username="fixture",
+        security_level=SecurityLevel.NO_AUTH_NO_PRIV,
+    )
+    replies = []
+
+    async def target(_client):
+        return object()
+
+    async def get_cmd(*_args, **kwargs):
+        replies.append(kwargs["lookupMib"])
+        return None, 0, 0, ()
+
+    monkeypatch.setattr(c.SnmpClient, "_target", target)
+    monkeypatch.setattr(c, "get_cmd", get_cmd)
+    async with c.SnmpClient("127.0.0.1", profile) as client:
+        assert await client.get([oid]) == {}
+    assert replies == [False]

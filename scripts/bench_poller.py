@@ -49,6 +49,7 @@ bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 
 import asyncpg  # noqa: E402
+from bench_cpu import PERIOD_S, CpuSampler, job_context  # noqa: E402
 from bench_window import BenchmarkWindow  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
@@ -110,7 +111,9 @@ async def database_metrics(settings: Settings) -> dict[str, int]:
     try:
         row = await conn.fetchrow("""
             SELECT pg_database_size(datname) AS bytes, xact_commit, xact_rollback,
-                   blks_read, blks_hit, temp_bytes, deadlocks
+                   blks_read, blks_hit, temp_bytes, deadlocks,
+                   (SELECT count(*) FROM pg_stat_activity
+                    WHERE datname = current_database() AND pid <> pg_backend_pid()) AS other_connections
             FROM pg_stat_database WHERE datname = current_database()
         """)
         if row is None:
@@ -138,9 +141,11 @@ async def main(args: argparse.Namespace) -> int:
     settings = Settings()
     if settings.db_host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError("run the lab benchmark against a local PostgreSQL server")
+    if args.profile_cpu and not args.shards:
+        raise ValueError("--profile-cpu requires --shards")
     if args.shards and (args.live_lab or args.timeout_nodes or settings.poller_max_inflight % 4):
         raise ValueError(
-            "four shards require isolated responders and a concurrency divisible by four"
+            "shard comparison requires isolated responders and evenly divisible concurrency"
         )
     if not 0 <= args.timeout_nodes < args.nodes <= 1000:
         raise ValueError("require 0 <= timeout nodes < nodes <= 1000")
@@ -366,6 +371,13 @@ class ObservedPoller(Poller):
         self._event(job, "admitted")
         super()._admit(job)
 
+    async def _one(self, job: NodeJob, queued_at: float) -> None:
+        binding = job_context.set(self.job_ids[id(job.trace)])
+        try:
+            await super()._one(job, queued_at)
+        finally:
+            job_context.reset(binding)
+
     def _event(self, job: NodeJob, event: str, **details: object) -> None:
         at = datetime.now(UTC)
         append_json(
@@ -436,6 +448,9 @@ class ObservedPoller(Poller):
             read_ms=res.read_ms,
             process_ms=res.process_ms,
             persist_ms=res.persist_ms,
+            persist_finish_phase=self.window.phase(res.sql_committed_at)
+            if res.sql_committed_at
+            else None,
             wall_ms=res.wall_ms,
             pool_ms=res.pool_ms,
             sql_ms=res.sql_ms,
@@ -803,7 +818,12 @@ async def anchor_window(engine, interval_s: int, rounds: int) -> tuple[Benchmark
 
 
 async def shard_process(
-    db_name: str, index: int, limit: int, start: float, window: BenchmarkWindow, out: Path
+    db_name: str,
+    index: int,
+    limit: int,
+    start: float,
+    window: BenchmarkWindow,
+    out: Path,
 ) -> None:
     settings = Settings(db_name=db_name, poller_shard=f"{index}/4", poller_max_inflight=limit)
     if settings.db_host not in {"127.0.0.1", "localhost", "::1"}:
@@ -814,15 +834,21 @@ async def shard_process(
     )
     factory = create_session_factory(engine)
     cpu0 = time.process_time()
+    profile = CpuSampler() if os.getenv("ZT_BENCH_PROFILE_CPU") == "1" else None
+    admissions: list[float] = []
     try:
         with out.with_suffix(".jobs.jsonl").open("w") as jobs:
             poller = ObservedPoller(factory, settings, jobs, window)
             await asyncio.sleep(max(0, start - time.monotonic()))
             next_stats = start
+            if profile is not None:
+                profile.__enter__()
             active, queued, ticks = 0, 0, 0
             try:
                 while (now := time.monotonic()) < start + window.interval_s * window.rounds:
+                    before_tick = time.monotonic()
                     await poller.tick()
+                    admissions.append((time.monotonic() - before_tick) * 1000)
                     ticks += 1
                     active = max(active, sum(poller._active.values()))
                     queued = max(queued, len(poller.tasks) - sum(poller._active.values()))
@@ -842,10 +868,24 @@ async def shard_process(
                         "active_peak": active,
                         "waiting_peak": max(queued, poller.wait_peak),
                         "ticks": ticks,
+                        "admission_wall_ms": percentiles(admissions),
                     }
                 )
             )
     finally:
+        if profile is not None:
+            profile.__exit__()
+            out.with_suffix(".cpu.json").write_text(
+                json.dumps(
+                    {
+                        "period_s": PERIOD_S,
+                        "phases": profile.phases,
+                        "functions": profile.functions.most_common(50),
+                        "jobs": profile.jobs,
+                    }
+                )
+                + "\n"
+            )
         await engine.dispose()
 
 
@@ -858,8 +898,9 @@ async def compare_shards(
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     duration = args.interval * args.cycles
-    limit = settings.poller_max_inflight // 4
-    paths = [out.parent / f"{out.stem}-shard-{index}.json" for index in range(4)]
+    count = 4
+    limit = settings.poller_max_inflight // count
+    paths = [out.parent / f"{out.stem}-shard-{index}.json" for index in range(count)]
     before = await database_metrics(settings)
     anchor_engine = create_engine(settings, pool_size=1)
     try:
@@ -884,11 +925,15 @@ async def compare_shards(
                     str(window.interval_s),
                     str(window.rounds),
                     str(path),
+                    env={**os.environ, "ZT_BENCH_PROFILE_CPU": str(int(args.profile_cpu))},
                 )
             )
         while any(child.returncode is None for child in children):
             try:
                 reading = await asyncio.to_thread(resource_snapshot, sim, args.db_container)
+                reading["postgres_connections"] = (await database_metrics(settings))[
+                    "other_connections"
+                ]
                 resources.append(reading)
                 if reading["free_gib"] < 10 or reading["available_gib"] < 4:
                     errors.append("resource guard")
@@ -922,14 +967,22 @@ async def compare_shards(
                 await conn.execute(
                     text("""
                 SELECT owner, EXTRACT(EPOCH FROM time - previous)::float FROM (
-                    SELECT n.id % 4 AS owner, s.time,
+                    SELECT n.id % :shards AS owner, s.time,
                     lag(s.time) OVER (PARTITION BY item_id ORDER BY s.time) AS previous
                     FROM sample s JOIN catalog_item c ON c.id=s.item_id
                     JOIN node n ON n.id=c.node_id
                 ) AS periods WHERE previous IS NOT NULL
-            """)
+            """),
+                    {"shards": count},
                 )
             ).all()
+            owners = dict(
+                (
+                    await conn.execute(
+                        text("SELECT host(mgmt_ip), id % :shards FROM node"), {"shards": count}
+                    )
+                ).all()
+            )
             duplicates = await conn.scalar(
                 text("""
                 SELECT COALESCE(sum(n - 1), 0) FROM (
@@ -940,7 +993,8 @@ async def compare_shards(
     finally:
         await engine.dispose()
     by_shard = []
-    owners = {ip: node_id % 4 for node_id, (ip, *_rest) in enumerate(nodes, 1)}
+    if set(owners) != {node[0] for node in nodes}:
+        raise RuntimeError("shard ownership differs from the benchmark fixture")
     all_events = []
     for index, path in enumerate(paths):
         log = path.with_suffix(".jobs.jsonl")
@@ -978,9 +1032,11 @@ async def compare_shards(
         "resource_snapshots": resources,
         "errors": errors,
         "duration_s": duration,
+        "profile_cpu": args.profile_cpu,
         "window_start": window.start.isoformat(),
         "window_end": window.end.isoformat(),
-        "total_max_inflight": limit * 4,
+        "total_max_inflight": limit * count,
+        "postgres_pool_budget": {"persistent": 10, "overflow": 10},
     }
     payload = json.dumps(reports, indent=2)
     out.write_text(payload + "\n")
@@ -990,6 +1046,7 @@ async def compare_shards(
         and all(row["exit"] == 0 and not row["foreign_jobs"] for row in by_shard)
         and not duplicates
         and not total["overlapping_jobs"]
+        and 0 not in total["coverage_by_samples"]
         and total["persisted"] >= total["expected"] * 0.9
     )
     return 0 if passed else 2
@@ -1037,8 +1094,12 @@ def shard_summary(
                 "queue_ms",
                 "snmp_prepare_ms",
                 "snmp_network_wait_ms",
+                "snmp_response_ms",
+                "udp_dispatch_ms",
+                "process_ms",
                 "pool_ms",
                 "sql_ms",
+                "commit_ms",
             )
         },
     }
@@ -1071,7 +1132,12 @@ if __name__ == "__main__":
         action="store_true",
         help="write the read-only SNMP client comparison as JSONL",
     )
-    ap.add_argument("--shards", action="store_true", help="compare four isolated workers")
+    ap.add_argument(
+        "--profile-cpu",
+        action="store_true",
+        help="sample process CPU by phase and job",
+    )
+    ap.add_argument("--shards", action="store_true", help="compare isolated shard workers")
     ap.add_argument("--db-container", default="zt-db")
     ap.add_argument("--preflight-sample", type=int, help="sample evenly spaced isolated agents")
     ap.add_argument("--exit-file", type=Path, help="atomic exit status written after cleanup")
