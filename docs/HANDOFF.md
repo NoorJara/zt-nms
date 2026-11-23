@@ -26,6 +26,15 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
   tokens informados y verificaciones de Codex.
 
+## M14 · Vista previa offline de Zabbix y PRTG
+
+Importar nodos acepta exportaciones JSON locales con fixtures en
+`lab/import/`. Mapea IP, nombre y sitio y distingue conflictos,
+existentes e inválidos. Confirmar reutiliza el resultado por fila del
+importador nativo. Quedan pendientes las equivalencias de monitoreo y
+la paridad con 100 hosts representativos. El flujo conserva el
+monitoreo existente y trabaja con los archivos guardados.
+
 ## M7b · Candidato instalable local 0.13.0-rc.2
 
 Primera línea base instalable del piloto actual, aceptada para

@@ -1,0 +1,17 @@
+{
+  "zabbix_export": {
+    "version": "7.4",
+    "hosts": [
+      {
+        "host": "fixture-zbx-a", "name": "Zabbix A",
+        "interfaces": [{"type": "SNMP", "default": "YES", "useip": "YES", "ip": "198.18.210.1"}],
+        "items": [{
+          "name": "Uptime", "type": "SNMP_AGENT", "key": "fixture.uptime",
+          "snmp_oid": "1.3.6.1.2.1.1.3.0", "delay": "1m",
+          "triggers": [{"expression": "last(/fixture-zbx-a/fixture.uptime)<10"}, {"expression": "nodata(/fixture-zbx-a/fixture.uptime,10m)=1"}]
+        }]
+      },
+      {"host": "fixture-zbx-dns", "interfaces": [{"type": "SNMP", "useip": "NO", "dns": "no-resolver.invalid"}]}
+    ]
+  }
+}

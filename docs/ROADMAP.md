@@ -29,7 +29,7 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M11 · Perfiles de transporte | En pausa por decisión de alcance | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
 | M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. Caminos Neo4j por separado. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
-| M14 · Migración Zabbix/PRTG | Pendiente | Importación general de inventario reutilizable. | Adaptadores, normalización de ítems/umbrales y ensayo de paridad con 100 hosts. | Herramienta de origen, exportaciones o API de prueba y equivalencias. |
+| M14 · Migración Zabbix/PRTG | Parcial | Importadores offline con vista previa, conflictos y resultados por fila. | Activación equivalente de monitoreo y paridad con 100 hosts. | Exportaciones autorizadas y equivalencias de ítems, unidades y condiciones. |
 | M15 · Anomalías, RAG y agente | Pendiente | pgvector e infraestructura de datos reutilizable. | Inferencia opcional, RAG con citas, detección de una anomalía y herramientas de lectura. | Fuentes autorizadas, backend y presupuesto. |
 | M16 · Escala de 1.000 nodos | Parcial | Pool, COPY, compresión/retención, sharding, corrección del acumulador y medición separada de espera, lectura y persistencia. [Ensayo escalonado de 8/25/50](bench/poller-m6.md#ensayo-escalonado-m16). La [repetición con vencimientos persistidos](bench/poller-m6.md#repetición-de-50-a-60-s-con-vencimientos-persistidos) recuperó el 100 % de las muestras esperadas a 50 durante 1 h, con 60,14 s p50 y 73,27 s p95. El [reparto determinista](bench/poller-m6.md#hora-comparable-con-arranques-repartidos) mantuvo el 100 % y redujo el p95 a 61,92 s. La [caché v2c](bench/poller-m6.md#reutilización-segura-snmpv2c-y-observabilidad) sostuvo 44.160 muestras y bajó la CPU media del poller a 8,54 % de un núcleo en la hora comparable. | Validar reutilización de sesiones v3 y capacidad de caché a escala. Para backoff operativo falta evidencia independiente. Quedan la prueba de 1.000 nodos a 60 s durante 24 h y la guía de dimensionamiento. | Carga, hardware y objetivos operativos representativos. |
 
@@ -46,8 +46,8 @@ tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
   solo lectura, esquema real y tamaño, para comprobar el mapeo y medir los
   caminos. M13 tiene componentes reutilizables (estado e impacto LLDP local,
   caminos del grafo externo por separado), falta la correlación IP/MPLS+TX.
-  M14 carece de importadores Zabbix/PRTG. La importación de inventario general
-  no cubre conversión de ítems ni umbrales. M15 tiene módulos reservados e
+  M14 admite exportaciones offline Zabbix/PRTG para inventario.
+  La aplicación de equivalencias de monitoreo sigue pendiente. M15 tiene módulos reservados e
   infraestructura de datos, faltan inferencia, anomalías y RAG operativo.
   M16 ya tiene pool, escritura agrupada, retención/compresión y sharding
   configurable; faltan las mediciones de 1.000 nodos durante 24 h y la guía
@@ -120,7 +120,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 | M12 · Neo4j autoritativo de solo lectura | Interfaz, consulta, caché y degradación verificadas en laboratorio. Esquema y coste reales bloqueados. | Dueño del grafo entrega versión, esquema, índices, cardinalidad y pares de sitios con caminos conocidos. Autoriza una cuenta de solo lectura y un presupuesto de consulta. |
 | M13 · LLDP e impacto local | Alcance local verificable con puertos, observaciones por extremo y rutas alternativas. | Codex conserva la separación de las perspectivas. |
 | M13 · OSPF, LDP/MPLS, BGP y servicio IP+TX | Correlación sin implementar. Contraste bloqueado por evidencia de enrutamiento y M12. | Operación IP aporta el par OSPF de referencia y el incidente de §M13. Después aporta FEC/LFIB, sesiones/VRF y un servicio con evidencia de reenvío. Transporte identifica a qué dependencias Neo4j corresponde. |
-| M14 · Importadores y paridad | Importación general disponible. Adaptadores y prueba de 100 hosts pendientes. | Marcel selecciona Zabbix o PRTG. Responsable del sistema origen aporta versión, exportación anonimizada con hosts, ítems, triggers e intervalos y las equivalencias que se deben mantener. |
+| M14 · Importadores y paridad | Vista previa y creación offline disponibles. Paridad de monitoreo y prueba de 100 hosts pendientes. | Marcel selecciona Zabbix o PRTG. Responsable del sistema origen aporta versión, exportación anonimizada con hosts, ítems, triggers e intervalos y las equivalencias que se deben mantener. |
 | M15 · Anomalías, RAG y agente | Infraestructura pgvector disponible. Backend, corpus y criterios de aceptación por decidir. | Marcel elige backend y presupuesto. Dueños del corpus entregan MIB/runbooks/eventos permitidos y ejemplos de citas y anomalías reproducibles. |
 | M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. El plan de 1.000 destinos y el procedimiento de 24 h están en el benchmark. | Codex verifica el arranque corto a 1.000 y prepara el escenario de backoff. Operación de Laboratorio reserva hardware y aprueba 24 h. |
 | M17 · Loop L2 | Implementación local y fixture UDP documentados en M17. | Operación de Red proporciona capturas autorizadas de control, incidente y recuperación para validar los mapeos propietarios por modelo y versión. |
@@ -531,7 +531,20 @@ sidebar plegable usando Inicio, importación, alta, aplicación de política,
 Topología, alertas y salud del poller. La adopción depende de resultados
 en tareas reales y de preservar rutas, permisos, teclado y móvil.
 
-## M14 — Importadores Zabbix/PRTG + migración ⬜
+## M14 — Importadores Zabbix/PRTG + migración ◐ parcial
+
+En **Inventario → Importar nodos → Importar desde Zabbix o PRTG** se
+previsualizan exportaciones JSON y se elige un sitio existente. PRTG
+usa un JSON que reúne las tablas guardadas como `devices` y `sensors`.
+Los fixtures están en `lab/import/`. La vista previa separa filas
+incorporables, existentes, conflictivas e inválidas. El importador
+existente confirma y presenta resultados por fila. Los intervalos y
+umbrales reconocidos se muestran como referencia.
+
+Referencias de formato. [Zabbix](https://www.zabbix.com/documentation/current/en/manual/config/xml_export_import/hosts),
+[PRTG](https://www.paessler.com/manuals/prtg/http-api).
+
+**Criterios históricos de migración de monitoreo pendientes.**
 - Módulo `importers/`: lee hosts, ítems SNMP, umbrales e intervalos desde API de Zabbix
   (`host.get`, `item.get`, `trigger.get`) o PRTG (API v1 `sensortree` + v2).
 - Normaliza en tablas `legacy_*` y alimenta recomendaciones del catálogo.

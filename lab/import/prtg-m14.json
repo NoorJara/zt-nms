@@ -1,0 +1,10 @@
+{
+  "devices": [
+    {"objid": 1001, "device": "PRTG A", "host": "198.18.210.10"},
+    {"objid": 1002, "device": "PRTG B", "host": "198.18.210.11"}
+  ],
+  "sensors": [
+    {"objid": 1011, "parentid": 1001, "sensor": "Traffic", "type": "snmptraffic", "intervalx_raw": 60},
+    {"objid": 1012, "parentid": 1002, "sensor": "Ping", "type": "ping", "intervalx_raw": 30}
+  ]
+}

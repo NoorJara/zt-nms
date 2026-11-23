@@ -34,7 +34,7 @@ from ztnms.core.models import (
     SnmpCredential,
 )
 from ztnms.modules.cli.access import access_endpoint
-from ztnms.modules.discovery import capabilities
+from ztnms.modules.discovery import capabilities, legacy_routes
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
 from ztnms.modules.discovery.spec import load_base
 from ztnms.modules.snmp.client import SnmpClient, SnmpError
@@ -46,6 +46,7 @@ log = get_logger("ztnms.discovery")
 Adder = Annotated[auth.SessionInfo, Depends(require_permission("discovery.add_node"))]
 
 pages = APIRouter()
+pages.include_router(legacy_routes.pages)
 
 
 def get_box(request: Request) -> SecretBox:
@@ -281,6 +282,7 @@ async def reidentify(request: Request, db: DB, info: Adder, node_id: int) -> Res
 
 
 api = APIRouter()
+api.include_router(legacy_routes.api)
 
 
 @api.post("/nodes/{node_id}/discover", dependencies=[CSRF])

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Importar desde Zabbix o PRTG{% endblock %}
+{% block content %}
+<h1>Importar desde Zabbix o PRTG</h1>
+<p><a href="/m/discovery/bulk">Volver a Importar nodos</a></p>
+<p>Use un JSON guardado. Para Zabbix, exporte los hosts en JSON. Para PRTG, reúna las listas <code>devices</code> y <code>sensors</code> de las tablas JSON en un mismo objeto.</p>
+<form class="card form" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <label>Origen <select name="source" required>
+    <option value="zabbix"{% if source == 'zabbix' %} selected{% endif %}>Zabbix</option>
+    <option value="prtg"{% if source == 'prtg' %} selected{% endif %}>PRTG</option>
+  </select></label>
+  <label>Nemónico de un sitio existente <input name="site" value="{{ site or '' }}" maxlength="20" required></label>
+  <label>Archivo de exportación <input name="file" type="file" accept=".json,application/json" required></label>
+  <div><button class="primary" type="submit">Revisar el archivo</button></div>
+</form>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if result %}
+<section class="card table-wrap fit" id="legacy-preview">
+  <h2>Vista previa · {{ result.site }}</h2>
+  {% for message in result.messages %}<p>{{ message }}</p>{% endfor %}
+  {% if not result.rows %}<p>El archivo no contiene dispositivos.</p>{% else %}
+  {% set labels = {'ready': 'Por importar', 'duplicate': 'Ya existe', 'conflict': 'Conflicto', 'rejected': 'Rechazada'} %}
+  <table class="table compact fit sample-results">
+    <thead><tr><th>Fila</th><th>Equipo</th><th>Resultado</th><th>Monitoreo de origen</th></tr></thead>
+    <tbody>{% for row in result.rows %}<tr>
+      <td data-label="Fila">{{ row.line }}</td>
+      <td data-label="Equipo"><span>{{ row.name or '—' }}<br>{{ row.ip or 'IP desconocida' }}</span></td>
+      <td data-label="Resultado"><span><strong>{{ labels[row.status] }}</strong>{% if row.reason %}<br>{{ row.reason }}{% endif %}</span></td>
+      <td data-label="Monitoreo de origen">
+        {% if row['items'] %}<details><summary>{{ row['items'] | length }} ítems o sensores</summary>
+        <ul>{% for item in row['items'] %}<li>{{ item.name }} · {{ item.kind or 'tipo desconocido' }}{% if item.oid %} · <code>{{ item.oid }}</code>{% endif %}
+          {% if item.interval_s %} · {{ item.interval_s }} s{% endif %}
+          {% if item.thresholds %} · {{ item.thresholds | join(', ') }}{% endif %}
+          {% if item.unsupported_thresholds %} · {{ item.unsupported_thresholds }} condiciones requieren revisión{% endif %}
+        </li>{% endfor %}</ul></details>
+        {% else %}Sin ítems disponibles{% endif %}
+      </td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+{% if result.csv %}
+<form class="card" method="post" action="/m/discovery/bulk">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="extract" value="0">
+  <textarea hidden name="list">{{ result.csv }}</textarea>
+  <p>Solo se envían las filas «Por importar». Los sensores, los umbrales y las credenciales quedan fuera de esta carga.</p>
+  <button type="submit" class="primary">Continuar a la vista previa de inventario</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}
