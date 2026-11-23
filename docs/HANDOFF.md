@@ -66,6 +66,20 @@ distingue trabajos e ítems programados, admitidos, iniciados,
 completados y persistidos. Se comprobó el límite a 60 s con
 todos los offsets y ocho pruebas focales, salida 0.
 
+## M16 · Cuatro shards verificados en estrés corto
+
+Dos corridas ancladas de 1.000 destinos completaron 8.000/8.000
+muestras, con dos rondas por nodo, cero duplicados y salida 0.
+Presupuesto de 16 lecturas y 20 conexiones. En la repetición se
+observaron hasta 17 conexiones y p95 de cadencia de 61,40 s.
+Se verificó el reinicio con propiedad única y dos muestras por ítem
+en una base temporal. Build y despliegue de desarrollo en 0. API,
+worker y poller quedaron healthy, con readiness en 200 y la migración
+existente en 0. Se conservó la demo, cuyo worker y poller ya figuraban
+unhealthy. La próxima prueba de capacidad es la ventana
+sostenida, con series temporales de RSS y cola por shard. M16
+permanece abierto. [Comparación reproducible](bench/poller-m6.md#confirmación-del-escenario-anclado-con-get-numérico).
+
 ## M16 · Preparación de GET SNMP
 
 El perfil global con cProfile produjo tiempos inválidos al atravesar

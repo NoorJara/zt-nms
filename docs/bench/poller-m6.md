@@ -170,6 +170,67 @@ Repetir solo las dos rondas a cupo 16 y verificar cobertura por destino
 antes de considerar 24 h. Resultados en
 `dist/proofs/m16-four-shards-2026-11-23/comparison.json`.
 
+### Confirmación del escenario anclado con GET numérico
+
+Commit de ventana `e1e3a82`, optimización `10e4b50`. Se conserva
+el comando de cuatro shards de la sección anterior. Añadir
+`--profile-cpu` para registrar muestreo de CPU Linux en
+`comparison-shard-*.cpu.json`. El límite inferior de la ventana
+es inclusivo, el superior exclusivo. El arnés ancla todos los
+ítems en PostgreSQL, separa calentamiento y vaciado y rechaza
+admisiones fuera de ventana o repetidas para el mismo destino/ronda.
+
+**Diagnóstico.** El primer perfil global cProfile registró acumulados
+inválidos en ejecución asíncrona. Se usó para hallar una hipótesis y
+se confirmó fuera del event loop con diez instancias nuevas de
+`SnmpEngine` y una llamada a `CommandGeneratorVarBinds.make_varbinds`
+por motor para el OID numérico `1.3.6.1.2.1.1.3.0`. Los 62,59 s de
+CPU medidos con `thread_time_ns` incluyeron 61,48 s en
+`add_mib_compiler`, sobre todo la creación del analizador Lark. El
+GET numérico v2c evita esa resolución. Mantiene configuración de
+acceso, contexto, callbacks y validación de errores. SNMPv3,
+GET simbólico, GETBULK y caché de credenciales retienen su recorrido.
+
+La corrida optimizada sin muestreo y la repetición con muestreo
+terminaron con **8.000/8.000** y código **0**. En la repetición:
+
+| Shard | Trabajos programados / admitidos / iniciados / terminados | Ítems esperados / persistidos | Cadencia p95 | Atraso p95 | CPU s | RSS pico MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| 0/4 | 500 / 500 / 500 / 500 | 2.000 / 2.000 | 61,50 s | 2,03 s | 70,65 | 265,3 |
+| 1/4 | 500 / 500 / 500 / 500 | 2.000 / 2.000 | 61,27 s | 1,95 s | 70,51 | 265,2 |
+| 2/4 | 500 / 500 / 500 / 500 | 2.000 / 2.000 | 61,36 s | 1,87 s | 71,61 | 266,2 |
+| 3/4 | 500 / 500 / 500 / 500 | 2.000 / 2.000 | 61,54 s | 2,03 s | 71,66 | 266,1 |
+| Total | 2.000 / 2.000 / 2.000 / 2.000 | 8.000 / 8.000 | 61,40 s | 1,97 s | 284,43 | ≤1.062,82 |
+
+Se verificaron las 2.000 parejas únicas de destino y ronda. Cada
+destino recibió ocho muestras. Cero errores, timeouts, muestras
+duplicadas, trabajos ajenos o solapamientos. Cero trabajos en
+vaciado final. Cada shard tiene cuatro cupos y un máximo de cinco
+conexiones. El presupuesto global es 10 persistentes más 10 de
+desborde. Se observaron hasta 17 conexiones del arnés en la base
+temporal, sin agotamiento ni deadlocks. La base temporal creció
+2.203.648 bytes. P95 independiente por fase: cola 825 ms,
+preparación SNMP 286 ms, checkout 130 ms, SQL 537 ms y commit 128 ms.
+Los p95 no se suman.
+
+Cada proceso usó cerca del 59 % de un núcleo en 120 s. En cada
+shard, las trazas de CPU muestreado apuntan al arranque de motores
+SNMP, principalmente `builder.py:read` y la carga de código MIB a
+través de `runpy`. Se observó esa fase en 16.936 de 25.291 muestras de
+CPU. El muestreo atribuye códigos ejecutados a fases y trabajo cuando
+el contexto está disponible. El tiempo exacto por función se midió
+en el microensayo, no se infiere de los p95 de pared. Con cuatro
+shards no hizo falta una corrida a ocho.
+
+Con políticas de 300 s, 1.000 destinos y cuatro ítems programarían
+3,33 trabajos/s y 13,33 muestras/s en régimen, una quinta parte de
+66,67 muestras/s del estrés a 60 s. Es demanda nominal. La prueba
+corta no verifica crecimiento sostenido de memoria y colas, ni
+representa mezcla de equipos, pérdida o SNMPv3. El ensayo de 24 h
+queda pendiente. Evidencia en
+`dist/proofs/m16-anchored-numeric-2026-11-23/` y
+`dist/proofs/m16-anchored-confirmation-2026-11-23/`.
+
 Generado 2026-11-13 02:23 UTC en `ia-rag` (laboratorio, no producción).
 
 - Nodos simulados: **50** con **237** ítems activos en total (snmpsim, una sesión SNMP v2c por nodo y ronda)

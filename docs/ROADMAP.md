@@ -122,7 +122,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 | M13 · OSPF, LDP/MPLS, BGP y servicio IP+TX | OSPF de área única implementado con dos caminos simulados y dependencias Neo4j por tramo. Quedan contraste real, interárea y el alcance de LDP/MPLS, BGP y servicios. | Operación IP aporta el par OSPF de referencia y el incidente de §M13. Después aporta FEC/LFIB, sesiones/VRF y un servicio con evidencia de reenvío. Transporte identifica a qué dependencias Neo4j corresponde. |
 | M14 · Importadores y paridad | Vista previa y creación offline disponibles. Paridad de monitoreo y prueba de 100 hosts pendientes. | Marcel selecciona Zabbix o PRTG. Responsable del sistema origen aporta versión, exportación anonimizada con hosts, ítems, triggers e intervalos y las equivalencias que se deben mantener. |
 | M15 · Anomalías, RAG y agente | Módulo opcional de solo lectura, anomalía explicable y citas de página verificados con datos sintéticos. Backend y corpus operativo por decidir. | Marcel elige backend y presupuesto. Dueños del corpus entregan MIB/runbooks/eventos permitidos y ejemplos de citas y anomalías reproducibles. |
-| M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. El plan de 1.000 destinos y el procedimiento de 24 h están en el benchmark. | Codex alinea el vencimiento con la ventana de medición y perfila el coste por fase. Cuatro shards obtuvieron 3.964/8.000 con el mismo cupo frente a 1.180/8.000. Operación de Laboratorio reserva hardware y aprueba 24 h una vez superada la prueba corta. |
+| M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. El plan de 1.000 destinos y el procedimiento de 24 h están en el benchmark. | Ventana anclada y GET numérico v2c verificados. Cuatro shards completaron 8.000/8.000 en dos corridas cortas con cupo total 16. Operación de Laboratorio debe reservar hardware y autorizar el ensayo sostenido, con evidencia de RSS, colas y capacidad. |
 | M17 · Loop L2 | Implementación local y fixture UDP documentados en M17. | Operación de Red proporciona capturas autorizadas de control, incidente y recuperación para validar los mapeos propietarios por modelo y versión. |
 | M18 · Afectación tecnológica | Estado de sitio por nodos medidos e impacto LLDP disponibles. Modelo de cobertura y vista pendientes. | Operación RAN aporta asociaciones nodo/sector/tecnología, geometría o referencia de cobertura y casos de solapamiento. Codex valida afectación parcial y total con ese contrato. |
 
@@ -603,8 +603,10 @@ horario, mostrar pausa y antigüedad de la última muestra.
 **Escala de laboratorio.** El preflight verificó los 1.000 agentes.
 Con cupo 16 se recibieron 1.180/8.000 muestras, p99 de atraso 51,29 s,
 y el arnés terminó con 2. Con cupo 128 hubo timeout del pool y salida 1.
-La meta local sigue abierta. La prueba de 24 h está preparada y se
-reserva hasta superar el ensayo corto.
+La corrección posterior de la ventana y del GET numérico obtuvo
+8.000/8.000 muestras en dos pruebas cortas de cuatro shards. Se
+conserva el presupuesto global. Queda pendiente el ensayo sostenido
+de 24 h y el contraste con equipos reales.
 
 **Pendiente de escala.** La consulta de candidatos aún puede leer
 todos los vencidos del shard. Falta medir presión de PostgreSQL,

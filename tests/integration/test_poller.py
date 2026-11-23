@@ -503,3 +503,63 @@ async def test_restart_keeps_phase_and_waits_for_each_hosts_release(
             )
             assert slot == due
             assert skipped == round_no - 1
+
+
+async def test_four_shards_keep_unique_ownership_after_restart(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    anchor = datetime(2026, 1, 1, tzinfo=UTC)
+    now = anchor
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return now if tz else now.replace(tzinfo=None)
+
+    monkeypatch.setattr(runner, "datetime", Clock)
+    ownership, item_ids = {}, []
+    async with fac() as db:
+        for suffix in range(10, 18):
+            host = f"198.18.0.{suffix}"
+            node, ids = await _node(db, host, [("cpu.usage", CPU, "gauge", {})])
+            ownership[host] = node.id % 4
+            item_ids.append(ids["cpu.usage"])
+        await db.execute(
+            text(
+                "UPDATE monitored_item SET poll_slot_at = :slot WHERE catalog_item_id = ANY(:ids)"
+            ),
+            {"slot": anchor - timedelta(seconds=60), "ids": item_ids},
+        )
+        await db.commit()
+
+    reads = []
+
+    def worker(index: int) -> Poller:
+        async def reader(job: runner.NodeJob) -> runner.Reading:
+            reads.append((index, job.host, now))
+            return runner.Reading(True, values={CPU: 4})
+
+        config = settings.model_copy(
+            update={"poller_shard": f"{index}/4", "poller_spread_starts": False}
+        )
+        return Poller(fac, config, reader=reader)
+
+    async def poll_all(workers: list[Poller]) -> int:
+        admitted = await asyncio.gather(*(poller.tick() for poller in workers))
+        await asyncio.gather(*(poller.drain() for poller in workers))
+        return sum(admitted)
+
+    assert await poll_all([worker(i) for i in range(4)]) == 8
+    restarted = [worker(i) for i in range(4)]
+    assert await poll_all(restarted) == 0
+    now += timedelta(seconds=60)
+    assert await poll_all(restarted) == 8
+    assert await poll_all(restarted) == 0
+
+    expected = {
+        (owner, host, instant) for host, owner in ownership.items() for instant in (anchor, now)
+    }
+    assert len(reads) == len(expected)
+    assert set(reads) == expected
+    for item in item_ids:
+        assert len(await _samples(fac, item)) == 2
