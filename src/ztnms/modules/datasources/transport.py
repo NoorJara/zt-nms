@@ -4,6 +4,8 @@ section and the path, through the cache. Everything here degrades to a notice, n
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -39,7 +41,11 @@ def node_key(ip: str | None, names: list[str]) -> str:
 
 
 def path_key(by: str, a: str, b: str, hops: int, logical: bool) -> str:
-    return f"path:{by}:{a}>{b}:{hops}:{int(logical)}"[:290]
+    legacy = f"path:{by}:{a}>{b}:{hops}:{int(logical)}"
+    if ">" not in a and ">" not in b and ":" not in by and len(legacy) <= 290:
+        return legacy
+    encoded = json.dumps([by, a, b, hops, logical]).encode()
+    return f"path-v2:{hashlib.sha256(encoded).hexdigest()}"
 
 
 # --- the sources a view uses: any source type that has a transport adapter ----------------------

@@ -109,6 +109,22 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
    Priorizar los importadores M14 según el origen elegido y evaluar M15
    con corpus, backend y presupuesto acordados.
 
+### Puertas restantes desde M11
+
+| Criterio | Estado y evidencia | Próxima acción y responsable |
+|---|---|---|
+| M7b · Instalación limpia y restauración | RC.2 aceptado para piloto aislado. El tag y el checksum del artefacto coinciden. | Marcel confirma el alcance y el destino para un candidato operativo nuevo. |
+| M7b · Actualización histórica y rollback | Bloqueado por procedencia y clave originales del origen 0.12.0. | Marcel y custodio de respaldos identifican origen y facilitan un respaldo autorizado con la clave por el canal privado. Codex realiza actualización y rollback con la imagen anterior y el respaldo previo en un motor desechable. |
+| M11 · RF, ACM, BER/SNR/MSE, óptica y protección | Cobertura parcial de laboratorio, aceptación externa bloqueada. | Operación de Transporte entrega evidencia por extremo y modelo según M11. Para protección añade la transición y la recuperación. |
+| M12 · Neo4j autoritativo de solo lectura | Interfaz, consulta, caché y degradación verificadas en laboratorio. Esquema y coste reales bloqueados. | Dueño del grafo entrega versión, esquema, índices, cardinalidad y pares de sitios con caminos conocidos. Autoriza una cuenta de solo lectura y un presupuesto de consulta. |
+| M13 · LLDP e impacto local | Alcance local verificable con puertos, observaciones por extremo y rutas alternativas. | Codex conserva la separación de las perspectivas. |
+| M13 · OSPF, LDP/MPLS, BGP y servicio IP+TX | Correlación sin implementar. Contraste bloqueado por evidencia de enrutamiento y M12. | Operación IP aporta el par OSPF de referencia y el incidente de §M13. Después aporta FEC/LFIB, sesiones/VRF y un servicio con evidencia de reenvío. Transporte identifica a qué dependencias Neo4j corresponde. |
+| M14 · Importadores y paridad | Importación general disponible. Adaptadores y prueba de 100 hosts pendientes. | Marcel selecciona Zabbix o PRTG. Responsable del sistema origen aporta versión, exportación anonimizada con hosts, ítems, triggers e intervalos y las equivalencias que se deben mantener. |
+| M15 · Anomalías, RAG y agente | Infraestructura pgvector disponible. Backend, corpus y criterios de aceptación por decidir. | Marcel elige backend y presupuesto. Dueños del corpus entregan MIB/runbooks/eventos permitidos y ejemplos de citas y anomalías reproducibles. |
+| M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. Falta medir recursos reales, backoff operativo y carga sostenida. | Codex prepara un generador de 1.000 destinos aislados antes del ensayo. Operación de Laboratorio reserva hardware y aprueba 24 h. |
+| M17 · Loop L2 | Traps y catálogo disponibles. Correlación y prueba de tráfico normal frente a loop pendientes. | Operación de Laboratorio entrega o acuerda la matriz de señales (OID, interfaz, contador y trap), capturas etiquetadas de control/loop y criterio de deduplicación. Codex prueba la apertura de una sola alerta y la recuperación en red aislada. |
+| M18 · Afectación tecnológica | Estado de sitio por nodos medidos e impacto LLDP disponibles. Modelo de cobertura y vista pendientes. | Operación RAN aporta asociaciones nodo/sector/tecnología, geometría o referencia de cobertura y casos de solapamiento. Codex valida afectación parcial y total con ese contrato. |
+
 ---
 
 ## Consolidación de recorridos de operación
@@ -330,6 +346,19 @@ OptiX/RTN y protección de anillo, muestras del equipo con sus tablas de
 sensores, inventario y estado. La protección requiere además una transición
 identificada para verificar el evento y su recuperación.
 
+**M11 bloqueado por evidencia externa.** Operación de Transporte (Marcel
+coordina la entrega) debe identificar un enlace RF real conocido y
+entregar el sitio, equipo y puerto/ifIndex de los extremos A y B. Para
+cada extremo se requiere fabricante, modelo exacto, versión de software
+y `sysObjectID`/`sysDescr`, más la referencia RF fechada del mismo enlace
+(portadora, banda o frecuencia y potencia Tx/Rx cuando conste, con
+unidades). Adjuntar la MIB autorizada y sus dependencias, y el walk
+anonimizado autorizado de interfaz, radio y portadora, preservando los
+índices. El enlace y los valores todavía no han sido identificados.
+Para retomar, Codex correlaciona en un fixture offline el puerto, el
+ifIndex y la fila RF vigente de cada extremo, contrasta unidades y
+sentido, y ejecuta la regresión de clasificación con y sin evidencia.
+
 ## M12 — Fuentes de datos externas + integración Neo4j (solo lectura) ◐ parcial para operación real
 > **Hecho en M12 (ADR-045), contra un Neo4j de laboratorio con datos ficticios.** Reemplaza el diseño original (módulo `transport`,
 > variables `ZTNMS_NEO4J_*`, tabla `tx_route_cache`): la fuente se configura **desde la web** y vive en la base.
@@ -358,6 +387,10 @@ escritura local. `73e7a43` separa esa escritura del resultado de
 conexión y lo verifica con un fallo SQL controlado en laboratorio.
 El despliegue de `bfe3575` incorpora ese cambio en desarrollo. El pase de
 consultas y caché con el grafo ficticio tuvo 20 pruebas aprobadas.
+
+Para la ruta de un sitio, Neo4j es la fuente autoritativa de la capa
+de transporte en solo lectura. La caché conserva su respuesta y
+antigüedad; LLDP local aporta contexto independiente.
 
 ### Propuesta futura de M12 · Fuentes SQL de inventario
 

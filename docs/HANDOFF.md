@@ -1441,6 +1441,22 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M11–M13 · Evidencia externa y regresiones locales
+
+- El [roadmap](ROADMAP.md#puertas-restantes-desde-m11) identifica el
+  responsable y dato mínimo por criterio. M11 requiere un enlace RF
+  con los dos puertos identificados. M12 mantiene Neo4j como capa
+  autoritativa de transporte en solo lectura.
+- Se conservaron las claves de caché de rutas ordinarias y se separaron
+  las rutas que antes podían colisionar por longitud o delimitador,
+  independientemente de dirección, saltos y política de enlaces lógicos.
+  La regresión unitaria de fuentes, impacto y caché pasó.
+- El pase de integración M11–M13 en base desechable salió 1 (14 pasadas,
+  1 fallida por una aserción que buscaba contadores retirados). La
+  prueba corregida exige cada observación LLDP y sus puertos, incluso
+  la dirección inversa, el enlace paralelo y el estado perdido.
+  Repetición del caso afectado, 1 aprobada, salida 0.
+
 ### M8 · Importación breve de 500 filas y recuperación
 
 La prueba focal de volumen y la recuperación tras la pérdida simulada

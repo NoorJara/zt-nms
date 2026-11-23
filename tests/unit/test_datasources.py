@@ -7,7 +7,7 @@ from neo4j import READ_ACCESS
 from neo4j.exceptions import AuthError, ServiceUnavailable
 
 from ztnms.modules.datasources import schema as sch
-from ztnms.modules.datasources import service
+from ztnms.modules.datasources import service, transport
 from ztnms.modules.datasources.client import (
     GraphClient,
     SourceError,
@@ -18,6 +18,23 @@ from ztnms.modules.datasources.client import (
 )
 
 # --- schema map ---------------------------------------------------------------------------------
+
+
+def test_site_path_cache_key_preserves_short_keys_and_separates_ambiguous_paths() -> None:
+    key = transport.path_key
+    assert key("site", "A", "B", 12, False) == "path:site:A>B:12:0"
+    cases = [
+        ("A>B", "C", 12, False),
+        ("A", "B>C", 12, False),
+        ("A", "X" * 300 + "B", 12, False),
+        ("A", "X" * 300 + "C", 12, False),
+        ("A", "X" * 300 + "C", 30, False),
+        ("A", "X" * 300 + "C", 30, True),
+        ("X" * 300 + "C", "A", 30, True),
+    ]
+    keys = [key("site", *case) for case in cases]
+    assert len(set(keys)) == len(cases)
+    assert all(len(value) <= 290 for value in keys)
 
 
 def test_the_default_map_is_the_documented_graph() -> None:

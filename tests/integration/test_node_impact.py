@@ -1,5 +1,6 @@
 """D3: the impact page and API on active LLDP links (synthetic: 198.18.246.0/24, TXN01-02)."""
 
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -176,10 +177,21 @@ def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
     ring, bridge = run(arrange())
     assert "Buscar otro camino LLDP" in web.get(f"/m/topology/panel/link/{ring}").text
     node_route = f"/m/topology/panel/node/{ids['pe']}"
-    node_panel = web.get(node_route).text
-    assert "2 vecindades activas · 3 observaciones por extremo" in node_panel
-    assert "Ambos extremos" in node_panel
-    assert "Este nodo" in node_panel
+
+    def observations() -> list[tuple[str, str, str]]:
+        panel = web.get(node_route)
+        assert panel.status_code == 200
+        lldp = panel.text.split('data-context="LLDP">', 1)[1].split("</section>", 1)[0]
+        return re.findall(
+            r"<code>([^<]+)</code></td>\s*<td>[^<]*<code>([^<]+)</code></td>\s*<td>(Activa|Perdida)</td>",
+            lldp,
+        )
+
+    assert sorted(observations()) == [
+        ("e0", "p0", "Activa"),
+        ("e3", "p3", "Activa"),
+        ("p0", "E 0", "Activa"),
+    ]
     route = f"/m/topology/panel/link/{ring}/alternative"
     response = web.get(route)
     assert response.status_code == 200
@@ -199,7 +211,9 @@ def test_alternate_lldp_path_distinguishes_ring_parallel_port_and_stale(
     assert "Enlace paralelo observado" in parallel
     assert "<code>e10</code>" in parallel
     assert "<code>p10</code>" in parallel
-    parallel_panel = web.get(node_route).text
-    assert "3 vecindades activas · 3 observaciones por extremo" in parallel_panel
-    assert "<code>e10</code>" in parallel_panel
-    assert "El vecino" in parallel_panel
+    assert sorted(observations()) == [
+        ("e0", "p0", "Perdida"),
+        ("e3", "p3", "Activa"),
+        ("p0", "E 0", "Activa"),
+        ("p10", "e10", "Activa"),
+    ]
