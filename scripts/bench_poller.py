@@ -26,10 +26,12 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import ExitStack
+from collections import Counter, defaultdict
+from contextlib import ExitStack, suppress
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Network
+from itertools import pairwise
 from pathlib import Path
 from typing import TextIO
 from uuid import uuid4
@@ -48,6 +50,7 @@ spec.loader.exec_module(bench)
 
 import asyncpg  # noqa: E402
 from sqlalchemy import text  # noqa: E402
+from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
 from ztnms.core import inventory as inv  # noqa: E402
 from ztnms.core.config import Settings  # noqa: E402
@@ -134,6 +137,10 @@ async def main(args: argparse.Namespace) -> int:
     settings = Settings()
     if settings.db_host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError("run the lab benchmark against a local PostgreSQL server")
+    if args.shards and (args.live_lab or args.timeout_nodes or settings.poller_max_inflight % 4):
+        raise ValueError(
+            "four shards require isolated responders and a concurrency divisible by four"
+        )
     if not 0 <= args.timeout_nodes < args.nodes <= 1000:
         raise ValueError("require 0 <= timeout nodes < nodes <= 1000")
     if args.preflight_sample is not None and (
@@ -519,6 +526,9 @@ async def measure(
                     )
                 )  # fmt: skip
         await db.commit()
+    if args.shards:
+        await engine.dispose()
+        return await compare_shards(args, settings, nodes, sim)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     jobs_path = out.with_suffix(".jobs.jsonl")
@@ -763,7 +773,240 @@ la mecánica y el orden de magnitud; no sustituye a la corrida larga.
     return 2 if stopped or sample_pct < 90 else 0
 
 
+async def shard_process(
+    db_name: str, index: int, limit: int, start: float, duration: int, out: Path
+) -> None:
+    settings = Settings(db_name=db_name, poller_shard=f"{index}/4", poller_max_inflight=limit)
+    if settings.db_host not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("shard workers require PostgreSQL on loopback")
+    pool_size = 3 if index < 2 else 2
+    engine = create_async_engine(
+        settings.database_url, pool_size=pool_size, max_overflow=5 - pool_size, pool_pre_ping=True
+    )
+    factory = create_session_factory(engine)
+    cpu0 = time.process_time()
+    try:
+        with out.with_suffix(".jobs.jsonl").open("w") as jobs:
+            poller = ObservedPoller(factory, settings, jobs)
+            await asyncio.sleep(max(0, start - time.monotonic()))
+            next_stats = start
+            active, queued, ticks = 0, 0, 0
+            try:
+                while (now := time.monotonic()) < start + duration:
+                    await poller.tick()
+                    ticks += 1
+                    active = max(active, sum(poller._active.values()))
+                    queued = max(queued, len(poller.tasks) - sum(poller._active.values()))
+                    if now >= next_stats:
+                        await poller.flush_stats()
+                        next_stats = now + STATS_EVERY_S
+                    await poller.wait_for_work()
+            finally:
+                await poller.drain()
+                await poller.flush_stats()
+                poller.snmp_cache.close()
+            out.write_text(
+                json.dumps(
+                    {
+                        "cpu_seconds": time.process_time() - cpu0,
+                        "peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+                        "active_peak": active,
+                        "waiting_peak": max(queued, poller.wait_peak),
+                        "ticks": ticks,
+                    }
+                )
+            )
+    finally:
+        await engine.dispose()
+
+
+async def compare_shards(
+    args: argparse.Namespace,
+    settings: Settings,
+    nodes: list[tuple[str, str, str, list[str]]],
+    sim: str,
+) -> int:
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    duration = args.interval * args.cycles
+    limit = settings.poller_max_inflight // 4
+    paths = [out.parent / f"{out.stem}-shard-{index}.json" for index in range(4)]
+    before = await database_metrics(settings)
+    start = time.monotonic() + 8
+    children = []
+    errors = []
+    resources = []
+    try:
+        for index, path in enumerate(paths):
+            children.append(
+                await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    __file__,
+                    "--run-shard",
+                    settings.db_name,
+                    str(index),
+                    str(limit),
+                    str(start),
+                    str(duration),
+                    str(path),
+                )
+            )
+        while any(child.returncode is None for child in children):
+            try:
+                reading = await asyncio.to_thread(resource_snapshot, sim, args.db_container)
+                resources.append(reading)
+                if reading["free_gib"] < 10 or reading["available_gib"] < 4:
+                    errors.append("resource guard")
+                    break
+            except (OSError, subprocess.SubprocessError) as exc:
+                errors.append(type(exc).__name__)
+                break
+            await asyncio.sleep(5)
+    finally:
+        for child in children:
+            if child.returncode is None:
+                with suppress(ProcessLookupError):
+                    child.terminate()
+        await asyncio.gather(*(child.wait() for child in children))
+    after = await database_metrics(settings)
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with engine.connect() as conn:
+            persisted = dict(
+                (
+                    await conn.execute(
+                        text("""
+                SELECT host(n.mgmt_ip), count(*) FROM sample s
+                JOIN catalog_item c ON c.id = s.item_id JOIN node n ON n.id = c.node_id
+                GROUP BY 1
+            """)
+                    )
+                ).all()
+            )
+            cadence = (
+                await conn.execute(
+                    text("""
+                SELECT owner, EXTRACT(EPOCH FROM time - previous)::float FROM (
+                    SELECT n.id % 4 AS owner, s.time,
+                    lag(s.time) OVER (PARTITION BY item_id ORDER BY s.time) AS previous
+                    FROM sample s JOIN catalog_item c ON c.id=s.item_id
+                    JOIN node n ON n.id=c.node_id
+                ) AS periods WHERE previous IS NOT NULL
+            """)
+                )
+            ).all()
+            duplicates = await conn.scalar(
+                text("""
+                SELECT COALESCE(sum(n - 1), 0) FROM (
+                    SELECT count(*) AS n FROM sample GROUP BY item_id, time HAVING count(*) > 1
+                ) AS repeats
+            """)
+            )
+    finally:
+        await engine.dispose()
+    by_shard = []
+    owners = {ip: node_id % 4 for node_id, (ip, *_rest) in enumerate(nodes, 1)}
+    all_events = []
+    for index, path in enumerate(paths):
+        log = path.with_suffix(".jobs.jsonl")
+        events = [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
+        all_events.extend(events)
+        summary = shard_summary(
+            events,
+            [ip for ip, owner in owners.items() if owner == index],
+            persisted,
+            [gap for owner, gap in cadence if owner == index],
+        )
+        summary.update(json.loads(path.read_text()) if path.exists() else {})
+        summary.update(
+            exit=children[index].returncode,
+            shard=index,
+            expected=summary["targets"] * args.items * args.cycles,
+            foreign_jobs=sum(
+                owners[event["ip"]] != index for event in events if event["event"] == "admitted"
+            ),
+        )
+        by_shard.append(summary)
+    total = shard_summary(all_events, list(owners), persisted, [gap for _owner, gap in cadence])
+    total.update(
+        expected=len(nodes) * args.items * args.cycles,
+        cpu_seconds=sum(row.get("cpu_seconds", 0) for row in by_shard),
+        sum_peak_rss_mib=sum(row.get("peak_rss_mib", 0) for row in by_shard),
+    )
+    reports = {
+        "shards": by_shard,
+        "total": total,
+        "duplicate_samples": int(duplicates or 0),
+        "postgres_delta": {key: after[key] - before[key] for key in before},
+        "resource_snapshots": resources,
+        "errors": errors,
+        "duration_s": duration,
+        "total_max_inflight": limit * 4,
+    }
+    payload = json.dumps(reports, indent=2)
+    out.write_text(payload + "\n")
+    print(payload, flush=True)
+    passed = (
+        not errors
+        and all(row["exit"] == 0 and not row["foreign_jobs"] for row in by_shard)
+        and not duplicates
+        and not total["overlapping_jobs"]
+        and total["persisted"] >= total["expected"] * 0.9
+    )
+    return 0 if passed else 2
+
+
+def shard_summary(
+    events: list[dict], targets: list[str], persisted: dict[str, int], cadence: list[float]
+) -> dict:
+    completed = [event for event in events if event["event"] == "completed"]
+    started = [event for event in events if event.get("started_at")]
+    ranges = defaultdict(list)
+    for event in started:
+        end = event.get("sql_committed_at")
+        if end:
+            ranges[event["ip"]].append(
+                (datetime.fromisoformat(event["started_at"]), datetime.fromisoformat(end))
+            )
+    overlaps = 0
+    for points in ranges.values():
+        points.sort()
+        overlaps += sum(current[0] < prior[1] for prior, current in pairwise(points))
+    return {
+        "targets": len(targets),
+        "admitted": sum(e["event"] == "admitted" for e in events),
+        "started": len(started),
+        "completed": len(completed),
+        "persisted": sum(persisted.get(ip, 0) for ip in targets),
+        "coverage_by_samples": dict(
+            sorted(Counter(persisted.get(ip, 0) for ip in targets).items())
+        ),
+        "cadence_s": percentiles(cadence),
+        "overlapping_jobs": overlaps,
+        "errors": sum(e["errors"] for e in completed),
+        "timeouts": sum(bool(e["timeout_at"]) for e in completed)
+        + sum("timeout" in str(e.get("failure", "")).lower() for e in events),
+        "phases": {
+            key: percentiles([e[key] for e in completed])
+            for key in (
+                "lag_s",
+                "queue_ms",
+                "snmp_prepare_ms",
+                "snmp_network_wait_ms",
+                "pool_ms",
+                "sql_ms",
+            )
+        },
+    }
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 8 and sys.argv[1] == "--run-shard":
+        _, _, db, ix, cap, start, duration, out = sys.argv
+        if not db.startswith("ztnms_bench_"):
+            sys.exit("shard workers require a scratch database")
+        asyncio.run(shard_process(db, int(ix), int(cap), float(start), int(duration), Path(out)))
+        sys.exit(0)
     ap = argparse.ArgumentParser()
     ap.add_argument("--nodes", type=int, default=50)
     ap.add_argument("--items", type=int, default=16)
@@ -783,6 +1026,7 @@ if __name__ == "__main__":
         action="store_true",
         help="write the read-only SNMP client comparison as JSONL",
     )
+    ap.add_argument("--shards", action="store_true", help="compare four isolated workers")
     ap.add_argument("--db-container", default="zt-db")
     ap.add_argument("--preflight-sample", type=int, help="sample evenly spaced isolated agents")
     ap.add_argument("--exit-file", type=Path, help="atomic exit status written after cleanup")

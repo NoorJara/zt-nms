@@ -47,6 +47,25 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   ya figuraban como `unhealthy` antes del despliegue. Se preservaron
   sus procesos, la demo, las bases y los volúmenes.
 
+## Salud de desarrollo antes de comparar shards M16
+
+`zt-worker` y `zt-poller` reproducían `ResolutionError` y código 1
+en `ztnms check-ready` con una imagen anterior a la que usaba la API.
+Actualizar únicamente esos dos servicios de desarrollo a
+`sha256:baa33687c9e0fc60f45af8cbf36ec9ff99420d8bb7ba25cc4a3b2816cd25ec60`
+devolvió ambas sondas a código 0. Los logs confirmaron inicio del
+worker y `poller_ready`. No se modificó la demo.
+
+## M16 · Checkpoint de cuatro shards
+
+Cuatro procesos de 250 destinos, cupo 4 cada uno, con el mismo
+presupuesto de 20 conexiones. Salida 2 con 3.964/8.000 muestras,
+417 destinos sin muestra y cero duplicados exactos o solapamientos
+registrados. La cobertura mínima sigue pendiente. Se preservan demo
+y volúmenes. Siguiente acción: alinear los primeros vencimientos con
+el inicio de la ventana y medir CPU de plan, SNMP y persistencia con
+la prueba corta. [Corrida reproducible y comparación](bench/poller-m6.md#comparación-de-cuatro-shards-con-cupo-total-fijo).
+
 ## M16 · Medición breve a 1.000 destinos
 
 El preflight completo recibió respuesta de los 1.000 agentes

@@ -100,6 +100,76 @@ objetivo de cadencia. Usar una corrida corta antes de autorizar la de
 24 h. La escala de producción y la de dispositivos reales quedan
 pendientes.
 
+### Comparación de cuatro shards con cupo total fijo
+
+Para comparar con el ensayo anterior, mantener la red y las grabaciones
+del simulador, PostgreSQL, 1.000 destinos, 4 ítems por nodo, 60 s y dos
+rondas. El arnés usa cuatro procesos simultáneos con la regla del
+poller `node_id % 4` y cuatro lecturas en vuelo por proceso. Los pools
+reparten las 10 conexiones persistentes y las 10 de desborde de la
+línea base. El observador usa una conexión aparte como antes.
+
+```bash
+proof=$(mktemp -d)
+ZTNMS_DB_HOST=127.0.0.1 ZTNMS_POLLER_SHARD=0/1 \
+  ZTNMS_POLLER_MAX_INFLIGHT=16 ZTNMS_POLLER_TIMEOUT_S=2 ZTNMS_POLLER_RETRIES=0 \
+  .venv/bin/python scripts/bench_poller.py --shards --nodes 1000 \
+  --items 4 --interval 60 --cycles 2 --timeout-nodes 0 \
+  --preflight-sample 40 --out "$proof/comparison.json" --exit-file "$proof/exit"
+```
+
+La comparación usa una base desechable compartida por los cuatro
+shards. Los trabajos admitidos, iniciados y terminados se extraen de
+sus trazas. La cadencia, las muestras por destino y los duplicados
+exactos se comprueban en SQL antes de limpiar. Los máximos RSS de los
+procesos se suman como cota superior y pueden ocurrir en instantes
+distintos.
+
+| Configuración | Programados | Admitidos / iniciados / terminados | Muestras esperadas / persistidas | Destinos sin muestra |
+|---|---:|---:|---:|---:|
+| Línea base, 1 × 16 | 2.000 | 295 / 295 / 295 | 8.000 / 1.180 | 797 |
+| Shard 0/4 | 500 | 250 / 250 / 250 | 2.000 / 1.000 | 102 |
+| Shard 1/4 | 500 | 246 / 246 / 246 | 2.000 / 984 | 106 |
+| Shard 2/4 | 500 | 247 / 247 / 247 | 2.000 / 988 | 103 |
+| Shard 3/4 | 500 | 248 / 248 / 248 | 2.000 / 992 | 106 |
+| Total, 4 × 4 | 2.000 | 991 / 991 / 991 | 8.000 / 3.964 | 417 |
+
+Salida del arnés **2** por cobertura **49,55 %**, con cuatro hijos en
+0 y limpieza completa. Hubo cero errores, timeouts, trabajos de
+propietario ajeno, solapamientos registrados y duplicados exactos en SQL.
+Distribución total de muestras por destino: 417 con cero, 301 con cuatro,
+156 con ocho y 126 con doce.
+
+| Medida | Línea base | Shard 0 | Shard 1 | Shard 2 | Shard 3 | Total 4 shards |
+|---|---:|---:|---:|---:|---:|---:|
+| Cadencia p95, s | 70,91 | 71,74 | 74,30 | 71,86 | 73,01 | 73,00 |
+| Atraso p95, s | 48,51 | 42,01 | 41,26 | 41,20 | 40,20 | 41,26 |
+| Cola p95, s | 11,32 | 2,23 | 1,98 | 1,97 | 2,41 | 2,07 |
+| Preparación SNMP p95, s | 6,34 | 1,60 | 1,56 | 1,81 | 1,80 | 1,67 |
+| Espera SNMP p95, s | 6,04 | 0,98 | 0,86 | 1,13 | 0,99 | 1,01 |
+| Espera del pool p95, s | 2,08 | 0,61 | 0,66 | 0,52 | 0,56 | 0,57 |
+| SQL p95, s | 6,25 | 2,18 | 2,58 | 2,14 | 2,54 | 2,45 |
+| CPU, segundos | 123,5 | 110,1 | 109,5 | 110,3 | 110,0 | 440,0 |
+| RSS pico, MiB | 698 | 656 | 651 | 656 | 651 | ≤2.615 |
+| Máximo activo / espera observado | 16 / 32 | 4 / 8 | 4 / 8 | 4 / 8 | 4 / 8 | ≤16 / ≤32 |
+
+Las bases temporales crecieron 991.232 y 1.564.672 bytes. La corrida de
+cuatro shards contabilizó 2.243.582 lecturas de búfer ya en caché frente
+a 618.782 en la línea base. No hubo deadlocks. Los cuatro procesos
+usaron cerca del 92 % de un núcleo cada uno. Con la espera de red y del
+pool reducidas, el límite observado es la capacidad de completar
+trabajos con el coste por trabajo de preparación SNMP y SQL. Estos
+tiempos pueden incluir espera del event loop; el ensayo no identifica
+aún una función de CPU dominante.
+
+**Siguiente comprobación.** Fijar un vencimiento inicial común al
+instante de inicio para impedir que la siembra habilite una tercera
+ronda para algunos destinos. Instrumentar tick/plan y persistencia
+por separado de la preparación SNMP para localizar el coste de CPU.
+Repetir solo las dos rondas a cupo 16 y verificar cobertura por destino
+antes de considerar 24 h. Resultados en
+`dist/proofs/m16-four-shards-2026-11-23/comparison.json`.
+
 Generado 2026-11-13 02:23 UTC en `ia-rag` (laboratorio, no producción).
 
 - Nodos simulados: **50** con **237** ítems activos en total (snmpsim, una sesión SNMP v2c por nodo y ronda)
