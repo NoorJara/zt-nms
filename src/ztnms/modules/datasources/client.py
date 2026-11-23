@@ -12,6 +12,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from neo4j import READ_ACCESS
 
@@ -21,12 +22,14 @@ log = get_logger("ztnms.datasources")
 
 SCHEMES = ("bolt", "bolt+s", "bolt+ssc", "neo4j", "neo4j+s", "neo4j+ssc")
 WRITE_WORDS = re.compile(
-    r"\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|LOAD|FOREACH|GRANT|DENY|REVOKE|ALTER|RENAME)\b",
+    r"\b(CREATE|INSERT|MERGE|SET|DELETE|DETACH|NODETACH|REMOVE|DROP|LOAD|FOREACH|"
+    r"GRANT|DENY|REVOKE|ALTER|RENAME|TERMINATE|USE|START|STOP|ENABLE|DISABLE)\b",
     re.IGNORECASE,
 )
-CALL = re.compile(r"\bCALL\b\s*([A-Za-z0-9_.]*)", re.IGNORECASE)
-ALLOWED_PROCEDURES = {"dbms.components"}  # the version of the server; standard, no APOC
-_QUOTED = re.compile(r"`[^`]*`|'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
+_COMPONENTS = "CALL dbms.components() YIELD name, versions RETURN name, versions"
+_READ_START = re.compile(r"^(?:OPTIONAL\s+)?MATCH\b", re.IGNORECASE)
+_CALL = re.compile(r"\bCALL\b", re.IGNORECASE)
+_QUOTED = re.compile(r"`(?:[^`]|``)*`|'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
 
 
 class SourceError(Exception):
@@ -38,20 +41,38 @@ class WriteRefusedError(SourceError):
 
 
 def assert_read_only(cypher: str) -> None:
-    """Refuse anything that could change the graph (identifiers and strings are not scanned)."""
-    bare = _QUOTED.sub("", cypher)
+    """Accept the built-in read query shapes. Operator data travels as parameters."""
+    if " ".join(cypher.split()).lower() == _COMPONENTS.lower():
+        return
+    bare = _QUOTED.sub("?", cypher).strip()
+    if (
+        not _READ_START.match(bare)
+        or any(token in bare for token in (";", "//", "/*", chr(96), "'", '"'))
+        or re.search(r"\\u[0-9a-f]{4}", cypher, re.I)
+        or _CALL.search(bare)
+    ):
+        raise WriteRefusedError("statement refused (read-only client): unsupported query shape")
     found = WRITE_WORDS.search(bare)
     if found:
         raise WriteRefusedError(f"statement refused (read-only client): {found.group(1).upper()}")
-    for proc in CALL.findall(bare):
-        if proc.lower() not in ALLOWED_PROCEDURES:
-            raise WriteRefusedError(f"procedure refused (read-only client): {proc or '?'}")
 
 
 def check_uri(uri: str) -> str:
-    scheme, sep, rest = uri.partition("://")
-    if not sep or scheme.lower() not in SCHEMES or not rest or any(c.isspace() for c in uri):
-        raise SourceError(f"URI no válida: use uno de {', '.join(s + '://' for s in SCHEMES)}")
+    try:
+        parsed = urlsplit(uri)
+        valid = (
+            "://" in uri
+            and parsed.scheme in SCHEMES
+            and parsed.hostname
+            and parsed.username is None
+            and not parsed.fragment
+            and (parsed.port is None or parsed.port > 0)
+            and not any(c.isspace() or ord(c) < 32 for c in uri)
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise SourceError("URI Neo4j no válida. Use bolt:// o neo4j:// sin credenciales en la URI.")
     return uri
 
 
@@ -87,7 +108,7 @@ class GraphClient:
         self._driver: Any | None = None
 
     def __repr__(self) -> str:
-        return f"GraphClient({self._uri!r})"  # never the credentials
+        return "GraphClient(read-only)"
 
     def _clean(self, exc: BaseException) -> str:
         text = f"{type(exc).__name__}: {exc}".strip()
@@ -157,9 +178,7 @@ class GraphClient:
 
     async def health(self) -> Health:
         try:
-            rows = await self.read(
-                "CALL dbms.components() YIELD name, versions RETURN name, versions"
-            )
+            rows = await self.read(_COMPONENTS)
         except SourceError as exc:
             return Health(False, error=str(exc))
         versions = next((r.get("versions") for r in rows if r.get("name") == "Neo4j Kernel"), None)

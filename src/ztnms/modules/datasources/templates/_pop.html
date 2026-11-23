@@ -45,7 +45,7 @@
     <button type="submit">Buscar camino</button>
   </form>
   {% if v.path is not none %}
-    {{ freshness(v.path, src) if v.path.state in ('stale', 'unavailable') }}
+    {{ freshness(v.path, src) }}
     {% if v.path.data is none %}
     <p class="muted small">No se pudo calcular el camino con esta fuente.</p>
     {% elif not v.path.data.found %}
@@ -54,10 +54,12 @@
     {% set p = v.path.data %}
     <p class="small">Camino de <strong>{{ nemo }}</strong> a <strong>{{ to }}</strong>: {{ p.hops }} salto{{ 's' if p.hops != 1 }}
       ({{ 'físico y lógico' if logical else 'solo enlaces físicos' }}).</p>
+    {% set sites = p.get('hop_sites') or (p.sites if p.sites | length == p.hosts | length else []) %}
     <ol class="small">
       {% for h in p.hosts %}
-      <li>{{ h.name }} {{ monitoring(host_state, h) }} <span class="muted">({{ p.sites[loop.index0] if p.sites | length == p.hosts | length else h.nemo or '' }})</span>
-        {% if not loop.last %}<br><span class="muted">↓ {{ techs(p.links[loop.index0].techs, tech_label) }} {{ kind_badge(p.links[loop.index0].kind) }}</span>{% endif %}
+      {% set at = sites[loop.index0] | default(h.nemo, true) %}
+      <li>{{ h.name or 'Equipo sin nombre' }} {{ monitoring(host_state, h) }}{% if at %} <span class="muted">({{ at }})</span>{% endif %}
+        {% if loop.index0 < p.links | length %}<br><span class="muted">↓ {{ techs(p.links[loop.index0].techs, tech_label) }} {{ kind_badge(p.links[loop.index0].kind) }}</span>{% endif %}
       </li>
       {% endfor %}
     </ol>

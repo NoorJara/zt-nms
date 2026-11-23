@@ -422,7 +422,9 @@ async def shortest_path(
         return {**base, "found": False, "hops": 0, "hosts": [], "links": [], "sites": []}
     row = rows[0]
     links = []
-    for ln in row["links"]:
+    ordered_hosts = [_host(known) or {} for known in row["hosts"]]
+    hop_sites = [text(site) for site in row["sites"]]
+    for index, ln in enumerate(row["links"]):
         props = ln["props"] or {}
         is_rl = ln["rel"] == schema.rels["radiolink"]
         types = as_list(props.get("link_types")) or (["RADIO"] if is_rl else [])
@@ -432,15 +434,17 @@ async def shortest_path(
                 "techs": as_list(props.get("techs")),
                 "link_types": types,
                 "kind": link_class(types, schema),
+                "from_host": ordered_hosts[index].get("name"),
+                "to_host": ordered_hosts[index + 1].get("name"),
             }
         )
-    hosts = [h for h in (_host(x) for x in row["hosts"]) if h]
+    hosts = [h or {"name": None, "nemo": None} for h in ordered_hosts]
     sites: list[str] = []
     for nemo in row["sites"]:
         if nemo and (not sites or sites[-1] != nemo):
             sites.append(nemo)
     return {**base, "found": True, "hops": int(row["hops"]), "hosts": hosts, "links": links,
-            "sites": sites}  # fmt: skip
+            "sites": sites, "hop_sites": hop_sites}  # fmt: skip
 
 
 # --- the whole transport topology, for the map ---------------------------------------------------------

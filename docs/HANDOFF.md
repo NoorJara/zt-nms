@@ -1446,6 +1446,22 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M12 · Lecturas y dependencias de transporte
+
+- El cliente acepta los patrones MATCH emitidos por la aplicación y la
+  consulta fija de salud. Rechaza escritura, CALL arbitrario, consultas
+  múltiples y credenciales en URI. El servidor debe asignar a la
+  cuenta únicamente permisos de lectura.
+- La ruta conserva extremos ordenados de cada dependencia y el sitio
+  por salto, incluidos emplazamientos desconocidos. La UI muestra
+  frescura también en respuestas vivas o de caché vigente.
+- 44 unitarias y 40 integraciones, salida 0. La validación utilizó una
+  instancia Neo4j sintética con puerto efímero y PostgreSQL desechable.
+  Antigravity `job-1795407887366-138547922`, Gemini 3.8 Flash Medium,
+  revisión válida, 41.476 tokens informados. Verificó las formas de
+  consulta, el bloqueo de INSERT y CALL y la exclusión de credenciales
+  de URI. No se conectó al Neo4j de operación.
+
 ### Navegación lateral y alcance de transporte · 2026-11-23
 
 - La navegación mantiene un carril fijo a la izquierda en escritorio.

@@ -399,6 +399,13 @@ Para la ruta de un sitio, Neo4j es la fuente autoritativa de la capa
 de transporte en solo lectura. La caché conserva su respuesta y
 antigüedad; LLDP local aporta contexto independiente.
 
+**Implementación local y simulación.** Cliente con formas de consulta
+acotadas y credenciales separadas de la URI. Cada salto expone sus
+extremos ordenados. La vista informa origen y frescura de la ruta.
+Verificado contra Neo4j sintético aislado. La cuenta del destino debe
+tener permisos de lectura, con independencia del modo del driver.
+[Cláusulas de Cypher](https://neo4j.com/docs/cypher-manual/current/clauses/).
+
 ### Propuesta futura de M12 · Fuentes SQL de inventario
 
 La fuente actual del operador es Neo4j, único conector disponible en

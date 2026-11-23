@@ -90,6 +90,11 @@ def test_a_bad_schema_map_is_refused(raw: dict[str, Any]) -> None:
         "CALL apoc.cypher.doIt('x', {})",
         "LOAD CSV FROM 'file:///x' AS r RETURN r",
         "DROP INDEX x",
+        "MATCH (n) INSERT (m:Device)",
+        "MATCH (n) CALL { RETURN n } RETURN n",
+        "MATCH (n) RETURN n; MATCH (m) RETURN m",
+        "CYPHER runtime=parallel MATCH (n) RETURN n",
+        r"MATCH (n) S\u0045T n.x = 1",
     ],
 )
 def test_anything_that_writes_is_refused_before_the_network(cypher: str) -> None:
@@ -107,7 +112,16 @@ def test_reads_and_quoted_names_pass_the_guard() -> None:
 def test_uri_schemes() -> None:
     assert check_uri("bolt://127.0.0.1:7687") == "bolt://127.0.0.1:7687"
     assert check_uri("neo4j+s://db.example.org") == "neo4j+s://db.example.org"
-    for bad in ("http://x", "127.0.0.1:7687", "bolt://", "bolt://a b", ""):
+    for bad in (
+        "http://x",
+        "127.0.0.1:7687",
+        "bolt://",
+        "bolt://a b",
+        "",
+        "bolt://user:secret@host:7687",
+        "bolt://[broken",
+        "bolt://host:99999",
+    ):
         with pytest.raises(SourceError):
             check_uri(bad)
 
@@ -315,6 +329,32 @@ async def test_neighbours_walk_both_relations_in_both_directions() -> None:
     await q.links_of_host(rec, sch.Schema.from_map(None), "h")  # type: ignore[arg-type]
     cypher = rec.calls[0][0]
     assert "[r:`TOPOLOGY_LINK`|`RadioLink`]-(o:" in cypher  # no arrow: both directions
+
+
+async def test_path_preserves_ordered_dependencies_and_unknown_location() -> None:
+    rec = Recorder(
+        [
+            {
+                "hosts": [{"name": "A"}, {"name": "X"}, {"name": "B"}],
+                "sites": ["SITE-A", None, "SITE-B"],
+                "hops": 2,
+                "links": [
+                    {"rel": "TOPOLOGY_LINK", "props": {"link_types": ["FO"]}},
+                    {"rel": "RadioLink", "props": {}},
+                ],
+            }
+        ]
+    )
+    result = await q.shortest_path(  # type: ignore[arg-type]
+        rec, sch.Schema.from_map(None), by="site", source="SITE-A", target="SITE-B"
+    )
+    assert result["hop_sites"] == ["SITE-A", None, "SITE-B"]
+    assert result["sites"] == ["SITE-A", "SITE-B"]
+    assert [(link["from_host"], link["to_host"]) for link in result["links"]] == [
+        ("A", "X"),
+        ("X", "B"),
+    ]
+    assert [link["kind"] for link in result["links"]] == ["physical", "physical"]
 
 
 async def test_the_path_is_physical_by_default_and_the_hop_cap_is_an_integer() -> None:
