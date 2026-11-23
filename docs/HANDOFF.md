@@ -1446,6 +1446,22 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### Navegación lateral y alcance de transporte · 2026-11-23
+
+- La navegación mantiene un carril fijo a la izquierda en escritorio.
+  El panel superpuesto y sus submenús se abren mediante clic, teclado
+  o toque. En móvil el cajón se alinea a la izquierda bajo el control.
+  Escape devuelve el foco y la sección activa usa coincidencia por
+  segmento. Las rutas de asignación y edición CLI marcan Credenciales.
+- Chromium a 1440, 1040 y 390 px, salida 0. Probó que hover no abre,
+  posición fija tras desplazarse, geometría estable del contenido,
+  foco, selección y filtrado por rol. Capturas en
+  `dist/proofs/sidebar-2026-11-23/`. Cinco pruebas unitarias de
+  navegación, salida 0.
+- M11 se pausa por decisión de alcance. Neo4j conserva la capa de
+  transporte autoritativa de solo lectura. Se mantienen los perfiles
+  y el discovery existentes.
+
 ### M17 · Loops L2 mediante traps
 
 - **Alertas → Loops L2** reutiliza la alerta y la línea de tiempo

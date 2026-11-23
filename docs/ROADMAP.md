@@ -26,7 +26,7 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en `2781eb9` y mejoras en `9996362`. [Volumen histórico](bench/import-m8.md) de 1.000 y 10.000 filas sin discovery. | Importación y asignación a escala de 500 verificadas. La última regresión completa recuperada excluyó el test de volumen. | Muestra representativa y reglas reales de nombres y sitios. |
 | M9 · Salud del NMS | Parcial | Nodo interno, métricas y alerta de atraso `939a43c`. v0.10.0 se cerró con excepciones. | Volcado concurrente corregido en `68dcf10`. Recursos por contenedor y profundidad de NOTIFY quedaron fuera. | Confirmar si las excepciones de ADR-042 siguen aceptadas. |
 | M10 · Discovery por perfil y selección masiva | Parcial | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB y walks reales de Huawei; confirmar alcance original o reducido. |
-| M11 · Perfiles de transporte | Parcial, bloqueado por evidencia externa | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
+| M11 · Perfiles de transporte | En pausa por decisión de alcance | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
 | M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. Caminos Neo4j por separado. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
 | M14 · Migración Zabbix/PRTG | Pendiente | Importación general de inventario reutilizable. | Adaptadores, normalización de ítems/umbrales y ensayo de paridad con 100 hosts. | Herramienta de origen, exportaciones o API de prueba y equivalencias. |
@@ -41,7 +41,7 @@ tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
 - **Entrega instalable de la base:** alcance de V1 y puertas operativas en
   [CIERRE-V1.md](CIERRE-V1.md). El bundle se genera para un candidato definido,
   junto con sus pruebas de instalación, actualización y recuperación.
-- **Evolución:** M11 sigue parcial. M12 cumple el criterio original con el
+- **Evolución:** M11 queda en pausa por decisión de alcance. M12 cumple el criterio original con el
   grafo de laboratorio. La siguiente validación de M12 requiere permisos de
   solo lectura, esquema real y tamaño, para comprobar el mapeo y medir los
   caminos. M13 tiene componentes reutilizables (estado e impacto LLDP local,
@@ -61,7 +61,7 @@ tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
 - **Decisiones abiertas:** candidato instalable de la base frente a
   V1 operativa, alcance de M7b para esa V1, versiones de traps de la red,
   alcance óptico/protección y origen de actualización. El diagnóstico de
-  cadencia del poller y la validación de M11/M12 pueden avanzar en paralelo.
+  cadencia del poller y la validación de M12 pueden avanzar en paralelo.
 
 ### Experiencia operativa y laboratorio verificados en desarrollo
 
@@ -103,7 +103,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
    actual corresponde al bundle histórico.
 2. **Validar transporte y Neo4j.** Obtener MIB, walks y puertos RF de
    referencia, más un grafo de solo lectura con caminos contrastables.
-   Esto permite cerrar los criterios de M11 y M12 con evidencia real.
+   El trabajo actual se concentra en M12. Las brechas de M11 quedan registradas para una eventual reapertura.
 3. **Preparar la evolución.** La medición del poller ya conserva trabajos concurrentes. Falta
    corregir y medir la cadencia antes del benchmark de M16. La correlación combinada de M13 requiere validar los datos MPLS y M12.
    Priorizar los importadores M14 según el origen elegido y evaluar M15
@@ -116,7 +116,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 | M7b · Instalación limpia y restauración | RC.2 aceptado para piloto aislado. El tag y el checksum del artefacto coinciden. | Marcel confirma el alcance y el destino para un candidato operativo nuevo. |
 | M7b · Interrupción durante restauración | El script vigente pasó el ensayo aislado con SIGTERM y reintento sobre la base RC.2. El bundle conserva su script original. | Codex repite el ensayo del artefacto cuando exista el siguiente candidato. |
 | M7b · Actualización histórica y rollback | Bloqueado por procedencia y clave originales del origen 0.12.0. | Marcel y custodio de respaldos identifican origen y facilitan un respaldo autorizado con la clave por el canal privado. Codex realiza actualización y rollback con la imagen anterior y el respaldo previo en un motor desechable. |
-| M11 · RF, ACM, BER/SNR/MSE, óptica y protección | Cobertura parcial de laboratorio, aceptación externa bloqueada. | Operación de Transporte entrega evidencia por extremo y modelo según M11. Para protección añade la transición y la recuperación. |
+| M11 · RF, ACM, BER/SNR/MSE, óptica y protección | En pausa por decisión de alcance. Se conserva la cobertura existente. | Retomar únicamente por decisión explícita de Marcel. La lista de evidencia histórica queda en M11. |
 | M12 · Neo4j autoritativo de solo lectura | Interfaz, consulta, caché y degradación verificadas en laboratorio. Esquema y coste reales bloqueados. | Dueño del grafo entrega versión, esquema, índices, cardinalidad y pares de sitios con caminos conocidos. Autoriza una cuenta de solo lectura y un presupuesto de consulta. |
 | M13 · LLDP e impacto local | Alcance local verificable con puertos, observaciones por extremo y rutas alternativas. | Codex conserva la separación de las perspectivas. |
 | M13 · OSPF, LDP/MPLS, BGP y servicio IP+TX | Correlación sin implementar. Contraste bloqueado por evidencia de enrutamiento y M12. | Operación IP aporta el par OSPF de referencia y el incidente de §M13. Después aporta FEC/LFIB, sesiones/VRF y un servicio con evidencia de reenvío. Transporte identifica a qué dependencias Neo4j corresponde. |
@@ -136,7 +136,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 - ✅ Distinguir «Cómo recolectar» y «Qué monitorear» en el menú Monitoreo. Usar «Sitio» para el alcance en esas pantallas (ADR-075).
 - ✅ Usar «Sitio» para el sitio asociado al nodo en el alta, la ficha, importación, credenciales y textos de herencia. Se conservan los formatos y valores de compatibilidad.
 - ✅ Configurar SSH/Telnet durante el alta manual, con creación de credencial, herencia visible y respaldo. Verificado en Chromium con autenticación real del simulador y LLDP (`444a247`).
-- ✅ Abrir los submenús en escritorio al pasar el mouse. El clic, el teclado y el toque siguen disponibles. Verificado en Chromium contra desarrollo.
+- ✅ Abrir el menú lateral y sus submenús mediante clic, teclado o toque. El panel izquierdo se superpone sin mover el contenido y la ruta activa se conserva.
 - ✅ Leer el resultado por ítem de «Verificar muestras» con nombre completo e IP, en tabla de escritorio y tarjetas móviles. Prueba de paginación y Chromium con fixture de presentación.
 - ✅ «Colorear por estado» en Inventario → Mapa. Chromium verificó control y estado vacío con la demo y los cuatro colores y su reversión con un fixture aislado a 1440 y 390 px.
 - ✅ Actualizar inventario. Vista previa y resultado agrupados por línea en móvil, con enlaces directos y conservación del borrador tras rechazar la confirmación. Verificado a 390 y 1440 px.
@@ -292,6 +292,12 @@ una política "todos los Huawei → interfaces + CPU + ópticas" se aplica a 10 
 un re-discovery detecta una interfaz nueva y la activa automáticamente según la política.
 
 ## M11 — Perfiles de transporte (óptico, microondas, DWDM) ◐ parcial (ADR-044)
+
+**En pausa por decisión de alcance (2026-11-23).** Neo4j entrega la
+capa autoritativa de transporte en solo lectura. El discovery y los
+perfiles existentes se conservan. Los perfiles nuevos de microondas,
+óptica y DWDM quedan fuera de este bloque.
+
 > **Objetivo:** que equipos de transporte sean ciudadanos de primera clase, no solo nodos genéricos.
 
 ### 11.1 Vendor profiles de transporte
@@ -347,7 +353,7 @@ OptiX/RTN y protección de anillo, muestras del equipo con sus tablas de
 sensores, inventario y estado. La protección requiere además una transición
 identificada para verificar el evento y su recuperación.
 
-**M11 bloqueado por evidencia externa.** Operación de Transporte (Marcel
+**Evidencia para una eventual reanudación de M11.** Operación de Transporte (Marcel
 coordina la entrega) debe identificar un enlace RF real conocido y
 entregar el sitio, equipo y puerto/ifIndex de los extremos A y B. Para
 cada extremo se requiere fabricante, modelo exacto, versión de software

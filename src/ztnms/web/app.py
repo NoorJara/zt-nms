@@ -138,7 +138,18 @@ NAV_FIRST = ("/",)  # loose, before the groups
 def _active_path(items: list[NavItem], path: str) -> str | None:
     """The entry the current page belongs to: the LONGEST matching path (so «POPs» is not lit
     while on «Mapa»)."""
-    hits = [i.path for i in items if path == i.path or (i.path != "/" and path.startswith(i.path))]
+    clean = path.rstrip("/") or "/"
+
+    def belongs(candidate: str) -> bool:
+        prefix = candidate.rstrip("/") or "/"
+        return clean == prefix or (prefix != "/" and clean.startswith(prefix + "/"))
+
+    # The two credential transports and bulk assignment share the Inventory entry.
+    if (belongs("/m/cli/credentials") or belongs("/m/cli/access")) and any(
+        i.path == "/inventory/credentials" for i in items
+    ):
+        return "/inventory/credentials"
+    hits = [i.path for i in items if belongs(i.path)]
     return max(hits, key=len) if hits else None
 
 

@@ -30,15 +30,21 @@ with sync_playwright() as playwright:
         page.locator('input[name="username"]').fill(user)
         page.locator('input[name="password"]').fill(password)
         page.locator('button[type="submit"]').click()
+        nav_toggle = page.get_by_role("button", name="Mostrar navegación")
+        if nav_toggle.is_visible():
+            nav_toggle.click()
         expect(page.locator("nav.nav")).to_be_visible()
-        summary = page.locator(".nav-group summary").get_by_text("Inventario", exact=True)
-        if device == "desktop":
+        summary = page.locator(".nav-group summary").filter(has_text="Inventario")
+        if device == "desktop" and revision == "after":
             summary.hover()
-        else:
-            summary.tap()
+            expect(summary).to_have_attribute("aria-expanded", "false")
+        summary.click()
         expect(summary).to_have_attribute("aria-expanded", "true")
         page.keyboard.press("Escape")
         expect(summary).to_have_attribute("aria-expanded", "false")
+        close = page.get_by_role("button", name="Contraer navegación")
+        if close.is_visible():
+            close.click()
         page.mouse.move(1, 399)
         for name, path in paths.items():
             response = page.goto(base + path)

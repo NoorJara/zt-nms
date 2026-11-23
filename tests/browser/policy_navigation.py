@@ -14,6 +14,7 @@ def login(page: Page, username: str) -> None:
     page.locator('[name="username"]').fill(username)
     page.locator('[name="password"]').fill(password)
     page.locator('main button[type="submit"]').click()
+    page.get_by_role("button", name="Mostrar navegación").click()
     expect(page.locator(".account .who")).to_contain_text(username)
 
 

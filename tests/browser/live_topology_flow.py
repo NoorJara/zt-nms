@@ -88,6 +88,7 @@ with sync_playwright() as playwright:
     page.get_by_label("Capas del mapa").click()
     page.get_by_role("button", name="Acercar", exact=True).click()
     page.get_by_role("button", name="Ajustar mapa").click()
+    page.get_by_role("button", name="Mostrar navegación").click()
     page.get_by_role("button", name="Contraer navegación").click()
     expect(page.locator("#app-sidebar")).to_have_class(re.compile("sidebar-collapsed"))
     page.get_by_role("button", name="Mostrar navegación").focus()

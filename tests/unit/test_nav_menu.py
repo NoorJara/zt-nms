@@ -1,4 +1,4 @@
-"""The top menu in drop-down groups: presentation only (no URL changes, role filtering intact)."""
+"""The sidebar's route selection, grouping and role filtering."""
 
 from ztnms.core.roles import UserRole
 from ztnms.web.app import CORE_MENU, NAV_GROUPS, NavItem, nav_menu
@@ -49,3 +49,21 @@ def test_the_group_of_the_current_page_is_active_and_the_longest_match_wins() ->
 def test_group_names_and_paths_are_unique() -> None:
     flat = [p for _n, paths in NAV_GROUPS for p in paths]
     assert len(flat) == len(set(flat))
+
+
+def test_active_navigation_uses_route_segments_and_credential_aliases() -> None:
+    items = [*_items(UserRole.ADMIN), NavItem("CLI", "/m/cli/", UserRole.OPERATOR)]
+
+    def active(path: str) -> list[str]:
+        return [
+            child["path"]
+            for entry in nav_menu(items, path)
+            for child in entry.get("children", [entry])
+            if child["active"]
+        ]
+
+    assert active("/inventory/nodes/14") == ["/inventory/nodes"]
+    assert active("/inventory/nodes-extra") == []
+    assert active("/m/cli") == ["/m/cli/"]
+    assert active("/m/cli/credentials/2") == ["/inventory/credentials"]
+    assert active("/m/cli/access/preview") == ["/inventory/credentials"]
