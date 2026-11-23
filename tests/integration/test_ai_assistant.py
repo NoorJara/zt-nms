@@ -416,6 +416,8 @@ def test_denied_tools_are_reported_not_run(settings: Settings) -> None:
     assert any("no tiene permiso" in m for m in r.denied)
     assert any("módulo «topology» desactivado" in m for m in r.denied)
     assert "secreta" not in json.dumps([e.text for e in r.evidence])
+    unknown = [c for c in r.by_section("impact") if c.kind == UNKNOWN]
+    assert "Transporte sin confirmar" in unknown[0].text  # not consulted is not «no route»
 
 
 def test_provider_output_is_verified_so_a_fake_citation_is_rejected(settings: Settings) -> None:

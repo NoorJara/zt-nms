@@ -13,7 +13,7 @@ x-app: &app
     ZTNMS_DB_NAME: operator_demo
     ZTNMS_DB_USER: operator_demo
     ZTNMS_DB_PASSWORD: ${DEMO_DB_PASSWORD:?use the demo launcher}
-    ZTNMS_MODULES: about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting
+    ZTNMS_MODULES: about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting,ai
   networks: [demo]
   depends_on:
     demo-db:

@@ -272,7 +272,19 @@ class RuleProvider:
                     "impact",
                 )
             )
-        if (tp := outs.get("transport")) is not None:
+        tp = outs.get("transport")
+        if tp is None:  # module off or no permission: the transport layer was not consulted
+            claims.append(
+                Claim(
+                    "Transporte sin confirmar: no se consultó la capa de transporte; no se "
+                    "interpreta como ausencia de ruta ni de dependencias.",
+                    UNKNOWN,
+                    INSUFFICIENT,
+                    (),
+                    "impact",
+                )
+            )
+        else:
             if tp.evidence:
                 stale = tp.facts.get("state") == "stale"
                 claims.append(
