@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{ asset_v }}">
   <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
   <script src="/static/js/nav.js?v={{ asset_v }}" defer></script>
+  <script src="/static/js/clock.js?v={{ asset_v }}" defer></script>
   <script src="/static/js/credential_picker.js?v={{ asset_v }}" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -45,6 +46,7 @@
 </header>
 {% endif %}
 <main class="{% if user %}page{% block page_class %}{% endblock %}{% else %}page narrow{% endif %}">
+  {% if user %}<div class="app-clock-bar"><time id="app-clock" class="app-clock" aria-label="Hora local del navegador"></time></div>{% endif %}
   {% block content %}{% endblock %}
 </main>
 <footer class="footer">zt-nms {{ version }}</footer>
