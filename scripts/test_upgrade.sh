@@ -12,10 +12,14 @@ STATE="$(mktemp -d)"
 trap 'rm -rf -- "$STATE"; [[ "$KEEP" == "--keep" ]] || testenv_cleanup' EXIT
 
 testenv_start
-out="$(testenv_install "$OLD" | tee /dev/stderr)"
+rc=0
+out="$(testenv_install "$OLD" --web-port "$TEST_WEB_PORT")" || rc=$?
+printf '%s\n' "$out" | sed '/^Contraseña temporal:/d'
+[[ $rc -eq 0 ]] || exit "$rc"
 admin_pw="$(sed -n 's/^Contraseña temporal: *//p' <<<"$out" | tail -1)"
+[[ -n "$admin_pw" ]] || { echo "installer did not print a one-time admin password" >&2; exit 1; }
 testenv_wait_ready
-url="http://$(testenv_ip):8480"
+url="http://$(testenv_ip):$TEST_WEB_PORT"
 
 log "seeding data on $(basename "$OLD")"
 ZTNMS_E2E_URL="$url" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_PASSWORD="$admin_pw" ZTNMS_E2E_STATE="$STATE" \
@@ -24,7 +28,7 @@ ZTNMS_E2E_URL="$url" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_PASSWORD="$admin_pw" ZTNMS_
 # a (fake) ntfy token in the OLD install's .env: after the update only the worker may receive it
 docker exec "$TEST_CONTAINER" bash -c "echo 'ZTNMS_NTFY_TOKEN=e2e-fake-ntfy-token' >> /opt/zt-nms/.env"
 
-testenv_install "$NEW"
+testenv_install "$NEW" --web-port "$TEST_WEB_PORT"
 testenv_wait_ready
 
 log "verifying data after upgrade to $(basename "$NEW")"

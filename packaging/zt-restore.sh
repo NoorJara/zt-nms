@@ -38,7 +38,7 @@ if [[ $YES -ne 1 ]]; then
 fi
 
 echo "==> Deteniendo la aplicación (la base de datos sigue arriba)"
-compose stop zt-api zt-worker zt-poller zt-trapd zt-backup >/dev/null 2>&1 || true
+compose stop zt-api zt-worker zt-poller zt-trapd zt-backup >/dev/null
 compose up -d --wait zt-db
 
 psql_admin() { compose exec -T zt-db psql -X -q -v ON_ERROR_STOP=1 -U "$USER_" "$@"; }
@@ -50,7 +50,20 @@ psql_admin -d "$DB" -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT t
 
 echo "==> Restaurando"
 # --exit-on-error is not used: the dump re-creates extensions that already exist (harmless notices).
-compose exec -T zt-db pg_restore -U "$USER_" -d "$DB" --no-owner < "$DUMP" 2> restore.log || true
+restore_rc=0
+compose exec -T zt-db env LC_ALL=C pg_restore -U "$USER_" -d "$DB" --no-owner \
+  < "$DUMP" 2> restore.log || restore_rc=$?
+# A completed pg_restore reports a final warning with the total ignored errors.
+# Do not treat an interrupted or truncated restore as success, even with an empty log.
+if (( restore_rc != 0 )); then
+  known="$(grep -cE '^pg_restore: error: could not execute query: ERROR: +((extension "[^"]+" already exists)|(must be owner of extension [A-Za-z0-9_]+))$' restore.log || true)"
+  total="$(sed -n 's/^pg_restore: warning: errors ignored on restore: \([0-9][0-9]*\)$/\1/p' restore.log)"
+  errors="$(grep -c '^pg_restore: error:' restore.log || true)"
+  if [[ "$restore_rc" != 1 || "$known" == 0 || "$total" != "$known" || "$errors" != "$known" ]]; then
+    echo "pg_restore falló (código $restore_rc). La aplicación sigue detenida; revise $DIR/restore.log." >&2
+    exit "$restore_rc"
+  fi
+fi
 psql_admin -d "$DB" -c "SELECT timescaledb_post_restore()" >/dev/null
 # A zt-backup dump contains its own backup_run row still 'running' (the dump is taken inside that
 # run): it is exactly the backup just restored, so record it as such instead of "interrupted".
@@ -61,11 +74,6 @@ UPDATE backup_run SET status = 'ok', filename = :'f', size_bytes = (:'s')::bigin
        finished_at = COALESCE(finished_at, now()), error = NULL
 WHERE status = 'running';
 SQL
-fi
-if grep -E "^pg_restore: error" restore.log | grep -v -E "already exists|must be owner of extension" >/dev/null; then
-  echo "pg_restore informó errores (ver $DIR/restore.log):" >&2
-  grep -E "^pg_restore: error" restore.log | grep -v -E "already exists|must be owner of extension" | head -5 >&2
-  exit 1
 fi
 count="$(psql_admin -d "$DB" -t -A -c "SELECT count(*) FROM app_user")"
 echo "   Restaurado: $count usuarios."

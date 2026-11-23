@@ -108,9 +108,25 @@ El tar de salida necesita una versión distinta.
 `0.13.0-rc.2` verifica instalación limpia y restauración aislada.
 `rc.1` queda rechazado por los permisos de lectura de la imagen.
 Siguen pendientes la certificación de actualización desde 0.12.0
-por falta del entorno histórico y su clave, el rollback de versión y
-el ensayo de interrupción abrupta durante la restauración.
+por falta del entorno histórico y su clave, y el rollback de versión.
+El restaurador del árbol posterior superó una interrupción SIGTERM de
+`pg_restore` y el reintento completo en un motor aislado con el RC.2
+como base. El tar y su manifiesto conservan su contenido original.
 [Detalle y evidencia del piloto](HANDOFF.md#m7b--candidato-instalable-local-0130-rc2).
+
+### Procedimiento de rollback pendiente de ensayo
+
+En un motor Docker aislado, identificar el bundle de origen y verificar
+su checksum, registrar imágenes y migraciones, y comprobar el respaldo
+previo al cambio con la clave de ese origen. Ensayar primero el avance
+con `scripts/test_upgrade.sh` y puertos privados definidos mediante
+`ZTNMS_TEST_WEB_PORT`, `ZTNMS_TEST_DB_PORT` y `ZTNMS_TEST_TRAP_PORT`.
+Para volver, detener el candidato, iniciar la imagen anterior en una
+base de ensayo vacía y restaurar el respaldo **anterior al cambio** con
+la configuración y clave preservadas. Verificar revisión Alembic,
+readiness, recuentos, descifrado y continuidad de muestras antes de
+considerar el rollback demostrado. La responsabilidad de facilitar el
+origen es del custodio de respaldos y de Marcel. Codex ejecuta el ensayo.
 
 ### Opciones de alcance operativo pendientes de aprobación
 

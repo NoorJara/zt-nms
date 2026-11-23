@@ -82,11 +82,16 @@ cambiaron este HANDOFF y el roadmap. Se conserva el bundle existente.
   la recuperación ensayada. Queda pendiente un ensayo de fallo abrupto
   antes de usar ese procedimiento en producción.
 
-Siguiente bloque independiente del piloto: inyectar la interrupción de
-`pg_restore` con un respaldo y un motor desechables. Comprobar que el
-restaurador devuelve un error y que la aplicación queda detenida hasta
-recuperar una base válida. El rollback de versión y la certificación de
-actualización requieren el origen histórico y su clave. M12 continúa
+**Verificación posterior del árbol:** `scripts/test_restore_interrupt.sh`
+con RC.2 original en motor desechable sin Internet, sustituyendo solo
+el restaurador por el del checkout. Interrupción interna 143, servicios
+detenidos, restauración completa y readiness en el reintento, ensayo 0.
+Siete pruebas del script con doble de Docker pasaron, salida 0. Se
+conserva el checksum y el tag del artefacto. El tar anterior conserva su
+restaurador. Antigravity `job-1795391089636-753469337`, Gemini
+3.8 Flash Medium, expiró sin revisión utilizable ni tokens informados.
+La certificación de actualización y el rollback de versión requieren
+el origen histórico y su clave. M12 continúa
 después con el esquema y la cuenta de solo lectura del Neo4j real y con
 pares de sitios de camino conocido para validar la fuente de transporte.
 
