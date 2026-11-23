@@ -15,8 +15,8 @@ from sqlalchemy.exc import IntegrityError
 from ztnms.core import auth, import_jobs
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
+from ztnms.modules.alerting import loop_signals, service
 from ztnms.modules.alerting import rules as ar
-from ztnms.modules.alerting import service
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -159,6 +159,7 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
     alert = await db.get(Alert, alert_id)
     if alert is None:
         raise HTTPException(404, "Alerta no encontrada.")
+    is_loop = alert.source == "trap" and alert.rule_key == loop_signals.RULE
     node = await db.get(Node, alert.node_id) if alert.node_id else None
     labels = (
         (
@@ -175,10 +176,12 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         (
             await db.execute(
                 text(
-                    "SELECT time, kind, severity, message, author, payload FROM alert_event "
-                    "WHERE alert_id = :a ORDER BY time, id"
+                    "SELECT time, kind, severity, message, author, payload FROM "
+                    "(SELECT time, id, kind, severity, message, author, payload FROM alert_event "
+                    "WHERE alert_id = :a ORDER BY time DESC, id DESC LIMIT :limit) recent "
+                    "ORDER BY time, id"
                 ),
-                {"a": alert_id},
+                {"a": alert_id, "limit": 200 if is_loop else None},
             )
         )
         .mappings()
@@ -192,6 +195,9 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         node=node,
         labels=labels,
         events=events,
+        loop_labels=loop_signals.LABELS,
+        signal_labels=loop_signals.KIND_LABELS,
+        loop_site=await db.get(Site, alert.detail.get("site_id")) if is_loop else None,
         label_kinds=service.LABEL_KINDS,
         can_ack=_can(request, info, "alerting.ack"),
         error=request.query_params.get("error"),
@@ -201,7 +207,7 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
 async def _act(
     request: Request, db: DB, info: auth.SessionInfo, alert_id: int, action: str
 ) -> Response:
-    alert = await db.get(Alert, alert_id)
+    alert = await db.get(Alert, alert_id, with_for_update=True)
     if alert is None:
         raise HTTPException(404, "Alerta no encontrada.")
     form = await _form(request)
@@ -252,7 +258,14 @@ async def label(request: Request, db: DB, info: Acker, alert_id: int) -> Respons
 
 
 async def trap_rows(
-    db: DB, *, kind: str = "", node: str = "", hours: int = 24
+    db: DB,
+    *,
+    kind: str = "",
+    node: str = "",
+    hours: int = 24,
+    event: int | None = None,
+    event_at: datetime | None = None,
+    loop_only: bool = False,
 ) -> list[dict[str, Any]]:
     kinds = (kind,) if kind in TRAP_KINDS else TRAP_KINDS
     since = datetime.now(UTC) - timedelta(hours=hours)
@@ -260,14 +273,25 @@ async def trap_rows(
         (
             await db.execute(
                 text(
-                    "SELECT e.time, e.kind, e.severity, e.message, e.payload, e.node_id, "
+                    "SELECT e.id, e.time, e.kind, e.severity, e.message, e.payload, e.node_id, "
                     "n.sys_name, n.mgmt_ip FROM alert_event e LEFT JOIN node n ON n.id = e.node_id "
-                    "WHERE e.kind = ANY(CAST(:k AS text[])) AND e.time >= :s "
+                    "WHERE e.kind = ANY(CAST(:k AS text[])) "
+                    "AND ((CAST(:id AS bigint) IS NULL AND e.time >= :s) OR "
+                    "     (e.id = :id AND e.time = CAST(:at AS timestamptz))) "
+                    "AND (NOT :loop OR e.payload ? 'loop') "
                     "AND (:q = '' OR n.sys_name ILIKE :like OR CAST(n.mgmt_ip AS text) LIKE :like "
                     "     OR e.payload->>'source' LIKE :like) "
                     "ORDER BY e.time DESC, e.id DESC LIMIT 200"
                 ),
-                {"k": list(kinds), "s": since, "q": node.strip(), "like": f"%{node.strip()}%"},
+                {
+                    "k": list(kinds),
+                    "s": since,
+                    "q": node.strip(),
+                    "like": f"%{node.strip()}%",
+                    "id": event,
+                    "at": event_at,
+                    "loop": loop_only,
+                },
             )
         )
         .mappings()
@@ -285,20 +309,82 @@ async def trap_rows(
 
 @pages.get("/traps")
 async def traps_page(
-    request: Request, db: DB, info: Viewer, kind: str = "", node: str = "", hours: int = 24
+    request: Request,
+    db: DB,
+    info: Viewer,
+    kind: str = "",
+    node: str = "",
+    hours: int = 24,
+    event: int | None = None,
+    at: datetime | None = None,
 ) -> Response:
+    if event is not None and (at is None or at.tzinfo is None):
+        raise HTTPException(422, "El trap requiere fecha y zona horaria.")
     hours = min(max(hours, 1), 24 * 30)
     return render(
         request,
         "alerting/traps.html",
         info,
-        rows=await trap_rows(db, kind=kind, node=node, hours=hours),
+        rows=await trap_rows(db, kind=kind, node=node, hours=hours, event=event, event_at=at),
         kind=kind,
         node=node,
         hours=hours,
         kinds=TRAP_KINDS,
         counts=await counts(db),
+        event=event,
     )
+
+
+async def loop_rows(db: DB) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(Alert)
+            .where(Alert.rule_key == loop_signals.RULE, Alert.source == "trap")
+            .order_by(Alert.last_seen_at.desc(), Alert.id.desc())
+            .limit(100)
+        )
+    ).all()
+    site_ids = {row.detail["site_id"] for row in rows}
+    site_rows = await db.execute(select(Site.id, Site.name).where(Site.id.in_(site_ids)))
+    sites = dict(list(site_rows))
+    return [
+        {
+            "id": row.id,
+            "alert_state": row.state,
+            **row.detail,
+            "site_name": sites.get(row.detail["site_id"]),
+        }
+        for row in rows
+    ]
+
+
+@pages.get("/loops")
+async def loops_page(request: Request, db: DB, info: Viewer) -> Response:
+    return render(
+        request,
+        "alerting/loops.html",
+        info,
+        incidents=await loop_rows(db),
+        signals=await trap_rows(db, kind="trap", loop_only=True),
+        counts=await counts(db),
+        states=loop_signals.LABELS,
+        kinds=loop_signals.KIND_LABELS,
+        silence=loop_signals.SILENCE_S,
+        window=loop_signals.WINDOW_S,
+        cooldown=loop_signals.COOLDOWN_S,
+    )
+
+
+@api.get("/loops")
+async def loops_api(db: DB, _info: Viewer) -> dict[str, Any]:
+    rows = await trap_rows(db, kind="trap", loop_only=True)
+    return {
+        "incidents": await loop_rows(db),
+        "signals": [
+            {"id": r["id"], "at": r["time"], "node": r["node_id"], **r["payload"]["loop"]}
+            for r in rows
+        ],
+    }
 
 
 # --- rules ----------------------------------------------------------------------------------------

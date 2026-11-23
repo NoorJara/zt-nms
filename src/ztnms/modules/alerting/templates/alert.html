@@ -22,6 +22,42 @@
   </dl>
   {% if alert.detail.get('metric') and node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}/data">Ver los datos del nodo</a> · <a href="/m/validators/?node_id={{ node.id }}">Validar el nodo</a></p>{% endif %}
 </section>
+{% if alert.detail.get('loop_state') %}
+{% set d = alert.detail %}
+<section class="card">
+  <h2>{{ loop_labels[d.loop_state] }}</h2>
+  <dl class="kv">
+    <dt>Sitio</dt><dd>{% if loop_site %}{{ loop_site.name }}{% else %}Sitio #{{ d.site_id }}{% endif %}</dd>
+    <dt>VLAN</dt><dd>{{ d.vlan or 'Sin datos' }}</dd>
+    <dt>Regla y confianza</dt><dd>{{ d.rule }} · {{ d.confidence }} · {{ d.reason }}</dd>
+    <dt>Primera observación</dt><dd><time datetime="{{ d.first_observed }}">{{ d.first_observed[:19] | replace('T', ' ') }} UTC</time></dd>
+    <dt>Última observación</dt><dd><time datetime="{{ d.last_observed }}">{{ d.last_observed[:19] | replace('T', ' ') }} UTC</time></dd>
+    <dt>Señales relacionadas</dt><dd>{{ d.count }}</dd>
+    {% if d.recovery %}<dt>Recuperación</dt><dd>{{ d.recovery }}{% if d.recovered_at %} · {{ d.recovered_at[:19] | replace('T', ' ') }} UTC{% endif %}</dd>{% endif %}
+  </dl>
+  {% if d.recovery_event %}
+  <p><a href="/m/alerting/traps?event={{ d.recovery_event }}&amp;at={{ d.recovering_at | urlencode }}">Trap de recuperación</a></p>
+  {% endif %}
+  {% if d.links %}
+  <p>Vecindades LLDP observadas:
+  {% for link in d.links %}
+    <a href="/m/topology/neighbours?node_id={{ link.a }}">#{{ link.a }} / {{ link.a_port }} → #{{ link.b }} / {{ link.b_port }}</a> · {{ link.at[:19] | replace('T', ' ') }} UTC{{ ' · ' if not loop.last }}
+  {% endfor %}</p>
+  {% endif %}
+  <h3>Evidencia y cronología guardada</h3>
+  <ul>
+    {% for s in d.signals | sort(attribute='at') %}
+    <li><time datetime="{{ s.at }}">{{ s.at[:19] | replace('T', ' ') }} UTC</time> · <a href="/inventory/nodes/{{ s.node }}">{{ s.node_label or s.node }}</a>
+      · {{ signal_labels[s.kind] }} · {{ s.provenance }}
+      {% if s.ports %}· ifIndex {{ s.ports | join(', ') }}{% endif %}
+      {% if s.mac %}· MAC {{ s.mac }}{% endif %}
+      {% if s.id in d.evidence %}· <strong>Evidencia de la regla</strong>{% endif %}
+      · <a href="/m/alerting/traps?event={{ s.id }}&amp;at={{ s.at | urlencode }}">Trap original</a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% if can_ack and alert.state != 'resolved' %}
 <section class="card">
   <h2>Acciones</h2>

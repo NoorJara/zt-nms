@@ -418,3 +418,64 @@ No use el puerto 8480 para cargar datos de este ejercicio.
   del enlace. El generador limpia alias de puertos ajenos al plan para evitar
   inferencias de sitios de las grabaciones. Los puertos del plan sirven como
   casos de inclusión o exclusión por texto de descripción.
+## M17 · Traps de loop L2 en laboratorio
+
+La verificación automática usa PostgreSQL de pruebas y un receptor UDP
+vinculado a loopback en un puerto efímero. No necesita un simulador de
+tráfico L2, el grafo externo ni equipos.
+
+```bash
+.venv/bin/pytest -q tests/unit/test_loop_signals.py tests/unit/test_trap_decode.py
+.venv/bin/pytest -q tests/integration/test_trapd.py -k loop
+```
+
+Para enviar los mismos fixtures manualmente, prepara un receptor de
+laboratorio con una base desechable, módulo `alerting` activo, nodo `127.0.0.1` asociado a un
+sitio y credencial SNMP v2c de prueba habilitada para traps. Los ejemplos
+suponen receptor en UDP loopback 21162 y community de fixture
+`zt-trap-lab`. Configura el receptor al iniciarlo con las variables
+siguientes, con la base de laboratorio ya preparada y migrada.
+
+```bash
+export ZTNMS_TRAP_BIND=127.0.0.1 ZTNMS_TRAP_PORT=21162 ZTNMS_ROLE=trapd
+export ZTNMS_DB_NAME=ztnms_test_m17_manual
+export ZTNMS_LOOP_TRAP_PROFILES="$(cat lab/traps/loop_profiles.json)"
+.venv/bin/ztnms run
+```
+
+En otra consola, con ese receptor de laboratorio en ejecución:
+
+```bash
+.venv/bin/python -m lab.traps.loopgen --port 21162 isolated
+.venv/bin/python -m lab.traps.loopgen --port 21162 correlated
+.venv/bin/python -m lab.traps.loopgen --port 21162 recovery
+```
+
+También existen `partial`, `unknown` y `flood`. Para comprobar el
+descarte del fixture de flood, inicia el receptor con
+`ZTNMS_TRAP_INGRESS_PER_SOURCE_MIN=60`. El emisor solo acepta IPv4
+loopback. Los OID de `loop_profiles.json` pertenecen al escenario
+sintético. El producto solo interpreta esos OID si se configura ese
+mapeo. La vista está en **Alertas → Loops L2**. El detalle enlaza a
+los traps originales mientras estén en la retención.
+
+Los límites de entrada incluyen orígenes confiables y se aplican antes
+de decodificar. El máximo por datagrama es 16 KiB. El registro conserva
+un resumen del descarte por tasa. La
+recuperación requiere 120 s de observación tras un trap explícito, o
+dos períodos de 120 s para silencio. Si el receptor pierde tráfico o
+arranca durante la espera, queda evidencia insuficiente para afirmar
+recuperación por silencio. Una recaída respaldada por nuevas señales
+en los 300 s siguientes al cierre automático reabre el incidente.
+Reconocimiento y cierre manual se auditan con los permisos de Alertas.
+
+Para validar posteriormente en la red, Operación entrega una captura
+autorizada y anonimizada de un incidente identificado, otra de su
+recuperación y un período de broadcast normal. Eliminar communities y
+otros secretos antes de transferir. Preservar OID, tipos de varbind,
+orden/fechas y la correspondencia estable entre sitio, modelo/versión,
+puertos, VLAN, MAC y vecinos. Contrastar la MIB y sus unidades y
+registrar `kind`, `port`, `other_port`, `vlan` y `mac` por OID exacto
+cuando apliquen. Probar primero con replay offline en laboratorio y
+comparar la apertura, evidencia y recuperación contra el incidente
+operativo de referencia.

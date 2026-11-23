@@ -34,12 +34,13 @@ async def log_event(
     payload: dict[str, Any] | None = None,
     author: str | None = None,
     at: datetime | None = None,
-) -> None:
+) -> int:
     """Append one event. Never updated, never deleted (retention drops whole chunks)."""
-    await db.execute(
+    result = await db.execute(
         text(
             "INSERT INTO alert_event (time, alert_id, node_id, kind, severity, message, payload, "
             "author) VALUES (COALESCE(:t, now()), :a, :n, :k, :s, :m, CAST(:p AS jsonb), :u)"
+            " RETURNING id"
         ),
         {
             "t": at,
@@ -52,6 +53,7 @@ async def log_event(
             "u": author,
         },
     )
+    return int(result.scalar_one())
 
 
 async def open_alert(
@@ -66,6 +68,7 @@ async def open_alert(
     rule_key: str | None = None,
     detail: dict[str, Any] | None = None,
     value: float | None = None,
+    at: datetime | None = None,
 ) -> Alert | None:
     """Open an alert unless one with this key is already open (returns None then, no error)."""
     stmt = (
@@ -81,6 +84,7 @@ async def open_alert(
             title=title[:200],
             detail=detail or {},
             value=value,
+            **({"opened_at": at, "last_seen_at": at} if at is not None else {}),
         )
         .on_conflict_do_nothing(
             index_elements=["dedup_key"], index_where=text("state <> 'resolved'")
@@ -101,6 +105,7 @@ async def open_alert(
         node_id=node_id,
         severity=severity,
         payload={"value": value, "rule": rule_key, **(detail or {})},
+        at=at,
     )
     return alert
 
@@ -138,12 +143,18 @@ async def change_severity(
 
 
 async def resolve(
-    db: AsyncSession, alert: Alert, *, by: str, reason: str, value: float | None = None
+    db: AsyncSession,
+    alert: Alert,
+    *,
+    by: str,
+    reason: str,
+    value: float | None = None,
+    at: datetime | None = None,
 ) -> None:
     if alert.state == "resolved":
         raise AlertError("La alerta ya está resuelta.")
     alert.state = "resolved"
-    alert.resolved_at = datetime.now(UTC)
+    alert.resolved_at = at or datetime.now(UTC)
     alert.resolved_by = by[:64]
     await log_event(
         db,
@@ -154,6 +165,7 @@ async def resolve(
         severity=alert.severity,
         payload={"by": by, "reason": reason, "value": value},
         author=None if by == "auto" else by,
+        at=at,
     )
 
 

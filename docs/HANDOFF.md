@@ -1,4 +1,4 @@
-# Traspaso de zt-nms (actualizado 2026-11-22)
+# Traspaso de zt-nms (actualizado 2026-11-23)
 
 Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas, tokens ni el contenido de `.env`**: las credenciales y claves del laboratorio son fixtures que viven en archivos del repo (se nombran, no se copian) y `ZTNMS_SECRET_KEY` solo existe en el `.env` (no versionado).
 
@@ -1446,6 +1446,34 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M17 · Loops L2 mediante traps
+
+- **Alertas → Loops L2** reutiliza la alerta y la línea de tiempo
+  existentes. Los traps aislados y parciales quedan en señales recientes.
+  La confirmación exige dos familias fuertes compatibles. Las ventanas
+  son 120 s para correlación, 120 s de recuperación observada y
+  300 s de cooldown. Los traps propietarios requieren un mapeo
+  explícito que se valida al iniciar el receptor.
+- Pruebas aisladas de UDP, web, API, permisos y auditoría, salida 0
+  (16 aprobadas). Normalización y BER, salida 0 (22 aprobadas).
+  Repetición focal del bloque final, 6 aprobadas y salida 0.
+  `0034 → 0035 → 0034`, salida 0 con un trap anterior intacto.
+  Chromium a 1440 y 390 px sobre HTML del laboratorio, salida 0.
+  Capturas en `dist/proofs/m17-2026-11-23/`.
+- Build y actualización acotada de API y receptor en desarrollo,
+  salida 0. `zt-migrate` terminó con 0. API y receptor saludables,
+  readiness HTTP 200 en desarrollo y demo. La demo conservó su imagen,
+  sus datos y sus volúmenes. Los traps de prueba solo se enviaron a
+  receptores efímeros en loopback.
+- Revisión de persistencia y estabilidad solicitada a Antigravity
+  en copia y rol tester. Gemini 3.8 Flash Medium,
+  `job-1795406784295-138547921`, terminó con lecturas denegadas
+  y respuesta vacía. No hay revisión válida ni tokens informados.
+- Pendiente contrastar capturas autorizadas de incidente, recuperación
+  y control normal por modelo y versión. Los fixtures no certifican
+  mapeos de proveedores. [Procedimiento](LAB.md#m17--traps-de-loop-l2-en-laboratorio).
+  M16 conserva pendiente el ensayo sostenido con recursos aislados.
+
 ### M16 · Preflight breve y plan de escala
 
 - Ocho nodos, 16 ítems por nodo, 15 s, tres rondas y un timeout en

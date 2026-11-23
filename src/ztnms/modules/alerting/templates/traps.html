@@ -29,6 +29,7 @@ desde equipos conocidos; el resto queda como <em>rechazado</em> (con límite por
     {% endfor %}
     </tbody>
   </table>
+  {% elif event %}<p class="muted">El trap original ya no está disponible en la retención del receptor.</p>
   {% else %}<p class="muted">Ningún trap en este período. Los equipos deben enviar a este servidor (UDP, puerto de <code>zt-trapd</code>) con una community de un perfil marcado «para traps».</p>{% endif %}
 </section>
 {% endblock %}

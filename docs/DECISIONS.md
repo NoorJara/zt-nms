@@ -1232,3 +1232,26 @@ los extremos sin identificar y los enlaces inferidos. No son pruebas
 de reenvío, diversidad física, disponibilidad o conmutación. El impacto
 de un nodo conserva su análisis existente. Correlacionar un LSP con
 Neo4j requiere la ruta MPLS, el mapa y los caminos reales de referencia.
+
+## ADR-078 · 2026-11-23 · Correlación de traps para M17
+
+Se conserva `alert_event` como cronología y registro de traps, y
+`alert` como estado del incidente. Los índices parciales de 0035 acotan
+la consulta por sitio/VLAN y ventana. Los actos de operador mantienen
+los permisos y la auditoría de Alertas. Los traps se registran con el
+tiempo de recepción, sin usar el uptime como reloj común entre equipos.
+
+La regla `l2-correlation-v1` confirma con dos familias fuertes distintas
+en puertos relacionados. Un cambio STP solo queda como señal; varios
+nodos del mismo sitio o cambios de interfaz repetidos pueden elevar a
+sospecha. Un enlace LLDP activo registrado aporta correspondencia de
+puertos. Las correlaciones de puertos disjuntos conservan incidentes
+distintos. La evidencia incompleta y la pérdida de recepción impiden
+inferir recuperación solo por silencio.
+
+Los mapeos propietarios son explícitos por OID y varbind. BRIDGE-MIB e
+IF-MIB proporcionan la normalización estándar inicial. El receptor
+conserva los traps desconocidos dentro de sus límites. No se añade
+monitoreo activo, detección por nombre de fabricante ni acciones de
+remediación. La aceptación operativa requiere contrastar los mapeos
+con capturas y modelos reales.

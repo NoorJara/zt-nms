@@ -123,7 +123,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 | M14 · Importadores y paridad | Importación general disponible. Adaptadores y prueba de 100 hosts pendientes. | Marcel selecciona Zabbix o PRTG. Responsable del sistema origen aporta versión, exportación anonimizada con hosts, ítems, triggers e intervalos y las equivalencias que se deben mantener. |
 | M15 · Anomalías, RAG y agente | Infraestructura pgvector disponible. Backend, corpus y criterios de aceptación por decidir. | Marcel elige backend y presupuesto. Dueños del corpus entregan MIB/runbooks/eventos permitidos y ejemplos de citas y anomalías reproducibles. |
 | M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. El plan de 1.000 destinos y el procedimiento de 24 h están en el benchmark. | Codex verifica el arranque corto a 1.000 y prepara el escenario de backoff. Operación de Laboratorio reserva hardware y aprueba 24 h. |
-| M17 · Loop L2 | Traps y catálogo disponibles. Correlación y prueba de tráfico normal frente a loop pendientes. | Operación de Laboratorio entrega o acuerda la matriz de señales (OID, interfaz, contador y trap), capturas etiquetadas de control/loop y criterio de deduplicación. Codex prueba la apertura de una sola alerta y la recuperación en red aislada. |
+| M17 · Loop L2 | Implementación local y fixture UDP documentados en M17. | Operación de Red proporciona capturas autorizadas de control, incidente y recuperación para validar los mapeos propietarios por modelo y versión. |
 | M18 · Afectación tecnológica | Estado de sitio por nodos medidos e impacto LLDP disponibles. Modelo de cobertura y vista pendientes. | Operación RAN aporta asociaciones nodo/sector/tecnología, geometría o referencia de cobertura y casos de solapamiento. Codex valida afectación parcial y total con ese contrato. |
 
 ---
@@ -572,13 +572,28 @@ guía de dimensionamiento siguen pendientes.
 - Guía de dimensionamiento actualizada con datos reales.
 **Terminado cuando:** benchmark de 1.000 nodos sostenido 24h sin degradación; guía publicada.
 
-## M17 — Detección continua de loops L2 (correlación de traps y SNMP) ⬜
-> **Hito posterior.** Se registra aquí al final del roadmap; **no forma parte** de la ampliación de «Elegir qué monitorear» ni de ningún cambio de interfaz actual.
+## M17 — Detección continua de loops L2 mediante traps ◐
 
-- Detectar de forma continua un loop de capa 2 correlacionando lo que ya recibe zt-nms: traps (cambios de topología/STP, flapping de MAC, tormenta de broadcast/multicast) con lecturas SNMP (contadores de broadcast/multicast y errores por interfaz, cambios de estado STP, tasa de aprendizaje de MAC).
-- Reutilizar el catálogo descubierto y las capacidades del nodo (zero-template): la correlación solo usa lo que el equipo realmente expone; si un equipo no lo expone, lo dice (brecha) en vez de inventar una señal.
-- Una alerta de loop agrupa los equipos y los puertos implicados (vecindades LLDP y POP) y se evalúa con el motor de reglas existente (umbrales por lote/nodo/ítem), sin acciones automáticas sobre la red (zt-nms es de solo lectura).
-**Terminado cuando:** ante un loop provocado en el laboratorio, zt-nms abre una sola alerta con los equipos y puertos implicados, y no abre alertas con tráfico normal de broadcast.
+El alcance actualizado empieza por correlacionar traps y vecindades o
+interfaces guardadas. La correlación original con contadores SNMP queda
+como ampliación sujeta a evidencia. Los ensayos sostenidos de M16 se
+registran en su propio apartado.
+
+- **Implementación local · completada.** Reutiliza receptor, almacenamiento de traps,
+  alertas, permisos y auditoría. Normaliza BRIDGE-MIB e IF-MIB, y admite
+  mapeos explícitos de OID para protección, movimiento MAC, tormentas y
+  recuperación. Una ventana de 120 s correlaciona contexto compatible
+  de sitio, VLAN, nodo, puerto, MAC o vecindad LLDP observada. Dos familias
+  fuertes distintas en puertos relacionados permiten confirmar. STP
+  aislado y ráfagas de cambios de interfaces tienen su propio tratamiento.
+- **Validación simulada · completada.** Fixtures BER y emisor UDP en loopback.
+  PostgreSQL desechable para señales aisladas y duplicadas, orden,
+  vecindades LLDP guardadas, inundación, recuperación y reapertura, roles y
+  auditoría. [Reproducción](LAB.md#m17--traps-de-loop-l2-en-laboratorio).
+- **Validación en red real.** Pendiente. Operación de Red entrega señales
+  y mapeos autorizados con modelo, versión y contexto de puerto, VLAN,
+  MAC y vecindad cuando existan. El criterio operativo incluye un
+  incidente conocido, su recuperación y un control de broadcast normal.
 
 ## M18 — Vista de afectación por sitio y por tecnología (3G, 4G, 5G) ⬜
 > **Hito posterior.** Se registra al final del roadmap; no forma parte del cambio de «Sitio como dato del nodo» (ADR-063).

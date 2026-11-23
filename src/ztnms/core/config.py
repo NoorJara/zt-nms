@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     trap_rejected_per_source_min: int = Field(default=20, ge=1)  # events kept per untrusted source
     trap_rejected_global_min: int = Field(default=200, ge=1)  # ... and in total, per minute
     trap_queue_max: int = Field(default=50000, ge=100)  # datagrams waiting to be processed
+    trap_ingress_per_source_min: int = Field(default=2400, ge=1, le=12000)
+    trap_ingress_global_min: int = Field(default=12000, ge=1, le=60000)
+    loop_trap_profiles: dict[str, dict[str, str]] = Field(default_factory=dict)
 
     # Discovery budget CEILINGS (ADR-031 D4): policies can only lower them.
     discovery_max_pdus: int = Field(default=2000, ge=10)

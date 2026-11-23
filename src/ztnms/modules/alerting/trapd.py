@@ -24,7 +24,7 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, NodeComponent, SnmpCredential, SystemStat
-from ztnms.modules.alerting import service, traps
+from ztnms.modules.alerting import loop_incidents, loop_signals, service, traps
 from ztnms.modules.alerting.evaluator import item_key
 
 log = get_logger("ztnms.trapd")
@@ -32,6 +32,7 @@ REFRESH_S = 30.0
 FLUSH_S = 5.0
 BATCH = 500
 RCVBUF = 8 * 1024 * 1024
+MAX_DEDUP = 24000
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,7 @@ class Datagram:
     ip: str
     port: int
     at: float
+    admitted: bool = False
 
 
 @dataclass(slots=True)
@@ -58,6 +60,7 @@ class Stats:
     trusted: int = 0
     rejected: int = 0
     duplicates: int = 0
+    ingress_dropped: int = 0
     alerts_opened: int = 0
     alerts_resolved: int = 0
     events: int = 0
@@ -84,12 +87,20 @@ class TrapPipeline:
         self.communities: set[str] = set()
         self.nodes: dict[str, int] = {}  # source IP -> node id
         self.labels: dict[int, str] = {}
+        self.sites: dict[int, int] = {}
         self.dedup: dict[tuple[int, str], DedupEntry] = {}
+        self.link_state: dict[tuple[int, int], tuple[str, float]] = {}
         self.limiter = traps.Limiter(
             settings.trap_rejected_per_source_min, settings.trap_rejected_global_min
         )
+        self.ingress = traps.Limiter(
+            settings.trap_ingress_per_source_min, settings.trap_ingress_global_min
+        )
+        self.loop_profiles = loop_signals.profiles(settings.loop_trap_profiles)
         self.stats = Stats()
         self.started = clock()
+        self.loss_at = self.started
+        self.reported_drops = 0
         self._refreshed = 0.0
 
     # --- caches --------------------------------------------------------------------------------
@@ -116,10 +127,17 @@ class TrapPipeline:
                     continue
                 if community:
                     communities.add(community)
-            rows = (await db.execute(select(Node.id, Node.mgmt_ip, Node.sys_name))).all()
+            rows = (
+                await db.execute(
+                    select(Node.id, Node.mgmt_ip, Node.sys_name, Node.site_id).where(
+                        Node.origin != "internal"
+                    )
+                )
+            ).all()
         self.communities = communities
-        self.nodes = {str(ip): nid for nid, ip, _n in rows}
-        self.labels = {nid: (name or str(ip)) for nid, ip, name in rows}
+        self.nodes = {str(ip): nid for nid, ip, _, _ in rows}
+        self.labels = {nid: (name or str(ip)) for nid, ip, name, _ in rows}
+        self.sites = {nid: site for nid, _, _, site in rows}
 
     # --- one batch -------------------------------------------------------------------------------
 
@@ -136,6 +154,7 @@ class TrapPipeline:
                 try:
                     await self._one(db, dg, index, out)
                 except Exception as exc:  # one bad datagram must never stop the batch
+                    self.loss_at = self.clock()
                     log.warning("trap_failed", error=type(exc).__name__)
             await db.commit()
         return out
@@ -184,7 +203,18 @@ class TrapPipeline:
         )
         self.stats.events += 1
 
+    def admit(self, ip: str) -> bool:
+        now = self.clock()
+        if not self.ingress.allow(ip, int(now // 60)):
+            self.stats.ingress_dropped += 1
+            self.loss_at = now
+            return False
+        return True
+
     async def _one(self, db: AsyncSession, dg: Datagram, index: Any, out: BatchOutput) -> None:
+        now = self.clock()
+        if not dg.admitted and not self.admit(dg.ip):
+            return
         node_id = self.nodes.get(dg.ip)
         try:
             d = traps.decode(dg.data)
@@ -204,20 +234,41 @@ class TrapPipeline:
                 out.responses.append(((dg.ip, dg.port), rsp))
         sig = traps.signature(d)
         key = (node_id, sig)
-        now = self.clock()
+        link_key = None
+        transition = False
+        if d.trap_oid in {traps.LINK_DOWN, traps.LINK_UP} and (port := traps.interface_index(d)):
+            link_key = (node_id, port)
+            previous = self.link_state.get(link_key)
+            transition = bool(previous and dg.at > previous[1] and d.trap_oid != previous[0])
         entry = self.dedup.get(key)
         window = self.settings.trap_dedup_s
-        if entry is not None and window and now - entry.first < window:
+        if entry is not None and window and now - entry.first < window and not transition:
             entry.count += 1
             self.stats.duplicates += 1
             return
         name = self._name(index, d.trap_oid)
-        self.dedup[key] = DedupEntry(now, 0, node_id, d.trap_oid or "", name)
+        if len(self.dedup) >= MAX_DEDUP and key not in self.dedup:
+            self.dedup.pop(next(iter(self.dedup)))
+            self.loss_at = now
+        if entry is None or not transition:
+            self.dedup[key] = DedupEntry(now, 0, node_id, d.trap_oid or "", name)
+        if link_key and dg.at >= self.link_state.get(link_key, ("", 0))[1]:
+            if len(self.link_state) >= MAX_DEDUP and link_key not in self.link_state:
+                del self.link_state[next(iter(self.link_state))]
+            self.link_state[link_key] = (d.trap_oid or "", dg.at)
         label = self.labels.get(node_id, dg.ip)
         varbinds = [
             {"oid": v.oid, "name": self._name(index, v.oid), "value": v.value} for v in d.varbinds
         ]
-        await service.log_event(
+        at = loop_incidents.timestamp(min(dg.at, now))
+        # Out-of-order datagrams retain their arrival time. Missing context never creates a site.
+        signal = loop_signals.normalize(d, self.loop_profiles)
+        site = self.sites.get(node_id)
+        if signal is not None and site is not None:
+            signal["scope"] = loop_incidents.key(site, signal["vlan"])
+            signal["node_label"] = label
+            signal["oid"] = d.trap_oid
+        event_id = await service.log_event(
             db,
             "trap",
             f"{name or d.trap_oid or 'trap'} desde {label}",
@@ -230,10 +281,20 @@ class TrapPipeline:
                 "uptime": d.uptime,
                 "inform": d.inform,
                 "varbinds": varbinds,
+                **({"loop": signal} if signal is not None else {}),
             },
-            at=None,
+            at=at,
         )
         self.stats.events += 1
+        if signal is not None and site is not None:
+            try:
+                async with db.begin_nested():
+                    await loop_incidents.feed(
+                        db, scope=signal["scope"], site=site, event_id=event_id, at=at
+                    )
+            except Exception as exc:
+                self.loss_at = now
+                log.warning("loop_correlation_failed", error=type(exc).__name__)
         if d.trap_oid in (traps.LINK_DOWN, traps.LINK_UP):
             await self._link(db, d, node_id, label)
 
@@ -303,6 +364,7 @@ class TrapPipeline:
                         "duplicates": s.duplicates,
                         "unknown_source": s.unknown_source,
                         "queue_dropped": s.queue_dropped,
+                        "ingress_dropped": s.ingress_dropped,
                         "last_trap_at": s.last_at or None,
                     },
                 )
@@ -317,6 +379,10 @@ class TrapPipeline:
         expired = [k for k, e in self.dedup.items() if now - e.first >= window]
         written = 0
         suppressed = self.limiter.take_suppressed()
+        ingress = self.ingress.take_suppressed()
+        if self.stats.queue_dropped != self.reported_drops:
+            self.loss_at = now
+            self.reported_drops = self.stats.queue_dropped
         async with self.factory() as db:
             for k in expired:
                 e = self.dedup.pop(k)
@@ -340,6 +406,19 @@ class TrapPipeline:
                     payload={"reason": "rate_limited", "suppressed": suppressed},
                 )
                 written += 1
+            if ingress:
+                await service.log_event(
+                    db,
+                    "trap_rejected",
+                    f"{ingress} datagramas omitidos por el límite de entrada",
+                    payload={"reason": "ingress_rate_limited", "suppressed": ingress},
+                )
+                written += 1
+            await loop_incidents.settle(
+                db,
+                now=loop_incidents.timestamp(now),
+                loss_at=loop_incidents.timestamp(self.loss_at),
+            )
             await db.commit()
         return written
 
@@ -347,19 +426,24 @@ class TrapPipeline:
 class TrapProtocol(asyncio.DatagramProtocol):
     """Queues datagrams and nothing else: no parsing, no database, no blocking."""
 
-    def __init__(self, queue: asyncio.Queue[Datagram], stats: Stats) -> None:
+    def __init__(self, queue: asyncio.Queue[Datagram], pipeline: TrapPipeline) -> None:
         self.queue = queue
-        self.stats = stats
+        self.pipeline = pipeline
         self.transport: asyncio.DatagramTransport | None = None
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self.transport = transport  # type: ignore[assignment]
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
+        if not self.pipeline.admit(addr[0]):
+            return
+        if len(data) > traps.MAX_DATAGRAM:
+            self.pipeline.stats.queue_dropped += 1
+            return
         try:
-            self.queue.put_nowait(Datagram(data, addr[0], addr[1], time.time()))
+            self.queue.put_nowait(Datagram(data, addr[0], addr[1], time.time(), admitted=True))
         except asyncio.QueueFull:
-            self.stats.queue_dropped += 1
+            self.pipeline.stats.queue_dropped += 1
 
 
 def make_socket(bind: str, port: int) -> socket.socket:
@@ -398,7 +482,7 @@ class Server:
         sock = make_socket(bind or self.settings.trap_bind, self.port)
         self.bound_port = sock.getsockname()[1]
         self.transport, self.protocol = await loop.create_datagram_endpoint(
-            lambda: TrapProtocol(self.queue, self.pipeline.stats), sock=sock
+            lambda: TrapProtocol(self.queue, self.pipeline), sock=sock
         )
         self.tasks = [
             asyncio.create_task(self._consume()),
@@ -418,6 +502,7 @@ class Server:
                     for addr, data in out.responses:
                         self.transport.sendto(data, addr)
             except Exception as exc:  # keep consuming
+                self.pipeline.loss_at = self.pipeline.clock()
                 log.warning("trap_batch_failed", error=type(exc).__name__)
             finally:
                 self.busy -= 1

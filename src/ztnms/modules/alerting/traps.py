@@ -8,6 +8,7 @@ The community string is NEVER stored or logged, only whether it was accepted."""
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, field
 
 from pyasn1.codec.ber import decoder, encoder
@@ -27,6 +28,7 @@ SEVERITY = {LINK_DOWN: "warning", COLD_START: "warning", WARM_START: "info",
             AUTH_FAILURE: "warning"}  # fmt: skip
 MAX_VARBINDS = 32
 MAX_VALUE = 200
+MAX_DATAGRAM = 16384
 
 
 class TrapError(Exception):
@@ -42,6 +44,7 @@ class Varbind:
     oid: str
     value: str
     kind: str
+    octets_hex: str | None = None
 
 
 @dataclass(slots=True)
@@ -72,6 +75,8 @@ def _render(value: object) -> tuple[str, str]:
 
 def decode(data: bytes) -> Decoded:
     """Decode one datagram. Raises TrapError; never anything else."""
+    if not data or len(data) > MAX_DATAGRAM:
+        raise TrapError("malformed", "tamaño de datagrama inválido")
     try:
         version = int(api.decodeMessageVersion(data))
     except Exception:
@@ -79,7 +84,9 @@ def decode(data: bytes) -> Decoded:
     if version != api.SNMP_VERSION_2C:
         raise TrapError("unsupported_version", f"SNMP version code {version}")
     try:
-        msg, _rest = decoder.decode(data, asn1Spec=pmod.Message())
+        msg, rest = decoder.decode(data, asn1Spec=pmod.Message())
+        if rest:
+            raise TrapError("malformed", "datos después del mensaje SNMP")
         community = str(pmod.apiMessage.get_community(msg))
         pdu = pmod.apiMessage.get_pdu(msg)
         inform = bool(pdu.isSameTypeWith(pmod.InformRequestPDU()))
@@ -92,8 +99,13 @@ def decode(data: bytes) -> Decoded:
             if name == SYS_UPTIME_0:
                 out.uptime = int(val) if kind == "TimeTicks" else None
             elif name == SNMP_TRAP_OID_0:
+                if kind != "ObjectIdentifier" or out.trap_oid is not None:
+                    raise TrapError("malformed", "identificador de trap inválido")
                 out.trap_oid = text
-            out.varbinds.append(Varbind(name, text, kind))
+            mac_bytes = val.asOctets() if kind == "OctetString" else b""
+            out.varbinds.append(
+                Varbind(name, text, kind, mac_bytes.hex() if len(mac_bytes) == 6 else None)
+            )
         return out
     except TrapError:
         raise
@@ -115,8 +127,10 @@ def inform_response(data: bytes) -> bytes | None:
 
 def signature(d: Decoded) -> str:
     """Identity of a trap for de-duplication: its OID and varbinds, without the changing uptime."""
-    parts = [d.trap_oid or ""] + [f"{v.oid}={v.value}" for v in d.varbinds if v.oid != SYS_UPTIME_0]
-    return hashlib.sha1("|".join(parts).encode(), usedforsecurity=False).hexdigest()[:20]
+    fields = sorted(
+        (v.oid, v.kind, v.octets_hex or v.value) for v in d.varbinds if v.oid != SYS_UPTIME_0
+    )
+    return hashlib.sha256(json.dumps([d.trap_oid, fields]).encode()).hexdigest()
 
 
 def interface_index(d: Decoded) -> int | None:

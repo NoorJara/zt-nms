@@ -5,12 +5,14 @@ community checks, de-duplication, link traps opening/closing alerts, informs, ga
 
 import asyncio
 import importlib.util
+import json
 import socket
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
+from lab.traps.loopgen import packet
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -18,8 +20,8 @@ from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_session_factory
-from ztnms.core.models import Alert, Node, NodeComponent, Site
-from ztnms.modules.alerting import service
+from ztnms.core.models import Alert, LldpNeighbor, Node, NodeComponent, Site
+from ztnms.modules.alerting import loop_signals, service
 from ztnms.modules.alerting.trapd import Datagram, Server, TrapPipeline
 
 _spec = importlib.util.spec_from_file_location(
@@ -33,6 +35,7 @@ _spec.loader.exec_module(gen)
 SITE = "tt-traps"
 COMMUNITY = "zt-trap-lab"
 NODE_IP = "127.0.0.1"
+LOOP_MAP = json.loads((Path(__file__).parents[2] / "lab/traps/loop_profiles.json").read_text())
 
 
 @pytest.fixture
@@ -323,3 +326,288 @@ async def test_unpaced_burst_shows_the_real_margin(
         assert got >= 1980
     finally:
         await server.stop()
+
+
+async def _loop_alerts(fac: async_sessionmaker[AsyncSession]) -> list[Alert]:
+    async with fac() as db:
+        return list(await db.scalars(select(Alert).where(Alert.rule_key == loop_signals.RULE)))
+
+
+async def test_loop_udp_mac_storm_and_duplicate(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    server = Server(
+        fac,
+        settings.model_copy(
+            update={"loop_trap_profiles": LOOP_MAP, "trap_ingress_per_source_min": 8}
+        ),
+        port=0,
+    )
+    clock = time.time()
+    server.pipeline.clock = lambda: clock
+    await server.start("127.0.0.1")
+    try:
+        target = ("127.0.0.1", server.bound_port)
+        await asyncio.to_thread(gen.send, target, [packet("mac_flap", COMMUNITY)])
+        await asyncio.sleep(0.05)
+        await server.drain()
+        assert await _loop_alerts(fac) == []
+        storm = packet("storm", COMMUNITY)
+        await asyncio.to_thread(gen.send, target, [storm, storm, packet("unknown", COMMUNITY)])
+        await asyncio.sleep(0.05)
+        await server.drain()
+        (incident,) = await _loop_alerts(fac)
+        assert incident.detail["loop_state"] == "confirmed"
+        assert incident.severity == "critical"
+        assert incident.detail["count"] == 2
+        assert server.pipeline.stats.duplicates == 1
+        assert any("loop" not in row for row in await _events(fac, "trap"))
+        flood = [packet("storm", COMMUNITY, port=i + 100) for i in range(20)]
+        await asyncio.to_thread(gen.send, target, flood)
+        await asyncio.sleep(0.05)
+        await server.drain()
+        assert server.pipeline.stats.ingress_dropped == 16
+        assert len(await _loop_alerts(fac)) == 1
+    finally:
+        await server.stop()
+
+
+async def test_loop_scope_flood_and_partial_evidence(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    root = await _node(fac, settings)
+    async with fac() as db:
+        first = await db.get(Node, root)
+        assert first
+        different = Site(name="tt-different", nemonico="TT-DIF")
+        db.add(different)
+        await db.flush()
+        db.add_all(
+            [
+                Node(mgmt_ip="127.0.0.2", site_id=first.site_id, role="otro"),
+                Node(mgmt_ip="127.0.0.3", site_id=different.id, role="otro"),
+            ]
+        )
+        await db.commit()
+    base = time.time()
+    pipe = TrapPipeline(
+        fac,
+        settings.model_copy(
+            update={
+                "loop_trap_profiles": LOOP_MAP,
+                "trap_ingress_per_source_min": 3,
+                "trap_ingress_global_min": 8,
+            }
+        ),
+        clock=lambda: base,
+    )
+
+    def event(kind: str, ip: str = NODE_IP, **options) -> Datagram:  # type: ignore[no-untyped-def]
+        return Datagram(packet(kind, COMMUNITY, **options), ip, 20162, base)
+
+    await pipe.process([event("stp"), event("stp", "127.0.0.3")])
+    assert await _loop_alerts(fac) == []
+    await pipe.process([event("stp", "127.0.0.2")])
+    (alert,) = await _loop_alerts(fac)
+    assert alert.detail["loop_state"] == "suspected"
+    assert len({s["node"] for s in alert.detail["signals"]}) == 2
+    await pipe.process(
+        [event("mac_flap", mac=None), *[event("storm", port=i) for i in range(1, 11)]]
+    )
+    assert pipe.stats.ingress_dropped == 9
+    await pipe.flush()
+    seen = await _events(fac, "trap")
+    assert any((s.get("loop") or {}).get("state") == "insufficient" for s in seen)
+    assert any(
+        s.get("reason") == "ingress_rate_limited" for s in await _events(fac, "trap_rejected")
+    )
+    assert len(await _loop_alerts(fac)) == 1
+
+
+async def test_loop_lifecycle_late_signal_explicit_silence_and_cooldown(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    clock = [time.time()]
+    pipe = TrapPipeline(
+        fac, settings.model_copy(update={"loop_trap_profiles": LOOP_MAP}), clock=lambda: clock[0]
+    )
+
+    async def send(kind: str, *, late: int = 0) -> None:
+        clock[0] += 1
+        await pipe.process([Datagram(packet(kind, COMMUNITY), NODE_IP, 20162, clock[0] - late)])
+
+    await send("mac_flap")
+    await send("storm")
+    (first,) = await _loop_alerts(fac)
+    await send("recovery", late=5)
+    (current,) = await _loop_alerts(fac)
+    assert current.detail["loop_state"] == "confirmed"
+    # The delayed duplicate is intentionally drained before accepting a repeated recovery trap.
+    clock[0] += 31
+    await pipe.flush()
+    await send("recovery")
+    (current,) = await _loop_alerts(fac)
+    assert current.detail["loop_state"] == "recovering"
+    assert current.detail["recovery"] == "trap explícito"
+    clock[0] += 121
+    await pipe.flush()
+    (current,) = await _loop_alerts(fac)
+    assert current.detail["loop_state"] == "recovered"
+    assert current.state == "resolved"
+
+    await send("mac_flap")
+    await send("storm")
+    (current,) = await _loop_alerts(fac)
+    assert current.id == first.id
+    assert current.state == "active"
+    assert current.detail["loop_state"] == "confirmed"
+    clock[0] += 121
+    await pipe.flush()
+    (current,) = await _loop_alerts(fac)
+    assert current.detail["loop_state"] == "recovering"
+    assert current.detail["recovery"] == "silencio observado"
+    clock[0] += 121
+    await pipe.flush()
+    (current,) = await _loop_alerts(fac)
+    assert current.detail["loop_state"] == "recovered"
+    assert current.state == "resolved"
+    await send("mac_flap")
+    await send("storm")
+    clock[0] += 121
+    await pipe.flush()
+    # A known receiving gap during silence obstructs an automatic recovery claim.
+    pipe.stats.queue_dropped += 1
+    clock[0] += 121
+    await pipe.flush()
+    (current,) = await _loop_alerts(fac)
+    assert current.detail["loop_state"] == "insufficient"
+    assert current.state == "active"
+
+
+async def test_loop_alternating_link_changes_are_not_duplicates(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    base = time.time()
+    pipe = TrapPipeline(fac, settings, clock=lambda: base + 10)
+    frames = []
+    for i, up in enumerate((False, True, False)):
+        e = dgram(up=up)
+        frames.append(Datagram(e.data, e.ip, e.port, base + i))
+    await pipe.process(frames)
+    (current,) = await _loop_alerts(fac)
+    assert current.detail["loop_state"] == "suspected"
+    assert current.detail["count"] == 3
+
+
+async def test_loop_web_permissions_audit_and_original_trap(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    from urllib.parse import urlencode
+
+    from tests.integration.webtools import client_for, login, make_user
+    from ztnms.core.modules import load_modules
+    from ztnms.core.roles import UserRole
+
+    await _node(fac, settings)
+    modules = load_modules(["about", "snmp", "discovery", "alerting"])
+
+    def check_empty() -> None:
+        with client_for(settings, modules) as client:
+            login(client, make_user(settings, UserRole.VIEWER))
+            assert "Sin incidentes de loop L2" in client.get("/m/alerting/loops").text
+            assert client.get("/api/v1/alerting/loops").json() == {"incidents": [], "signals": []}
+
+    await asyncio.to_thread(check_empty)
+    pipe = TrapPipeline(fac, settings.model_copy(update={"loop_trap_profiles": LOOP_MAP}))
+    for kind in ("mac_flap", "storm"):
+        await pipe.process([Datagram(packet(kind, COMMUNITY), NODE_IP, 20162, time.time())])
+    (incident,) = await _loop_alerts(fac)
+    base = f"/m/alerting/alert/{incident.id}"
+
+    def check_client() -> None:
+        with client_for(settings, modules) as client:
+            assert client.get("/api/v1/alerting/loops").status_code in {303, 401}
+            token = login(client, make_user(settings, UserRole.VIEWER))
+            result = client.get("/api/v1/alerting/loops")
+            assert result.status_code == 200
+            rows = result.json()
+            assert len(rows["incidents"]) == 1
+            assert len(rows["signals"]) == 2
+            assert COMMUNITY not in result.text
+            assert "Loop confirmado" in client.get("/m/alerting/loops").text
+            page = client.get(base)
+            assert page.status_code == 200
+            assert "VLAN" in page.text
+            assert "MAC" in page.text
+            assert "Evidencia de la regla" in page.text
+            assert "Reconocer" not in page.text
+            signal = rows["signals"][0]
+            raw = client.get(
+                "/m/alerting/traps?" + urlencode({"event": signal["id"], "at": signal["at"]})
+            )
+            assert raw.status_code == 200
+            assert signal["oid"] in raw.text
+            assert COMMUNITY not in raw.text
+            assert client.post(f"{base}/ack", data={"csrf_token": token}).status_code == 403
+        with client_for(settings, modules) as client:
+            operator = make_user(settings, UserRole.OPERATOR)
+            token = login(client, operator)
+            assert client.post(f"{base}/ack", data={"csrf_token": token}).status_code == 303
+            assert operator in client.get(base).text
+            assert client.post(f"{base}/resolve", data={"csrf_token": token}).status_code == 303
+            assert "Cerrado por operador" in client.get("/m/alerting/loops").text
+
+    await asyncio.to_thread(check_client)
+    async with fac() as db:
+        audit = await db.execute(
+            text("""
+            SELECT action FROM audit_log
+            WHERE object_type = 'alert' AND object_id = :id AND action IN ('alert.ack', 'alert.resolve')
+        """),
+            {"id": str(incident.id)},
+        )
+        assert sorted(audit.scalars()) == ["alert.ack", "alert.resolve"]
+
+
+async def test_loop_correlates_saved_lldp_ports_but_separates_unrelated_ports(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    root = await _node(fac, settings)
+    async with fac() as db:
+        first = await db.get(Node, root)
+        assert first
+        second = Node(mgmt_ip="127.0.0.2", site_id=first.site_id, role="otro")
+        db.add(second)
+        await db.flush()
+        db.add(
+            NodeComponent(
+                node_id=second.id, kind="interface", key="GE0/4", snmp_index="4", attrs={}
+            )
+        )
+        db.add(
+            LldpNeighbor(
+                node_id=root,
+                local_if="GigabitEthernet0/0/3",
+                remote_node_id=second.id,
+                remote_chassis_id="fixture",
+                remote_port_id="4",
+                remote_if="GE0/4",
+                state="active",
+            )
+        )
+        await db.commit()
+    pipe = TrapPipeline(fac, settings.model_copy(update={"loop_trap_profiles": LOOP_MAP}))
+    for kind, ip, port in [
+        ("guard", NODE_IP, 3),
+        ("storm", "127.0.0.2", 4),
+        ("guard", NODE_IP, 20),
+        ("storm", NODE_IP, 20),
+    ]:
+        await pipe.process([Datagram(packet(kind, COMMUNITY, port=port), ip, 20162, time.time())])
+    incidents = await _loop_alerts(fac)
+    assert len(incidents) == 2
+    assert {incident.detail["loop_state"] for incident in incidents} == {"confirmed"}
+    assert sorted(len({s["node"] for s in row.detail["signals"]}) for row in incidents) == [1, 2]
