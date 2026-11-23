@@ -418,6 +418,19 @@ la actualización masiva de M8.
 ## M13 — Correlación de ruta end-to-end + impacto (IP + TX combinado) ◐ parcial
 > **Objetivo:** ver la ruta completa de un servicio combinando IP/MPLS (local) + transporte (Neo4j).
 
+- **Implementación local OSPF.** Transporte → Topología → Comparar rutas
+  OSPF calcula rutas dirigidas dentro de un área desde JSON importado.
+  Muestra coste, hasta cuatro variantes ECMP, alternativa ante una
+  adyacencia excluida y pérdida de alcance desde el origen. Si se elige
+  un Neo4j activo, agrega el camino físico autoritativo por tramo de
+  sitio con su frescura. El cálculo IP no reconstruye el grafo TX.
+- **Validación simulada.** `lab/import/ospf-m13.json`, rutas de coste 20
+  y 30, un router sin alcance tras el corte, fallo de fuente e
+  información guardada. API y web verificadas con rol lector y CSRF.
+- **Validación real.** Pendiente contrastar el SPF importado con el
+  reenvío. Interárea, MPLS, BGP, impacto TX y señal de continuidad de
+  servicio quedan como extensiones del criterio completo.
+
 - Correlación de caminos MPLS: MPLS-LSR-MIB (in-label → out-label → next-hop) para trazar LSP hop-by-hop.
 - Overlay de transporte: entre cada par de routers, consultar Neo4j por el camino TX.
 - Vista de servicio completa: VRF o pseudowire → todos los nodos IP + todos los hops TX.

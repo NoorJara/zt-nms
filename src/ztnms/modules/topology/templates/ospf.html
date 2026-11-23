@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Comparar rutas OSPF{% endblock %}
+{% block content %}
+<h1>Comparar rutas OSPF</h1>
+<p><a href="/m/topology/">Volver a Topología</a></p>
+<p>Calcula un camino dirigido dentro de un área con una captura importada. Conserva la fecha de observación de los datos IP. Si elige una fuente Neo4j, consulta sus rutas físicas por tramo de sitio.</p>
+<form method="post" class="card form">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <label>Captura y comparación JSON
+    <textarea name="snapshot_json" rows="10" maxlength="262144" required>{{ draft }}</textarea>
+  </label>
+  <label>Fuente de transporte
+    <select name="source_id">
+      <option value="">Solo OSPF</option>
+      {% for item in sources %}<option value="{{ item.id }}"{% if source == item.id | string %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <div><button class="primary" type="submit">Comparar rutas</button></div>
+</form>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if result %}
+<section class="card" id="ospf-result">
+  <h2>Resultado de la captura</h2>
+  <p>Área {{ result.area }} · {{ result.origin }} → {{ result.target }} · {{ result.observed_at }}</p>
+  {% if result.transport_source %}<p>Fuente autoritativa de transporte: {{ result.transport_source }}</p>{% endif %}
+  {% set transport_states = {'live': 'Consultada ahora', 'cache': 'Caché vigente', 'stale': 'Última respuesta guardada',
+    'unavailable': 'Fuente sin respuesta', 'same_site': 'Dentro del mismo sitio', 'unmapped': 'Falta asociar un sitio',
+    'budget': 'Quedó fuera del límite de consulta'} %}
+  {% for title, routes, cost, truncated in (
+    ('Camino calculado para la captura', result.routes, result.cost, result.routes_truncated),
+    ('Camino tras excluir la adyacencia', result.alternates, result.alternate_cost, result.alternates_truncated)
+  ) %}
+  <h3>{{ title }}{% if cost is not none %} · coste {{ cost }}{% endif %}</h3>
+  {% if loop.last and result.failure %}<p>Se excluye {{ result.failure.local }} → {{ result.failure.remote }} por {{ result.failure.interface }}.</p>{% endif %}
+  {% if not routes %}<p>Sin camino calculable para esta comparación.</p>{% endif %}
+  {% if truncated %}<p>Se muestran hasta cuatro caminos de igual coste.</p>{% endif %}
+  {% for route in routes %}
+    <ol>
+    {% for edge in route %}
+      <li>{{ edge.local }} → {{ edge.remote }} · {{ edge.interface }} · coste {{ edge.metric }}
+        {% if edge.transport %}
+        {% set tx = edge.transport %}
+        <div>Transporte {{ edge.local_site or 'sitio desconocido' }} → {{ edge.remote_site or 'sitio desconocido' }} · {{ transport_states[tx.state] }}
+          {% if tx.age_s is defined and tx.age_s is not none %}· {{ tx.age_s }} s de antigüedad{% endif %}
+        </div>
+        {% if tx.data and tx.data.found %}
+          <ul>{% for hop in tx.data.links %}
+            {% set before = tx.data.hosts[loop.index0] | default({}) %}
+            {% set after = tx.data.hosts[loop.index] | default({}) %}
+            <li>{{ hop.from_host or before.name or 'Equipo sin nombre' }} → {{ hop.to_host or after.name or 'Equipo sin nombre' }}{% if hop.techs %} · {{ hop.techs | join(', ') }}{% endif %}</li>
+          {% endfor %}</ul>
+        {% elif tx.data %}<p>Neo4j no devuelve camino físico para estos sitios.</p>{% endif %}
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+  {% endfor %}
+  {% endfor %}
+  <h3>Impacto IP desde {{ result.origin }}</h3>
+  {% if not result.failure %}<p>Hace falta una adyacencia de referencia.</p>
+  {% elif result.unreachable_after_failure %}<p>Pierden alcance en la captura: {{ result.unreachable_after_failure | join(', ') }}.</p>
+  {% else %}<p>Se conserva alcance IP a los routers que eran alcanzables en la captura.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

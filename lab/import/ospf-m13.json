@@ -1,0 +1,16 @@
+{
+  "snapshot": {
+    "area": "0.0.0.0", "observed_at": "2026-11-20T12:00:00Z",
+    "routers": [
+      {"id": "192.0.2.1", "site": "ZL001"}, {"id": "192.0.2.2", "site": "ZL002"},
+      {"id": "192.0.2.3", "site": "ZL003"}, {"id": "192.0.2.4", "site": "ZL004"}
+    ],
+    "links": [
+      {"local": "192.0.2.1", "remote": "192.0.2.2", "interface": "fixture-a-b", "metric": 10},
+      {"local": "192.0.2.2", "remote": "192.0.2.4", "interface": "fixture-b-d", "metric": 10},
+      {"local": "192.0.2.1", "remote": "192.0.2.3", "interface": "fixture-a-c", "metric": 15},
+      {"local": "192.0.2.3", "remote": "192.0.2.4", "interface": "fixture-c-d", "metric": 15}
+    ]
+  },
+  "origin": "192.0.2.1", "target": "192.0.2.4"
+}

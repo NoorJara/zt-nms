@@ -200,6 +200,30 @@ async def map_views(db: AsyncSession, box: SecretBox) -> list[dict[str, Any]]:
     return [await _map_one(db, box, s) for s in await _active(db)]
 
 
+async def site_path(
+    db: AsyncSession,
+    box: SecretBox,
+    source: DataSource,
+    origin: str,
+    target: str,
+    *,
+    max_hops: int = 12,
+    include_logical: bool = False,
+) -> Answer:
+    adapter, secret = _need(source), service.decrypt_secret(box, source)
+    hops = clamp_hops(max_hops)
+    key = path_key("site", origin, target, hops, include_logical)
+    return await cache.get(
+        db,
+        source,
+        key,
+        lambda: adapter.path(
+            source, secret, origin=origin, target=target,
+            max_hops=hops, include_logical=include_logical,
+        ),
+    )  # fmt: skip
+
+
 async def _pop_one(
     db: AsyncSession, box: SecretBox, source: DataSource, nemo: str,
     path_to: str | None, max_hops: int, include_logical: bool,
@@ -208,13 +232,9 @@ async def _pop_one(
     pop = await cache.get(db, source, pop_key(nemo), lambda: adapter.pop(source, secret, nemo))
     path: Answer | None = None
     if path_to and path_to != nemo:
-        hops = clamp_hops(max_hops)
-        key = path_key("site", nemo, path_to, hops, include_logical)
-        path = await cache.get(
-            db, source, key,
-            lambda: adapter.path(source, secret, origin=nemo, target=path_to,
-                                 max_hops=hops, include_logical=include_logical),
-        )  # fmt: skip
+        path = await site_path(
+            db, box, source, nemo, path_to, max_hops=max_hops, include_logical=include_logical
+        )
     return {"source": source, "pop": pop, "path": path}
 
 

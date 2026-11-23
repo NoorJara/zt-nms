@@ -1446,6 +1446,23 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M13 · Comparación OSPF con capa Neo4j
+
+- En Transporte → Topología → Comparar rutas OSPF, pegar
+  `lab/import/ospf-m13.json`. El backend calcula un área desde el
+  snapshot, compara el coste tras excluir una adyacencia dirigida y
+  muestra el alcance perdido desde el origen. El modo predeterminado
+  es solo OSPF. Con una fuente seleccionada se reutilizan la consulta
+  y la caché de M12, hasta ocho pares de sitios y 10 s por comparación.
+- Tres unitarias y cuatro de integración, salida 0. La integración
+  comprobó datos de transporte guardados y fuente no disponible, rol
+  lector, CSRF y preservación del borrador inválido. Chromium a 1440 y
+  390 px reprodujo el HTML de esa base desechable, salida 0.
+  Capturas en `dist/proofs/ospf-2026-11-23/`.
+- Quedan la aceptación en operación, las rutas interárea y la
+  correlación MPLS/BGP y de servicios. No se consultaron equipos ni
+  el Neo4j de operación.
+
 ### M12 · Lecturas y dependencias de transporte
 
 - El cliente acepta los patrones MATCH emitidos por la aplicación y la

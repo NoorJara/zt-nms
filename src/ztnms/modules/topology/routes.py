@@ -27,7 +27,7 @@ from ztnms.core.roles import UserRole
 from ztnms.modules.alerting.routes import list_alerts
 from ztnms.modules.cli.access import CliNotConfiguredError, access_endpoint
 from ztnms.modules.cli.parsers.lldp import canon_if
-from ztnms.modules.topology import context, lldp
+from ztnms.modules.topology import context, lldp, ospf_routes
 from ztnms.modules.topology import graph as graph_mod
 from ztnms.modules.topology import health as health_mod
 from ztnms.modules.topology.classification import classify
@@ -41,6 +41,8 @@ Refresher = Annotated[auth.SessionInfo, Depends(require_permission("topology.ref
 
 pages = APIRouter()
 api = APIRouter()
+pages.include_router(ospf_routes.pages)
+api.include_router(ospf_routes.api)
 
 
 def _limits(request: Request) -> health_mod.Limits:
