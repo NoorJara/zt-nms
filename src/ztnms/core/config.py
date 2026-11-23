@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     poller_cli_wait_s: float = Field(default=60.0, gt=0)
     poller_timeout_s: float = Field(default=3.0, gt=0)
     poller_retries: int = Field(default=1, ge=0)
+    # backoff of targets with no SNMP answer (ADR-080): silent reads before it starts (>= 2) and
+    # the longest gap in cycles (1 = off)
+    poller_backoff_after: int = Field(default=3, ge=2, le=100)
+    poller_backoff_max_cycles: int = Field(default=8, ge=1, le=64)
     poller_shard: str = "0/1"
     # poller shards the deployment runs (0 = learn it from the cycles); lets the health view
     # expect a shard that has never reported

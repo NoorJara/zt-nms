@@ -18,6 +18,7 @@ from ztnms.core.config import Settings
 from ztnms.core.logging import get_logger
 from ztnms.core.models import AppSetting, PollerCycle
 from ztnms.core.modules import WorkerContext
+from ztnms.modules.poller.backoff import Backoff
 from ztnms.modules.poller.runner import (
     Baselines,
     JobResult,
@@ -74,6 +75,7 @@ class Poller:
             partial(snmp_reader, cache=self.snmp_cache) if reader is snmp_reader else reader
         )
         self.baselines = Baselines()
+        self.backoff = Backoff(settings.poller_backoff_after, settings.poller_backoff_max_cycles)
         self.cli_reader: Reader = self._cli_read
         self.cli_slots = asyncio.Semaphore(settings.poller_cli_sessions)
         self.running_cli: set[int] = set()  # nodes with a CLI read in flight (one at a time)
@@ -175,7 +177,10 @@ class Poller:
         if not items:
             return
         eligible = job if len(items) == len(job.items) else replace(job, items=items)
-        result = await run_job(self.factory, eligible, reader, self.baselines, queued_at=queued_at)
+        result = await run_job(
+            self.factory, eligible, reader, self.baselines, queued_at=queued_at,
+            backoff=self.backoff,
+        )  # fmt: skip
         self._record(eligible, result)
 
     async def _run_in_slot(self, job: NodeJob, reader: Reader, queued_at: float) -> None:

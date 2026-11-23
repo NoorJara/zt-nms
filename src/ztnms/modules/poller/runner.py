@@ -22,9 +22,11 @@ from ztnms.core import policy as pol
 from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.events import emit
 from ztnms.core.models import CatalogItem, MonitoredItem, Node, NodeStage, Policy
 from ztnms.core.series_enums import state_name
 from ztnms.modules.discovery.status import apply_status
+from ztnms.modules.poller.backoff import Availability, Backoff, classify, gap_cycles, push_slot
 from ztnms.modules.poller.interpret import Prev, counter_rate, scaled
 from ztnms.modules.poller.snmp_cache import SnmpCache
 from ztnms.modules.snmp.client import ErrorKind, SnmpClient, SnmpError, SnmpTiming
@@ -112,6 +114,8 @@ class JobResult:
     failure_kind: ErrorKind | None = None
     configured: bool = True
     started_at: datetime | None = None
+    availability: str | None = None  # backoff.Availability of the target after this read
+    backoff_gap: int = 1  # cycles until the next attempt (1: the normal cadence)
 
 
 Reader = Callable[[NodeJob], Awaitable[Reading]]
@@ -512,8 +516,37 @@ def advance_slot(first_due: datetime, through: datetime, interval_s: int) -> tup
     return first_due + skipped * interval, skipped
 
 
+ALIVE_WINDOW_S = 900  # a sign of life older than this says nothing about now
+
+
+async def alive_elsewhere(db: AsyncSession, node_id: int, now: datetime) -> bool:
+    """A fresh sign of life through another protocol: a neighbour saw this node over LLDP (CLI
+    discovery) or a trap arrived from it. Looked up only for a target already silent for SNMP."""
+    since = now - timedelta(seconds=ALIVE_WINDOW_S)
+    lldp = await db.execute(
+        text(
+            "SELECT 1 FROM lldp_neighbor WHERE remote_node_id = :n AND state = 'active' "
+            "AND last_seen_at >= :since LIMIT 1"
+        ),
+        {"n": node_id, "since": since},
+    )
+    if lldp.first() is not None:
+        return True
+    trap = await db.execute(
+        text(
+            "SELECT 1 FROM alert_event WHERE node_id = :n AND kind = 'trap' "
+            "AND time >= :since LIMIT 1"
+        ),
+        {"n": node_id, "since": since},
+    )
+    return trap.first() is not None
+
+
 async def store(
-    factory: async_sessionmaker[AsyncSession], res: JobResult, at: datetime
+    factory: async_sessionmaker[AsyncSession],
+    res: JobResult,
+    at: datetime,
+    backoff: Backoff | None = None,
 ) -> tuple[int, int]:
     """Write one node's results. Returns (numeric samples, state changes written)."""
     checkout = time.monotonic()
@@ -536,6 +569,7 @@ async def store(
                     )
                 )
             ).first() is not None
+            silent_before = node.mon_fail_count
             await apply_status(
                 db,
                 node,
@@ -545,6 +579,8 @@ async def store(
                 stage_failed=failed,
                 failure_kind=res.failure_kind,
             )
+            if backoff is not None and res.configured:
+                await _apply_backoff(db, node, res, backoff, silent_before)
         slots = {}
         through = datetime.now(UTC)
         for item in res.schedule:
@@ -554,6 +590,8 @@ async def store(
                     through - timedelta(seconds=item.offset_s),
                     item.interval_s,
                 )
+                if res.backoff_gap > 1:  # still on the nominal grid: whole intervals ahead
+                    slot = push_slot(slot, item.interval_s, res.backoff_gap)
                 slots[item.monitored_id] = slot
                 next_due = slot + timedelta(seconds=item.interval_s)
                 if res.next_due_at is None or next_due < res.next_due_at:
@@ -569,6 +607,37 @@ async def store(
     return len(res.numeric), len(changed)
 
 
+async def _apply_backoff(
+    db: AsyncSession, node: Node, res: JobResult, policy: Backoff, silent_before: int
+) -> None:
+    """Classify the target after this read and stretch its gap if it is persistently silent."""
+    fails = node.mon_fail_count
+    now = datetime.now(UTC)
+    near = not res.answered and fails >= policy.after
+    state = classify(
+        answered=res.answered,
+        failure_kind=res.failure_kind,
+        fail_count=fails,
+        policy=policy,
+        alive_elsewhere=await alive_elsewhere(db, node.id, now) if near else False,
+    )
+    res.availability = state.value
+    res.backoff_gap = gap_cycles(str(node.mgmt_ip), state, fails, policy)
+    if state is Availability.UNREACHABLE and fails == policy.after:
+        await emit(
+            db, "poller_backoff",
+            f"{node.label}: sin respuesta SNMP persistente; se espacian las lecturas "
+            f"hasta {policy.max_cycles} ciclos",
+            node_id=node.id, severity="warn",
+            data={"state": state.value, "silent_reads": fails},
+        )  # fmt: skip
+    elif res.answered and silent_before >= policy.after:
+        await emit(
+            db, "poller_backoff", f"{node.label}: vuelve a responder; cadencia normal",
+            node_id=node.id, data={"state": state.value, "silent_reads": silent_before},
+        )  # fmt: skip
+
+
 async def run_job(
     factory: async_sessionmaker[AsyncSession],
     job: NodeJob,
@@ -576,6 +645,7 @@ async def run_job(
     baselines: Baselines,
     *,
     queued_at: float,
+    backoff: Backoff | None = None,
 ) -> JobResult:
     started = time.monotonic()
     job.trace.started_at = datetime.now(UTC)
@@ -589,7 +659,7 @@ async def run_job(
     res.process_ms = (persist_started - read_finished) * 1000
     res.schedule = job.items
     res.started_at = job.trace.started_at
-    await store(factory, res, datetime.now(UTC))
+    await store(factory, res, datetime.now(UTC), backoff if job.kind == "snmp" else None)
     job.trace.completed = True
     finished = time.monotonic()
     res.persist_ms = (finished - persist_started) * 1000
