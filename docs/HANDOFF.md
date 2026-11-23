@@ -56,6 +56,16 @@ Actualizar únicamente esos dos servicios de desarrollo a
 devolvió ambas sondas a código 0. Los logs confirmaron inicio del
 worker y `poller_ready`. No se modificó la demo.
 
+## M16 · Ventana de medición anclada
+
+El arnés fija el primer vencimiento de todos los ítems en el
+inicio común. El preflight y el arranque se separan de la ventana
+semiabierta. La cola que se completa al final conserva la ronda
+en que se admitió. El rastro informa fase, ronda y estado, y
+distingue trabajos e ítems programados, admitidos, iniciados,
+completados y persistidos. Se comprobó el límite a 60 s con
+todos los offsets y ocho pruebas focales, salida 0.
+
 ## M16 · Checkpoint de cuatro shards
 
 Cuatro procesos de 250 destinos, cupo 4 cada uno, con el mismo

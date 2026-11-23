@@ -49,6 +49,7 @@ bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
 
 import asyncpg  # noqa: E402
+from bench_window import BenchmarkWindow  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
@@ -343,25 +344,38 @@ async def measure_client(
 
 
 class ObservedPoller(Poller):
-    def __init__(self, factory, settings: Settings, stream: TextIO) -> None:
+    def __init__(
+        self, factory, settings: Settings, stream: TextIO, window: BenchmarkWindow
+    ) -> None:
         super().__init__(factory, settings)
         self.stream = stream
+        self.window = window
+        self.rounds: dict[int, int] = {}
+        self.last_round: dict[int, int] = {}
         self.active_peak = self.wait_peak = 0
         self.job_ids: dict[int, str] = {}
 
     def _admit(self, job: NodeJob) -> None:
+        round_index = self.window.round_for(datetime.now(UTC), job.items[0].offset_s)
+        if round_index is None or round_index <= self.last_round.get(job.node_id, -1):
+            return
+        self.last_round[job.node_id] = round_index
+        self.rounds[id(job.trace)] = round_index
         self.job_ids[id(job.trace)] = uuid4().hex
         job.trace.snmp = SnmpTiming()
         self._event(job, "admitted")
         super()._admit(job)
 
     def _event(self, job: NodeJob, event: str, **details: object) -> None:
+        at = datetime.now(UTC)
         append_json(
             self.stream,
             {
                 "event": event,
                 "job": self.job_ids[id(job.trace)],
-                "at": datetime.now(UTC).isoformat(),
+                "at": at.isoformat(),
+                "phase": self.window.phase(at),
+                "round": self.rounds[id(job.trace)],
                 "ip": job.host,
                 "items": len(job.items),
                 **details,
@@ -380,6 +394,7 @@ class ObservedPoller(Poller):
                 )
         finally:
             self.job_ids.pop(id(job.trace))
+            self.rounds.pop(id(job.trace))
             super()._finished(job, task)
 
     async def _run_in_slot(self, job: NodeJob, reader, queued_at: float) -> None:
@@ -540,7 +555,8 @@ async def measure(
         f"{args.timeout_nodes} timeouts, {duration} seconds",
         flush=True,
     )
-    started = time.monotonic()
+    window, started = await anchor_window(engine, args.interval, args.cycles)
+    await asyncio.sleep(max(0, started - time.monotonic()))
     cpu0 = time.process_time()
     ticks = 0
     stopped = None
@@ -548,7 +564,7 @@ async def measure(
     next_stats = started
     pending = None
     with jobs_path.open("w") as jobs, host_path.open("w") as resources:
-        poller = ObservedPoller(fac, settings, jobs)
+        poller = ObservedPoller(fac, settings, jobs, window)
         try:
             while (now := time.monotonic()) - started < duration:
                 await poller.tick()
@@ -773,8 +789,21 @@ la mecánica y el orden de magnitud; no sustituye a la corrida larga.
     return 2 if stopped or sample_pct < 90 else 0
 
 
+async def anchor_window(engine, interval_s: int, rounds: int) -> tuple[BenchmarkWindow, float]:
+    lead = 8
+    start = time.monotonic() + lead
+    window = BenchmarkWindow(datetime.now(UTC) + timedelta(seconds=lead), interval_s, rounds)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE monitored_item SET poll_slot_at = :slot"), {"slot": window.previous_slot}
+        )
+    if time.monotonic() >= start:
+        raise RuntimeError("anchoring exceeded the warmup window")
+    return window, start
+
+
 async def shard_process(
-    db_name: str, index: int, limit: int, start: float, duration: int, out: Path
+    db_name: str, index: int, limit: int, start: float, window: BenchmarkWindow, out: Path
 ) -> None:
     settings = Settings(db_name=db_name, poller_shard=f"{index}/4", poller_max_inflight=limit)
     if settings.db_host not in {"127.0.0.1", "localhost", "::1"}:
@@ -787,12 +816,12 @@ async def shard_process(
     cpu0 = time.process_time()
     try:
         with out.with_suffix(".jobs.jsonl").open("w") as jobs:
-            poller = ObservedPoller(factory, settings, jobs)
+            poller = ObservedPoller(factory, settings, jobs, window)
             await asyncio.sleep(max(0, start - time.monotonic()))
             next_stats = start
             active, queued, ticks = 0, 0, 0
             try:
-                while (now := time.monotonic()) < start + duration:
+                while (now := time.monotonic()) < start + window.interval_s * window.rounds:
                     await poller.tick()
                     ticks += 1
                     active = max(active, sum(poller._active.values()))
@@ -832,7 +861,11 @@ async def compare_shards(
     limit = settings.poller_max_inflight // 4
     paths = [out.parent / f"{out.stem}-shard-{index}.json" for index in range(4)]
     before = await database_metrics(settings)
-    start = time.monotonic() + 8
+    anchor_engine = create_engine(settings, pool_size=1)
+    try:
+        window, start = await anchor_window(anchor_engine, args.interval, args.cycles)
+    finally:
+        await anchor_engine.dispose()
     children = []
     errors = []
     resources = []
@@ -847,7 +880,9 @@ async def compare_shards(
                     str(index),
                     str(limit),
                     str(start),
-                    str(duration),
+                    window.start.isoformat(),
+                    str(window.interval_s),
+                    str(window.rounds),
                     str(path),
                 )
             )
@@ -921,6 +956,7 @@ async def compare_shards(
         summary.update(
             exit=children[index].returncode,
             shard=index,
+            scheduled_jobs=summary["targets"] * args.cycles,
             expected=summary["targets"] * args.items * args.cycles,
             foreign_jobs=sum(
                 owners[event["ip"]] != index for event in events if event["event"] == "admitted"
@@ -929,6 +965,7 @@ async def compare_shards(
         by_shard.append(summary)
     total = shard_summary(all_events, list(owners), persisted, [gap for _owner, gap in cadence])
     total.update(
+        scheduled_jobs=len(nodes) * args.cycles,
         expected=len(nodes) * args.items * args.cycles,
         cpu_seconds=sum(row.get("cpu_seconds", 0) for row in by_shard),
         sum_peak_rss_mib=sum(row.get("peak_rss_mib", 0) for row in by_shard),
@@ -941,6 +978,8 @@ async def compare_shards(
         "resource_snapshots": resources,
         "errors": errors,
         "duration_s": duration,
+        "window_start": window.start.isoformat(),
+        "window_end": window.end.isoformat(),
         "total_max_inflight": limit * 4,
     }
     payload = json.dumps(reports, indent=2)
@@ -977,6 +1016,11 @@ def shard_summary(
         "admitted": sum(e["event"] == "admitted" for e in events),
         "started": len(started),
         "completed": len(completed),
+        "admitted_items": sum(e["items"] for e in events if e["event"] == "admitted"),
+        "started_items": sum(e["items"] for e in started),
+        "completed_items": sum(e["items"] for e in completed),
+        "drained_jobs": sum(e.get("phase") == "drain" for e in completed),
+        "drained_samples": sum(e["samples"] for e in completed if e.get("phase") == "drain"),
         "persisted": sum(persisted.get(ip, 0) for ip in targets),
         "coverage_by_samples": dict(
             sorted(Counter(persisted.get(ip, 0) for ip in targets).items())
@@ -1001,11 +1045,12 @@ def shard_summary(
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 8 and sys.argv[1] == "--run-shard":
-        _, _, db, ix, cap, start, duration, out = sys.argv
+    if len(sys.argv) == 10 and sys.argv[1] == "--run-shard":
+        _, _, db, ix, cap, start, anchor, interval, rounds, out = sys.argv
         if not db.startswith("ztnms_bench_"):
             sys.exit("shard workers require a scratch database")
-        asyncio.run(shard_process(db, int(ix), int(cap), float(start), int(duration), Path(out)))
+        window = BenchmarkWindow(datetime.fromisoformat(anchor), int(interval), int(rounds))
+        asyncio.run(shard_process(db, int(ix), int(cap), float(start), window, Path(out)))
         sys.exit(0)
     ap = argparse.ArgumentParser()
     ap.add_argument("--nodes", type=int, default=50)
