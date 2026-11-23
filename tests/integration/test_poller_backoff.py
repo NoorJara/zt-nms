@@ -192,3 +192,35 @@ async def test_a_fresh_sign_of_life_elsewhere_keeps_the_cadence(
         async with fac() as db:
             await db.execute(text("DELETE FROM alert_event WHERE message = 'tw_backoff trap'"))
             await db.commit()
+
+
+async def test_a_recent_cli_read_counts_as_a_sign_of_life(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    _p, _script, node_id = await _setup(fac, settings)
+    async with fac() as db:
+        cat = CatalogItem(
+            node_id=node_id, category="x", metric_key="cli.x", instance="x", oid="cli",
+            value_type="gauge", suggested_interval_s=300, attrs={"source": "cli"},
+        )  # fmt: skip
+        db.add(cat)
+        await db.flush()
+        db.add(
+            MonitoredItem(
+                catalog_item_id=cat.id,
+                interval_s=300,
+                enabled=True,
+                origin="auto",
+                last_at=datetime.now(UTC),
+            )
+        )
+        await db.commit()
+        assert await runner.alive_elsewhere(db, node_id, datetime.now(UTC))
+        await db.execute(
+            text(
+                "UPDATE monitored_item SET last_error = 'x' WHERE last_at IS NOT NULL AND catalog_item_id = :c"
+            ),
+            {"c": cat.id},
+        )
+        await db.commit()
+        assert not await runner.alive_elsewhere(db, node_id, datetime.now(UTC))

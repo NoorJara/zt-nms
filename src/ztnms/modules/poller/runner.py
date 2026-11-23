@@ -521,7 +521,8 @@ ALIVE_WINDOW_S = 900  # a sign of life older than this says nothing about now
 
 async def alive_elsewhere(db: AsyncSession, node_id: int, now: datetime) -> bool:
     """A fresh sign of life through another protocol: a neighbour saw this node over LLDP (CLI
-    discovery) or a trap arrived from it. Looked up only for a target already silent for SNMP."""
+    discovery), a trap arrived from it or a CLI item of the node was read without error.
+    Looked up only for a target already silent for SNMP."""
     since = now - timedelta(seconds=ALIVE_WINDOW_S)
     lldp = await db.execute(
         text(
@@ -539,7 +540,17 @@ async def alive_elsewhere(db: AsyncSession, node_id: int, now: datetime) -> bool
         ),
         {"n": node_id, "since": since},
     )
-    return trap.first() is not None
+    if trap.first() is not None:
+        return True
+    cli = await db.execute(
+        text(
+            "SELECT 1 FROM monitored_item m JOIN catalog_item c ON c.id = m.catalog_item_id "
+            "WHERE c.node_id = :n AND c.attrs->>'source' = 'cli' AND m.enabled "
+            "AND m.last_error IS NULL AND m.last_at >= :since LIMIT 1"
+        ),
+        {"n": node_id, "since": since},
+    )
+    return cli.first() is not None
 
 
 async def store(
