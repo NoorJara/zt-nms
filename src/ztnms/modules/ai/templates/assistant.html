@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Asistente operacional{% endblock %}
+{% block head %}<style>
+.ai-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); align-items: end; }
+.ai-form label { display: grid; gap: var(--space-1); font-weight: 600; }
+.ai-claim { border-left: 4px solid var(--control-border); padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); background: var(--surface-subtle); border-radius: 0 var(--radius) var(--radius) 0; overflow-wrap: anywhere; }
+.ai-claim[data-kind="observed"] { border-left-color: var(--ok); }
+.ai-claim[data-kind="imported"] { border-left-color: var(--accent); border-left-style: dashed; }
+.ai-claim[data-kind="inferred"] { border-left-color: var(--warn); border-left-style: dotted; }
+.ai-claim[data-kind="unknown"] { border-left-color: var(--err); border-left-style: double; }
+.ai-tag { display: inline-block; padding: 0 .5em; border: 1px solid var(--control-border); border-radius: 3px; font-size: .8rem; margin-right: var(--space-1); background: var(--surface); }
+.ai-conf { font-size: 1.15rem; font-weight: 700; }
+.ai-src li { overflow-wrap: anywhere; margin-bottom: var(--space-2); }
+.ai-quote { margin: .25rem 0; padding-left: .75rem; border-left: 3px solid var(--border); color: var(--muted); font-style: italic; }
+.ai-warn { background: var(--warn-bg); border: 1px solid var(--warn); padding: var(--space-2) var(--space-3); border-radius: var(--radius); }
+</style>{% endblock %}
+{% block content %}
+<h1>Asistente operacional</h1>
+<p class="muted">Responde solo con datos que zt-nms ya guardó: no se conecta a equipos ni ejecuta comandos. Cada afirmación indica su origen, su frescura y su confianza.</p>
+<section class="card">
+  <form method="post" action="/m/ai/assistant" class="ai-form">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Nodo
+      <select name="node_id">
+        <option value="">Sin nodo (solo documentación)</option>
+        {% for n in nodes %}<option value="{{ n.id }}"{% if form.node_id == n.id %} selected{% endif %}>{{ n.shown_name or 'nombre pendiente' }} · {{ n.mgmt_ip }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Pregunta o términos para la documentación
+      <input type="search" name="question" maxlength="300" value="{{ form.question or '' }}" autocomplete="off">
+    </label>
+    <label>Ítem de muestra (id, opcional)
+      <input type="number" name="item_id" min="1" inputmode="numeric" value="{{ form.item_id or '' }}">
+    </label>
+    <label>Router OSPF de origen (opcional)
+      <input type="text" name="ospf_origin" maxlength="15" inputmode="decimal" value="{{ form.ospf_origin or '' }}" placeholder="10.0.0.1">
+    </label>
+    <label>Router OSPF de destino (opcional)
+      <input type="text" name="ospf_target" maxlength="15" inputmode="decimal" value="{{ form.ospf_target or '' }}" placeholder="10.0.0.9">
+    </label>
+    <button type="submit">Analizar con la evidencia</button>
+  </form>
+</section>
+{% if report %}
+<section class="card" id="resumen" aria-labelledby="h-resumen">
+  <h2 id="h-resumen">Resumen</h2>
+  <p>{{ report.summary }}</p>
+  <p class="ai-conf" id="confianza">Confianza: {{ report.confidence_label }}</p>
+  <p class="muted small">Motor: {{ report.provider }} · herramientas de lectura usadas: {{ report.tools | join(', ') or 'ninguna' }}.</p>
+</section>
+{% macro claims(section, title, empty) %}
+  <section class="card" aria-label="{{ title }}">
+    <h2>{{ title }}</h2>
+    {% set rows = report.claims | selectattr('section', 'equalto', section) | list %}
+    {% for c in rows %}
+    <div class="ai-claim" data-kind="{{ c.kind }}">
+      <span class="ai-tag">{{ c.kind_label }}</span><span class="ai-tag">{{ c.confidence_label }}</span>
+      {{ c.text }}
+      {% if c.refs %}<span class="muted small">[{% for r in c.refs %}<a href="#ev-{{ r }}">{{ r }}</a>{% if not loop.last %}, {% endif %}{% endfor %}]</span>{% endif %}
+    </div>
+    {% else %}<p class="muted">{{ empty }}</p>{% endfor %}
+  </section>
+{% endmacro %}
+{{ claims('what', 'Evidencia', 'No hay hallazgos con respaldo.') }}
+{{ claims('impact', 'Impacto', 'Sin impacto evaluable con los datos disponibles.') }}
+<section class="card" aria-label="Evidencia faltante">
+  <h2>Evidencia faltante</h2>
+  {% if report.missing %}<ul>{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">No se detectaron faltantes en las fuentes consultadas.</p>{% endif %}
+  {% if report.rejected %}<p class="ai-warn">Se descartaron {{ report.rejected | length }} afirmación(es) sin cita válida.</p>{% endif %}
+</section>
+<section class="card" aria-label="Fuentes y citas">
+  <h2>Fuentes y citas</h2>
+  {% if report.evidence %}<ol class="ai-src">
+  {% for e in report.evidence %}
+    <li id="ev-{{ e.id }}"><strong>{{ e.id }}</strong> <span class="ai-tag">{{ e.kind_label }}</span>
+      {% if e.suspicious %}<span class="ai-tag">No usada como evidencia</span>{% endif %}
+      {% if e.tool == 'docs' %}<div class="ai-quote">{{ e.text }}</div>{% else %}{{ e.text }}{% endif %}
+      <div class="muted small">Fuente: {{ e.source }} · {{ e.age if e.age_s is not none else 'sin fecha' }}{% if e.at %} ({{ e.at[:19] | replace('T', ' ') }} UTC){% endif %}{% if e.age_s is not none and not e.fresh %} · <strong>antigua</strong>{% endif %}
+        {% if e.href %} · <a href="{{ e.href }}">Abrir</a>{% endif %}</div>
+    </li>{% endfor %}</ol>
+  {% else %}<p class="muted">Ninguna fuente aportó evidencia.</p>{% endif %}
+</section>
+<section class="card" aria-label="Acciones de comprobación">
+  <h2>Comprobaciones seguras</h2>
+  <p class="muted small">Pantallas de solo lectura de zt-nms; el asistente no ejecuta nada por usted.</p>
+  <ul>{% for c in report.checks %}<li><a href="{{ c.href }}">{{ c.label }}</a></li>{% else %}<li class="muted">Sin comprobaciones sugeridas.</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

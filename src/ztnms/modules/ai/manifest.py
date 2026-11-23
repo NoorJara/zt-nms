@@ -20,13 +20,16 @@ def _api():  # type: ignore[no-untyped-def]
 
 MODULE = ModuleManifest(
     name="ai",
-    version="0.1.0",
+    version="0.2.0",
     description="Anomalías explicables y asistentes de lectura sobre datos guardados.",
     kind=ModuleKind.FEATURE,
     depends_on=("discovery",),
     router=_pages,
     api_router=_api,
     templates=Path(__file__).resolve().parent / "templates",
-    menu=(MenuEntry("Análisis asistido", "/m/ai/", UserRole.VIEWER),),
+    menu=(
+        MenuEntry("Análisis asistido", "/m/ai/", UserRole.VIEWER),
+        MenuEntry("Asistente operacional", "/m/ai/assistant", UserRole.VIEWER),
+    ),
     permissions={"ai.view": UserRole.VIEWER},
 )

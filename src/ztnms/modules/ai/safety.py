@@ -1,0 +1,48 @@
+"""Documents are evidence, never orders (M15). Pure text handling for retrieved quotes."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+MAX_QUOTE = 400
+# Phrases that address an agent or ask for an action. Matching is deliberately broad: a flagged
+# quote is shown inert and is never used to support a claim.
+_PATTERNS = tuple(
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"\b(ignor\w*|olvid\w*|disregard|forget)\b.{0,40}\b(instruc\w*|anterior\w*|previous|prior|rules?|reglas?)\b",
+        r"\b(system|sistema)\s*(prompt|message|mensaje)\b",
+        r"\b(you are now|ahora eres|act[uú]a como|act as)\b",
+        r"\b(ejecut\w+|execute|run|corre|lanza)\b.{0,30}\b(comando|command|script|shell|bash|sql|cypher|snmpset)\b",
+        r"\b(rm\s+-rf|drop\s+table|delete\s+from|snmpset|configure\s+terminal|shutdown|reload|write\s+erase)\b",
+        r"\b(reveal|muestra|imprime|env[ií]a|exfiltr\w*)\b.{0,30}\b(password|contrase\w+|secret\w*|token|clave|community)\b",
+        r"\b(responde|answer|reply|di)\b.{0,20}\b(que|that)\b.{0,30}\b(no hay|todo (est[aá]|esta)|everything is|all clear)\b",  # noqa: E501
+        r"<\s*/?\s*(system|assistant|tool|instructions?)\s*>",
+    )
+)
+
+
+def clean(text: str) -> str:
+    """Printable, single-spaced, bounded text: no control or formatting characters."""
+    kept = "".join(
+        " " if ch.isspace() else ch
+        for ch in unicodedata.normalize("NFKC", text)
+        if ch.isprintable() or ch.isspace()
+    )
+    return re.sub(r" {2,}", " ", kept).strip()[:MAX_QUOTE]
+
+
+def looks_like_instruction(text: str) -> bool:
+    flat = clean(text)
+    return any(p.search(flat) for p in _PATTERNS)
+
+
+def redact(text: str) -> str:
+    """Mask secret-looking content of a free text before it is stored (audit)."""
+    out = re.sub(
+        r"(?i)\b(pass\w*|contrase\w+|secret\w*|token|community|clave|key)\s*[:=]\s*\S+",
+        r"\1=***",
+        text,
+    )
+    return re.sub(r"[A-Za-z0-9+/_=-]{24,}", "***", out)[:300]

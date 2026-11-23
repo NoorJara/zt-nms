@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
-from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import auth, doc_search
 from ztnms.core.models import CatalogItem, MonitoredItem, Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import evidence
+from ztnms.modules.ai import assistant, tools
 from ztnms.web.app import render
 from ztnms.web.deps import DB, get_state, require_permission
 
 Reader = Annotated[auth.SessionInfo, Depends(require_permission("ai.view"))]
 pages = APIRouter()
 api = APIRouter()
+pages.include_router(assistant.pages)
+api.include_router(assistant.api)
 
 
 def _permit(request: Request, info: auth.SessionInfo, permission: str) -> None:
@@ -42,40 +42,10 @@ def _items() -> Any:
 
 
 async def _anomaly(db: AsyncSession, item_id: int) -> dict[str, Any]:
-    target = (await db.execute(_items().where(CatalogItem.id == item_id))).one_or_none()
-    if target is None:
+    result = await tools.anomaly_for_item(db, item_id)
+    if not result:
         raise HTTPException(404, "El ítem activo no existe.")
-    base = {"item_id": item_id, "metric": target.metric_key, "unit": target.unit,
-            "node_id": target.node_id, "window_hours": 24}  # fmt: skip
-    if target.value_type != "gauge":
-        return {**base, "state": "insufficient", "reason": "Se necesita una serie gauge numérica."}
-    now = datetime.now(UTC)
-    rows = (
-        await db.execute(
-            text("""
-                SELECT time, value FROM sample
-                WHERE item_id = :item AND time BETWEEN :start AND :end
-                ORDER BY time DESC LIMIT :limit
-            """),
-            {
-                "item": item_id,
-                "start": now - timedelta(hours=24),
-                "end": now,
-                "limit": evidence.MAX_BASELINE + 1,
-            },
-        )
-    ).all()
-    last = rows[0] if rows else None
-    if last and (target.last_error or now - last.time > timedelta(seconds=3 * target.interval_s)):
-        return {
-            **base, "state": "insufficient", "at": last.time.isoformat(),
-            "reason": "La última muestra es antigua o hay un error de lectura posterior.",
-        }  # fmt: skip
-    check = evidence.detect(last.value if last else None, [r.value for r in reversed(rows[1:])])
-    return {**base, **asdict(check), "at": last.time.isoformat() if last else None,
-            "baseline_start": rows[-1].time.isoformat() if len(rows) > 1 else None,
-            "baseline_end": rows[1].time.isoformat() if len(rows) > 1 else None,
-            "threshold_sigma": evidence.SIGMAS}  # fmt: skip
+    return result
 
 
 async def _retrieve(db: AsyncSession, question: str) -> dict[str, Any]:
