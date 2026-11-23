@@ -1,1 +1,1 @@
-"""Optional AI/ML module (embeddings, RAG, anomalies). Enabled by ZTNMS_AI_ENABLED."""
+"""Optional read-only module for cited document excerpts and local anomalies."""

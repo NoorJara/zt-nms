@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Análisis asistido{% endblock %}
+{% block content %}
+<h1>Análisis asistido</h1>
+<p>Las consultas usan muestras y documentos guardados. Las desviaciones se muestran para revisión del operador.</p>
+<section class="card">
+  <h2>Anomalías de muestras</h2>
+  {% if options %}<form method="get" class="row">
+    <label>Ítem activo
+      <select name="item" required>
+        <option value="">Seleccione un ítem</option>
+        {% for row in options %}
+        <option value="{{ row.id }}"{% if item == row.id %} selected{% endif %}>{{ row.display_name or row.sys_name or row.mgmt_ip }} · {{ row.metric_key }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Analizar muestra</button>
+  </form>{% else %}<p>Sin series numéricas activas disponibles para el análisis.</p>{% endif %}
+  {% if anomaly %}
+  <h3>{{ {'departure': 'Desviación detectada', 'normal': 'Dentro de la referencia', 'insufficient': 'Datos insuficientes'}[anomaly.state] }}</h3>
+  <p>{{ anomaly.metric }} · {{ anomaly.reason }} <a href="/inventory/nodes/{{ anomaly.node_id }}/data">Ver datos del nodo</a></p>
+  {% if anomaly.at %}<p>Muestra {{ anomaly.at[:19] | replace('T', ' ') }} UTC{% if anomaly.n is defined %} · {{ anomaly.n }} muestras previas válidas en {{ anomaly.window_hours }} h{% endif %}.</p>{% endif %}
+  {% if anomaly.current is defined and anomaly.current is not none %}
+  <p>Valor {{ anomaly.current }} {{ anomaly.unit or '' }} · media {{ anomaly.mean }} · dispersión {{ anomaly.deviation }}{% if anomaly.score is not none %} · z = {{ '%0.2f' | format(anomaly.score) }}{% endif %}.</p>
+  {% endif %}
+  {% endif %}
+</section>
+{% if can_read_docs %}
+<section class="card">
+  <h2>Consultar documentos con citas</h2>
+  <form method="get" class="row">
+    <label>Pregunta o términos <input type="search" name="q" value="{{ q }}" maxlength="300" required></label>
+    <button type="submit">Buscar evidencia</button>
+  </form>
+  {% if citations %}
+  {% if citations.citations %}
+  <p>Respuesta extractiva desde documentos indexados.</p>
+  <ol>{% for cite in citations.citations %}
+    <li><blockquote>{{ cite.quote }}</blockquote><a href="{{ cite.href }}">{{ cite.title }} · página {{ cite.page }}</a>{% if cite.ocr %} · OCR{% endif %}</li>
+  {% endfor %}</ol>
+  {% else %}<p>Datos insuficientes. La búsqueda no encontró páginas que respalden una respuesta.</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

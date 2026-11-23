@@ -129,7 +129,7 @@ NAV_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
                     "/m/discovery/nodes/new", "/m/discovery/bulk", "/inventory/credentials")),
     ("Monitoreo", ("/inventory/policies", "/policies", "/m/alerting/")),
     ("Transporte", ("/m/topology/", "/m/datasources/")),
-    ("Operación", ("/m/validators/", "/m/mibdb/", "/m/cli/", "/documents", "/events")),
+    ("Operación", ("/m/validators/", "/m/mibdb/", "/m/cli/", "/documents", "/m/ai/", "/events")),
     ("Sistema", ("/m/selfhealth/", "/admin/users", "/admin/audit", "/admin/backups", "/m/about/")),
 )  # fmt: skip
 NAV_FIRST = ("/",)  # loose, before the groups

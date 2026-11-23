@@ -26,6 +26,15 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
   tokens informados y verificaciones de Codex.
 
+## M15 · Anomalías y evidencia
+
+El módulo `ai`, desactivado por defecto, publica una vista y una API
+de lectura. Para una métrica gauge explica desviaciones sobre hasta
+60 muestras previas de las últimas 24 h. La recuperación extractiva
+enlaza páginas de documentos indexados por la búsqueda existente.
+Unitarias 2 y PostgreSQL aislado 1, salida 0. Agente con herramientas,
+inferencia externa y aceptación con corpus operativo siguen pendientes.
+
 ## M14 · Vista previa offline de Zabbix y PRTG
 
 Importar nodos acepta exportaciones JSON locales con fixtures en
