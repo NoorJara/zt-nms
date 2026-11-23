@@ -1,5 +1,45 @@
 # Poller benchmark (M6)
 
+## Preparación del ensayo M16 de 24 horas
+
+La prueba de caché con 1.000 destinos sintéticos controla el máximo de
+64 clientes inactivos y verifica 936 expulsiones. No tiene sockets ni
+mide CPU o memoria del poller. SNMPv3 conserva su sesión independiente;
+la prueba de exclusión no habilita reutilización v3.
+
+El arnés usa la red histórica /24 hasta 100 destinos y una /21 del
+bloque de benchmarking para 101–1.000. El plan offline se produce con
+`--plan-only`. El preflight activo se hace en tandas de 50 contra
+el simulador recién creado y el ensayo escribe en una base desechable.
+No ejecutar varias instancias con la misma red y lock.
+
+Plan reproducible para 1.000 destinos (se comprobó sin arrancar Docker):
+
+```bash
+proof=$(mktemp -d)
+.venv/bin/python scripts/bench_poller.py --plan-only --nodes 1000 \
+  --items 16 --interval 60 --cycles 1440 --timeout-nodes 100 \
+  --out "$proof/plan.json"
+```
+
+Para el ensayo de aceptación, fijar 1.000 nodos, 16 ítems por nodo,
+60 s y 1.440 rondas. Medir primero una población uniforme, luego un
+escenario separado con 10 % de destinos sin respuesta. La expectativa
+nominal en el primer escenario es 23.040.000 muestras si todos los
+ítems de cada ronda producen una muestra válida. Con 100 destinos sin
+agente, 20.736.000 muestras de respondedores y 2.304.000 lecturas de ítem
+previstas sin respuesta. Registrar renovaciones de sesión, tasa y
+antigüedad de muestras, p50/p95/p99 de atraso, errores, CPU/RSS de
+poller y simulador, consultas, disco y volúmenes de PostgreSQL.
+El operador de laboratorio reserva máquina, espacio y ventana. Codex
+verifica primero el arranque a 1.000 con pocas rondas. El ensayo
+sostenido usa los mismos argumentos sin `--plan-only`, con un archivo
+de salida Markdown y un `--exit-file` en la carpeta de evidencia.
+El informe de RSS incluye el arnés, que guarda cronologías de trabajo
+en memoria. Antes de la corrida de 24 h, observar la pendiente de RSS
+durante el preflight a 1.000 y dimensionar la memoria del ensayo. La
+guía operativa debe separar ese coste del proceso de producción.
+
 Generado 2026-11-13 02:23 UTC en `ia-rag` (laboratorio, no producción).
 
 - Nodos simulados: **50** con **237** ítems activos en total (snmpsim, una sesión SNMP v2c por nodo y ronda)

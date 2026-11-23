@@ -29,6 +29,7 @@ import time
 from contextlib import ExitStack
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from ipaddress import IPv4Network
 from pathlib import Path
 from typing import TextIO
 from uuid import uuid4
@@ -83,6 +84,15 @@ def docker(*args: str, check: bool = True) -> None:
     subprocess.run(["docker", *args], check=check, stdout=subprocess.DEVNULL)
 
 
+def isolated_addresses(count: int) -> tuple[str, str, list[str]]:
+    if count <= 100:
+        return "172.31.29.0/24", "172.31.29.9", [f"172.31.29.{30 + i}" for i in range(count)]
+    subnet = IPv4Network("198.19.0.0/21")
+    # Docker reserves .1 for its gateway. Keep the simulator and all targets distinct.
+    addresses = [str(subnet.network_address + 256 * (i // 250) + i % 250 + 2) for i in range(count)]
+    return str(subnet), str(subnet.network_address + 254), addresses
+
+
 async def database_metrics(db: AsyncSession) -> dict[str, int]:
     return dict(
         (
@@ -117,8 +127,8 @@ async def main(args: argparse.Namespace) -> int:
     settings = Settings()
     if settings.db_host not in {"127.0.0.1", "localhost", "::1"}:
         raise ValueError("run the lab benchmark against a local PostgreSQL server")
-    if not 0 <= args.timeout_nodes < args.nodes <= 100:
-        raise ValueError("require 0 <= timeout nodes < nodes <= 100")
+    if not 0 <= args.timeout_nodes < args.nodes <= 1000:
+        raise ValueError("require 0 <= timeout nodes < nodes <= 1000")
     if min(args.items, args.interval, args.cycles) < 1:
         raise ValueError("items, interval and cycles must be positive")
     lab_name = f"zt-{SCRATCH.replace('_', '-')}"
@@ -132,11 +142,20 @@ async def main(args: argparse.Namespace) -> int:
         raise ValueError("--client-probe requires --live-lab")
     if args.live_lab and (args.nodes != len(fixtures) or args.timeout_nodes):
         raise ValueError("the live topology lab baseline must use all eight existing agents")
+    subnet, simulator_ip, planned_ips = isolated_addresses(args.nodes)
+    if args.plan_only:
+        if args.live_lab:
+            raise ValueError("--plan-only describes only the isolated simulator")
+        plan = {"subnet": subnet, "simulator": simulator_ip,
+                "responsive": planned_ips[:args.nodes - args.timeout_nodes],
+                "timeout": planned_ips[args.nodes - args.timeout_nodes:]}  # fmt: skip
+        Path(args.out).write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+        return 0
     nodes: list[tuple[str, str, str, list[str]]] = []
     responsive = args.nodes - args.timeout_nodes
     for i in range(args.nodes):
         live_ip, community, rec = fixtures[i % len(fixtures)]
-        ip = live_ip if args.live_lab else f"172.31.29.{30 + i}"
+        ip = live_ip if args.live_lab else planned_ips[i]
         nodes.append((ip, community, rec, numeric_oids(root / rec, args.items)))
     locks = [Path(tempfile.gettempdir()) / "zt-m16-bench-poller.lock"]
     if args.live_lab:
@@ -148,7 +167,9 @@ async def main(args: argparse.Namespace) -> int:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.client_probe:
             return await measure_client(args, settings, nodes)
-        return await run_isolated(args, settings, lab_name, root, nodes, responsive)
+        return await run_isolated(
+            args, settings, lab_name, root, nodes, responsive, subnet, simulator_ip
+        )
 
 
 async def run_isolated(
@@ -158,6 +179,8 @@ async def run_isolated(
     root: Path,
     nodes: list[tuple[str, str, str, list[str]]],
     responsive: int,
+    subnet: str,
+    simulator_ip: str,
 ) -> int:
     network_created = False
     container_created = False
@@ -165,7 +188,7 @@ async def run_isolated(
         await admin(settings, f'CREATE DATABASE "{SCRATCH}"')
         try:
             if not args.live_lab:
-                docker("network", "create", "--subnet", "172.31.29.0/24", lab_name)
+                docker("network", "create", "--subnet", subnet, lab_name)
                 network_created = True
                 conf = Path(directory) / "nodes.conf"
                 conf.write_text(
@@ -181,7 +204,7 @@ async def run_isolated(
                     "--network",
                     lab_name,
                     "--ip",
-                    "172.31.29.9",
+                    simulator_ip,
                     "--cap-add",
                     "NET_ADMIN",
                     "-v",
@@ -194,14 +217,15 @@ async def run_isolated(
             await asyncio.to_thread(
                 upgrade, settings, load_modules(["about", "snmp", "discovery", "poller"])
             )
-            await bench.wait_ready(nodes[:responsive])
-            preflight = await asyncio.gather(
-                *(
-                    probe(ip, community, oids, settings)
-                    for ip, community, _, oids in nodes[:responsive]
+            await bench.wait_ready(nodes[:responsive], limit_s=max(180, 3 * responsive))
+            for start in range(0, responsive, 50):
+                await asyncio.gather(
+                    *(
+                        probe(ip, community, oids, settings)
+                        for ip, community, _, oids in nodes[start : min(start + 50, responsive)]
+                    )
                 )
-            )
-            print(f"PREFLIGHT {len(preflight)} responding agents", flush=True)
+            print(f"PREFLIGHT {responsive} responding agents", flush=True)
             sim = "zt-lab-topo" if args.live_lab else lab_name
             return await measure(args, settings, nodes, responsive, sim)
         finally:
@@ -411,6 +435,7 @@ def percentiles(values: list[float]) -> dict[str, float] | None:
     return {
         "p50": round(statistics.median(ordered), 4),
         "p95": round(ordered[math.ceil(0.95 * len(ordered)) - 1], 4),
+        "p99": round(ordered[math.ceil(0.99 * len(ordered)) - 1], 4),
         "max": round(ordered[-1], 4),
     }
 
@@ -709,6 +734,11 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     ap.add_argument("--recording-root", type=Path, default=ROOT / "lab" / "recordings")
     ap.add_argument("--live-lab", action="store_true")
+    ap.add_argument(
+        "--plan-only",
+        action="store_true",
+        help="write isolated target addresses without Docker or SNMP",
+    )
     ap.add_argument(
         "--client-probe",
         action="store_true",

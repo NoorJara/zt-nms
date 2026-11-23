@@ -74,3 +74,22 @@ async def test_cache_limit_and_v3_bypass(monkeypatch: pytest.MonkeyPatch) -> Non
     assert uncached.closed
     assert cache.metrics()["evicted"] == 1
     assert cache.metrics()["idle"] == 0
+
+
+async def test_idle_cache_boundary_with_a_thousand_destinations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(snmp_cache, "SnmpClient", Client)
+    p = replace(profile_from_fields(name="lab", version=SnmpVersion.V2C, community="lab"), id=9)
+    cache = snmp_cache.SnmpCache(64, idle_s=30)
+    clients = []
+    for i in range(1000):
+        host = f"198.18.{i // 250}.{1 + i % 250}"
+        async with cache.lease(host, p, 3, 1, None) as client:
+            clients.append(client)
+        assert cache.metrics()["idle"] <= 64
+    assert cache.metrics()["evicted"] == 936
+    assert all(client.closed for client in clients[:-64])
+    assert not any(client.closed for client in clients[-64:])
+    cache.close()
+    assert all(client.closed for client in clients)

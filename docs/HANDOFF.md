@@ -1446,6 +1446,30 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
 
 ---
 ## 9. Pendientes concretos y siguiente tarea
+### M16 · Preflight breve y plan de escala
+
+- Ocho nodos, 16 ítems por nodo, 15 s, tres rondas y un timeout en
+  una instancia simulada y base temporal. Resultado 336/336 muestras,
+  48 errores esperados, atraso máximo de ventana 1,5 s, CPU 14,2 %
+  de un núcleo, RSS 360 MB y base +116.216 bytes. Salida 0 y limpieza
+  verificada por el arnés. No es un ensayo sostenido.
+- La unidad de caché con 1.000 destinos sintéticos conservó como
+  máximo 64 recursos inactivos, expulsó 936 y comprobó el cierre de
+  todos. SNMPv3 conserva sesiones independientes. El plan offline
+  verificó 1.000 direcciones únicas en la /21. El protocolo y el
+  presupuesto de muestras están en [el benchmark](bench/poller-m6.md#preparación-del-ensayo-m16-de-24-horas).
+- Prueba corta de /21 con 101 destinos y 95 sin agente. El primer
+  intento salió 1 por la colisión de una dirección simulada con el
+  gateway. Tras reservarlo, seis simuladores respondieron al preflight.
+  La pasada extrema completó 28/48 muestras, 368/760 errores esperados
+  de ítem y 412 ítems nominales sin completar. Atraso p99 19,06 s y
+  lectura p99 20,18 s. Salida 2 por quedar debajo del 90 %, con limpieza
+  del arnés. La red quedó verificada; la capacidad en ese escenario
+  sigue pendiente. Resultados en `dist/proofs/m16-roadmap/`.
+- Quedan el arranque a 1.000 con capacidad real, el ensayo sostenido
+  autorizado, la guía basada en sus resultados y un ensayo dedicado
+  de recuperación con backoff.
+
 ### M11–M13 · Evidencia externa y regresiones locales
 
 - El [roadmap](ROADMAP.md#puertas-restantes-desde-m11) identifica el
@@ -1460,7 +1484,11 @@ Otras vigentes: ADR-024 (zero-template), ADR-033/034 (LLDP solo por CLI), ADR-04
   1 fallida por una aserción que buscaba contadores retirados). La
   prueba corregida exige cada observación LLDP y sus puertos, incluso
   la dirección inversa, el enlace paralelo y el estado perdido.
-  Repetición del caso afectado, 1 aprobada, salida 0.
+  Repetición del caso afectado, 1 aprobada, salida 0. Pase focal final,
+  15 aprobadas en integración y 54 unitarias, ambas salidas 0.
+- `work-dev build`, reemplazo de solo `zt-api` en desarrollo y Chromium
+  de readiness, salida 0. Readiness devolvió HTTP 200 en :8480 y :8496.
+  La demo quedó en su imagen anterior.
 
 ### M8 · Importación breve de 500 filas y recuperación
 
