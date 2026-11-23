@@ -1304,3 +1304,41 @@ externa pendiente**; no hay resultados. No existe aún interfaz para
 guardar la captura OSPF (se guarda como ajuste). La contradicción entre
 dos documentos no se reconcilia: el informe lo avisa. El impacto usa solo
 enlaces LLDP entre nodos conocidos y puede sobrestimar.
+
+## ADR-080 · 2026-11-23 · Backoff de destinos sin respuesta SNMP persistente (M16)
+
+**Mecanismo real de disponibilidad.** zt-nms decide el estado de un nodo
+solo por SNMP: el GET de `sysUpTime` del chequeo de estado del worker y las
+lecturas del propio poller. No hay ICMP ni otra sonda independiente, y
+`next_status` nunca emite «DOWN» (el silencio es `warning`). Por eso el
+backoff **no** se define sobre «caído» ni «inalcanzable» sino sobre **«sin
+respuesta SNMP persistente»**: `after` lecturas silenciosas consecutivas
+(por defecto 3, nunca menos de 2) sin otra señal de vida.
+
+**Estados separados** (`modules/poller/backoff.py`): responde (incluido
+degradado), timeout transitorio, sin respuesta SNMP persistente, vivo por
+otro protocolo, credencial rechazada, fuera de horario y mantenimiento (este
+último es solo una entrada: zt-nms aún no modela ventanas de mantenimiento
+del recolector). **Solo «sin respuesta SNMP persistente» espacia las
+lecturas**; credencial, degradado vivo, transitorio y vivo por otro
+protocolo conservan la cadencia. Señales de vida por otro protocolo, con
+ventana de 15 min: un vecino que ve el nodo por LLDP activo, un trap del
+nodo o una lectura CLI del nodo sin error.
+
+**Brecha.** 2, 4, 8… ciclos con tope `ZTNMS_POLLER_BACKOFF_MAX_CYCLES`
+(8; 1 apaga el backoff), más un ciclo extra determinista por host a partir de
+la brecha 4 para que una caída masiva no sondee toda en el mismo ciclo. La
+brecha es un número entero de intervalos nominales: el vencimiento sigue
+anclado a la rejilla nominal (nunca al fin de la lectura anterior) y se
+conservan prioridad Base/Alarmas, cupos, cero superposición y condensación.
+No hay columna nueva ni migración: la racha sale de `mon_fail_count`.
+
+**Recuperación.** La primera respuesta devuelve la brecha a 1 y el siguiente
+intento cae en la rejilla en el offset de fase propio del host
+(`phase_offset`) y bajo los mismos cupos: no se crea una ráfaga si muchos
+nodos vuelven juntos. Un evento `poller_backoff` registra la entrada y la
+recuperación, una vez cada una.
+
+**Límite.** Sin sonda independiente no se puede afirmar que el equipo esté
+apagado. El backoff reduce carga y no cambia `mon_status`. Una sonda ICMP o TCP
+sería una decisión nueva.

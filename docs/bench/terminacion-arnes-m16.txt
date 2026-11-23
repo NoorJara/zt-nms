@@ -1,0 +1,9 @@
+sending SIGTERM to harness pid 1999386 at 17:44:51
+harness still running 40 s after SIGTERM (the signal did not stop it)
+sent SIGINT
+harness exit code: 0
+exit file: 0
+CLEANUP line: 1
+scratch databases left: 0
+bench containers left: 0
+signalled wrapper exit code: 143

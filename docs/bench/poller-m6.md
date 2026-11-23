@@ -871,3 +871,72 @@ de recolector. M16 sigue parcial.
 
 [Mediciones, distribuciones y trazas resumidas](poller-m16-results.json).
 Datos completos locales en `/tmp/zt-m16-cache`.
+
+## Cierre de M16: backoff y hora comparable (23 de noviembre de 2026)
+
+Commit de código `ba6367c` (máquina de estados en `modules/poller/backoff.py`,
+ADR-080). Mismo escenario que la hora con reparto: 50 destinos (46 con agente
+y 4 sin agente), 16 ítems más sysUpTime, SNMP v2c, 60 s, 500 cupos, timeout 3 s,
+un reintento, reparto de arranques y caché v2c por defecto, base y red
+temporales, sesión tmux persistente.
+
+```bash
+.venv/bin/python -u scripts/bench_poller.py --nodes 50 --timeout-nodes 4 --items 16 --interval 60 --cycles 60 --out /tmp/zt-m16-backoff/50-backoff.md --exit-file /tmp/zt-m16-backoff/50-backoff.exit
+```
+
+Código de salida **0** y `CLEANUP complete`. Datos en
+[poller-m16-backoff.json](poller-m16-backoff.json).
+
+| Indicador | Reparto (cliente nuevo) | Reparto y caché | **Con backoff** |
+| --- | ---: | ---: | ---: |
+| Muestras persistidas | 44.160/44.160 | 44.160/44.160 | **44.160/44.160 (100 %)** |
+| Trabajos por IP con agente | 60 | 60 | **60** |
+| Trabajos por IP sin agente | 60 | 60 | **11** |
+| Errores de ítem sin agente | 3.840 | 3.840 | **704** |
+| Cadencia p50 / p95 / máximo (s) | 59,99 / 61,92 / 63,72 | 59,92 / 61,13 / 61,94 | **60,86 / 61,06 / 61,18** |
+| Peor p95 por IP (s) | — | 61,54 | **61,10** |
+| Atraso de plan p95 / máximo (s) | 2,07 / 3,95 | — | **1,94 / 2,06** |
+| CPU media / RSS pico | 47,20 % / 295,7 MiB | 8,54 % / 324,8 | **3,76 % / 182,3 MiB** |
+
+- **Cola residual.** Frente a la referencia vigente (61,92 / 63,72 s), el p95
+  bajó 0,86 s y el máximo 2,54 s; frente a la caché, el máximo bajó 0,76 s y
+  el p95 0,07 s. Las 46 IP con agente tienen su p50 entre 60,79 y 60,90 s y su
+  p95 entre 61,0 y 61,10 s: la cola no se concentra en ningún nodo.
+- **Qué lo explica.** La cola de la referencia vigente venía en parte de los
+  cuatro destinos mudos, que ocupaban cupos y esperaban 9,4 s por trabajo
+  (p95 de espera sin agente) en 240 trabajos. Con backoff hacen 44. Es una
+  atribución por diferencia entre corridas, no una medición aislada del
+  efecto: la caché v2c y la limpieza del arnés también cambiaron entre ellas.
+- **Mediana.** El p50 subió de 59,9 a 60,86 s sin que haya deriva: cada destino
+  hizo 60 rondas en 3.600 s. Solo 47,2 % de los intervalos es de 60 s o menos
+  (20.496 de 43.424), el resto está entre 60 y 61,18 s. No se identificó la
+  causa del desplazamiento de la mediana.
+- **Backoff observado.** Los cuatro mudos fueron leídos en las rondas 0, 1 y 2
+  (transitorio, transitorio, persistente), después 4 o 5, y luego cada 8 rondas
+  (tope): 11 trabajos en lugar de 60. Sin agente, ninguno cambió el estado a
+  «caído» (el estado no cambia por diseño).
+- **Sesiones.** La caché tuvo 2.714 aciertos, 90 fallos, 44 descartes y 0
+  rotaciones. La caché de sesiones ya existía antes de este paso; no se amplió.
+
+### Origen del código 143
+
+`scripts/verify_bench_termination.sh` lanza el arnés (8 nodos, 3 rondas),
+le envía SIGTERM durante la medición, espera 40 s y después envía SIGINT.
+Resultado ([registro](terminacion-arnes-m16.txt)): el arnés **no se detuvo con
+ninguna de las dos señales**, terminó la corrida, limpió (`CLEANUP complete`,
+sin bases ni contenedores temporales) y salió con 0, con su archivo de salida
+en 0. Un proceso que muere por SIGTERM sin manejarla lo reporta el shell como
+143 (control: 143). Por lo tanto el 143 histórico **no fue un fallo del arnés**:
+corresponde al proceso envolvente o ejecutor al que se envió SIGTERM, mientras el
+arnés siguió y escribió su código. Coincide con el registro del 143 durante el
+preflight, con el proceso vivo después. **Sigue sin identificarse quién envió el
+SIGTERM**, así que no se afirma que fuera intencional. Hallazgo aparte: el
+arnés no se puede detener con SIGTERM ni SIGINT durante la medición; no se
+modificó.
+
+### Primer GET
+
+El costo del primer GET es por **cliente creado** (no por destino, credencial,
+proceso ni ronda): la repetición con el mismo destino y perfil lo paga de
+nuevo, y la reutilización lo lleva a 0 ms (secciones anteriores). Esto es
+una medición v2c; v3 sigue sin validar. No se diseñó caché nueva.
