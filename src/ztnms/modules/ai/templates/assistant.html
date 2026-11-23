@@ -1,19 +1,5 @@
 {% extends "base.html" %}
 {% block title %}Asistente operacional{% endblock %}
-{% block head %}<style>
-.ai-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); align-items: end; }
-.ai-form label { display: grid; gap: var(--space-1); font-weight: 600; }
-.ai-claim { border-left: 4px solid var(--control-border); padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); background: var(--surface-subtle); border-radius: 0 var(--radius) var(--radius) 0; overflow-wrap: anywhere; }
-.ai-claim[data-kind="observed"] { border-left-color: var(--ok); }
-.ai-claim[data-kind="imported"] { border-left-color: var(--accent); border-left-style: dashed; }
-.ai-claim[data-kind="inferred"] { border-left-color: var(--warn); border-left-style: dotted; }
-.ai-claim[data-kind="unknown"] { border-left-color: var(--err); border-left-style: double; }
-.ai-tag { display: inline-block; padding: 0 .5em; border: 1px solid var(--control-border); border-radius: 3px; font-size: .8rem; margin-right: var(--space-1); background: var(--surface); }
-.ai-conf { font-size: 1.15rem; font-weight: 700; }
-.ai-src li { overflow-wrap: anywhere; margin-bottom: var(--space-2); }
-.ai-quote { margin: .25rem 0; padding-left: .75rem; border-left: 3px solid var(--border); color: var(--muted); font-style: italic; }
-.ai-warn { background: var(--warn-bg); border: 1px solid var(--warn); padding: var(--space-2) var(--space-3); border-radius: var(--radius); }
-</style>{% endblock %}
 {% block content %}
 <h1>Asistente operacional</h1>
 <p class="muted">Responde solo con datos que zt-nms ya guardó: no se conecta a equipos ni ejecuta comandos. Cada afirmación indica su origen, su frescura y su confianza.</p>

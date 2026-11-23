@@ -319,7 +319,7 @@ class RuleProvider:
                 Check("Revisar las alertas abiertas", "/m/alerting/"),
                 Check("Comparar con la topología LLDP", "/m/topology/"),
             ]
-            if any("LLDP" in m for m in rep.missing):
+            if any(m.startswith("Sin vecinos LLDP") for m in rep.missing):
                 rep.checks.append(
                     Check("Actualizar LLDP por CLI de solo lectura desde Topología", "/m/topology/")
                 )

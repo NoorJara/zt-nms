@@ -30,7 +30,7 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
 | M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. OSPF dirigido con caminos alternativos e impacto por una adyacencia, más dependencias Neo4j por tramo, verificado con fixtures. | Verificar OSPF con datos reales, agregar soporte interárea y validar LSP, impacto de servicio combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
 | M14 · Migración Zabbix/PRTG | Parcial | Importadores offline con vista previa, conflictos y resultados por fila. | Activación equivalente de monitoreo y paridad con 100 hosts. | Exportaciones autorizadas y equivalencias de ítems, unidades y condiciones. |
-| M15 · Anomalías, RAG y agente | Parcial | Anomalías explicables de gauges y recuperación extractiva local con citas. API de lectura opcional. | Agente con herramientas, evaluación con corpus y backend opcional. | Fuentes autorizadas, backend y presupuesto. |
+| M15 · Anomalías, RAG y agente | Alcance local completo | Anomalías explicables, recuperación con citas y asistente operacional de solo lectura con herramientas cerradas, evidencia verificada, permisos, auditoría y vista en Chromium (ADR-079). | Evaluación con corpus y eventos reales (validación externa); backend de modelo opcional. | Corpus y eventos autorizados, backend y presupuesto. |
 | M16 · Escala de 1.000 nodos | Parcial | Pool, COPY, compresión/retención, sharding, corrección del acumulador y medición separada de espera, lectura y persistencia. [Ensayo escalonado de 8/25/50](bench/poller-m6.md#ensayo-escalonado-m16). La [repetición con vencimientos persistidos](bench/poller-m6.md#repetición-de-50-a-60-s-con-vencimientos-persistidos) recuperó el 100 % de las muestras esperadas a 50 durante 1 h, con 60,14 s p50 y 73,27 s p95. El [reparto determinista](bench/poller-m6.md#hora-comparable-con-arranques-repartidos) mantuvo el 100 % y redujo el p95 a 61,92 s. La [caché v2c](bench/poller-m6.md#reutilización-segura-snmpv2c-y-observabilidad) sostuvo 44.160 muestras y bajó la CPU media del poller a 8,54 % de un núcleo en la hora comparable. | Validar reutilización de sesiones v3 y capacidad de caché a escala. Para backoff operativo falta evidencia independiente. Quedan la prueba de 1.000 nodos a 60 s durante 24 h y la guía de dimensionamiento. | Carga, hardware y objetivos operativos representativos. |
 
 M17 y M18 se mantienen descritos al final. El cierre de la entrega V1
@@ -551,7 +551,20 @@ Referencias de formato. [Zabbix](https://www.zabbix.com/documentation/current/en
 - Modo migración: importar y activar automáticamente los mismos ítems que ya se monitoreaban.
 **Terminado cuando:** un Zabbix con 100 hosts se importa y los mismos ítems quedan activos en zt-nms.
 
-## M15 — IA/ML (anomalías, RAG, agente) ◐ parcial
+## M15 — IA/ML (anomalías, RAG, agente) ◐ alcance local completo
+
+**Asistente operacional (ADR-079, 2026-11-23).** Vista «Asistente
+operacional» y `POST /api/v1/ai/ask`: resumen, evidencia, impacto,
+confianza, evidencia faltante, fuentes y citas, y comprobaciones seguras.
+Distingue hecho observado, dato importado, inferencia y desconocido.
+Pruebas: 8 unitarias y 15 de integración (alerta con evidencia, anomalía
+insuficiente, recolección degradada, interfaz caída sin nodo caído, OSPF
+alternativo, Neo4j inaccesible o antiguo, documentos con instrucciones o
+contradictorios, permisos, cita inexistente, sin evidencia, auditoría) y
+`scripts/test_browser_ai.sh` (38 comprobaciones en escritorio y 38 en
+móvil; capturas en `docs/capturas/ai/`). **Pendiente, validación
+externa:** evaluar con corpus y eventos reales; no hay resultados.
+
 
 El módulo opcional `ai` en `ZTNMS_MODULES` añade **Operación →
 Análisis asistido**. Reutiliza las muestras guardadas y la

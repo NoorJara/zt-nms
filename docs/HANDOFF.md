@@ -121,6 +121,21 @@ Codex debe comparar con shards en una corrida corta usando la misma
 carga. La prueba sostenida requiere superar primero la cobertura del
 ensayo corto. [Procedimiento y resultados](bench/poller-m6.md#ensayo-corto-aislado-de-1000-destinos).
 
+## M15 · Asistente operacional (2026-11-23)
+
+Módulo `ai` (hay que añadirlo a `ZTNMS_MODULES`; el `.env` de desarrollo
+no lo incluye, así que :8480 devuelve 404 en `/m/ai/`). **Operación →
+Asistente operacional**: herramientas de lectura cerradas, informe con
+evidencia, confianza y faltantes, citas verificadas, documentos tratados
+como datos y `ai.ask` en la auditoría. Detalle en ADR-079. Código en
+`src/ztnms/modules/ai/{model,safety,tools,engine,assistant}.py`. Pruebas:
+`tests/unit/test_ai_model.py`, `tests/integration/test_ai_assistant.py`,
+`scripts/test_browser_ai.sh` (arranca una API temporal en
+127.0.0.1:8497 con `ai`, sin tocar `.env` ni :8480). Falla ya existente
+y ajena: `test_zero_template` por `loop_trap_profiles`. Pendiente:
+evaluación con corpus y eventos reales, proveedor de modelo local y
+una pantalla para guardar la captura OSPF.
+
 ## M15 · Anomalías y evidencia
 
 El módulo `ai`, desactivado por defecto, publica una vista y una API

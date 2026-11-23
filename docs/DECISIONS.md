@@ -1255,3 +1255,52 @@ conserva los traps desconocidos dentro de sus límites. No se añade
 monitoreo activo, detección por nombre de fabricante ni acciones de
 remediación. La aceptación operativa requiere contrastar los mapeos
 con capturas y modelos reales.
+
+## ADR-079 · 2026-11-23 · Asistente operacional basado en evidencia (M15)
+
+El módulo opcional `ai` añade **Operación → Asistente operacional**
+(`/m/ai/assistant`, `POST /api/v1/ai/ask`). Es de solo lectura: el
+alcance lo fija el operador con un nodo, un ítem, una pregunta para la
+documentación y, si quiere, dos routers OSPF. No hay texto libre que se
+convierta en SQL, Cypher, shell ni comandos a equipos.
+
+**Herramientas cerradas** (`tools.TOOLS`): inventario, disponibilidad,
+recolección, interfaces, anomalía, alertas e incidentes, traps,
+topología/LLDP, impacto por LLDP (`core.impact`), OSPF sobre una captura
+guardada (`app_setting` `ai.ospf_snapshot`, sin consulta a routers),
+transporte (adaptador Neo4j de solo lectura con tiempo límite) y
+documentación (`doc_search`). Cada una exige el permiso y el módulo de su
+fuente; si no se cumplen, el informe lo dice y no la ejecuta.
+
+**Evidencia y confianza.** Toda afirmación es un `Claim` con tipo
+(observado, importado, inferido, desconocido), confianza (confirmado,
+probable, indeterminado, datos insuficientes) y referencias a
+`Evidence` con fuente y antigüedad. `model.verify` se aplica a la salida
+de cualquier proveedor: descarta citas inexistentes o ausentes, un
+«observado» sin evidencia observada y toda evidencia marcada como
+instrucción; `confirmado` exige evidencia observada de menos de 15 min.
+La confianza global es la del hallazgo operativo más débil; los
+documentos solo fijan el nivel cuando están solos.
+
+**Proveedor separado.** `engine.Provider` recibe solo la evidencia. El
+proveedor por defecto (`rules`) es determinista, sin modelo ni red. Un
+modelo local u otro servicio se añade en `engine.PROVIDERS` sin tocar
+herramientas, permisos ni verificación.
+
+**Documentos como datos.** Los extractos se limpian, se detectan frases
+que se dirigen al agente o piden acciones, y esos extractos se muestran
+inertes, marcados «No usada como evidencia». Un documento nunca confirma
+el estado actual: describe el producto o el procedimiento.
+
+**Transporte.** Si Neo4j no responde, o no hay fuente, el resultado es
+«transporte sin confirmar» (desconocido). Si responde sin el nodo, se
+dice que no prueba la ausencia de transporte. Nunca se concluye «sin ruta».
+
+**Auditoría.** Cada consulta escribe `ai.ask` con la pregunta (secretos
+enmascarados), alcance, herramientas, referencias entregadas y confianza.
+
+**Límites.** La evaluación con corpus y eventos reales es **validación
+externa pendiente**; no hay resultados. No existe aún interfaz para
+guardar la captura OSPF (se guarda como ajuste). La contradicción entre
+dos documentos no se reconcilia: el informe lo avisa. El impacto usa solo
+enlaces LLDP entre nodos conocidos y puede sobrestimar.

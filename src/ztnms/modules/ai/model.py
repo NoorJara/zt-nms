@@ -137,6 +137,8 @@ def verify(report: Report) -> Report:
             confidence = PROBABLE
         kept.append(Claim(claim.text, claim.kind, confidence, claim.refs, claim.section))
     report.claims = kept
-    known = [c.confidence for c in kept if c.kind != UNKNOWN and c.section == "what"]
-    report.confidence = weakest(known)
+    known = [c for c in kept if c.kind != UNKNOWN and c.section == "what"]
+    # documents describe the product, not the network: they set the level only when alone
+    operational = [c for c in known if c.kind != IMPORTED]
+    report.confidence = weakest([c.confidence for c in operational or known])
     return report

@@ -497,7 +497,7 @@ async def route_impact(ctx: Ctx, node: Node) -> Out:
     )
     if not result.node_has_links:
         out.missing.append(
-            "El nodo no tiene enlaces LLDP activos: no se puede calcular su impacto."
+            "Sin enlaces LLDP activos hacia otros nodos de zt-nms: no se calcula el impacto."
         )
         return out
     out.evidence.append(
