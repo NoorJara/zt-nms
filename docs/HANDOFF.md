@@ -123,18 +123,52 @@ ensayo corto. [Procedimiento y resultados](bench/poller-m6.md#ensayo-corto-aisla
 
 ## M15 · Asistente operacional (2026-11-23)
 
-Módulo `ai` (hay que añadirlo a `ZTNMS_MODULES`; el `.env` de desarrollo
-no lo incluye, así que :8480 devuelve 404 en `/m/ai/`). **Operación →
-Asistente operacional**: herramientas de lectura cerradas, informe con
-evidencia, confianza y faltantes, citas verificadas, documentos tratados
-como datos y `ai.ask` en la auditoría. Detalle en ADR-079. Código en
-`src/ztnms/modules/ai/{model,safety,tools,engine,assistant}.py`. Pruebas:
-`tests/unit/test_ai_model.py`, `tests/integration/test_ai_assistant.py`,
-`scripts/test_browser_ai.sh` (arranca una API temporal en
-127.0.0.1:8497 con `ai`, sin tocar `.env` ni :8480). Falla ya existente
-y ajena: `test_zero_template` por `loop_trap_profiles`. Pendiente:
-evaluación con corpus y eventos reales, proveedor de modelo local y
-una pantalla para guardar la captura OSPF.
+**Estado: M15 local implementado y desplegado** en desarrollo (:8480) y
+demo (:8496). El módulo `ai` está en `ZTNMS_MODULES` de ambas:
+dev `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting,ai`;
+demo `about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting,ai`
+(la demo no tiene `datasources`, por eso el asistente dice «transporte
+sin confirmar: no se consultó»). Detalle de diseño en ADR-079.
+
+**Despliegue (2026-11-23).** Respaldo privado (modo 600) en
+`~/.zt-nms-config-backups/20261123-140150/` (`env.dev`, compose de la
+demo, imágenes, volúmenes y conteos previos). Cambios: `.env` de
+desarrollo (no versionado) con `,ai` al final; `lab/docker-compose.demo.yml`
+con `,ai` (versionado). Se reconstruyó `zt-nms:dev` y se recreó **solo**
+`zt-api` y `zt-operator-demo-demo-api-1` (`up -d --no-deps`). Sin
+migraciones (ninguna nueva). PostgreSQL, volúmenes y datos intactos
+(mismos volúmenes; sin pérdida de filas). **Sesgo conocido:** worker y
+poller de dev y de la demo siguen con la imagen anterior (no se tocaron);
+el próximo `make up` o `operator_demo.sh up` los recrea con la nueva. Los
+`demo-worker`/`demo-poller` ya estaban *unhealthy* antes (43 h); no se
+investigó por instrucción.
+
+**Verificación en las instancias desplegadas** (`scripts/verify_ai_deploy.py`,
+`scripts/test_browser_ai_live.sh`; capturas en `docs/capturas/ai-deploy/`):
+salud 200, ruta, menú, `POST /api/v1/ai/ask` (sin CSRF 403, anónimo 303/401,
+campo libre 422), auditoría `ai.ask` con secretos enmascarados, y Chromium a
+1440 px y 390 px sin desborde ni errores. Demo con sus datos guardados
+(PE-RAN-LAB1: caso con evidencia y caso insuficiente). Desarrollo con su
+estado actual: **no tiene nodos de red**, solo el caso de datos
+insuficientes; el caso con evidencia y el documento con instrucciones
+inerte se hicieron en desarrollo con el fixture temporal de
+`tests/browser/ai_seed.py` (retirado al terminar). La demo no tiene
+documentos, y por instrucción no se le añadieron: el caso del documento no
+se probó allí. El rechazo por permiso se probó en integración (permiso
+elevado) y en vivo solo como anónimo/sin CSRF; todos los usuarios actuales
+son «lectura» y tienen `ai.view`.
+
+**Falla ajena:** `test_zero_template` (`loop_trap_profiles` no escalar)
+falla igual en `1e127b8`; la introdujo `0df1fd0` (correlación de traps M17).
+No se modificó.
+
+**Pendiente:** proveedor de modelo local (hoy solo `rules`; el contrato
+`engine.Provider` está listo), evaluación con corpus y eventos reales
+(validación externa, sin resultados), pantalla para guardar la captura OSPF,
+conciliación de documentos contradictorios. Código en
+`src/ztnms/modules/ai/{model,safety,tools,engine,assistant}.py`;
+pruebas `tests/unit/test_ai_model.py`, `tests/integration/test_ai_assistant.py`,
+`scripts/test_browser_ai.sh` (API temporal :8497 con fixture).
 
 ## M15 · Anomalías y evidencia
 
