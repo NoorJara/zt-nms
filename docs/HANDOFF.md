@@ -26,6 +26,41 @@ Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, pr
   no encadenar hitos. Registrar uso de Antigravity, motivo, ID, resultado,
   tokens informados y verificaciones de Codex.
 
+## Continuidad del roadmap desde 0df1fd0
+
+- Menú lateral y pausa M11: `93a367d`. Chromium en escritorio,
+  teclado y móvil. Se conserva el discovery y la cobertura anteriores.
+  Transporte aporta la capa autoritativa mediante Neo4j de solo lectura.
+- M12: `847ace2`. Verificado con Neo4j sintético independiente. El
+  dueño del grafo debe aportar versión, esquema, índices, cardinalidad,
+  cuenta de lectura y pares de sitios con rutas de referencia.
+- M13: `41c9f12`. Comparación OSPF de área única y dependencias por
+  tramo con fixtures. Operación IP debe proporcionar una captura antes
+  y después de una falla conocida para contrastar el cálculo. La
+  correlación interárea, MPLS/BGP y de servicios sigue pendiente.
+- M14 y M15 tienen recorridos locales y aceptación operativa pendiente.
+  El candidato instalable del piloto sigue siendo el de M7b. La
+  validación local de estos cambios no actualiza ese artefacto.
+- Desarrollo: build, actualización solo de `zt-api` y comprobación
+  de Chromium, salida 0. `/health/ready` HTTP 200 en :8480 y :8496.
+  La migración existente terminó con 0. `zt-worker` y `zt-poller`
+  ya figuraban como `unhealthy` antes del despliegue. Se preservaron
+  sus procesos, la demo, las bases y los volúmenes.
+
+## M16 · Medición breve a 1.000 destinos
+
+El preflight completo recibió respuesta de los 1.000 agentes
+sintéticos. La medición a 60 s, cuatro ítems por nodo y dos rondas
+saturó el pool con cupo 128, salida 1. Con cupo 16 terminó y produjo
+1.180/8.000 muestras, p99 de atraso 51,29 s, CPU 99,77 % de un núcleo
+y RSS 698,1 MiB. El lanzador terminó 143 y el arnés, que siguió activo,
+escribió el resultado 2 tras limpiar sus recursos. Siete unitarias,
+plan offline y pre-commit, salida 0. No se corrieron 24 h.
+
+Codex debe comparar con shards en una corrida corta usando la misma
+carga. La prueba sostenida requiere superar primero la cobertura del
+ensayo corto. [Procedimiento y resultados](bench/poller-m6.md#ensayo-corto-aislado-de-1000-destinos).
+
 ## M15 · Anomalías y evidencia
 
 El módulo `ai`, desactivado por defecto, publica una vista y una API

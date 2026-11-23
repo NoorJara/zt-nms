@@ -17,6 +17,7 @@ IFACE="${IFACE:-eth0}"
 rm -rf -- "${DATA_DIR:?}" "${CACHE_DIR:?}"
 mkdir -p "$DATA_DIR" "$CACHE_DIR"
 engines=()
+declare -a group_ends=()
 declare -A seen=()
 n=0
 while read -r ip community recording v3spec; do
@@ -30,7 +31,9 @@ while read -r ip community recording v3spec; do
   fi
   # Gratuitous ARP: the container MAC changes on every re-create, and peers (the host bridge)
   # would otherwise keep the old MAC cached for this secondary IP and drop the first packets.
-  arping -q -U -c 2 -I "$IFACE" "$ip" || true
+  if [[ "${ZTNMS_SIMULATOR_FRESH_BRIDGE:-0}" != 1 ]]; then
+    arping -q -U -c 2 -I "$IFACE" "$ip" || true
+  fi
   mkdir -p "$DATA_DIR/node$n"
   cp "$src" "$DATA_DIR/node$n/$community.snmprec"
   # Optional synthetic overlay (made-up values merged over the recording, e.g. optical power).
@@ -51,10 +54,43 @@ while read -r ip community recording v3spec; do
   fi
   echo "node $n: $ip community=$community recording=$recording"
   n=$((n + 1))
+  if (( n % 50 == 0 )); then
+    group_ends+=("${#engines[@]}")
+  fi
 done < "$NODES_CONF"
 
 [[ $n -gt 0 ]] || { echo "no nodes in $NODES_CONF" >&2; exit 1; }
 chown -R nobody:nogroup "$DATA_DIR" "$CACHE_DIR"
+
+# The scale fixture shares a container and its IPs, but limits each responder
+# process to 50 engines. The default lab still runs one responder as PID 1.
+if [[ "${ZTNMS_SIMULATOR_FRESH_BRIDGE:-0}" == 1 ]]; then
+  if (( n % 50 != 0 )); then
+    group_ends+=("${#engines[@]}")
+  fi
+  pids=()
+  stop_responders() {
+    if (( ${#pids[@]} )); then
+      kill "${pids[@]}" 2>/dev/null || true
+      wait "${pids[@]}" 2>/dev/null || true
+    fi
+  }
+  trap stop_responders EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  start=0
+  for end in "${group_ends[@]}"; do
+    cache="$CACHE_DIR/$start"
+    install -d -o nobody -g nogroup "$cache"
+    snmpsim-command-responder --cache-dir="$cache" \
+      --process-user=nobody --process-group=nogroup \
+      "$@" "${engines[@]:start:end-start}" &
+    pids+=("$!")
+    start=$end
+  done
+  wait -n
+  exit 1
+fi
 
 exec snmpsim-command-responder \
   --cache-dir="$CACHE_DIR" \

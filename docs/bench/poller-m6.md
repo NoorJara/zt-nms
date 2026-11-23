@@ -9,8 +9,16 @@ la prueba de exclusión no habilita reutilización v3.
 
 El arnés usa la red histórica /24 hasta 100 destinos y una /21 del
 bloque de benchmarking para 101–1.000. El plan offline se produce con
-`--plan-only`. El preflight activo se hace en tandas de 50 contra
-el simulador recién creado y el ensayo escribe en una base desechable.
+`--plan-only`. El preflight activo se hace en tandas de 50 hasta 100 destinos y de 10
+para escalas mayores, con un timeout mínimo de 10 s solo en el preflight.
+El ensayo usa una red nueva y una base desechable. Por encima de 100
+destinos el simulador tiene un límite de 4 GiB y 4 CPU, reparte las
+instancias SNMP en procesos de hasta 50 motores y omite los anuncios ARP
+de una red recién creada. El tiempo y los reintentos del poller los
+controla la configuración original. Para el arranque corto se puede
+muestrear el preflight con `--preflight-sample 40` después de
+comprobar una vez todos los destinos. La carga del poller no cambia y
+el JSON registra cuántos destinos se probaron antes de iniciarla.
 No ejecutar varias instancias con la misma red y lock.
 
 Plan reproducible para 1.000 destinos (se comprobó sin arrancar Docker):
@@ -31,14 +39,66 @@ agente, 20.736.000 muestras de respondedores y 2.304.000 lecturas de ítem
 previstas sin respuesta. Registrar renovaciones de sesión, tasa y
 antigüedad de muestras, p50/p95/p99 de atraso, errores, CPU/RSS de
 poller y simulador, consultas, disco y volúmenes de PostgreSQL.
-El operador de laboratorio reserva máquina, espacio y ventana. Codex
-verifica primero el arranque a 1.000 con pocas rondas. El ensayo
-sostenido usa los mismos argumentos sin `--plan-only`, con un archivo
-de salida Markdown y un `--exit-file` en la carpeta de evidencia.
+El operador de laboratorio reserva máquina, espacio y ventana. El
+procedimiento siguiente queda preparado para esa ventana. Ejecutar
+los escenarios por separado, usando 0 y después 100 en `--timeout-nodes`.
+
+```bash
+proof=$(mktemp -d)
+ZTNMS_DB_HOST=127.0.0.1 ZTNMS_POLLER_SHARD=0/1 \
+  ZTNMS_POLLER_MAX_INFLIGHT=128 ZTNMS_POLLER_TIMEOUT_S=2 ZTNMS_POLLER_RETRIES=0 \
+  .venv/bin/python scripts/bench_poller.py --nodes 1000 --items 16 \
+  --interval 60 --cycles 1440 --timeout-nodes 0 \
+  --out "$proof/poller.md" --exit-file "$proof/exit"
+```
+
+El arnés requiere la imagen local `zt-lab/snmpsim:1.2.2`, las
+grabaciones de laboratorio y un PostgreSQL de laboratorio en el que
+pueda crear y retirar su base temporal.
 El informe de RSS incluye el arnés, que guarda cronologías de trabajo
 en memoria. Antes de la corrida de 24 h, observar la pendiente de RSS
 durante el preflight a 1.000 y dimensionar la memoria del ensayo. La
 guía operativa debe separar ese coste del proceso de producción.
+
+### Ensayo corto aislado de 1.000 destinos
+
+Con 1.000 direcciones, un solo proceso del simulador dejó destinos
+sin respuesta en el preflight, incluso con tandas menores. El arnés
+terminó con código 1 y retiró los recursos en ambos intentos. Con
+grupos de 50 motores abrió 1.000 puertos y verificó respuesta de los
+1.000 agentes. El límite externo cortó esa corrida antes de medir
+muestras: 124 del lanzador y 130 del arnés tras limpieza.
+
+La corrida posterior con preflight de 40 comenzó la recolección de
+4.000 ítems con dos rondas a 60 s, concurrencia 128 y timeout 2 s.
+Terminó con 1 al agotarse el pool de PostgreSQL (10 + 10),
+antes de generar el informe. Hubo timeouts de trabajos. Desde esa
+corrida el arnés consulta sus estadísticas por una conexión
+independiente. La carga y la configuración del poller quedan intactas.
+
+Al repetir con la conexión independiente, el límite de conexiones se
+reprodujo en `Poller.flush_stats`, con salida 1 y limpieza completa.
+El rastro parcial registró 256 trabajos admitidos, 153 terminados,
+103 sin terminar, 612 muestras contabilizadas por trabajos terminados
+y hasta 11,69 s de atraso entre esos trabajos. No hubo informe final
+de PostgreSQL ni puntos válidos de CPU/RSS. La meta era 8.000 muestras.
+
+La comparación con cupo 16 completó en 123,81 s y limpió los recursos.
+El lanzador salió 143 durante el preflight, pero el proceso siguió y
+escribió su código final 2. Guardó **1.180/8.000 muestras (14,75 %)**,
+sin errores en los 1.180 ítems completados y con 6.820 ítems de la cuota
+nominal sin completar. Atraso p50/p95/p99: 11,68/48,51/51,29 s.
+Lectura p95: 9,04 s, con 6,04 s p95 de espera SNMP. CPU media del
+arnés/poller: 99,77 % de un núcleo, RSS pico 698,1 MiB. El simulador
+usó hasta 1,86 GiB y PostgreSQL tomó 968 KiB adicionales en la base
+temporal, sin deadlocks. El umbral del 90 % queda incumplido.
+
+Evidencia local en `dist/proofs/m16-1000-2026-11-23/`. Siguiente paso
+de Codex: medir el mismo escenario con shards concurrentes y con
+serialización de costes de CPU y espera por fase, manteniendo el
+objetivo de cadencia. Usar una corrida corta antes de autorizar la de
+24 h. La escala de producción y la de dispositivos reales quedan
+pendientes.
 
 Generado 2026-11-13 02:23 UTC en `ia-rag` (laboratorio, no producción).
 

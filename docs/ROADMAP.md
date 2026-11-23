@@ -28,7 +28,7 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M10 · Discovery por perfil y selección masiva | Parcial | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB y walks reales de Huawei; confirmar alcance original o reducido. |
 | M11 · Perfiles de transporte | En pausa por decisión de alcance | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
-| M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. Caminos Neo4j por separado. | Trazar un LSP salto a salto, enlazar tramos TX, medir impacto combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
+| M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. OSPF dirigido con caminos alternativos e impacto por una adyacencia, más dependencias Neo4j por tramo, verificado con fixtures. | Verificar OSPF con datos reales, agregar soporte interárea y validar LSP, impacto de servicio combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. |
 | M14 · Migración Zabbix/PRTG | Parcial | Importadores offline con vista previa, conflictos y resultados por fila. | Activación equivalente de monitoreo y paridad con 100 hosts. | Exportaciones autorizadas y equivalencias de ítems, unidades y condiciones. |
 | M15 · Anomalías, RAG y agente | Parcial | Anomalías explicables de gauges y recuperación extractiva local con citas. API de lectura opcional. | Agente con herramientas, evaluación con corpus y backend opcional. | Fuentes autorizadas, backend y presupuesto. |
 | M16 · Escala de 1.000 nodos | Parcial | Pool, COPY, compresión/retención, sharding, corrección del acumulador y medición separada de espera, lectura y persistencia. [Ensayo escalonado de 8/25/50](bench/poller-m6.md#ensayo-escalonado-m16). La [repetición con vencimientos persistidos](bench/poller-m6.md#repetición-de-50-a-60-s-con-vencimientos-persistidos) recuperó el 100 % de las muestras esperadas a 50 durante 1 h, con 60,14 s p50 y 73,27 s p95. El [reparto determinista](bench/poller-m6.md#hora-comparable-con-arranques-repartidos) mantuvo el 100 % y redujo el p95 a 61,92 s. La [caché v2c](bench/poller-m6.md#reutilización-segura-snmpv2c-y-observabilidad) sostuvo 44.160 muestras y bajó la CPU media del poller a 8,54 % de un núcleo en la hora comparable. | Validar reutilización de sesiones v3 y capacidad de caché a escala. Para backoff operativo falta evidencia independiente. Quedan la prueba de 1.000 nodos a 60 s durante 24 h y la guía de dimensionamiento. | Carga, hardware y objetivos operativos representativos. |
@@ -119,10 +119,10 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 | M11 · RF, ACM, BER/SNR/MSE, óptica y protección | En pausa por decisión de alcance. Se conserva la cobertura existente. | Retomar únicamente por decisión explícita de Marcel. La lista de evidencia histórica queda en M11. |
 | M12 · Neo4j autoritativo de solo lectura | Interfaz, consulta, caché y degradación verificadas en laboratorio. Esquema y coste reales bloqueados. | Dueño del grafo entrega versión, esquema, índices, cardinalidad y pares de sitios con caminos conocidos. Autoriza una cuenta de solo lectura y un presupuesto de consulta. |
 | M13 · LLDP e impacto local | Alcance local verificable con puertos, observaciones por extremo y rutas alternativas. | Codex conserva la separación de las perspectivas. |
-| M13 · OSPF, LDP/MPLS, BGP y servicio IP+TX | Correlación sin implementar. Contraste bloqueado por evidencia de enrutamiento y M12. | Operación IP aporta el par OSPF de referencia y el incidente de §M13. Después aporta FEC/LFIB, sesiones/VRF y un servicio con evidencia de reenvío. Transporte identifica a qué dependencias Neo4j corresponde. |
+| M13 · OSPF, LDP/MPLS, BGP y servicio IP+TX | OSPF de área única implementado con dos caminos simulados y dependencias Neo4j por tramo. Quedan contraste real, interárea y el alcance de LDP/MPLS, BGP y servicios. | Operación IP aporta el par OSPF de referencia y el incidente de §M13. Después aporta FEC/LFIB, sesiones/VRF y un servicio con evidencia de reenvío. Transporte identifica a qué dependencias Neo4j corresponde. |
 | M14 · Importadores y paridad | Vista previa y creación offline disponibles. Paridad de monitoreo y prueba de 100 hosts pendientes. | Marcel selecciona Zabbix o PRTG. Responsable del sistema origen aporta versión, exportación anonimizada con hosts, ítems, triggers e intervalos y las equivalencias que se deben mantener. |
 | M15 · Anomalías, RAG y agente | Módulo opcional de solo lectura, anomalía explicable y citas de página verificados con datos sintéticos. Backend y corpus operativo por decidir. | Marcel elige backend y presupuesto. Dueños del corpus entregan MIB/runbooks/eventos permitidos y ejemplos de citas y anomalías reproducibles. |
-| M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. El plan de 1.000 destinos y el procedimiento de 24 h están en el benchmark. | Codex verifica el arranque corto a 1.000 y prepara el escenario de backoff. Operación de Laboratorio reserva hardware y aprueba 24 h. |
+| M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. El plan de 1.000 destinos y el procedimiento de 24 h están en el benchmark. | Codex mide 1.000 con shards tras una muestra de 1.180/8.000 con cupo 16. Operación de Laboratorio reserva hardware y aprueba 24 h una vez superada la prueba corta. |
 | M17 · Loop L2 | Implementación local y fixture UDP documentados en M17. | Operación de Red proporciona capturas autorizadas de control, incidente y recuperación para validar los mapeos propietarios por modelo y versión. |
 | M18 · Afectación tecnológica | Estado de sitio por nodos medidos e impacto LLDP disponibles. Modelo de cobertura y vista pendientes. | Operación RAN aporta asociaciones nodo/sector/tecnología, geometría o referencia de cobertura y casos de solapamiento. Codex valida afectación parcial y total con ese contrato. |
 
@@ -291,7 +291,7 @@ sus códigos de salida quedan en [HANDOFF](HANDOFF.md).
 una política "todos los Huawei → interfaces + CPU + ópticas" se aplica a 10 nodos en un clic;
 un re-discovery detecta una interfaz nueva y la activa automáticamente según la política.
 
-## M11 — Perfiles de transporte (óptico, microondas, DWDM) ◐ parcial (ADR-044)
+## M11 — Perfiles de transporte (óptico, microondas, DWDM) ⏸ en pausa (ADR-044)
 
 **En pausa por decisión de alcance (2026-11-23).** Neo4j entrega la
 capa autoritativa de transporte en solo lectura. El discovery y los
@@ -554,7 +554,7 @@ Referencias de formato. [Zabbix](https://www.zabbix.com/documentation/current/en
 ## M15 — IA/ML (anomalías, RAG, agente) ◐ parcial
 
 El módulo opcional `ai` en `ZTNMS_MODULES` añade **Operación →
-Anomalías y evidencia**. Reutiliza las muestras guardadas y la
+Análisis asistido**. Reutiliza las muestras guardadas y la
 búsqueda documental. Explica desviación, media y dispersión para
 gauges y distingue datos insuficientes, antiguos o con error.
 Presenta extractos con documento y página. Las rutas son de lectura
@@ -599,6 +599,12 @@ horario, mostrar pausa y antigüedad de la última muestra.
 - **Sistema → Poller → Cupos avanzados del recolector** muestra cupos,
   activos y espera admitida por carril y recolector en instantáneas de
   un minuto. Los cupos se ajustan en la configuración del servicio.
+
+**Escala de laboratorio.** El preflight verificó los 1.000 agentes.
+Con cupo 16 se recibieron 1.180/8.000 muestras, p99 de atraso 51,29 s,
+y el arnés terminó con 2. Con cupo 128 hubo timeout del pool y salida 1.
+La meta local sigue abierta. La prueba de 24 h está preparada y se
+reserva hasta superar el ensayo corto.
 
 **Pendiente de escala.** La consulta de candidatos aún puede leer
 todos los vencidos del shard. Falta medir presión de PostgreSQL,

@@ -48,7 +48,6 @@ spec.loader.exec_module(bench)
 
 import asyncpg  # noqa: E402
 from sqlalchemy import text  # noqa: E402
-from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 from ztnms.core import inventory as inv  # noqa: E402
 from ztnms.core.config import Settings  # noqa: E402
@@ -59,7 +58,7 @@ from ztnms.core.models import CatalogItem, MonitoredItem  # noqa: E402
 from ztnms.core.modules import load_modules  # noqa: E402
 from ztnms.modules.poller.runner import PDU_SIZE, SYS_UPTIME, JobResult, NodeJob  # noqa: E402
 from ztnms.modules.poller.worker import STATS_EVERY_S, Poller  # noqa: E402
-from ztnms.modules.snmp.client import SnmpTiming  # noqa: E402
+from ztnms.modules.snmp.client import SnmpError, SnmpTiming  # noqa: E402
 
 
 def numeric_oids(recording: Path, count: int) -> list[str]:
@@ -93,20 +92,28 @@ def isolated_addresses(count: int) -> tuple[str, str, list[str]]:
     return str(subnet), str(subnet.network_address + 254), addresses
 
 
-async def database_metrics(db: AsyncSession) -> dict[str, int]:
-    return dict(
-        (
-            await db.execute(
-                text("""
-        SELECT pg_database_size(datname) AS bytes, xact_commit, xact_rollback,
-               blks_read, blks_hit, temp_bytes, deadlocks
-        FROM pg_stat_database WHERE datname = current_database()
-    """)
-            )
-        )
-        .mappings()
-        .one()
+async def database_metrics(settings: Settings) -> dict[str, int]:
+    # Instrumentation must not take a connection from the poller under test.
+    conn = await asyncpg.connect(
+        host=settings.db_host,
+        port=settings.db_port,
+        user=settings.db_user,
+        password=settings.db_password.get_secret_value(),
+        database=settings.db_name,
+        timeout=5,
+        command_timeout=5,
     )
+    try:
+        row = await conn.fetchrow("""
+            SELECT pg_database_size(datname) AS bytes, xact_commit, xact_rollback,
+                   blks_read, blks_hit, temp_bytes, deadlocks
+            FROM pg_stat_database WHERE datname = current_database()
+        """)
+        if row is None:
+            raise RuntimeError("scratch database metrics unavailable")
+        return dict(row)
+    finally:
+        await conn.close()
 
 
 async def admin(settings: Settings, sql: str) -> None:
@@ -129,6 +136,10 @@ async def main(args: argparse.Namespace) -> int:
         raise ValueError("run the lab benchmark against a local PostgreSQL server")
     if not 0 <= args.timeout_nodes < args.nodes <= 1000:
         raise ValueError("require 0 <= timeout nodes < nodes <= 1000")
+    if args.preflight_sample is not None and (
+        args.live_lab or not 1 <= args.preflight_sample <= args.nodes - args.timeout_nodes
+    ):
+        raise ValueError("--preflight-sample requires 1 to all responsive isolated agents")
     if min(args.items, args.interval, args.cycles) < 1:
         raise ValueError("items, interval and cycles must be positive")
     lab_name = f"zt-{SCRATCH.replace('_', '-')}"
@@ -196,9 +207,19 @@ async def run_isolated(
                         f"{ip} {community} {rec}\n" for ip, community, rec, _ in nodes[:responsive]
                     )
                 )
+                scale_options = (
+                    [
+                        "--memory", "4g", "--cpus", "4",
+                        "-e", "ZTNMS_SIMULATOR_FRESH_BRIDGE=1",
+                        "-v", f"{ROOT / 'lab/snmpsim/entrypoint.sh'}:/usr/local/bin/zt-snmpsim-entrypoint:ro",
+                    ]
+                    if args.nodes > 100 else []
+                )  # fmt: skip
                 docker(
                     "run",
                     "-d",
+                    "--pull",
+                    "never",
                     "--name",
                     lab_name,
                     "--network",
@@ -211,6 +232,7 @@ async def run_isolated(
                     f"{root}:/recordings:ro",
                     "-v",
                     f"{conf}:/etc/zt-lab/nodes.conf:ro",
+                    *scale_options,
                     "zt-lab/snmpsim:1.2.2",
                 )
                 container_created = True
@@ -218,14 +240,26 @@ async def run_isolated(
                 upgrade, settings, load_modules(["about", "snmp", "discovery", "poller"])
             )
             await bench.wait_ready(nodes[:responsive], limit_s=max(180, 3 * responsive))
-            for start in range(0, responsive, 50):
+            batch_size = 10 if responsive > 100 else 50
+            preflight_timeout = settings.poller_timeout_s
+            if responsive > 100:
+                preflight_timeout = max(10, preflight_timeout)
+            preflight_count = args.preflight_sample or responsive
+            selected = [nodes[i * responsive // preflight_count] for i in range(preflight_count)]
+            for start in range(0, preflight_count, batch_size):
                 await asyncio.gather(
                     *(
-                        probe(ip, community, oids, settings)
-                        for ip, community, _, oids in nodes[start : min(start + 50, responsive)]
+                        probe(
+                            ip,
+                            community,
+                            oids,
+                            preflight_timeout,
+                            settings.poller_retries,
+                        )
+                        for ip, community, _, oids in selected[start : start + batch_size]
                     )
                 )
-            print(f"PREFLIGHT {responsive} responding agents", flush=True)
+            print(f"PREFLIGHT {preflight_count}/{responsive} responding agents tested", flush=True)
             sim = "zt-lab-topo" if args.live_lab else lab_name
             return await measure(args, settings, nodes, responsive, sim)
         finally:
@@ -239,12 +273,15 @@ async def run_isolated(
             print("CLEANUP complete", flush=True)
 
 
-async def probe(ip: str, community: str, oids: list[str], settings: Settings) -> None:
+async def probe(
+    ip: str, community: str, oids: list[str], snmp_timeout: float, retries: int
+) -> None:
     profile = bench.profile_for("v2c", community, "")
-    async with bench.SnmpClient(
-        ip, profile, timeout=settings.poller_timeout_s, retries=settings.poller_retries
-    ) as client:
-        await client.get(oids[:PDU_SIZE])
+    async with bench.SnmpClient(ip, profile, timeout=snmp_timeout, retries=retries) as client:
+        try:
+            await client.get(oids[:PDU_SIZE])
+        except SnmpError as exc:
+            raise RuntimeError(f"SNMP preflight failed for {ip}: {exc}") from exc
 
 
 async def measure_client(
@@ -486,8 +523,7 @@ async def measure(
     out.parent.mkdir(parents=True, exist_ok=True)
     jobs_path = out.with_suffix(".jobs.jsonl")
     host_path = out.with_suffix(".resources.jsonl")
-    async with fac() as db:
-        before = await database_metrics(db)
+    before = await database_metrics(settings)
     duration = args.cycles * args.interval
     print(
         f"START {datetime.now(UTC).isoformat()} {args.nodes} nodes, {args.items} items/node, "
@@ -533,8 +569,10 @@ async def measure(
                             ),
                         }
                     )
-                    async with fac() as db:
-                        reading["postgres"] = await database_metrics(db)
+                    try:
+                        reading["postgres"] = await database_metrics(settings)
+                    except (TimeoutError, OSError, asyncpg.PostgresError) as exc:
+                        reading["postgres_error"] = type(exc).__name__
                     append_json(resources, reading)
                     if reading["free_gib"] < 10 or reading["available_gib"] < 4:
                         stopped = "guard: disk free below 10 GiB or available memory below 4 GiB"
@@ -598,8 +636,8 @@ async def measure(
         gaps_by_host = {}
         for host, gap in gap_rows:
             gaps_by_host.setdefault(host, []).append(gap)
-        after = await database_metrics(db)
         total = (await db.execute(text("SELECT count(*) FROM sample"))).scalar_one()
+    after = await database_metrics(settings)
     weighted_duration_ms = jobs = 0
     for lag, dur, nodes_polled, err, smp in rows:
         lags.append(float(lag))
@@ -691,6 +729,7 @@ async def measure(
         "waiting_peak": poller.wait_peak,
         "pdu_size": PDU_SIZE,
         "timeout_s": settings.poller_timeout_s,
+        "preflight_targets": args.preflight_sample or responsive,
         "retries": settings.poller_retries,
         "limit": settings.poller_max_inflight,
         "stopped": stopped,
@@ -745,6 +784,7 @@ if __name__ == "__main__":
         help="write the read-only SNMP client comparison as JSONL",
     )
     ap.add_argument("--db-container", default="zt-db")
+    ap.add_argument("--preflight-sample", type=int, help="sample evenly spaced isolated agents")
     ap.add_argument("--exit-file", type=Path, help="atomic exit status written after cleanup")
     args = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
