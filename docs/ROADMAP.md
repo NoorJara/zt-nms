@@ -698,6 +698,7 @@ entorno (ver el último punto); el criterio de cierre de M16 no es la suite en v
 - `test_cli_collect::test_collect_matches_device_output_and_anonymizes[ssh]` — recolección CLI por SSH contra el simulador.
 
 **Resueltos el 2026-11-23** (sin tocar código de producto):
+- Importación Excel: «asignar columnas» ya ofrecía credenciales, protocolo, sitio y política por defecto del lote, y la columna de la fila manda sobre el valor por defecto (`candidates.py`). Se añadieron dos tests específicos de la ruta Excel (sin columnas: credencial primaria/respaldo y política de lote; con columna: gana la de la fila, la celda vacía toma el valor del lote y un nombre inexistente se rechaza sin caer al valor por defecto). Sin cambios de producto. **Sin columna de política por fila** (solo `categorias_monitoreo`); no se añadió.
 - Tests desactualizados actualizados al comportamiento vigente: `test_excel_import`, `test_batch_excel_flow` (el selector `policy_id` del lote es deliberado, `f38c784`), `test_batch_screens` (`<td data-label="Sitio">`, ADR-068) y `test_web_auth` (Inicio ya no lista versiones de módulos, `f8b3682`).
 - `test_ntfy` (2): fallaba por 3 alertas críticas `node:…:status` huérfanas en `ztnms_test`, dejadas por ejecuciones interrumpidas; se borraron esas 3 filas por id y los 5 tests pasan. No había defecto en el notificador.
 

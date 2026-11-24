@@ -19,9 +19,18 @@ from tests.integration.webtools import (
     make_user,
     run,
 )
+from ztnms.core import monpolicy
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AuditLog, ImportUpload, Node, NodeCandidate, NodeStage, Site
+from ztnms.core.models import (
+    AuditLog,
+    ImportUpload,
+    MonitoringPolicyBinding,
+    Node,
+    NodeCandidate,
+    NodeStage,
+    Site,
+)
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 
@@ -402,4 +411,131 @@ def test_the_column_screen_offers_the_batch_defaults(settings: Settings) -> None
             assert run(creds()) == {cred}  # every created row got the batch credential
     finally:
         run(_wipe(settings))  # the nodes first: they reference the credential
+        cleanup(settings)
+
+
+async def _batch_state(
+    settings: Settings,
+) -> tuple[dict[str, tuple[int | None, int | None]], list[tuple[int, str]]]:
+    """(snmp primary, backup) of each created node by IP, and the batch bindings (policy, scope)."""
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            nodes = (
+                await db.execute(
+                    select(
+                        func.host(Node.mgmt_ip),
+                        Node.snmp_credential_id,
+                        Node.snmp_credential_alt_id,
+                    ).where(text("host(node.mgmt_ip) LIKE '198.18.79.%'"))
+                )
+            ).all()
+            bindings = (
+                await db.execute(
+                    select(
+                        MonitoringPolicyBinding.policy_id, MonitoringPolicyBinding.scope_type
+                    ).where(MonitoringPolicyBinding.scope_type == "lote")
+                )
+            ).all()
+            return ({ip: (a, b) for ip, a, b in nodes}, [(a, b) for a, b in bindings])
+    finally:
+        await engine.dispose()
+
+
+def _confirm(c, mapped, token: str) -> str:  # type: ignore[no-untyped-def]
+    """Preview and confirm a mapped upload; returns the preview page (the worker is drained)."""
+    prev = c.get(mapped.headers["location"])
+    assert prev.status_code == 200, prev.text
+    done = c.post(
+        mapped.headers["location"].split("?")[0] + "/confirm",
+        data={"csrf_token": csrf_from(prev.text)},
+    )
+    assert done.status_code == 303, done.text
+    return prev.text
+
+
+def test_an_excel_without_credential_columns_takes_the_batch_credentials_and_policy(
+    settings: Settings,
+) -> None:
+    """The file has no credential or policy column: the batch's primary and backup SNMP credential
+    fill every row, and the chosen policy is bound ONCE to the batch (applied when the discovery
+    ends, by the same mechanism as the manual «Aplicar política»)."""
+    from tests.integration.test_web_discovery import create_credential
+
+    run(_wipe(settings))
+    admin = make_user(settings, UserRole.ADMIN, tag="xlbdef")
+    try:
+        with client_for(settings, MODULES) as c:
+            token = login(c, admin)
+            prim = create_credential(c, token, f"{PREFIX}xld-a", version="v2c", community="a")
+            alt = create_credential(c, token, f"{PREFIX}xld-b", version="v2c", community="b")
+
+            async def make_policy() -> int:
+                engine = create_engine(settings, pool_size=1)
+                try:
+                    async with create_session_factory(engine)() as db:
+                        pol = await monpolicy.create_policy(
+                            db,
+                            f"{PREFIX}xld-pol",
+                            "",
+                            [{"category": "base", "match": {"select": "all"}}],
+                            user_id=None,
+                        )
+                        await db.commit()
+                        return pol.id
+                finally:
+                    await engine.dispose()
+
+            policy = run(make_policy())
+            rows = [
+                ["198.18.79.11", "NODO-A", "TXA791"],
+                ["198.18.79.12", "NODO-B", "TXA791"],
+            ]
+            r = _upload(c, token, xlsx(rows, ["IP_NOC", "HOSTNAME", "EQUIPO_POP"]))
+            _, mapped = _map(
+                c, r.headers["location"], snmp1=str(prim), snmp2=str(alt), policy_id=str(policy)
+            )
+            assert mapped.status_code == 303, mapped.text
+            _confirm(c, mapped, token)
+            assert run(_drain_jobs(settings)) == ["done"]
+            by_ip, bindings = run(_batch_state(settings))
+            assert by_ip == {"198.18.79.11": (prim, alt), "198.18.79.12": (prim, alt)}
+            assert bindings == [(policy, "lote")]  # one binding for the whole batch
+    finally:
+        run(_wipe(settings))  # the nodes first: they reference the credentials
+        cleanup(settings)
+
+
+def test_an_excel_credential_column_overrides_the_batch_default_per_row(
+    settings: Settings,
+) -> None:
+    """With a credential column, the row's own name wins; an empty cell takes the batch default; a
+    name that does not exist is explained and the row is NOT created with the default instead."""
+    from tests.integration.test_web_discovery import create_credential
+
+    run(_wipe(settings))
+    admin = make_user(settings, UserRole.ADMIN, tag="xlbcol")
+    try:
+        with client_for(settings, MODULES) as c:
+            token = login(c, admin)
+            default = create_credential(c, token, f"{PREFIX}xlc-d", version="v2c", community="d")
+            own = create_credential(c, token, f"{PREFIX}xlc-o", version="v2c", community="o")
+            header = ["IP_NOC", "HOSTNAME", "EQUIPO_POP", "CREDENCIAL_SNMP_PRIMARIA"]
+            rows = [
+                ["198.18.79.21", "NODO-A", "TXA792", f"{PREFIX}xlc-o"],  # its own credential
+                ["198.18.79.22", "NODO-B", "TXA792", ""],  # empty cell: the batch default
+                ["198.18.79.23", "NODO-C", "TXA792", "no-existe"],  # unknown: explained, not made
+            ]
+            r = _upload(c, token, xlsx(rows, header))
+            page, mapped = _map(c, r.headers["location"], snmp1=str(default))
+            assert "CREDENCIAL_SNMP_PRIMARIA" in page.text
+            assert mapped.status_code == 303, mapped.text
+            preview = _confirm(c, mapped, token)
+            assert "el perfil SNMP «no-existe» no existe" in preview
+            assert run(_drain_jobs(settings)) == ["done"]
+            by_ip, bindings = run(_batch_state(settings))
+            assert by_ip == {"198.18.79.21": (own, None), "198.18.79.22": (default, None)}
+            assert bindings == []  # no policy was chosen: nothing is bound
+    finally:
+        run(_wipe(settings))
         cleanup(settings)
