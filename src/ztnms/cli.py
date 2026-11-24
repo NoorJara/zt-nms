@@ -194,6 +194,7 @@ def cmd_create_admin(settings: Settings, _modules: LoadedModules, args: argparse
 
 
 async def _check_ready(settings: Settings, modules: LoadedModules) -> int:
+    from alembic.script.revision import RevisionError
     from sqlalchemy import text
 
     from ztnms.core.db import create_engine
@@ -201,12 +202,26 @@ async def _check_ready(settings: Settings, modules: LoadedModules) -> int:
 
     engine = create_engine(settings, pool_size=1)
     try:
-        async with engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
-        status = await migration_status(engine, settings, modules)
-    except Exception as exc:
-        print(f"not ready: database unreachable ({type(exc).__name__})", file=sys.stderr)
-        return 1
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+        except Exception as exc:
+            print(f"not ready: database unreachable ({type(exc).__name__})", file=sys.stderr)
+            return 1
+        try:
+            status = await migration_status(engine, settings, modules)
+        except RevisionError as exc:
+            # The database answers, but its schema revision is not in this image's migrations:
+            # typically an older image next to a database migrated by a newer one.
+            print(
+                f"not ready: the database schema is newer than this image or unknown to it "
+                f"({type(exc).__name__}); use the image that matches the database",
+                file=sys.stderr,
+            )
+            return 1
+        except Exception as exc:
+            print(f"not ready: migration state unavailable ({type(exc).__name__})", file=sys.stderr)
+            return 1
     finally:
         await engine.dispose()
     if not status.up_to_date:
