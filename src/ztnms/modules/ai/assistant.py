@@ -54,6 +54,11 @@ def _context(request: Request, db: AsyncSession, info: auth.SessionInfo) -> tool
     )
 
 
+def _llm_ready(request: Request) -> bool:
+    """True when the agent's model is configured (the selector offers it only then)."""
+    return inference.backend_from(get_state(request).settings) is not None
+
+
 def report_json(report: Report) -> dict[str, Any]:
     ev = {e.id: e for e in report.evidence}
     return {
@@ -156,6 +161,7 @@ async def form(request: Request, db: DB, info: Reader) -> Response:
         nodes=nodes,
         report=None,
         form={},
+        llm=_llm_ready(request),
         labels=LABELS,
         levels=CONFIDENCE,
     )
@@ -171,6 +177,7 @@ async def answer(
     question: Annotated[str, Form(max_length=300)] = "",
     ospf_origin: Annotated[str, Form(max_length=15)] = "",
     ospf_target: Annotated[str, Form(max_length=15)] = "",
+    mode: Annotated[str, Form(max_length=10)] = "rules",
 ) -> Response:
     def number(value: str) -> int | None:
         return int(value) if value.strip().isdigit() and 0 < int(value) < 2**31 else None
@@ -181,6 +188,7 @@ async def answer(
         question=question,
         ospf_origin=ospf_origin or None,
         ospf_target=ospf_target or None,
+        mode="agent" if mode == "agent" else "rules",
     )
     report = await _run(request, db, info, body)
     ctx = _context(request, db, info)
@@ -192,6 +200,7 @@ async def answer(
         nodes=nodes,
         report=report_json(report),
         form=body.model_dump(),
+        llm=_llm_ready(request),
         labels=LABELS,
         levels=CONFIDENCE,
     )

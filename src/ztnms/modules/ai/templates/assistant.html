@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Asistente operacional{% endblock %}
+{% block head %}<script src="/static/js/ai_wait.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Asistente operacional</h1>
 <p class="muted">Responde solo con datos que zt-nms ya guardó: no se conecta a equipos ni ejecuta comandos. Cada afirmación indica su origen, su frescura y su confianza.</p>
@@ -24,7 +25,14 @@
     <label>Router OSPF de destino (opcional)
       <input type="text" name="ospf_target" maxlength="15" inputmode="decimal" value="{{ form.ospf_target or '' }}" placeholder="10.0.0.9">
     </label>
-    <button type="submit">Analizar con la evidencia</button>
+    <label>Motor
+      <select name="mode" id="ai-mode">
+        <option value="rules"{% if form.mode != 'agent' %} selected{% endif %}>Reglas (sin modelo)</option>
+        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>Con modelo local{% if not llm %} (no configurado){% endif %}</option>
+      </select>
+    </label>
+    <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">Analizar con la evidencia</button>
+    <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% else %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endif %}</p>
   </form>
 </section>
 {% if report %}

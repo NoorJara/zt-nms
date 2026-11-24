@@ -344,6 +344,60 @@ def test_the_ask_api_in_agent_mode_uses_the_model_and_audits_it(
     assert [r.after["provider"] for r in run(audited())] == ["llm:scripted-1", "rules"]
 
 
+def test_the_form_offers_the_model_only_when_it_is_configured_and_uses_it(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def seed() -> int:
+        async with session(settings) as db:
+            node = await _seed_alerting_node(db, "form")
+            await db.commit()
+            return int(node.id)
+
+    node_id = run(seed())
+    mods = load_modules(["about", "snmp", "discovery", "cli", "topology", "alerting", "ai"])
+    with client_for(settings, mods) as client:
+        name = make_user(settings, UserRole.VIEWER)
+        csrf = login(client, name)
+        off = client.get("/m/ai/assistant").text
+        assert 'name="mode"' in off
+        assert re.search(r'<option value="agent"[^>]*\bdisabled', off)  # not configured: explained
+        assert "El modelo no está configurado" in off
+        assert "/static/js/ai_wait.js" in off
+        # asking for the model without one configured is answered with the rules, saying why
+        forced = client.post(
+            "/m/ai/assistant",
+            data={"node_id": str(node_id), "mode": "agent", "csrf_token": csrf},
+        ).text
+        assert "Motor: rules" in forced
+        assert "no está configurado" in forced
+
+        model = Scripted(
+            use("node_status", node=str(node_id)),
+            done,
+            final(
+                lambda ids: [claim("Alerta crítica de CPU alta.", ids[-1:], confidence="probable")]
+            ),
+        )
+        monkeypatch.setattr(inference, "backend_from", lambda _s: model)
+        on = client.get("/m/ai/assistant").text
+        assert not re.search(r'<option value="agent"[^>]*\bdisabled', on)
+        assert "puede tardar" in on
+        page = client.post(
+            "/m/ai/assistant",
+            data={
+                "node_id": str(node_id),
+                "question": "estado",
+                "mode": "agent",
+                "csrf_token": csrf,
+            },
+        ).text
+        assert "Motor: llm:scripted-1" in page
+        assert "Alerta crítica de CPU alta." in page
+        assert re.search(r'<option value="agent" selected', page)  # the choice is kept
+        assert "Probable" in page
+        assert "Confirmado" not in page.split("Evidencia faltante")[0].split("ai-claim")[1]
+
+
 # --- the real local Ollama (skipped when it is not reachable) ----------------------------------
 
 
