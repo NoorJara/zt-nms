@@ -680,3 +680,32 @@ registran en su propio apartado.
 - **Declarar una caída completa del sitio exige considerar la cobertura disponible:** el sitio solo está «caído» si **ninguna** de sus tecnologías tiene un equipo medido en servicio **y** ningún otro sitio cercano cubre la zona con esa tecnología (cobertura por sectores/solapamiento, a partir de las coordenadas del sitio y de la fuente de datos externa de transporte cuando exista). Si un sitio pierde una tecnología pero otra sigue en servicio, o su zona queda cubierta por un sitio vecino, la vista dice «afectado parcialmente» / «cubierto por…», no «caído».
 - Reutilizar lo que ya existe: estado de sitio por nodos medidos (`core/site_status.py`, ADR-048: un sitio está «caído» solo si todos sus nodos medidos lo están), impacto de un nodo vía LLDP (`core/impact.py`) y las asociaciones de transporte del grafo externo (M12/M13). La cobertura es un dato **nuevo** que hoy no existe en el modelo: se define y valida con datos reales antes de implementarla (no se supone).
 **Terminado cuando:** con nodos de laboratorio de distintas tecnologías en un sitio, la vista muestra la afectación por tecnología al caer cada uno, y solo declara «sitio caído» cuando ninguna tecnología tiene equipo en servicio y la cobertura vecina no lo cubre; los casos intermedios se dicen como tales.
+
+## Pendientes transversales
+
+Excepciones de la suite que **no bloquean la POC**. Medidas el 2026-11-23 corriendo cada archivo por separado
+contra HEAD y contra `1e127b8` (línea base anterior a M15/M16/reloj). `make test` completo no termina en este
+entorno (ver el último punto); el criterio de cierre de M16 no es la suite en verde absoluto.
+
+**Grupo B — preexistentes, sin diagnóstico a fondo y sin tocar** (fallan igual en `1e127b8`):
+- `test_audit::test_every_write_route_is_listed` — rutas de escritura legadas de M14 sin listar.
+- `test_db::test_orm_models_match_database` — modelos ORM y esquema no coinciden.
+- `test_inventory_db::test_update_keeps_secret_when_blank` — actualizar con secreto en blanco.
+- `test_migration_0031::test_the_head_is_0032_and_a_clean_installation_has_the_final_schema` — espera 0032 como cabeza de Alembic.
+- `test_web_simplified_forms::test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest` — formularios de nodo.
+- `test_web_static::test_topology_side_panel_scrolls_and_can_be_enlarged` — panel lateral de topología.
+- `test_zero_template::test_environment_configuration_is_scalar_and_has_no_metric_fields` — `loop_trap_profiles` no es escalar; lo introdujo `0df1fd0` (M17).
+- `test_cli_collect::test_collect_matches_device_output_and_anonymizes[ssh]` — recolección CLI por SSH contra el simulador.
+
+**Tests desactualizados, funcionalidad correcta** (decisión de arreglo pendiente):
+- `test_excel_import::test_the_column_screen_offers_the_batch_defaults` y `test_batch_excel_flow` — afirman que no hay `policy_id` en la pantalla de importación; `f38c784` lo añadió a propósito. Quitando solo esas aserciones, el flujo completo de `test_batch_excel_flow` pasa.
+- `test_batch_screens::test_a_batch_of_1000_nodes_stays_usable` — cuenta `<td>TXB0`, la plantilla emite `<td data-label="Sitio">TXB0` (ADR-068).
+- `test_web_auth::test_module_routes_require_login_and_menu_is_role_filtered` — espera la versión del módulo en Inicio; `f8b3682` ya no la muestra.
+
+**Contaminación de la base de pruebas** (`ztnms_test`, no la de desarrollo):
+- `test_ntfy` (2) — cuentan alertas activas globales; la base de pruebas tiene 3 alertas críticas `node:…:status` huérfanas (sin nodo) dejadas por ejecuciones interrumpidas. No hay defecto en el notificador.
+
+**Entorno / opcional:**
+- `test_datasources_cache`, `test_datasources_queries`, `test_lab_neo4j` — 27 errores; Neo4j es opcional y M12 no es dependencia de la POC. No se tocan.
+- `test_discovery_catalog::test_every_lab_node_gets_a_catalog_within_budget` — se cuelga también en `1e127b8`; se excluye con `--deselect` en las corridas completas.
+- `test_batch_flow`, `test_family_flow`, `test_flow_zero_template`, `test_iface_selection` — pasan en HEAD y en `1e127b8` cuando corren solos; los cuelgues vistos en la corrida masiva eran del entorno.
