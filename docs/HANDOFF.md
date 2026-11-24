@@ -2,7 +2,7 @@
 
 Resumen operativo para continuar sin rehacer trabajo. **No contiene contraseñas, tokens ni el contenido de `.env`**: las credenciales y claves del laboratorio son fixtures que viven en archivos del repo (se nombran, no se copian) y `ZTNMS_SECRET_KEY` solo existe en el `.env` (no versionado).
 
-> **Reloj de la cabecera desplegado (2026-11-23):** imagen `zt-nms:dev` reconstruida y recreados solo `zt-api` (dev :8480) y `demo-api` (demo :8496); poller, worker, BD y volúmenes intactos. Dev comprobado en Chromium (1440 y 390 px, `docs/capturas/reloj-deploy/`). Demo: el script y la plantilla se sirven, pero no se comprobó con sesión (la contraseña inicial guardada ya no sirve).
+> **Reloj de la cabecera desplegado (2026-11-23):** imagen `zt-nms:dev` reconstruida y recreados solo `zt-api` (dev :8480) y `demo-api` (demo :8496); poller, worker, BD y volúmenes intactos. Dev comprobado en Chromium (1440 y 390 px, `docs/capturas/reloj-deploy/`). Demo comprobada también con un viewer temporal (creado y borrado), 1440 y 390 px, sin desbordamiento ni errores de JavaScript.
 
 Etiquetas: **[Verificado hoy]** = comprobado al preparar este documento (git, procesos, contenedores, `/health/ready`, Alembic; no se ejecutó ninguna suite). **[Probado en sesión]** = pruebas realmente ejecutadas antes, con el resultado que se vio. **[Recordado]** = viene de la conversación, no se volvió a comprobar. **[Pendiente]** = no hecho.
 
