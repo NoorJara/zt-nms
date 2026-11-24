@@ -191,6 +191,28 @@ def test_without_tool_calls_there_is_no_evidence_and_nothing_is_affirmed(
     assert report.tools == []
 
 
+def test_an_identical_tool_call_is_not_run_twice_so_a_fact_is_not_counted_twice(
+    settings: Settings,
+) -> None:
+    model = Scripted(
+        lambda m: Reply(
+            "",
+            (
+                ToolCall("sql_query", {"query": "nodes_by_status"}),
+                ToolCall("sql_query", {"query": "nodes_by_status"}),
+            ),
+        ),
+        done,
+        final(lambda ids: [claim("Hay nodos.", ids[:1], confidence="probable")]),
+    )
+    report = agent_run(settings, model, _seed_alerting_node)
+    assert report.tools == ["sql_query"]  # run once
+    assert len({e.id for e in report.evidence if e.tool == "sql_query"}) == 1
+    repeated = [m for m in model.seen[-1] if m["role"] == "tool" and "repetida" in m["content"]]
+    assert repeated
+    assert "No sumes" in repeated[0]["content"]
+
+
 def test_an_unknown_tool_name_is_not_run_and_is_reported(settings: Settings) -> None:
     model = Scripted(use("run_shell", cmd="rm -rf /"), done, final([]))
 

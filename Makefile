@@ -40,7 +40,10 @@ fmt: ## Auto-format and auto-fix
 LABNET := $(shell docker network inspect zt-lab-sim >/dev/null 2>&1 && echo "-f docker-compose.labnet.yml")
 # Dev only: offer the LibreNMS reference MIBs as an import folder (never in git/bundle).
 MIBREF := $(shell test -d lab/reference/librenms/mibs && echo "-f docker-compose.mibref.yml")
-COMPOSE := docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml $(LABNET) $(MIBREF)
+# Opt-in (ADR-081, ADR-013): `make up OLLAMA=1` joins zt-api to the network of the VM's Ollama and turns
+# the assistant's agent on. Without it the assistant answers with rules.
+OLLAMANET := $(if $(OLLAMA),-f docker-compose.ollama.yml)
+COMPOSE := docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml $(LABNET) $(MIBREF) $(OLLAMANET)
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
 
 image: ## Build the product image zt-nms:$(VERSION)

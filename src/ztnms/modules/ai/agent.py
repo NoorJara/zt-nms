@@ -178,6 +178,7 @@ async def run_agent(
     evidence: dict[str, Evidence] = {}
     missing: list[str] = []
     called: list[str] = []
+    answered: dict[str, list[str]] = {}  # an identical call is not run again
     for _ in range(MAX_ROUNDS):
         reply = await backend.chat(
             messages, tools=_ollama_tools(listed), max_tokens=TOOL_TURN_TOKENS
@@ -201,8 +202,21 @@ async def run_agent(
                 missing.append(f"El modelo pidió una herramienta inexistente: «{call.name[:40]}».")
                 messages.append({"role": "tool", "tool_name": call.name, "content": "No existe."})
                 continue
+            key = f"{call.name}:{json.dumps(call.arguments, sort_keys=True, default=str)}"
+            if key in answered:  # the same question twice must not count the same fact twice
+                again = ", ".join(answered[key]) or "sin evidencia"
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_name": call.name,
+                        "content": f"Consulta repetida: ya se hizo (evidencia {again}). "
+                        "No sumes este resultado otra vez.",
+                    }
+                )
+                continue
             called.append(call.name)
             payload = await client.call(call.name, call.arguments)
+            answered[key] = [item["id"] for item in payload.get("evidence", [])]
             for item in payload.get("evidence", []):
                 evidence[item["id"]] = _evidence(item)
             missing += [m for m in payload.get("missing", []) if m]
