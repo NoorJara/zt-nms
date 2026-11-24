@@ -155,6 +155,9 @@ class Settings(BaseSettings):
     ai_backend: AIBackend = AIBackend.NONE
     ai_ollama_url: str = ""
     ai_embed_model: str = ""
+    # the assistant's agent (ADR-081): chat model and the time one model turn may take
+    ai_model: str = Field(default="", max_length=100, pattern=r"^[A-Za-z0-9._:/-]*$")
+    ai_timeout_s: float = Field(default=180.0, ge=1, le=900)
 
     @field_validator("log_level")
     @classmethod
