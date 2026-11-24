@@ -536,7 +536,7 @@ def test_a_batch_of_1000_nodes_stays_usable(web: TestClient, settings: Settings)
         ),
     )
     assert "Página 48 de 48" in lst.text  # 2400 / 50: the last page is reachable
-    assert lst.text.count("<td>TXB0") == 50
+    assert lst.text.count('<td data-label="Sitio">TXB0') == 50
     gap = timed(
         "gap",
         lambda: web.get(

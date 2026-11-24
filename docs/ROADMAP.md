@@ -697,13 +697,9 @@ entorno (ver el último punto); el criterio de cierre de M16 no es la suite en v
 - `test_zero_template::test_environment_configuration_is_scalar_and_has_no_metric_fields` — `loop_trap_profiles` no es escalar; lo introdujo `0df1fd0` (M17).
 - `test_cli_collect::test_collect_matches_device_output_and_anonymizes[ssh]` — recolección CLI por SSH contra el simulador.
 
-**Tests desactualizados, funcionalidad correcta** (decisión de arreglo pendiente):
-- `test_excel_import::test_the_column_screen_offers_the_batch_defaults` y `test_batch_excel_flow` — afirman que no hay `policy_id` en la pantalla de importación; `f38c784` lo añadió a propósito. Quitando solo esas aserciones, el flujo completo de `test_batch_excel_flow` pasa.
-- `test_batch_screens::test_a_batch_of_1000_nodes_stays_usable` — cuenta `<td>TXB0`, la plantilla emite `<td data-label="Sitio">TXB0` (ADR-068).
-- `test_web_auth::test_module_routes_require_login_and_menu_is_role_filtered` — espera la versión del módulo en Inicio; `f8b3682` ya no la muestra.
-
-**Contaminación de la base de pruebas** (`ztnms_test`, no la de desarrollo):
-- `test_ntfy` (2) — cuentan alertas activas globales; la base de pruebas tiene 3 alertas críticas `node:…:status` huérfanas (sin nodo) dejadas por ejecuciones interrumpidas. No hay defecto en el notificador.
+**Resueltos el 2026-11-23** (sin tocar código de producto):
+- Tests desactualizados actualizados al comportamiento vigente: `test_excel_import`, `test_batch_excel_flow` (el selector `policy_id` del lote es deliberado, `f38c784`), `test_batch_screens` (`<td data-label="Sitio">`, ADR-068) y `test_web_auth` (Inicio ya no lista versiones de módulos, `f8b3682`).
+- `test_ntfy` (2): fallaba por 3 alertas críticas `node:…:status` huérfanas en `ztnms_test`, dejadas por ejecuciones interrumpidas; se borraron esas 3 filas por id y los 5 tests pasan. No había defecto en el notificador.
 
 **Entorno / opcional:**
 - `test_datasources_cache`, `test_datasources_queries`, `test_lab_neo4j` — 27 errores; Neo4j es opcional y M12 no es dependencia de la POC. No se tocan.

@@ -217,6 +217,6 @@ def test_module_routes_require_login_and_menu_is_role_filtered(
         login(client, op)
         home = client.get("/")
         assert "Solo operador" in home.text
-        assert "9.9.9" in home.text
+        # the module list with versions is no longer on Inicio (f8b3682); it lives in «Acerca de»
         assert client.get(f"/m/{fake_module}/").text == "module page"
     cleanup(settings)

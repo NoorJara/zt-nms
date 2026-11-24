@@ -98,10 +98,11 @@ def test_excel_route_from_inventario_scan_then_choose_what_to_monitor(
                 web, token, f"{PREFIX}xl-{i:02d}", version="v2c", community=f"{COMMUNITY}-{i:02d}"
             )
 
-        # 1. Inventario → «Importar nodos y POPs»: no monitoring controls, not even in «Avanzado»
+        # 1. Inventario → «Importar nodos y POPs»: the batch offers a saved policy (f38c784) but no
+        #    per-capability monitoring table, not even in «Avanzado»
         assert 'href="/m/discovery/bulk"' in web.get("/inventory/nodes").text
         first = web.get("/m/discovery/bulk").text
-        assert 'name="policy_id"' not in first
+        assert 'name="policy_id"' in first  # the policy picker of the batch defaults
         assert 'name="use_base"' not in first
         assert "Qué monitorear" not in first.split("Avanzado")[1].split("</details>")[0]
 
@@ -119,7 +120,7 @@ def test_excel_route_from_inventario_scan_then_choose_what_to_monitor(
         assert _selected(page, "region") == "EQUIPO_REGION"
         assert _selected(page, "pop") == "EQUIPO_POP"
         assert 'name="use_base"' not in page  # no monitoring table on the mapping screen
-        assert 'name="policy_id"' not in page
+        assert 'name="policy_id"' in page  # the same picker on the mapping screen
         assert "Qué se puede monitorear" not in page
         assert page.count('name="snmp1"') == 1  # the credentials and the default POP stay
 

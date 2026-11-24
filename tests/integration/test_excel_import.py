@@ -371,7 +371,7 @@ def test_the_column_screen_offers_the_batch_defaults(settings: Settings) -> None
                 assert f'name="{field}"' in page, field
             assert f"{PREFIX}xlbd-cred" in page  # the saved credentials are offered
             assert 'name="use_base"' not in page  # what to monitor is chosen after the scan
-            assert 'name="policy_id"' not in page
+            assert 'name="policy_id"' in page  # a saved policy can be chosen for the batch
             assert page.count('name="snmp1"') == 1  # no duplicate hidden copy
             # what was chosen on the first screen arrives preselected, in the same table
             carried = c.get(r.headers["location"], params={"snmp1": str(cred)})
