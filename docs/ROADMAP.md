@@ -585,8 +585,8 @@ La prueba aislada comprueba opt-in, permisos, citas y una anomalía.
 **Criterios históricos pendientes de ampliar o validar.**
 - Baselines por métrica y detección de anomalías (Z-score, isolation forest, prophet).
 - RAG sobre MIBs, eventos y runbooks (pgvector + embeddings).
-- Agente con herramientas de solo lectura (SQL acotado, estado de nodo, topología).
-- Backend de inferencia configurable: GPU local / Ollama externo / API.
+- Agente con herramientas de solo lectura (SQL acotado, estado de nodo, topología). **Arranque hecho (ADR-081, 2026-11-24):** servidor MCP propio con esas tres herramientas, agente con modelo que cita evidencia y respuesta con reglas si el modelo falla. Probado contra el Ollama real de esta VM (`llama3.1:8b`). **Pendiente:** conectar los contenedores desplegados al Ollama (hoy en otra red Docker), selector en la vista web, herramienta de documentos en MCP, MPLS (sin datos).
+- Backend de inferencia configurable: GPU local / Ollama externo / API. **Ollama hecho** (`ZTNMS_AI_OLLAMA_URL`, `ZTNMS_AI_MODEL`); otro backend es otra clase.
 **Terminado cuando:** con IA desactivada todo funciona igual; con IA activa, responde preguntas sobre
 eventos del lab citando los datos usados; detecta anomalía en una métrica sin regla estática.
 

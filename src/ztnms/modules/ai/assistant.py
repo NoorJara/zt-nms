@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ztnms.core import audit, auth
 from ztnms.core.models import Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import engine, safety, tools
+from ztnms.modules.ai import agent, engine, inference, mcp_tools, safety, tools
 from ztnms.modules.ai.model import CONFIDENCE, KIND_LABELS, LABELS, Report
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
@@ -31,6 +31,7 @@ class Ask(BaseModel):
     question: str = Field(default="", max_length=300)
     ospf_origin: str | None = Field(default=None, max_length=15)
     ospf_target: str | None = Field(default=None, max_length=15)
+    mode: Literal["rules", "agent"] = "rules"  # «agent»: the model answers through the MCP tools
 
 
 def _ipv4(value: str | None) -> str | None:
@@ -107,7 +108,11 @@ async def _run(request: Request, db: AsyncSession, info: auth.SessionInfo, body:
         _ipv4(body.ospf_origin),
         _ipv4(body.ospf_target),
     )
-    report, _ = await engine.ask(ctx, scope)
+    if body.mode == "agent":
+        backend = inference.backend_from(ctx.settings)
+        report, _ = await agent.ask_agent(ctx, backend, body.question, node_id=body.node_id)
+    else:
+        report, _ = await engine.ask(ctx, scope)
     await audit.record(
         db,
         web_audit.actor(request),
@@ -195,3 +200,47 @@ async def answer(
 @api.post("/ask", dependencies=[Depends(csrf_protect)])
 async def ask_api(request: Request, db: DB, info: Reader, body: Ask) -> dict[str, Any]:
     return report_json(await _run(request, db, info, body))
+
+
+@api.post("/mcp", dependencies=[Depends(csrf_protect)])
+async def mcp_endpoint(request: Request, db: DB, info: Reader) -> Response:
+    """The MCP server over HTTP (JSON-RPC 2.0, one message per POST). Read-only tools only."""
+    import json as _json
+
+    ctx = _context(request, db, info)
+    try:
+        message = _json.loads(await request.body())
+    except ValueError:
+        return Response(
+            _json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": "JSON inválido"},
+                }
+            ),
+            media_type="application/json",
+            status_code=400,
+        )
+    reply = await mcp_tools.SERVER.handle(message, ctx)
+    if isinstance(message, dict) and message.get("method") == "tools/call":
+        raw = message.get("params")
+        params: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        result: dict[str, Any] = (reply or {}).get("result") or {}
+        refs = len((result.get("structuredContent") or {}).get("evidence", []))
+        await audit.record(
+            db,
+            web_audit.actor(request),
+            "ai.mcp",
+            object_type="mcp_tool",
+            summary="Llamada a una herramienta MCP",
+            after={
+                "tool": str(params.get("name"))[:40],
+                "arguments": safety.redact(_json.dumps(params.get("arguments") or {}))[:300],
+                "refs": refs,
+            },
+        )
+        await db.commit()
+    if reply is None:
+        return Response(status_code=202)
+    return Response(_json.dumps(reply, ensure_ascii=False), media_type="application/json")

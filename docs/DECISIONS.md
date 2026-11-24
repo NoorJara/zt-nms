@@ -1342,3 +1342,56 @@ recuperación, una vez cada una.
 **Límite.** Sin sonda independiente no se puede afirmar que el equipo esté
 apagado. El backoff reduce carga y no cambia `mon_status`. Una sonda ICMP o TCP
 sería una decisión nueva.
+
+## ADR-081 · 2026-11-24 · aceptada · Agente con modelo y servidor MCP de solo lectura (arranque de M15)
+
+**Contexto.** El asistente operacional (ADR-079) responde con reglas. El roadmap pide un agente
+con herramientas de solo lectura (SQL acotado, estado de nodo, topología) sobre un backend de
+inferencia configurable, y que esas herramientas se expongan por MCP desde el inicio.
+
+**Entorno comprobado (2026-11-24).** Un solo contenedor `ollama-general` (`ollama/ollama:0.40.13`,
+GPU RTX 3050 de 6 GB) con un modelo, `llama3.1:8b` (Q4_K_M, 4,9 GB, contexto 4096). No publica
+puertos en el host: su API (`11434`) solo está en la red Docker `ia-general_default`
+(`172.18.0.2`). Los contenedores de zt-nms (`zt-lab-sim`, `zt-nms`) **no la alcanzan** (timeout).
+Desde el host sí, y es lo que usan las pruebas. Conectar los contenedores desplegados exige
+una decisión sobre esa red ajena (unir un contenedor de zt-nms a `ia-general_default` o un
+Ollama propio con puerto): **no se hizo**. Con `ollama-general` solo se hicieron lecturas
+(`/api/version`, `/api/tags`, `/api/ps`) e inferencias de prueba.
+
+**Decisión.**
+- **Cliente de inferencia** (`modules/ai/inference.py`): contrato `Backend` con `chat(mensajes,
+  tools, schema, max_tokens)` y `available()`; `OllamaBackend` sobre `/api/chat` (temperatura 0).
+  Reutiliza los ajustes existentes `ZTNMS_AI_ENABLED`, `ZTNMS_AI_BACKEND=ollama` y
+  `ZTNMS_AI_OLLAMA_URL` (esquema, host y puerto; sin ruta ni credenciales) y añade
+  `ZTNMS_AI_MODEL` y `ZTNMS_AI_TIMEOUT_S`. Sin configurar, `backend_from` devuelve `None`
+  (nunca se usa `ollama-general` por defecto, ADR-013). Otro backend = otra clase.
+- **Degradación:** si el modelo no está configurado, no responde o devuelve un formato inválido,
+  el agente responde con reglas y lo dice en «falta». Con el módulo `ai` apagado nada cambia.
+- **Servidor MCP propio** (`mcp.py`, `mcp_tools.py`), JSON-RPC 2.0: `initialize`, `ping`,
+  `notifications/initialized`, `tools/list`, `tools/call`. Se implementó sin el SDK `mcp`
+  (no está en el lock ni en el bundle offline). Transporte: `POST /api/v1/ai/mcp` (sesión, CSRF,
+  permiso `ai.view`, auditoría `ai.mcp` con argumentos redactados) y en proceso. No hay stdio.
+  Una herramienta que el rol o los módulos no permiten no se lista ni se puede llamar.
+- **Herramientas:** `node_status` (inventario/catálogo, disponibilidad, recolección, alertas),
+  `topology_neighbors` (vecinos LLDP y enlaces inferidos de un nodo o sitio; informa que **no hay
+  datos de vecindad MPLS**) y `sql_query`. `sql_query` **no es SQL libre**: elige una de cinco
+  consultas con nombre y parámetros tipados; el texto SQL es fijo, corre en un savepoint
+  `READ ONLY` con `statement_timeout` y se revierte, y devuelve evidencia sin fecha propia.
+- **Agente** (`agent.py`): el modelo pide herramientas (cliente MCP en proceso), recibe la
+  evidencia con id, tipo, antigüedad y fuente (el texto sospechoso de instrucción se le oculta),
+  y escribe afirmaciones JSON que citan ids. `verify()` descarta las que no se sostienen. El
+  resumen sale de la primera afirmación verificada (nunca de texto libre del modelo) y **ninguna
+  afirmación de un modelo es «confirmada»**: el máximo es «probable», porque es una paráfrasis
+  que nadie comprobó. Sin evidencia dice «datos insuficientes».
+- **Uso:** `POST /api/v1/ai/ask` con `"mode": "agent"` (por defecto `rules`). La vista web no
+  tiene el selector todavía.
+
+**Límites conocidos.** `llama3.1:8b` en esta GPU tarda ~70–90 s por consulta (3 turnos). A veces
+rellena argumentos con tipo equivocado (el servidor los rechaza y queda en «falta»). Los textos de
+las afirmaciones son del modelo: la cita está verificada, la redacción no. La herramienta de
+documentos (RAG) no está en el servidor MCP. No hay stdio.
+
+**Pruebas.** Cliente con Ollama simulado (`tests/unit/test_ai_inference.py`), cada herramienta y
+el protocolo sin modelo (`tests/integration/test_ai_mcp.py`), el agente con un modelo guionado y
+dos pruebas de extremo a extremo contra el Ollama real, que se omiten si no hay uno alcanzable
+(`tests/integration/test_ai_agent.py`). `scripts/ask_agent.py` hace una pregunta de solo lectura.
