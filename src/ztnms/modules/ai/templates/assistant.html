@@ -28,9 +28,10 @@
     <label>Motor
       <select name="mode" id="ai-mode">
         <option value="rules"{% if form.mode != 'agent' %} selected{% endif %}>Reglas (sin modelo)</option>
-        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>Con modelo local{% if not llm %} (no configurado){% endif %}</option>
+        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>Con modelo{% if llm %} ({{ llm }}){% else %} (no configurado){% endif %}</option>
       </select>
     </label>
+    {% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">Configurar el motor del modelo</a></p>{% endif %}
     <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">Analizar con la evidencia</button>
     <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% else %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endif %}</p>
   </form>

@@ -30,6 +30,7 @@ MODULE = ModuleManifest(
     menu=(
         MenuEntry("Análisis asistido", "/m/ai/", UserRole.VIEWER),
         MenuEntry("Asistente operacional", "/m/ai/assistant", UserRole.VIEWER),
+        MenuEntry("Motor del asistente", "/m/ai/settings", UserRole.ADMIN),
     ),
-    permissions={"ai.view": UserRole.VIEWER},
+    permissions={"ai.view": UserRole.VIEWER, "ai.configure": UserRole.ADMIN},
 )

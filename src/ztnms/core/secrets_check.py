@@ -14,13 +14,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import CryptoError, SecretBox
-from ztnms.core.models import CliCredential, DataSource, SnmpCredential
+from ztnms.core.models import AiBackendConfig, CliCredential, DataSource, SnmpCredential
+
+_KINDS = ("snmp", "cli", "data_source", "ai")
 
 
 @dataclass(slots=True)
 class SecretsReport:
-    ok: dict[str, int] = field(default_factory=lambda: {"snmp": 0, "cli": 0, "data_source": 0})
-    failed: dict[str, int] = field(default_factory=lambda: {"snmp": 0, "cli": 0, "data_source": 0})
+    ok: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_KINDS, 0))
+    failed: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_KINDS, 0))
     expected: dict[str, str] = field(default_factory=dict)  # "snmp:NAME" -> ok | mismatch | missing
 
     @property
@@ -66,6 +68,12 @@ async def check(
         plain = _try(box, src.secret_enc)
         rep.ok["data_source"] += plain is not None
         rep.failed["data_source"] += plain is None
+    for ai_row in (await db.execute(select(AiBackendConfig))).scalars():
+        if ai_row.secret_enc is None:
+            continue
+        plain = _try(box, ai_row.secret_enc)
+        rep.ok["ai"] += plain is not None
+        rep.failed["ai"] += plain is None
     for key in wanted:  # asked about, not found or not decryptable
         rep.expected[key] = "missing"
     return rep

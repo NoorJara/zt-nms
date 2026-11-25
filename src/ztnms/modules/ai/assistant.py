@@ -6,14 +6,16 @@ import ipaddress
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import audit, auth
-from ztnms.core.models import Node
+from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.models import AiBackendConfig, Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import agent, engine, inference, mcp_tools, safety, tools
+from ztnms.modules.ai import agent, backend_config, engine, mcp_tools, safety, tools
 from ztnms.modules.ai.model import CONFIDENCE, KIND_LABELS, LABELS, Report
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
@@ -54,9 +56,10 @@ def _context(request: Request, db: AsyncSession, info: auth.SessionInfo) -> tool
     )
 
 
-def _llm_ready(request: Request) -> bool:
-    """True when the agent's model is configured (the selector offers it only then)."""
-    return inference.backend_from(get_state(request).settings) is not None
+async def _llm(request: Request, db: AsyncSession) -> str | None:
+    """Name of the agent's configured model (the selector offers it only then), else None."""
+    backend = await backend_config.resolve(db, get_state(request).settings)
+    return None if backend is None else f"{backend.name}:{backend.model}"
 
 
 def report_json(report: Report) -> dict[str, Any]:
@@ -114,7 +117,7 @@ async def _run(request: Request, db: AsyncSession, info: auth.SessionInfo, body:
         _ipv4(body.ospf_target),
     )
     if body.mode == "agent":
-        backend = inference.backend_from(ctx.settings)
+        backend = await backend_config.resolve(db, ctx.settings)
         report, _ = await agent.ask_agent(ctx, backend, body.question, node_id=body.node_id)
     else:
         report, _ = await engine.ask(ctx, scope)
@@ -161,7 +164,8 @@ async def form(request: Request, db: DB, info: Reader) -> Response:
         nodes=nodes,
         report=None,
         form={},
-        llm=_llm_ready(request),
+        llm=await _llm(request, db),
+        can_configure=_context(request, db, info).can("ai.configure"),
         labels=LABELS,
         levels=CONFIDENCE,
     )
@@ -200,7 +204,8 @@ async def answer(
         nodes=nodes,
         report=report_json(report),
         form=body.model_dump(),
-        llm=_llm_ready(request),
+        llm=await _llm(request, db),
+        can_configure=_context(request, db, info).can("ai.configure"),
         labels=LABELS,
         levels=CONFIDENCE,
     )
@@ -253,3 +258,101 @@ async def mcp_endpoint(request: Request, db: DB, info: Reader) -> Response:
     if reply is None:
         return Response(status_code=202)
     return Response(_json.dumps(reply, ensure_ascii=False), media_type="application/json")
+
+
+# --- Backend settings (admin) ---------------------------------------------------------------
+
+Configurer = Annotated[auth.SessionInfo, Depends(require_permission("ai.configure"))]
+
+
+def _settings_page(
+    request: Request,
+    info: auth.SessionInfo,
+    row: AiBackendConfig | None,
+    *,
+    values: dict[str, Any] | None = None,
+    error: str | None = None,
+    saved: bool = False,
+    test: dict[str, Any] | None = None,
+    status_code: int = 200,
+) -> Response:
+    env = get_state(request).settings
+    shown = values or {
+        "backend": row.backend if row else ("ollama" if env.ai_backend == "ollama" else "none"),
+        "base_url": row.base_url if row else env.ai_ollama_url,
+        "model": row.model if row else env.ai_model,
+        "ack": row is not None and row.external_ack_at is not None,
+    }
+    return render(
+        request,
+        "ai/settings.html",
+        info,
+        row=row,
+        v=shown,
+        choices=backend_config.CHOICES,
+        error=error,
+        saved=saved,
+        test=test,
+        status_code=status_code,
+    )
+
+
+@pages.get("/settings")
+async def settings_form(request: Request, db: DB, info: Configurer) -> Response:
+    return _settings_page(
+        request, info, await backend_config.load(db), saved=request.query_params.get("saved") == "1"
+    )
+
+
+@pages.post("/settings", dependencies=[Depends(csrf_protect)])
+async def settings_save(request: Request, db: DB, info: Configurer) -> Response:
+    form = await request.form()
+    row = await backend_config.load(db)
+    before = backend_config.snapshot(row)
+    try:
+        data = backend_config.parse_form(form)
+        box = None
+        try:
+            box = SecretBox(get_state(request).settings.secret_key)
+        except CryptoError:
+            box = None
+        saved = await backend_config.save(db, box, data, info.user.username)
+    except backend_config.BackendFormError as exc:
+        await db.rollback()
+        row = await backend_config.load(db)  # the rollback expired the loaded row
+        values = {
+            "backend": str(form.get("backend") or "none"),
+            "base_url": str(form.get("base_url") or ""),
+            "model": str(form.get("model") or ""),
+            "ack": form.get("ack_external") == "on",
+        }
+        return _settings_page(request, info, row, values=values, error=str(exc), status_code=422)
+    await web_audit.audit_action(
+        request,
+        db,
+        "ai.backend.update",
+        object_type="ai_backend",
+        object_id=1,
+        summary="Motor del asistente actualizado",
+        before=before,
+        after=backend_config.snapshot(saved),
+    )
+    await db.commit()
+    return RedirectResponse("/m/ai/settings?saved=1", status_code=303)
+
+
+@pages.post("/settings/test", dependencies=[Depends(csrf_protect)])
+async def settings_test(request: Request, db: DB, info: Configurer) -> Response:
+    ok, message = await backend_config.test(db, get_state(request).settings)
+    await web_audit.audit_action(
+        request,
+        db,
+        "ai.backend.test",
+        object_type="ai_backend",
+        object_id=1,
+        summary=f"Prueba del motor del asistente: {'ok' if ok else 'sin respuesta'}",
+    )
+    await db.commit()
+    return _settings_page(
+        request, info, await backend_config.load(db), test={"ok": ok, "message": message}
+    )

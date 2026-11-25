@@ -1443,3 +1443,44 @@ lo etiquetado y no commits posteriores. La actualización se certificó desde `0
 línea con bundle, instalación limpia y restauración verificadas) y no desde 0.12.0, cuyo entorno y
 clave originales no existen. Ambas pruebas pasaron. El `ZTNMS_MODULES` de fábrica no incluye `ai`,
 por lo que lo certificado no cubre el asistente de M15.
+
+### ADR-081 · adenda 2026-11-25 · Motor del modelo elegido desde la web y API externa (Anthropic)
+
+**Contexto.** El agente solo hablaba con Ollama y su configuración vivía en variables de entorno.
+Se pidió elegir el motor desde la interfaz y añadir una API externa, con la credencial cifrada.
+
+**Qué hay.** `AnthropicBackend` (API Messages, `x-api-key`, HTTPS, solo biblioteca estándar: sin
+dependencias nuevas) detrás del mismo contrato `Backend` (`chat`, `available`). El JSON forzado se
+obtiene con una herramienta obligatoria («answer») cuyo esquema es el de la respuesta. Tabla
+`ai_backend_config` (una fila, migración 0036: `make migrate`), pantalla «Motor del asistente»
+(`/m/ai/settings`, permiso `ai.configure` = admin, enlace desde el asistente) y `backend_config.resolve`,
+que usa el asistente en cada consulta.
+
+**Decisiones (tomadas sin consulta, revisables):**
+1. **Un solo motor activo.** Sin varios a la vez ni conmutación automática entre ellos: un fallo de un
+   servicio externo no debe enviar los mismos datos a otro destino sin que el operador lo decida.
+2. **Si el motor falla, reglas.** Sin respuesta, 401/403, 404, 429, 5xx o formato inesperado → el agente
+   contesta con reglas y lo dice en «faltantes» («Se respondió con reglas sin modelo: …»). El mensaje
+   nunca contiene la credencial.
+3. **Precedencia.** Sin fila, rigen las variables `ZTNMS_AI_*` como antes (instalaciones existentes y
+   demo no cambian). Con fila, la fila sustituye al entorno por completo, incluida «Sin modelo»; el
+   interruptor `ZTNMS_AI_ENABLED` solo aplica a la ruta de entorno. Hilos y tiempo máximo siguen en el entorno.
+4. **Credencial cifrada con Fernet** (`ZTNMS_SECRET_KEY`, el patrón de SNMP/CLI/fuentes de datos): no
+   se muestra, no se audita (solo `has_secret`), `ztnms check-secrets` la cuenta (`ai`) y detecta una
+   restauración con otra clave. Si no se puede descifrar, el motor queda sin usar (reglas), no se rompe nada.
+   Al pasar a otro motor la credencial se borra.
+5. **Validación antes de guardar = solo de forma, sin red.** Guardar no contacta a nadie: la URL del
+   servicio externo debe ser `https://host[:puerto]` sin ruta ni usuario (la clave viaja en una
+   cabecera), la clave 8–300 caracteres imprimibles, el modelo sin espacios. La prueba real es una acción
+   aparte («Probar el motor guardado», consulta `GET /v1/models/{modelo}`), auditada y con el resultado
+   guardado. Una clave guardada no se reenvía a otro servidor: si cambia el host hay que escribirla otra vez.
+6. **Consentimiento explícito de salida de datos.** Elegir un servicio externo exige marcar que el texto
+   de la evidencia (nombres, IP, estados, métricas) sale de la instalación; se guarda quién y cuándo.
+   Las defensas del agente no cambian con el motor (herramientas de solo lectura, citas, guard de afirmaciones).
+7. Solo administradores configuran el motor; el operador y el visor solo lo usan.
+
+**Sin probar en vivo:** ninguna llamada a la API real de Anthropic (los tests usan un transporte
+simulado). Pendiente verificar con una clave real: aceptación de `tool_choice` forzado con historial
+de herramientas sin declarar en esa última llamada, parámetros de muestreo aceptados por el modelo
+elegido (no se envía `temperature`) y el comportamiento de proxy corporativo (el servicio externo
+respeta `HTTPS_PROXY`; Ollama nunca usa proxy).

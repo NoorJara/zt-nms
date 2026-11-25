@@ -939,6 +939,30 @@ class DataSource(Base):
     )
 
 
+class AiBackendConfig(Base):
+    """The assistant's model backend chosen from the web (M15, ADR-081 addendum): one row, ``id=1``.
+    When the row exists it replaces the ``ZTNMS_AI_*`` variables; the API key is Fernet-encrypted
+    and never shown, logged or audited."""
+
+    __tablename__ = "ai_backend_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    backend: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
+    base_url: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    model: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # Explicit acknowledgement that evidence leaves the installation (external API only).
+    external_ack_by: Mapped[str | None] = mapped_column(String(64))
+    external_ack_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean)
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_error: Mapped[str | None] = mapped_column(String(300))
+
+
 class DataSourceCache(Base):
     """Answers of an external source, kept in PostgreSQL: a TTL cache of live queries and, when the
     worker wrote it, a periodic snapshot. A stale entry is still served (with its age) when the
