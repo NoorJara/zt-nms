@@ -551,3 +551,5 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 /* Clock of the operator's browser, top right of every signed-in page */
 .app-clock-bar { display: flex; justify-content: flex-end; margin: -.75rem 0 .25rem; }
 .app-clock { font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--muted); padding: .1rem .55rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.form label.check { flex-direction: row; align-items: flex-start; gap: .5rem; font-weight: 400; }
+.ai-test-form { margin-top: 1rem; }

@@ -9,24 +9,28 @@
 {% if test %}<p class="alert {{ 'ok' if test.ok else 'error' }}" role="status" id="ai-test-result">{{ test.message }}</p>{% endif %}
 <p class="muted small" id="ai-origin">Origen actual: {{ 'configuración de la web' if row else 'variables de entorno (ZTNMS_AI_*)' }}{% if row and row.last_test_at %} · última prueba: {{ 'correcta' if row.last_test_ok else 'fallida' }} ({{ row.last_test_at.strftime('%Y-%m-%d %H:%M') }} UTC){% endif %}.</p>
 <section class="card">
-  <form method="post" action="/m/ai/settings" class="stack" autocomplete="off">
+  <form method="post" action="/m/ai/settings" class="form" autocomplete="off">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Motor
-      <select name="backend" id="ai-backend">
-        {% for key, label in choices.items() %}<option value="{{ key }}"{% if v.backend == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Dirección del servidor <input name="base_url" maxlength="300" placeholder="http://host:11434  ·  https://api.anthropic.com" value="{{ v.base_url }}"></label>
-    <label>Modelo <input name="model" maxlength="100" placeholder="llama3.1:8b  ·  identificador del modelo de la API" value="{{ v.model }}"></label>
-    <label>Credencial de la API (solo servicio externo)
-      <input name="api_key" type="password" autocomplete="new-password" maxlength="400" placeholder="{{ '(sin cambios)' if row and row.secret_enc else '' }}">
-    </label>
-    <label><input type="checkbox" name="ack_external"{% if v.ack %} checked{% endif %}> Entiendo que, con un servicio externo, el texto de la evidencia consultada (nombres de nodos, IP, estados, métricas) sale de esta instalación hacia ese servicio.</label>
+    <div class="row">
+      <label>Motor
+        <select name="backend" id="ai-backend">
+          {% for key, label in choices.items() %}<option value="{{ key }}"{% if v.backend == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Modelo <input name="model" maxlength="100" placeholder="llama3.1:8b · modelo de la API" value="{{ v.model }}"></label>
+    </div>
+    <div class="row">
+      <label>Dirección del servidor <input name="base_url" maxlength="300" placeholder="http://host:11434 · https://api.anthropic.com" value="{{ v.base_url }}"></label>
+      <label>Credencial de la API (solo servicio externo)
+        <input name="api_key" type="password" autocomplete="new-password" maxlength="400" placeholder="{{ '(sin cambios)' if row and row.secret_enc else '' }}">
+      </label>
+    </div>
+    <label class="check"><input type="checkbox" name="ack_external"{% if v.ack %} checked{% endif %}> Entiendo que, con un servicio externo, el texto de la evidencia consultada (nombres de nodos, IP, estados, métricas) sale de esta instalación hacia ese servicio.</label>
     <p class="muted small">La credencial se guarda cifrada y no se vuelve a mostrar; con otro servidor hay que escribirla de nuevo. Guardar no contacta a nadie: use «Probar» para comprobarla.</p>
     <div class="row"><button type="submit" class="primary" id="ai-save">Guardar</button><a href="/m/ai/assistant">Volver al asistente</a></div>
   </form>
   {% if row and row.backend != 'none' %}
-  <form method="post" action="/m/ai/settings/test" class="inline">
+  <form method="post" action="/m/ai/settings/test" class="inline ai-test-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <button type="submit" id="ai-test">Probar el motor guardado</button>
   </form>
