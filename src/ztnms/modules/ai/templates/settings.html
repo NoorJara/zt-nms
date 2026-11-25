@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Motor del asistente{% endblock %}
+{% block head %}<script src="/static/js/ai_settings.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Motor del asistente</h1>
 <p class="muted">Elija qué modelo responde cuando el operador usa «Con modelo» en el <a href="/m/ai/assistant">asistente operacional</a>. Solo hay un motor activo a la vez; si no responde, el asistente contesta con reglas y lo indica.</p>
