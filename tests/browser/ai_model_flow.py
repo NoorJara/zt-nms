@@ -5,6 +5,7 @@ overflows at phone width.
 usage: ai_model_flow.py <base_url> <user> <password> <shots_dir> <escritorio|movil> [node text]
 With a node text (e.g. PE-RAN-LAB1) the node is the first option containing it."""
 
+import re
 import sys
 
 from playwright.sync_api import expect, sync_playwright
@@ -73,6 +74,11 @@ with sync_playwright() as p:
     ok(
         page.locator("#ai-mode").input_value() == "agent",
         "the engine choice is kept after the answer",
+    )
+    summary = page.inner_text("#resumen")
+    ok(
+        "Además" not in summary or re.search(r"[.!?…]\s+Además", summary) is not None,
+        f"the summary has a full stop before «Además» ({summary[:120]!r})",
     )
     ok(page.locator(".ai-claim").count() >= 1, "the answer has at least one claim")
     ok(page.locator(".ai-claim a[href^='#ev-']").count() >= 1, "the claims cite evidence")
