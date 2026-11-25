@@ -1407,3 +1407,11 @@ desarrollo; la imagen no lo trae y `zt-api` se reinició en bucle unos minutos. 
 `urllib` (sin dependencias nuevas) y `tests/unit/test_runtime_imports.py` impide que `src` importe
 paquetes solo de desarrollo. **Mejora:** una llamada idéntica a una herramienta no se repite (un
 modelo sumó dos evidencias iguales y dijo «2 nodos» con uno solo).
+
+**Adenda (2026-11-24, hilos del modelo).** Medición con la RTX 3050 en la VM de 32 vCPU
+(`llama3.1:8b`, 32/33 capas en GPU, prompt de 1.975 tokens, 200 tokens generados): con los 32
+hilos por defecto del servidor la generación fue de 5–10 tok/s con `llama-server` a ~2.600 % de CPU;
+con `num_thread` 4 y 8, de 24,7 y 26,6 tok/s con ~3 y ~6 núcleos. Nuevo ajuste
+`ZTNMS_AI_NUM_THREAD` (0 = el servidor decide, valor por defecto): si es mayor que 0 se envía como
+`options.num_thread` en cada petición de zt-nms, sin tocar la configuración de `ollama-general`.
+Cambiar el valor reinicia el runner del modelo en la primera petición. No se midió la causa interna.

@@ -158,6 +158,8 @@ class Settings(BaseSettings):
     # the assistant's agent (ADR-081): chat model and the time one model turn may take
     ai_model: str = Field(default="", max_length=100, pattern=r"^[A-Za-z0-9._:/-]*$")
     ai_timeout_s: float = Field(default=180.0, ge=1, le=900)
+    # CPU threads for the model server; 0 = let the server choose (it may pick every vCPU)
+    ai_num_thread: int = Field(default=0, ge=0, le=256)
 
     @field_validator("log_level")
     @classmethod

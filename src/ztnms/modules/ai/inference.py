@@ -90,11 +90,18 @@ class OllamaBackend:
     name = "ollama"
 
     def __init__(
-        self, base_url: str, model: str, *, timeout_s: float = 120.0, http: Http | None = None
+        self,
+        base_url: str,
+        model: str,
+        *,
+        timeout_s: float = 120.0,
+        num_thread: int = 0,
+        http: Http | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_s = timeout_s
+        self.num_thread = num_thread
         self._http = http or _urllib_http
 
     async def _call(
@@ -126,6 +133,8 @@ class OllamaBackend:
             "stream": False,
             "options": {"temperature": 0},  # the same evidence should give the same answer
         }
+        if self.num_thread > 0:
+            body["options"]["num_thread"] = self.num_thread
         if max_tokens:
             body["options"]["num_predict"] = max_tokens
         if tools:
@@ -163,5 +172,8 @@ def backend_from(settings: Settings | None) -> Backend | None:
     if url.query or url.fragment or url.username or url.password:
         return None
     return OllamaBackend(
-        f"{url.scheme}://{url.netloc}", settings.ai_model, timeout_s=settings.ai_timeout_s
+        f"{url.scheme}://{url.netloc}",
+        settings.ai_model,
+        timeout_s=settings.ai_timeout_s,
+        num_thread=settings.ai_num_thread,
     )

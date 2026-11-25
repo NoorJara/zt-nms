@@ -42,6 +42,24 @@ async def test_chat_sends_the_documented_request_and_parses_content() -> None:
     assert body["options"] == {"temperature": 0, "num_predict": 50}
     assert body["format"] == {"type": "object"}
     assert "tools" not in body
+    assert "num_thread" not in body["options"]  # unset: the server chooses
+
+
+async def test_num_thread_is_sent_only_when_configured() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(method: str, url: str, body: Any) -> tuple[int, Any]:
+        seen.update(body=body)
+        return 200, {"message": {"role": "assistant", "content": "ok"}}
+
+    b = OllamaBackend(
+        "http://ollama.test:11434",
+        "m1",
+        num_thread=8,
+        http=lambda m, u, body, _t: handler(m, u, body),
+    )
+    await b.chat([{"role": "user", "content": "q"}], max_tokens=10)
+    assert seen["body"]["options"] == {"temperature": 0, "num_thread": 8, "num_predict": 10}
 
 
 async def test_chat_parses_tool_calls_and_passes_the_tool_definitions() -> None:
@@ -160,6 +178,12 @@ def test_backend_from_settings() -> None:
     assert isinstance(b, OllamaBackend)
     assert (b.base_url, b.model, b.timeout_s) == ("http://gpu.lan:11500", "x", 180.0)
     assert backend_from(settings_for(ai_ollama_url="http://gpu.lan/")) is not None
+    assert b.num_thread == 0
+    tuned = backend_from(settings_for(ai_num_thread=8))
+    assert isinstance(tuned, OllamaBackend)
+    assert tuned.num_thread == 8
+    with pytest.raises(ValueError, match="num_thread"):
+        settings_for(ai_num_thread=-1)
 
 
 @pytest.mark.parametrize(
