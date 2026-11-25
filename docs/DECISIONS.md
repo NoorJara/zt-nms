@@ -1436,3 +1436,10 @@ añade `docker-compose.ollama.yml` cuando existe la red `ia-general_default`, co
 solo afecta al stack de desarrollo de esta VM: sin esa red no cambia nada y el producto instalado no
 usa el Makefile. Sigue vigente ADR-013: el modelo no se usa si el usuario no lo ha configurado, y
 aquí lo configura el compose opcional que él pidió activar.
+
+**Adenda (2026-11-25, certificación de v0.14.0).** El bundle de 0.14.0 se construyó desde el commit
+del tag en un worktree desechable (`build_bundle.sh` empaqueta `HEAD`), para certificar exactamente
+lo etiquetado y no commits posteriores. La actualización se certificó desde `0.13.0-rc.2` (única
+línea con bundle, instalación limpia y restauración verificadas) y no desde 0.12.0, cuyo entorno y
+clave originales no existen. Ambas pruebas pasaron. El `ZTNMS_MODULES` de fábrica no incluye `ai`,
+por lo que lo certificado no cubre el asistente de M15.
