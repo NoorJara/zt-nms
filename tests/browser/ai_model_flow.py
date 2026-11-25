@@ -2,13 +2,15 @@
 configured (Chromium via Playwright): the selector offers the model, the button says it is working,
 the answer names the model engine, cites evidence and never says «Confirmado», and nothing
 overflows at phone width.
-usage: ai_model_flow.py <base_url> <user> <password> <shots_dir> <escritorio|movil>"""
+usage: ai_model_flow.py <base_url> <user> <password> <shots_dir> <escritorio|movil> [node text]
+With a node text (e.g. PE-RAN-LAB1) the node is the first option containing it."""
 
 import sys
 
 from playwright.sync_api import expect, sync_playwright
 
 BASE, USER, PASSWORD, SHOTS, VIEW = sys.argv[1:6]
+NODE = sys.argv[6] if len(sys.argv) > 6 else "agg-demo-01 · 198.18.242.1"
 SIZE = {"escritorio": (1440, 900), "movil": (390, 844)}[VIEW]
 CHECKS: list[str] = []
 
@@ -31,6 +33,11 @@ with sync_playwright() as p:
     page.click('button[type="submit"]')
     page.wait_for_load_state()
     page.goto(f"{BASE}/m/ai/assistant")
+
+    def pick_node() -> None:
+        labels = page.locator('select[name="node_id"] option').all_inner_texts()
+        page.select_option('select[name="node_id"]', label=next(t for t in labels if NODE in t))
+
     agent = page.locator('select[name="mode"] option[value="agent"]')
     ok(page.locator('select[name="mode"]').count() == 1, "the engine selector is on the form")
     ok(agent.is_enabled(), "the model option is enabled (the model is configured)")
@@ -39,7 +46,7 @@ with sync_playwright() as p:
         "the form says a model answer can take time",
     )
     ok(page.locator("#ai-mode").input_value() == "rules", "the rules are the default engine")
-    page.select_option('select[name="node_id"]', label="agg-demo-01 · 198.18.242.1")
+    pick_node()
     page.fill('input[name="question"]', "¿Cómo está este nodo y qué alertas tiene?")
     page.select_option("#ai-mode", "agent")
     page.screenshot(path=f"{SHOTS}/modelo-{VIEW}-formulario.png", full_page=True)
@@ -55,7 +62,7 @@ with sync_playwright() as p:
     ok(page.locator("form.ai-form").get_attribute("aria-busy") == "true", "the form is marked busy")
     # The real submit, on a fresh page: the answer arrives after the model has worked
     page.goto(f"{BASE}/m/ai/assistant")
-    page.select_option('select[name="node_id"]', label="agg-demo-01 · 198.18.242.1")
+    pick_node()
     page.fill('input[name="question"]', "¿Cómo está este nodo y qué alertas tiene?")
     page.select_option("#ai-mode", "agent")
     page.click("#ai-submit", no_wait_after=True)  # the answer takes a while: do not wait for it
