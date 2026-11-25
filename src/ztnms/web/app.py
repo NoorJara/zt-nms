@@ -64,13 +64,14 @@ def app_version() -> str:
     """Release version: baked into the image (ZTNMS_IMAGE_VERSION) or the package version."""
     import os
 
-    baked = os.environ.get("ZTNMS_IMAGE_VERSION")
-    if baked:
-        return baked
     try:
-        return version("ztnms")
+        package = version("ztnms")
     except PackageNotFoundError:  # pragma: no cover - running from a source tree without install
-        return "0.0.0+unknown"
+        package = "0.0.0+unknown"
+    baked = os.environ.get("ZTNMS_IMAGE_VERSION")
+    if baked == "dev":  # development builds say which release they are built from
+        return f"dev ({package})"
+    return baked or package
 
 
 def build_templates(modules: LoadedModules) -> Jinja2Templates:
