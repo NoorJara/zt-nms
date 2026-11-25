@@ -178,7 +178,7 @@ def test_backend_from_settings() -> None:
     assert isinstance(b, OllamaBackend)
     assert (b.base_url, b.model, b.timeout_s) == ("http://gpu.lan:11500", "x", 180.0)
     assert backend_from(settings_for(ai_ollama_url="http://gpu.lan/")) is not None
-    assert b.num_thread == 0
+    assert backend_from(settings_for(ai_num_thread=0)).num_thread == 0  # type: ignore[union-attr]
     tuned = backend_from(settings_for(ai_num_thread=8))
     assert isinstance(tuned, OllamaBackend)
     assert tuned.num_thread == 8

@@ -125,6 +125,26 @@ async def _seed_alerting_node(db: AsyncSession, tag: str = "ag") -> Any:
     return node
 
 
+def test_a_claim_the_cited_evidence_contradicts_is_dropped(settings: Settings) -> None:
+    """The real mistake: «el nodo está caído» citing a reachability check that says up."""
+    model = Scripted(
+        use("node_status", node="tw-ai-ag"),
+        done,
+        final(
+            lambda ids: [
+                claim("El nodo está caído.", ids, confidence="probable"),
+                claim("Hay una alerta crítica de CPU alta.", ids[-1:], confidence="probable"),
+            ]
+        ),
+    )
+    report = agent_run(settings, model, _seed_alerting_node)
+    texts = [c.text for c in report.claims]
+    assert "El nodo está caído." not in texts
+    assert "Hay una alerta crítica de CPU alta." in texts
+    assert any("caído" in r for r in report.rejected)
+    assert "caído" not in report.summary
+
+
 # --- the loop, with a scripted model -----------------------------------------------------------
 
 

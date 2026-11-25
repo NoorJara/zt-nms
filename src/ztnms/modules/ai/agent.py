@@ -14,7 +14,7 @@ import json
 from datetime import datetime
 from typing import Any, Protocol
 
-from ztnms.modules.ai import engine, safety, tools
+from ztnms.modules.ai import engine, grounding, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.mcp import McpServer
 from ztnms.modules.ai.model import (
@@ -252,6 +252,7 @@ async def run_agent(
         provider=f"llm:{backend.model}",
         tools=called,
     )
+    _ground(report)
     verify(report)
     known = [c for c in report.claims if c.kind != UNKNOWN]
     if known:
@@ -265,6 +266,19 @@ async def run_agent(
         )
         report.confidence = INSUFFICIENT
     return report
+
+
+def _ground(report: Report) -> None:
+    """Drop the model's claims that say more than the evidence they cite (``grounding``)."""
+    kept: list[Claim] = []
+    for claim in report.claims:
+        support = report.evidence_of(claim)
+        reason = grounding.check(claim, support) if claim.kind != UNKNOWN and support else None
+        if reason:  # a claim with unknown ids is left to ``verify``
+            report.rejected.append(f"{reason[:1].upper()}{reason[1:]}: {claim.text[:80]}")
+        else:
+            kept.append(claim)
+    report.claims = kept
 
 
 async def ask_agent(

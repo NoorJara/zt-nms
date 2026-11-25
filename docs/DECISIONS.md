@@ -1415,3 +1415,17 @@ con `num_thread` 4 y 8, de 24,7 y 26,6 tok/s con ~3 y ~6 núcleos. Nuevo ajuste
 `ZTNMS_AI_NUM_THREAD` (0 = el servidor decide, valor por defecto): si es mayor que 0 se envía como
 `options.num_thread` en cada petición de zt-nms, sin tocar la configuración de `ollama-general`.
 Cambiar el valor reinicia el runner del modelo en la primera petición. No se midió la causa interna.
+
+**Adenda (2026-11-25, guard de afirmaciones contra los hechos).** En la demo con modelo real una
+respuesta dijo «El nodo está caído» citando un chequeo de alcanzabilidad `up` y alertas de
+interfaces caídas: `verify` solo comprueba que la cita exista. Nuevo `modules/ai/grounding.py`
+(puro, determinista), aplicado solo a las afirmaciones escritas por un modelo antes de `verify`;
+rechaza, nunca reescribe, y lo descartado se cuenta en «Se descartaron N afirmación(es)». Reglas:
+(1) toda cifra de la afirmación debe estar en el texto de la evidencia citada o ser el número de
+ids distintos que cita; (2) «el nodo está caído» exige alcanzabilidad `down` citada, y «el nodo está
+activo» exige `up` y ninguna `down` (las frases sobre interfaces, enlaces, alertas, vecinos, ítems,
+sensores o transceptores no son del nodo); (3) nombrar una severidad (crítica, advertencia) exige
+evidencia de esa severidad. **Límites:** no lee cifras escritas con letras ni valida cualquier otro
+sentido de la frase; una afirmación sin cifras, estado ni severidad pasa. Con el modelo real no se
+reprodujo el error en tres corridas posteriores (respondió bien); se reproduce con el modelo
+guionado (`test_a_claim_the_cited_evidence_contradicts_is_dropped`).

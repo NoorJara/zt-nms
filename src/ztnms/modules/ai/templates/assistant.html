@@ -60,7 +60,7 @@
 <section class="card" aria-label="Evidencia faltante">
   <h2>Evidencia faltante</h2>
   {% if report.missing %}<ul>{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">No se detectaron faltantes en las fuentes consultadas.</p>{% endif %}
-  {% if report.rejected %}<p class="ai-warn">Se descartaron {{ report.rejected | length }} afirmación(es) sin cita válida.</p>{% endif %}
+  {% if report.rejected %}<p class="ai-warn">Se descartaron {{ report.rejected | length }} afirmación(es) sin cita válida o que la evidencia citada no respalda.</p>{% endif %}
 </section>
 <section class="card" aria-label="Fuentes y citas">
   <h2>Fuentes y citas</h2>
