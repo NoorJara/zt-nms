@@ -1,7 +1,7 @@
 # Opcional (ADR-081): deja que zt-api hable con el Ollama de esta VM (contenedor `ollama-general`).
 # zt-api se une a la red de ESE proyecto, que ya existe; no se modifica nada de él.
-# Uso: añadir `-f docker-compose.ollama.yml` a los de desarrollo. Sin este archivo el asistente
-# responde con reglas. El modelo se elige aquí; la URL usa el nombre del contenedor, no su IP.
+# Uso: el Makefile lo añade solo si la red `ia-general_default` existe (`make up OLLAMA=0` lo omite).
+# Sin este archivo el asistente responde con reglas. El modelo se elige aquí; la URL usa el nombre del contenedor, no su IP.
 services:
   zt-api:
     networks:

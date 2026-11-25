@@ -1429,3 +1429,10 @@ evidencia de esa severidad. **Límites:** no lee cifras escritas con letras ni v
 sentido de la frase; una afirmación sin cifras, estado ni severidad pasa. Con el modelo real no se
 reprodujo el error en tres corridas posteriores (respondió bien); se reproduce con el modelo
 guionado (`test_a_claim_the_cited_evidence_contradicts_is_dropped`).
+
+**Adenda (2026-11-25, red de Ollama automática en el Makefile).** A petición del usuario, `make up`
+añade `docker-compose.ollama.yml` cuando existe la red `ia-general_default`, con el mismo patrón que
+`LABNET` para el laboratorio; `make up OLLAMA=0` la omite. Solo se une a la red (no la modifica) y
+solo afecta al stack de desarrollo de esta VM: sin esa red no cambia nada y el producto instalado no
+usa el Makefile. Sigue vigente ADR-013: el modelo no se usa si el usuario no lo ha configurado, y
+aquí lo configura el compose opcional que él pidió activar.
