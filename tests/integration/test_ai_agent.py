@@ -145,6 +145,21 @@ def test_a_claim_the_cited_evidence_contradicts_is_dropped(settings: Settings) -
     assert "caído" not in report.summary
 
 
+def test_the_summary_keeps_a_full_stop_before_the_count(settings: Settings) -> None:
+    model = Scripted(
+        use("node_status", node="tw-ai-ag"),
+        done,
+        final(
+            lambda ids: [
+                claim("El nodo está en funcionamiento", ids[:1], confidence="probable"),
+                claim("Hay una alerta crítica de CPU alta.", ids[-1:], confidence="probable"),
+            ]
+        ),
+    )
+    report = agent_run(settings, model, _seed_alerting_node)
+    assert report.summary.startswith("El nodo está en funcionamiento. Además, 1 hallazgo(s)")
+
+
 # --- the loop, with a scripted model -----------------------------------------------------------
 
 

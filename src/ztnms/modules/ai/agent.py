@@ -256,9 +256,12 @@ async def run_agent(
     verify(report)
     known = [c for c in report.claims if c.kind != UNKNOWN]
     if known:
-        report.summary = known[0].text + (
-            f" Además, {len(known) - 1} hallazgo(s) con evidencia." if len(known) > 1 else ""
-        )
+        first = known[0].text.strip()
+        if len(known) > 1:
+            if first[-1:] not in ".!?…":  # the model's sentence may come without its full stop
+                first += "."
+            first += f" Además, {len(known) - 1} hallazgo(s) con evidencia."
+        report.summary = first
     else:
         report.summary = (
             "Datos insuficientes: las herramientas consultadas no aportan evidencia para "
