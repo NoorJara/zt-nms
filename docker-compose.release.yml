@@ -1,0 +1,17 @@
+# Release overlay for the development stack: run an already built/loaded release image instead of
+# the locally built zt-nms:dev. Never builds. Usage (same -f list as `make up`, plus this file last):
+#   ZTNMS_RELEASE_IMAGE=zt-nms:0.15.3 docker compose -p zt-nms -f docker-compose.yml \
+#     -f docker-compose.dev.yml <the other -f of `make -n up`> -f docker-compose.release.yml \
+#     up -d --no-build --wait zt-db zt-migrate zt-api zt-worker zt-poller zt-trapd zt-backup
+# `make up` does NOT include this file: it rebuilds and runs zt-nms:dev again.
+services:
+  zt-migrate:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
+  zt-api:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
+  zt-worker:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
+  zt-poller:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
+  zt-trapd:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}

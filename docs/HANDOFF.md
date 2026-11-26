@@ -46,15 +46,25 @@ revisión pendientes para Antigravity).
 ## Entornos (2026-11-26)
 
 - **Dev** (`zt-api` :8480, `zt-worker`, `zt-poller`, `zt-trapd`) y **demo** (:8496, proyecto `zt-operator-demo`: `demo-api`, `demo-poller`,
-  `demo-worker`) ejecutan desde el 2026-11-26 **la imagen incluida en el bundle `0.15.3`, sin reconstruir**: `sha256:b0db7edf6e72f29e59b59188d5a64789a9edf6c39054b8f5785e11645625fa37`
+  `demo-worker`) ejecutan desde el 2026-11-26 **la imagen incluida en el bundle `0.15.3`, sin reconstruir y con la referencia explícita `zt-nms:0.15.3`**: `sha256:b0db7edf6e72f29e59b59188d5a64789a9edf6c39054b8f5785e11645625fa37`
   (`MANIFEST.json` `app_image_id`; el tar de la imagen se verificó contra `SHA256SUMS` antes de `docker load`). `/health/ready` informa
   `0.15.3` (ya no «dev (…)»).
-  - **Cómo:** `docker load` del `images/zt-nms.tar.gz` del bundle → etiqueta `zt-nms:0.15.3` → `docker tag zt-nms:0.15.3 zt-nms:dev` (los composes
-    de dev y demo usan `zt-nms:dev`) → `docker compose … up -d --no-build` (dev: los mismos archivos que `make up`; demo: solo `demo-api`,
-    `demo-poller`, `demo-worker` con `--no-deps`). Bases, volúmenes, credenciales y módulos de cada instancia intactos.
-  - **Volver atrás:** `docker tag zt-nms:dev-rollback-0.15.2 zt-nms:dev` y repetir el `up --no-build` (la referencia anterior,
-    `sha256:103afc09928f…`, imagen de desarrollo de `v0.15.2`, queda como `zt-nms:dev-rollback-0.15.2`).
-  - **Resultado dev:** `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd` con ese ID, todos `healthy` y sin reinicios; `/health/ready` 200;
+  - **Procedimiento en uso (2026-11-26):** `docker load` del `images/zt-nms.tar.gz` del bundle (tras verificar su hash contra `SHA256SUMS`)
+    → etiqueta `zt-nms:0.15.3`, comprobada contra el `app_image_id` del manifiesto → **las instancias se levantan con una referencia explícita
+    de release**, mediante dos overlays de Compose que no construyen:
+    - Dev: `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.3 docker compose -p zt-nms -f docker-compose.yml -f docker-compose.dev.yml <los demás -f de
+      `make -n up`> -f docker-compose.release.yml up -d --no-build --wait zt-db zt-migrate zt-api zt-worker zt-poller zt-trapd zt-backup`.
+    - Demo: `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.3 docker compose --env-file lab/.env.operator-demo -f lab/docker-compose.demo.yml
+      -f lab/docker-compose.demo-release.yml -p zt-operator-demo up -d --no-build --no-deps --wait demo-api demo-poller demo-worker`.
+    - **`zt-nms:dev` volvió a la imagen de desarrollo anterior** (`sha256:103afc09928f…`, verificada igual a `zt-nms:dev-rollback-0.15.2`,
+      que se conserva). Los contenedores en ejecución llevan `Config.Image = zt-nms:0.15.3` e ID `sha256:b0db7edf…`; no dependen de la
+      etiqueta `dev`.
+    - **Ojo:** `make up` y `lab/scripts/operator_demo.sh up` **no** incluyen los overlays: reconstruyen/usan `zt-nms:dev` y, al recrear, dejarían
+      las instancias en la imagen de desarrollo. Para mantener el release, repetir los comandos de arriba. Un reinicio simple de un contenedor
+      conserva su imagen.
+  - **Volver atrás a la imagen de desarrollo de 0.15.2:** `make up` (reconstruye desde el árbol) o, sin reconstruir, el mismo `up --no-build`
+    de dev y demo **sin** los overlays `*-release.yml` (usarán `zt-nms:dev`, ya apuntando a `zt-nms:dev-rollback-0.15.2`).
+  - **Resultado dev (repetido tras el cambio de referencia y tras devolver `zt-nms:dev`):** `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd` con ese ID, todos `healthy` y sin reinicios; `/health/ready` 200;
     módulos `…,alerting,ai` (con `datasources`); Alembic 0037; usuario temporal administrador: login, asistente (pregunta con motor de reglas,
     respuesta con evidencia), resumen de inicio y pantalla del motor, todo 200; usuario borrado.
   - **Resultado demo:** `demo-api`, `demo-worker` y `demo-poller` con ese ID, `healthy`, sin reinicios; `/health/ready` 200; módulos sin

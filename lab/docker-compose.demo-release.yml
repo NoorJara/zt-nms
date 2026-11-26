@@ -1,0 +1,14 @@
+# Release overlay for the persistent demo: run an already loaded release image instead of zt-nms:dev.
+#   ZTNMS_RELEASE_IMAGE=zt-nms:0.15.3 docker compose --env-file lab/.env.operator-demo \
+#     -f lab/docker-compose.demo.yml -f lab/docker-compose.demo-release.yml -p zt-operator-demo \
+#     up -d --no-build --no-deps --wait demo-api demo-poller demo-worker
+# `lab/scripts/operator_demo.sh up` does NOT include this file and would go back to zt-nms:dev.
+services:
+  demo-migrate:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
+  demo-api:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
+  demo-poller:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
+  demo-worker:
+    image: ${ZTNMS_RELEASE_IMAGE:?set ZTNMS_RELEASE_IMAGE=zt-nms:X.Y.Z}
