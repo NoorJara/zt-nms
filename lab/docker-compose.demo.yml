@@ -70,7 +70,7 @@ services:
       ZTNMS_AI_BACKEND: ollama
       ZTNMS_AI_OLLAMA_URL: http://ollama-general:11434
       ZTNMS_AI_MODEL: llama3.1:8b
-      ZTNMS_AI_NUM_THREAD: "8"
+      ZTNMS_AI_NUM_THREAD: "${DEMO_AI_NUM_THREAD:-8}"
     networks: [demo, zt-lab-sim, ia-general_default]
     ports:
       - "127.0.0.1:8496:8480"

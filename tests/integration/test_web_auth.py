@@ -1,5 +1,6 @@
 """Web: login, logout, forced password change, CSRF, headers, module mounting and menus."""
 
+import re
 import sys
 import types
 from collections.abc import Iterator
@@ -219,4 +220,19 @@ def test_module_routes_require_login_and_menu_is_role_filtered(
         assert "Solo operador" in home.text
         # the module list with versions is no longer on Inicio (f8b3682); it lives in «Acerca de»
         assert client.get(f"/m/{fake_module}/").text == "module page"
+    cleanup(settings)
+
+
+def test_about_lists_every_loaded_module_with_its_version(settings: Settings) -> None:
+    """Inicio no lista versiones de módulos (f8b3682): «Acerca de» es el lugar y debe mostrarlas."""
+    mods = load_modules(["about", "snmp", "discovery"])
+    with client_for(settings, mods) as client:
+        login(client, make_user(settings, UserRole.VIEWER))
+        page = client.get("/m/about/")
+        assert page.status_code == 200
+        for manifest in mods.modules:
+            row = re.search(rf"<tr><td>{re.escape(manifest.name)}</td><td>([^<]*)</td>", page.text)
+            assert row, f"module {manifest.name} is not listed in «Acerca de»"
+            assert row.group(1) == manifest.version
+        assert "Historial de versiones" in page.text
     cleanup(settings)

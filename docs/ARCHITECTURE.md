@@ -131,6 +131,10 @@ El discovery recorre CADA una con presupuesto adaptativo:
 - ARP / MAC tables (para correlación L2-L3)
 - Power supply / fans / environment sensors
 
+> **Nota (2026-11-25):** el hito M11 (perfiles de transporte) está en pausa y **no aplica a la entrega actual**: la capa
+> de transporte la entrega el grafo externo de solo lectura (M12, sección 7). Las listas siguientes describen el diseño original
+> de los perfiles; solo el radio MINI-LINK TN y el DDM óptico existen hoy (ADR-044).
+
 **Según perfil — Transporte (microondas):**
 - Potencia Rx/Tx RF, SNR, BER
 - Modulación adaptativa (ACM): modulación actual, modulación máxima, capacidad actual/máxima
