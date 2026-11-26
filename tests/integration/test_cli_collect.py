@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import asyncssh
 import pytest
 
 from tests.walk_tools import load
@@ -26,6 +27,8 @@ def test_collect_matches_device_output_and_anonymizes(
     transport: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ZTC_PASSWORD", _password())
+    # The simulator makes a new host key on every start: never read the user's saved keys.
+    monkeypatch.setenv("HOME", str(tmp_path))
     out = tmp_path / "raw"
     code = collect.main(
         [
@@ -49,6 +52,27 @@ def test_collect_matches_device_output_and_anonymizes(
     assert "zt-xr-sim" not in (anon / "lldp_neighbor_brief.txt").read_text()
     assert "ztlab" not in (out / "collect.meta").read_text()
     assert _password() not in (out / "collect.meta").read_text()
+
+
+def test_a_changed_host_key_is_refused_with_a_clear_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A saved key that no longer matches stops the session before the password, and says why."""
+    monkeypatch.setenv("ZTC_PASSWORD", _password())
+    monkeypatch.setenv("HOME", str(tmp_path))
+    stale = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode().strip()
+    (tmp_path / collect.KNOWN_HOSTS).write_text(f"{HOST} {stale}\n")
+    code = collect.main(
+        [
+            *("--vendor", "huawei", "--host", HOST, "--user", "ztlab", "--transport", "ssh"),
+            *("--out", str(tmp_path / "raw"), "--only", "version", "--pause", "0"),
+        ]
+    )
+    shown = capsys.readouterr().err
+    assert code == 1
+    assert "SSH host key mismatch" in shown
+    assert collect.KNOWN_HOSTS in shown
+    assert _password() not in shown
 
 
 def test_collect_rejects_commands_outside_its_list() -> None:

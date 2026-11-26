@@ -186,6 +186,11 @@ class Transport:
         raise NotImplementedError
 
 
+KNOWN_HOSTS = ".zt-nms-collect_known_hosts"  # in the home directory: public host keys only
+# what the OpenSSH client prints when it refuses a changed host key
+HOST_KEY_MARKS = ("REMOTE HOST IDENTIFICATION HAS CHANGED", "Host key verification failed")
+
+
 class SshTransport(Transport):
     """System ``ssh`` under a pty (stdlib has no SSH). The password is typed at its prompt."""
 
@@ -310,6 +315,12 @@ class Session:
             try:
                 chunk = self.t.read(min(1.0, max(0.05, deadline - time.monotonic())))
             except EOFError:
+                if any(mark in buf for mark in HOST_KEY_MARKS):
+                    raise ConnectionError(
+                        "SSH host key mismatch: the device presents a key different from the one"
+                        f" saved in ~/{KNOWN_HOSTS}. No password was sent. If the device was really"
+                        " reinstalled, remove its entry from that file; otherwise do not connect."
+                    ) from None
                 raise ConnectionError("the device closed the connection") from None
             if chunk:
                 buf += ANSI.sub("", chunk.decode("utf-8", "replace")).replace("\r\n", "\n")
@@ -418,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         transport: Transport
         if args.transport == "ssh":
-            known = Path.home() / ".zt-nms-collect_known_hosts"
+            known = Path.home() / KNOWN_HOSTS
             transport = SshTransport(args.host, port, args.user, known, args.timeout)
         else:
             transport = TelnetTransport(args.host, port, args.timeout)
