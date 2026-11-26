@@ -223,6 +223,61 @@ def test_a_stored_key_is_kept_only_for_the_same_host() -> None:
         bc.validate(data(api_key="", base_url="https://evil.example.test"), row)
 
 
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "https://API.Anthropic.COM",  # host case is not a different destination
+        "https://api.anthropic.com:443",  # the default HTTPS port written out
+        "https://API.anthropic.com:443/",
+        "  https://api.anthropic.com  ",
+    ],
+)
+def test_the_same_effective_destination_keeps_the_stored_key(typed: str) -> None:
+    box = SecretBox(generate_key())
+    row = AiBackendConfig(
+        id=1, backend="anthropic", base_url="https://api.anthropic.com", model="m",
+        secret_enc=box.encrypt(KEY),
+    )  # fmt: skip
+    assert bc.validate(data(api_key="", base_url=typed), row)[0] == "https://api.anthropic.com"
+    # a row saved by an earlier version, not normalised, compares equal too
+    old = AiBackendConfig(
+        id=1, backend="anthropic", base_url="https://API.anthropic.com:443", model="m",
+        secret_enc=box.encrypt(KEY),
+    )  # fmt: skip
+    assert bc.validate(data(api_key="", base_url=""), old)[0] == "https://api.anthropic.com"
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "https://api.anthropic.com:8443",  # another port is another service
+        "https://api.anthropic.com.evil.test",
+        "https://api.anthropic.co",
+        "https://api.anthropic.com:80x",  # not a port
+        "https://api.anthropic.com:99999",
+    ],
+)
+def test_a_different_effective_destination_still_asks_for_the_key(typed: str) -> None:
+    box = SecretBox(generate_key())
+    row = AiBackendConfig(
+        id=1, backend="anthropic", base_url="https://api.anthropic.com", model="m",
+        secret_enc=box.encrypt(KEY),
+    )  # fmt: skip
+    with pytest.raises(bc.BackendFormError):
+        bc.validate(data(api_key="", base_url=typed), row)
+
+
+def test_normalisation_of_the_external_url() -> None:
+    from ztnms.modules.ai.inference import valid_external_url
+
+    assert valid_external_url("https://API.Example.test:443/") == "https://api.example.test"
+    assert valid_external_url("https://api.example.test:8443") == "https://api.example.test:8443"
+    assert valid_external_url("https://[::1]:443") == "https://[::1]"
+    assert valid_external_url("https://[::1]:8443") == "https://[::1]:8443"
+    assert valid_external_url("http://api.example.test") is None
+    assert valid_external_url("https://api.example.test:abc") is None
+
+
 def test_build_decrypts_the_key_and_fails_closed() -> None:
     box = SecretBox(generate_key())
     row = AiBackendConfig(

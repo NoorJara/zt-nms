@@ -383,13 +383,21 @@ def valid_ollama_url(raw: str) -> str | None:
 
 
 def valid_external_url(raw: str) -> str | None:
-    """HTTPS only (the key travels in a header): ``https://host[:port]`` or None."""
+    """HTTPS only (the key travels in a header): normalised ``https://host[:port]`` or None.
+
+    The host is lower-cased and the default port 443 dropped, so two spellings of the same
+    destination give the same value (the stored key follows the destination, not the spelling)."""
     url = urlsplit(raw.strip())
     if url.scheme != "https" or not url.hostname or url.path not in ("", "/"):
         return None
     if url.query or url.fragment or url.username or url.password:
         return None
-    return f"https://{url.netloc}"
+    try:
+        port = url.port
+    except ValueError:
+        return None
+    host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname  # hostname is lower-case
+    return f"https://{host}" if port in (None, 443) else f"https://{host}:{port}"
 
 
 def backend_from(settings: Settings | None) -> Backend | None:

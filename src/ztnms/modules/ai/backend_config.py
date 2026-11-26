@@ -94,7 +94,8 @@ def validate(data: BackendInput, row: AiBackendConfig | None) -> tuple[str, str]
             raise BackendFormError("La credencial tiene un formato inválido (8-300 caracteres).")
     elif row is None or row.secret_enc is None or row.backend != ANTHROPIC:
         raise BackendFormError("Falta la credencial de la API.")
-    elif row.base_url != base:  # a stored key is never re-sent to a different host
+    elif (valid_external_url(row.base_url) or row.base_url) != base:
+        # a stored key is never re-sent to a different destination (spelling does not matter)
         raise BackendFormError("Cambió el servidor: vuelva a escribir la credencial.")
     return base, data.model
 
