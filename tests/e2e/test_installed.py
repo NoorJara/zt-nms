@@ -206,6 +206,9 @@ def test_fresh_install(base_url: str) -> None:
     modules = {m["name"] for m in about["modules"]}
     assert {"poller", "alerting"} <= modules  # M6/M7 are active in the default installation
     check_alerting(admin)
+    check_assistant(
+        base_url, admin, os.environ["ZTNMS_E2E_ADMIN"], admin_new, _csrf(admin.get("/").text)
+    )
     check_inventory(admin, _csrf(admin.get("/").text))
     tag = check_documents(op, op_csrf)
     check_mibs(admin, _csrf(admin.get("/").text))
@@ -227,6 +230,42 @@ def check_alerting(admin: httpx.Client) -> None:
     assert "cpu.usage" in page.text  # alerts/default.yaml travelled in the image
     assert admin.get("/m/alerting/traps").status_code == 200
     assert "Alertas activas" in admin.get("/ui/home/panels").text
+
+
+def check_assistant(
+    base_url: str, admin: httpx.Client, user: str, password: str, csrf: str
+) -> None:
+    """M15 in a clean install (``ai`` is in the factory modules): the assistant answers with rules
+    (there is no model server in the product), the briefing and the engine settings page exist, and
+    signing in lands on the briefing."""
+    page = admin.get("/m/ai/assistant")
+    assert page.status_code == 200
+    assert "Asistente operacional" in page.text
+    assert (
+        "no configurado" in page.text
+    )  # the model option is offered but off: no backend installed
+    ask = admin.post(
+        "/api/v1/ai/ask", json={"question": "estado general"}, headers={"X-CSRF-Token": csrf}
+    )
+    assert ask.status_code == 200, ask.text
+    assert ask.json()["provider"] == "rules"
+    briefing = admin.get("/api/v1/ai/briefing")
+    assert briefing.status_code == 200
+    assert all(c["kind"] != "confirmed" for c in briefing.json()["claims"])
+    settings = admin.get("/m/ai/settings")
+    assert settings.status_code == 200
+    assert "Motor del asistente" in settings.text
+    tools = admin.post(
+        "/api/v1/ai/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    names = {t["name"] for t in tools.json()["result"]["tools"]}
+    assert {"node_status", "sql_query", "docs_search", "event_search", "mib_lookup"} <= names
+    fresh = client(base_url)
+    landed = login(fresh, user, password)
+    assert landed.headers["location"] == "/m/ai/briefing?login=1"
+    assert fresh.get(landed.headers["location"]).status_code == 200
 
 
 # --- M3: documents, MIBs, backups, audit ----------------------------------------------------
@@ -442,7 +481,8 @@ def test_data_after_upgrade(base_url: str) -> None:
         c = client(base_url)
         r = login(c, name, password)
         assert r.status_code == 303, f"{name} cannot log in after upgrade"
-        assert r.headers["location"] == "/"
+        # with the ``ai`` module (factory since 0.15.0) signing in opens the proactive briefing
+        assert r.headers["location"] in {"/", "/m/ai/briefing?login=1"}
 
     admin = client(base_url)
     login(admin, *state["admin"])
@@ -458,6 +498,8 @@ def test_data_after_upgrade(base_url: str) -> None:
 
     # New schema (0003 inventory) works on the upgraded database; new modules were enabled.
     check_inventory(admin, _csrf(admin.get("/").text))
+    if "ai" in ready["modules"]:  # the installer moved the factory default list to the new one
+        check_assistant(base_url, admin, *state["admin"], _csrf(admin.get("/").text))
 
     # M3 on upgraded data: the document uploaded before the update is extracted and searchable,
     # the shipped MIBs are loaded and the audit log records the new actions.
