@@ -62,6 +62,7 @@
     {{ kv('Muestras por minuto', n(d, 'samples_per_min')) }}
     {{ kv('Conexiones', n(d, 'connections'), ' (' ~ n(d, 'connections_pct', 0) ~ ' % del máximo)') }}
     {{ kv('Consultas lentas (más de 1 s)', n(d, 'slow_queries')) }}
+    {{ kv('Cola de eventos NOTIFY', n(d, 'notify_queue_pct', 2), ' % de su capacidad') }}
   </tbody></table>
 </section>
 </div>

@@ -1486,3 +1486,18 @@ simulado). Pendiente verificar con una clave real: aceptación de `tool_choice` 
 de herramientas sin declarar en esa última llamada, parámetros de muestreo aceptados por el modelo
 elegido (no se envía `temperature`) y el comportamiento de proxy corporativo (el servicio externo
 respeta `HTTPS_PROXY`; Ollama nunca usa proxy).
+
+
+### ADR-042 · adenda 2026-11-25 · Cierre de las excepciones de M9
+
+**Decisión (tomada sin consulta; revisable).**
+1. **Cola NOTIFY: cerrada.** Nueva métrica `system.db.notify_queue_pct` (`pg_notification_queue_usage()`),
+   visible en la tarjeta de base de datos y juzgada por `selfhealth.health`: advertencia sobre 5 %, degradado sobre
+   20 % (una cola sana está cerca de 0 %; un oyente que dejó de leer la llena hasta que NOTIFY falla). No necesita
+   agente ni servicio nuevo.
+2. **Recursos por contenedor (CPU/RAM vía Docker stats o cAdvisor): aceptada como excepción permanente.** Razón: leerlos
+   exige montar `/var/run/docker.sock` en un contenedor del producto (acceso equivalente a root del anfitrión) o
+   añadir un servicio nuevo (cAdvisor), y ADR-042 fijó «sin agente, sin servicio extra, sin API de Docker». El producto
+   ya muestra los recursos del host en Inicio. Quien necesite CPU/RAM por contenedor puede usar `docker stats` en el
+   servidor o su propio cAdvisor/Prometheus fuera del producto. Se reabre solo si la operación lo pide con una
+   alternativa que no requiera el socket de Docker.

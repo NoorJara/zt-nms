@@ -115,7 +115,11 @@ async def gather_db(db: AsyncSession, settings: Settings) -> Metrics:
         )
     ).one()
     size = (await db.execute(text("SELECT pg_database_size(current_database())"))).scalar_one()
+    # LISTEN/NOTIFY queue (the event bus): fraction of its 8 GB limit in use; a stalled listener
+    # makes it grow until NOTIFY fails (ADR-042 addendum: this exception is now closed)
+    notify = (await db.execute(text("SELECT pg_notification_queue_usage()"))).scalar_one()
     return {
+        "system.db.notify_queue_pct": (round(100.0 * _f(notify), 2), "%"),
         "system.db.samples_per_min": (_f(inserted), "1/min"),
         "system.db.hypertable_bytes": (_f(hyper), "bytes"),
         "system.db.size_bytes": (_f(size), "bytes"),

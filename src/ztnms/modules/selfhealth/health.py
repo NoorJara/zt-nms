@@ -23,6 +23,8 @@ COLLECTOR_STALE_S = 300.0
 WARN_LAG_CYCLES = 1.0
 WARN_UNREACHABLE = 5
 WARN_POOL_PCT = 60.0
+NOTIFY_QUEUE_PCT = 20.0  # a healthy queue is ~0 %: a listener that stopped reading fills it
+WARN_NOTIFY_QUEUE_PCT = 5.0
 WARN_SLOW_QUERIES = 3
 WARN_TRAPD_SILENT_S = 150.0
 
@@ -82,6 +84,11 @@ def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
             bad.append(f"conexiones al {pct:.0f} % del máximo")
         elif pct > WARN_POOL_PCT:
             soon.append(f"conexiones al {pct:.0f} % del máximo")
+        queue = m.get("notify_queue_pct", 0)
+        if queue > NOTIFY_QUEUE_PCT:
+            bad.append(f"cola NOTIFY al {queue:.0f} %: un oyente no está leyendo")
+        elif queue > WARN_NOTIFY_QUEUE_PCT:
+            soon.append(f"cola NOTIFY al {queue:.0f} %")
         if m.get("slow_queries", 0) >= WARN_SLOW_QUERIES:
             soon.append(f"{int(m['slow_queries'])} consultas lentas (más de 1 s)")
     elif subsystem == "trapd" and m.get("expected_sources", 0) > 0:

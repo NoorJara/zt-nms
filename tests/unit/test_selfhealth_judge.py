@@ -51,3 +51,11 @@ def test_warning_is_half_way_to_degraded() -> None:
     assert status == "degraded"
     assert "ciclos" in why[0]
     assert "inalcanzables" in why[1]
+
+
+def test_notify_queue_levels() -> None:
+    assert h.judge("db", {"notify_queue_pct": 0.0})[0] == "ok"
+    assert h.judge("db", {"notify_queue_pct": 6})[0] == "warning"
+    status, why = h.judge("db", {"notify_queue_pct": 25})
+    assert status == "degraded"
+    assert "NOTIFY" in why[0]
