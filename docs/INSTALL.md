@@ -201,6 +201,14 @@ En una actualización `install.sh`:
   series que los nodos; `zt-trapd` guarda sus contadores por minuto en la tabla `system_stat`. El nodo `zt-nms-self` no es un nodo de red: no
   aparece en listas, conteos, exportaciones ni topología.
 
+- **0.15.0 (M13–M15, ADR-081/082):** migraciones **0036** (motor del asistente elegido desde la web, clave cifrada con
+  `ZTNMS_SECRET_KEY`) y **0037** (tablas `legacy_*` de la migración desde Zabbix/PRTG); el instalador las aplica solo. **El módulo
+  `ai` entra en la lista de fábrica** de `ZTNMS_MODULES` (`...,alerting,ai`): si su `.env` conservaba el valor por defecto de 0.13–0.14 el
+  instalador lo actualiza; si lo personalizó, agregue `ai` a mano (`make check-env` imprime la línea). Sin modelo el asistente responde con
+  reglas. Variables nuevas (opcionales): `ZTNMS_AI_BRIEFING_ON_LOGIN` (resumen de inicio tras el login, `true` por defecto) y las de
+  `ZTNMS_AI_*` ya existentes; el motor del modelo (sin modelo, Ollama o API de Anthropic) se elige desde Asistente → «Configurar el motor del
+  modelo» (solo admin), y esa configuración sustituye a las variables. `ztnms check-secrets` cuenta también la clave del motor.
+
 - M12 (fuentes de datos externas, ADR-045): migración 0023 y **módulo nuevo `datasources`** (pestaña «Fuentes de datos», solo admin; secciones de
   transporte en el POP y en el nodo). La lista de fábrica de `ZTNMS_MODULES` pasa a
   `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting`: si la suya seguía en el valor de la versión anterior el
