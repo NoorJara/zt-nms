@@ -3,6 +3,7 @@
 {% block page_class %} home-page{% endblock %}
 {% block head %}
 <script src="/static/js/view_refresh.js?v={{ asset_v }}" defer></script>
+{% if ai_home %}<script src="/static/js/home_chat.js?v={{ asset_v }}" defer></script>{% endif %}
 {% endblock %}
 {% block content %}
 {% if request.query_params.get('changed') %}<p class="alert ok">Contraseña actualizada.</p>{% endif %}
@@ -18,6 +19,17 @@
     {% if can_view_topology %}<a class="button-link" href="/m/topology/">Ver topología</a>{% endif %}
   </div>
 </header>
+<div id="home-failures" hx-get="/ui/home/failures?{{ home_query }}" hx-trigger="every 30s" hx-swap="innerHTML">
+  {% include "_home_failures.html" %}
+</div>
+{% if ai_home %}
+<div id="home-chat" hx-get="/m/ai/home/chat?sitio={{ site_id or '' }}" hx-trigger="load" hx-swap="innerHTML">
+  <p class="muted small">Cargando el asistente…</p>
+</div>
+<div id="home-ai-summary" hx-get="/m/ai/home/summary" hx-trigger="load" hx-swap="innerHTML">
+  <p class="muted small">Calculando el resumen…</p>
+</div>
+{% endif %}
 <div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>

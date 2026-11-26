@@ -42,6 +42,13 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 
 No existen M19 ni sufijos como M0b–M4b, M6b o M7a. Solo hay M5b (topología web, absorbido por M7) y M7b.
 
+## Ronda web (2026-11-26, ADR-083) — pendiente de aceptación visual
+
+Inicio como estado de la red (fallas, pregunta a la IA, resumen), menú persistente y grupo «IA / ML». En `main` y en dev (:8480),
+**sin versión ni bundle**; la demo sigue en `v0.15.4`. Chromium sobre un escenario aislado con datos sintéticos
+(`tests/browser/web_round_flow.py`, escritorio 1440×900 y móvil 390 px): 51 comprobaciones, 0 fallos; capturas en
+`docs/capturas/ronda-web/`. No probado: el chat con un modelo real, ni con datos reales.
+
 ## Salud de las pruebas (medida el 2026-11-26 sobre `64c9b08`)
 
 - **`make test` completo pasa:** 1284 pasadas, 7 omitidas, 6 excluidas (`e2e`, que corren con el bundle instalado), 26 min 24 s,

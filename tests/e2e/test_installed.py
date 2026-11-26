@@ -237,7 +237,7 @@ def check_assistant(
 ) -> None:
     """M15 in a clean install (``ai`` is in the factory modules): the assistant answers with rules
     (there is no model server in the product), the briefing and the engine settings page exist, and
-    signing in lands on the briefing."""
+    signing in opens the network state, which carries the question to the AI and the summary."""
     page = admin.get("/m/ai/assistant")
     assert page.status_code == 200
     assert "Asistente operacional" in page.text
@@ -264,8 +264,10 @@ def check_assistant(
     assert {"node_status", "sql_query", "docs_search", "event_search", "mib_lookup"} <= names
     fresh = client(base_url)
     landed = login(fresh, user, password)
-    assert landed.headers["location"] == "/m/ai/briefing?login=1"
-    assert fresh.get(landed.headers["location"]).status_code == 200
+    assert landed.headers["location"] == "/"
+    assert "home-chat" in fresh.get("/").text
+    assert "chat-form" in fresh.get("/m/ai/home/chat").text
+    assert "Resumen de IA" in fresh.get("/m/ai/home/summary").text
 
 
 # --- M3: documents, MIBs, backups, audit ----------------------------------------------------
@@ -481,7 +483,7 @@ def test_data_after_upgrade(base_url: str) -> None:
         c = client(base_url)
         r = login(c, name, password)
         assert r.status_code == 303, f"{name} cannot log in after upgrade"
-        # with the ``ai`` module (factory since 0.15.0) signing in opens the proactive briefing
+        # a server upgraded with ZTNMS_AI_BRIEFING_ON_LOGIN=true in its .env keeps the briefing
         assert r.headers["location"] in {"/", "/m/ai/briefing?login=1"}
 
     admin = client(base_url)

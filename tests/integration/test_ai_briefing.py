@@ -45,18 +45,20 @@ def sign_in(client: TestClient, username: str) -> Any:
     )
 
 
-def test_login_lands_on_the_briefing_only_when_ai_is_loaded_and_enabled(
+def test_login_opens_the_network_state_unless_the_briefing_is_asked_for(
     settings: Settings,
 ) -> None:
     user = make_user(settings, UserRole.VIEWER)
-    with client_for(settings, load_modules(MODS)) as client:
-        assert sign_in(client, user).headers["location"] == "/m/ai/briefing?login=1"
-    with client_for(settings, load_modules(["about", "snmp", "discovery"])) as client:
-        assert sign_in(client, user).headers["location"] == "/"  # no ai module: unchanged
-    off = settings.model_copy(update={"ai_briefing_on_login": False})
-    with client_for(off, load_modules(MODS)) as client:
+    assert Settings.model_fields["ai_briefing_on_login"].default is False
+    default = settings.model_copy(update={"ai_briefing_on_login": False})
+    with client_for(default, load_modules(MODS)) as client:
         assert sign_in(client, user).headers["location"] == "/"
-    with client_for(settings, load_modules(MODS)) as client:
+    on = settings.model_copy(update={"ai_briefing_on_login": True})
+    with client_for(on, load_modules(MODS)) as client:
+        assert sign_in(client, user).headers["location"] == "/m/ai/briefing?login=1"
+    with client_for(on, load_modules(["about", "snmp", "discovery"])) as client:
+        assert sign_in(client, user).headers["location"] == "/"  # no ai module: unchanged
+    with client_for(on, load_modules(MODS)) as client:
         page = client.get("/login")
         explicit = client.post(
             "/login",

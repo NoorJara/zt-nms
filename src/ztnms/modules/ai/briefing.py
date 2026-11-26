@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from ztnms.core.models import Alert, CatalogItem, Event, MonitoredItem, Node
 from ztnms.core.roles import UserRole
@@ -31,23 +31,23 @@ from ztnms.modules.ai.model import (
 SCAN_ITEMS = 20  # gauge items inspected for anomalies: bounded work at every login
 EVENT_HOURS = 12
 SEVERITY_ORDER = ("critical", "major", "warning", "minor", "info")
+SEVERITY_ES = {"critical": "crítica", "warning": "aviso", "info": "informativa"}
+STATE_ES = {"active": "pendiente", "acknowledged": "reconocida", "resolved": "resuelta"}
 
 
-async def _nodes(ctx: tools.Ctx, report: Report) -> None:
+async def _nodes(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> None:
     if not ctx.can("core.inventory.view"):
         report.missing.append("Nodos: su rol no tiene permiso para esta fuente.")
         return
-    rows = (
-        await ctx.db.execute(
-            select(Node.mon_status, func.count())
-            .where(Node.origin != "internal")
-            .group_by(Node.mon_status)
-        )
-    ).all()
+    stmt = select(Node.mon_status, func.count()).where(Node.origin != "internal")
+    if site_id:
+        stmt = stmt.where(Node.site_id == site_id)
+    rows = (await ctx.db.execute(stmt.group_by(Node.mon_status))).all()
     counts = {str(status or "unknown"): int(n) for status, n in rows}
     total = sum(counts.values())
     if not total:
-        report.claims.append(Claim("No hay nodos registrados todavía.", UNKNOWN, "insufficient"))
+        empty = "El sitio no tiene nodos." if site_id else "No hay nodos registrados todavía."
+        report.claims.append(Claim(empty, UNKNOWN, "insufficient"))
         return
     down = counts.get("down", 0)
     text = f"{total} nodos: " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())) + "."
@@ -58,23 +58,17 @@ async def _nodes(ctx: tools.Ctx, report: Report) -> None:
         report.checks.append(Check("Ver los nodos sin respuesta", "/inventory/nodes?status=down"))
 
 
-async def _alerts(ctx: tools.Ctx, report: Report) -> None:
+async def _alerts(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> None:
     reason = tools.denial(ctx, "alerts")
     if reason:
         report.missing.append(reason)
         return
-    rows = (
-        (
-            await ctx.db.execute(
-                select(Alert)
-                .where(Alert.state != "resolved")
-                .order_by(Alert.opened_at.desc())
-                .limit(200)
-            )
+    stmt = select(Alert).where(Alert.state != "resolved")
+    if site_id:  # a loop incident has no node: its dedup key carries the site
+        stmt = stmt.outerjoin(Node, Node.id == Alert.node_id).where(
+            or_(Node.site_id == site_id, Alert.dedup_key.like(f"trap:loop:{site_id}:%"))
         )
-        .scalars()
-        .all()
-    )
+    rows = (await ctx.db.execute(stmt.order_by(Alert.opened_at.desc()).limit(200))).scalars().all()
     if not rows:
         e = ctx.ev("briefing", OBSERVED, "No hay alertas abiertas.", "alert", None)
         report.evidence.append(e)
@@ -86,7 +80,8 @@ async def _alerts(ctx: tools.Ctx, report: Report) -> None:
     ordered = sorted(
         by.items(), key=lambda kv: SEVERITY_ORDER.index(kv[0]) if kv[0] in SEVERITY_ORDER else 9
     )
-    text = f"{len(rows)} alertas abiertas: " + ", ".join(f"{n} {s}" for s, n in ordered) + "."
+    parts = ", ".join(f"{n} de severidad {SEVERITY_ES.get(s, s)}" for s, n in ordered)
+    text = f"{len(rows)} alertas abiertas: {parts}."
     e = ctx.ev("briefing", OBSERVED, text, "alert", rows[0].last_seen_at, href="/m/alerting/")
     report.evidence.append(e)
     report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
@@ -95,24 +90,24 @@ async def _alerts(ctx: tools.Ctx, report: Report) -> None:
         item = ctx.ev(
             "briefing",
             OBSERVED,
-            f"Alerta {a.severity} «{a.title[:120]}» ({a.state}).",
+            f"Alerta de severidad {SEVERITY_ES.get(a.severity, a.severity)} "
+            f"«{a.title[:120]}» ({STATE_ES.get(a.state, a.state)}).",
             "alert",
             a.opened_at,
-            href="/m/alerting/",
+            href=f"/m/alerting/alert/{a.id}",
         )
         report.evidence.append(item)
         report.claims.append(Claim(item.text, OBSERVED, PROBABLE, (item.id,)))
 
 
-async def _events(ctx: tools.Ctx, report: Report) -> None:
+async def _events(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> None:
     if not ctx.can("core.inventory.view"):
         return
     since = ctx.now - timedelta(hours=EVENT_HOURS)
-    rows = (
-        await ctx.db.execute(
-            select(Event.severity, func.count()).where(Event.at >= since).group_by(Event.severity)
-        )
-    ).all()
+    stmt = select(Event.severity, func.count()).where(Event.at >= since)
+    if site_id:
+        stmt = stmt.join(Node, Node.id == Event.node_id).where(Node.site_id == site_id)
+    rows = (await ctx.db.execute(stmt.group_by(Event.severity))).all()
     if not rows:
         return
     total = sum(int(n) for _, n in rows)
@@ -126,27 +121,33 @@ async def _events(ctx: tools.Ctx, report: Report) -> None:
     report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
 
 
-async def _anomalies(ctx: tools.Ctx, report: Report) -> None:
+async def _anomalies(
+    ctx: tools.Ctx,
+    report: Report,
+    site_id: int | None = None,
+    node_id: int | None = None,
+) -> None:
     """Operators and above: gauge series whose last value departs by the consensus of detectors."""
     if not ctx.role.at_least(UserRole.OPERATOR) or tools.denial(ctx, "anomaly"):
         return
-    ids = (
-        (
-            await ctx.db.execute(
-                select(CatalogItem.id)
-                .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
-                .join(Node, Node.id == CatalogItem.node_id)
-                .where(
-                    Node.origin != "internal",  # the NMS's own series belong to «Sistema», not here
-                    MonitoredItem.enabled,
-                    CatalogItem.gone_at.is_(None),
-                    CatalogItem.value_type == "gauge",
-                    MonitoredItem.last_at.is_not(None),
-                )
-                .order_by(MonitoredItem.last_at.desc())
-                .limit(SCAN_ITEMS)
-            )
+    stmt = (
+        select(CatalogItem.id)
+        .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+        .join(Node, Node.id == CatalogItem.node_id)
+        .where(
+            Node.origin != "internal",  # the NMS's own series belong to «Sistema», not here
+            MonitoredItem.enabled,
+            CatalogItem.gone_at.is_(None),
+            CatalogItem.value_type == "gauge",
+            MonitoredItem.last_at.is_not(None),
         )
+    )
+    if site_id:
+        stmt = stmt.where(Node.site_id == site_id)
+    if node_id:
+        stmt = stmt.where(Node.id == node_id)
+    ids = (
+        (await ctx.db.execute(stmt.order_by(MonitoredItem.last_at.desc()).limit(SCAN_ITEMS)))
         .scalars()
         .all()
     )

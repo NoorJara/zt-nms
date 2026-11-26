@@ -556,3 +556,51 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .app-clock { font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--muted); padding: .1rem .55rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .form label.check { flex-direction: row; align-items: flex-start; gap: .5rem; font-weight: 400; }
 .ai-test-form { margin-top: 1rem; }
+
+/* Home: failures, the question to the AI and the summary */
+.app-sidebar-layout:has(.app-sidebar:not(.sidebar-collapsed)) { --sidebar-width: 224px; }
+.app-sidebar:not(.sidebar-collapsed) { box-shadow: none; }
+.app-sidebar .nav-menu a.active { font-weight: 700; box-shadow: inset 3px 0 0 var(--nav-focus); }
+.home-failures, .home-chat, .home-summary { margin: 0 0 .9rem; padding-block: .8rem; }
+.home-block-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; }
+.home-block-head :is(h2, p) { margin: 0 0 .4rem; }
+.home-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; margin-bottom: .5rem; }
+.home-filters label { display: grid; gap: .1rem; font-size: .85rem; font-weight: 600; }
+.home-failures-scroll { max-height: 14.8rem; overflow-y: auto; }
+/* «.link» is drawn for the dark sidebar: inside the page it needs the page's link colour */
+.page button.link { color: var(--accent); }
+.home-failures-table td { padding-block: .3rem; }
+.home-failures-table thead th { position: sticky; top: 0; background: var(--surface-subtle); }
+.home-attention { display: inline-block; padding: 0 .45em; border: 1px solid var(--control-border); border-radius: 3px; font-weight: 650; }
+.home-attention-active { background: var(--err-bg); border-color: var(--err); color: var(--err); }
+.home-attention-acknowledged { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.home-attention-resolved { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.home-states-note { margin: .35rem 0 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.chat-scope { margin: 0 0 .4rem; }
+.chat-log { position: relative; max-height: 11rem; overflow-y: auto; }
+.chat-log:empty { display: none; }
+.chat-turn { border-left: 4px solid var(--accent); background: var(--surface-subtle); padding: .4rem .75rem; margin-bottom: .5rem; overflow-wrap: anywhere; }
+.chat-turn p { margin: .15rem 0; }
+.chat-asked { font-weight: 700; }
+.chat-ref { display: inline-block; margin-right: .5rem; font-size: .85rem; }
+.chat-form { display: grid; gap: .45rem; }
+.chat-question { display: grid; gap: .1rem; font-weight: 600; }
+.chat-question textarea { width: 100%; font: inherit; padding: .3rem .55rem; border: 1px solid var(--control-border); border-radius: var(--radius); resize: vertical; }
+.chat-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; }
+.chat-actions label { display: grid; gap: .1rem; font-size: .85rem; font-weight: 600; }
+#chat-status:empty { display: none; }
+.chat-needs { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; border: 1px solid var(--warn); background: var(--warn-bg); border-radius: var(--radius); padding: .5rem .75rem; margin-bottom: .5rem; }
+.chat-needs[hidden] { display: none; }
+.chat-needs p { width: 100%; margin: 0; }
+.chat-needs label { display: grid; gap: .15rem; font-weight: 650; }
+.home-summary-list { margin: 0; padding-left: 1.1rem; }
+.home-summary-list li { margin-bottom: .25rem; overflow-wrap: anywhere; }
+.home-summary-list a { margin-left: .4rem; font-size: .85rem; }
+@media (max-width: 48rem) {
+  .home-failures-scroll { max-height: 28rem; }
+  .chat-log { max-height: 22rem; }
+  .home-filters label, .home-filters select { width: 100%; }
+}
+/* a touch screen keeps «hover» where the last tap was: only the current page stays highlighted */
+@media (hover: none) { .app-sidebar .nav a:not(.active):hover { background: transparent; } }

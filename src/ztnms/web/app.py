@@ -113,6 +113,7 @@ def _asset_version() -> str:
         "js/pop_map.js",
         "js/nav.js",
         "js/view_refresh.js",
+        "js/home_chat.js",
         "js/cli_console.js",
         "js/credential_picker.js",
     ):
@@ -130,7 +131,8 @@ NAV_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
                     "/m/discovery/nodes/new", "/m/discovery/bulk", "/inventory/credentials")),
     ("Monitoreo", ("/inventory/policies", "/policies", "/m/alerting/")),
     ("Transporte", ("/m/topology/", "/m/datasources/")),
-    ("Operación", ("/m/validators/", "/m/mibdb/", "/m/cli/", "/documents", "/m/ai/", "/events")),
+    ("IA / ML", ("/m/ai/assistant", "/m/ai/", "/m/ai/briefing", "/documents", "/m/ai/settings")),
+    ("Operación", ("/m/validators/", "/m/mibdb/", "/m/cli/", "/events")),
     ("Sistema", ("/m/selfhealth/", "/admin/users", "/admin/audit", "/admin/backups", "/m/about/")),
 )  # fmt: skip
 NAV_FIRST = ("/",)  # loose, before the groups
@@ -159,16 +161,31 @@ def nav_menu(items: list[NavItem], path: str) -> list[dict[str, Any]]:
     active = _active_path(items, path)
     by_path = {i.path: i for i in items}
 
+    # without the AI module «Documentos» stays where it was, instead of alone in an «IA / ML» group
+    with_ai = any(p.startswith("/m/ai/") for p in by_path)
+    groups = [
+        (label, paths if with_ai else tuple(p for p in paths if p != "/documents"))
+        for label, paths in NAV_GROUPS
+    ]
+    if not with_ai:
+        groups = [
+            (label, (*paths, "/documents") if label == "Operación" else paths)
+            for label, paths in groups
+        ]
+    renamed = {"/m/selfhealth/": "Salud"}
+    if with_ai:
+        renamed["/documents"] = "Documentos (RAG)"
+
     def leaf(i: NavItem) -> dict[str, Any]:
         return {
-            "label": "Salud" if i.path == "/m/selfhealth/" else i.label,
+            "label": renamed.get(i.path, i.label),
             "path": i.path,
             "active": i.path == active,
         }
 
     out: list[dict[str, Any]] = [leaf(by_path[p]) for p in NAV_FIRST if p in by_path]
     used = set(NAV_FIRST)
-    for label, paths in NAV_GROUPS:
+    for label, paths in groups:
         children = [leaf(by_path[p]) for p in paths if p in by_path]
         used |= set(paths)
         if children:  # a group with nothing visible for this role is not drawn

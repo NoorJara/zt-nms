@@ -15,7 +15,7 @@
 </head>
 <body{% if user %} class="app-sidebar-layout"{% endif %}{% if csrf_token %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
 {% if user %}
-{% set nav_icons = {'Inicio': 'home', 'Inventario': 'inventory', 'Monitoreo': 'monitor', 'Transporte': 'topology', 'Operación': 'operation', 'Sistema': 'settings'} %}
+{% set nav_icons = {'Inicio': 'home', 'Inventario': 'inventory', 'Monitoreo': 'monitor', 'Transporte': 'topology', 'IA / ML': 'layers', 'Operación': 'operation', 'Sistema': 'settings'} %}
 <header class="topbar app-sidebar sidebar-collapsed" id="app-sidebar">
   <div class="sidebar-head">
     <button id="app-nav-toggle" type="button" aria-controls="app-sidebar-content" aria-expanded="false" aria-label="Mostrar navegación" title="Mostrar navegación">{{ icon("menu") }}</button>
@@ -25,8 +25,8 @@
   <nav class="nav" id="app-nav" aria-label="Navegación principal">
     {% for item in nav %}
     {% if item.children %}
-    <details name="app-nav-groups" class="nav-group{% if item.active %} active{% endif %}">
-      <summary title="{{ item.label }}" aria-expanded="false"><span class="nav-icon" aria-hidden="true">{{ icon(nav_icons.get(item.label, "unknown")) }}</span><span class="nav-label">{{ item.label }}</span></summary>
+    <details name="app-nav-groups" class="nav-group{% if item.active %} active{% endif %}"{% if item.active %} open{% endif %}>
+      <summary title="{{ item.label }}" aria-expanded="{{ 'true' if item.active else 'false' }}"><span class="nav-icon" aria-hidden="true">{{ icon(nav_icons.get(item.label, "unknown")) }}</span><span class="nav-label">{{ item.label }}</span></summary>
       <div class="nav-menu">
         {% for c in item.children %}<a href="{{ c.path }}"{% if c.active %} class="active" aria-current="page"{% endif %}>{{ c.label }}</a>{% endfor %}
       </div>

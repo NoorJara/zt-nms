@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   var home = document.getElementById("home-panels");
+  var failures = document.getElementById("home-failures");
   var progress = document.getElementById("import-progress");
   var notice = document.getElementById("import-progress-notice");
 
@@ -15,8 +16,8 @@
       }
       if (detail.xhr.status === 200) { notice.hidden = true; }
     }
-    if ((home && detail.target === home || progress && detail.target === progress) &&
-        detail.target.contains(document.activeElement)) {
+    if ((home && detail.target === home || failures && detail.target === failures ||
+        progress && detail.target === progress) && detail.target.contains(document.activeElement)) {
       detail.shouldSwap = false;
     }
   });

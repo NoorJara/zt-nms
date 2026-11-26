@@ -1606,3 +1606,24 @@ efectivo** (host sin distinguir mayúsculas, puerto 443 implícito o explícito)
 sigue exigiendo reingresarla. (3) **ntfy:** el contrato ya se cumplía (`tick()` captura `HTTPError`, no marca el envío y registra el
 fallo sin datos sensibles); solo se añadió el código HTTP al log.
 
+## ADR-083 · 2026-11-26 · aceptada · Ronda web: Inicio como estado de la red, pregunta a la IA y menú persistente
+
+**Contexto:** pedido del usuario sobre la POC (`v0.15.4`, que se conserva en la demo).
+**Decisiones:**
+1. **Inicio abre la sesión.** `ZTNMS_AI_BRIEFING_ON_LOGIN` pasa a **false** por defecto (un `.env` con `true` conserva el salto al
+   resumen). El resumen (reglas, sin modelo) se muestra en Inicio con su fecha y enlaces a la evidencia.
+2. **Fallas = alertas.** Inicio lista las alertas abiertas y las resueltas en 24 h (filtro de 7 días), pendientes primero, con dónde,
+   desde cuándo, severidad, atención y responsable. Estados que se guardan: **pendiente (`active`), reconocida (`acknowledged`) y
+   resuelta (`resolved`)**. «Tomada» y «en revisión» **no existen** y no se inventan; añadirlos pide un modelo y una migración.
+3. **Pregunta a la IA** (`/api/v1/ai/chat`, permiso `ai.view`, auditada como `ai.ask`): alcance toda la red, sitio filtrado o falla
+   elegida; pide equipo, interfaz o routers OSPF solo si la pregunta los necesita (reglas de texto en `ai/chat.py`, no un modelo).
+   Reutiliza las herramientas de lectura, el agente MCP y las reglas de evidencia. Sin modelo responde con un cuadro del alcance y dice
+   que no interpreta la pregunta libre. Con modelo, el agente puede leer fuera del alcance elegido: la respuesta lo advierte.
+4. **Conversación en el navegador** (`sessionStorage`, por usuario y pestaña; se borra al salir): el refresco de 30 s, un filtro o
+   recargar la redibujan sin volver a preguntar. No se guarda en el servidor (sin migración); no sigue a otro dispositivo.
+5. **Menú:** el grupo de la página actual llega abierto desde el servidor; en escritorio la barra expandida se recuerda (`localStorage`)
+   y empuja el contenido en vez de taparlo; tocar la página ya no la cierra. En móvil sigue siendo un cajón que arranca cerrado y al
+   abrirlo muestra el grupo activo desplegado.
+6. **Grupo «IA / ML»** (solo con el módulo `ai`): Asistente operacional, Anomalías (antes «Análisis asistido»), Resumen de IA,
+   Documentos (RAG) y Motor del asistente (admin). **No hay pantalla de «conectores de IA»**: el motor es lo único configurable.
+

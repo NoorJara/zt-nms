@@ -1,0 +1,15 @@
+<section class="card home-summary" aria-labelledby="h-summary">
+  <div class="home-block-head">
+    <h2 id="h-summary">Resumen de IA</h2>
+    <p class="muted small">Calculado el {{ computed.strftime('%Y-%m-%d %H:%M') }} UTC con reglas, sin modelo.</p>
+  </div>
+  <ul class="home-summary-list">
+    {% set links = {} %}{% for e in report.evidence %}{% set _ = links.update({e.id: e.href}) %}{% endfor %}
+    {% for c in report.claims %}
+    <li><span class="ai-tag">{{ c.kind_label }}</span> {{ c.text }}
+      {% for r in c.refs %}{% if links.get(r) %}<a href="{{ links[r] }}">Ver evidencia {{ r }}</a>{% endif %}{% endfor %}</li>
+    {% else %}<li class="muted">{{ report.summary }}</li>{% endfor %}
+  </ul>
+  {% if report.missing %}<p class="muted small">{{ report.missing | join(' ') }}</p>{% endif %}
+  <p class="small"><a href="/m/ai/briefing">Abrir el resumen completo con sus fuentes</a></p>
+</section>

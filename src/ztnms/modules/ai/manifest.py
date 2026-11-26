@@ -28,9 +28,9 @@ MODULE = ModuleManifest(
     api_router=_api,
     templates=Path(__file__).resolve().parent / "templates",
     menu=(
-        MenuEntry("Análisis asistido", "/m/ai/", UserRole.VIEWER),
-        MenuEntry("Resumen de inicio", "/m/ai/briefing", UserRole.VIEWER),
         MenuEntry("Asistente operacional", "/m/ai/assistant", UserRole.VIEWER),
+        MenuEntry("Anomalías", "/m/ai/", UserRole.VIEWER),
+        MenuEntry("Resumen de IA", "/m/ai/briefing", UserRole.VIEWER),
         MenuEntry("Motor del asistente", "/m/ai/settings", UserRole.ADMIN),
     ),
     permissions={"ai.view": UserRole.VIEWER, "ai.configure": UserRole.ADMIN},

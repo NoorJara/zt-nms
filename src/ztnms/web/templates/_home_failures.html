@@ -1,0 +1,51 @@
+{% from "_node_ident.html" import node_ident %}
+{% macro age(s) -%}{% if s >= 172800 %}{{ s // 86400 }} d{% elif s >= 3600 %}{{ s // 3600 }} h{% elif s >= 60 %}{{ s // 60 }} min{% else %}{{ s }} s{% endif %}{%- endmacro %}
+{% set severities = {'critical': 'Crítica', 'warning': 'Aviso', 'info': 'Informativa'} %}
+<section class="card home-failures" aria-labelledby="h-failures">
+  <div class="home-block-head">
+    <h2 id="h-failures">Fallas recientes y pendientes</h2>
+    {% if failures_allowed %}
+    <p class="muted small">Pendientes {{ failures.counts.pendientes }} · Reconocidas {{ failures.counts.reconocidas }} · Resueltas en 7 días {{ failures.counts.resueltas }}</p>
+    {% endif %}
+  </div>
+  {% if not failures_enabled %}
+  <p class="muted">El módulo de alertas está desactivado.</p>
+  {% elif not failures_allowed %}
+  <p class="muted">Su rol no tiene permiso para ver las alertas.</p>
+  {% else %}
+  <form method="get" action="/" class="home-filters">
+    <label>Estado
+      <select name="ver">{% for key, label in failure_views.items() %}<option value="{{ key }}"{% if failures.view == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </label>
+    <label>Sitio
+      <select name="sitio"><option value="">Todos los sitios</option>{% for id, name in sites_list %}<option value="{{ id }}"{% if site_id == id %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit">Filtrar</button>
+    <a href="/m/alerting/" class="small">Abrir Alertas</a>
+  </form>
+  {% if failures.rows %}
+  <div class="home-failures-scroll" tabindex="0" role="region" aria-label="Lista de fallas">
+  <table class="table fit home-failures-table">
+    <thead><tr><th>Severidad</th><th>Qué pasó</th><th>Dónde</th><th>Desde</th><th>Atención</th><th>Responsable</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for f in failures.rows %}
+    <tr data-failure="{{ f.id }}" data-state="{{ f.state }}">
+      <td data-label="Severidad" class="nb"><span class="lv {{ 'lv-down' if f.severity == 'critical' else 'lv-warn' if f.severity == 'warning' else 'lv-na' }}">{{ severities.get(f.severity, f.severity) }}</span></td>
+      <td data-label="Qué pasó"><a href="/m/alerting/alert/{{ f.id }}">{{ f.title }}</a></td>
+      <td data-label="Dónde"><span class="stack">{% if f.node_id %}{{ node_ident(f.node_id, f.node_name, f.node_ip) }}{% else %}<span>Sin nodo asociado</span>{% endif %}<span class="sub">{{ f.site or 'sitio desconocido' }}</span></span></td>
+      <td data-label="Desde" class="sm"><span class="stack"><span>{{ f.since.strftime('%m-%d %H:%M') }} UTC</span><span class="sub">hace {{ age(f.age_s) }}</span></span></td>
+      <td data-label="Atención" class="nb"><span class="home-attention home-attention-{{ f.state }}">{{ f.attention }}</span></td>
+      <td data-label="Responsable" class="sm">{{ f.responsible or 'No consta' }}</td>
+      <td data-label="IA" class="nb">{% if ai_home %}<button type="button" class="link" data-ask-failure="{{ f.id }}" data-failure-title="{{ f.title }}">Preguntar</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if failures.total > failures.rows | length %}<p class="muted small">Se muestran {{ failures.rows | length }} de {{ failures.total }}.</p>{% endif %}
+  {% else %}
+  <p class="muted">No hay fallas {{ 'en este sitio ' if site_id else '' }}con este filtro.</p>
+  {% endif %}
+  <p class="muted small home-states-note">zt-nms guarda tres estados de atención: pendiente, reconocida y resuelta.</p>
+  {% endif %}
+</section>

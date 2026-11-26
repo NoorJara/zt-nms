@@ -5,12 +5,15 @@ from __future__ import annotations
 import secrets
 from datetime import UTC, datetime
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 
 from ztnms.core import auth, node_interfaces
 from ztnms.core.logging import get_logger
+from ztnms.core.models import Site
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -121,6 +124,46 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
     }
 
 
+async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str, Any]:
+    """The failures block of the home page and its filters (view and site), from the query."""
+    from ztnms.core import dashboard
+
+    state = get_state(request)
+    role = UserRole(info.user.role)
+    needed = state.permissions.get("alerting.view")
+    enabled = state.modules.get("alerting") is not None
+    allowed = enabled and needed is not None and role.at_least(needed)
+    raw_site = request.query_params.get("sitio", "")
+    sites = (await db.execute(select(Site.id, Site.name).order_by(Site.name))).all()
+    site_id = next((i for i, _ in sites if str(i) == raw_site), None)
+    view = request.query_params.get("ver", "recientes")
+    data = (
+        await dashboard.failures(db, view=view, site_id=site_id)
+        if allowed
+        else {"view": "recientes", "rows": [], "counts": {}, "total": 0}
+    )
+    query = urlencode({"ver": data["view"], **({"sitio": site_id} if site_id else {})})
+    ai_needed = state.permissions.get("ai.view")
+    return {
+        "failures": data,
+        "failure_views": dashboard.FAILURE_VIEWS,
+        "failures_enabled": enabled,
+        "failures_allowed": allowed,
+        "sites_list": sites,
+        "site_id": site_id,
+        "home_query": query,
+        "ai_home": "ai" in state.modules.names
+        and ai_needed is not None
+        and role.at_least(ai_needed),
+    }
+
+
+@router.get("/ui/home/failures")
+async def home_failures(request: Request, db: DB, info: CurrentSession) -> Response:
+    """HTMX fragment, refreshed every 30 s. It never calls the assistant."""
+    return render(request, "_home_failures.html", info, **await _failures(request, db, info))
+
+
 @router.get("/")
 async def home(request: Request, db: DB, info: CurrentSession) -> Response:
     state = get_state(request)
@@ -133,6 +176,7 @@ async def home(request: Request, db: DB, info: CurrentSession) -> Response:
         can_add=state.modules.get("discovery") is not None
         and role.at_least(state.permissions["core.inventory.edit"]),
         can_view_topology=topology_role is not None and role.at_least(topology_role),
+        **await _failures(request, db, info),
         **await _panels(request, db, info),
     )
 

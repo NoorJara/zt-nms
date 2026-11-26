@@ -1,0 +1,378 @@
+"""«Ask the AI about your network»: the home page's general question over the assistant.
+
+It adds no data source and no new power: it chooses the scope (whole network, one site or one
+failure), asks for a device, an interface or an OSPF destination only when the question needs it,
+and answers with the same read-only tools, evidence rules and model agent as the assistant. Without
+a model the answer is a rule-based picture of the scope: it does not interpret free text, and says
+so. Nothing here runs on a page refresh: only an explicit question reaches this module.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeComponent, Site
+from ztnms.modules.ai import agent, briefing, engine, safety, tools
+from ztnms.modules.ai.inference import Backend, InferenceError
+from ztnms.modules.ai.model import (
+    IMPORTED,
+    INDETERMINATE,
+    INSUFFICIENT,
+    OBSERVED,
+    PROBABLE,
+    UNKNOWN,
+    Claim,
+    Report,
+    verify,
+)
+
+MAX_OPTIONS = 200
+MAX_DOWN = 8
+_OSPF = re.compile(r"\bospf\b|\b(ruta|camino)\b.{0,40}\b(hacia|hasta|entre|desde|destino)\b", re.I)
+_THAT_DEVICE = re.compile(
+    r"\b(este|ese|el|del|al)\s+(equipo|nodo|router|switch)\b(?!\s+de\s+red)", re.I
+)
+_THAT_PORT = re.compile(
+    r"\b(esta|esa|la|de la)\s+(interfaz|interface)\b|\b(este|ese)\s+puerto\b", re.I
+)
+_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+
+
+class ChatAsk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=2, max_length=300)
+    alert_id: int | None = Field(default=None, ge=1, le=2147483647)
+    site_id: int | None = Field(default=None, ge=1, le=2147483647)
+    node_id: int | None = Field(default=None, ge=1, le=2147483647)
+    interface: str | None = Field(default=None, max_length=255)
+    ospf_origin: str | None = Field(default=None, max_length=15)
+    ospf_target: str | None = Field(default=None, max_length=15)
+    mode: Literal["rules", "agent"] = "rules"
+
+
+class NotAllowedError(RuntimeError):
+    """The chosen scope needs a permission this user lacks."""
+
+
+class NotFoundError(RuntimeError):
+    """The chosen failure, site or node does not exist."""
+
+
+@dataclass(slots=True)
+class Choice:
+    label: str
+    alert: Alert | None = None
+    site: Site | None = None
+    node: Node | None = None
+    interface: str | None = None
+    ospf: tuple[str, str] | None = None
+
+
+def _address(text: str | None) -> str | None:
+    try:
+        return str(ipaddress.IPv4Address((text or "").strip()))
+    except ValueError:
+        return None
+
+
+async def _inventory(ctx: tools.Ctx, site_id: int | None) -> list[Node]:
+    if not ctx.can("core.inventory.view"):
+        return []
+    stmt = select(Node).where(Node.origin != "internal").order_by(Node.id)
+    if site_id:
+        stmt = stmt.where(Node.site_id == site_id)
+    return list((await ctx.db.execute(stmt.limit(5000))).scalars())
+
+
+def _mentioned(question: str, nodes: list[Node]) -> list[Node]:
+    """Nodes whose management IP or full name appears in the question."""
+    text = question.casefold()
+    addresses = set(_IPV4.findall(question))
+    hits = []
+    for n in nodes:
+        name = (n.shown_name or "").casefold()
+        named = len(name) > 2 and re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)
+        if named or str(n.mgmt_ip) in addresses:
+            hits.append(n)
+    return hits
+
+
+async def _interfaces(ctx: tools.Ctx, node_id: int) -> list[str]:
+    rows = await ctx.db.execute(
+        select(NodeComponent.key)
+        .where(
+            NodeComponent.node_id == node_id,
+            NodeComponent.kind == "interface",
+            NodeComponent.valid_to.is_(None),
+        )
+        .order_by(NodeComponent.key)
+        .limit(MAX_OPTIONS)
+    )
+    return [str(k) for k in rows.scalars()]
+
+
+def _node_field(nodes: list[Node], why: str) -> dict[str, object]:
+    return {
+        "field": "node_id",
+        "label": "Equipo",
+        "why": why,
+        "options": [
+            {"value": n.id, "label": f"{n.shown_name or 'nombre pendiente'} · {n.mgmt_ip}"}
+            for n in nodes[:MAX_OPTIONS]
+        ],
+    }
+
+
+async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, object]]]:
+    """The scope of the question and what is still needed to answer it (usually nothing)."""
+    choice = Choice(label="Toda la red")
+    if ask.alert_id:
+        if tools.denial(ctx, "alerts"):
+            raise NotAllowedError("Su rol o la instalación no permiten consultar alertas.")
+        choice.alert = await ctx.db.get(Alert, ask.alert_id)
+        if choice.alert is None:
+            raise NotFoundError("La falla seleccionada ya no existe.")
+        choice.label = f"Falla #{choice.alert.id}: {safety.clean(choice.alert.title)[:80]}"
+    elif ask.site_id:
+        choice.site = await ctx.db.get(Site, ask.site_id)
+        if choice.site is None:
+            raise NotFoundError("El sitio filtrado ya no existe.")
+        choice.label = f"Sitio {choice.site.name}"
+
+    scoped = await _inventory(ctx, choice.site.id if choice.site else None)
+    needs: list[dict[str, object]] = []
+    wanted = ask.node_id or (choice.alert.node_id if choice.alert else None)
+    if wanted and ctx.can("core.inventory.view"):
+        node = await ctx.db.get(Node, wanted)
+        if node is not None and node.origin != "internal":
+            choice.node = node
+        elif ask.node_id:
+            raise NotFoundError("El equipo elegido ya no existe.")
+    if choice.node is None and choice.alert is None:
+        hits = _mentioned(ask.question, scoped)
+        if len(hits) == 1:
+            choice.node = hits[0]
+        elif len(hits) > 1 and (_THAT_PORT.search(ask.question) or len(hits) > 2):
+            needs.append(_node_field(hits, "La pregunta nombra varios equipos."))
+
+    if _OSPF.search(ask.question):
+        found = [a for a in map(_address, _IPV4.findall(ask.question)) if a]
+        origin = _address(ask.ospf_origin) or (found[0] if len(found) > 1 else None)
+        target = _address(ask.ospf_target) or (found[1] if len(found) > 1 else None)
+        if origin and target:
+            choice.ospf = (origin, target)
+        elif not tools.denial(ctx, "ospf"):
+            needs.append(
+                {
+                    "field": "ospf",
+                    "label": "Routers OSPF de origen y destino (IPv4)",
+                    "why": "La ruta se calcula entre dos routers de la captura OSPF guardada.",
+                }
+            )
+    device = _THAT_DEVICE.search(ask.question)
+    port = _THAT_PORT.search(ask.question)
+    if (device or port) and choice.node is None and not needs and ctx.can("core.inventory.view"):
+        needs.append(
+            _node_field(scoped, "La pregunta se refiere a un equipo que no está indicado.")
+        )
+    if port and choice.node is not None:
+        names = await _interfaces(ctx, choice.node.id)
+        lowered = ask.question.casefold()
+        choice.interface = ask.interface if ask.interface in names else None
+        if choice.interface is None:
+            named = [n for n in names if n.casefold() in lowered]
+            choice.interface = max(named, key=len) if named else None
+        if choice.interface is None and names:
+            needs.append(
+                {
+                    "field": "interface",
+                    "label": "Interfaz",
+                    "why": f"¿Cuál interfaz de {choice.node.shown_name or choice.node.mgmt_ip}?",
+                    "options": [{"value": n, "label": n} for n in names],
+                }
+            )
+    if choice.node is not None:
+        choice.label += f" · equipo {choice.node.shown_name or choice.node.mgmt_ip}"
+    if choice.interface:
+        choice.label += f" · interfaz {choice.interface}"
+    return choice, needs
+
+
+# --- rule-based answers ----------------------------------------------------------------------
+
+
+async def _down_interfaces(ctx: tools.Ctx, report: Report, site_id: int | None) -> None:
+    if not ctx.can("core.inventory.view"):
+        return
+    stmt = (
+        select(Node, NodeComponent.key, MonitoredItem.last_text, MonitoredItem.last_at)
+        .join(CatalogItem, CatalogItem.node_id == Node.id)
+        .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+        .join(NodeComponent, NodeComponent.id == CatalogItem.component_id)
+        .where(
+            Node.origin != "internal",
+            CatalogItem.metric_key == "if.oper_status",
+            CatalogItem.gone_at.is_(None),
+            MonitoredItem.enabled,
+            MonitoredItem.last_text.is_not(None),
+            MonitoredItem.last_text != "up",
+        )
+        .order_by(MonitoredItem.last_at.desc())
+        .limit(MAX_DOWN)
+    )
+    if site_id:
+        stmt = stmt.where(Node.site_id == site_id)
+    for node, key, state, at in (await ctx.db.execute(stmt)).all():
+        text = (
+            f"{tools.node_name(node)}: interfaz {safety.clean(key)} en estado {state} "
+            "(última lectura guardada)."
+        )
+        e = ctx.ev(
+            "interfaces", OBSERVED, text, "monitored_item.last_text", at,
+            href=f"/inventory/nodes/{node.id}/data",
+        )  # fmt: skip
+        report.evidence.append(e)
+        report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
+
+
+async def _documents(ctx: tools.Ctx, report: Report, question: str) -> None:
+    reason = tools.denial(ctx, "docs")
+    if reason:
+        report.missing.append(reason)
+        return
+    out = await tools.docs(ctx, safety.clean(question))
+    report.evidence.extend(out.evidence)
+    report.missing.extend(out.missing)
+    for e in out.evidence:
+        if not e.suspicious:
+            report.claims.append(
+                Claim(
+                    f"Documentación ({e.source}): «{e.text}». No verifica el estado de la red.",
+                    IMPORTED,
+                    INDETERMINATE,
+                    (e.id,),
+                )
+            )
+
+
+def _alert_claim(ctx: tools.Ctx, report: Report, alert: Alert) -> None:
+    states = briefing.STATE_ES
+    who = alert.resolved_by if alert.state == "resolved" else alert.acked_by
+    text = (
+        f"Falla seleccionada #{alert.id}: «{safety.clean(alert.title)}», severidad "
+        f"{briefing.SEVERITY_ES.get(alert.severity, alert.severity)}, "
+        f"{states.get(alert.state, alert.state)}"
+        f"{f' por {who}' if who and who != 'auto' else ''}, abierta el "
+        f"{alert.opened_at:%Y-%m-%d %H:%M} UTC."
+    )
+    e = ctx.ev(
+        "alerts", OBSERVED, text, "alert", alert.last_seen_at,
+        href=f"/m/alerting/alert/{alert.id}",
+    )  # fmt: skip
+    report.evidence.append(e)
+    report.claims.insert(0, Claim(text, OBSERVED, PROBABLE, (e.id,)))
+
+
+async def rules_answer(ctx: tools.Ctx, choice: Choice, question: str) -> Report:
+    node = choice.node
+    if node is not None:
+        origin, target = choice.ospf or (None, None)
+        report, _ = await engine.ask(
+            ctx,
+            engine.Scope(
+                node.id,
+                choice.alert.item_id if choice.alert else None,
+                safety.clean(question),
+                origin,
+                target,
+            ),
+        )
+        await briefing._anomalies(ctx, report, node_id=node.id)
+        if choice.interface:  # keep the other interfaces out of the answer
+            report.claims = [
+                c
+                for c in report.claims
+                if not c.text.startswith("Interfaz ")
+                or c.text.startswith(f"Interfaz {safety.clean(choice.interface)} ")
+            ]
+    else:
+        report = Report(scope={"chat": True}, summary="")
+        site_id = choice.site.id if choice.site else None
+        if choice.alert is None:
+            await briefing._nodes(ctx, report, site_id)
+            await briefing._alerts(ctx, report, site_id)
+            await _down_interfaces(ctx, report, site_id)
+            await briefing._events(ctx, report, site_id)
+            await briefing._anomalies(ctx, report, site_id=site_id)
+        if choice.ospf and not tools.denial(ctx, "ospf"):
+            out = await tools.ospf(ctx, *choice.ospf)
+            report.evidence.extend(out.evidence)
+            report.missing.extend(out.missing)
+            if out.evidence:
+                last = out.evidence[-1]
+                report.claims.append(Claim(last.text, OBSERVED, INDETERMINATE, (last.id,)))
+        await _documents(ctx, report, question)
+        report.provider = "rules"
+        report.tools = list(dict.fromkeys(e.tool for e in report.evidence))
+    if choice.alert is not None:
+        _alert_claim(ctx, report, choice.alert)
+    report.missing.append(
+        "Respuesta con reglas, sin modelo: reúne la evidencia del alcance, pero no interpreta "
+        "la pregunta libre."
+    )
+    verify(report)
+    known = [c for c in report.claims if c.kind != UNKNOWN]
+    if known:
+        report.summary = known[0].text
+        if len(known) > 1:
+            report.summary += f" Además, {len(known) - 1} hallazgo(s) con evidencia."
+    else:
+        report.summary = "Datos insuficientes: no hay evidencia guardada para este alcance."
+        report.confidence = INSUFFICIENT
+    return report
+
+
+async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk) -> Report:
+    """The agent's answer when asked for and available; otherwise the rules, saying why."""
+    if ask.mode != "agent":
+        return await rules_answer(ctx, choice, ask.question)
+    reason = "el asistente con modelo no está configurado"
+    if backend is not None:
+        context = f"[Alcance elegido por el operador: {choice.label[:90]}] "
+        try:
+            report = await agent.run_agent(
+                ctx,
+                backend,
+                context + ask.question,
+                node_id=choice.node.id if choice.node else None,
+            )
+            if choice.alert is not None:
+                _alert_claim(ctx, report, choice.alert)
+                verify(report)
+            if choice.alert is not None or choice.site is not None:
+                report.missing.append(
+                    "El modelo puede consultar datos fuera del alcance elegido: revise las citas."
+                )
+            return report
+        except (InferenceError, agent.McpError) as exc:
+            reason = str(exc)
+    report = await rules_answer(ctx, choice, ask.question)
+    report.missing.insert(0, f"Se respondió con reglas sin modelo: {reason}.")
+    return report
+
+
+__all__ = [
+    "ChatAsk",
+    "Choice",
+    "NotAllowedError",
+    "NotFoundError",
+    "answer",
+    "choose",
+    "rules_answer",
+]

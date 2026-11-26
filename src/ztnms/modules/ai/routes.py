@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ztnms.core import auth, doc_search
 from ztnms.core.models import CatalogItem, MonitoredItem, Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import assistant, tools
+from ztnms.modules.ai import assistant, home, tools
 from ztnms.web.app import render
 from ztnms.web.deps import DB, get_state, require_permission
 
@@ -20,6 +20,8 @@ pages = APIRouter()
 api = APIRouter()
 pages.include_router(assistant.pages)
 api.include_router(assistant.api)
+pages.include_router(home.pages)
+api.include_router(home.api)
 
 
 def _permit(request: Request, info: auth.SessionInfo, permission: str) -> None:
