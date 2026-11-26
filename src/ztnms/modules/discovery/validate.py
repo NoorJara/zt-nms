@@ -86,6 +86,26 @@ def _label_object(table: TableSpec) -> tuple[str, str] | None:
     return None
 
 
+def _from_text(source: str, table: TableSpec, module: str, obj: str, dirs: list[Path]) -> str:
+    """Fallback for a MIB that does not compile: resolve the object from the MIB's text."""
+    from ztnms.modules.discovery import textmib
+
+    defs = textmib.load_with_imports(dirs, module)
+    if obj not in defs:
+        return f"SKIP {source}:{table.id}: MIB {module} not available locally"
+    oid = textmib.resolve(obj, defs)
+    if oid is None:
+        return f"SKIP {source}:{table.id}: {module}::{obj} found, its parents are not available"
+    entry_ok = table.entry in (oid, f"{oid}.1")
+    names = textmib.column_names(obj, table.columns, defs)
+    cols = ", ".join(f"{c}={n}" for c, n in names.items())
+    return (
+        f"{'OK  ' if entry_ok else 'FAIL'} {source}:{table.id}: {module}::{obj} = {oid} (text)"
+        + ("" if entry_ok else f" (entry {table.entry})")
+        + (f" · columns: {cols}" if cols else "")
+    )
+
+
 def check_mib_names(tables: list[tuple[str, TableSpec]], mib_dirs: list[Path]) -> list[str]:
     """Problems found; tables whose MIB is not available locally are reported as unchecked."""
     from ztnms.modules.mibdb.compiler import compile_modules
@@ -104,7 +124,7 @@ def check_mib_names(tables: list[tuple[str, TableSpec]], mib_dirs: list[Path]) -
         if isinstance(data, str):
             data = json.loads(data)
         if not data:
-            lines.append(f"SKIP {source}:{table.id}: MIB {module} not available locally")
+            lines.append(_from_text(source, table, module, obj, mib_dirs))
             continue
         node = data.get(obj)
         if not node:
