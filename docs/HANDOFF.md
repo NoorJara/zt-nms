@@ -33,10 +33,12 @@ revisión pendientes para Antigravity).
 
 - Rama `main`, **sin remoto configurado** (el usuario lo agregará). Cuando exista: `git remote add origin <url>`,
   `git push -u origin main` y `git push origin --tags`. Nunca `git push` sin que el usuario lo pida.
-- Versión vigente: tag **`v0.15.0`** sobre `a886ef7` (M13–M15). `v0.14.0` (`730c19e`) no se mueve.
-- Bundle certificado: `dist/zt-nms-0.15.0-offline.tar.gz` (1 101 922 849 bytes, SHA-256
-  `38adf21760189f46ed764a9dc36e9e14ba82229e08247e68ccec575111747495`), construido desde el commit del tag. `make test-install`
-  PASS y `make test-upgrade` PASS desde `0.13.0-rc.2` y desde `0.14.0`. **Sin certificar:** actualización desde 0.12.0,
+- Versión vigente: tag **`v0.15.1`** sobre `8ad5e67` (corrige que las llamadas salientes con credencial siguieran redirecciones HTTP;
+  ADR-082, adenda final). `v0.15.0` (`a886ef7`) conserva ese defecto y `v0.14.0` (`730c19e`) no se mueve; ninguno de los dos se retag.
+- Bundle certificado: `dist/zt-nms-0.15.1-offline.tar.gz` (1 101 921 400 bytes, SHA-256
+  `d7e216fb8c3905a9d1499d03d4aea8348886016e498bd1e03761b63be12b27dc`), construido desde el commit del tag. `make test-install`
+  PASS y `make test-upgrade` PASS desde `0.15.0` y desde `0.14.0` (no se repitió desde `0.13.0-rc.2`: 0.15.1 no cambia migraciones
+  ni instalador respecto de 0.15.0, que sí lo pasó). Bundle de 0.15.0: 1 101 922 849 bytes, SHA-256 `38adf217…7495`. **Sin certificar:** actualización desde 0.12.0,
   rollback de versión, interrupción abrupta durante la restauración.
 - `ZTNMS_MODULES` de fábrica: `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting,ai`
   (`make check-env` compara con el `.env`). Cadena Alembic del núcleo hasta `0037`.
