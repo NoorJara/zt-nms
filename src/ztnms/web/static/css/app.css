@@ -586,7 +586,8 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .chat-scope { margin: 0 0 .4rem; }
 .chat-log { position: relative; max-height: 24rem; overflow-y: auto; }
-.chat-detail summary { cursor: pointer; font-weight: 650; }
+.chat-detail summary, .chat-remarks summary { cursor: pointer; font-weight: 650; }
+.chat-log:has(.chat-detail[open]) { max-height: 38rem; }
 .chat-evidence, .chat-claims { padding-left: 1.2rem; }
 .chat-evidence li { margin-bottom: .4rem; }
 .chat-missing { margin: .3rem 0; padding-left: 1.1rem; }

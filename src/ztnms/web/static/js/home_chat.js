@@ -37,15 +37,6 @@
     });
     var more = el("details", "chat-detail");
     more.appendChild(el("summary", null, "Evidencia (" + report.evidence.length + ")"));
-    if (claims.length) {
-      var found = el("ul", "chat-claims");
-      claims.forEach(function (claim) {
-        var item = el("li", null, claim.text + " ");
-        item.appendChild(el("span", "muted small", "[" + claim.refs.join(", ") + "]"));
-        found.appendChild(item);
-      });
-      more.appendChild(found);
-    }
     var list = el("ol", "chat-evidence");
     report.evidence.forEach(function (source) {
       var item = el("li");
@@ -64,6 +55,19 @@
     });
     more.appendChild(list);
     parent.appendChild(more);
+    if (claims.length) {  // below the evidence and folded: they must not hide what backs the answer
+      var remarks = el("details", "chat-remarks");
+      remarks.appendChild(el("summary", null, (report.provider.indexOf("llm:") === 0 ?
+        "Observaciones del modelo" : "Otros hallazgos") + " (" + claims.length + ")"));
+      var found = el("ul", "chat-claims");
+      claims.forEach(function (claim) {
+        var item = el("li", null, claim.text + " ");
+        item.appendChild(el("span", "muted small", "[" + claim.refs.join(", ") + "]"));
+        found.appendChild(item);
+      });
+      remarks.appendChild(found);
+      parent.appendChild(remarks);
+    }
     if (report.missing.length) {
       var gaps = el("ul", "chat-missing muted small");
       report.missing.forEach(function (text) { gaps.appendChild(el("li", null, text)); });

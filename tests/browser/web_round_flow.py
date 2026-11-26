@@ -135,6 +135,12 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
         f"each evidence is readable and linked ({len(texts)})",
     )
     ok(len(asked) == 1, f"one question, one request: {len(asked)}")
+    first = evidence.nth(min(1, evidence.count() - 1)).bounding_box()
+    log = page.locator(".chat-log").bounding_box()
+    ok(
+        first is not None and log is not None and first["y"] < log["y"] + log["height"],
+        "the evidence is in view when unfolded",
+    )
     page.fill("#chat-question", "¿Qué otras fallas hay en ese sitio?")
     shot(panel, path=f"{SHOTS}/panel-respuesta.png")
 
