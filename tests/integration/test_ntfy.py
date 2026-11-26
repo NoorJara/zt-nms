@@ -170,3 +170,47 @@ def test_message_text() -> None:
     assert (title, prio) == ("zt-nms", "urgent")
     assert body == "Alertas activas: 2 críticas, 1 informativas."
     assert notify.message(notify.Counts(0, 3, 0))[2] == "high"
+
+
+async def test_a_redirecting_ntfy_url_fails_visibly_without_sending_the_token_elsewhere(
+    fac: async_sessionmaker[AsyncSession], server: tuple[str, Recorder]
+) -> None:
+    """Notifier.tick() catches the HTTPError of a 3xx: the send counts as failed (retried on the
+    next pass), nothing reaches the redirect target, and the log says the code but not the token."""
+    from structlog.testing import capture_logs
+
+    target_url, target = server
+    source_hits: list[str] = []
+
+    class Redirecting(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            source_hits.append(self.headers.get("Authorization", ""))
+            self.send_response(307)
+            self.send_header("Location", f"{target_url}/elsewhere")
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    src = http.server.HTTPServer(("127.0.0.1", 0), Redirecting)
+    threading.Thread(target=src.serve_forever, daemon=True).start()
+    try:
+        await _open(fac, "a", "critical")
+        n = notify.Notifier(
+            fac,
+            settings_for(
+                f"http://127.0.0.1:{src.server_address[1]}", ntfy_token=SecretStr("tk_x1")
+            ),
+        )
+        with capture_logs() as logs:
+            assert await n.tick() is False
+    finally:
+        src.shutdown()
+        src.server_close()
+    assert source_hits == ["Bearer tk_x1"]  # the configured server did get the request
+    assert target.requests == []  # the redirect target got nothing, so no token either
+    assert "counts" not in (n.last or {})  # not marked as sent: retried on the next pass
+    failed = [e for e in logs if e["event"] == "ntfy_failed"]
+    assert [(e["error"], e["status"]) for e in failed] == [("HTTPError", 307)]
+    assert "tk_x1" not in repr(logs)
+    assert "elsewhere" not in repr(logs)

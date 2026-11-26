@@ -144,7 +144,13 @@ class Notifier:
                     self.settings.ntfy_token.get_secret_value(),
                 )
             except (urllib.error.URLError, OSError, ValueError) as exc:
-                log.warning("ntfy_failed", error=type(exc).__name__)  # no URL, no topic in logs
+                # no URL, no topic, no token in logs; the HTTP code says WHY (a 3xx means the
+                # configured URL redirects: it is not followed, use the final URL)
+                log.warning(
+                    "ntfy_failed",
+                    error=type(exc).__name__,
+                    status=exc.code if isinstance(exc, urllib.error.HTTPError) else None,
+                )
                 return False
             if not 200 <= int(status) < 300:
                 log.warning("ntfy_failed", status=int(status))

@@ -1599,3 +1599,10 @@ verificación del certificado TLS. Consecuencia: **esta lectura ya no usa proxy 
 directa; un proxy resolvería por su cuenta). Queda abierto, por decisión de protocolo, que PRTG envía el token en la query de la
 URL: usar HTTPS hacia PRTG (los registros de un proxy o del servidor pueden conservarlo).
 
+**Adenda (2026-11-26, `v0.15.4`; hallazgos medios y bajo de la revisión de Antigravity).** (1) **PRTG fuera de la POC:** su hallazgo
+(clave en la query) queda **pendiente y sin tocar**; se documentó que el manual de Paessler admite `Authorization: Bearer`, y el trabajo
+hecho se conserva en la rama `wip/prtg-cabecera-fuera-de-alcance`. (2) **Clave del asistente:** la clave guardada sigue al **destino
+efectivo** (host sin distinguir mayúsculas, puerto 443 implícito o explícito), no a la grafía de la URL; cambiar host o puerto efectivo
+sigue exigiendo reingresarla. (3) **ntfy:** el contrato ya se cumplía (`tick()` captura `HTTPError`, no marca el envío y registra el
+fallo sin datos sensibles); solo se añadió el código HTTP al log.
+

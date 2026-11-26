@@ -99,7 +99,16 @@ Para cada puerta: **qué**, **dónde**, **invariantes que deben cumplirse**, **q
 | Severidad | Hallazgo | Archivo:línea (copia) | Estado |
 |---|---|---|---|
 | Alta | `base_url` solo restringe IP **literales**; un nombre DNS que resuelva a link-local pasa | `legacy_api.py:42` | **Corregido en `v0.15.3`** (se valida la IP resuelta y la conexión se fija a ella) |
-| Media | PRTG envía el token en la query de la URL (puede quedar en registros de proxies o del servidor) | `legacy_api.py:174` | Abierto; PRTG lo exige. Recomendación: HTTPS hacia PRTG (documentado en ADR-082, adenda) |
-| Media | La clave guardada se compara con el destino como texto (mayúsculas, puerto 443 explícito) y obliga a reingresarla | `inference.py:385`, `backend_config.py:97` | Abierto; sin verificar por mí |
-| Baja | `notify._post` propaga `HTTPError` (`Notifier.tick()` ya lo captura) | `notify.py:86` | Abierto |
+| Media | PRTG envía el token en la query de la URL (puede quedar en registros de proxies o del servidor) | `legacy_api.py:174` | **Pendiente, fuera del alcance de la POC** (decisión del usuario, 2026-11-26). El código y los datos de PRTG no se tocaron en `v0.15.4`. Lo averiguado: el manual de Paessler documenta `Authorization: Bearer <clave>` además de `apitoken=` (no dice desde qué versión). El trabajo ya hecho (cabecera primero, retroceso a `apitoken` solo ante 401/403, redacción del token en errores, con sus pruebas) **quedó preservado y sin integrar** en la rama `wip/prtg-cabecera-fuera-de-alcance` (commit `cab3bdf`) por si PRTG vuelve al alcance. Mientras tanto, usar HTTPS hacia PRTG: la clave viaja en la URL y puede quedar en el registro de un proxy o del servidor |
+| Media | La clave guardada se compara con el destino como texto (mayúsculas, puerto 443 explícito) y obliga a reingresarla | `inference.py:385`, `backend_config.py:97` | **Confirmado y corregido en `v0.15.4`**: `valid_external_url` normaliza (host en minúsculas, sin `:443`) y se normaliza también la fila guardada por versiones anteriores. Otro host o puerto efectivo sigue exigiendo la clave |
+| Baja | `notify._post` propaga `HTTPError` (`Notifier.tick()` ya lo captura) | `notify.py:86` | **Cerrado con evidencia** (contrato ya cumplido): `HTTPError` es `URLError`, `tick()` lo captura, no marca el envío como hecho (reintenta) y registra `ntfy_failed` sin URL, tema ni token. Único ajuste en `v0.15.4`: el log incluye el código HTTP (un 3xx indica que la URL redirige). `_post` no se encapsuló, para no ocultar el error al único llamador |
+
+### Evidencia de los hallazgos de `v0.15.4`
+- **Clave del asistente:** `tests/unit/test_ai_backends.py` (4 grafías del mismo destino conservan la clave, incluida una fila antigua sin
+  normalizar; 5 destinos distintos o puertos inválidos la exigen; normalización de `valid_external_url`). Se comprobó antes de corregir que
+  las grafías fallaban.
+- **ntfy:** `tests/integration/test_ntfy.py::test_a_redirecting_ntfy_url_fails_visibly…` (307 a través de `Notifier.tick()`: el destino de
+  la redirección recibe 0 solicitudes, el estado no se marca como enviado, el log trae `HTTPError` y 307 pero ni el token ni la URL de destino).
+- **Historia de `v0.15.4`:** una primera versión incluía PRTG; al excluirlo del alcance se rehízo desde `3e1c5f1` (el tag local, nunca
+  publicado, se recreó). La rama `wip/prtg-cabecera-fuera-de-alcance` conserva esa primera línea.
 
