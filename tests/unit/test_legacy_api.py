@@ -112,3 +112,49 @@ def test_a_normal_address_keeps_its_prefix() -> None:
         legacy_api.base_url("https://nms.example.test/zabbix/") == "https://nms.example.test/zabbix"
     )
     assert legacy_api.base_url("http://10.0.0.5:8080") == "http://10.0.0.5:8080"
+
+
+def test_redirects_are_refused_and_the_token_never_reaches_the_target() -> None:
+    """A 302 from the source must not be followed (it would skip the destination checks)."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen: list[str] = []
+
+    class Target(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.headers.get("Authorization", ""))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args: object) -> None:
+            return None
+
+    target = HTTPServer(("127.0.0.1", 0), Target)
+
+    class Source(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/x")
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            return None
+
+    source = HTTPServer(("127.0.0.1", 0), Source)
+    for srv in (target, source):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(legacy_api.LegacyApiError, match="redirección"):
+            legacy_api._urllib(
+                "GET",
+                f"http://127.0.0.1:{source.server_port}/a",
+                None,
+                {"Authorization": "Bearer secret-token"},
+                5.0,
+            )
+    finally:
+        source.shutdown()
+        target.shutdown()
+    assert seen == []

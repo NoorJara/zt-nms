@@ -36,12 +36,15 @@ Para cada puerta: **qué**, **dónde**, **invariantes que deben cumplirse**, **q
 - **Decisión consciente a revisar:** **no** se bloquean loopback ni rangos privados, porque el origen legítimo (un Zabbix/PRTG
   interno) vive justo ahí. ¿Es aceptable para un endpoint solo admin, o debe haber lista de destinos permitidos?
 - **Probado:** `tests/integration/test_legacy_api.py`, `test_legacy_sync.py` con transporte simulado.
-- **HALLAZGO CONFIRMADO (2026-11-26, sin corregir):** `_urllib` (`legacy_api.py:48-58`) usa `urllib.request.urlopen`, que **sigue
-  redirecciones HTTP** por defecto. Un servidor de origen (o un intermediario) que responda 301/302 hace que la petición vaya a
-  otro destino **sin pasar por la validación de `base_url`** (p. ej. link-local `169.254.169.254`), y `urllib` reenvía las
-  cabeceras de la petición original, incluida la del token. Corrección propuesta (pendiente de aprobación del usuario): un
-  `HTTPRedirectHandler` que rechace toda redirección (`LegacyApiError`) y un test. Afecta a `v0.15.0` ya certificada, así que
-  la corrección iría en una versión nueva.
+- **HALLAZGO CONFIRMADO Y CORREGIDO en `v0.15.1` (2026-11-26):** `_urllib` usaba `urlopen`, que sigue redirecciones: un 301/302
+  del origen saltaba la validación de `base_url` y `urllib` reenviaba las cabeceras (token incluido) al nuevo destino. Ahora un
+  `HTTPRedirectHandler` rechaza toda redirección y la lectura falla con «el servidor respondió con una redirección; no se
+  sigue». Test: `tests/unit/test_legacy_api.py::test_redirects_are_refused_and_the_token_never_reaches_the_target` (servidor
+  local real que redirige a otro; comprueba que el destino no recibe nada). **`v0.15.0` conserva el defecto**; su bundle no
+  debe usarse para esta función. El mismo patrón estaba en `modules/ai/inference.py` (`_urllib_http`: el opener seguía redirecciones y reenviaba `x-api-key`);
+  se corrigió igual y se probó (`test_ai_backends.py::test_model_http_does_not_follow_redirects_nor_forward_the_key`). Queda
+  `alerting/notify.py` (ntfy, `urlopen`): destino fijado por el administrador en el `.env`, sin credencial de terceros más allá
+  del token ntfy; **no corregido, para que Antigravity opine**.
 - **No probado:** contra un Zabbix o PRTG reales; resolución DNS que apunte a
   link-local tras validar el nombre (la comprobación es sobre IP literal).
 

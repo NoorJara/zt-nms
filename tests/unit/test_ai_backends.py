@@ -16,6 +16,7 @@ from ztnms.modules.ai.inference import (
     AnthropicBackend,
     InferenceError,
     OllamaBackend,
+    _urllib_http,
     anthropic_messages,
 )
 
@@ -263,3 +264,48 @@ async def test_forced_answer_declares_the_tools_the_history_already_used() -> No
     names = [t["name"] for t in seen["body"]["tools"]]
     assert names == ["answer", "a"]
     assert seen["body"]["tool_choice"] == {"type": "tool", "name": "answer"}
+
+
+def test_model_http_does_not_follow_redirects_nor_forward_the_key() -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen: list[str] = []
+
+    class Target(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            seen.append(self.headers.get("x-api-key", ""))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args: object) -> None:
+            return None
+
+    target = HTTPServer(("127.0.0.1", 0), Target)
+
+    class Source(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.send_response(307)
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/x")
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            return None
+
+    source = HTTPServer(("127.0.0.1", 0), Source)
+    for srv in (target, source):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        status, _ = _urllib_http(
+            "POST",
+            f"http://127.0.0.1:{source.server_port}/a",
+            {},
+            5.0,
+            {"x-api-key": "sk-secret"},
+        )
+    finally:
+        source.shutdown()
+        target.shutdown()
+    assert status == 307
+    assert seen == []

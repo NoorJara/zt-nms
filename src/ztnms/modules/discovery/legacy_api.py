@@ -5,7 +5,8 @@ understands, so a live import and an offline one go through one conversion. Only
 made (Zabbix ``host.get`` / ``item.get``; PRTG ``table.json``). The token is used for the request
 and never stored, logged or returned. The caller decides who may run this: it makes a network
 request to an address the operator typed, so it is for administrators and refuses link-local and
-unspecified addresses.
+unspecified addresses. HTTP redirects are refused (they would bypass that check and carry the
+token).
 """
 
 from __future__ import annotations
@@ -47,14 +48,27 @@ def base_url(raw: str) -> str:
     return f"{url.scheme}://{url.netloc}{url.path.rstrip('/')}"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect: it would skip the destination checks of ``base_url`` and urllib
+    would forward the request headers, token included, to the new host."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _urllib(
     method: str, url: str, body: bytes | None, headers: dict[str, str], timeout: float
 ) -> tuple[int, Any]:
     request = urllib.request.Request(url, data=body, method=method, headers=headers)  # noqa: S310
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310
+        with _OPENER.open(request, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read(8_000_000) or b"null")
     except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            raise LegacyApiError("el servidor respondió con una redirección; no se sigue") from None
         return exc.code, None
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise LegacyApiError(f"el servidor no responde ({type(exc).__name__})") from None

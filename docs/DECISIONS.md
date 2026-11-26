@@ -1579,3 +1579,9 @@ desde `0.13.0-rc.2` PASS (elegida como en 0.14.0: es la línea con bundle, insta
 entorno de 0.12.0 sigue sin existir) y desde `0.14.0` PASS (la ruta real de un cliente actual). La primera construcción se descartó
 sin entregarla por dos defectos hallados en la verificación en Chromium (series internas en el resumen de inicio; isolation forest
 sin aislar el punto evaluado); el tag `v0.15.0`, que nunca se había publicado, se recreó sobre el commit corregido.
+
+**Adenda (2026-11-26, `v0.15.1`).** Revisando la lectura por API de M14 se halló que `urllib` seguía redirecciones HTTP: una
+respuesta 3xx saltaba la validación de destino de `base_url` y reenviaba al nuevo host las cabeceras con el token (Zabbix/PRTG)
+o `x-api-key` (motor del asistente). Decisión: **ninguna llamada saliente con credencial sigue redirecciones**; un 3xx es un
+error («el servidor respondió con una redirección; no se sigue»). Aplicado en `legacy_api._urllib` y
+`ai/inference._urllib_http`, con una prueba cada una contra un servidor local que redirige. `v0.15.0` conserva el defecto.

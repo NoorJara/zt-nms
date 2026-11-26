@@ -69,6 +69,13 @@ Http = Callable[[str, str, dict[str, Any] | None, float], tuple[int, Any]]
 HttpH = Callable[[str, str, dict[str, Any] | None, float, dict[str, str]], tuple[int, Any]]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: urllib would forward the headers (``x-api-key``) to the new host."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
 def _urllib_http(
     method: str,
     url: str,
@@ -90,7 +97,10 @@ def _urllib_http(
         headers={"Content-Type": "application/json", **(headers or {})},
     )
     # A LAN service (Ollama) never goes through a proxy; an external API honours the environment's.
-    opener = urllib.request.build_opener(*(() if proxy else (urllib.request.ProxyHandler({}),)))
+    handlers: tuple[Any, ...] = (_NoRedirect(),) + (
+        () if proxy else (urllib.request.ProxyHandler({}),)
+    )
+    opener = urllib.request.build_opener(*handlers)
     try:
         with opener.open(request, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read() or b"null")
