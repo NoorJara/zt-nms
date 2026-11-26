@@ -1,7 +1,7 @@
 """SNMP client benchmark (ADR on the SNMP library). LAB ONLY.
 
 Starts a temporary container ``zt-lab-bench`` (zt-lab/snmpsim image) on zt-lab-sim with N
-simulated nodes on 172.31.10.30.. (one snmpsim engine each, real recordings in rotation, plus one
+simulated nodes on 172.31.10.40.. (one snmpsim engine each, real recordings in rotation, plus one
 v3 user per node with an explicit context), then measures from this host the CPU, memory and
 latency of the pysnmp client polling N nodes x 20 OIDs, for v2c and v3 authPriv, and writes a
 Markdown report.
@@ -39,7 +39,7 @@ from ztnms.modules.snmp.client import SnmpClient  # noqa: E402
 
 CONTAINER = "zt-lab-bench"
 NETWORK = "zt-lab-sim"
-BASE = 30  # 172.31.10.30 .. (reserved static range .2-.127)
+BASE = 40  # 172.31.10.40 .. (static range .2-.127; .30 is zt-lab-neo4j, do not start below 31)
 RECORDINGS = [
     "librenms/vrp_ne8000-m8.snmprec",
     "librenms/vrp_5720.snmprec",

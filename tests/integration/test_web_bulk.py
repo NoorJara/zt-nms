@@ -39,7 +39,7 @@ RECORDINGS = [
 
 
 def _ip(i: int) -> str:
-    return f"172.31.10.{30 + i}"
+    return f"172.31.10.{40 + i}"
 
 
 async def _wait_ready() -> None:
@@ -65,7 +65,7 @@ async def _wait_ready() -> None:
 
 @pytest.fixture(scope="module")
 def fifty_nodes(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
-    """50 temporary simulated nodes on zt-lab-sim (172.31.10.30-79), like `make bench-snmp`."""
+    """50 temporary simulated nodes on zt-lab-sim (172.31.10.40-89), like `make bench-snmp`."""
     conf = tmp_path_factory.mktemp("bulk") / "nodes.conf"
     conf.write_text(
         "".join(
