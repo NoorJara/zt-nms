@@ -33,21 +33,23 @@ revisión pendientes para Antigravity).
 
 - Rama `main`, **sin remoto configurado** (el usuario lo agregará). Cuando exista: `git remote add origin <url>`,
   `git push -u origin main` y `git push origin --tags`. Nunca `git push` sin que el usuario lo pida.
-- Versión vigente: tag **`v0.15.1`** sobre `8ad5e67` (corrige que las llamadas salientes con credencial siguieran redirecciones HTTP;
-  ADR-082, adenda final). `v0.15.0` (`a886ef7`) conserva ese defecto y `v0.14.0` (`730c19e`) no se mueve; ninguno de los dos se retag.
-- Bundle certificado: `dist/zt-nms-0.15.1-offline.tar.gz` (1 101 921 400 bytes, SHA-256
-  `d7e216fb8c3905a9d1499d03d4aea8348886016e498bd1e03761b63be12b27dc`), construido desde el commit del tag. `make test-install`
-  PASS y `make test-upgrade` PASS desde `0.15.0` y desde `0.14.0` (no se repitió desde `0.13.0-rc.2`: 0.15.1 no cambia migraciones
-  ni instalador respecto de 0.15.0, que sí lo pasó). Bundle de 0.15.0: 1 101 922 849 bytes, SHA-256 `38adf217…7495`. **Sin certificar:** actualización desde 0.12.0,
-  rollback de versión, interrupción abrupta durante la restauración.
+- Versión vigente: tag **`v0.15.2`** sobre `1405fc1` (ninguna llamada saliente con credencial sigue redirecciones HTTP: Zabbix/PRTG,
+  motor del asistente y ntfy; ADR-082, adendas finales). `v0.15.0` (`a886ef7`) y `v0.15.1` (`8ad5e67`) conservan el defecto en lo que no
+  corrigieron y `v0.14.0` (`730c19e`) no se mueve; ningún tag se re-etiqueta.
+- Bundle certificado: `dist/zt-nms-0.15.2-offline.tar.gz` (1 101 922 379 bytes, SHA-256
+  `24c21b9f42c42438e3d659551bf376b33efdfe73deb26acb9e16046e1cb9ca80`), construido desde el commit del tag. `make test-install`
+  PASS y `make test-upgrade` PASS desde `0.15.1` y desde `0.14.0` (sin migraciones ni instalador nuevos respecto de 0.15.0/0.15.1).
+  **Sin certificar:** actualización desde 0.12.0, rollback de versión, interrupción abrupta durante la restauración.
 - `ZTNMS_MODULES` de fábrica: `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting,ai`
   (`make check-env` compara con el `.env`). Cadena Alembic del núcleo hasta `0037`.
 
 ## Entornos (2026-11-26)
 
-- **Dev** (`zt-api` :8480, `zt-worker`, `zt-poller`, `zt-trapd`, `zt-db`, `zt-backup`) y **demo** (:8496, proyecto
-  `zt-operator-demo`: `demo-api`, `demo-poller`, `demo-worker`, `demo-db`) con la imagen `zt-nms:dev` más reciente; todos
-  `healthy`. Laboratorio: `zt-lab-snmpsim`, `zt-lab-cli`, `zt-lab-snmpd-v3`, `zt-lab-neo4j`, `zt-lab-topo` (+ `zt-lab-bulk`).
+- **Dev** (`zt-api` :8480, `zt-worker`, `zt-poller`, `zt-trapd`) y **demo** (:8496, proyecto `zt-operator-demo`: `demo-api`, `demo-poller`,
+  `demo-worker`) desplegados el 2026-11-26 con `zt-nms:dev` construida desde el tag `v0.15.2` (imagen `sha256:103afc09928f…`; `/health/ready`
+  informa «dev (0.15.2)»). Bases, volúmenes, credenciales y módulos (incluido `ai`) intactos; Alembic 0037. Dev y demo **no** ejecutan el
+  bundle byte a byte: es la imagen de desarrollo del mismo commit. Laboratorio: `zt-lab-snmpsim`, `zt-lab-cli`, `zt-lab-snmpd-v3`,
+  `zt-lab-neo4j`, `zt-lab-topo` (+ `zt-lab-bulk`). Los módulos de la demo no incluyen `datasources` (así estaba antes).
 - La BD de desarrollo es `ztnms`; **los tests usan `ztnms_test`**. Algunas pruebas fallidas dejan filas (p. ej. credenciales `tfu-*`).
 - Asistente: dev y demo usan `ollama-general` (`llama3.1:8b`, `ZTNMS_AI_NUM_THREAD=8`, red `ia-general_default`; **no se toca el
   contenedor**). No hay nada guardado en `ai_backend_config` en ninguno de los dos: rigen las variables `ZTNMS_AI_*`.
