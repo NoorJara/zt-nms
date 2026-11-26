@@ -240,3 +240,26 @@ def test_build_decrypts_the_key_and_fails_closed() -> None:
     assert bc.build(row, Settings(), box) is None
     row.backend, row.base_url = "ollama", "http://gpu.lan:11434"
     assert isinstance(bc.build(row, Settings(), box), OllamaBackend)
+
+
+async def test_forced_answer_declares_the_tools_the_history_already_used() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(method: str, url: str, body: Any, headers: dict[str, str]) -> tuple[int, Any]:
+        seen["body"] = body
+        return 200, {"content": [{"type": "tool_use", "id": "t", "name": "answer", "input": {}}]}
+
+    history = [
+        {"role": "user", "content": "q"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"function": {"name": "a", "arguments": {}}}],
+        },
+        {"role": "tool", "tool_name": "a", "content": "r"},
+        {"role": "user", "content": "final"},
+    ]
+    await anth(handler).chat(history, schema={"type": "object"})
+    names = [t["name"] for t in seen["body"]["tools"]]
+    assert names == ["answer", "a"]
+    assert seen["body"]["tool_choice"] == {"type": "tool", "name": "answer"}

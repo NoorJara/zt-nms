@@ -312,12 +312,23 @@ class AnthropicBackend:
         if system:
             body["system"] = system
         if schema:  # forced JSON: the answer is the input of a single mandatory tool
+            used = {  # the API wants every tool the history mentions to be declared
+                b["name"]
+                for t in turns
+                if isinstance(t["content"], list)
+                for b in t["content"]
+                if b.get("type") == "tool_use" and b["name"] != _ANSWER_TOOL
+            }
             body["tools"] = [
                 {
                     "name": _ANSWER_TOOL,
                     "description": "Entrega la respuesta final con este formato.",
                     "input_schema": schema,
-                }
+                },
+                *(
+                    {"name": n, "description": "(ya usada)", "input_schema": {"type": "object"}}
+                    for n in sorted(used)
+                ),
             ]
             body["tool_choice"] = {"type": "tool", "name": _ANSWER_TOOL}
         elif tools:

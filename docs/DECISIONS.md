@@ -1399,9 +1399,11 @@ dos pruebas de extremo a extremo contra el Ollama real, que se omiten si no hay 
 **Adenda (2026-11-24, conexión de zt-api al Ollama).** A petición del usuario, `zt-api` de
 desarrollo se unió a la red existente `ia-general_default` (solo ese servicio; no se modificó
 `ollama-general`, que sigue como estaba). Se hace con `docker-compose.ollama.yml` (red externa y los
-ajustes `ZTNMS_AI_*` del servicio) y es **opt-in**: `make up OLLAMA=1`. Un `make up` sin esa
-variable recrea `zt-api` sin la red y el asistente vuelve a responder con reglas. Contrapartida:
-`ollama-general` también puede llegar a `zt-api` por esa red. La demo no está conectada.
+ajustes `ZTNMS_AI_*` del servicio) y era **opt-in** (`make up OLLAMA=1`). *(Actualizado 2026-11-25: ya no es opt-in. El
+Makefile detecta la red `ia-general_default` y la une solo si existe; `make up OLLAMA=0` la omite, y sin la red el asistente
+responde con reglas. La demo se conectó después: solo `demo-api` se une a esa red, con `ZTNMS_AI_NUM_THREAD`
+parametrizable por `DEMO_AI_NUM_THREAD`, 8 por defecto.)* Contrapartida: `ollama-general` también puede llegar a `zt-api`
+por esa red.
 **Regresión corregida:** el primer cliente importaba `httpx`, que solo está en el grupo de
 desarrollo; la imagen no lo trae y `zt-api` se reinició en bucle unos minutos. El cliente usa ahora
 `urllib` (sin dependencias nuevas) y `tests/unit/test_runtime_imports.py` impide que `src` importe
