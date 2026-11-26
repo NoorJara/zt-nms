@@ -407,6 +407,8 @@ def test_with_a_model_the_server_count_stays_and_only_the_alerts_tool_is_offered
     assert {t["function"]["name"] for t in model.tool_defs or []} == {"alerts_search"}
     assert any("Contradice el recuento" in r for r in report.rejected)
     assert not any(c.text == "No hay alertas abiertas." for c in report.claims)
+    texts = [e.text for e in report.evidence]
+    assert len(texts) == len(set(texts)), texts  # the model's reading adds no duplicate
 
 
 def test_event_search_accepts_the_hours_a_model_sends() -> None:

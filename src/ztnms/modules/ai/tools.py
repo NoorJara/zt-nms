@@ -56,6 +56,7 @@ class Ctx:
     # the scope the operator chose: tools that honour it cannot answer outside it
     site_id: int | None = None
     node_id: int | None = None
+    scope_words: str = "toda la red"  # how that scope is said in a sentence
     _n: int = 0
 
     def can(self, permission: str) -> bool:

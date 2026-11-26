@@ -491,8 +491,7 @@ async def alerts_search(ctx: tools.Ctx, args: AlertArgs) -> tools.Out:
     from ztnms.modules.ai.model import Report
 
     report = Report(scope={}, summary="")
-    scope = "el alcance elegido" if ctx.site_id or ctx.node_id else "toda la red"
-    await alerts_view.report_failures(ctx, report, scope, window=args.window)
+    await alerts_view.report_failures(ctx, report, ctx.scope_words, window=args.window)
     out = tools.Out("alerts_search")
     out.evidence = report.evidence
     out.missing = report.missing

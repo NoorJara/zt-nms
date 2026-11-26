@@ -361,12 +361,37 @@ def _in_words(choice: Choice) -> str:
     return choice.label[:1].lower() + choice.label[1:]
 
 
+def _merge_remarks(base: Report, extra: Report) -> None:
+    """Add the model's remarks to the server's answer: a fact already listed keeps its one id, a
+    repeated sentence is not said twice and a «nothing is open» against the count is refused."""
+    counted = base.claims[0].text if base.claims else ""
+    known = {e.text: e.id for e in base.evidence}
+    same: dict[str, str] = {}
+    for e in extra.evidence:
+        if e.text in known:
+            same[e.id] = known[e.text]
+        else:
+            known[e.text] = e.id
+            base.evidence.append(e)
+    said = {c.text for c in base.claims}
+    for claim in extra.claims:
+        if claim.kind == UNKNOWN or claim.text in said:
+            continue
+        if _NOTHING_OPEN.search(claim.text) and not counted.startswith("0 "):
+            extra.rejected.append(f"Contradice el recuento del servidor: {claim.text[:80]}")
+            continue
+        refs = tuple(dict.fromkeys(same.get(r, r) for r in claim.refs))
+        base.claims.append(Claim(claim.text, claim.kind, claim.confidence, refs, claim.section))
+    base.rejected += extra.rejected
+
+
 async def failures_answer(
     ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk
 ) -> Report:
     """A question about failures: the server counts them (no model, no documents) and its sentence
     is the answer. With a model, it may add remarks through the one alerts tool, same scope."""
     base = Report(scope={"chat": True}, summary="")
+    ctx.scope_words = _in_words(choice)
     if choice.alert is not None:
         _alert_claim(ctx, base, choice.alert)
         if choice.node is not None:
@@ -395,16 +420,7 @@ async def failures_answer(
         except (InferenceError, agent.McpError) as exc:
             reason = str(exc)
         else:
-            counted = base.claims[0].text if base.claims else ""
-            for claim in extra.claims:
-                if claim.kind == UNKNOWN:
-                    continue
-                if _NOTHING_OPEN.search(claim.text) and not counted.startswith("0 "):
-                    extra.rejected.append(f"Contradice el recuento del servidor: {claim.text[:80]}")
-                    continue
-                base.claims.append(claim)
-            base.evidence += extra.evidence
-            base.rejected += extra.rejected
+            _merge_remarks(base, extra)
             base.provider = extra.provider
             return _finish_failures(base)
     base.missing.insert(0, f"El modelo no intervino: {reason}.")
