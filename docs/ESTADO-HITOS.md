@@ -1,6 +1,10 @@
 # Estado de los hitos de zt-nms (M0–M18)
 
-Fotografía del 2026-11-25, tomada de `ROADMAP.md`, `HANDOFF.md`, `DECISIONS.md` y `CIERRE-V1.md`. Si algo difiere, mandan esos documentos.
+> **Actualización 2026-11-25 (ronda de cierre):** el detalle de lo resuelto en esta ronda, con sus decisiones, está en
+> ADR-042/043/081/082 (adendas) y lo que depende de datos tuyos en [BLOQUEOS.md](BLOQUEOS.md). Los apartados de abajo
+> conservan la fotografía previa; donde difieran, mandan esos documentos.
+
+Fotografía previa del 2026-11-25, tomada de `ROADMAP.md`, `HANDOFF.md`, `DECISIONS.md` y `CIERRE-V1.md`. Si algo difiere, mandan esos documentos.
 
 ## Resumen general
 
