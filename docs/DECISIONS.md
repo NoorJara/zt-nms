@@ -1522,3 +1522,54 @@ respeta `HTTPS_PROXY`; Ollama nunca usa proxy).
    OID de entrada y, de cada columna del perfil, el **nombre** del objeto (p. ej. `cpu=hwEntityCpuUsage`). Las 7 salen
    `OK (text)`. **Sigue sin verificarse contra un equipo real:** que el equipo responda con esas filas, el
    significado de los valores (escalas, `invalid`) y las tablas con el 10 % de equipos que difiere por versión.
+
+### ADR-081 · adenda 2026-11-25 (2) · Herramientas MCP, detectores, resumen de inicio y `ai` de fábrica
+
+**Decisiones (tomadas sin consulta; revisables).**
+1. **Tres herramientas MCP de solo lectura nuevas:** `docs_search` (páginas de manuales y runbooks con cita),
+   `mib_lookup` (qué significa un objeto MIB por nombre u OID, escapando comodines) y `event_search` (eventos de hasta 7
+   días de un nodo o con un texto). Con ellas el RAG cubre MIB, eventos y runbooks. Es **extractivo**: cita, no resume
+   por su cuenta. Tienen los mismos permisos, módulos y marcado de instrucciones sospechosas que las tres anteriores.
+2. **Anomalías:** el z-score sigue siendo la señal explicable principal. Se suman un **isolation forest** (puro Python,
+   semilla fija: mismo dato, misma puntuación) y un **perfil horario** (mediana/MAD de la misma hora del día en 7 días).
+   `consensus` = «desvío» si coinciden al menos dos de los detectores que pudieron correr. **Prophet no se usa:** exige una
+   pila numérica pesada que un bundle sin internet no debe cargar; el perfil horario cubre la parte de estacionalidad que
+   importa en medidas de red. Umbral del forest 0,58 (sus puntuaciones saturan hacia 0,6 con 40 muestras, por eso se
+   pide consenso y no se usa solo). **Calibrado con datos sintéticos y del laboratorio, no con series reales.**
+3. **Resumen de inicio** (`/m/ai/briefing`, `/api/v1/ai/briefing`): estado de nodos, alertas abiertas, eventos de 12 h y,
+   para operador o superior, hasta 3 series con desvío por consenso (se inspeccionan 20 ítems como máximo por sesión); el
+   administrador además ve el estado del motor del modelo. **Sin modelo:** debe existir y ser idéntico para los mismos
+   datos. Filtra por permiso del rol y módulos instalados; cada línea cita su fuente; nada se marca «confirmado».
+   Se abre tras el login (`ZTNMS_AI_BRIEFING_ON_LOGIN`, por defecto `true`) solo cuando el destino era Inicio: un enlace
+   profundo se respeta. «Continuar a Inicio» es un clic. Quien no lo quiera: `ZTNMS_AI_BRIEFING_ON_LOGIN=false`.
+4. **`ai` entra en el `ZTNMS_MODULES` de fábrica** (`.env.example`, valor por defecto de `Settings`, instalador). El
+   asistente funciona con reglas sin modelo y `ZTNMS_AI_ENABLED=false`; el modelo se activa desde la web o por variables.
+   El instalador reconoce la lista de 0.13.0–0.14.0 como «valor por defecto anterior» y la actualiza sola.
+5. **Respuesta final forzada de Anthropic:** se declaran en `tools` las herramientas que el historial ya usó, porque la
+   API exige que toda herramienta mencionada esté declarada (riesgo 1 del adenda anterior, reducido; la prueba en vivo
+   sigue pendiente).
+
+**Versión y tag (decisión).** El tag `v0.14.0` **no se mueve**: identifica un bundle ya certificado con SHA-256 registrado
+(`94edae72…`); moverlo haría que «0.14.0» nombrara dos artefactos distintos. Lo nuevo (migraciones 0036 y 0037, `ai` de
+fábrica, herramientas MCP, resumen de inicio, importadores por API, OSPF interárea) es una **versión menor**, no un
+parche, así que se etiqueta **`v0.15.0`** (en vez de `v0.14.1`) con su propio bundle y certificación.
+
+### ADR-082 · 2026-11-25 · aceptada · M13 interárea y LSP; M14 modo migración
+
+**M13.** OSPF interárea sobre la misma captura JSON: cada adyacencia puede llevar su `area`; una captura con `area` en
+alguna adyacencia es multiárea. Reglas de OSPF: una ruta **intra-área gana siempre** a una interárea aunque esta sea
+más barata; una interárea va área de origen → backbone (0.0.0.0) → área de destino y solo cruza áreas en un ABR (Dijkstra
+por capas). Trazado de LSP: biblioteca (`topology/lsp.py`) sobre una captura de LFIB, con las causas de corte
+(entrada ausente, bucle, salto desconocido). **Sin pantalla ni API:** no hay datos reales con los que validar su uso;
+queda como biblioteca probada. **BGP y VRF: no construidos** (ver `BLOQUEOS.md`).
+
+**M14.** Sin decidir el origen se construyó lo común: (1) lectura **por API** de Zabbix (`host.get`, `item.get`, token de
+API, Zabbix 6.4+) y PRTG (`table.json`, apitoken) que devuelve la forma del export guardado y pasa por el mismo `parse`;
+(2) tablas `legacy_import`, `legacy_host` y `legacy_item` (migración 0037); (3) **equivalencia solo por OID** contra el
+catálogo real del nodo (zero-template: sin listas por fabricante): coincidencia única → «equivalente», sin ella «el
+equipo no expone ese OID», varias → «ambiguo», sin OID SNMP → «sin OID» con la razón; nada se inventa; (4) activación
+explícita y auditada (`legacy.apply`), idempotente, con el intervalo del origen si es válido (30–86400 s) y origen
+`manual`. **Seguridad de la lectura por API:** es una petición de red a una dirección que teclea el operador, así que
+solo la hacen **administradores** (`discovery.legacy_fetch`), solo http(s), sin usuario/consulta en la URL y sin
+direcciones link-local/no especificadas; el token se usa en la petición y **no se guarda, registra ni audita**. Las
+condiciones (triggers) del origen se muestran como referencia y no se traducen a reglas: eso necesita tus equivalencias.

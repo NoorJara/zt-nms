@@ -1,0 +1,65 @@
+# Lo que está bloqueado por datos tuyos (2026-11-25)
+
+Todo lo demás del ROADMAP se resolvió o tiene una decisión documentada (ver ADR-042, 043, 081 y sus adendas, y
+`ESTADO-HITOS.md`). Esto es lo que **no se puede avanzar sin material que solo tú tienes**. Para cada punto: qué falta,
+en qué forma entregarlo y qué se desbloquea. Los datos reales de la empresa no entran al repo: entrégalos anonimizados
+y fuera de git (CLAUDE.md, «Datos de empresa»).
+
+## M12 · Neo4j real
+Código terminado contra el grafo ficticio (`zt-lab-neo4j`). Necesito:
+1. **Versión de Neo4j** y si es Community o Enterprise.
+2. **Esquema**: etiquetas de nodo, tipos de relación y nombres de propiedades de Lugar, Host, enlace y servicio (el mapa
+   de esquema de la pestaña «Fuentes de datos» se llena con eso; hoy trae un mapa por defecto del grafo ficticio).
+3. **Una cuenta de solo lectura** (usuario y contraseña, que se cargan en la web, nunca en el repo).
+4. **Cardinalidades e índices** (cuántos Lugares y Hosts; qué propiedades tienen índice) para medir `shortestPath`.
+5. **Pares de sitios con caminos TX conocidos** (origen, destino, camino esperado) para contrastar resultados.
+Desbloquea: correspondencias, exactitud y coste en el grafo real; M13 con transporte real.
+
+## M13 · Ruta IP/MPLS
+Hecho contra fixtures: OSPF de área única e **interárea** (`lab/import/ospf-m13-interarea.json`), trazado de LSP desde una
+captura de LFIB (`lab/import/lsp-m13.json`, `topology/lsp.py`; biblioteca lista, **sin pantalla** porque no hay datos).
+**BGP y VRF no se construyeron:** su semántica (sesiones, route-targets, importación/exportación) no se puede validar sin
+datos reales y un modelo inventado engañaría. Necesito:
+1. **Un par OSPF de referencia**: dos routers del backbone, su camino esperado y el coste, más la captura de su base de
+   estados (adyacencias con métricas y áreas) en el formato JSON de `ospf-m13.json`.
+2. **El incidente real** (§M13 del ROADMAP): qué cambió, cuándo y cómo se vio, para contrastar el SPF con el reenvío.
+3. **Datos MPLS**: tabla LFIB (in-label, out-label, next-hop) de los routers de una ruta conocida, FEC y sesiones LDP.
+4. **BGP/VRF** (solo si los quieres): sesiones y VRF de un PE con sus route-targets, y un servicio con evidencia de reenvío.
+Desbloquea: contraste OSPF real, la pantalla de LSP, impacto combinado IP + transporte.
+
+## M14 · Migración Zabbix/PRTG
+Hecho sin decidir el origen: lectura por API de **ambos** (Zabbix `host.get`/`item.get`, PRTG `table.json`), tablas
+`legacy_*`, equivalencia por OID y activación (modo migración, pantalla `/m/discovery/legacy`). Necesito:
+1. **Cuál es el origen** (Zabbix o PRTG) y su **versión**.
+2. **Una exportación anonimizada** (o acceso de lectura a la API con un token) de unos 100 hosts representativos con sus
+   ítems, triggers e intervalos. Es la prueba de cierre del hito.
+3. **Las equivalencias que quieres conservar**: ítems sin OID SNMP (agente, PRTG sensores no SNMP), unidades y la
+   traducción de condiciones (triggers de Zabbix → reglas de alerta de zt-nms; hoy solo se muestran como referencia).
+Desbloquea: cerrar M14 («un Zabbix con 100 hosts se importa y los mismos ítems quedan activos»).
+
+## M17 · Loops L2
+Hecho y validado con fixtures y UDP en loopback. Lo que falta es **validación real**; los mapeos propietarios de OID
+(`ZTNMS_LOOP_TRAP_PROFILES`) deben escribirse con OID exactos de cada modelo y versión, nunca adivinados:
+1. **Capturas de traps** de un incidente de loop real (o de uno pasado) con modelo y versión del equipo emisor.
+2. Las mismas **del control normal** (tráfico de broadcast ordinario) y de la **recuperación**.
+3. Para cada trap propietario: el OID exacto y qué varbind lleva el puerto, la VLAN y la MAC.
+Hoy solo hay mapeos de protección, movimiento MAC, tormenta y recuperación como **mecanismo**; ningún modelo concreto
+está mapeado. Desbloquea: validar las señales fuertes por modelo.
+
+## M18 · Afectación por tecnología (3G/4G/5G)
+Sin avanzar, a propósito. El modelo de cobertura **no existe** y no se inventa. Necesito:
+1. **Asociaciones nodo ↔ sector ↔ tecnología** (qué equipo sirve 3G, 4G o 5G en cada sitio).
+2. **Geometría o referencia de cobertura** (azimut y alcance por sector, o polígonos) para decidir qué sitio vecino cubre la zona.
+3. **Casos de solapamiento** conocidos (sitios que se cubren entre sí) para validar el criterio «caído / afectado
+   parcialmente / cubierto por…».
+
+## Otros
+- **M15 · validación externa:** corpus (manuales, runbooks) y eventos reales autorizados; confirmar si el Ollama local
+  basta como backend o fijar presupuesto de una API externa (la API de Anthropic está implementada y sin probar en vivo:
+  `tests/integration/test_ai_anthropic_live.py` corre con `ZTNMS_TEST_ANTHROPIC_KEY` y `..._MODEL`).
+- **M7b (V1 operativa):** elegir el alcance (canales de notificación, mantenimiento, disponibilidad, traps v1/v3).
+- **M10 · Huawei:** un walk real de un equipo con las 7 tablas en SKIP resueltas por texto (ver ADR-043, adenda).
+- **M11:** retomar solo por decisión tuya.
+- **Certificación desde 0.12.0:** el entorno histórico y su clave no existen.
+- **El «Manual de zt-nms»:** no está en el repo; no pude corregir su sección de transporte/M11. Dime dónde está (o pégalo)
+  y lo ajusto; en `ARCHITECTURE.md` ya añadí la nota de que M11 no aplica.
