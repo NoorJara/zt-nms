@@ -76,6 +76,14 @@ async def login_submit(
     await db.commit()
     log.info("login_ok", user_id=user.id, ip=_client_ip(request))
     target = "/account/password" if user.must_change_password else _safe_next(next)
+    state = get_state(request)
+    if (
+        target == "/"
+        and "ai" in state.modules.names
+        and state.settings.ai_briefing_on_login
+        and state.permissions.get("ai.view") is not None
+    ):  # the proactive briefing opens the session; «Continuar a Inicio» is one click
+        target = "/m/ai/briefing?login=1"
     response = RedirectResponse(target, status_code=303)
     _set_cookie(request, response, SESSION_COOKIE, token)
     response.delete_cookie(LOGIN_CSRF_COOKIE, path="/")

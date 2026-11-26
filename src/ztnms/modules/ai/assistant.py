@@ -15,7 +15,7 @@ from ztnms.core import audit, auth
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.models import AiBackendConfig, Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import agent, backend_config, engine, mcp_tools, safety, tools
+from ztnms.modules.ai import agent, backend_config, briefing, engine, mcp_tools, safety, tools
 from ztnms.modules.ai.model import CONFIDENCE, KIND_LABELS, LABELS, Report
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
@@ -356,3 +356,45 @@ async def settings_test(request: Request, db: DB, info: Configurer) -> Response:
     return _settings_page(
         request, info, await backend_config.load(db), test={"ok": ok, "message": message}
     )
+
+
+# --- Proactive briefing ---------------------------------------------------------------------------
+
+
+async def _briefing(request: Request, db: AsyncSession, info: auth.SessionInfo) -> Report:
+    ctx = _context(request, db, info)
+    state: str | None = None
+    if ctx.role.at_least(UserRole.ADMIN):
+        row = await backend_config.load(db)
+        backend = await backend_config.resolve(db, ctx.settings)
+        origin = "configuración de la web" if row else "variables de entorno"
+        state = (
+            f"Asistente con modelo: {backend.name}:{backend.model} ({origin})."
+            if backend is not None
+            else f"Asistente sin modelo configurado ({origin}): responde con reglas."
+        )
+    return await briefing.build(ctx, assistant_state=state)
+
+
+@pages.get("/briefing")
+async def briefing_page(request: Request, db: DB, info: Reader) -> Response:
+    report = await _briefing(request, db, info)
+    await audit.record(
+        db,
+        web_audit.actor(request),
+        "ai.briefing",
+        object_type="user",
+        object_id=info.user.id,
+        summary="Resumen de inicio consultado",
+        after={
+            "claims": len(report.claims),
+            "from_login": request.query_params.get("login") == "1",
+        },
+    )
+    await db.commit()
+    return render(request, "ai/briefing.html", info, report=report_json(report))
+
+
+@api.get("/briefing")
+async def briefing_api(request: Request, db: DB, info: Reader) -> dict[str, Any]:
+    return report_json(await _briefing(request, db, info))
