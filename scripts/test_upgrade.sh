@@ -49,7 +49,7 @@ for svc in zt-api zt-worker zt-poller zt-trapd; do
     --expect-snmp "$snmp_name=$snmp_comm" --expect-cli "$cli_name=$cli_pw")" \
     || { echo "$svc could not decrypt the stored secrets: $res" >&2; exit 1; }
   echo "   $svc: $res"
-  grep -q '"failed": {"snmp": 0, "cli": 0, "data_source": 0}' <<<"$res" || { echo "$svc: failures" >&2; exit 1; }
+  grep -qE '"failed": \{("[a-z_]+": 0(, )?)+\}' <<<"$res" || { echo "$svc: failures" >&2; exit 1; }
   grep -q "\"snmp:$snmp_name\": \"ok\"" <<<"$res" || { echo "$svc: SNMP community differs" >&2; exit 1; }
   grep -q "\"cli:$cli_name\": \"ok\"" <<<"$res" || { echo "$svc: CLI password differs" >&2; exit 1; }
 done

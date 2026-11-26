@@ -66,7 +66,7 @@ log "secrets after the restore: every service that has the key decrypts what the
 for svc in zt-api zt-worker zt-poller zt-trapd; do
   res="$(in_server "docker exec $svc ztnms check-secrets")" || { echo "$svc: $res" >&2; exit 1; }
   echo "   $svc: $res"
-  grep -q '"failed": {"snmp": 0, "cli": 0, "data_source": 0}' <<<"$res" || { echo "$svc: failures" >&2; exit 1; }
+  grep -qE '"failed": \{("[a-z_]+": 0(, )?)+\}' <<<"$res" || { echo "$svc: failures" >&2; exit 1; }
   grep -q '"snmp": [1-9]' <<<"$res" || { echo "$svc: no SNMP credential came back" >&2; exit 1; }
 done
 
