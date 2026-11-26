@@ -692,6 +692,20 @@ motor de alertas que usa para la red, sin agente externo, sin Prometheus/cAdviso
 **Consecuencias:** migración 0020 (`system_stat`); `ZTNMS_MODULES` de fábrica cambia (el instalador lo actualiza solo si seguía en el valor de la
 versión anterior; en un `.env` personalizado hay que agregar `selfhealth` a mano: `make check-env` imprime la línea).
 
+### ADR-042 · adenda 2026-11-25 · Cierre de las excepciones de M9
+
+**Decisión (tomada sin consulta; revisable).**
+1. **Cola NOTIFY: cerrada.** Nueva métrica `system.db.notify_queue_pct` (`pg_notification_queue_usage()`),
+   visible en la tarjeta de base de datos y juzgada por `selfhealth.health`: advertencia sobre 5 %, degradado sobre
+   20 % (una cola sana está cerca de 0 %; un oyente que dejó de leer la llena hasta que NOTIFY falla). No necesita
+   agente ni servicio nuevo.
+2. **Recursos por contenedor (CPU/RAM vía Docker stats o cAdvisor): aceptada como excepción permanente.** Razón: leerlos
+   exige montar `/var/run/docker.sock` en un contenedor del producto (acceso equivalente a root del anfitrión) o
+   añadir un servicio nuevo (cAdvisor), y ADR-042 fijó «sin agente, sin servicio extra, sin API de Docker». El producto
+   ya muestra los recursos del host en Inicio. Quien necesite CPU/RAM por contenedor puede usar `docker stats` en el
+   servidor o su propio cAdvisor/Prometheus fuera del producto. Se reabre solo si la operación lo pide con una
+   alternativa que no requiera el socket de Docker.
+
 ## ADR-043 · 2026-11-14 · aceptada · M10 — Discovery por perfil más completo y selección masiva (políticas de monitoreo)
 **Contexto:** al agregar un nodo el operador debe ver todo lo que tiene (MPLS, routing, entorno, alarmas, inventario) y poder elegir qué
 monitorear por nodo, grupo o flota, sin listas de OIDs por tipo de equipo (ADR-024).
@@ -718,6 +732,27 @@ monitorear por nodo, grupo o flota, sin listas de OIDs por tipo de equipo (ADR-0
   activan SOLO lo descubierto en esa pasada; se guarda en el nodo («Último re-discovery») y se emite el evento `discovery.change`.
 **Consecuencias:** migración 0021 (tres tablas); `ZTNMS_MODULES` no cambia (sin módulo nuevo); permiso `core.monpolicy.manage` (operador).
 
+
+### ADR-043 · adenda 2026-11-25 · Alcance reducido de M10 para la V1 y tablas Huawei
+
+**Decisión (tomada sin consulta; revisable).**
+1. **Recomendación por flota: hecha** (`core/fleet.py`). Una métrica se recomienda en un nodo cuando al menos el 70 %
+   de los demás nodos con el mismo perfil la monitorean, y solo si hay 3 o más pares con selección (menos es una
+   anécdota). No es una lista por tipo de equipo (ADR-024): se calcula con las selecciones de la propia instalación.
+   En el catálogo del nodo aparece la etiqueta «flota» y el botón «Activar recomendados por la flota».
+2. **ARP/MAC: fuera de la V1.** Son tablas de alta cardinalidad (decenas de miles de filas en un agregador) cuyo
+   recorrido periódico cuesta más de lo que aporta al monitoreo; su uso es la correlación L2/L3, que es una consulta
+   bajo demanda y no un ítem del catálogo. Se retoma con una herramienta de consulta puntual, no con discovery.
+3. **QoS: fuera de la V1.** Es específico de cada fabricante y no hay ninguna grabación ni MIB verificada; añadirlo sin
+   datos sería inventar nombres. Entra cuando haya un walk real de un equipo con QoS.
+4. **LSDB de OSPF: fuera de la V1.** La comparación OSPF de M13 trabaja con una captura guardada (JSON) y las
+   adyacencias ya se descubren por la tabla de vecinos; el LSDB completo no se recorre.
+5. **Tablas Huawei en SKIP: resueltas desde el texto de la MIB.** `HUAWEI-ENTITY-EXTENT-MIB`, `HUAWEI-ALARM-MIB`,
+   `HUAWEI-BGP-VPN-MIB` y `HUAWEI-PWE3-MIB` no compilan con `pysmi`, pero su texto es ASN.1 legible. `make
+   profiles-check` ahora resuelve las 7 tablas siguiendo los padres y los IMPORTS (`discovery/textmib.py`) y confirma
+   OID de entrada y, de cada columna del perfil, el **nombre** del objeto (p. ej. `cpu=hwEntityCpuUsage`). Las 7 salen
+   `OK (text)`. **Sigue sin verificarse contra un equipo real:** que el equipo responda con esas filas, el
+   significado de los valores (escalas, `invalid`) y las tablas con el 10 % de equipos que difiere por versión.
 
 ## ADR-044 · 2026-11-14 · aceptada · M11 — Perfiles de transporte: radio MINI-LINK, ópticas de Raisecom/Ericsson y capa de transporte en la topología
 **Contexto:** el ROADMAP pide equipos de transporte (microondas, óptico, DWDM) como ciudadanos de primera clase. La regla del usuario para
@@ -1487,41 +1522,6 @@ de herramientas sin declarar en esa última llamada, parámetros de muestreo ace
 elegido (no se envía `temperature`) y el comportamiento de proxy corporativo (el servicio externo
 respeta `HTTPS_PROXY`; Ollama nunca usa proxy).
 
-
-### ADR-042 · adenda 2026-11-25 · Cierre de las excepciones de M9
-
-**Decisión (tomada sin consulta; revisable).**
-1. **Cola NOTIFY: cerrada.** Nueva métrica `system.db.notify_queue_pct` (`pg_notification_queue_usage()`),
-   visible en la tarjeta de base de datos y juzgada por `selfhealth.health`: advertencia sobre 5 %, degradado sobre
-   20 % (una cola sana está cerca de 0 %; un oyente que dejó de leer la llena hasta que NOTIFY falla). No necesita
-   agente ni servicio nuevo.
-2. **Recursos por contenedor (CPU/RAM vía Docker stats o cAdvisor): aceptada como excepción permanente.** Razón: leerlos
-   exige montar `/var/run/docker.sock` en un contenedor del producto (acceso equivalente a root del anfitrión) o
-   añadir un servicio nuevo (cAdvisor), y ADR-042 fijó «sin agente, sin servicio extra, sin API de Docker». El producto
-   ya muestra los recursos del host en Inicio. Quien necesite CPU/RAM por contenedor puede usar `docker stats` en el
-   servidor o su propio cAdvisor/Prometheus fuera del producto. Se reabre solo si la operación lo pide con una
-   alternativa que no requiera el socket de Docker.
-
-### ADR-043 · adenda 2026-11-25 · Alcance reducido de M10 para la V1 y tablas Huawei
-
-**Decisión (tomada sin consulta; revisable).**
-1. **Recomendación por flota: hecha** (`core/fleet.py`). Una métrica se recomienda en un nodo cuando al menos el 70 %
-   de los demás nodos con el mismo perfil la monitorean, y solo si hay 3 o más pares con selección (menos es una
-   anécdota). No es una lista por tipo de equipo (ADR-024): se calcula con las selecciones de la propia instalación.
-   En el catálogo del nodo aparece la etiqueta «flota» y el botón «Activar recomendados por la flota».
-2. **ARP/MAC: fuera de la V1.** Son tablas de alta cardinalidad (decenas de miles de filas en un agregador) cuyo
-   recorrido periódico cuesta más de lo que aporta al monitoreo; su uso es la correlación L2/L3, que es una consulta
-   bajo demanda y no un ítem del catálogo. Se retoma con una herramienta de consulta puntual, no con discovery.
-3. **QoS: fuera de la V1.** Es específico de cada fabricante y no hay ninguna grabación ni MIB verificada; añadirlo sin
-   datos sería inventar nombres. Entra cuando haya un walk real de un equipo con QoS.
-4. **LSDB de OSPF: fuera de la V1.** La comparación OSPF de M13 trabaja con una captura guardada (JSON) y las
-   adyacencias ya se descubren por la tabla de vecinos; el LSDB completo no se recorre.
-5. **Tablas Huawei en SKIP: resueltas desde el texto de la MIB.** `HUAWEI-ENTITY-EXTENT-MIB`, `HUAWEI-ALARM-MIB`,
-   `HUAWEI-BGP-VPN-MIB` y `HUAWEI-PWE3-MIB` no compilan con `pysmi`, pero su texto es ASN.1 legible. `make
-   profiles-check` ahora resuelve las 7 tablas siguiendo los padres y los IMPORTS (`discovery/textmib.py`) y confirma
-   OID de entrada y, de cada columna del perfil, el **nombre** del objeto (p. ej. `cpu=hwEntityCpuUsage`). Las 7 salen
-   `OK (text)`. **Sigue sin verificarse contra un equipo real:** que el equipo responda con esas filas, el
-   significado de los valores (escalas, `invalid`) y las tablas con el 10 % de equipos que difiere por versión.
 
 ### ADR-081 · adenda 2026-11-25 (2) · Herramientas MCP, detectores, resumen de inicio y `ai` de fábrica
 
