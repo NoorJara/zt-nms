@@ -127,10 +127,11 @@ docker ps --format '{{.Names}} {{.Status}}' | grep -E '^(zt-|demo-)'
 - **Datos del usuario:** M12 (grafo real), M13 (OSPF/MPLS reales), M14 (origen y ~100 hosts), M17 (incidentes reales), M18
   (cobertura), M15 (corpus real y API de Anthropic en vivo), M7b (alcance), Huawei real, ubicación del «Manual de zt-nms».
   Detalle y formato de entrega: [BLOQUEOS.md](BLOQUEOS.md).
-- **Sin causa raíz:** `test_cli_collect[ssh]` («the device closed the connection»; Telnet pasa) y el cuelgue no reproducible de
-  `test_discovery_catalog` (pasa solo, 6/6). El mensaje de `ztnms check-ready` «database unreachable (ResolutionError)» cuando
-  Alembic no reconoce la revisión es engañoso y sigue sin corregirse.
-- **Sin revisar por Antigravity:** la ronda de cierre completa; ver [REVISION-v0.15.0.md](REVISION-v0.15.0.md).
+- **Pruebas (2026-11-26):** `make test` completo y `make test-volume` pasan; causas de los errores de Neo4j y de `test_cli_collect[ssh]`
+  corregidas (`92f7c14`, `64c9b08`). Sin reproducir: el cuelgue antiguo de `test_discovery_catalog`. El mensaje engañoso de `check-ready`
+  ya estaba corregido (`73748bb`). Detalle en `ESTADO-HITOS.md`.
+- **Revisión de Antigravity:** hecha sobre `v0.15.2` (§8 de [REVISION-v0.15.0.md](REVISION-v0.15.0.md)); alto corregido en `v0.15.3`, medio
+  y bajo en `v0.15.4` salvo PRTG. Los cambios posteriores a `v0.15.3` no se han vuelto a revisar.
 - **Límites conocidos del asistente:** la cita se verifica, la redacción no (el guard de afirmaciones rechaza pero no reescribe);
   ninguna llamada a la API real de Anthropic se ha hecho (transporte simulado en los tests).
 - Otros pendientes históricos (benchmark de 1 h, trap UDP real, ntfy real, M16 a 1.000 nodos y 24 h) siguen en `ROADMAP.md`.

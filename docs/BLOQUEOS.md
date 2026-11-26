@@ -1,4 +1,4 @@
-# Lo que está bloqueado por datos tuyos (2026-11-25)
+# Lo que está bloqueado por datos o decisiones tuyas (2026-11-26)
 
 Todo lo demás del ROADMAP se resolvió o tiene una decisión documentada (ver ADR-042, 043, 081 y sus adendas, y
 `ESTADO-HITOS.md`). Esto es lo que **no se puede avanzar sin material que solo tú tienes**. Para cada punto: qué falta,
@@ -53,6 +53,11 @@ Sin avanzar, a propósito. El modelo de cobertura **no existe** y no se inventa.
 3. **Casos de solapamiento** conocidos (sitios que se cubren entre sí) para validar el criterio «caído / afectado
    parcialmente / cubierto por…».
 
+## M16 · Ensayo de 1.000 nodos durante 24 h
+No lo bloquean datos de la red, sino una decisión: ocupa esta VM (compartida) un día entero. Necesito que **autorices el ensayo**
+y digas la ventana, y con qué hardware representativo se contrasta la guía de dimensionamiento (el procedimiento está en
+`docs/bench/poller-m6.md`).
+
 ## Otros
 - **M15 · validación externa:** corpus (manuales, runbooks) y eventos reales autorizados; confirmar si el Ollama local
   basta como backend o fijar presupuesto de una API externa (la API de Anthropic está implementada y sin probar en vivo:
@@ -60,6 +65,7 @@ Sin avanzar, a propósito. El modelo de cobertura **no existe** y no se inventa.
 - **M7b (V1 operativa):** elegir el alcance (canales de notificación, mantenimiento, disponibilidad, traps v1/v3).
 - **M10 · Huawei:** un walk real de un equipo con las 7 tablas en SKIP resueltas por texto (ver ADR-043, adenda).
 - **M11:** retomar solo por decisión tuya.
+- **PRTG:** fuera de la POC (decisión del 2026-11-26); su hallazgo de seguridad sigue pendiente (`REVISION-v0.15.0.md` §8). Zabbix queda opcional.
 - **Certificación desde 0.12.0:** el entorno histórico y su clave no existen.
 - **El «Manual de zt-nms»:** no está en el repo; no pude corregir su sección de transporte/M11. Dime dónde está (o pégalo)
   y lo ajusto; en `ARCHITECTURE.md` ya añadí la nota de que M11 no aplica.

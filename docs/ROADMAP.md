@@ -46,9 +46,9 @@ tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
   solo lectura, esquema real y tamaño, para comprobar el mapeo y medir los
   caminos. M13 tiene componentes reutilizables (estado e impacto LLDP local,
   caminos del grafo externo por separado), falta la correlación IP/MPLS+TX.
-  M14 admite exportaciones offline Zabbix/PRTG para inventario.
-  La aplicación de equivalencias de monitoreo sigue pendiente. M15 incorpora anomalías y recuperación extractiva e
-  infraestructura de datos, faltan inferencia, anomalías y RAG operativo.
+  M14 importa inventario Zabbix/PRTG (archivo o API), propone equivalencias por OID y las activa; falta la
+  prueba con datos reales (PRTG fuera de la POC, Zabbix opcional). M15 está completo contra el laboratorio; falta la
+  validación con corpus y eventos reales.
   M16 ya tiene pool, escritura agrupada, retención/compresión y sharding
   configurable; faltan las mediciones de 1.000 nodos durante 24 h y la guía
   basada en ellas.
@@ -683,26 +683,6 @@ registran en su propio apartado.
 
 ## Pendientes transversales
 
-Excepciones de la suite que **no bloquean la POC**. Medidas el 2026-11-23 corriendo cada archivo por separado
-contra HEAD y contra `1e127b8` (línea base anterior a M15/M16/reloj). `make test` completo no termina en este
-entorno (ver el último punto); el criterio de cierre de M16 no es la suite en verde absoluto.
-
-**Grupo B — preexistentes, sin diagnóstico a fondo y sin tocar** (fallan igual en `1e127b8`):
-- `test_audit::test_every_write_route_is_listed` — rutas de escritura legadas de M14 sin listar.
-- `test_db::test_orm_models_match_database` — modelos ORM y esquema no coinciden.
-- `test_inventory_db::test_update_keeps_secret_when_blank` — actualizar con secreto en blanco.
-- `test_migration_0031::test_the_head_is_0032_and_a_clean_installation_has_the_final_schema` — espera 0032 como cabeza de Alembic.
-- `test_web_simplified_forms::test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest` — formularios de nodo.
-- `test_web_static::test_topology_side_panel_scrolls_and_can_be_enlarged` — panel lateral de topología.
-- `test_zero_template::test_environment_configuration_is_scalar_and_has_no_metric_fields` — `loop_trap_profiles` no es escalar; lo introdujo `0df1fd0` (M17).
-- `test_cli_collect::test_collect_matches_device_output_and_anonymizes[ssh]` — recolección CLI por SSH contra el simulador.
-
-**Resueltos el 2026-11-23** (sin tocar código de producto):
-- Importación Excel: «asignar columnas» ya ofrecía credenciales, protocolo, sitio y política por defecto del lote, y la columna de la fila manda sobre el valor por defecto (`candidates.py`). Se añadieron dos tests específicos de la ruta Excel (sin columnas: credencial primaria/respaldo y política de lote; con columna: gana la de la fila, la celda vacía toma el valor del lote y un nombre inexistente se rechaza sin caer al valor por defecto). Sin cambios de producto. **Sin columna de política por fila** (solo `categorias_monitoreo`); no se añadió.
-- Tests desactualizados actualizados al comportamiento vigente: `test_excel_import`, `test_batch_excel_flow` (el selector `policy_id` del lote es deliberado, `f38c784`), `test_batch_screens` (`<td data-label="Sitio">`, ADR-068) y `test_web_auth` (Inicio ya no lista versiones de módulos, `f8b3682`).
-- `test_ntfy` (2): fallaba por 3 alertas críticas `node:…:status` huérfanas en `ztnms_test`, dejadas por ejecuciones interrumpidas; se borraron esas 3 filas por id y los 5 tests pasan. No había defecto en el notificador.
-
-**Entorno / opcional:**
-- `test_datasources_cache`, `test_datasources_queries`, `test_lab_neo4j` — 27 errores; Neo4j es opcional y M12 no es dependencia de la POC. No se tocan.
-- `test_discovery_catalog::test_every_lab_node_gets_a_catalog_within_budget` — se cuelga también en `1e127b8`; se excluye con `--deselect` en las corridas completas.
-- `test_batch_flow`, `test_family_flow`, `test_flow_zero_template`, `test_iface_selection` — pasan en HEAD y en `1e127b8` cuando corren solos; los cuelgues vistos en la corrida masiva eran del entorno.
+**Estado al 2026-11-26:** `make test` completo pasa (1284 pasadas, 7 omitidas) y `make test-volume` pasa. El detalle, las causas
+corregidas y lo no reproducido están en [ESTADO-HITOS.md](ESTADO-HITOS.md) («Salud de las pruebas»). La lista de excepciones medida el
+2026-11-23 (fallos previos y cuelgues) queda superada; se conserva en la historia de git.

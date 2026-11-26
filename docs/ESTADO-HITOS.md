@@ -36,21 +36,25 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 | M13 Ruta IP/MPLS y TX con impacto | OSPF interárea y trazado de LSP contra fixtures; BGP/VRF no construidos; **bloqueado** para lo real |
 | M14 Migración Zabbix/PRTG | API de ambos, tablas `legacy_*`, equivalencia por OID y activación; **bloqueada** la prueba con 100 hosts |
 | M15 Anomalías, RAG y agente | Completo contra el laboratorio: MCP (6 herramientas), detectores, resumen de inicio, motor configurable; falta validación con corpus real y API de Anthropic en vivo |
-| M16 Escala 1.000 nodos | Cerrado a 50 destinos; 1.000 y 24 h abiertos |
+| M16 Escala 1.000 nodos | Cerrado a 50 destinos; 1.000 y 24 h abiertos (necesita tu autorización y hardware reservado) |
 | M17 Loops L2 por traps | Mecanismo validado con fixtures; **bloqueada** la validación real |
 | M18 Afectación por tecnología | Sin empezar; **bloqueado** (el modelo de cobertura no existe) |
 
 No existen M19 ni sufijos como M0b–M4b, M6b o M7a. Solo hay M5b (topología web, absorbido por M7) y M7b.
 
-## Salud de las pruebas
+## Salud de las pruebas (medida el 2026-11-26 sobre `64c9b08`)
 
-- Pasan las pruebas de unidad (640) y las de integración que se corrieron por archivo, entre ellas IA, auditoría,
-  base de datos, migraciones, catálogo, formularios, resumen de inicio, flota y migración de Zabbix/PRTG.
-- **Corregidos esta ronda** (eran fallos previos): `test_audit` (vistas previas de M14), `test_db` (índices ORM de M17),
-  `test_inventory_db`, `test_migration_0031` (cabeza de Alembic fija), `test_web_simplified_forms`, `test_web_static` (panel
-  de topología con scroll), `test_zero_template` (excepción justificada de `loop_trap_profiles`), `test_web_auth` (versión de
-  los módulos en «Acerca de») y los 27 errores de `test_datasources_*` y `test_lab_neo4j` (solo faltaba el Neo4j del laboratorio).
-- **Sin reproducir:** el cuelgue de `test_discovery_catalog` (pasa solo, 6 de 6 en 32 s); sospecha: carrera con el worker de
-  desarrollo sobre la misma base y el `_clean` global de políticas.
-- **Sin causa raíz:** `test_cli_collect[ssh]` («the device closed the connection»; Telnet sí pasa). Usa el cliente `ssh`
-  del sistema bajo un pty; el entorno no permitió ejecutar `ssh` a mano para depurar.
+- **`make test` completo pasa:** 1284 pasadas, 7 omitidas, 6 excluidas (`e2e`, que corren con el bundle instalado), 26 min 24 s,
+  sin cuelgues. Omitidas: 4 de Anthropic en vivo (falta clave real), `test_real_walks` (faltan grabaciones reales), la de
+  10.000 filas (se corre aparte) y una de `test_deletion` (esa base de pruebas no tiene nodo interno). La corrida incluye la
+  prueba de extremo a extremo del agente contra el Ollama ya configurado en esta VM.
+- **`make test-volume` pasa** (3 de 3, 6 min): 10.000 filas, 3.334 sitios, creación 171 s, 46 MB de pico de Python; en línea
+  con `bench/import-m8.md`.
+- **Causas encontradas y corregidas hoy:**
+  - Los 27 errores de `test_datasources_*` y `test_lab_neo4j`: un `zt-lab-bulk` huérfano ocupaba `172.31.10.30`, la IP fija de
+    `zt-lab-neo4j` (Neo4j «healthy» pero inalcanzable). La explicación anterior («solo faltaba el Neo4j») era incompleta. Rango de
+    nodos masivos movido a `.40–.89` con una prueba que impide el solapamiento (`92f7c14`).
+  - `test_cli_collect[ssh]`: clave de host antigua en `~/.zt-nms-collect_known_hosts` frente a un simulador que genera una nueva en
+    cada arranque. El colector hacía bien en rechazarla; ahora lo dice, y las pruebas usan un `HOME` propio (`64c9b08`). La entrada
+    antigua sigue en tu archivo: bórrala solo si usas el colector contra el laboratorio.
+- **No reproducido:** el cuelgue de `test_discovery_catalog` (3 de 3 aislado y dentro de la suite completa). No se halló la causa.
