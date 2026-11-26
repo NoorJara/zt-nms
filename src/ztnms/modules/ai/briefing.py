@@ -17,6 +17,7 @@ from sqlalchemy import func, or_, select
 from ztnms.core.models import Alert, CatalogItem, Event, MonitoredItem, Node
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import tools
+from ztnms.modules.ai.alerts_view import SEVERITY_ES, STATE_ES
 from ztnms.modules.ai.model import (
     INFERRED,
     OBSERVED,
@@ -31,8 +32,6 @@ from ztnms.modules.ai.model import (
 SCAN_ITEMS = 20  # gauge items inspected for anomalies: bounded work at every login
 EVENT_HOURS = 12
 SEVERITY_ORDER = ("critical", "major", "warning", "minor", "info")
-SEVERITY_ES = {"critical": "crítica", "warning": "aviso", "info": "informativa"}
-STATE_ES = {"active": "pendiente", "acknowledged": "reconocida", "resolved": "resuelta"}
 
 
 async def _nodes(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> None:

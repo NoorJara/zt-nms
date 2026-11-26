@@ -7,13 +7,20 @@ from typing import Any
 
 import pytest
 from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 
+from tests.integration.test_ai_agent import Scripted, claim, done, final
 from tests.integration.test_ai_assistant import seed_node, session
 from tests.integration.webtools import cleanup, client_for, csrf_from, login, make_user, run
+from ztnms.core import dashboard
 from ztnms.core.config import Settings
 from ztnms.core.models import Alert, AuditLog, Node, NodeComponent, Site
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
+from ztnms.modules.ai import chat, tools
+from ztnms.modules.ai.inference import Reply, ToolCall
+from ztnms.modules.ai.mcp_tools import EventArgs
+from ztnms.web.app import CORE_PERMISSIONS
 
 MODS = ["about", "snmp", "discovery", "cli", "topology", "alerting", "ai"]
 
@@ -99,16 +106,32 @@ def test_failures_come_first_with_attention_state_owner_and_filters(settings: Se
         text = page.text
         order = [
             text.index(mark)
-            for mark in ("Estado de la red", 'id="home-failures"', 'id="home-chat"',
-                         'id="home-ai-summary"', 'id="home-panels"')
+            for mark in ('id="home-panels"', "Últimos eventos", 'id="resumen-asistente"',
+                         'id="home-summary"', 'id="home-failures"', 'id="home-chat"')
         ]  # fmt: skip
-        assert order == sorted(order)
+        assert order == sorted(order)  # indicators first, one panel at the end
+        assert text.count('<section class="card home-assistant"') == 1
+        assert "Resumen de red y asistente" in text
+        # both are labelled: what the counts say and what the list shows
+        assert "2 abiertas</strong>" not in text  # this site: one open alert
+        assert "<strong>1 abiertas</strong>" in text
+        assert "resueltas: 1 en 24 h, 2 en 7 días" in text
+        assert "abiertas y resueltas en 24 h</strong> · 2 de 2 filas" in text
         # pending and recently resolved of this site; the old one only under «Resueltas»
         assert _shown(text) == [ids["pendiente"], ids["reciente"]]
         assert "tw_hf falla pendiente &lt;b&gt;" in text  # data, never markup
         assert "No consta" in text
         assert "automática" in text
         assert "tres estados de atención" in text
+        only = client.get("/", params={"sitio": ids["site"], "ver": "abiertas"}).text
+        assert _shown(only) == [ids["pendiente"]]
+        assert "solo abiertas (pendientes y reconocidas)</strong> · 1 de 1" in only
+        picked = client.get("/", params={"falla": ids["vieja"]}).text
+        assert _shown(picked) == [ids["vieja"]]  # listed whatever its state or age
+        assert f"falla #{ids['vieja']}:" in picked
+        assert "Quitar la falla seleccionada" in picked
+        assert f"/m/ai/home/summary?falla={ids['vieja']}" in picked
+        assert f"/m/ai/home/chat?falla={ids['vieja']}" in picked
         assert f"/ui/home/failures?ver=recientes&amp;sitio={ids['site']}" in text
         done = client.get("/", params={"sitio": ids["site"], "ver": "resueltas"}).text
         assert _shown(done) == [ids["reciente"], ids["vieja"]]
@@ -124,7 +147,7 @@ def test_failures_come_first_with_attention_state_owner_and_filters(settings: Se
         fragment = client.get("/ui/home/failures", params={"sitio": ids["site"]})
         assert "<html" not in fragment.text
         assert _shown(fragment.text) == _shown(text)
-        assert "home-chat" not in fragment.text  # the refresh never touches the conversation
+        assert "chat-form" not in fragment.text  # the refresh never touches the conversation
 
 
 def test_failures_without_the_alerting_or_ai_modules(settings: Settings) -> None:
@@ -148,7 +171,9 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         csrf = login(client, user)
         box = client.get("/m/ai/home/chat", params={"sitio": ids["site"]})
         assert "Pregúntale a la IA sobre tu red" in box.text
-        assert "Alcance:" in box.text
+        assert f'data-site-id="{ids["site"]}"' in box.text
+        picked = client.get("/m/ai/home/chat", params={"falla": ids["pendiente"]})
+        assert f'data-alert-id="{ids["pendiente"]}"' in picked.text
         csrf = csrf_from(client.get("/m/ai/assistant").text) or csrf
 
         whole = _ask(client, csrf, question="¿Qué fallas hay ahora?").json()
@@ -157,14 +182,16 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         report = whole["report"]
         assert report["provider"] == "rules"
         assert report["evidence"]
-        assert any("alertas abiertas" in c["text"] for c in report["claims"])
-        assert any("sin modelo" in m for m in report["missing"])
+        assert "alertas abiertas registradas en toda la red" in report["summary"]
+        assert all(e["source_label"] and e["href"] and e["text"] for e in report["evidence"])
+        assert not any("documentación" in m.lower() for m in report["missing"])
 
-        site = _ask(client, csrf, question="resumen", site_id=ids["site"]).json()
+        site = _ask(client, csrf, question="fallas", site_id=ids["site"]).json()
         assert site["scope"].startswith("Sitio ")
         text = " ".join(c["text"] for c in site["report"]["claims"])
         assert "falla pendiente" in text
         assert "falla reconocida" not in text
+        assert site["report"]["summary"].startswith("1 alerta abierta registrada en sitio ")
 
         fault = _ask(client, csrf, question="¿qué pasó?", alert_id=ids["pendiente"]).json()
         assert fault["scope"].startswith(f"Falla #{ids['pendiente']}: ")
@@ -190,10 +217,14 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         assert _ask(client, csrf, question="hola", alert_id=2147483000).status_code == 404
         assert _ask(client, csrf, question="x").status_code == 422
         assert client.post("/api/v1/ai/chat", json={"question": "hola"}).status_code == 403
-        summary = client.get("/m/ai/home/summary").text
-        assert "Calculado el" in summary
-        assert "Ver evidencia" in summary
-        assert "sin modelo" in summary
+        summary = client.get("/m/ai/home/summary", params={"sitio": ids["site"]}).text
+        assert "calculado el" in summary
+        assert "1 alerta abierta registrada en sitio " in summary
+        assert "Ver registro de alertas" in summary
+        assert "Asistente" not in summary  # the engine is not a finding about the network
+        chosen = client.get("/m/ai/home/summary", params={"falla": ids["reconocida"]}).text
+        assert f"Falla seleccionada #{ids['reconocida']}" in chosen
+        assert "reconocida por ana" in chosen
 
     async def audited() -> int:
         async with session(settings) as db:
@@ -278,3 +309,108 @@ def test_site_names_are_listed_for_the_filter(settings: Settings) -> None:
     with client_for(settings, load_modules(MODS)) as client:
         login(client, user)
         assert f'<option value="{ids["site"]}">{run(name())}</option>' in client.get("/").text
+
+
+# --- «¿Qué fallas hay ahora?» -------------------------------------------------------------------
+
+NOW = "¿Qué fallas hay ahora?"
+
+
+def _ctx(db: Any, settings: Settings, role: UserRole = UserRole.ADMIN) -> tools.Ctx:
+    modules = load_modules(MODS)
+    return tools.Ctx(
+        db=db, role=role, permissions={**CORE_PERMISSIONS, **modules.permissions},
+        modules=frozenset(modules.names), settings=settings,
+    )  # fmt: skip
+
+
+def _answer(
+    settings: Settings, question: str = NOW, *, backend: Any = None, site: int | None = None,
+    prepare: Any = None,
+) -> Any:  # fmt: skip
+    async def go() -> Any:
+        async with session(settings) as db:
+            if prepare is not None:
+                await prepare(db)
+            ctx = _ctx(db, settings)
+            ask = chat.ChatAsk(
+                question=question, site_id=site, mode="agent" if backend else "rules"
+            )
+            choice, needs = await chat.choose(ctx, ask)
+            assert needs == []
+            return await chat.answer(ctx, backend, choice, ask)
+
+    return run(go())
+
+
+def test_now_counts_what_is_open_however_old(settings: Settings) -> None:
+    ids = _seed(settings)
+
+    async def age(db: Any) -> None:
+        row = await db.get(Alert, ids["pendiente"])
+        row.opened_at = datetime.now(UTC) - timedelta(days=40)
+        await db.commit()
+
+    report = _answer(settings, site=ids["site"], prepare=age)
+    assert report.summary.startswith("1 alerta abierta registrada en sitio ")
+    assert "1 pendientes y 0 reconocidas" in report.summary
+    assert report.tools == ["alerts_search"]
+    assert not any(e.tool == "docs" for e in report.evidence)
+    assert any(f"Alerta #{ids['pendiente']} " in c.text for c in report.claims)
+    done = _answer(settings, "¿Qué fallas se resolvieron?", site=ids["site"])
+    assert done.summary.startswith("2 alertas resueltas en los últimos 7 días")
+    recent = _answer(settings, "fallas recientes", site=ids["site"])
+    assert "Resueltas en las últimas 24 h: 1." in recent.summary
+
+
+def test_zero_rows_say_zero_and_coverage_is_apart(settings: Settings) -> None:
+    ids = _seed(settings)
+
+    async def quiet(db: Any) -> None:
+        await db.execute(delete(Alert).where(Alert.dedup_key.like("tw_hf%")))
+        node = await db.get(Node, ids["node"])
+        node.mon_status = "unmonitored"
+        await db.commit()
+
+    report = _answer(settings, site=ids["site"], prepare=quiet)
+    assert report.summary.startswith("0 alertas abiertas registradas en sitio ")
+    assert report.confidence != "insufficient"
+    assert any("sin monitorear" in m for m in report.missing)
+
+
+def test_a_failed_query_is_reported_and_claims_nothing(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*_a: Any, **_kw: Any) -> Any:
+        raise OperationalError("select", {}, Exception("boom"))
+
+    monkeypatch.setattr(dashboard, "failures", broken)
+    report = _answer(settings)
+    assert report.summary.startswith("La consulta de alertas falló (OperationalError)")
+    assert "0 alertas" not in report.summary
+    assert report.confidence == "insufficient"
+
+
+def test_with_a_model_the_server_count_stays_and_only_the_alerts_tool_is_offered(
+    settings: Settings,
+) -> None:
+    ids = _seed(settings)
+    model = Scripted(
+        # the calls the real model made: a window it invented and «hours» it does not need
+        lambda m: Reply("", (ToolCall("alerts_search", {"window": "ahora", "hours": ""}),)),
+        done,
+        final(lambda found: [claim("No hay alertas abiertas.", found[:1])]),
+    )
+    report = _answer(settings, backend=model, site=ids["site"])
+    assert report.provider == "llm:scripted-1"
+    assert report.summary.startswith("1 alerta abierta registrada")
+    assert {t["function"]["name"] for t in model.tool_defs or []} == {"alerts_search"}
+    assert any("Contradice el recuento" in r for r in report.rejected)
+    assert not any(c.text == "No hay alertas abiertas." for c in report.claims)
+
+
+def test_event_search_accepts_the_hours_a_model_sends() -> None:
+    for sent, used in ((None, 24), ("", 24), (0, 24), (-3, 24), ("abc", 24), (720, 168),
+                       ("48", 48), (1.5, 1)):  # fmt: skip
+        assert EventArgs.model_validate({"hours": sent}).hours == used, sent
+    assert EventArgs.model_validate({}).hours == 24

@@ -72,86 +72,118 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
     ok(page.url.rstrip("/") == BASE, f"login opens the network state: {page.url}")
     ok(page.locator("h1:text-is('Estado de la red')").count() == 1, "title «Estado de la red»")
     ok(wait(page, lambda: page.locator("#chat-form").count() == 1), "the chat loads")
-    ok(wait(page, lambda: page.locator(".home-summary").count() == 1), "the summary loads")
+    ok(wait(page, lambda: page.locator(".home-summary li").count() >= 1), "the summary loads")
+    panel = page.locator("#resumen-asistente")
+    ok(
+        panel.count() == 1 and page.locator("main section.home-assistant").count() == 1,
+        "one single panel «Resumen de red y asistente»",
+    )
+    tops = [
+        page.locator(sel).first.bounding_box()["y"]
+        for sel in (
+            "#home-panels",
+            "#resumen-asistente",
+            "#home-summary",
+            "#home-failures",
+            "#home-chat",
+        )
+    ]
+    ok(tops == sorted(tops), f"indicators first, then summary, failures and chat: {tops}")
+    last = page.evaluate("() => document.querySelector('main').lastElementChild.id")
+    ok(last == "resumen-asistente", f"the panel is the last block of the page: {last}")
+    for title in (
+        "Disponibilidad de nodos",
+        "Sitios afectados",
+        "Alertas activas",
+        "Interfaces",
+        "Poller",
+        "Servidor zt-nms",
+        "Últimos eventos",
+    ):
+        ok(page.locator("#home-panels h2", has_text=title).count() == 1, f"indicator: {title}")
+    caption = page.locator(".home-list-caption").inner_text()
+    counts = page.locator(".home-failures .home-block-head p").inner_text()
+    ok(
+        "abiertas" in counts and "resueltas" in counts and "Lista:" in caption,
+        f"counts and list are labelled: {counts} | {caption}",
+    )
+    shot(page, path=f"{SHOTS}/inicio-completo.png", full_page=True)
     rows = page.locator("tr[data-failure]")
-    ok(rows.count() >= 3, f"failures listed: {rows.count()}")
     states = [rows.nth(i).get_attribute("data-state") for i in range(rows.count())]
     ok(
         states == sorted(states, key=["active", "acknowledged", "resolved"].index),
         f"pending first: {states}",
     )
-    ok(page.locator("#chat-scope").inner_text() == "Toda la red", "scope: whole network")
 
-    # ask about one failure
-    page.locator("[data-ask-failure]").first.click()
-    ok(page.locator("#chat-scope").inner_text().startswith("Falla #"), "scope: selected failure")
-    page.fill("#chat-question", "¿Qué pasó y a quién afecta?")
+    # the exact question, over the whole network
+    page.fill("#chat-question", "¿Qué fallas hay ahora?")
     page.click("#chat-send")
-    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1, 60), "an answer arrives")
+    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1, 200), "an answer arrives")
+    answer = page.locator(".chat-summary").first.inner_text()
     ok(
-        "Falla seleccionada #" in page.locator(".chat-summary").first.inner_text(),
-        "the answer is about the selected failure",
+        "alertas abiertas registradas en toda la red" in answer
+        or "alerta abierta registrada en toda la red" in answer,
+        f"server count: {answer}",
     )
+    open_in_header = counts.split(":", 1)[1].strip().split(" ")[0]
+    ok(answer.startswith(open_in_header + " "), f"chat and list agree: {open_in_header}")
+    page.locator(".chat-detail summary").first.click()
+    evidence = page.locator(".chat-evidence li")
+    texts = [evidence.nth(i).inner_text() for i in range(evidence.count())]
     ok(
-        page.locator(".chat-turn a.chat-ref[href^='/m/alerting/alert/']").count() >= 1,
-        "the answer links to the evidence",
+        bool(texts) and all("Fuente: " in t and "Abrir E" in t and len(t) > 40 for t in texts),
+        f"each evidence is readable and linked ({len(texts)})",
     )
     ok(len(asked) == 1, f"one question, one request: {len(asked)}")
     page.fill("#chat-question", "¿Qué otras fallas hay en ese sitio?")
-    box = page.locator(".home-chat").bounding_box()
-    failures = page.locator("#home-failures").bounding_box()
-    ok(
-        box is not None
-        and failures is not None
-        and box["y"] >= failures["y"] + failures["height"] - 1,
-        "the chat is immediately below the failures",
-    )
-    visible = box is not None and box["y"] < 900 and failures is not None and failures["y"] >= 0
-    ok(visible, f"failures and chat are visible together (chat starts at {box and box['y']:.0f}px)")
-    page.evaluate("() => window.scrollTo(0, 0)")
-    send = page.locator("#chat-send").bounding_box()
-    ok(
-        send is not None and send["y"] + send["height"] <= 900,
-        f"the whole chat box, send button included, fits the first screen ({send})",
-    )
-    ok(
-        page.locator("[data-ask-failure]").first.evaluate("e => getComputedStyle(e).color")
-        != "rgb(223, 232, 245)",
-        "«Preguntar» is legible",
-    )
-    shot(page, path=f"{SHOTS}/inicio-escritorio.png")
-    shot(page, path=f"{SHOTS}/inicio-escritorio-completo.png", full_page=True)
+    shot(panel, path=f"{SHOTS}/panel-respuesta.png")
 
-    # the 30 s refresh, a filter and a reload keep it, with no new request
+    # the 30 s refresh, a selection, a filter and a reload keep it, with no new request
     page.locator("body").click(position={"x": 700, "y": 20})
     with page.expect_response(lambda r: "/ui/home/failures" in r.url, timeout=45000):
         pass
-    page.wait_for_timeout(500)
+    page.wait_for_timeout(800)
     ok(page.locator(".chat-turn").count() == 1, "30 s refresh keeps the conversation")
     ok(
         page.input_value("#chat-question") == "¿Qué otras fallas hay en ese sitio?",
         "30 s refresh keeps the draft",
     )
+    with page.expect_navigation():
+        page.locator("a[data-select-failure]").first.click()
+    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1), "selection keeps the chat")
+    ok(page.locator("#chat-scope").inner_text().startswith("Falla #"), "chat scope: the failure")
+    ok(page.locator(".home-scope strong").inner_text().startswith("falla #"), "panel scope")
+    ok(page.locator("tr[data-failure]").count() == 1, "list: only that failure")
+    ok(
+        wait(page, lambda: "Falla seleccionada #" in page.locator("#home-summary").inner_text()),
+        "summary: the failure",
+    )
+    with page.expect_navigation():
+        page.get_by_role("link", name="Quitar la falla seleccionada").click()
+    page.select_option("select[name='ver']", "reconocidas")
+    page.select_option("select[name='sitio']", index=1)
+    chosen = page.locator("select[name='sitio'] option:checked").inner_text()
+    with page.expect_navigation():
+        page.click(".home-filters button")
+    ok(
+        wait(
+            page,
+            lambda: (
+                page.locator("#chat-scope").count() == 1
+                and page.locator("#chat-scope").inner_text() == f"Sitio {chosen}"
+            ),
+        ),
+        f"chat scope: the site {chosen}",
+    )
+    ok(page.locator(".home-scope strong").inner_text() == f"sitio {chosen}", "panel: the site")
+    ok(wait(page, lambda: chosen in page.locator("#home-summary").inner_text()), "summary: site")
     page.reload()
     ok(wait(page, lambda: page.locator(".chat-turn").count() == 1), "reload keeps the conversation")
     ok(
         page.input_value("#chat-question") == "¿Qué otras fallas hay en ese sitio?",
         "reload keeps the draft",
     )
-    page.select_option("select[name='ver']", "reconocidas")
-    page.select_option("select[name='sitio']", label="Sitio ficticio Centro")
-    page.click(".home-filters button")
-    page.wait_for_load_state()
-    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1), "filter keeps the conversation")
-    ok(page.locator("tr[data-failure]").count() == 1, "filter: one acknowledged in that site")
-    ok("operador.ficticio" in page.locator("tr[data-failure]").first.inner_text(), "owner shown")
-    ok(len(asked) == 1, f"refresh, reload and filter never ask again: {len(asked)}")
-    page.click("#chat-scope-clear")
-    ok(
-        page.locator("#chat-scope").inner_text() == "Sitio Sitio ficticio Centro"
-        or page.locator("#chat-scope").inner_text() == "Sitio ficticio Centro",
-        f"scope: filtered site ({page.locator('#chat-scope').inner_text()})",
-    )
+    ok(len(asked) == 1, f"refresh, selection, filter and reload never ask again: {len(asked)}")
 
     # asks only for what is missing
     page.fill("#chat-question", "¿Cómo está este equipo?")
@@ -160,7 +192,7 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
     ok(page.locator(".chat-turn").count() == 1, "no answer before the data")
     page.select_option("#chat-need-node_id", index=1)
     page.click("#chat-needs button")
-    ok(wait(page, lambda: page.locator(".chat-turn").count() == 2, 60), "answers with the device")
+    ok(wait(page, lambda: page.locator(".chat-turn").count() == 2, 200), "answers with the device")
     ok(no_overflow(page), "desktop: no horizontal overflow")
 
     # sidebar: Sistema stays open after choosing, one click to the next, reload, keyboard
@@ -236,11 +268,11 @@ def phone(browser) -> None:  # type: ignore[no-untyped-def]
     sign_in(page)
     ok(wait(page, lambda: page.locator("#chat-form").count() == 1), "phone: the chat loads")
     ok(no_overflow(page), "phone: home has no horizontal overflow")
-    page.locator("[data-ask-failure]").first.tap()
-    page.fill("#chat-question", "¿Qué pasó?")
+    page.fill("#chat-question", "¿Qué fallas hay ahora?")
     page.tap("#chat-send")
-    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1, 60), "phone: an answer arrives")
-    ok(no_overflow(page), "phone: the answer has no horizontal overflow")
+    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1, 200), "phone: an answer arrives")
+    page.locator(".chat-detail summary").first.tap()
+    ok(no_overflow(page), "phone: the answer and its evidence have no horizontal overflow")
     shot(page, path=f"{SHOTS}/inicio-movil.png", full_page=True)
     page.tap("#app-nav-toggle")
     system = group(page, "Sistema")

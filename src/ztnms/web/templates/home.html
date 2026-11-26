@@ -8,7 +8,7 @@
 {% block content %}
 {% if request.query_params.get('changed') %}<p class="alert ok">Contraseña actualizada.</p>{% endif %}
 <header class="overview-head">
-  <div><h1>Estado de la red</h1><p class="muted small">Actualización automática cada 30 s</p></div>
+  <div><h1>Estado de la red</h1><p class="muted small">Actualización automática cada 30 s · <a href="#resumen-asistente">Resumen de red y asistente</a></p></div>
   <div class="overview-actions">
     {% if can_add %}
     <a class="button-link primary" href="/m/discovery/bulk">Importar nodos</a>
@@ -19,18 +19,25 @@
     {% if can_view_topology %}<a class="button-link" href="/m/topology/">Ver topología</a>{% endif %}
   </div>
 </header>
-<div id="home-failures" hx-get="/ui/home/failures?{{ home_query }}" hx-trigger="every 30s" hx-swap="innerHTML">
-  {% include "_home_failures.html" %}
-</div>
-{% if ai_home %}
-<div id="home-chat" hx-get="/m/ai/home/chat?sitio={{ site_id or '' }}" hx-trigger="load" hx-swap="innerHTML">
-  <p class="muted small">Cargando el asistente…</p>
-</div>
-<div id="home-ai-summary" hx-get="/m/ai/home/summary" hx-trigger="load" hx-swap="innerHTML">
-  <p class="muted small">Calculando el resumen…</p>
-</div>
-{% endif %}
 <div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>
+<section class="card home-assistant" id="resumen-asistente" aria-labelledby="h-assistant">
+  <h2 id="h-assistant">Resumen de red y asistente</h2>
+  <p class="home-scope">Alcance: <strong>{{ scope_label }}</strong>
+    {% if selected %}<a href="/?{% if site_id %}sitio={{ site_id }}{% endif %}#resumen-asistente">Quitar la falla seleccionada</a>{% endif %}</p>
+  {% if ai_home %}
+  <div id="home-summary" hx-get="/m/ai/home/summary?{{ scope_query }}" hx-trigger="load, every 30s" hx-swap="innerHTML">
+    <p class="muted small">Calculando el resumen…</p>
+  </div>
+  {% endif %}
+  <div id="home-failures" hx-get="/ui/home/failures?{{ home_query }}" hx-trigger="every 30s" hx-swap="innerHTML">
+    {% include "_home_failures.html" %}
+  </div>
+  {% if ai_home %}
+  <div id="home-chat" hx-get="/m/ai/home/chat?{{ scope_query }}" hx-trigger="load" hx-swap="innerHTML">
+    <p class="muted small">Cargando el asistente…</p>
+  </div>
+  {% endif %}
+</section>
 {% endblock %}

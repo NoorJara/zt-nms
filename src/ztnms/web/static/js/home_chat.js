@@ -1,5 +1,6 @@
-// «Pregúntale a la IA sobre tu red». The conversation, the draft and the chosen failure live in the
-// tab's session storage: a refresh or a filter change redraws them and never asks the model again.
+// «Pregúntale a la IA sobre tu red». The conversation and the draft live in the tab's session
+// storage: a refresh, a filter or a selection redraws them and never asks the model again. The scope
+// comes from the page (site filter or selected failure), shared with the summary and the list.
 // Everything is written with textContent: answers are data, never markup.
 (function () {
   "use strict";
@@ -16,7 +17,7 @@
       var saved = JSON.parse(window.sessionStorage.getItem(key) || "null");
       if (saved && Array.isArray(saved.turns)) { return saved; }
     } catch (error) { /* unreadable: start empty */ }
-    return {turns: [], draft: "", alert: null, mode: ""};
+    return {turns: [], draft: "", mode: ""};
   }
   function save() {
     try { window.sessionStorage.setItem(key, JSON.stringify(state)); } catch (error) { /* full */ }
@@ -24,46 +25,54 @@
   function byId(id) { return box.querySelector("#" + id); }
   function safeHref(href) { return typeof href === "string" && /^\/(?!\/)/.test(href) ? href : null; }
 
-  function scopeText() {
-    if (state.alert) { return "Falla #" + state.alert.id + ": " + state.alert.title; }
-    var site = box.getAttribute("data-site-name");
-    return site ? "Sitio " + site : "Toda la red";
-  }
-  function paintScope() {
-    byId("chat-scope").textContent = scopeText();
-    byId("chat-scope-clear").hidden = !state.alert;
-  }
-
   function paintAnswer(parent, data) {
     var report = data.report;
     parent.appendChild(el("p", "chat-summary", report.summary));
-    parent.appendChild(el("p", "muted small", "Confianza: " + report.confidence_label +
-      " · motor: " + report.provider + " · " + data.at.slice(0, 19).replace("T", " ") + " UTC"));
     var evidence = {};
     report.evidence.forEach(function (e) { evidence[e.id] = e; });
+    // only what the model or the rules add: a claim that just repeats its evidence is listed once
+    var said = report.evidence.map(function (e) { return e.text; });
+    var claims = report.claims.filter(function (c) {
+      return c.text !== report.summary && said.indexOf(c.text) < 0;
+    });
     var more = el("details", "chat-detail");
-    more.appendChild(el("summary", null, "Hallazgos y evidencia (" + report.claims.length + ")"));
-    var list = el("ul");
-    report.claims.forEach(function (claim) {
-      var item = el("li");
-      item.appendChild(el("span", "ai-tag", claim.kind_label));
-      item.appendChild(document.createTextNode(" " + claim.text + " "));
-      claim.refs.forEach(function (ref) {
-        var source = evidence[ref];
-        if (!source) { return; }
-        var href = safeHref(source.href);
-        var mark = el(href ? "a" : "span", "chat-ref", "[" + ref + "] " + source.source +
-          (source.age_s === null ? "" : " · " + source.age));
-        if (href) { mark.href = href; }
-        item.appendChild(mark);
+    more.appendChild(el("summary", null, "Evidencia (" + report.evidence.length + ")"));
+    if (claims.length) {
+      var found = el("ul", "chat-claims");
+      claims.forEach(function (claim) {
+        var item = el("li", null, claim.text + " ");
+        item.appendChild(el("span", "muted small", "[" + claim.refs.join(", ") + "]"));
+        found.appendChild(item);
       });
+      more.appendChild(found);
+    }
+    var list = el("ol", "chat-evidence");
+    report.evidence.forEach(function (source) {
+      var item = el("li");
+      item.appendChild(el("strong", null, source.id + " "));
+      item.appendChild(document.createTextNode(source.text));
+      var ref = el("div", "muted small", "Fuente: " + source.source_label +
+        (source.at ? " · " + source.at.slice(0, 19).replace("T", " ") + " UTC" : "") + " ");
+      var href = safeHref(source.href);
+      if (href) {
+        var link = el("a", "chat-ref", "Abrir " + source.id);
+        link.href = href;
+        ref.appendChild(link);
+      }
+      item.appendChild(ref);
       list.appendChild(item);
     });
     more.appendChild(list);
     parent.appendChild(more);
     if (report.missing.length) {
-      parent.appendChild(el("p", "muted small", "Falta: " + report.missing.join(" ")));
+      var gaps = el("ul", "chat-missing muted small");
+      report.missing.forEach(function (text) { gaps.appendChild(el("li", null, text)); });
+      parent.appendChild(gaps);
     }
+    // how it was answered is a detail of the chat, not a finding about the network
+    parent.appendChild(el("p", "muted small chat-engine", "Motor: " + report.provider +
+      " · confianza: " + report.confidence_label + " · " +
+      data.at.slice(0, 19).replace("T", " ") + " UTC"));
   }
 
   function paintLog() {
@@ -179,10 +188,6 @@
     if (state.mode && mode.querySelector('option[value="' + state.mode + '"]')) { mode.value = state.mode; }
     question.addEventListener("input", function () { state.draft = question.value; save(); });
     mode.addEventListener("change", function () { state.mode = mode.value; save(); });
-    byId("chat-scope-clear").addEventListener("click", function () {
-      state.alert = null;
-      save(); paintScope(); hideNeeds();
-    });
     byId("chat-reset").addEventListener("click", function () {
       state.turns = []; state.draft = ""; question.value = "";
       save(); paintLog(); hideNeeds();
@@ -192,28 +197,17 @@
       var text = question.value.trim();
       if (text.length < 2 || byId("chat-send").disabled) { return; }
       var body = {question: text, mode: mode.value};
-      if (state.alert) {
-        body.alert_id = state.alert.id;
+      if (box.getAttribute("data-alert-id")) {
+        body.alert_id = Number(box.getAttribute("data-alert-id"));
       } else if (box.getAttribute("data-site-id")) {
         body.site_id = Number(box.getAttribute("data-site-id"));
       }
       hideNeeds();
       send(body);
     });
-    paintScope();
     paintLog();
   }
 
-  // Delegated: the failures table is replaced every 30 s.
-  document.addEventListener("click", function (event) {
-    var button = event.target.closest && event.target.closest("[data-ask-failure]");
-    if (!button || !box) { return; }
-    state.alert = {id: Number(button.getAttribute("data-ask-failure")),
-                   title: button.getAttribute("data-failure-title")};
-    save(); paintScope(); hideNeeds();
-    button.blur();
-    byId("chat-question").focus({preventScroll: false});
-  });
   document.addEventListener("htmx:afterSettle", start);
   start();
 })();

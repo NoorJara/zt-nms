@@ -1,19 +1,18 @@
-<section class="card home-chat" aria-labelledby="h-chat" data-user="{{ user.username }}" data-csrf="{{ csrf_token }}"
-         data-site-id="{{ site.id if site else '' }}" data-site-name="{{ site.name if site else '' }}">
+<div class="home-sub home-chat" data-user="{{ user.username }}" data-csrf="{{ csrf_token }}"
+     data-site-id="{{ site_id or '' }}" data-alert-id="{{ alert_id or '' }}">
   <div class="home-block-head">
-    <h2 id="h-chat">Pregúntale a la IA sobre tu red</h2>
+    <h3 id="h-chat">Pregúntale a la IA sobre tu red</h3>
     <p class="muted small">Solo lee datos que zt-nms ya guardó; no consulta equipos.</p>
   </div>
-  <p class="chat-scope">Alcance: <strong id="chat-scope">{% if site %}Sitio {{ site.name }}{% else %}Toda la red{% endif %}</strong>
-    <button type="button" class="link" id="chat-scope-clear" hidden>Quitar la falla seleccionada</button></p>
   <div id="chat-log" class="chat-log" aria-live="polite"></div>
   <div id="chat-needs" class="chat-needs" hidden></div>
   <form id="chat-form" class="chat-form">
+    <p class="chat-scope">Alcance de la pregunta: <strong id="chat-scope">{{ scope }}</strong></p>
     <label class="chat-question">Pregunta
-      <textarea id="chat-question" name="question" rows="1" maxlength="300" required placeholder="¿Qué fallas hay ahora y a quién afectan?"></textarea>
+      <textarea id="chat-question" name="question" rows="1" maxlength="300" required placeholder="¿Qué fallas hay ahora?"></textarea>
     </label>
     <div class="chat-actions">
-      <label>Motor
+      <label>Motor del chat
         <select id="chat-mode">
           {% if llm %}<option value="agent">Con modelo ({{ llm }})</option>{% endif %}
           <option value="rules">Reglas (sin modelo)</option>
@@ -24,4 +23,4 @@
     </div>
     <p class="muted small" id="chat-status" role="status"></p>
   </form>
-</section>
+</div>

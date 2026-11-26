@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from ztnms.core import auth, node_interfaces
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Site
+from ztnms.core.models import Alert, Site
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -137,12 +137,23 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
     sites = (await db.execute(select(Site.id, Site.name).order_by(Site.name))).all()
     site_id = next((i for i, _ in sites if str(i) == raw_site), None)
     view = request.query_params.get("ver", "recientes")
+    raw_alert = request.query_params.get("falla", "")
+    alert = (
+        await db.get(Alert, int(raw_alert))
+        if allowed and raw_alert.isdigit() and 0 < int(raw_alert) < 2**31
+        else None
+    )
+    alert_id = alert.id if alert is not None else None
     data = (
-        await dashboard.failures(db, view=view, site_id=site_id)
+        await dashboard.failures(db, view=view, site_id=site_id, alert_id=alert_id)
         if allowed
         else {"view": "recientes", "rows": [], "counts": {}, "total": 0}
     )
-    query = urlencode({"ver": data["view"], **({"sitio": site_id} if site_id else {})})
+    scope: dict[str, int] = {"sitio": site_id} if site_id else {}
+    if alert_id:
+        scope["falla"] = alert_id
+    query = urlencode({"ver": data["view"], **scope})
+    site_name = next((name for i, name in sites if i == site_id), None)
     ai_needed = state.permissions.get("ai.view")
     return {
         "failures": data,
@@ -152,6 +163,13 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
         "sites_list": sites,
         "site_id": site_id,
         "home_query": query,
+        "scope_query": urlencode(scope),
+        "selected": alert,
+        "scope_label": f"falla #{alert.id}: {alert.title}"
+        if alert is not None
+        else f"sitio {site_name}"
+        if site_name
+        else "toda la red",
         "ai_home": "ai" in state.modules.names
         and ai_needed is not None
         and role.at_least(ai_needed),

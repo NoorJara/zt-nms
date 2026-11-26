@@ -272,10 +272,11 @@ async def server_info(sample_s: float = 0.25, disk_path: str = "/") -> ServerInf
 # the only attention states zt-nms stores (Alert.state); there is no «taken» nor «in review»
 ATTENTION = {"active": "Pendiente", "acknowledged": "Reconocida", "resolved": "Resuelta"}
 FAILURE_VIEWS = {
-    "recientes": "Pendientes y recientes",
+    "recientes": "Abiertas y resueltas en 24 h",
+    "abiertas": "Solo abiertas (pendientes y reconocidas)",
     "pendientes": "Pendientes",
     "reconocidas": "Reconocidas",
-    "resueltas": "Resueltas (7 días)",
+    "resueltas": "Resueltas en 7 días",
 }
 RECENT_RESOLVED = timedelta(hours=24)
 HISTORY = timedelta(days=7)
@@ -292,6 +293,8 @@ async def failures(
     *,
     view: str = "recientes",
     site_id: int | None = None,
+    node_id: int | None = None,
+    alert_id: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Open and recently resolved alerts for the home page, with the counts of each state.
@@ -304,6 +307,8 @@ async def failures(
     week = and_(Alert.state == "resolved", Alert.resolved_at >= now - HISTORY)
     where = {
         "recientes": or_(Alert.state != "resolved", recent),
+        "abiertas": Alert.state != "resolved",
+        "resueltas_24h": recent,
         "pendientes": Alert.state == "active",
         "reconocidas": Alert.state == "acknowledged",
         "resueltas": week,
@@ -311,12 +316,30 @@ async def failures(
 
     def scoped(stmt: Any) -> Any:
         stmt = stmt.outerjoin(Node, Node.id == Alert.node_id)
+        if alert_id:
+            return stmt.where(Alert.id == alert_id)
+        if node_id:
+            stmt = stmt.where(Alert.node_id == node_id)
         return stmt.where(_in_site(site_id)) if site_id else stmt
 
     counts = {}
     for key, condition in where.items():
         stmt = scoped(select(func.count()).select_from(Alert)).where(condition)
         counts[key] = int((await db.execute(stmt)).scalar_one())
+    severity_rows = (
+        await db.execute(
+            scoped(select(Alert.severity, func.count()).select_from(Alert))
+            .where(where["abiertas"])
+            .group_by(Alert.severity)
+        )
+    ).all()
+    oldest = (
+        await db.execute(
+            scoped(select(func.min(Alert.opened_at)).select_from(Alert)).where(where["abiertas"])
+        )
+    ).scalar_one()
+    # a selected failure is listed whatever its state or age; the counts stay truthful
+    listed = Alert.id == alert_id if alert_id else where[view]
     order = (
         case((Alert.state == "active", 0), (Alert.state == "acknowledged", 1), else_=2),
         case((Alert.severity == "critical", 0), (Alert.severity == "warning", 1), else_=2),
@@ -325,7 +348,7 @@ async def failures(
     )
     rows = (
         await db.execute(
-            scoped(select(Alert, Node)).where(where[view]).order_by(*order).limit(MAX_FAILURES)
+            scoped(select(Alert, Node)).where(listed).order_by(*order).limit(MAX_FAILURES)
         )
     ).all()
     sites = {s.id: s for s in (await db.execute(select(Site))).scalars()}
@@ -356,4 +379,11 @@ async def failures(
                 "site": site.name if site is not None else None,
             }
         )
-    return {"view": view, "rows": out, "counts": counts, "total": counts[view]}
+    return {
+        "view": view,
+        "rows": out,
+        "counts": counts,
+        "total": len(out) if alert_id else counts[view],
+        "open_by_severity": {str(k): int(v) for k, v in severity_rows},
+        "oldest_open": oldest,
+    }

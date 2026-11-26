@@ -2,6 +2,7 @@
   "use strict";
   var home = document.getElementById("home-panels");
   var failures = document.getElementById("home-failures");
+  var summary = document.getElementById("home-summary");
   var progress = document.getElementById("import-progress");
   var notice = document.getElementById("import-progress-notice");
 
@@ -17,7 +18,8 @@
       if (detail.xhr.status === 200) { notice.hidden = true; }
     }
     if ((home && detail.target === home || failures && detail.target === failures ||
-        progress && detail.target === progress) && detail.target.contains(document.activeElement)) {
+        summary && detail.target === summary || progress && detail.target === progress) &&
+        detail.target.contains(document.activeElement)) {
       detail.shouldSwap = false;
     }
   });

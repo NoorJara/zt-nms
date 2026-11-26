@@ -561,9 +561,16 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .app-sidebar-layout:has(.app-sidebar:not(.sidebar-collapsed)) { --sidebar-width: 224px; }
 .app-sidebar:not(.sidebar-collapsed) { box-shadow: none; }
 .app-sidebar .nav-menu a.active { font-weight: 700; box-shadow: inset 3px 0 0 var(--nav-focus); }
-.home-failures, .home-chat, .home-summary { margin: 0 0 .9rem; padding-block: .8rem; }
+.home-assistant { margin: .9rem 0 0; scroll-margin-top: 4.5rem; }
+.home-assistant > h2 { margin-bottom: .25rem; }
+.home-scope { margin: 0 0 .25rem; }
+.home-scope a { margin-left: .6rem; }
+.home-sub { border-top: 1px solid var(--border); padding-top: .7rem; margin-top: .7rem; }
+.home-sub h3 { margin: 0 0 .35rem; }
+.home-list-caption { margin: 0 0 .3rem; }
+.home-coverage { margin: .35rem 0 0; padding-left: 1.1rem; }
 .home-block-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; }
-.home-block-head :is(h2, p) { margin: 0 0 .4rem; }
+.home-block-head :is(h3, p) { margin: 0 0 .4rem; }
 .home-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; margin-bottom: .5rem; }
 .home-filters label { display: grid; gap: .1rem; font-size: .85rem; font-weight: 600; }
 .home-failures-scroll { max-height: 14.8rem; overflow-y: auto; }
@@ -578,7 +585,11 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .home-states-note { margin: .35rem 0 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .chat-scope { margin: 0 0 .4rem; }
-.chat-log { position: relative; max-height: 11rem; overflow-y: auto; }
+.chat-log { position: relative; max-height: 24rem; overflow-y: auto; }
+.chat-detail summary { cursor: pointer; font-weight: 650; }
+.chat-evidence, .chat-claims { padding-left: 1.2rem; }
+.chat-evidence li { margin-bottom: .4rem; }
+.chat-missing { margin: .3rem 0; padding-left: 1.1rem; }
 .chat-log:empty { display: none; }
 .chat-turn { border-left: 4px solid var(--accent); background: var(--surface-subtle); padding: .4rem .75rem; margin-bottom: .5rem; overflow-wrap: anywhere; }
 .chat-turn p { margin: .15rem 0; }
@@ -599,7 +610,7 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .home-summary-list a { margin-left: .4rem; font-size: .85rem; }
 @media (max-width: 48rem) {
   .home-failures-scroll { max-height: 28rem; }
-  .chat-log { max-height: 22rem; }
+  .chat-log { max-height: 30rem; }
   .home-filters label, .home-filters select { width: 100%; }
 }
 /* a touch screen keeps «hover» where the last tap was: only the current page stays highlighted */

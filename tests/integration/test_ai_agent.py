@@ -187,6 +187,7 @@ def test_the_agent_answers_from_mcp_evidence_and_never_confirms(settings: Settin
         "sql_query",
         "docs_search",
         "event_search",
+        "alerts_search",
     }
     # and it saw the evidence with ids, kind and age, not a raw database row
     tool_msg = next(m for m in model.seen[-1] if m["role"] == "tool")
@@ -273,6 +274,7 @@ def test_a_tool_the_role_cannot_use_is_not_offered_to_the_model(settings: Settin
         "sql_query",
         "docs_search",
         "event_search",
+        "alerts_search",
     }
     assert report.tools == []
     assert any("herramienta inexistente" in m for m in report.missing)

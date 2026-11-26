@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeComponent, Site
-from ztnms.modules.ai import agent, briefing, engine, safety, tools
+from ztnms.modules.ai import agent, alerts_view, briefing, engine, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.model import (
     IMPORTED,
@@ -262,11 +262,11 @@ async def _documents(ctx: tools.Ctx, report: Report, question: str) -> None:
 
 
 def _alert_claim(ctx: tools.Ctx, report: Report, alert: Alert) -> None:
-    states = briefing.STATE_ES
+    states = alerts_view.STATE_ES
     who = alert.resolved_by if alert.state == "resolved" else alert.acked_by
     text = (
         f"Falla seleccionada #{alert.id}: «{safety.clean(alert.title)}», severidad "
-        f"{briefing.SEVERITY_ES.get(alert.severity, alert.severity)}, "
+        f"{alerts_view.SEVERITY_ES.get(alert.severity, alert.severity)}, "
         f"{states.get(alert.state, alert.state)}"
         f"{f' por {who}' if who and who != 'auto' else ''}, abierta el "
         f"{alert.opened_at:%Y-%m-%d %H:%M} UTC."
@@ -338,8 +338,104 @@ async def rules_answer(ctx: tools.Ctx, choice: Choice, question: str) -> Report:
     return report
 
 
+_NOTHING_OPEN = re.compile(
+    r"\bno (hay|existen|se (registran|encontraron|detectan))\b.{0,40}"
+    r"\b(fallas?|alertas?|problemas?|incidentes?)\b",
+    re.I,
+)
+
+
+def _finish_failures(report: Report) -> Report:
+    verify(report)
+    known = [c for c in report.claims if c.kind != UNKNOWN]
+    first = report.claims[0] if report.claims else None
+    report.summary = first.text if first else "No se pudo consultar las alertas."
+    if not known:
+        report.confidence = INSUFFICIENT
+    report.missing = list(dict.fromkeys(report.missing))
+    return report
+
+
+def _in_words(choice: Choice) -> str:
+    """The scope inside a sentence: «toda la red», «sitio X»."""
+    return choice.label[:1].lower() + choice.label[1:]
+
+
+async def failures_answer(
+    ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk
+) -> Report:
+    """A question about failures: the server counts them (no model, no documents) and its sentence
+    is the answer. With a model, it may add remarks through the one alerts tool, same scope."""
+    base = Report(scope={"chat": True}, summary="")
+    if choice.alert is not None:
+        _alert_claim(ctx, base, choice.alert)
+        if choice.node is not None:
+            ctx.node_id = choice.node.id
+            await alerts_view.report_failures(
+                ctx, base, "el equipo de la falla", window="abiertas", listed=5
+            )
+    else:
+        await alerts_view.report_failures(
+            ctx, base, _in_words(choice), window=alerts_view.window_of(ask.question)
+        )
+    await alerts_view.coverage(ctx, base)
+    base.provider = "rules"
+    base.tools = ["alerts_search"]
+    if ask.mode != "agent":
+        return _finish_failures(base)
+    reason = "el asistente con modelo no está configurado"
+    if backend is not None:
+        try:
+            extra = await agent.run_agent(
+                ctx,
+                backend,
+                f"[Alcance elegido por el operador: {choice.label[:90]}] {ask.question}",
+                only=frozenset({"alerts_search"}),
+            )
+        except (InferenceError, agent.McpError) as exc:
+            reason = str(exc)
+        else:
+            counted = base.claims[0].text if base.claims else ""
+            for claim in extra.claims:
+                if claim.kind == UNKNOWN:
+                    continue
+                if _NOTHING_OPEN.search(claim.text) and not counted.startswith("0 "):
+                    extra.rejected.append(f"Contradice el recuento del servidor: {claim.text[:80]}")
+                    continue
+                base.claims.append(claim)
+            base.evidence += extra.evidence
+            base.rejected += extra.rejected
+            base.provider = extra.provider
+            return _finish_failures(base)
+    base.missing.insert(0, f"El modelo no intervino: {reason}.")
+    return _finish_failures(base)
+
+
+async def network_summary(ctx: tools.Ctx, choice: Choice) -> Report:
+    """The brief state of the chosen scope for the home panel: nodes, open failures, coverage.
+    Rules only; the same alert query as the list and the chat."""
+    ctx.site_id = choice.site.id if choice.site else None
+    ctx.node_id = choice.node.id if choice.node else None
+    report = Report(scope={"summary": True}, summary="")
+    if choice.node is None:
+        await briefing._nodes(ctx, report, ctx.site_id)
+    if choice.alert is not None:
+        _alert_claim(ctx, report, choice.alert)
+    if choice.alert is None or choice.node is not None:
+        where = "el equipo de la falla" if choice.alert else _in_words(choice)
+        await alerts_view.report_failures(ctx, report, where, listed=0)
+    await alerts_view.coverage(ctx, report)
+    verify(report)
+    report.missing = list(dict.fromkeys(report.missing))
+    return report
+
+
 async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk) -> Report:
     """The agent's answer when asked for and available; otherwise the rules, saying why."""
+    ctx.site_id = choice.site.id if choice.site else None
+    ctx.node_id = choice.node.id if choice.node else None
+    if alerts_view.asks_about_failures(ask.question) and choice.ospf is None:
+        return await failures_answer(ctx, backend, choice, ask)
     if ask.mode != "agent":
         return await rules_answer(ctx, choice, ask.question)
     reason = "el asistente con modelo no está configurado"

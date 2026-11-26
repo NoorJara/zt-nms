@@ -53,6 +53,9 @@ class Ctx:
     modules: frozenset[str]
     settings: Settings | None = None
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # the scope the operator chose: tools that honour it cannot answer outside it
+    site_id: int | None = None
+    node_id: int | None = None
     _n: int = 0
 
     def can(self, permission: str) -> bool:

@@ -90,6 +90,7 @@ def test_protocol_handshake_listing_and_errors(settings: Settings) -> None:
         # mibdb is not in ALL: mib_lookup is not offered without its module
         assert names == {
             "node_status", "topology_neighbors", "sql_query", "docs_search", "event_search",
+            "alerts_search",
         }  # fmt: skip
         for t in listed["result"]["tools"]:
             assert t["annotations"]["readOnlyHint"] is True
@@ -112,7 +113,7 @@ def test_a_tool_the_caller_may_not_use_is_neither_listed_nor_callable(settings: 
         listed = await SERVER.handle(rpc("tools/list"), ctx)
         assert listed is not None
         assert {t["name"] for t in listed["result"]["tools"]} == {
-            "node_status", "sql_query", "docs_search", "event_search",
+            "node_status", "sql_query", "docs_search", "event_search", "alerts_search",
         }  # fmt: skip
         denied = await SERVER.handle(
             rpc("tools/call", {"name": "topology_neighbors", "arguments": {"site": "x"}}), ctx
@@ -323,6 +324,7 @@ def test_the_http_endpoint_needs_a_session_serves_mcp_and_audits_calls(settings:
             "sql_query",
             "docs_search",
             "event_search",
+            "alerts_search",
         }
         note = client.post(
             "/api/v1/ai/mcp", json=rpc("notifications/initialized", id_=None), headers=headers

@@ -162,11 +162,12 @@ async def run_agent(
     *,
     node_id: int | None = None,
     client: McpClient | None = None,
+    only: frozenset[str] | None = None,
 ) -> Report:
     from ztnms.modules.ai.mcp_tools import SERVER
 
     client = client or InProcessClient(SERVER, ctx)
-    listed = await client.list_tools()
+    listed = [t for t in await client.list_tools() if only is None or t["name"] in only]
     allowed = {t["name"] for t in listed}
     user = safety.clean(question) or "Resume el estado de la red."
     if node_id:

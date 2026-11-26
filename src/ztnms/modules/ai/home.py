@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ztnms.core import audit
-from ztnms.core.models import Site
-from ztnms.modules.ai import backend_config, chat, safety
-from ztnms.modules.ai.assistant import Reader, _briefing, _context, _llm, report_json
+from ztnms.modules.ai import backend_config, chat, safety, tools
+from ztnms.modules.ai.assistant import Reader, _context, _llm, report_json
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
 from ztnms.web.deps import DB, csrf_protect, get_state
@@ -18,22 +17,79 @@ pages = APIRouter()
 api = APIRouter()
 
 
+SOURCE_LABELS = {
+    "alert": "registro de alertas",
+    "node": "inventario de nodos",
+    "event": "registro de eventos",
+    "sample": "muestras recolectadas",
+    "monitored_item.last_text": "última lectura del ítem",
+}
+SOURCE_PAGES = {
+    "alert": "/m/alerting/",
+    "node": "/inventory/nodes",
+    "event": "/events",
+    "sample": "/inventory/nodes",
+}
+
+
+def readable(payload: dict[str, Any]) -> dict[str, Any]:
+    """Every piece of evidence gets a readable source and a page to open it."""
+    for item in payload["evidence"]:
+        source = item["source"]
+        item["source_label"] = SOURCE_LABELS.get(source, source)
+        item["href"] = item["href"] or SOURCE_PAGES.get(source)
+    return payload
+
+
+def _number(value: str) -> int | None:
+    return int(value) if value.isdigit() and 0 < int(value) < 2**31 else None
+
+
+async def _choice(ctx: tools.Ctx, sitio: str, falla: str) -> chat.Choice:
+    """The scope of the page's filter; an unknown or forbidden one falls back to what is allowed."""
+    ask = chat.ChatAsk(question="resumen", site_id=_number(sitio), alert_id=_number(falla))
+    try:
+        choice, _ = await chat.choose(ctx, ask)
+    except (chat.NotAllowedError, chat.NotFoundError):
+        choice, _ = await chat.choose(ctx, chat.ChatAsk(question="resumen", site_id=ask.site_id))
+    return choice
+
+
+Param = Annotated[str, Query(max_length=12)]
+
+
 @pages.get("/home/chat")
 async def chat_box(
-    request: Request, db: DB, info: Reader, sitio: str = Query(default="", max_length=12)
+    request: Request, db: DB, info: Reader, sitio: Param = "", falla: Param = ""
 ) -> Response:
-    """The empty chat for the current site filter. Loading it never calls a model."""
-    site = await db.get(Site, int(sitio)) if sitio.isdigit() and 0 < int(sitio) < 2**31 else None
-    return render(request, "ai/_home_chat.html", info, site=site, llm=await _llm(request, db))
+    """The empty chat for the current scope. Loading it never calls a model."""
+    choice = await _choice(_context(request, db, info), sitio, falla)
+    return render(
+        request,
+        "ai/_home_chat.html",
+        info,
+        scope=choice.label,
+        site_id=choice.site.id if choice.site else None,
+        alert_id=choice.alert.id if choice.alert else None,
+        llm=await _llm(request, db),
+    )
 
 
 @pages.get("/home/summary")
-async def summary_box(request: Request, db: DB, info: Reader) -> Response:
-    """The rule-based summary, computed now from saved data (no model)."""
+async def summary_box(
+    request: Request, db: DB, info: Reader, sitio: Param = "", falla: Param = ""
+) -> Response:
+    """The rule-based state of the current scope, computed now from saved data (no model)."""
     ctx = _context(request, db, info)
-    report = await _briefing(request, db, info)
+    choice = await _choice(ctx, sitio, falla)
+    report = await chat.network_summary(ctx, choice)
     return render(
-        request, "ai/_home_summary.html", info, report=report_json(report), computed=ctx.now
+        request,
+        "ai/_home_summary.html",
+        info,
+        report=readable(report_json(report)),
+        scope=choice.label,
+        computed=ctx.now,
     )
 
 
@@ -77,5 +133,5 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         "status": "answer",
         "scope": choice.label,
         "at": ctx.now.isoformat(),
-        "report": report_json(report),
+        "report": readable(report_json(report)),
     }

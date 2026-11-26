@@ -1,15 +1,14 @@
-<section class="card home-summary" aria-labelledby="h-summary">
+<div class="home-sub home-summary">
   <div class="home-block-head">
-    <h2 id="h-summary">Resumen de IA</h2>
-    <p class="muted small">Calculado el {{ computed.strftime('%Y-%m-%d %H:%M') }} UTC con reglas, sin modelo.</p>
+    <h3 id="h-summary">Estado de la red</h3>
+    <p class="muted small">{{ scope }} · calculado el {{ computed.strftime('%Y-%m-%d %H:%M:%S') }} UTC con datos guardados.</p>
   </div>
+  {% set links = {} %}{% for e in report.evidence %}{% set _ = links.update({e.id: e}) %}{% endfor %}
   <ul class="home-summary-list">
-    {% set links = {} %}{% for e in report.evidence %}{% set _ = links.update({e.id: e.href}) %}{% endfor %}
     {% for c in report.claims %}
-    <li><span class="ai-tag">{{ c.kind_label }}</span> {{ c.text }}
-      {% for r in c.refs %}{% if links.get(r) %}<a href="{{ links[r] }}">Ver evidencia {{ r }}</a>{% endif %}{% endfor %}</li>
-    {% else %}<li class="muted">{{ report.summary }}</li>{% endfor %}
+    <li>{{ c.text }}
+      {% for r in c.refs %}{% set e = links.get(r) %}{% if e and e.href %}<a href="{{ e.href }}">Ver {{ e.source_label }}</a>{% endif %}{% endfor %}</li>
+    {% else %}<li class="muted">No hay datos para este alcance.</li>{% endfor %}
   </ul>
-  {% if report.missing %}<p class="muted small">{{ report.missing | join(' ') }}</p>{% endif %}
-  <p class="small"><a href="/m/ai/briefing">Abrir el resumen completo con sus fuentes</a></p>
-</section>
+  {% if report.missing %}<ul class="home-coverage muted small">{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+</div>

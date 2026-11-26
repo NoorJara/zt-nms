@@ -69,6 +69,7 @@ def check(claim: Claim, support: list[Evidence]) -> str | None:
     if _about_node(_NODE_UP.search(claim.text)) and ("up" not in states or "down" in states):
         return "dice que el nodo está activo y la evidencia citada no lo indica"
     for severity, pattern in _SEVERITY.items():
-        if pattern.search(claim.text) and not re.search(rf"\b{severity}\b", texts, re.I):
+        backed = pattern.search(texts) or re.search(rf"\b{severity}\b", texts, re.I)
+        if pattern.search(claim.text) and not backed:
             return f"nombra la severidad «{severity}» y la evidencia citada no la tiene"
     return None

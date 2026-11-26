@@ -11,7 +11,7 @@ import ipaddress
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select, text
 
 from ztnms.core import doc_search
@@ -66,11 +66,56 @@ class MibArgs(_Args):
     limit: int = Field(default=5, ge=1, le=10)
 
 
+def _bounded(value: Any, default: int, top: int) -> int:
+    """A model sends «», null, 0 or 720: an unusable number is the default, a large one the top."""
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return default if number < 1 else min(number, top)
+
+
 class EventArgs(_Args):
     node: str | None = Field(default=None, min_length=1, max_length=80)
     text: str | None = Field(default=None, min_length=2, max_length=80, description="Texto.")
-    hours: int = Field(default=24, ge=1, le=168)
+    hours: int = Field(
+        default=24, ge=1, le=168, description="Ventana en horas (1 a 168; opcional)."
+    )
     limit: int = Field(default=10, ge=1, le=30)
+
+    @field_validator("hours", mode="before")
+    @classmethod
+    def _hours(cls, value: Any) -> int:
+        return _bounded(value, 24, 168)
+
+    @field_validator("limit", mode="before")
+    @classmethod
+    def _limit(cls, value: Any) -> int:
+        return _bounded(value, 10, 30)
+
+    @field_validator("node", "text", mode="before")
+    @classmethod
+    def _blank(cls, value: Any) -> Any:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
+class AlertArgs(_Args):
+    window: Literal["abiertas", "recientes", "resueltas"] = Field(
+        default="abiertas",
+        description="abiertas: lo que está abierto AHORA, de cualquier antigüedad; recientes: "
+        "abiertas y resueltas en 24 h; resueltas: resueltas en 7 días.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _only_window(cls, data: Any) -> Any:
+        # a model adds «hours», «state»…: the scope is the operator's and the window is this field
+        return {"window": data.get("window")} if isinstance(data, dict) else data
+
+    @field_validator("window", mode="before")
+    @classmethod
+    def _window(cls, value: Any) -> Any:
+        return value if value in ("abiertas", "recientes", "resueltas") else "abiertas"
 
 
 class SqlArgs(_Args):
@@ -440,6 +485,20 @@ async def mib_lookup(ctx: tools.Ctx, args: MibArgs) -> tools.Out:
     return out
 
 
+async def alerts_search(ctx: tools.Ctx, args: AlertArgs) -> tools.Out:
+    """The failures of the operator's scope, counted by the server (same query as the home page)."""
+    from ztnms.modules.ai import alerts_view
+    from ztnms.modules.ai.model import Report
+
+    report = Report(scope={}, summary="")
+    scope = "el alcance elegido" if ctx.site_id or ctx.node_id else "toda la red"
+    await alerts_view.report_failures(ctx, report, scope, window=args.window)
+    out = tools.Out("alerts_search")
+    out.evidence = report.evidence
+    out.missing = report.missing
+    return out
+
+
 async def event_search(ctx: tools.Ctx, args: EventArgs) -> tools.Out:
     """Recent operational events, optionally of one node or containing a text."""
     out = tools.Out("event_search")
@@ -507,6 +566,16 @@ MCP_TOOLS: dict[str, McpTool] = {
             mib_lookup,
             "core.inventory.view",
             "mibdb",
+        ),
+        McpTool(
+            "alerts_search",
+            "Fallas y alertas: cuántas hay abiertas ahora (de cualquier antigüedad), recientes o "
+            "resueltas en 7 días, en el alcance elegido por el operador. Úsala para cualquier "
+            "pregunta sobre fallas, alertas o problemas.",
+            AlertArgs,
+            alerts_search,
+            "alerting.view",
+            "alerting",
         ),
         McpTool(
             "event_search",
