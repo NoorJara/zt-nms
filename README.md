@@ -3,8 +3,8 @@
 NMS **zero-template** para redes de transporte multi-vendor (Cisco, Huawei, Ericsson, Raisecom, MPLS).
 Agregas un nodo → se identifica solo → eliges qué monitorear desde un catálogo.
 
-Estado: M2 terminado (SNMP v2c/v3, perfiles de credencial, alta de nodos con fingerprint por perfiles YAML).
-Ver [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
+Estado: versión **v0.15.0** (M0–M10 y M12–M15 construidos; lo que depende de datos reales está bloqueado, ver
+[docs/BLOQUEOS.md](docs/BLOQUEOS.md)). Estado por hito: [docs/ESTADO-HITOS.md](docs/ESTADO-HITOS.md). Hitos: [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Empezar (VM de desarrollo)
 ```bash
@@ -24,4 +24,6 @@ make lint && make test
 - [docs/ROADMAP.md](docs/ROADMAP.md) — hitos y criterios de terminado
 - [docs/LAB.md](docs/LAB.md) — laboratorio simulado
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decisiones (ADR)
+- [docs/ESTADO-HITOS.md](docs/ESTADO-HITOS.md) — estado de cada hito · [docs/BLOQUEOS.md](docs/BLOQUEOS.md) — lo que espera datos del usuario
+- [docs/HANDOFF.md](docs/HANDOFF.md) — traspaso: entornos, política de colaboración · [docs/REVISION-v0.15.0.md](docs/REVISION-v0.15.0.md) — puertas de revisión
 - [docs/INSTALL.md](docs/INSTALL.md) — instalación, actualización, respaldo

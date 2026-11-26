@@ -36,7 +36,13 @@ Para cada puerta: **qué**, **dónde**, **invariantes que deben cumplirse**, **q
 - **Decisión consciente a revisar:** **no** se bloquean loopback ni rangos privados, porque el origen legítimo (un Zabbix/PRTG
   interno) vive justo ahí. ¿Es aceptable para un endpoint solo admin, o debe haber lista de destinos permitidos?
 - **Probado:** `tests/integration/test_legacy_api.py`, `test_legacy_sync.py` con transporte simulado.
-- **No probado:** contra un Zabbix o PRTG reales; redirecciones HTTP (¿se siguen? verificar `_urllib`); resolución DNS que apunte a
+- **HALLAZGO CONFIRMADO (2026-11-26, sin corregir):** `_urllib` (`legacy_api.py:48-58`) usa `urllib.request.urlopen`, que **sigue
+  redirecciones HTTP** por defecto. Un servidor de origen (o un intermediario) que responda 301/302 hace que la petición vaya a
+  otro destino **sin pasar por la validación de `base_url`** (p. ej. link-local `169.254.169.254`), y `urllib` reenvía las
+  cabeceras de la petición original, incluida la del token. Corrección propuesta (pendiente de aprobación del usuario): un
+  `HTTPRedirectHandler` que rechace toda redirección (`LegacyApiError`) y un test. Afecta a `v0.15.0` ya certificada, así que
+  la corrección iría en una versión nueva.
+- **No probado:** contra un Zabbix o PRTG reales; resolución DNS que apunte a
   link-local tras validar el nombre (la comprobación es sobre IP literal).
 
 ## 3. Migraciones 0036 y 0037 — persistencia y actualización
