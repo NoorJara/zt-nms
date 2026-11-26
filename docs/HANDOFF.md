@@ -36,6 +36,12 @@ revisión pendientes para Antigravity).
 - Versión vigente: tag **`v0.15.3`** sobre `8068375`. Cadena de parches de seguridad: 0.15.1 (la lectura Zabbix/PRTG y el motor del
   asistente no siguen redirecciones), 0.15.2 (ntfy tampoco) y 0.15.3 (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y
   fija la conexión a ella; hallazgo alto de la revisión de Antigravity, `REVISION-v0.15.0.md` §8). Las versiones anteriores no se re-etiquetan.
+- **Candidata  (2026-11-26, certificada, NO desplegada):** tag `v0.15.4` sobre `240dcf5`. Bundle `dist/zt-nms-0.15.4-offline.tar.gz`
+  (1 101 928 880 bytes, SHA-256 `{sha}`; `MANIFEST.json`: commit `240dcf5…`, imagen `sha256:957ff66d2571…`). `make test-install` PASS y
+  `make test-upgrade` desde `0.15.3` PASS. Contenido: la clave del asistente sigue al destino efectivo y el log de ntfy trae el código HTTP.
+  **PRTG quedó fuera de la POC y sin tocar** (hallazgo pendiente; el trabajo hecho está en la rama `wip/prtg-cabecera-fuera-de-alcance`).
+  Una primera línea de `v0.15.4` que incluía PRTG se descartó antes de entregarse (tag local recreado; su bundle está apartado en
+  `dist/descartados/`). **Dev y demo siguen en `0.15.3`** hasta tu revisión.
 - Bundle certificado: `dist/zt-nms-0.15.3-offline.tar.gz` (1 101 926 316 bytes, SHA-256
   `4d9de853713419b1656167fc1bfb269b5646aca4d52a21e18c125227ec79920c`; coincide con su `.sha256`), construido desde el commit del tag
   (`MANIFEST.json`: commit `8068375d…`). `make test-install` PASS y `make test-upgrade` PASS desde `0.15.2` y desde `0.14.0` (las tres con
