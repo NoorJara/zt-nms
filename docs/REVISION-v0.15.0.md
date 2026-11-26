@@ -83,3 +83,23 @@ Para cada puerta: **qué**, **dónde**, **invariantes que deben cumplirse**, **q
   había publicado). Se repitió toda la certificación.
 - Sin causa raíz: `test_cli_collect[ssh]` y el cuelgue no reproducible de `test_discovery_catalog`. No relacionados con las
   puertas de arriba, pero conviene una segunda mirada a ambos.
+
+## 8. Resultado de la revisión de Antigravity (2026-11-26)
+
+- **Trabajo:** `job-1795668737334-508752720`, estado `succeeded`, rol `tester`, solo lectura, sobre la copia
+  `reviews/current.KkNuAk0i` (commit `81cfc80`, código idéntico al tag `v0.15.2`). 31 llamadas a herramientas, 0 comandos,
+  0 errores, 0 denegaciones, 0 archivos modificados. Un intento previo (`job-1795668586400-678243493`) **falló** porque el
+  revisor quiso listar un directorio con shell y el puente lo denegó; no produjo informe.
+- **Archivos leídos:** los 28 de la copia (los de las seis áreas, `legacy_api.py`, `inference.py`, `notify.py` y sus pruebas).
+  Revisión **estática**: no probó resolución ni conexión reales a link-local, ni Zabbix/PRTG/Anthropic reales, ni proxies, ni
+  consumidores externos de `check-secrets`. `test_cli_collect[ssh]` y `test_discovery_catalog` no estaban en la copia.
+- **Redirecciones y credenciales:** los tres transportes rechazan redirecciones; las pruebas (302/307) demuestran que el destino
+  no recibe nada; no encontró filtración de token ni de `x-api-key` en errores, registros ni auditoría. Críticos: ninguno.
+
+| Severidad | Hallazgo | Archivo:línea (copia) | Estado |
+|---|---|---|---|
+| Alta | `base_url` solo restringe IP **literales**; un nombre DNS que resuelva a link-local pasa | `legacy_api.py:42` | **Corregido en `v0.15.3`** (se valida la IP resuelta y la conexión se fija a ella) |
+| Media | PRTG envía el token en la query de la URL (puede quedar en registros de proxies o del servidor) | `legacy_api.py:174` | Abierto; PRTG lo exige. Recomendación: HTTPS hacia PRTG (documentado en ADR-082, adenda) |
+| Media | La clave guardada se compara con el destino como texto (mayúsculas, puerto 443 explícito) y obliga a reingresarla | `inference.py:385`, `backend_config.py:97` | Abierto; sin verificar por mí |
+| Baja | `notify._post` propaga `HTTPError` (`Notifier.tick()` ya lo captura) | `notify.py:86` | Abierto |
+
