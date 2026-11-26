@@ -136,12 +136,14 @@ def test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest(
     for field in (
         'name="display_name"',
         'name="snmp_credential_alt_id"',
-        'name="cli_method"',
-        'name="cli_port"',
         'name="hint_vendor"',
         'name="hint_model"',
     ):
         assert field in advanced, field
+    # SSH/Telnet is configured during onboarding (444a247) in its own block, shown only when the
+    # ``cli`` module is loaded: it is never hidden in «Avanzado»
+    for field in ('name="cli_method"', 'name="cli_port"'):
+        assert field not in advanced, field
     for field in (
         'name="mgmt_ip"',
         'name="pop"',

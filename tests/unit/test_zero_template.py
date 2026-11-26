@@ -54,10 +54,20 @@ def test_no_oids_in_configuration(path: Path) -> None:
     )
 
 
+# Settings that are structured on purpose. ``loop_trap_profiles`` (M17) maps the operator's own trap
+# OIDs to loop-signal kinds (protection, MAC move, storm, recovery) per profile name: an EVENT
+# signal vocabulary supplied by the operator, never metrics or OIDs to collect (ADR-024 holds).
+# It is a JSON object in the environment. Adding a name here needs the same justification.
+STRUCTURED_ON_PURPOSE = {"loop_trap_profiles": dict[str, dict[str, str]]}
+
+
 def test_environment_configuration_is_scalar_and_has_no_metric_fields() -> None:
     allowed = (str, int, float, bool, SecretStr)
     for name, field in Settings.model_fields.items():
         assert not FORBIDDEN_NAMES.search(name), f"setting {name!r} looks like a metric/OID list"
+        if name in STRUCTURED_ON_PURPOSE:
+            assert field.annotation == STRUCTURED_ON_PURPOSE[name], name
+            continue
         annotation = field.annotation
         args = typing.get_args(annotation) or (annotation,)
         for arg in args:

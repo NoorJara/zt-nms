@@ -80,6 +80,7 @@ async def test_update_keeps_secret_when_blank(db: AsyncSession, box: SecretBox) 
     await inv.save_credential(
         db, box, credential=cred, name="v2c renombrado", version=SnmpVersion.V2C, community=""
     )
+    await db.refresh(cred)  # the flush expired the server-side ``updated_at`` (no lazy IO in async)
     assert inv.decrypt_profile(box, cred).community == "comunidad-1"  # type: ignore[arg-type]
     assert cred.name == "v2c renombrado"  # type: ignore[union-attr]
 

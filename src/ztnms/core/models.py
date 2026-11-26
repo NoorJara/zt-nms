@@ -867,6 +867,18 @@ class Alert(Base):
             postgresql_where="state <> 'resolved'",
         ),
         Index("ix_alert_state", "state", "severity"),
+        Index(  # M17 loop correlation (migration 0035)
+            "ix_alert_loop_scope",
+            text("(detail->>'loop_scope')"),
+            text("last_seen_at DESC"),
+            text("id DESC"),
+            postgresql_where=text("rule_key = 'l2-correlation-v1'"),
+        ),
+        Index(
+            "ix_alert_loop_due",
+            "last_seen_at",
+            postgresql_where=text("rule_key = 'l2-correlation-v1' AND state <> 'resolved'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

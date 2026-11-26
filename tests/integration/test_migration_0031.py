@@ -34,7 +34,9 @@ def _fresh(settings: Settings, name: str) -> None:
     _sql(settings, "postgres", f'CREATE DATABASE "{name}"')
 
 
-def test_the_head_is_0032_and_a_clean_installation_has_the_final_schema(settings: Settings) -> None:
+def test_the_head_includes_0032_and_a_clean_installation_has_the_final_schema(
+    settings: Settings,
+) -> None:
     scratch = "ztnms_mig0031_clean"
     _fresh(settings, scratch)
     try:
@@ -52,7 +54,11 @@ def test_the_head_is_0032_and_a_clean_installation_has_the_final_schema(settings
             _sql(settings, scratch, "SELECT created_at IS NOT NULL AS ok FROM oid_probe")[0]["ok"]
             is True
         )
-        assert "0032" in ScriptDirectory.from_config(cfg).get_heads()
+        # the chain only grows: 0032 is an ancestor of whatever the core head is today
+        script = ScriptDirectory.from_config(cfg)
+        ancestors = {rev.revision for rev in script.walk_revisions()}
+        assert "0032" in ancestors
+        assert any(h.isdigit() and int(h) >= 32 for h in script.get_heads())
     finally:
         _sql(settings, "postgres", f'DROP DATABASE IF EXISTS "{scratch}"')
 

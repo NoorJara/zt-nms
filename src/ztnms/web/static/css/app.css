@@ -147,7 +147,10 @@ ul.events li { padding: .25rem 0; border-bottom: 1px solid var(--border); }
 
 /* Topology graph (M5b) */
 .topo-canvas { height: 32rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
-.topo-detail { min-width: 0; margin-bottom: 0; overflow-wrap: anywhere; }
+.topo-detail {
+  min-width: 0; margin-bottom: 0; overflow-wrap: anywhere; overflow: auto; resize: vertical;
+  max-height: calc(100vh - 8rem);
+}
 .topo-detail .small { font-size: .95rem; }
 .topo-panel-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .topo-panel-header h2 { margin: 0; }

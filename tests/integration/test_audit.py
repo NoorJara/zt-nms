@@ -139,6 +139,8 @@ AUDITED: dict[tuple[str, str], str] = {
 }
 # POST routes that change nothing (they take a body too large for a query string).
 READ_ONLY_POST = {
+    ("POST", "/m/discovery/legacy"),  # M14 preview of a saved export: writes nothing
+    ("POST", "/api/v1/discovery/legacy-preview"),
     ("POST", "/api/v1/mibdb/resolve"),
     ("POST", "/inventory/nodes/delete/preview"),
     ("POST", "/inventory/pops/delete/preview"),
