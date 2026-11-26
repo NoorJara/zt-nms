@@ -1,0 +1,120 @@
+{
+ "snapshot": {
+  "area": "0.0.0.0",
+  "observed_at": "2026-11-25T12:00:00Z",
+  "routers": [
+   {
+    "id": "192.0.2.1",
+    "site": "ZL001"
+   },
+   {
+    "id": "192.0.2.2",
+    "site": "ZL002"
+   },
+   {
+    "id": "192.0.2.9",
+    "site": "ZL009"
+   },
+   {
+    "id": "192.0.2.11",
+    "site": "ZL011"
+   },
+   {
+    "id": "192.0.2.12",
+    "site": "ZL012"
+   },
+   {
+    "id": "192.0.2.13",
+    "site": "ZL013"
+   }
+  ],
+  "links": [
+   {
+    "local": "192.0.2.1",
+    "remote": "192.0.2.11",
+    "interface": "a1-abr1",
+    "metric": 10,
+    "area": "0.0.0.1"
+   },
+   {
+    "local": "192.0.2.11",
+    "remote": "192.0.2.1",
+    "interface": "a1-abr1-r",
+    "metric": 10,
+    "area": "0.0.0.1"
+   },
+   {
+    "local": "192.0.2.1",
+    "remote": "192.0.2.12",
+    "interface": "a1-abr2",
+    "metric": 20,
+    "area": "0.0.0.1"
+   },
+   {
+    "local": "192.0.2.12",
+    "remote": "192.0.2.1",
+    "interface": "a1-abr2-r",
+    "metric": 20,
+    "area": "0.0.0.1"
+   },
+   {
+    "local": "192.0.2.11",
+    "remote": "192.0.2.13",
+    "interface": "bb-abr1-abr3",
+    "metric": 10,
+    "area": "0.0.0.0"
+   },
+   {
+    "local": "192.0.2.13",
+    "remote": "192.0.2.11",
+    "interface": "bb-abr1-abr3-r",
+    "metric": 10,
+    "area": "0.0.0.0"
+   },
+   {
+    "local": "192.0.2.12",
+    "remote": "192.0.2.13",
+    "interface": "bb-abr2-abr3",
+    "metric": 10,
+    "area": "0.0.0.0"
+   },
+   {
+    "local": "192.0.2.13",
+    "remote": "192.0.2.12",
+    "interface": "bb-abr2-abr3-r",
+    "metric": 10,
+    "area": "0.0.0.0"
+   },
+   {
+    "local": "192.0.2.13",
+    "remote": "192.0.2.9",
+    "interface": "a2-abr3-r9",
+    "metric": 5,
+    "area": "0.0.0.2"
+   },
+   {
+    "local": "192.0.2.9",
+    "remote": "192.0.2.13",
+    "interface": "a2-abr3-r9-r",
+    "metric": 5,
+    "area": "0.0.0.2"
+   },
+   {
+    "local": "192.0.2.1",
+    "remote": "192.0.2.2",
+    "interface": "a1-r1-r2",
+    "metric": 5,
+    "area": "0.0.0.1"
+   },
+   {
+    "local": "192.0.2.2",
+    "remote": "192.0.2.1",
+    "interface": "a1-r1-r2-r",
+    "metric": 5,
+    "area": "0.0.0.1"
+   }
+  ]
+ },
+ "origin": "192.0.2.1",
+ "target": "192.0.2.9"
+}

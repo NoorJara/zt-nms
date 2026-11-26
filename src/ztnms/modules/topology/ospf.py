@@ -27,6 +27,9 @@ class Adjacency(BaseModel):
     remote: IPv4Address
     interface: Interface
     metric: int = Field(ge=1, le=65535)
+    # Multi-area snapshots (inter-area): the OSPF area this adjacency belongs to. Unset everywhere
+    # means a single-area snapshot, where ``Snapshot.area`` is the area.
+    area: IPv4Address | None = None
 
     def key(self) -> tuple[IPv4Address, IPv4Address, str]:
         return self.local, self.remote, self.interface
@@ -118,8 +121,89 @@ def _paths(
     return paths
 
 
+BACKBONE = IPv4Address(0)  # area 0.0.0.0
+
+
+def is_multi_area(graph: Snapshot) -> bool:
+    return any(link.area is not None for link in graph.links)
+
+
+def _areas_of(graph: Snapshot, router: IPv4Address) -> set[IPv4Address]:
+    return {
+        link.area
+        for link in graph.links
+        if link.area is not None and router in (link.local, link.remote)
+    }
+
+
+def _routes_multi(
+    graph: Snapshot, origin: IPv4Address, target: IPv4Address, failure: Adjacency | None
+) -> tuple[dict[IPv4Address, int], int | None, list[list[Adjacency]]]:
+    """(costs from the origin inside the winning scope, cost to the target, paths) with OSPF's
+    area rules: an intra-area route always beats an inter-area one, and an inter-area route goes
+    origin area -> backbone (area 0) -> target area, crossing areas only at an ABR."""
+    links = [x for x in graph.links if x != failure]
+    shared = _areas_of(graph, origin) & _areas_of(graph, target)
+    if shared:  # intra-area: the cheapest shared area, never leaving it
+        best: tuple[int, IPv4Address] | None = None
+        for area in sorted(shared):
+            costs, _ = _spf([x for x in links if x.area == area], origin)
+            if target in costs and (best is None or costs[target] < best[0]):
+                best = (costs[target], area)
+        if best is None:
+            return {}, None, []
+        scoped = [x for x in links if x.area == best[1]]
+        costs, previous = _spf(scoped, origin)
+        return costs, costs[target], _paths(origin, target, costs, previous)
+    o_area = next(iter(sorted(_areas_of(graph, origin) - {BACKBONE})), None)
+    t_area = next(iter(sorted(_areas_of(graph, target) - {BACKBONE})), None)
+    ids = {r.id for r in graph.routers}
+    index: dict[tuple[IPv4Address, int], IPv4Address] = {}
+
+    def vid(router: IPv4Address, stage: int) -> IPv4Address:  # a private id per (router, stage)
+        return index.setdefault((router, stage), IPv4Address(0x0A000000 + len(index) + 1))
+
+    expanded: list[Adjacency] = []
+    original: dict[tuple[IPv4Address, IPv4Address, str], Adjacency] = {}
+    for link in links:
+        for stage in (0, 1, 2):
+            nxt = None
+            if stage == 0 and o_area is not None:
+                nxt = 0 if link.area == o_area else 1 if link.area == BACKBONE else None
+            elif stage == 1:
+                nxt = 1 if link.area == BACKBONE else 2 if link.area == t_area else None
+            elif stage == 2:
+                nxt = 2 if link.area == t_area else None
+            if nxt is None:
+                continue
+            e = Adjacency(local=vid(link.local, stage), remote=vid(link.remote, nxt),
+                          interface=link.interface, metric=link.metric)  # fmt: skip
+            expanded.append(e)
+            original[e.key()] = link
+    start_stage = 0 if o_area is not None else 1
+    start = vid(origin, start_stage)
+    costs, previous = _spf(expanded, start)
+    ends = []
+    if BACKBONE in _areas_of(graph, target) or t_area is None:
+        ends.append(vid(target, 1))
+    if t_area is not None:
+        ends.append(vid(target, 2))
+    reach = [(costs[e], e) for e in ends if e in costs]
+    if not reach:
+        return {}, None, []
+    cost, end = min(reach)
+    paths = _paths(start, end, costs, previous)
+    translated = [[original[e.key()] for e in path] for path in paths]
+    back = {v: r for (r, _), v in index.items()}
+    plain = {back[v]: c for v, c in costs.items() if v in back}
+    _ = ids
+    return plain, cost, translated
+
+
 def compare(request: Comparison) -> dict[str, Any]:
     graph = request.snapshot
+    if is_multi_area(graph):
+        return _compare_multi(request)
     costs, previous = _spf(graph.links, request.origin)
     primary = _paths(request.origin, request.target, costs, previous)
     failure = request.failure or (primary[0][0] if primary else None)
@@ -144,4 +228,39 @@ def compare(request: Comparison) -> dict[str, Any]:
         "alternate_cost": after.get(request.target) if failure else None,
         "alternates": format_paths(alternate), "alternates_truncated": len(alternate) > MAX_PATHS,
         "unreachable_after_failure": sorted(str(router) for router in costs.keys() - after.keys()),
+    }  # fmt: skip
+
+
+def _compare_multi(request: Comparison) -> dict[str, Any]:
+    graph = request.snapshot
+    costs, cost, primary = _routes_multi(graph, request.origin, request.target, None)
+    failure = request.failure or (primary[0][0] if primary else None)
+    after, after_cost, alternate = (
+        _routes_multi(graph, request.origin, request.target, failure) if failure else ({}, None, [])
+    )
+    site_of = {r.id: r.site for r in graph.routers}
+
+    def fmt(paths: list[list[Adjacency]]) -> list[list[dict[str, Any]]]:
+        return [
+            [{**x.model_dump(mode="json"), "local_site": site_of[x.local],
+              "remote_site": site_of[x.remote]} for x in path]
+            for path in paths[:MAX_PATHS]
+        ]  # fmt: skip
+
+    def inter_area(paths: list[list[Adjacency]]) -> bool:
+        return bool(paths) and len({x.area for x in paths[0]}) > 1
+
+    observed: datetime = graph.observed_at
+    return {
+        "area": str(graph.area), "observed_at": observed.isoformat(),
+        "origin": str(request.origin), "target": str(request.target),
+        "multi_area": True, "inter_area": inter_area(primary),
+        "cost": cost, "routes": fmt(primary), "routes_truncated": len(primary) > MAX_PATHS,
+        "failure": failure.model_dump(mode="json") if failure else None,
+        "alternate_cost": after_cost if failure else None,
+        "alternate_inter_area": inter_area(alternate),
+        "alternates": fmt(alternate), "alternates_truncated": len(alternate) > MAX_PATHS,
+        "unreachable_after_failure": sorted(
+            str(r) for r in costs.keys() - after.keys() if r != request.origin
+        ) if failure and not alternate else [],
     }  # fmt: skip

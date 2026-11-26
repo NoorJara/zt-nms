@@ -48,3 +48,44 @@ def test_invalid_scope_and_exclusion_are_rejected() -> None:
     fixture["snapshot"]["links"].append(fixture["snapshot"]["links"][0])
     with pytest.raises(ValidationError, match="adyacencias repetidas"):
         Comparison.model_validate(fixture)
+
+
+# --- inter-area (M13): origin area -> backbone -> target area, across ABRs ----------------------
+
+BACKBONE_ID = "0.0.0." + "0"  # an OSPF area id, not a socket address
+INTER = Path(__file__).resolve().parents[2] / "lab/import/ospf-m13-interarea.json"
+
+
+def test_inter_area_route_goes_through_the_backbone_and_picks_the_cheapest_abr() -> None:
+    result = compare(Comparison.model_validate_json(INTER.read_bytes()))
+    assert result["multi_area"] is True
+    assert result["inter_area"] is True
+    assert result["cost"] == 25  # 10 (area 1) + 10 (backbone) + 5 (area 2) via ABR1
+    areas = [step["area"] for step in result["routes"][0]]
+    assert areas == ["0.0.0.1", BACKBONE_ID, "0.0.0.2"]  # never leaves the area order
+    assert result["failure"]["interface"] == "a1-abr1"
+    assert result["alternate_cost"] == 35  # 20 + 10 + 5 via ABR2 after losing the first hop
+    assert result["alternate_inter_area"] is True
+
+
+def test_intra_area_beats_a_cheaper_inter_area_path() -> None:
+    doc = json.loads(INTER.read_text())
+    # R1 and R2 share area 1; R1 -> R2 intra-area costs 5
+    doc["target"] = "192.0.2.2"
+    result = compare(Comparison.model_validate(doc))
+    assert result["inter_area"] is False
+    assert result["cost"] == 5
+    assert [s["area"] for s in result["routes"][0]] == ["0.0.0.1"]
+
+
+def test_inter_area_without_a_backbone_link_is_unreachable() -> None:
+    doc = json.loads(INTER.read_text())
+    doc["snapshot"]["links"] = [x for x in doc["snapshot"]["links"] if x["area"] != BACKBONE_ID]
+    result = compare(Comparison.model_validate(doc))
+    assert result["cost"] is None
+    assert result["routes"] == []
+
+
+def test_a_single_area_snapshot_is_unchanged_and_not_flagged_multi() -> None:
+    result = compare(Comparison.model_validate_json(FIXTURE.read_bytes()))
+    assert "multi_area" not in result
