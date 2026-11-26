@@ -138,3 +138,58 @@ def test_the_briefing_shows_each_role_only_its_own_sections(settings: Settings) 
         admin = client.get("/api/v1/ai/briefing").json()
     assert not any("Asistente" in c["text"] for c in viewer["claims"])
     assert any("Asistente" in c["text"] for c in admin["claims"])  # only administrators see it
+
+
+def test_anomalies_come_from_network_nodes_and_never_from_the_internal_node(
+    settings: Settings,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import text
+
+    from ztnms.core.models import CatalogItem, MonitoredItem, Node, Site
+
+    async def seed() -> tuple[int, int]:
+        async with session(settings) as db:
+            site = Site(name="tw_brief_anom", nemonico="BRFANOM")
+            db.add(site)
+            await db.flush()
+            ids = []
+            for ip, origin in (("198.18.241.1", "manual"), ("198.18.241.2", "internal")):
+                node = Node(mgmt_ip=ip, site_id=site.id, role="otro", origin=origin)
+                db.add(node)
+                await db.flush()
+                item = CatalogItem(
+                    node_id=node.id, category="base", metric_key=f"tw.brief.{origin}",
+                    oid="1.3.6.1", value_type="gauge", unit="%", suggested_interval_s=60,
+                )  # fmt: skip
+                db.add(item)
+                await db.flush()
+                now = datetime.now(UTC)
+                db.add(
+                    MonitoredItem(
+                        catalog_item_id=item.id,
+                        interval_s=60,
+                        origin="manual",
+                        last_at=now,
+                        last_value=95.0,
+                    )
+                )
+                await db.execute(
+                    text("INSERT INTO sample(time, item_id, value) VALUES (:t, :i, :v)"),
+                    [
+                        {"t": now - timedelta(seconds=60 * k), "i": item.id,
+                         "v": 95.0 if k == 0 else 20.0 + (k % 3) * 0.3}
+                        for k in range(20)
+                    ],
+                )  # fmt: skip
+                ids.append(item.id)
+            await db.commit()
+            return ids[0], ids[1]
+
+    run(seed())
+    with client_for(settings, load_modules(MODS)) as client:
+        sign_in(client, make_user(settings, UserRole.OPERATOR))
+        text_ = " ".join(c["text"] for c in client.get("/api/v1/ai/briefing").json()["claims"])
+    assert "tw.brief.manual" in text_  # a real node's departure is reported
+    assert "tw.brief.internal" not in text_  # the NMS's own series are not

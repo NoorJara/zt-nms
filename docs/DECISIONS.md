@@ -1534,8 +1534,8 @@ respeta `HTTPS_PROXY`; Ollama nunca usa proxy).
    semilla fija: mismo dato, misma puntuación) y un **perfil horario** (mediana/MAD de la misma hora del día en 7 días).
    `consensus` = «desvío» si coinciden al menos dos de los detectores que pudieron correr. **Prophet no se usa:** exige una
    pila numérica pesada que un bundle sin internet no debe cargar; el perfil horario cubre la parte de estacionalidad que
-   importa en medidas de red. Umbral del forest 0,58 (sus puntuaciones saturan hacia 0,6 con 40 muestras, por eso se
-   pide consenso y no se usa solo). **Calibrado con datos sintéticos y del laboratorio, no con series reales.**
+   importa en medidas de red. Umbral del forest 0,65 (lo ordinario queda en ~0,45–0,55, un valor a 3 σ en ~0,77 y un
+   extremo en ~0,9); aun así se pide consenso y no se usa solo. **Calibrado con datos sintéticos y del laboratorio, no con series reales.**
 3. **Resumen de inicio** (`/m/ai/briefing`, `/api/v1/ai/briefing`): estado de nodos, alertas abiertas, eventos de 12 h y,
    para operador o superior, hasta 3 series con desvío por consenso (se inspeccionan 20 ítems como máximo por sesión); el
    administrador además ve el estado del motor del modelo. **Sin modelo:** debe existir y ser idéntico para los mismos

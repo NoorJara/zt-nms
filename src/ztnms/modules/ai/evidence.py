@@ -63,7 +63,7 @@ def detect(current: float | None, baseline: list[float]) -> Detection:
 
 IFOREST_TREES = 60
 IFOREST_SAMPLE = 48
-IFOREST_THRESHOLD = 0.58
+IFOREST_THRESHOLD = 0.65
 SEASON_MIN_PER_HOUR = 4
 SEASON_SIGMAS = 3.5
 
@@ -76,7 +76,10 @@ def _c(n: int) -> float:
 
 
 def _path(x: float, points: list[float], rng: random.Random, depth: int, limit: int) -> float:
-    if depth >= limit or len(points) <= 1:
+    """Depth at which ``x`` ends alone among ``points`` (which include ``x``) in one random tree."""
+    if len(points) <= 1:
+        return float(depth)
+    if depth >= limit:
         return depth + _c(len(points))
     low, high = min(points), max(points)
     if low == high:
@@ -94,13 +97,13 @@ def isolation_score(current: float, baseline: list[float]) -> float | None:
         return None
     rng = random.Random(len(values) * 7919 + 17)  # fixed seed: explainable, repeatable  # noqa: S311
     size = min(IFOREST_SAMPLE, len(values))
-    limit = math.ceil(math.log2(size))
+    limit = math.ceil(math.log2(size + 1))
     lengths = [
-        _path(current, rng.sample(values, size), rng, 0, limit) for _ in range(IFOREST_TREES)
+        _path(current, [*rng.sample(values, size), current], rng, 0, limit)
+        for _ in range(IFOREST_TREES)
     ]
-    mean_length = fmean(lengths)
-    norm = _c(size)
-    return 2.0 ** (-mean_length / norm) if norm else None
+    norm = _c(size + 1)
+    return 2.0 ** (-fmean(lengths) / norm) if norm else None
 
 
 def seasonal_detect(

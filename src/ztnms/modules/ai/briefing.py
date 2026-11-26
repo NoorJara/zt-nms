@@ -135,7 +135,9 @@ async def _anomalies(ctx: tools.Ctx, report: Report) -> None:
             await ctx.db.execute(
                 select(CatalogItem.id)
                 .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+                .join(Node, Node.id == CatalogItem.node_id)
                 .where(
+                    Node.origin != "internal",  # the NMS's own series belong to «Sistema», not here
                     MonitoredItem.enabled,
                     CatalogItem.gone_at.is_(None),
                     CatalogItem.value_type == "gauge",
