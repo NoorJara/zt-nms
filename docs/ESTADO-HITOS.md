@@ -50,6 +50,12 @@ Inicio como estado de la red (fallas, pregunta a la IA, resumen), menú persiste
 `docs/capturas/ronda-web/`. No probado: el chat con un modelo real, ni con datos reales. `make test` sobre `4138f18`: 1290
 pasadas, 7 omitidas, 6 excluidas (`e2e`), 26 min 36 s. Desplegada en dev el 2026-11-26.
 
+**Corrección (2026-11-26, `093d0b3`; en dev y demo, pendiente de aceptación visual):** panel único al final de Inicio y recuento de
+fallas hecho por el servidor (ADR-083, adenda). `make test` sobre `2003d59`: 1295 pasadas, 7 omitidas, 6 `e2e` excluidas; los dos
+commits posteriores (evidencia sin duplicar y plegado de observaciones) se probaron con los archivos afectados, las unitarias y
+Chromium (61/61), no con la suite completa. En la demo, con el modelo: chat = pantalla de Alertas en toda la red (61) y en dos sitios
+(6 y 52). Capturas en `docs/capturas/ronda-web-2/`. Punto de retorno: `v0.15.4`.
+
 ## Salud de las pruebas (medida el 2026-11-26 sobre `64c9b08`)
 
 - **`make test` completo pasa:** 1284 pasadas, 7 omitidas, 6 excluidas (`e2e`, que corren con el bundle instalado), 26 min 24 s,

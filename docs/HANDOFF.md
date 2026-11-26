@@ -36,6 +36,12 @@ revisión pendientes para Antigravity).
 - Versión vigente: tag **`v0.15.4`** (ver «Desplegada» abajo); antes **`v0.15.3`** sobre `8068375`. Cadena de parches de seguridad: 0.15.1 (la lectura Zabbix/PRTG y el motor del
   asistente no siguen redirecciones), 0.15.2 (ntfy tampoco) y 0.15.3 (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y
   fija la conexión a ella; hallazgo alto de la revisión de Antigravity, `REVISION-v0.15.0.md` §8). Las versiones anteriores no se re-etiquetan.
+- **Demo (:8496) con la ronda web corregida, sin versión (2026-11-26):** `zt-nms:ronda2-093d0b3` (`sha256:d2c8459d43f2…`, imagen de
+  desarrollo del commit `093d0b3`, **no certificada** como bundle) en `demo-api`, `demo-worker` y `demo-poller`; base, volumen,
+  usuarios (21), nodos (4), credenciales (3 SNMP, 1 CLI), alertas (64) y módulos intactos. Dev usa la misma imagen como `zt-nms:dev`.
+  **Volver a la versión aceptada:** `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.4 docker compose --env-file lab/.env.operator-demo -f
+  lab/docker-compose.demo.yml -f lab/docker-compose.demo-release.yml -p zt-operator-demo up -d --no-build --no-deps --wait demo-api
+  demo-poller demo-worker` (sin migraciones nuevas: el esquema sigue en 0037).
 - **Dev ejecuta la ronda web sin versión (2026-11-26, `4138f18`, ADR-083):** `make up` → `zt-nms:dev` (`sha256:2acacc4ed4c9…`) en
   `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd`; ya **no** corre `zt-nms:0.15.4` (para volver: el `up --no-build` con
   `docker-compose.release.yml` y `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.4`). La demo sigue en `0.15.4`. **Pendiente: aceptación visual del

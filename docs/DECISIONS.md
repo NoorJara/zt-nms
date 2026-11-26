@@ -1627,3 +1627,14 @@ fallo sin datos sensibles); solo se añadió el código HTTP al log.
 6. **Grupo «IA / ML»** (solo con el módulo `ai`): Asistente operacional, Anomalías (antes «Análisis asistido»), Resumen de IA,
    Documentos (RAG) y Motor del asistente (admin). **No hay pantalla de «conectores de IA»**: el motor es lo único configurable.
 
+**Adenda (2026-11-26, corrección de la ronda web tras la revisión del usuario).** (1) Inicio: indicadores operativos arriba y **un
+solo panel** al final, «Resumen de red y asistente» (resumen fechado → fallas → conversación); sustituye las tres tarjetas. El motor es
+un detalle del chat, no un hallazgo. (2) **Las preguntas sobre fallas las cuenta el servidor** con la misma consulta que la lista
+(`ai/alerts_view.py`): «ahora» = abiertas de cualquier antigüedad; «recientes» y «resueltas en 7 días» con ventana; cero filas = «0 alertas
+abiertas registradas»; una consulta fallida se informa; cobertura (nodos sin monitorear, muestras antiguas) aparte; sin documentos. Con
+modelo, solo se le ofrece `alerts_search` con el alcance elegido; se rechaza lo que contradiga el recuento, no se duplica evidencia y sus
+observaciones quedan plegadas bajo la evidencia. Causa reproducida: el modelo contaba solo `state='active'`, inventaba consultas y a
+veces concluía «datos insuficientes». `event_search` tolera `hours` vacío o fuera de rango (el error visto por el usuario no se
+reprodujo en 8 corridas; es la única herramienta con ese argumento). (3) Resumen, lista y chat toman el sitio o la falla de la dirección
+de la página, así comparten alcance. Herramientas MCP: ahora 7.
+
