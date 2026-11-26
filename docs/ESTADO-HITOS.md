@@ -27,7 +27,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 | M5 Alertas y traps | Terminado (traps v2c, solo simulados) |
 | M6 UI de operación | Terminado |
 | M7 Topología, lab y empaquetado | Terminado |
-| M7b Alcance V1 operativa | Sin construir (adenda, no hito) |
+| M7b Alcance V1 operativa | Decidido (2026-11-26): opción A para la POC; canales, mantenimiento, disponibilidad y traps v1/v3 diferidos |
 | M8 Sitios e importación masiva | Terminado (`v0.9.0`) |
 | M9 Salud del NMS | Cerrado: cola NOTIFY medida; recursos por contenedor, excepción permanente (ADR-042) |
 | M10 Discovery por perfil | Alcance V1 reducido (ADR-043); recomendación por flota hecha; tablas Huawei resueltas desde el texto de la MIB |

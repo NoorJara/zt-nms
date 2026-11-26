@@ -62,7 +62,7 @@ y digas la ventana, y con qué hardware representativo se contrasta la guía de 
 - **M15 · validación externa:** corpus (manuales, runbooks) y eventos reales autorizados; confirmar si el Ollama local
   basta como backend o fijar presupuesto de una API externa (la API de Anthropic está implementada y sin probar en vivo:
   `tests/integration/test_ai_anthropic_live.py` corre con `ZTNMS_TEST_ANTHROPIC_KEY` y `..._MODEL`).
-- **M7b (V1 operativa):** elegir el alcance (canales de notificación, mantenimiento, disponibilidad, traps v1/v3).
+- **M7b (V1 operativa):** decidido el 2026-11-26, opción A: **diferidos** canales adicionales, mantenimiento, disponibilidad y traps v1/v3 (`CIERRE-V1.md`). La conexión a equipos reales espera tu autorización aparte.
 - **M10 · Huawei:** un walk real de un equipo con las 7 tablas en SKIP resueltas por texto (ver ADR-043, adenda).
 - **M11:** retomar solo por decisión tuya.
 - **PRTG:** fuera de la POC (decisión del 2026-11-26); su hallazgo de seguridad sigue pendiente (`REVISION-v0.15.0.md` §8). Zabbix queda opcional.

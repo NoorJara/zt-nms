@@ -138,6 +138,12 @@ origen es del custodio de respaldos y de Marcel. Codex ejecuta el ensayo.
   de entrega. El benchmark de laboratorio, las comprobaciones del destino
   y el trabajo M11/M12 respaldado por evidencia pueden avanzar en paralelo.
 
+### Decisión de alcance (2026-11-26, usuario)
+
+**Aprobada la opción A (alcance seleccionado) para la POC con `v0.15.4`, sin piezas nuevas de M7b.** Quedan **diferidos**: los canales de
+notificación adicionales a ntfy, las ventanas de mantenimiento, el reporte de disponibilidad y los traps v1/v3. M11 sigue en pausa
+(óptica y protección fuera). El ensayo de 24 h de M16 espera ventana. **La conexión a equipos reales se autoriza por separado.**
+
 ## 5. Verificaciones de esta preparación (2026-11-18)
 
 | Verificación | Resultado |
