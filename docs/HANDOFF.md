@@ -33,15 +33,28 @@ revisión pendientes para Antigravity).
 
 - Rama `main`, **sin remoto configurado** (el usuario lo agregará). Cuando exista: `git remote add origin <url>`,
   `git push -u origin main` y `git push origin --tags`. Nunca `git push` sin que el usuario lo pida.
-- Versión vigente: tag **`v0.15.3`** sobre `8068375`. Cadena de parches de seguridad: 0.15.1 (la lectura Zabbix/PRTG y el motor del
+- Versión vigente: tag **`v0.15.4`** (ver «Desplegada» abajo); antes **`v0.15.3`** sobre `8068375`. Cadena de parches de seguridad: 0.15.1 (la lectura Zabbix/PRTG y el motor del
   asistente no siguen redirecciones), 0.15.2 (ntfy tampoco) y 0.15.3 (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y
   fija la conexión a ella; hallazgo alto de la revisión de Antigravity, `REVISION-v0.15.0.md` §8). Las versiones anteriores no se re-etiquetan.
-- **Candidata `v0.15.4` (2026-11-26, certificada, NO desplegada):** tag `v0.15.4` sobre `240dcf5`. Bundle `dist/zt-nms-0.15.4-offline.tar.gz`
-  (1 101 928 880 bytes, SHA-256 `86939e58c8d5f3b013a8f439b5e13bdd65edb1530d0ab49901167bcf30652947`; `MANIFEST.json`: commit `240dcf5…`, imagen `sha256:957ff66d2571…`). `make test-install` PASS y
-  `make test-upgrade` desde `0.15.3` PASS. Contenido: la clave del asistente sigue al destino efectivo y el log de ntfy trae el código HTTP.
-  **PRTG quedó fuera de la POC y sin tocar** (hallazgo pendiente; el trabajo hecho está en la rama `wip/prtg-cabecera-fuera-de-alcance`).
-  Una primera línea de `v0.15.4` que incluía PRTG se descartó antes de entregarse (tag local recreado; su bundle está apartado en
-  `dist/descartados/`). **Dev y demo siguen en `0.15.3`** hasta tu revisión.
+- **Desplegada `v0.15.4` (2026-11-26, certificada) en dev y demo:** tag `v0.15.4` sobre `240dcf5`. Bundle `dist/zt-nms-0.15.4-offline.tar.gz`
+  (1 101 928 880 bytes, SHA-256 `86939e58c8d5f3b013a8f439b5e13bdd65edb1530d0ab49901167bcf30652947`, verificado antes de desplegar;
+  `MANIFEST.json`: commit `240dcf559fb9…` = el del tag; imagen `sha256:957ff66d25711f01913cffb4efcea7837af8309b92f6039bdfaf3d4dedfd19f1`,
+  igual a la cargada con `docker load`). `make test-install` PASS y `make test-upgrade` desde `0.15.3` PASS. Contenido: la clave del asistente
+  sigue al destino efectivo y el log de ntfy trae el código HTTP. **PRTG quedó fuera de la POC y sin tocar** (hallazgo pendiente; el trabajo
+  hecho está en la rama `wip/prtg-cabecera-fuera-de-alcance`). Una primera línea de `v0.15.4` con PRTG se descartó antes de entregarse (tag
+  local recreado; su bundle apartado en `dist/descartados/`).
+  - **Despliegue:** con el procedimiento de abajo y `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.4`, `--no-build`. Dev primero y, al pasar, demo.
+  - **Dev (:8480):** `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd` con `Config.Image = zt-nms:0.15.4` e ID `sha256:957ff66d2571…`, `healthy`,
+    sin reinicios; `/health/ready` 200 y versión `0.15.4`; módulos intactos (con `datasources` y `ai`); Alembic 0037; 18 usuarios, 1 nodo, 6 credenciales
+    SNMP (iguales). Asistente con usuario temporal administrador (borrado): pantalla, pregunta con motor de reglas, resumen y motor en 200.
+    **Límite de la prueba:** el único nodo guardado en dev es el interno `zt-nms-self`, que el asistente excluye por diseño (`origin != internal`),
+    así que la respuesta es «datos insuficientes» (igual que en 0.15.3); la consulta con datos guardados se hizo en la demo.
+  - **Demo (:8496):** `demo-api`, `demo-worker` y `demo-poller` con `zt-nms:0.15.4` e ID `sha256:957ff66d2571…`, `healthy`, sin reinicios;
+    `/health/ready` 200 y versión `0.15.4`; módulos sin `datasources` (como antes) y con `ai`; 21 usuarios, 4 nodos, 3 credenciales SNMP (iguales).
+    Asistente con usuario temporal (borrado): consulta del nodo guardado `PE-RAN-LAB1` por la pantalla (lo nombra y cita evidencia) y por la API
+    (`confidence: confirmed`, 16 elementos de evidencia, «responde al chequeo de alcanzabilidad»); resumen y motor en 200.
+  - **Volver a `0.15.3`:** `zt-nms:0.15.3` (`sha256:b0db7edf6e72…`) sigue cargada: repetir los `up -d --no-build` de dev y demo con
+    `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.3`. `zt-nms:dev` no se tocó (`sha256:103afc09928f…`, = `zt-nms:dev-rollback-0.15.2`).
 - Bundle certificado: `dist/zt-nms-0.15.3-offline.tar.gz` (1 101 926 316 bytes, SHA-256
   `4d9de853713419b1656167fc1bfb269b5646aca4d52a21e18c125227ec79920c`; coincide con su `.sha256`), construido desde el commit del tag
   (`MANIFEST.json`: commit `8068375d…`). `make test-install` PASS y `make test-upgrade` PASS desde `0.15.2` y desde `0.14.0` (las tres con
@@ -52,7 +65,7 @@ revisión pendientes para Antigravity).
 ## Entornos (2026-11-26)
 
 - **Dev** (`zt-api` :8480, `zt-worker`, `zt-poller`, `zt-trapd`) y **demo** (:8496, proyecto `zt-operator-demo`: `demo-api`, `demo-poller`,
-  `demo-worker`) ejecutan desde el 2026-11-26 **la imagen incluida en el bundle `0.15.3`, sin reconstruir y con la referencia explícita `zt-nms:0.15.3`**: `sha256:b0db7edf6e72f29e59b59188d5a64789a9edf6c39054b8f5785e11645625fa37`
+  `demo-worker`) ejecutaron el 2026-11-26 **la imagen incluida en el bundle `0.15.3`** (desde la misma fecha, `0.15.4`: ver arriba), sin reconstruir y con la referencia explícita `zt-nms:0.15.3`: `sha256:b0db7edf6e72f29e59b59188d5a64789a9edf6c39054b8f5785e11645625fa37`
   (`MANIFEST.json` `app_image_id`; el tar de la imagen se verificó contra `SHA256SUMS` antes de `docker load`). `/health/ready` informa
   `0.15.3` (ya no «dev (…)»).
   - **Procedimiento en uso (2026-11-26):** `docker load` del `images/zt-nms.tar.gz` del bundle (tras verificar su hash contra `SHA256SUMS`)
