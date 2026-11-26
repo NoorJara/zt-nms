@@ -14,12 +14,13 @@ from tests.integration.test_ai_assistant import seed_node, session
 from tests.integration.webtools import cleanup, client_for, csrf_from, login, make_user, run
 from ztnms.core import alert_query
 from ztnms.core.config import Settings
-from ztnms.core.models import Alert, AuditLog, Node, NodeComponent, Site
+from ztnms.core.models import Alert, AuditLog, Event, Node, NodeComponent, Site
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import chat, tools
 from ztnms.modules.ai.inference import Reply, ToolCall
 from ztnms.modules.ai.mcp_tools import EventArgs
+from ztnms.modules.alerting import service as alerting
 from ztnms.web.app import CORE_PERMISSIONS
 
 MODS = ["about", "snmp", "discovery", "cli", "topology", "alerting", "ai"]
@@ -106,7 +107,7 @@ def test_failures_come_first_with_attention_state_owner_and_filters(settings: Se
         text = page.text
         order = [
             text.index(mark)
-            for mark in ('id="home-panels"', "Últimos eventos", 'id="resumen-asistente"',
+            for mark in ('id="home-panels"', "Servidor zt-nms", 'id="resumen-asistente"',
                          'id="home-summary"', 'id="home-failures"', 'id="home-chat"')
         ]  # fmt: skip
         assert order == sorted(order)  # indicators first, one panel at the end
@@ -116,20 +117,20 @@ def test_failures_come_first_with_attention_state_owner_and_filters(settings: Se
         assert "2 abiertas</strong>" not in text  # this site: one open alert
         assert "<strong>1 abiertas</strong>" in text
         assert "resueltas: 1 en 24 h, 2 en 7 días" in text
-        assert "abiertas y resueltas en 24 h</strong> · 2 de 2 filas" in text
+        assert "abiertas y resueltas en 24 h</strong> · 2 de 2 alarmas" in text
         # pending and recently resolved of this site; the old one only under «Resueltas»
         assert _shown(text) == [ids["pendiente"], ids["reciente"]]
         assert "tw_hf falla pendiente &lt;b&gt;" in text  # data, never markup
-        assert "No consta" in text
+        assert "Sin reconocer" in text
         assert "automática" in text
-        assert "tres estados de atención" in text
+        assert "Reconocimiento</th><th>Resolución" in text
         only = client.get("/", params={"sitio": ids["site"], "ver": "abiertas"}).text
         assert _shown(only) == [ids["pendiente"]]
-        assert "solo abiertas (pendientes y reconocidas)</strong> · 1 de 1" in only
+        assert "solo abiertas (pendientes y reconocidas)</strong> · 1 de 1 alarmas" in only
         picked = client.get("/", params={"falla": ids["vieja"]}).text
         assert _shown(picked) == [ids["vieja"]]  # listed whatever its state or age
-        assert f"falla #{ids['vieja']}:" in picked
-        assert "Quitar la falla seleccionada" in picked
+        assert f"alarma #{ids['vieja']}:" in picked
+        assert "Quitar la alarma seleccionada" in picked
         assert f"/m/ai/home/summary?falla={ids['vieja']}" in picked
         assert f"/m/ai/home/chat?falla={ids['vieja']}" in picked
         assert f"/ui/home/failures?ver=recientes&amp;sitio={ids['site']}" in text
@@ -416,3 +417,68 @@ def test_event_search_accepts_the_hours_a_model_sends() -> None:
                        ("48", 48), (1.5, 1)):  # fmt: skip
         assert EventArgs.model_validate({"hours": sent}).hours == used, sent
     assert EventArgs.model_validate({}).hours == 24
+
+
+def test_one_panel_lists_each_alarm_once_with_history_and_the_events_apart(
+    settings: Settings,
+) -> None:
+    ids = _seed(settings)
+
+    async def history() -> tuple[int, int]:
+        async with session(settings) as db:
+            now = datetime.now(UTC)
+            await alerting.log_event(
+                db, "opened", "tw_hf apertura registrada", alert_id=ids["pendiente"],
+                node_id=ids["node"], at=now - timedelta(hours=2),
+            )  # fmt: skip
+            proof = await alerting.log_event(
+                db, "trap", "tw_hf trap que sustenta la alarma", node_id=ids["node"], at=now
+            )
+            await alerting.log_event(
+                db, "trap", "tw_hf trap sin alarma", node_id=ids["node"], at=now
+            )
+            row = await db.get(Alert, ids["pendiente"])
+            row.detail = {"events": [proof], "count": 3}
+            db.add(Event(kind="discovery", severity="info", message="tw_hf descubrimiento",
+                         node_id=ids["node"]))  # fmt: skip
+            own = Site(name="tw_ai_solo_nms", nemonico="TWNMS")
+            db.add(own)
+            await db.flush()
+            db.add(Node(mgmt_ip="198.18.251.9", site_id=own.id, role="otro", origin="internal",
+                        display_name="tw-ai-zt-nms-self"))  # fmt: skip
+            empty = Site(name="tw_ai_vacio", nemonico="TWVAC")
+            db.add(empty)
+            await db.commit()
+            return own.id, empty.id
+
+    own_site, empty_site = run(history())
+    user = make_user(settings, UserRole.VIEWER)
+    with client_for(settings, load_modules(MODS)) as client:
+        login(client, user)
+        page = client.get("/", params={"sitio": ids["site"]}).text
+        panel = page[page.index('id="resumen-asistente"') :]
+        assert page.count('<section class="card home-assistant"') == 1
+        assert "Eventos sin alarma asociada" not in page[: page.index('id="resumen-asistente"')]
+        assert panel.count(f'data-failure="{ids["pendiente"]}"') == 1
+        row = panel[panel.index(f'data-failure="{ids["pendiente"]}"') :]
+        row = row[: row.index("</tr>")]
+        assert "tw_hf apertura registrada" in row  # its history
+        assert "tw_hf trap que sustenta la alarma" in row  # its original trap
+        assert "3 ocurrencias" in row
+        assert "Sin reconocer" in row
+        assert "Abierta" in row
+        events = panel[panel.index('id="home-events"') :]
+        assert "tw_hf trap sin alarma" in events
+        assert "tw_hf descubrimiento" in events
+        assert "tw_hf trap que sustenta la alarma" not in events  # it belongs to its alarm
+        assert "Volver a toda la red" in panel
+        assert f'<option value="{own_site}"' not in page  # the NMS itself is not a place
+        assert f'<option value="{empty_site}"' in page
+        void = client.get("/", params={"sitio": empty_site}).text
+        assert "home-failures-scroll" not in void
+        assert "home-list-caption" not in void
+        summary = client.get("/m/ai/home/summary", params={"sitio": empty_site}).text
+        assert summary.count("<li>") == 1
+        assert "No hay equipos registrados ni alarmas en el sitio tw_ai_vacio" in summary
+        full = client.get("/m/ai/home/summary", params={"sitio": ids["site"]}).text
+        assert "Frescura de los datos:" in full

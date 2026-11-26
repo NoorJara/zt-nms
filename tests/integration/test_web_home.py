@@ -76,7 +76,8 @@ def test_home_panel_counters_filter_server_and_events(settings: Settings) -> Non
                 "> Interfaces</h2>",
                 "> Poller</h2>",
                 "Servidor zt-nms",
-                "Últimos eventos",
+                'id="resumen-asistente"',
+                "Eventos sin alarma asociada",
             )
             positions = [page.text.index(section) for section in sections]
             assert positions == sorted(positions)

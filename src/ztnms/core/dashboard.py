@@ -11,7 +11,7 @@ import os
 import shutil
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -153,28 +153,6 @@ def _event_name(event: Event, node: Node | None) -> str | None:
     return None
 
 
-async def recent_events(db: AsyncSession, limit: int = 15) -> list[dict[str, Any]]:
-    rows = await db.execute(
-        select(Event, Node)
-        .outerjoin(Node, Node.id == Event.node_id)
-        .order_by(Event.at.desc(), Event.id.desc())
-        .limit(limit)
-    )
-    return [
-        {
-            "id": e.id,
-            "at": e.at,
-            "kind": e.kind,
-            "severity": e.severity,
-            "message": tidy_message(e.message, _event_name(e, node)),
-            "node_id": e.node_id,
-            "node": node.label if node is not None else None,
-            "ident": event_ident(e, node),
-        }
-        for e, node in rows.all()
-    ]
-
-
 # --- the zt-nms server itself (as seen from its container) ------------------------------------
 
 
@@ -298,3 +276,99 @@ async def failures(
     )
     data = await alert_query.search(db, flt, now=now, limit=MAX_FAILURES)
     return {**data, "view": view}
+
+
+HISTORY_PER_ALERT = 12
+LOOSE_EVENTS = 8
+
+
+def _evidence_ids(detail: dict[str, Any]) -> list[int]:
+    """The trap events an alarm says it was built from (trap rules and M17 keep their ids)."""
+    found: list[int] = []
+    for key in ("events", "evidence"):
+        values = detail.get(key)
+        if isinstance(values, list):
+            found += [v for v in values if isinstance(v, int)]
+    return found[-HISTORY_PER_ALERT:]
+
+
+async def activity(
+    db: AsyncSession,
+    rows: list[dict[str, Any]],
+    *,
+    site_id: int | None = None,
+    node_id: int | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """What happened around the listed alarms. An event belongs to an alarm ONLY when stored data
+    says so (it carries the alarm's id, or the alarm names it as evidence); everything else is
+    listed apart, including traps that opened nothing."""
+    now = now or datetime.now(UTC)
+    ids = [r["id"] for r in rows]
+    history: dict[int, list[dict[str, Any]]] = {i: [] for i in ids}
+    if ids:
+        found = await db.execute(
+            text(
+                "SELECT id, alert_id, time, kind, message, author FROM alert_event "
+                "WHERE alert_id = ANY(:ids) ORDER BY time DESC, id DESC LIMIT 600"
+            ),
+            {"ids": ids},
+        )
+        for e in found.mappings():
+            bucket = history[e["alert_id"]]
+            if len(bucket) < HISTORY_PER_ALERT:
+                bucket.append(dict(e))
+    wanted = {r["id"]: _evidence_ids(r["detail"]) for r in rows}
+    every = sorted({i for values in wanted.values() for i in values})
+    traps: dict[int, dict[str, Any]] = {}
+    if every:
+        found = await db.execute(
+            text(
+                "SELECT id, time, message FROM alert_event WHERE id = ANY(:ids) AND kind = 'trap'"
+            ),
+            {"ids": every},
+        )
+        traps = {e["id"]: dict(e) for e in found.mappings()}
+    loose = await db.execute(
+        text(
+            "SELECT e.id, e.time, e.message, e.node_id FROM alert_event e "
+            "LEFT JOIN node n ON n.id = e.node_id "
+            "WHERE e.kind = 'trap' AND e.alert_id IS NULL AND e.time >= :since "
+            "AND NOT (e.id = ANY(:used)) "
+            "AND (CAST(:site AS integer) IS NULL OR n.site_id = :site) "
+            "AND (CAST(:node AS integer) IS NULL OR e.node_id = :node) "
+            "AND NOT EXISTS (SELECT 1 FROM alert a WHERE a.detail->'events' @> to_jsonb(e.id) "
+            "                OR a.detail->'evidence' @> to_jsonb(e.id)) "
+            "ORDER BY e.time DESC, e.id DESC LIMIT :limit"
+        ),
+        {
+            "since": now - timedelta(hours=24), "used": every, "site": site_id, "node": node_id,
+            "limit": LOOSE_EVENTS,
+        },
+    )  # fmt: skip
+    scoped = select(Event, Node).outerjoin(Node, Node.id == Event.node_id)
+    if site_id:
+        scoped = scoped.where(Node.site_id == site_id)
+    if node_id:
+        scoped = scoped.where(Event.node_id == node_id)
+    operational = await db.execute(
+        scoped.order_by(Event.at.desc(), Event.id.desc()).limit(LOOSE_EVENTS)
+    )
+    return {
+        "history": history,
+        "evidence": {
+            alarm: [traps[i] for i in values if i in traps] for alarm, values in wanted.items()
+        },
+        "loose_traps": [dict(e) for e in loose.mappings()],
+        "events": [
+            {
+                "id": e.id,
+                "at": e.at,
+                "kind": e.kind,
+                "severity": e.severity,
+                "message": tidy_message(e.message, _event_name(e, node)),
+                "ident": event_ident(e, node),
+            }
+            for e, node in operational.all()
+        ],
+    }

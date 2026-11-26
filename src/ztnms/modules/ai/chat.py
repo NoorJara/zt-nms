@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ztnms.core import alert_query
 from ztnms.core.alert_query import AlertFilter
@@ -488,6 +488,16 @@ async def network_summary(ctx: tools.Ctx, choice: Choice) -> Report:
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
     report = Report(scope={"summary": True}, summary="")
+    if choice.alert is None and await _empty(ctx):
+        report.claims.append(
+            Claim(
+                f"No hay equipos registrados ni alarmas en {_in_words(choice)}: no hay estado "
+                "que resumir.",
+                UNKNOWN,
+                INSUFFICIENT,
+            )
+        )
+        return report
     if choice.node is None:
         await briefing._nodes(ctx, report, ctx.site_id)
     if choice.alert is not None:
@@ -496,10 +506,55 @@ async def network_summary(ctx: tools.Ctx, choice: Choice) -> Report:
         where = "el equipo de la falla" if choice.alert else _in_words(choice)
         flt = AlertFilter(site_id=ctx.site_id, node_id=ctx.node_id)
         await alerts_view.report_failures(ctx, report, flt, where, listed=0, grouped=False)
+    await _freshness(ctx, report)
     await alerts_view.coverage(ctx, report)
     verify(report)
     report.missing = list(dict.fromkeys(report.missing))
     return report
+
+
+async def _empty(ctx: tools.Ctx) -> bool:
+    """A scope with no equipment and no alarm at all: it gets one message, not several zeros."""
+    if await _inventory(ctx, ctx.site_id) or not ctx.can("core.inventory.view"):
+        return False
+    if tools.denial(ctx, "alerts"):
+        return False
+    data = await alert_query.search(
+        ctx.db, AlertFilter(view="todas", site_id=ctx.site_id), now=ctx.now, limit=1
+    )
+    return not data["total"]
+
+
+async def _freshness(ctx: tools.Ctx, report: Report) -> None:
+    """How old the data behind the summary are."""
+    if not ctx.can("core.inventory.view"):
+        return
+    check = select(func.max(Node.mon_status_at)).where(Node.origin != "internal")
+    sample = (
+        select(func.max(MonitoredItem.last_at))
+        .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+        .join(Node, Node.id == CatalogItem.node_id)
+        .where(Node.origin != "internal")
+    )
+    if ctx.site_id:
+        check, sample = (
+            check.where(Node.site_id == ctx.site_id),
+            sample.where(Node.site_id == ctx.site_id),
+        )
+    if ctx.node_id:
+        check, sample = check.where(Node.id == ctx.node_id), sample.where(Node.id == ctx.node_id)
+    seen = (await ctx.db.execute(check)).scalar_one()
+    read = (await ctx.db.execute(sample)).scalar_one()
+    parts = [
+        f"{what} {tools.age_text(max(0, int((ctx.now - at).total_seconds())))}"
+        if at is not None
+        else f"{what}: sin datos"
+        for what, at in (("último chequeo de disponibilidad", seen), ("última muestra", read))
+    ]
+    text = "Frescura de los datos: " + "; ".join(parts) + "."
+    e = ctx.ev("freshness", OBSERVED, text, "node", read or seen, href="/inventory/nodes")
+    report.evidence.append(e)
+    report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
 
 
 async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk) -> Report:

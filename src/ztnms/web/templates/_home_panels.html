@@ -70,19 +70,5 @@
   </tbody></table>
   <p class="muted small">Visto desde el {{ server.scope }} donde corre la web.</p>
 </section>
-<section class="card overview-panel home-events">
-  <h2>{{ icon("list") }} Últimos eventos</h2>
-  {% if events %}
-  <ul class="events">
-    {% for e in events %}
-    <li class="ev-{{ e.severity }}"><span class="muted small">{{ e.at.strftime('%m-%d %H:%M') }}</span>
-      <span class="ev-kind">{{ {'node_added': 'Nodo', 'discovery': 'Discovery', 'status': 'Estado', 'lldp': 'LLDP'}.get(e.kind, e.kind) }}</span>
-      <a href="/events/{{ e.id }}">{{ e.message }}</a>
-      {% if e.ident.name or e.ident.ip %}<span class="ev-node small">{{ node_ident(e.ident.id, e.ident.name, e.ident.ip, link=e.ident.has_node, note=('nombre actual' if e.ident.name_is_current else None)) }}{% if e.ident.current_name %}<span class="node-note">hoy: {{ e.ident.current_name }}</span>{% endif %}</span>{% endif %}</li>
-    {% endfor %}
-  </ul>
-  <p class="small"><a href="/events">Ver todos los eventos</a></p>
-  {% else %}<p class="muted">Sin eventos todavía.</p>{% endif %}
-</section>
 </div>
 <p class="muted small">Actualizado {{ now.strftime('%H:%M:%S') }} UTC</p>

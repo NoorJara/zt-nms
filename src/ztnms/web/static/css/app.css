@@ -520,7 +520,7 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .home-health { grid-column: span 5; }
 .home-sites { grid-column: span 3; }
 .home-alerts { grid-column: span 4; }
-.home-grid :is(.home-interfaces, .home-events) { grid-column: span 12; }
+.home-grid .home-interfaces { grid-column: span 12; }
 .home-poller, .home-server { grid-column: span 6; }
 .home-sites h2 .app-icon { color: #7159b0; }
 .home-alerts h2 .app-icon { color: #ab481f; }
@@ -573,7 +573,7 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .home-block-head :is(h3, p) { margin: 0 0 .4rem; }
 .home-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; margin-bottom: .5rem; }
 .home-filters label { display: grid; gap: .1rem; font-size: .85rem; font-weight: 600; }
-.home-failures-scroll { max-height: 14.8rem; overflow-y: auto; }
+.home-failures-scroll { max-height: 20rem; overflow-y: auto; }
 /* «.link» is drawn for the dark sidebar: inside the page it needs the page's link colour */
 .page button.link { color: var(--accent); }
 .home-failures-table td { padding-block: .3rem; }
@@ -618,3 +618,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 @media (hover: none) { .app-sidebar .nav a:not(.active):hover { background: transparent; } }
 .chat-facts { margin: .3rem 0; padding-left: 1.2rem; }
 .chat-all { display: inline-block; margin: .1rem 0 .3rem; }
+.home-history summary, .home-events > summary { cursor: pointer; font-size: .85rem; font-weight: 650; }
+.home-history ul { margin: .25rem 0; padding-left: 1.1rem; }
+.home-events { margin-top: .6rem; }

@@ -9,11 +9,11 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ztnms.core import auth, node_interfaces
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Alert, Site
+from ztnms.core.models import Alert, Node, Site
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -115,7 +115,6 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
         "iffilter": node_interfaces.normalize_filter(request.query_params.get("iffilter"))
         if request.query_params.get("iffilter")
         else "",
-        "events": await dashboard.recent_events(db),
         "server": await dashboard.server_info(),
         "poller": await dashboard.poller_health(db),
         "alerts": await dashboard.alert_counts(db),
@@ -134,7 +133,17 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
     enabled = state.modules.get("alerting") is not None
     allowed = enabled and needed is not None and role.at_least(needed)
     raw_site = request.query_params.get("sitio", "")
-    sites = (await db.execute(select(Site.id, Site.name).order_by(Site.name))).all()
+    # a site that only holds the NMS's own node is not an operational place
+    only_self = (
+        select(Node.site_id)
+        .group_by(Node.site_id)
+        .having(func.count().filter(Node.origin != "internal") == 0)
+    )
+    sites = (
+        await db.execute(
+            select(Site.id, Site.name).where(Site.id.not_in(only_self)).order_by(Site.name)
+        )
+    ).all()
     site_id = next((i for i, _ in sites if str(i) == raw_site), None)
     view = request.query_params.get("ver", "recientes")
     raw_alert = request.query_params.get("falla", "")
@@ -144,10 +153,25 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
         else None
     )
     alert_id = alert.id if alert is not None else None
-    data = (
+    data: dict[str, Any] = (
         await dashboard.failures(db, view=view, site_id=site_id, alert_id=alert_id)
         if allowed
         else {"view": "recientes", "rows": [], "counts": {}, "total": 0}
+    )
+    node_scope = alert.node_id if alert is not None else None
+    # operational events do not depend on the alerting module; the traps shown do (permission)
+    around = await dashboard.activity(
+        db, data["rows"], site_id=None if alert_id else site_id, node_id=node_scope
+    )
+    members = select(func.count()).select_from(Node).where(Node.origin != "internal")
+    if site_id:
+        members = members.where(Node.site_id == site_id)
+    scope_empty = (
+        alert_id is None
+        and int((await db.execute(members)).scalar_one()) == 0
+        and not data["counts"].get("recientes")
+        and not data["counts"].get("resueltas")
+        and not around["loose_traps"]
     )
     scope: dict[str, int] = {"sitio": site_id} if site_id else {}
     if alert_id:
@@ -157,6 +181,8 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
     ai_needed = state.permissions.get("ai.view")
     return {
         "failures": data,
+        "activity": around,
+        "scope_empty": scope_empty,
         "failure_views": dashboard.FAILURE_VIEWS,
         "failures_enabled": enabled,
         "failures_allowed": allowed,
@@ -165,7 +191,7 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
         "home_query": query,
         "scope_query": urlencode(scope),
         "selected": alert,
-        "scope_label": f"falla #{alert.id}: {alert.title}"
+        "scope_label": f"alarma #{alert.id}: {alert.title}"
         if alert is not None
         else f"sitio {site_name}"
         if site_name

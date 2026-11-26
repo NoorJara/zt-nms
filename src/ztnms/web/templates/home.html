@@ -25,7 +25,8 @@
 <section class="card home-assistant" id="resumen-asistente" aria-labelledby="h-assistant">
   <h2 id="h-assistant">Resumen de red y asistente</h2>
   <p class="home-scope">Alcance: <strong>{{ scope_label }}</strong>
-    {% if selected %}<a href="/?{% if site_id %}sitio={{ site_id }}{% endif %}#resumen-asistente">Quitar la falla seleccionada</a>{% endif %}</p>
+    {% if selected %}<a href="/?{% if site_id %}sitio={{ site_id }}{% endif %}#resumen-asistente">Quitar la alarma seleccionada</a>{% endif %}
+    {% if selected or site_id %}<a href="/#resumen-asistente" id="home-whole">Volver a toda la red</a>{% endif %}</p>
   {% if ai_home %}
   <div id="home-summary" hx-get="/m/ai/home/summary?{{ scope_query }}" hx-trigger="load, every 30s" hx-swap="innerHTML">
     <p class="muted small">Calculando el resumen…</p>
