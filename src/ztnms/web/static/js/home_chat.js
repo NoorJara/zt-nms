@@ -35,13 +35,16 @@
     var told = report.claims.filter(function (c) { return c.text !== report.summary; });
     if (data.filter && told.length) {
       var facts = el("ul", "chat-facts");
-      told.filter(function (c) { return c.text.indexOf("Alerta #") !== 0; }).slice(0, 10)
+      told.filter(function (c) {
+        return c.text.indexOf("Alerta #") !== 0 && c.text.indexOf("Trap de ") !== 0;
+      }).slice(0, 10)
         .forEach(function (c) { facts.appendChild(el("li", null, c.text)); });
       if (facts.children.length) { parent.appendChild(facts); }
     }
     var seeAll = safeHref(data.link);
     if (seeAll) {
-      var all = el("a", "chat-all", "Ver alertas con este filtro");
+      var all = el("a", "chat-all", data.filter && data.filter.traps ?
+        "Ver los traps recibidos" : "Ver alertas con este filtro");
       all.href = seeAll;
       parent.appendChild(all);
     }

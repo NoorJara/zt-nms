@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import inventory as inv
@@ -24,7 +24,8 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Node, NodeComponent, SnmpCredential, SystemStat
-from ztnms.modules.alerting import loop_incidents, loop_signals, service, traps
+from ztnms.modules.alerting import loop_incidents, loop_signals, service, trap_engine, traps
+from ztnms.modules.alerting import trap_rules as operator_rules
 from ztnms.modules.alerting.evaluator import item_key
 
 log = get_logger("ztnms.trapd")
@@ -97,6 +98,9 @@ class TrapPipeline:
             settings.trap_ingress_per_source_min, settings.trap_ingress_global_min
         )
         self.loop_profiles = loop_signals.profiles(settings.loop_trap_profiles)
+        self.rules: list[operator_rules.Rule] = []  # the operator's, read once per batch
+        # (node, request id, uptime, signature) -> when: a retransmission is the same reception
+        self.received: dict[tuple[int, int, int | None, str], float] = {}
         self.stats = Stats()
         self.started = clock()
         self.loss_at = self.started
@@ -129,9 +133,13 @@ class TrapPipeline:
                     communities.add(community)
             rows = (
                 await db.execute(
-                    select(Node.id, Node.mgmt_ip, Node.sys_name, Node.site_id).where(
-                        Node.origin != "internal"
-                    )
+                    select(
+                        Node.id,
+                        Node.mgmt_ip,
+                        # the operator's name first, then the discovered one (ADR-068)
+                        func.coalesce(Node.display_name, Node.sys_name),
+                        Node.site_id,
+                    ).where(Node.origin != "internal")
                 )
             ).all()
         self.communities = communities
@@ -148,6 +156,12 @@ class TrapPipeline:
         await self.refresh()
         index = await self._mib_index()
         async with self.factory() as db:
+            try:
+                async with db.begin_nested():
+                    self.rules = await trap_engine.active_rules(db)
+            except Exception as exc:  # rules are an addition: traps are recorded regardless
+                self.rules = []
+                log.warning("trap_rules_unavailable", error=type(exc).__name__)
             for dg in batch:
                 self.stats.received += 1
                 self.stats.last_at = self.clock()
@@ -242,7 +256,25 @@ class TrapPipeline:
             transition = bool(previous and dg.at > previous[1] and d.trap_oid != previous[0])
         entry = self.dedup.get(key)
         window = self.settings.trap_dedup_s
-        if entry is not None and window and now - entry.first < window and not transition:
+        # A trap a rule watches counts every time the device sends it: identical content is not
+        # the same reception. Only a retransmission (same request id and uptime) is skipped.
+        watched = (d.trap_oid or "") in trap_engine.watched_oids(self.rules)
+        if watched:
+            sent = (node_id, d.request_id, d.uptime, sig)
+            seen = self.received.get(sent)
+            if seen is not None and now - seen < max(window, 60):
+                self.stats.duplicates += 1
+                return
+            if len(self.received) >= MAX_DEDUP:
+                self.received.pop(next(iter(self.received)))
+            self.received[sent] = now
+        if (
+            not watched
+            and entry is not None
+            and window
+            and now - entry.first < window
+            and not transition
+        ):
             entry.count += 1
             self.stats.duplicates += 1
             return
@@ -258,7 +290,14 @@ class TrapPipeline:
             self.link_state[link_key] = (d.trap_oid or "", dg.at)
         label = self.labels.get(node_id, dg.ip)
         varbinds = [
-            {"oid": v.oid, "name": self._name(index, v.oid), "value": v.value} for v in d.varbinds
+            {
+                "oid": v.oid,
+                "name": self._name(index, v.oid),
+                "value": v.value,
+                "type": v.kind,
+                **({"hex": v.octets_hex} if v.octets_hex else {}),
+            }
+            for v in d.varbinds
         ]
         at = loop_incidents.timestamp(min(dg.at, now))
         # Out-of-order datagrams retain their arrival time. Missing context never creates a site.
@@ -295,6 +334,20 @@ class TrapPipeline:
             except Exception as exc:
                 self.loss_at = now
                 log.warning("loop_correlation_failed", error=type(exc).__name__)
+        if watched:
+            received = operator_rules.Event(
+                event_id, at, node_id, site, d.trap_oid or "", varbinds, label
+            )
+            try:
+                async with db.begin_nested():
+                    for _, outcome in await trap_engine.apply(db, received, self.rules):
+                        if outcome == "opened":
+                            self.stats.alerts_opened += 1
+                        elif outcome == "resolved":
+                            self.stats.alerts_resolved += 1
+            except Exception as exc:
+                self.loss_at = now
+                log.warning("trap_rule_failed", error=type(exc).__name__)
         if d.trap_oid in (traps.LINK_DOWN, traps.LINK_UP):
             await self._link(db, d, node_id, label)
 

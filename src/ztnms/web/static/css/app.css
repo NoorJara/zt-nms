@@ -621,3 +621,16 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .home-history summary, .home-events > summary { cursor: pointer; font-size: .85rem; font-weight: 650; }
 .home-history ul { margin: .25rem 0; padding-left: 1.1rem; }
 .home-events { margin-top: .6rem; }
+
+/* Operator trap rules */
+.trap-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .9rem; margin: 0 0 .5rem; }
+.trap-facts dt { font-weight: 650; }
+.trap-facts dd { margin: 0; overflow-wrap: anywhere; }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .6rem; align-items: end; }
+.trap-rule-form label { display: grid; gap: .15rem; font-size: .9rem; font-weight: 600; }
+.trap-rule-form label[hidden] { display: none; }
+.trap-rule-form :is(input, select) { min-width: 0; max-width: 100%; }
+.rule-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.4fr) max-content minmax(0, 1.2fr); gap: .5rem; align-items: start; padding: .45rem 0; border-top: 1px solid var(--border); }
+.rule-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin: .6rem 0; }
+.trap-rule-form fieldset { border: 1px solid var(--border); min-width: 0; }
+@media (max-width: 60rem) { .rule-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

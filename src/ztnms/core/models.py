@@ -1104,3 +1104,43 @@ class OidProbeResult(Base):
     )
     detected_type: Mapped[str | None] = mapped_column(String(24))
     at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TrapRule(Base):
+    """Which received traps raise an alarm, and when (the operator's rule). ``definition`` holds
+    the scope, conditions, grouping, threshold and recovery (``alerting.trap_rules.Definition``)."""
+
+    __tablename__ = "trap_rule"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    family: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    severity: Mapped[str] = mapped_column(String(8))
+    trap_oid: Mapped[str] = mapped_column(String(255))
+    definition: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    activated_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class TrapRuleHit(Base):
+    """One reception a rule considered. Unique per record of the event log: reprocessing it never
+    counts twice."""
+
+    __tablename__ = "trap_rule_hit"
+    __table_args__ = (
+        UniqueConstraint("rule_id", "event_id", name="uq_trap_rule_hit_event"),
+        Index("ix_trap_rule_hit_group", "rule_id", "group_key", "event_time"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("trap_rule.id", ondelete="CASCADE"))
+    event_id: Mapped[int] = mapped_column(BigInteger)
+    event_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    node_id: Mapped[int | None] = mapped_column(Integer)
+    group_key: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    kind: Mapped[str] = mapped_column(String(10))
+    alert_id: Mapped[int | None] = mapped_column(ForeignKey("alert.id", ondelete="SET NULL"))

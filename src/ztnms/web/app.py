@@ -114,6 +114,7 @@ def _asset_version() -> str:
         "js/nav.js",
         "js/view_refresh.js",
         "js/home_chat.js",
+        "js/trap_rule.js",
         "js/cli_console.js",
         "js/credential_picker.js",
     ):

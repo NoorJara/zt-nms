@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from ztnms.core import alert_query, auth, import_jobs
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
-from ztnms.modules.alerting import loop_signals, service
+from ztnms.modules.alerting import loop_signals, service, trap_routes
 from ztnms.modules.alerting import rules as ar
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -241,10 +241,27 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         .mappings()
         .all()
     )
+    proof = alert.detail.get("events") if (alert.rule_key or "").startswith("traprule:") else None
+    trap_proof = (
+        (
+            await db.execute(
+                text(
+                    "SELECT id, time, message FROM alert_event "
+                    "WHERE id = ANY(:ids) AND kind = 'trap' ORDER BY time, id"
+                ),
+                {"ids": proof},
+            )
+        )
+        .mappings()
+        .all()
+        if proof
+        else []
+    )
     return render(
         request,
         "alerting/alert.html",
         info,
+        trap_proof=trap_proof,
         alert=alert,
         node=node,
         labels=labels,
@@ -320,6 +337,7 @@ async def trap_rows(
     event: int | None = None,
     event_at: datetime | None = None,
     loop_only: bool = False,
+    oid: str = "",
 ) -> list[dict[str, Any]]:
     kinds = (kind,) if kind in TRAP_KINDS else TRAP_KINDS
     since = datetime.now(UTC) - timedelta(hours=hours)
@@ -333,6 +351,7 @@ async def trap_rows(
                     "AND ((CAST(:id AS bigint) IS NULL AND e.time >= :s) OR "
                     "     (e.id = :id AND e.time = CAST(:at AS timestamptz))) "
                     "AND (NOT :loop OR e.payload ? 'loop') "
+                    "AND (:oid = '' OR e.payload->>'trap_oid' LIKE :oid_like) "
                     "AND (:q = '' OR n.sys_name ILIKE :like OR CAST(n.mgmt_ip AS text) LIKE :like "
                     "     OR e.payload->>'source' LIKE :like) "
                     "ORDER BY e.time DESC, e.id DESC LIMIT 200"
@@ -345,6 +364,8 @@ async def trap_rows(
                     "id": event,
                     "at": event_at,
                     "loop": loop_only,
+                    "oid": oid.strip().strip("."),
+                    "oid_like": oid.strip().strip(".").replace("%", "").replace("_", "") + "%",
                 },
             )
         )
@@ -371,6 +392,7 @@ async def traps_page(
     hours: int = 24,
     event: int | None = None,
     at: datetime | None = None,
+    oid: Annotated[str, Query(max_length=255)] = "",
 ) -> Response:
     if event is not None and (at is None or at.tzinfo is None):
         raise HTTPException(422, "El trap requiere fecha y zona horaria.")
@@ -379,7 +401,10 @@ async def traps_page(
         request,
         "alerting/traps.html",
         info,
-        rows=await trap_rows(db, kind=kind, node=node, hours=hours, event=event, event_at=at),
+        rows=await trap_rows(
+            db, kind=kind, node=node, hours=hours, event=event, event_at=at, oid=oid
+        ),
+        oid=oid,
         kind=kind,
         node=node,
         hours=hours,
@@ -707,3 +732,7 @@ async def traps_api(
     return {
         "traps": [{k: v for k, v in r.items() if k not in ("sys_name", "mgmt_ip")} for r in rows]
     }
+
+
+# the operator's trap rules live in their own file; same prefix and permissions
+pages.include_router(trap_routes.pages)

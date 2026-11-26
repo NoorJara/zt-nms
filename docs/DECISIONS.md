@@ -1638,3 +1638,33 @@ veces concluía «datos insuficientes». `event_search` tolera `hours` vacío o 
 reprodujo en 8 corridas; es la única herramienta con ese argumento). (3) Resumen, lista y chat toman el sitio o la falla de la dirección
 de la página, así comparten alcance. Herramientas MCP: ahora 7.
 
+## ADR-084 · 2026-11-26 · aceptada · Alarmas filtradas por tipo, panel único y reglas de traps del operador
+
+**Contexto:** «¿Hay fallas LLDP?» devolvía todas las alarmas: no existía filtro por tipo en ninguna capa y las repreguntas no tenían
+contexto. El operador necesita decidir desde la web qué traps abren fallas.
+**Decisiones:**
+1. **Una sola consulta filtrada** (`core/alert_query`) para chat, Inicio, resumen y la pantalla de Alertas: permiso, alcance, estado,
+   ventana, tipo y severidad se aplican antes de contar, agrupar, ordenar y paginar. El **tipo sale de lo guardado** (métrica del ítem,
+   regla, M17, regla de trap), no del texto; solo un tipo desconocido se busca en el título, y se dice. «Autorizado» = el rol: hoy no
+   hay permisos por sitio.
+2. **Cero, insuficiente y error son distintos:** cero verificado si algo podría generar ese tipo; «datos insuficientes» si nada puede
+   (p. ej. LLDP sin ninguna regla); una consulta fallida se informa.
+3. **Contexto:** la página devuelve el último filtro; una repregunta cambia solo lo que nombra y una pregunta nueva sobre fallas empieza
+   limpia. «Ahora» = abiertas de cualquier antigüedad; «últimas N horas» = abiertas o resueltas dentro de la ventana, indicando las
+   abiertas desde antes.
+4. **Reglas de traps** (migración 0038: `trap_rule`, `trap_rule_hit`): OID exacto de la notificación, alcance, hasta 8 condiciones con
+   operadores según el tipo, hasta 4 campos de agrupación **además del equipo, siempre**; disparo por una recepción, N en una ventana
+   (deslizante) o valor sobre/bajo un umbral. Guardar deja la regla **inactiva**; activar es explícito y auditado; editar la desactiva.
+   La vista previa usa las mismas funciones que el receptor y no escribe. Permisos: ver `alerting.view`, crear/activar `alerting.rules`
+   (admin), cerrar `alerting.ack` (operador).
+5. **La alarma vive en la tabla `alert` existente** (`rule_key = traprule:N`). Un registro del log cuenta una vez por regla (clave
+   única); la repetición actualiza la alarma abierta; se cierra por un trap de recuperación con los mismos campos o a mano; **el
+   silencio no cierra**.
+6. **El receptor no resume los traps que una regla activa vigila:** cada recepción cuenta; solo se omite la retransmisión (mismo equipo,
+   request-id, uptime y contenido). Los repetidos recibidos antes de vigilarlos quedaron resumidos y la vista previa lo avisa.
+7. **M17 se conserva** como «Correlación de loops L2» dentro de «Eventos y reglas de traps»; una regla de MAC flapping funciona sola y
+   no declara un loop confirmado.
+8. Inicio: «Últimos eventos» pasa al panel único. Un evento se asocia a una alarma solo por su id o porque la alarma nombra el trap.
+**Límites:** sin mapeos Huawei reales (pendiente con capturas autorizadas); traps v2c solamente; un trap sin equipo registrado no
+entra en ninguna regla.
+

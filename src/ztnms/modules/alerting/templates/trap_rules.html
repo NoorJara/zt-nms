@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Reglas de traps{% endblock %}
+{% block page_class %} wide{% endblock %}
+{% block content %}
+<h1>Alertas</h1>
+{% set section = 'trap-rules' %}{% include "alerting/_tabs.html" %}
+<p class="muted">Cada regla dice qué traps abren una falla y bajo qué condiciones. Definir una regla no fabrica traps ni alarmas.</p>
+{% if can_edit %}<p><a class="button-link primary" id="rule-new" href="/m/alerting/trap-rules/new">Nueva regla manual</a> · <a href="/m/alerting/traps">Crear una desde un trap recibido</a></p>{% endif %}
+{% for item in items %}
+<section class="card" data-trap-rule="{{ item.rule.id }}">
+  <h2><a href="/m/alerting/trap-rules/{{ item.rule.id }}">{{ item.rule.name }}</a>
+    <span class="lv {{ 'lv-ok' if item.rule.enabled else 'lv-na' }}">{{ 'activa' if item.rule.enabled else 'inactiva' }}</span></h2>
+  <p class="small muted">{% if item.rule.family %}Tipo: {{ item.rule.family }} · {% endif %}Alarmas abiertas: {{ item.open }}</p>
+  <ul>{% for line in item.words %}<li>{{ line }}</li>{% endfor %}</ul>
+</section>
+{% else %}<section class="card"><p class="muted">Todavía no hay reglas de traps.</p></section>{% endfor %}
+{% endblock %}

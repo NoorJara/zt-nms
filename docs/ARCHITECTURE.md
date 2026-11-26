@@ -379,6 +379,9 @@ usa los enlaces LLDP activos (`core/impact.py`).
 
 ## 9. Receptor de traps
 
+> **Reglas del operador (ADR-084):** tras registrar un trap vigilado, `alerting/trap_engine` aplica las reglas activas
+> (`trap_rule`/`trap_rule_hit`) y abre o actualiza alarmas en `alert`. La lógica pura (`trap_rules`) es la misma de la vista previa.
+
 - UDP 162 (en el laboratorio 1162). v2c y v3 (usuarios v3 configurados en BD).
 - Decodifica `snmpTrapOID` y varbinds con `mibdb` → nombre legible + valores con enums.
 - Vincula al nodo por IP origen o por `snmpTrapAddress`. Trap de nodo desconocido → evento `unknown_source`.

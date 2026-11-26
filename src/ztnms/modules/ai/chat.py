@@ -425,6 +425,31 @@ def _merge_remarks(base: Report, extra: Report) -> None:
     base.rejected += extra.rejected
 
 
+async def traps_answer(ctx: tools.Ctx, choice: Choice) -> Report:
+    """A question about RECEIVED traps: counted by the server, with what each rule did with them."""
+    from ztnms.modules.ai import traps_view
+
+    intent = choice.intent or Intent(alarms=True, traps=True, followup=False)
+    hours = intent.hours or 24
+    families = alert_query.catalogue(await alert_query.trap_types(ctx.db))
+    family = next((f for f in families if f.key == intent.family), None)
+    scope = _in_words(choice)
+    report = Report(scope={"chat": True}, summary="")
+    page = await traps_view.report_traps(ctx, report, intent.family, hours, scope)
+    report.provider = "rules"
+    report.tools = ["traps_search"]
+    report.scope = {
+        "chat": True,
+        "filter_text": traps_view.describe(family, hours, scope),
+        "link": page,
+        "filter": {
+            "family": intent.family, "text": None, "severity": None, "view": "ventana",
+            "hours": hours, "site_id": ctx.site_id, "node_id": ctx.node_id, "traps": True,
+        },
+    }  # fmt: skip
+    return _finish_failures(report)
+
+
 async def failures_answer(
     ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk
 ) -> Report:
@@ -459,6 +484,7 @@ async def failures_answer(
             "view": flt.view if flt.view in ("abiertas", "recientes", "resueltas", "ventana")
             else "abiertas",
             "hours": flt.hours, "site_id": flt.site_id, "node_id": flt.node_id,
+            "traps": False,
         },
     }  # fmt: skip
     if ask.mode != "agent":
@@ -562,6 +588,8 @@ async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: C
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
     if choice.intent is not None and choice.ospf is None:
+        if choice.intent.traps and "alerting" in ctx.modules:
+            return await traps_answer(ctx, choice)
         return await failures_answer(ctx, backend, choice, ask)
     if ask.mode != "agent":
         return await rules_answer(ctx, choice, ask.question)

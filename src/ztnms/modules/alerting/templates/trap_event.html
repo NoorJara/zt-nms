@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Trap #{{ trap.id }}{% endblock %}
+{% block page_class %} wide{% endblock %}
+{% block content %}
+<h1>Trap recibido</h1>
+{% set section = 'traps' %}{% include "alerting/_tabs.html" %}
+<section class="card" id="trap-detail">
+  <dl class="trap-facts">
+    <dt>Fecha</dt><dd>{{ trap.time.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
+    <dt>Origen</dt><dd>{{ trap.payload.get('source') or '—' }}</dd>
+    <dt>Equipo</dt><dd>{% if trap.node_id %}<a href="/inventory/nodes/{{ trap.node_id }}">{{ trap.node_name or trap.mgmt_ip }}</a> · {{ trap.mgmt_ip }}{% else %}No identificado{% endif %}</dd>
+    <dt>Sitio</dt><dd>{{ trap.site or 'No identificado' }}</dd>
+    <dt>OID de la notificación</dt><dd><code>{{ trap.payload.get('trap_oid') }}</code>{% if trap.payload.get('trap_name') %} ({{ trap.payload.get('trap_name') }}){% endif %}</dd>
+  </dl>
+  {% if can_edit %}<p><a class="button-link primary" id="rule-from-trap" href="/m/alerting/trap-rules/new?event={{ trap.id }}&amp;at={{ trap.time.isoformat() | urlencode }}">Crear regla desde este trap</a></p>{% endif %}
+</section>
+<section class="card table-wrap fit">
+  <h2>Variables recibidas (varbinds)</h2>
+  <table class="table fit" id="trap-varbinds">
+    <thead><tr><th>OID</th><th>Nombre</th><th>Tipo</th><th>Valor</th></tr></thead>
+    <tbody>
+    {% for v in trap.varbinds %}
+    <tr><td data-label="OID"><code>{{ v.oid }}</code></td><td data-label="Nombre">{{ v.name or '—' }}</td>
+      <td data-label="Tipo">{{ v.get('type') or 'tipo no registrado' }} <span class="muted small">({{ kinds[v.data_kind] }})</span></td>
+      <td data-label="Valor">{{ v.value }}{% if v.get('hex') %} <span class="muted small">hex {{ v.get('hex') }}</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">El trap no trajo variables.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>Reglas que lo consideraron</h2>
+  {% set words = {'match': 'contó', 'recovery': 'lo tomó como recuperación', 'incomplete': 'le faltan campos', 'below': 'no cruza el umbral', 'closed': 'contó antes de una recuperación'} %}
+  <ul>{% for h in trap.used %}<li><a href="/m/alerting/trap-rules/{{ h.rule_id }}">{{ h.name }}</a>: {{ words.get(h.kind, h.kind) }}{% if h.alert_id %} · <a href="/m/alerting/alert/{{ h.alert_id }}">alarma #{{ h.alert_id }}</a>{% endif %}</li>{% else %}<li class="muted">Ninguna regla de trap activa lo consideró.</li>{% endfor %}</ul>
+</section>
+{% endblock %}
