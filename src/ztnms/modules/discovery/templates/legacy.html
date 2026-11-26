@@ -12,8 +12,27 @@
   </select></label>
   <label>Nemónico de un sitio existente <input name="site" value="{{ site or '' }}" maxlength="20" required></label>
   <label>Archivo de exportación <input name="file" type="file" accept=".json,application/json" required></label>
-  <div><button class="primary" type="submit">Revisar el archivo</button></div>
+  <div class="row">
+    <button class="primary" type="submit">Revisar el archivo</button>
+    <button type="submit" formaction="/m/discovery/legacy/save" title="Guarda lo que monitoreaba el origen para activar el monitoreo equivalente">Guardar para migrar el monitoreo</button>
+  </div>
 </form>
+{% if can_fetch %}
+<form class="card form" method="post" action="/api/v1/discovery/legacy-fetch" id="legacy-fetch">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <h2>Leer desde el servidor (solo administradores)</h2>
+  <p class="muted small">Solo lecturas: Zabbix <code>host.get</code> e <code>item.get</code> (token de API); PRTG <code>table.json</code> (apitoken). El token se usa en esta petición y no se guarda ni se registra.</p>
+  <div class="row">
+    <label>Origen <select name="source"><option value="zabbix">Zabbix</option><option value="prtg">PRTG</option></select></label>
+    <label>Dirección del servidor <input name="url" maxlength="300" placeholder="https://zabbix.ejemplo.local" required></label>
+  </div>
+  <div class="row">
+    <label>Nemónico de un sitio existente <input name="site" maxlength="20" required></label>
+    <label>Token de API <input name="token" type="password" autocomplete="new-password" maxlength="400" required></label>
+  </div>
+  <div><button type="submit">Leer y guardar</button></div>
+</form>
+{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if result %}
 <section class="card table-wrap fit" id="legacy-preview">

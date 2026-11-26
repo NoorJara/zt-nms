@@ -20,6 +20,7 @@ from ztnms.core.models import (
     AppUser,
     DataSource,
     Document,
+    LegacyImport,
     MonitoringPolicy,
     Node,
     Policy,
@@ -57,6 +58,7 @@ async def _cleanup(settings: Settings) -> None:
         async with create_session_factory(engine)() as db:
             await db.execute(delete(Document).where(Document.title.like(f"{PREFIX}%")))
             await db.execute(delete(AiBackendConfig))
+            await db.execute(delete(LegacyImport))
             await db.execute(delete(DataSource).where(DataSource.name.like(f"{PREFIX}%")))
             await db.execute(
                 delete(MonitoringPolicy).where(MonitoringPolicy.name.like(f"{PREFIX}%"))

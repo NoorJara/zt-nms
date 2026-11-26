@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Migrar el monitoreo desde {{ imp.source|capitalize }}{% endblock %}
+{% block content %}
+<h1>Migrar el monitoreo desde {{ imp.source|capitalize }}</h1>
+<p><a href="/m/discovery/legacy">Volver a la importación</a></p>
+<p class="muted">Cada ítem del origen con un OID SNMP numérico se empareja con el ítem del catálogo del nodo que tiene ese mismo OID: lo que el equipo realmente expone. Lo que no se puede emparejar se explica y no se inventa. Estado: <strong id="legacy-state">{{ 'activado' if imp.state == 'applied' else 'guardado' }}</strong>.</p>
+<section class="card" id="legacy-counts">
+  <h2>Resumen</h2>
+  <ul>{% for state, n in counts.items() | sort %}<li><strong>{{ n }}</strong> · {{ labels[state] }}</li>{% else %}<li class="muted">Sin ítems.</li>{% endfor %}</ul>
+  <div class="row">
+    <form method="post" action="/m/discovery/legacy/{{ imp.id }}/refresh" class="inline">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Volver a comparar con los catálogos</button>
+    </form>
+    {% if counts.get('matched') %}
+    <form method="post" action="/m/discovery/legacy/{{ imp.id }}/apply" class="inline">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="primary" id="legacy-apply">Activar {{ counts.get('matched') }} ítems equivalentes</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% for host in hosts %}
+<section class="card table-wrap fit">
+  <h3>{{ host.name }} <span class="muted small">{{ host.ip or 'IP desconocida' }} · {{ 'en zt-nms' if host.node_id else 'no está en zt-nms' }}</span></h3>
+  {% if items.get(host.id) %}
+  <table class="table compact fit">
+    <thead><tr><th>Ítem del origen</th><th>OID</th><th>Intervalo</th><th>Condiciones</th><th>Equivalencia</th></tr></thead>
+    <tbody>{% for item in items[host.id] %}<tr>
+      <td data-label="Ítem">{{ item.name }} <span class="muted small">{{ item.kind }}</span></td>
+      <td data-label="OID">{% if item.oid %}<code>{{ item.oid }}</code>{% else %}—{% endif %}</td>
+      <td data-label="Intervalo">{{ item.interval_s ~ ' s' if item.interval_s else '—' }}</td>
+      <td data-label="Condiciones">{{ item.thresholds | join(', ') or '—' }}{% if item.unsupported_thresholds %} · {{ item.unsupported_thresholds }} requieren revisión{% endif %}</td>
+      <td data-label="Equivalencia"><strong>{{ labels[item.state] }}</strong>{% if item.detail %}<br><span class="muted small">{{ item.detail }}</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">Sin ítems en el origen.</p>{% endif %}
+</section>
+{% endfor %}
+<p class="muted small">Las condiciones (umbrales) del origen se muestran como referencia: las alertas de zt-nms usan sus propias reglas. Revíselas antes de dar por terminada la migración.</p>
+{% endblock %}

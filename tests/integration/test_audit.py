@@ -49,6 +49,10 @@ MODULES = ["about", "snmp", "discovery", "mibdb", "datasources"]
 # Every write route of the web -> the audit action(s) it must record. A new write route without
 # an entry here fails test_every_write_route_is_listed: add the route's audit call and list it.
 AUDITED: dict[tuple[str, str], str] = {
+    ("POST", "/m/discovery/legacy/save"): "legacy.save",
+    ("POST", "/m/discovery/legacy/{import_id}/refresh"): "legacy.refresh",
+    ("POST", "/m/discovery/legacy/{import_id}/apply"): "legacy.apply",
+    ("POST", "/api/v1/discovery/legacy-fetch"): "legacy.save",
     ("POST", "/login"): "auth.login",
     ("POST", "/logout"): "auth.logout",
     ("POST", "/account/password"): "auth.password_change",
@@ -635,6 +639,17 @@ def test_every_write_action_is_audited_without_secrets(
         data={"csrf_token": token, "expect": expect.group(1), "pick": pick},
     )
     assert applied.status_code == 303, applied.text
+
+    # M14: save an import, recompute the equivalences, activate what matches
+    legacy_file = Path(__file__).parents[2] / "lab/import/zabbix-m14.json"
+    legacy = web.post(
+        "/m/discovery/legacy/save",
+        data={"csrf_token": token, "source": "zabbix", "site": "TXAM1"},
+        files={"file": ("e.json", legacy_file.read_bytes(), "application/json")},
+    )
+    assert legacy.status_code == 303, legacy.text
+    web.post(f"{legacy.headers['location']}/refresh", data={"csrf_token": token})
+    web.post(f"{legacy.headers['location']}/apply", data={"csrf_token": token})
 
     async def _rm_moved() -> None:
         from sqlalchemy import delete as _delete

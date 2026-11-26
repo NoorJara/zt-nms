@@ -73,7 +73,10 @@ MODULE = ModuleManifest(
         MenuEntry("Agregar nodo", "/m/discovery/nodes/new", UserRole.OPERATOR),
         MenuEntry("Importar", "/m/discovery/bulk", UserRole.OPERATOR),
     ),
-    permissions={"discovery.add_node": UserRole.OPERATOR},
+    permissions={
+        "discovery.add_node": UserRole.OPERATOR,
+        "discovery.legacy_fetch": UserRole.ADMIN,  # reads a server the operator typed: admins only
+    },
     workers=(
         WorkerSpec("status_check", ProcessRole.WORKER, _status),
         WorkerSpec("oid_probes", ProcessRole.WORKER, _oid_probes),

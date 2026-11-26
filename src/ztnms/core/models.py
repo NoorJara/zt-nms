@@ -975,6 +975,64 @@ class AiBackendConfig(Base):
     last_test_error: Mapped[str | None] = mapped_column(String(300))
 
 
+class LegacyImport(Base):
+    """One import from another monitoring system (M14): the hosts and items it monitored, saved so
+    the equivalent monitoring can be activated and audited. ``state``: saved | applied."""
+
+    __tablename__ = "legacy_import"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))  # zabbix | prtg
+    origin: Mapped[str] = mapped_column(
+        String(8), default="file", server_default="file"
+    )  # file | api
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("site.id", ondelete="SET NULL"))
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    state: Mapped[str] = mapped_column(String(12), default="saved", server_default="saved")
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    applied_by: Mapped[str | None] = mapped_column(String(64))
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+class LegacyHost(Base):
+    __tablename__ = "legacy_host"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    import_id: Mapped[int] = mapped_column(
+        ForeignKey("legacy_import.id", ondelete="CASCADE"), index=True
+    )
+    reference: Mapped[str] = mapped_column(String(160))
+    name: Mapped[str] = mapped_column(String(160))
+    ip: Mapped[str | None] = mapped_column(String(45))
+    status: Mapped[str] = mapped_column(String(12))  # ready | duplicate | conflict | rejected
+    reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    node_id: Mapped[int | None] = mapped_column(ForeignKey("node.id", ondelete="SET NULL"))
+
+
+class LegacyItem(Base):
+    """An item or sensor of the source and its equivalence in zt-nms. ``state``: pending | matched |
+    activated | already | no_node | no_match | ambiguous | unsupported."""
+
+    __tablename__ = "legacy_item"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    host_id: Mapped[int] = mapped_column(
+        ForeignKey("legacy_host.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    oid: Mapped[str | None] = mapped_column(String(256))
+    interval_s: Mapped[int | None] = mapped_column(Integer)
+    thresholds: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    unsupported_thresholds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    state: Mapped[str] = mapped_column(String(12), default="pending", server_default="pending")
+    detail: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    catalog_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("catalog_item.id", ondelete="SET NULL")
+    )
+
+
 class DataSourceCache(Base):
     """Answers of an external source, kept in PostgreSQL: a TTL cache of live queries and, when the
     worker wrote it, a periodic snapshot. A stale entry is still served (with its age) when the
