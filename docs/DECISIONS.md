@@ -1573,3 +1573,9 @@ explícita y auditada (`legacy.apply`), idempotente, con el intervalo del origen
 solo la hacen **administradores** (`discovery.legacy_fetch`), solo http(s), sin usuario/consulta en la URL y sin
 direcciones link-local/no especificadas; el token se usa en la petición y **no se guarda, registra ni audita**. Las
 condiciones (triggers) del origen se muestran como referencia y no se traducen a reglas: eso necesita tus equivalencias.
+
+**Certificación de `v0.15.0` (2026-11-26).** Bundle `38adf217…7495` (1 101 922 849 bytes): `make test-install` PASS, `make test-upgrade`
+desde `0.13.0-rc.2` PASS (elegida como en 0.14.0: es la línea con bundle, instalación limpia y restauración verificadas; el
+entorno de 0.12.0 sigue sin existir) y desde `0.14.0` PASS (la ruta real de un cliente actual). La primera construcción se descartó
+sin entregarla por dos defectos hallados en la verificación en Chromium (series internas en el resumen de inicio; isolation forest
+sin aislar el punto evaluado); el tag `v0.15.0`, que nunca se había publicado, se recreó sobre el commit corregido.
