@@ -1,6 +1,6 @@
 # Arquitectura — zt-nms
 
-Versión 0.3 · 2026-11-13 · Estado: base implementada (M0–M7 ✅), M8 en curso
+Versión 0.4 · 2026-11-26 · Estado: v0.15.0 certificada (M0–M10, M12–M15 con las salvedades de `ESTADO-HITOS.md`); §7 y §11–12 alineadas con ADR-045/082
 
 ## 1. Objetivo y alcance
 
@@ -85,17 +85,17 @@ src/ztnms/
   alerting/    reglas de umbral por tipo de métrica, máquina de estados, histéresis, notificaciones
   topology/    recolectores de vecindad, construcción del grafo, versionado temporal,
                correlación de ruta end-to-end, análisis de impacto
-  transport/   cliente Neo4j (neo4j-driver), consultas Cypher, caché local, sync periódico
+  modules/datasources/  fuentes externas configurables desde la web; cliente Neo4j de solo lectura, caché, sync (ADR-045)
   api/         FastAPI: rutas REST + vistas HTMX
                endpoints de self-health, selección masiva, perfiles de monitoreo
                vista de sitio con overlay de transporte
   ai/          (opcional) embeddings, RAG, anomalías — se activa con ZTNMS_AI_ENABLED
-  importers/   (futuro) zabbix, prtg
+  modules/discovery/legacy_*  importadores Zabbix/PRTG por API → tablas `legacy_*` (M14, ADR-082)
 ```
 
 Regla de dependencias: `core` ← `mibdb`, `snmp` ← `discovery`, `poller`, `trapd` ← `alerting`,
-`topology`, `transport` ← `api`, `ai`. Ningún módulo importa `api`. `ai` solo lee datos, nunca es
-requisito. `transport` es opcional: si Neo4j no está configurado, la capa TX simplemente no aparece.
+`topology`, `datasources` ← `api`, `ai`. Ningún módulo importa `api`. `ai` solo lee datos, nunca es
+requisito. `datasources` es opcional: si no hay fuente configurada, la capa TX simplemente no aparece.
 
 ## 4. Flujo zero-template
 
@@ -320,142 +320,50 @@ El poller, trapd y worker publican sus métricas internas cada ciclo. Se expone 
 |---|---|
 | `doc_chunk` | id, source (mib/runbook/event_summary), ref, text, embedding VECTOR(n), created_at |
 
-## 7. Integración Neo4j — Capa de transporte externa
+## 7. Fuentes de datos externas — capa de transporte (Neo4j, solo lectura)
 
-> **Actualizado por M12 (ADR-045, 2026-11-14):** este diseño original se reemplazó. La integración vive en el módulo `datasources` (no `transport`): la
-> fuente se configura desde la web (tabla `data_source`, secreto Fernet) y **no** con `ZTNMS_NEO4J_*`; el esquema del grafo es un mapa configurable
-> (etiquetas `Lugar`/`Host`/`Port`…, no `Site`/`TxEquipment`); la caché es la tabla `data_source_cache` (no `tx_route_cache` ni Redis); la API es
-> `/api/v1/pops/{nemonico}/transport`, `/api/v1/nodes/{id}/graph` y `/api/v1/datasources/health`. Lo de abajo se conserva como contexto histórico.
+> **Reescrito el 2026-11-26 según ADR-045 (M12) y ADR-047.** El diseño original de esta sección (módulo `transport`, variables
+> `ZTNMS_NEO4J_*`, etiquetas `Site`/`TxEquipment`, tabla `tx_route_cache`, Redis) **ya no existe**. La decisión vigente y sus
+> detalles están en `DECISIONS.md` (ADR-045); aquí solo el contrato resumido.
 
+### 7.1 Contexto
+La red de transporte (microondas, fibra, DWDM) vive en un grafo Neo4j externo con sus propios lugares, hosts, puertos, radios,
+enlaces y servicios. zt-nms **no escribe** en él: solo lo consulta, y lo importado nunca pisa lo descubierto (ADR-017).
+Es opcional: sin fuentes, o con la fuente caída, todo lo demás funciona igual y las secciones de transporte muestran un aviso.
 
-### 7.1 Contexto y modelo
-Neo4j contiene el grafo de la **red de transporte** (equipos TX), que viene de otra red o base de datos.
-Este grafo tiene sus propios sitios, equipos (MINI-LINK, OptiX, DWDM), enlaces (MW, FO) y rutas.
-zt-nms **no escribe** en Neo4j — solo lo consulta.
+### 7.2 Módulo y configuración
+- Módulo `datasources` (`src/ztnms/modules/datasources/`, kind `source_adapter`, solo admin; migración 0023).
+- La fuente **se configura desde la web** (pestaña «Fuentes de datos») y vive en la tabla `data_source`: tipo, URI, usuario,
+  secreto cifrado con Fernet, mapa de esquema (JSON), TTL de caché, intervalo de sincronización, estado. **No hay variables
+  `ZTNMS_NEO4J_*`.** El secreto no se muestra, no se registra y solo se audita como `has_secret`.
+- `registry.py` define el tipo de fuente (hoy `neo4j`); la capa de transporte va detrás del contrato
+  `registry.TransportAdapter`, que no asume Neo4j (ADR-047).
 
-**Modelo esperado en Neo4j:**
+### 7.3 Solo lectura y esquema
+- Tres capas: sesiones `READ` con `execute_read`; `assert_read_only` rechaza antes de la red toda sentencia de escritura y todo
+  `CALL` salvo `dbms.components`; el código de la aplicación no contiene escrituras. La única escritura del repo es
+  `lab/scripts/seed_neo4j.py`, que solo acepta destinos del laboratorio.
+- Las consultas se arman desde un **mapa de esquema** (etiquetas `Lugar`/`Host`/`Port`…, relaciones, propiedades, tipos de
+  enlace físico/lógico); cada nombre se valida como identificador y se cita; los valores viajan como parámetros.
+- Cruce: POP ↔ Lugar por **nemónico**; nodo ↔ Host por IP de gestión y, si no, por nombre.
+
+### 7.4 Caché y degradación
+Tabla `data_source_cache` (PostgreSQL): TTL por fuente para consultas en vivo y un snapshot que escribe el worker cada
+`sync_interval_s`. Si la fuente no responde se sirve lo último guardado indicando su antigüedad; una fuente que acaba de fallar
+no se reconsulta durante 30 s.
+
+### 7.5 API y vistas
 ```
-(:Site {nemonico: "FS792", name: "...", lat, lon})
-  -[:HAS_EQUIPMENT]->
-(:TxEquipment {type: "MINI-LINK-6351", vendor: "Ericsson", ip: "10.x.x.x"})
-  -[:TX_LINK {type: "MW", capacity_mbps: 400, frequency_ghz: 18}]->
-(:TxEquipment {type: "OptiX-OSN-3500", vendor: "Huawei"})
-  -[:INSTALLED_AT]->
-(:Site {nemonico: "ZM431"})
+GET /api/v1/pops/{nemonico}/transport    # equipos, enlaces y camino hacia otro sitio
+GET /api/v1/nodes/{id}/graph             # Host cruzado, vecinos, radios, servicios con su ruta
+GET /api/v1/datasources/health           # 503 solo si una fuente activa no responde
 ```
+Vistas: «Transporte (grafo externo)» en la ficha del POP y «En el grafo externo» en el detalle del nodo (cargan por HTMX).
 
-La **clave de unión** entre zt-nms y Neo4j es el **nemónico del sitio/POP**.
-Cuando ambos sistemas comparten el mismo nemónico para un sitio, zt-nms puede superponer
-la capa de transporte sobre la vista IP/datos de ese sitio.
-
-### 7.2 Flujo de consulta
-
-Cuando el operador consulta el sitio **FS792** en zt-nms:
-
-```
-1. PostgreSQL (local):
-   SELECT nodos, métricas, alertas, topología IP
-   WHERE site.nemonico = 'FS792'
-   → Router PE 10.1.1.1 (Huawei NE8000), Switch 10.1.1.2 (Raisecom)
-   → Interfaces, CPU, MPLS, ópticas DDM, alertas activas
-
-2. Neo4j (externo, si está configurado):
-   MATCH (s:Site {nemonico: 'FS792'})-[:HAS_EQUIPMENT]->(eq)
-   OPTIONAL MATCH (eq)-[link:TX_LINK]-(eq2)-[:INSTALLED_AT]->(s2:Site)
-   RETURN eq, link, eq2, s2
-   → MINI-LINK-6351 ──[MW 18GHz, 400Mbps]──> OptiX-OSN ──[FO λ1]──> NOC
-   → Estado de cada hop: potencia, modulación, alarmas TX
-
-3. Vista unificada en UI:
-   ┌─────────────────────────────────────────────────────────┐
-   │ POP: FS792                                              │
-   │ ─────────────────────────────────────────────────────── │
-   │ 📡 Capa IP/Datos (zt-nms):                             │
-   │   PE: NE8000 (10.1.1.1) — CPU 45%, 3 alertas          │
-   │   SW: Raisecom (10.1.1.2) — OK                         │
-   │   MPLS: 12 LSPs activos, 2 VRFs                        │
-   │ ─────────────────────────────────────────────────────── │
-   │ 🔗 Capa Transporte (Neo4j):                            │
-   │   FS792 ──[MW: MINI-LINK-6351]──> ZM431                │
-   │     └─ Rx: -42 dBm, mod: 256QAM, BER: 1e-9           │
-   │   ZM431 ──[FO: OptiX-OSN]──> TA226                    │
-   │     └─ λ1: -8.2 dBm, λ2: -7.9 dBm                    │
-   │   TA226 ──[FO]──> NOC-CENTRAL                          │
-   └─────────────────────────────────────────────────────────┘
-```
-
-### 7.3 Arquitectura técnica
-
-```
-src/ztnms/transport/
-  __init__.py
-  client.py        # Neo4jClient: conexión, reconexión, pool de sesiones (neo4j-driver async)
-  queries.py       # Consultas Cypher parametrizadas (solo lectura)
-  cache.py         # Caché local en Redis o memoria con TTL (evitar query por cada request)
-  models.py        # Dataclasses: TxEquipment, TxLink, TxRoute (no SQLAlchemy, son datos externos)
-  sync.py          # Worker periódico: sincroniza snapshot de rutas TX → tabla local tx_route_cache
-```
-
-**Conexión:**
-- Variable de entorno: `ZTNMS_NEO4J_URI=bolt://neo4j-host:7687`
-- Credenciales cifradas igual que SNMP (Fernet): `ZTNMS_NEO4J_SECRET_ENC`
-- Si `ZTNMS_NEO4J_URI` no está configurado, el módulo `transport` no se carga y la UI no muestra
-  la capa TX. Todo lo demás funciona igual (graceful degradation).
-
-**Caché y rendimiento:**
-- Las rutas TX cambian poco (la topología de transporte es estable). Se cachean con TTL configurable
-  (defecto: 5 min para queries online, 1h para el snapshot completo).
-- El worker `sync` hace un snapshot periódico (configurable, defecto 6h) de todas las rutas y lo
-  guarda en una tabla local `tx_route_cache` para consultas offline o si Neo4j no está disponible.
-- La UI consulta primero la caché; si miss, va a Neo4j en tiempo real.
-
-**Tabla local de caché:**
-| Tabla | Campos clave |
-|---|---|
-| `tx_route_cache` | id, site_nemonico, route_json JSONB (equipos, enlaces, hops), fetched_at, ttl_s |
-
-### 7.4 API
-
-```
-GET /api/v1/sites/{nemonico}/transport
-→ {
-    "nemonico": "FS792",
-    "source": "neo4j",          // o "cache" si viene del snapshot
-    "fetched_at": "2026-11-13T15:00:00Z",
-    "routes": [
-      {
-        "hops": [
-          {"site": "FS792", "equipment": "MINI-LINK-6351", "vendor": "Ericsson", "type": "MW"},
-          {"link": {"type": "MW", "capacity_mbps": 400, "frequency_ghz": 18}},
-          {"site": "ZM431", "equipment": "OptiX-OSN-3500", "vendor": "Huawei", "type": "FO"},
-          {"link": {"type": "FO", "lambdas": 2}},
-          {"site": "TA226"},
-          {"link": {"type": "FO"}},
-          {"site": "NOC-CENTRAL"}
-        ],
-        "status": "ok"   // o "degraded" si algún hop tiene alarma
-      }
-    ]
-  }
-
-GET /api/v1/sites/{nemonico}
-→ incluye sección "transport" automáticamente si Neo4j está configurado
-```
-
-### 7.5 Análisis de impacto combinado
-Con ambas fuentes (PostgreSQL para IP/MPLS + Neo4j para TX), el análisis de impacto responde:
-- "Si cae el enlace MW entre FS792 y ZM431, ¿qué PEs quedan sin conectividad?"
-  → Neo4j da la ruta TX, zt-nms da los PEs en esos sitios → calcula aislamiento.
-- "¿Tiene FS792 ruta de backup de transporte?"
-  → Neo4j: `MATCH paths = allShortestPaths((a:Site)-[*]-(b:Site)) WHERE a.nemonico='FS792' AND b.nemonico='NOC-CENTRAL'`
-  → Si hay >1 path, hay redundancia TX.
-
-### 7.6 Neo4j es opcional
-Si no hay Neo4j en el entorno:
-- Toda la funcionalidad de zt-nms funciona igual (IP, MPLS, alertas, topología LLDP).
-- La sección "Capa Transporte" no aparece en la UI.
-- Las rutas TX se pueden registrar manualmente en el futuro (tabla `link` con kind `transport_*`)
-  si se descubren equipos TX directamente por SNMP (M11).
+### 7.6 Estado
+Verificado **solo contra el grafo ficticio** `zt-lab-neo4j`. El grafo real está bloqueado por datos del usuario
+(`BLOQUEOS.md`, §M12). El impacto combinado IP + transporte (M13) sigue pendiente de datos reales; hoy el impacto de un nodo
+usa los enlaces LLDP activos (`core/impact.py`).
 
 ## 8. Poller
 
@@ -495,7 +403,8 @@ Si no hay Neo4j en el entorno:
   * Sin build de frontend.
 - Autenticación local (usuarios + roles admin/operador/lectura). LDAP como mejora futura.
 
-## 11. Correlación de ruta end-to-end (futuro, M12)
+## 11. Correlación de ruta end-to-end (M13, parcial)
+> Hecho contra fixtures: OSPF de área única e interárea y trazado de LSP desde una captura de LFIB (`topology/ospf.py`, `topology/lsp.py`, ADR-082). BGP/VRF y el cruce con transporte real **no están construidos** (bloqueados por datos; `BLOQUEOS.md`). Lo de abajo es el objetivo.
 Combina dos fuentes:
 - **MPLS-LSR-MIB (local):** trazar LSP hop-by-hop (in-label → out-label → next-hop) para la ruta IP.
 - **Neo4j (externo):** ruta de transporte entre los sitios que participan del LSP.
@@ -503,10 +412,8 @@ Combina dos fuentes:
 - Análisis de impacto combinado: corte de grafo IP (networkx) + corte de grafo TX (Cypher) para
   determinar sitios aislados considerando redundancia en ambas capas.
 
-## 12. Importadores Zabbix/PRTG (futuro)
-Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la API de Zabbix
-(`host.get`, `item.get`, `trigger.get`) o PRTG (API v1 `sensortree` + v2), los normaliza en tablas
-`legacy_*` y alimenta las recomendaciones del catálogo. No es necesario para el MVP.
+## 12. Importadores Zabbix/PRTG (M14, implementado sin prueba real)
+No existe un módulo `importers/`: vive en `modules/discovery/legacy_*` (ADR-082). Lee por API en vivo Zabbix (`host.get`, `item.get`, token Bearer) y PRTG (`table.json`, `apitoken`), normaliza en tablas `legacy_*` (migración 0037), propone equivalencia por OID y activa con auditoría («modo migración», `/m/discovery/legacy`, solo admin). El token no se guarda. Los triggers de Zabbix se muestran como referencia, no se traducen. Falta la prueba con ~100 hosts reales (`BLOQUEOS.md`).
 
 ## 13. Despliegue
 
@@ -521,13 +428,13 @@ Módulo `importers/` que lee hosts, ítems SNMP, umbrales e intervalos desde la 
 | `zt-worker` | `zt-nms:<ver>` rol `worker` | alertas, topología, discovery, sync Neo4j, IA |
 
 Neo4j **no** es parte del docker-compose de zt-nms — es un servicio externo preexistente.
-Se configura con `ZTNMS_NEO4J_URI`. Si no está, zt-nms funciona sin la capa TX.
+Se configura desde la web (pestaña «Fuentes de datos», §7). Si no hay fuente, zt-nms funciona sin la capa TX.
 
 ### 13.2 Portabilidad Docker
 El proyecto es 100% Docker Compose. Para mover a otra máquina:
 ```bash
 git clone <repo> zt-nms && cd zt-nms
-cp .env.example .env   # ajustar IPs, credenciales, opcionalmente NEO4J_URI
+cp .env.example .env   # ajustar IPs, credenciales, la fuente Neo4j se configura después desde la web
 make up                 # levanta todo
 ```
 Sin dependencias del host más allá de Docker y docker-compose. Para producción:
