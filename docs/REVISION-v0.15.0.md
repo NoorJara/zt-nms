@@ -42,9 +42,10 @@ Para cada puerta: **qué**, **dónde**, **invariantes que deben cumplirse**, **q
   sigue». Test: `tests/unit/test_legacy_api.py::test_redirects_are_refused_and_the_token_never_reaches_the_target` (servidor
   local real que redirige a otro; comprueba que el destino no recibe nada). **`v0.15.0` conserva el defecto**; su bundle no
   debe usarse para esta función. El mismo patrón estaba en `modules/ai/inference.py` (`_urllib_http`: el opener seguía redirecciones y reenviaba `x-api-key`);
-  se corrigió igual y se probó (`test_ai_backends.py::test_model_http_does_not_follow_redirects_nor_forward_the_key`). Queda
-  `alerting/notify.py` (ntfy, `urlopen`): destino fijado por el administrador en el `.env`, sin credencial de terceros más allá
-  del token ntfy; **no corregido, para que Antigravity opine**.
+  se corrigió igual y se probó (`test_ai_backends.py::test_model_http_does_not_follow_redirects_nor_forward_the_key`). `alerting/notify.py` (ntfy, `_post`) tenía
+  el mismo patrón (reenviaba `Authorization: Bearer` del token ntfy): corregido en `v0.15.2` con
+  `tests/unit/test_notify_redirect.py`. Consecuencia operativa: la URL de ntfy debe ser la final (si el servidor redirige
+  http→https, hay que configurar la URL https); un 3xx se registra como envío fallido.
 - **No probado:** contra un Zabbix o PRTG reales; resolución DNS que apunte a
   link-local tras validar el nombre (la comprobación es sobre IP literal).
 

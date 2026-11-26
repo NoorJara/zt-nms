@@ -5,7 +5,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 
 ## Resumen general
 
-- **Versión vigente:** `v0.15.1` (corrige que las lecturas salientes con credencial siguieran redirecciones; ver ADR-082, adenda final). `v0.15.0` (M13–M15, certificada) conserva ese defecto. Bundle `v0.15.1`: SHA-256 `d7e216fb8c3905a9d1499d03d4aea8348886016e498bd1e03761b63be12b27dc`; instalación limpia y actualización desde 0.15.0 y 0.14.0 PASS. `v0.14.0` queda intacto sobre `730c19e` (su bundle tiene
+- **Versión vigente:** `v0.15.2` (las llamadas salientes con credencial —Zabbix/PRTG, motor del asistente y ntfy— no siguen redirecciones; ADR-082, adendas finales). `v0.15.0` y `v0.15.1` (certificadas) conservan el defecto en lo que no corrigieron. Bundle `v0.15.1`: SHA-256 `d7e216fb8c3905a9d1499d03d4aea8348886016e498bd1e03761b63be12b27dc`; instalación limpia y actualización desde 0.15.0 y 0.14.0 PASS. `v0.14.0` queda intacto sobre `730c19e` (su bundle tiene
   SHA-256 registrado y no se mueve).
 - **Certificado en `v0.15.0`:** bundle offline (1,1 GB) con instalación limpia sin internet, respaldo programado y
   restauración sobre un servidor borrado, y actualización desde `0.13.0-rc.2` y desde `0.14.0`, con `ai` activo de fábrica y

@@ -1585,3 +1585,7 @@ respuesta 3xx saltaba la validación de destino de `base_url` y reenviaba al nue
 o `x-api-key` (motor del asistente). Decisión: **ninguna llamada saliente con credencial sigue redirecciones**; un 3xx es un
 error («el servidor respondió con una redirección; no se sigue»). Aplicado en `legacy_api._urllib` y
 `ai/inference._urllib_http`, con una prueba cada una contra un servidor local que redirige. `v0.15.0` conserva el defecto.
+
+**Adenda (2026-11-26, `v0.15.2`).** La misma regla se aplicó a ntfy (`alerting/notify._post`): el token Bearer ya no puede seguir
+una redirección a otro host. Con eso ninguna llamada saliente del producto con credencial sigue redirecciones. Si el servidor
+ntfy redirige (p. ej. http→https), un 3xx cuenta como envío fallido y hay que configurar la URL final en `ZTNMS_NTFY_URL`.

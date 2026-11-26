@@ -63,6 +63,16 @@ def message(c: Counts) -> tuple[str, str, str]:
     )
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: urllib would forward the headers (ntfy bearer token) to the new host."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _post(url: str, body: str, title: str, priority: str, token: str) -> int:
     headers = {
         "Title": title,
@@ -73,7 +83,7 @@ def _post(url: str, body: str, title: str, priority: str, token: str) -> int:
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=body.encode("utf-8"), headers=headers, method="POST")  # noqa: S310
-    with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 - scheme checked in enabled()
+    with _OPENER.open(req, timeout=5) as resp:  # scheme checked in enabled(); 3xx raises HTTPError
         return int(resp.status)
 
 
