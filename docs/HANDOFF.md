@@ -36,6 +36,7 @@ revisión pendientes para Antigravity).
 - Versión vigente: tag **`v0.15.4`** (ver «Desplegada» abajo); antes **`v0.15.3`** sobre `8068375`. Cadena de parches de seguridad: 0.15.1 (la lectura Zabbix/PRTG y el motor del
   asistente no siguen redirecciones), 0.15.2 (ntfy tampoco) y 0.15.3 (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y
   fija la conexión a ella; hallazgo alto de la revisión de Antigravity, `REVISION-v0.15.0.md` §8). Las versiones anteriores no se re-etiquetan.
+- **Aceptación (2026-11-26):** el usuario revisó la demo y **aceptó `v0.15.4` para la POC**. Se conserva en la demo como versión aceptada (no se actualiza sin su orden). Alcance fijado por él: PRTG fuera de la POC (hallazgo pendiente), Zabbix opcional, M11 en pausa.
 - **Desplegada `v0.15.4` (2026-11-26, certificada) en dev y demo:** tag `v0.15.4` sobre `240dcf5`. Bundle `dist/zt-nms-0.15.4-offline.tar.gz`
   (1 101 928 880 bytes, SHA-256 `86939e58c8d5f3b013a8f439b5e13bdd65edb1530d0ab49901167bcf30652947`, verificado antes de desplegar;
   `MANIFEST.json`: commit `240dcf559fb9…` = el del tag; imagen `sha256:957ff66d25711f01913cffb4efcea7837af8309b92f6039bdfaf3d4dedfd19f1`,
