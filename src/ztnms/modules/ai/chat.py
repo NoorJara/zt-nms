@@ -144,7 +144,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
         choice.alert = await ctx.db.get(Alert, ask.alert_id)
         if choice.alert is None:
             raise NotFoundError("La falla seleccionada ya no existe.")
-        choice.label = f"Falla #{choice.alert.id}: {safety.clean(choice.alert.title)[:80]}"
+        choice.label = f"Alarma #{choice.alert.id}: {safety.clean(choice.alert.title)[:80]}"
     elif ask.site_id:
         choice.site = await ctx.db.get(Site, ask.site_id)
         if choice.site is None:
@@ -287,7 +287,7 @@ def _alert_claim(ctx: tools.Ctx, report: Report, alert: Alert) -> None:
     states = alerts_view.STATE_ES
     who = alert.resolved_by if alert.state == "resolved" else alert.acked_by
     text = (
-        f"Falla seleccionada #{alert.id}: «{safety.clean(alert.title)}», severidad "
+        f"Alarma seleccionada #{alert.id}: «{safety.clean(alert.title)}», severidad "
         f"{alerts_view.SEVERITY_ES.get(alert.severity, alert.severity)}, "
         f"{states.get(alert.state, alert.state)}"
         f"{f' por {who}' if who and who != 'auto' else ''}, abierta el "

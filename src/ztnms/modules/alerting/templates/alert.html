@@ -2,15 +2,6 @@
 {% from "_node_ident.html" import node_ident %}
 {% block title %}Alerta #{{ alert.id }}{% endblock %}
 {% block content %}
-{% if alert.rule_key and alert.rule_key.startswith('traprule:') %}
-<section class="card" id="trap-alarm" aria-label="Alarma de una regla de trap">
-  <h2>Regla de trap: <a href="/m/alerting/trap-rules/{{ alert.detail.trap_rule_id }}">{{ alert.detail.rule_name }}</a></h2>
-  <p>Incidencia: {% if node %}equipo {{ node.shown_name or node.mgmt_ip }}{% endif %}{% for k, v in alert.detail.group.items() %} · {{ k }} = <strong>{{ v }}</strong>{% endfor %}</p>
-  <p>Ocurrencias: <strong id="trap-count">{{ alert.detail.count }}</strong> · primera {{ alert.detail.first_at[:19] | replace('T', ' ') }} UTC · última {{ alert.detail.last_at[:19] | replace('T', ' ') }} UTC</p>
-  <p class="small"><strong>Traps originales</strong></p>
-  <ul id="trap-evidence">{% for t in trap_proof %}<li><a href="/m/alerting/traps/event?id={{ t.id }}&amp;at={{ t.time.isoformat() | urlencode }}">{{ t.time.strftime('%m-%d %H:%M:%S') }} · {{ t.message }}</a>{% if t.id == alert.detail.get('recovery_event') %} <span class="lv lv-ok">recuperación</span>{% endif %}</li>{% else %}<li class="muted">Los traps originales ya no están en la retención.</li>{% endfor %}</ul>
-</section>
-{% endif %}
 <h1>{{ alert.title }}</h1>
 <p><a href="/m/alerting/">← Alertas</a></p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
@@ -31,6 +22,15 @@
   </dl>
   {% if alert.detail.get('metric') and node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}/data">Ver los datos del nodo</a> · <a href="/m/validators/?node_id={{ node.id }}">Validar el nodo</a></p>{% endif %}
 </section>
+{% if alert.rule_key and alert.rule_key.startswith('traprule:') %}
+<section class="card" id="trap-alarm" aria-label="Alarma de una regla de trap">
+  <h2>Regla de trap: <a href="/m/alerting/trap-rules/{{ alert.detail.trap_rule_id }}">{{ alert.detail.rule_name }}</a></h2>
+  <p>Incidencia: {% if node %}equipo {{ node.shown_name or node.mgmt_ip }}{% endif %}{% for k, v in alert.detail.group.items() %} · {{ k }} = <strong>{{ v }}</strong>{% endfor %}</p>
+  <p>Ocurrencias: <strong id="trap-count">{{ alert.detail.count }}</strong> · primera {{ alert.detail.first_at[:19] | replace('T', ' ') }} UTC · última {{ alert.detail.last_at[:19] | replace('T', ' ') }} UTC</p>
+  <p class="small"><strong>Traps originales</strong></p>
+  <ul id="trap-evidence">{% for t in trap_proof %}<li><a href="/m/alerting/traps/event?id={{ t.id }}&amp;at={{ t.time.isoformat() | urlencode }}">{{ t.time.strftime('%m-%d %H:%M:%S') }} · {{ t.message }}</a>{% if t.id == alert.detail.get('recovery_event') %} <span class="lv lv-ok">recuperación</span>{% endif %}</li>{% else %}<li class="muted">Los traps originales ya no están en la retención.</li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% if alert.detail.get('loop_state') %}
 {% set d = alert.detail %}
 <section class="card">

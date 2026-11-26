@@ -195,9 +195,9 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         assert site["report"]["summary"].startswith("1 alerta abierta registrada en el sitio ")
 
         fault = _ask(client, csrf, question="¿qué pasó?", alert_id=ids["pendiente"]).json()
-        assert fault["scope"].startswith(f"Falla #{ids['pendiente']}: ")
+        assert fault["scope"].startswith(f"Alarma #{ids['pendiente']}: ")
         first = fault["report"]["claims"][0]
-        assert first["text"].startswith(f"Falla seleccionada #{ids['pendiente']}")
+        assert first["text"].startswith(f"Alarma seleccionada #{ids['pendiente']}")
         hrefs = {e["id"]: e["href"] for e in fault["report"]["evidence"]}
         assert hrefs[first["refs"][0]] == f"/m/alerting/alert/{ids['pendiente']}"
 
@@ -224,7 +224,7 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         assert "Ver registro de alertas" in summary
         assert "Asistente" not in summary  # the engine is not a finding about the network
         chosen = client.get("/m/ai/home/summary", params={"falla": ids["reconocida"]}).text
-        assert f"Falla seleccionada #{ids['reconocida']}" in chosen
+        assert f"Alarma seleccionada #{ids['reconocida']}" in chosen
         assert "reconocida por ana" in chosen
 
     async def audited() -> int:

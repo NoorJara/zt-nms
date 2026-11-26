@@ -97,15 +97,15 @@ async def _write(
             page, CONFIRMED,
         )  # fmt: skip
         return page
-    rules = [
-        trap_engine.as_rule(r)
-        for r in (
-            await ctx.db.scalars(select(TrapRule).where(TrapRule.id.in_(family.rules)))
-        ).all()
-    ] if family.rules else []  # fmt: skip
-    enabled = {
-        t.id: t.enabled for t in await alert_query.trap_types(ctx.db) if t.id in family.rules
-    }
+    stored = (
+        (await ctx.db.scalars(select(TrapRule).where(TrapRule.id.in_(family.rules)))).all()
+        if family.rules
+        else []
+    )
+    rules = [trap_engine.as_rule(r) for r in stored]
+    enabled = {r.id: r.enabled for r in stored}
+    # the receiver only counts what arrived since the rule was last activated
+    since = {r.id: r.activated_at for r in stored if r.enabled and r.activated_at}
     signals = LOOP_SIGNALS.get(family.key, ())
     mapped = 0
     if signals:
@@ -144,7 +144,9 @@ async def _write(
         summarised += hidden
         mine = {e.id: e for e in events if logic.matches(rule, e)}
         matched.update(mine)
-        result = logic.simulate(rule, events)
+        counted = [e for e in events if rule.id not in since or e.at >= since[rule.id]]
+        early = len(mine) - sum(1 for e in counted if e.id in mine)
+        result = logic.simulate(rule, counted)
         best = max((g.best_in_window for g in result.groups.values()), default=0)
         open_now = [
             a for a in await trap_engine.open_alarms(ctx.db, rule.id)
@@ -164,10 +166,15 @@ async def _write(
             else f"{result.alarms} incidencia(s) alcanzaron el umbral en la ventana"
         )
         state = "activa" if enabled.get(rule.id) else "inactiva: no abre alarmas"
+        before = (
+            f" ({early} llegaron antes de activarla y no cuentan para abrir alarmas)"
+            if early
+            else ""
+        )
         notes.append(
             (
-                f"Regla «{rule.name}» ({state}): pide {needs}; {len(mine)} traps la cumplen, "
-                f"{verdict}; {len(open_now)} alarmas abiertas.",
+                f"Regla «{rule.name}» ({state}): pide {needs}; {len(mine)} traps la cumplen"
+                f"{before}, {verdict}; alarmas abiertas: {len(open_now)}.",
                 f"/m/alerting/trap-rules/{rule.id}",
             )
         )

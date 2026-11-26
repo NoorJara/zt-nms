@@ -98,9 +98,13 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
         "Interfaces",
         "Poller",
         "Servidor zt-nms",
-        "Últimos eventos",
     ):
         ok(page.locator("#home-panels h2", has_text=title).count() == 1, f"indicator: {title}")
+    ok(
+        panel.locator("#home-events").count() == 1
+        and page.locator("#home-panels", has_text="Últimos eventos").count() == 0,
+        "events without an alarm live inside the single panel",
+    )
     caption = page.locator(".home-list-caption").inner_text()
     counts = page.locator(".home-failures .home-block-head p").inner_text()
     ok(
@@ -157,15 +161,15 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
     with page.expect_navigation():
         page.locator("a[data-select-failure]").first.click()
     ok(wait(page, lambda: page.locator(".chat-turn").count() == 1), "selection keeps the chat")
-    ok(page.locator("#chat-scope").inner_text().startswith("Falla #"), "chat scope: the failure")
-    ok(page.locator(".home-scope strong").inner_text().startswith("falla #"), "panel scope")
+    ok(page.locator("#chat-scope").inner_text().startswith("Alarma #"), "chat scope: the failure")
+    ok(page.locator(".home-scope strong").inner_text().startswith("alarma #"), "panel scope")
     ok(page.locator("tr[data-failure]").count() == 1, "list: only that failure")
     ok(
-        wait(page, lambda: "Falla seleccionada #" in page.locator("#home-summary").inner_text()),
+        wait(page, lambda: "Alarma seleccionada #" in page.locator("#home-summary").inner_text()),
         "summary: the failure",
     )
     with page.expect_navigation():
-        page.get_by_role("link", name="Quitar la falla seleccionada").click()
+        page.get_by_role("link", name="Quitar la alarma seleccionada").click()
     page.select_option("select[name='ver']", "reconocidas")
     page.select_option("select[name='sitio']", index=1)
     chosen = page.locator("select[name='sitio'] option:checked").inner_text()

@@ -205,7 +205,7 @@ def test_from_a_received_trap_to_an_alarm_with_its_evidence(settings: Settings) 
         # watched them were grouped by the receiver (its de-duplication), as the preview warns
         assert two["summary"].startswith("3 traps recibidos de MAC flapping en la última hora")
         told = " ".join(c["text"] for c in two["claims"])
-        assert "ninguna incidencia alcanzó el umbral" in told or "0 alarmas abiertas" in told
+        assert "ninguna incidencia alcanzó el umbral" in told or "alarmas abiertas: 0" in told
         sender.send()
         [alarm] = _alarms(settings)
         assert (alarm.state, alarm.detail["count"], alarm.node_id) == ("active", 3, nodes[0])
@@ -239,7 +239,7 @@ def test_from_a_received_trap_to_an_alarm_with_its_evidence(settings: Settings) 
         assert now["summary"].startswith("2 alertas abiertas registradas de tipo MAC flapping")
         recent = _ask(client, csrf, "¿Llegaron traps de MAC flapping en la última hora?")
         assert "traps recibidos" in recent["summary"]
-        assert any("2 alarmas abiertas" in c["text"] for c in recent["claims"])
+        assert any("alarmas abiertas: 2" in c["text"] for c in recent["claims"])
 
         sender.send(oid=BACK)  # recovery of VLAN 100 only
         states = {a.detail["group"]["VLAN"]: a.state for a in _alarms(settings)}
