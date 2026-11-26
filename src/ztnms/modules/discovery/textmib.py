@@ -1,6 +1,6 @@
 """Resolve OIDs from the text of a MIB when it does not compile (profile checks only).
 
-Some vendor MIBs (several of Huawei's) do not compile with ``pysmi`` today. Their definitions are
+Some vendor MIBs do not compile with ``pysmi`` today. Their definitions are
 still plain ASN.1 text: ``name OBJECT-TYPE ... ::= { parent N }``. This reads those assignments and
 follows the parents across the modules of a directory, enough to confirm that a profile's table
 names and entry OIDs exist. It does NOT understand types, syntax or semantics, and it is never used

@@ -133,7 +133,8 @@ class Settings(BaseSettings):
 
     # Comma-separated active modules (ARCHITECTURE section 3.1).
     modules: str = (
-        "about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting"
+        "about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,"
+        "validators,poller,alerting,ai"
     )
 
     web_bind: str = "0.0.0.0"  # noqa: S104 - the web UI is meant to be reachable on the LAN
