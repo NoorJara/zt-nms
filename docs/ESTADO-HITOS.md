@@ -47,7 +47,8 @@ No existen M19 ni sufijos como M0b–M4b, M6b o M7a. Solo hay M5b (topología we
 Inicio como estado de la red (fallas, pregunta a la IA, resumen), menú persistente y grupo «IA / ML». En `main` y en dev (:8480),
 **sin versión ni bundle**; la demo sigue en `v0.15.4`. Chromium sobre un escenario aislado con datos sintéticos
 (`tests/browser/web_round_flow.py`, escritorio 1440×900 y móvil 390 px): 51 comprobaciones, 0 fallos; capturas en
-`docs/capturas/ronda-web/`. No probado: el chat con un modelo real, ni con datos reales.
+`docs/capturas/ronda-web/`. No probado: el chat con un modelo real, ni con datos reales. `make test` sobre `4138f18`: 1290
+pasadas, 7 omitidas, 6 excluidas (`e2e`), 26 min 36 s. Desplegada en dev el 2026-11-26.
 
 ## Salud de las pruebas (medida el 2026-11-26 sobre `64c9b08`)
 
