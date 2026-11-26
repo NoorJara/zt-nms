@@ -1,0 +1,75 @@
+# Paquete de revisión para Antigravity — ronda de cierre y `v0.15.0`
+
+Preparado el 2026-11-26 por Claude (desarrollador principal desde el relevo; ver «Política permanente de colaboración» en
+[HANDOFF.md](HANDOFF.md)). **Ninguno de estos puntos ha sido revisado por un tercero.** Según la política, las puertas de
+seguridad quedan **pendientes** hasta que Antigravity responda. Está escrito para leerse sin el contexto de la conversación.
+
+**Cómo revisar:** solo lectura. Rango de commits de la ronda: desde `730c19e` (`v0.14.0`) hasta `a886ef7` (`v0.15.0`)
+(`git log --oneline 730c19e..a886ef7`); `b44c545` y posteriores son solo documentación. Evidencia de ejecución: `docs/capturas/ai-motor/`,
+`docs/capturas/ai-briefing/` (Chromium, 1440 y 390 px) y el resultado de `make test-install` / `make test-upgrade` en
+`HANDOFF.md`. Sin remoto en el repo: Antigravity necesitará el árbol local o un bundle de parches (`git format-patch 730c19e..a886ef7`).
+
+Para cada puerta: **qué**, **dónde**, **invariantes que deben cumplirse**, **qué probamos** y **qué NO está probado**.
+
+## 1. Clave de la API del asistente, cifrada en BD (migración 0036) — credenciales
+- **Dónde:** `src/ztnms/migrations/versions/0036_ai_backend_config.py`; `src/ztnms/modules/ai/backend_config.py` (`save`, `build`,
+  `resolve`, `snapshot`); `core/models.py` (`AiBackendConfig`, fila única `id=1`); `core/secrets_check.py` (`_KINDS` incluye `ai`).
+- **Invariantes:** la clave se guarda solo cifrada (Fernet, `ZTNMS_SECRET_KEY`); nunca se muestra, registra ni audita (solo
+  `has_secret`); editar con el campo vacío conserva la guardada; **no se reenvía a otro host** si cambia la URL; se borra al
+  cambiar de motor; guardar no contacta a nadie («Probar» es una acción aparte); elegir el servicio externo exige
+  consentimiento explícito (quién y cuándo) de salida de la evidencia; Ollama nunca usa el proxy corporativo y el externo sí.
+- **Probado:** `tests/unit/test_ai_backends.py`, `tests/integration/test_ai_backend_config.py`, `test_audit`, `check-secrets`
+  contando `ai`, instalación y actualización reales del bundle.
+- **No probado:** ninguna llamada a la API real de Anthropic (transporte simulado); `tool_choice` forzado con historial de
+  herramientas, sampling y proxy corporativo sin verificar contra el servicio.
+- **Preguntas para el revisor:** ¿el reenvío a otro host se evalúa sobre el host normalizado (puertos, mayúsculas, redirecciones)?
+  ¿Algún camino registra el cuerpo de la petición o la cabecera `x-api-key` en caso de error?
+
+## 2. Lectura por API de Zabbix/PRTG desde el servidor (M14, migración 0037) — SSRF y secretos
+- **Dónde:** `src/ztnms/modules/discovery/legacy_api.py` (`base_url`, `_urllib`, `fetch_zabbix`, `fetch_prtg`),
+  `legacy_routes.py` (permiso `discovery.legacy_fetch`), `legacy_sync.py`; migración `0037_legacy_import.py` (`legacy_import`,
+  `legacy_host`, `legacy_item`).
+- **Invariantes:** es una petición de red a una dirección que teclea el operador, así que solo **administradores**; solo
+  `http`/`https`; sin usuario ni consulta en la URL; se rechazan direcciones link-local, no especificadas y multicast (línea 45);
+  el token se usa en la petición y **no se guarda, registra ni audita**; la activación (`legacy.apply`) es explícita, auditada,
+  idempotente y crea ítems con origen `manual`.
+- **Decisión consciente a revisar:** **no** se bloquean loopback ni rangos privados, porque el origen legítimo (un Zabbix/PRTG
+  interno) vive justo ahí. ¿Es aceptable para un endpoint solo admin, o debe haber lista de destinos permitidos?
+- **Probado:** `tests/integration/test_legacy_api.py`, `test_legacy_sync.py` con transporte simulado.
+- **No probado:** contra un Zabbix o PRTG reales; redirecciones HTTP (¿se siguen? verificar `_urllib`); resolución DNS que apunte a
+  link-local tras validar el nombre (la comprobación es sobre IP literal).
+
+## 3. Migraciones 0036 y 0037 — persistencia y actualización
+- Cadena del núcleo: 0033 → 0034 (`poller_deadline`) → 0035 (`loop_evidence_indexes`) → 0036 → 0037. 0036 había sido 0034 y se
+  renumeró antes de commitear (choque con la existente); `down_revision` verificado.
+- **Invariantes:** solo crean tablas/índices nuevos, sin tocar datos existentes; `test_migration_0031` ahora fija la cabeza de Alembic.
+- **Probado:** `make test-upgrade` desde `0.13.0-rc.2` y desde `0.14.0` conserva datos y credenciales. **No probado:** desde 0.12.0,
+  rollback (no hay `downgrade` probado en bundle).
+
+## 4. Instalador, `ZTNMS_MODULES` de fábrica y `check-secrets` — empaquetado/actualización
+- **Dónde:** `packaging/install.sh` (patrón de «valores por defecto anteriores», línea ~25; reescritura en ~138-148),
+  `.env.example`, `scripts/test_install.sh`, `scripts/test_upgrade.sh`, `tests/e2e/test_installed.py`.
+- **Invariantes:** si el `ZTNMS_MODULES` del servidor es exactamente un valor por defecto de una versión anterior, pasa al nuevo
+  (con `ai`); si fue personalizado, **se conserva** y se avisa. Cada versión que cambie el valor de fábrica debe ampliar el patrón.
+- **Cambio de contrato:** `ztnms check-secrets` añade el tipo `ai` a su salida JSON; los scripts de prueba ya toleran tipos nuevos
+  (el primer intento de `make test-install` falló justo por una comparación exacta).
+- **Pregunta:** ¿hay consumidores externos del JSON de `check-secrets` que se rompan con una clave nueva?
+
+## 5. Redirección tras el login — autenticación
+- **Dónde:** `src/ztnms/web/routes/auth_pages.py`. Si el destino es `/` y `ZTNMS_AI_BRIEFING_ON_LOGIN` está activo, redirige a
+  `/m/ai/briefing?login=1`.
+- **Invariantes:** solo se aplica cuando `next == "/"` (no sustituye un `next` pedido por el usuario) y no abre redirección a
+  hosts externos. **Probado:** `test_web_auth`, e2e instalado. **Revisar:** que `next` sigue validándose como ruta local.
+
+## 6. Resumen de inicio y MCP (6 herramientas) — filtrado por permisos
+- **Dónde:** `modules/ai/briefing.py`, `mcp_tools.py` (`node_status`, `topology_neighbors`, `sql_query`, `docs_search`,
+  `mib_lookup`, `event_search`), `grounding.py`.
+- **Invariantes:** todas de solo lectura; `sql_query` solo consultas con nombre; el resumen se filtra por rol/permiso y no incluye
+  series internas (`origin != "internal"`); cada punto cita evidencia. **No probado:** fuga entre sitios/roles con datos reales.
+
+## 7. Hallazgos de la propia ronda (para que el revisor no los redescubra)
+- Una primera construcción de 0.15.0 se **descartó antes de entregarse**: el resumen de inicio marcaba como anómalas las series
+  internas `system.db.*` y el isolation forest no aislaba el punto evaluado. Se corrigió y se re-etiquetó `v0.15.0` (nunca se
+  había publicado). Se repitió toda la certificación.
+- Sin causa raíz: `test_cli_collect[ssh]` y el cuelgue no reproducible de `test_discovery_catalog`. No relacionados con las
+  puertas de arriba, pero conviene una segunda mirada a ambos.
