@@ -180,11 +180,13 @@ def test_the_agent_answers_from_mcp_evidence_and_never_confirms(settings: Settin
     assert {e.tool for e in report.evidence_of(one)} <= {e.tool for e in report.evidence}
     assert report.summary.startswith("Hay una alerta crítica")
     assert all(limit for limit in model.limits)  # every turn is bounded
-    # the model was offered the three MCP tools in Ollama's function format
+    # the model was offered the MCP tools its role and modules allow, in Ollama's function format
     assert {t["function"]["name"] for t in model.tool_defs or []} == {
         "node_status",
         "topology_neighbors",
         "sql_query",
+        "docs_search",
+        "event_search",
     }
     # and it saw the evidence with ids, kind and age, not a raw database row
     tool_msg = next(m for m in model.seen[-1] if m["role"] == "tool")
@@ -266,7 +268,12 @@ def test_a_tool_the_role_cannot_use_is_not_offered_to_the_model(settings: Settin
         return None
 
     report = agent_run(settings, model, nothing, modules=ALL - {"topology"})
-    assert {t["function"]["name"] for t in model.tool_defs or []} == {"node_status", "sql_query"}
+    assert {t["function"]["name"] for t in model.tool_defs or []} == {
+        "node_status",
+        "sql_query",
+        "docs_search",
+        "event_search",
+    }
     assert report.tools == []
     assert any("herramienta inexistente" in m for m in report.missing)
 

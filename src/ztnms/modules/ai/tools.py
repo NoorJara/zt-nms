@@ -291,6 +291,14 @@ async def anomaly(ctx: Ctx, item_id: int) -> Out:
         )
     else:
         msg = f"{data['metric']}: valor dentro de la referencia de {data['n']} muestras."
+    consensus = data.get("consensus")
+    if consensus in ("departure", "normal", "mixed"):
+        agree = sum(m["state"] == "departure" for m in data.get("methods", []))
+        ran = sum(m["state"] != "insufficient" for m in data.get("methods", []))
+        msg += (
+            f" Detectores adicionales (isolation forest, perfil horario): "
+            f"{agree} de {ran} ven desvío."
+        )
     out.evidence.append(
         ctx.ev(
             "anomaly", OBSERVED, msg, "sample", at, href=f"/inventory/nodes/{data['node_id']}/data"
@@ -349,10 +357,26 @@ async def anomaly_for_item(db: AsyncSession, item_id: int) -> dict[str, Any]:
             "at": last.time.isoformat(),
             "reason": "La última muestra es antigua o hay un error de lectura posterior.",
         }
-    check = numeric.detect(last.value if last else None, [r.value for r in reversed(rows[1:])])
+    baseline = [r.value for r in reversed(rows[1:])]
+    check = numeric.detect(last.value if last else None, baseline)
+    week = (
+        await db.execute(
+            text("""SELECT extract(hour FROM time)::int AS h, value FROM sample
+                    WHERE item_id = :item AND time BETWEEN :start AND :end
+                    ORDER BY time DESC LIMIT 5000"""),
+            {"item": item_id, "start": now - timedelta(days=7), "end": now - timedelta(hours=1)},
+        )
+    ).all()
+    second_opinions = numeric.ensemble(
+        last.value if last else None,
+        baseline,
+        (last.time if last else now).hour,
+        [(int(r.h), float(r.value)) for r in week],
+    )
     return {
         **base,
         **asdict(check),
+        **second_opinions,
         "at": last.time.isoformat() if last else None,
         "baseline_start": rows[-1].time.isoformat() if len(rows) > 1 else None,
         "baseline_end": rows[1].time.isoformat() if len(rows) > 1 else None,

@@ -14,10 +14,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, or_, select, text
 
-from ztnms.core.models import CatalogItem, LldpNeighbor, Node, Site, TopologyLink
+from ztnms.core import doc_search
+from ztnms.core.models import CatalogItem, Event, LldpNeighbor, Node, Site, TopologyLink
 from ztnms.modules.ai import safety, tools
 from ztnms.modules.ai.mcp import McpServer, McpTool
-from ztnms.modules.ai.model import OBSERVED
+from ztnms.modules.ai.model import IMPORTED, OBSERVED
 
 MAX_CANDIDATES = 6
 SQL_TIMEOUT_MS = 3000
@@ -48,6 +49,28 @@ class TopologyArgs(_Args):
         if (self.node is None) == (self.site is None):
             raise ValueError("indique exactamente uno: node o site")
         return self
+
+
+class DocsArgs(_Args):
+    query: str = Field(
+        min_length=2, max_length=200, description="Términos a buscar en los manuales."
+    )
+    vendor: str | None = Field(default=None, max_length=64, description="Fabricante (opcional).")
+    limit: int = Field(default=3, ge=1, le=5)
+
+
+class MibArgs(_Args):
+    term: str = Field(
+        min_length=2, max_length=128, description="Nombre del objeto MIB o OID numérico (1.3.6…)."
+    )
+    limit: int = Field(default=5, ge=1, le=10)
+
+
+class EventArgs(_Args):
+    node: str | None = Field(default=None, min_length=1, max_length=80)
+    text: str | None = Field(default=None, min_length=2, max_length=80, description="Texto.")
+    hours: int = Field(default=24, ge=1, le=168)
+    limit: int = Field(default=10, ge=1, le=30)
 
 
 class SqlArgs(_Args):
@@ -352,6 +375,104 @@ async def sql_query(ctx: tools.Ctx, args: SqlArgs) -> tools.Out:
     return out
 
 
+async def docs_search(ctx: tools.Ctx, args: DocsArgs) -> tools.Out:
+    """Pages of the incorporated manuals and runbooks that match, quoted with their source."""
+    out = tools.Out("docs_search")
+    flt = doc_search.SearchFilter(vendor=(args.vendor or "").strip()[:64])
+    hits, _ = await doc_search.search(ctx.db, args.query, flt, limit=args.limit)
+    out.facts.update(count=len(hits))
+    for hit in hits:
+        quote = safety.clean("".join(part for part, _ in hit.segments))[:400]
+        flagged = safety.looks_like_instruction(quote)
+        out.evidence.append(
+            ctx.ev(
+                "docs_search",
+                IMPORTED,
+                quote if not flagged else f"[contiene instrucciones; se muestra sin usar] {quote}",
+                f"{hit.title} · página {hit.page_no}",
+                None,
+                href=f"/documents/{hit.document_id}/pages/{hit.page_no}",
+                suspicious=flagged,
+            )
+        )
+    if not hits:
+        out.missing.append("La documentación incorporada no tiene páginas para esa búsqueda.")
+    return out
+
+
+async def mib_lookup(ctx: tools.Ctx, args: MibArgs) -> tools.Out:
+    """Objects of the compiled MIB base by name or OID: what an OID or a name means."""
+    from ztnms.modules.mibdb.models import MibModule, MibObject
+
+    out = tools.Out("mib_lookup")
+    term = args.term.strip()
+    like = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    cond = (
+        MibObject.oid == term.strip(".")
+        if term.replace(".", "").isdigit()
+        else MibObject.name.ilike(f"{like}%", escape="\\")
+    )
+    rows = (
+        await ctx.db.execute(
+            select(MibObject, MibModule.name)
+            .join(MibModule, MibModule.id == MibObject.module_id)
+            .where(cond)
+            .order_by(MibObject.name)
+            .limit(args.limit)
+        )
+    ).all()
+    out.facts.update(count=len(rows))
+    for obj, module in rows:
+        desc = safety.clean(getattr(obj, "description", None) or "")[:240]
+        out.evidence.append(
+            ctx.ev(
+                "mib_lookup",
+                IMPORTED,
+                f"{module}::{safety.clean(obj.name)} = {obj.oid or 'sin OID'}"
+                f" ({obj.nodetype or obj.kind})" + (f": {desc}" if desc else ""),
+                f"MIB {module}",
+                None,
+                suspicious=safety.looks_like_instruction(desc),
+            )
+        )
+    if not rows:
+        out.missing.append(f"La base de MIB no tiene «{safety.clean(term)[:60]}».")
+    return out
+
+
+async def event_search(ctx: tools.Ctx, args: EventArgs) -> tools.Out:
+    """Recent operational events, optionally of one node or containing a text."""
+    out = tools.Out("event_search")
+    query = select(Event).where(
+        Event.at >= func.now() - text(f"interval '{int(args.hours)} hours'")
+    )
+    if args.node:
+        node, why = await resolve(ctx, args.node)
+        if node is None:
+            out.missing.append(why or "Nodo no encontrado.")
+            return out
+        query = query.where(Event.node_id == node.id)
+    if args.text:
+        like = args.text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.where(Event.message.ilike(f"%{like}%", escape="\\"))
+    rows = (await ctx.db.execute(query.order_by(Event.at.desc()).limit(args.limit))).scalars().all()
+    out.facts.update(count=len(rows))
+    for ev in rows:
+        out.evidence.append(
+            ctx.ev(
+                "event_search",
+                OBSERVED,
+                f"Evento {ev.severity} «{ev.kind}»: {safety.clean(ev.message)[:200]}",
+                "event",
+                ev.at,
+                suspicious=safety.looks_like_instruction(ev.message),
+            )
+        )
+    if not rows:
+        out.missing.append("No hay eventos que coincidan en el periodo pedido.")
+    return out
+
+
 MCP_TOOLS: dict[str, McpTool] = {
     t.name: t
     for t in (
@@ -371,6 +492,28 @@ MCP_TOOLS: dict[str, McpTool] = {
             topology_neighbors,
             "topology.view",
             "topology",
+        ),
+        McpTool(
+            "docs_search",
+            "Busca en los manuales y runbooks incorporados y cita la página. Solo lectura.",
+            DocsArgs,
+            docs_search,
+            "core.documents.view",
+        ),
+        McpTool(
+            "mib_lookup",
+            "Qué significa un objeto MIB (por nombre u OID) según la base de MIB compilada.",
+            MibArgs,
+            mib_lookup,
+            "core.inventory.view",
+            "mibdb",
+        ),
+        McpTool(
+            "event_search",
+            "Eventos operativos recientes, de un nodo o que contengan un texto (hasta 7 días).",
+            EventArgs,
+            event_search,
+            "core.inventory.view",
         ),
         McpTool(
             "sql_query",
