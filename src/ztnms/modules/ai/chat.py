@@ -467,7 +467,7 @@ async def failures_answer(
             ctx.node_id = choice.node.id
             around = AlertFilter(node_id=choice.node.id)
             ctx.alert_filter = around
-            await alerts_view.report_failures(ctx, base, around, "el equipo de la falla")
+            await alerts_view.report_failures(ctx, base, around, "el equipo de la alarma")
     else:
         await alerts_view.report_failures(ctx, base, flt, scope)
     await alerts_view.coverage(ctx, base)
@@ -477,7 +477,7 @@ async def failures_answer(
         "chat": True,
         "filter_text": alerts_view.describe(flt, families, scope)
         if choice.alert is None
-        else f"Filtro aplicado: la falla #{choice.alert.id} y lo abierto en su equipo",
+        else f"Filtro aplicado: la alarma #{choice.alert.id} y lo abierto en su equipo",
         "link": alerts_view.link(flt),
         "filter": {
             "family": flt.family, "text": flt.text, "severity": flt.severity,
@@ -487,7 +487,10 @@ async def failures_answer(
             "traps": False,
         },
     }  # fmt: skip
-    if ask.mode != "agent":
+    counted = base.claims[0].text if base.claims else ""
+    nothing = choice.alert is None and counted.startswith(("0 ", "Datos insuficientes"))
+    if ask.mode != "agent" or nothing:
+        # with no match there is nothing to explain: the server's sentence stays alone
         return _finish_failures(base)
     reason = "el asistente con modelo no está configurado"
     if backend is not None:
@@ -529,7 +532,7 @@ async def network_summary(ctx: tools.Ctx, choice: Choice) -> Report:
     if choice.alert is not None:
         _alert_claim(ctx, report, choice.alert)
     if choice.alert is None or choice.node is not None:
-        where = "el equipo de la falla" if choice.alert else _in_words(choice)
+        where = "el equipo de la alarma" if choice.alert else _in_words(choice)
         flt = AlertFilter(site_id=ctx.site_id, node_id=ctx.node_id)
         await alerts_view.report_failures(ctx, report, flt, where, listed=0, grouped=False)
     await _freshness(ctx, report)
