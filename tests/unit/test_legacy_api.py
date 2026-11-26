@@ -158,3 +158,85 @@ def test_redirects_are_refused_and_the_token_never_reaches_the_target() -> None:
         source.shutdown()
         target.shutdown()
     assert seen == []
+
+
+def _fake_dns(monkeypatch: pytest.MonkeyPatch, answers: dict[str, list[list[str]]]) -> list[str]:
+    """Replace the resolver: each lookup of a name pops the next list of addresses."""
+    calls: list[str] = []
+
+    def fake(host: str, port: int, **_: Any) -> list[Any]:
+        calls.append(host)
+        ips = answers[host].pop(0) if len(answers[host]) > 1 else answers[host][0]
+        return [(2, 1, 6, "", (ip, port)) for ip in ips]
+
+    monkeypatch.setattr(legacy_api, "_getaddrinfo", fake)
+    return calls
+
+
+@pytest.mark.parametrize(
+    "ips",
+    [
+        ["169.254.169.254"],
+        ["10.1.1.1", "169.254.169.254"],  # one good record does not excuse a bad one
+        ["0.0.0.0"],  # noqa: S104 - the blocked address under test
+        ["224.0.0.1"],
+        ["::ffff:169.254.169.254"],  # IPv4-mapped IPv6
+        ["fe80::1"],
+    ],
+)
+def test_a_name_resolving_to_a_blocked_address_is_refused_before_connecting(
+    monkeypatch: pytest.MonkeyPatch, ips: list[str]
+) -> None:
+    _fake_dns(monkeypatch, {"zabbix.corp.test": [ips]})
+    with pytest.raises(legacy_api.LegacyApiError, match="no es un servidor"):
+        legacy_api._urllib("GET", "http://zabbix.corp.test:9/x", None, {}, 2.0)
+
+
+def test_unresolvable_names_fail_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*_: Any, **__: Any) -> list[Any]:
+        raise OSError("no such host")
+
+    monkeypatch.setattr(legacy_api, "_getaddrinfo", boom)
+    with pytest.raises(legacy_api.LegacyApiError, match="resolver"):
+        legacy_api._urllib("GET", "http://nope.test/x", None, {}, 2.0)
+
+
+def test_the_connection_is_pinned_to_the_validated_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DNS rebinding: the name later resolves to link-local, but the request must go to the
+    address that passed the check, with the name still in ``Host``."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen: list[str] = []
+
+    class Srv(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.headers.get("Host", ""))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"ok": true}')
+
+        def log_message(self, *args: object) -> None:
+            return None
+
+    srv = HTTPServer(("127.0.0.1", 0), Srv)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    calls = _fake_dns(monkeypatch, {"zabbix.corp.test": [["127.0.0.1"], ["169.254.169.254"]]})
+    try:
+        status, data = legacy_api._urllib(
+            "GET", f"http://zabbix.corp.test:{srv.server_port}/x", None, {}, 5.0
+        )
+    finally:
+        srv.shutdown()
+    assert (status, data) == (200, {"ok": True})
+    assert seen == [f"zabbix.corp.test:{srv.server_port}"]
+    assert calls == ["zabbix.corp.test"]  # resolved once: the connection reuses that answer
+
+
+def test_literal_blocked_addresses_still_fail_in_base_url() -> None:
+    for raw in ("http://169.254.169.254/", "http://0.0.0.0/", "http://[::ffff:169.254.1.1]/"):
+        with pytest.raises(legacy_api.LegacyApiError):
+            legacy_api.base_url(raw)
+    assert legacy_api.base_url("http://127.0.0.1:8080/zabbix/") == "http://127.0.0.1:8080/zabbix"

@@ -1589,3 +1589,13 @@ error («el servidor respondió con una redirección; no se sigue»). Aplicado e
 **Adenda (2026-11-26, `v0.15.2`).** La misma regla se aplicó a ntfy (`alerting/notify._post`): el token Bearer ya no puede seguir
 una redirección a otro host. Con eso ninguna llamada saliente del producto con credencial sigue redirecciones. Si el servidor
 ntfy redirige (p. ej. http→https), un 3xx cuenta como envío fallido y hay que configurar la URL final en `ZTNMS_NTFY_URL`.
+
+**Adenda (2026-11-26, `v0.15.3`; hallazgo alto de la revisión de Antigravity).** `base_url` solo restringía IP **literales**: un
+nombre DNS que resolviera a una dirección link-local pasaba. Decisión: la lectura Zabbix/PRTG (`legacy_api._urllib`) **resuelve el
+nombre una sola vez, exige que TODAS las direcciones resueltas pasen el filtro** (link-local, no especificadas y multicast, también
+como IPv4 mapeada en IPv6; loopback y redes privadas siguen permitidas porque el origen legítimo es un host interno) **y conecta a
+esa IP ya validada**, de modo que una segunda resolución (DNS rebinding) no cambia el destino. El nombre sigue en `Host` y en la
+verificación del certificado TLS. Consecuencia: **esta lectura ya no usa proxy de entorno** (la comprobación presupone conexión
+directa; un proxy resolvería por su cuenta). Queda abierto, por decisión de protocolo, que PRTG envía el token en la query de la
+URL: usar HTTPS hacia PRTG (los registros de un proxy o del servidor pueden conservarlo).
+

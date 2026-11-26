@@ -12,8 +12,10 @@ token).
 from __future__ import annotations
 
 import asyncio
+import http.client
 import ipaddress
 import json
+import socket
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -32,6 +34,15 @@ class LegacyApiError(RuntimeError):
     """The source did not answer, refused the token or answered something unexpected."""
 
 
+def _blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Addresses that are never a monitoring server (loopback and private ranges are allowed:
+    the legitimate source is an internal host)."""
+    mapped = getattr(ip, "ipv4_mapped", None)
+    if mapped is not None:
+        ip = mapped
+    return ip.is_link_local or ip.is_unspecified or ip.is_multicast
+
+
 def base_url(raw: str) -> str:
     """``scheme://host[:port][/prefix]`` of the monitoring system, or an error."""
     url = urlsplit(raw.strip())
@@ -42,10 +53,39 @@ def base_url(raw: str) -> str:
     try:
         ip = ipaddress.ip_address(url.hostname)
     except ValueError:
-        ip = None  # a name: resolved by the system; link-local names are not blocked here
-    if ip is not None and (ip.is_link_local or ip.is_unspecified or ip.is_multicast):
+        ip = None  # a name: checked against what it resolves to when the request is made
+    if ip is not None and _blocked(ip):
         raise LegacyApiError("Esa dirección no es un servidor de monitoreo válido.")
     return f"{url.scheme}://{url.netloc}{url.path.rstrip('/')}"
+
+
+_getaddrinfo = socket.getaddrinfo  # indirection so tests can resolve names without a network
+
+
+def _resolve_checked(host: str, port: int) -> str:
+    """Resolve ``host`` once and return an address that is safe to connect to.
+
+    EVERY address the name resolves to must pass (a name with one public and one link-local
+    record is refused), and the caller connects to the returned address itself, so a second
+    lookup (DNS rebinding) cannot change the destination after the check.
+    """
+    try:
+        infos = _getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError:
+        raise LegacyApiError("no se pudo resolver el nombre del servidor") from None
+    found: list[str] = []
+    for info in infos:
+        text = str(info[4][0]).split("%", 1)[0]  # drop an IPv6 zone id
+        try:
+            ip = ipaddress.ip_address(text)
+        except ValueError:
+            raise LegacyApiError("el nombre del servidor resolvió a algo no válido") from None
+        if _blocked(ip):
+            raise LegacyApiError("Esa dirección no es un servidor de monitoreo válido.")
+        found.append(text)
+    if not found:
+        raise LegacyApiError("no se pudo resolver el nombre del servidor")
+    return found[0]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -56,15 +96,68 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+class _PinnedHTTP(http.client.HTTPConnection):
+    """Connects to the already validated address; ``Host`` still carries the name."""
+
+    pin = ""
+
+    def connect(self) -> None:
+        self.sock = socket.create_connection((self.pin, self.port), self.timeout)
+
+
+class _PinnedHTTPS(http.client.HTTPSConnection):
+    """Same for TLS: the certificate is checked against the NAME, not the pinned address."""
+
+    pin = ""
+
+    def connect(self) -> None:
+        sock = socket.create_connection((self.pin, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # type: ignore[attr-defined]
+
+
+class _HttpPin(urllib.request.HTTPHandler):
+    def __init__(self, pin: str) -> None:
+        super().__init__()
+        self._pin = pin
+
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        pin = self._pin
+
+        class Conn(_PinnedHTTP):
+            pass
+
+        Conn.pin = pin
+        return self.do_open(Conn, req)
+
+
+class _HttpsPin(urllib.request.HTTPSHandler):
+    def __init__(self, pin: str) -> None:
+        super().__init__()
+        self._pin = pin
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        pin = self._pin
+
+        class Conn(_PinnedHTTPS):
+            pass
+
+        Conn.pin = pin
+        return self.do_open(Conn, req, context=self._context)  # type: ignore[attr-defined]
 
 
 def _urllib(
     method: str, url: str, body: bytes | None, headers: dict[str, str], timeout: float
 ) -> tuple[int, Any]:
+    parts = urlsplit(url)
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    pin = _resolve_checked(parts.hostname or "", port)
+    # No proxy: the destination check assumes this host connects directly to the pinned address.
+    opener = urllib.request.build_opener(
+        _NoRedirect, urllib.request.ProxyHandler({}), _HttpPin(pin), _HttpsPin(pin)
+    )
     request = urllib.request.Request(url, data=body, method=method, headers=headers)  # noqa: S310
     try:
-        with _OPENER.open(request, timeout=timeout) as resp:
+        with opener.open(request, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read(8_000_000) or b"null")
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
