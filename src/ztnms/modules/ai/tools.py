@@ -20,6 +20,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import doc_search, impact
+from ztnms.core.alert_query import AlertFilter
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.models import (
@@ -57,6 +58,7 @@ class Ctx:
     site_id: int | None = None
     node_id: int | None = None
     scope_words: str = "toda la red"  # how that scope is said in a sentence
+    alert_filter: AlertFilter | None = None  # the operator's filter: the alerts tool keeps it
     _n: int = 0
 
     def can(self, permission: str) -> bool:

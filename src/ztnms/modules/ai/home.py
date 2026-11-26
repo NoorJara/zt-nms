@@ -120,6 +120,7 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         after={
             "question": safety.redact(body.question),
             "scope": choice.label,
+            "filter": report.scope.get("filter_text"),
             "alert_id": body.alert_id,
             "provider": report.provider,
             "tools": report.tools,
@@ -131,6 +132,9 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
     await db.commit()
     return {
         "status": "answer",
+        "filter_text": report.scope.get("filter_text"),
+        "filter": report.scope.get("filter"),
+        "link": report.scope.get("link"),
         "scope": choice.label,
         "at": ctx.now.isoformat(),
         "report": readable(report_json(report)),

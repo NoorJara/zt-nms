@@ -11,15 +11,15 @@ import os
 import shutil
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import node_interfaces
+from ztnms.core import alert_query, node_interfaces
 from ztnms.core.events import event_ident
-from ztnms.core.models import Alert, Event, Node, NodeComponent, Site
+from ztnms.core.models import Event, Node, NodeComponent
 from ztnms.core.names import tidy_message
 
 STATUSES = ("up", "down", "warning", "unmonitored")
@@ -270,7 +270,7 @@ async def server_info(sample_s: float = 0.25, disk_path: str = "/") -> ServerInf
 # --- failures shown on the home page ------------------------------------------------------------
 
 # the only attention states zt-nms stores (Alert.state); there is no «taken» nor «in review»
-ATTENTION = {"active": "Pendiente", "acknowledged": "Reconocida", "resolved": "Resuelta"}
+ATTENTION = alert_query.ATTENTION
 FAILURE_VIEWS = {
     "recientes": "Abiertas y resueltas en 24 h",
     "abiertas": "Solo abiertas (pendientes y reconocidas)",
@@ -278,14 +278,7 @@ FAILURE_VIEWS = {
     "reconocidas": "Reconocidas",
     "resueltas": "Resueltas en 7 días",
 }
-RECENT_RESOLVED = timedelta(hours=24)
-HISTORY = timedelta(days=7)
 MAX_FAILURES = 50
-
-
-def _in_site(site_id: int) -> Any:
-    # a loop incident has no node: its dedup key carries the site
-    return or_(Node.site_id == site_id, Alert.dedup_key.like(f"trap:loop:{site_id}:%"))
 
 
 async def failures(
@@ -295,95 +288,13 @@ async def failures(
     site_id: int | None = None,
     node_id: int | None = None,
     alert_id: int | None = None,
+    family: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Open and recently resolved alerts for the home page, with the counts of each state.
-
-    Pending ones first, then by severity, newest first. ``responsible`` is who acknowledged or
-    resolved it, only when stored."""
-    now = now or datetime.now(UTC)
+    """Open and recently resolved alerts for the home page, with the counts of each state."""
     view = view if view in FAILURE_VIEWS else "recientes"
-    recent = and_(Alert.state == "resolved", Alert.resolved_at >= now - RECENT_RESOLVED)
-    week = and_(Alert.state == "resolved", Alert.resolved_at >= now - HISTORY)
-    where = {
-        "recientes": or_(Alert.state != "resolved", recent),
-        "abiertas": Alert.state != "resolved",
-        "resueltas_24h": recent,
-        "pendientes": Alert.state == "active",
-        "reconocidas": Alert.state == "acknowledged",
-        "resueltas": week,
-    }
-
-    def scoped(stmt: Any) -> Any:
-        stmt = stmt.outerjoin(Node, Node.id == Alert.node_id)
-        if alert_id:
-            return stmt.where(Alert.id == alert_id)
-        if node_id:
-            stmt = stmt.where(Alert.node_id == node_id)
-        return stmt.where(_in_site(site_id)) if site_id else stmt
-
-    counts = {}
-    for key, condition in where.items():
-        stmt = scoped(select(func.count()).select_from(Alert)).where(condition)
-        counts[key] = int((await db.execute(stmt)).scalar_one())
-    severity_rows = (
-        await db.execute(
-            scoped(select(Alert.severity, func.count()).select_from(Alert))
-            .where(where["abiertas"])
-            .group_by(Alert.severity)
-        )
-    ).all()
-    oldest = (
-        await db.execute(
-            scoped(select(func.min(Alert.opened_at)).select_from(Alert)).where(where["abiertas"])
-        )
-    ).scalar_one()
-    # a selected failure is listed whatever its state or age; the counts stay truthful
-    listed = Alert.id == alert_id if alert_id else where[view]
-    order = (
-        case((Alert.state == "active", 0), (Alert.state == "acknowledged", 1), else_=2),
-        case((Alert.severity == "critical", 0), (Alert.severity == "warning", 1), else_=2),
-        Alert.opened_at.desc(),
-        Alert.id.desc(),
+    flt = alert_query.AlertFilter(
+        view=view, site_id=site_id, node_id=node_id, alert_id=alert_id, family=family
     )
-    rows = (
-        await db.execute(
-            scoped(select(Alert, Node)).where(listed).order_by(*order).limit(MAX_FAILURES)
-        )
-    ).all()
-    sites = {s.id: s for s in (await db.execute(select(Site))).scalars()}
-    out = []
-    for alert, node in rows:
-        loop_site = alert.detail.get("site_id") if alert.node_id is None else None
-        site = sites.get(node.site_id if node is not None else int(loop_site or 0))
-        resolver = alert.resolved_by
-        if alert.state == "resolved":
-            who = "automática" if resolver == "auto" else resolver
-        else:
-            who = alert.acked_by
-        out.append(
-            {
-                "id": alert.id,
-                "title": alert.title,
-                "severity": alert.severity,
-                "state": alert.state,
-                "attention": ATTENTION.get(alert.state, alert.state),
-                "responsible": who,
-                "acked_by": alert.acked_by,
-                "since": alert.opened_at,
-                "age_s": max(0, int((now - alert.opened_at).total_seconds())),
-                "resolved_at": alert.resolved_at,
-                "node_id": node.id if node is not None else None,
-                "node_name": node.shown_name if node is not None else None,
-                "node_ip": str(node.mgmt_ip) if node is not None else None,
-                "site": site.name if site is not None else None,
-            }
-        )
-    return {
-        "view": view,
-        "rows": out,
-        "counts": counts,
-        "total": len(out) if alert_id else counts[view],
-        "open_by_severity": {str(k): int(v) for k, v in severity_rows},
-        "oldest_open": oldest,
-    }
+    data = await alert_query.search(db, flt, now=now, limit=MAX_FAILURES)
+    return {**data, "view": view}

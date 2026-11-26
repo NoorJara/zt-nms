@@ -487,11 +487,15 @@ async def mib_lookup(ctx: tools.Ctx, args: MibArgs) -> tools.Out:
 
 async def alerts_search(ctx: tools.Ctx, args: AlertArgs) -> tools.Out:
     """The failures of the operator's scope, counted by the server (same query as the home page)."""
+    from ztnms.core.alert_query import AlertFilter
     from ztnms.modules.ai import alerts_view
     from ztnms.modules.ai.model import Report
 
     report = Report(scope={}, summary="")
-    await alerts_view.report_failures(ctx, report, ctx.scope_words, window=args.window)
+    flt = ctx.alert_filter or AlertFilter(
+        view=args.window, site_id=ctx.site_id, node_id=ctx.node_id
+    )
+    await alerts_view.report_failures(ctx, report, flt, ctx.scope_words)
     out = tools.Out("alerts_search")
     out.evidence = report.evidence
     out.missing = report.missing

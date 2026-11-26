@@ -27,7 +27,24 @@
 
   function paintAnswer(parent, data) {
     var report = data.report;
+    if (data.filter_text) {
+      parent.appendChild(el("p", "muted small chat-filter", data.filter_text));
+    }
     parent.appendChild(el("p", "chat-summary", report.summary));
+    // what the server counted, in plain words, stays in sight; the references fold below
+    var told = report.claims.filter(function (c) { return c.text !== report.summary; });
+    if (data.filter && told.length) {
+      var facts = el("ul", "chat-facts");
+      told.filter(function (c) { return c.text.indexOf("Alerta #") !== 0; }).slice(0, 10)
+        .forEach(function (c) { facts.appendChild(el("li", null, c.text)); });
+      if (facts.children.length) { parent.appendChild(facts); }
+    }
+    var seeAll = safeHref(data.link);
+    if (seeAll) {
+      var all = el("a", "chat-all", "Ver alertas con este filtro");
+      all.href = seeAll;
+      parent.appendChild(all);
+    }
     var evidence = {};
     report.evidence.forEach(function (e) { evidence[e.id] = e; });
     // only what the model or the rules add: a claim that just repeats its evidence is listed once
@@ -36,7 +53,7 @@
       return c.text !== report.summary && said.indexOf(c.text) < 0;
     });
     var more = el("details", "chat-detail");
-    more.appendChild(el("summary", null, "Evidencia (" + report.evidence.length + ")"));
+    more.appendChild(el("summary", null, "Referencias (" + report.evidence.length + ")"));
     var list = el("ol", "chat-evidence");
     report.evidence.forEach(function (source) {
       var item = el("li");
@@ -152,6 +169,10 @@
     byId("chat-status").textContent = text || "";
   }
 
+  function pageScope() {
+    return (box.getAttribute("data-site-id") || "") + "/" + (box.getAttribute("data-alert-id") || "");
+  }
+
   function send(body) {
     var current = box;
     busy(true, body.mode === "agent" ? "Consultando al modelo; puede tardar…" : "Consultando…");
@@ -172,7 +193,7 @@
       busy(false);
       if (data.status === "needs") { paintNeeds(body, data); return; }
       hideNeeds();
-      state.turns.push({question: body.question, data: data});
+      state.turns.push({question: body.question, data: data, page: pageScope()});
       state.turns = state.turns.slice(-10);
       state.draft = "";
       byId("chat-question").value = "";
@@ -205,6 +226,11 @@
         body.alert_id = Number(box.getAttribute("data-alert-id"));
       } else if (box.getAttribute("data-site-id")) {
         body.site_id = Number(box.getAttribute("data-site-id"));
+      }
+      var last = state.turns[state.turns.length - 1];
+      // a follow-up changes only what it names: send back the last filter of the same page scope
+      if (last && last.data.filter && last.page === pageScope()) {
+        body.previous = last.data.filter;
       }
       hideNeeds();
       send(body);

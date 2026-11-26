@@ -17,9 +17,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from ztnms.core import alert_query
+from ztnms.core.alert_query import AlertFilter
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeComponent, Site
 from ztnms.modules.ai import agent, alerts_view, briefing, engine, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
+from ztnms.modules.ai.intent import Intent, Previous, interpret
 from ztnms.modules.ai.model import (
     IMPORTED,
     INDETERMINATE,
@@ -35,6 +38,7 @@ from ztnms.modules.ai.model import (
 MAX_OPTIONS = 200
 MAX_DOWN = 8
 _OSPF = re.compile(r"\bospf\b|\b(ruta|camino)\b.{0,40}\b(hacia|hasta|entre|desde|destino)\b", re.I)
+_OSPF_ROUTE = re.compile(r"\b(ruta|camino)\b.{0,40}\b(hacia|hasta|entre|desde|destino)\b", re.I)
 _THAT_DEVICE = re.compile(
     r"\b(este|ese|el|del|al)\s+(equipo|nodo|router|switch)\b(?!\s+de\s+red)", re.I
 )
@@ -54,6 +58,7 @@ class ChatAsk(BaseModel):
     ospf_origin: str | None = Field(default=None, max_length=15)
     ospf_target: str | None = Field(default=None, max_length=15)
     mode: Literal["rules", "agent"] = "rules"
+    previous: Previous | None = None  # the filter of the last answer: follow-ups change it
 
 
 class NotAllowedError(RuntimeError):
@@ -72,6 +77,7 @@ class Choice:
     node: Node | None = None
     interface: str | None = None
     ospf: tuple[str, str] | None = None
+    intent: Intent | None = None  # set when the question is about alarms or traps
 
 
 def _address(text: str | None) -> str | None:
@@ -145,6 +151,18 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             raise NotFoundError("El sitio filtrado ya no existe.")
         choice.label = f"Sitio {choice.site.name}"
 
+    families = alert_query.catalogue(await alert_query.trap_types(ctx.db))
+    places = [(s.id, s.name, s.nemonico) for s in (await ctx.db.execute(select(Site))).scalars()]
+    intent = interpret(ask.question, families=families, sites=places, previous=ask.previous)
+    if intent.alarms and not _OSPF_ROUTE.search(ask.question):
+        choice.intent = intent
+        if choice.alert is None:
+            if intent.site_id:
+                choice.site = await ctx.db.get(Site, intent.site_id)
+            elif intent.whole_network:
+                choice.site = None
+            choice.label = f"Sitio {choice.site.name}" if choice.site else "Toda la red"
+
     scoped = await _inventory(ctx, choice.site.id if choice.site else None)
     needs: list[dict[str, object]] = []
     wanted = ask.node_id or (choice.alert.node_id if choice.alert else None)
@@ -154,6 +172,8 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             choice.node = node
         elif ask.node_id:
             raise NotFoundError("El equipo elegido ya no existe.")
+    if choice.node is None and choice.alert is None and choice.intent and intent.node_id:
+        choice.node = await ctx.db.get(Node, intent.node_id)  # the follow-up keeps its device
     if choice.node is None and choice.alert is None:
         hits = _mentioned(ask.question, scoped)
         if len(hits) == 1:
@@ -161,7 +181,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
         elif len(hits) > 1 and (_THAT_PORT.search(ask.question) or len(hits) > 2):
             needs.append(_node_field(hits, "La pregunta nombra varios equipos."))
 
-    if _OSPF.search(ask.question):
+    if choice.intent is None and _OSPF.search(ask.question):
         found = [a for a in map(_address, _IPV4.findall(ask.question)) if a]
         origin = _address(ask.ospf_origin) or (found[0] if len(found) > 1 else None)
         target = _address(ask.ospf_target) or (found[1] if len(found) > 1 else None)
@@ -177,6 +197,8 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             )
     device = _THAT_DEVICE.search(ask.question)
     port = _THAT_PORT.search(ask.question)
+    if choice.intent is not None:  # alarms of the network need no device unless one is meant
+        port = None
     if (device or port) and choice.node is None and not needs and ctx.can("core.inventory.view"):
         needs.append(
             _node_field(scoped, "La pregunta se refiere a un equipo que no está indicado.")
@@ -347,18 +369,36 @@ _NOTHING_OPEN = re.compile(
 
 def _finish_failures(report: Report) -> Report:
     verify(report)
-    known = [c for c in report.claims if c.kind != UNKNOWN]
     first = report.claims[0] if report.claims else None
     report.summary = first.text if first else "No se pudo consultar las alertas."
-    if not known:
+    if first is None or first.kind == UNKNOWN:  # an unproven zero or a failed query
         report.confidence = INSUFFICIENT
     report.missing = list(dict.fromkeys(report.missing))
     return report
 
 
 def _in_words(choice: Choice) -> str:
-    """The scope inside a sentence: «toda la red», «sitio X»."""
-    return choice.label[:1].lower() + choice.label[1:]
+    """The scope inside a sentence: «toda la red», «sitio X», «el equipo Y»."""
+    if choice.node is not None:
+        return f"el equipo {choice.node.shown_name or choice.node.mgmt_ip}"
+    if choice.site is not None:
+        return f"el sitio {choice.site.name}"
+    return "toda la red"
+
+
+def alarm_filter(choice: Choice) -> AlertFilter:
+    intent = choice.intent or Intent(alarms=True, traps=False, followup=False)
+    if choice.alert is not None:
+        return AlertFilter(alert_id=choice.alert.id, view="abiertas")
+    return AlertFilter(
+        view=intent.view,
+        hours=intent.hours,
+        family=intent.family,
+        text=intent.text,
+        severity=intent.severity,
+        site_id=choice.site.id if choice.site and choice.node is None else None,
+        node_id=choice.node.id if choice.node else None,
+    )
 
 
 def _merge_remarks(base: Report, extra: Report) -> None:
@@ -388,24 +428,39 @@ def _merge_remarks(base: Report, extra: Report) -> None:
 async def failures_answer(
     ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk
 ) -> Report:
-    """A question about failures: the server counts them (no model, no documents) and its sentence
-    is the answer. With a model, it may add remarks through the one alerts tool, same scope."""
+    """A question about alarms: the server filters and counts them (no model, no documents) and
+    its sentence is the answer. With a model, it may add remarks through the one alerts tool, which
+    keeps the same filter."""
+    families = alert_query.catalogue(await alert_query.trap_types(ctx.db))
+    flt = alarm_filter(choice)
+    scope = _in_words(choice)
+    ctx.scope_words, ctx.alert_filter = scope, flt
     base = Report(scope={"chat": True}, summary="")
-    ctx.scope_words = _in_words(choice)
     if choice.alert is not None:
         _alert_claim(ctx, base, choice.alert)
         if choice.node is not None:
             ctx.node_id = choice.node.id
-            await alerts_view.report_failures(
-                ctx, base, "el equipo de la falla", window="abiertas", listed=5
-            )
+            around = AlertFilter(node_id=choice.node.id)
+            ctx.alert_filter = around
+            await alerts_view.report_failures(ctx, base, around, "el equipo de la falla")
     else:
-        await alerts_view.report_failures(
-            ctx, base, _in_words(choice), window=alerts_view.window_of(ask.question)
-        )
+        await alerts_view.report_failures(ctx, base, flt, scope)
     await alerts_view.coverage(ctx, base)
     base.provider = "rules"
     base.tools = ["alerts_search"]
+    base.scope = {
+        "chat": True,
+        "filter_text": alerts_view.describe(flt, families, scope)
+        if choice.alert is None
+        else f"Filtro aplicado: la falla #{choice.alert.id} y lo abierto en su equipo",
+        "link": alerts_view.link(flt),
+        "filter": {
+            "family": flt.family, "text": flt.text, "severity": flt.severity,
+            "view": flt.view if flt.view in ("abiertas", "recientes", "resueltas", "ventana")
+            else "abiertas",
+            "hours": flt.hours, "site_id": flt.site_id, "node_id": flt.node_id,
+        },
+    }  # fmt: skip
     if ask.mode != "agent":
         return _finish_failures(base)
     reason = "el asistente con modelo no está configurado"
@@ -414,7 +469,7 @@ async def failures_answer(
             extra = await agent.run_agent(
                 ctx,
                 backend,
-                f"[Alcance elegido por el operador: {choice.label[:90]}] {ask.question}",
+                f"[{base.scope['filter_text'][:150]}] {ask.question}",
                 only=frozenset({"alerts_search"}),
             )
         except (InferenceError, agent.McpError) as exc:
@@ -439,7 +494,8 @@ async def network_summary(ctx: tools.Ctx, choice: Choice) -> Report:
         _alert_claim(ctx, report, choice.alert)
     if choice.alert is None or choice.node is not None:
         where = "el equipo de la falla" if choice.alert else _in_words(choice)
-        await alerts_view.report_failures(ctx, report, where, listed=0)
+        flt = AlertFilter(site_id=ctx.site_id, node_id=ctx.node_id)
+        await alerts_view.report_failures(ctx, report, flt, where, listed=0, grouped=False)
     await alerts_view.coverage(ctx, report)
     verify(report)
     report.missing = list(dict.fromkeys(report.missing))
@@ -450,7 +506,7 @@ async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: C
     """The agent's answer when asked for and available; otherwise the rules, saying why."""
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
-    if alerts_view.asks_about_failures(ask.question) and choice.ospf is None:
+    if choice.intent is not None and choice.ospf is None:
         return await failures_answer(ctx, backend, choice, ask)
     if ask.mode != "agent":
         return await rules_answer(ctx, choice, ask.question)

@@ -1,19 +1,21 @@
-"""What is open, said from one query: the same one the home page list uses (no model, no documents).
+"""What the alarms of a filtered scope are, said from the one shared query (no model, no documents).
 
-Used by the home summary, by the rule-based answers to questions about failures and by the model's
-``alerts_search`` tool, so the three can never disagree about a scope. A query that fails says so;
-a query that finds nothing says «0 alertas abiertas registradas».
+Used by the home summary, by the answers to questions about failures and by the model's
+``alerts_search`` tool, so the three never disagree. A query that fails says so; a verified zero
+says «0 alertas…»; a type nothing can raise says the data are insufficient.
 """
 
 from __future__ import annotations
 
-import re
+from collections.abc import Sequence
+from urllib.parse import urlencode
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from ztnms.core import dashboard
-from ztnms.core.models import CatalogItem, MonitoredItem, Node
+from ztnms.core import alert_query
+from ztnms.core.alert_query import AlertFilter, Family
+from ztnms.core.models import AlertRule, CatalogItem, MonitoredItem, Node
 from ztnms.modules.ai import safety, tools
 from ztnms.modules.ai.model import (
     CONFIRMED,
@@ -27,40 +29,100 @@ from ztnms.modules.ai.model import (
 
 SEVERITY_ES = {"critical": "crítica", "warning": "aviso", "info": "informativa"}
 STATE_ES = {"active": "pendiente", "acknowledged": "reconocida", "resolved": "resuelta"}
-SHOWN = 8
-_FAULTS = re.compile(
-    r"\b(fallas?|alertas?|alarmas?|incidentes?|problemas?|aver[ií]as?|ca[ií]d[oa]s?)\b", re.I
-)
-_RESOLVED = re.compile(r"\bres[ou]e?lv|\bresuelt|\bsolucion|\bcerr(ad|aron)", re.I)
-_RECENT = re.compile(r"\brecientes?\b|\búltim[oa]s?\b|\bhoy\b", re.I)
+SHOWN = 5
+GROUPS = 8
+SITES_SHOWN = 4
 
 
-def asks_about_failures(question: str) -> bool:
-    return bool(_FAULTS.search(question))
+def link(flt: AlertFilter) -> str:
+    """The alerts screen with exactly this filter."""
+    if flt.alert_id:
+        return f"/m/alerting/alert/{flt.alert_id}"
+    pairs = {
+        "ventana": flt.view,
+        "horas": flt.hours if flt.view == "ventana" else None,
+        "tipo": flt.family,
+        "q": flt.text,
+        "severity": flt.severity,
+        "sitio_id": flt.site_id,
+        "nodo_id": flt.node_id,
+    }
+    return "/m/alerting/?" + urlencode({k: v for k, v in pairs.items() if v})
 
 
-def window_of(question: str) -> str:
-    """«ahora» (and anything unqualified) is what is open, however old; the others have a window."""
-    if _RESOLVED.search(question):
-        return "resueltas"  # the last 7 days
-    if _RECENT.search(question):
-        return "recientes"  # open, plus resolved in the last 24 h
-    return "abiertas"
+def type_name(flt: AlertFilter, families: Sequence[Family]) -> str | None:
+    if flt.family:
+        return next((f.label for f in families if f.key == flt.family), flt.family)
+    return f"texto «{flt.text}»" if flt.text else None
+
+
+def window_words(flt: AlertFilter) -> str:
+    if flt.view == "ventana":
+        hours = flt.hours or 24
+        span = f"{hours // 24} días" if hours >= 48 and hours % 24 == 0 else f"{hours} h"
+        return f"con apertura o resolución en las últimas {span}"
+    return {
+        "abiertas": "abiertas ahora",
+        "recientes": "abiertas o resueltas en las últimas 24 h",
+        "resueltas": "resueltas en los últimos 7 días",
+        "pendientes": "pendientes",
+        "reconocidas": "reconocidas",
+    }.get(flt.view, flt.view)
+
+
+def describe(flt: AlertFilter, families: Sequence[Family], scope: str) -> str:
+    """The filter that was applied, in words, shown with every answer."""
+    parts = [window_words(flt)]
+    kind = type_name(flt, families)
+    parts.append(f"tipo {kind}" if kind else "todos los tipos")
+    if flt.severity:
+        parts.append(f"severidad {SEVERITY_ES.get(flt.severity, flt.severity)}")
+    parts.append(scope)
+    return "Filtro aplicado: " + " · ".join(parts)
 
 
 def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
+async def _can_be_raised(ctx: tools.Ctx, family: Family) -> bool:
+    """Whether anything could open an alarm of this type: otherwise «0» proves nothing."""
+    if family.rules or family.key == "loop":
+        enabled = await alert_query.trap_types(ctx.db)
+        if family.key == "loop" or any(t.enabled and t.id in family.rules for t in enabled):
+            return True
+    ever = await alert_query.search(
+        ctx.db, AlertFilter(view="todas", family=family.key), now=ctx.now, limit=1
+    )
+    if ever["total"]:
+        return True
+    if not family.metrics:
+        return False
+    custom = (await ctx.db.execute(select(AlertRule.metric_key).where(AlertRule.enabled))).scalars()
+    metrics = list(custom)
+    if "alerting" in ctx.modules:
+        from ztnms.modules.alerting import rules as alert_rules_file
+
+        metrics += [r.metric for r in alert_rules_file.load_defaults() if r.enabled]
+    return any(m.startswith(p) for m in metrics for p in family.metrics)
+
+
+def _say(ctx: tools.Ctx, report: Report, line: str, href: str, level: str = PROBABLE) -> None:
+    e = ctx.ev("alerts_search", OBSERVED, line, "alert", ctx.now, href=href)
+    report.evidence.append(e)
+    report.claims.append(Claim(line, OBSERVED, level, (e.id,)))
+
+
 async def report_failures(
     ctx: tools.Ctx,
     report: Report,
+    flt: AlertFilter,
     scope: str,
     *,
-    window: str = "abiertas",
     listed: int = SHOWN,
+    grouped: bool = True,
 ) -> None:
-    """Add to ``report`` the failures of ``ctx``'s scope (site / node), counted by the server."""
+    """Add to ``report`` the alarms of ``flt``, counted by the server."""
     reason = tools.denial(ctx, "alerts")
     if reason:
         report.missing.append(reason)
@@ -70,51 +132,117 @@ async def report_failures(
         return
     try:
         async with ctx.db.begin_nested():  # a failed query must not poison the session
-            data = await dashboard.failures(
-                ctx.db, view=window, site_id=ctx.site_id, node_id=ctx.node_id, now=ctx.now
+            families = alert_query.catalogue(await alert_query.trap_types(ctx.db))
+            data = await alert_query.search(
+                ctx.db, flt, now=ctx.now, limit=max(listed, 1), families=families
             )
+            await _write(ctx, report, flt, scope, families, data, listed, grouped)
     except SQLAlchemyError as exc:
         text_ = f"La consulta de alertas falló ({type(exc).__name__}): no se afirma cuántas hay."
+        report.claims.clear()
         report.claims.append(Claim(text_, UNKNOWN, INSUFFICIENT))
         report.missing.append(text_)
-        return
-    counts = data["counts"]
-    open_n = counts["abiertas"]
-    if open_n:
+
+
+async def _write(
+    ctx: tools.Ctx,
+    report: Report,
+    flt: AlertFilter,
+    scope: str,
+    families: list[Family],
+    data: dict[str, object],
+    listed: int,
+    grouped: bool,
+) -> None:
+    href = link(flt)
+    total = int(data["total"])  # type: ignore[call-overload]
+    kind = type_name(flt, families)
+    of_type = f" de tipo {kind}" if flt.family else f" con el {kind}" if flt.text else ""
+    severity = f" de severidad {SEVERITY_ES[flt.severity]}" if flt.severity else ""
+    noun = _plural(total, "alerta", "alertas")
+    if flt.view == "abiertas":
+        head = f"{noun} abiertas registradas{of_type}{severity} en {scope}"
+        if total == 1:
+            head = f"1 alerta abierta registrada{of_type}{severity} en {scope}"
+    else:
+        head = f"{noun}{of_type}{severity} {window_words(flt)} en {scope}"
+    counts: dict[str, int] = data["counts"]  # type: ignore[assignment]
+    if total and flt.view == "abiertas":
+        by_state: dict[str, int] = {}
+        for row in data["rows"]:  # type: ignore[attr-defined]
+            by_state[row["state"]] = by_state.get(row["state"], 0) + 1
         order = [*SEVERITY_ES]
-        by = ", ".join(
+        sev = ", ".join(
             f"{SEVERITY_ES.get(k, k)}: {n}"
             for k, n in sorted(
-                data["open_by_severity"].items(),
+                data["severities"].items(),  # type: ignore[attr-defined]
                 key=lambda kv: order.index(kv[0]) if kv[0] in order else len(order),
             )
         )
-        head = (
-            f"{_plural(open_n, 'alerta abierta registrada', 'alertas abiertas registradas')} en "
-            f"{scope}: {counts['pendientes']} pendientes y {counts['reconocidas']} reconocidas; "
-            f"por severidad, {by}. La más antigua se abrió el "
-            f"{data['oldest_open']:%Y-%m-%d %H:%M} UTC."
+        head += (
+            f": {counts['pendientes']} pendientes y {counts['reconocidas']} reconocidas; por "
+            f"severidad, {sev}. La más antigua se abrió el {data['oldest']:%Y-%m-%d %H:%M} UTC."
+        )
+    elif total:
+        head += f": {data['open']} siguen abiertas."
+    else:
+        head += "."
+    if flt.view == "ventana" and counts["abiertas"] > int(data["open"]):  # type: ignore[call-overload]
+        older = counts["abiertas"] - int(data["open"])  # type: ignore[call-overload]
+        head += f" Además hay {older} abiertas desde antes de esa ventana."
+    elif flt.view == "recientes":
+        head += f" Resueltas en las últimas 24 h: {counts['resueltas_24h']}."
+
+    family = next((f for f in families if f.key == flt.family), None)
+    if not total and family is not None and not await _can_be_raised(ctx, family):
+        line = (
+            f"Datos insuficientes sobre {family.label}: hay 0 alertas registradas, pero ninguna "
+            "regla activa puede generarlas, así que esto no demuestra que no existan esas fallas."
+        )
+        e = ctx.ev("alerts_search", OBSERVED, line, "alert", ctx.now, href="/m/alerting/rules")
+        report.evidence.append(e)
+        report.claims.append(Claim(line, UNKNOWN, INSUFFICIENT, (e.id,)))
+        report.missing.append(
+            f"Para vigilar {family.label} cree una regla (de trap o de métrica) que genere "
+            "la alarma."
         )
     else:
-        head = f"0 alertas abiertas registradas en {scope}."
-    if window == "resueltas":
-        head = (
-            f"{_plural(counts['resueltas'], 'alerta resuelta', 'alertas resueltas')} en los "
-            f"últimos 7 días en {scope}. Abiertas ahora: {open_n}."
+        _say(ctx, report, head, href, CONFIRMED)
+    if flt.text:
+        report.missing.append(
+            f"No hay un tipo guardado llamado «{flt.text}»: se buscó ese texto en el título de las "
+            "alarmas, lo que puede omitir o incluir de más."
         )
-    elif window == "recientes":
-        head += f" Resueltas en las últimas 24 h: {counts['resueltas_24h']}."
-    first = ctx.ev("alerts_search", OBSERVED, head, "alert", ctx.now, href="/m/alerting/")
-    report.evidence.append(first)
-    report.claims.append(Claim(head, OBSERVED, CONFIRMED, (first.id,)))
-    for row in data["rows"][:listed]:
-        where = row["node_name"] or row["node_ip"] or "sin nodo asociado"
-        who = f" por {row['responsible']}" if row["responsible"] else ""
-        severity = SEVERITY_ES.get(row["severity"], row["severity"])
+    if (flt.family or flt.text) and not flt.alert_id:
+        rest = await alert_query.search(
+            ctx.db, flt.without_type(), now=ctx.now, limit=1, families=families
+        )
+        if rest["total"] > total:
+            kinds = ", ".join(f"{name}: {n}" for name, n in rest["by_type"])
+            _say(
+                ctx, report,
+                f"Sin el filtro de tipo hay {rest['total']} {window_words(flt)} en {scope}: "
+                f"{kinds}.",
+                link(flt.without_type()),
+            )  # fmt: skip
+    if grouped and total > 1:
+        groups = data["by_failure"]
+        for name, n, places in groups[:GROUPS]:  # type: ignore[index]
+            where = ", ".join(f"{safety.clean(s)}: {c}" for s, c in places[:SITES_SHOWN])
+            more = len(places) - SITES_SHOWN
+            where += f" y {more} sitios más" if more > 0 else ""
+            _say(ctx, report, f"{safety.clean(name)}: {n} ({where}).", href)
+        if len(groups) > GROUPS:  # type: ignore[arg-type]
+            report.missing.append(f"Hay {len(groups) - GROUPS} clases de falla más: vea la lista.")  # type: ignore[arg-type]
+    rows = data["rows"][:listed]  # type: ignore[index]
+    for row in rows:
         place = f" ({row['site']})" if row["site"] else ""
+        who = f" por {row['responsible']}" if row["responsible"] else ""
+        grade = SEVERITY_ES.get(row["severity"], row["severity"])
         line = (
-            f"Alerta #{row['id']} de severidad {severity}: "
-            f"«{safety.clean(row['title'])[:120]}» en {where}{place}, "
+            f"Alerta #{row['id']} de severidad {grade}: "
+            f"«{safety.clean(row['title'])[:120]}» en "
+            f"{row['node_name'] or row['node_ip'] or 'sin nodo asociado'}{place}, "
             f"{STATE_ES.get(row['state'], row['state'])}{who}, abierta el "
             f"{row['since']:%Y-%m-%d %H:%M} UTC."
         )
@@ -126,9 +254,10 @@ async def report_failures(
         report.evidence.append(e)
         if not e.suspicious:
             report.claims.append(Claim(line, OBSERVED, PROBABLE, (e.id,)))
-    more = data["total"] - len(data["rows"][:listed])
-    if listed and more > 0:
-        report.missing.append(f"Hay {more} alertas más con este alcance; se muestran {listed}.")
+    if listed and total > len(rows):
+        report.missing.append(
+            f"Se muestran {len(rows)} ejemplos de {total}; «Ver alertas» abre las {total}."
+        )
 
 
 async def coverage(ctx: tools.Ctx, report: Report) -> None:
@@ -179,8 +308,9 @@ async def coverage(ctx: tools.Ctx, report: Report) -> None:
 __all__ = [
     "SEVERITY_ES",
     "STATE_ES",
-    "asks_about_failures",
     "coverage",
+    "describe",
+    "link",
     "report_failures",
-    "window_of",
+    "type_name",
 ]

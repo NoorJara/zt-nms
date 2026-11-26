@@ -18,10 +18,13 @@
   <label>Nodo <input name="node" value="{{ node }}" placeholder="nombre o IP"></label>
   <button type="submit">Filtrar</button>
 </form>
+{% if filtered %}
+<p class="alert-filtered" id="alerts-filter">Filtro aplicado: <strong>{{ filtered.description }}</strong> · <strong>{{ filtered.total }}</strong> alertas{% if filtered.total > rows | length %} (se muestran {{ rows | length }}){% endif %} · <a href="/m/alerting/">Quitar el filtro</a></p>
+{% endif %}
 <section class="card table-wrap fit">
   {% if rows %}
   <table class="table fit" id="alerts-table">
-    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>Sitio</th><th>Desde</th>{% if view == 'history' %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
+    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>Sitio</th><th>Desde</th>{% if view == 'history' and not filtered %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
     <tbody>
     {% for a in rows %}
     <tr>
@@ -31,8 +34,8 @@
       <td data-label="Nodo">{% if a.node_id %}{{ node_ident(a.node_id, a.node_name, a.node_ip) }}{% else %}—{% endif %}</td>
       <td data-label="Sitio">{{ a.site or '—' }}</td>
       <td data-label="Desde" class="small nowrap">{{ a.opened_at.strftime('%m-%d %H:%M') }}</td>
-      {% if view == 'history' %}<td data-label="Resuelta" class="small nowrap">{{ a.resolved_at.strftime('%m-%d %H:%M') if a.resolved_at else '—' }} · {{ a.resolved_by or '' }}</td>
-      {% else %}<td data-label="Estado">{% if a.state == 'acknowledged' %}<span class="lv lv-ok">reconocida</span> <span class="small muted">{{ a.acked_by }}</span>{% else %}<span class="lv lv-warn">activa</span>{% endif %}</td>{% endif %}
+      {% if view == 'history' and not filtered %}<td data-label="Resuelta" class="small nowrap">{{ a.resolved_at.strftime('%m-%d %H:%M') if a.resolved_at else '—' }} · {{ a.resolved_by or '' }}</td>
+      {% else %}<td data-label="Estado">{% if a.state == 'resolved' %}<span class="lv lv-ok">resuelta</span> <span class="small muted">{{ a.resolved_by or '' }}</span>{% elif a.state == 'acknowledged' %}<span class="lv lv-ok">reconocida</span> <span class="small muted">{{ a.acked_by }}</span>{% else %}<span class="lv lv-warn">activa</span>{% endif %}</td>{% endif %}
       <td data-label="Acción">{% if view != 'history' and a.state == 'active' and can_ack %}
         <form method="post" action="/m/alerting/alert/{{ a.id }}/ack" class="inline">
           <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="back" value="/m/alerting/">
@@ -41,6 +44,6 @@
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="muted">{% if view == 'history' %}Todavía no hay alertas resueltas.{% else %}Sin alertas activas. Todo en rango normal según las reglas.{% endif %}</p>{% endif %}
+  {% else %}<p class="muted">{% if filtered %}Ninguna alerta cumple este filtro.{% elif view == 'history' %}Todavía no hay alertas resueltas.{% else %}Sin alertas activas. Todo en rango normal según las reglas.{% endif %}</p>{% endif %}
 </section>
 {% endblock %}

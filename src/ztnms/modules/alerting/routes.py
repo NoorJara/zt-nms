@@ -6,13 +6,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 
-from ztnms.core import auth, import_jobs
+from ztnms.core import alert_query, auth, import_jobs
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
 from ztnms.modules.alerting import loop_signals, service
@@ -126,6 +126,41 @@ async def counts(db: DB) -> dict[str, int]:
     return {**{s: int(rows.get(s, 0)) for s in SEVERITIES}, "acknowledged": int(acked)}
 
 
+FILTERED_PAGE = 200
+
+
+async def _filtered(db: DB, flt: alert_query.AlertFilter) -> dict[str, Any]:
+    """The shared filtered query, shaped as the rows of this screen."""
+    families = alert_query.catalogue(await alert_query.trap_types(db))
+    data = await alert_query.search(db, flt, limit=FILTERED_PAGE, families=families)
+    kind = next((f.label for f in families if f.key == flt.family), flt.family)
+    words = [flt.view + (f" ({flt.hours} h)" if flt.view == "ventana" else "")]
+    if kind:
+        words.append(f"tipo {kind}")
+    if flt.text:
+        words.append(f"texto «{flt.text}»")
+    if flt.site_id:
+        site = await db.get(Site, flt.site_id)
+        words.append(f"sitio {site.name if site else flt.site_id}")
+    if flt.node_id:
+        node = await db.get(Node, flt.node_id)
+        words.append(f"equipo {node.shown_name or node.mgmt_ip if node else flt.node_id}")
+    if flt.severity:
+        words.append(f"severidad {flt.severity}")
+    rows = [
+        {
+            **r,
+            "node": r["node_name"] or r["node_ip"],
+            "value": None,
+            "opened_at": r["since"],
+            "last_seen_at": r["last_seen"],
+            "root_cause": None,
+        }
+        for r in data["rows"]
+    ]
+    return {"rows": rows, "total": data["total"], "description": " · ".join(words)}
+
+
 @pages.get("/")
 async def alerts_page(
     request: Request,
@@ -135,14 +170,33 @@ async def alerts_page(
     severity: str = "",
     node: str = "",
     site: str = "",
+    ventana: str = "",
+    horas: Annotated[int, Query(ge=1, le=720)] = 24,
+    tipo: Annotated[str, Query(max_length=140)] = "",
+    q: Annotated[str, Query(max_length=40)] = "",
+    sitio_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
+    nodo_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
 ) -> Response:
     view = view if view in ("active", "history") else "active"
+    filtered = None
+    if ventana or tipo or q or sitio_id or nodo_id:
+        filtered = await _filtered(
+            db,
+            alert_query.AlertFilter(
+                view=ventana if ventana in alert_query.VIEWS else "abiertas",
+                hours=horas, family=tipo or None, text=q or None, site_id=sitio_id,
+                node_id=nodo_id, severity=severity if severity in SEVERITIES else None,
+            ),
+        )  # fmt: skip
     sites = [s for (s,) in (await db.execute(select(Site.name).order_by(Site.name))).all()]
     return render(
         request,
         "alerting/alerts.html",
         info,
-        rows=await list_alerts(db, view=view, severity=severity, node=node, site=site),
+        rows=filtered["rows"]
+        if filtered
+        else await list_alerts(db, view=view, severity=severity, node=node, site=site),
+        filtered=filtered,
         counts=await counts(db),
         view=view,
         severity=severity,

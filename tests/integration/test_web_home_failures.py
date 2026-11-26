@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError
 from tests.integration.test_ai_agent import Scripted, claim, done, final
 from tests.integration.test_ai_assistant import seed_node, session
 from tests.integration.webtools import cleanup, client_for, csrf_from, login, make_user, run
-from ztnms.core import dashboard
+from ztnms.core import alert_query
 from ztnms.core.config import Settings
 from ztnms.core.models import Alert, AuditLog, Node, NodeComponent, Site
 from ztnms.core.modules import load_modules
@@ -191,7 +191,7 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         text = " ".join(c["text"] for c in site["report"]["claims"])
         assert "falla pendiente" in text
         assert "falla reconocida" not in text
-        assert site["report"]["summary"].startswith("1 alerta abierta registrada en sitio ")
+        assert site["report"]["summary"].startswith("1 alerta abierta registrada en el sitio ")
 
         fault = _ask(client, csrf, question="¿qué pasó?", alert_id=ids["pendiente"]).json()
         assert fault["scope"].startswith(f"Falla #{ids['pendiente']}: ")
@@ -219,7 +219,7 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         assert client.post("/api/v1/ai/chat", json={"question": "hola"}).status_code == 403
         summary = client.get("/m/ai/home/summary", params={"sitio": ids["site"]}).text
         assert "calculado el" in summary
-        assert "1 alerta abierta registrada en sitio " in summary
+        assert "1 alerta abierta registrada en el sitio " in summary
         assert "Ver registro de alertas" in summary
         assert "Asistente" not in summary  # the engine is not a finding about the network
         chosen = client.get("/m/ai/home/summary", params={"falla": ids["reconocida"]}).text
@@ -352,7 +352,7 @@ def test_now_counts_what_is_open_however_old(settings: Settings) -> None:
         await db.commit()
 
     report = _answer(settings, site=ids["site"], prepare=age)
-    assert report.summary.startswith("1 alerta abierta registrada en sitio ")
+    assert report.summary.startswith("1 alerta abierta registrada en el sitio ")
     assert "1 pendientes y 0 reconocidas" in report.summary
     assert report.tools == ["alerts_search"]
     assert not any(e.tool == "docs" for e in report.evidence)
@@ -373,7 +373,7 @@ def test_zero_rows_say_zero_and_coverage_is_apart(settings: Settings) -> None:
         await db.commit()
 
     report = _answer(settings, site=ids["site"], prepare=quiet)
-    assert report.summary.startswith("0 alertas abiertas registradas en sitio ")
+    assert report.summary.startswith("0 alertas abiertas registradas en el sitio ")
     assert report.confidence != "insufficient"
     assert any("sin monitorear" in m for m in report.missing)
 
@@ -384,7 +384,7 @@ def test_a_failed_query_is_reported_and_claims_nothing(
     async def broken(*_a: Any, **_kw: Any) -> Any:
         raise OperationalError("select", {}, Exception("boom"))
 
-    monkeypatch.setattr(dashboard, "failures", broken)
+    monkeypatch.setattr(alert_query, "search", broken)
     report = _answer(settings)
     assert report.summary.startswith("La consulta de alertas falló (OperationalError)")
     assert "0 alertas" not in report.summary
