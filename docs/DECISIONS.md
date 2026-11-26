@@ -1501,3 +1501,24 @@ respeta `HTTPS_PROXY`; Ollama nunca usa proxy).
    ya muestra los recursos del host en Inicio. Quien necesite CPU/RAM por contenedor puede usar `docker stats` en el
    servidor o su propio cAdvisor/Prometheus fuera del producto. Se reabre solo si la operación lo pide con una
    alternativa que no requiera el socket de Docker.
+
+### ADR-043 · adenda 2026-11-25 · Alcance reducido de M10 para la V1 y tablas Huawei
+
+**Decisión (tomada sin consulta; revisable).**
+1. **Recomendación por flota: hecha** (`core/fleet.py`). Una métrica se recomienda en un nodo cuando al menos el 70 %
+   de los demás nodos con el mismo perfil la monitorean, y solo si hay 3 o más pares con selección (menos es una
+   anécdota). No es una lista por tipo de equipo (ADR-024): se calcula con las selecciones de la propia instalación.
+   En el catálogo del nodo aparece la etiqueta «flota» y el botón «Activar recomendados por la flota».
+2. **ARP/MAC: fuera de la V1.** Son tablas de alta cardinalidad (decenas de miles de filas en un agregador) cuyo
+   recorrido periódico cuesta más de lo que aporta al monitoreo; su uso es la correlación L2/L3, que es una consulta
+   bajo demanda y no un ítem del catálogo. Se retoma con una herramienta de consulta puntual, no con discovery.
+3. **QoS: fuera de la V1.** Es específico de cada fabricante y no hay ninguna grabación ni MIB verificada; añadirlo sin
+   datos sería inventar nombres. Entra cuando haya un walk real de un equipo con QoS.
+4. **LSDB de OSPF: fuera de la V1.** La comparación OSPF de M13 trabaja con una captura guardada (JSON) y las
+   adyacencias ya se descubren por la tabla de vecinos; el LSDB completo no se recorre.
+5. **Tablas Huawei en SKIP: resueltas desde el texto de la MIB.** `HUAWEI-ENTITY-EXTENT-MIB`, `HUAWEI-ALARM-MIB`,
+   `HUAWEI-BGP-VPN-MIB` y `HUAWEI-PWE3-MIB` no compilan con `pysmi`, pero su texto es ASN.1 legible. `make
+   profiles-check` ahora resuelve las 7 tablas siguiendo los padres y los IMPORTS (`discovery/textmib.py`) y confirma
+   OID de entrada y, de cada columna del perfil, el **nombre** del objeto (p. ej. `cpu=hwEntityCpuUsage`). Las 7 salen
+   `OK (text)`. **Sigue sin verificarse contra un equipo real:** que el equipo responda con esas filas, el
+   significado de los valores (escalas, `invalid`) y las tablas con el 10 % de equipos que difiere por versión.

@@ -16,6 +16,7 @@ from sqlalchemy import select
 from ztnms.core import auth, custom_items
 from ztnms.core import policy as pol
 from ztnms.core.catalog import catalog_counts
+from ztnms.core.fleet import fleet_keys
 from ztnms.core.logging import get_logger
 from ztnms.core.models import CatalogItem, MonitoredItem, Node, NodeComponent
 from ztnms.core.roles import UserRole
@@ -124,6 +125,7 @@ async def node_catalog(
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     counts = await counts_by_category(db, node_id)
+    fleet = await fleet_keys(db, node)
     by_value = {c.value: c for c in pol.Category}
     cats: list[Any] = [by_value[v] for v in ORDER if counts.get(v, {}).get("total")]
     if counts.get(custom_items.CATEGORY, {}).get("total"):
@@ -149,6 +151,7 @@ async def node_catalog(
         inventory=inventory,
         alarms=alarms,
         filters=flt,
+        fleet=fleet,
         policy=policy,
         can_manage=can_manage,
         discovery=(node.attrs or {}).get("discovery") or {},
@@ -166,6 +169,7 @@ async def save_catalog(
         raise HTTPException(404, "Categoría desconocida.")
     form = await request.form()
     action = str(form.get("action") or "save")
+    fleet = await fleet_keys(db, node) if action == "fleet" else set()
     shown = {int(str(v)) for v in form.getlist("shown") if str(v).isdigit()}
     checked = {int(str(v)) for v in form.getlist("item") if str(v).isdigit()}
     cat_interval_raw = str(form.get("category_interval") or "").strip()
@@ -189,6 +193,8 @@ async def save_catalog(
     for item, mon in res:
         if action == "recommended":
             want = item.recommended or bool(mon and mon.enabled)
+        elif action == "fleet":  # what the profile recommends plus what the similar nodes monitor
+            want = item.recommended or item.metric_key in fleet or bool(mon and mon.enabled)
         elif action == "all":
             want = True
         elif action == "none":

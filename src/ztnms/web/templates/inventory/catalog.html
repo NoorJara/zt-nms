@@ -46,7 +46,7 @@
           <input type="hidden" name="shown" value="{{ item.id }}">
           <label class="check item{% if item.recommended %} rec{% endif %}" title="{{ item.oid }} · {{ item.value_type }}{% if item.unit %} · {{ item.unit }}{% endif %}">
             <input type="checkbox" name="item" value="{{ item.id }}"{% if mon and mon.enabled %} checked{% endif %}{% if not can_manage %} disabled{% endif %}>
-            {{ item.metric_key }}{% if item.recommended %} ★{% endif %}
+            {{ item.metric_key }}{% if item.recommended %} ★{% endif %}{% if item.metric_key in fleet and not (mon and mon.enabled) %} <span class="ai-tag" title="La mayoría de los nodos con el mismo perfil ya lo monitorean">flota</span>{% endif %}
             {% if mon and mon.last_error %}<span class="lv lv-warn" title="{{ mon.last_error }}">error</span>{% elif mon and mon.last_at %}<strong class="small" title="última lectura {{ mon.last_at.strftime('%H:%M:%S') }} UTC">= {{ mon.last_text or ('%.4g' | format(mon.last_value)) }}</strong>{% endif %}
             {% if item.attrs.get('value_at_discovery') is not none %}<span class="muted small">{{ item.attrs.value_at_discovery }}{{ ' ' ~ item.unit if item.unit else '' }}</span>{% endif %}
             {% if item.attrs.get('thresholds') %}<span class="muted small">[{% for k, v in item.attrs.thresholds.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}]</span>{% endif %}
@@ -64,6 +64,7 @@
     <label>Intervalo de la categoría (s) <input name="category_interval" inputmode="numeric" size="6" placeholder="{{ policy.interval_for(c.value) }}"></label>
     <button type="submit" name="action" value="save" class="primary">Guardar selección</button>
     <button type="submit" name="action" value="recommended">Activar recomendados</button>
+    {% if fleet %}<button type="submit" name="action" value="fleet" title="Los recomendados por el perfil y lo que ya monitorean los nodos similares">Activar recomendados por la flota</button>{% endif %}
     <button type="submit" name="action" value="all">Activar toda la categoría</button>
     <button type="submit" name="action" value="none" class="danger">Desactivar la categoría</button>
   </div>
