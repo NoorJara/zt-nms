@@ -65,6 +65,12 @@ autorizadas). Migración 0038. Sin versión ni bundle. **Desplegada en la demo e
 aceptación visual** (detalle y vuelta atrás en HANDOFF).
 `make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
 
+## Ajuste de Inicio y respuesta LLDP (2026-11-27) — en dev y demo, pendiente de aceptación visual
+
+Encabezado único, tabla de cinco filas (fallas abiertas o actividad reciente), alerta elegida como contexto del chat y «0 alertas LLDP
+abiertas registradas» seguido de la limitación de cobertura. `make test` sobre `472e247`: 1321 pasadas, 7 omitidas. Demo en
+`zt-nms:ronda4-472e247` con sus datos. Sin versión ni bundle.
+
 ## Salud de las pruebas (medida el 2026-11-26 sobre `64c9b08`)
 
 - **`make test` completo pasa:** 1284 pasadas, 7 omitidas, 6 excluidas (`e2e`, que corren con el bundle instalado), 26 min 24 s,

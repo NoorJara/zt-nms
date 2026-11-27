@@ -1668,3 +1668,11 @@ contexto. El operador necesita decidir desde la web qué traps abren fallas.
 **Límites:** sin mapeos Huawei reales (pendiente con capturas autorizadas); traps v2c solamente; un trap sin equipo registrado no
 entra en ninguna regla.
 
+### Adenda 2026-11-27 (pedida por el usuario): Inicio compacto y cero LLDP
+
+Un solo encabezado y una tabla de cinco filas sustituyen al resumen, los recuentos repetidos y la lista con scroll; reemplaza el punto 8
+(los eventos viven en «Actividad reciente»). La alerta elegida es contexto del chat, no un filtro de la tabla; las preguntas sobre ella
+(desde cuándo, evidencia, responsable) las responde el servidor sin modelo. Un cero verificado se dice primero, con alcance y hora, y la
+falta de regla activa después como limitación (confianza «datos insuficientes»); los recuentos de otros tipos solo si se piden
+(reemplaza el desglose del punto 2). «Nodos disponibles» = estado UP.
+

@@ -29,6 +29,22 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Inicio ajustado y cero LLDP (2026-11-27, ADR-084 adenda) — en dev y demo, pendiente de aceptación visual
+
+- Commits `d21682a` y `472e247`. Un solo encabezado (alcance, nodos UP, abiertas, pendientes, hora); tabla de cinco filas sin scroll
+  interno con las pestañas «Fallas abiertas» y «Actividad reciente»; «Preguntar a la IA» fija el contexto del chat; «¿desde cuándo y qué
+  evidencia hay?» responde con lo guardado de esa alerta; «Ver todas las alertas» con filtros, fechas y páginas. Se retiraron el resumen
+  aparte (`/m/ai/home/summary`) y el historial desplegable en las filas (está en la página de la alerta).
+- `make test` sobre `472e247`: **1321 pasadas, 7 omitidas, 6 `e2e` excluidas**, 27 min 27 s (sobre `d21682a` fallaron 2, corregidas).
+- **Demo:** `zt-nms:ronda4-472e247` (`sha256:048f9cb6dff8…`, no certificada) en api, worker y poller; esquema 0038, módulos y datos
+  propios sin diferencias; sin traps ni reglas. Chromium escritorio y móvil: 0 fallos; total del chat = encabezado = «Ver todas las
+  alertas» en toda la red (61), TXL01 (6), TXL02 (52) y TXL03 (3). Usuario temporal borrado. Capturas: `docs/capturas/ronda-4-demo/`.
+  Respaldo previo: `backups/zt-demo-pre-ronda4-20261127-015528.dump`.
+- **Volver a la imagen anterior (mismo esquema):** `up -d --no-build --no-deps --wait demo-api demo-poller demo-worker` con
+  `ZTNMS_RELEASE_IMAGE=zt-nms:ronda3-70d5aed`. Para volver a `0.15.4` sigue haciendo falta bajar la migración 0038 (abajo).
+- **Dev:** el usuario `admin` editó el nodo sintético 198.18.99.1 (credencial `lab-cisco`, redescubrimiento) y por eso hay una alerta
+  «Nodo sin respuesta» sobre él; no se tocó.
+
 ## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev y demo, pendiente de aceptación visual
 
 Commits: `a10b40c` (chat de alarmas por tipo), `54dcc86` (panel único en Inicio), `503b613` (reglas de traps, migración 0038),
