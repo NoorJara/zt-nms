@@ -241,6 +241,9 @@ En una actualización `install.sh`:
   módulos ni variables nuevas. Cambian Inicio (un solo panel con tabla de fallas o actividad y el chat), la pantalla de alertas (filtros,
   historial y páginas) y Monitoreo → Alertas suma «Eventos y reglas de traps». Una regla nace inactiva. Las reglas se probaron con
   traps sintéticos, no con equipos reales.
+  - **Inicio después del login:** las instalaciones que vienen de 0.14.0–0.15.4 suelen tener `ZTNMS_AI_BRIEFING_ON_LOGIN=true` en
+    `.env` y el instalador lo conserva: tras ingresar se abre el resumen del asistente. Para abrir directamente Inicio, ponga
+    `ZTNMS_AI_BRIEFING_ON_LOGIN=false` y ejecute `docker compose -p zt-nms up -d` en `/opt/zt-nms`.
   - **Volver a 0.15.4:** 0.15.4 **no arranca** sobre el esquema 0038. Con 0.16.0 todavía instalada, detenga la aplicación, baje la
     migración (borra las reglas de traps y su cuenta de recepciones; las alarmas ya creadas quedan) y ejecute el instalador del bundle
     0.15.4, que respalda la base antes de levantar:

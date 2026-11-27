@@ -245,7 +245,12 @@ def check_trap_rules(admin: httpx.Client) -> None:
 
 
 def check_assistant(
-    base_url: str, admin: httpx.Client, user: str, password: str, csrf: str
+    base_url: str,
+    admin: httpx.Client,
+    user: str,
+    password: str,
+    csrf: str,
+    landings: tuple[str, ...] = ("/",),
 ) -> None:
     """M15 in a clean install (``ai`` is in the factory modules): the assistant answers with rules
     (there is no model server in the product), the briefing and the engine settings page exist, and
@@ -276,7 +281,7 @@ def check_assistant(
     assert {"node_status", "sql_query", "docs_search", "event_search", "mib_lookup"} <= names
     fresh = client(base_url)
     landed = login(fresh, user, password)
-    assert landed.headers["location"] == "/"
+    assert landed.headers["location"] in landings
     assert "home-chat" in fresh.get("/").text
     assert "chat-form" in fresh.get("/m/ai/home/chat").text
     assert 'id="home-head"' in fresh.get("/").text
@@ -517,7 +522,14 @@ def test_data_after_upgrade(base_url: str) -> None:
     # New schema (0003 inventory) works on the upgraded database; new modules were enabled.
     check_inventory(admin, _csrf(admin.get("/").text))
     if "ai" in ready["modules"]:  # the installer moved the factory default list to the new one
-        check_assistant(base_url, admin, *state["admin"], _csrf(admin.get("/").text))
+        # an upgraded .env may keep ZTNMS_AI_BRIEFING_ON_LOGIN=true (the installer keeps it)
+        check_assistant(
+            base_url,
+            admin,
+            *state["admin"],
+            _csrf(admin.get("/").text),
+            landings=("/", "/m/ai/briefing?login=1"),
+        )
 
     # M3 on upgraded data: the document uploaded before the update is extracted and searchable,
     # the shipped MIBs are loaded and the audit log records the new actions.
