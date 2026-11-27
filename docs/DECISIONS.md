@@ -1676,7 +1676,7 @@ Un solo encabezado y una tabla de cinco filas sustituyen al resumen, los recuent
 falta de regla activa después como limitación (confianza «datos insuficientes»); los recuentos de otros tipos solo si se piden
 (reemplaza el desglose del punto 2). «Nodos disponibles» = estado UP.
 
-### ADR-085 (2026-11-27) · Diagnóstico de la alerta elegida con documentación citada, en el chat de Inicio
+## ADR-085 · 2026-11-27 · en desarrollo · Diagnóstico de la alerta elegida con documentación citada en el chat de Inicio
 
 1. **Cuándo:** con una alerta elegida, «¿qué pasó?», «¿qué reviso primero?», causas o pasos. «¿Desde cuándo y qué evidencia hay?» y las
    preguntas que nombran otro tipo de alarma conservan su respuesta. El operador no elige RAG ni escribe términos.
