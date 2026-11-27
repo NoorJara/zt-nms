@@ -392,9 +392,8 @@ async def _traps(ctx: tools.Ctx, report: Report, found: Subject, say: Any) -> Tr
         part = ""
         if why:
             part = ", contó para abrirla" if trap.id in why["events"] else ", posterior"
-        line = safety.clean(f"Trap recibido {_when(trap.time)}{part}: {meaning.short(equipment)}.")[
-            :400
-        ]
+        seen = f"{trap.time:%Y-%m-%d %H:%M:%S} UTC"  # seconds: windows are tuned on them
+        line = safety.clean(f"Trap recibido {seen}{part}: {meaning.short(equipment)}.")[:400]
         say(line, trap.time, _trap_href(trap), "Trap recibido", "trap")
         links.append({"text": f"{trap.time:%H:%M:%S} UTC{part}", "href": _trap_href(trap)})
     if not rows:
