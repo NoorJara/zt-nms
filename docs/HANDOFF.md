@@ -29,6 +29,18 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Diagnóstico con documentación en el chat (2026-11-27, ADR-085) — en desarrollo, posterior a v0.16.0
+
+- **No está en `v0.16.0`** ni en su bundle, ni en la demo. Sin migraciones ni variables nuevas.
+- «¿Qué pasó?» y «¿qué reviso primero y por qué?» sobre una alerta elegida responden «Qué se observó», «Qué recomienda la documentación»
+  (frases literales con cita) y «Qué falta verificar». Código: `modules/ai/diagnosis.py`.
+- **Probado en :8480** con `llama3.1:8b`, Chromium escritorio y móvil, con y sin documento: `tests/browser/diagnosis_flow.py`; respuestas
+  literales y capturas en `docs/capturas/diagnostico-documental/`.
+- **Datos sintéticos, dejados en dev para revisar:** `lab/diag/synthetic_optics.py` (sitio «SINTETICO-optica», `198.18.98.1`, ítems
+  desactivados, alerta abierta y un documento marcado como sintético). Quitar: `docker exec -i zt-api python - remove < ese archivo`.
+- El modelo eligió las cuatro comprobaciones en el mismo orden del documento: no se ha visto que aporte un orden distinto.
+- **Pendiente:** probar con manuales reales de óptica (el manual Huawei cargado en dev no tiene páginas sobre potencia óptica).
+
 ## v0.16.0 certificada (2026-11-27) — sin desplegar
 
 - **Tag `v0.16.0`** sobre `ba8f3ca`. Bundle `dist/zt-nms-0.16.0-offline.tar.gz` (1 102 093 521 bytes, SHA-256

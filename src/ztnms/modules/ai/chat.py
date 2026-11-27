@@ -22,7 +22,7 @@ from sqlalchemy import select, text
 from ztnms.core import alert_query
 from ztnms.core.alert_query import AlertFilter
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeComponent, Site
-from ztnms.modules.ai import agent, alerts_view, briefing, engine, safety, tools
+from ztnms.modules.ai import agent, alerts_view, briefing, diagnosis, engine, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.intent import Intent, Previous, interpret
 from ztnms.modules.ai.model import (
@@ -633,6 +633,15 @@ async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: C
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
     if choice.alert is not None and choice.ospf is None:
+        asked = choice.intent
+        if diagnosis.asks(ask.question) and not (asked is not None and asked.traps):
+            found = await diagnosis.subject(ctx, choice.alert)
+            # naming another type of alarm is a question about that type, not about this alarm
+            own = found.family.key if found.family else None
+            if asked is None or asked.family in (None, own):
+                return await diagnosis.diagnose(
+                    ctx, backend, found, ask.question, model=ask.mode == "agent"
+                )
         named = choice.intent is not None and (choice.intent.family or choice.intent.traps)
         about = _ABOUT_THIS.search(alert_query.plain(ask.question))
         # without a model there is nothing better to say about it than what is stored

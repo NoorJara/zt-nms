@@ -131,6 +131,7 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         "link": report.scope.get("link"),
         "scope": choice.label,
         "alert_id": report.scope.get("alert_id"),
+        "diagnosis": report.scope.get("diagnosis"),
         "at": ctx.now.isoformat(),
         "report": readable(report_json(report)),
     }

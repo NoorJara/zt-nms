@@ -1676,3 +1676,22 @@ Un solo encabezado y una tabla de cinco filas sustituyen al resumen, los recuent
 falta de regla activa después como limitación (confianza «datos insuficientes»); los recuentos de otros tipos solo si se piden
 (reemplaza el desglose del punto 2). «Nodos disponibles» = estado UP.
 
+### ADR-085 (2026-11-27) · Diagnóstico de la alerta elegida con documentación citada, en el chat de Inicio
+
+1. **Cuándo:** con una alerta elegida, «¿qué pasó?», «¿qué reviso primero?», causas o pasos. «¿Desde cuándo y qué evidencia hay?» y las
+   preguntas que nombran otro tipo de alarma conservan su respuesta. El operador no elige RAG ni escribe términos.
+2. **Búsqueda:** el mismo texto completo de `core/doc_search` y el permiso `core.documents.view` (se comprueba antes de leer fragmentos).
+   La consulta sale del **tipo de alarma** (`ai/diagnosis.TOPICS`, por tipo de alarma, nunca por equipo). Fabricante y modelo ordenan y
+   limitan: otro fabricante se descarta y se dice; otro modelo, sin modelo o sin fabricante se usa con su límite escrito. El tipo de
+   interfaz solo prioriza páginas.
+3. **Las recomendaciones son frases literales** (líneas numeradas o con viñeta y frases que empiezan por un verbo de comprobación, bajo un
+   título o página del tema), cada una con documento, página o sección y enlace que la resalta. El modelo **solo elige y ordena
+   identificadores**; no redacta. Sin modelo o con una respuesta inválida rige el orden del documento y se dice.
+4. **Contenido documental = referencia:** una frase que parece una orden se omite (no llega al modelo) y se avisa. Excepción: «ejecute /
+   run … display|show» no cuenta como orden por sí sola, porque así piden mirar los manuales. Nada se ejecuta; lo que implica intervenir
+   se marca.
+5. **Sin documentación pertinente** quedan los hechos observados y se dice. Una lectura de más de 15 minutos no afirma el estado actual.
+6. **Límites:** es búsqueda por palabras (sin embeddings); un manual cuyos pasos no sigan esas formas o no nombren el tema no aparece; no
+   se probó con manuales reales de óptica; con un motor externo configurado, los fragmentos citados y los datos de la alerta viajan a él,
+   como el resto de la evidencia del asistente.
+

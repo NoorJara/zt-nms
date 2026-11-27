@@ -634,6 +634,11 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 /* a touch screen keeps «hover» where the last tap was: only the current page stays highlighted */
 @media (hover: none) { .app-sidebar .nav a:not(.active):hover { background: transparent; } }
 .chat-facts { margin: .3rem 0; padding-left: 1.2rem; }
+.chat-block h4 { margin: .6rem 0 .2rem; font-size: .95rem; }
+.chat-observed, .chat-checks, .chat-pending { margin: .2rem 0; padding-left: 1.2rem; }
+.chat-log:has(.chat-block) { max-height: 40rem; }
+.chat-block li { margin-bottom: .25rem; overflow-wrap: anywhere; }
+.chat-limit { margin: .3rem 0; border-left: 3px solid currentColor; padding-left: .5rem; }
 .chat-all { display: inline-block; margin: .1rem 0 .3rem; }
 
 /* Operator trap rules */

@@ -688,7 +688,7 @@ registran en su propio apartado.
 - **Aceptado (2026-11-27):** demo ronda4 (Inicio, tabla y chat), con aceptación visual del usuario.
 - **Certificado (2026-11-27):** `v0.16.0` con instalación limpia, actualización desde 0.15.4 y retorno ensayado; sin desplegar.
 - **Pendiente:** validar OID y varbinds Huawei reales con capturas autorizadas; reglas sobre traps v1/v3 (M7b);
-  permisos por sitio (no existen); bundle, instalación limpia y actualización desde 0.15.4.
+  permisos por sitio (no existen).
 
 ## Pendientes transversales
 

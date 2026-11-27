@@ -25,15 +25,70 @@
   function byId(id) { return box.querySelector("#" + id); }
   function safeHref(href) { return typeof href === "string" && /^\/(?!\/)/.test(href) ? href : null; }
 
+  function openLink(text, href, cls) {
+    var safe = safeHref(href);
+    if (!safe) { return el("span", "muted small", text); }
+    var link = el("a", cls, text);
+    link.href = safe;
+    return link;
+  }
+  function block(parent, title) {
+    var part = el("section", "chat-block");
+    part.appendChild(el("h4", null, title));
+    parent.appendChild(part);
+    return part;
+  }
+  // the diagnosis of one alarm: observed, documented checks (each with its page) and unverified
+  function paintDiagnosis(parent, found) {
+    var seen = block(parent, "Qué se observó");
+    var facts = el("ul", "chat-observed");
+    found.observed.forEach(function (fact) {
+      var item = el("li", null, fact.text + " ");
+      item.appendChild(openLink(fact.link, fact.href, "chat-ref"));
+      facts.appendChild(item);
+    });
+    seen.appendChild(facts);
+    var told = block(parent, "Qué recomienda la documentación");
+    if (found.checks.length) {
+      var steps = el("ol", "chat-checks");
+      found.checks.forEach(function (check) {
+        var item = el("li", null, check.text);
+        var cite = el("div", "muted small");
+        cite.appendChild(openLink(check.cite, check.href, "chat-cite"));
+        if (check.changes) {
+          cite.appendChild(document.createTextNode(
+            " · implica intervenir; zt-nms no lo ejecuta"));
+        }
+        item.appendChild(cite);
+        steps.appendChild(item);
+      });
+      told.appendChild(steps);
+    }
+    if (found.docs_note) { told.appendChild(el("p", "chat-docs-note", found.docs_note)); }
+    found.notes.forEach(function (text) { told.appendChild(el("p", "small chat-limit", text)); });
+    told.appendChild(el("p", "muted small",
+      [found.order_by, found.searched].filter(Boolean).join(" ")));
+    // asked what to check: the recommendations come first
+    if (found.advice_first) { parent.insertBefore(told, seen); }
+    var open = block(parent, "Qué falta verificar");
+    var gaps = el("ul", "chat-pending");
+    found.pending.forEach(function (text) { gaps.appendChild(el("li", null, text)); });
+    open.appendChild(gaps);
+  }
+
   function paintAnswer(parent, data) {
     var report = data.report;
     if (data.filter_text) {
       parent.appendChild(el("p", "muted small chat-filter", data.filter_text));
     }
-    parent.appendChild(el("p", "chat-summary", report.summary));
+    if (!data.diagnosis) {  // the three blocks are the answer: a summary would repeat them
+      parent.appendChild(el("p", "chat-summary", report.summary));
+    }
     // what the server counted, in plain words, stays in sight; the references fold below
     var told = report.claims.filter(function (c) { return c.text !== report.summary; });
-    if ((data.filter || data.alert_id) && told.length) {
+    if (data.diagnosis) {
+      paintDiagnosis(parent, data.diagnosis);
+    } else if ((data.filter || data.alert_id) && told.length) {
       var facts = el("ul", "chat-facts");
       told.filter(function (c) {
         return c.text.indexOf("Alerta #") !== 0 && c.text.indexOf("Trap de ") !== 0;

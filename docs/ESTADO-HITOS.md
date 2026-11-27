@@ -5,6 +5,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 
 ## Resumen general
 
+- **En desarrollo (2026-11-27):** diagnóstico de la alerta con documentación citada en el chat de Inicio (ADR-085, M15); posterior a `v0.16.0`; sin documentos reales probados.
 - **Certificada (2026-11-27):** `v0.16.0` (`ba8f3ca`), bundle SHA-256 `b125385d…47c9`; instalación limpia, actualización desde 0.15.4 y retorno a 0.15.4 en verde; **sin desplegar**. Detalle en `HANDOFF.md`.
 - **Aceptación (2026-11-27):** el usuario aceptó la demo **ronda4** (`zt-nms:ronda4-472e247`, sin tag ni bundle).
 - **Aceptación (2026-11-26):** el usuario aceptó `v0.15.4` para la POC tras revisar la demo. Fuera de la POC: PRTG; Zabbix opcional; M11 en pausa.
