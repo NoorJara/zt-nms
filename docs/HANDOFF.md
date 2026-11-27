@@ -32,6 +32,7 @@ revisión pendientes para Antigravity).
 ## Diagnóstico con documentación en el chat (2026-11-27, ADR-085) — en desarrollo, posterior a v0.16.0
 
 - **No está en `v0.16.0`** ni en su bundle, ni en la demo. Sin migraciones ni variables nuevas.
+- `make test` completo sobre `18eedb5` (2026-11-27): **1339 pasadas, 7 omitidas, 6 `e2e` excluidas**, 27 min 45 s.
 - «¿Qué pasó?» y «¿qué reviso primero y por qué?» sobre una alerta elegida responden «Qué se observó», «Qué recomienda la documentación»
   (frases literales con cita) y «Qué falta verificar». Código: `modules/ai/diagnosis.py`.
 - **Probado en :8480** con `llama3.1:8b`, Chromium escritorio y móvil, con y sin documento: `tests/browser/diagnosis_flow.py`; respuestas
