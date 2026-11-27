@@ -1,7 +1,8 @@
 """Diagnosis of the selected alarm in the home chat: «¿qué pasó?», «¿qué reviso primero?».
 
-Three blocks, built by the server: what zt-nms saved (alarm, last reading, date, link), what the
-incorporated documentation recommends and what is still unverified. Documents are reference: a
+Blocks built by the server, each with its source: what zt-nms saved (alarm, last reading or the
+traps received), what the loaded MIBs say those traps mean, why the alarm opened (the rule), what
+the incorporated documentation recommends and what is still unverified. Documents are reference: a
 recommendation is a sentence quoted from a page the operator can open, never text written by a
 model. With a model, it only picks and orders those quoted sentences by their ids. Documents are
 searched with the same full-text search and permission as the rest of zt-nms, by the alarm's type,
@@ -33,6 +34,7 @@ from ztnms.core.models import (
 from ztnms.modules.ai import alerts_view, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.model import (
+    CONFIRMED,
     FRESH_S,
     IMPORTED,
     INDETERMINATE,
@@ -42,6 +44,7 @@ from ztnms.modules.ai.model import (
     Report,
     verify,
 )
+from ztnms.modules.alerting import trap_engine, trap_view
 
 MAX_HITS = 20
 MAX_PAGES = 4
@@ -57,7 +60,20 @@ _ASKS = re.compile(
     r"|\bpor donde (empiezo|comienzo|parto)\b"
     r"|\bcomo (lo |la )?(diagnostico|soluciono|reviso|resuelvo|arreglo)\b"
     r"|\bcausas?\b|\bque (me )?recomiendas\b|\bpasos a seguir\b"
+    r"|\bpor que (se )?(abrio|genero|disparo|activo|creo|salto)\b"
+    r"|\bpor que (hay|existe|tenemos) (esta|esa|la) (alarma|alerta|falla)\b"
 )
+_WHY = re.compile(
+    r"\bpor que\b.{0,30}\b(abri|abre|gener|dispar|activ|cre[oa]|salt|alarma|alerta|falla)"
+)
+# what a type of alarm does NOT prove by itself
+HYPOTHESES = {
+    "macflap": (
+        "Un bucle de capa 2 es solo una hipótesis: lo guardado son traps de MAC flapping, que por "
+        "sí solos no lo demuestran."
+    ),
+}
+TRAPS_SHOWN = 3
 _ADVICE = re.compile(
     r"\brevis|\bcomprueb|\bcomprob|\bverific|\bempiez|\bcomienz|\bhago\b|\bhacer\b|\brecomien"
     r"|\bpasos\b|\bsolucion|\bdiagnos|\bresuelv|\barregl"
@@ -225,7 +241,7 @@ async def _readings(
 
 async def _observed(
     ctx: tools.Ctx, report: Report, found: Subject
-) -> tuple[list[dict[str, str]], list[str]]:
+) -> tuple[list[dict[str, str]], list[str], TrapStory]:
     alert, node = found.alert, found.node
     record = f"/m/alerting/alert/{alert.id}"
     shown: list[dict[str, str]] = []
@@ -286,6 +302,7 @@ async def _observed(
             pending.append(
                 f"Una lectura reciente de {name}: la guardada es de {_when(mon.last_at)}."
             )
+    from_traps = alert.source == "trap"
     if not readings:
         seen = f"Última observación de la alerta: {_when(alert.last_seen_at)}"
         value = alert.detail.get("state") or alert.value
@@ -294,41 +311,159 @@ async def _observed(
         say(seen + ".", alert.last_seen_at, record, f"Registro de la alerta #{alert.id}", "alert")
         age_s = int((ctx.now - alert.last_seen_at).total_seconds())
         stale = age_s > FRESH_S
-        pending.append("No hay una medición asociada a esta alerta que consultar.")
-    if alert.source == "trap":
-        await _traps(ctx, alert, say)
+        if not from_traps:
+            pending.append("No hay una medición asociada a esta alerta que consultar.")
+    story = TrapStory([], None, [])
+    if from_traps:
+        story = await _traps(ctx, report, found, say)
+        pending += story.pending
     present = {metric for metric, *_ in readings}
     for metric, name in RELATED.get(found.family.key if found.family else "", ()):
         if readings and metric not in present:
             pending.append(f"No se recolecta la {name} de este puerto.")
+    if from_traps:
+        stale = False  # its evidence is the traps: «still happening?» is said above
     if stale and alert.state != "resolved":
         pending.insert(
             0,
             "La alerta sigue abierta, pero sin una lectura reciente no se puede afirmar el estado "
             "actual.",
         )
-    return shown, pending
+    return shown, pending, story
 
 
-async def _traps(ctx: tools.Ctx, alert: Alert, say: Any) -> None:
-    ids = [v for k in ("events", "evidence") for v in (alert.detail.get(k) or [])
-           if isinstance(v, int)][-3:]  # fmt: skip
-    rows = await ctx.db.execute(
-        text(
-            "SELECT id, time, message FROM alert_event WHERE id = ANY(:ids) AND kind = 'trap' "
-            "ORDER BY time, id"
-        ),
-        {"ids": ids},
-    )
-    for trap in rows:
-        query = urlencode({"id": trap.id, "at": trap.time.isoformat()})
-        say(
-            f"Trap original {_when(trap.time)}: {safety.clean(trap.message)[:140]}",
-            trap.time,
-            f"/m/alerting/traps/event?{query}",
-            "Trap recibido",
-            "event",
+def _rule_why(ctx: tools.Ctx, report: Report, alert: Alert) -> dict[str, Any]:
+    """Why a metric rule opened it, from what the alarm itself keeps."""
+    line = f"La abrió la regla {alert.rule_key or 'no registrada'}."
+    if alert.detail.get("trigger") is not None:
+        line += (
+            f" Abre en {alert.detail['trigger']} y cierra en {alert.detail.get('recover')}"
+            + (f" {alert.detail['unit']}" if alert.detail.get("unit") else "")
+            + "."
         )
+    else:
+        line += " La alerta no guarda el umbral que se cruzó."
+    line = safety.clean(line)
+    href = f"/m/alerting/alert/{alert.id}"
+    e = ctx.ev("alerts", OBSERVED, line, "alert", alert.opened_at, href=href)
+    report.evidence.append(e)
+    report.claims.append(Claim(line, OBSERVED, PROBABLE, (e.id,)))
+    return {"text": line, "href": href, "link": f"Registro de la alerta #{alert.id}", "events": []}
+
+
+@dataclass(slots=True)
+class TrapStory:
+    """For an alarm built from traps: what they mean and why the rule opened it."""
+
+    meaning: list[dict[str, str]]
+    why: dict[str, Any] | None
+    pending: list[str]
+
+
+def _trap_href(trap: Any) -> str:
+    return f"/m/alerting/traps/event?{urlencode({'id': trap.id, 'at': trap.time.isoformat()})}"
+
+
+async def _traps(ctx: tools.Ctx, report: Report, found: Subject, say: Any) -> TrapStory:
+    alert = found.alert
+    story = TrapStory([], None, [])
+    denied = tools.denial(ctx, "traps")
+    if denied:
+        story.pending.append(denied)
+        return story
+    why = await trap_engine.explain(ctx.db, alert)
+    stored = [v for k in ("events", "evidence") for v in (alert.detail.get(k) or [])
+              if isinstance(v, int)]  # fmt: skip
+    opening = why["events"][-TRAPS_SHOWN:] if why else []
+    ids = list(dict.fromkeys([*opening, *stored[-(1 if why else TRAPS_SHOWN) :]]))
+    rows = (
+        await ctx.db.execute(
+            text(
+                "SELECT id, time, payload FROM alert_event WHERE id = ANY(:ids) "
+                "AND kind = 'trap' ORDER BY time, id"
+            ),
+            {"ids": ids},
+        )
+    ).all()
+    meanings = await trap_view.interpret(ctx.db, [r.payload or {} for r in rows])
+    equipment = tools.node_name(found.node) if found.node else "equipo no visible"
+    links: list[dict[str, str]] = []
+    for trap, meaning in zip(rows, meanings, strict=True):
+        part = ""
+        if why:
+            part = ", contó para abrirla" if trap.id in why["events"] else ", posterior"
+        line = safety.clean(f"Trap recibido {_when(trap.time)}{part}: {meaning.short(equipment)}.")[
+            :400
+        ]
+        say(line, trap.time, _trap_href(trap), "Trap recibido", "trap")
+        links.append({"text": f"{trap.time:%H:%M:%S} UTC{part}", "href": _trap_href(trap)})
+    if not rows:
+        story.pending.append("Los traps de esta alarma ya no están en la retención.")
+        return story
+    _meaning(ctx, report, story, rows[-1], meanings[-1])
+    if why:
+        line = safety.clean(why["words"] + (f" {why['note']}" if why["note"] else ""))
+        href = f"/m/alerting/trap-rules/{why['rule_id']}" if why["rule_id"] else ""
+        e = ctx.ev(
+            "alerts", OBSERVED, line, "traprule", alert.opened_at,
+            href=href or f"/m/alerting/alert/{alert.id}",
+            suspicious=safety.looks_like_instruction(line),
+        )  # fmt: skip
+        report.evidence.append(e)
+        if not e.suspicious:
+            report.claims.append(Claim(line, OBSERVED, CONFIRMED, (e.id,)))
+            story.why = {
+                "text": line,
+                "href": href,
+                "link": f"Abrir la regla «{safety.clean(why['rule_name'])}»" if href else "",
+                "events": [x for x, t in zip(links, rows, strict=True) if t.id in why["events"]],
+            }
+        if alert.state != "resolved":
+            story.pending.append(
+                "No consta el trap de recuperación: que la alarma siga abierta no demuestra que "
+                "el problema continúe ahora, y el silencio tampoco demuestra que terminó."
+            )
+    return story
+
+
+def _meaning(
+    ctx: tools.Ctx, report: Report, story: TrapStory, trap: Any, meaning: trap_view.Meaning
+) -> None:
+    """What the loaded MIBs say about the latest of those traps, each line with its definition."""
+    if "mibdb" not in ctx.modules or not ctx.can("mibdb.view"):
+        story.pending.append("El significado según las MIB: la base de MIB no está disponible.")
+        return
+
+    def say(line: str, href: str, link: str) -> None:
+        line = safety.clean(line)[:700]
+        e = ctx.ev(
+            "mibdb", IMPORTED, line, "mib", None, href=href,
+            suspicious=safety.looks_like_instruction(line),
+        )  # fmt: skip
+        report.evidence.append(e)
+        if not e.suspicious:
+            report.claims.append(Claim(line, IMPORTED, INDETERMINATE, (e.id,)))
+            story.meaning.append({"text": line, "href": href, "link": link})
+
+    if meaning.symbol:
+        say(
+            f"{meaning.symbol}: {meaning.description or 'la MIB no trae descripción.'}",
+            meaning.href,
+            "Definición en la MIB",
+        )
+    else:
+        story.pending.append(f"Ninguna MIB cargada define la notificación {meaning.oid}.")
+    for v in meaning.variables:
+        if v.plumbing:
+            continue
+        if v.symbol:
+            say(
+                f"{v.name} = {v.value}. {v.description or 'La MIB no trae descripción.'}",
+                v.href,
+                v.symbol,
+            )
+        else:
+            story.pending.append(f"{v.oid} = {v.value}: {v.limit}")
 
 
 # --- what the documentation recommends --------------------------------------------------------
@@ -529,7 +664,10 @@ async def diagnose(
     alert = found.alert
     report = Report(scope={"chat": True, "alert_id": alert.id}, summary="")
     report.provider = "rules"
-    observed, pending = await _observed(ctx, report, found)
+    observed, pending, story = await _observed(ctx, report, found)
+    asked = alert_query.plain(question)
+    why_asked = _WHY.search(asked) is not None
+    why = story.why or (_rule_why(ctx, report, alert) if why_asked else None)
     node = found.node
     searched = [f"tipo {found.type_label}"]
     if node is not None:
@@ -566,7 +704,8 @@ async def diagnose(
             )
         elif model and backend is not None:
             try:
-                picked = await _order(backend, question, [o["text"] for o in observed], candidates)
+                facts = [o["text"] for o in [*([why] if why else []), *observed]]
+                picked = await _order(backend, question, facts, candidates)
             except InferenceError as exc:
                 report.missing.append(f"El modelo no intervino: {exc}.")
             else:
@@ -597,6 +736,9 @@ async def diagnose(
                 "changes": bool(_CHANGES.search(alert_query.plain(candidate.text))),
             }
         )
+    hypothesis = HYPOTHESES.get(found.family.key) if found.family else None
+    if hypothesis:
+        pending.append(hypothesis)
     limits = list(dict.fromkeys(c.limit for c in chosen if c.limit))
     if checks:
         pending.append(
@@ -606,8 +748,10 @@ async def diagnose(
         pending.append("Un procedimiento documentado para distinguir las causas posibles.")
     pending += limits
     verify(report)
-    advice = _ADVICE.search(alert_query.plain(question))
-    if advice and checks:
+    advice = None if why_asked else _ADVICE.search(asked)
+    if why_asked and why:
+        report.summary = why["text"]
+    elif advice and checks:
         report.summary = (
             f"Primero, según la documentación: {checks[0]['text']} ({checks[0]['cite']})"
         )
@@ -617,14 +761,26 @@ async def diagnose(
         report.summary = observed[0]["text"] if observed else "No hay datos de esta alerta."
     if not checks:
         report.confidence = "insufficient"
-    report.tools = ["alerts", *([] if denied or topic is None else ["docs"])]
+    report.tools = [
+        "alerts",
+        *(["mibdb"] if story.meaning else []),
+        *([] if denied or topic is None else ["docs"]),
+    ]
+    # the block that answers the question first
+    order = ["observed", "meaning", "why", "told"]
+    if why_asked:
+        order = ["why", "observed", "meaning", "told"]
+    elif advice:
+        order = ["told", "observed", "meaning", "why"]
     report.scope = {
         "chat": True,
         "alert_id": alert.id,
         "link": f"/m/alerting/alert/{alert.id}",
         "filter_text": f"Contexto: alerta #{alert.id}",
         "diagnosis": {
-            "advice_first": advice is not None,
+            "order": [*order, "open"],
+            "why": why,
+            "meaning": story.meaning,
             "observed": observed,
             "checks": checks,
             "order_by": order_by,

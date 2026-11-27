@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,10 @@ from tests.integration.test_trap_rules_web import (
     _nodes,
 )
 from tests.integration.webtools import client_for, login, make_user, run
+from ztnms.core import doc_index, documents
 from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.models import Document
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.modules.mibdb import resolver
@@ -161,3 +165,105 @@ def test_why_the_alarm_opened_and_which_receptions_did_it(settings: Settings) ->
         # editing the rule later does not rewrite why this alarm opened
         client.post(rule_url, data=_form(csrf, count="9"))
         assert "pide 3 traps" in client.get(f"/m/alerting/alert/{alarm.id}").text
+
+
+GUIDE = Path(__file__).resolve().parents[2] / "lab" / "diag" / "sintetico-guia-mac-flapping.txt"
+QUESTIONS = ("¿Qué pasó?", "¿Por qué se abrió?", "¿Qué reviso primero y por qué?")
+
+
+def _drop_guide(settings: Settings, title: str) -> None:
+    async def go() -> None:
+        async with session(settings) as db:
+            await db.execute(delete(Document).where(Document.title == title))
+            await db.commit()
+
+    run(go())
+
+
+def _guide(settings: Settings, title: str) -> None:
+    async def go() -> None:
+        engine = create_engine(settings, pool_size=2)
+        factory = create_session_factory(engine)
+        try:
+            async with factory() as db:
+                text = GUIDE.read_text(encoding="utf-8") + f"\n{title}\n"
+                doc = await documents.store(
+                    db, filename="guia.txt", content=text.encode(), title=title,
+                    tags="sintetico", uploaded_by=None, max_bytes=1_000_000,
+                    metadata={"doc_type": "troubleshooting", "language": "es"},
+                )  # fmt: skip
+                await db.commit()
+            assert await doc_index.process_document(factory, doc.id) == "done"
+        finally:
+            await engine.dispose()
+
+    run(go())
+
+
+def test_the_chat_traces_each_answer_to_trap_mib_rule_and_document(settings: Settings) -> None:
+    _nodes(settings)
+    _import(settings)
+    admin = make_user(settings, UserRole.ADMIN, tag="a")
+    sender = Sender(settings)
+    title = f"tw SINTÉTICO guía MAC flapping {uuid.uuid4().hex[:8]}"
+    with client_for(settings, load_modules(MODS)) as client:
+        csrf = login(client, admin)
+        made = client.post("/m/alerting/trap-rules", data=_form(csrf, count="3"))
+        rule_url = made.headers["location"].split("?")[0]
+        client.post(f"{rule_url}/activate", data={"csrf_token": csrf})
+        for _ in range(4):
+            sender.send()
+        [alarm] = _alarms(settings)
+
+        def ask(question: str) -> dict[str, Any]:
+            r = client.post(
+                "/api/v1/ai/chat",
+                json={"question": question, "alert_id": alarm.id, "mode": "rules"},
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert r.status_code == 200, r.text
+            return r.json()
+
+        _guide(settings, title)
+        try:
+            what, why, check = (ask(q) for q in QUESTIONS)
+            for answer in (what, why, check):
+                assert answer["alert_id"] == alarm.id
+            assert what["diagnosis"]["order"][0] == "observed"
+            assert why["diagnosis"]["order"][0] == "why"
+            assert check["diagnosis"]["order"][0] == "told"
+            assert why["report"]["summary"].startswith("La regla «MAC flapping recurrente» pide 3")
+            seen = " ".join(o["text"] for o in what["diagnosis"]["observed"])
+            assert seen.count("contó para abrirla") == 3
+            assert seen.count("posterior") == 1
+            assert "sztMacAddress=00:11:22:33:44:aa" in seen
+            assert "medición" not in " ".join(what["diagnosis"]["pending"])
+            pending = " ".join(why["diagnosis"]["pending"])
+            assert "solo una hipótesis" in pending
+            assert "recuperación" in pending
+            # every source opens and holds what was said
+            for line in what["diagnosis"]["meaning"]:
+                said = line["text"].split(". ", 1)[-1].split(": ", 1)[-1]
+                assert said[:60] in client.get(line["href"]).text
+            rule = client.get(why["diagnosis"]["why"]["href"]).text
+            assert "lleguen 3 veces en 5 min" in rule
+            assert len(why["diagnosis"]["why"]["events"]) == 3
+            for event in why["diagnosis"]["why"]["events"]:
+                assert "sztMacFlapping" in client.get(event["href"]).text
+            checks = check["diagnosis"]["checks"]
+            assert len(checks) == 4
+            for item in checks:
+                assert title in item["cite"]
+                page = re.sub(r"<[^>]+>", "", client.get(item["href"]).text)
+                assert item["text"] in " ".join(page.split())
+            assert "BGP" not in " ".join(c["text"] for c in checks)
+        finally:
+            _drop_guide(settings, title)
+
+        bare = ask(QUESTIONS[2])
+        assert bare["diagnosis"]["checks"] == []
+        assert "No hay documentación" in bare["diagnosis"]["docs_note"]
+        assert title not in str(bare)
+        assert bare["diagnosis"]["observed"]
+        assert bare["diagnosis"]["why"]
+        assert "solo una hipótesis" in " ".join(bare["diagnosis"]["pending"])

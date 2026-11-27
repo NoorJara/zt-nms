@@ -36,6 +36,7 @@ from ztnms.modules.ai.model import (
     Report,
     verify,
 )
+from ztnms.modules.alerting import trap_view
 
 MAX_OPTIONS = 200
 MAX_DOWN = 8
@@ -605,16 +606,22 @@ async def alert_answer(ctx: tools.Ctx, alert: Alert) -> Report:
     traps = (
         await ctx.db.execute(
             text(
-                "SELECT id, time, message FROM alert_event WHERE id = ANY(:ids) "
+                "SELECT id, time, payload FROM alert_event WHERE id = ANY(:ids) "
                 "AND kind = 'trap' ORDER BY time, id"
             ),
             {"ids": ids},
         )
     ).all()
-    for trap in traps:
+    meanings = await trap_view.interpret(ctx.db, [t.payload or {} for t in traps])
+    node = await ctx.db.get(Node, alert.node_id) if alert.node_id else None
+    equipment = (
+        tools.node_name(node) if node and ctx.can("core.inventory.view") else "equipo no visible"
+    )
+    for trap, meaning in zip(traps, meanings, strict=True):
         query = urlencode({"id": trap.id, "at": trap.time.isoformat()})
         say(
-            f"Trap original {trap.time:%Y-%m-%d %H:%M:%S} UTC: {safety.clean(trap.message)[:140]}",
+            f"Trap original {trap.time:%Y-%m-%d %H:%M:%S} UTC: "
+            f"{safety.clean(meaning.short(equipment))[:200]}",
             trap.time,
             f"/m/alerting/traps/event?{query}",
             "event",

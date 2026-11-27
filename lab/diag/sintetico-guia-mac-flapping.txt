@@ -1,0 +1,12 @@
+DOCUMENTO SINTÉTICO DE PRUEBA DE zt-nms. No es documentación de ningún fabricante.
+
+MAC flapping informado por un equipo
+
+1. Revise en la tabla de direcciones MAC del equipo entre qué puertos se mueve la dirección en esa VLAN, porque el aviso de la trampa no identifica por sí solo las dos interfaces.
+2. Compruebe el estado de spanning tree de la VLAN, porque un cambio de topología o un puerto en estado inesperado puede explicar el movimiento.
+3. Identifique qué hay conectado en esos puertos, porque un servidor con dos tarjetas, una máquina virtual migrada o una agregación mal armada también mueven una MAC sin que exista un bucle.
+4. Verifique si hay tráfico de broadcast anormal en la VLAN antes de tratarlo como un bucle, porque el MAC flapping solo no lo demuestra.
+
+Sesión BGP caída
+
+1. Revise el estado del vecino BGP.

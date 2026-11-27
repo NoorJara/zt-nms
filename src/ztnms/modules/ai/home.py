@@ -24,6 +24,9 @@ SOURCE_LABELS = {
     "event": "registro de eventos",
     "sample": "muestras recolectadas",
     "monitored_item.last_text": "última lectura del ítem",
+    "trap": "trap recibido",
+    "mib": "MIB cargada",
+    "traprule": "regla de trap",
 }
 SOURCE_PAGES = {
     "alert": "/m/alerting/",

@@ -38,16 +38,37 @@
     parent.appendChild(part);
     return part;
   }
-  // the diagnosis of one alarm: observed, documented checks (each with its page) and unverified
-  function paintDiagnosis(parent, found) {
-    var seen = block(parent, "Qué se observó");
-    var facts = el("ul", "chat-observed");
-    found.observed.forEach(function (fact) {
+  function factList(part, cls, facts) {
+    var list = el("ul", cls);
+    facts.forEach(function (fact) {
       var item = el("li", null, fact.text + " ");
-      item.appendChild(openLink(fact.link, fact.href, "chat-ref"));
-      facts.appendChild(item);
+      if (fact.href) { item.appendChild(openLink(fact.link, fact.href, "chat-ref")); }
+      list.appendChild(item);
     });
-    seen.appendChild(facts);
+    part.appendChild(list);
+  }
+  // the diagnosis of one alarm, each block with its source: observed, meaning (MIB), why (rule),
+  // documented checks (each with its page) and what is unverified
+  function paintDiagnosis(parent, found) {
+    var parts = {};
+    var seen = parts.observed = block(parent, "Qué se observó");
+    factList(seen, "chat-observed", found.observed);
+    if (found.meaning.length) {
+      parts.meaning = block(parent, "Qué significa según la MIB");
+      factList(parts.meaning, "chat-meaning", found.meaning);
+    }
+    if (found.why) {
+      parts.why = block(parent, "Por qué se abrió");
+      factList(parts.why, "chat-why", [found.why]);
+      if (found.why.events.length) {
+        var from = el("p", "small chat-why-events", "Recepciones que contaron: ");
+        found.why.events.forEach(function (event, i) {
+          if (i) { from.appendChild(document.createTextNode(" · ")); }
+          from.appendChild(openLink(event.text, event.href, "chat-ref"));
+        });
+        parts.why.appendChild(from);
+      }
+    }
     var told = block(parent, "Qué recomienda la documentación");
     if (found.checks.length) {
       var steps = el("ol", "chat-checks");
@@ -68,12 +89,15 @@
     found.notes.forEach(function (text) { told.appendChild(el("p", "small chat-limit", text)); });
     told.appendChild(el("p", "muted small",
       [found.order_by, found.searched].filter(Boolean).join(" ")));
-    // asked what to check: the recommendations come first
-    if (found.advice_first) { parent.insertBefore(told, seen); }
-    var open = block(parent, "Qué falta verificar");
+    parts.told = told;
+    var open = parts.open = block(parent, "Qué falta verificar");
     var gaps = el("ul", "chat-pending");
     found.pending.forEach(function (text) { gaps.appendChild(el("li", null, text)); });
     open.appendChild(gaps);
+    // the block that answers the question first
+    found.order.forEach(function (name) {
+      if (parts[name]) { parent.appendChild(parts[name]); }
+    });
   }
 
   function paintAnswer(parent, data) {
