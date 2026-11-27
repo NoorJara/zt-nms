@@ -29,6 +29,27 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## v0.16.0 certificada (2026-11-27) — sin desplegar
+
+- **Tag `v0.16.0`** sobre `ba8f3ca`. Bundle `dist/zt-nms-0.16.0-offline.tar.gz` (1 102 093 521 bytes, SHA-256
+  `b125385dea524e9c2787b03139f75f4c406b7bee095380174b4e98a7b7a847c9`; `MANIFEST.json`: commit `ba8f3ca2f054…`, imagen
+  `sha256:ccf8be38c6b6…`). **Ni dev ni la demo lo ejecutan**; desplegarlo en la POC espera decisión del usuario.
+- **Qué cubre cada prueba:**
+  | Prueba | Sobre | Resultado |
+  |---|---|---|
+  | `make test` completo | commit `a0a6a16` | 1321 pasadas, 7 omitidas, 6 `e2e` excluidas (la pasada anterior tuvo 1 fallo de temporización en `test_counter_wrap_reset_and_reboot_over_polls`; no se corrigió) |
+  | `make lint` | `ba8f3ca` | en verde |
+  | Instalación limpia, respaldo y restauración | bundle `b125385d…` | PASS; resumen al ingresar `False`, login a Inicio |
+  | Actualización desde 0.15.4 (`86939e58…`) | bundle `b125385d…` | PASS; `ZTNMS_AI_BRIEFING_ON_LOGIN` `True` antes y después, login al resumen |
+  | Retorno a 0.15.4 (bajar 0038 y reinstalar) | servidor actualizado con `b125385d…` | sano, 0037, mismos conteos (4 usuarios, 2 SNMP, 1 documento, 2 nodos), credenciales descifran |
+- De `a0a6a16` a `ba8f3ca` solo cambian `docs/INSTALL.md`, `scripts/test*.sh` y `tests/e2e/test_installed.py` (nada del producto).
+- Descartados en `dist/descartados/`: bundle de `a0a6a16` (la prueba de actualización exigía Inicio tras el login) y de `9af4295`
+  (actualización interrumpida por el límite de tiempo de la herramienta, código 137).
+- La actualización necesita unos 10 GB libres mientras corre (quedaron 4,5 de 14 GB).
+- El tag no está sobre el commit que sube la versión (`a0a6a16`) porque las correcciones de prueba y de `INSTALL.md` van después.
+- **Pendiente:** revisión de Antigravity de la migración 0038 y del receptor; traps reales; actualización desde 0.14.0 no probada
+  con este bundle.
+
 ## Inicio ajustado y cero LLDP (2026-11-27, ADR-084 adenda) — aceptado en la demo el 2026-11-27
 
 - **Aceptación visual (2026-11-27):** el usuario **aceptó la demo ronda4** (`zt-nms:ronda4-472e247`). Es la versión aceptada en la demo:
