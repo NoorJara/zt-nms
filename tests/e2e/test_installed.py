@@ -229,7 +229,19 @@ def check_alerting(admin: httpx.Client) -> None:
     assert page.status_code == 200
     assert "cpu.usage" in page.text  # alerts/default.yaml travelled in the image
     assert admin.get("/m/alerting/traps").status_code == 200
+    check_trap_rules(admin)
     assert "Alertas activas" in admin.get("/ui/home/panels").text
+
+
+def check_trap_rules(admin: httpx.Client) -> None:
+    """ADR-084 on an installed system: the rules page reads the tables of migration 0038 and the
+    alerts screen with filters answers."""
+    rules = admin.get("/m/alerting/trap-rules")
+    assert rules.status_code == 200, rules.text
+    assert admin.get("/m/alerting/trap-rules/new").status_code == 200
+    history = admin.get("/m/alerting/", params={"view": "history"})
+    assert history.status_code == 200
+    assert 'id="alerts-form"' in history.text
 
 
 def check_assistant(
@@ -497,6 +509,10 @@ def test_data_after_upgrade(base_url: str) -> None:
     assert os.environ["ZTNMS_E2E_OLD_VERSION"] in versions
     assert os.environ["ZTNMS_E2E_NEW_VERSION"] in versions
     assert about["migrations"]["up_to_date"]
+
+    if "alerting" in ready["modules"]:
+        check_trap_rules(admin)
+        assert 'id="home-head"' in admin.get("/").text
 
     # New schema (0003 inventory) works on the upgraded database; new modules were enabled.
     check_inventory(admin, _csrf(admin.get("/").text))
