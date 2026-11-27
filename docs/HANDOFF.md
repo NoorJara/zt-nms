@@ -29,9 +29,32 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
-## Diagnóstico con documentación en el chat (2026-11-27, ADR-085) — en desarrollo, posterior a v0.16.0
+## v0.17.0 certificada (2026-11-27) — sin desplegar
 
-- **No está en `v0.16.0`** ni en su bundle, ni en la demo. Sin migraciones ni variables nuevas.
+- **Tag `v0.17.0`** sobre `c302507` (el commit que sube la versión). Bundle `dist/zt-nms-0.17.0-offline.tar.gz` (1 102 119 660 bytes,
+  SHA-256 `765280f7146ae1ece88557cb290a1001119b652ef345c05cac87155e14d61c0a`; `MANIFEST.json`: commit `c302507b4fd4…`, imagen
+  `sha256:e65b50044522…`). Agrega sobre `v0.16.0` el diagnóstico documental (ADR-085); sin migraciones, módulos ni variables nuevas.
+  El usuario aceptó el diagnóstico probado en dev (2026-11-27). **La instalación en el servidor de la POC espera su autorización.**
+  `v0.16.0` y su bundle se conservan como referencia; la demo sigue en `zt-nms:ronda4-472e247`.
+- **Qué cubre cada prueba:**
+  | Prueba | Sobre | Resultado |
+  |---|---|---|
+  | `make lint` y `make test` completo | commit `c302507` | en verde: 1339 pasadas, 7 omitidas, 6 `e2e` excluidas, 27 min 55 s |
+  | Instalación limpia, respaldo y restauración | bundle `765280f7…` | PASS en el segundo intento (ver abajo); resumen al ingresar `False` |
+  | Actualización desde 0.16.0 (`b125385d…`) | bundle `765280f7…` | PASS; datos y credenciales conservados, resumen al ingresar `False` antes y después |
+  | Retorno a 0.16.0 (instalador de 0.16.0) | servidor actualizado con `765280f7…` | sano, 0038, mismos conteos (4 usuarios, 2 SNMP, 1 documento, 2 nodos), credenciales descifran |
+  | Diagnóstico desde Inicio con `llama3.1:8b`, Chromium escritorio y móvil | instalación nueva del bundle `765280f7…` | 0 fallos con y sin documento sintético; la cita abre la sección que contiene la frase |
+- **Primer intento de instalación limpia, fallido:** la prueba `e2e` genera al azar la etiqueta de un PDF escaneado; `ZTSCANWBKB` se lee
+  como `ZTSCANWBKEB` (reproducido igual en las imágenes 0.17.0 y 0.16.0). Se repitió sobre el mismo bundle sin cambiar código ni prueba.
+  **Pendiente:** que la prueba no dependa de una etiqueta que el OCR pueda leer mal.
+- **Cómo se llegó a Ollama:** el servidor de prueba no tiene internet; un contenedor temporal `zt-test-ollama-relay` reenvió solo
+  `ollama-general:11434` y se eliminó al terminar. Se configuró con `ZTNMS_AI_*` en el `.env` de la instalación de prueba.
+- Capturas de la instalación del bundle: `docs/capturas/diagnostico-documental/bundle-0.17.0/`.
+- **Sin probar en este bundle:** actualización desde 0.15.4 o anteriores; manuales reales de óptica; equipos reales.
+
+## Diagnóstico con documentación en el chat (2026-11-27, ADR-085) — incluido en v0.17.0
+
+- **No está en `v0.16.0`** ni en su bundle, ni en la demo; sí en `v0.17.0`. Sin migraciones ni variables nuevas.
 - `make test` completo sobre `18eedb5` (2026-11-27): **1339 pasadas, 7 omitidas, 6 `e2e` excluidas**, 27 min 45 s.
 - «¿Qué pasó?» y «¿qué reviso primero y por qué?» sobre una alerta elegida responden «Qué se observó», «Qué recomienda la documentación»
   (frases literales con cita) y «Qué falta verificar». Código: `modules/ai/diagnosis.py`.

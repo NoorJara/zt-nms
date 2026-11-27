@@ -687,6 +687,7 @@ registran en su propio apartado.
   reglas de traps del operador (una recepción, N en ventana o umbral numérico; agrupación; recuperación; vista previa; activación).
 - **Aceptado (2026-11-27):** demo ronda4 (Inicio, tabla y chat), con aceptación visual del usuario.
 - **Certificado (2026-11-27):** `v0.16.0` con instalación limpia, actualización desde 0.15.4 y retorno ensayado; sin desplegar.
+- **Certificado (2026-11-27):** `v0.17.0` suma el diagnóstico documental del chat (ADR-085); sin desplegar.
 - **Pendiente:** validar OID y varbinds Huawei reales con capturas autorizadas; reglas sobre traps v1/v3 (M7b);
   permisos por sitio (no existen).
 
