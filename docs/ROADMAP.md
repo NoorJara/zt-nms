@@ -681,6 +681,13 @@ registran en su propio apartado.
 - Reutilizar lo que ya existe: estado de sitio por nodos medidos (`core/site_status.py`, ADR-048: un sitio está «caído» solo si todos sus nodos medidos lo están), impacto de un nodo vía LLDP (`core/impact.py`) y las asociaciones de transporte del grafo externo (M12/M13). La cobertura es un dato **nuevo** que hoy no existe en el modelo: se define y valida con datos reales antes de implementarla (no se supone).
 **Terminado cuando:** con nodos de laboratorio de distintas tecnologías en un sitio, la vista muestra la afectación por tecnología al caer cada uno, y solo declara «sitio caído» cuando ninguna tecnología tiene equipo en servicio y la cobertura vecina no lo cubre; los casos intermedios se dicen como tales.
 
+## Operación de fallas y reglas de traps (ADR-084, transversal a M5, M15 y M17) ◐
+
+- **Hecho (2026-11-26, dev):** filtro de alarmas por tipo en chat, Inicio y Alertas; panel único «Resumen de red y asistente»;
+  reglas de traps del operador (una recepción, N en ventana o umbral numérico; agrupación; recuperación; vista previa; activación).
+- **Pendiente:** aceptación visual; validar OID y varbinds Huawei reales con capturas autorizadas; reglas sobre traps v1/v3 (M7b);
+  permisos por sitio (no existen); bundle, instalación limpia y actualización desde 0.15.4.
+
 ## Pendientes transversales
 
 **Estado al 2026-11-26:** `make test` completo pasa (1284 pasadas, 7 omitidas) y `make test-volume` pasa. El detalle, las causas

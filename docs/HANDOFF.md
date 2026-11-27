@@ -29,6 +29,31 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev, pendiente de revisión
+
+Commits: `a10b40c` (chat de alarmas por tipo), `54dcc86` (panel único en Inicio), `503b613` (reglas de traps, migración 0038),
+`d713989` y `70d5aed` (ajustes tras la revisión). Sin versión ni bundle. **La demo no se tocó** (sigue en `zt-nms:ronda2-093d0b3`,
+esquema 0037); punto de retorno aceptado: `v0.15.4`.
+
+- `make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
+- **Causa del error LLDP:** no existía filtro por tipo en ninguna capa (interpretación, herramienta y consulta), así que «¿Hay fallas
+  LLDP?» devolvía las 61 alarmas; y «¿Pero son solo LLDP?», sin la palabra «falla» ni contexto, caía en la ruta general («Datos
+  insuficientes»).
+- **Comprobado contra la demo en solo lectura** (contenedor de un solo uso con el código nuevo y `SET TRANSACTION READ ONLY`, modelo
+  `llama3.1:8b`, rol administrador, toda la red, 2026-11-26 23:25 y 23:32 UTC): 61 abiertas; LLDP = «Datos insuficientes» (0 registradas
+  y ninguna regla puede generarlas), con el desglose BGP 50, Interfaz 9, Pseudowire 1, Óptica 1; «¿Y las de BGP?» = 50. SQL
+  independiente (23:26 UTC): `default:bgp-down` 50, `default:if-down` 9, `device:alarm-low` 1, `default:pw-down` 1; 0 LLDP.
+- **Menú:** Monitoreo → Alertas → pestaña «Eventos y reglas de traps» (Traps recibidos · Reglas de traps · Correlación de loops L2).
+- **Fixture sintético:** `lab/traps/synthetic_fixture.py` (`seed`, `send`, `recover`, `remove`; sitio «SINTETICO-traps», equipos
+  `198.18.99.1/.2`, OID inventados bajo `1.3.6.1.4.1.99999.7`). Alimenta el receptor real sin red:
+  `docker exec -i zt-trapd python - send --count 1 < lab/traps/synthetic_fixture.py`.
+- **Recorridos Chromium:** `tests/browser/trap_rules_flow.py` (fases `create`, `below`, `alarm`, `recovered`) y
+  `tests/browser/web_round_flow.py`.
+- **Pendiente:** validar con capturas autorizadas los OID y varbinds reales de Huawei (MAC flapping); traps v1/v3; permisos por sitio
+  (hoy el alcance lo elige quien pregunta, el permiso es por rol); revisión de Antigravity de la migración 0038 y del receptor.
+- **Volver atrás en dev:** `zt-nms:0.15.4` con `docker-compose.release.yml`; el esquema queda en 0038 (la migración solo añade dos
+  tablas, que 0.15.4 no usa; **no probado** arrancar 0.15.4 sobre 0038: el migrador podría rechazar una revisión que no conoce).
+
 ## Repositorio
 
 - Rama `main`, **sin remoto configurado** (el usuario lo agregará). Cuando exista: `git remote add origin <url>`,
@@ -71,7 +96,7 @@ revisión pendientes para Antigravity).
   (`MANIFEST.json`: commit `8068375d…`). `make test-install` PASS y `make test-upgrade` PASS desde `0.15.2` y desde `0.14.0` (las tres con
   código 0). **Sin certificar:** actualización desde 0.12.0, rollback de versión, interrupción abrupta durante la restauración.
 - `ZTNMS_MODULES` de fábrica: `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting,ai`
-  (`make check-env` compara con el `.env`). Cadena Alembic del núcleo hasta `0037`.
+  (`make check-env` compara con el `.env`). Cadena Alembic del núcleo hasta `0037` en `v0.15.4` (`0038` en `main`, ADR-084).
 
 ## Entornos (2026-11-26)
 

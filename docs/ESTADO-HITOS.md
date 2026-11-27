@@ -55,6 +55,15 @@ fallas hecho por el servidor (ADR-083, adenda). `make test` completo sobre `086f
 excluidas, código 0**, 26 min 55 s; Chromium 61/61. En la demo, con el modelo: chat = pantalla de Alertas en toda la red (61) y en dos sitios
 (6 y 52). Capturas en `docs/capturas/ronda-web-2/`. Punto de retorno: `v0.15.4`.
 
+## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev, pendiente de revisión
+
+Chat de alarmas filtrado por tipo, alcance, estado y ventana (cero verificado, datos insuficientes y error se distinguen); Inicio con un
+panel único; reglas de traps del operador con vista previa, activación auditada, alarma con evidencia, recuperación y preguntas desde el
+chat. Amplía M5 (alertas y traps), M15 (asistente) y deja M17 dentro de «Eventos y reglas de traps». Probado con fixtures sintéticos y,
+en solo lectura, contra los datos de la demo (LLDP). **No probado con equipos ni traps reales** (faltan OID Huawei con capturas
+autorizadas). Migración 0038. Sin versión ni bundle; demo sin tocar.
+`make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
+
 ## Salud de las pruebas (medida el 2026-11-26 sobre `64c9b08`)
 
 - **`make test` completo pasa:** 1284 pasadas, 7 omitidas, 6 excluidas (`e2e`, que corren con el bundle instalado), 26 min 24 s,
