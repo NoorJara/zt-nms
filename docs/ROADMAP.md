@@ -685,7 +685,8 @@ registran en su propio apartado.
 
 - **Hecho (2026-11-26, dev):** filtro de alarmas por tipo en chat, Inicio y Alertas; panel único «Resumen de red y asistente»;
   reglas de traps del operador (una recepción, N en ventana o umbral numérico; agrupación; recuperación; vista previa; activación).
-- **Pendiente:** aceptación visual; validar OID y varbinds Huawei reales con capturas autorizadas; reglas sobre traps v1/v3 (M7b);
+- **Aceptado (2026-11-27):** demo ronda4 (Inicio, tabla y chat), con aceptación visual del usuario.
+- **Pendiente:** validar OID y varbinds Huawei reales con capturas autorizadas; reglas sobre traps v1/v3 (M7b);
   permisos por sitio (no existen); bundle, instalación limpia y actualización desde 0.15.4.
 
 ## Pendientes transversales

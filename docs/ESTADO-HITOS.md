@@ -5,6 +5,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 
 ## Resumen general
 
+- **Aceptación (2026-11-27):** el usuario aceptó la demo **ronda4** (`zt-nms:ronda4-472e247`, sin tag ni bundle).
 - **Aceptación (2026-11-26):** el usuario aceptó `v0.15.4` para la POC tras revisar la demo. Fuera de la POC: PRTG; Zabbix opcional; M11 en pausa.
 - **Versión vigente:** `v0.15.4` (clave del asistente por destino efectivo y log de ntfy con código HTTP; PRTG queda fuera de la POC y su hallazgo pendiente; ADR-082, adenda final). Bundle `v0.15.4`: SHA-256 `86939e58c8d5f3b013a8f439b5e13bdd65edb1530d0ab49901167bcf30652947`; instalación limpia y actualización desde 0.15.3 PASS; desplegada en dev y demo con la imagen del propio bundle. Antes: `v0.15.3` (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y fija la conexión a ella; hallazgo alto de la revisión de Antigravity). Bundle `v0.15.3`: SHA-256 `4d9de853713419b1656167fc1bfb269b5646aca4d52a21e18c125227ec79920c`; instalación limpia y actualización desde 0.15.2 y 0.14.0 PASS; dev y demo ejecutan la imagen del propio bundle. Antes: `v0.15.2` (las llamadas salientes con credencial —Zabbix/PRTG, motor del asistente y ntfy— no siguen redirecciones; ADR-082, adendas finales). `v0.15.0` y `v0.15.1` (certificadas) conservan el defecto en lo que no corrigieron. Bundle `v0.15.1`: SHA-256 `d7e216fb…2b27dc`. Bundle `v0.15.2`: SHA-256 `24c21b9f42c42438e3d659551bf376b33efdfe73deb26acb9e16046e1cb9ca80`; instalación limpia y actualización desde 0.15.1 y 0.14.0 PASS; dev y demo desplegados con ella. `v0.14.0` queda intacto sobre `730c19e` (su bundle tiene
   SHA-256 registrado y no se mueve).
@@ -42,7 +43,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 
 No existen M19 ni sufijos como M0b–M4b, M6b o M7a. Solo hay M5b (topología web, absorbido por M7) y M7b.
 
-## Ronda web (2026-11-26, ADR-083) — pendiente de aceptación visual
+## Ronda web (2026-11-26, ADR-083) — incluida en ronda4, aceptado en la demo el 2026-11-27
 
 Inicio como estado de la red (fallas, pregunta a la IA, resumen), menú persistente y grupo «IA / ML». En `main` y en dev (:8480),
 **sin versión ni bundle**; la demo sigue en `v0.15.4`. Chromium sobre un escenario aislado con datos sintéticos
@@ -50,22 +51,24 @@ Inicio como estado de la red (fallas, pregunta a la IA, resumen), menú persiste
 `docs/capturas/ronda-web/`. No probado: el chat con un modelo real, ni con datos reales. `make test` sobre `4138f18`: 1290
 pasadas, 7 omitidas, 6 excluidas (`e2e`), 26 min 36 s. Desplegada en dev el 2026-11-26.
 
-**Corrección (2026-11-26, `093d0b3`; en dev y demo, pendiente de aceptación visual):** panel único al final de Inicio y recuento de
+**Corrección (2026-11-26, `093d0b3`; en dev y demo; incluida en la ronda4 aceptada):** panel único al final de Inicio y recuento de
 fallas hecho por el servidor (ADR-083, adenda). `make test` completo sobre `086fcdc` (incluye todo el código que corre en dev y demo): **1295 pasadas, 7 omitidas, 6 `e2e`
 excluidas, código 0**, 26 min 55 s; Chromium 61/61. En la demo, con el modelo: chat = pantalla de Alertas en toda la red (61) y en dos sitios
 (6 y 52). Capturas en `docs/capturas/ronda-web-2/`. Punto de retorno: `v0.15.4`.
 
-## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev y demo, pendiente de aceptación visual
+## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev y demo (Inicio y chat aceptados con ronda4)
 
 Chat de alarmas filtrado por tipo, alcance, estado y ventana (cero verificado, datos insuficientes y error se distinguen); Inicio con un
 panel único; reglas de traps del operador con vista previa, activación auditada, alarma con evidencia, recuperación y preguntas desde el
 chat. Amplía M5 (alertas y traps), M15 (asistente) y deja M17 dentro de «Eventos y reglas de traps». Probado con fixtures sintéticos y,
 en solo lectura, contra los datos de la demo (LLDP). **No probado con equipos ni traps reales** (faltan OID Huawei con capturas
-autorizadas). Migración 0038. Sin versión ni bundle. **Desplegada en la demo el 2026-11-27 con sus datos conservados, pendiente de
-aceptación visual** (detalle y vuelta atrás en HANDOFF).
+autorizadas). Migración 0038. Sin versión ni bundle. **Desplegada en la demo el 2026-11-27 con sus datos conservados** (detalle y vuelta atrás en HANDOFF). La demo no tiene traps: la
+validación con traps reales sigue pendiente.
 `make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
 
-## Ajuste de Inicio y respuesta LLDP (2026-11-27) — en dev y demo, pendiente de aceptación visual
+## Ajuste de Inicio y respuesta LLDP (2026-11-27) — aceptado en la demo el 2026-11-27
+
+**El usuario aceptó la demo ronda4 el 2026-11-27.**
 
 Encabezado único, tabla de cinco filas (fallas abiertas o actividad reciente), alerta elegida como contexto del chat y «0 alertas LLDP
 abiertas registradas» seguido de la limitación de cobertura. `make test` sobre `472e247`: 1321 pasadas, 7 omitidas. Demo en

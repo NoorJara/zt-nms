@@ -29,7 +29,12 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
-## Inicio ajustado y cero LLDP (2026-11-27, ADR-084 adenda) — en dev y demo, pendiente de aceptación visual
+## Inicio ajustado y cero LLDP (2026-11-27, ADR-084 adenda) — aceptado en la demo el 2026-11-27
+
+- **Aceptación visual (2026-11-27):** el usuario **aceptó la demo ronda4** (`zt-nms:ronda4-472e247`). Es la versión aceptada en la demo:
+  no se actualiza sin su orden. Reemplaza como referencia visual a `v0.15.4`, que sigue siendo el último **bundle certificado**; ronda4
+  no tiene tag, bundle, instalación limpia ni actualización probados. Alcance: lo visto en la demo, que no tiene receptor de traps, reglas
+  ni traps guardados; el recorrido con traps (en dev, con fixtures) no consta como aceptado por separado.
 
 - Commits `d21682a` y `472e247`. Un solo encabezado (alcance, nodos UP, abiertas, pendientes, hora); tabla de cinco filas sin scroll
   interno con las pestañas «Fallas abiertas» y «Actividad reciente»; «Preguntar a la IA» fija el contexto del chat; «¿desde cuándo y qué
@@ -45,13 +50,13 @@ revisión pendientes para Antigravity).
 - **Dev:** el usuario `admin` editó el nodo sintético 198.18.99.1 (credencial `lab-cisco`, redescubrimiento) y por eso hay una alerta
   «Nodo sin respuesta» sobre él; no se tocó.
 
-## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev y demo, pendiente de aceptación visual
+## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev y demo (Inicio y chat aceptados con ronda4)
 
 Commits: `a10b40c` (chat de alarmas por tipo), `54dcc86` (panel único en Inicio), `503b613` (reglas de traps, migración 0038),
 `d713989` y `70d5aed` (ajustes tras la revisión). Sin versión ni bundle. Punto de retorno aceptado: `v0.15.4`.
 
 - `make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
-- **Demo (:8496) desplegada con esta ronda (2026-11-27 00:25 UTC, pedida por el usuario), pendiente de aceptación visual:**
+- **Demo (:8496) desplegada con esta ronda (2026-11-27 00:25 UTC, pedida por el usuario; después reemplazada por ronda4):**
   `zt-nms:ronda3-70d5aed` (`sha256:10810db1082b…`, imagen de desarrollo, **no certificada**) en `demo-api`, `demo-worker` y
   `demo-poller`; migración 0037 → 0038. Usuarios (21), credenciales, nodos, sitios, ítems, catálogo, alertas (64; 61 abiertas) y eventos
   sin diferencias; solo crecieron las muestras del poller y se añadieron `trap_rule`/`trap_rule_hit` vacías. Chromium escritorio y móvil:
@@ -98,7 +103,7 @@ Commits: `a10b40c` (chat de alarmas por tipo), `54dcc86` (panel único en Inicio
   demo-poller demo-worker` (sin migraciones nuevas: el esquema sigue en 0037).
 - **Dev ejecuta la ronda web sin versión (2026-11-26, `4138f18`, ADR-083):** `make up` → `zt-nms:dev` (`sha256:2acacc4ed4c9…`) en
   `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd`; ya **no** corre `zt-nms:0.15.4` (para volver: el `up --no-build` con
-  `docker-compose.release.yml` y `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.4`). La demo sigue en `0.15.4`. **Pendiente: aceptación visual del
+  `docker-compose.release.yml` y `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.4`). La demo sigue en `0.15.4`. **(Superado por la aceptación de ronda4, 2026-11-27.)** Entonces: aceptación visual pendiente del
   usuario.** La base de escenario `ztnms_ui` (datos sintéticos de las capturas) queda en `zt-db`.
 - **Aceptación (2026-11-26):** el usuario revisó la demo y **aceptó `v0.15.4` para la POC**. Se conserva en la demo como versión aceptada (no se actualiza sin su orden). Alcance fijado por él: PRTG fuera de la POC (hallazgo pendiente), Zabbix opcional, M11 en pausa.
 - **Desplegada `v0.15.4` (2026-11-26, certificada) en dev y demo:** tag `v0.15.4` sobre `240dcf5`. Bundle `dist/zt-nms-0.15.4-offline.tar.gz`
