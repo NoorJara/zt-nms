@@ -152,8 +152,6 @@ def alarm(page) -> None:  # type: ignore[no-untyped-def]
     first = page.locator(".chat-turn").first
     first.locator(".chat-detail summary").click()
     row = page.locator("tr[data-failure]", has_text="MAC flapping recurrente")
-    row.locator("details summary").click()
-    ok("Traps originales" in row.inner_text(), "home: the alarm keeps its original traps")
     page.locator("#resumen-asistente").screenshot(
         path=f"{SHOTS}/panel-consulta-filtrada.png", caret="initial"
     )
@@ -170,10 +168,11 @@ def alarm(page) -> None:  # type: ignore[no-untyped-def]
 
 def recovered(page) -> None:  # type: ignore[no-untyped-def]
     page.goto(f"{BASE}/")
-    row = page.locator("tr[data-failure]", has_text="VLAN 100")
-    ok(row.count() == 1 and "Resuelta" in row.inner_text(), "recovery trap closed that incident")
-    other = page.locator("tr[data-failure]", has_text="VLAN 200")
-    ok(other.count() == 0 or "Abierta" in other.inner_text(), "the other incident is untouched")
+    gone = page.locator("tr[data-failure]", has_text="VLAN 100")
+    ok(gone.count() == 0, "the recovered incident left the open failures")
+    page.goto(f"{BASE}/?ver=actividad")
+    row = page.locator("tr[data-activity='resolved']", has_text="VLAN 100")
+    ok(row.count() == 1 and "Recuperación" in row.inner_text(), "activity: named a recovery")
 
 
 def phone(browser) -> None:  # type: ignore[no-untyped-def]

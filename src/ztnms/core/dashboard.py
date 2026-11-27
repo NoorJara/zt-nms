@@ -11,15 +11,16 @@ import os
 import shutil
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlencode
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import alert_query, node_interfaces
 from ztnms.core.events import event_ident
-from ztnms.core.models import Event, Node, NodeComponent
+from ztnms.core.models import Event, Node, NodeComponent, Site
 from ztnms.core.names import tidy_message
 
 STATUSES = ("up", "down", "warning", "unmonitored")
@@ -245,130 +246,146 @@ async def server_info(sample_s: float = 0.25, disk_path: str = "/") -> ServerInf
     )
 
 
-# --- failures shown on the home page ------------------------------------------------------------
+# --- the table of the home page: open failures or recent activity --------------------------------
 
-# the only attention states zt-nms stores (Alert.state); there is no «taken» nor «in review»
-ATTENTION = alert_query.ATTENTION
-FAILURE_VIEWS = {
-    "recientes": "Abiertas y resueltas en 24 h",
-    "abiertas": "Solo abiertas (pendientes y reconocidas)",
-    "pendientes": "Pendientes",
-    "reconocidas": "Reconocidas",
-    "resueltas": "Resueltas en 7 días",
+HOME_VIEWS = {"abiertas": "Fallas abiertas", "actividad": "Actividad reciente"}
+HOME_ROWS = 5
+# the stored kinds that are something that HAPPENED (labels, rejected traps and repeats are not)
+ALERT_ACTIVITY = (
+    "opened", "resolved", "acked", "escalated", "de-escalated", "loop_state", "loop_reopened",
+    "trap",
+)  # fmt: skip
+ALERT_ACTIVITY_LABELS = {
+    "opened": "Falla abierta",
+    "acked": "Reconocimiento",
+    "escalated": "Cambio de severidad",
+    "de-escalated": "Cambio de severidad",
+    "loop_state": "Cambio en loop L2",
+    "loop_reopened": "Loop L2 reabierto",
+    "trap": "Trap",
 }
-MAX_FAILURES = 50
+EVENT_LABELS = {
+    "node_added": "Alta de nodo",
+    "node_updated": "Cambio de nodo",
+    "discovery": "Discovery",
+    "discovery.change": "Cambio detectado",
+    "status": "Cambio de estado",
+    "lldp": "Vecinos LLDP",
+}
 
 
-async def failures(
+async def open_failures(
+    db: AsyncSession, *, site_id: int | None = None, now: datetime | None = None
+) -> dict[str, Any]:
+    """The first open alarms of the scope, however old, and the totals of the whole scope."""
+    flt = alert_query.AlertFilter(view="abiertas", site_id=site_id)
+    return await alert_query.search(db, flt, now=now, limit=HOME_ROWS)
+
+
+def _activity_label(kind: str, payload: dict[str, Any]) -> str:
+    if kind == "resolved":  # only the network recovering is a recovery
+        return "Recuperación" if payload.get("by") == "auto" else "Cierre manual"
+    return ALERT_ACTIVITY_LABELS.get(kind, kind)
+
+
+async def recent_activity(
     db: AsyncSession,
     *,
-    view: str = "recientes",
     site_id: int | None = None,
-    node_id: int | None = None,
-    alert_id: int | None = None,
-    family: str | None = None,
+    alerts: bool = True,
     now: datetime | None = None,
-) -> dict[str, Any]:
-    """Open and recently resolved alerts for the home page, with the counts of each state."""
-    view = view if view in FAILURE_VIEWS else "recientes"
-    flt = alert_query.AlertFilter(
-        view=view, site_id=site_id, node_id=node_id, alert_id=alert_id, family=family
-    )
-    data = await alert_query.search(db, flt, now=now, limit=MAX_FAILURES)
-    return {**data, "view": view}
-
-
-HISTORY_PER_ALERT = 12
-LOOSE_EVENTS = 8
-
-
-def _evidence_ids(detail: dict[str, Any]) -> list[int]:
-    """The trap events an alarm says it was built from (trap rules and M17 keep their ids)."""
-    found: list[int] = []
-    for key in ("events", "evidence"):
-        values = detail.get(key)
-        if isinstance(values, list):
-            found += [v for v in values if isinstance(v, int)]
-    return found[-HISTORY_PER_ALERT:]
-
-
-async def activity(
-    db: AsyncSession,
-    rows: list[dict[str, Any]],
-    *,
-    site_id: int | None = None,
-    node_id: int | None = None,
-    now: datetime | None = None,
-) -> dict[str, Any]:
-    """What happened around the listed alarms. An event belongs to an alarm ONLY when stored data
-    says so (it carries the alarm's id, or the alarm names it as evidence); everything else is
-    listed apart, including traps that opened nothing."""
+) -> list[dict[str, Any]]:
+    """The last things that happened in the scope, each named by its real stored type. Alarm
+    history and traps need the alarm permission (``alerts``); inventory events do not."""
     now = now or datetime.now(UTC)
-    ids = [r["id"] for r in rows]
-    history: dict[int, list[dict[str, Any]]] = {i: [] for i in ids}
-    if ids:
+    items: list[dict[str, Any]] = []
+    if alerts:
         found = await db.execute(
             text(
-                "SELECT id, alert_id, time, kind, message, author FROM alert_event "
-                "WHERE alert_id = ANY(:ids) ORDER BY time DESC, id DESC LIMIT 600"
+                "SELECT e.id, e.time, e.kind, e.message, e.payload, e.alert_id, "
+                "coalesce(e.node_id, a.node_id) AS node_id, a.severity AS alert_severity, "
+                "a.state, a.acked_by, a.resolved_by "
+                "FROM alert_event e LEFT JOIN alert a ON a.id = e.alert_id "
+                "LEFT JOIN node n ON n.id = coalesce(e.node_id, a.node_id) "
+                "WHERE e.kind = ANY(:kinds) AND (CAST(:site AS integer) IS NULL "
+                "OR n.site_id = :site OR a.dedup_key LIKE :loop) "
+                "ORDER BY e.time DESC, e.id DESC LIMIT :limit"
             ),
-            {"ids": ids},
-        )
+            {
+                "kinds": list(ALERT_ACTIVITY), "site": site_id,
+                "loop": f"trap:loop:{site_id}:%", "limit": HOME_ROWS,
+            },
+        )  # fmt: skip
         for e in found.mappings():
-            bucket = history[e["alert_id"]]
-            if len(bucket) < HISTORY_PER_ALERT:
-                bucket.append(dict(e))
-    wanted = {r["id"]: _evidence_ids(r["detail"]) for r in rows}
-    every = sorted({i for values in wanted.values() for i in values})
-    traps: dict[int, dict[str, Any]] = {}
-    if every:
-        found = await db.execute(
-            text(
-                "SELECT id, time, message FROM alert_event WHERE id = ANY(:ids) AND kind = 'trap'"
-            ),
-            {"ids": every},
-        )
-        traps = {e["id"]: dict(e) for e in found.mappings()}
-    loose = await db.execute(
-        text(
-            "SELECT e.id, e.time, e.message, e.node_id FROM alert_event e "
-            "LEFT JOIN node n ON n.id = e.node_id "
-            "WHERE e.kind = 'trap' AND e.alert_id IS NULL AND e.time >= :since "
-            "AND NOT (e.id = ANY(:used)) "
-            "AND (CAST(:site AS integer) IS NULL OR n.site_id = :site) "
-            "AND (CAST(:node AS integer) IS NULL OR e.node_id = :node) "
-            "AND NOT EXISTS (SELECT 1 FROM alert a WHERE a.detail->'events' @> to_jsonb(e.id) "
-            "                OR a.detail->'evidence' @> to_jsonb(e.id)) "
-            "ORDER BY e.time DESC, e.id DESC LIMIT :limit"
-        ),
-        {
-            "since": now - timedelta(hours=24), "used": every, "site": site_id, "node": node_id,
-            "limit": LOOSE_EVENTS,
-        },
-    )  # fmt: skip
+            if e["kind"] == "trap" and e["alert_id"] is None:
+                query = urlencode({"id": e["id"], "at": e["time"].isoformat()})
+                href = f"/m/alerting/traps/event?{query}"
+            elif e["alert_id"] is not None:
+                href = f"/m/alerting/alert/{e['alert_id']}"
+            else:
+                href = "/m/alerting/traps"
+            has_alert = e["state"] is not None
+            who = e["acked_by"]
+            if e["state"] == "resolved":
+                who = None if e["resolved_by"] == "auto" else e["resolved_by"]
+            items.append(
+                {
+                    "at": e["time"],
+                    "type": _activity_label(e["kind"], e["payload"] or {}),
+                    "kind": e["kind"],
+                    "what": e["message"],
+                    "href": href,
+                    "node_id": e["node_id"],
+                    "alert_id": e["alert_id"] if has_alert else None,
+                    "severity": e["alert_severity"] if has_alert else None,
+                    "attention": alert_query.ATTENTION.get(e["state"]) if has_alert else None,
+                    "responsible": who,
+                    "ident": None,
+                }
+            )
     scoped = select(Event, Node).outerjoin(Node, Node.id == Event.node_id)
     if site_id:
         scoped = scoped.where(Node.site_id == site_id)
-    if node_id:
-        scoped = scoped.where(Event.node_id == node_id)
-    operational = await db.execute(
-        scoped.order_by(Event.at.desc(), Event.id.desc()).limit(LOOSE_EVENTS)
-    )
-    return {
-        "history": history,
-        "evidence": {
-            alarm: [traps[i] for i in values if i in traps] for alarm, values in wanted.items()
-        },
-        "loose_traps": [dict(e) for e in loose.mappings()],
-        "events": [
+    rows = await db.execute(scoped.order_by(Event.at.desc(), Event.id.desc()).limit(HOME_ROWS))
+    for event, node in rows.all():
+        recovered = (
+            event.kind == "status"
+            and (event.data or {}).get("to") == "up"
+            and (event.data or {}).get("from") in ("down", "warning")
+        )
+        items.append(
             {
-                "id": e.id,
-                "at": e.at,
-                "kind": e.kind,
-                "severity": e.severity,
-                "message": tidy_message(e.message, _event_name(e, node)),
-                "ident": event_ident(e, node),
+                "at": event.at,
+                "type": "Recuperación" if recovered else EVENT_LABELS.get(event.kind, event.kind),
+                "kind": event.kind,
+                "what": tidy_message(event.message, _event_name(event, node)),
+                "href": f"/events/{event.id}",
+                "node_id": event.node_id,
+                "alert_id": None,
+                "severity": None,
+                "attention": None,
+                "responsible": None,
+                "ident": event_ident(event, node),
             }
-            for e, node in operational.all()
-        ],
-    }
+        )
+    items.sort(key=lambda i: i["at"], reverse=True)
+    items = items[:HOME_ROWS]
+    wanted = {i["node_id"] for i in items if i["node_id"]}
+    places: dict[int, tuple[Node, str | None]] = {}
+    if wanted:
+        found_nodes = await db.execute(
+            select(Node, Site.name)
+            .outerjoin(Site, Site.id == Node.site_id)
+            .where(Node.id.in_(wanted))
+        )
+        places = {n.id: (n, name) for n, name in found_nodes.all()}
+    for item in items:
+        found_node = places.get(item["node_id"])
+        live = found_node[0] if found_node else None
+        ident = item.pop("ident") or {}
+        item["node_name"] = ident.get("name") or (live.shown_name if live else None)
+        item["node_ip"] = ident.get("ip") or (str(live.mgmt_ip) if live else None)
+        item["has_node"] = live is not None
+        item["site"] = found_node[1] if found_node else None
+        item["age_s"] = max(0, int((now - item["at"]).total_seconds()))
+    return items

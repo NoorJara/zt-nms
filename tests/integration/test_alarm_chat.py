@@ -160,13 +160,15 @@ def test_the_type_is_filtered_before_counting_and_every_view_agrees(settings: Se
         assert summary.startswith("2 alertas abiertas registradas de tipo LLDP en toda la red")
         assert _cited(lldp) == {ids["old"], ids["other"]}  # the old one, far past the first rows
         assert "tipo LLDP" in lldp["filter_text"]
-        assert any("Sin el filtro de tipo hay 16" in c["text"] for c in lldp["report"]["claims"])
+        told = " ".join(c["text"] for c in lldp["report"]["claims"])
+        assert "BGP" not in told  # other types are counted only when asked for
+        assert "Sin el filtro" not in told
         assert _listed(client, lldp["link"]) == (2, {ids["old"], ids["other"]})
 
         only = talk.ask("¿Pero son solo LLDP?")
         assert only["filter"]["family"] == "lldp"
         assert only["report"]["summary"] == summary
-        assert any("BGP: 14" in c["text"] for c in only["report"]["claims"])
+        assert "BGP" not in " ".join(c["text"] for c in only["report"]["claims"])
 
         there = talk.ask(f"¿Y en {ids['code_a']}?")
         assert there["filter"] == {**only["filter"], "site_id": ids["a"]}
@@ -189,12 +191,23 @@ def test_window_verified_zero_insufficient_data_and_text_search(settings: Settin
         assert "Además hay 1 abiertas desde antes" in day
 
         none = talk.ask("¿Hay alarmas LDP ahora?")  # the default LDP rule could raise them
-        assert none["report"]["summary"].startswith("0 alertas abiertas registradas de tipo LDP")
+        assert re.fullmatch(
+            r"0 alertas LDP abiertas registradas en toda la red \(consulta del "
+            r"\d{4}-\d\d-\d\d a las \d\d:\d\d UTC\)\.",
+            none["report"]["summary"],
+        )
         assert none["report"]["confidence"] != "insufficient"
+        assert "Limitación de cobertura" not in str(none["report"]["claims"])
 
         blind = talk.ask("¿Hay alarmas de MAC flapping ahora?")  # nothing can raise them yet
-        assert blind["report"]["summary"].startswith("Datos insuficientes sobre MAC flapping")
+        assert blind["report"]["summary"].startswith("0 alertas MAC flapping abiertas registradas")
+        claims = [c["text"] for c in blind["report"]["claims"]]
+        assert claims[1].startswith("Limitación de cobertura: no hay ninguna regla activa")
         assert blind["report"]["confidence"] == "insufficient"
+        there = talk.ask(f"¿Y en {ids['code_b']}?")  # the follow-up keeps the type
+        assert there["filter"]["family"] == "macflap"
+        assert there["report"]["summary"].startswith("0 alertas MAC flapping abiertas registradas")
+        assert f"en el sitio {ids['name_b']}" in there["report"]["summary"]
 
         words = talk.ask("¿Hay alarmas de DHCP?")
         assert any("buscó ese texto" in m for m in words["report"]["missing"])

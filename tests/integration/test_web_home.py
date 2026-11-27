@@ -77,7 +77,8 @@ def test_home_panel_counters_filter_server_and_events(settings: Settings) -> Non
                 "> Poller</h2>",
                 "Servidor zt-nms",
                 'id="resumen-asistente"',
-                "Eventos sin alarma asociada",
+                'id="home-head"',
+                "Actividad reciente",
             )
             positions = [page.text.index(section) for section in sections]
             assert positions == sorted(positions)
@@ -85,7 +86,8 @@ def test_home_panel_counters_filter_server_and_events(settings: Settings) -> Non
             assert "/inventory/nodes?status=down" in page.text  # clickable counters
             assert "Servidor zt-nms" in page.text
             assert "sin datos" in page.text  # errors / degraded optics: no poller yet, no invention
-            assert "Nodo" in page.text  # the node-added events
+            activity = client.get("/", params={"ver": "actividad"}).text
+            assert "Alta de nodo" in activity  # the node-added events, named by their type
 
             panel = client.get("/ui/home/panels")
             assert panel.status_code == 200

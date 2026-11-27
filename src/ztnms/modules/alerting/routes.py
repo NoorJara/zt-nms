@@ -3,8 +3,10 @@ labels, the trap log, and the rules (defaults read-only, the operator's editable
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
@@ -126,15 +128,41 @@ async def counts(db: DB) -> dict[str, int]:
     return {**{s: int(rows.get(s, 0)) for s in SEVERITIES}, "acknowledged": int(acked)}
 
 
-FILTERED_PAGE = 200
+STATE_VIEWS = {
+    "abiertas": "Abiertas (pendientes y reconocidas)",
+    "pendientes": "Pendientes",
+    "reconocidas": "Reconocidas",
+    "historial": "Resueltas (todo el historial)",
+    "todas": "Todas",
+}
+VIEW_WORDS = {
+    "abiertas": "abiertas",
+    "pendientes": "pendientes",
+    "reconocidas": "reconocidas",
+    "historial": "resueltas",
+    "resueltas": "resueltas en 7 días",
+    "recientes": "abiertas y resueltas en 24 h",
+    "todas": "todas",
+}
 
 
-async def _filtered(db: DB, flt: alert_query.AlertFilter) -> dict[str, Any]:
-    """The shared filtered query, shaped as the rows of this screen."""
+def _day(value: str) -> datetime | None:
+    try:
+        return datetime.strptime(value.strip(), "%Y-%m-%d").replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+async def _filtered(db: DB, flt: alert_query.AlertFilter, page: int) -> dict[str, Any]:
+    """One page of the shared filtered query, shaped as the rows of this screen."""
     families = alert_query.catalogue(await alert_query.trap_types(db))
-    data = await alert_query.search(db, flt, limit=FILTERED_PAGE, families=families)
+    data = await alert_query.search(
+        db, flt, limit=PAGE, offset=(page - 1) * PAGE, families=families
+    )
     kind = next((f.label for f in families if f.key == flt.family), flt.family)
-    words = [flt.view + (f" ({flt.hours} h)" if flt.view == "ventana" else "")]
+    words = [
+        f"ventana ({flt.hours} h)" if flt.view == "ventana" else VIEW_WORDS.get(flt.view, flt.view)
+    ]
     if kind:
         words.append(f"tipo {kind}")
     if flt.text:
@@ -147,6 +175,12 @@ async def _filtered(db: DB, flt: alert_query.AlertFilter) -> dict[str, Any]:
         words.append(f"equipo {node.shown_name or node.mgmt_ip if node else flt.node_id}")
     if flt.severity:
         words.append(f"severidad {flt.severity}")
+    if flt.node_text:
+        words.append(f"nodo «{flt.node_text}»")
+    if flt.opened_from:
+        words.append(f"abiertas desde {flt.opened_from:%Y-%m-%d}")
+    if flt.opened_before:
+        words.append(f"abiertas hasta {flt.opened_before - timedelta(days=1):%Y-%m-%d}")
     rows = [
         {
             **r,
@@ -154,11 +188,16 @@ async def _filtered(db: DB, flt: alert_query.AlertFilter) -> dict[str, Any]:
             "value": None,
             "opened_at": r["since"],
             "last_seen_at": r["last_seen"],
-            "root_cause": None,
         }
         for r in data["rows"]
     ]
-    return {"rows": rows, "total": data["total"], "description": " · ".join(words)}
+    return {
+        "rows": rows,
+        "total": data["total"],
+        "description": " · ".join(words),
+        "pages": max(1, (int(data["total"]) + PAGE - 1) // PAGE),
+        "types": [(f.key, f.label) for f in families],
+    }
 
 
 @pages.get("/")
@@ -176,32 +215,55 @@ async def alerts_page(
     q: Annotated[str, Query(max_length=40)] = "",
     sitio_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
     nodo_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
+    desde: Annotated[str, Query(max_length=10)] = "",
+    hasta: Annotated[str, Query(max_length=10)] = "",
+    pagina: Annotated[int, Query(ge=1, le=100000)] = 1,
 ) -> Response:
     view = view if view in ("active", "history") else "active"
-    filtered = None
-    if ventana or tipo or q or sitio_id or nodo_id:
-        filtered = await _filtered(
-            db,
-            alert_query.AlertFilter(
-                view=ventana if ventana in alert_query.VIEWS else "abiertas",
-                hours=horas, family=tipo or None, text=q or None, site_id=sitio_id,
-                node_id=nodo_id, severity=severity if severity in SEVERITIES else None,
-            ),
-        )  # fmt: skip
-    sites = [s for (s,) in (await db.execute(select(Site.name).order_by(Site.name))).all()]
+    default = "historial" if view == "history" else "abiertas"
+    state_view = ventana if ventana in alert_query.VIEWS else default
+    named = None
+    if site and sitio_id is None:  # the older link that names the site
+        named = (await db.execute(select(Site.id).where(Site.name == site))).scalar_one_or_none()
+        named = named or 0
+    until = _day(hasta)
+    flt = alert_query.AlertFilter(
+        view=state_view,
+        hours=horas,
+        family=tipo or None,
+        text=q or None,
+        site_id=sitio_id if sitio_id is not None else named,
+        node_id=nodo_id,
+        severity=severity if severity in SEVERITIES else None,
+        node_text=node.strip() or None,
+        opened_from=_day(desde),
+        opened_before=until + timedelta(days=1) if until else None,
+    )
+    if named == 0:  # a site name nobody has: nothing matches, never «everything»
+        flt = replace(flt, site_id=2147483647)
+    filtered = await _filtered(db, flt, pagina)
+    chosen = any((ventana, tipo, q, sitio_id, nodo_id, severity, node, site, desde, hasta))
+    keep = {k: v for k, v in request.query_params.items() if k != "pagina" and v}
+    sites = (await db.execute(select(Site.id, Site.name).order_by(Site.name))).all()
     return render(
         request,
         "alerting/alerts.html",
         info,
-        rows=filtered["rows"]
-        if filtered
-        else await list_alerts(db, view=view, severity=severity, node=node, site=site),
+        rows=filtered["rows"],
         filtered=filtered,
+        chosen=chosen,
         counts=await counts(db),
         view=view,
+        state_view=state_view,
+        state_views=STATE_VIEWS,
         severity=severity,
         node=node,
-        site=site,
+        site_id=flt.site_id,
+        family=tipo,
+        desde=desde,
+        hasta=hasta,
+        page=pagina,
+        page_query=urlencode(keep),
         sites=sites,
         severities=SEVERITIES,
         can_ack=_can(request, info, "alerting.ack"),

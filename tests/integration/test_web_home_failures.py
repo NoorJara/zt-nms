@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -92,63 +93,151 @@ def _seed(settings: Settings) -> dict[str, int]:
 
 
 def _shown(page: str) -> list[int]:
-    import re
-
     return [int(i) for i in re.findall(r'data-failure="(\d+)"', page)]
 
 
-def test_failures_come_first_with_attention_state_owner_and_filters(settings: Settings) -> None:
+def test_one_header_five_rows_and_open_failures_however_old(settings: Settings) -> None:
     ids = _seed(settings)
+
+    async def more() -> None:
+        now = datetime.now(UTC)
+        async with session(settings) as db:
+            old = await db.get(Alert, ids["pendiente"])
+            old.opened_at = now - timedelta(days=40)
+            for i in range(6):
+                db.add(Alert(dedup_key=f"tw_hf_extra{i}", source="rule", severity="warning",
+                             state="active", title=f"tw_hf extra {i}", node_id=ids["node"],
+                             opened_at=now - timedelta(minutes=i)))  # fmt: skip
+            await db.commit()
+
+    run(more())
     user = make_user(settings, UserRole.VIEWER)
     with client_for(settings, load_modules(MODS)) as client:
         login(client, user)
-        page = client.get("/", params={"sitio": ids["site"]})
-        assert page.status_code == 200
-        text = page.text
+        text = client.get("/", params={"sitio": ids["site"]}).text
         order = [
             text.index(mark)
             for mark in ('id="home-panels"', "Servidor zt-nms", 'id="resumen-asistente"',
-                         'id="home-summary"', 'id="home-failures"', 'id="home-chat"')
+                         'id="home-head"', "<table class=\"home-rows\"", 'id="home-chat"')
         ]  # fmt: skip
-        assert order == sorted(order)  # indicators first, one panel at the end
+        assert order == sorted(order)  # indicators first, one panel: header, table, chat
         assert text.count('<section class="card home-assistant"') == 1
-        assert "Resumen de red y asistente" in text
-        # both are labelled: what the counts say and what the list shows
-        assert "2 abiertas</strong>" not in text  # this site: one open alert
-        assert "<strong>1 abiertas</strong>" in text
-        assert "resueltas: 1 en 24 h, 2 en 7 días" in text
-        assert "abiertas y resueltas en 24 h</strong> · 2 de 2 alarmas" in text
-        # pending and recently resolved of this site; the old one only under «Resueltas»
-        assert _shown(text) == [ids["pendiente"], ids["reciente"]]
+        panel = text[text.index('id="resumen-asistente"') :]
+        header = ("Alcance:", "nodos disponibles", "alertas abiertas</span>", "pendientes</span>")
+        for once in (*header, "Actualizado"):
+            assert panel.count(once) == 1, once
+        flat = " ".join(panel.split())
+        assert "<strong>0 de 1</strong> nodos disponibles" in flat
+        assert "<strong>7</strong> alertas abiertas" in flat
+        assert "home-failures-scroll" not in panel
+        assert "Seleccionar" not in panel
+        assert 'id="home-summary"' not in panel
+        # five rows, critical first although it is forty days old; the rest is in the history
+        assert len(_shown(text)) == 5
+        assert _shown(text)[0] == ids["pendiente"]
+        assert "hace 40 d" in panel
+        assert "5 de 7 fallas abiertas" in panel
         assert "tw_hf falla pendiente &lt;b&gt;" in text  # data, never markup
-        assert "Sin reconocer" in text
-        assert "automática" in text
-        assert "Reconocimiento</th><th>Resolución" in text
-        only = client.get("/", params={"sitio": ids["site"], "ver": "abiertas"}).text
-        assert _shown(only) == [ids["pendiente"]]
-        assert "solo abiertas (pendientes y reconocidas)</strong> · 1 de 1 alarmas" in only
-        picked = client.get("/", params={"falla": ids["vieja"]}).text
-        assert _shown(picked) == [ids["vieja"]]  # listed whatever its state or age
-        assert f"alarma #{ids['vieja']}:" in picked
-        assert "Quitar la alarma seleccionada" in picked
-        assert f"/m/ai/home/summary?falla={ids['vieja']}" in picked
-        assert f"/m/ai/home/chat?falla={ids['vieja']}" in picked
-        assert f"/ui/home/failures?ver=recientes&amp;sitio={ids['site']}" in text
-        done = client.get("/", params={"sitio": ids["site"], "ver": "resueltas"}).text
-        assert _shown(done) == [ids["reciente"], ids["vieja"]]
-        assert "luis" in done
-        acked = client.get("/", params={"sitio": ids["other_site"], "ver": "reconocidas"}).text
+        assert "Preguntar a la IA" in panel
+        assert f"/m/alerting/?ventana=abiertas&amp;sitio_id={ids['site']}" in panel
+        every = client.get("/m/alerting/", params={"ventana": "abiertas", "sitio_id": ids["site"]})
+        assert "<strong>7</strong> alertas" in every.text
+        acked = client.get("/", params={"sitio": ids["other_site"]}).text
         assert _shown(acked) == [ids["reconocida"]]
-        assert "Reconocida" in acked
-        assert ">ana<" in acked.replace("\n", "").replace("  ", "")
-        assert (
-            _shown(client.get("/", params={"ver": "pendientes"}).text).count(ids["reconocida"]) == 0
-        )
+        assert 'Reconocida</span> <span class="hr-who">ana<' in acked
+        # choosing an alarm sets the chat context; the table is not narrowed by it
+        picked = client.get("/", params={"sitio": ids["site"], "falla": ids["vieja"]}).text
+        assert _shown(picked) == _shown(text)
+        assert f"/m/ai/home/chat?sitio={ids['site']}&amp;falla={ids['vieja']}" in picked
+        assert f"ver=abiertas&amp;sitio={ids['site']}&amp;falla={ids['vieja']}" in picked
         assert client.get("/", params={"ver": "inventado", "sitio": "x"}).status_code == 200
         fragment = client.get("/ui/home/failures", params={"sitio": ids["site"]})
         assert "<html" not in fragment.text
         assert _shown(fragment.text) == _shown(text)
         assert "chat-form" not in fragment.text  # the refresh never touches the conversation
+
+
+def test_recent_activity_names_each_thing_by_its_stored_type(settings: Settings) -> None:
+    ids = _seed(settings)
+
+    async def happen() -> None:
+        now = datetime.now(UTC) + timedelta(minutes=5)
+        async with session(settings) as db:
+            for n, (kind, message, alert, payload) in enumerate(
+                [
+                    ("resolved", "tw_hf se recuperó", ids["reciente"], {"by": "auto"}),
+                    ("resolved", "tw_hf cerrada por luis", ids["vieja"], {"by": "luis"}),
+                    ("trap", "tw_hf trap recibido", None, {}),
+                    ("label", "tw_hf etiqueta", ids["pendiente"], {}),
+                ]
+            ):
+                await alerting.log_event(
+                    db, kind, message, alert_id=alert, node_id=ids["node"], payload=payload,
+                    at=now + timedelta(seconds=n),
+                )  # fmt: skip
+            db.add(Event(kind="status", severity="info", message="tw_hf vuelve a UP",
+                         node_id=ids["node"], at=now + timedelta(seconds=10),
+                         data={"from": "down", "to": "up"}))  # fmt: skip
+            db.add(Event(kind="discovery", severity="info", message="tw_hf descubrimiento",
+                         node_id=ids["node"], at=now + timedelta(seconds=9)))  # fmt: skip
+            await db.commit()
+
+    run(happen())
+    user = make_user(settings, UserRole.VIEWER)
+    with client_for(settings, load_modules(MODS)) as client:
+        login(client, user)
+        page = client.get("/", params={"sitio": ids["site"], "ver": "actividad"}).text
+        panel = page[page.index('id="resumen-asistente"') :]
+        rows = panel[panel.index("<tbody>") : panel.index("</tbody>")].split("<tr")[1:]
+        assert len(rows) == 5
+        seen = [
+            (kind, next(m for m in ("vuelve a UP", "descubrimiento", "trap recibido",
+                                    "cerrada por luis", "se recuperó") if m in row))
+            for row in rows
+            for kind in ("Recuperación", "Discovery", "Trap", "Cierre manual")
+            if f'<span class="hr-type">{kind}</span>' in row
+        ]  # fmt: skip
+        assert seen == [
+            ("Recuperación", "vuelve a UP"),
+            ("Discovery", "descubrimiento"),
+            ("Trap", "trap recibido"),
+            ("Cierre manual", "cerrada por luis"),
+            ("Recuperación", "se recuperó"),
+        ]
+        assert "tw_hf etiqueta" not in panel
+        assert "hace " in rows[0]
+        assert "Historial de eventos" in panel
+        assert 'class="active" aria-current="page">Actividad reciente' in panel
+
+
+def test_the_full_history_has_dates_pages_and_filters(settings: Settings) -> None:
+    ids = _seed(settings)
+    user = make_user(settings, UserRole.VIEWER)
+    today = datetime.now(UTC).date()
+    with client_for(settings, load_modules(MODS)) as client:
+        login(client, user)
+
+        def total(**params: Any) -> str:
+            page = client.get("/m/alerting/", params={"sitio_id": ids["site"], **params})
+            assert page.status_code == 200, page.text
+            return re.search(r"<strong>(\d+)</strong> alertas", page.text).group(1)  # type: ignore[union-attr]
+
+        assert total() == "1"
+        assert total(view="history") == "2"  # resolved, however old
+        assert total(ventana="todas") == "3"
+        old = str(today - timedelta(days=4))
+        assert total(ventana="todas", hasta=old) == "1"
+        assert total(ventana="todas", desde=old) == "2"
+        assert total(ventana="todas", node="no-existe") == "0"
+        second = client.get("/m/alerting/", params={"ventana": "todas", "pagina": 2})
+        assert second.status_code == 200
+        form = client.get("/m/alerting/").text
+        for field in ('name="desde"', 'name="hasta"', 'name="sitio_id"', 'name="tipo"',
+                      'name="ventana"'):  # fmt: skip
+            assert field in form, field
+        assert client.get("/m/alerting/", params={"site": "no-existe"}).text.count(
+            "<strong>0</strong> alertas"
+        )
 
 
 def test_failures_without_the_alerting_or_ai_modules(settings: Settings) -> None:
@@ -195,11 +284,26 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         assert site["report"]["summary"].startswith("1 alerta abierta registrada en el sitio ")
 
         fault = _ask(client, csrf, question="¿qué pasó?", alert_id=ids["pendiente"]).json()
-        assert fault["scope"].startswith(f"Alarma #{ids['pendiente']}: ")
-        first = fault["report"]["claims"][0]
-        assert first["text"].startswith(f"Alarma seleccionada #{ids['pendiente']}")
-        hrefs = {e["id"]: e["href"] for e in fault["report"]["evidence"]}
+        assert fault["scope"].startswith(f"Alerta #{ids['pendiente']} · tw_hf falla pendiente")
+        since = _ask(
+            client, csrf, question="¿desde cuándo y qué evidencia hay?", alert_id=ids["pendiente"]
+        ).json()
+        assert since["alert_id"] == ids["pendiente"]
+        assert since["link"] == f"/m/alerting/alert/{ids['pendiente']}"
+        first = since["report"]["claims"][0]
+        assert first["text"].startswith(f"Alerta #{ids['pendiente']} «tw_hf falla pendiente")
+        assert "abierta desde el " in first["text"]
+        assert "pendiente, sin responsable" in first["text"]
+        hrefs = {e["id"]: e["href"] for e in since["report"]["evidence"]}
         assert hrefs[first["refs"][0]] == f"/m/alerting/alert/{ids['pendiente']}"
+        about = " ".join(c["text"] for c in since["report"]["claims"])
+        assert "falla reconocida" not in about  # only the chosen alarm
+        context = client.get(
+            "/m/ai/home/chat", params={"sitio": ids["site"], "falla": ids["pendiente"]}
+        ).text
+        assert "Preguntando por" in context
+        assert f'href="/?sitio={ids["site"]}#home-chat" id="chat-unpick"' in context
+        assert 'href="/?#home-chat" id="chat-whole"' in context
 
         device = _ask(client, csrf, question="¿cómo está este equipo?").json()
         assert device["status"] == "needs"
@@ -218,14 +322,6 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         assert _ask(client, csrf, question="hola", alert_id=2147483000).status_code == 404
         assert _ask(client, csrf, question="x").status_code == 422
         assert client.post("/api/v1/ai/chat", json={"question": "hola"}).status_code == 403
-        summary = client.get("/m/ai/home/summary", params={"sitio": ids["site"]}).text
-        assert "calculado el" in summary
-        assert "1 alerta abierta registrada en el sitio " in summary
-        assert "Ver registro de alertas" in summary
-        assert "Asistente" not in summary  # the engine is not a finding about the network
-        chosen = client.get("/m/ai/home/summary", params={"falla": ids["reconocida"]}).text
-        assert f"Alarma seleccionada #{ids['reconocida']}" in chosen
-        assert "reconocida por ana" in chosen
 
     async def audited() -> int:
         async with session(settings) as db:
@@ -234,7 +330,7 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
             )
             return len(rows.scalars().all())
 
-    assert run(audited()) == 5  # answers only: a request for data consults nothing
+    assert run(audited()) == 6  # answers only: a request for data consults nothing
 
 
 def test_loading_the_home_never_calls_a_model(
@@ -253,14 +349,12 @@ def test_loading_the_home_never_calls_a_model(
     user = make_user(settings, UserRole.VIEWER)
     with client_for(with_model, load_modules(MODS)) as client:
         login(client, user)
-        for path in ("/", "/ui/home/failures", "/m/ai/home/chat", "/m/ai/home/summary"):
+        for path in ("/", "/ui/home/failures", "/m/ai/home/chat"):
             assert client.get(path).status_code == 200, path
         assert 'value="agent"' in client.get("/m/ai/home/chat").text
 
 
 def test_the_menu_arrives_with_the_active_group_open_and_ai_grouped(settings: Settings) -> None:
-    import re
-
     admin = make_user(settings, UserRole.ADMIN, tag="adm")
     viewer = make_user(settings, UserRole.VIEWER, tag="view")
 
@@ -419,28 +513,11 @@ def test_event_search_accepts_the_hours_a_model_sends() -> None:
     assert EventArgs.model_validate({}).hours == 24
 
 
-def test_one_panel_lists_each_alarm_once_with_history_and_the_events_apart(
-    settings: Settings,
-) -> None:
-    ids = _seed(settings)
+def test_the_nms_is_not_a_place_and_an_empty_site_says_so_once(settings: Settings) -> None:
+    _seed(settings)
 
-    async def history() -> tuple[int, int]:
+    async def places() -> tuple[int, int]:
         async with session(settings) as db:
-            now = datetime.now(UTC)
-            await alerting.log_event(
-                db, "opened", "tw_hf apertura registrada", alert_id=ids["pendiente"],
-                node_id=ids["node"], at=now - timedelta(hours=2),
-            )  # fmt: skip
-            proof = await alerting.log_event(
-                db, "trap", "tw_hf trap que sustenta la alarma", node_id=ids["node"], at=now
-            )
-            await alerting.log_event(
-                db, "trap", "tw_hf trap sin alarma", node_id=ids["node"], at=now
-            )
-            row = await db.get(Alert, ids["pendiente"])
-            row.detail = {"events": [proof], "count": 3}
-            db.add(Event(kind="discovery", severity="info", message="tw_hf descubrimiento",
-                         node_id=ids["node"]))  # fmt: skip
             own = Site(name="tw_ai_solo_nms", nemonico="TWNMS")
             db.add(own)
             await db.flush()
@@ -451,34 +528,14 @@ def test_one_panel_lists_each_alarm_once_with_history_and_the_events_apart(
             await db.commit()
             return own.id, empty.id
 
-    own_site, empty_site = run(history())
+    own_site, empty_site = run(places())
     user = make_user(settings, UserRole.VIEWER)
     with client_for(settings, load_modules(MODS)) as client:
         login(client, user)
-        page = client.get("/", params={"sitio": ids["site"]}).text
-        panel = page[page.index('id="resumen-asistente"') :]
-        assert page.count('<section class="card home-assistant"') == 1
-        assert "Eventos sin alarma asociada" not in page[: page.index('id="resumen-asistente"')]
-        assert panel.count(f'data-failure="{ids["pendiente"]}"') == 1
-        row = panel[panel.index(f'data-failure="{ids["pendiente"]}"') :]
-        row = row[: row.index("</tr>")]
-        assert "tw_hf apertura registrada" in row  # its history
-        assert "tw_hf trap que sustenta la alarma" in row  # its original trap
-        assert "3 ocurrencias" in row
-        assert "Sin reconocer" in row
-        assert "Abierta" in row
-        events = panel[panel.index('id="home-events"') :]
-        assert "tw_hf trap sin alarma" in events
-        assert "tw_hf descubrimiento" in events
-        assert "tw_hf trap que sustenta la alarma" not in events  # it belongs to its alarm
-        assert "Volver a toda la red" in panel
-        assert f'<option value="{own_site}"' not in page  # the NMS itself is not a place
+        page = client.get("/").text
+        assert f'<option value="{own_site}"' not in page
         assert f'<option value="{empty_site}"' in page
         void = client.get("/", params={"sitio": empty_site}).text
-        assert "home-failures-scroll" not in void
-        assert "home-list-caption" not in void
-        summary = client.get("/m/ai/home/summary", params={"sitio": empty_site}).text
-        assert summary.count("<li>") == 1
-        assert "No hay equipos registrados ni alarmas en el sitio tw_ai_vacio" in summary
-        full = client.get("/m/ai/home/summary", params={"sitio": ids["site"]}).text
-        assert "Frescura de los datos:" in full
+        assert void.count('id="home-empty"') == 1
+        assert "No hay fallas abiertas registradas en sitio tw_ai_vacio" in void
+        assert "<strong>0 de 0</strong> nodos disponibles" in " ".join(void.split())

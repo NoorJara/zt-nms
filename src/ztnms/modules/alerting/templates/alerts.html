@@ -9,22 +9,26 @@
   <span class="lv lv-down">{{ counts.critical }} críticas</span> <span class="lv lv-warn">{{ counts.warning }} avisos</span>
   <span class="lv lv-na">{{ counts.info }} informativas</span> · {{ counts.acknowledged }} reconocidas
 </p>
-<form method="get" class="row">
+<form method="get" class="row" id="alerts-form">
   <input type="hidden" name="view" value="{{ view }}">
+  <label>Estado
+    <select name="ventana">{% for key, label in state_views.items() %}<option value="{{ key }}"{% if key == state_view %} selected{% endif %}>{{ label }}</option>{% endfor %}{% if state_view not in state_views %}<option value="{{ state_view }}" selected>{{ 'Ventana del filtro' if state_view == 'ventana' else state_view }}</option>{% endif %}</select></label>
   <label>Severidad
     <select name="severity"><option value="">(todas)</option>{% for s in severities %}<option value="{{ s }}"{% if s == severity %} selected{% endif %}>{{ {'critical': 'crítica', 'warning': 'aviso', 'info': 'informativa'}[s] }}</option>{% endfor %}</select></label>
-  <label>POP
-    <select name="site"><option value="">(todos)</option>{% for s in sites %}<option value="{{ s }}"{% if s == site %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Sitio
+    <select name="sitio_id"><option value="">(todos)</option>{% for id, name in sites %}<option value="{{ id }}"{% if id == site_id %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>Tipo
+    <select name="tipo"><option value="">(todos)</option>{% for key, label in filtered.types %}<option value="{{ key }}"{% if key == family %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <label>Nodo <input name="node" value="{{ node }}" placeholder="nombre o IP"></label>
+  <label>Abiertas desde <input type="date" name="desde" value="{{ desde }}"></label>
+  <label>hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
   <button type="submit">Filtrar</button>
 </form>
-{% if filtered %}
-<p class="alert-filtered" id="alerts-filter">Filtro aplicado: <strong>{{ filtered.description }}</strong> · <strong>{{ filtered.total }}</strong> alertas{% if filtered.total > rows | length %} (se muestran {{ rows | length }}){% endif %} · <a href="/m/alerting/">Quitar el filtro</a></p>
-{% endif %}
+<p class="alert-filtered" id="alerts-filter">Filtro aplicado: <strong>{{ filtered.description }}</strong> · <strong>{{ filtered.total }}</strong> alertas{% if filtered.pages > 1 %} (página {{ page }} de {{ filtered.pages }}){% endif %}{% if chosen %} · <a href="/m/alerting/">Quitar el filtro</a>{% endif %}</p>
 <section class="card table-wrap fit">
   {% if rows %}
   <table class="table fit" id="alerts-table">
-    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>Sitio</th><th>Desde</th>{% if view == 'history' and not filtered %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
+    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>Sitio</th><th>Desde</th>{% if state_view == 'historial' %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
     <tbody>
     {% for a in rows %}
     <tr>
@@ -33,10 +37,10 @@
         {% if a.root_cause %}<br><span class="muted small">Causa: {{ a.root_cause }}</span>{% endif %}</td>
       <td data-label="Nodo">{% if a.node_id %}{{ node_ident(a.node_id, a.node_name, a.node_ip) }}{% else %}—{% endif %}</td>
       <td data-label="Sitio">{{ a.site or '—' }}</td>
-      <td data-label="Desde" class="small nowrap">{{ a.opened_at.strftime('%m-%d %H:%M') }}</td>
-      {% if view == 'history' and not filtered %}<td data-label="Resuelta" class="small nowrap">{{ a.resolved_at.strftime('%m-%d %H:%M') if a.resolved_at else '—' }} · {{ a.resolved_by or '' }}</td>
+      <td data-label="Desde" class="small nowrap">{{ a.opened_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      {% if state_view == 'historial' %}<td data-label="Resuelta" class="small nowrap">{{ a.resolved_at.strftime('%Y-%m-%d %H:%M') if a.resolved_at else '—' }} · {{ a.resolved_by or '' }}</td>
       {% else %}<td data-label="Estado">{% if a.state == 'resolved' %}<span class="lv lv-ok">resuelta</span> <span class="small muted">{{ a.resolved_by or '' }}</span>{% elif a.state == 'acknowledged' %}<span class="lv lv-ok">reconocida</span> <span class="small muted">{{ a.acked_by }}</span>{% else %}<span class="lv lv-warn">activa</span>{% endif %}</td>{% endif %}
-      <td data-label="Acción">{% if view != 'history' and a.state == 'active' and can_ack %}
+      <td data-label="Acción">{% if a.state == 'active' and can_ack %}
         <form method="post" action="/m/alerting/alert/{{ a.id }}/ack" class="inline">
           <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="back" value="/m/alerting/">
           <button type="submit">Reconocer</button></form>{% endif %}</td>
@@ -44,6 +48,13 @@
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="muted">{% if filtered %}Ninguna alerta cumple este filtro.{% elif view == 'history' %}Todavía no hay alertas resueltas.{% else %}Sin alertas activas. Todo en rango normal según las reglas.{% endif %}</p>{% endif %}
+  {% else %}<p class="muted">{% if chosen %}Ninguna alerta cumple este filtro.{% elif view == 'history' %}Todavía no hay alertas resueltas.{% else %}Sin alertas activas. Todo en rango normal según las reglas.{% endif %}</p>{% endif %}
+  {% if filtered.pages > 1 %}
+  <nav class="pager small" aria-label="Páginas de alertas">
+    {% if page > 1 %}<a href="/m/alerting/?{{ page_query }}{{ '&' if page_query }}pagina={{ page - 1 }}">← Anterior</a>{% endif %}
+    <span>Página {{ page }} de {{ filtered.pages }}</span>
+    {% if page < filtered.pages %}<a href="/m/alerting/?{{ page_query }}{{ '&' if page_query }}pagina={{ page + 1 }}">Siguiente →</a>{% endif %}
+  </nav>
+  {% endif %}
 </section>
 {% endblock %}

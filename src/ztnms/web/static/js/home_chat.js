@@ -33,17 +33,18 @@
     parent.appendChild(el("p", "chat-summary", report.summary));
     // what the server counted, in plain words, stays in sight; the references fold below
     var told = report.claims.filter(function (c) { return c.text !== report.summary; });
-    if (data.filter && told.length) {
+    if ((data.filter || data.alert_id) && told.length) {
       var facts = el("ul", "chat-facts");
       told.filter(function (c) {
         return c.text.indexOf("Alerta #") !== 0 && c.text.indexOf("Trap de ") !== 0;
-      }).slice(0, 10)
+      }).slice(0, 12)
         .forEach(function (c) { facts.appendChild(el("li", null, c.text)); });
       if (facts.children.length) { parent.appendChild(facts); }
     }
     var seeAll = safeHref(data.link);
     if (seeAll) {
-      var all = el("a", "chat-all", data.filter && data.filter.traps ?
+      var all = el("a", "chat-all", data.alert_id ? "Abrir el registro de la alerta #" +
+        data.alert_id : data.filter && data.filter.traps ?
         "Ver los traps recibidos" : "Ver alertas con este filtro");
       all.href = seeAll;
       parent.appendChild(all);
@@ -53,7 +54,7 @@
     // only what the model or the rules add: a claim that just repeats its evidence is listed once
     var said = report.evidence.map(function (e) { return e.text; });
     var claims = report.claims.filter(function (c) {
-      return c.text !== report.summary && said.indexOf(c.text) < 0;
+      return !data.alert_id && c.text !== report.summary && said.indexOf(c.text) < 0;
     });
     var more = el("details", "chat-detail");
     more.appendChild(el("summary", null, "Referencias (" + report.evidence.length + ")"));
@@ -239,6 +240,11 @@
       send(body);
     });
     paintLog();
+    // «Preguntar a la IA» lands on the chat, ready to type
+    if (window.location.hash === "#home-chat") {
+      box.scrollIntoView({block: "nearest"});
+      if (box.getAttribute("data-alert-id")) { question.focus({preventScroll: true}); }
+    }
   }
 
   document.addEventListener("htmx:afterSettle", start);

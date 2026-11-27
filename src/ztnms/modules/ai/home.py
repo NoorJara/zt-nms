@@ -1,8 +1,9 @@
-"""The AI blocks of the home page: the general question and the summary. Web layer only."""
+"""The question to the AI on the home page. Web layer only."""
 
 from __future__ import annotations
 
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
@@ -47,11 +48,12 @@ def _number(value: str) -> int | None:
 
 async def _choice(ctx: tools.Ctx, sitio: str, falla: str) -> chat.Choice:
     """The scope of the page's filter; an unknown or forbidden one falls back to what is allowed."""
-    ask = chat.ChatAsk(question="resumen", site_id=_number(sitio), alert_id=_number(falla))
+    ask = chat.ChatAsk(question="contexto", site_id=_number(sitio), alert_id=_number(falla))
     try:
         choice, _ = await chat.choose(ctx, ask)
     except (chat.NotAllowedError, chat.NotFoundError):
-        choice, _ = await chat.choose(ctx, chat.ChatAsk(question="resumen", site_id=ask.site_id))
+        fallback = chat.ChatAsk(question="contexto", site_id=ask.site_id)
+        choice, _ = await chat.choose(ctx, fallback)
     return choice
 
 
@@ -60,10 +62,18 @@ Param = Annotated[str, Query(max_length=12)]
 
 @pages.get("/home/chat")
 async def chat_box(
-    request: Request, db: DB, info: Reader, sitio: Param = "", falla: Param = ""
+    request: Request,
+    db: DB,
+    info: Reader,
+    sitio: Param = "",
+    falla: Param = "",
+    ver: Param = "",
 ) -> Response:
-    """The empty chat for the current scope. Loading it never calls a model."""
+    """The empty chat for the current context. Loading it never calls a model."""
     choice = await _choice(_context(request, db, info), sitio, falla)
+    keep = {"ver": ver} if ver in ("abiertas", "actividad") else {}
+    site = _number(sitio)
+    without = {**keep, **({"sitio": str(site)} if site else {})}
     return render(
         request,
         "ai/_home_chat.html",
@@ -71,25 +81,9 @@ async def chat_box(
         scope=choice.label,
         site_id=choice.site.id if choice.site else None,
         alert_id=choice.alert.id if choice.alert else None,
+        unpick="/?" + urlencode(without) + "#home-chat",
+        whole="/?" + urlencode(keep) + "#home-chat",
         llm=await _llm(request, db),
-    )
-
-
-@pages.get("/home/summary")
-async def summary_box(
-    request: Request, db: DB, info: Reader, sitio: Param = "", falla: Param = ""
-) -> Response:
-    """The rule-based state of the current scope, computed now from saved data (no model)."""
-    ctx = _context(request, db, info)
-    choice = await _choice(ctx, sitio, falla)
-    report = await chat.network_summary(ctx, choice)
-    return render(
-        request,
-        "ai/_home_summary.html",
-        info,
-        report=readable(report_json(report)),
-        scope=choice.label,
-        computed=ctx.now,
     )
 
 
@@ -136,6 +130,7 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         "filter": report.scope.get("filter"),
         "link": report.scope.get("link"),
         "scope": choice.label,
+        "alert_id": report.scope.get("alert_id"),
         "at": ctx.now.isoformat(),
         "report": readable(report_json(report)),
     }

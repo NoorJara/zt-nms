@@ -228,12 +228,21 @@ def test_from_a_received_trap_to_an_alarm_with_its_evidence(settings: Settings) 
         home = client.get("/").text
         assert f'data-failure="{alarm.id}"' in home
         assert "MAC flapping recurrente — SINTETICO-SW-1 · VLAN 100, MAC 00:11:22:33:44:aa" in home
-        assert "Traps originales" in home
         page = client.get(f"/m/alerting/alert/{alarm.id}").text
         assert 'id="trap-count">4<' in page
         proof = re.findall(r'href="(/m/alerting/traps/event\?id=\d+&amp;at=[^"]+)"', page)
         assert len(proof) == 4
         assert TRAP in client.get(proof[0].replace("&amp;", "&")).text
+
+        since = client.post(
+            "/api/v1/ai/chat",
+            json={"question": "¿Desde cuándo y qué evidencia hay?", "alert_id": alarm.id},
+            headers={"X-CSRF-Token": csrf},
+        ).json()
+        assert since["alert_id"] == alarm.id
+        told = " ".join(c["text"] for c in since["report"]["claims"])
+        assert "abierta desde el" in since["report"]["summary"]
+        assert told.count("Trap original ") == 4
 
         now = _ask(client, csrf, "¿Hay alarmas de MAC flapping ahora?")
         assert now["summary"].startswith("2 alertas abiertas registradas de tipo MAC flapping")

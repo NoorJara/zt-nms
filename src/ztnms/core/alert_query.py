@@ -26,7 +26,10 @@ from ztnms.core.models import Alert, AlertRule, CatalogItem, Node, Site
 LOOP_RULE = "l2-correlation-v1"  # M17 correlated incidents
 TRAP_RULE_PREFIX = "traprule:"  # alarms opened by an operator's trap rule
 OPEN = ("active", "acknowledged")
-VIEWS = ("abiertas", "recientes", "resueltas", "pendientes", "reconocidas", "ventana", "todas")
+VIEWS = (
+    "abiertas", "recientes", "resueltas", "pendientes", "reconocidas", "ventana", "todas",
+    "historial",  # every resolved alert, however old
+)  # fmt: skip
 RECENT = timedelta(hours=24)
 HISTORY = timedelta(days=7)
 MAX_MATCHES = 20000
@@ -128,6 +131,9 @@ class AlertFilter:
     family: str | None = None
     text: str | None = None  # only when no stored type matches: searched in the title
     severity: str | None = None
+    node_text: str | None = None  # name or address of the device
+    opened_from: datetime | None = None  # the date range of the full history (opening time)
+    opened_before: datetime | None = None
 
     def without_type(self) -> AlertFilter:
         return replace(self, family=None, text=None)
@@ -181,6 +187,8 @@ def view_condition(view: str, now: datetime, hours: int | None = None) -> Any:
         return or_(Alert.opened_at >= since, Alert.resolved_at >= since)
     if view == "todas":
         return Alert.id.is_not(None)
+    if view == "historial":
+        return Alert.state == "resolved"
     return Alert.state != "resolved"  # «abiertas»: open now, however old
 
 
@@ -201,6 +209,19 @@ def scope_conditions(flt: AlertFilter, families: Sequence[Family]) -> list[Any]:
         out.append(Alert.title.ilike(f"%{escaped}%", escape="\\"))
     if flt.severity:
         out.append(Alert.severity == flt.severity)
+    if flt.node_text:
+        like = f"%{flt.node_text}%"
+        out.append(
+            or_(
+                Node.display_name.ilike(like),
+                Node.sys_name.ilike(like),
+                func.text(Node.mgmt_ip).like(like),
+            )
+        )
+    if flt.opened_from:
+        out.append(Alert.opened_at >= flt.opened_from)
+    if flt.opened_before:
+        out.append(Alert.opened_at < flt.opened_before)
     return out
 
 
@@ -210,6 +231,8 @@ ORDER = (
     Alert.opened_at.desc(),
     Alert.id.desc(),
 )
+
+RESOLVED_ORDER = Alert.resolved_at.desc()
 
 
 def type_label(
@@ -244,6 +267,7 @@ async def search(
     *,
     now: datetime | None = None,
     limit: int = 50,
+    offset: int = 0,
     families: Sequence[Family] | None = None,
 ) -> dict[str, Any]:
     """Counts, grouping over ALL matches and one ordered page of the filtered set."""
@@ -292,8 +316,9 @@ async def search(
             joined(select(Alert, Node, CatalogItem.metric_key))
             .outerjoin(CatalogItem, CatalogItem.id == Alert.item_id)
             .where(condition)
-            .order_by(*ORDER)
+            .order_by(*((RESOLVED_ORDER,) if flt.view == "historial" else ORDER), Alert.id.desc())
             .limit(limit)
+            .offset(offset)
         )
     ).all()
     return {
@@ -351,4 +376,5 @@ def _row(
         "detail": alert.detail,
         "rule_key": alert.rule_key,
         "source": alert.source,
+        "root_cause": alert.root_cause,
     }

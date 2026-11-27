@@ -124,7 +124,8 @@ async def _panels(request: Request, db: DB, info: CurrentSession) -> dict[str, A
 
 
 async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str, Any]:
-    """The failures block of the home page and its filters (view and site), from the query."""
+    """The single panel of the home page: its header, the table (open failures or recent activity)
+    and the site filter. The selected alarm only sets the context of the chat."""
     from ztnms.core import dashboard
 
     state = get_state(request)
@@ -145,7 +146,8 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
         )
     ).all()
     site_id = next((i for i, _ in sites if str(i) == raw_site), None)
-    view = request.query_params.get("ver", "recientes")
+    view = request.query_params.get("ver", "abiertas")
+    view = view if view in dashboard.HOME_VIEWS else "abiertas"
     raw_alert = request.query_params.get("falla", "")
     alert = (
         await db.get(Alert, int(raw_alert))
@@ -153,49 +155,45 @@ async def _failures(request: Request, db: DB, info: CurrentSession) -> dict[str,
         else None
     )
     alert_id = alert.id if alert is not None else None
-    data: dict[str, Any] = (
-        await dashboard.failures(db, view=view, site_id=site_id, alert_id=alert_id)
-        if allowed
-        else {"view": "recientes", "rows": [], "counts": {}, "total": 0}
+    members = (
+        select(func.count(), func.count().filter(Node.mon_status == "up"))
+        .select_from(Node)
+        .where(Node.origin != "internal")
     )
-    node_scope = alert.node_id if alert is not None else None
-    # operational events do not depend on the alerting module; the traps shown do (permission)
-    around = await dashboard.activity(
-        db, data["rows"], site_id=None if alert_id else site_id, node_id=node_scope
-    )
-    members = select(func.count()).select_from(Node).where(Node.origin != "internal")
     if site_id:
         members = members.where(Node.site_id == site_id)
-    scope_empty = (
-        alert_id is None
-        and int((await db.execute(members)).scalar_one()) == 0
-        and not data["counts"].get("recientes")
-        and not data["counts"].get("resueltas")
-        and not around["loose_traps"]
-    )
-    scope: dict[str, int] = {"sitio": site_id} if site_id else {}
-    if alert_id:
-        scope["falla"] = alert_id
-    query = urlencode({"ver": data["view"], **scope})
+    nodes_total, nodes_up = (await db.execute(members)).one()
+    open_now = await dashboard.open_failures(db, site_id=site_id) if allowed else None
+    rows: list[dict[str, Any]] = []
+    if view == "actividad":
+        rows = await dashboard.recent_activity(db, site_id=site_id, alerts=allowed)
+    elif open_now is not None:
+        rows = open_now["rows"]
+    site: dict[str, int] = {"sitio": site_id} if site_id else {}
+    scope: dict[str, int] = {**site, **({"falla": alert_id} if alert_id else {})}
     site_name = next((name for i, name in sites if i == site_id), None)
     ai_needed = state.permissions.get("ai.view")
     return {
-        "failures": data,
-        "activity": around,
-        "scope_empty": scope_empty,
-        "failure_views": dashboard.FAILURE_VIEWS,
+        "view": view,
+        "home_views": dashboard.HOME_VIEWS,
+        "rows": rows,
+        "open_now": open_now,
+        "nodes_total": int(nodes_total),
+        "nodes_up": int(nodes_up),
+        "updated": datetime.now(UTC),
         "failures_enabled": enabled,
         "failures_allowed": allowed,
         "sites_list": sites,
         "site_id": site_id,
-        "home_query": query,
-        "scope_query": urlencode(scope),
-        "selected": alert,
-        "scope_label": f"alarma #{alert.id}: {alert.title}"
-        if alert is not None
-        else f"sitio {site_name}"
-        if site_name
-        else "toda la red",
+        "scope_label": f"sitio {site_name}" if site_name else "toda la red",
+        "home_query": urlencode({"ver": view, **scope}),
+        "tab_queries": {k: urlencode({"ver": k, **scope}) for k in dashboard.HOME_VIEWS},
+        "pick_query": urlencode({"ver": view, **site}),
+        "all_alerts": "/m/alerting/?"
+        + urlencode({"ventana": "abiertas", **({"sitio_id": site_id} if site_id else {})}),
+        "chat_query": urlencode(scope),
+        "selected_id": alert_id,
+        "view_query": view,
         "ai_home": "ai" in state.modules.names
         and ai_needed is not None
         and role.at_least(ai_needed),

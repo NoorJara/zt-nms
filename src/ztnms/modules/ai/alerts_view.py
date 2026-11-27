@@ -30,6 +30,7 @@ from ztnms.modules.ai.model import (
 SEVERITY_ES = {"critical": "crítica", "warning": "aviso", "info": "informativa"}
 STATE_ES = {"active": "pendiente", "acknowledged": "reconocida", "resolved": "resuelta"}
 SHOWN = 5
+COVERAGE = "Limitación de cobertura:"
 GROUPS = 8
 SITES_SHOWN = 4
 
@@ -144,6 +145,23 @@ async def report_failures(
         report.missing.append(text_)
 
 
+def _zero(ctx: tools.Ctx, flt: AlertFilter, families: Sequence[Family], scope: str) -> str:
+    """«0 alertas LLDP abiertas registradas en toda la red (…)»."""
+    named = next((f.label for f in families if f.key == flt.family), None)
+    what = "0 alertas"
+    if named:
+        what += f" {named}"
+    if flt.view == "abiertas":
+        what += " abiertas registradas"
+    if flt.text:
+        what += f" con el texto «{flt.text}»"
+    if flt.severity:
+        what += f" de severidad {SEVERITY_ES.get(flt.severity, flt.severity)}"
+    if flt.view != "abiertas":
+        what += f" {window_words(flt)}"
+    return f"{what} en {scope} (consulta del {ctx.now:%Y-%m-%d} a las {ctx.now:%H:%M} UTC)."
+
+
 async def _write(
     ctx: tools.Ctx,
     report: Report,
@@ -194,37 +212,23 @@ async def _write(
         head += f" Resueltas en las últimas 24 h: {counts['resueltas_24h']}."
 
     family = next((f for f in families if f.key == flt.family), None)
+    if not total:  # a verified zero: said first, with its scope and its hour
+        head = _zero(ctx, flt, families, scope)
+    _say(ctx, report, head, href, CONFIRMED)
     if not total and family is not None and not await _can_be_raised(ctx, family):
         line = (
-            f"Datos insuficientes sobre {family.label}: hay 0 alertas registradas, pero ninguna "
-            "regla activa puede generarlas, así que esto no demuestra que no existan esas fallas."
+            f"{COVERAGE} no hay ninguna regla activa que genere alertas {family.label}, así que "
+            f"este 0 no demuestra que no haya fallas {family.label}. Para vigilarlas cree una "
+            "regla (de trap o de métrica) que genere la alarma."
         )
         e = ctx.ev("alerts_search", OBSERVED, line, "alert", ctx.now, href="/m/alerting/rules")
         report.evidence.append(e)
         report.claims.append(Claim(line, UNKNOWN, INSUFFICIENT, (e.id,)))
-        report.missing.append(
-            f"Para vigilar {family.label} cree una regla (de trap o de métrica) que genere "
-            "la alarma."
-        )
-    else:
-        _say(ctx, report, head, href, CONFIRMED)
     if flt.text:
         report.missing.append(
             f"No hay un tipo guardado llamado «{flt.text}»: se buscó ese texto en el título de las "
             "alarmas, lo que puede omitir o incluir de más."
         )
-    if (flt.family or flt.text) and not flt.alert_id:
-        rest = await alert_query.search(
-            ctx.db, flt.without_type(), now=ctx.now, limit=1, families=families
-        )
-        if rest["total"] > total:
-            kinds = ", ".join(f"{name}: {n}" for name, n in rest["by_type"])
-            _say(
-                ctx, report,
-                f"Sin el filtro de tipo hay {rest['total']} {window_words(flt)} en {scope}: "
-                f"{kinds}.",
-                link(flt.without_type()),
-            )  # fmt: skip
     if grouped and total > 1:
         groups = data["by_failure"]
         for name, n, places in groups[:GROUPS]:  # type: ignore[index]
@@ -306,6 +310,7 @@ async def coverage(ctx: tools.Ctx, report: Report) -> None:
 
 
 __all__ = [
+    "COVERAGE",
     "SEVERITY_ES",
     "STATE_ES",
     "coverage",

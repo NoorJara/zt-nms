@@ -12,10 +12,12 @@ from __future__ import annotations
 import ipaddress
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
+from urllib.parse import urlencode
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import select, text
 
 from ztnms.core import alert_query
 from ztnms.core.alert_query import AlertFilter
@@ -135,6 +137,17 @@ def _node_field(nodes: list[Node], why: str) -> dict[str, object]:
     }
 
 
+async def _alert_label(ctx: tools.Ctx, alert: Alert) -> str:
+    """«Alerta #59 · Sesión BGP caída · TXL03»: the context shown above the question."""
+    node = await ctx.db.get(Node, alert.node_id) if alert.node_id else None
+    site_id = node.site_id if node is not None else alert.detail.get("site_id")
+    site = await ctx.db.get(Site, int(site_id)) if site_id else None
+    parts = [f"Alerta #{alert.id}", safety.clean(alert.title.split(" — ")[0])[:80]]
+    if site is not None:
+        parts.append(site.nemonico or site.name)
+    return " · ".join(parts)
+
+
 async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, object]]]:
     """The scope of the question and what is still needed to answer it (usually nothing)."""
     choice = Choice(label="Toda la red")
@@ -144,7 +157,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
         choice.alert = await ctx.db.get(Alert, ask.alert_id)
         if choice.alert is None:
             raise NotFoundError("La falla seleccionada ya no existe.")
-        choice.label = f"Alarma #{choice.alert.id}: {safety.clean(choice.alert.title)[:80]}"
+        choice.label = await _alert_label(ctx, choice.alert)
     elif ask.site_id:
         choice.site = await ctx.db.get(Site, ask.site_id)
         if choice.site is None:
@@ -219,7 +232,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
                     "options": [{"value": n, "label": n} for n in names],
                 }
             )
-    if choice.node is not None:
+    if choice.node is not None and choice.alert is None:
         choice.label += f" · equipo {choice.node.shown_name or choice.node.mgmt_ip}"
     if choice.interface:
         choice.label += f" · interfaz {choice.interface}"
@@ -287,7 +300,7 @@ def _alert_claim(ctx: tools.Ctx, report: Report, alert: Alert) -> None:
     states = alerts_view.STATE_ES
     who = alert.resolved_by if alert.state == "resolved" else alert.acked_by
     text = (
-        f"Alarma seleccionada #{alert.id}: «{safety.clean(alert.title)}», severidad "
+        f"Alerta seleccionada #{alert.id}: «{safety.clean(alert.title)}», severidad "
         f"{alerts_view.SEVERITY_ES.get(alert.severity, alert.severity)}, "
         f"{states.get(alert.state, alert.state)}"
         f"{f' por {who}' if who and who != 'auto' else ''}, abierta el "
@@ -371,7 +384,8 @@ def _finish_failures(report: Report) -> Report:
     verify(report)
     first = report.claims[0] if report.claims else None
     report.summary = first.text if first else "No se pudo consultar las alertas."
-    if first is None or first.kind == UNKNOWN:  # an unproven zero or a failed query
+    uncovered = any(c.text.startswith(alerts_view.COVERAGE) for c in report.claims)
+    if first is None or first.kind == UNKNOWN or uncovered:  # nothing proven, or a blind spot
         report.confidence = INSUFFICIENT
     report.missing = list(dict.fromkeys(report.missing))
     return report
@@ -388,7 +402,7 @@ def _in_words(choice: Choice) -> str:
 
 def alarm_filter(choice: Choice) -> AlertFilter:
     intent = choice.intent or Intent(alarms=True, traps=False, followup=False)
-    if choice.alert is not None:
+    if choice.alert is not None and not intent.family:
         return AlertFilter(alert_id=choice.alert.id, view="abiertas")
     return AlertFilter(
         view=intent.view,
@@ -461,13 +475,13 @@ async def failures_answer(
     scope = _in_words(choice)
     ctx.scope_words, ctx.alert_filter = scope, flt
     base = Report(scope={"chat": True}, summary="")
-    if choice.alert is not None:
+    if choice.alert is not None and not flt.family:
         _alert_claim(ctx, base, choice.alert)
         if choice.node is not None:
             ctx.node_id = choice.node.id
             around = AlertFilter(node_id=choice.node.id)
             ctx.alert_filter = around
-            await alerts_view.report_failures(ctx, base, around, "el equipo de la alarma")
+            await alerts_view.report_failures(ctx, base, around, "el equipo de la alerta")
     else:
         await alerts_view.report_failures(ctx, base, flt, scope)
     await alerts_view.coverage(ctx, base)
@@ -476,8 +490,8 @@ async def failures_answer(
     base.scope = {
         "chat": True,
         "filter_text": alerts_view.describe(flt, families, scope)
-        if choice.alert is None
-        else f"Filtro aplicado: la alarma #{choice.alert.id} y lo abierto en su equipo",
+        if choice.alert is None or flt.family
+        else f"Filtro aplicado: la alerta #{choice.alert.id} y lo abierto en su equipo",
         "link": alerts_view.link(flt),
         "filter": {
             "family": flt.family, "text": flt.text, "severity": flt.severity,
@@ -488,7 +502,7 @@ async def failures_answer(
         },
     }  # fmt: skip
     counted = base.claims[0].text if base.claims else ""
-    nothing = choice.alert is None and counted.startswith(("0 ", "Datos insuficientes"))
+    nothing = counted.startswith("0 ")
     if ask.mode != "agent" or nothing:
         # with no match there is nothing to explain: the server's sentence stays alone
         return _finish_failures(base)
@@ -511,85 +525,119 @@ async def failures_answer(
     return _finish_failures(base)
 
 
-async def network_summary(ctx: tools.Ctx, choice: Choice) -> Report:
-    """The brief state of the chosen scope for the home panel: nodes, open failures, coverage.
-    Rules only; the same alert query as the list and the chat."""
-    ctx.site_id = choice.site.id if choice.site else None
-    ctx.node_id = choice.node.id if choice.node else None
-    report = Report(scope={"summary": True}, summary="")
-    if choice.alert is None and await _empty(ctx):
-        report.claims.append(
-            Claim(
-                f"No hay equipos registrados ni alarmas en {_in_words(choice)}: no hay estado "
-                "que resumir.",
-                UNKNOWN,
-                INSUFFICIENT,
+_ABOUT_THIS = re.compile(
+    r"desde cuando|cuanto (tiempo )?lleva|evidencia|que (paso|ocurrio|ha pasado)|historial|"
+    r"quien|reconoci|responsable|estado de (la|esta) (alerta|alarma|falla)|detalle"
+)
+HISTORY_SHOWN = 6
+
+
+async def alert_answer(ctx: tools.Ctx, alert: Alert) -> Report:
+    """About the selected alarm, from what is stored about it: since when, who attends it and the
+    evidence (its history, its last reading and the traps it was built from). No model."""
+    report = Report(scope={"chat": True, "alert_id": alert.id}, summary="")
+    report.provider = "rules"
+    report.tools = ["alerts"]
+    record = f"/m/alerting/alert/{alert.id}"
+
+    def say(line: str, at: datetime, href: str = record, source: str = "alert") -> None:
+        e = ctx.ev(
+            "alerts", OBSERVED, line, source, at, href=href,
+            suspicious=safety.looks_like_instruction(line),
+        )  # fmt: skip
+        report.evidence.append(e)
+        if not e.suspicious:
+            report.claims.append(Claim(line, OBSERVED, PROBABLE, (e.id,)))
+
+    opened = f"{alert.opened_at:%Y-%m-%d %H:%M} UTC"
+    if alert.state == "resolved" and alert.resolved_at is not None:
+        who = "automáticamente" if alert.resolved_by == "auto" else f"por {alert.resolved_by}"
+        timing = f"abierta desde el {opened} hasta el {alert.resolved_at:%Y-%m-%d %H:%M} UTC, "
+        timing += f"resuelta {who}"
+    else:
+        age = tools.age_text(max(0, int((ctx.now - alert.opened_at).total_seconds())))
+        care = (
+            f"reconocida por {alert.acked_by}" if alert.acked_by else "pendiente, sin responsable"
+        )
+        timing = f"abierta desde el {opened} ({age}), {care}"
+    grade = alerts_view.SEVERITY_ES.get(alert.severity, alert.severity)
+    say(
+        f"Alerta #{alert.id} «{safety.clean(alert.title)}», severidad {grade}: {timing}.",
+        alert.last_seen_at,
+    )
+    reading = alert.detail.get("state") or alert.value
+    origin = "trap recibido" if alert.source == "trap" else "regla de métrica"
+    seen = f"{alert.last_seen_at:%Y-%m-%d %H:%M} UTC"
+    rule = f"regla {alert.rule_key}" if alert.rule_key else "no consta qué regla"
+    line = f"Origen: {origin} ({rule}); última observación guardada el {seen}"
+    if reading is not None:
+        line += f" con valor «{safety.clean(str(reading))[:60]}»"
+    say(line + ".", alert.last_seen_at)
+    if alert.item_id is not None:
+        item = (
+            await ctx.db.execute(
+                select(MonitoredItem).where(MonitoredItem.catalog_item_id == alert.item_id)
             )
+        ).scalar_one_or_none()
+        if item is not None and item.last_at is not None:
+            value = item.last_text if item.last_text is not None else item.last_value
+            say(
+                f"Última lectura guardada del ítem: «{safety.clean(str(value))[:60]}» el "
+                f"{item.last_at:%Y-%m-%d %H:%M} UTC.",
+                item.last_at,
+            )
+    history = (
+        await ctx.db.execute(
+            text(
+                "SELECT time, message FROM alert_event WHERE alert_id = :a "
+                "ORDER BY time DESC, id DESC LIMIT :n"
+            ),
+            {"a": alert.id, "n": HISTORY_SHOWN},
         )
-        return report
-    if choice.node is None:
-        await briefing._nodes(ctx, report, ctx.site_id)
-    if choice.alert is not None:
-        _alert_claim(ctx, report, choice.alert)
-    if choice.alert is None or choice.node is not None:
-        where = "el equipo de la alarma" if choice.alert else _in_words(choice)
-        flt = AlertFilter(site_id=ctx.site_id, node_id=ctx.node_id)
-        await alerts_view.report_failures(ctx, report, flt, where, listed=0, grouped=False)
-    await _freshness(ctx, report)
-    await alerts_view.coverage(ctx, report)
+    ).all()
+    for entry in reversed(history):
+        say(
+            f"Historial {entry.time:%Y-%m-%d %H:%M:%S} UTC: {safety.clean(entry.message)[:160]}",
+            entry.time,
+        )
+    ids = [v for k in ("events", "evidence") for v in (alert.detail.get(k) or []) if
+           isinstance(v, int)][-HISTORY_SHOWN:]  # fmt: skip
+    traps = (
+        await ctx.db.execute(
+            text(
+                "SELECT id, time, message FROM alert_event WHERE id = ANY(:ids) "
+                "AND kind = 'trap' ORDER BY time, id"
+            ),
+            {"ids": ids},
+        )
+    ).all()
+    for trap in traps:
+        query = urlencode({"id": trap.id, "at": trap.time.isoformat()})
+        say(
+            f"Trap original {trap.time:%Y-%m-%d %H:%M:%S} UTC: {safety.clean(trap.message)[:140]}",
+            trap.time,
+            f"/m/alerting/traps/event?{query}",
+            "event",
+        )
+    if not history and not traps:
+        report.missing.append("No hay historial ni traps guardados para esta alerta.")
     verify(report)
-    report.missing = list(dict.fromkeys(report.missing))
+    report.summary = report.claims[0].text if report.claims else "No hay datos de esta alerta."
+    report.scope = {"chat": True, "alert_id": alert.id, "link": record,
+                    "filter_text": f"Contexto: alerta #{alert.id}"}  # fmt: skip
     return report
-
-
-async def _empty(ctx: tools.Ctx) -> bool:
-    """A scope with no equipment and no alarm at all: it gets one message, not several zeros."""
-    if await _inventory(ctx, ctx.site_id) or not ctx.can("core.inventory.view"):
-        return False
-    if tools.denial(ctx, "alerts"):
-        return False
-    data = await alert_query.search(
-        ctx.db, AlertFilter(view="todas", site_id=ctx.site_id), now=ctx.now, limit=1
-    )
-    return not data["total"]
-
-
-async def _freshness(ctx: tools.Ctx, report: Report) -> None:
-    """How old the data behind the summary are."""
-    if not ctx.can("core.inventory.view"):
-        return
-    check = select(func.max(Node.mon_status_at)).where(Node.origin != "internal")
-    sample = (
-        select(func.max(MonitoredItem.last_at))
-        .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
-        .join(Node, Node.id == CatalogItem.node_id)
-        .where(Node.origin != "internal")
-    )
-    if ctx.site_id:
-        check, sample = (
-            check.where(Node.site_id == ctx.site_id),
-            sample.where(Node.site_id == ctx.site_id),
-        )
-    if ctx.node_id:
-        check, sample = check.where(Node.id == ctx.node_id), sample.where(Node.id == ctx.node_id)
-    seen = (await ctx.db.execute(check)).scalar_one()
-    read = (await ctx.db.execute(sample)).scalar_one()
-    parts = [
-        f"{what} {tools.age_text(max(0, int((ctx.now - at).total_seconds())))}"
-        if at is not None
-        else f"{what}: sin datos"
-        for what, at in (("último chequeo de disponibilidad", seen), ("última muestra", read))
-    ]
-    text = "Frescura de los datos: " + "; ".join(parts) + "."
-    e = ctx.ev("freshness", OBSERVED, text, "node", read or seen, href="/inventory/nodes")
-    report.evidence.append(e)
-    report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
 
 
 async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: ChatAsk) -> Report:
     """The agent's answer when asked for and available; otherwise the rules, saying why."""
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
+    if choice.alert is not None and choice.ospf is None:
+        named = choice.intent is not None and (choice.intent.family or choice.intent.traps)
+        about = _ABOUT_THIS.search(alert_query.plain(ask.question))
+        # without a model there is nothing better to say about it than what is stored
+        if not named and (about or ask.mode != "agent" or backend is None):
+            return await alert_answer(ctx, choice.alert)
     if choice.intent is not None and choice.ospf is None:
         if choice.intent.traps and "alerting" in ctx.modules:
             return await traps_answer(ctx, choice)

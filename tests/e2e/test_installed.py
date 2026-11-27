@@ -267,7 +267,7 @@ def check_assistant(
     assert landed.headers["location"] == "/"
     assert "home-chat" in fresh.get("/").text
     assert "chat-form" in fresh.get("/m/ai/home/chat").text
-    assert "Resumen de IA" in fresh.get("/m/ai/home/summary").text
+    assert 'id="home-head"' in fresh.get("/").text
 
 
 # --- M3: documents, MIBs, backups, audit ----------------------------------------------------

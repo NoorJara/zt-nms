@@ -563,28 +563,33 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .app-sidebar .nav-menu a.active { font-weight: 700; box-shadow: inset 3px 0 0 var(--nav-focus); }
 .home-assistant { margin: .9rem 0 0; scroll-margin-top: 4.5rem; }
 .home-assistant > h2 { margin-bottom: .25rem; }
-.home-scope { margin: 0 0 .25rem; }
-.home-scope a { margin-left: .6rem; }
 .home-sub { border-top: 1px solid var(--border); padding-top: .7rem; margin-top: .7rem; }
 .home-sub h3 { margin: 0 0 .35rem; }
-.home-list-caption { margin: 0 0 .3rem; }
-.home-coverage { margin: .35rem 0 0; padding-left: 1.1rem; }
+.home-head { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; margin: 0 0 .6rem; }
 .home-block-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; }
 .home-block-head :is(h3, p) { margin: 0 0 .4rem; }
-.home-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; margin-bottom: .5rem; }
-.home-filters label { display: grid; gap: .1rem; font-size: .85rem; font-weight: 600; }
-.home-failures-scroll { max-height: 20rem; overflow-y: auto; }
-/* «.link» is drawn for the dark sidebar: inside the page it needs the page's link colour */
-.page button.link { color: var(--accent); }
-.home-failures-table td { padding-block: .3rem; }
-.home-failures-table thead th { position: sticky; top: 0; background: var(--surface-subtle); }
+.home-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: .5rem 1rem; margin-bottom: .4rem; }
+.home-tabs { display: flex; gap: .25rem; }
+.home-tabs a { padding: .35rem .8rem; border: 1px solid var(--control-border); border-radius: var(--radius); font-weight: 650; text-decoration: none; }
+.home-tabs a.active { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.home-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin: 0; }
+.home-filters label { display: flex; align-items: center; gap: .4rem; font-size: .85rem; font-weight: 600; }
+.home-rows { width: 100%; border-collapse: collapse; }
+.home-rows th { text-align: left; font-size: .75rem; font-weight: 600; text-transform: uppercase; color: var(--muted); padding: .25rem .5rem; border-bottom: 1px solid var(--border); }
+.home-rows td { padding: .4rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.home-rows .hr-what { width: 46%; }
+.home-rows .hr-what .lv, .hr-type { margin-right: .35rem; }
+.hr-type { font-size: .8rem; font-weight: 700; }
+.hr-site { display: block; font-size: .85rem; color: var(--muted); }
+.home-rows .hr-age, .home-rows .hr-ask { white-space: nowrap; }
+.home-rows .hr-ask { text-align: right; }
+.home-rows tr.picked { background: var(--surface-subtle); box-shadow: inset 4px 0 0 var(--accent); }
+.home-more { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; margin: .4rem 0 0; }
 .home-attention { display: inline-block; padding: 0 .45em; border: 1px solid var(--control-border); border-radius: 3px; font-weight: 650; }
-.home-attention-active { background: var(--err-bg); border-color: var(--err); color: var(--err); }
 .home-attention-acknowledged { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
 .home-attention-resolved { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
-.home-states-note { margin: .35rem 0 0; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .chat-scope { margin: 0 0 .4rem; }
+.chat-scope a { margin-left: .8rem; }
 .chat-log { position: relative; max-height: 24rem; overflow-y: auto; }
 .chat-detail summary, .chat-remarks summary { cursor: pointer; font-weight: 650; }
 .chat-log:has(.chat-detail[open]) { max-height: 38rem; }
@@ -606,21 +611,30 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .chat-needs[hidden] { display: none; }
 .chat-needs p { width: 100%; margin: 0; }
 .chat-needs label { display: grid; gap: .15rem; font-weight: 650; }
-.home-summary-list { margin: 0; padding-left: 1.1rem; }
-.home-summary-list li { margin-bottom: .25rem; overflow-wrap: anywhere; }
-.home-summary-list a { margin-left: .4rem; font-size: .85rem; }
 @media (max-width: 48rem) {
-  .home-failures-scroll { max-height: 28rem; }
   .chat-log { max-height: 30rem; }
-  .home-filters label, .home-filters select { width: 100%; }
+  .home-toolbar, .home-filters { align-items: stretch; }
+  .home-filters, .home-tabs { width: 100%; }
+  .home-filters { flex-wrap: nowrap; }
+  .home-filters label { flex: 1; min-width: 0; }
+  .home-filters select { flex: 1; min-width: 0; width: auto; }
+  .home-tabs a { flex: 1; text-align: center; }
+  .home-rows thead { display: none; }
+  .home-rows, .home-rows tbody { display: block; }
+  /* the phone reads what happened, where and how long ago first; the rest goes below */
+  .home-rows tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what what" "where age" "care ask"; gap: .15rem .6rem; align-items: start; padding: .55rem .25rem; border-bottom: 1px solid var(--border); }
+  .home-rows tr.picked { padding-left: .6rem; }
+  .home-rows td { padding: 0; border: 0; }
+  .home-rows .hr-what { grid-area: what; width: auto; font-weight: 600; }
+  .home-rows .hr-where { grid-area: where; }
+  .home-rows .hr-age { grid-area: age; font-weight: 650; }
+  .home-rows .hr-care { grid-area: care; align-self: center; }
+  .home-rows .hr-ask { grid-area: ask; }
 }
 /* a touch screen keeps «hover» where the last tap was: only the current page stays highlighted */
 @media (hover: none) { .app-sidebar .nav a:not(.active):hover { background: transparent; } }
 .chat-facts { margin: .3rem 0; padding-left: 1.2rem; }
 .chat-all { display: inline-block; margin: .1rem 0 .3rem; }
-.home-history summary, .home-events > summary { cursor: pointer; font-size: .85rem; font-weight: 650; }
-.home-history ul { margin: .25rem 0; padding-left: 1.1rem; }
-.home-events { margin-top: .6rem; }
 
 /* Operator trap rules */
 .trap-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .9rem; margin: 0 0 .5rem; }
