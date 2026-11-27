@@ -29,13 +29,23 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
-## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev, pendiente de revisión
+## Fallas, chat y reglas de traps (2026-11-26, ADR-084) — en dev y demo, pendiente de aceptación visual
 
 Commits: `a10b40c` (chat de alarmas por tipo), `54dcc86` (panel único en Inicio), `503b613` (reglas de traps, migración 0038),
-`d713989` y `70d5aed` (ajustes tras la revisión). Sin versión ni bundle. **La demo no se tocó** (sigue en `zt-nms:ronda2-093d0b3`,
-esquema 0037); punto de retorno aceptado: `v0.15.4`.
+`d713989` y `70d5aed` (ajustes tras la revisión). Sin versión ni bundle. Punto de retorno aceptado: `v0.15.4`.
 
 - `make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
+- **Demo (:8496) desplegada con esta ronda (2026-11-27 00:25 UTC, pedida por el usuario), pendiente de aceptación visual:**
+  `zt-nms:ronda3-70d5aed` (`sha256:10810db1082b…`, imagen de desarrollo, **no certificada**) en `demo-api`, `demo-worker` y
+  `demo-poller`; migración 0037 → 0038. Usuarios (21), credenciales, nodos, sitios, ítems, catálogo, alertas (64; 61 abiertas) y eventos
+  sin diferencias; solo crecieron las muestras del poller y se añadieron `trap_rule`/`trap_rule_hit` vacías. Chromium escritorio y móvil:
+  0 fallos, con un usuario temporal ya borrado (quedan sus entradas de auditoría). Capturas: `docs/capturas/ronda-3-demo/`.
+  Respaldo previo: `backups/zt-demo-pre-ronda3-20261127-002324.dump` (fuera de git). **La demo no tiene servicio `trapd` ni traps guardados:** allí las reglas se pueden
+  abrir y guardar, pero no reciben nada; el recorrido con traps se revisa en dev.
+  **Volver atrás (ensayado sobre una copia del respaldo):** las imágenes anteriores **no arrancan sobre 0038**. 1) bajar la migración
+  con la imagen nueva: `alembic downgrade 0037` (con `ztnms.core.migrations.alembic_config`, dentro de un contenedor de
+  `zt-nms:ronda3-70d5aed` conectado a la base; borra solo las dos tablas de reglas, las alarmas ya creadas quedan); 2) `up -d --no-build
+  --no-deps --wait demo-api demo-poller demo-worker` con `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.4` (o `zt-nms:ronda2-093d0b3`).
 - **Causa del error LLDP:** no existía filtro por tipo en ninguna capa (interpretación, herramienta y consulta), así que «¿Hay fallas
   LLDP?» devolvía las 61 alarmas; y «¿Pero son solo LLDP?», sin la palabra «falla» ni contexto, caía en la ruta general («Datos
   insuficientes»).
@@ -54,8 +64,8 @@ esquema 0037); punto de retorno aceptado: `v0.15.4`.
   `tests/browser/web_round_flow.py`.
 - **Pendiente:** validar con capturas autorizadas los OID y varbinds reales de Huawei (MAC flapping); traps v1/v3; permisos por sitio
   (hoy el alcance lo elige quien pregunta, el permiso es por rol); revisión de Antigravity de la migración 0038 y del receptor.
-- **Volver atrás en dev:** `zt-nms:0.15.4` con `docker-compose.release.yml`; el esquema queda en 0038 (la migración solo añade dos
-  tablas, que 0.15.4 no usa; **no probado** arrancar 0.15.4 sobre 0038: el migrador podría rechazar una revisión que no conoce).
+- **Volver atrás en dev:** igual que en la demo: primero `alembic downgrade 0037` con la imagen nueva y luego la imagen anterior.
+  `0.15.4` sobre 0038 informa «the database schema is newer than this image» y su migrador falla (comprobado en el ensayo).
 
 ## Repositorio
 
@@ -64,7 +74,7 @@ esquema 0037); punto de retorno aceptado: `v0.15.4`.
 - Versión vigente: tag **`v0.15.4`** (ver «Desplegada» abajo); antes **`v0.15.3`** sobre `8068375`. Cadena de parches de seguridad: 0.15.1 (la lectura Zabbix/PRTG y el motor del
   asistente no siguen redirecciones), 0.15.2 (ntfy tampoco) y 0.15.3 (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y
   fija la conexión a ella; hallazgo alto de la revisión de Antigravity, `REVISION-v0.15.0.md` §8). Las versiones anteriores no se re-etiquetan.
-- **Demo (:8496) con la ronda web corregida, sin versión (2026-11-26):** `zt-nms:ronda2-093d0b3` (`sha256:d2c8459d43f2…`, imagen de
+- **(Anterior) Demo (:8496) con la ronda web corregida, sin versión (2026-11-26):** `zt-nms:ronda2-093d0b3` (`sha256:d2c8459d43f2…`, imagen de
   desarrollo del commit `093d0b3`, **no certificada** como bundle) en `demo-api`, `demo-worker` y `demo-poller`; base, volumen,
   usuarios (21), nodos (4), credenciales (3 SNMP, 1 CLI), alertas (64) y módulos intactos. Dev usa la misma imagen como `zt-nms:dev`.
   **Volver a la versión aceptada:** `ZTNMS_RELEASE_IMAGE=zt-nms:0.15.4 docker compose --env-file lab/.env.operator-demo -f
