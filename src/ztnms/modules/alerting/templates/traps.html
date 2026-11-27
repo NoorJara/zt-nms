@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Traps{% endblock %}
+{% block page_class %} wide{% endblock %}
 {% block content %}
 <h1>Alertas</h1>
 {% set section = 'traps' %}{% include "alerting/_tabs.html" %}
-<p class="muted">Traps SNMP v2c recibidos por <code>zt-trapd</code>, decodificados con las MIBs importadas. Solo se aceptan communities de perfiles marcados «para traps»
+<p class="muted">Traps SNMP v2c recibidos por <code>zt-trapd</code>, explicados con las MIBs cargadas. Solo se aceptan communities de perfiles marcados «para traps»
 desde equipos conocidos; el resto queda como <em>rechazado</em> (con límite por minuto). La community nunca se guarda.</p>
 <form method="get" class="row">
   <label>Tipo <select name="kind"><option value="">(todos)</option>{% for k in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ {'trap': 'recibidos', 'trap_rejected': 'rechazados', 'trap_repeat': 'repeticiones'}[k] }}</option>{% endfor %}</select></label>
@@ -12,21 +13,26 @@ desde equipos conocidos; el resto queda como <em>rechazado</em> (con límite por
   <label>Últimas horas <input name="hours" type="number" min="1" max="720" value="{{ hours }}"></label>
   <button type="submit">Filtrar</button>
 </form>
-<section class="card table-wrap">
+<section class="card table-wrap fit">
   {% if rows %}
-  <table class="table compact">
-    <thead><tr><th>Hora (UTC)</th><th>Tipo</th><th>Nodo / origen</th><th>Trap</th><th>Abrir</th></tr></thead>
+  <table class="table fit" id="trap-list">
+    <thead><tr><th>Hora (UTC)</th><th>Tipo</th><th>Equipo / origen</th><th>Qué ocurrió</th><th>Abrir</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
-      <td class="small nowrap">{{ r.time.strftime('%m-%d %H:%M:%S') }}</td>
-      <td>{% if r.kind == 'trap' %}<span class="lv lv-ok">recibido</span>{% elif r.kind == 'trap_rejected' %}<span class="lv lv-na">rechazado</span>{% else %}<span class="lv lv-na">repetido</span>{% endif %}</td>
-      <td>{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.node }}</a>{% else %}{{ r.payload.get('source') or '—' }}{% endif %}</td>
-      <td>{{ r.message }}
+      <td class="small nb" data-label="Hora">{{ r.time.strftime('%m-%d %H:%M:%S') }}</td>
+      <td data-label="Tipo">{% if r.kind == 'trap' %}<span class="lv lv-ok">recibido</span>{% elif r.kind == 'trap_rejected' %}<span class="lv lv-na">rechazado</span>{% else %}<span class="lv lv-na">repetido</span>{% endif %}</td>
+      <td data-label="Equipo">{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.node }}</a>{% else %}{{ r.payload.get('source') or '—' }}{% endif %}</td>
+      <td data-label="Qué ocurrió">{% if r.meaning and r.meaning.oid %}<span class="trap-line">{{ r.meaning.line(r.node or r.payload.get('source') or 'equipo desconocido') }}</span>
+        {% if r.meaning.symbol %}<br><span class="muted small">{{ r.meaning.symbol }}</span>{% endif %}
+        <details><summary class="small muted">{{ r.meaning.variables | length }} variables</summary>
+          <table class="table compact">{% for v in r.meaning.variables %}<tr><td class="small"><code>{{ v.symbol or v.oid }}</code></td><td class="small">{{ v.value }}{% if v.limit %} <span class="muted">· sin definición exacta</span>{% endif %}</td></tr>{% endfor %}</table></details>
+        {% else %}{{ r.message }}
         {% if r.varbinds %}<details><summary class="small muted">{{ r.varbinds | length }} variables</summary>
           <table class="table compact">{% for v in r.varbinds %}<tr><td class="small"><code>{{ v.name or v.oid }}</code></td><td class="small">{{ v.value }}</td></tr>{% endfor %}</table></details>{% endif %}
+        {% endif %}
       </td>
-      <td>{% if r.kind == 'trap' %}<a data-open-trap="{{ r.id }}" href="/m/alerting/traps/event?id={{ r.id }}&amp;at={{ r.time.isoformat() | urlencode }}">Abrir</a>{% endif %}</td>
+      <td data-label="Abrir">{% if r.kind == 'trap' %}<a data-open-trap="{{ r.id }}" href="/m/alerting/traps/event?id={{ r.id }}&amp;at={{ r.time.isoformat() | urlencode }}">Abrir</a>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

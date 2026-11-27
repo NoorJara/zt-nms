@@ -13,7 +13,7 @@ from sqlalchemy import select, text
 from ztnms.core import auth
 from ztnms.core.models import Site, TrapRule
 from ztnms.core.roles import UserRole
-from ztnms.modules.alerting import trap_engine
+from ztnms.modules.alerting import trap_engine, trap_view
 from ztnms.modules.alerting import trap_rules as logic
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -59,6 +59,7 @@ async def one_trap(db: DB, event_id: int, at: datetime) -> dict[str, Any]:
         raise HTTPException(404, "El trap original ya no está disponible.")
     payload = row["payload"] or {}
     varbinds = [{**v, "data_kind": logic.kind_of(v)} for v in payload.get("varbinds") or []]
+    meaning = (await trap_view.interpret(db, [payload]))[0]
     used = (
         (
             await db.execute(
@@ -72,17 +73,38 @@ async def one_trap(db: DB, event_id: int, at: datetime) -> dict[str, Any]:
         .mappings()
         .all()
     )
-    return {**dict(row), "payload": payload, "varbinds": varbinds, "used": used}
+    return {
+        **dict(row), "payload": payload, "varbinds": varbinds, "used": used, "meaning": meaning,
+    }  # fmt: skip
 
 
 @pages.get("/traps/event")
 async def trap_page(request: Request, db: DB, info: Viewer, id: int, at: datetime) -> Response:
     if at.tzinfo is None:
         raise HTTPException(422, "El trap requiere fecha y zona horaria.")
+    trap = await one_trap(db, id, at)
     return render(
-        request, "alerting/trap_event.html", info, trap=await one_trap(db, id, at),
+        request, "alerting/trap_event.html", info, trap=trap,
+        rules=await _rules_for(db, str(trap["payload"].get("trap_oid") or "")),
         counts=await _counts(db), can_edit=_can_edit(request, info), kinds=logic.KINDS,
     )  # fmt: skip
+
+
+async def _rules_for(db: DB, oid: str) -> list[dict[str, Any]]:
+    """The saved rules that watch this notification, to open one instead of writing another."""
+    if not oid:
+        return []
+    out = []
+    for row in (await db.scalars(select(TrapRule).order_by(TrapRule.name, TrapRule.id))).all():
+        recovery = str((row.definition or {}).get("recovery_oid") or "")
+        if oid not in (row.trap_oid, recovery):
+            continue
+        try:
+            words = logic.describe(trap_engine.as_rule(row))[0]
+        except ValidationError:
+            words = "Definición no legible por esta versión."
+        out.append({"rule": row, "words": words, "recovery": oid != row.trap_oid})
+    return out
 
 
 @pages.get("/trap-rules")
@@ -118,8 +140,10 @@ def _blank_form() -> dict[str, str]:
 
 def _form_from_trap(trap: dict[str, Any]) -> dict[str, str]:
     f = _blank_form()
+    meaning = trap["meaning"]
     f["trap_oid"] = str(trap["payload"].get("trap_oid") or "")
-    f["name"] = str(trap["payload"].get("trap_name") or "")[:120]
+    f["name"] = (meaning.name or f["trap_oid"])[:120]
+    names = {m.oid: m.name for m in meaning.variables}
     i = 0
     for v in trap["varbinds"]:
         if v["oid"] in PLUMBING or i >= ROWS:
@@ -129,7 +153,7 @@ def _form_from_trap(trap: dict[str, Any]) -> dict[str, str]:
         f[f"row_{i}_value"] = str(v.get("hex") or v.get("value", ""))
         if v["data_kind"] == "mac":
             f[f"row_{i}_value"] = logic.normalize_mac(f[f"row_{i}_value"]) or ""
-        f[f"row_{i}_label"] = str(v.get("name") or "")[:40]
+        f[f"row_{i}_label"] = names.get(str(v["oid"]), str(v["oid"]))[:40]
         f[f"row_{i}_seen"] = str(v.get("value", ""))[:80]
         i += 1
     return f
@@ -254,9 +278,17 @@ async def _editor(
         for n in await trap_engine.node_names(db)
     ]
     used = max([int(k.split("_")[1]) for k in f if k.startswith("row_") and f[k]] or [-1])
+    # what the MIBs call the notification and each field, next to the numeric OID
+    oids = {v for k, v in f.items() if k.endswith("_oid") and k.startswith("row_") and v}
+    said = (
+        await trap_view.interpret(
+            db, [{"trap_oid": f.get("trap_oid"), "varbinds": [{"oid": o} for o in sorted(oids)]}]
+        )
+    )[0]
     return render(
         request, "alerting/trap_rule_edit.html", info, f=f, rule=rule, errors=errors or [],
         preview=preview, words=words, sites=sites, nodes=nodes, kinds=logic.KINDS,
+        meaning=said, symbols={v.oid: v.symbol for v in said.variables if v.symbol},
         operators=logic.OPERATORS, op_words=logic.OP_WORDS, severities=logic.SEVERITY_WORDS,
         rows=min(ROWS, max(used + 3, 6)), rec_rows=REC_ROWS, counts=await _counts(db),
         can_edit=_can_edit(request, info), saved=request.query_params.get("saved"),

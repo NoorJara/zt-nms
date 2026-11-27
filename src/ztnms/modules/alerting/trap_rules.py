@@ -411,6 +411,51 @@ def condition_words(condition: Condition) -> str:
     return f"{condition.oid} {OP_WORDS[condition.op]}{tail}"
 
 
+def why_words(
+    name: str,
+    trap_oid: str,
+    asked: dict[str, Any] | None,
+    counted: int,
+    first: datetime | None,
+    last: datetime | None,
+    total: int,
+    group: dict[str, str],
+) -> str:
+    """In plain words, what opened an alarm of a rule."""
+    who = " del mismo equipo" + "".join(f", {k} {v}" for k, v in group.items())
+    if asked is None:
+        said = f"La abrió la regla «{name}»; su definición ya no está disponible."
+    elif asked.get("mode") == "count":
+        said = (
+            f"La regla «{name}» pide {asked['needed']} traps {trap_oid} en "
+            f"{span(int(asked['window_s']))}{who}."
+        )
+    elif asked.get("mode") == "value" and asked.get("threshold"):
+        t = asked["threshold"]
+        said = (
+            f"La regla «{name}» pide un trap {trap_oid}{who} con {t['oid']} "
+            f"{OP_WORDS[t['op']]} {t['value']:g}."
+        )
+    else:
+        said = f"La regla «{name}» pide una sola recepción del trap {trap_oid}{who}."
+    if asked and asked.get("conditions"):
+        said += " Condiciones: " + "; ".join(asked["conditions"]) + "."
+    if counted and first is not None and last is not None:
+        if counted > 1:
+            seconds = int((last - first).total_seconds())
+            took = f"{seconds} s" if seconds < 120 else f"{seconds // 60} min"
+            said += (
+                f" Se abrió con {counted} recepciones entre {first:%H:%M:%S} y {last:%H:%M:%S} "
+                f"UTC del {first:%Y-%m-%d} ({took})."
+            )
+        else:
+            said += f" Se abrió con la recepción de las {first:%H:%M:%S} UTC del {first:%Y-%m-%d}."
+    later = total - counted
+    if later > 0:
+        said += f" Después se sumaron {later}: {total} en total en la misma alarma."
+    return said
+
+
 def describe(rule: Rule, scope: str = "") -> list[str]:
     """In plain words: what fires the rule, how events are grouped and how it closes."""
     d = rule.definition

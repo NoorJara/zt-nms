@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from ztnms.core import alert_query, auth, import_jobs
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
-from ztnms.modules.alerting import loop_signals, service, trap_routes
+from ztnms.modules.alerting import loop_signals, service, trap_engine, trap_routes, trap_view
 from ztnms.modules.alerting import rules as ar
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -303,12 +303,15 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         .mappings()
         .all()
     )
-    proof = alert.detail.get("events") if (alert.rule_key or "").startswith("traprule:") else None
+    why = await trap_engine.explain(db, alert)
+    proof = None
+    if why is not None:  # what opened it stays listed even when later receptions pile up
+        proof = [*dict.fromkeys([*why["events"], *(alert.detail.get("events") or [])])]
     trap_proof = (
         (
             await db.execute(
                 text(
-                    "SELECT id, time, message FROM alert_event "
+                    "SELECT id, time, message, payload FROM alert_event "
                     "WHERE id = ANY(:ids) AND kind = 'trap' ORDER BY time, id"
                 ),
                 {"ids": proof},
@@ -319,11 +322,18 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         if proof
         else []
     )
+    meanings = await trap_view.interpret(db, [t["payload"] or {} for t in trap_proof])
+    equipment = (node.shown_name or str(node.mgmt_ip)) if node else "equipo desconocido"
+    evidence = [
+        {**dict(t), "said": m.short(equipment), "opened_it": bool(why and t["id"] in why["events"])}
+        for t, m in zip(trap_proof, meanings, strict=True)
+    ]
     return render(
         request,
         "alerting/alert.html",
         info,
-        trap_proof=trap_proof,
+        why=why,
+        trap_proof=evidence,
         alert=alert,
         node=node,
         labels=labels,
@@ -408,13 +418,15 @@ async def trap_rows(
             await db.execute(
                 text(
                     "SELECT e.id, e.time, e.kind, e.severity, e.message, e.payload, e.node_id, "
-                    "n.sys_name, n.mgmt_ip FROM alert_event e LEFT JOIN node n ON n.id = e.node_id "
+                    "n.sys_name, n.display_name, n.mgmt_ip FROM alert_event e "
+                    "LEFT JOIN node n ON n.id = e.node_id "
                     "WHERE e.kind = ANY(CAST(:k AS text[])) "
                     "AND ((CAST(:id AS bigint) IS NULL AND e.time >= :s) OR "
                     "     (e.id = :id AND e.time = CAST(:at AS timestamptz))) "
                     "AND (NOT :loop OR e.payload ? 'loop') "
                     "AND (:oid = '' OR e.payload->>'trap_oid' LIKE :oid_like) "
-                    "AND (:q = '' OR n.sys_name ILIKE :like OR CAST(n.mgmt_ip AS text) LIKE :like "
+                    "AND (:q = '' OR n.sys_name ILIKE :like OR n.display_name ILIKE :like "
+                    "     OR CAST(n.mgmt_ip AS text) LIKE :like "
                     "     OR e.payload->>'source' LIKE :like) "
                     "ORDER BY e.time DESC, e.id DESC LIMIT 200"
                 ),
@@ -434,10 +446,16 @@ async def trap_rows(
         .mappings()
         .all()
     )
+    received = [r for r in rows if r["kind"] == "trap"]
+    meanings = await trap_view.interpret(db, [r["payload"] or {} for r in received])
+    said = {r["id"]: m for r, m in zip(received, meanings, strict=True)}
     return [
         {
             **dict(r),
-            "node": r["sys_name"] or (str(r["mgmt_ip"]) if r["mgmt_ip"] else None),
+            "node": r["display_name"]
+            or r["sys_name"]
+            or (str(r["mgmt_ip"]) if r["mgmt_ip"] else None),
+            "meaning": said.get(r["id"]),
             "varbinds": (r["payload"] or {}).get("varbinds") or [],
         }
         for r in rows
@@ -791,8 +809,16 @@ async def traps_api(
     db: DB, _info: Viewer, kind: str = "", node: str = "", hours: int = 24
 ) -> dict[str, Any]:
     rows = await trap_rows(db, kind=kind, node=node, hours=min(max(hours, 1), 720))
+    hidden = ("sys_name", "display_name", "mgmt_ip", "meaning")
     return {
-        "traps": [{k: v for k, v in r.items() if k not in ("sys_name", "mgmt_ip")} for r in rows]
+        "traps": [
+            {
+                **{k: v for k, v in r.items() if k not in hidden},
+                "what": r["meaning"].what if r["meaning"] else None,
+                "symbol": (r["meaning"].symbol or None) if r["meaning"] else None,
+            }
+            for r in rows
+        ]
     }
 
 

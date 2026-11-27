@@ -165,6 +165,9 @@ async def _match(db: AsyncSession, rule: logic.Rule, event: logic.Event) -> str 
             "count": len(hits), "first_at": hits[0].event_time.isoformat(),
             "last_at": event.at.isoformat(),
             "events": [h.event_id for h in hits][-logic.MAX_EVENTS_KEPT :],
+            # what the rule asked for when it opened: editing the rule later does not rewrite it
+            "opening": _asked(rule),
+            "trigger_events": [h.event_id for h in hits][-logic.MAX_EVENTS_KEPT :],
         },
     )  # fmt: skip
     if opened is None:  # pragma: no cover - the advisory lock serialises this
@@ -175,6 +178,87 @@ async def _match(db: AsyncSession, rule: logic.Rule, event: logic.Event) -> str 
         .values(alert_id=opened.id)
     )
     return "opened"
+
+
+def _asked(rule: logic.Rule) -> dict[str, Any]:
+    d = rule.definition
+    return {
+        "mode": d.mode,
+        "needed": d.needed,
+        "window_s": d.window_s,
+        "threshold": d.threshold.model_dump(mode="json") if d.threshold else None,
+        "keys": [k.name for k in d.group_by],
+        "conditions": [logic.condition_words(c) for c in d.conditions],
+    }
+
+
+async def explain(db: AsyncSession, alert: Alert) -> dict[str, Any] | None:
+    """Why a trap rule opened this alarm: what the rule asked for and the receptions that met it.
+    None for any other alarm."""
+    if not (alert.rule_key or "").startswith(TRAP_RULE_PREFIX):
+        return None
+    detail = alert.detail
+    asked = detail.get("opening")
+    events = detail.get("trigger_events")
+    note = ""
+    rule_id = detail.get("trap_rule_id")
+    row = await db.get(TrapRule, rule_id) if isinstance(rule_id, int) else None
+    if events is None:  # opened before this was kept in the alarm: its opening record has it
+        found = await db.execute(
+            text(
+                "SELECT payload FROM alert_event WHERE alert_id = :a AND kind = 'opened' "
+                "ORDER BY time, id LIMIT 1"
+            ),
+            {"a": alert.id},
+        )
+        events = ((found.scalar_one_or_none() or {}).get("events")) or []
+    if asked is None and row is not None:
+        try:
+            asked = _asked(as_rule(row))
+        except ValidationError:
+            asked = None
+        else:
+            changed = row.updated_at > alert.opened_at
+            note = (
+                "La regla cambió después de abrirse la alarma y no se guardó lo que pedía "
+                "entonces: se muestra la regla actual."
+                if changed
+                else "Alarma anterior a que se guardara el umbral al abrir: se muestra la regla "
+                "actual, sin cambios desde entonces."
+            )
+    events = [int(x) for x in events if isinstance(x, int)]
+    times = (
+        await db.execute(
+            text(
+                "SELECT min(time), max(time) FROM alert_event "
+                "WHERE id = ANY(:ids) AND kind = 'trap'"
+            ),
+            {"ids": events},
+        )
+    ).one()
+    total = int(detail.get("count") or len(events))
+    name = str(detail.get("rule_name") or "")
+    oid = str(detail.get("trap_oid") or "")
+    return {
+        "rule_id": rule_id if row is not None else None,
+        "rule_name": name,
+        "asked": asked,
+        "events": events,
+        "first": times[0],
+        "last": times[1],
+        "total": total,
+        "words": logic.why_words(
+            name,
+            oid,
+            asked,
+            len(events),
+            times[0],
+            times[1],
+            total,
+            dict(detail.get("group") or {}),
+        ),
+        "note": note,
+    }
 
 
 async def apply(
