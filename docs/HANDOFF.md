@@ -48,7 +48,14 @@ revisión pendientes para Antigravity).
   | Retorno a 0.15.4 (bajar 0038 y reinstalar) | servidor actualizado de 0.15.4 a `765280f7…` | sano, 0037, mismos conteos (4 usuarios, 2 SNMP, 1 documento, 2 nodos), credenciales descifran |
 - **Primer intento de instalación limpia, fallido:** la prueba `e2e` genera al azar la etiqueta de un PDF escaneado; `ZTSCANWBKB` se lee
   como `ZTSCANWBKEB` (reproducido igual en las imágenes 0.17.0 y 0.16.0). Se repitió sobre el mismo bundle sin cambiar código ni prueba.
-  **Pendiente:** que la prueba no dependa de una etiqueta que el OCR pueda leer mal.
+  **Corregido después del tag** en `c0f176e` (solo `tests/e2e/test_installed.py`).
+- **Prueba de OCR corregida (`c0f176e`, 2026-11-27):** PDF escaneado con una frase fija («Revise la fibra del enlace antes de reemplazar
+  el equipo»), comprobado sin texto extraíble antes de subirlo; antes de la carga la frase no devuelve nada y después solo el documento
+  nuevo, por su ID y página 2, también con filtros. Sobre el bundle `765280f7…`, con `make lint` en verde:
+  | Prueba | Resultado |
+  |---|---|
+  | `-k test_scanned_pdf_ocr`, tres ejecuciones separadas en una instalación nueva, cada una con un archivo distinto que se borra al final | PASS las tres: documentos #1, #2 y #3 |
+  | `make test-install` completo (instalación limpia y restauración; la restauración busca el mismo documento por ID) | PASS a la primera |
 - **Cómo se llegó a Ollama:** el servidor de prueba no tiene internet; un contenedor temporal `zt-test-ollama-relay` reenvió solo
   `ollama-general:11434` y se eliminó al terminar. Se configuró con `ZTNMS_AI_*` en el `.env` de la instalación de prueba.
 - Capturas de la instalación del bundle: `docs/capturas/diagnostico-documental/bundle-0.17.0/`.
