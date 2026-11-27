@@ -43,6 +43,9 @@ esquema 0037); punto de retorno aceptado: `v0.15.4`.
   `llama3.1:8b`, rol administrador, toda la red, 2026-11-26 23:25 y 23:32 UTC): 61 abiertas; LLDP = «Datos insuficientes» (0 registradas
   y ninguna regla puede generarlas), con el desglose BGP 50, Interfaz 9, Pseudowire 1, Óptica 1; «¿Y las de BGP?» = 50. SQL
   independiente (23:26 UTC): `default:bgp-down` 50, `default:if-down` 9, `device:alarm-low` 1, `default:pw-down` 1; 0 LLDP.
+- **Dev preparada para la revisión:** fixture sintético sembrado, regla «MAC flapping recurrente» **activa** (creada y activada desde la
+  web con un usuario temporal, ya borrado) y una alarma abierta (SINTETICO-SW-1, VLAN 100, 4 ocurrencias). Capturas de :8480 en
+  `docs/capturas/ronda-3/`. Para limpiar: desactivar y eliminar la regla en la web y `... python - remove < lab/traps/synthetic_fixture.py`.
 - **Menú:** Monitoreo → Alertas → pestaña «Eventos y reglas de traps» (Traps recibidos · Reglas de traps · Correlación de loops L2).
 - **Fixture sintético:** `lab/traps/synthetic_fixture.py` (`seed`, `send`, `recover`, `remove`; sitio «SINTETICO-traps», equipos
   `198.18.99.1/.2`, OID inventados bajo `1.3.6.1.4.1.99999.7`). Alimenta el receptor real sin red:
