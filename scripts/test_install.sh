@@ -31,6 +31,11 @@ admin_pw="$(sed -n 's/^Contraseña temporal: *//p' <<<"$out" | tail -1)"
 [[ -n "$admin_pw" ]] || { echo "installer did not print a one-time admin password" >&2; exit 1; }
 verify_ready
 
+# a clean installation opens Inicio after signing in: the factory default is off
+fresh="$(testenv_briefing_effective)"
+log "login briefing on a clean installation: effective=$fresh, .env: $(testenv_briefing_env_line)"
+[[ "$fresh" == "False" ]] || { echo "a clean installation must not open the briefing at login" >&2; exit 1; }
+
 log "moving the daily backup to 00:00 so the scheduled backup runs now"
 in_server "cd /opt/zt-nms && sed -i 's/^ZTNMS_BACKUP_TIME=.*/ZTNMS_BACKUP_TIME=00:00/' .env \
   && docker compose -p $TEST_PROJECT up -d --wait zt-backup >/dev/null"

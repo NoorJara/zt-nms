@@ -75,6 +75,16 @@ testenv_install() {
   docker exec -w "/root/bundles/$name" "$TEST_CONTAINER" ./install.sh --non-interactive "$@"
 }
 
+# the setting as the running API sees it ("True" or "False"), and the line of the installed .env
+testenv_briefing_effective() {
+  docker exec "$TEST_CONTAINER" docker exec zt-api python -c \
+    'from ztnms.core.config import get_settings; print(get_settings().ai_briefing_on_login)'
+}
+
+testenv_briefing_env_line() {
+  docker exec "$TEST_CONTAINER" sh -c "grep '^ZTNMS_AI_BRIEFING_ON_LOGIN=' /opt/zt-nms/.env || echo '(sin línea en .env)'"
+}
+
 testenv_wait_ready() {
   local url="http://$(testenv_ip):$TEST_WEB_PORT/health/ready"
   for _ in $(seq 1 60); do

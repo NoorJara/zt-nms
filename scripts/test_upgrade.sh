@@ -28,11 +28,18 @@ ZTNMS_E2E_URL="$url" ZTNMS_E2E_ADMIN=admin ZTNMS_E2E_PASSWORD="$admin_pw" ZTNMS_
 # a (fake) ntfy token in the OLD install's .env: after the update only the worker may receive it
 docker exec "$TEST_CONTAINER" bash -c "echo 'ZTNMS_NTFY_TOKEN=e2e-fake-ntfy-token' >> /opt/zt-nms/.env"
 
+before="$(testenv_briefing_effective)"
+log "login briefing before the update: effective=$before, .env: $(testenv_briefing_env_line)"
+
 testenv_install "$NEW" --web-port "$TEST_WEB_PORT"
 testenv_wait_ready
 
+after="$(testenv_briefing_effective)"
+log "login briefing after the update: effective=$after, .env: $(testenv_briefing_env_line)"
+[[ "$before" == "$after" ]] || { echo "the update changed the login briefing setting" >&2; exit 1; }
+
 log "verifying data after upgrade to $(basename "$NEW")"
-ZTNMS_E2E_URL="$url" ZTNMS_E2E_STATE="$STATE" \
+ZTNMS_E2E_URL="$url" ZTNMS_E2E_STATE="$STATE" ZTNMS_E2E_BRIEFING_ON_LOGIN="$after" \
   ZTNMS_E2E_OLD_VERSION="$(basename "$OLD" -offline.tar.gz | sed 's/^zt-nms-//')" \
   ZTNMS_E2E_NEW_VERSION="$(basename "$NEW" -offline.tar.gz | sed 's/^zt-nms-//')" \
   uv run pytest -q -p no:cacheprovider -m e2e tests/e2e/test_installed.py -k "after_upgrade"

@@ -250,7 +250,7 @@ def check_assistant(
     user: str,
     password: str,
     csrf: str,
-    landings: tuple[str, ...] = ("/",),
+    landing: str = "/",
 ) -> None:
     """M15 in a clean install (``ai`` is in the factory modules): the assistant answers with rules
     (there is no model server in the product), the briefing and the engine settings page exist, and
@@ -281,7 +281,7 @@ def check_assistant(
     assert {"node_status", "sql_query", "docs_search", "event_search", "mib_lookup"} <= names
     fresh = client(base_url)
     landed = login(fresh, user, password)
-    assert landed.headers["location"] in landings
+    assert landed.headers["location"] == landing
     assert "home-chat" in fresh.get("/").text
     assert "chat-form" in fresh.get("/m/ai/home/chat").text
     assert 'id="home-head"' in fresh.get("/").text
@@ -496,12 +496,16 @@ def test_data_after_upgrade(base_url: str) -> None:
     assert ready["status"] == "ok"
     assert ready["version"] == os.environ["ZTNMS_E2E_NEW_VERSION"]
 
+    # the effective setting, read inside zt-api before and after the update (test_upgrade.sh
+    # requires both to be equal): the installer keeps what the .env of the old version said
+    briefing = {"True": True, "False": False}[os.environ["ZTNMS_E2E_BRIEFING_ON_LOGIN"]]
+    landing = "/m/ai/briefing?login=1" if briefing and "ai" in ready["modules"] else "/"
+
     for name, password in [state["admin"], *state["users"].values()]:
         c = client(base_url)
         r = login(c, name, password)
         assert r.status_code == 303, f"{name} cannot log in after upgrade"
-        # a server upgraded with ZTNMS_AI_BRIEFING_ON_LOGIN=true in its .env keeps the briefing
-        assert r.headers["location"] in {"/", "/m/ai/briefing?login=1"}
+        assert r.headers["location"] == landing, name
 
     admin = client(base_url)
     login(admin, *state["admin"])
@@ -522,13 +526,8 @@ def test_data_after_upgrade(base_url: str) -> None:
     # New schema (0003 inventory) works on the upgraded database; new modules were enabled.
     check_inventory(admin, _csrf(admin.get("/").text))
     if "ai" in ready["modules"]:  # the installer moved the factory default list to the new one
-        # an upgraded .env may keep ZTNMS_AI_BRIEFING_ON_LOGIN=true (the installer keeps it)
         check_assistant(
-            base_url,
-            admin,
-            *state["admin"],
-            _csrf(admin.get("/").text),
-            landings=("/", "/m/ai/briefing?login=1"),
+            base_url, admin, *state["admin"], _csrf(admin.get("/").text), landing=landing
         )
 
     # M3 on upgraded data: the document uploaded before the update is extracted and searchable,
