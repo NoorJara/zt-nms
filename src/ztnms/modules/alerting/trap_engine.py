@@ -218,13 +218,13 @@ async def explain(db: AsyncSession, alert: Alert) -> dict[str, Any] | None:
         except ValidationError:
             asked = None
         else:
-            changed = row.updated_at > alert.opened_at
+            saved_again = row.updated_at > alert.opened_at
             note = (
-                "La regla cambió después de abrirse la alarma y no se guardó lo que pedía "
-                "entonces: se muestra la regla actual."
-                if changed
+                "La regla se volvió a guardar después de abrirse la alarma y no consta lo que "
+                "pedía entonces: se muestra la regla actual."
+                if saved_again
                 else "Alarma anterior a que se guardara el umbral al abrir: se muestra la regla "
-                "actual, sin cambios desde entonces."
+                "actual, que no se ha vuelto a guardar desde entonces."
             )
     events = [int(x) for x in events if isinstance(x, int)]
     times = (
