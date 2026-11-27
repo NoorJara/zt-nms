@@ -44,13 +44,15 @@ revisión pendientes para Antigravity).
   | Actualización desde 0.16.0 (`b125385d…`) | bundle `765280f7…` | PASS; datos y credenciales conservados, resumen al ingresar `False` antes y después |
   | Retorno a 0.16.0 (instalador de 0.16.0) | servidor actualizado con `765280f7…` | sano, 0038, mismos conteos (4 usuarios, 2 SNMP, 1 documento, 2 nodos), credenciales descifran |
   | Diagnóstico desde Inicio con `llama3.1:8b`, Chromium escritorio y móvil | instalación nueva del bundle `765280f7…` | 0 fallos con y sin documento sintético; la cita abre la sección que contiene la frase |
+  | Actualización desde 0.15.4 (`86939e58…`) | bundle `765280f7…`; pruebas del checkout `52ebd3d` (desde `c302507` solo cambió documentación) | PASS; respaldo previo, datos y credenciales conservados, `ZTNMS_AI_BRIEFING_ON_LOGIN` `True` antes y después, login al resumen |
+  | Retorno a 0.15.4 (bajar 0038 y reinstalar) | servidor actualizado de 0.15.4 a `765280f7…` | sano, 0037, mismos conteos (4 usuarios, 2 SNMP, 1 documento, 2 nodos), credenciales descifran |
 - **Primer intento de instalación limpia, fallido:** la prueba `e2e` genera al azar la etiqueta de un PDF escaneado; `ZTSCANWBKB` se lee
   como `ZTSCANWBKEB` (reproducido igual en las imágenes 0.17.0 y 0.16.0). Se repitió sobre el mismo bundle sin cambiar código ni prueba.
   **Pendiente:** que la prueba no dependa de una etiqueta que el OCR pueda leer mal.
 - **Cómo se llegó a Ollama:** el servidor de prueba no tiene internet; un contenedor temporal `zt-test-ollama-relay` reenvió solo
   `ollama-general:11434` y se eliminó al terminar. Se configuró con `ZTNMS_AI_*` en el `.env` de la instalación de prueba.
 - Capturas de la instalación del bundle: `docs/capturas/diagnostico-documental/bundle-0.17.0/`.
-- **Sin probar en este bundle:** actualización desde 0.15.4 o anteriores; manuales reales de óptica; equipos reales.
+- **Sin probar en este bundle:** actualización desde versiones anteriores a 0.15.4; manuales reales de óptica; equipos reales.
 
 ## Diagnóstico con documentación en el chat (2026-11-27, ADR-085) — incluido en v0.17.0
 

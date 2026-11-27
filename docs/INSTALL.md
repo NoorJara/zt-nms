@@ -264,6 +264,9 @@ En una actualización `install.sh`:
     ```bash
     cd /ruta/a/zt-nms-0.16.0 && sudo ./install.sh
     ```
+  - **Desde 0.15.4 directamente** (sin pasar por 0.16.0): el instalador aplica la migración 0038 y valen las notas de 0.16.0,
+    incluido el resumen al ingresar. **Volver a 0.15.4:** los mismos comandos de la nota de 0.16.0, ejecutados con 0.17.0
+    todavía instalada (se borran las reglas de traps y su cuenta de recepciones).
 
 ## 5. Operación
 ```bash
