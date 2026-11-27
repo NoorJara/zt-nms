@@ -255,6 +255,16 @@ En una actualización `install.sh`:
     cd /ruta/a/zt-nms-0.15.4 && sudo ./install.sh
     ```
 
+- **0.17.0 (ADR-085):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. En el chat de Inicio, con una
+  alerta elegida, «¿qué pasó?» y «¿qué reviso primero y por qué?» responden qué se observó, qué recomienda la documentación cargada
+  (frases literales con cita que abre la página o sección) y qué falta verificar. Sin documentos pertinentes lo dice y muestra solo la
+  evidencia. Funciona sin modelo; con Ollama configurado, el modelo solo elige y ordena frases citadas. Probado con un documento
+  sintético, no con manuales reales de óptica.
+  - **Volver a 0.16.0:** no hay migración que bajar; ejecute el instalador del bundle 0.16.0, que respalda la base antes de levantar:
+    ```bash
+    cd /ruta/a/zt-nms-0.16.0 && sudo ./install.sh
+    ```
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms
