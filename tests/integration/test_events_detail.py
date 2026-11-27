@@ -257,7 +257,7 @@ def test_the_home_panel_links_every_entry_to_its_detail(
 ) -> None:
     ids = run(_seed(settings))
     login(web, make_user(settings, UserRole.VIEWER))
-    home = web.get("/").text
+    home = web.get("/", params={"ver": "actividad"}).text
     assert "Ver todos los eventos" in home
     assert 'href="/events"' in home
     assert any(

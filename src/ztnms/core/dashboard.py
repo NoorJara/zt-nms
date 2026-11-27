@@ -386,6 +386,9 @@ async def recent_activity(
         item["node_name"] = ident.get("name") or (live.shown_name if live else None)
         item["node_ip"] = ident.get("ip") or (str(live.mgmt_ip) if live else None)
         item["has_node"] = live is not None
+        # the name of the event's moment; the screen says when it is today's, or what it is now
+        item["name_note"] = "nombre actual" if ident.get("name_is_current") else None
+        item["current_name"] = ident.get("current_name")
         item["site"] = found_node[1] if found_node else None
         item["age_s"] = max(0, int((now - item["at"]).total_seconds()))
     return items

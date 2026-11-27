@@ -409,9 +409,10 @@ def test_screens_show_name_then_ip_and_pending_when_there_is_no_name(settings: S
             assert "nombre actual del nodo (el evento no guardó el nombre de ese momento)" in _text(
                 c.get(f"/events/{old_event}").text
             )
-            # Últimos eventos del inicio
-            home = c.get("/").text
+            # Actividad reciente del inicio: the name of the moment, and today's said as such
+            home = c.get("/", params={"ver": "actividad"}).text
             assert RENAMED_OLD in home and PE_NAME in home
+            assert "hoy: " + RENAMED_NEW in _text(home)
     finally:
         run(_wipe(settings))
         cleanup(settings)

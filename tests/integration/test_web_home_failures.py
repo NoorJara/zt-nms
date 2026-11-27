@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import OperationalError
 
 from tests.integration.test_ai_agent import Scripted, claim, done, final
@@ -40,6 +40,9 @@ def _drop(settings: Settings) -> None:
     async def go() -> None:
         async with session(settings) as db:
             await db.execute(delete(Alert).where(Alert.dedup_key.like("tw_hf%")))
+            # «recent activity» is global: nothing of this test may stay as the newest thing
+            await db.execute(text("DELETE FROM alert_event WHERE message LIKE 'tw_hf%'"))
+            await db.execute(delete(Event).where(Event.message.like("tw_hf%")))
             await db.commit()
 
     run(go())
@@ -161,7 +164,7 @@ def test_recent_activity_names_each_thing_by_its_stored_type(settings: Settings)
     ids = _seed(settings)
 
     async def happen() -> None:
-        now = datetime.now(UTC) + timedelta(minutes=5)
+        now = datetime.now(UTC) - timedelta(minutes=1)
         async with session(settings) as db:
             for n, (kind, message, alert, payload) in enumerate(
                 [
@@ -206,7 +209,7 @@ def test_recent_activity_names_each_thing_by_its_stored_type(settings: Settings)
         ]
         assert "tw_hf etiqueta" not in panel
         assert "hace " in rows[0]
-        assert "Historial de eventos" in panel
+        assert "Ver todos los eventos" in panel
         assert 'class="active" aria-current="page">Actividad reciente' in panel
 
 

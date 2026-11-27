@@ -39,7 +39,7 @@
       {% if view == 'actividad' %}<span class="hr-type">{{ r.type }}</span>{% endif %}
       <a href="{{ '/m/alerting/alert/%d' % r.id if view == 'abiertas' else r.href }}">{{ r.title if view == 'abiertas' else r.what }}</a>
     </td>
-    <td class="hr-where">{% if r.node_id and (view == 'abiertas' or r.has_node) %}{{ node_ident(r.node_id, r.node_name, r.node_ip) }}{% elif r.node_name or r.node_ip %}<span>{{ r.node_name or r.node_ip }}</span>{% else %}<span>Sin equipo asociado</span>{% endif %}<span class="hr-site">{{ r.site or 'sitio desconocido' }}</span></td>
+    <td class="hr-where">{% if r.node_id and (view == 'abiertas' or r.has_node) %}{{ node_ident(r.node_id, r.node_name, r.node_ip, note=r.get('name_note')) }}{% if r.get('current_name') %}<span class="node-note">hoy: {{ r.current_name }}</span>{% endif %}{% elif r.node_name or r.node_ip %}<span>{{ r.node_name or r.node_ip }}</span>{% else %}<span>Sin equipo asociado</span>{% endif %}<span class="hr-site">{{ r.site or 'sitio desconocido' }}</span></td>
     <td class="hr-age">hace {{ age(r.age_s) }}</td>
     <td class="hr-care">{% if r.attention %}<span class="home-attention{{ ' home-attention-acknowledged' if r.attention == 'Reconocida' else ' home-attention-resolved' if r.attention == 'Resuelta' }}">{{ r.attention }}</span>{% if r.responsible %} <span class="hr-who">{{ r.responsible }}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
     <td class="hr-ask">{% if alarm and ai_home %}<a class="button-link" data-ask="{{ alarm }}" href="/?{{ pick_query }}&amp;falla={{ alarm }}#home-chat">Preguntar a la IA</a>{% endif %}</td>
@@ -50,5 +50,5 @@
 {% endif %}
 <p class="home-more small">
   {% if view == 'abiertas' and open_now %}<span>{{ rows | length }} de {{ open_now.total }} fallas abiertas</span> <a href="{{ all_alerts }}" id="home-all-alerts">Ver todas las alertas</a> <a href="/m/alerting/?view=history{% if site_id %}&amp;sitio_id={{ site_id }}{% endif %}">Historial</a>
-  {% elif view == 'actividad' %}<span>Últimos {{ rows | length }} registros</span> {% if failures_allowed %}<a href="/m/alerting/?ventana=todas{% if site_id %}&amp;sitio_id={{ site_id }}{% endif %}">Historial de alertas</a> <a href="/m/alerting/traps">Traps recibidos</a> {% endif %}<a href="/events">Historial de eventos</a>{% endif %}
+  {% elif view == 'actividad' %}<span>Últimos {{ rows | length }} registros</span> {% if failures_allowed %}<a href="/m/alerting/?ventana=todas{% if site_id %}&amp;sitio_id={{ site_id }}{% endif %}">Historial de alertas</a> <a href="/m/alerting/traps">Traps recibidos</a> {% endif %}<a href="/events">Ver todos los eventos</a>{% endif %}
 </p>
