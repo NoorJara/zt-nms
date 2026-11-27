@@ -27,7 +27,7 @@
 <section class="card table-wrap">
   <h2>Notificaciones (traps)</h2>
   <table class="table"><tbody>{% for n in notifications %}
-    <tr><td>{{ n[0] }}</td><td class="small"><code>{{ n[1] }}</code></td><td class="small">{{ n[2] | join(', ') }}</td></tr>
+    <tr><td><a href="/m/mibdb/notifications/{{ n[3] }}">{{ n[0] }}</a></td><td class="small"><code>{{ n[1] }}</code></td><td class="small">{{ n[2] | join(', ') }}</td></tr>
   {% endfor %}</tbody></table>
 </section>
 {% endif %}

@@ -1,0 +1,54 @@
+ZT-SINTETICO-TRAPS-MIB DEFINITIONS ::= BEGIN
+
+-- SYNTHETIC: written for zt-nms from lab/traps/synthetic_fixture.py (the lab emitter).
+-- It is not a vendor MIB. 99999 is an invented enterprise number. LAB ONLY.
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, enterprises, Integer32
+        FROM SNMPv2-SMI
+    MacAddress
+        FROM SNMPv2-TC;
+
+ztSinteticoTraps MODULE-IDENTITY
+    LAST-UPDATED "202611270000Z"
+    ORGANIZATION "zt-nms lab (SINTETICO)"
+    CONTACT-INFO "none: synthetic lab module"
+    DESCRIPTION "SINTETICO. Notificaciones del emisor de laboratorio de zt-nms. No es una MIB de fabricante."
+    ::= { enterprises 99999 7 }
+
+sztNotifications OBJECT IDENTIFIER ::= { ztSinteticoTraps 0 }
+
+sztVlanId OBJECT-TYPE
+    SYNTAX      Integer32 (1..4094)
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "VLAN en la que el emisor sintetico informa el cambio de la direccion MAC."
+    ::= { ztSinteticoTraps 1 }
+
+sztMacAddress OBJECT-TYPE
+    SYNTAX      MacAddress
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "Direccion MAC que el emisor sintetico informa como inestable."
+    ::= { ztSinteticoTraps 2 }
+
+sztPortNumber OBJECT-TYPE
+    SYNTAX      Integer32 (0..2147483647)
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "Numero de puerto propio del emisor sintetico, que envia siempre 7. No es un ifIndex ni un nombre de interfaz y no esta correlacionado con ninguna interfaz del inventario."
+    ::= { ztSinteticoTraps 3 }
+
+sztMacFlapping NOTIFICATION-TYPE
+    OBJECTS     { sztVlanId, sztMacAddress, sztPortNumber }
+    STATUS      current
+    DESCRIPTION "MAC flapping informado por el emisor sintetico: una direccion MAC cambio de puerto en una VLAN. Por si sola no demuestra un bucle de capa 2."
+    ::= { sztNotifications 1 }
+
+sztMacFlappingCleared NOTIFICATION-TYPE
+    OBJECTS     { sztVlanId, sztMacAddress, sztPortNumber }
+    STATUS      current
+    DESCRIPTION "El emisor sintetico informa que ceso el MAC flapping de esa direccion en esa VLAN."
+    ::= { sztNotifications 2 }
+
+END

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ notification.name }} · MIBs{% endblock %}
+{% block content %}
+<p class="small"><a href="/m/mibdb/">MIBs</a> › <a href="/m/mibdb/modules/{{ module.id }}">{{ module.name }}</a></p>
+<h1>{{ module.name }}::{{ notification.name }}</h1>
+<section class="card" id="notification">
+  <dl class="kv">
+    <dt>OID</dt><dd><code>{{ notification.oid }}</code></dd>
+    <dt>Clase</dt><dd>notificación (trap)</dd>
+  </dl>
+  <h2>Descripción</h2>
+  {% if notification.description %}<pre class="desc">{{ notification.description }}</pre>{% else %}<p class="muted">La MIB no trae descripción.</p>{% endif %}
+</section>
+<section class="card table-wrap">
+  <h2>Variables que declara</h2>
+  <table class="table"><tbody>{% for v in variables %}
+    <tr><td>{% if v.node and v.node.id %}<a href="/m/mibdb/objects/{{ v.node.id }}">{{ v.name }}</a>{% else %}{{ v.name }} <span class="muted small">(definición no cargada)</span>{% endif %}</td>
+      <td class="small"><code>{{ v.node.oid_str if v.node else '' }}</code></td></tr>
+  {% else %}<tr><td class="muted">No declara variables.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

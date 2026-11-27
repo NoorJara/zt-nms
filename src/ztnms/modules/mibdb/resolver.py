@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.models import AppSetting
-from ztnms.modules.mibdb.models import MibModule, MibObject
+from ztnms.modules.mibdb.models import MibModule, MibNotification, MibObject
 from ztnms.modules.mibdb.store import GENERATION_KEY, ORIGIN_IMPORTED
 
 OidKey = tuple[int, ...]
@@ -46,6 +46,7 @@ class MibNode:
     display_hint: str | None = None
     enum: dict[str, int] | None = None
     index_cols: tuple[str, ...] = ()
+    notification_id: int | None = None  # a NOTIFICATION-TYPE (a trap), not an object
 
     @property
     def qualified(self) -> str:
@@ -98,6 +99,7 @@ class Resolution:
             "enum": n.enum,
             "index": list(n.index_cols),
             "id": n.id,
+            "notification_id": n.notification_id,
         }
 
 
@@ -239,6 +241,20 @@ async def load_index(db: AsyncSession) -> MibIndex:
             index_cols=index_cols,
         )
         nodes.append((node, (r[14] or "", r[15] == ORIGIN_IMPORTED)))
+    # notifications live in their own table: without them a trap would only get its parent's name
+    found = await db.execute(
+        select(
+            MibNotification.id,
+            MibNotification.name,
+            MibNotification.oid,
+            MibModule.name,
+            MibModule.last_updated,
+            MibModule.origin,
+        ).join(MibModule, MibModule.id == MibNotification.module_id)
+    )
+    for n in found.all():
+        node = MibNode(None, n[3], n[1], parse_oid(n[2]), "notificationtype", notification_id=n[0])
+        nodes.append((node, (n[4] or "", n[5] == ORIGIN_IMPORTED)))
     return MibIndex.build(nodes, await _generation(db))
 
 

@@ -152,6 +152,31 @@ async def object_page(request: Request, db: DB, info: Viewer, object_id: int) ->
     )
 
 
+@pages.get("/notifications/{notification_id}")
+async def notification_page(
+    request: Request, db: DB, info: Viewer, notification_id: int
+) -> Response:
+    found = await db.get(MibNotification, notification_id)
+    if found is None:
+        raise HTTPException(404, "Notificación no encontrada.")
+    module = await db.get(MibModule, found.module_id)
+    index = await get_index(db)
+    variables: list[dict[str, Any]] = []
+    for name in found.objects:
+        try:
+            variables.append({"name": name, "node": index.lookup(name)})
+        except ResolveError:
+            variables.append({"name": name, "node": None})
+    return render(
+        request,
+        "mibdb/notification.html",
+        info,
+        notification=found,
+        module=module,
+        variables=variables,
+    )
+
+
 @pages.get("/modules")
 async def modules_page(request: Request, db: DB, info: Viewer, status: str = "") -> Response:
     stmt = select(MibModule).order_by(MibModule.name)
@@ -195,7 +220,12 @@ async def module_page(request: Request, db: DB, info: Viewer, module_id: int) ->
     ).all()
     notifications = (
         await db.execute(
-            select(MibNotification.name, MibNotification.oid, MibNotification.objects)
+            select(
+                MibNotification.name,
+                MibNotification.oid,
+                MibNotification.objects,
+                MibNotification.id,
+            )
             .where(MibNotification.module_id == module_id)
             .order_by(MibNotification.oid)
         )
