@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import httpx
+import pypdfium2 as pdfium
 
 from tests import docgen
 
@@ -18,6 +19,10 @@ CSRF_RE = re.compile(r'name="(?:csrf_token|login_csrf)" value="([^"]+)"')
 TEMP_RE = re.compile(r'<code class="secret">([^<]+)</code>')
 DOC_WORD = f"ZTUPGRADE{secrets.token_hex(3).upper()}"
 DOC = docgen.text_pdf([f"Manual e2e. {DOC_WORD} appears on the first page of this manual."])
+# The scanned document says fixed, ordinary words: a random tag can be one that OCR misreads
+# (Tesseract 5 reads "ZTSCANWBKB" as "ZTSCANWBKEB"). It is searched as an exact phrase.
+SCAN_PHRASE = "Revise la fibra del enlace antes de reemplazar el equipo"
+SCAN_PAGES = ["Guia escaneada de prueba", SCAN_PHRASE]
 
 
 def _csrf(html: str) -> str:
@@ -210,13 +215,28 @@ def test_fresh_install(base_url: str) -> None:
         base_url, admin, os.environ["ZTNMS_E2E_ADMIN"], admin_new, _csrf(admin.get("/").text)
     )
     check_inventory(admin, _csrf(admin.get("/").text))
-    tag = check_documents(op, op_csrf)
+    scan_id = check_documents(op, op_csrf)
     check_mibs(admin, _csrf(admin.get("/").text))
     backup = check_backups(admin, _csrf(admin.get("/").text))
     check_audit(admin)
     if os.environ.get("ZTNMS_E2E_STATE"):  # for test_restored_install
-        state = {"admin_password": admin_new, "doc_id": doc_id, "backup": backup, "tag": tag}
+        state = {"admin_password": admin_new, "doc_id": doc_id, "backup": backup,
+                 "scan_id": scan_id}  # fmt: skip
         _state_file().write_text(json.dumps(state))
+
+
+def test_scanned_pdf_ocr(base_url: str) -> None:
+    """Focused OCR check on an installed system (an existing admin); removes its document."""
+    admin = client(base_url)
+    r = login(admin, os.environ["ZTNMS_E2E_ADMIN"], os.environ["ZTNMS_E2E_PASSWORD"])
+    assert r.status_code == 303, r.text
+    assert r.headers["location"] != "/account/password"
+    csrf = _csrf(admin.get("/").text)
+    doc_id = check_scanned_pdf(admin, csrf)
+    print(f"\nscanned PDF found by its phrase: document #{doc_id}, page 2")
+    r = admin.post(f"/documents/{doc_id}/delete", data={"csrf_token": csrf})
+    assert r.status_code == 303, r.text
+    assert search_ids(admin, q=f'"{SCAN_PHRASE}"') == []
 
 
 def check_alerting(admin: httpx.Client) -> None:
@@ -312,24 +332,66 @@ def search(c: httpx.Client, **params: str) -> list[tuple[str, int]]:
     ]
 
 
+def search_ids(c: httpx.Client, **params: str) -> list[tuple[int, int]]:
+    """(document id, page) of every hit."""
+    page = c.get("/documents/search", params=params)
+    assert page.status_code == 200, page.text
+    return [
+        (int(doc), int(n))
+        for doc, n in re.findall(r'<a href="/documents/(\d+)/pages/(\d+)\?q=', page.text)
+    ]
+
+
+def assert_no_text_layer(data: bytes, pages: int) -> None:
+    pdf = pdfium.PdfDocument(data)
+    try:
+        texts = [pdf[i].get_textpage().get_text_bounded().strip() for i in range(len(pdf))]
+    finally:
+        pdf.close()
+    assert texts == [""] * pages, texts
+
+
+def check_scanned_pdf(c: httpx.Client, csrf: str) -> int:
+    """A PDF made only of images is found by its words, so they were read by OCR in the server.
+
+    Nothing may match the phrase before the upload, and afterwards only the new document does.
+    Returns its id."""
+    query = f'"{SCAN_PHRASE}"'
+    unique = secrets.token_hex(4)
+    # a trailing comment: same pages, a different file (identical files are rejected)
+    data = docgen.scanned_pdf(SCAN_PAGES) + f"% e2e {unique}\n".encode()
+    assert_no_text_layer(data, len(SCAN_PAGES))
+    assert search_ids(c, q=query) == [], "an earlier document already matches the phrase"
+    title = f"e2e-scan-{unique}"
+    r = c.post("/documents", data={"csrf_token": csrf, "title": title, "vendor": "Huawei",
+                                   "sw_version": "V800R021C10", "doc_type": "alarms"},
+               files={"file": ("scan.pdf", data, "application/pdf")})  # fmt: skip
+    assert r.status_code == 200, r.text
+    ids = re.findall(rf'<a href="/documents/(\d+)">{title}</a>', c.get("/documents").text)
+    assert len(ids) == 1, ids
+    doc_id = int(ids[0])
+    assert c.get(f"/documents/{doc_id}/download").content == data
+    wait_for(lambda: extracted(c, title), f"text extraction of {title}")
+    assert search_ids(c, q=query) == [(doc_id, 2)]
+    assert search_ids(c, q=query, vendor="Huawei", doc_type="alarms") == [(doc_id, 2)]
+    return doc_id
+
+
 def extracted(c: httpx.Client, title: str) -> bool:
     page = c.get("/documents").text
     row = re.search(rf">{re.escape(title)}</a>.*?</tr>", page, re.S)
     return bool(row) and "extrayendo" not in row.group(0)  # type: ignore[union-attr]
 
 
-def check_documents(c: httpx.Client, csrf: str) -> str:
-    """PDF with text, scanned PDF (OCR, no internet), .docx and HTML: right document and page."""
-    # Letters only: OCR may confuse digits with letters (Tesseract 5 read "9C4A" as "9CAA").
+def check_documents(c: httpx.Client, csrf: str) -> int:
+    """PDF with text, scanned PDF (OCR, no internet), .docx and HTML: right document and page.
+    Returns the id of the scanned one."""
     tag = "".join(secrets.choice("BCDFGHJKLMNPRSTVWXZ") for _ in range(4))
     docs = {
         f"e2e-pdf-{tag}": ("guia.pdf", docgen.text_pdf(["Intro page of the guide.",
                            f"ZTPDF{tag} LDP configuration on the interface."]),
                            {"vendor": "Huawei", "sw_version": "V800R022C00",
                             "doc_type": "configuration"}),
-        f"e2e-scan-{tag}": ("scan.pdf", docgen.scanned_pdf(["Alarm guide", f"ZTSCAN{tag} alarm"]),
-                            {"vendor": "Huawei", "sw_version": "V800R021C10",
-                             "doc_type": "alarms"}),
         f"e2e-docx-{tag}": ("guia.docx", docgen.docx(["Overview", f"ZTDOCX{tag} LDP sessions"]),
                             {"vendor": "Cisco", "doc_type": "configuration"}),
         f"e2e-html-{tag}": ("ayuda.html", docgen.html("Ayuda", [f"ZTHTML{tag} configuración"]),
@@ -342,14 +404,10 @@ def check_documents(c: httpx.Client, csrf: str) -> str:
     for title in docs:
         wait_for(lambda t=title: extracted(c, t), f"text extraction of {title}")
     assert search(c, q=f"ZTPDF{tag}") == [(f"e2e-pdf-{tag}", 2)]
-    assert search(c, q=f"ZTSCAN{tag}") == [(f"e2e-scan-{tag}", 2)]  # OCR inside the server
     assert search(c, q=f"ZTDOCX{tag}") == [(f"e2e-docx-{tag}", 2)]
     assert search(c, q=f"ZTHTML{tag} configuracion") == [(f"e2e-html-{tag}", 1)]
     assert search(c, q=f"ZTPDF{tag}", sw_version="V800R021") == []
-    assert search(c, q=f"ZTSCAN{tag}", vendor="Huawei", doc_type="alarms") == [
-        (f"e2e-scan-{tag}", 2)
-    ]
-    return tag
+    return check_scanned_pdf(c, csrf)  # OCR inside the server
 
 
 ACME = b"""ZT-E2E-MIB DEFINITIONS ::= BEGIN
@@ -431,7 +489,7 @@ def test_restored_install(base_url: str) -> None:
     dl = admin.get(f"/documents/{state['doc_id']}/download")
     assert dl.status_code == 200
     # OCR text came back with the database
-    assert search(admin, q=f"ZTSCAN{state['tag']}") == [(f"e2e-scan-{state['tag']}", 2)]
+    assert search_ids(admin, q=f'"{SCAN_PHRASE}"') == [(state["scan_id"], 2)]
     assert state["backup"] in admin.get("/admin/backups").text
     assert "document.upload" in admin.get("/admin/audit").text
     creds = admin.get("/inventory/credentials").text
