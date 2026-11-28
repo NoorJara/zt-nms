@@ -5,7 +5,8 @@ the alarm with its evidence and the home chat with the model. Traps are sent bet
     python3 tuning_flow.py <url> <user> <password> <shots dir> <phase> <vlan> [guide file]
 
 Phases: guide (upload it), rule (from a trap: open it, preview, save unchanged, activate),
-below (no alarm yet), alarm (home, record, rule and receptions), chat, noguide (remove it, ask).
+below (no alarm yet), alarm (home, record, rule and receptions), chat, rest («¿qué reviso
+primero?» then «¿y las demás?»), noguide (remove it, ask).
 """
 
 import json
@@ -229,6 +230,53 @@ def chat(page) -> None:  # type: ignore[no-untyped-def]
     )
 
 
+def rest(page) -> None:  # type: ignore[no-untyped-def]
+    """«¿qué reviso primero?» and then «¿y las demás?» on the same alarm, model and rules."""
+    context = open_chat(page)
+    answers: dict[str, str] = {}
+    cited: list[tuple[str, str]] = []
+    for mode in ("agent", "rules"):
+        page.select_option("#chat-mode", mode)
+        first = ask(page, "¿qué reviso primero?")
+        ok(first.locator(".chat-first").is_visible(), f"{mode}: «Revisa primero»")
+        ok(not first.locator(".chat-checks").is_visible(), f"{mode}: the others folded")
+        answers[f"{mode}: primero"] = first.inner_text()
+        more = ask(page, "¿y las demás?")
+        ok(page.locator("#chat-context").inner_text() == context, f"{mode}: same alarm kept")
+        ok(
+            f"Contexto: alerta #{context.split('#')[1].split()[0]}" in more.inner_text(),
+            f"{mode}: answered about that alarm",
+        )
+        answers[f"{mode}: y las demás"] = more.inner_text()
+        items = more.locator(".chat-first, .chat-checks li")
+        ok(items.count() == 4, f"{mode}: four checks ({items.count()})")
+        ok(all(x.is_visible() for x in items.all()), f"{mode}: all four in sight")
+        listed = [
+            (
+                x.get_attribute("data-check") or "",
+                x.locator("a.chat-cite").get_attribute("href") or "",
+            )
+            for x in items.all()
+        ]
+        ok(len({t for t, _ in listed}) == 4 and all(h for _, h in listed), f"{mode}: all cited")
+        said = " ".join(t for t, _ in listed)
+        ok("spanning tree" in said and "broadcast" in said, f"{mode}: spanning tree, broadcast")
+        if mode == "agent":
+            ok("llm:" in more.inner_text(), "answered with the model")
+            page.eval_on_selector("#chat-log", "e => { e.style.maxHeight = 'none'; }")
+            page.locator("#home-chat").screenshot(path=f"{SHOTS}/chat-y-las-demas.png")
+        cited = listed
+    for sentence, href in cited:
+        page.goto(BASE + href)
+        ok(
+            flat(sentence) in flat(page.locator("main").inner_text()),
+            f"the cited page holds: {sentence[:50]}",
+        )
+    Path(f"{SHOTS}/respuestas-y-las-demas.json").write_text(
+        json.dumps(answers, ensure_ascii=False, indent=1)
+    )
+
+
 def noguide(page) -> None:  # type: ignore[no-untyped-def]
     page.goto(f"{BASE}/documents")
     row = page.locator("tr", has_text=GUIDE)
@@ -266,9 +314,14 @@ with sync_playwright() as pw:
     if PHASE == "guide":
         guide(desk, sys.argv[7])
     else:
-        {"rule": rule, "below": below, "alarm": alarm, "chat": chat, "noguide": noguide}[PHASE](
-            desk
-        )
+        {
+            "rule": rule,
+            "below": below,
+            "alarm": alarm,
+            "chat": chat,
+            "rest": rest,
+            "noguide": noguide,
+        }[PHASE](desk)
     ok(not problems, f"no JavaScript errors {problems[:3]}")
     chromium.close()
 print(f"{len(FAILED)} failures")
