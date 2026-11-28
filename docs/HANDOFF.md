@@ -29,6 +29,26 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## «Revisa primero» en el chat (2026-11-27, ADR-087) — en desarrollo, para revisión
+
+- **Lista completa:** todas las comprobaciones recuperadas se muestran con su cita. Ollama solo propone el orden de **todas**; si omite,
+  repite o inventa un identificador, mueve un paso antes de su prerrequisito o no hay prioridad que lo justifique, rige el orden de la guía
+  y se dice. Cambiar el orden exige que la guía dé prioridad a ese paso («primero», «prioridad»…) y, si la condiciona («si…»), un dato
+  guardado que cumpla la condición.
+- **Pantalla:** «Revisa primero» (acción, motivo de la guía, fuente y razón del orden), «Ver las otras N comprobaciones» plegado (un toque
+  en móvil) y «¿y las demás?» las abre con la misma alarma. Sin guía aplicable queda la evidencia y se dice qué orientación falta.
+- **#383:** las cuatro comprobaciones, incluidas spanning tree y broadcast. El modelo propuso otro orden y **se rechazó** porque la guía
+  no da prioridades. Respuesta literal: `docs/capturas/tuning/revisa-primero.md`; captura: `revisa-primero.png`.
+- **Probado:** `make lint`; focales `test_check_priority.py`, `test_diagnosis.py`, `test_zero_template.py` (unitarias) y
+  `test_alarm_diagnosis.py`, `test_trap_meaning.py`, `test_alarm_chat.py` (base `ztnms_test`); Chromium
+  `tests/browser/priority_flow.py` sobre una **copia aislada** de la base de dev (0 fallos con guía y sin guía, escritorio y móvil);
+  en :8480, comprobación de solo lectura de #383 con reglas y modelo.
+- **No ejecutado:** `make test` completo; `test_trap_rules_web.py` y `test_ai_assistant.py` después de este cambio (permiso denegado en la
+  sesión); `diagnosis_flow.py` y `tuning_flow.py` con sus selectores actualizados.
+- **Límites:** los prerrequisitos y prioridades se reconocen por la redacción («antes de continuar», «primero», «esos…», «paso 2»); una
+  guía que los exprese de otra forma no se detecta. La explicación del modelo solo aparece cuando hay prioridad justificada: con la guía
+  de #383 no aparece. Como mucho 20 comprobaciones de 4 páginas; si hay más, se avisa.
+
 ## Preparación del tuning de la POC (2026-11-27, ADR-086) — en desarrollo, SIN versión ni despliegue
 
 **Decisión:** **Bloqueado por la entrega, no por un defecto local conocido.** (1) `v0.17.0` no incluye estas correcciones: hace falta
@@ -89,8 +109,8 @@ Recorridos Chromium: `tests/browser/tuning_flow.py` (fases `guide`, `rule`, `bel
   primera muestra de un equipo real, huellas SSH si hay CLI, y guías reales.
 - Diferido y sin cambios: traps v1/v3, mantenimiento, canales adicionales y disponibilidad (M7b); PRTG fuera de la POC; Zabbix opcional;
   M11 en pausa; ensayo M16 de 24 h pendiente de ventana.
-- **Límites observados:** el modelo eligió **2 de las 4** comprobaciones de la guía (omitió spanning tree y tráfico de broadcast); sin
-  modelo salen las cuatro. Las respuestas repiten una línea por cada recepción y son largas. La guía y la MIB son sintéticas.
+- **Límites observados:** (el modelo elegía 2 de 4 comprobaciones: **corregido**, ver «Revisa primero» abajo.) Las respuestas repiten
+  una línea por cada recepción y son largas. La guía y la MIB son sintéticas.
 
 ### Pruebas
 - Focales por corrección: `test_trap_meaning.py` (mismo trap antes y después de la MIB, regla desde el trap, 3 en 5 min, chat con y sin guía),

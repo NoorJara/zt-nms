@@ -1709,3 +1709,16 @@ falta de regla activa después como limitación (confianza «datos insuficientes
    decide qué bloque va primero. Sin trap de recuperación no se afirma el estado actual. Lo que un tipo de alarma no demuestra se dice
    como hipótesis (`HYPOTHESES`, por tipo de alarma, nunca por equipo): MAC flapping no demuestra un bucle L2.
 5. **Sin cambios:** el modelo solo elige y ordena frases citadas (ADR-085); puede dejar fuera comprobaciones pertinentes.
+
+## ADR-087 · 2026-11-27 · en desarrollo · El modelo ordena la lista completa de comprobaciones; no la recorta
+
+Reemplaza la parte de ADR-085 punto 3 y ADR-086 punto 5 que dejaba al modelo **elegir** comprobaciones.
+
+1. El servidor conserva y muestra **todas** las comprobaciones recuperadas (hasta 20, de 4 páginas; si hay más se avisa), cada una con
+   identificador y cita, en el orden de la guía.
+2. El modelo propone el orden y, opcionalmente, una frase de prioridad. Se acepta solo si trae cada identificador exactamente una vez,
+   respeta los prerrequisitos que la redacción indica y, si cambia el orden, hay una **prioridad** (no basta el porqué de hacer el paso):
+   la guía la da al nuevo primero, citada literalmente; si es condicional, un dato guardado citado habla de la condición. Si no, rige el
+   orden de la guía y se dice. La frase del modelo se rotula como suya.
+3. La evidencia sola, sin que la guía dé prioridad, **no** cambia el orden: no se puede verificar su pertinencia.
+4. Los prerrequisitos se leen de la redacción (conservador: ante la duda se conserva el orden).

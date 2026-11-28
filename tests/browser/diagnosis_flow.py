@@ -80,8 +80,8 @@ def walk(page) -> None:  # type: ignore[no-untyped-def]
         ok("llm:" in text, "answered with the model")
     else:
         ok("Motor: rules" in text, "no fragment to order: the model is not called")
-    checks = second.locator(".chat-checks li")
-    cites = second.locator(".chat-checks a.chat-cite")
+    checks = second.locator(".chat-first, .chat-checks li")
+    cites = second.locator(".chat-first a.chat-cite, .chat-checks a.chat-cite")
     if PHASE == "without":
         ok(DOC not in text, "no citation of the synthetic document")
         ok("lectura nueva" not in text and checks.count() == 0, "its recommendation is gone")
@@ -91,9 +91,10 @@ def walk(page) -> None:  # type: ignore[no-untyped-def]
         return
     ok(checks.count() >= 1 and cites.count() == checks.count(), "every check has its citation")
     ok(DOC in text and "NE20E" in text and "NE40E-X8" in text, "other model: limit stated")
-    ok("BGP" not in second.locator(".chat-checks").inner_text(), "only the pertinent section")
+    listed = " ".join(checks.evaluate_all("all => all.map(x => x.dataset.check)"))
+    ok("BGP" not in listed, "only the pertinent section")
     shot(page, "chat-con-documento")
-    quoted = checks.first.evaluate("li => li.firstChild.textContent").strip()
+    quoted = checks.first.get_attribute("data-check") or ""
     cite = cites.first.inner_text()
     with page.expect_navigation():
         cites.first.click()

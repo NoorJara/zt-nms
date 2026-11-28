@@ -641,11 +641,12 @@ async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: C
     ctx.node_id = choice.node.id if choice.node else None
     if choice.alert is not None and choice.ospf is None:
         asked = choice.intent
-        if diagnosis.asks(ask.question) and not (asked is not None and asked.traps):
+        rest = diagnosis.asks_rest(ask.question)
+        if rest or (diagnosis.asks(ask.question) and not (asked is not None and asked.traps)):
             found = await diagnosis.subject(ctx, choice.alert)
             # naming another type of alarm is a question about that type, not about this alarm
             own = found.family.key if found.family else None
-            if asked is None or asked.family in (None, own):
+            if rest or asked is None or asked.family in (None, own):
                 return await diagnosis.diagnose(
                     ctx, backend, found, ask.question, model=ask.mode == "agent"
                 )

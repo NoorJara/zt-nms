@@ -47,6 +47,48 @@
     });
     part.appendChild(list);
   }
+  function citeLine(check) {
+    var cite = el("div", "muted small", "Fuente: ");
+    cite.appendChild(openLink(check.cite, check.href, "chat-cite"));
+    if (check.changes) {
+      cite.appendChild(document.createTextNode(" · implica intervenir; zt-nms no lo ejecuta"));
+    }
+    return cite;
+  }
+  // «Revisa primero» with its reason and source; the rest folded, all of them listed
+  function paintChecks(part, found) {
+    var first = found.checks[0];
+    var top = el("div", "chat-first");
+    top.setAttribute("data-check", first.text);
+    top.appendChild(el("p", "chat-first-label", "Revisa primero"));
+    top.appendChild(el("p", "chat-first-action", first.action));
+    top.appendChild(el("p", "chat-first-reason",
+      first.reason ? "Motivo (de la guía): " + first.reason : found.first_note));
+    if (found.model_note) {
+      top.appendChild(el("p", "small chat-model-note", "Explicación del modelo (no es texto " +
+        "de la guía): " + found.model_note.text + " Se apoya en la " + found.model_note.from +
+        ": «" + found.model_note.support + "»"));
+    }
+    top.appendChild(citeLine(first));
+    if (found.order_by) { top.appendChild(el("p", "small chat-order", found.order_by)); }
+    part.appendChild(top);
+    var others = found.checks.slice(1);
+    if (!others.length) { return; }
+    var more = el("details", "chat-others");
+    more.open = Boolean(found.expanded);
+    more.appendChild(el("summary", null, others.length === 1 ? "Ver la otra comprobación" :
+      "Ver las otras " + others.length + " comprobaciones"));
+    var steps = el("ol", "chat-checks");
+    steps.start = 2;
+    others.forEach(function (check) {
+      var item = el("li", null, check.text);
+      item.setAttribute("data-check", check.text);
+      item.appendChild(citeLine(check));
+      steps.appendChild(item);
+    });
+    more.appendChild(steps);
+    part.appendChild(more);
+  }
   // the diagnosis of one alarm, each block with its source: observed, meaning (MIB), why (rule),
   // documented checks (each with its page) and what is unverified
   function paintDiagnosis(parent, found) {
@@ -70,25 +112,11 @@
       }
     }
     var told = block(parent, "Qué recomienda la documentación");
-    if (found.checks.length) {
-      var steps = el("ol", "chat-checks");
-      found.checks.forEach(function (check) {
-        var item = el("li", null, check.text);
-        var cite = el("div", "muted small");
-        cite.appendChild(openLink(check.cite, check.href, "chat-cite"));
-        if (check.changes) {
-          cite.appendChild(document.createTextNode(
-            " · implica intervenir; zt-nms no lo ejecuta"));
-        }
-        item.appendChild(cite);
-        steps.appendChild(item);
-      });
-      told.appendChild(steps);
-    }
+    if (found.checks.length) { paintChecks(told, found); }
     if (found.docs_note) { told.appendChild(el("p", "chat-docs-note", found.docs_note)); }
     found.notes.forEach(function (text) { told.appendChild(el("p", "small chat-limit", text)); });
     told.appendChild(el("p", "muted small",
-      [found.order_by, found.searched].filter(Boolean).join(" ")));
+      [found.checks.length ? "" : found.order_by, found.searched].filter(Boolean).join(" ")));
     parts.told = told;
     var open = parts.open = block(parent, "Qué falta verificar");
     var gaps = el("ul", "chat-pending");

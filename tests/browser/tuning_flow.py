@@ -192,8 +192,8 @@ def chat(page) -> None:  # type: ignore[no-untyped-def]
     ]
     why = links(last, ".chat-why a")
     checks = [
-        (li.evaluate("e => e.firstChild.textContent"), li.locator("a").get_attribute("href"))
-        for li in last.locator(".chat-checks li").all()
+        (li.get_attribute("data-check"), li.locator("a.chat-cite").get_attribute("href"))
+        for li in last.locator(".chat-first, .chat-checks li").all()
     ]
     ok(len(checks) >= 1 and len(meaning) >= 2 and len(why) == 1, "sources listed")
 
@@ -242,7 +242,7 @@ def noguide(page) -> None:  # type: ignore[no-untyped-def]
         answers.append(turn.inner_text())
     last = answers[2]
     ok(GUIDE not in last, "no citation of the removed guide")
-    ok(turn.locator(".chat-checks li").count() == 0, "no recommendation without a source")
+    ok(turn.locator(".chat-first, .chat-checks li").count() == 0, "no check without a source")
     ok("No hay documentación" in last, "said plainly")
     ok("sztMacFlapping" in last and "pide 3 traps" in last, "the evidence stays")
     ok("solo una hipótesis" in last, "a loop stays a hypothesis")

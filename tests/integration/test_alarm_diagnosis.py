@@ -106,13 +106,15 @@ def _alarm(settings: Settings) -> int:
     return out[0]
 
 
-def _document(settings: Settings, vendor: str = "Huawei", model: str = "NE20E") -> str:
+def _document(
+    settings: Settings, vendor: str = "Huawei", model: str = "NE20E", guide: str = GUIDE
+) -> str:
     tag = f"ref{uuid.uuid4().hex[:8]}"
 
     async def go() -> None:
         async with session(settings) as db:
             doc = await documents.store(
-                db, filename=f"{tag}.txt", content=GUIDE.format(tag=tag).encode(),
+                db, filename=f"{tag}.txt", content=guide.format(tag=tag).encode(),
                 title=f"tw_dx SINTÉTICO {tag}", tags="", uploaded_by=None, max_bytes=100_000,
                 metadata={"vendor": vendor, "model": model, "language": "es"},
             )  # fmt: skip
@@ -198,6 +200,9 @@ def test_the_two_questions_and_the_same_without_the_document(settings: Settings)
         assert "lectura nueva" not in json.dumps(without, ensure_ascii=False)
         if not without["diagnosis"]["checks"]:  # other tests may leave optical documents
             assert "No hay documentación" in without["report"]["summary"]
+            note = without["diagnosis"]["docs_note"]
+            assert "Falta orientación documental" in note
+            assert "NE40E-X8" in note
         # the operational evidence stays: the alarm and its last reading, as before
         facts = [o["href"] for o in without["diagnosis"]["observed"]]
         assert facts == [o["href"] for o in second["diagnosis"]["observed"]]
@@ -213,12 +218,12 @@ def _drop_documents(settings: Settings) -> None:
     run(go())
 
 
-def test_the_model_only_picks_and_orders_quoted_checks(
+def test_the_model_only_orders_the_whole_list(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     alert = _alarm(settings)
-    tag = _document(settings)
-    fake = Fake('{"orden": ["C2", "C99", "C1", "C2"]}')
+    tag = _document(settings, guide=GUIDE.replace("2. Compare", "2. Compare primero"))
+    fake = Fake("{}")
 
     async def resolve(*_: Any, **__: Any) -> Fake:
         return fake
@@ -227,19 +232,49 @@ def test_the_model_only_picks_and_orders_quoted_checks(
     with client_for(settings, load_modules(MODS)) as client:
         login(client, make_user(settings, UserRole.OPERATOR))
         csrf = csrf_from(client.get("/").text)
-        answer = _ask(client, csrf, "¿qué reviso primero?", alert, "agent")
+        guide = _ask(client, csrf, "¿qué reviso primero?", alert)["diagnosis"]["checks"]
+        ids = [c["id"] for c in guide]
+        assert len(_mine({"diagnosis": {"checks": guide}}, tag)) == 3
+        moved = [ids[1], ids[0], *ids[2:]]
+
+        def said(order: list[str], support: str = "") -> dict[str, Any]:
+            motive = "Va antes." if support else ""
+            fake.content = json.dumps({"orden": order, "motivo": motive, "apoyo": support})
+            return _ask(client, csrf, "¿qué reviso primero?", alert, "agent")
+
+        # a complete order is used when the guide gives that step priority
+        first_text = guide[1]["text"]
+        answer = said(moved, first_text)
         assert answer["report"]["provider"] == "llm:fake-model"
-        texts = [c["text"] for c in answer["diagnosis"]["checks"]]
-        assert len(texts) == 2
-        assert texts[0].startswith("Compare")
-        assert texts[1].startswith("Revise")
-        assert tag in fake.seen[0]
-        assert "todo está bien" not in fake.seen[0]
-        fake.content = "limpie todo"  # not the format asked for: document order, said so
+        shown = answer["diagnosis"]
+        assert [c["id"] for c in shown["checks"]] == moved
+        assert shown["model_note"]["from"] == "guía"
+        assert tag in fake.seen[-1]
+        assert "todo está bien" not in fake.seen[-1]
+        kept = said([ids[2], *ids[:2]], guide[2]["text"])["diagnosis"]  # no priority given
+        assert [c["id"] for c in kept["checks"]] == ids
+        assert "priorizarlo" in kept["order_by"]
+        for order, word in (
+            (moved[:-1], "omitió"),
+            ([*moved, moved[0]], "repitió"),
+            ([*moved, "C99"], "inventó"),
+        ):
+            shown = said(order, first_text)["diagnosis"]
+            assert [c["id"] for c in shown["checks"]] == ids, word
+            assert word in shown["order_by"]
+            assert shown["model_note"] is None
+        fake.content = "limpie todo"  # not the format asked for: the guide's order, said so
         answer = _ask(client, csrf, "¿qué reviso primero?", alert, "agent")
-        assert answer["diagnosis"]["checks"][0]["text"].startswith("Revise")
-        assert "orden del documento" in " ".join(answer["report"]["missing"])
+        assert [c["id"] for c in answer["diagnosis"]["checks"]] == ids
+        assert "orden de la guía" in answer["diagnosis"]["order_by"]
         assert "limpie todo" not in json.dumps(answer)
+        # the rest, asked in the same chat: same alarm, the whole list, unfolded
+        said(ids)
+        rest = _ask(client, csrf, "¿y las demás?", alert, "agent")
+        assert rest["alert_id"] == alert
+        assert rest["diagnosis"]["expanded"]
+        assert [c["id"] for c in rest["diagnosis"]["checks"]] == ids
+        assert rest["diagnosis"]["order"][0] == "told"
 
 
 def test_another_vendor_is_not_used(settings: Settings) -> None:
