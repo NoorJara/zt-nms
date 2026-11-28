@@ -43,8 +43,8 @@ revisión pendientes para Antigravity).
   `test_alarm_diagnosis.py`, `test_trap_meaning.py`, `test_alarm_chat.py` (base `ztnms_test`); Chromium
   `tests/browser/priority_flow.py` sobre una **copia aislada** de la base de dev (0 fallos con guía y sin guía, escritorio y móvil);
   en :8480, comprobación de solo lectura de #383 con reglas y modelo.
-- **No ejecutado:** `make test` completo; `test_trap_rules_web.py` y `test_ai_assistant.py` después de este cambio (permiso denegado en la
-  sesión); `diagnosis_flow.py` y `tuning_flow.py` con sus selectores actualizados.
+- `test_trap_rules_web.py` y `test_ai_assistant.py` sobre `0cc4d8a` (base `ztnms_test`, autorizadas por el usuario): **17 pasadas**.
+- **No ejecutado:** `make test` completo; `diagnosis_flow.py` y `tuning_flow.py` con sus selectores actualizados.
 - **Límites:** los prerrequisitos y prioridades se reconocen por la redacción («antes de continuar», «primero», «esos…», «paso 2»); una
   guía que los exprese de otra forma no se detecta. La explicación del modelo solo aparece cuando hay prioridad justificada: con la guía
   de #383 no aparece. Como mucho 20 comprobaciones de 4 páginas; si hay más, se avisa.
