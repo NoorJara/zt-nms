@@ -29,6 +29,27 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Verificación de `ba22308` (2026-11-27/28) — antes de empaquetar o desplegar, para revisión
+
+- **Commit probado:** `ba22308b7986871f5ba2ff8ba6627c0d97e57c62`. `make test` completo: **1374 pasadas, 7 omitidas, 7 `e2e`
+  excluidas, código 0**, 28 min 17 s (omitidas, entre ellas: 10.000 filas de importación y recorridos reales sin datos).
+- **Chromium en entorno aislado:** copia de la base de dev (`ztnms_iso_walks`) con una instancia web temporal sin puertos publicados;
+  los 446 archivos de `src/ztnms` del commit coinciden con los instalados; Ollama `llama3.1:8b`; datos SINTÉTICOS.
+  | Recorrido | Sobre | Resultado |
+  |---|---|---|
+  | `diagnosis_flow.py with` (óptica re-sembrada, alarma #384 de la copia; escritorio y móvil) | `ba22308` | 0 fallos |
+  | `diagnosis_flow.py without` | `ba22308` | 0 fallos |
+  | `tuning_flow.py guide` | `ba22308` | **1 fallo** la primera vez (entorno, abajo); 0 al repetir |
+  | `tuning_flow.py rule`, `below`, `alarm`, `chat`, `noguide` (VLAN 320, alarma #385 de la copia) | `ba22308` | 0 fallos cada uno |
+  | `tuning_flow.py rest` (fase nueva: «¿qué reviso primero?» → «¿y las demás?», modelo y reglas; misma alarma, 4 comprobaciones, 4 citas abiertas) | `4631e5c` (solo cambia la prueba; producto = `ba22308`) | 0 fallos |
+- **Primer fallo:** `tuning_flow.py guide`, «synthetic guide uploaded by the web and extracted». **Datos/entorno de prueba, no
+  producto ni selector:** la instancia aislada no tiene `zt-worker`, así que el documento quedó `pending`. Se repitió ejecutando en la
+  copia solo la tarea de documentos (`doc_index.drain`). Sin corrección en el repositorio: quien monte una copia necesita esa tarea.
+- **Correcciones del producto:** ninguna. `4631e5c` añade la fase `rest` al recorrido.
+- **Observación:** la comprobación «the model ordered the checks» de la fase `chat` solo verifica que respondió el modelo; con esta guía
+  su orden propuesto se rechaza (ADR-087).
+- La copia y la instancia se eliminaron; dev, la demo, `v0.17.0` y su bundle sin cambios. Sin empaquetar ni desplegar.
+
 ## «Revisa primero» en el chat (2026-11-27, ADR-087) — en desarrollo, para revisión
 
 - **Lista completa:** todas las comprobaciones recuperadas se muestran con su cita. Ollama solo propone el orden de **todas**; si omite,
