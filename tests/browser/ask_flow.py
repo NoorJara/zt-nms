@@ -81,10 +81,10 @@ def after_click(page, alarm: str, expected: list[str], asked: list[str], tag: st
     missing = [x for x in expected if x not in said]
     ok(not missing, f"#{alarm}: names its own data; missing: {missing}")
     ok(page.locator(".chat-proof").get_attribute("open") is None, "evidence folded")
-    proof = page.locator(".chat-proof").bounding_box()
+    card = page.locator("#chat-brief").bounding_box()
     field = page.locator("#chat-question").bounding_box()
-    gap = field["y"] - (proof["y"] + proof["height"])
-    ok(0 <= gap <= 60, f"the follow-up is right below ({gap:.0f} px)")
+    gap = field["y"] - (card["y"] + card["height"])
+    ok(0 <= gap <= 60, f"the follow-up is right below the card ({gap:.0f} px)")
     ok(in_view(page, "#chat-question"), f"#{alarm}: the follow-up is in sight")
     ok(len(asked) == before, f"#{alarm}: the model was not asked")
 

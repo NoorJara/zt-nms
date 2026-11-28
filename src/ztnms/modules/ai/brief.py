@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from ztnms.core.models import Alert, TrapRule
-from ztnms.modules.ai import diagnosis, safety, tools
+from ztnms.modules.ai import diagnosis, reach, safety, tools
 from ztnms.modules.ai.model import FRESH_S
 from ztnms.modules.alerting import trap_engine, trap_rules, trap_view
 
@@ -38,6 +38,7 @@ class Brief:
     at: datetime
     lines: list[Line] = field(default_factory=list)
     evidence: list[Source] = field(default_factory=list)
+    data_key: str = ""  # an analysis made over other data than this is old
 
     def say(self, key: str, label: str, text: str) -> None:
         self.lines.append(Line(key, label, text))
@@ -251,13 +252,16 @@ async def _from_rule(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> 
                 line += f" En el mismo puerto: {'; '.join(others)}."
             brief.say("last", "Última lectura", line)
     else:
-        line = f"{_at(alert.last_seen_at)} ({_age(ctx, alert.last_seen_at)})."
-        brief.say("last", "Última observación", line)
+        line = (
+            f"{_at(alert.last_seen_at)} ({_age(ctx, alert.last_seen_at)}). No es una consulta al "
+            "equipo, y no hay una medición asociada a esta alarma."
+        )
+        brief.say("updated", "Última actualización de la alarma", line)
     brief.say("care", "Atención", _care(ctx, alert))
-    seen = alert.last_seen_at
-    if main is not None:
-        seen = main[3].last_at if main[3] is not None and main[3].last_at else alert.opened_at
-    old = (ctx.now - seen).total_seconds() > FRESH_S
+    seen = alert.opened_at
+    if main is not None and main[3] is not None and main[3].last_at:
+        seen = main[3].last_at
+    old = main is None or (ctx.now - seen).total_seconds() > FRESH_S
     if alert.state == "resolved":
         said = "La alarma está cerrada; lo guardado no es una consulta al equipo en este momento."
     elif old:
@@ -282,6 +286,49 @@ async def _from_rule(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> 
             )
 
 
+# --- a node that stopped answering --------------------------------------------------------------
+
+
+async def _from_silence(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> None:
+    alert, node = found.alert, found.node
+    brief.say("what", "Qué", f"{_name(alert)} en {_place(found)}.")
+    brief.say(
+        "opened",
+        "Apertura de la alarma",
+        f"{_at(alert.opened_at)} ({_age(ctx, alert.opened_at)}), por la regla "
+        f"{alert.rule_key or 'no registrada'} {diagnosis.node_state_words(alert)}.",
+    )
+    brief.say(
+        "updated",
+        "Última actualización de la alarma",
+        f"{_at(alert.last_seen_at)} ({_age(ctx, alert.last_seen_at)}). La pone el evaluador al "
+        "revisar lo guardado; no es una consulta al equipo.",
+    )
+    if node is None:
+        brief.say("poll", "Sondeo", "El inventario del equipo no está disponible.")
+        brief.say("care", "Atención", _care(ctx, alert))
+        brief.say("now", "¿Ocurre ahora?", "No se puede saber con lo que se puede consultar.")
+        return
+    seen = await reach.of_node(ctx, node, traps=False)
+    failed = reach.poll_words(ctx, seen.failed) if seen.failed else reach.no_failure_words(seen)
+    brief.say("poll", "Último sondeo fallido", failed)
+    ok = reach.poll_words(ctx, seen.ok) if seen.ok else reach.no_ok_words(seen)
+    brief.say("ok", "Última lectura exitosa", ok)
+    brief.say("care", "Atención", _care(ctx, alert))
+    said = (
+        "La alarma está cerrada; lo guardado no es una consulta al equipo en este momento."
+        if alert.state == "resolved"
+        else f"{reach.now_words(ctx, seen)} {reach.limit_words(seen)}"
+    )
+    brief.say("now", "¿Ocurre ahora?", said)
+    data = f"/inventory/nodes/{node.id}/data"
+    for label, poll in (("Intento fallido", seen.failed), ("Lectura exitosa", seen.ok)):
+        if poll is not None:
+            brief.back(f"{label}: {reach.poll_words(ctx, poll)}", data, "Datos del equipo")
+    for poll in seen.others:
+        brief.back(f"Otro intento fallido: {reach.poll_words(ctx, poll)}", data, "Datos del equipo")
+
+
 async def of_alert(ctx: tools.Ctx, alert: Alert) -> Brief:
     """The caller has already checked that this user may read alerts."""
     found = await diagnosis.subject(ctx, alert)
@@ -291,8 +338,11 @@ async def of_alert(ctx: tools.Ctx, alert: Alert) -> Brief:
         f"/m/alerting/alert/{alert.id}",
         f"Registro de la alerta #{alert.id}",
     )
+    brief.data_key = await diagnosis.data_key(ctx, found)
     if alert.source == "trap":
         await _from_traps(ctx, brief, found)
+    elif reach.is_node_alarm(alert):
+        await _from_silence(ctx, brief, found)
     else:
         await _from_rule(ctx, brief, found)
     return brief

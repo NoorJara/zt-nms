@@ -1,0 +1,53 @@
+Resumen con datos guardados
+Qué
+Nodo sin respuesta en SINTETICO-SW-1 (198.18.99.1).
+Apertura de la alarma
+2026-11-27 00:51:20 UTC (hace 30 h), por la regla default:node-down por el estado «SNMP sin respuesta en consultas consecutivas».
+Última actualización de la alarma
+2026-11-28 06:55:58 UTC (hace 27 s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo.
+Último sondeo fallido
+2026-11-28 06:52:26 UTC (hace 3 min) · SNMP, consulta de estado (sysUpTime): SNMP sin respuesta en consultas consecutivas; fallos consecutivos contados: 368.
+Última lectura exitosa
+No consta ninguna lectura exitosa registrada de este nodo.
+Atención
+Alarma abierta (hace 30 h), pendiente, sin responsable.
+¿Ocurre ahora?
+El último intento registrado (2026-11-28 06:52:26 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento. La causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.
+
+Sin modelo · calculado a las 06:56:25 UTC
+
+Evidencia (3)
+Volver a analizar
+ollama:llama3.1:8b · solo datos guardados
+Análisis con IA
+
+Motor: ollama · llama3.1:8b · analizado 2026-11-28 06:56:26 UTC (7.6 s) · datos utilizados: del 2026-11-27 00:51:20 UTC al 2026-11-28 06:52:26 UTC
+
+Qué muestra la evidencia
+El último intento sin respuesta fue el 28 de noviembre de 2026 a las 06:52:26 UTC, mediante SNMP, con resultado de SNMP sin respuesta en consultas consecutivas y 368 fallos consecutivos contados. [E2]
+No consta ninguna lectura exitosa registrada de este nodo. [E3]
+Qué sigue incierto
+No se sabe si el equipo responde a otros protocolos o si el problema es específico de SNMP. [E2]
+No consta si el equipo responde a traps o si el problema es específico de consultas SNMP. [E5]
+
+Límites que añade zt-nms (no el modelo)
+
+La causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.
+El último intento registrado (2026-11-28 06:52:26 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento.
+
+Cada frase del modelo se contrasta con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté bien redactada o completa: abra la cita.
+
+Qué revisaría primero
+
+No hay documentación incorporada con comprobaciones pertinentes para Nodo sin respuesta en este equipo. Quedan los datos observados. Falta orientación documental: una guía de diagnóstico de Nodo sin respuesta con pasos de comprobación, aplicable a este equipo (fabricante sin identificar). Se carga en IA / ML → Documentos.
+
+Evidencia entregada al modelo (7)
+
+===== EVIDENCE GIVEN
+E1 · Alerta #381 «Nodo sin respuesta — SINTETICO-SW-1», severidad crítica, desde el 2026-11-27 00:51 UTC: abierta, pendiente. Equipo: SINTETICO-SW-1 (198.18.99.1). Abrir
+E2 · Último intento sin respuesta válida: 2026-11-28 06:52:26 UTC · SNMP, consulta de estado (sysUpTime): SNMP sin respuesta en consultas consecutivas; fallos consecutivos contados: 368. Abrir
+E3 · No consta ninguna lectura exitosa registrada de este nodo. Abrir
+E4 · Otro intento fallido: 2026-11-27 23:58:43 UTC · SNMP, etapa de identificación: Sin respuesta: el equipo no contestó (IP, puerto, ACL, comunidad v2c o usuario v3). (4 intentos). Abrir
+E5 · Último trap atribuido a este nodo: 2026-11-27 23:35:20 UTC. Un trap no es un sondeo ni demuestra que responda SNMP. Abrir
+E6 · Última actualización de la alarma: 2026-11-28 06:55:58 UTC. La pone el evaluador al revisar lo guardado; no es una consulta al equipo. Abrir
+E7 · La abrió la regla default:node-down por el estado «SNMP sin respuesta en consultas consecutivas». Abrir

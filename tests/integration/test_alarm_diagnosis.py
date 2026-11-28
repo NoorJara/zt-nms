@@ -28,7 +28,7 @@ from ztnms.core.models import (
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import backend_config, diagnosis, tools
-from ztnms.modules.ai.inference import Reply
+from ztnms.modules.ai.inference import InferenceError, Reply
 
 MODS = ["about", "snmp", "discovery", "cli", "topology", "alerting", "ai"]
 GUIDE = """Potencia óptica recibida baja
@@ -58,6 +58,8 @@ def _drop(settings: Settings) -> None:
     async def go() -> None:
         async with session(settings) as db:
             await db.execute(delete(Alert).where(Alert.dedup_key.like("tw_dx%")))
+            # a node alarm keeps the product's key (its type is read from it): by title
+            await db.execute(delete(Alert).where(Alert.title.like("%tw_dx%")))
             await db.execute(delete(Document).where(Document.title.like("tw_dx%")))
             await db.commit()
 
@@ -352,3 +354,131 @@ def test_a_metric_alarm_uses_its_own_port_and_old_reading(
         # without an alarm there is nothing to tell
         assert 'id="chat-brief"' not in client.get("/m/ai/home/chat").text
     assert fake.seen == []  # nothing was asked of the model
+
+
+def _silent_node(settings: Settings) -> int:
+    """A node alarm updated seconds ago whose last answered reading is three hours old."""
+    out: list[int] = []
+
+    async def go() -> None:
+        now = datetime.now(UTC)
+        async with session(settings) as db:
+            node = await seed_node(db, "dx", vendor="Huawei", model="NE40E-X8")
+            node.mon_status, node.mon_fail_count = "warning", 36
+            node.mon_detail = "SNMP sin respuesta en consultas consecutivas"
+            node.mon_status_at = now - timedelta(minutes=4)
+            node.mon_last_ok_at = now - timedelta(hours=3)
+            alert = Alert(
+                dedup_key=f"node:{node.id}:status", source="rule", rule_key="default:node-down",
+                node_id=node.id, severity="critical", title="Nodo sin respuesta — tw_dx",
+                detail={"metric": "node.status", "state": "snmp_silent"},
+                opened_at=now - timedelta(hours=2), last_seen_at=now,
+            )  # fmt: skip
+            db.add(alert)
+            await db.commit()
+            out.append(alert.id)
+
+    run(go())
+    return out[0]
+
+
+def _analyze(client: Any, csrf: str, alert: int) -> dict[str, Any]:
+    r = client.post("/api/v1/ai/analyze", json={"alert_id": alert}, headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _lines(page: str) -> dict[str, str]:
+    return dict(re.findall(r'data-line="(\w+)"><dt>[^<]*</dt><dd>(.*?)</dd>', page))
+
+
+class Silent(Fake):
+    """Writes what the evidence says about the last failed attempt, and an unsupported cause."""
+
+    async def chat(self, messages: list[dict[str, Any]], **kw: Any) -> Reply:
+        self.seen.append(messages[-1]["content"])
+        ids = kw["schema"]["properties"]["muestra"]["items"]["properties"]["evidencia"]
+        failed = next(
+            line.split(":", 1)[0]
+            for line in messages[-1]["content"].splitlines()
+            if "Último intento sin respuesta" in line
+        )
+        assert failed in ids["items"]["enum"]
+        said = {
+            "muestra": [
+                {"texto": "El último intento no obtuvo una respuesta válida.",
+                 "evidencia": [failed]},
+                {"texto": "El equipo está apagado.", "evidencia": [failed]},
+            ],
+            "incierto": [{"texto": "No se sabe la causa.", "evidencia": [failed]}],
+            "orden": kw["schema"]["properties"]["orden"]["items"].get("enum", []),
+            "motivo": "", "apoyo": "",
+        }  # fmt: skip
+        return Reply(json.dumps(said), (), self.model)
+
+
+def test_a_silent_node_keeps_the_poll_apart_from_the_alarm_update(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alert = _silent_node(settings)
+    fake = Silent("{}")
+    current: list[Any] = [None]
+
+    async def resolve(*_: Any, **__: Any) -> Any:
+        return current[0]
+
+    monkeypatch.setattr(backend_config, "resolve", resolve)
+    with client_for(settings, load_modules(MODS)) as client:
+        login(client, make_user(settings, UserRole.OPERATOR))
+        csrf = csrf_from(client.get("/").text)
+        page = client.get("/m/ai/home/chat", params={"falla": alert}).text
+        assert 'id="chat-no-model"' in page
+        assert 'id="chat-analyze"' not in page
+        lines = _lines(page)
+        assert "fallos consecutivos contados: 36" in lines["poll"]
+        assert "(hace 4 min) · SNMP" in lines["poll"]
+        assert "(hace 3 h) · SNMP" in lines["ok"]
+        assert "no es una consulta al equipo" in lines["updated"]
+        assert "tampoco obtuvo una respuesta válida" in lines["now"]
+        assert "no demuestra que el equipo esté apagado" in lines["now"]
+        assert _analyze(client, csrf, alert)["status"] == "unavailable"
+
+        current[0] = fake
+        page = client.get("/m/ai/home/chat", params={"falla": alert}).text
+        assert 'id="chat-analyze"' in page
+        assert fake.seen == []  # drawing the card asks nothing
+        found = _analyze(client, csrf, alert)["analysis"]
+        assert len(fake.seen) == 1
+        assert "hace" not in fake.seen[0].split("Pasos de la guía")[0]
+        assert [s["text"] for s in found["shows"]] == [
+            "El último intento no obtuvo una respuesta válida."
+        ]
+        assert found["dropped_count"] == 1
+        assert found["checks"] == []
+        assert "Falta orientación documental" in found["guide_note"]
+        assert any("causa queda abierta" in x for x in found["limits"])
+        by_id = {e["id"]: e for e in found["evidence"]}
+        assert by_id[found["shows"][0]["refs"][0]]["href"].endswith("/data")
+        assert found["data_to"] < datetime.now(UTC).isoformat()
+
+        tag = _document(
+            settings, guide="Nodo sin respuesta\n\n1. Revise el acceso SNMP del nodo {tag}.\n"
+        )
+        found = _analyze(client, csrf, alert)["analysis"]
+        assert any(tag in c["text"] and "/documents/" in c["href"] for c in found["checks"])
+        # a follow-up stays on the alarm
+        answer = _ask(client, csrf, "¿y desde la red qué se ve?", alert, "agent")
+        assert answer["alert_id"] == alert
+        assert answer["analysis"]["shows"]
+        assert "Pregunta del operador sobre esta alarma" in fake.seen[-1]
+
+        class Broken(Fake):
+            async def chat(self, *_: Any, **__: Any) -> Reply:
+                raise InferenceError("el modelo no responde (URLError)")
+
+        current[0] = Broken("{}")
+        failed = _analyze(client, csrf, alert)
+        assert failed == {
+            "status": "unavailable", "alert_id": alert,
+            "reason": "el modelo no responde (URLError)",
+        }  # fmt: skip

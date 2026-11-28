@@ -1,0 +1,76 @@
+{
+ "resumen": "Resumen con datos guardados\nQué\nNodo sin respuesta en SINTETICO-SW-1 (198.18.99.1).\nApertura de la alarma\n2026-11-27 00:51:20 UTC (hace 30 h), por la regla default:node-down por el estado «SNMP sin respuesta en consultas consecutivas».\nÚltima actualización de la alarma\n2026-11-28 06:53:58 UTC (hace 26 s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo.\nÚltimo sondeo fallido\n2026-11-28 06:52:26 UTC (hace 1 min) · SNMP, consulta de estado (sysUpTime): SNMP sin respuesta en consultas consecutivas; fallos consecutivos contados: 368.\nÚltima lectura exitosa\nNo consta ninguna lectura exitosa registrada de este nodo.\nAtención\nAlarma abierta (hace 30 h), pendiente, sin responsable.\n¿Ocurre ahora?\nEl último intento registrado (2026-11-28 06:52:26 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento. La causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.\n\nSin modelo · calculado a las 06:54:24 UTC\n\nEvidencia (3)\nAnalizar con IA\nollama:llama3.1:8b · solo datos guardados",
+ "fallo": "No se pudo analizar: el modelo no responde (RemoteDisconnected). El resumen sigue disponible.",
+ "analisis_381": "Análisis con IA\n\nMotor: ollama · llama3.1:8b · analizado 2026-11-28 06:54:27 UTC (7.8 s) · datos utilizados: del 2026-11-27 00:51:20 UTC al 2026-11-28 06:52:26 UTC\n\nQué muestra la evidencia\nEl último intento sin respuesta fue el 28 de noviembre de 2026 a las 06:52:26 UTC, mediante SNMP, con resultado de SNMP sin respuesta en consultas consecutivas y 368 fallos consecutivos contados. [E2]\nNo consta ninguna lectura exitosa registrada de este nodo. [E3]\nQué sigue incierto\nNo se sabe si el equipo responde a otros protocolos o si el problema es específico de SNMP. [E2]\nNo consta si el equipo responde a traps o si el problema es específico de consultas SNMP. [E5]\n\nLímites que añade zt-nms (no el modelo)\n\nLa causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.\nEl último intento registrado (2026-11-28 06:52:26 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento.\n\nCada frase del modelo se contrasta con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté bien redactada o completa: abra la cita.\n\nQué revisaría primero\n\nNo hay documentación incorporada con comprobaciones pertinentes para Nodo sin respuesta en este equipo. Quedan los datos observados. Falta orientación documental: una guía de diagnóstico de Nodo sin respuesta con pasos de comprobación, aplicable a este equipo (fabricante sin identificar). Se carga en IA / ML → Documentos.\n\nEvidencia entregada al modelo (7)",
+ "repregunta_1": "¿qué reviso primero?\n\nAlcance: Alerta #381 · Nodo sin respuesta · SINTETICO-traps\n\nContexto: alerta #381\n\nQué recomienda la documentación\n\nNo hay documentación incorporada con comprobaciones pertinentes para Nodo sin respuesta en este equipo. Quedan los datos observados. Falta orientación documental: una guía de diagnóstico de Nodo sin respuesta con pasos de comprobación, aplicable a este equipo (fabricante sin identificar). Se carga en IA / ML → Documentos.\n\nDocumentación buscada por tipo Nodo sin respuesta · equipo sin identificar.\n\nQué se observó\nAlerta #381 «Nodo sin respuesta — SINTETICO-SW-1», severidad crítica, desde el 2026-11-27 00:51 UTC: abierta (hace 30 h), pendiente. Equipo: SINTETICO-SW-1 (198.18.99.1). Registro de la alerta #381\nÚltimo intento sin respuesta válida: 2026-11-28 06:52:26 UTC (hace 2 min) · SNMP, consulta de estado (sysUpTime): SNMP sin respuesta en consultas consecutivas; fallos consecutivos contados: 368. Datos del equipo\nNo consta ninguna lectura exitosa registrada de este nodo. Datos del equipo\nOtro intento fallido: 2026-11-27 23:58:43 UTC (hace 6 h) · SNMP, etapa de identificación: Sin respuesta: el equipo no contestó (IP, puerto, ACL, comunidad v2c o usuario v3). (4 intentos). Datos del equipo\nÚltimo trap atribuido a este nodo: 2026-11-27 23:35:20 UTC. Un trap no es un sondeo ni demuestra que responda SNMP. Traps recibidos\nÚltima actualización de la alarma: 2026-11-28 06:54:58 UTC. La pone el evaluador al revisar lo guardado; no es una consulta al equipo. Registro de la alerta #381\nQué falta verificar\nLa causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.\nEl último intento registrado (2026-11-28 06:52:26 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento.\nUn procedimiento documentado para distinguir las causas posibles.\nAbrir el registro de la alerta #381\nReferencias (6)\n\nMotor: rules · confianza: Datos insuficientes · 2026-11-28 06:54:58 UTC",
+ "repregunta_2": "¿cuándo respondió por última vez?\n\nAlcance: Alerta #381 · Nodo sin respuesta · SINTETICO-traps\n\nAnálisis con IA\n\nMotor: ollama · llama3.1:8b · analizado 2026-11-28 06:54:59 UTC (7 s) · datos utilizados: del 2026-11-27 00:51:20 UTC al 2026-11-28 06:52:26 UTC\n\nQué muestra la evidencia\nEl último intento sin respuesta fue el 2026-11-28 06:52:26 UTC, mediante SNMP, con fallos consecutivos contados de 368. [E2]\nNo consta ninguna lectura exitosa registrada de este nodo. [E3]\nQué sigue incierto\nNo se sabe cuándo respondió por última vez el equipo SINTETICO-SW-1. [E1]\nNo consta si el equipo respondió por último con un trap o una lectura SNMP. [E5]\n\nLímites que añade zt-nms (no el modelo)\n\nLa causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.\nEl último intento registrado (2026-11-28 06:52:26 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento.\n\nCada frase del modelo se contrasta con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté bien redactada o completa: abra la cita.\n\nQué revisaría primero\n\nNo hay documentación incorporada con comprobaciones pertinentes para Nodo sin respuesta en este equipo. Quedan los datos observados. Falta orientación documental: una guía de diagnóstico de Nodo sin respuesta con pasos de comprobación, aplicable a este equipo (fabricante sin identificar). Se carga en IA / ML → Documentos.\n\nEvidencia entregada al modelo (7)",
+ "resumen_383": "Resumen con datos guardados\nQué\nMAC flapping recurrente en SINTETICO-SW-1 (198.18.99.1): VLAN 300, MAC 00:11:22:33:44:cc.\nPor qué se abrió\nLa regla «MAC flapping recurrente» pide 3 traps en 5 min del mismo equipo con los mismos valores de VLAN y MAC. Se abrió con 3 traps en 11 s (23:35:04 a 23:35:15 UTC del 2026-11-27).\nÚltima recepción\n2026-11-27 23:35:18 UTC (hace 7 h). 4 recepciones contadas en total.\nAtención\nAlarma abierta (hace 7 h), pendiente, sin responsable.\n¿Ocurre ahora?\nNo se puede saber con lo guardado: no consta ninguna recepción posterior contada ni un trap de recuperación. Que la alarma siga abierta no significa que continúe, y el silencio no demuestra que terminó.\n\nSin modelo · calculado a las 06:55:08 UTC\n\nEvidencia (7)\nAnalizar con IA\nollama:llama3.1:8b · solo datos guardados",
+ "analisis_383": "Análisis con IA\n\nMotor: ollama · llama3.1:8b · analizado 2026-11-28 06:55:09 UTC (11.8 s) · datos utilizados: del 2026-11-27 23:35:04 UTC al 2026-11-27 23:35:18 UTC\n\nQué muestra la evidencia\nSe recibió una alerta de MAC flapping crítica en el equipo SINTETICO-SW-1 (198.18.99.1) desde el 2026-11-27 23:35 UTC. [E1]\nLa alerta se abrió con 3 recepciones de traps entre 23:35:04 y 23:35:15 UTC del 2026-11-27. [E11]\nEl número de puerto es 7, pero no está correlacionado con ninguna interfaz del inventario. [E10]\nQué sigue incierto\nNo se sabe si hay tráfico de broadcast anormal en la VLAN 300. [E4]\n\nLímites que añade zt-nms (no el modelo)\n\nNo consta el trap de recuperación: que la alarma siga abierta no demuestra que el problema continúe ahora, y el silencio tampoco demuestra que terminó.\n\nCada frase del modelo se contrasta con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté bien redactada o completa: abra la cita.\n\nQué revisaría primero\n\nREVISA PRIMERO\n\nRevise en la tabla de direcciones MAC del equipo entre qué puertos se mueve la dirección en esa VLAN.\n\nMotivo (de la guía): porque el aviso de la trampa no identifica por sí solo las dos interfaces.\n\nFuente: SINTÉTICO — Guía de MAC flapping (prueba, no es de un fabricante) · sección 1 · «MAC flapping informado por un equipo»\n\nOrden de la guía.\n\nVer las otras 3 comprobaciones\n\nAplicabilidad sin confirmar: no se conoce el fabricante del equipo.\n\nEvidencia entregada al modelo (11)\n\nSe descartaron 2 frase(s) del modelo: cifra sin respaldo en la evidencia citada (300).",
+ "invocaciones": [
+  [
+   "pick #381",
+   0,
+   0
+  ],
+  [
+   "analyze with the model down",
+   0,
+   1
+  ],
+  [
+   "retry: analyze",
+   1,
+   0
+  ],
+  [
+   "30 s refresh",
+   0,
+   0
+  ],
+  [
+   "reload",
+   0,
+   0
+  ],
+  [
+   "same row again",
+   0,
+   0
+  ],
+  [
+   "follow-up «¿qué reviso primero?»",
+   0,
+   0
+  ],
+  [
+   "follow-up «¿cuándo respondió por última vez?»",
+   1,
+   0
+  ],
+  [
+   "pick #383",
+   0,
+   0
+  ],
+  [
+   "analyze #383",
+   1,
+   0
+  ],
+  [
+   "follow-up on #383 (orders the guide)",
+   1,
+   0
+  ],
+  [
+   "back to #381",
+   0,
+   0
+  ],
+  [
+   "phone: analyze",
+   1,
+   0
+  ]
+ ]
+}

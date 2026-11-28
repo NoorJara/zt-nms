@@ -1738,3 +1738,19 @@ El clic solo seleccionaba la alarma y dejaba la conversación vacía.
    selección o al volver a su fila (cambia lo que hacía ADR-084 al seleccionar).
 6. La evidencia va plegada y la caja de la siguiente pregunta, justo debajo.
 
+## ADR-089 · 2026-11-28 · en desarrollo · «Analizar con IA»: el modelo redacta sobre evidencia citada y el sistema la verifica
+
+1. La tarjeta de la alarma elegida tiene el **resumen con datos guardados** (sin modelo) y, a petición, un **análisis con IA**: una sola
+   llamada al modelo configurado. Elegir la fila, refrescar o recargar no la hace; el análisis queda en la pestaña.
+2. Para un nodo sin respuesta se separan apertura, última actualización de la alarma (la pone el evaluador: **no** es una consulta al
+   equipo), último intento fallido y última lectura exitosa, con protocolo y resultado (`modules/ai/reach.py`). Se corrige ADR-088 y el
+   diagnóstico del chat, que presentaban la actualización de la alarma como lo último observado.
+3. Cada frase del modelo debe citar evidencia ofrecida (el esquema solo admite esos identificadores). Se descarta y se cuenta si trae
+   cifras u horas que la cita no tiene, un estado o causa sin respaldo, una acción, algo sobre «ahora», o toma un dato de la alarma como
+   consulta al equipo. **La verificación acota; no garantiza que una frase aceptada sea correcta o útil**, y así se dice en pantalla.
+4. El modelo no recomienda: «qué revisaría primero» es el pasaje literal de la guía (orden de ADR-087, en la misma llamada). Sin guía se
+   dice que falta.
+5. Una repregunta con la alarma elegida y «con modelo» usa la misma evidencia (antes podía salir de la alarma con las herramientas
+   generales). «¿Qué reviso primero?» sigue como en ADR-087; las preguntas sobre otros tipos de alarma o traps, como antes.
+6. Fuera de esta etapa: MCP en vivo y consola SAFE.
+

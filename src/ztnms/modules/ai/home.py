@@ -6,10 +6,12 @@ from typing import Annotated, Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from ztnms.core import audit
-from ztnms.modules.ai import backend_config, brief, chat, safety, tools
+from ztnms.modules.ai import analysis, backend_config, brief, chat, safety, tools
 from ztnms.modules.ai.assistant import Reader, _context, _llm, report_json
+from ztnms.modules.ai.inference import InferenceError
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
 from ztnms.web.deps import DB, csrf_protect, get_state
@@ -27,6 +29,12 @@ SOURCE_LABELS = {
     "trap": "trap recibido",
     "mib": "MIB cargada",
     "traprule": "regla de trap",
+    "alert.update": "actualización de la alarma",
+    "poll.ok": "sondeo registrado",
+    "poll.failed": "sondeo registrado",
+    "poll.none": "registro de sondeos",
+    "trap.last": "trap recibido",
+    "node.mon_status": "estado de sondeo del nodo",
 }
 SOURCE_PAGES = {
     "alert": "/m/alerting/",
@@ -139,6 +147,57 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         "scope": choice.label,
         "alert_id": report.scope.get("alert_id"),
         "diagnosis": report.scope.get("diagnosis"),
+        "analysis": report.scope.get("analysis"),
         "at": ctx.now.isoformat(),
         "report": readable(report_json(report)),
+    }
+
+
+class AnalyzeAsk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    alert_id: int = Field(ge=1, le=2147483647)
+
+
+@api.post("/analyze", dependencies=[Depends(csrf_protect)])
+async def analyze_alert(request: Request, db: DB, info: Reader, body: AnalyzeAsk) -> dict[str, Any]:
+    """The model's reading of the picked alarm: one call, only when the operator asks for it."""
+    ctx = _context(request, db, info)
+    try:
+        choice, _ = await chat.choose(
+            ctx, chat.ChatAsk(question="analizar", alert_id=body.alert_id)
+        )
+    except chat.NotAllowedError as exc:
+        raise HTTPException(403, str(exc)) from None
+    except chat.NotFoundError as exc:
+        raise HTTPException(404, str(exc)) from None
+    assert choice.alert is not None  # noqa: S101 - ``choose`` found it or raised
+    backend = await backend_config.resolve(db, get_state(request).settings)
+    report = None
+    reason = "no hay un modelo configurado"
+    if backend is not None:
+        try:
+            report = await analysis.analyze(ctx, backend, choice.alert)
+        except InferenceError as exc:
+            reason = str(exc)
+    await audit.record(
+        db,
+        web_audit.actor(request),
+        "ai.ask",
+        object_type="node",
+        object_id=choice.alert.node_id,
+        summary="Análisis con IA desde Inicio",
+        after={
+            "alert_id": body.alert_id,
+            "provider": report.provider if report else None,
+            "failed": None if report else reason,
+            "rejected": report.scope["analysis"]["dropped_count"] if report else 0,
+        },
+    )
+    await db.commit()
+    if report is None:
+        return {"status": "unavailable", "alert_id": body.alert_id, "reason": reason}
+    return {
+        "status": "analysis",
+        "alert_id": body.alert_id,
+        "analysis": report.scope["analysis"],
     }

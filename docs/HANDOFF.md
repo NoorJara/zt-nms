@@ -29,6 +29,28 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## «Analizar con IA» desde Inicio (2026-11-28, ADR-089) — en desarrollo, para revisión
+
+Posterior a `v0.18.0`; sin versión, bundle ni despliegue. Demo sin cambios. Sin migración.
+
+- **Defecto corregido (introducido en ADR-088):** en la #381 el resumen decía «lo más reciente que consta es de hace 6 s»: era la hora del
+  evaluador de alarmas, no una lectura del equipo.
+- **Capturas** en `capturas/analisis-ia/`: [en `:8480`](capturas/analisis-ia/dev-381.png) (texto en
+  [`dev-381.txt`](capturas/analisis-ia/dev-381.txt)), [fallo y reintento](capturas/analisis-ia/2-fallo-381.png),
+  [progreso](capturas/analisis-ia/3-progreso-381.png), [#383](capturas/analisis-ia/5-analisis-383.png),
+  [sin modelo](capturas/analisis-ia/7-sin-modelo-381.png), [móvil](capturas/analisis-ia/6-movil-381.png).
+- **Recorrido** `tests/browser/analyze_flow.py` (copia aislada de la web sobre la base de dev, con un relé `zt-test-*` hacia Ollama que
+  cuenta y corta llamadas): 0 fallos. Llamadas efectivas: elegir fila 0; analizar con el modelo caído 0 (1 rechazada); reintento 1;
+  refresco, recarga y misma fila 0; «¿qué reviso primero?» sin guía 0; repregunta libre 1; elegir #383 0; analizar #383 1; «¿qué reviso
+  primero?» con guía 1; volver a #381 0; análisis en móvil 1. Sin modelo configurado: no hay botón ni llamadas.
+- **`make test`:** 1397 pasadas, **2 fallidas**, 7 omitidas. Las dos (`test_ntfy.py`) fallaron porque una prueba nueva dejaba abierta
+  una alarma de nodo en `ztnms_test`; se corrigió la limpieza, se borró esa fila y `test_alarm_diagnosis`, `test_ntfy`,
+  `test_alarm_brief` y `test_alarm_analysis` pasan juntas (36). **La suite completa no se repitió** después de ese cambio de pruebas.
+- **Falta guía** de «Nodo sin respuesta» en dev: el análisis lo dice y no propone pasos. La cita con guía está probada con una sintética en
+  la base de pruebas.
+- **Límite observado:** `llama3.1:8b` redacta dudas poco útiles («si el equipo responde a traps»); en una prueba intermedia pasó una frase
+  sin sentido. La verificación no lo cubre todo. Datos sintéticos; nada probado contra equipos reales.
+
 ## «Preguntar a la IA» responde en el mismo clic (2026-11-28, ADR-088) — en desarrollo, para revisión visual
 
 Posterior a `v0.18.0`; sin versión, bundle ni despliegue. Demo sin cambios. Sin migración.

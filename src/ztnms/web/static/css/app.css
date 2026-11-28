@@ -604,6 +604,19 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .chat-proof ul { margin: .2rem 0 .4rem; padding-left: 1.2rem; }
 .chat-proof li { margin-bottom: .35rem; }
 @media (max-width: 40rem) { .chat-brief dl > div { grid-template-columns: 1fr; } }
+.chat-analyze-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .2rem 0; }
+.chat-analyze-row button { min-height: 44px; }
+#chat-analyze-status:empty { display: none; }
+.chat-working { font-weight: 600; }
+.chat-failed { border-left: 4px solid var(--warn); background: var(--warn-bg); padding: .4rem .6rem; }
+.chat-ai { border: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); padding: .5rem .75rem; margin: .5rem 0; overflow-wrap: anywhere; }
+.chat-ai h4 { margin: .1rem 0; }
+.chat-ai h5 { margin: .7rem 0 .2rem; font-size: .95rem; }
+.chat-said { margin: .2rem 0; padding-left: 1.2rem; }
+.chat-said li { margin-bottom: .3rem; }
+.chat-said .chat-ref { margin-right: .25rem; }
+.chat-system-label { margin: .6rem 0 .1rem; font-size: .85rem; font-weight: 650; }
+.chat-stale { border-left: 4px solid var(--warn); background: var(--warn-bg); padding: .4rem .6rem; margin: .4rem 0; }
 .chat-detail summary, .chat-remarks summary { cursor: pointer; font-weight: 650; }
 .chat-log:has(.chat-detail[open]) { max-height: 38rem; }
 .chat-evidence, .chat-claims { padding-left: 1.2rem; }

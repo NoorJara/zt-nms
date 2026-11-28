@@ -15,9 +15,12 @@
   function load() {
     try {
       var saved = JSON.parse(window.sessionStorage.getItem(key) || "null");
-      if (saved && Array.isArray(saved.turns)) { return saved; }
+      if (saved && Array.isArray(saved.turns)) {
+        saved.analyses = saved.analyses || {};
+        return saved;
+      }
     } catch (error) { /* unreadable: start empty */ }
-    return {turns: [], draft: "", mode: ""};
+    return {turns: [], draft: "", mode: "", analyses: {}};
   }
   function save() {
     try { window.sessionStorage.setItem(key, JSON.stringify(state)); } catch (error) { /* full */ }
@@ -128,7 +131,139 @@
     });
   }
 
+  function when(iso) {
+    return iso ? iso.slice(0, 19).replace("T", " ") + " UTC" : "sin fecha";
+  }
+  // a sentence of the model with the evidence it cites, each one openable
+  function said(part, title, entries, index, empty, quiet) {
+    part.appendChild(el("h5", null, title));
+    if (!entries.length) {
+      if (!quiet) { part.appendChild(el("p", "small chat-limit", empty)); }
+      return;
+    }
+    var list = el("ul", "chat-said");
+    entries.forEach(function (entry) {
+      var item = el("li", null, entry.text + " ");
+      entry.refs.forEach(function (id) {
+        var link = openLink("[" + id + "]", (index[id] || {}).href, "chat-ref");
+        if (index[id]) { link.title = index[id].text; }
+        link.setAttribute("data-ref", id);
+        item.appendChild(link);
+      });
+      list.appendChild(item);
+    });
+    part.appendChild(list);
+  }
+  // «Análisis con IA»: what the model wrote, what the system adds and what it rests on
+  function paintAnalysis(parent, found) {
+    var part = el("div", "chat-ai");
+    var index = {};
+    found.evidence.forEach(function (e) { index[e.id] = e; });
+    part.appendChild(el("h4", null, "Análisis con IA"));
+    part.appendChild(el("p", "muted small chat-ai-meta", "Motor: " + found.engine +
+      " · analizado " + when(found.at) + " (" + found.seconds + " s) · datos utilizados: " +
+      (found.data_from ? "del " + when(found.data_from) + " al " + when(found.data_to) :
+        "sin fecha")));
+    said(part, "Qué muestra la evidencia", found.shows, index,
+      "El modelo no dejó ninguna frase respaldada por la evidencia: lea el resumen y la lista.");
+    said(part, "Qué sigue incierto", found.uncertain, index,
+      "El modelo no aportó frases verificables aquí.", found.limits.length > 0);
+    if (found.limits.length) {
+      part.appendChild(el("p", "chat-system-label", "Límites que añade zt-nms (no el modelo)"));
+      var limits = el("ul", "chat-pending");
+      found.limits.forEach(function (text) { limits.appendChild(el("li", null, text)); });
+      part.appendChild(limits);
+    }
+    part.appendChild(el("p", "muted small chat-ai-check", "Cada frase del modelo se contrasta " +
+      "con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté " +
+      "bien redactada o completa: abra la cita."));
+    part.appendChild(el("h5", null, "Qué revisaría primero"));
+    if (found.checks.length) {
+      paintChecks(part, {checks: found.checks, order_by: found.order_by, expanded: false,
+        first_note: "La guía no da un motivo para priorizar este paso.", model_note: null});
+    } else {
+      part.appendChild(el("p", "chat-docs-note", found.guide_note));
+    }
+    found.notes.forEach(function (text) { part.appendChild(el("p", "small chat-limit", text)); });
+    var used = el("details", "chat-proof chat-used");
+    used.appendChild(el("summary", null, "Evidencia entregada al modelo (" +
+      found.evidence.length + ")"));
+    var rows = el("ul");
+    found.evidence.forEach(function (e) {
+      var item = el("li", null, e.id + " · " + e.text + " ");
+      item.appendChild(openLink("Abrir", e.href, "chat-ref"));
+      rows.appendChild(item);
+    });
+    used.appendChild(rows);
+    part.appendChild(used);
+    if (found.dropped_count) {
+      part.appendChild(el("p", "muted small chat-dropped", "Se descartaron " +
+        found.dropped_count + " frase(s) del modelo: " + found.dropped.join("; ") + "."));
+    }
+    parent.appendChild(part);
+  }
+
+  // the analysis of the picked alarm lives in the tab: drawing it again asks nothing
+  function paintStored() {
+    var area = box.querySelector("#chat-analysis");
+    if (!area) { return; }
+    var found = state.analyses[box.getAttribute("data-alert-id")];
+    var button = byId("chat-analyze");
+    area.replaceChildren();
+    if (button) { button.textContent = found ? "Volver a analizar" : "Analizar con IA"; }
+    if (!found) { return; }
+    if (found.data_key !== area.getAttribute("data-key")) {
+      area.appendChild(el("p", "chat-stale", "Desde este análisis se registraron datos " +
+        "nuevos (por ejemplo, otro sondeo): el resumen está al día; puede volver a analizar."));
+    }
+    paintAnalysis(area, found);
+  }
+  function analyze() {
+    var current = box, button = byId("chat-analyze"), status = byId("chat-analyze-status");
+    var alarm = current.getAttribute("data-alert-id");
+    var started = Date.now();
+    function progress() {
+      status.textContent = "Analizando la alerta #" + alarm + " con el modelo… " +
+        Math.round((Date.now() - started) / 1000) + " s (puede tardar varios minutos)";
+    }
+    button.disabled = true;
+    status.className = "small chat-working";
+    progress();
+    var tick = window.setInterval(progress, 1000);
+    function finish(error) {
+      window.clearInterval(tick);
+      button.disabled = false;
+      status.className = error ? "small chat-failed" : "small";
+      status.textContent = error ? "No se pudo analizar: " + error +
+        ". El resumen sigue disponible." : "";
+      if (error) { button.textContent = "Reintentar el análisis"; }
+    }
+    window.fetch("/api/v1/ai/analyze", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-CSRF-Token": current.getAttribute("data-csrf")},
+      body: JSON.stringify({alert_id: Number(alarm)})
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        if (!response.ok || !data.status) {
+          throw new Error("el servidor respondió " + response.status);
+        }
+        return data;
+      });
+    }).then(function (data) {
+      if (data.status !== "analysis") { finish(data.reason); return; }
+      state.analyses[alarm] = data.analysis;
+      save();
+      finish("");
+      paintStored();
+    }).catch(function (error) { finish(error.message); });
+  }
+
   function paintAnswer(parent, data) {
+    if (data.analysis) {
+      paintAnalysis(parent, data.analysis);
+      return;
+    }
     var report = data.report;
     if (data.filter_text) {
       parent.appendChild(el("p", "muted small chat-filter", data.filter_text));
@@ -334,8 +469,8 @@
     question.addEventListener("input", function () { state.draft = question.value; save(); });
     mode.addEventListener("change", function () { state.mode = mode.value; save(); });
     byId("chat-reset").addEventListener("click", function () {
-      state.turns = []; state.draft = ""; question.value = "";
-      save(); paintLog(); hideNeeds();
+      state.turns = []; state.draft = ""; state.analyses = {}; question.value = "";
+      save(); paintLog(); paintStored(); hideNeeds();
     });
     byId("chat-form").addEventListener("submit", function (event) {
       event.preventDefault();
@@ -356,6 +491,9 @@
       send(body);
     });
     paintLog();
+    var analyzeButton = byId("chat-analyze");
+    if (analyzeButton) { analyzeButton.addEventListener("click", analyze); }
+    paintStored();
     // «Preguntar a la IA» lands on what happened, with the follow-up right below it
     if (window.location.hash === "#home-chat") {
       var picked = Boolean(box.getAttribute("data-alert-id"));

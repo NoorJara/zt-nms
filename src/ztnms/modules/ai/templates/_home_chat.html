@@ -12,12 +12,12 @@
   {% if brief %}
   {{ context_line() }}
   <section class="chat-brief" id="chat-brief" data-alert="{{ brief.alert_id }}" aria-labelledby="h-brief">
-    <h4 id="h-brief">¿Qué pasó?</h4>
+    <h4 id="h-brief">Resumen con datos guardados</h4>
     <dl>
       {% for line in brief.lines %}<div data-line="{{ line.key }}"><dt>{{ line.label }}</dt><dd>{{ line.text }}</dd></div>
       {% endfor %}
     </dl>
-    <p class="muted small">Con datos guardados, sin modelo · {{ brief.at.strftime('%H:%M:%S') }} UTC</p>
+    <p class="muted small">Sin modelo · calculado a las {{ brief.at.strftime('%H:%M:%S') }} UTC</p>
     <details class="chat-proof">
       <summary>Evidencia ({{ brief.evidence | length }})</summary>
       <ul>
@@ -25,6 +25,13 @@
         {% endfor %}
       </ul>
     </details>
+    <div class="chat-analyze-row">
+      {% if llm %}<button type="button" class="primary" id="chat-analyze">Analizar con IA</button>
+      <span class="muted small">{{ llm }} · solo datos guardados</span>
+      {% else %}<span class="muted small" id="chat-no-model">No hay un modelo configurado: queda el resumen.</span>{% endif %}
+    </div>
+    <p class="small" id="chat-analyze-status" role="status"></p>
+    <div id="chat-analysis" data-key="{{ brief.data_key }}" aria-live="polite"></div>
   </section>
   {% endif %}
   <div id="chat-log" class="chat-log" aria-live="polite"></div>

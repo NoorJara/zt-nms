@@ -22,7 +22,17 @@ from sqlalchemy import select, text
 from ztnms.core import alert_query
 from ztnms.core.alert_query import AlertFilter
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeComponent, Site
-from ztnms.modules.ai import agent, alerts_view, briefing, diagnosis, engine, safety, tools
+from ztnms.modules.ai import (
+    agent,
+    alerts_view,
+    analysis,
+    briefing,
+    diagnosis,
+    engine,
+    reach,
+    safety,
+    tools,
+)
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.intent import Intent, Previous, interpret
 from ztnms.modules.ai.model import (
@@ -567,13 +577,35 @@ async def alert_answer(ctx: tools.Ctx, alert: Alert) -> Report:
         alert.last_seen_at,
     )
     reading = alert.detail.get("state") or alert.value
-    origin = "trap recibido" if alert.source == "trap" else "regla de métrica"
+    from_traps = alert.source == "trap"
+    origin = "trap recibido" if from_traps else "regla de monitoreo"
     seen = f"{alert.last_seen_at:%Y-%m-%d %H:%M} UTC"
     rule = f"regla {alert.rule_key}" if alert.rule_key else "no consta qué regla"
-    line = f"Origen: {origin} ({rule}); última observación guardada el {seen}"
+    line = f"Origen: {origin} ({rule}); " + (
+        f"última recepción guardada el {seen}"
+        if from_traps
+        else f"la alarma se actualizó el {seen} (revisión de lo guardado, no una "
+        "consulta al equipo)"
+    )
     if reading is not None:
-        line += f" con valor «{safety.clean(str(reading))[:60]}»"
+        line += f", valor «{safety.clean(str(reading))[:60]}»"
     say(line + ".", alert.last_seen_at)
+    if reach.is_node_alarm(alert) and alert.node_id and ctx.can("core.inventory.view"):
+        node = await ctx.db.get(Node, alert.node_id)
+        if node is not None:
+            polled = await reach.of_node(ctx, node, traps=False)
+            data = f"/inventory/nodes/{node.id}/data"
+            if polled.failed is not None:
+                said = "Último intento sin respuesta válida: "
+                said += reach.poll_words(ctx, polled.failed)
+                say(said, polled.failed.at, data, "node.mon_status")
+            else:
+                say(reach.no_failure_words(polled), ctx.now, data, "node.mon_status")
+            if polled.ok is not None:
+                said = f"Última lectura exitosa: {reach.poll_words(ctx, polled.ok)}"
+                say(said, polled.ok.at, data, "node.mon_status")
+            else:
+                say(reach.no_ok_words(polled), ctx.now, data, "node.mon_status")
     if alert.item_id is not None:
         item = (
             await ctx.db.execute(
@@ -655,6 +687,14 @@ async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: C
         # without a model there is nothing better to say about it than what is stored
         if not named and (about or ask.mode != "agent" or backend is None):
             return await alert_answer(ctx, choice.alert)
+        if not named and choice.intent is None and backend is not None:
+            # any other follow-up stays on the picked alarm: its evidence and guide, nothing else
+            try:
+                return await analysis.analyze(ctx, backend, choice.alert, ask.question)
+            except InferenceError as exc:
+                report = await alert_answer(ctx, choice.alert)
+                report.missing.insert(0, f"El modelo no intervino: {exc}.")
+                return report
     if choice.intent is not None and choice.ospf is None:
         if choice.intent.traps and "alerting" in ctx.modules:
             return await traps_answer(ctx, choice)

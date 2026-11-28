@@ -31,7 +31,7 @@ from ztnms.core.models import (
     Node,
     NodeComponent,
 )
-from ztnms.modules.ai import alerts_view, priority, safety, tools
+from ztnms.modules.ai import alerts_view, priority, reach, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.model import (
     CONFIRMED,
@@ -251,7 +251,64 @@ async def readings(
     return out
 
 
-async def _observed(
+def _update_words(alert: Alert) -> str:
+    return (
+        f"Última actualización de la alarma: {reach.at_words(alert.last_seen_at)}. La pone el "
+        "evaluador al revisar lo guardado; no es una consulta al equipo."
+    )
+
+
+async def _reach(ctx: tools.Ctx, found: Subject, say: Any) -> list[str]:
+    """For a node that stopped answering: when it was last asked, and when it last answered."""
+    alert, node = found.alert, found.node
+    record = f"/m/alerting/alert/{alert.id}"
+    if node is None:
+        say(_update_words(alert), alert.last_seen_at, record, f"Registro de la alerta #{alert.id}",
+            "alert.update")  # fmt: skip
+        return ["El resultado de los sondeos: el inventario del equipo no está disponible."]
+    seen = await reach.of_node(ctx, node, traps=tools.denial(ctx, "traps") is None)
+    data = f"/inventory/nodes/{node.id}/data"
+    page = "Datos del equipo"
+    if seen.failed is not None:
+        line = f"Último intento sin respuesta válida: {reach.poll_words(ctx, seen.failed)}"
+        say(line, seen.failed.at, data, page, "poll.failed")
+    else:
+        say(reach.no_failure_words(seen), None, data, page, "poll.none")
+    if seen.ok is not None:
+        line = f"Última lectura exitosa: {reach.poll_words(ctx, seen.ok)}"
+        say(line, seen.ok.at, data, page, "poll.ok")
+    else:
+        say(reach.no_ok_words(seen), None, data, page, "poll.none")
+    for other in seen.others:
+        say(f"Otro intento fallido: {reach.poll_words(ctx, other)}", other.at, data, page,
+            "poll.failed")  # fmt: skip
+    if seen.trap_at is not None:
+        say(
+            f"Último trap atribuido a este nodo: {reach.at_words(seen.trap_at)}. Un trap no es un "
+            "sondeo ni demuestra que responda SNMP.",
+            seen.trap_at,
+            f"/m/alerting/traps?{urlencode({'node': str(node.mgmt_ip)})}",
+            "Traps recibidos",
+            "trap.last",
+        )
+    say(_update_words(alert), alert.last_seen_at, record, f"Registro de la alerta #{alert.id}",
+        "alert.update")  # fmt: skip
+    return [reach.limit_words(seen), reach.now_words(ctx, seen)]
+
+
+async def data_key(ctx: tools.Ctx, found: Subject) -> str:
+    """Changes when the saved data of this alarm does: an analysis made before is then old."""
+    alert = found.alert
+    parts: list[object] = [alert.state, alert.detail.get("count"), alert.detail.get("last_at")]
+    for _, _, _, mon in await readings(ctx, found):
+        parts.append(mon.last_at if mon is not None else None)
+    if reach.is_node_alarm(alert) and found.node is not None:
+        seen = await reach.of_node(ctx, found.node, traps=False)
+        parts += [p.at if p is not None else None for p in (seen.ok, seen.failed)]
+    return "|".join(str(p) for p in parts)
+
+
+async def observed(
     ctx: tools.Ctx, report: Report, found: Subject
 ) -> tuple[list[dict[str, str]], list[str], TrapStory]:
     alert, node = found.alert, found.node
@@ -285,7 +342,7 @@ async def _observed(
     say(
         f"Alerta #{alert.id} «{safety.clean(alert.title)}», severidad {grade}, desde el "
         f"{_when(alert.opened_at)}: {state}." + (f" Equipo: {'; '.join(where)}." if where else ""),
-        alert.last_seen_at,
+        alert.opened_at,
         record,
         f"Registro de la alerta #{alert.id}",
         "alert",
@@ -315,16 +372,20 @@ async def _observed(
                 f"Una lectura reciente de {name}: la guardada es de {_when(mon.last_at)}."
             )
     from_traps = alert.source == "trap"
-    if not kept:
+    about_node = reach.is_node_alarm(alert)
+    if about_node:
+        pending += await _reach(ctx, found, say)
+    elif not kept and from_traps:
         seen = f"Última observación de la alerta: {_when(alert.last_seen_at)}"
         value = alert.detail.get("state") or alert.value
         if value is not None:
             seen += f", valor «{safety.clean(str(value))[:60]}»"
         say(seen + ".", alert.last_seen_at, record, f"Registro de la alerta #{alert.id}", "alert")
-        age_s = int((ctx.now - alert.last_seen_at).total_seconds())
-        stale = age_s > FRESH_S
-        if not from_traps:
-            pending.append("No hay una medición asociada a esta alerta que consultar.")
+    elif not kept:
+        say(_update_words(alert), alert.last_seen_at, record,
+            f"Registro de la alerta #{alert.id}", "alert.update")  # fmt: skip
+        pending.append("No hay una medición asociada a esta alerta que consultar.")
+        stale = True  # nothing read from the device backs the present state
     story = TrapStory([], None, [])
     if from_traps:
         story = await _traps(ctx, report, found, say)
@@ -344,10 +405,21 @@ async def _observed(
     return shown, pending, story
 
 
-def _rule_why(ctx: tools.Ctx, report: Report, alert: Alert) -> dict[str, Any]:
+NODE_STATES = {"snmp_silent": "SNMP sin respuesta en consultas consecutivas", "down": "caído"}
+
+
+def node_state_words(alert: Alert) -> str:
+    state = str(alert.detail.get("state") or "")
+    said = NODE_STATES.get(state, safety.clean(state)[:60])
+    return f"por el estado «{said}»" if said else "(la alarma no guarda el estado que la abrió)"
+
+
+def rule_why(ctx: tools.Ctx, report: Report, alert: Alert) -> dict[str, Any]:
     """Why a metric rule opened it, from what the alarm itself keeps."""
     line = f"La abrió la regla {alert.rule_key or 'no registrada'}."
-    if alert.detail.get("trigger") is not None:
+    if reach.is_node_alarm(alert):
+        line = f"La abrió la regla {alert.rule_key or 'no registrada'} {node_state_words(alert)}."
+    elif alert.detail.get("trigger") is not None:
         line += (
             f" Abre en {alert.detail['trigger']} y cierra en {alert.detail.get('recover')}"
             + (f" {alert.detail['unit']}" if alert.detail.get("unit") else "")
@@ -692,19 +764,17 @@ async def _order(
     return priority.decide(items, reply.content, facts)
 
 
-# --- the answer -------------------------------------------------------------------------------
+@dataclass(slots=True)
+class Guidance:
+    candidates: list[Candidate]
+    notes: list[str]
+    docs_note: str  # why there is no step to show, if so
+    searched: str
+    topic: bool
 
 
-async def diagnose(
-    ctx: tools.Ctx, backend: Backend | None, found: Subject, question: str, *, model: bool
-) -> Report:
-    alert = found.alert
-    report = Report(scope={"chat": True, "alert_id": alert.id}, summary="")
-    report.provider = "rules"
-    observed, pending, story = await _observed(ctx, report, found)
-    asked = alert_query.plain(question)
-    why_asked = _WHY.search(asked) is not None
-    why = story.why or (_rule_why(ctx, report, alert) if why_asked else None)
+async def guidance(ctx: tools.Ctx, found: Subject) -> Guidance:
+    """The checks the loaded guides ask for about this type of alarm on this device."""
     node = found.node
     searched = [f"tipo {found.type_label}"]
     if node is not None:
@@ -713,11 +783,8 @@ async def diagnose(
     if found.component is not None:
         searched.append(f"interfaz {safety.clean(found.component.key)}")
     candidates: list[Candidate] = []
-    chosen: list[Candidate] = []
-    proposed: priority.Order | None = None
     notes: list[str] = []
     docs_note = ""
-    order_by = ""
     topic = TOPICS.get(found.family.key) if found.family else None
     denied = tools.denial(ctx, "docs")
     if denied:
@@ -742,6 +809,47 @@ async def diagnose(
             f" Falta orientación documental: una guía de diagnóstico de {found.type_label} con "
             f"pasos de comprobación, aplicable a {gear}. Se carga en IA / ML → Documentos."
         )
+    return Guidance(
+        candidates,
+        notes,
+        docs_note,
+        "Documentación buscada por " + " · ".join(searched) + ".",
+        topic is not None and not denied,
+    )
+
+
+def check_json(candidate: Candidate) -> dict[str, Any]:
+    action, reason = priority.split_reason(candidate.text)
+    return {
+        "id": candidate.id,
+        "action": action,
+        "reason": reason,
+        "text": candidate.text,
+        "cite": candidate.cite,
+        "href": candidate.href,
+        "changes": bool(_CHANGES.search(alert_query.plain(candidate.text))),
+    }
+
+
+# --- the answer -------------------------------------------------------------------------------
+
+
+async def diagnose(
+    ctx: tools.Ctx, backend: Backend | None, found: Subject, question: str, *, model: bool
+) -> Report:
+    alert = found.alert
+    report = Report(scope={"chat": True, "alert_id": alert.id}, summary="")
+    report.provider = "rules"
+    facts_seen, pending, story = await observed(ctx, report, found)
+    asked = alert_query.plain(question)
+    why_asked = _WHY.search(asked) is not None
+    why = story.why or (rule_why(ctx, report, alert) if why_asked else None)
+    guide = await guidance(ctx, found)
+    candidates, notes, docs_note = guide.candidates, guide.notes, guide.docs_note
+    chosen: list[Candidate] = []
+    proposed: priority.Order | None = None
+    order_by = ""
+    denied = tools.denial(ctx, "docs")
     if candidates:
         chosen = candidates
         order_by = "Orden de la guía (sin modelo): no se prioriza ningún paso por otro motivo."
@@ -751,7 +859,7 @@ async def diagnose(
             )
         elif model and backend is not None:
             try:
-                facts = [o["text"] for o in [*([why] if why else []), *observed]]
+                facts = [o["text"] for o in [*([why] if why else []), *facts_seen]]
                 proposed = await _order(backend, facts, candidates)
             except InferenceError as exc:
                 report.missing.append(f"El modelo no intervino: {exc}.")
@@ -781,18 +889,7 @@ async def diagnose(
                   INDETERMINATE, (e.id,))
         )  # fmt: skip
         first_ref = first_ref or e.id
-        action, reason = priority.split_reason(candidate.text)
-        checks.append(
-            {
-                "id": candidate.id,
-                "action": action,
-                "reason": reason,
-                "text": candidate.text,
-                "cite": candidate.cite,
-                "href": candidate.href,
-                "changes": bool(_CHANGES.search(alert_query.plain(candidate.text))),
-            }
-        )
+        checks.append(check_json(candidate))
     hypothesis = HYPOTHESES.get(found.family.key) if found.family else None
     if hypothesis:
         pending.append(hypothesis)
@@ -835,13 +932,13 @@ async def diagnose(
     elif advice:
         report.summary = docs_note or "No hay comprobaciones documentadas para esta alarma."
     else:
-        report.summary = observed[0]["text"] if observed else "No hay datos de esta alerta."
+        report.summary = facts_seen[0]["text"] if facts_seen else "No hay datos de esta alerta."
     if not checks:
         report.confidence = "insufficient"
     report.tools = [
         "alerts",
         *(["mibdb"] if story.meaning else []),
-        *([] if denied or topic is None else ["docs"]),
+        *(["docs"] if guide.topic else []),
     ]
     # the block that answers the question first
     order = ["observed", "meaning", "why", "told"]
@@ -858,13 +955,13 @@ async def diagnose(
             "order": [*order, "open"],
             "why": why,
             "meaning": story.meaning,
-            "observed": observed,
+            "observed": facts_seen,
             "checks": checks,
             "order_by": order_by,
             "first_note": first_note,
             "model_note": model_note,
             "expanded": rest,
-            "searched": "Documentación buscada por " + " · ".join(searched) + ".",
+            "searched": guide.searched,
             "docs_note": docs_note,
             "notes": [*limits, *notes],
             "pending": [p for p in dict.fromkeys(pending) if p not in limits],
@@ -878,8 +975,14 @@ __all__ = [
     "applicability",
     "asks",
     "asks_rest",
+    "check_json",
+    "data_key",
     "diagnose",
+    "guidance",
+    "node_state_words",
+    "observed",
     "readings",
+    "rule_why",
     "steps",
     "stored_traps",
     "subject",
