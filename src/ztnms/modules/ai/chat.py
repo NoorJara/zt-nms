@@ -46,7 +46,7 @@ from ztnms.modules.ai.model import (
     Report,
     verify,
 )
-from ztnms.modules.alerting import trap_view
+from ztnms.modules.alerting import condition, trap_view
 
 MAX_OPTIONS = 200
 MAX_DOWN = 8
@@ -576,6 +576,11 @@ async def alert_answer(ctx: tools.Ctx, alert: Alert) -> Report:
         f"Alerta #{alert.id} «{safety.clean(alert.title)}», severidad {grade}: {timing}.",
         alert.last_seen_at,
     )
+    judged = await condition.assess(ctx.db, alert, ctx.now)
+    if judged is not None:
+        say(f"Condición técnica: {judged.now}", ctx.now, source="alert.condition")
+        if judged.trend:
+            say(f"Tendencia: {judged.trend}", ctx.now, source="alert.condition")
     reading = alert.detail.get("state") or alert.value
     from_traps = alert.source == "trap"
     origin = "trap recibido" if from_traps else "regla de monitoreo"

@@ -256,7 +256,7 @@ async def analyze(ctx: tools.Ctx, backend: Backend, alert: Alert, question: str 
     report = Report(scope={"chat": True, "alert_id": alert.id}, summary="")
     _, pending, story = await diagnosis.observed(ctx, report, found)
     if story.why is None and alert.source != "trap":
-        diagnosis.rule_why(ctx, report, alert)
+        await diagnosis.rule_why(ctx, report, alert)
     # without ages: the analysis is read later, and «hace 16 s» would then be false
     evidence = [replace(e, text=_AGE.sub("", e.text)) for e in report.evidence if not e.suspicious][
         :MAX_EVIDENCE

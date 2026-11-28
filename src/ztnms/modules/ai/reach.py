@@ -15,6 +15,7 @@ from sqlalchemy import select, text
 
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeStage
 from ztnms.modules.ai import safety, tools
+from ztnms.modules.alerting import evaluator
 
 # ``node.mon_detail`` of a check that got no usable answer (``discovery.status.next_status``)
 ACCESS_REFUSED = "acceso SNMP rechazado"
@@ -169,6 +170,35 @@ def now_words(ctx: tools.Ctx, found: Reach) -> str:
     )
 
 
+def condition_words(ctx: tools.Ctx, node: Node, alert: Alert, found: Reach) -> str:
+    """An open «node without answer» alarm, judged as the evaluator does: only a state check that
+    got an answer after it opened closes it."""
+    if found.unmonitored:
+        since = ""
+        if node.mon_last_ok_at is not None:
+            since = f" desde el {at_words(node.mon_last_ok_at)}, la última respuesta registrada"
+        why = safety.clean(node.mon_detail or "sin motivo registrado")[:160]
+        return (
+            f"No se puede saber{since}: el nodo figura sin monitorear ({why}) y la alarma no se "
+            "cerrará sola."
+        )
+    if evaluator.answered_since(node, alert.opened_at) and node.mon_last_ok_at is not None:
+        return (
+            f"Se recuperó: la consulta de estado del {at_words(node.mon_last_ok_at)} obtuvo "
+            "respuesta. La alarma se cierra en la próxima revisión del evaluador."
+        )
+    said = f"{now_words(ctx, found)} {limit_words(found)}"
+    failed = _check(node)
+    fresh = failed is not None and (ctx.now - failed.at).total_seconds() <= found.stale_after_s
+    newer_ok = (
+        failed is not None and found.ok is not None and found.ok.at > failed.at
+    )  # another reading answered: say that instead of «still silent»
+    if failed is None or not fresh or newer_ok:
+        return said
+    head = "Sigue sin una respuesta válida" if not node.mon_fail_count else "Sigue sin respuesta"
+    return f"{head}: {at_words(failed.at)}. {said}"
+
+
 def limit_words(found: Reach) -> str:
     if found.failed is not None and ACCESS_REFUSED in found.failed.result:
         return (
@@ -185,6 +215,7 @@ __all__ = [
     "Poll",
     "Reach",
     "at_words",
+    "condition_words",
     "is_node_alarm",
     "limit_words",
     "no_failure_words",

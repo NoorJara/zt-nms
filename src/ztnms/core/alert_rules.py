@@ -140,11 +140,18 @@ def decide(
         return Decision("none", pending_since=pending_since)
     ordered = sorted(rules, key=lambda r: -RANK[r.severity])
     if current is not None:
+        # hysteresis belongs to the side that opened the alert: the recovery band of a «high» rule
+        # that never fired must not keep a «low» alert open (unknown rule: every side holds)
+        sides = {r.op for r in rules if r.key == current.rule_key}
         in_breach = [
             r
             for r in ordered
             if fires(r, value, text, healthy)
-            or (RANK[r.severity] <= RANK[current.severity] and holds(r, value, text, healthy))
+            or (
+                RANK[r.severity] <= RANK[current.severity]
+                and (not sides or r.op in sides)
+                and holds(r, value, text, healthy)
+            )
         ]
         if not in_breach:
             return Decision("resolve")

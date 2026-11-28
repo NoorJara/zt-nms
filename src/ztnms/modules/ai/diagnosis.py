@@ -45,7 +45,7 @@ from ztnms.modules.ai.model import (
     Report,
     verify,
 )
-from ztnms.modules.alerting import trap_engine, trap_view
+from ztnms.modules.alerting import condition, trap_engine, trap_view
 
 MAX_HITS = 20
 MAX_PAGES = 4
@@ -78,6 +78,12 @@ TRAPS_SHOWN = 3
 _REST = re.compile(
     r"\b(las|los) (demas|otr[ao]s|restantes)\b|\bque mas (reviso|compruebo|hay que revisar)\b"
     r"|\btodas las comprobaciones\b"
+)
+# «¿sigue baja?», «¿se recuperó?»: the technical condition, answered first
+_CONDITION = re.compile(
+    r"\b(sigue|continua) (baja|alta|caid\w*|igual|ocurriendo|pasando|asi|sin respuesta|mal)"
+    r"|\bse (ha )?(recupero|recuperado|resuelto|resolvio|arreglo|normalizo)\b"
+    r"|\b(empeoro|mejoro|ha empeorado|ha mejorado)\b|\bocurre (ahora|todavia|aun)\b"
 )
 _OTHER_SUBJECT = re.compile(r"\b(alarmas?|alertas?|fallas?|equipos?|nodos?|sitios?|puertos?)\b")
 _ADVICE = re.compile(
@@ -168,7 +174,8 @@ def _marks(quote: str) -> str:
 
 
 def asks(question: str) -> bool:
-    return _ASKS.search(alert_query.plain(question)) is not None
+    said = alert_query.plain(question)
+    return (_ASKS.search(said) or _CONDITION.search(said)) is not None
 
 
 def asks_rest(question: str) -> bool:
@@ -390,6 +397,21 @@ async def observed(
     if from_traps:
         story = await _traps(ctx, report, found, say)
         pending += story.pending
+    judged = None if about_node else await condition.assess(ctx.db, alert, ctx.now)
+    if about_node and node is not None:
+        if alert.state == "resolved":
+            judged = await condition.of_closed(ctx.db, alert)
+        else:
+            seen_node = await reach.of_node(ctx, node, traps=False)
+            words = reach.condition_words(ctx, node, alert, seen_node)
+            judged = condition.Condition("unknown", words)
+    if judged is not None:
+        record_link = f"Registro de la alerta #{alert.id}"
+        say(f"Condición técnica: {judged.now}", ctx.now, record, record_link, "alert.condition")
+        if judged.trend:
+            say(f"Tendencia: {judged.trend}", ctx.now, record, record_link, "alert.condition")
+        if not from_traps and not about_node:
+            stale = judged.state == "unknown"
     present = {metric for metric, *_ in kept}
     for metric, name in RELATED.get(found.family.key if found.family else "", ()):
         if kept and metric not in present:
@@ -414,14 +436,16 @@ def node_state_words(alert: Alert) -> str:
     return f"por el estado «{said}»" if said else "(la alarma no guarda el estado que la abrió)"
 
 
-def rule_why(ctx: tools.Ctx, report: Report, alert: Alert) -> dict[str, Any]:
+async def rule_why(ctx: tools.Ctx, report: Report, alert: Alert) -> dict[str, Any]:
     """Why a metric rule opened it, from what the alarm itself keeps."""
-    line = f"La abrió la regla {alert.rule_key or 'no registrada'}."
+    opened_by = await condition.opening_rule(ctx.db, alert)
+    line = f"La abrió la regla {opened_by or 'no registrada'}."
     if reach.is_node_alarm(alert):
-        line = f"La abrió la regla {alert.rule_key or 'no registrada'} {node_state_words(alert)}."
+        line = f"La abrió la regla {opened_by or 'no registrada'} {node_state_words(alert)}."
     elif alert.detail.get("trigger") is not None:
         line += (
-            f" Abre en {alert.detail['trigger']} y cierra en {alert.detail.get('recover')}"
+            f" Esa regla abre en {alert.detail['trigger']} y se suelta en "
+            f"{alert.detail.get('recover')}"
             + (f" {alert.detail['unit']}" if alert.detail.get("unit") else "")
             + "."
         )
@@ -442,6 +466,11 @@ class TrapStory:
     meaning: list[dict[str, str]]
     why: dict[str, Any] | None
     pending: list[str]
+
+
+def _condition_of(facts: Sequence[dict[str, str]]) -> str:
+    start = "Condición técnica: "
+    return next((f["text"][len(start) :] for f in facts if f["text"].startswith(start)), "")
 
 
 def trap_href(trap: Any) -> str:
@@ -843,7 +872,7 @@ async def diagnose(
     facts_seen, pending, story = await observed(ctx, report, found)
     asked = alert_query.plain(question)
     why_asked = _WHY.search(asked) is not None
-    why = story.why or (rule_why(ctx, report, alert) if why_asked else None)
+    why = story.why or (await rule_why(ctx, report, alert) if why_asked else None)
     guide = await guidance(ctx, found)
     candidates, notes, docs_note = guide.candidates, guide.notes, guide.docs_note
     chosen: list[Candidate] = []
@@ -931,6 +960,8 @@ async def diagnose(
         )
     elif advice:
         report.summary = docs_note or "No hay comprobaciones documentadas para esta alarma."
+    elif _CONDITION.search(asked) and (said := _condition_of(facts_seen)):
+        report.summary = said
     else:
         report.summary = facts_seen[0]["text"] if facts_seen else "No hay datos de esta alerta."
     if not checks:

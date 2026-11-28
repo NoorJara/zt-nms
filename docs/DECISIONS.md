@@ -1754,3 +1754,27 @@ El clic solo seleccionaba la alarma y dejaba la conversación vacía.
    generales). «¿Qué reviso primero?» sigue como en ADR-087; las preguntas sobre otros tipos de alarma o traps, como antes.
 6. Fuera de esta etapa: MCP en vivo y consola SAFE.
 
+
+## ADR-090 · 2026-11-28 · en desarrollo · Solo la evidencia cierra una alarma, y Inicio y el chat la juzgan como el evaluador
+
+Revisión del ciclo apertura → reevaluación → recuperación. Se reprodujeron cinco fallos y se corrigieron:
+
+1. **Nodo sin respuesta** se cerraba con una consulta rechazada o errónea (el nodo queda en «warning» sin haber respondido). Ahora
+   exige que la **última** consulta de estado haya obtenido respuesta, posterior a la apertura.
+2. **Histéresis cruzada:** la banda de recuperación de una regla que nunca disparó (p. ej. «Rx alta», entre −2 y −1 dBm) mantenía
+   abierta una alarma «Rx baja». Ahora solo retienen las reglas del **mismo sentido** que la que la abrió.
+3. **Duración mínima con una sola muestra:** `for_s` se cumplía por el paso del reloj. Ahora hace falta una **segunda lectura**.
+4. **Hueco sin lecturas:** el tiempo sin datos contaba como infracción. Una lectura vencida reinicia la espera.
+5. **Trap linkDown sin linkUp:** quedaba abierta aunque el poller leyera el puerto arriba. Ahora una lectura reciente «up» de esa
+   interfaz, **posterior al último linkDown**, la cierra («una lectura SNMP posterior muestra la interfaz arriba»). Un linkDown
+   repetido actualiza la alarma abierta. Esto amplía ADR-036 D3.
+
+Sin cambios: el silencio y los errores no abren ni cierran; un ítem que deja de monitorearse cierra su alarma con ese motivo.
+
+Inicio y el chat usan `alerting/condition.py`, con las mismas reglas, frescura y criterio de respuesta que el evaluador, y separan
+**condición técnica** (sigue baja, empeoró, mejoró pero sigue baja, se recuperó, no se puede saber desde…), **tendencia** (frente a la
+lectura anterior y a la apertura) y **atención** del operador. Una alarma cerrada por otro motivo se dice que **no consta** recuperada.
+
+Quedan abiertas **por diseño** (se dice en pantalla cuando corresponde): ítem sin ninguna regla vigente; nodo sin monitorear; regla de
+trap sin trap de recuperación, desactivada o borrada; incidente de loop «insuficiente» (hubo pérdida de traps); clave SSH cambiada
+hasta que se acepte; alarmas que el evaluador no abrió (clave distinta de la del ítem).

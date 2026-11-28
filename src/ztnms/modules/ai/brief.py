@@ -15,12 +15,12 @@ from typing import Any
 from ztnms.core.models import Alert, TrapRule
 from ztnms.modules.ai import diagnosis, reach, safety, tools
 from ztnms.modules.ai.model import FRESH_S
-from ztnms.modules.alerting import trap_engine, trap_rules, trap_view
+from ztnms.modules.alerting import condition, evaluator, trap_engine, trap_rules, trap_view
 
 
 @dataclass(frozen=True, slots=True)
 class Line:
-    key: str  # what | opened | last | care | now
+    key: str  # what | opened | last | now | trend | care
     label: str
     text: str
 
@@ -66,6 +66,9 @@ def _place(found: diagnosis.Subject) -> str:
     if found.node is None:
         return "equipo no visible" if found.alert.node_id else "sin equipo asociado"
     return tools.node_name(found.node)
+
+
+NOW = "Condición técnica"
 
 
 def _name(alert: Alert) -> str:
@@ -126,11 +129,21 @@ async def _from_traps(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) ->
     order = [k for k in asked_keys if k in values] + [k for k in values if k not in asked_keys]
     group = ", ".join(f"{safety.clean(str(k))} {safety.clean(str(values[k]))[:80]}" for k in order)
     what = f"{_name(alert)} en {_place(found)}"
+    link = evaluator.link_trap_index(alert) is not None
+    if link and detail.get("interface"):
+        what += f", interfaz {safety.clean(str(detail['interface']))}"
     brief.say("what", "Qué", what + (f": {group}." if group else "."))
     row = None
     if why and why["rule_id"]:
         row = await ctx.db.get(TrapRule, why["rule_id"])
-    if why is None:
+    if why is None and link:
+        brief.say(
+            "opened",
+            "Por qué se abrió",
+            f"El {_at(alert.opened_at)} llegó un trap linkDown del equipo; esta alarma no usa un "
+            "umbral.",
+        )
+    elif why is None:
         said = (
             "su rol no permite ver los traps ni la regla."
             if not allowed
@@ -155,19 +168,19 @@ async def _from_traps(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) ->
     total = int(detail.get("count") or 0)
     counted = f" {total} recepciones contadas en total." if total > 1 else ""
     brief.say("last", "Última recepción", f"{_at(last)} ({_age(ctx, last)}).{counted}")
-    brief.say("care", "Atención", _care(ctx, alert))
     if alert.state == "resolved":
-        reason = (
-            "llegó el trap de recuperación"
-            if detail.get("recovery_event")
-            else "no consta un trap de recuperación"
-        )
-        brief.say(
-            "now",
-            "¿Ocurre ahora?",
-            f"La alarma está cerrada ({reason}); lo guardado no permite saber el estado de este "
-            "momento.",
-        )
+        judged = await condition.assess(ctx.db, alert, ctx.now)
+        if judged is not None:  # a linkDown alert
+            said = judged.now
+        elif detail.get("recovery_event"):
+            said = (
+                f"Se recuperó: llegó el trap de recuperación y la alarma se cerró el "
+                f"{_at(alert.resolved_at or alert.last_seen_at)}. No es una consulta al equipo en "
+                "este momento."
+            )
+        else:
+            said = (await condition.of_closed(ctx.db, alert)).now
+        brief.say("now", NOW, said)
     else:
         recent = (ctx.now - last).total_seconds() <= FRESH_S
         said = (
@@ -178,11 +191,15 @@ async def _from_traps(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) ->
             "ni un trap de recuperación. Que la alarma siga abierta no significa que continúe, y "
             "el silencio no demuestra que terminó."
         )
-        if row is not None and not row.enabled:
+        if why and why["rule_id"] is None and alert.rule_key and "traprule" in alert.rule_key:
+            said += " La regla ya no existe: la alarma solo se cierra a mano."
+        elif row is not None and not row.enabled:
             said += " La regla está desactivada: las recepciones nuevas no se suman a esta alarma."
         elif row is not None and not (row.definition or {}).get("recovery_oid"):
             said += " La regla no define un trap de recuperación."
-        brief.say("now", "¿Ocurre ahora?", said)
+        judged = await condition.assess(ctx.db, alert, ctx.now)
+        brief.say("now", NOW, judged.now if judged is not None else said)
+    brief.say("care", "Atención", _care(ctx, alert))
     if why:
         await _trap_evidence(ctx, brief, found, why)
 
@@ -221,13 +238,16 @@ async def _from_rule(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> 
     if found.component is not None:
         what += f", interfaz {safety.clean(found.component.key)}"
     brief.say("what", "Qué", what + ".")
-    said = f"El {_at(alert.opened_at)}, por la regla {alert.rule_key or 'no registrada'}"
+    opened_by = await condition.opening_rule(ctx.db, alert)
+    said = f"El {_at(alert.opened_at)}, por la regla {opened_by or 'no registrada'}"
     if detail.get("trigger") is not None:
         unit = f" {safety.clean(str(detail['unit']))}" if detail.get("unit") else ""
         trigger, recover = detail["trigger"], detail.get("recover")
-        said += f", que abre en {trigger}{unit} y cierra en {recover}{unit}."
+        said += f" (esa regla abre en {trigger}{unit} y se suelta en {recover}{unit})."
     else:
         said += ". La alarma no guarda el umbral que se cruzó."
+    if alert.rule_key and alert.rule_key != opened_by:
+        said += f" Ahora la sostiene la regla {alert.rule_key}."
     brief.say("opened", "Por qué se abrió", said)
     readings = await diagnosis.readings(ctx, found)
     data = f"/inventory/nodes/{found.node.id}/data" if found.node else ""
@@ -257,26 +277,28 @@ async def _from_rule(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> 
             "equipo, y no hay una medición asociada a esta alarma."
         )
         brief.say("updated", "Última actualización de la alarma", line)
-    brief.say("care", "Atención", _care(ctx, alert))
-    seen = alert.opened_at
-    if main is not None and main[3] is not None and main[3].last_at:
-        seen = main[3].last_at
-    old = main is None or (ctx.now - seen).total_seconds() > FRESH_S
-    if alert.state == "resolved":
-        said = "La alarma está cerrada; lo guardado no es una consulta al equipo en este momento."
-    elif old:
-        said = (
-            "No se puede saber: no hay una lectura reciente. Que la alarma siga abierta no "
-            "demuestra que la condición continúe."
+    judged = await condition.assess(ctx.db, alert, ctx.now)
+    if judged is not None:
+        brief.say("now", NOW, judged.now)
+        if judged.trend:
+            brief.say("trend", "Tendencia", judged.trend)
+    elif alert.state == "resolved":
+        brief.say("now", NOW, (await condition.of_closed(ctx.db, alert)).now)
+    elif alert.source == "system":
+        brief.say(
+            "now",
+            NOW,
+            "No se puede saber con lo guardado. Esta alarma se cierra cuando una administración "
+            "acepta la clave SSH nueva, o a mano.",
         )
     else:
-        said = (
-            f"Lo más reciente que consta es de {_age(ctx, seen)}, con la alarma aún abierta; no es "
-            "una consulta al equipo en este momento."
+        brief.say(
+            "now",
+            NOW,
+            "No se puede saber: no hay una medición asociada. Que la alarma siga abierta no "
+            "demuestra que la condición continúe.",
         )
-    if main is not None and main[3] is not None and not main[3].enabled:
-        said += " El ítem está desactivado: no llegarán lecturas nuevas."
-    brief.say("now", "¿Ocurre ahora?", said)
+    brief.say("care", "Atención", _care(ctx, alert))
     for _, name, item, mon in readings:
         if mon is not None and mon.last_at is not None:
             brief.back(
@@ -306,21 +328,20 @@ async def _from_silence(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) 
     )
     if node is None:
         brief.say("poll", "Sondeo", "El inventario del equipo no está disponible.")
+        brief.say("now", NOW, "No se puede saber con lo que se puede consultar.")
         brief.say("care", "Atención", _care(ctx, alert))
-        brief.say("now", "¿Ocurre ahora?", "No se puede saber con lo que se puede consultar.")
         return
     seen = await reach.of_node(ctx, node, traps=False)
     failed = reach.poll_words(ctx, seen.failed) if seen.failed else reach.no_failure_words(seen)
     brief.say("poll", "Último sondeo fallido", failed)
     ok = reach.poll_words(ctx, seen.ok) if seen.ok else reach.no_ok_words(seen)
     brief.say("ok", "Última lectura exitosa", ok)
+    if alert.state == "resolved":
+        said = (await condition.of_closed(ctx.db, alert)).now
+    else:
+        said = reach.condition_words(ctx, node, alert, seen)
+    brief.say("now", NOW, said)
     brief.say("care", "Atención", _care(ctx, alert))
-    said = (
-        "La alarma está cerrada; lo guardado no es una consulta al equipo en este momento."
-        if alert.state == "resolved"
-        else f"{reach.now_words(ctx, seen)} {reach.limit_words(seen)}"
-    )
-    brief.say("now", "¿Ocurre ahora?", said)
     data = f"/inventory/nodes/{node.id}/data"
     for label, poll in (("Intento fallido", seen.failed), ("Lectura exitosa", seen.ok)):
         if poll is not None:

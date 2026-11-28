@@ -16,7 +16,7 @@
     <dt>Abierta</dt><dd>{{ alert.opened_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
     {% if alert.value is not none %}<dt>Último valor</dt><dd>{{ alert.value }} {{ alert.detail.get('unit') or '' }}</dd>{% endif %}
     {% if alert.detail.get('state') %}<dt>Estado</dt><dd>{{ alert.detail.state }}</dd>{% endif %}
-    {% if alert.detail.get('trigger') is not none and alert.detail.get('trigger') is defined %}<dt>Umbral</dt><dd>abre en {{ alert.detail.trigger }}, cierra en {{ alert.detail.recover }}</dd>{% endif %}
+    {% if alert.detail.get('trigger') is not none and alert.detail.get('trigger') is defined %}<dt>Umbral al abrir</dt><dd>la regla que la abrió abre en {{ alert.detail.trigger }} y se suelta en {{ alert.detail.recover }}</dd>{% endif %}
     {% if alert.root_cause %}<dt>Causa raíz</dt><dd>{{ alert.root_cause }}</dd>{% endif %}
     {% if alert.resolved_at %}<dt>Resuelta</dt><dd>{{ alert.resolved_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC por {{ alert.resolved_by }}</dd>{% endif %}
   </dl>

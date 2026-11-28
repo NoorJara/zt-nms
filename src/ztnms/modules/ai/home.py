@@ -30,6 +30,7 @@ SOURCE_LABELS = {
     "mib": "MIB cargada",
     "traprule": "regla de trap",
     "alert.update": "actualización de la alarma",
+    "alert.condition": "evaluación de lo guardado",
     "poll.ok": "sondeo registrado",
     "poll.failed": "sondeo registrado",
     "poll.none": "registro de sondeos",

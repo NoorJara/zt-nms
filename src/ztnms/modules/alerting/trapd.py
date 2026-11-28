@@ -14,6 +14,7 @@ import socket
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -387,6 +388,10 @@ class TrapPipeline:
             )
         ).scalar_one_or_none()
         if covered is not None and await service.get_open(db, item_key(covered, "if.oper_status")):
+            return
+        standing = await service.get_open(db, key)
+        if standing is not None:  # down again: only a reading after this one can close it
+            standing.last_seen_at = datetime.now(UTC)
             return
         alert = await service.open_alert(
             db,

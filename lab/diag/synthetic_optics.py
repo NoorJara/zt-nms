@@ -4,6 +4,10 @@ Everything is invented and labelled SINTETICO: a site, one device in 198.18.0.0/
 credentials (nothing ever polls it: its items are disabled), two stored readings that are three
 hours old, one open alarm and a short document that is NOT from any vendor. ``remove`` deletes it.
 
+The alarm is written straight into the table, with its own dedup key and no history: the evaluator
+did not open it and never re-evaluates it, so it stays open until resolved by hand or removed. For
+the real life cycle of an alarm use ``scripts/test_alarm_cycle.sh`` (ADR-090).
+
     python synthetic_optics.py seed | doc-add | doc-remove | remove
 
 In the development stack:  docker exec -i zt-api python - seed < this_file

@@ -482,3 +482,18 @@ def test_a_silent_node_keeps_the_poll_apart_from_the_alarm_update(
             "status": "unavailable", "alert_id": alert,
             "reason": "el modelo no responde (URLError)",
         }  # fmt: skip
+
+
+def test_asking_whether_it_goes_on_is_answered_first(settings: Settings) -> None:
+    alert = _alarm(settings)
+    with client_for(settings, load_modules(MODS)) as client:
+        login(client, make_user(settings, UserRole.OPERATOR))
+        csrf = csrf_from(client.get("/").text)
+        for question in ("¿sigue baja?", "¿se recuperó?", "¿ha empeorado?"):
+            answer = _ask(client, csrf, question, alert)
+            assert answer["alert_id"] == alert, question
+            said = answer["report"]["summary"]
+            assert said.startswith("No se puede saber desde el "), (question, said)
+            assert "-24.3 dBm" in said
+            seen = [o["text"] for o in answer["diagnosis"]["observed"]]
+            assert f"Condición técnica: {said}" in seen
