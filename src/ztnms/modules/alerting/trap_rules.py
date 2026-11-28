@@ -452,7 +452,8 @@ def why_words(
             said += f" Se abrió con la recepción de las {first:%H:%M:%S} UTC del {first:%Y-%m-%d}."
     later = total - counted
     if later > 0:
-        said += f" Después se sumaron {later}: {total} en total en la misma alarma."
+        added = "se sumó 1 más" if later == 1 else f"se sumaron {later} más"
+        said += f" Después {added}: {total} en total en la misma alarma."
     return said
 
 

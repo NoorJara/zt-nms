@@ -1722,3 +1722,19 @@ Reemplaza la parte de ADR-085 punto 3 y ADR-086 punto 5 que dejaba al modelo **e
    orden de la guía y se dice. La frase del modelo se rotula como suya.
 3. La evidencia sola, sin que la guía dé prioridad, **no** cambia el orden: no se puede verificar su pertinencia.
 4. Los prerrequisitos se leen de la redacción (conservador: ante la duda se conserva el orden).
+
+## ADR-088 · 2026-11-28 · en desarrollo · «Preguntar a la IA» responde «¿Qué pasó?» en el mismo clic
+
+El clic solo seleccionaba la alarma y dejaba la conversación vacía.
+
+1. Al dibujar el chat de una alarma elegida, el **servidor** arma una respuesta breve con lo guardado: qué y en qué equipo, por qué se
+   abrió (umbral), última recepción o lectura, atención y «¿ocurre ahora?». No usa modelo, no busca documentos y no consulta equipos.
+2. No es un turno de la conversación: pertenece al contexto. Por eso un refresco, una recarga o volver a la fila no la duplican y no
+   queda en la auditoría de preguntas.
+3. «Pendiente de atención» y «sigue ocurriendo» se dicen por separado. Con lo guardado nunca se afirma que continúa.
+4. Si la alarma no guardó su umbral (anterior a ADR-086, o reglas de métricas que no lo anotan), se dice; en las de trap se muestra la
+   regla actual rotulada como tal.
+5. Con una alarma elegida, la conversación muestra **solo** lo preguntado sobre ella; lo demás sigue en la pestaña y vuelve al quitar la
+   selección o al volver a su fila (cambia lo que hacía ADR-084 al seleccionar).
+6. La evidencia va plegada y la caja de la siguiente pregunta, justo debajo.
+

@@ -130,6 +130,7 @@ def _document(
 
 
 class Fake:
+    name = "fake"
     model = "fake-model"
 
     def __init__(self, content: str) -> None:
@@ -325,3 +326,29 @@ def test_without_permission_no_fragment_reaches_the_model(settings: Settings) ->
             assert "docs" not in report.tools
 
     run(go())
+
+
+def test_a_metric_alarm_uses_its_own_port_and_old_reading(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alert = _alarm(settings)
+    fake = Fake("{}")
+
+    async def resolve(*_: Any, **__: Any) -> Fake:
+        return fake
+
+    monkeypatch.setattr(backend_config, "resolve", resolve)
+    with client_for(settings, load_modules(MODS)) as client:
+        login(client, make_user(settings, UserRole.OPERATOR))
+        page = client.get("/m/ai/home/chat", params={"falla": alert}).text
+        lines = dict(re.findall(r'data-line="(\w+)"><dt>[^<]*</dt><dd>(.*?)</dd>', page))
+        assert page.count('id="chat-brief"') == 1
+        assert "interfaz 10GE1/0/1" in lines["what"]
+        assert lines["last"].startswith("Potencia recibida -24.3 dBm")
+        assert "no guarda el umbral" in lines["opened"]
+        assert "no hay una lectura reciente" in lines["now"]
+        assert "desactivado" in lines["now"]
+        assert "VLAN" not in page
+        # without an alarm there is nothing to tell
+        assert 'id="chat-brief"' not in client.get("/m/ai/home/chat").text
+    assert fake.seen == []  # nothing was asked of the model

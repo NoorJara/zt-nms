@@ -591,6 +591,19 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .chat-scope { margin: 0 0 .4rem; }
 .chat-scope a { margin-left: .8rem; }
 .chat-log { position: relative; max-height: 24rem; overflow-y: auto; }
+.chat-brief { border-left: 4px solid var(--accent); background: var(--surface-subtle); padding: .4rem .75rem; margin-bottom: .5rem; overflow-wrap: anywhere; }
+.chat-brief h4 { margin: .1rem 0 .3rem; font-size: 1rem; }
+.chat-brief dl { margin: 0; }
+.chat-brief dl > div { display: grid; grid-template-columns: 10rem 1fr; gap: 0 .6rem; margin-bottom: .15rem; }
+.chat-brief dt { font-weight: 650; }
+.chat-brief dd { margin: 0; }
+.chat-brief p { margin: .15rem 0; }
+.chat-proof > summary { cursor: pointer; display: flex; align-items: center; gap: .35rem; min-height: 44px; font-weight: 600; }
+.chat-proof > summary::before { content: "▸"; }
+.chat-proof[open] > summary::before { content: "▾"; }
+.chat-proof ul { margin: .2rem 0 .4rem; padding-left: 1.2rem; }
+.chat-proof li { margin-bottom: .35rem; }
+@media (max-width: 40rem) { .chat-brief dl > div { grid-template-columns: 1fr; } }
 .chat-detail summary, .chat-remarks summary { cursor: pointer; font-weight: 650; }
 .chat-log:has(.chat-detail[open]) { max-height: 38rem; }
 .chat-evidence, .chat-claims { padding-left: 1.2rem; }

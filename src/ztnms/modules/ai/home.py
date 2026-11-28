@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ztnms.core import audit
-from ztnms.modules.ai import backend_config, chat, safety, tools
+from ztnms.modules.ai import backend_config, brief, chat, safety, tools
 from ztnms.modules.ai.assistant import Reader, _context, _llm, report_json
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
@@ -72,8 +72,11 @@ async def chat_box(
     falla: Param = "",
     ver: Param = "",
 ) -> Response:
-    """The empty chat for the current context. Loading it never calls a model."""
-    choice = await _choice(_context(request, db, info), sitio, falla)
+    """The chat for the current context; with an alarm picked, it starts with what happened.
+    Loading it never calls a model."""
+    ctx = _context(request, db, info)
+    choice = await _choice(ctx, sitio, falla)
+    happened = await brief.of_alert(ctx, choice.alert) if choice.alert is not None else None
     keep = {"ver": ver} if ver in ("abiertas", "actividad") else {}
     site = _number(sitio)
     without = {**keep, **({"sitio": str(site)} if site else {})}
@@ -84,6 +87,7 @@ async def chat_box(
         scope=choice.label,
         site_id=choice.site.id if choice.site else None,
         alert_id=choice.alert.id if choice.alert else None,
+        brief=happened,
         unpick="/?" + urlencode(without) + "#home-chat",
         whole="/?" + urlencode(keep) + "#home-chat",
         llm=await _llm(request, db),

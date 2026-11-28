@@ -207,10 +207,23 @@
       data.at.slice(0, 19).replace("T", " ") + " UTC"));
   }
 
+  function pageScope() {
+    return (box.getAttribute("data-site-id") || "") + "/" + (box.getAttribute("data-alert-id") || "");
+  }
+  // with an alarm picked, only what was asked about it: another alarm's answers stay stored and
+  // come back with its row
+  function shownTurns() {
+    var alarm = box.getAttribute("data-alert-id");
+    if (!alarm) { return state.turns; }
+    return state.turns.filter(function (turn) {
+      return String(turn.page).split("/")[1] === alarm;
+    });
+  }
+
   function paintLog() {
     var log = byId("chat-log");
     log.replaceChildren();
-    state.turns.forEach(function (turn) {
+    shownTurns().forEach(function (turn) {
       var item = el("article", "chat-turn");
       item.appendChild(el("p", "chat-asked", turn.question));
       item.appendChild(el("p", "muted small", "Alcance: " + turn.data.scope));
@@ -280,10 +293,6 @@
     byId("chat-status").textContent = text || "";
   }
 
-  function pageScope() {
-    return (box.getAttribute("data-site-id") || "") + "/" + (box.getAttribute("data-alert-id") || "");
-  }
-
   function send(body) {
     var current = box;
     busy(true, body.mode === "agent" ? "Consultando al modelo; puede tardar…" : "Consultando…");
@@ -338,7 +347,7 @@
       } else if (box.getAttribute("data-site-id")) {
         body.site_id = Number(box.getAttribute("data-site-id"));
       }
-      var last = state.turns[state.turns.length - 1];
+      var last = shownTurns().slice(-1)[0];
       // a follow-up changes only what it names: send back the last filter of the same page scope
       if (last && last.data.filter && last.page === pageScope()) {
         body.previous = last.data.filter;
@@ -347,13 +356,22 @@
       send(body);
     });
     paintLog();
-    // «Preguntar a la IA» lands on the chat, ready to type
+    // «Preguntar a la IA» lands on what happened, with the follow-up right below it
     if (window.location.hash === "#home-chat") {
-      box.scrollIntoView({block: "nearest"});
-      if (box.getAttribute("data-alert-id")) { question.focus({preventScroll: true}); }
+      var picked = Boolean(box.getAttribute("data-alert-id"));
+      box.scrollIntoView({block: picked ? "start" : "nearest"});
+      if (picked) { question.focus({preventScroll: true}); }
     }
   }
 
+  // the row already picked: following its link would only scroll, so read the alarm again
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest ? event.target.closest("a[data-ask]") : null;
+    if (link && link.href === window.location.href) {
+      event.preventDefault();
+      window.location.reload();
+    }
+  });
   document.addEventListener("htmx:afterSettle", start);
   start();
 })();

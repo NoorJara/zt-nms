@@ -142,14 +142,15 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
     # one alarm: its context, since when and the evidence, with its record
     with page.expect_navigation():
         page.locator("a[data-ask]").first.click()
-    ok(wait(page, lambda: page.locator(".chat-turn").count() == 2), "choosing keeps the chat")
+    ok(wait(page, lambda: page.locator("#chat-brief").count() == 1), "choosing tells what happened")
+    ok(page.locator(".chat-turn").count() == 0, "the network answers stay out of the alarm")
     context = page.locator("#chat-scope").inner_text()
     ok(re.match(r"Alerta #\d+ · .+ · .+", context) is not None, f"context: {context}")
     number = re.search(r"#(\d+)", context).group(1)  # type: ignore[union-attr]
     ok(page.locator("tr.picked").count() == 1, "the chosen row is marked, the table stays")
     page.fill("#chat-question", "¿desde cuándo y qué evidencia hay?")
     page.click("#chat-send")
-    ok(wait(page, lambda: page.locator(".chat-turn").count() == 3, 200), "about the alarm")
+    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1, 200), "about the alarm")
     turn = page.locator(".chat-turn").last
     said = turn.inner_text()
     print("   alarm ->", turn.locator(".chat-summary").inner_text())
@@ -164,11 +165,11 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
     with page.expect_response(lambda r: "/ui/home/failures" in r.url, timeout=45000):
         pass
     page.wait_for_timeout(800)
-    ok(page.locator(".chat-turn").count() == 3, "30 s refresh keeps the conversation")
+    ok(page.locator(".chat-turn").count() == 1, "30 s refresh keeps the conversation")
     ok(page.input_value("#chat-question") == "borrador sin enviar", "keeps the draft")
     ok(page.locator("tr.picked").count() == 1, "keeps the selection")
     page.reload()
-    ok(wait(page, lambda: page.locator(".chat-turn").count() == 3), "reload keeps the talk")
+    ok(wait(page, lambda: page.locator(".chat-turn").count() == 1), "reload keeps the talk")
     ok(page.input_value("#chat-question") == "borrador sin enviar", "reload keeps the draft")
     ok(f"#{number}" in page.locator("#chat-scope").inner_text(), "reload keeps the selection")
     with page.expect_navigation():
@@ -183,6 +184,7 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
         ),
         "the selection can be removed",
     )
+    ok(wait(page, lambda: page.locator(".chat-turn").count() == 3), "the whole talk is back")
     with page.expect_navigation():
         page.get_by_role("link", name="Actividad reciente").click()
     kinds = page.locator("tr[data-activity] .hr-type").all_inner_texts()

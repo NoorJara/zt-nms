@@ -29,6 +29,26 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## «Preguntar a la IA» responde en el mismo clic (2026-11-28, ADR-088) — en desarrollo, para revisión visual
+
+Posterior a `v0.18.0`; sin versión, bundle ni despliegue. Demo sin cambios. Sin migración.
+
+- **Antes:** el clic seleccionaba la alarma y enfocaba la caja; el chat quedaba vacío ([captura](capturas/inicio-preguntar/antes-383.png)).
+- **Ahora:** aparece «¿Qué pasó?» con datos guardados, sin modelo ([#383](capturas/inicio-preguntar/clic-383.png),
+  [#380](capturas/inicio-preguntar/clic-380.png), [#382](capturas/inicio-preguntar/clic-382.png),
+  [móvil](capturas/inicio-preguntar/movil-383.png)); respuestas literales en
+  [`respuestas.json`](capturas/inicio-preguntar/respuestas.json). Código: `modules/ai/brief.py`.
+- **Recorrido** `tests/browser/ask_flow.py` en `:8480`: 0 fallos (tres alarmas, refresco de 30 s, recarga, misma fila, vuelta a cada
+  fila, «¿qué reviso primero?» con `llama3.1:8b` y cita abierta, móvil).
+- **Modelo apagado:** probado en `tests/integration/test_alarm_brief.py` con un motor que falla si se usa; no se apagó `ollama-general`.
+- **`make test`:** 1375 pasadas, **1 fallida**, 7 omitidas. La fallida,
+  `test_poller.py::test_counter_wrap_reset_and_reboot_over_polls`, es intermitente (aislada: 2 de 9 fallos): exige una tasa > 1900 y
+  midió ≈1807, o sea ≈1,11 s entre lecturas en vez de ≈1,05. Ni el poller ni esa prueba cambian aquí; **sin corregir**. Una corrida
+  anterior falló en `test_trap_rules_web.py` por un error de las pruebas nuevas (dos limpiezas en un archivo dejaban traps
+  huérfanos en `ztnms_test`): corregido y las 33 filas de prueba borradas.
+- **Límites:** #380 y #382 no guardaron su umbral y la respuesta lo dice. Datos, MIB y guías sintéticos. `web_round_flow.py` se ajustó
+  al filtrado por alarma y **no se volvió a ejecutar** (necesita un escenario con una alerta reconocida).
+
 ## Primer sitio de la POC (2026-11-28) — preparado, sin autorización de instalar
 
 - El usuario dio por cerrada la certificación de `v0.18.0`. Procedimiento, decisión de camino, validación con un equipo, traps y puntos

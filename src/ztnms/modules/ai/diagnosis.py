@@ -213,7 +213,7 @@ def _when(at: datetime) -> str:
     return f"{at:%Y-%m-%d %H:%M} UTC"
 
 
-def _value(mon: MonitoredItem, unit: str | None) -> str:
+def value_words(mon: MonitoredItem, unit: str | None) -> str:
     if mon.last_text is not None:
         return safety.clean(mon.last_text)[:60]
     if mon.last_value is None:
@@ -221,7 +221,7 @@ def _value(mon: MonitoredItem, unit: str | None) -> str:
     return f"{mon.last_value:g}" + (f" {safety.clean(unit)}" if unit else "")
 
 
-async def _readings(
+async def readings(
     ctx: tools.Ctx, found: Subject
 ) -> list[tuple[str, str, CatalogItem, MonitoredItem | None]]:
     """(metric, name, item, reading) of the alarm's item and of its port's related metrics."""
@@ -291,9 +291,9 @@ async def _observed(
         "alert",
     )
     data = f"/inventory/nodes/{node.id}/data" if node is not None else record
-    readings = await _readings(ctx, found)
+    kept = await readings(ctx, found)
     stale = False
-    for index, (_, name, item, mon) in enumerate(readings):
+    for index, (_, name, item, mon) in enumerate(kept):
         label = "Última medición" if index == 0 else "En el mismo puerto"
         if mon is None or mon.last_at is None:
             pending.append(f"No hay ninguna lectura guardada de {name}.")
@@ -302,7 +302,7 @@ async def _observed(
         age_s = max(0, int((ctx.now - mon.last_at).total_seconds()))
         old = age_s > FRESH_S
         say(
-            f"{label} — {name}: {_value(mon, item.unit)}, el {_when(mon.last_at)} "
+            f"{label} — {name}: {value_words(mon, item.unit)}, el {_when(mon.last_at)} "
             f"({tools.age_text(age_s)}{', no es reciente' if old else ''}).",
             mon.last_at,
             data,
@@ -315,7 +315,7 @@ async def _observed(
                 f"Una lectura reciente de {name}: la guardada es de {_when(mon.last_at)}."
             )
     from_traps = alert.source == "trap"
-    if not readings:
+    if not kept:
         seen = f"Última observación de la alerta: {_when(alert.last_seen_at)}"
         value = alert.detail.get("state") or alert.value
         if value is not None:
@@ -329,9 +329,9 @@ async def _observed(
     if from_traps:
         story = await _traps(ctx, report, found, say)
         pending += story.pending
-    present = {metric for metric, *_ in readings}
+    present = {metric for metric, *_ in kept}
     for metric, name in RELATED.get(found.family.key if found.family else "", ()):
-        if readings and metric not in present:
+        if kept and metric not in present:
             pending.append(f"No se recolecta la {name} de este puerto.")
     if from_traps:
         stale = False  # its evidence is the traps: «still happening?» is said above
@@ -372,8 +372,20 @@ class TrapStory:
     pending: list[str]
 
 
-def _trap_href(trap: Any) -> str:
+def trap_href(trap: Any) -> str:
     return f"/m/alerting/traps/event?{urlencode({'id': trap.id, 'at': trap.time.isoformat()})}"
+
+
+async def stored_traps(ctx: tools.Ctx, ids: Sequence[int]) -> Sequence[Any]:
+    """(id, time, payload) of these receptions still within retention, oldest first."""
+    found = await ctx.db.execute(
+        text(
+            "SELECT id, time, payload FROM alert_event WHERE id = ANY(:ids) "
+            "AND kind = 'trap' ORDER BY time, id"
+        ),
+        {"ids": list(ids)},
+    )
+    return found.all()
 
 
 async def _traps(ctx: tools.Ctx, report: Report, found: Subject, say: Any) -> TrapStory:
@@ -388,15 +400,7 @@ async def _traps(ctx: tools.Ctx, report: Report, found: Subject, say: Any) -> Tr
               if isinstance(v, int)]  # fmt: skip
     opening = why["events"][-TRAPS_SHOWN:] if why else []
     ids = list(dict.fromkeys([*opening, *stored[-(1 if why else TRAPS_SHOWN) :]]))
-    rows = (
-        await ctx.db.execute(
-            text(
-                "SELECT id, time, payload FROM alert_event WHERE id = ANY(:ids) "
-                "AND kind = 'trap' ORDER BY time, id"
-            ),
-            {"ids": ids},
-        )
-    ).all()
+    rows = await stored_traps(ctx, ids)
     meanings = await trap_view.interpret(ctx.db, [r.payload or {} for r in rows])
     equipment = tools.node_name(found.node) if found.node else "equipo no visible"
     links: list[dict[str, str]] = []
@@ -406,8 +410,8 @@ async def _traps(ctx: tools.Ctx, report: Report, found: Subject, say: Any) -> Tr
             part = ", contó para abrirla" if trap.id in why["events"] else ", posterior"
         seen = f"{trap.time:%Y-%m-%d %H:%M:%S} UTC"  # seconds: windows are tuned on them
         line = safety.clean(f"Trap recibido {seen}{part}: {meaning.short(equipment)}.")[:400]
-        say(line, trap.time, _trap_href(trap), "Trap recibido", "trap")
-        links.append({"text": f"{trap.time:%H:%M:%S} UTC{part}", "href": _trap_href(trap)})
+        say(line, trap.time, trap_href(trap), "Trap recibido", "trap")
+        links.append({"text": f"{trap.time:%H:%M:%S} UTC{part}", "href": trap_href(trap)})
     if not rows:
         story.pending.append("Los traps de esta alarma ya no están en la retención.")
         return story
@@ -875,7 +879,11 @@ __all__ = [
     "asks",
     "asks_rest",
     "diagnose",
+    "readings",
     "steps",
+    "stored_traps",
     "subject",
+    "trap_href",
     "unusable",
+    "value_words",
 ]
