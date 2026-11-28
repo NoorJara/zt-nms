@@ -29,6 +29,35 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## v0.18.0 certificada (2026-11-28) — candidato para revisión, sin desplegar
+
+- **Versión 0.18.0, tag `v0.18.0`** sobre `4549364293b616f5e2cf8e1e0e166ffce232e9c2`. Producto igual a `736ba13` salvo el número de
+  versión (los otros commits son pruebas y la nota de `INSTALL.md`). **`v0.17.0` se conserva como referencia de retorno.**
+- **Bundle** `dist/zt-nms-0.18.0-offline.tar.gz` (1 102 162 222 bytes), **SHA-256**
+  `b97e8a66d2d31a224cafe4a12534a5ab9e0ae4c090717a407a313631b6adfe76`; `MANIFEST.json`: commit `4549364293b6…`; **imagen**
+  `sha256:60bdae22b657dc170bd0cf96e931f88872f411fdd20c32089377b6ddad598da2` (etiqueta de revisión = el commit); `SHA256SUMS` interno OK.
+  El mismo tar se usó en todas las pruebas de instalación (SHA verificado al empezar y al terminar).
+- **Resultados** (ninguna prueba falló en esta certificación):
+  | Prueba | Sobre | Resultado |
+  |---|---|---|
+  | `make lint` y `make test` completo | commit `4549364` | en verde: 1374 pasadas, 7 omitidas, 7 `e2e` excluidas, 28 min 03 s |
+  | Instalación limpia, respaldo programado y restauración en servidor borrado (`e2e` `fresh` y `restored`, incluye OCR) | bundle `b97e8a66…` | PASS |
+  | Actualización desde 0.17.0 (`765280f7…`; `e2e` `seed` y `after_upgrade`) | bundle `b97e8a66…` | PASS: respaldo previo, datos y credenciales conservados, resumen al ingresar `False` antes y después |
+  | Retorno a 0.17.0 (instalador de 0.17.0) | servidor actualizado con `b97e8a66…` | sano, imagen `sha256:e65b5004…`, mismos conteos (4 usuarios, 2 SNMP, 1 CLI, 2 nodos, 1 documento, 26 de auditoría, esquema 0038), credenciales descifran en api, worker, poller y trapd |
+  | `--https-proxy` (`e2e` `https_proxy`) | bundle `b97e8a66…` | PASS: solo loopback, cookie `Secure` |
+  | `--web-bind` (`e2e` `web_bind`) | bundle `b97e8a66…` | PASS: solo esa dirección, cookie sin `Secure` |
+  | Caso MAC flapping desde Inicio en instalación nueva (`tuning_flow.py`: `raw`, `mib`, `create`, `guide`, `below`, `opened`, `alarm`, `rest`, `chat`) | bundle `b97e8a66…`, Ollama `llama3.1:8b` | 0 fallos en las nueve fases |
+- **Cómo fue el caso:** traps SINTÉTICOS por **UDP real** al `zt-trapd` instalado desde un contenedor temporal registrado como nodo
+  (5 recibidos, 5 aceptados, 0 rechazados). El mismo trap guardado se vio sin definición y, tras subir la MIB por la web (compilada por
+  `zt-worker`), explicado. Regla creada desde ese trap (3 en 5 min por equipo, VLAN y MAC): dos recepciones sin alarma, la tercera la
+  abre, la cuarta la actualiza. Guía subida por la web e indexada por `zt-worker`. «¿Qué reviso primero?» y «¿y las demás?» conservan la
+  alarma y muestran las cuatro comprobaciones; cada cita abre su frase. El modelo propuso otro orden y se conservó el de la guía.
+  Ollama se alcanzó con un reenvío temporal de un solo puerto; el servidor de prueba no tiene internet. Sin errores en los registros de
+  api, worker, poller y trapd. Capturas: `docs/capturas/v0.18.0/`.
+- **Evidencia local** (fuera de git): `dist/proofs/v0.18.0/` (registros de cada prueba, manifiesto, guiones y capturas).
+- **Sin probar:** equipos, MIB, traps y guías reales; actualización directa desde 0.16.0 o anteriores; `--web-bind`/proxy sobre una
+  actualización. Instalar en la POC espera autorización.
+
 ## Verificación de `ba22308` (2026-11-27/28) — antes de empaquetar o desplegar, para revisión
 
 - **Commit probado:** `ba22308b7986871f5ba2ff8ba6627c0d97e57c62`. `make test` completo: **1374 pasadas, 7 omitidas, 7 `e2e`
