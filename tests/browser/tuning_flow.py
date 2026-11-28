@@ -2,8 +2,10 @@
 the alarm with its evidence and the home chat with the model. Traps are sent between phases with
 ``lab/traps/synthetic_fixture.py``; the synthetic guide is under ``lab/diag/``.
 
-    python3 tuning_flow.py <url> <user> <password> <shots dir> <phase> <vlan> [guide file]
+    python3 tuning_flow.py <url> <user> <password> <shots dir> <phase> <vlan> [file to upload]
 
+Phases on a fresh installation: raw (a trap without its MIB), mib (upload it: the same trap is
+explained), create (the rule from that trap), then opened (after the third reception).
 Phases: guide (upload it), rule (from a trap: open it, preview, save unchanged, activate),
 below (no alarm yet), alarm (home, record, rule and receptions), chat, rest («¿qué reviso
 primero?» then «¿y las demás?»), noguide (remove it, ask).
@@ -109,6 +111,97 @@ def rule(page) -> None:  # type: ignore[no-untyped-def]
     ok(page.locator("#rule-state").inner_text() == "activa", "activated")
 
 
+def raw(page) -> None:  # type: ignore[no-untyped-def]
+    """A fresh installation, before the MIB: the stored trap says that it has no definition."""
+    trap_menu(page)
+    line = page.locator("#trap-list tbody tr", has_text=f"sin definición en las MIB: {OID}.0.1")
+    ok(
+        wait(page, lambda: line.count() >= 1, 5) and "SINTETICO-SW-1" in line.first.inner_text(),
+        "received over UDP and listed with its equipment, without a definition",
+    )
+    go(page, lambda: line.first.locator("a[data-open-trap]").click())
+    ok(page.locator("#trap-limit").is_visible(), "the limitation is said")
+    ok("sztMacFlapping" not in page.locator("main").inner_text(), "no invented name")
+    ok(page.locator("#rule-from-trap").count() == 1, "no rule yet: one can be created")
+    page.screenshot(path=f"{SHOTS}/trap-antes-de-la-mib.png", full_page=True)
+    Path(f"{SHOTS}/trap.json").write_text(json.dumps({"url": page.url}))
+
+
+def saved_trap() -> str:
+    return str(json.loads(Path(f"{SHOTS}/trap.json").read_text())["url"])
+
+
+def mib(page, path: str) -> None:  # type: ignore[no-untyped-def]
+    """Upload the MIB by the web, let the worker compile it and open the SAME stored trap."""
+    page.goto(f"{BASE}/m/mibdb/imports")
+    form = page.locator('form[action="/m/mibdb/imports/upload"]')
+    form.locator('input[type="file"]').set_input_files(path)
+    go(page, lambda: form.locator('button[type="submit"]').click())
+    record = page.url
+
+    def done() -> bool:
+        page.goto(record)
+        return "terminada" in page.locator("main").inner_text()
+
+    ok(wait(page, done, 120), "MIB uploaded by the web and compiled by the worker")
+
+    def translated() -> bool:
+        page.goto(saved_trap())
+        return "ZT-SINTETICO-TRAPS-MIB::sztMacFlapping" in page.locator("main").inner_text()
+
+    ok(wait(page, translated, 30), "the same stored trap is now explained")
+    detail = page.locator("main").inner_text()
+    ok("No es un ifIndex" in detail, "what the value 7 is, from the MIB")
+    ok("00:11:22:33:44:aa" in detail and f"{OID}.2" in detail, "interpreted and original values")
+    page.screenshot(path=f"{SHOTS}/trap-interpretado.png", full_page=True)
+    trap_menu(page)
+    line = page.locator("#trap-list tbody tr", has_text="sztMacFlapping:").first
+    ok("en SINTETICO-SW-1 " in line.inner_text(), "the list says what happened and where")
+
+
+def create(page) -> None:  # type: ignore[no-untyped-def]
+    """From the trap, write the rule (3 in 5 minutes by equipment, VLAN and MAC) and activate it."""
+    page.goto(saved_trap())
+    go(page, lambda: page.click("#rule-from-trap"))
+    form = page.locator("#trap-rule-form")
+    form.locator('input[name="name"]').fill(RULE)
+    form.locator('input[name="family"]').fill("MAC flapping")
+    form.locator('select[name="severity"]').select_option("critical")
+    for oid, label in ((f"{OID}.1", "VLAN"), (f"{OID}.2", "MAC")):
+        rows = [
+            i
+            for i in range(14)
+            if form.locator(f'input[name="row_{i}_oid"]').count()
+            and form.locator(f'input[name="row_{i}_oid"]').input_value() == oid
+        ]
+        ok(len(rows) == 1, f"the trap brought the field {label}")
+        form.locator(f'input[name="row_{rows[0]}_group"]').check()
+        form.locator(f'input[name="row_{rows[0]}_label"]').fill(label)
+    ok("ZT-SINTETICO-TRAPS-MIB::sztVlanId" in form.inner_text(), "fields named by the MIB")
+    form.locator('select[name="mode"]').select_option("count")
+    form.locator('input[name="count"]').fill("3")
+    form.locator('input[name="window_min"]').fill("5")
+    go(page, lambda: page.click("#rule-preview-button"))
+    ok("coincidencias que cuentan" in page.locator("#rule-preview").inner_text(), "preview")
+    go(page, lambda: page.click("#rule-save"))
+    ok(page.locator("#rule-state").inner_text() == "inactiva", "a new rule is inactive")
+    go(page, lambda: page.click("#rule-switch"))
+    ok(page.locator("#rule-state").inner_text() == "activa", "activated")
+    ok("lleguen 3 veces en 5 min" in page.locator("#rule-words").inner_text(), "3 in 5 minutes")
+    page.screenshot(path=f"{SHOTS}/regla.png", full_page=True)
+
+
+def opened(page) -> None:  # type: ignore[no-untyped-def]
+    """Right after the third reception: the alarm is open with exactly those three."""
+    page.goto(f"{BASE}/")
+    ok(wait(page, lambda: alarm_row(page).count() == 1, 5), "the third reception opens the alarm")
+    go(page, lambda: alarm_row(page).get_by_role("link").filter(has_text=RULE).first.click())
+    ok(page.locator("#trap-count").inner_text() == "3", "three occurrences")
+    ok("Se abrió con 3 recepciones" in page.locator("#trap-why").inner_text(), "why it opened")
+    proof = page.locator("#trap-evidence li")
+    ok(proof.count() == 3 and proof.filter(has_text="contó para abrirla").count() == 3, "three")
+
+
 def below(page) -> None:  # type: ignore[no-untyped-def]
     page.goto(f"{BASE}/")
     ok(alarm_row(page).count() == 0, "two receptions: no alarm on the home page")
@@ -182,7 +275,7 @@ def chat(page) -> None:  # type: ignore[no-untyped-def]
         f"each question answered first: {heads}",
     )
     last = turns[2]
-    ok("llm:" in answers[2], "the model ordered the checks")
+    ok("llm:" in answers[2], "answered with the model")
     ok("solo una hipótesis" in answers[2], "a loop stays a hypothesis")
     page.eval_on_selector("#chat-log", "e => { e.style.maxHeight = 'none'; }")
     page.locator("#home-chat").screenshot(path=f"{SHOTS}/chat-con-guia.png")
@@ -311,10 +404,13 @@ with sync_playwright() as pw:
     desk.fill('input[name="username"]', USER)
     desk.fill('input[name="password"]', PASSWORD)
     go(desk, lambda: desk.click('button[type="submit"]'))
-    if PHASE == "guide":
-        guide(desk, sys.argv[7])
+    if PHASE in ("guide", "mib"):  # these upload a file
+        {"guide": guide, "mib": mib}[PHASE](desk, sys.argv[7])
     else:
         {
+            "raw": raw,
+            "create": create,
+            "opened": opened,
             "rule": rule,
             "below": below,
             "alarm": alarm,

@@ -1,13 +1,19 @@
-"""SYNTHETIC trap fixture for the review of trap rules (LAB ONLY, no network).
+"""SYNTHETIC trap fixture for the review of trap rules (LAB ONLY).
 
-Runs where zt-nms runs and feeds the real receiver pipeline with datagrams it builds itself, so
-nothing is sent to or read from any device. Everything it creates is labelled SINTETICO, uses
+``send`` runs where zt-nms runs and feeds the real receiver pipeline with datagrams it builds
+itself (no network); nothing is sent to or read from any device. Everything it creates is labelled
+SINTETICO, uses
 198.18.0.0/15 addresses and invented enterprise OIDs, and ``remove`` deletes it.
 
     python synthetic_fixture.py seed
     python synthetic_fixture.py send --count 2 [--node 1] [--vlan 100] [--mac 0011223344aa]
     python synthetic_fixture.py recover [--node 1] [--vlan 100] [--mac 0011223344aa]
     python synthetic_fixture.py remove
+
+Over the network, to a receiver of the LAB (its own network, never a real one):
+
+    python synthetic_fixture.py seed-udp --ip <sender address> --community <synthetic>
+    python synthetic_fixture.py send-udp --host zt-trapd --community <the same> --count 3 --vlan 300
 
 In the development stack:  docker exec -i zt-trapd python - send --count 1 < this_file
 """
@@ -17,6 +23,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import secrets
+import socket
 import time
 
 from pyasn1.codec.ber import encoder
@@ -59,6 +66,24 @@ def datagram(community: str, oid: str, vlan: int, mac: str, uptime: int) -> byte
     return bytes(encoder.encode(msg))
 
 
+def send_udp(args: argparse.Namespace) -> None:
+    """Real datagrams to a receiver of the lab: a zt-* container or this machine, nothing else."""
+    name = str(args.host or "")
+    if not (name.startswith("zt-") or name in ("localhost", "127.0.0.1")):
+        raise SystemExit("solo contra un receptor del laboratorio (contenedor zt-* o 127.0.0.1)")
+    target = socket.gethostbyname(name)
+    oid = BACK if args.recovery else TRAP
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+        for i in range(args.count):
+            data = datagram(args.community, oid, args.vlan, args.mac,
+                            int(time.time() * 100) % 2**31 + i)  # fmt: skip
+            sender.sendto(data, (target, args.port))
+            time.sleep(0.5)
+    print(
+        f"enviados {args.count} traps sintéticos por UDP a {target}:{args.port} (VLAN {args.vlan})"
+    )
+
+
 async def main(args: argparse.Namespace) -> None:
     settings = Settings()
     engine = create_engine(settings, pool_size=2)
@@ -87,6 +112,22 @@ async def main(args: argparse.Namespace) -> None:
                         node.display_name = f"SINTETICO-SW-{number}"
                 await db.commit()
                 print("fixture listo:", SITE)
+                return
+            if args.action == "seed-udp":  # one device whose address is the lab sender's
+                if site is None:
+                    site = await inv.save_site(db, site=None, name=SITE)
+                if credential is None:
+                    await inv.save_credential(
+                        db, box, credential=None, name=CREDENTIAL, version=inv.SnmpVersion.V2C,
+                        community=args.community, use_for_traps=True,
+                    )  # fmt: skip
+                node = await inv.create_node(
+                    db, mgmt_ip=args.ip, site_id=site.id, role=inv.NodeRole.PE,
+                    snmp_credential_id=None,
+                )  # fmt: skip
+                node.display_name = "SINTETICO-SW-1"
+                await db.commit()
+                print("nodo sintético del emisor:", args.ip)
                 return
             if args.action == "remove":
                 if site is not None:
@@ -122,9 +163,19 @@ async def main(args: argparse.Namespace) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["seed", "send", "recover", "remove"])
+    actions = ["seed", "send", "recover", "remove", "seed-udp", "send-udp"]
+    parser.add_argument("action", choices=actions)
+    parser.add_argument("--ip")
+    parser.add_argument("--host")
+    parser.add_argument("--port", type=int, default=1162)
+    parser.add_argument("--community")
+    parser.add_argument("--recovery", action="store_true")
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--node", type=int, choices=sorted(NODES), default=1)
     parser.add_argument("--vlan", type=int, default=100)
     parser.add_argument("--mac", default="0011223344aa")
-    asyncio.run(main(parser.parse_args()))
+    given = parser.parse_args()
+    if given.action == "send-udp":  # needs neither the database nor its settings
+        send_udp(given)
+    else:
+        asyncio.run(main(given))
