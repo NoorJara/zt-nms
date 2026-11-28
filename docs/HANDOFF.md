@@ -29,6 +29,74 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Ciclo de las alarmas: apertura, reevaluación y recuperación (2026-11-28, ADR-090) — en desarrollo, para revisión
+
+Posterior a `v0.18.0`; commit `9caf10a`, sin migración, versión, bundle ni despliegue. Demo sin cambios. Desarrollo actualizado
+(`make up`).
+
+### Por qué la #382 sigue abierta (comprobado en solo lectura sobre la base de dev)
+
+| Hora UTC | Qué consta |
+|---|---|
+| 11-27 16:01:40 | Se crean sitio, nodo 866 (sin credencial) e ítems 36361 (RX) y 36362 (TX), **desactivados desde su creación** (evento `node_added`). |
+| 11-27 13:01:40 | Hora **escrita** en `last_at` (RX −24,3 dBm) por el fixture: «ahora − 3 h». No fue una lectura: `last_polled_at` vacío y 0 filas en `sample` y `sample_status`. |
+| 11-27 12:01:40 | Hora **escrita** en `opened_at` («ahora − 4 h»). La alarma la insertó `lab/diag/synthetic_optics.py` directo en `alert`. |
+
+- **La creó el fixture, no el evaluador:** clave `synthetic:optic:rx` (la del evaluador sería `item:36361:optic.rx_power`), `detail`
+  vacío y **ningún** registro en `alert_event`.
+- **Nunca se evaluó para recuperación**, tampoco la RX de −24,3: el evaluador solo recorre ítems activados y solo cierra por «ya no se
+  monitorea» claves `item:…`. El nodo figura `unmonitored`. No hay ninguna decisión registrada sobre ella (el evaluador solo anota
+  cambios: apertura, severidad, cierre; las pasadas sin cambio no dejan rastro).
+- Si la hubiera evaluado, −24,3 **no** la cerraba: `default:optic-rx-low` abre bajo −20 y cierra con −19 o más; el ítem no tiene límites
+  del transceptor, ni hay perfil ni reglas del operador.
+- **No consta** quién ni cuándo ejecutó el fixture más allá de `created_at`.
+- Se conserva sin cambios (comparada antes y después de actualizar dev). Para quitarla: `synthetic_optics.py remove` (no ejecutado).
+
+### Familias que existen
+
+| Familia (origen) | La abre | La reevalúa | La cierra sola | Puede quedar abierta |
+|---|---|---|---|---|
+| Métrica por regla (`item:…`) | lectura que cruza el límite (con duración mínima: dos lecturas) | cada lectura nueva y reciente | lectura pasada el límite de recuperación; ítem que deja de monitorearse (no es recuperación) | sin lecturas válidas; sin ninguna regla vigente |
+| Nodo sin respuesta (`node:…:status`) | 2 consultas sin respuesta | cada pasada, sobre el estado del nodo | última consulta **respondida** tras la apertura | nodo sin monitorear; consultas rechazadas o erróneas |
+| Trap linkDown (`trap:…:link:…`) | trap linkDown | trap linkUp; lectura del puerto | linkUp, o lectura «up» posterior al último linkDown | puerto no monitoreado y linkUp perdido |
+| Regla de trap del operador (`traprule:…`) | recepciones que cumplen la regla | cada trap vigilado | trap de recuperación con los mismos campos | regla sin recuperación, desactivada o borrada; trap perdido |
+| Loop L2 (`trap:loop:…`) | señales correlacionadas | traps y reloj de `zt-trapd` | recuperación o 2 × 120 s de silencio | «insuficiente» tras perder traps o reiniciar el receptor |
+| Clave SSH cambiada (`system`) | clave distinta en la conexión | aprobación | un administrador acepta la clave | hasta entonces |
+| Atraso del poller (`system.poller.lag`) | ítem interno, como una métrica | como una métrica | como una métrica | como una métrica |
+
+Cualquiera se puede cerrar a mano; borrar un nodo borra sus alarmas. Una alarma que el evaluador no abrió (como la #382) no se revisa.
+
+### Defectos reproducidos (5 pruebas fallaron antes de corregir) y corregidos
+
+1. «Nodo sin respuesta» se cerraba como «volvió a su rango normal» con una consulta rechazada o errónea.
+2. La banda de recuperación de «Rx alta» mantenía abierta una «Rx baja» ya recuperada.
+3. Una duración mínima se cumplía con una sola lectura.
+4. Un hueco sin lecturas contaba como duración de la infracción.
+5. La alarma de linkDown seguía abierta con el puerto leído arriba.
+
+Al recorrer la ruta real aparecieron dos de texto, corregidos: con la alarma crítica decía «cierra con −22» (cierra con −19) y, tras
+bajar de severidad, «por qué se abrió» mezclaba la regla actual con los umbrales de la de apertura.
+
+### Evidencia
+
+- **Recorrido aislado** `scripts/test_alarm_cycle.sh` (agente SNMP simulado, discovery, poller, evaluador, trapd y web reales; base
+  propia, borrada al terminar): **0 fallos**. Una óptica abre (dos lecturas), empeora, mejora, queda sobre −20 sin cumplir −19, se queda
+  sin muestras (sigue abierta; la del nodo abre y se cierra sola al responder) y **se cierra sola** con −18 dBm
+  ([captura](capturas/ciclo-alarmas/7-se-recupera.png)); además trap cerrado por lectura e ítem desactivado. Textos literales en
+  [`recorrido.json`](capturas/ciclo-alarmas/recorrido.json). Las reglas fueron los límites del transceptor simulado (−20/−23).
+  La primera corrida dio 1 fallo (una expectativa del recorrido que no admitía la bajada de severidad).
+- **`make test` sobre `9caf10a`: PASS**, código 0; **1410 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas** (28 min 57 s); las 6 de
+  `test_ntfy.py` pasaron. Evidencia local: `dist/proofs/suite-9caf10a/` (`make-test.log` `2c1e9294…`, `junit.xml` `00a85c71…`).
+
+### Límites y pendientes de decisión
+
+- El título de una alarma no cambia cuando pasa a sostenerla otra regla (sigue diciendo «alarm-low»).
+- Un fallo de acceso SNMP (credencial rechazada) **no abre** «Nodo sin respuesta»: solo el silencio repetido. Sin cambios.
+- Una alarma cuya regla se elimina no se cierra sola; se dice en pantalla.
+- Las esperas de duración mínima viven en memoria: un reinicio del worker las reinicia.
+- Cierres de nodo anteriores a este cambio pueden haber sido falsos; el historial no permite distinguirlos.
+- Datos sintéticos; nada probado con equipos reales. Sin revisión de Antigravity.
+
 ## «Analizar con IA» desde Inicio (2026-11-28, ADR-089) — en desarrollo, para revisión
 
 Posterior a `v0.18.0`; sin versión, bundle ni despliegue. Demo sin cambios. Sin migración.
