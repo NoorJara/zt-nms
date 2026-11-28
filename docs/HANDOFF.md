@@ -29,6 +29,15 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Primer sitio de la POC (2026-11-28) — preparado, sin autorización de instalar
+
+- El usuario dio por cerrada la certificación de `v0.18.0`. Procedimiento, decisión de camino, validación con un equipo, traps y puntos
+  de retorno: [`POC-SITIO-1.md`](POC-SITIO-1.md).
+- **No consta el servidor de la POC, ni su versión ni su esquema.** Sin eso no se decide entre instalación limpia, actualización desde
+  0.17.0 o ensayo previo.
+- **Hallazgo:** el `.sha256` de los bundles nombra `dist/…`, así que `sha256sum -c` (como dice `INSTALL.md` §2) falla en el servidor;
+  en `POC-SITIO-1.md` §3 hay una verificación que funciona. Sin corregir: cambiarlo pide un bundle nuevo.
+
 ## v0.18.0 certificada (2026-11-28) — candidato para revisión, sin desplegar
 
 - **Versión 0.18.0, tag `v0.18.0`** sobre `4549364293b616f5e2cf8e1e0e166ffce232e9c2`. Producto igual a `736ba13` salvo el número de
