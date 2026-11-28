@@ -268,6 +268,19 @@ En una actualización `install.sh`:
     incluido el resumen al ingresar. **Volver a 0.15.4:** los mismos comandos de la nota de 0.16.0, ejecutados con 0.17.0
     todavía instalada (se borran las reglas de traps y su cuenta de recepciones).
 
+- **0.18.0 (ADR-086/087):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`.
+  - **Traps:** la lista y el detalle explican cada trap con las MIB cargadas al mostrarlo (también los ya guardados). Importe la MIB
+    del fabricante en MIBs → Importar; sin definición exacta se muestra el OID y se dice. Desde un trap se abre la regla que lo vigila.
+  - **Alarmas de regla:** muestran lo que la regla pedía al abrirse y qué recepciones contaron; las abiertas con una versión anterior
+    muestran la regla actual y lo advierten.
+  - **Chat:** con una alarma de trap separa trap, MIB, regla y documentación. «¿Qué reviso primero?» muestra una comprobación con su
+    motivo y fuente y las demás plegadas; «¿y las demás?» las abre. Con Ollama, el modelo solo cambia el orden si la guía da prioridad.
+  - Probado con MIB, traps y guía sintéticos, no con equipos ni manuales reales.
+  - **Volver a 0.17.0:** no hay migración que bajar; ejecute el instalador del bundle 0.17.0, que respalda la base antes de levantar:
+    ```bash
+    cd /ruta/a/zt-nms-0.17.0 && sudo ./install.sh
+    ```
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms

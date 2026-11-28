@@ -3,7 +3,7 @@
 NMS **zero-template** para redes de transporte multi-vendor (Cisco, Huawei, Ericsson, Raisecom, MPLS).
 Agregas un nodo → se identifica solo → eliges qué monitorear desde un catálogo.
 
-Estado: versión **v0.17.0** (M0–M10 y M12–M15 construidos; lo que depende de datos reales está bloqueado, ver
+Estado: versión **v0.18.0** (M0–M10 y M12–M15 construidos; lo que depende de datos reales está bloqueado, ver
 [docs/BLOQUEOS.md](docs/BLOQUEOS.md)). Estado por hito: [docs/ESTADO-HITOS.md](docs/ESTADO-HITOS.md). Hitos: [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Empezar (VM de desarrollo)
