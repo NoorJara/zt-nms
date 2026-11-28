@@ -29,6 +29,285 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Preparación del tuning de la POC (2026-11-27, ADR-086) — en desarrollo, SIN versión ni despliegue
+
+**Decisión:** **Bloqueado por la entrega, no por un defecto local conocido.** (1) `v0.17.0` no incluye estas correcciones: hace falta
+publicar y certificar una versión posterior; (2) instalarla en el servidor de la POC y conectar equipos reales necesita tu autorización.
+En laboratorio el recorrido completo funciona.
+
+### Corregido
+| Defecto (reproducido en :8480) | Commit |
+|---|---|
+| Las notificaciones no se resolvían aunque su MIB estuviera cargada (`linkDown` salía como `SNMPv2-MIB::snmpTraps.3`) | `470e57e` |
+| El trap se mostraba como `RFC1155-SMI::enterprises.99999.7.0.1`, sin significado; la lista usaba la IP o el sysName y no el nombre del equipo; desde el trap no se podía abrir la regla existente; la alarma no decía qué recepciones la abrieron | `178484f` |
+| «¿Por qué se abrió?» no entraba en el diagnóstico; el chat no separaba trap, MIB, regla y documento | `f0e592c`, `dc5d30e` |
+| Aviso inexacto en alarmas anteriores | `1cfdade` |
+
+### Causa del nombre y el evento #386
+- El #386 es de **SINTETICO-SW-1** (198.18.99.1). No existe ningún «SINTETICO-SW-15» en las bases de desarrollo.
+- El receptor guardó bien OID, tipos y valores (`…99999.7.1`=Integer 100, `…7.2`=OctetString `0011223344aa`, `…7.3`=Integer 7). No había
+  MIB para `1.3.6.1.4.1.99999.7`, así que el nombre salió del prefijo `enterprises`. Además, el índice de nombres ignoraba las notificaciones.
+- Ahora los nombres y significados se calculan **al mostrar**: el registro #386 no se reescribió (su `message` sigue con el nombre antiguo)
+  y se ve `ZT-SINTETICO-TRAPS-MIB::sztMacFlapping`.
+- **El valor 7** es un número que el emisor sintético envía siempre (`lab/traps/synthetic_fixture.py`). No es un ifIndex ni un nombre de
+  interfaz y no se correlaciona con el inventario.
+
+### Referencia reproducible (todo SINTÉTICO)
+| Elemento | Valor |
+|---|---|
+| Nodo | SINTETICO-SW-1, `198.18.99.1`, sitio SINTETICO-traps |
+| OID de la notificación | `1.3.6.1.4.1.99999.7.0.1` (recuperación `…7.0.2`) |
+| MIB | `lab/traps/ZT-SINTETICO-TRAPS-MIB`, importada por MIBs → Importar (módulo #62 en dev) |
+| Regla | #1 «MAC flapping recurrente», activa, crítica; agrupa por equipo + VLAN (`…7.1`) + MAC (`…7.2`) |
+| Umbral | **3 recepciones en 5 minutos** (sin cambios; se guardó igual y se reactivó, queda «activada por tmp-tuning») |
+| Eventos | VLAN 300 / MAC `00:11:22:33:44:cc`: #389 y #390 sin alarma; #391 abre; #393 actualiza |
+| Contados aparte | #395 (VLAN 301) y #396 (SINTETICO-SW-2, VLAN 300): una recepción cada uno, sin alarma |
+| Alarma | **#383**, 4 ocurrencias, abierta |
+| Guía | «SINTÉTICO — Guía de MAC flapping» (#77), `lab/diag/sintetico-guia-mac-flapping.txt` |
+| Capturas | `docs/capturas/tuning/trap-interpretado.png` (el #386) y `alarma-evidencia.png` (#383) |
+
+**Menú:** Monitoreo → Alertas → «Eventos y reglas de traps» → Traps recibidos → «Abrir» → «Abrir la regla»; la alarma está en Inicio
+(fila de la tabla) y «Preguntar a la IA» fija el contexto del chat. Documentos: IA / ML → Documentos. MIB: Operación → MIBs.
+
+**Repetir** (otra VLAN para contar desde cero; el fixture alimenta la lógica del receptor dentro de `zt-trapd`, sin enviar UDP):
+```bash
+docker exec -i zt-trapd python - send --count 2 --vlan 310 --mac 0011223344cc < lab/traps/synthetic_fixture.py
+docker exec -i zt-trapd python - send --count 1 --vlan 310 --mac 0011223344cc < lab/traps/synthetic_fixture.py   # abre
+```
+Recorridos Chromium: `tests/browser/tuning_flow.py` (fases `guide`, `rule`, `below`, `alarm`, `chat`, `noguide`) y
+`tests/browser/first_node_flow.py`. Alerta antigua #380 (VLAN 100): sigue abierta y muestra la regla actual como tal.
+
+### Primer sitio: lo comprobado y lo que falta
+- **Importar → descubrir → activar → primera muestra** (:8480, 23:39–23:42 UTC, nodo de laboratorio `172.31.10.22`, sitio
+  «ENSAYO-tuning», nodo #867, credencial `lab-huawei`): 92 elementos descubiertos, `sys.uptime` activado, primera muestra a las 23:42:19
+  (intervalo 300 s). Sin errores en api, worker, poller y trapd. El nodo queda en dev. **No se encontró un defecto en este recorrido.**
+- `scripts/test_browser_excel.sh` **no debe ejecutarse sobre una base con configuración que se quiera conservar**: su limpieza borra
+  umbrales globales y por rol y la configuración del motor de IA (`tests/integration/webtools.py`). No se ejecutó.
+- **Configurar en el servidor del sitio:** `ZTNMS_TRAP_HOST_PORT=162` (de fábrica 1162), un perfil SNMP «para traps», los nodos
+  registrados con su IP de origen, importar las MIB del fabricante, motor Ollama si se quiere el modelo, y cargar las guías.
+- **Falta evidencia real:** MIB del fabricante (nombres y significado de sus traps), un trap UDP autorizado desde un equipo (v2c), la
+  primera muestra de un equipo real, huellas SSH si hay CLI, y guías reales.
+- Diferido y sin cambios: traps v1/v3, mantenimiento, canales adicionales y disponibilidad (M7b); PRTG fuera de la POC; Zabbix opcional;
+  M11 en pausa; ensayo M16 de 24 h pendiente de ventana.
+- **Límites observados:** el modelo eligió **2 de las 4** comprobaciones de la guía (omitió spanning tree y tráfico de broadcast); sin
+  modelo salen las cuatro. Las respuestas repiten una línea por cada recepción y son largas. La guía y la MIB son sintéticas.
+
+### Pruebas
+- Focales por corrección: `test_trap_meaning.py` (mismo trap antes y después de la MIB, regla desde el trap, 3 en 5 min, chat con y sin guía),
+  trap, MIB, alertas y diagnóstico. `make lint` en verde.
+- `make test` completo sobre `1cfdade`: **1342 pasadas, 7 omitidas, 7 `e2e` excluidas, código 0**, 28 min 11 s.
+- No repetidas: instalación limpia y actualización (no hay versión nueva).
+
+<details><summary>Respuestas literales del chat y sus fuentes</summary>
+
+## ¿Qué pasó?
+
+```text
+¿Qué pasó?
+
+Alcance: Alerta #383 · MAC flapping recurrente · SINTETICO-traps
+
+Contexto: alerta #383
+
+Qué se observó
+Alerta #383 «MAC flapping recurrente — SINTETICO-SW-1 · VLAN 300, MAC 00:11:22:33:44:cc», severidad crítica, desde el 2026-11-27 23:35 UTC: abierta (hace 2 min), pendiente. Equipo: SINTETICO-SW-1 (198.18.99.1). Registro de la alerta #383
+Última observación de la alerta: 2026-11-27 23:35 UTC. Registro de la alerta #383
+Trap recibido 2026-11-27 23:35:04 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:06 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:15 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:18 UTC, posterior: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Qué significa según la MIB
+ZT-SINTETICO-TRAPS-MIB::sztMacFlapping: MAC flapping informado por el emisor sintetico: una direccion MAC cambio de puerto en una VLAN. Por si sola no demuestra un bucle de capa 2. Definición en la MIB
+sztVlanId = 300. VLAN en la que el emisor sintetico informa el cambio de la direccion MAC. ZT-SINTETICO-TRAPS-MIB::sztVlanId
+sztMacAddress = 00:11:22:33:44:cc. Direccion MAC que el emisor sintetico informa como inestable. ZT-SINTETICO-TRAPS-MIB::sztMacAddress
+sztPortNumber = 7. Numero de puerto propio del emisor sintetico, que envia siempre 7. No es un ifIndex ni un nombre de interfaz y no esta correlacionado con ninguna interfaz del inventario. ZT-SINTETICO-TRAPS-MIB::sztPortNumber
+Por qué se abrió
+La regla «MAC flapping recurrente» pide 3 traps 1.3.6.1.4.1.99999.7.0.1 en 5 min del mismo equipo, MAC 00:11:22:33:44:cc, VLAN 300. Se abrió con 3 recepciones entre 23:35:04 y 23:35:15 UTC del 2026-11-27 (11 s). Después se sumaron 1: 4 en total en la misma alarma. Abrir la regla «MAC flapping recurrente»
+
+Recepciones que contaron: 23:35:04 UTC, contó para abrirla · 23:35:06 UTC, contó para abrirla · 23:35:15 UTC, contó para abrirla
+
+Qué recomienda la documentación
+Revise en la tabla de direcciones MAC del equipo entre qué puertos se mueve la dirección en esa VLAN, porque el aviso de la trampa no identifica por sí solo las dos interfaces.
+SINTÉTICO — Guía de MAC flapping (prueba, no es de un fabricante) · sección 1 · «MAC flapping informado por un equipo»
+Identifique qué hay conectado en esos puertos, porque un servidor con dos tarjetas, una máquina virtual migrada o una agregación mal armada también mueven una MAC sin que exista un bucle.
+SINTÉTICO — Guía de MAC flapping (prueba, no es de un fabricante) · sección 1 · «MAC flapping informado por un equipo»
+
+Aplicabilidad sin confirmar: no se conoce el fabricante del equipo.
+
+Selección y orden propuestos por llama3.1:8b; el texto es literal del documento y el porqué es el que dé la cita. Documentación buscada por tipo MAC flapping · equipo sin identificar.
+
+Qué falta verificar
+No consta el trap de recuperación: que la alarma siga abierta no demuestra que el problema continúe ahora, y el silencio tampoco demuestra que terminó.
+Un bucle de capa 2 es solo una hipótesis: lo guardado son traps de MAC flapping, que por sí solos no lo demuestran.
+El resultado de las comprobaciones citadas: zt-nms no las ejecutó ni tocó el equipo.
+Abrir el registro de la alerta #383
+Referencias (13)
+
+Motor: llm:llama3.1:8b · confianza: Probable · 2026-11-27 23:37:32 UTC
+```
+
+#### ¿Por qué se abrió?
+
+```text
+¿Por qué se abrió?
+
+Alcance: Alerta #383 · MAC flapping recurrente · SINTETICO-traps
+
+Contexto: alerta #383
+
+Por qué se abrió
+La regla «MAC flapping recurrente» pide 3 traps 1.3.6.1.4.1.99999.7.0.1 en 5 min del mismo equipo, MAC 00:11:22:33:44:cc, VLAN 300. Se abrió con 3 recepciones entre 23:35:04 y 23:35:15 UTC del 2026-11-27 (11 s). Después se sumaron 1: 4 en total en la misma alarma. Abrir la regla «MAC flapping recurrente»
+
+Recepciones que contaron: 23:35:04 UTC, contó para abrirla · 23:35:06 UTC, contó para abrirla · 23:35:15 UTC, contó para abrirla
+
+Qué se observó
+Alerta #383 «MAC flapping recurrente — SINTETICO-SW-1 · VLAN 300, MAC 00:11:22:33:44:cc», severidad crítica, desde el 2026-11-27 23:35 UTC: abierta (hace 2 min), pendiente. Equipo: SINTETICO-SW-1 (198.18.99.1). Registro de la alerta #383
+Última observación de la alerta: 2026-11-27 23:35 UTC. Registro de la alerta #383
+Trap recibido 2026-11-27 23:35:04 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:06 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:15 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:18 UTC, posterior: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Qué significa según la MIB
+ZT-SINTETICO-TRAPS-MIB::sztMacFlapping: MAC flapping informado por el emisor sintetico: una direccion MAC cambio de puerto en una VLAN. Por si sola no demuestra un bucle de capa 2. Definición en la MIB
+sztVlanId = 300. VLAN en la que el emisor sintetico informa el cambio de la direccion MAC. ZT-SINTETICO-TRAPS-MIB::sztVlanId
+sztMacAddress = 00:11:22:33:44:cc. Direccion MAC que el emisor sintetico informa como inestable. ZT-SINTETICO-TRAPS-MIB::sztMacAddress
+sztPortNumber = 7. Numero de puerto propio del emisor sintetico, que envia siempre 7. No es un ifIndex ni un nombre de interfaz y no esta correlacionado con ninguna interfaz del inventario. ZT-SINTETICO-TRAPS-MIB::sztPortNumber
+Qué recomienda la documentación
+Revise en la tabla de direcciones MAC del equipo entre qué puertos se mueve la dirección en esa VLAN, porque el aviso de la trampa no identifica por sí solo las dos interfaces.
+SINTÉTICO — Guía de MAC flapping (prueba, no es de un fabricante) · sección 1 · «MAC flapping informado por un equipo»
+Identifique qué hay conectado en esos puertos, porque un servidor con dos tarjetas, una máquina virtual migrada o una agregación mal armada también mueven una MAC sin que exista un bucle.
+SINTÉTICO — Guía de MAC flapping (prueba, no es de un fabricante) · sección 1 · «MAC flapping informado por un equipo»
+
+Aplicabilidad sin confirmar: no se conoce el fabricante del equipo.
+
+Selección y orden propuestos por llama3.1:8b; el texto es literal del documento y el porqué es el que dé la cita. Documentación buscada por tipo MAC flapping · equipo sin identificar.
+
+Qué falta verificar
+No consta el trap de recuperación: que la alarma siga abierta no demuestra que el problema continúe ahora, y el silencio tampoco demuestra que terminó.
+Un bucle de capa 2 es solo una hipótesis: lo guardado son traps de MAC flapping, que por sí solos no lo demuestran.
+El resultado de las comprobaciones citadas: zt-nms no las ejecutó ni tocó el equipo.
+Abrir el registro de la alerta #383
+Referencias (13)
+
+Motor: llm:llama3.1:8b · confianza: Probable · 2026-11-27 23:37:34 UTC
+```
+
+#### ¿Qué reviso primero y por qué?
+
+```text
+¿Qué reviso primero y por qué?
+
+Alcance: Alerta #383 · MAC flapping recurrente · SINTETICO-traps
+
+Contexto: alerta #383
+
+Qué recomienda la documentación
+Revise en la tabla de direcciones MAC del equipo entre qué puertos se mueve la dirección en esa VLAN, porque el aviso de la trampa no identifica por sí solo las dos interfaces.
+SINTÉTICO — Guía de MAC flapping (prueba, no es de un fabricante) · sección 1 · «MAC flapping informado por un equipo»
+Identifique qué hay conectado en esos puertos, porque un servidor con dos tarjetas, una máquina virtual migrada o una agregación mal armada también mueven una MAC sin que exista un bucle.
+SINTÉTICO — Guía de MAC flapping (prueba, no es de un fabricante) · sección 1 · «MAC flapping informado por un equipo»
+
+Aplicabilidad sin confirmar: no se conoce el fabricante del equipo.
+
+Selección y orden propuestos por llama3.1:8b; el texto es literal del documento y el porqué es el que dé la cita. Documentación buscada por tipo MAC flapping · equipo sin identificar.
+
+Qué se observó
+Alerta #383 «MAC flapping recurrente — SINTETICO-SW-1 · VLAN 300, MAC 00:11:22:33:44:cc», severidad crítica, desde el 2026-11-27 23:35 UTC: abierta (hace 2 min), pendiente. Equipo: SINTETICO-SW-1 (198.18.99.1). Registro de la alerta #383
+Última observación de la alerta: 2026-11-27 23:35 UTC. Registro de la alerta #383
+Trap recibido 2026-11-27 23:35:04 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:06 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:15 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:18 UTC, posterior: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Qué significa según la MIB
+ZT-SINTETICO-TRAPS-MIB::sztMacFlapping: MAC flapping informado por el emisor sintetico: una direccion MAC cambio de puerto en una VLAN. Por si sola no demuestra un bucle de capa 2. Definición en la MIB
+sztVlanId = 300. VLAN en la que el emisor sintetico informa el cambio de la direccion MAC. ZT-SINTETICO-TRAPS-MIB::sztVlanId
+sztMacAddress = 00:11:22:33:44:cc. Direccion MAC que el emisor sintetico informa como inestable. ZT-SINTETICO-TRAPS-MIB::sztMacAddress
+sztPortNumber = 7. Numero de puerto propio del emisor sintetico, que envia siempre 7. No es un ifIndex ni un nombre de interfaz y no esta correlacionado con ninguna interfaz del inventario. ZT-SINTETICO-TRAPS-MIB::sztPortNumber
+Por qué se abrió
+La regla «MAC flapping recurrente» pide 3 traps 1.3.6.1.4.1.99999.7.0.1 en 5 min del mismo equipo, MAC 00:11:22:33:44:cc, VLAN 300. Se abrió con 3 recepciones entre 23:35:04 y 23:35:15 UTC del 2026-11-27 (11 s). Después se sumaron 1: 4 en total en la misma alarma. Abrir la regla «MAC flapping recurrente»
+
+Recepciones que contaron: 23:35:04 UTC, contó para abrirla · 23:35:06 UTC, contó para abrirla · 23:35:15 UTC, contó para abrirla
+
+Qué falta verificar
+No consta el trap de recuperación: que la alarma siga abierta no demuestra que el problema continúe ahora, y el silencio tampoco demuestra que terminó.
+Un bucle de capa 2 es solo una hipótesis: lo guardado son traps de MAC flapping, que por sí solos no lo demuestran.
+El resultado de las comprobaciones citadas: zt-nms no las ejecutó ni tocó el equipo.
+Abrir el registro de la alerta #383
+Referencias (13)
+
+Motor: llm:llama3.1:8b · confianza: Probable · 2026-11-27 23:37:35 UTC
+```
+
+#### Fuentes abiertas desde la tercera respuesta (todas contenían lo dicho)
+
+##### Trap y registro (valores observados)
+
+- Registro de la alerta #383 — `/m/alerting/alert/383`
+- Trap recibido — `/m/alerting/traps/event?id=389&at=2026-11-27T23%3A35%3A04.601222%2B00%3A00`
+- Trap recibido — `/m/alerting/traps/event?id=390&at=2026-11-27T23%3A35%3A06.769650%2B00%3A00`
+- Trap recibido — `/m/alerting/traps/event?id=391&at=2026-11-27T23%3A35%3A15.654455%2B00%3A00`
+- Trap recibido — `/m/alerting/traps/event?id=393&at=2026-11-27T23%3A35%3A18.165857%2B00%3A00`
+
+##### MIB (significado)
+
+- ZT-SINTETICO-TRAPS-MIB::sztMacFlapping: MAC flapping informado por el emisor sintetico: una direccion MAC cambio de puerto en una VLAN. Por si sola no demuestra un bucle de capa 2. — `/m/mibdb/notifications/76`
+- sztVlanId = 300. VLAN en la que el emisor sintetico informa el cambio de la direccion MAC. — `/m/mibdb/objects/3896`
+- sztMacAddress = 00:11:22:33:44:cc. Direccion MAC que el emisor sintetico informa como inestable. — `/m/mibdb/objects/3893`
+- sztPortNumber = 7. Numero de puerto propio del emisor sintetico, que envia siempre 7. No es un ifIndex ni un nombre de interfaz y no esta correlacionado con ninguna interfaz del inventario. — `/m/mibdb/objects/3895`
+
+##### Regla (umbral)
+
+- Abrir la regla «MAC flapping recurrente» — `/m/alerting/trap-rules/1`
+
+##### Documento (procedimiento sugerido)
+
+- Revise en la tabla de direcciones MAC del equipo entre qué puertos se mueve la dirección en esa VLAN, porque el aviso de la trampa no identifica por sí solo las dos interfaces. — `/documents/76/pages/1?q=direcciones+or+identifica+or+interfaces+or+direcci%C3%B3n`
+- Identifique qué hay conectado en esos puertos, porque un servidor con dos tarjetas, una máquina virtual migrada o una agregación mal armada también mueven una MAC sin que exista un bucle. — `/documents/76/pages/1?q=Identifique+or+agregaci%C3%B3n+or+conectado+or+servidor`
+
+#### Sin guía pertinente (guía borrada por la web; «¿Qué reviso primero y por qué?»)
+
+```text
+¿Qué reviso primero y por qué?
+
+Alcance: Alerta #383 · MAC flapping recurrente · SINTETICO-traps
+
+Contexto: alerta #383
+
+Qué recomienda la documentación
+
+No hay documentación incorporada con comprobaciones pertinentes para MAC flapping en este equipo. Quedan los datos observados.
+
+Documentación buscada por tipo MAC flapping · equipo sin identificar.
+
+Qué se observó
+Alerta #383 «MAC flapping recurrente — SINTETICO-SW-1 · VLAN 300, MAC 00:11:22:33:44:cc», severidad crítica, desde el 2026-11-27 23:35 UTC: abierta (hace 2 min), pendiente. Equipo: SINTETICO-SW-1 (198.18.99.1). Registro de la alerta #383
+Última observación de la alerta: 2026-11-27 23:35 UTC. Registro de la alerta #383
+Trap recibido 2026-11-27 23:35:04 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:06 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:15 UTC, contó para abrirla: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Trap recibido 2026-11-27 23:35:18 UTC, posterior: sztMacFlapping en SINTETICO-SW-1 (198.18.99.1) (sztVlanId=300 · sztMacAddress=00:11:22:33:44:cc · sztPortNumber=7). Trap recibido
+Qué significa según la MIB
+ZT-SINTETICO-TRAPS-MIB::sztMacFlapping: MAC flapping informado por el emisor sintetico: una direccion MAC cambio de puerto en una VLAN. Por si sola no demuestra un bucle de capa 2. Definición en la MIB
+sztVlanId = 300. VLAN en la que el emisor sintetico informa el cambio de la direccion MAC. ZT-SINTETICO-TRAPS-MIB::sztVlanId
+sztMacAddress = 00:11:22:33:44:cc. Direccion MAC que el emisor sintetico informa como inestable. ZT-SINTETICO-TRAPS-MIB::sztMacAddress
+sztPortNumber = 7. Numero de puerto propio del emisor sintetico, que envia siempre 7. No es un ifIndex ni un nombre de interfaz y no esta correlacionado con ninguna interfaz del inventario. ZT-SINTETICO-TRAPS-MIB::sztPortNumber
+Por qué se abrió
+La regla «MAC flapping recurrente» pide 3 traps 1.3.6.1.4.1.99999.7.0.1 en 5 min del mismo equipo, MAC 00:11:22:33:44:cc, VLAN 300. Se abrió con 3 recepciones entre 23:35:04 y 23:35:15 UTC del 2026-11-27 (11 s). Después se sumaron 1: 4 en total en la misma alarma. Abrir la regla «MAC flapping recurrente»
+
+Recepciones que contaron: 23:35:04 UTC, contó para abrirla · 23:35:06 UTC, contó para abrirla · 23:35:15 UTC, contó para abrirla
+
+Qué falta verificar
+No consta el trap de recuperación: que la alarma siga abierta no demuestra que el problema continúe ahora, y el silencio tampoco demuestra que terminó.
+Un bucle de capa 2 es solo una hipótesis: lo guardado son traps de MAC flapping, que por sí solos no lo demuestran.
+Un procedimiento documentado para distinguir las causas posibles.
+Abrir el registro de la alerta #383
+Referencias (11)
+
+Motor: rules · confianza: Datos insuficientes · 2026-11-27 23:37:50 UTC
+```
+
+</details>
+
 ## v0.17.0 certificada (2026-11-27) — sin desplegar
 
 - **Tag `v0.17.0`** sobre `c302507` (el commit que sube la versión). Bundle `dist/zt-nms-0.17.0-offline.tar.gz` (1 102 119 660 bytes,

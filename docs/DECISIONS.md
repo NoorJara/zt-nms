@@ -1695,3 +1695,17 @@ falta de regla activa después como limitación (confianza «datos insuficientes
    se probó con manuales reales de óptica; con un motor externo configurado, los fragmentos citados y los datos de la alerta viajan a él,
    como el resto de la evidencia del asistente.
 
+
+## ADR-086 · 2026-11-27 · en desarrollo · Traps explicados al mostrarlos y diagnóstico de la alarma de trap con sus fuentes
+
+1. **Lo guardado no se reescribe.** El receptor conserva OID, tipos y valores; símbolo, descripción y valores interpretados se calculan al
+   mostrar con las MIB cargadas en ese momento (`alerting/trap_view`), así que importar una MIB explica también los traps ya guardados.
+2. **Solo una definición exacta da nombre y significado:** notificación para el trap; escalar o columna para una variable. Si solo se
+   reconoce un prefijo se muestra el OID y se dice. El resolvedor incluye las notificaciones (antes ignoradas).
+3. **La alarma de una regla guarda lo que la regla pedía al abrirse** (`detail.opening`) y las recepciones que contaron
+   (`detail.trigger_events`); editar la regla no cambia esa explicación. Las alarmas anteriores muestran la regla actual y lo advierten.
+   Sin migración: son claves nuevas del JSON.
+4. **Chat:** observado (trap), significado (MIB), por qué se abrió (regla) y recomendación (documento), cada línea con enlace; la pregunta
+   decide qué bloque va primero. Sin trap de recuperación no se afirma el estado actual. Lo que un tipo de alarma no demuestra se dice
+   como hipótesis (`HYPOTHESES`, por tipo de alarma, nunca por equipo): MAC flapping no demuestra un bucle L2.
+5. **Sin cambios:** el modelo solo elige y ordena frases citadas (ADR-085); puede dejar fuera comprobaciones pertinentes.

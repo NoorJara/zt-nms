@@ -5,6 +5,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 
 ## Resumen general
 
+- **En desarrollo (2026-11-27, ADR-086):** traps explicados con las MIB cargadas, regla desde el trap, «por qué se abrió» y diagnóstico de la alarma de trap con sus fuentes; verificado en laboratorio, **sin versión** (`HANDOFF.md`).
 - **Certificada (2026-11-27):** `v0.17.0` (`c302507`), con el diagnóstico de la alerta con documentación citada en el chat de Inicio (ADR-085, M15), aceptado por el usuario en dev; bundle SHA-256 `765280f7…1c0a`; instalación limpia, actualización desde 0.16.0 y desde 0.15.4 con sus retornos, y diagnóstico en la instalación del bundle en verde; **sin desplegar**; sin documentos reales probados.
 - **Certificada (2026-11-27):** `v0.16.0` (`ba8f3ca`), bundle SHA-256 `b125385d…47c9`; instalación limpia, actualización desde 0.15.4 y retorno a 0.15.4 en verde; **sin desplegar**, se conserva como referencia. Detalle en `HANDOFF.md`.
 - **Aceptación (2026-11-27):** el usuario aceptó la demo **ronda4** (`zt-nms:ronda4-472e247`, sin tag ni bundle).
