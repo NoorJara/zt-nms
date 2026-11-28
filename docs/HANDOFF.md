@@ -45,7 +45,12 @@ Posterior a `v0.18.0`; sin versión, bundle ni despliegue. Demo sin cambios. Sin
   primero?» con guía 1; volver a #381 0; análisis en móvil 1. Sin modelo configurado: no hay botón ni llamadas.
 - **`make test`:** 1397 pasadas, **2 fallidas**, 7 omitidas. Las dos (`test_ntfy.py`) fallaron porque una prueba nueva dejaba abierta
   una alarma de nodo en `ztnms_test`; se corrigió la limpieza, se borró esa fila y `test_alarm_diagnosis`, `test_ntfy`,
-  `test_alarm_brief` y `test_alarm_analysis` pasan juntas (36). **La suite completa no se repitió** después de ese cambio de pruebas.
+  `test_alarm_brief` y `test_alarm_analysis` pasan juntas (36). Esa corrida fue anterior al commit.
+- **`make test` completo sobre `33d6f6b` (2026-11-28, 07:32:35–08:01:05 UTC): PASS**, código de salida 0; **1399 pasadas, 0 fallidas,
+  7 omitidas, 7 deseleccionadas**, 1 aviso (28 min 25 s). Las 6 pruebas de `test_ntfy.py` pasaron, incluidas las dos que habían
+  fallado. Árbol sin cambios al empezar y al terminar. Evidencia local (fuera de git): `dist/proofs/suite-33d6f6b/make-test.log`
+  (SHA-256 `544869a2…`) y `junit.xml` (`b6fca47f…`). Omitidas: 4 de la API de Anthropic en vivo (sin clave), 1 sin nodo interno,
+  volumen de 10.000 filas y grabaciones reales.
 - **Falta guía** de «Nodo sin respuesta» en dev: el análisis lo dice y no propone pasos. La cita con guía está probada con una sintética en
   la base de pruebas.
 - **Límite observado:** `llama3.1:8b` redacta dudas poco útiles («si el equipo responde a traps»); en una prueba intermedia pasó una frase
