@@ -367,8 +367,9 @@ async def test_what_is_said_without_readings_or_without_a_way_to_close(
             )  # fmt: skip
         await db.commit()
     said = await _said(fac, alert.id)
-    assert said.state == "unknown"
+    assert said.state == "recovered"  # that unseen reading meets what held it
     assert "La configuración cambió (se desactivó la regla" in said.now
+    assert "como recuperación confirmada por sondeo" in said.now
 
     async with fac() as db:  # an alert nobody opened through the evaluator, like a fixture's
         await db.execute(update(Alert).where(Alert.id == alert.id).values(dedup_key="x:y"))
@@ -1084,3 +1085,31 @@ async def test_an_old_state_alarm_recovers_by_its_state(fac: Factory, settings: 
     await _as_before(fac, alert.id)
     await run.read(**{OPER: 1})
     assert await _reason(fac, alert.id) == closure.RECOVERED
+
+
+# --- what is announced is what gets written (ADR-091 addendum) ----------------------------------
+
+
+@pytest.mark.parametrize(("dbm", "confirmed"), [(-18.0, True), (-24.0, False)])
+async def test_without_rules_the_screen_announces_the_closing_the_evaluator_writes(
+    fac: Factory, settings: Settings, dbm: float, confirmed: bool
+) -> None:
+    run, alert_id, ids = await _low_rx(fac, settings)
+    run.device.values[HOST] = values(**rx(dbm))
+    await _poll(run.poller, fac)  # read, not evaluated yet
+    async with fac() as db:
+        for severity, op in (("warning", "lt"), ("critical", "lt"), ("warning", "gt")):
+            db.add(
+                AlertRule(
+                    name="apagada", metric_key="optic.rx_power", scope_kind="item",
+                    scope_id=ids["optic.rx_power"], op=op, severity=severity, enabled=False,
+                )
+            )  # fmt: skip
+        await db.commit()
+    said = await _said(fac, alert_id)
+    await run.ev.run_once()
+    written = await _reason(fac, alert_id)
+    assert (written == closure.RECOVERED) is confirmed
+    assert (said.state == "recovered") is confirmed
+    assert ("como recuperación confirmada por sondeo" in said.now) is confirmed
+    assert ("sin que conste una recuperación" in said.now) is not confirmed

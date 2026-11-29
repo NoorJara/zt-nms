@@ -344,10 +344,24 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
     done = holding.changes(held, rules, operator, item.metric_key) if held else []
     if not rules:
         what = "; ".join(done) or "ya no hay una regla vigente para esta alarma"
+        # the evaluator decides this very way (``_close``): say what it is going to write
+        if (
+            held
+            and why is None
+            and mon.last_at is not None
+            and holding.meets(held, value, words, HEALTHY.get(item.metric_key))
+        ):
+            return Condition(
+                "recovered",
+                f"La configuración cambió ({what}), pero la lectura del {_at(mon.last_at)} "
+                f"({_clip(shown)}) cumple el criterio que sostenía la alarma. El evaluador la "
+                "cerrará en su próxima revisión como recuperación confirmada por sondeo.",
+            )
         return Condition(
             "unknown",
-            f"La configuración cambió ({what}). El evaluador cerrará la alarma en su próxima "
-            "revisión, sin que conste una recuperación.",
+            f"La configuración cambió ({what}) y no consta una lectura válida que cumpla el "
+            "criterio anterior. El evaluador cerrará la alarma en su próxima revisión, sin que "
+            "conste una recuperación.",
         )
     if why is not None:
         said = f"{_unreadable_words(mon, item.unit, why)}{stopped} {_severity(alert)}"
