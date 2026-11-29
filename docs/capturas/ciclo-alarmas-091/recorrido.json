@@ -1,0 +1,710 @@
+[
+ {
+  "step": "1 abre",
+  "at": "2026-11-29 03:47:18.968695+00:00",
+  "alarm": {
+   "id": 4,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "active",
+   "severity": "critical",
+   "rule": "device:alarm-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -24.3,
+   "by": null,
+   "opened": "2026-11-29 03:47:14.289471+00:00",
+   "resolved": null,
+   "condition": "ongoing",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).",
+    "Última lectura": "Potencia recibida -24.3 dBm, 2026-11-29 03:47:12 UTC (hace 5 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:45:07 UTC).",
+    "Condición técnica": "RX sigue en −24,3 dBm. Alarma crítica. Faltan 5,3 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:47:12 UTC.",
+    "Tendencia": "Frente a la lectura anterior, sin cambio: −24,3 dBm (2026-11-29 03:46:12 UTC) → −24,3 dBm (2026-11-29 03:47:12 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).",
+    "Atención": "Alarma abierta (hace 4 s), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:47:14.289471+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:47:12.629304+00:00",
+   "ok": "2026-11-29 03:47:12.629304+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).\nÚltima lectura\nPotencia recibida -24.3 dBm, 2026-11-29 03:47:12 UTC (hace 8 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:45:07 UTC).\nCondición técnica\nRX sigue en −24,3 dBm. Alarma crítica. Faltan 5,3 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:47:12 UTC.\nTendencia\nFrente a la lectura anterior, sin cambio: −24,3 dBm (2026-11-29 03:46:12 UTC) → −24,3 dBm (2026-11-29 03:47:12 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).\nAtención\nAlarma abierta (hace 7 s), pendiente, sin responsable.\n\nSin modelo · calculado a las 03:47:21 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:alarm-low)\nAbierta\n2026-11-29 03:47:14 UTC\nÚltimo valor\n-24.3 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 8 s\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Pseudowire caído — SINTETICO-CICLO-1 pw-servicio-200 (pw-id 200)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Sesión BGP caída — SINTETICO-CICLO-1 198.18.0.2\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 GigabitEthernet0/2/3\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\tPendiente\tPreguntar a la IA\nCambio de estado SINTETICO-CICLO-1: sin monitorear → UP\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 5 min\t—\t"
+  }
+ },
+ {
+  "step": "2 empeora",
+  "at": "2026-11-29 03:48:18.079238+00:00",
+  "alarm": {
+   "id": 4,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "active",
+   "severity": "critical",
+   "rule": "device:alarm-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -25.5,
+   "by": null,
+   "opened": "2026-11-29 03:47:14.289471+00:00",
+   "resolved": null,
+   "condition": "ongoing",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).",
+    "Última lectura": "Potencia recibida -25.5 dBm, 2026-11-29 03:48:10 UTC (hace 6 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:45:07 UTC).",
+    "Condición técnica": "RX empeoró a −25,5 dBm. Alarma crítica. Faltan 6,5 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:48:10 UTC.",
+    "Tendencia": "Frente a la lectura anterior, empeoró: −24,3 dBm (2026-11-29 03:47:12 UTC) → −25,5 dBm (2026-11-29 03:48:10 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).",
+    "Atención": "Alarma abierta (hace 63 s), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:47:14.289471+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:48:10.971012+00:00",
+   "ok": "2026-11-29 03:48:10.971012+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).\nÚltima lectura\nPotencia recibida -25.5 dBm, 2026-11-29 03:48:10 UTC (hace 9 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:45:07 UTC).\nCondición técnica\nRX empeoró a −25,5 dBm. Alarma crítica. Faltan 6,5 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:48:10 UTC.\nTendencia\nFrente a la lectura anterior, empeoró: −24,3 dBm (2026-11-29 03:47:12 UTC) → −25,5 dBm (2026-11-29 03:48:10 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).\nAtención\nAlarma abierta (hace 65 s), pendiente, sin responsable.\n\nSin modelo · calculado a las 03:48:19 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:alarm-low)\nAbierta\n2026-11-29 03:47:14 UTC\nÚltimo valor\n-25.5 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 1 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Pseudowire caído — SINTETICO-CICLO-1 pw-servicio-200 (pw-id 200)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 3 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Sesión BGP caída — SINTETICO-CICLO-1 198.18.0.2\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 3 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 GigabitEthernet0/2/3\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 3 min\tPendiente\tPreguntar a la IA\nCambio de estado SINTETICO-CICLO-1: sin monitorear → UP\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\t—\t"
+  }
+ },
+ {
+  "step": "3 mejora sin recuperarse",
+  "at": "2026-11-29 03:49:16.303044+00:00",
+  "alarm": {
+   "id": 4,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "active",
+   "severity": "warning",
+   "rule": "device:warn-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -22.0,
+   "by": null,
+   "opened": "2026-11-29 03:47:14.289471+00:00",
+   "resolved": null,
+   "condition": "ongoing",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.",
+    "Última lectura": "Potencia recibida -22 dBm, 2026-11-29 03:49:11 UTC (hace 4 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:45:07 UTC).",
+    "Condición técnica": "RX mejoró a −22 dBm. Alarma en aviso. Faltan 3 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:49:11 UTC.",
+    "Tendencia": "Frente a la lectura anterior, mejoró: −25,5 dBm (2026-11-29 03:48:10 UTC) → −22 dBm (2026-11-29 03:49:11 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).",
+    "Atención": "Alarma abierta (hace 2 min), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:47:14.289471+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    },
+    {
+     "time": "2026-11-29 03:49:12.975192+00:00",
+     "kind": "de-escalated",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning",
+     "value": -22.0
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:49:11.318047+00:00",
+   "ok": "2026-11-29 03:49:11.318047+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.\nÚltima lectura\nPotencia recibida -22 dBm, 2026-11-29 03:49:11 UTC (hace 6 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:45:07 UTC).\nCondición técnica\nRX mejoró a −22 dBm. Alarma en aviso. Faltan 3 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:49:11 UTC.\nTendencia\nFrente a la lectura anterior, mejoró: −25,5 dBm (2026-11-29 03:48:10 UTC) → −22 dBm (2026-11-29 03:49:11 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).\nAtención\nAlarma abierta (hace 2 min), pendiente, sin responsable.\n\nSin modelo · calculado a las 03:49:18 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "WARNING activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:warn-low)\nAbierta\n2026-11-29 03:47:14 UTC\nÚltimo valor\n-22.0 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nAviso Cambio de severidad Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 s\tPendiente\tPreguntar a la IA\nAviso Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Pseudowire caído — SINTETICO-CICLO-1 pw-servicio-200 (pw-id 200)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 4 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Sesión BGP caída — SINTETICO-CICLO-1 198.18.0.2\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 4 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 GigabitEthernet0/2/3\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 4 min\tPendiente\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "4 sobre el límite, sin cumplir la recuperación",
+  "at": "2026-11-29 03:50:14.351540+00:00",
+  "alarm": {
+   "id": 4,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "active",
+   "severity": "warning",
+   "rule": "device:warn-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -19.5,
+   "by": null,
+   "opened": "2026-11-29 03:47:14.289471+00:00",
+   "resolved": null,
+   "condition": "ongoing",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.",
+    "Última lectura": "Potencia recibida -19.5 dBm, 2026-11-29 03:50:11 UTC (hace 2 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:50:07 UTC).",
+    "Condición técnica": "RX mejoró a −19,5 dBm. Alarma en aviso. Faltan 0,5 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:50:11 UTC.",
+    "Tendencia": "Frente a la lectura anterior, mejoró: −22 dBm (2026-11-29 03:49:11 UTC) → −19,5 dBm (2026-11-29 03:50:11 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).",
+    "Atención": "Alarma abierta (hace 2 min), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:47:14.289471+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    },
+    {
+     "time": "2026-11-29 03:49:12.975192+00:00",
+     "kind": "de-escalated",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning",
+     "value": -22.0
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:50:11.641931+00:00",
+   "ok": "2026-11-29 03:50:11.641931+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.\nÚltima lectura\nPotencia recibida -19.5 dBm, 2026-11-29 03:50:11 UTC (hace 4 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:50:07 UTC).\nCondición técnica\nRX mejoró a −19,5 dBm. Alarma en aviso. Faltan 0,5 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 03:50:11 UTC.\nTendencia\nFrente a la lectura anterior, mejoró: −22 dBm (2026-11-29 03:49:11 UTC) → −19,5 dBm (2026-11-29 03:50:11 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 03:47:14 UTC).\nAtención\nAlarma abierta (hace 3 min), pendiente, sin responsable.\n\nSin modelo · calculado a las 03:50:16 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "WARNING activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:warn-low)\nAbierta\n2026-11-29 03:47:14 UTC\nÚltimo valor\n-19.5 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nAviso Cambio de severidad Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 1 min\tPendiente\tPreguntar a la IA\nAviso Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 3 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Pseudowire caído — SINTETICO-CICLO-1 pw-servicio-200 (pw-id 200)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 5 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Sesión BGP caída — SINTETICO-CICLO-1 198.18.0.2\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 5 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 GigabitEthernet0/2/3\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 5 min\tPendiente\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "5 sin muestras: óptica",
+  "at": "2026-11-29 03:51:24.756948+00:00",
+  "alarm": {
+   "id": 4,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "active",
+   "severity": "warning",
+   "rule": "device:warn-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -19.5,
+   "by": null,
+   "opened": "2026-11-29 03:47:14.289471+00:00",
+   "resolved": null,
+   "condition": "unknown",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.",
+    "Última lectura": "Potencia recibida -19.5 dBm, 2026-11-29 03:50:11 UTC (hace 72 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:50:07 UTC).",
+    "Condición técnica": "No se puede saber desde el 2026-11-29 03:50:11 UTC: no hay una lectura reciente que sirva para evaluar. La última válida es −19,5 dBm. La consulta del 2026-11-29 03:51:18 UTC falló: Sin respuesta: el equipo no contestó (IP, puerto, ACL, comunidad v2c o usuario v3). Alarma en aviso. Con esa última lectura faltaban 0,5 dB para el cierre en −19 dBm.",
+    "Atención": "Alarma abierta (hace 4 min), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:47:14.289471+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    },
+    {
+     "time": "2026-11-29 03:49:12.975192+00:00",
+     "kind": "de-escalated",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning",
+     "value": -22.0
+    }
+   ]
+  },
+  "node": {
+   "status": "warning",
+   "fails": 2,
+   "detail": "SNMP sin respuesta en consultas consecutivas",
+   "at": "2026-11-29 03:51:18.172248+00:00",
+   "ok": "2026-11-29 03:50:11.641931+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.\nÚltima lectura\nPotencia recibida -19.5 dBm, 2026-11-29 03:50:11 UTC (hace 74 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:50:07 UTC).\nCondición técnica\nNo se puede saber desde el 2026-11-29 03:50:11 UTC: no hay una lectura reciente que sirva para evaluar. La última válida es −19,5 dBm. La consulta del 2026-11-29 03:51:18 UTC falló: Sin respuesta: el equipo no contestó (IP, puerto, ACL, comunidad v2c o usuario v3). Alarma en aviso. Con esa última lectura faltaban 0,5 dB para el cierre en −19 dBm.\nAtención\nAlarma abierta (hace 4 min), pendiente, sin responsable.\n\nSin modelo · calculado a las 03:51:26 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "WARNING activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:warn-low)\nAbierta\n2026-11-29 03:47:14 UTC\nÚltimo valor\n-19.5 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Nodo sin respuesta — SINTETICO-CICLO-1\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 7 s\tPendiente\tPreguntar a la IA\nCambio de estado SINTETICO-CICLO-1: UP → WARNING (SNMP sin respuesta en consultas consecutivas)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 9 s\t—\t\nAviso Cambio de severidad Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\tPendiente\tPreguntar a la IA\nAviso Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 4 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Pseudowire caído — SINTETICO-CICLO-1 pw-servicio-200 (pw-id 200)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tPendiente\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "5 sin muestras: nodo",
+  "at": "2026-11-29 03:51:24.756948+00:00",
+  "alarm": {
+   "id": 5,
+   "key": "node:1:status",
+   "source": "rule",
+   "state": "active",
+   "severity": "critical",
+   "rule": "default:node-down",
+   "title": "Nodo sin respuesta — SINTETICO-CICLO-1",
+   "value": null,
+   "by": null,
+   "opened": "2026-11-29 03:51:19.815377+00:00",
+   "resolved": null,
+   "condition": null,
+   "brief": {
+    "Qué": "Nodo sin respuesta en SINTETICO-CICLO-1 (172.30.250.10).",
+    "Apertura de la alarma": "2026-11-29 03:51:19 UTC (hace 4 s), por la regla default:node-down por el estado «SNMP sin respuesta en consultas consecutivas».",
+    "Última actualización de la alarma": "2026-11-29 03:51:19 UTC (hace 4 s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo.",
+    "Último sondeo fallido": "2026-11-29 03:51:18 UTC (hace 6 s) · SNMP, consulta de estado (sysUpTime): SNMP sin respuesta en consultas consecutivas; fallos consecutivos contados: 2.",
+    "Última lectura exitosa": "2026-11-29 03:50:11 UTC (hace 72 s) · SNMP, consulta de estado (sysUpTime): respondió.",
+    "Condición técnica": "Sigue sin respuesta: 2026-11-29 03:51:18 UTC. El último intento registrado (2026-11-29 03:51:18 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento. La causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.",
+    "Atención": "Alarma abierta (hace 4 s), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:51:19.815377+00:00",
+     "kind": "opened",
+     "message": "Nodo sin respuesta — SINTETICO-CICLO-1",
+     "value": null
+    }
+   ]
+  },
+  "node": {
+   "status": "warning",
+   "fails": 2,
+   "detail": "SNMP sin respuesta en consultas consecutivas",
+   "at": "2026-11-29 03:51:18.172248+00:00",
+   "ok": "2026-11-29 03:50:11.641931+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nNodo sin respuesta en SINTETICO-CICLO-1 (172.30.250.10).\nApertura de la alarma\n2026-11-29 03:51:19 UTC (hace 10 s), por la regla default:node-down por el estado «SNMP sin respuesta en consultas consecutivas».\nÚltima actualización de la alarma\n2026-11-29 03:51:19 UTC (hace 10 s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo.\nÚltimo sondeo fallido\n2026-11-29 03:51:18 UTC (hace 11 s) · SNMP, consulta de estado (sysUpTime): SNMP sin respuesta en consultas consecutivas; fallos consecutivos contados: 2.\nÚltima lectura exitosa\n2026-11-29 03:50:11 UTC (hace 78 s) · SNMP, consulta de estado (sysUpTime): respondió.\nCondición técnica\nSigue sin respuesta: 2026-11-29 03:51:18 UTC. El último intento registrado (2026-11-29 03:51:18 UTC) tampoco obtuvo una respuesta válida. Es lo que consta hasta esa hora, no una consulta al equipo en este momento. La causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, el puerto o la credencial, y no demuestra que el equipo esté apagado.\nAtención\nAlarma abierta (hace 10 s), pendiente, sin responsable.\n\nSin modelo · calculado a las 03:51:29 UTC\n\nEvidencia (5)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla default:node-down)\nAbierta\n2026-11-29 03:51:19 UTC\nEstado\nsnmp_silent\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Nodo sin respuesta — SINTETICO-CICLO-1\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 11 s\tPendiente\tPreguntar a la IA\nCambio de estado SINTETICO-CICLO-1: UP → WARNING (SNMP sin respuesta en consultas consecutivas)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 12 s\t—\t\nAviso Cambio de severidad Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\tPendiente\tPreguntar a la IA\nAviso Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 4 min\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Pseudowire caído — SINTETICO-CICLO-1 pw-servicio-200 (pw-id 200)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tPendiente\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "6 el nodo vuelve a responder",
+  "at": "2026-11-29 03:52:15.726124+00:00",
+  "alarm": {
+   "id": 5,
+   "key": "node:1:status",
+   "source": "rule",
+   "state": "resolved",
+   "severity": "critical",
+   "rule": "default:node-down",
+   "title": "Nodo sin respuesta — SINTETICO-CICLO-1",
+   "value": null,
+   "by": "auto",
+   "opened": "2026-11-29 03:51:19.815377+00:00",
+   "resolved": "2026-11-29 03:52:14.072169+00:00",
+   "condition": "recovered",
+   "brief": {
+    "Qué": "Nodo sin respuesta en SINTETICO-CICLO-1 (172.30.250.10).",
+    "Apertura de la alarma": "2026-11-29 03:51:19 UTC (hace 55 s), por la regla default:node-down por el estado «SNMP sin respuesta en consultas consecutivas».",
+    "Última actualización de la alarma": "2026-11-29 03:51:51 UTC (hace 23 s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo.",
+    "Último sondeo fallido": "2026-11-29 03:50:41 UTC (hace 1 min) · SNMP, ítem lldp.neighbor: Sin respuesta: el equipo no contestó (IP, puerto, ACL, comunidad v2c o usuario v3)..",
+    "Última lectura exitosa": "2026-11-29 03:52:12 UTC (hace 2 s) · SNMP, consulta de estado (sysUpTime): respondió.",
+    "Condición técnica": "Recuperación confirmada por sondeo; la alarma se cerró sola el 2026-11-29 03:52:14 UTC.",
+    "Atención": "Alarma resuelta automáticamente el 2026-11-29 03:52:14 UTC."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:51:19.815377+00:00",
+     "kind": "opened",
+     "message": "Nodo sin respuesta — SINTETICO-CICLO-1",
+     "value": null
+    },
+    {
+     "time": "2026-11-29 03:52:14.061967+00:00",
+     "kind": "resolved",
+     "message": "Nodo sin respuesta — SINTETICO-CICLO-1: resuelta (recuperación confirmada por sondeo)",
+     "value": null
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:52:12.414188+00:00",
+   "ok": "2026-11-29 03:52:12.414188+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nNodo sin respuesta en SINTETICO-CICLO-1 (172.30.250.10).\nApertura de la alarma\n2026-11-29 03:51:19 UTC (hace 57 s), por la regla default:node-down por el estado «SNMP sin respuesta en consultas consecutivas».\nÚltima actualización de la alarma\n2026-11-29 03:51:51 UTC (hace 26 s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo.\nÚltimo sondeo fallido\n2026-11-29 03:50:41 UTC (hace 1 min) · SNMP, ítem lldp.neighbor: Sin respuesta: el equipo no contestó (IP, puerto, ACL, comunidad v2c o usuario v3)..\nÚltima lectura exitosa\n2026-11-29 03:52:12 UTC (hace 5 s) · SNMP, consulta de estado (sysUpTime): respondió.\nCondición técnica\nRecuperación confirmada por sondeo; la alarma se cerró sola el 2026-11-29 03:52:14 UTC.\nAtención\nAlarma resuelta automáticamente el 2026-11-29 03:52:14 UTC.\n\nSin modelo · calculado a las 03:52:17 UTC\n\nEvidencia (4)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL resuelta\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla default:node-down)\nAbierta\n2026-11-29 03:51:19 UTC\nEstado\nsnmp_silent\nResuelta\n2026-11-29 03:52:14 UTC por auto\nMotivo del cierre\nRecuperación confirmada por sondeo; la alarma se cerró sola el 2026-11-29 03:52:14 UTC.\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Recuperación confirmada Nodo sin respuesta — SINTETICO-CICLO-1: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 4 s\tResuelta\tPreguntar a la IA\nRecuperación SINTETICO-CICLO-1: WARNING → UP\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 s\t—\t\nCrítica Falla abierta Nodo sin respuesta — SINTETICO-CICLO-1\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 58 s\tResuelta\tPreguntar a la IA\nCambio de estado SINTETICO-CICLO-1: UP → WARNING (SNMP sin respuesta en consultas consecutivas)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 1 min\t—\t\nAviso Cambio de severidad Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 3 min\tPendiente\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "7 recuperación confirmada",
+  "at": "2026-11-29 03:53:23.753092+00:00",
+  "alarm": {
+   "id": 4,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "resolved",
+   "severity": "warning",
+   "rule": "device:warn-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -19.5,
+   "by": "auto",
+   "opened": "2026-11-29 03:47:14.289471+00:00",
+   "resolved": "2026-11-29 03:53:14.293370+00:00",
+   "condition": "recovered",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.",
+    "Última lectura": "Potencia recibida -18 dBm, 2026-11-29 03:53:12 UTC (hace 10 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:50:07 UTC).",
+    "Condición técnica": "Recuperación confirmada por sondeo: RX −18 dBm, lectura del 2026-11-29 03:53:12 UTC. La alarma se cerró sola el 2026-11-29 03:53:14 UTC.",
+    "Tendencia": "Abrió con −24,3 dBm el 2026-11-29 03:47:14 UTC y cerró con −18 dBm.",
+    "Atención": "Alarma resuelta automáticamente el 2026-11-29 03:53:14 UTC."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:47:14.289471+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    },
+    {
+     "time": "2026-11-29 03:49:12.975192+00:00",
+     "kind": "de-escalated",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: critical -> warning",
+     "value": -22.0
+    },
+    {
+     "time": "2026-11-29 03:53:14.285494+00:00",
+     "kind": "resolved",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: resuelta (recuperación confirmada por sondeo)",
+     "value": -18.0
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:53:12.634626+00:00",
+   "ok": "2026-11-29 03:53:12.634626+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 03:47:14 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm). Ahora la sostiene la regla device:warn-low.\nÚltima lectura\nPotencia recibida -18 dBm, 2026-11-29 03:53:12 UTC (hace 13 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 03:50:07 UTC).\nCondición técnica\nRecuperación confirmada por sondeo: RX −18 dBm, lectura del 2026-11-29 03:53:12 UTC. La alarma se cerró sola el 2026-11-29 03:53:14 UTC.\nTendencia\nAbrió con −24,3 dBm el 2026-11-29 03:47:14 UTC y cerró con −18 dBm.\nAtención\nAlarma resuelta automáticamente el 2026-11-29 03:53:14 UTC.\n\nSin modelo · calculado a las 03:53:25 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "WARNING resuelta\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:warn-low)\nAbierta\n2026-11-29 03:47:14 UTC\nÚltimo valor\n-19.5 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\nResuelta\n2026-11-29 03:53:14 UTC por auto\nMotivo del cierre\nRecuperación confirmada por sondeo: RX −18 dBm, lectura del 2026-11-29 03:53:12 UTC. La alarma se cerró sola el 2026-11-29 03:53:14 UTC.\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nAviso Recuperación confirmada Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 12 s\tResuelta\tPreguntar a la IA\nCrítica Recuperación confirmada Nodo sin respuesta — SINTETICO-CICLO-1: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 1 min\tResuelta\tPreguntar a la IA\nRecuperación SINTETICO-CICLO-1: WARNING → UP\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 1 min\t—\t\nCrítica Falla abierta Nodo sin respuesta — SINTETICO-CICLO-1\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\tResuelta\tPreguntar a la IA\nCambio de estado SINTETICO-CICLO-1: UP → WARNING (SNMP sin respuesta en consultas consecutivas)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 2 min\t—\t"
+  }
+ },
+ {
+  "step": "8 primera caída recuperada",
+  "at": "2026-11-29 03:54:05.679717+00:00",
+  "alarm": {
+   "id": 6,
+   "key": "trap:1:link:1",
+   "source": "trap",
+   "state": "resolved",
+   "severity": "critical",
+   "rule": null,
+   "title": "Trap linkDown — SINTETICO-CICLO-1 NULL0",
+   "value": null,
+   "by": "auto",
+   "opened": "2026-11-29 03:53:37.427883+00:00",
+   "resolved": "2026-11-29 03:53:46.493616+00:00",
+   "condition": "recovered",
+   "brief": {
+    "Qué": "Trap linkDown en SINTETICO-CICLO-1 (172.30.250.10), interfaz NULL0.",
+    "Por qué se abrió": "El 2026-11-29 03:53:37 UTC llegó un trap linkDown del equipo; esta alarma no usa un umbral.",
+    "Última recepción": "2026-11-29 03:53:37 UTC (hace 27 s).",
+    "Condición técnica": "Recuperación confirmada por sondeo: puerto «up» en la consulta iniciada el 2026-11-29 03:53:44 UTC, posterior al linkDown del 2026-11-29 03:53:37 UTC. La alarma se cerró sola el 2026-11-29 03:53:46 UTC.",
+    "Atención": "Alarma resuelta automáticamente el 2026-11-29 03:53:46 UTC."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:53:37.427883+00:00",
+     "kind": "opened",
+     "message": "Trap linkDown — SINTETICO-CICLO-1 NULL0",
+     "value": null
+    },
+    {
+     "time": "2026-11-29 03:53:46.471346+00:00",
+     "kind": "resolved",
+     "message": "Trap linkDown — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)",
+     "value": 1.0
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:54:04.920953+00:00",
+   "ok": "2026-11-29 03:54:04.920953+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nTrap linkDown en SINTETICO-CICLO-1 (172.30.250.10), interfaz NULL0.\nPor qué se abrió\nEl 2026-11-29 03:53:37 UTC llegó un trap linkDown del equipo; esta alarma no usa un umbral.\nÚltima recepción\n2026-11-29 03:53:37 UTC (hace 30 s).\nCondición técnica\nRecuperación confirmada por sondeo: puerto «up» en la consulta iniciada el 2026-11-29 03:53:44 UTC, posterior al linkDown del 2026-11-29 03:53:37 UTC. La alarma se cerró sola el 2026-11-29 03:53:46 UTC.\nAtención\nAlarma resuelta automáticamente el 2026-11-29 03:53:46 UTC.\n\nSin modelo · calculado a las 03:54:07 UTC\n\nEvidencia (1)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL resuelta\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\ntrap SNMP\nAbierta\n2026-11-29 03:53:37 UTC\nResuelta\n2026-11-29 03:53:46 UTC por auto\nMotivo del cierre\nRecuperación confirmada por sondeo: puerto «up» en la consulta iniciada el 2026-11-29 03:53:44 UTC, posterior al linkDown del 2026-11-29 03:53:37 UTC. La alarma se cerró sola el 2026-11-29 03:53:46 UTC.",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 12 s\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Trap linkDown — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 19 s\tPendiente\tPreguntar a la IA\nTrap IF-MIB::linkDown desde SINTETICO-CICLO-1\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 19 s\t—\t\nCrítica Recuperación confirmada Trap linkDown — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 22 s\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Trap linkDown — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 31 s\tResuelta\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "9 segunda caída",
+  "at": "2026-11-29 03:54:05.679717+00:00",
+  "alarm": {
+   "id": 7,
+   "key": "trap:1:link:1",
+   "source": "trap",
+   "state": "active",
+   "severity": "critical",
+   "rule": null,
+   "title": "Trap linkDown — SINTETICO-CICLO-1 NULL0",
+   "value": null,
+   "by": null,
+   "opened": "2026-11-29 03:53:48.706576+00:00",
+   "resolved": null,
+   "condition": "ongoing",
+   "brief": {
+    "Qué": "Trap linkDown en SINTETICO-CICLO-1 (172.30.250.10), interfaz NULL0.",
+    "Por qué se abrió": "El 2026-11-29 03:53:48 UTC llegó un trap linkDown del equipo; esta alarma no usa un umbral.",
+    "Última recepción": "2026-11-29 03:53:58 UTC (hace 6 s).",
+    "Condición técnica": "Sigue «down»: lectura del puerto del 2026-11-29 03:54:04 UTC. No consta un trap linkUp.",
+    "Atención": "Alarma abierta (hace 16 s), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 03:53:48.706576+00:00",
+     "kind": "opened",
+     "message": "Trap linkDown — SINTETICO-CICLO-1 NULL0",
+     "value": null
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 03:54:04.920953+00:00",
+   "ok": "2026-11-29 03:54:04.920953+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nTrap linkDown en SINTETICO-CICLO-1 (172.30.250.10), interfaz NULL0.\nPor qué se abrió\nEl 2026-11-29 03:53:48 UTC llegó un trap linkDown del equipo; esta alarma no usa un umbral.\nÚltima recepción\n2026-11-29 03:53:58 UTC (hace 12 s).\nCondición técnica\nSigue «down»: lectura del puerto del 2026-11-29 03:54:04 UTC. No consta un trap linkUp.\nAtención\nAlarma abierta (hace 22 s), pendiente, sin responsable.\n\nSin modelo · calculado a las 03:54:10 UTC\n\nEvidencia (1)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\ntrap SNMP\nAbierta\n2026-11-29 03:53:48 UTC",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 15 s\tPendiente\tPreguntar a la IA\nCrítica Falla abierta Trap linkDown — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 23 s\tPendiente\tPreguntar a la IA\nTrap IF-MIB::linkDown desde SINTETICO-CICLO-1\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 23 s\t—\t\nCrítica Recuperación confirmada Trap linkDown — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 25 s\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Trap linkDown — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 34 s\tResuelta\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "12 la RX vuelve a caer",
+  "at": "2026-11-29 04:00:26.677898+00:00",
+  "alarm": {
+   "id": 9,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "active",
+   "severity": "critical",
+   "rule": "device:alarm-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -24.3,
+   "by": null,
+   "opened": "2026-11-29 04:00:16.664288+00:00",
+   "resolved": null,
+   "condition": "ongoing",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 04:00:16 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).",
+    "Última lectura": "Potencia recibida -24.3 dBm, 2026-11-29 04:00:10 UTC (hace 15 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 04:00:06 UTC).",
+    "Condición técnica": "RX sigue en −24,3 dBm. Alarma crítica. Faltan 5,3 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 04:00:10 UTC.",
+    "Tendencia": "Frente a la lectura anterior, sin cambio: −24,3 dBm (2026-11-29 03:59:12 UTC) → −24,3 dBm (2026-11-29 04:00:10 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 04:00:16 UTC).",
+    "Atención": "Alarma abierta (hace 9 s), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 04:00:16.664288+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 04:00:25.044423+00:00",
+   "ok": "2026-11-29 04:00:25.044423+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 04:00:16 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).\nÚltima lectura\nPotencia recibida -24.3 dBm, 2026-11-29 04:00:10 UTC (hace 17 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 04:00:06 UTC).\nCondición técnica\nRX sigue en −24,3 dBm. Alarma crítica. Faltan 5,3 dB para alcanzar el cierre en −19 dBm. Lectura del 2026-11-29 04:00:10 UTC.\nTendencia\nFrente a la lectura anterior, sin cambio: −24,3 dBm (2026-11-29 03:59:12 UTC) → −24,3 dBm (2026-11-29 04:00:10 UTC). Al abrir la alarma: −24,3 dBm (2026-11-29 04:00:16 UTC).\nAtención\nAlarma abierta (hace 11 s), pendiente, sin responsable.\n\nSin modelo · calculado a las 04:00:28 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:alarm-low)\nAbierta\n2026-11-29 04:00:16 UTC\nÚltimo valor\n-24.3 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 12 s\tPendiente\tPreguntar a la IA\nCrítica Recuperación confirmada Trap linkDown — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA\nCrítica Recuperación confirmada Interfaz caída — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Trap linkDown — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "13 cierre por cambio de configuración",
+  "at": "2026-11-29 04:00:44.913714+00:00",
+  "alarm": {
+   "id": 9,
+   "key": "item:81:optic.rx_power",
+   "source": "rule",
+   "state": "resolved",
+   "severity": "critical",
+   "rule": "device:alarm-low",
+   "title": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+   "value": -24.3,
+   "by": "auto",
+   "opened": "2026-11-29 04:00:16.664288+00:00",
+   "resolved": "2026-11-29 04:00:36.747667+00:00",
+   "condition": "closed",
+   "brief": {
+    "Qué": "Potencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.",
+    "Por qué se abrió": "El 2026-11-29 04:00:16 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).",
+    "Última lectura": "Potencia recibida -24.3 dBm, 2026-11-29 04:00:10 UTC (hace 33 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 04:00:06 UTC).",
+    "Condición técnica": "Cerrada sin recuperación confirmada, el 2026-11-29 04:00:36 UTC: cambio de configuración: se reemplazó la regla «Potencia fuera de los límites del transceptor (alarm-low)» por «RX relajada (critical)» (cierra en -27); se reemplazó la regla «Potencia fuera de los límites del transceptor (warn-low)» por «RX relajada (warning)» (cierra en -25). Última lectura al cerrar: −24,3 dBm.",
+    "Atención": "Alarma resuelta automáticamente el 2026-11-29 04:00:36 UTC."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 04:00:16.664288+00:00",
+     "kind": "opened",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0",
+     "value": -24.3
+    },
+    {
+     "time": "2026-11-29 04:00:36.737750+00:00",
+     "kind": "resolved",
+     "message": "Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: resuelta (cambio de configuración: se reemplazó la regla «Potencia fuera de los límites del transceptor (alarm-low)» por «RX relajada (critical)» (cierra en -27); se reemplazó la regla «Potencia fuera de los límites del transceptor (warn-low)» por «RX relajada (warning)» (cierra en -25))",
+     "value": -24.3
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 04:00:35.088675+00:00",
+   "ok": "2026-11-29 04:00:35.088675+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nPotencia fuera de los límites del transceptor (alarm-low) en SINTETICO-CICLO-1 (172.30.250.10), interfaz GigabitEthernet0/2/0.\nPor qué se abrió\nEl 2026-11-29 04:00:16 UTC, por la regla device:alarm-low (esa regla abre en -23.0 dBm y se suelta en -22.0 dBm).\nÚltima lectura\nPotencia recibida -24.3 dBm, 2026-11-29 04:00:10 UTC (hace 35 s). En el mismo puerto: potencia transmitida 2.1 dBm (2026-11-29 04:00:06 UTC).\nCondición técnica\nCerrada sin recuperación confirmada, el 2026-11-29 04:00:36 UTC: cambio de configuración: se reemplazó la regla «Potencia fuera de los límites del transceptor (alarm-low)» por «RX relajada (critical)» (cierra en -27); se reemplazó la regla «Potencia fuera de los límites del transceptor (warn-low)» por «RX relajada (warning)» (cierra en -25). Última lectura al cerrar: −24,3 dBm.\nAtención\nAlarma resuelta automáticamente el 2026-11-29 04:00:36 UTC.\n\nSin modelo · calculado a las 04:00:46 UTC\n\nEvidencia (3)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL resuelta\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla device:alarm-low)\nAbierta\n2026-11-29 04:00:16 UTC\nÚltimo valor\n-24.3 dBm\nUmbral al abrir\nla regla que la abrió abre en -23.0 y se suelta en -22.0\nResuelta\n2026-11-29 04:00:36 UTC por auto\nMotivo del cierre\nCerrada sin recuperación confirmada, el 2026-11-29 04:00:36 UTC: cambio de configuración: se reemplazó la regla «Potencia fuera de los límites del transceptor (alarm-low)» por «RX relajada (critical)» (cierra en -27); se reemplazó la regla «Potencia fuera de los límites del transceptor (warn-low)» por «RX relajada (warning)» (cierra en -25). Última lectura al cerrar: −24,3 dBm.\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Cierre por configuración Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: resuelta (cambio de configuración: se reemplazó la regla «Potencia fuera de los límites del transceptor (alarm-low)» por «RX relajada (critical)» (cierra en -27); se reemplazó la regla «Potencia fuera de los límites del transceptor (warn-low)» por «RX relajada (warning)» (cierra en -25))\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 11 s\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 31 s\tResuelta\tPreguntar a la IA\nCrítica Recuperación confirmada Trap linkDown — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA\nCrítica Recuperación confirmada Interfaz caída — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 NULL0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "10 interfaz caída",
+  "at": "2026-11-29 04:01:13.709232+00:00",
+  "alarm": {
+   "id": 10,
+   "key": "item:16:if.oper_status",
+   "source": "rule",
+   "state": "active",
+   "severity": "critical",
+   "rule": "default:if-down",
+   "title": "Interfaz caída — SINTETICO-CICLO-1 LoopBack0",
+   "value": 2.0,
+   "by": null,
+   "opened": "2026-11-29 04:01:12.918066+00:00",
+   "resolved": null,
+   "condition": "ongoing",
+   "brief": {
+    "Qué": "Interfaz caída en SINTETICO-CICLO-1 (172.30.250.10), interfaz LoopBack0.",
+    "Por qué se abrió": "El 2026-11-29 04:01:12 UTC, por la regla default:if-down. La alarma no guarda el umbral que se cruzó.",
+    "Última lectura": "If.oper_status down, 2026-11-29 04:01:11 UTC (hace 2 s).",
+    "Condición técnica": "Sigue «down»: lectura del 2026-11-29 04:01:11 UTC. La alarma cierra cuando una lectura vuelva a un estado normal.",
+    "Atención": "Alarma abierta (hace 0 s), pendiente, sin responsable."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 04:01:12.918066+00:00",
+     "kind": "opened",
+     "message": "Interfaz caída — SINTETICO-CICLO-1 LoopBack0",
+     "value": 2.0
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 04:01:11.263406+00:00",
+   "ok": "2026-11-29 04:01:11.263406+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nInterfaz caída en SINTETICO-CICLO-1 (172.30.250.10), interfaz LoopBack0.\nPor qué se abrió\nEl 2026-11-29 04:01:12 UTC, por la regla default:if-down. La alarma no guarda el umbral que se cruzó.\nÚltima lectura\nIf.oper_status down, 2026-11-29 04:01:11 UTC (hace 4 s).\nCondición técnica\nSigue «down»: lectura del 2026-11-29 04:01:11 UTC. La alarma cierra cuando una lectura vuelva a un estado normal.\nAtención\nAlarma abierta (hace 2 s), pendiente, sin responsable.\n\nSin modelo · calculado a las 04:01:15 UTC\n\nEvidencia (2)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL activa\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla default:if-down)\nAbierta\n2026-11-29 04:01:12 UTC\nÚltimo valor\n2.0\nEstado\ndown\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 LoopBack0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 3 s\tPendiente\tPreguntar a la IA\nCrítica Cierre por configuración Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: resuelta (cambio de configuración: se reemplazó la regla «Potencia fuera de los límites del transceptor (alarm-low)» por «RX relajada (critical)» (cierra en -27); se reemplazó la regla «Potencia fuera de los límites del transceptor (warn-low)» por «RX relajada (warning)» (cierra en -25))\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 39 s\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 59 s\tResuelta\tPreguntar a la IA\nCrítica Recuperación confirmada Trap linkDown — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA\nCrítica Recuperación confirmada Interfaz caída — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 6 min\tResuelta\tPreguntar a la IA"
+  }
+ },
+ {
+  "step": "11 ítem desactivado",
+  "at": "2026-11-29 04:01:31.855232+00:00",
+  "alarm": {
+   "id": 10,
+   "key": "item:16:if.oper_status",
+   "source": "rule",
+   "state": "resolved",
+   "severity": "critical",
+   "rule": "default:if-down",
+   "title": "Interfaz caída — SINTETICO-CICLO-1 LoopBack0",
+   "value": 2.0,
+   "by": "auto",
+   "opened": "2026-11-29 04:01:12.918066+00:00",
+   "resolved": "2026-11-29 04:01:26.988365+00:00",
+   "condition": "closed",
+   "brief": {
+    "Qué": "Interfaz caída en SINTETICO-CICLO-1 (172.30.250.10), interfaz LoopBack0.",
+    "Por qué se abrió": "El 2026-11-29 04:01:12 UTC, por la regla default:if-down. La alarma no guarda el umbral que se cruzó.",
+    "Última lectura": "If.oper_status down, 2026-11-29 04:01:11 UTC (hace 20 s).",
+    "Condición técnica": "Cerrada sin recuperación confirmada, el 2026-11-29 04:01:26 UTC: se desactivó el ítem.",
+    "Atención": "Alarma resuelta automáticamente el 2026-11-29 04:01:26 UTC."
+   },
+   "history": [
+    {
+     "time": "2026-11-29 04:01:12.918066+00:00",
+     "kind": "opened",
+     "message": "Interfaz caída — SINTETICO-CICLO-1 LoopBack0",
+     "value": 2.0
+    },
+    {
+     "time": "2026-11-29 04:01:26.976218+00:00",
+     "kind": "resolved",
+     "message": "Interfaz caída — SINTETICO-CICLO-1 LoopBack0: resuelta (se desactivó el ítem)",
+     "value": null
+    }
+   ]
+  },
+  "node": {
+   "status": "up",
+   "fails": 0,
+   "detail": null,
+   "at": "2026-11-29 04:01:25.319972+00:00",
+   "ok": "2026-11-29 04:01:25.319972+00:00",
+   "discovery": "ok"
+  },
+  "web": {
+   "home": "Resumen con datos guardados\nQué\nInterfaz caída en SINTETICO-CICLO-1 (172.30.250.10), interfaz LoopBack0.\nPor qué se abrió\nEl 2026-11-29 04:01:12 UTC, por la regla default:if-down. La alarma no guarda el umbral que se cruzó.\nÚltima lectura\nIf.oper_status down, 2026-11-29 04:01:11 UTC (hace 22 s).\nCondición técnica\nCerrada sin recuperación confirmada, el 2026-11-29 04:01:26 UTC: se desactivó el ítem.\nAtención\nAlarma resuelta automáticamente el 2026-11-29 04:01:26 UTC.\n\nSin modelo · calculado a las 04:01:33 UTC\n\nEvidencia (2)\nNo hay un modelo configurado: queda el resumen.",
+   "record": "CRITICAL resuelta\n\nNodo\nSINTETICO-CICLO-1\n172.30.250.10\nOrigen\numbral (regla default:if-down)\nAbierta\n2026-11-29 04:01:12 UTC\nÚltimo valor\n2.0\nEstado\ndown\nResuelta\n2026-11-29 04:01:26 UTC por auto\nMotivo del cierre\nCerrada sin recuperación confirmada, el 2026-11-29 04:01:26 UTC: se desactivó el ítem.\n\nVer los datos del nodo · Validar el nodo",
+   "activity": "QUÉ PASÓ\tEQUIPO / SITIO\tHACE\tATENCIÓN\t\nCrítica Cierre por configuración Interfaz caída — SINTETICO-CICLO-1 LoopBack0: resuelta (se desactivó el ítem)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 7 s\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Interfaz caída — SINTETICO-CICLO-1 LoopBack0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 21 s\tResuelta\tPreguntar a la IA\nCrítica Cierre por configuración Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0: resuelta (cambio de configuración: se reemplazó la regla «Potencia fuera de los límites del transceptor (alarm-low)» por «RX relajada (critical)» (cierra en -27); se reemplazó la regla «Potencia fuera de los límites del transceptor (warn-low)» por «RX relajada (warning)» (cierra en -25))\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 57 s\tResuelta\tPreguntar a la IA\nCrítica Falla abierta Potencia fuera de los límites del transceptor (alarm-low) — SINTETICO-CICLO-1 GigabitEthernet0/2/0\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 1 min\tResuelta\tPreguntar a la IA\nCrítica Recuperación confirmada Trap linkDown — SINTETICO-CICLO-1 NULL0: resuelta (recuperación confirmada por sondeo)\t\nSINTETICO-CICLO-1\n172.30.250.10\nSINTETICO-ciclo\n\thace 7 min\tResuelta\tPreguntar a la IA"
+  }
+ }
+]

@@ -1780,3 +1780,29 @@ lectura anterior y a la apertura) y **atención** del operador. Una alarma cerra
 Quedan abiertas **por diseño** (se dice en pantalla cuando corresponde): ítem sin ninguna regla vigente; nodo sin monitorear; regla de
 trap sin trap de recuperación, desactivada o borrada; incidente de loop «insuficiente» (hubo pérdida de traps); clave SSH cambiada
 hasta que se acepte; alarmas que el evaluador no abrió (clave distinta de la del ítem).
+
+## ADR-091 · 2026-11-29 · en desarrollo · Motivo de cierre efectivo, orden e identidad del linkDown y texto de la óptica
+
+Corrige los hallazgos 1 a 7 de `REVISION-ADR-090.md` y precisa ADR-090. Sin migración.
+
+1. **«Recuperación confirmada por sondeo»** es el único motivo que afirma una recuperación: una lectura válida (o la respuesta del
+   nodo) que cumple el criterio **que sostenía la alarma**. Ese criterio (reglas del mismo sentido y sus límites) se guarda en la
+   alarma (`detail.holding`).
+2. Si desactivar, eliminar, cambiar, reemplazar o relajar una regla deja de sostenerla y la lectura no cumple el criterio anterior,
+   se cierra como **«cambio de configuración: …»** identificando la acción; también cuando no queda ninguna regla (cambia ADR-090, que
+   la dejaba abierta). Un cambio de reglas se evalúa en la siguiente pasada, sin esperar otra lectura. Si sigue en infracción con las
+   reglas nuevas, queda abierta y el cambio se anota en el historial. Ítem: «se desactivó el ítem», «dejó de exponerlo», «se quitó».
+3. **linkUp y traps de recuperación** son avisos del equipo («El equipo notificó que el enlace volvió»), con la lectura posterior que
+   lo confirme o contradiga cuando existe. Los cierres anteriores a esta decisión se muestran sin afirmar recuperación.
+4. Rótulos de actividad: Recuperación confirmada, Recuperación notificada, Cierre por configuración, Cierre manual, Cierre automático.
+5. **linkDown:** las lecturas se fechan al **iniciar** la consulta (`last_at` y muestras; `last_polled_at` sigue siendo el guardado).
+   Solo cierra una lectura «up» iniciada después del último linkDown y de la **misma interfaz** (un único componente vigente con ese
+   ifIndex y el mismo nombre). Si es ambiguo, la alarma se conserva, también ante un linkUp. Un linkDown nuevo dentro de la ventana de
+   deduplicación abre una alarma si ninguna cubre el puerto; las repeticiones se agrupan; una retransmisión no cuenta.
+6. **Texto de una métrica abierta:** «RX mejoró a −19,5 dBm. Alarma en aviso. Faltan 0,5 dB para alcanzar el cierre en −19 dBm.»
+
+**Límite de la identidad:** se verifica contra el catálogo. Si el equipo reasigna el ifIndex y el discovery aún no lo vio, no se
+detecta.
+
+**Siguen abiertos** los hallazgos 8 (título y umbral de apertura tras cambiar de severidad), 9 (redondeo en límites no enteros) y 10
+(«no hay una lectura reciente» tras un fallo inmediato).

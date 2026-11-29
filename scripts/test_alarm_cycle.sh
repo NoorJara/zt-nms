@@ -2,7 +2,7 @@
 # The life of an alarm by the normal route, on an ISOLATED copy: its own database
 # (ztnms_iso_cycle on zt-db), its own simulated SNMP agent and its own api, worker, poller and
 # trapd containers (zt-test-cycle-*), built from the working tree as zt-nms:cycle. The development
-# and demo stacks are not touched. About 20 minutes (a real 5-minute rule). Needs `make up`, the
+# and demo stacks are not touched. About 30 minutes (a real 5-minute rule, twice). Needs `make up`, the
 # lab image of snmpsim and the Playwright image.
 #   scripts/test_alarm_cycle.sh [shots_dir]
 set -euo pipefail
