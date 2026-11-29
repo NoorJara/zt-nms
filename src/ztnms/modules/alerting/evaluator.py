@@ -25,9 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ztnms.core import alert_closure
 from ztnms.core.alert_rules import Current, Decision, Rule, RuleSpec, decide
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node, NodeComponent
+from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node
 from ztnms.core.series_enums import HEALTHY
-from ztnms.modules.alerting import holding, service
+from ztnms.modules.alerting import holding, link_port, service
 from ztnms.modules.alerting import rules as ar
 from ztnms.modules.discovery.profiles import Catalog, default_profiles_dir, load_catalog
 from ztnms.modules.discovery.status import WARN_AFTER_FAILURES
@@ -36,7 +36,6 @@ log = get_logger("ztnms.alerting")
 NODE_HEALTHY = frozenset({"up", "warning"})
 FRESH_FACTOR = 3  # a reading older than this many intervals is stale: it neither opens nor closes
 MIN_FRESH_S = 600
-LINK_METRIC = "if.oper_status"
 
 
 @dataclass(slots=True)
@@ -76,38 +75,6 @@ def answered_since(node: Node, opened_at: datetime) -> bool:
     leaves the node in «warning» too, and proves no recovery."""
     ok = node.mon_last_ok_at
     return ok is not None and ok > opened_at and ok == node.mon_status_at
-
-
-def link_trap_index(alert: Alert) -> str | None:
-    """The ifIndex of an alert opened by a linkDown trap (None for any other alert)."""
-    if alert.source != "trap" or alert.detail.get("trap") != "linkDown":
-        return None
-    index = alert.detail.get("ifindex")
-    return None if index is None else str(index)
-
-
-async def port_reading(
-    db: AsyncSession, node_id: int, ifindex: str
-) -> tuple[MonitoredItem, CatalogItem] | None:
-    """The monitored operational state of the interface a link trap names, if it is monitored."""
-    row = (
-        await db.execute(
-            select(MonitoredItem, CatalogItem)
-            .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
-            .join(NodeComponent, NodeComponent.id == CatalogItem.component_id)
-            .where(
-                CatalogItem.node_id == node_id,
-                CatalogItem.metric_key == LINK_METRIC,
-                CatalogItem.gone_at.is_(None),
-                MonitoredItem.enabled.is_(True),
-                NodeComponent.snmp_index == ifindex,
-                NodeComponent.valid_to.is_(None),
-            )
-            .order_by(MonitoredItem.last_at.desc().nulls_last())
-            .limit(1)
-        )
-    ).first()
-    return (row[0], row[1]) if row else None
 
 
 def rules_for(
@@ -421,21 +388,23 @@ class Evaluator:
         open_alerts: dict[str, Alert],
         now: float,
     ) -> None:
-        """A linkDown trap alert whose linkUp never came: a later reading of the port up closes
-        it. A reading taken before the last linkDown proves nothing about it."""
+        """A linkDown trap alert whose linkUp never came: a reading of that same port, asked
+        after the last linkDown and up, closes it."""
         for key, alert in list(open_alerts.items()):
-            index = link_trap_index(alert)
-            if index is None or alert.node_id is None:
+            if link_port.trap_index(alert) is None:
                 continue
-            found = await port_reading(db, alert.node_id, index)
-            if found is None:
+            port = await link_port.of_alert(db, alert)
+            if port.reading is None:
                 continue
-            mon = found[0]
+            mon = port.reading[0]
+            if unreadable(mon, now) is not None or mon.last_text not in HEALTHY[link_port.METRIC]:
+                continue
+            # the receiver may be recording a new fall right now: wait for it and read again
+            await db.refresh(alert, with_for_update=True)
             if (
-                unreadable(mon, now) is None
+                alert.state in service.OPEN_STATES
                 and mon.last_at is not None
-                and mon.last_at > alert.last_seen_at
-                and mon.last_text in HEALTHY[LINK_METRIC]
+                and mon.last_at > link_port.down_at(alert)
             ):
                 await service.resolve(
                     db, alert, by="auto", reason=alert_closure.RECOVERED, value=mon.last_value

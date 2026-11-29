@@ -15,7 +15,7 @@ from typing import Any
 from ztnms.core.models import Alert, TrapRule
 from ztnms.modules.ai import diagnosis, reach, safety, tools
 from ztnms.modules.ai.model import FRESH_S
-from ztnms.modules.alerting import condition, evaluator, trap_engine, trap_rules, trap_view
+from ztnms.modules.alerting import condition, link_port, trap_engine, trap_rules, trap_view
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,7 +129,7 @@ async def _from_traps(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) ->
     order = [k for k in asked_keys if k in values] + [k for k in values if k not in asked_keys]
     group = ", ".join(f"{safety.clean(str(k))} {safety.clean(str(values[k]))[:80]}" for k in order)
     what = f"{_name(alert)} en {_place(found)}"
-    link = evaluator.link_trap_index(alert) is not None
+    link = link_port.trap_index(alert) is not None
     if link and detail.get("interface"):
         what += f", interfaz {safety.clean(str(detail['interface']))}"
     brief.say("what", "Qué", what + (f": {group}." if group else "."))

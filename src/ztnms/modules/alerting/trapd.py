@@ -25,8 +25,15 @@ from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Node, NodeComponent, SnmpCredential, SystemStat
-from ztnms.modules.alerting import loop_incidents, loop_signals, service, trap_engine, traps
+from ztnms.core.models import Alert, CatalogItem, Node, NodeComponent, SnmpCredential, SystemStat
+from ztnms.modules.alerting import (
+    link_port,
+    loop_incidents,
+    loop_signals,
+    service,
+    trap_engine,
+    traps,
+)
 from ztnms.modules.alerting import trap_rules as operator_rules
 from ztnms.modules.alerting.evaluator import item_key
 
@@ -259,9 +266,11 @@ class TrapPipeline:
         entry = self.dedup.get(key)
         window = self.settings.trap_dedup_s
         # A trap a rule watches counts every time the device sends it: identical content is not
-        # the same reception. Only a retransmission (same request id and uptime) is skipped.
+        # the same reception. Only a retransmission (same request id and uptime) is skipped. The
+        # same holds for a linkDown, which may be a new fall with identical content.
         watched = (d.trap_oid or "") in trap_engine.watched_oids(self.rules)
-        if watched:
+        down = link_key is not None and d.trap_oid == traps.LINK_DOWN
+        if watched or down:
             sent = (node_id, d.request_id, d.uptime, sig)
             seen = self.received.get(sent)
             if seen is not None and now - seen < max(window, 60):
@@ -270,6 +279,7 @@ class TrapPipeline:
             if len(self.received) >= MAX_DEDUP:
                 self.received.pop(next(iter(self.received)))
             self.received[sent] = now
+        new_fall = False
         if (
             not watched
             and entry is not None
@@ -277,14 +287,22 @@ class TrapPipeline:
             and now - entry.first < window
             and not transition
         ):
-            entry.count += 1
-            self.stats.duplicates += 1
-            return
+            if (
+                link_key is None
+                or not down
+                or await self._fell_again(
+                    db, node_id, link_key[1], datetime.fromtimestamp(dg.at, UTC)
+                )
+            ):
+                entry.count += 1
+                self.stats.duplicates += 1
+                return
+            new_fall = True  # nothing stands for this port any more: it fell again
         name = self._name(index, d.trap_oid)
         if len(self.dedup) >= MAX_DEDUP and key not in self.dedup:
             self.dedup.pop(next(iter(self.dedup)))
             self.loss_at = now
-        if entry is None or not transition:
+        if entry is None or not (transition or new_fall):
             self.dedup[key] = DedupEntry(now, 0, node_id, d.trap_oid or "", name)
         if link_key and dg.at >= self.link_state.get(link_key, ("", 0))[1]:
             if len(self.link_state) >= MAX_DEDUP and link_key not in self.link_state:
@@ -351,59 +369,107 @@ class TrapPipeline:
                 self.loss_at = now
                 log.warning("trap_rule_failed", error=type(exc).__name__)
         if d.trap_oid in (traps.LINK_DOWN, traps.LINK_UP):
-            await self._link(db, d, node_id, label)
+            await self._link(db, d, node_id, label, datetime.fromtimestamp(dg.at, UTC))
 
-    async def _link(self, db: AsyncSession, d: traps.Decoded, node_id: int, label: str) -> None:
+    async def _standing(
+        self, db: AsyncSession, node_id: int, ifindex: int
+    ) -> tuple[NodeComponent | None, str, list[Alert]]:
+        """The port the catalog gives this ifIndex today, its name and every open link alert of
+        the ifIndex, locked until the batch commits (the evaluator re-reads before closing)."""
+        found = await link_port.interfaces(db, node_id, str(ifindex))
+        comp = found[0] if len(found) == 1 else None
+        name = comp.key if comp else link_port.unnamed(ifindex)
+        base = f"trap:{node_id}:link:{ifindex}"
+        rows = await db.scalars(
+            select(Alert)
+            .where(
+                (Alert.dedup_key == base) | Alert.dedup_key.startswith(f"{base}:"),
+                Alert.state.in_(service.OPEN_STATES),
+            )
+            .order_by(Alert.id)
+            .with_for_update()
+        )
+        return comp, name, list(rows)
+
+    async def _covered(
+        self, db: AsyncSession, node_id: int, ifindex: int, comp: NodeComponent | None
+    ) -> bool:
+        """Is the poller already alerting this interface?"""
+        if comp is None:
+            return False
+        items = await db.scalars(
+            select(CatalogItem.id).where(
+                CatalogItem.node_id == node_id,
+                CatalogItem.component_id == comp.id,
+                CatalogItem.metric_key == link_port.METRIC,
+                CatalogItem.gone_at.is_(None),
+            )
+        )
+        for item in items:
+            if await service.get_open(db, item_key(item, link_port.METRIC)):
+                return True
+        return False
+
+    async def _fell_again(self, db: AsyncSession, node_id: int, ifindex: int, at: datetime) -> bool:
+        """A linkDown that repeats one inside the de-duplication window: True when an open alert
+        already stands for that port (it groups the repetition and moves its time)."""
+        comp, name, standing = await self._standing(db, node_id, ifindex)
+        mine = [a for a in standing if a.detail.get("interface") == name]
+        for alert in mine:
+            self._seen_down(alert, at)
+        return bool(mine) or await self._covered(db, node_id, ifindex, comp)
+
+    @staticmethod
+    def _seen_down(alert: Alert, at: datetime) -> None:
+        if at >= link_port.down_at(alert):
+            alert.detail = {**alert.detail, "down_at": at.isoformat()}
+        alert.last_seen_at = max(alert.last_seen_at, at)
+
+    async def _link(
+        self,
+        db: AsyncSession,
+        d: traps.Decoded,
+        node_id: int,
+        label: str,
+        at: datetime | None = None,
+    ) -> None:
         """linkDown opens an alert, linkUp closes it (unless the poller already covers it)."""
         ifindex = traps.interface_index(d)
         if ifindex is None:
             return
-        comp = (
-            await db.execute(
-                select(NodeComponent.key).where(
-                    NodeComponent.node_id == node_id,
-                    NodeComponent.kind == "interface",
-                    NodeComponent.snmp_index == str(ifindex),
-                    NodeComponent.valid_to.is_(None),
-                )
-            )
-        ).scalar_one_or_none()
-        ifname = comp or f"ifIndex {ifindex}"
-        key = f"trap:{node_id}:link:{ifindex}"
+        at = at or datetime.now(UTC)
+        comp, name, standing = await self._standing(db, node_id, ifindex)
+        mine = [a for a in standing if a.detail.get("interface") == name]
         if d.trap_oid == traps.LINK_UP:
-            alert = await service.get_open(db, key)
-            if alert is not None:
+            # a linkUp of the ifIndex says nothing about an interface that no longer has it
+            for alert in mine:
                 await service.resolve(db, alert, by="auto", reason=alert_closure.LINK_UP)
                 self.stats.alerts_resolved += 1
             return
-        # the poller may already be alerting this interface: do not double-alert
-        covered = (
-            await db.execute(
-                text(
-                    "SELECT c.id FROM catalog_item c "
-                    "JOIN node_component n ON n.id = c.component_id "
-                    "WHERE c.node_id = :n AND c.metric_key = 'if.oper_status' "
-                    "AND c.gone_at IS NULL AND n.snmp_index = :i LIMIT 1"
-                ),
-                {"n": node_id, "i": str(ifindex)},
-            )
-        ).scalar_one_or_none()
-        if covered is not None and await service.get_open(db, item_key(covered, "if.oper_status")):
+        if mine:  # down again while open: the same incident, and a later time to read past
+            for alert in mine:
+                self._seen_down(alert, at)
             return
-        standing = await service.get_open(db, key)
-        if standing is not None:  # down again: only a reading after this one can close it
-            standing.last_seen_at = datetime.now(UTC)
-            return
-        alert = await service.open_alert(
+        if await self._covered(db, node_id, ifindex, comp):
+            return  # the poller already alerts this interface: do not double-alert
+        base = f"trap:{node_id}:link:{ifindex}"
+        taken = any(a.dedup_key == base for a in standing)  # by an interface that had the index
+        opened = await service.open_alert(
             db,
-            dedup_key=key,
+            dedup_key=f"{base}:{comp.id if comp else 'unknown'}" if taken else base,
             source="trap",
             severity="critical",
-            title=f"Trap linkDown — {label} {ifname}",
+            title=f"Trap linkDown — {label} {name}",
             node_id=node_id,
-            detail={"trap": "linkDown", "ifindex": ifindex, "interface": ifname},
+            detail={
+                "trap": "linkDown",
+                "ifindex": ifindex,
+                "interface": name,
+                "component_id": comp.id if comp else None,
+                "down_at": at.isoformat(),
+            },
         )
-        if alert is not None:
+        if opened is not None:
             self.stats.alerts_opened += 1
 
     # --- periodic --------------------------------------------------------------------------

@@ -3,6 +3,9 @@
 evaluator and the real trap pipeline: what closes an alarm is a reading that proves the recovery,
 never silence, an error or the hysteresis of a rule that did not open it."""
 
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -19,8 +22,11 @@ from tests.integration.test_alert_scenarios import (
     values,
 )
 from tests.integration.test_poller import OPER, RX, FakeDevice, _poll
+from tests.integration.test_trapd import dgram
 from ztnms.core import dashboard
+from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
+from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Alert, AlertRule, MonitoredItem, Node, NodeComponent
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import brief, chat, tools
@@ -153,8 +159,6 @@ async def test_a_gap_without_readings_restarts_the_minimum_duration(
 
 
 def _wall() -> float:
-    import time
-
     return time.time()
 
 
@@ -638,3 +642,133 @@ async def _trap(fac: Factory, pipe: TrapPipeline, node_id: int, *, up: bool) -> 
         assert node is not None
         await pipe._link(db, decoded, node_id, node.label)
         await db.commit()
+
+
+# --- a fall, a recovery and a second fall (ADR-091) --------------------------------------------
+
+
+class FallsWhileRead(FakeDevice):
+    """The port falls after the device answered and before the poller stores that answer."""
+
+    after_answer: Callable[[], Awaitable[None]] | None = None
+
+    async def __call__(self, job: runner.NodeJob) -> runner.Reading:
+        reading = await super().__call__(job)
+        if self.after_answer is not None:
+            trap, self.after_answer = self.after_answer, None
+            await trap()
+        return reading
+
+
+async def test_a_reading_asked_before_the_trap_and_stored_after_it_closes_nothing(
+    fac: Factory, settings: Settings
+) -> None:
+    node_id, ids = await _setup(fac)
+    await _port(fac, node_id, ids)
+    pipe = TrapPipeline(fac, settings)
+    device = FallsWhileRead()
+    run = Run(fac, settings, device)
+    device.after_answer = lambda: _trap(fac, pipe, node_id, up=False)
+    await run.read(**{OPER: 1})  # «up», asked before the trap
+    key = f"trap:{node_id}:link:1"
+    alert = await _by_key(fac, key)
+    assert alert.state == "active"
+    async with fac() as db:
+        mon = await db.scalar(
+            select(MonitoredItem).where(MonitoredItem.catalog_item_id == ids["if.oper_status"])
+        )
+        assert mon is not None
+        assert mon.last_at < datetime.fromisoformat(alert.detail["down_at"])
+    assert (await _said(fac, alert.id)).state == "unknown"
+    await run.read(**{OPER: 1})  # asked after it
+    assert (await _by_key(fac, key)).state == "resolved"
+
+
+async def test_a_reused_ifindex_keeps_the_alarm_and_is_said(
+    fac: Factory, settings: Settings
+) -> None:
+    node_id, ids = await _setup(fac)
+    first = await _port(fac, node_id, ids)
+    pipe = TrapPipeline(fac, settings)
+    run = Run(fac, settings)
+    await _trap(fac, pipe, node_id, up=False)
+    key = f"trap:{node_id}:link:1"
+    alert = await _by_key(fac, key)
+    # a rediscovery: the interface moved to ifIndex 9 and another one now has ifIndex 1
+    async with fac() as db:
+        await db.execute(
+            text("UPDATE node_component SET snmp_index = '9' WHERE id = :c"), {"c": first}
+        )
+        await db.commit()
+    await _port(fac, node_id, ids, "1", "Vlanif999")  # the polled item now reads this one
+    await run.read(**{OPER: 1})
+    assert (await _by_key(fac, key)).state == "active"
+    said = await _said(fac, alert.id)
+    assert said.state == "unknown"
+    assert "el ifIndex 1 era de GigabitEthernet0/0/1" in said.now
+    assert "Vlanif999" in said.now
+    await _trap(fac, pipe, node_id, up=True)  # a linkUp of the new owner of the index
+    assert (await _by_key(fac, key)).state == "active"
+    await _trap(fac, pipe, node_id, up=False)  # and its own fall is its own alarm
+    async with fac() as db:
+        rows = (
+            await db.scalars(select(Alert).where(Alert.node_id == node_id, Alert.source == "trap"))
+        ).all()
+    assert sorted(a.detail["interface"] for a in rows if a.state == "active") == [
+        "GigabitEthernet0/0/1",
+        "Vlanif999",
+    ]
+
+
+async def test_down_recovered_down_again_within_the_window_and_repeats_grouped(
+    fac: Factory, settings: Settings
+) -> None:
+    node_id, ids = await _setup(fac)
+    await _port(fac, node_id, ids, "3", "GigabitEthernet0/0/3")
+    async with fac() as db:
+        await inv.save_credential(
+            db, SecretBox(settings.secret_key), credential=None, name="tp-trap",
+            version=inv.SnmpVersion.V2C, community="zt-trap-lab", use_for_traps=True,
+        )  # fmt: skip
+        await db.commit()
+    pipe = TrapPipeline(fac, settings)
+    run = Run(fac, settings)
+    key = f"trap:{node_id}:link:3"
+
+    async def alarms() -> list[Alert]:
+        async with fac() as db:
+            return list(
+                await db.scalars(select(Alert).where(Alert.dedup_key == key).order_by(Alert.id))
+            )
+
+    try:
+        assert settings.trap_dedup_s == 30
+        started = time.monotonic()
+        await pipe.refresh(force=True)
+        first_fall = dgram(ip=HOST)
+        await pipe.process([first_fall])
+        assert [a.state for a in await alarms()] == ["active"]
+        # repeated while open: one incident, with the time of the last repetition
+        await run.read(**{OPER: 2})
+        again = dgram(ip=HOST)
+        await pipe.process([again, dgram(ip=HOST)])
+        (only,) = await alarms()
+        assert datetime.fromisoformat(only.detail["down_at"]).timestamp() >= again.at - 0.001
+        assert pipe.stats.duplicates == 2
+        await run.ev.run_once()  # the reading before the repetition proves nothing
+        assert [a.state for a in await alarms()] == ["active"]
+        await run.read(**{OPER: 1})
+        assert [a.state for a in await alarms()] == ["resolved"]
+        # a retransmission of an old notification is not a new fall
+        await pipe.process([replace(first_fall, at=time.time())])
+        assert [a.state for a in await alarms()] == ["resolved"]
+        # a new linkDown inside the window opens a new alarm
+        await pipe.process([dgram(ip=HOST)])
+        assert [a.state for a in await alarms()] == ["resolved", "active"]
+        await pipe.process([dgram(ip=HOST)])  # ...and its repetitions are grouped again
+        assert [a.state for a in await alarms()] == ["resolved", "active"]
+        assert time.monotonic() - started < settings.trap_dedup_s
+    finally:
+        async with fac() as db:
+            await db.execute(text("DELETE FROM snmp_credential WHERE name = 'tp-trap'"))
+            await db.commit()

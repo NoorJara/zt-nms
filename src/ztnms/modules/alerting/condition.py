@@ -18,7 +18,7 @@ from ztnms.core.alert_rules import RANK, Current, Rule, decide
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node
 from ztnms.core.series_enums import HEALTHY
 from ztnms.modules.alerting import evaluator as ev
-from ztnms.modules.alerting import holding
+from ztnms.modules.alerting import holding, link_port
 from ztnms.modules.alerting import rules as ar
 from ztnms.modules.discovery.profiles import Catalog, default_profiles_dir, load_catalog
 
@@ -115,19 +115,15 @@ async def _state_at(db: AsyncSession, item_id: int, at: datetime) -> tuple[datet
 
 
 async def _later_reading(db: AsyncSession, alert: Alert) -> str:
-    """For a linkUp: whether a reading taken after it confirms what the device notified."""
+    """For a linkUp: whether a reading asked after it confirms what the device notified."""
     assert alert.resolved_at is not None  # noqa: S101 - the caller checked
-    index = ev.link_trap_index(alert)
-    found = (
-        await ev.port_reading(db, alert.node_id, index)
-        if index is not None and alert.node_id is not None
-        else None
-    )
-    mon = found[0] if found else None
+    port = await link_port.of_alert(db, alert)
+    mon = port.reading[0] if port.reading else None
     if mon is None or mon.last_at is None or mon.last_at <= alert.resolved_at or mon.last_error:
-        return "No consta una lectura posterior del puerto que lo confirme."
+        why = f" ({port.problem})" if port.problem else ""
+        return f"No consta una lectura posterior del puerto que lo confirme{why}."
     state = _clip(mon.last_text or mon.last_value)
-    if mon.last_text in HEALTHY[ev.LINK_METRIC]:
+    if mon.last_text in HEALTHY[link_port.METRIC]:
         return f"Una lectura posterior lo confirma: puerto «{state}», {_at(mon.last_at)}."
     return f"La lectura posterior no lo confirma: puerto «{state}», {_at(mon.last_at)}."
 
@@ -146,7 +142,7 @@ async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> C
             "confirmada.",
         )
     if how == "notified":
-        link = ev.link_trap_index(alert) is not None
+        link = link_port.trap_index(alert) is not None
         told = (
             "El equipo notificó que el enlace volvió"
             if link
@@ -375,26 +371,33 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
     return _numeric(item, mon, rules, found.rule, previous, first, alert)
 
 
-async def _of_link(db: AsyncSession, alert: Alert, index: str, now: datetime) -> Condition:
-    found = await ev.port_reading(db, alert.node_id, index) if alert.node_id is not None else None
+async def _of_link(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
+    port = await link_port.of_alert(db, alert)
+    down = link_port.down_at(alert)
     base = "No consta un trap linkUp"
-    if found is None:
+    if port.problem:
         return Condition(
             "unknown",
-            f"No se puede saber desde el {_at(alert.last_seen_at)}: {base.lower()} y el estado de "
-            "este puerto no se monitorea.",
+            f"No se puede saber desde el {_at(down)}: {port.problem}, así que ninguna lectura "
+            f"cierra la alarma. {base}.",
         )
-    mon, item = found
+    if port.reading is None:
+        return Condition(
+            "unknown",
+            f"No se puede saber desde el {_at(down)}: {base.lower()} y el estado de este puerto "
+            "no se monitorea.",
+        )
+    mon, item = port.reading
     why = ev.unreadable(mon, now.timestamp())
-    if why is not None or mon.last_at is None or mon.last_at <= alert.last_seen_at:
+    if why is not None or mon.last_at is None or mon.last_at <= down:
         read = (
             _unreadable_words(mon, item.unit, why)
             if why is not None
-            else f"No se puede saber desde el {_at(alert.last_seen_at)}: no hay una lectura del "
-            "puerto posterior al último linkDown."
+            else f"No se puede saber desde el {_at(down)}: no hay una consulta del puerto "
+            "iniciada después del último linkDown."
         )
         return Condition("unknown", f"{read} {base}.")
-    if mon.last_text in HEALTHY[ev.LINK_METRIC]:
+    if mon.last_text in HEALTHY[link_port.METRIC]:
         return Condition(
             "recovered",
             f"La lectura del {_at(mon.last_at)} muestra el puerto «{_clip(mon.last_text)}». El "
@@ -412,9 +415,8 @@ async def assess(db: AsyncSession, alert: Alert, now: datetime) -> Condition | N
     say of an open metric or linkDown alert. None for the open families judged elsewhere."""
     if alert.state == "resolved" and alert.resolved_at is not None:
         return await of_closed(db, alert)
-    index = ev.link_trap_index(alert)
-    if index is not None:
-        return await _of_link(db, alert, index, now)
+    if link_port.trap_index(alert) is not None:
+        return await _of_link(db, alert, now)
     if alert.source == "rule" and alert.item_id is not None:
         return await _of_item(db, alert, now)
     return None

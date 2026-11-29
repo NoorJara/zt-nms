@@ -76,11 +76,13 @@ async def update_last(
     rows: Sequence[tuple[int, float | None, str | None, str | None]],
     *,
     poll_slots: dict[int, datetime] | None = None,
+    read_at: datetime | None = None,
 ) -> None:
     """Set the last reading of monitored items: (monitored_id, value, text, error).
 
     A row with no value and no error only marks the item as polled (a counter's first sample has
-    no rate yet)."""
+    no rate yet). ``at`` is when it was polled; ``read_at`` when the values were asked, which is
+    what dates them (ADR-091)."""
     if not rows:
         return
     await db.execute(
@@ -93,7 +95,7 @@ async def update_last(
             " last_text = CASE WHEN u.val IS NOT NULL OR u.txt IS NOT NULL"
             "                  THEN u.txt ELSE m.last_text END,"
             " last_at = CASE WHEN u.val IS NOT NULL OR u.txt IS NOT NULL"
-            "               THEN :t ELSE m.last_at END,"
+            "               THEN :r ELSE m.last_at END,"
             " last_error = u.err "
             "FROM unnest(CAST(:ids AS int[]), CAST(:vals AS float8[]), "
             "            CAST(:txts AS text[]), CAST(:errs AS text[]), "
@@ -102,6 +104,7 @@ async def update_last(
         ),
         {
             "t": at,
+            "r": read_at or at,
             "ids": [r[0] for r in rows],
             "vals": [r[1] for r in rows],
             "txts": [r[2] for r in rows],

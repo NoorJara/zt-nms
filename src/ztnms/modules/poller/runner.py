@@ -566,10 +566,13 @@ async def store(
         sql_started = time.monotonic()
         res.sql_started_at = datetime.now(UTC)
         res.pool_ms = (sql_started - checkout) * 1000
-        await series.write_samples(db, at, res.numeric)
+        # a reading is dated when it was asked: nothing it says is newer than that (ADR-091).
+        # ``at`` stays the time of this write (last_polled_at).
+        read_at = res.started_at or at
+        await series.write_samples(db, read_at, res.numeric)
         previous = await series.last_status(db, [s[0] for s in res.states])
         changed = [(i, name) for i, _m, _metric, name in res.states if previous.get(i) != name]
-        await series.write_status(db, at, changed)
+        await series.write_status(db, read_at, changed)
         await notify(db, "poller_round", str(res.node_id))  # wakes the alert evaluator on commit
         node = await db.get(Node, res.node_id)
         if node is not None and res.kind == "snmp":  # a CLI read says nothing of the node's state
@@ -608,7 +611,7 @@ async def store(
                 if res.next_due_at is None or next_due < res.next_due_at:
                     res.next_due_at = next_due
                 res.coalesced += skipped
-        await series.update_last(db, at, res.last, poll_slots=slots)
+        await series.update_last(db, at, res.last, poll_slots=slots, read_at=read_at)
         await db.flush()
         commit_started = time.monotonic()
         res.sql_ms = (commit_started - sql_started) * 1000
