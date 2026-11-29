@@ -118,6 +118,19 @@ async def get_open(db: AsyncSession, dedup_key: str) -> Alert | None:
     ).scalar_one_or_none()
 
 
+async def opening_rule(db: AsyncSession, alert: Alert) -> str | None:
+    """The rule that opened the alert: ``rule_key`` moves when its severity changes, while the
+    thresholds the alert keeps are those of the opening."""
+    found = await db.execute(
+        text(
+            "SELECT payload->>'rule' FROM alert_event WHERE alert_id = :a AND kind = 'opened' "
+            "ORDER BY time, id LIMIT 1"
+        ),
+        {"a": alert.id},
+    )
+    return found.scalar_one_or_none() or alert.rule_key
+
+
 async def change_severity(
     db: AsyncSession,
     alert: Alert,

@@ -15,7 +15,7 @@ from typing import Any
 from ztnms.core.models import Alert, TrapRule
 from ztnms.modules.ai import diagnosis, reach, safety, tools
 from ztnms.modules.ai.model import FRESH_S
-from ztnms.modules.alerting import condition, link_port, trap_engine, trap_rules, trap_view
+from ztnms.modules.alerting import condition, link_port, service, trap_engine, trap_rules, trap_view
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,7 +227,7 @@ async def _from_rule(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> 
     if found.component is not None:
         what += f", interfaz {safety.clean(found.component.key)}"
     brief.say("what", "Qué", what + ".")
-    opened_by = await condition.opening_rule(ctx.db, alert)
+    opened_by = await service.opening_rule(ctx.db, alert)
     said = f"El {_at(alert.opened_at)}, por la regla {opened_by or 'no registrada'}"
     if detail.get("trigger") is not None:
         unit = f" {safety.clean(str(detail['unit']))}" if detail.get("unit") else ""

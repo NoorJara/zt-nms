@@ -51,15 +51,18 @@ def meets(
     return value >= limit if held["op"] == "lt" else value <= limit
 
 
-def inferred(alert: Alert, rules: Sequence[Rule]) -> Holding | None:
-    """For an alert opened before the criterion was kept: only if the rule that holds it still
-    exists and still says what the alert saved when it opened."""
+def inferred(alert: Alert, rules: Sequence[Rule], opened_by: str | None) -> Holding | None:
+    """For an alert opened before the criterion was kept. It saved only the thresholds of the rule
+    that opened it, so the criterion is known only if that same rule still holds the alert and
+    still says them. A numeric alert that moved to another rule, or saved nothing, has no
+    criterion that can be verified; a state rule (``not_healthy``) has no thresholds to move."""
     mine = next((r for r in rules if r.key == alert.rule_key), None)
     if mine is None:
         return None
-    saved = (alert.detail.get("trigger"), alert.detail.get("recover"))
-    if saved != (None, None) and not any((r.trigger, r.recover) == saved for r in rules):
-        return None
+    if mine.op != "not_healthy":
+        saved = (alert.detail.get("trigger"), alert.detail.get("recover"))
+        if opened_by != mine.key or (mine.trigger, mine.recover) != saved:
+            return None
     return snapshot(rules, mine, alert.severity)
 
 

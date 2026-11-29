@@ -26,6 +26,7 @@ from tests.integration.test_alert_scenarios import (
 )
 from tests.integration.test_poller import OPER, RX, FakeDevice, _poll
 from tests.integration.test_trapd import dgram
+from ztnms.core import alert_closure as closure
 from ztnms.core import dashboard
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
@@ -33,7 +34,7 @@ from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node, NodeComponent
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import brief, chat, diagnosis, tools
-from ztnms.modules.alerting import condition, traps
+from ztnms.modules.alerting import condition, service, traps
 from ztnms.modules.alerting.evaluator import Evaluator
 from ztnms.modules.alerting.trapd import TrapPipeline
 from ztnms.modules.poller import runner
@@ -422,7 +423,7 @@ async def test_a_critical_alarm_says_what_closes_it_and_which_rule_opened_it(
     now = (await _alerts(fac, node_id))["optic.rx_power:active"]
     assert (now.severity, now.rule_key) == ("warning", "default:optic-rx-low")
     async with fac() as db:
-        assert await condition.opening_rule(db, now) == "default:optic-rx-lost"
+        assert await service.opening_rule(db, now) == "default:optic-rx-lost"
 
 
 # --- why it was closed (ADR-091) ---------------------------------------------------------------
@@ -1017,3 +1018,69 @@ async def test_a_fall_older_than_the_catalog_closes_by_link_up_only(
     assert closed.now.startswith("El equipo notificó que el enlace volvió")
     assert "No consta una lectura posterior del puerto que lo confirme" in closed.now
     assert "el catálogo no sabía qué interfaz era" in closed.now
+
+
+# --- alerts opened before the criterion was kept (ADR-091 addendum) -----------------------------
+
+
+async def _as_before(fac: Factory, alert_id: int) -> None:
+    async with fac() as db:
+        alert = await db.get(Alert, alert_id)
+        assert alert is not None
+        alert.detail = {k: v for k, v in alert.detail.items() if k != "holding"}
+        await db.commit()
+
+
+async def test_an_old_alarm_does_not_borrow_the_thresholds_of_another_rule(
+    fac: Factory, settings: Settings
+) -> None:
+    twin = _own(-20, -19)  # another rule with the thresholds the alert saved
+    twin.severity, twin.name = "critical", "otra"
+    run, alert_id, _ = await _low_rx(fac, settings, _own(), twin)
+    async with fac() as db:
+        alert = await db.get(Alert, alert_id)
+        assert alert is not None
+        warning = (await db.scalars(select(AlertRule).where(AlertRule.severity == "warning"))).one()
+        alert.severity, alert.rule_key = "warning", f"db:{warning.id}"
+        alert.detail = {**alert.detail, "trigger": -20.0, "recover": -19.0}
+        warning.trigger, warning.recover = -26, -25
+        await db.commit()
+    await _as_before(fac, alert_id)
+    await run.read(**rx(-19.5))  # never past the -19 saved at opening
+    assert await _reason(fac, alert_id) == closure.NO_CRITERION
+
+
+@pytest.mark.parametrize("before", [[], [-32.0, -24.0]])
+async def test_an_old_alarm_held_by_its_untouched_opening_rule_still_recovers(
+    fac: Factory, settings: Settings, before: list[float]
+) -> None:
+    run, alert_id, _ = await _low_rx(fac, settings)
+    for value in before:  # worse and back to the rule that opened it
+        await run.read(**rx(value))
+    await _as_before(fac, alert_id)
+    await run.read(**rx(-18))
+    assert await _reason(fac, alert_id) == closure.RECOVERED
+
+
+async def test_an_old_alarm_that_moved_to_another_rule_claims_nothing(
+    fac: Factory, settings: Settings
+) -> None:
+    node_id, ids = await _setup(fac)
+    await _in_dbm(fac, ids)
+    run = Run(fac, settings)
+    await run.read(**rx(-32))  # opened by «lost»; it keeps only that rule's thresholds
+    alert = (await _alerts(fac, node_id))["optic.rx_power:active"]
+    await run.read(**rx(-24))  # now held by «low», whose thresholds of then were never saved
+    await _as_before(fac, alert.id)
+    await run.read(**rx(-18))
+    assert await _reason(fac, alert.id) == closure.NO_CRITERION
+
+
+async def test_an_old_state_alarm_recovers_by_its_state(fac: Factory, settings: Settings) -> None:
+    node_id, _ = await _setup(fac)
+    run = Run(fac, settings)
+    await run.read(**{OPER: 2})
+    alert = (await _alerts(fac, node_id))["if.oper_status:active"]
+    await _as_before(fac, alert.id)
+    await run.read(**{OPER: 1})
+    assert await _reason(fac, alert.id) == closure.RECOVERED

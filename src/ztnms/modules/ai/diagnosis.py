@@ -45,7 +45,7 @@ from ztnms.modules.ai.model import (
     Report,
     verify,
 )
-from ztnms.modules.alerting import condition, trap_engine, trap_view
+from ztnms.modules.alerting import condition, service, trap_engine, trap_view
 
 MAX_HITS = 20
 MAX_PAGES = 4
@@ -438,7 +438,7 @@ def node_state_words(alert: Alert) -> str:
 
 async def rule_why(ctx: tools.Ctx, report: Report, alert: Alert) -> dict[str, Any]:
     """Why a metric rule opened it, from what the alarm itself keeps."""
-    opened_by = await condition.opening_rule(ctx.db, alert)
+    opened_by = await service.opening_rule(ctx.db, alert)
     line = f"La abrió la regla {opened_by or 'no registrada'}."
     if reach.is_node_alarm(alert):
         line = f"La abrió la regla {opened_by or 'no registrada'} {node_state_words(alert)}."

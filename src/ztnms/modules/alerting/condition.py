@@ -20,6 +20,7 @@ from ztnms.core.series_enums import HEALTHY
 from ztnms.modules.alerting import evaluator as ev
 from ztnms.modules.alerting import holding, link_port
 from ztnms.modules.alerting import rules as ar
+from ztnms.modules.alerting.service import opening_rule
 from ztnms.modules.discovery.profiles import Catalog, default_profiles_dir, load_catalog
 
 State = Literal["ongoing", "recovered", "notified", "unknown", "closed"]
@@ -94,19 +95,6 @@ async def _closing(db: AsyncSession, alert: Alert) -> dict[str, Any]:
         {"a": alert.id},
     )
     return dict(found.scalar_one_or_none() or {})
-
-
-async def opening_rule(db: AsyncSession, alert: Alert) -> str | None:
-    """The rule that opened the alert: ``rule_key`` moves when its severity changes, while the
-    thresholds the alert keeps are those of the opening."""
-    found = await db.execute(
-        text(
-            "SELECT payload->>'rule' FROM alert_event WHERE alert_id = :a AND kind = 'opened' "
-            "ORDER BY time, id LIMIT 1"
-        ),
-        {"a": alert.id},
-    )
-    return found.scalar_one_or_none() or alert.rule_key
 
 
 async def _opening_value(db: AsyncSession, alert: Alert) -> float | None:
@@ -350,7 +338,9 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
     value = None if stateful else mon.last_value
     words = mon.last_text if stateful else None
     shown = words if stateful else (None if value is None else _number(value, item.unit))
-    held = alert.detail.get("holding") or holding.inferred(alert, rules)
+    held = alert.detail.get("holding") or holding.inferred(
+        alert, rules, await opening_rule(db, alert)
+    )
     done = holding.changes(held, rules, operator, item.metric_key) if held else []
     if not rules:
         what = "; ".join(done) or "ya no hay una regla vigente para esta alarma"
@@ -474,4 +464,4 @@ async def of_closed(db: AsyncSession, alert: Alert) -> Condition:
     return await _closed(db, alert, item)
 
 
-__all__ = ["Condition", "assess", "of_closed", "opening_rule"]
+__all__ = ["Condition", "assess", "of_closed"]

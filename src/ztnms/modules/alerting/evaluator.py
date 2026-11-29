@@ -342,7 +342,9 @@ class Evaluator:
     ) -> None:
         """No rule in force holds the alert any more: say whether the reading recovered it or
         the configuration let it go."""
-        held = alert.detail.get("holding") or holding.inferred(alert, rules)
+        held = alert.detail.get("holding") or holding.inferred(
+            alert, rules, await service.opening_rule(db, alert)
+        )
         stateful = text_value is not None
         healthy = NODE_HEALTHY if metric == "node.status" else HEALTHY.get(metric)
         if (
