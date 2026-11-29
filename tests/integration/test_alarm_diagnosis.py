@@ -494,6 +494,6 @@ def test_asking_whether_it_goes_on_is_answered_first(settings: Settings) -> None
             assert answer["alert_id"] == alert, question
             said = answer["report"]["summary"]
             assert said.startswith("No se puede saber desde el "), (question, said)
-            assert "-24.3 dBm" in said
+            assert "\N{MINUS SIGN}24,3 dBm" in said
             seen = [o["text"] for o in answer["diagnosis"]["observed"]]
             assert f"Condición técnica: {said}" in seen

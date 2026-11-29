@@ -1,4 +1,5 @@
 # ruff: noqa: F811 - the imported fixture is the parameter of every test
+# ruff: noqa: RUF001 - the screens write a real minus sign
 """Opening, re-evaluation and recovery of alarms, through the real poller store, the real
 evaluator and the real trap pipeline: what closes an alarm is a reading that proves the recovery,
 never silence, an error or the hysteresis of a rule that did not open it."""
@@ -29,7 +30,7 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Alert, AlertRule, MonitoredItem, Node, NodeComponent
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import brief, chat, tools
+from ztnms.modules.ai import brief, chat, diagnosis, tools
 from ztnms.modules.alerting import condition, traps
 from ztnms.modules.alerting.evaluator import Evaluator
 from ztnms.modules.alerting.trapd import TrapPipeline
@@ -282,14 +283,20 @@ async def test_the_optic_cycle_says_the_same_the_evaluator_does(
     alert = (await _alerts(fac, node_id))["optic.rx_power:active"]
     first = await _said(fac, alert.id)
     assert first.state == "ongoing"
-    assert first.now.startswith("Sigue baja: -24.3 dBm el ")
-    assert "cierra con -19 dBm o más" in first.now
+    assert first.now.startswith(
+        "RX sigue en −24,3 dBm. Alarma en aviso. Faltan 5,3 dB para alcanzar el cierre en −19 dBm."
+    )
     assert "sin cambio" in (first.trend or "")
 
     steps = [
-        (-26.0, "Empeoró: sigue baja: -26 dBm", "-24.3 dBm"),
-        (-22.0, "Mejoró, pero sigue baja: -22 dBm", "-26 dBm"),
-        (-19.5, "Mejoró, pero sigue baja: -19.5 dBm", "-22 dBm"),  # between -20 and -19
+        (-26.0, "RX empeoró a −26 dBm. Alarma en aviso. Faltan 7 dB", "−24,3 dBm"),
+        (-22.0, "RX mejoró a −22 dBm. Alarma en aviso. Faltan 3 dB", "−26 dBm"),
+        (
+            -19.5,  # between -20 and -19
+            "RX mejoró a −19,5 dBm. Alarma en aviso. Faltan 0,5 dB para alcanzar el cierre en "
+            "−19 dBm.",
+            "−22 dBm",
+        ),
     ]
     for value, head, before in steps:
         await run.read(**rx(value))
@@ -298,8 +305,7 @@ async def test_the_optic_cycle_says_the_same_the_evaluator_does(
         assert said.state == "ongoing"
         assert said.now.startswith(head), said.now
         assert before in (said.trend or "")
-        assert "Al abrir la alarma: -24.3 dBm" in (said.trend or "")
-    assert "Ya no cruza el límite de apertura (-20 dBm)" in said.now
+        assert "Al abrir la alarma: −24,3 dBm" in (said.trend or "")
     assert await _events(fac, alert.id) == ["opened"]
 
     await run.read(**rx(-18))
@@ -308,10 +314,10 @@ async def test_the_optic_cycle_says_the_same_the_evaluator_does(
     assert await _events(fac, alert.id) == ["opened", "resolved"]
     said = await _said(fac, alert.id)
     assert said.state == "recovered"
-    assert said.now.startswith("Recuperación confirmada por sondeo: -18 dBm, lectura del ")
+    assert said.now.startswith("Recuperación confirmada por sondeo: RX −18 dBm, lectura del ")
     assert said.trend is not None
-    assert "Abrió con -24.3 dBm" in said.trend
-    assert "cerró con -18 dBm" in said.trend
+    assert "Abrió con −24,3 dBm" in said.trend
+    assert "cerró con −18 dBm" in said.trend
     assert ids  # the samples of every step stay as the history of the values
     async with fac() as db:
         kept = await db.execute(
@@ -337,13 +343,15 @@ async def test_what_is_said_without_readings_or_without_a_way_to_close(
     said = await _said(fac, alert.id)
     assert said.state == "unknown"
     assert said.now.startswith("No se puede saber desde el ")
-    assert "-24 dBm" in said.now
+    assert "−24 dBm" in said.now
     assert "tiempo de espera agotado" in said.now
+    assert "Alarma en aviso." in said.now
+    assert "Con esa última lectura faltaban 5 dB para el cierre en −19 dBm" in said.now
 
     async with fac() as db:  # a recovered reading the evaluator has not seen yet
         await db.execute(update(MonitoredItem).values(last_error=None, last_value=-10))
         await db.commit()
-    assert "(-10 dBm) cumple el criterio de cierre" in (await _said(fac, alert.id)).now
+    assert "(−10 dBm) cumple el criterio de cierre" in (await _said(fac, alert.id)).now
 
     async with fac() as db:  # the operator removes every rule of this side
         for severity, op in (("warning", "lt"), ("critical", "lt"), ("warning", "gt")):
@@ -403,7 +411,10 @@ async def test_a_critical_alarm_says_what_closes_it_and_which_rule_opened_it(
     await run.read(**rx(-32))  # light lost: critical at once, closes only past the warning's -19
     alert = (await _alerts(fac, node_id))["optic.rx_power:active"]
     assert alert.severity == "critical"
-    assert "cierra con -19 dBm o más" in (await _said(fac, alert.id)).now
+    assert (
+        "RX sigue en −32 dBm. Alarma crítica. Faltan 13 dB para alcanzar el cierre en −19 dBm"
+        in (await _said(fac, alert.id)).now
+    )
     await run.read(**rx(-24))
     now = (await _alerts(fac, node_id))["optic.rx_power:active"]
     assert (now.severity, now.rule_key) == ("warning", "default:optic-rx-low")
@@ -506,7 +517,7 @@ async def test_relaxing_the_threshold_closes_as_a_change_of_configuration(
         await db.commit()
     await run.ev.run_once()  # no new reading needed: the rules changed
     await _check_config(fac, settings, alert_id, "se cambió la regla «RX propia»")
-    assert "-24 dBm" in (await _shown(fac, settings, alert_id))["home"]
+    assert "−24 dBm" in (await _shown(fac, settings, alert_id))["home"]
 
 
 async def test_replacing_the_default_rule_by_a_looser_one_is_told(
@@ -565,7 +576,7 @@ async def test_a_reading_that_meets_the_criterion_stays_a_recovery_even_if_rules
     assert await _reason(fac, alert_id) == "recuperación confirmada por sondeo"
     shown = await _shown(fac, settings, alert_id)
     assert shown["activity"].startswith("Recuperación confirmada · ")
-    assert shown["home"].startswith("Recuperación confirmada por sondeo: -15 dBm")
+    assert shown["home"].startswith("Recuperación confirmada por sondeo: RX −15 dBm")
 
 
 async def test_deactivating_the_item_is_told_as_that_action(
@@ -772,3 +783,48 @@ async def test_down_recovered_down_again_within_the_window_and_repeats_grouped(
         async with fac() as db:
             await db.execute(text("DELETE FROM snmp_credential WHERE name = 'tp-trap'"))
             await db.commit()
+
+
+# --- the optic, in the operator's words (ADR-091, finding 7) ------------------------------------
+
+
+async def test_home_and_chat_say_the_rx_the_severity_and_what_is_missing(
+    fac: Factory, settings: Settings
+) -> None:
+    run, alert_id, _ = await _low_rx(fac, settings)
+    await run.read(**rx(-22))
+    await run.read(**rx(-19.5))
+    wanted = (
+        "RX mejoró a −19,5 dBm. Alarma en aviso. Faltan 0,5 dB para alcanzar el cierre en −19 dBm."
+    )
+    shown = await _shown(fac, settings, alert_id)
+    assert shown["home"].startswith(wanted)
+    assert f"Condición técnica: {wanted}" in shown["chat"]
+    async with fac() as db:
+        alert = await db.get(Alert, alert_id)
+        assert alert is not None
+        assert alert.severity == "warning"
+        ctx = tools.Ctx(
+            db, UserRole.ADMIN,
+            {"alerting.view": UserRole.VIEWER, "core.inventory.view": UserRole.VIEWER},
+            frozenset({"alerting", "ai"}), settings=settings,
+        )  # fmt: skip
+        found = await diagnosis.subject(ctx, alert)
+        answer = await diagnosis.diagnose(ctx, None, found, "¿sigue baja?", model=False)
+        assert answer.summary.startswith(wanted)
+        trend = next(x.text for x in (await brief.of_alert(ctx, alert)).lines if x.key == "trend")
+    assert "mejoró: −22 dBm" in trend
+
+
+async def test_a_reading_exactly_at_the_limit_closes_and_just_short_of_it_does_not(
+    fac: Factory, settings: Settings
+) -> None:
+    run, alert_id, _ = await _low_rx(fac, settings)
+    await run.read(**rx(-19.01))
+    said = await _said(fac, alert_id)
+    assert said.state == "ongoing"
+    assert "Faltan 0,01 dB para alcanzar el cierre en −19 dBm" in said.now
+    await run.read(**rx(-19))
+    closed = await _said(fac, alert_id)
+    assert closed.state == "recovered"
+    assert closed.now.startswith("Recuperación confirmada por sondeo: RX −19 dBm")

@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import alert_closure
-from ztnms.core.alert_rules import RANK, Current, Rule, decide
+from ztnms.core.alert_rules import Current, Rule, decide
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node
 from ztnms.core.series_enums import HEALTHY
 from ztnms.modules.alerting import evaluator as ev
@@ -51,7 +51,38 @@ def _clip(value: object) -> str:
 
 
 def _number(value: float, unit: str | None) -> str:
-    return f"{value:.6g}" + (f" {_clip(unit)}" if unit else "")
+    """As an operator writes it: a real minus sign and a decimal comma."""
+    figure = f"{value:.6g}".replace("-", "\N{MINUS SIGN}").replace(".", ",")
+    return figure + (f" {_clip(unit)}" if unit else "")
+
+
+# what a reading is called in a sentence; anything else is just «la lectura»
+SUBJECTS = {
+    "optic.rx_power": "RX",
+    "optic.tx_power": "TX",
+    "radio.rx_power": "RX de radio",
+    "cpu.usage": "CPU",
+    "mem.usage": "Memoria",
+    "sensor.temperature": "Temperatura",
+    "optic.temperature": "Temperatura del transceptor",
+}
+SEVERITY_WORDS = {"critical": "crítica", "warning": "en aviso", "info": "informativa"}
+
+
+def _subject(item: CatalogItem) -> str:
+    return SUBJECTS.get(item.metric_key, "La lectura")
+
+
+def _severity(alert: Alert) -> str:
+    return f"Alarma {SEVERITY_WORDS.get(alert.severity, alert.severity)}."
+
+
+def _missing(value: float, closes: float, low: bool, unit: str | None) -> tuple[str, str]:
+    """(«Faltan» | «Falta», «0,5 dB»): the distance from a reading to the closing limit."""
+    distance = round(closes - value if low else value - closes, 2)
+    # two levels in dBm are apart by dB
+    unit = "dB" if unit == "dBm" else unit
+    return ("Falta" if distance == 1 else "Faltan"), _number(distance, unit)
 
 
 async def _closing(db: AsyncSession, alert: Alert) -> dict[str, Any]:
@@ -194,7 +225,7 @@ async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> C
             f"Abrió con {_number(first, item.unit)} el {_at(alert.opened_at)} y cerró con "
             f"{_number(float(value), item.unit)}."
         )
-    said = f"{head}: {_number(float(value), item.unit)}{read}."
+    said = f"{head}: {_subject(item)} {_number(float(value), item.unit)}{read}."
     return Condition("recovered", f"{said} La alarma se cerró sola el {when}.", trend)
 
 
@@ -229,17 +260,9 @@ def _stopped_words(item: CatalogItem, mon: MonitoredItem | None, node: Node | No
     return said
 
 
-def _closes_at(rules: list[Rule], rule: Rule, severity: str) -> float | None:
-    """The reading that closes the alert: every rule of this side that can still hold it (its
-    severity or a lower one, ``decide``) has to recover, so the strictest of their limits."""
-    limits = [
-        r.recover
-        for r in [*rules, rule]
-        if r.op == rule.op and RANK[r.severity] <= RANK[severity] and r.recover is not None
-    ]
-    if not limits:
-        return rule.recover
-    return max(limits) if rule.op == "lt" else min(limits)
+def _closes(rules: list[Rule], rule: Rule, severity: str) -> float | None:
+    """The reading that closes the alert under the rules in force."""
+    return holding.closes_at(holding.snapshot(rules, rule, severity))
 
 
 def _numeric(
@@ -249,31 +272,25 @@ def _numeric(
     assert mon.last_value is not None  # noqa: S101 - a numeric rule fired on it
     assert mon.last_at is not None  # noqa: S101
     value, unit, low = mon.last_value, item.unit, rule.op == "lt"
-    side = "baja" if low else "alta"
-    if item.metric_key.endswith("_errors"):
-        side = "por encima del límite"
-    head = f"Sigue {side}"
     moved = "sin cambio"
     if previous is not None and value != previous[1]:
         worse = value < previous[1] if low else value > previous[1]
-        head = f"Empeoró: sigue {side}" if worse else f"Mejoró, pero sigue {side}"
         moved = "empeoró" if worse else "mejoró"
-    said = f"{head}: {_number(value, unit)} el {_at(mon.last_at)}."
-    closes = _closes_at(rules, rule, alert.severity)
-    if rule.trigger is not None and closes is not None:
-        inside = value >= rule.trigger if low else value <= rule.trigger
-        if inside:
-            said += (
-                f" Ya no cruza el límite de apertura ({_number(rule.trigger, unit)}), pero aún "
-                "no cumple el de recuperación."
-            )
-        word = "más" if low else "menos"
-        said += f" La alarma cierra con {_number(closes, unit)} o {word}."
+    now = _number(value, unit)
+    head = f"sigue en {now}" if moved == "sin cambio" else f"{moved} a {now}"
+    said = f"{_subject(item)} {head}. {_severity(alert)}"
+    closes = _closes(rules, rule, alert.severity)
+    if closes is None:
+        said += " No consta el límite de cierre."
+    else:
+        verb, distance = _missing(value, closes, low, unit)
+        said += f" {verb} {distance} para alcanzar el cierre en {_number(closes, unit)}."
+    said += f" Lectura del {_at(mon.last_at)}."
     parts = []
     if previous is not None:
         parts.append(
             f"Frente a la lectura anterior, {moved}: {_number(previous[1], unit)} "
-            f"({_at(previous[0])}) → {_number(value, unit)} ({_at(mon.last_at)})."
+            f"({_at(previous[0])}) → {now} ({_at(mon.last_at)})."
         )
     else:
         parts.append("No hay una lectura anterior guardada con la que comparar.")
@@ -335,7 +352,20 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
             "revisión, sin que conste una recuperación.",
         )
     if why is not None:
-        return Condition("unknown", _unreadable_words(mon, item.unit, why) + stopped)
+        said = f"{_unreadable_words(mon, item.unit, why)}{stopped} {_severity(alert)}"
+        side = next((r for r in rules if r.key == alert.rule_key), None)
+        closes = _closes(rules, side, alert.severity) if side else None
+        if mon.last_value is not None and mon.last_text is None and side and closes is not None:
+            low = side.op == "lt"
+            short = mon.last_value < closes if low else mon.last_value > closes
+            if short:
+                verb, distance = _missing(mon.last_value, closes, low, item.unit)
+                said += (
+                    f" Con esa última lectura {'faltaba' if verb == 'Falta' else 'faltaban'} "
+                    f"{distance} para el "
+                    f"cierre en {_number(closes, item.unit)}."
+                )
+        return Condition("unknown", said)
     assert mon.last_at is not None  # noqa: S101 - readable
     found = decide(
         rules, value, words, HEALTHY.get(item.metric_key),
@@ -344,10 +374,13 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
     )  # fmt: skip
     if found.action == "resolve":
         if held and holding.meets(held, value, words, HEALTHY.get(item.metric_key)):
+            limit = holding.closes_at(held)
+            to = f" en {_number(limit, item.unit)}" if limit is not None and not stateful else ""
             return Condition(
                 "recovered",
                 f"La lectura del {_at(mon.last_at)} ({_clip(shown)}) cumple el criterio de "
-                "cierre. El evaluador la confirmará y cerrará la alarma en su próxima revisión.",
+                f"cierre{to}. {_severity(alert)} El evaluador la confirmará y cerrará la alarma "
+                "en su próxima revisión.",
             )
         what = "; ".join(done) or alert_closure.NO_CRITERION
         return Condition(

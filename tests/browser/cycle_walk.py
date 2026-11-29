@@ -126,7 +126,7 @@ def main() -> None:
     one = alarm(state, key)
     assert one is not None
     number = one["id"]
-    ok(one["brief"]["Condición técnica"].startswith("Sigue baja"), "opened: «sigue baja»")
+    ok(one["brief"]["Condición técnica"].startswith("RX sigue en"), "opened: «RX sigue en»")
     record("1 abre", state, one, "1-abre")
 
     def step(name: str, shot: str, dbm: float, head: str) -> None:
