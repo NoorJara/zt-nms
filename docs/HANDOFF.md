@@ -29,6 +29,35 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Corrección de los hallazgos 1 a 7 de la revisión (2026-11-29, ADR-091) — en desarrollo, para revisión
+
+Commits: `d2ff9e4` (motivo de cierre), `4fd9667` (linkDown), `389019d` (óptica), `56b18c3` (ajuste del recorrido), `54b580b`
+(prueba). Sin migración, versión, bundle ni despliegue. Demo sin cambios. Desarrollo actualizado (`make up`). Estado por hallazgo:
+[REVISION-ADR-090](REVISION-ADR-090.md).
+
+- **Recorrido aislado** (`scripts/test_alarm_cycle.sh` sobre `56b18c3`; el producto no cambió después): 36 comprobaciones, **0 fallos**,
+  sin errores en los registros. Evidencia local `dist/proofs/alarm-cycle-091/`.
+- **Ejemplo 1, cierre por configuración:** RX en −24,3 dBm, se relajan sus límites y se cierra como «Cierre por configuración»
+  ([resumen](capturas/ciclo-alarmas-091/13-cierre-configuracion.png), [ficha](capturas/ciclo-alarmas-091/13-cierre-configuracion-ficha.png),
+  [actividad](capturas/ciclo-alarmas-091/13-cierre-configuracion-actividad.png)). La regla relajada la inserta el guion en la base
+  aislada, no el formulario web.
+- **Ejemplo 2, recuperación confirmada y segunda caída** (11,6 s entre traps):
+  [primera, recuperada](capturas/ciclo-alarmas-091/8-primera-caida.png), [segunda, abierta](capturas/ciclo-alarmas-091/9-segunda-caida.png),
+  [actividad](capturas/ciclo-alarmas-091/9-segunda-caida-actividad.png). El poller abre además su propia «Interfaz caída» del mismo
+  puerto (la exclusión entre ambas solo se mira al llegar el trap).
+- **Suite completa:** sobre `6f995c3`, **1 fallida** y 1422 pasadas: `test_recent_activity_names_each_thing_by_its_stored_type`
+  esperaba el rótulo del hallazgo 2 (no se había corrido en las focales); corregida la prueba. Sobre `54b580b`: **PASS**, código 0,
+  **1438 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas** (28 min 44 s). Evidencia local `dist/proofs/suite-54b580b/`
+  (`make-test.log` `aef48b70…`, `junit.xml` `51ec9022…`) y `suite-6f995c3/` (la fallida).
+- **#382:** idéntica a la foto previa (fila, 0 eventos, ítems). Las abiertas de dev (#380 a #383) sin cambios.
+- **Cambios de comportamiento a aceptar:** sin ninguna regla vigente la alarma ahora **se cierra** como cambio de configuración (antes
+  quedaba abierta); los cierres antiguos «volvió a su rango normal» se muestran como «Cierre automático», sin afirmar recuperación;
+  `last_at` y las muestras se fechan al iniciar la consulta.
+- **Límites:** un cambio de reglas que deja otras vigentes espera una lectura válida para cerrar; las alarmas abiertas antes de este
+  cambio pueden cerrarse como «no consta el criterio»; la identidad del puerto es la del catálogo (un ifIndex reasignado que el
+  discovery no vio no se detecta); «Última lectura» y la ficha siguen con punto decimal. Datos sintéticos; nada probado con equipos
+  reales. Hallazgos 8 a 10 abiertos. Sin revisión de Antigravity de esta corrección.
+
 ## Ciclo de las alarmas: apertura, reevaluación y recuperación (2026-11-28, ADR-090) — en desarrollo, para revisión
 
 Posterior a `v0.18.0`; commit `9caf10a`, sin migración, versión, bundle ni despliegue. Demo sin cambios. Desarrollo actualizado

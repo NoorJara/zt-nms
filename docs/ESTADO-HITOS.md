@@ -5,7 +5,8 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 
 ## Resumen general
 
-- **En desarrollo, para revisión (2026-11-28, ADR-090, `9caf10a`):** M5/M15, ciclo de apertura, reevaluación y recuperación de alarmas; `make test` y recorrido aislado en verde; sin versión (`HANDOFF.md`).
+- **En desarrollo, para revisión (2026-11-29, ADR-091, `54b580b`):** corregidos los hallazgos 1 a 7 de `REVISION-ADR-090.md`; `make test` y recorrido en verde; sin versión.
+- **Antes (2026-11-28, ADR-090, `9caf10a`):** M5/M15, ciclo de apertura, reevaluación y recuperación de alarmas; `make test` y recorrido aislado en verde; sin versión (`HANDOFF.md`).
 - **Certificada (2026-11-28):** `v0.18.0` (`4549364`), traps con MIB, «por qué se abrió» y «Revisa primero» (ADR-086/087); bundle SHA-256 `b97e8a66…fe76`; suite, instalación limpia, actualización desde 0.17.0 y retorno, proxy, dirección de gestión y caso MAC flapping desde Inicio en verde; **candidato para revisión, sin desplegar**.
 - **Antes (2026-11-27, ADR-086), ahora incluido en `v0.18.0`:** traps explicados con las MIB cargadas, regla desde el trap, «por qué se abrió» y diagnóstico de la alarma de trap con sus fuentes; verificado en laboratorio, **sin versión** (`HANDOFF.md`).
 - **Certificada (2026-11-27):** `v0.17.0` (`c302507`), con el diagnóstico de la alerta con documentación citada en el chat de Inicio (ADR-085, M15), aceptado por el usuario en dev; bundle SHA-256 `765280f7…1c0a`; instalación limpia, actualización desde 0.16.0 y desde 0.15.4 con sus retornos, y diagnóstico en la instalación del bundle en verde; **sin desplegar**; sin documentos reales probados.

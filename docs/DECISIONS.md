@@ -1775,7 +1775,7 @@ Inicio y el chat usan `alerting/condition.py`, con las mismas reglas, frescura y
 **condición técnica** (sigue baja, empeoró, mejoró pero sigue baja, se recuperó, no se puede saber desde…), **tendencia** (frente a la
 lectura anterior y a la apertura) y **atención** del operador. Una alarma cerrada por otro motivo se dice que **no consta** recuperada.
 
-> La revisión (`REVISION-ADR-090.md`) halló casos que incumplen esta decisión; pendientes de corregir.
+> La revisión (`REVISION-ADR-090.md`) halló casos que incumplían esta decisión; ADR-091 los corrige y la precisa.
 
 Quedan abiertas **por diseño** (se dice en pantalla cuando corresponde): ítem sin ninguna regla vigente; nodo sin monitorear; regla de
 trap sin trap de recuperación, desactivada o borrada; incidente de loop «insuficiente» (hubo pérdida de traps); clave SSH cambiada

@@ -1,6 +1,7 @@
 # Revisión del ciclo de las alarmas (ADR-090, commit `9caf10a`)
 
-Para Antigravity, en lectura. Estado: **hecha** (2026-11-28, copia `d9e36ee`). Resultado al final; **ningún hallazgo está corregido** (espera revisión del usuario).
+Para Antigravity, en lectura. Estado: **hecha** (2026-11-28, copia `d9e36ee`). Resultado al final. **Hallazgos 1 a 7 corregidos en desarrollo** (2026-11-29, ADR-091, estado por hallazgo abajo);
+8 a 10 abiertos. El código de la corrección **no ha tenido revisión de Antigravity**.
 
 **Archivos del cambio:** `core/alert_rules.py` (`decide`), `modules/alerting/{evaluator,trapd,condition}.py`,
 `modules/ai/{brief,diagnosis,chat,reach,analysis}.py`. También leen el resultado: `core/{dashboard,alert_query}.py` y
@@ -71,3 +72,21 @@ no abre «Nodo sin respuesta» y no cierra la ya abierta (se dice «sin una resp
 **Requiere equipo real:** carrera trap/sondeo con latencias reales y flapping; estabilidad del ifIndex; cómo responde cada equipo a una
 credencial errónea; límites reales de transceptor. Aparte, en un despliegue: relojes de aplicación y base (no depende del reloj del
 equipo).
+
+## Estado tras la corrección (2026-11-29, `d2ff9e4`…`54b580b`)
+
+| # | Estado | Commit | Prueba de regresión (`test_alarm_lifecycle.py`) |
+|---|---|---|---|
+| 1 | Corregido | `d2ff9e4` | `relaxing_the_threshold…`, `replacing_the_default_rule…`, `disabling_one_side…`, `deleting_the_rule…`, `a_reading_that_meets_the_criterion…` |
+| 2 | Corregido | `d2ff9e4`, `54b580b` | las anteriores (rótulo de actividad), `deactivating_the_item…`, `test_alert_closure.py`, `test_web_alerts.py` (ficha) |
+| 3 | Corregido | `4fd9667` | `a_reading_asked_before_the_trap_and_stored_after_it_closes_nothing` |
+| 4 | Corregido | `4fd9667` | `down_recovered_down_again_within_the_window_and_repeats_grouped` |
+| 5 | Corregido | `d2ff9e4` | `a_link_up_trap_is_a_notice_until_a_reading_confirms_it`, `test_alarm_brief.py` (trap de regla) |
+| 6 | Corregido **hasta donde lo sabe el catálogo** | `4fd9667` | `a_reused_ifindex_keeps_the_alarm_and_is_said` |
+| 7 | Corregido; sin severidad ni distancia en alarmas de ítem desactivado o no revisadas (p. ej. #382) | `389019d` | `home_and_chat_say_the_rx…`, `a_reading_exactly_at_the_limit…` |
+| 8 | **Abierto**: el título y «Umbral al abrir» siguen siendo los de la apertura; «por qué se abrió» sí nombra la regla actual | — | — |
+| 9 | **Abierto**: sin redondeo antes de comparar con límites no enteros | — | — |
+| 10 | **Abierto**: tras un fallo inmediato sigue diciendo «no hay una lectura reciente» | — | — |
+
+Ajuste del recorrido (`56b18c3`): motivo de configuración cortado a 120 caracteres y recuperación de linkDown sin decir qué consulta
+la confirmó.
