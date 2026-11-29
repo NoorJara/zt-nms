@@ -162,7 +162,7 @@ async def _later_reading(db: AsyncSession, alert: Alert) -> str:
 async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> Condition:
     assert alert.resolved_at is not None  # noqa: S101 - the caller checked
     done = await _closing(db, alert)
-    reason = _clip(done.get("reason") or "")
+    reason = " ".join(str(done.get("reason") or "").split())  # whole: it is what was done
     when = _at(alert.resolved_at)
     how = alert_closure.kind(reason, alert.resolved_by)
     if how == "manual":
@@ -208,6 +208,14 @@ async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> C
             "por sondeo.",
         )
     head = "Recuperación confirmada por sondeo"
+    if (proof := alert.detail.get("confirmed_by")) is not None:  # a linkDown closed by a reading
+        asked = _at(datetime.fromisoformat(proof["read_at"]))
+        fell = _at(datetime.fromisoformat(proof["down_at"]))
+        return Condition(
+            "recovered",
+            f"{head}: puerto «{_clip(proof['state'])}» en la consulta iniciada el {asked}, "
+            f"posterior al linkDown del {fell}. La alarma se cerró sola el {when}.",
+        )
     if item is None:
         return Condition("recovered", f"{head}; la alarma se cerró sola el {when}.")
     if item.value_type in ("enum", "text"):

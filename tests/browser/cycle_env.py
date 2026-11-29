@@ -16,7 +16,7 @@ from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeComponent
+from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node, NodeComponent
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import brief, tools
@@ -58,12 +58,27 @@ async def items(db: Any) -> dict[str, Any]:
     }  # fmt: skip
 
 
-async def monitor(db: Any, item_id: int, enabled: bool) -> dict[str, Any]:
+async def relax(db: Any, item_id: int) -> dict[str, Any]:
+    """What an operator does to loosen the low RX limits of one item."""
+    item = await db.get(CatalogItem, item_id)
+    for severity, trigger, recover in (("warning", -26, -25), ("critical", -28, -27)):
+        db.add(
+            AlertRule(
+                name=f"RX relajada ({severity})", metric_key=item.metric_key, scope_kind="item",
+                scope_id=item_id, op="lt", trigger=trigger, recover=recover, severity=severity,
+                for_s=300,
+            )
+        )  # fmt: skip
+    await db.commit()
+    return {"relaxed": item_id}
+
+
+async def monitor(db: Any, item_id: int, enabled: bool, interval: int = 60) -> dict[str, Any]:
     mon = await db.scalar(select(MonitoredItem).where(MonitoredItem.catalog_item_id == item_id))
     if mon is None:
-        mon = MonitoredItem(catalog_item_id=item_id, interval_s=60, origin="manual")
+        mon = MonitoredItem(catalog_item_id=item_id, interval_s=interval, origin="manual")
         db.add(mon)
-    mon.enabled, mon.interval_s = enabled, 60
+    mon.enabled, mon.interval_s = enabled, interval
     await db.commit()
     return {"item": item_id, "enabled": enabled}
 
@@ -129,7 +144,10 @@ async def main(command: str, *args: str) -> None:
             elif command == "items":
                 result = await items(db)
             elif command == "monitor":
-                result = await monitor(db, int(args[0]), args[1] == "on")
+                interval = int(args[2]) if len(args) > 2 else 60
+                result = await monitor(db, int(args[0]), args[1] == "on", interval)
+            elif command == "relax":
+                result = await relax(db, int(args[0]))
             else:
                 result = await state(db, settings)
     finally:

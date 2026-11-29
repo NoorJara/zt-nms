@@ -42,13 +42,15 @@ def ok(condition: bool, text: str) -> None:
         FAILED.append(text)
 
 
-def until(what: str, check: Callable[[dict[str, Any]], Any], seconds: int = 600) -> dict[str, Any]:
+def until(
+    what: str, check: Callable[[dict[str, Any]], Any], seconds: int = 600, pause: float = 8
+) -> dict[str, Any]:
     end = time.time() + seconds
     while time.time() < end:
         state = env("state")
         if check(state):
             return state
-        time.sleep(8)
+        time.sleep(pause)
     ok(False, f"timed out waiting for {what}")
     LOG.append({"step": f"timeout: {what}", "state": env("state")})
     finish()
@@ -71,16 +73,29 @@ def alarm(state: dict[str, Any], key: str) -> dict[str, Any] | None:
     return found[-1] if found else None
 
 
-def record(step: str, state: dict[str, Any], one: dict[str, Any], shot: str) -> None:
-    said = sh(
-        "docker", "exec", WEB, "python3", "/t/cycle_shot.py", f"http://{API}:8480", "ciclo",
-        PASSWORD, str(one["id"]), f"/shots/{shot}.png",
+def record(step: str, state: dict[str, Any], one: dict[str, Any], shot: str) -> dict[str, str]:
+    said = json.loads(
+        sh(
+            "docker", "exec", WEB, "python3", "/t/cycle_shot.py", f"http://{API}:8480", "ciclo",
+            PASSWORD, str(one["id"]), f"/shots/{shot}",
+        ).strip().splitlines()[-1]
     )  # fmt: skip
     LOG.append({"step": step, "at": state["now"], "alarm": one, "node": state["node"], "web": said})
     print(f"\n=== {step} · alarma #{one['id']} {one['state']} ({one['condition']})")
     for label, text in one["brief"].items():
         print(f"    {label}: {text}")
     print("    historial: " + ", ".join(f"{h['kind']} {h['time'][11:19]}" for h in one["history"]))
+    return said
+
+
+def link_down(ifindex: str) -> None:
+    sh("docker", "exec", SNMP, "python", "/lab/trapgen.py", "--target",
+       "zt-test-cycle-trapd:1162", "--community", "zt-huawei", "linkDown", "--ifindex",
+       str(ifindex))  # fmt: skip
+
+
+def reason(one: dict[str, Any]) -> str:
+    return next((h["message"] for h in reversed(one["history"]) if h["kind"] == "resolved"), "")
 
 
 def finish() -> None:
@@ -147,11 +162,16 @@ def main() -> None:
         ok(a["id"] == number, f"{name}: the same alarm #{number}")
         record(name, s, a, shot)
 
-    closes = f"cierra con {low + band:g} dBm o más"  # the warning rule holds it until here
+    limit = f"{low + band:g}".replace("-", "\N{MINUS SIGN}")
+    closes = f"para alcanzar el cierre en {limit} dBm"  # the warning rule holds it until here
     ok(closes in one["brief"]["Condición técnica"], f"opened: {closes}")
-    step("2 empeora", "2-empeora", values["empeora"], "Empeoró")
-    step("3 mejora sin recuperarse", "3-mejora", values["mejora"], "Mejoró, pero sigue baja")
-    step("4 sobre el límite, sin cumplir la recuperación", "4-banda", values["banda"], "Mejoró")
+    step("2 empeora", "2-empeora", values["empeora"], "RX empeoró")
+    step("3 mejora sin recuperarse", "3-mejora", values["mejora"], "RX mejoró")
+    step("4 sobre el límite, sin cumplir la recuperación", "4-banda", values["banda"], "RX mejoró")
+    last = alarm(env("state"), key)
+    assert last is not None
+    half = "Alarma en aviso. Faltan 0,5 dB"
+    ok(half in last["brief"]["Condición técnica"], f"4: «{half}»")
 
     # --- no samples: the agent stops answering ---------------------------------------------
     sh("docker", "pause", SNMP)
@@ -187,36 +207,88 @@ def main() -> None:
     a = alarm(s, key)
     assert a is not None
     ok(a["id"] == number and a["by"] == "auto", f"#{number} resolved by itself")
-    ok(a["brief"]["Condición técnica"].startswith("Se recuperó"), "«se recuperó»")
+    ok(a["brief"]["Condición técnica"].startswith("Recuperación confirmada por sondeo"),
+       "«recuperación confirmada por sondeo»")  # fmt: skip
     kinds = [h["kind"] for h in a["history"]]
     ok(kinds[0] == "opened" and kinds[-1] == "resolved" and kinds.count("resolved") == 1,
        "history: opened first, resolved once")  # fmt: skip
-    ok("cierra con" not in a["brief"]["Condición técnica"], "closed: no pending criterion")
-    record("7 se recupera sola", s, a, "7-se-recupera")
+    ok("Faltan" not in a["brief"]["Condición técnica"], "closed: nothing pending")
+    said = record("7 recuperación confirmada", s, a, "7-se-recupera")
+    ok("Recuperación confirmada" in said["activity"], "activity: «Recuperación confirmada»")
 
-    # --- a linkDown trap whose linkUp never comes -------------------------------------------
+    # --- a fall, a confirmed recovery and a second fall inside the de-dup window ------------
     port, other = ports[0], ports[1]
-    sh("docker", "exec", SNMP, "python", "/lab/trapgen.py", "--target",
-       "zt-test-cycle-trapd:1162", "--community", "zt-huawei", "linkDown", "--ifindex",
-       str(port["ifindex"]))  # fmt: skip
+    oper = f"1.3.6.1.2.1.2.2.1.8.{port['ifindex']}"
+    env("monitor", str(port["id"]), "on", "10")
+    before = until("port read", lambda s: reading(s, port["id"]).get("last_text") == "up", 240, 1)
+    seen_at = reading(before, port["id"])["last_at"]
+    until("a fresh read", lambda s: reading(s, port["id"]).get("last_at") != seen_at, 60, 0.5)
+    started = time.monotonic()
+    link_down(port["ifindex"])
     s = until(
-        "trap alarm",
-        lambda s: any(a["source"] == "trap" for a in s["alerts"]),
-        120,
+        "first fall closed by a later reading",
+        lambda s: any(a["source"] == "trap" and a["state"] == "resolved" for a in s["alerts"]),
+        60,
+        0.5,
     )
-    t = next(a for a in s["alerts"] if a["source"] == "trap")
-    ok(t["key"].endswith(f":link:{port['ifindex']}"), "linkDown opened its alarm")
-    record("8 trap linkDown sin lectura del puerto", s, t, "8-trap-abre")
-    env("monitor", str(port["id"]), "on")
+    set_value(oper, 2)
+    link_down(port["ifindex"])
+    elapsed = time.monotonic() - started
+    ok(elapsed < 30, f"second linkDown {elapsed:.1f} s after the first (window: 30 s)")
     s = until(
-        "trap alarm closed by a reading",
-        lambda s: (alarm(s, t["key"]) or {}).get("state") == "resolved",
-        300,
+        "second fall",
+        lambda s: (
+            sum(a["source"] == "trap" for a in s["alerts"]) == 2
+            and reading(s, port["id"]).get("last_text") == "down"
+        ),
+        90,
+        1,
     )
-    t = alarm(s, t["key"])
-    assert t is not None
-    ok(reading(s, port["id"]).get("last_text") == "up", "the port was read up")
-    record("9 la lectura del puerto cierra la alarma del trap", s, t, "9-trap-cerrada")
+    first, second = [a for a in s["alerts"] if a["source"] == "trap"]
+    ok(first["state"] == "resolved" and "confirmada por sondeo" in reason(first),
+       "first fall: recovery confirmed by a reading")  # fmt: skip
+    ok(second["state"] == "active" and second["id"] != first["id"], "second fall: a new alarm")
+    link_down(port["ifindex"])
+    time.sleep(5)
+    s = env("state")
+    ok(sum(a["source"] == "trap" for a in s["alerts"]) == 2, "repeated while open: grouped")
+    first, second = [a for a in s["alerts"] if a["source"] == "trap"]
+    record("8 primera caída recuperada", s, first, "8-primera-caida")
+    ok("posterior al linkDown" in first["brief"]["Condición técnica"],
+       "first fall: says which reading confirmed it")  # fmt: skip
+    said = record("9 segunda caída", s, second, "9-segunda-caida")
+    ok("Falla abierta" in said["activity"], "activity: the second fall is open")
+    set_value(oper, 1)
+    s = until(
+        "second fall recovered",
+        lambda s: (alarm(s, second["key"]) or {}).get("state") == "resolved",
+        90,
+        1,
+    )
+
+    # --- a change of configuration while the RX stays low -----------------------------------
+    put(values["abre"])
+    s = until(
+        "the second optic alarm",
+        lambda s: (
+            (alarm(s, key) or {}).get("id") != number
+            and (alarm(s, key) or {}).get("state") == "active"
+        ),
+        720,
+    )
+    again = alarm(s, key)
+    assert again is not None
+    record("12 la RX vuelve a caer", s, again, "12-rx-baja")
+    env("relax", str(optic["id"]))
+    s = until("closed by configuration", lambda s: (alarm(s, key) or {}).get("state") == "resolved")
+    again = alarm(s, key)
+    assert again is not None
+    ok("cambio de configuración" in reason(again), "reason: change of configuration")
+    ok("RX relajada (warning)" in again["brief"]["Condición técnica"], "the reason is whole")
+    ok(read_as(values["abre"])(s), "the RX is still low")
+    said = record("13 cierre por cambio de configuración", s, again, "13-cierre-configuracion")
+    ok("Cierre por configuración" in said["activity"], "activity: «Cierre por configuración»")
+    ok("Recuperación confirmada" not in again["brief"]["Condición técnica"], "not a recovery")
 
     # --- a deactivated item ------------------------------------------------------------------
     oper = f"1.3.6.1.2.1.2.2.1.8.{other['ifindex']}"
@@ -231,8 +303,9 @@ def main() -> None:
     s = until("deactivated", lambda s: (alarm(s, down) or {}).get("state") == "resolved", 180)
     d = alarm(s, down)
     assert d is not None
-    ok(d["brief"]["Condición técnica"].startswith("No consta que se recuperara"),
-       "deactivation is not told as a recovery")  # fmt: skip
+    ok(d["brief"]["Condición técnica"].startswith("Cerrada sin recuperación confirmada")
+       and "se desactivó el ítem" in d["brief"]["Condición técnica"],
+       "deactivation is told as that action")  # fmt: skip
     record("11 ítem desactivado", s, d, "11-desactivado")
     finish()
     print(f"\n{len(FAILED)} fallos")

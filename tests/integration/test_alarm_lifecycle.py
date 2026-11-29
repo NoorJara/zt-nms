@@ -693,6 +693,11 @@ async def test_a_reading_asked_before_the_trap_and_stored_after_it_closes_nothin
     assert (await _said(fac, alert.id)).state == "unknown"
     await run.read(**{OPER: 1})  # asked after it
     assert (await _by_key(fac, key)).state == "resolved"
+    said = (await _said(fac, alert.id)).now
+    assert said.startswith(
+        "Recuperación confirmada por sondeo: puerto «up» en la consulta iniciada el "
+    )
+    assert "posterior al linkDown del " in said
 
 
 async def test_a_reused_ifindex_keeps_the_alarm_and_is_said(
@@ -828,3 +833,20 @@ async def test_a_reading_exactly_at_the_limit_closes_and_just_short_of_it_does_n
     closed = await _said(fac, alert_id)
     assert closed.state == "recovered"
     assert closed.now.startswith("Recuperación confirmada por sondeo: RX −19 dBm")
+
+
+async def test_a_long_reason_is_shown_whole(fac: Factory, settings: Settings) -> None:
+    names = [_own(-20, -19), _own(-23, -22)]
+    names[0].name = "Umbral de aviso de la óptica de acceso del anillo norte, tramo sintético uno"
+    names[1].name = "Umbral crítico de la óptica de acceso del anillo norte, tramo sintético dos"
+    names[1].severity = "critical"
+    run, alert_id, _ = await _low_rx(fac, settings, *names)
+    async with fac() as db:
+        await db.execute(update(AlertRule).values(trigger=-30, recover=-29))
+        await db.commit()
+    await run.ev.run_once()
+    reason = await _reason(fac, alert_id)
+    assert all(n.name in reason for n in names)
+    shown = await _shown(fac, settings, alert_id)
+    for where, said in shown.items():
+        assert reason in said, (where, said)

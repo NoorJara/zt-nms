@@ -406,6 +406,14 @@ class Evaluator:
                 and mon.last_at is not None
                 and mon.last_at > link_port.down_at(alert)
             ):
+                alert.detail = {
+                    **alert.detail,
+                    "confirmed_by": {
+                        "state": mon.last_text,
+                        "read_at": mon.last_at.isoformat(),
+                        "down_at": link_port.down_at(alert).isoformat(),
+                    },
+                }
                 await service.resolve(
                     db, alert, by="auto", reason=alert_closure.RECOVERED, value=mon.last_value
                 )

@@ -48,7 +48,7 @@ async def log_event(
             "n": node_id,
             "k": kind,
             "s": severity,
-            "m": message[:500],
+            "m": message[:1000],  # a closing reason names every rule that changed
             "p": json.dumps(payload or {}, default=str),
             "u": author,
         },
