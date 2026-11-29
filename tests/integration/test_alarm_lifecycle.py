@@ -913,45 +913,99 @@ async def _drop_credential(fac: Factory) -> None:
         await db.commit()
 
 
+LOCK_WAIT_S = 20
+
+
+async def _until_blocked_by(fac: Factory, holder: int, other: asyncio.Task[Any]) -> None:
+    """Wait until another backend is really waiting for a row lock that ``holder`` has."""
+    deadline = time.monotonic() + LOCK_WAIT_S
+    while time.monotonic() < deadline:
+        assert not other.done(), "the evaluator finished without waiting for the locked row"
+        async with fac() as db:
+            waiting = (
+                await db.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE datname = current_database() AND wait_event_type = 'Lock' "
+                        "AND CAST(:holder AS integer) = ANY(pg_blocking_pids(pid)) "
+                        "AND query ILIKE '%FROM alert %FOR UPDATE%'"
+                    ),
+                    {"holder": holder},
+                )
+            ).scalar_one()
+        if waiting:
+            return
+        await asyncio.sleep(0.05)
+    pytest.fail(f"the evaluator did not wait for the lock within {LOCK_WAIT_S} s")
+
+
+async def _traps_by_port(fac: Factory, node_id: int) -> dict[str, int]:
+    """Stored linkDown receptions of the node, by the ifIndex each one names."""
+    async with fac() as db:
+        rows = await db.execute(
+            text(
+                "SELECT v->>'value' AS ifindex, count(*) AS total FROM alert_event e, "
+                "jsonb_array_elements(e.payload->'varbinds') v "
+                "WHERE e.kind = 'trap' AND e.node_id = :n AND v->>'oid' LIKE :oid "
+                "GROUP BY 1"
+            ),
+            {"n": node_id, "oid": f"{traps.IF_INDEX}.%"},
+        )
+        return {r.ifindex: int(r.total) for r in rows}
+
+
 async def test_a_batch_in_the_opposite_order_of_the_evaluator_loses_nothing(
     fac: Factory, settings: Settings
 ) -> None:
     node_id, pipe, run = await _two_ports(fac, settings)
+    tasks: list[asyncio.Task[Any]] = []
+    go_on = asyncio.Event()
     try:
         await pipe.process([dgram(ip=HOST, ifindex=3), dgram(ip=HOST, ifindex=4)])
-        await run.read(**{OPER: 1, OPER4: 1})  # both ports read up after those falls
-        async with fac() as db:  # ...which the evaluator has not judged yet
-            await db.execute(text("UPDATE alert SET state = 'active', resolved_at = NULL"))
-            await db.commit()
+        run.device.values[HOST] = values(**{OPER: 1, OPER4: 1})
+        await _poll(run.poller, fac)  # both ports read up after those falls, not judged yet
+        assert await _link_alarms(fac, node_id) == [
+            ("GigabitEthernet0/0/3", "active"),
+            ("GigabitEthernet0/0/4", "active"),
+        ]
         pipe.dedup.clear()
         pipe.link_state.clear()
-        before = await _trap_events(fac, node_id)
-        record, locked, go_on = pipe._link, asyncio.Event(), asyncio.Event()
+        record, locked = pipe._link, asyncio.Event()
+        holder: list[int] = []
 
-        async def pause_after_the_first(*args: Any, **kwargs: Any) -> None:
-            await record(*args, **kwargs)
-            if not locked.is_set():
-                locked.set()  # the batch holds the row of port 4
+        async def pause_after_the_first(db: AsyncSession, *args: Any, **kwargs: Any) -> None:
+            await record(db, *args, **kwargs)
+            if not locked.is_set():  # the batch now holds the row of port 4
+                holder.append((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+                locked.set()
                 await go_on.wait()
 
         pipe._link = pause_after_the_first  # type: ignore[method-assign]
         # port 4 falls again, then port 3: the opposite of the order the evaluator takes them
         batch = [dgram(ip=HOST, ifindex=4), dgram(ip=HOST, ifindex=3)]
         receiving = asyncio.create_task(pipe.process(batch))
-        await locked.wait()
+        tasks.append(receiving)
+        await asyncio.wait_for(locked.wait(), LOCK_WAIT_S)
         judging = asyncio.create_task(run.ev.run_once())
-        await asyncio.sleep(0.5)  # the evaluator reaches the locked row
+        tasks.append(judging)
+        await _until_blocked_by(fac, holder[0], judging)
         go_on.set()
-        await asyncio.wait_for(receiving, 30)
-        stats = await asyncio.wait_for(judging, 30)
+        await asyncio.wait_for(receiving, LOCK_WAIT_S)
+        stats = await asyncio.wait_for(judging, LOCK_WAIT_S)
         assert stats.errors == 0
-        assert await _trap_events(fac, node_id) - before == len(batch)
-        alarms = await _link_alarms(fac, node_id)
-        assert ("GigabitEthernet0/0/4", "active") in alarms  # its new fall holds it open
-        assert alarms.count(("GigabitEthernet0/0/3", "active")) == 1  # and the one of port 3
-        assert alarms.count(("GigabitEthernet0/0/3", "resolved")) == 1
+        # every trap sent is stored: the two that opened the incidents and the two of the batch
+        assert await _traps_by_port(fac, node_id) == {"3": 2, "4": 2}
+        assert await _link_alarms(fac, node_id) == [
+            ("GigabitEthernet0/0/3", "resolved"),  # closed by the evaluator before it waited
+            ("GigabitEthernet0/0/4", "active"),  # its new fall holds it open
+            ("GigabitEthernet0/0/3", "active"),  # and port 3 fell again
+        ]
         assert pipe.stats.alerts_opened == 3
     finally:
+        go_on.set()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await _drop_credential(fac)
 
 
