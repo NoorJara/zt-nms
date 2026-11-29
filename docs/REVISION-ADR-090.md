@@ -1,6 +1,6 @@
 # Revisión del ciclo de las alarmas (ADR-090, commit `9caf10a`)
 
-Para Antigravity, en lectura. Estado: **solicitada** (2026-11-28; sin push, sobre una copia de solo lectura).
+Para Antigravity, en lectura. Estado: **hecha** (2026-11-28, copia `d9e36ee`). Resultado al final; **ningún hallazgo está corregido** (espera revisión del usuario).
 
 **Archivos del cambio:** `core/alert_rules.py` (`decide`), `modules/alerting/{evaluator,trapd,condition}.py`,
 `modules/ai/{brief,diagnosis,chat,reach,analysis}.py`. También leen el resultado: `core/{dashboard,alert_query}.py` y
@@ -40,3 +40,34 @@ monitorearse cierra su alarma con ese motivo, y no es una recuperación. Una dur
   primera tuvo 1 por una expectativa del recorrido. Textos literales: `docs/capturas/ciclo-alarmas/recorrido.json`. Usó los límites
   del transceptor simulado (aviso −20/−19, crítica −23/−22).
 - Pruebas: `tests/integration/test_alarm_lifecycle.py`.
+
+## Resultado (2026-11-28)
+
+- **Trabajo:** `job-1795919423167-960979637`, `succeeded`; un solo envío por el puente (`pilot.sh consult`, Codex como intermediario),
+  rol `tester`, sobre `reviews/current.iu1jAkjA`. Lectura declarada de 23 de los 35 archivos de la copia; no leyó, entre otros,
+  `ai/{analysis,tools,alerts_view,briefing,mcp_tools}.py` ni `trap_engine.py`/`loop_incidents.py`. Sin pruebas ni comandos. La copia
+  quedó igual al árbol.
+- **Contraste:** Claude verificó los hallazgos con sondas temporales contra `ztnms_test` (no quedan en el repositorio). Registro fuera de
+  git en `dist/proofs/review-adr-090/` (`antigravity-output.txt`, `probe.py.txt`, `probe-output.log`).
+- «Reproducido» = sonda que muestra el comportamiento; «lectura» = solo leyendo el código.
+
+| # | Sev. | Hallazgo (líneas de `d9e36ee`) | Efecto para el operador | Corrección mínima propuesta | Origen / verificación |
+|---|---|---|---|---|---|
+| 1 | Alta | Cambiar la regla cierra como recuperación: `core/alert_rules.py:145-157`, `evaluator.py:421` | RX en −24 dBm con las reglas «baja» desactivadas: «Se recuperó: −24 dBm», historial «volvió a su rango normal» | No resolver como recuperada si la regla que la sostiene ya no está o cambió su límite: dejarla abierta diciendo por qué, o cerrar con motivo «cambió la regla» | Antigravity (alta); reproducido (desactivar). Borrar o relajar: lectura |
+| 2 | Alta | Actividad de Inicio rotula «Recuperación» todo cierre automático: `core/dashboard.py:285-287` | Un ítem desactivado figura como «Recuperación» | Rotular así solo los motivos de `condition.RECOVERY_REASONS` (sin linkUp, ver 5); el resto «Cierre». La propuesta de Antigravity (excluir un motivo) deja fuera el silencio de loop | Antigravity (alta); reproducido (desactivación) |
+| 3 | Alta | La marca de la lectura es posterior a la lectura: `poller/runner.py:662,673`, `evaluator.py:356` | Un «up» leído antes de la caída cierra la alarma del linkDown | Usar `job.trace.started_at` como hora de la lectura (o guardarla aparte y comparar con ella) | Antigravity (media); reproducido |
+| 4 | Alta | Un segundo linkDown dentro de la ventana (30 s) tras cerrarse por lectura se descarta: `alerting/trapd.py:272-280` | La nueva caída no abre alarma por trap; solo la vería el poller si sigue caído | No deduplicar un linkDown cuando no hay alarma abierta para esa interfaz | Claude (introducido por ADR-090); reproducido |
+| 5 | Media | linkUp se cuenta como recuperación sin lectura: `condition.py:24-29,133-134` | «Se recuperó … (llegó el trap linkUp)» | Decir «Cerrada por el trap linkUp; ninguna lectura lo confirma». Mismo criterio para traps de recuperación de reglas y loop | Claude; reproducido (linkUp) |
+| 6 | Media | El puerto se empareja solo por ifIndex: `evaluator.py:91-112` | Tras renumerarse, la lectura de otra interfaz cierra la alarma | Exigir además `component.key == detail.interface` | Claude (Antigravity lo dio por correcto); reproducido cambiando el componente |
+| 7 | Media | No dice cuánto falta ni la severidad actual: `condition.py:216-225`, `brief.py:78-83` | Se lee «cierra con −19 dBm o más», no «Faltan 0,5 dB»; el resumen de Inicio no dice aviso o crítica; decimales con punto | «La RX mejoró a −19,5 dBm. Faltan 0,5 dB para cerrar la alarma» + severidad actual | Antigravity (lo señaló sin clasificarlo) y Claude; reproducido |
+| 8 | Baja | Título y umbrales guardados no siguen la severidad: `service.py:121`, `alert.html` | Alarma en aviso titulada «(alarm-low)» | Mostrar junto al título la regla que la sostiene (sin reescribir la apertura) | Antigravity; visto en `recorrido.json` |
+| 9 | Baja | Redondeo: un límite no entero + 1 dB puede dejar abierta una lectura igual al cierre (`-24.990000000000002 < -24.99`) | «Cierra con −24,99 o más» leyendo −24,99 | Redondear valor y límites a una precisión fija antes de comparar | Claude; solo aritmética, no de extremo a extremo |
+| 10 | Baja | Una consulta fallida segundos después de una válida dice «no hay una lectura reciente»: `condition.py:155-170` | Texto inexacto | «La última consulta falló; última lectura válida …» | Claude; visto en `recorrido.json` |
+
+**Caso 3, sin defecto de cierre:** timeout y huecos no abren ni cierran, y se muestra la última lectura válida. Una credencial rechazada
+no abre «Nodo sin respuesta» y no cierra la ya abierta (se dice «sin una respuesta válida»). Probada solo con el error inyectado en
+`test_alarm_lifecycle.py`; el recorrido SNMP no la ejercitó.
+
+**Requiere equipo real:** carrera trap/sondeo con latencias reales y flapping; estabilidad del ifIndex; cómo responde cada equipo a una
+credencial errónea; límites reales de transceptor. Aparte, en un despliegue: relojes de aplicación y base (no depende del reloj del
+equipo).

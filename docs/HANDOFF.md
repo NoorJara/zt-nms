@@ -92,10 +92,12 @@ bajar de severidad, «por qué se abrió» mezclaba la regla actual con los umbr
 
 - El título de una alarma no cambia cuando pasa a sostenerla otra regla (sigue diciendo «alarm-low»).
 - Un fallo de acceso SNMP (credencial rechazada) **no abre** «Nodo sin respuesta»: solo el silencio repetido. Sin cambios.
-- Una alarma cuya regla se elimina no se cierra sola; se dice en pantalla.
+- **Corregido en la revisión (era falso):** una alarma cuya regla se desactiva o cambia **sí puede cerrarse como recuperada** si quedan
+  reglas del otro sentido o valores por defecto más holgados; solo queda abierta si no queda ninguna ([REVISION-ADR-090](REVISION-ADR-090.md), nº 1).
 - Las esperas de duración mínima viven en memoria: un reinicio del worker las reinicia.
 - Cierres de nodo anteriores a este cambio pueden haber sido falsos; el historial no permite distinguirlos.
-- Datos sintéticos; nada probado con equipos reales. Sin revisión de Antigravity.
+- Datos sintéticos; nada probado con equipos reales.
+- **Revisión de Antigravity hecha (2026-11-28):** diez hallazgos, cuatro altos, **sin corregir** ([REVISION-ADR-090](REVISION-ADR-090.md)).
 
 ## «Analizar con IA» desde Inicio (2026-11-28, ADR-089) — en desarrollo, para revisión
 
