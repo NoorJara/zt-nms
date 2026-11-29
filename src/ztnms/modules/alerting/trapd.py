@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -43,6 +44,11 @@ FLUSH_S = 5.0
 BATCH = 500
 RCVBUF = 8 * 1024 * 1024
 MAX_DEDUP = 24000
+# the counters one datagram moves, restored when its attempt is not stored
+ATTEMPT_COUNTERS = (
+    "trusted", "rejected", "unknown_source", "duplicates", "events", "alerts_opened",
+    "alerts_resolved",
+)  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +116,8 @@ class TrapPipeline:
         self.rules: list[operator_rules.Rule] = []  # the operator's, read once per batch
         # (node, request id, uptime, signature) -> when: a retransmission is the same reception
         self.received: dict[tuple[int, int, int | None, str], float] = {}
+        # what the datagram being processed changed in memory, to take back if it is not stored
+        self._undo: list[Callable[[], None]] = []
         self.stats = Stats()
         self.started = clock()
         self.loss_at = self.started
@@ -171,16 +179,55 @@ class TrapPipeline:
             except Exception as exc:  # rules are an addition: traps are recorded regardless
                 self.rules = []
                 log.warning("trap_rules_unavailable", error=type(exc).__name__)
+            stored: list[Callable[[], None]] = []
             for dg in batch:
                 self.stats.received += 1
                 self.stats.last_at = self.clock()
-                try:
+                stored += await self._isolated(db, dg, index, out)
+            try:
+                await db.commit()
+            except Exception:  # nothing was stored: forget it, so a retransmission counts
+                self.loss_at = self.clock()
+                self._take_back(stored)
+                raise
+        return out
+
+    async def _isolated(
+        self, db: AsyncSession, dg: Datagram, index: Any, out: BatchOutput
+    ) -> list[Callable[[], None]]:
+        """One datagram in its own savepoint, tried twice (a lock conflict passes): its failure
+        loses neither the batch nor, unnoticed, itself. Nothing of a failed attempt stays: no
+        row, no inform acknowledgement and no memory that would hide a retransmission."""
+        for attempt in (1, 2):
+            self._undo = []
+            answered = len(out.responses)
+            counters = {name: getattr(self.stats, name) for name in ATTEMPT_COUNTERS}
+            try:
+                async with db.begin_nested():
                     await self._one(db, dg, index, out)
-                except Exception as exc:  # one bad datagram must never stop the batch
+                return self._undo
+            except Exception as exc:  # one bad datagram must never stop the batch
+                self._take_back(self._undo)
+                del out.responses[answered:]
+                for name, value in counters.items():
+                    setattr(self.stats, name, value)
+                if attempt == 2:
                     self.loss_at = self.clock()
                     log.warning("trap_failed", error=type(exc).__name__)
-            await db.commit()
-        return out
+        return []
+
+    @staticmethod
+    def _take_back(changes: list[Callable[[], None]]) -> None:
+        for undo in reversed(changes):
+            undo()
+
+    def _remember(self, memory: dict[Any, Any], key: object) -> None:
+        """Called before changing ``memory[key]``."""
+        if key in memory:
+            old = memory[key]
+            self._undo.append(lambda: memory.__setitem__(key, old))
+        else:
+            self._undo.append(lambda: memory.pop(key, None))
 
     async def _mib_index(self) -> Any:
         try:
@@ -278,6 +325,7 @@ class TrapPipeline:
                 return
             if len(self.received) >= MAX_DEDUP:
                 self.received.pop(next(iter(self.received)))
+            self._remember(self.received, sent)
             self.received[sent] = now
         new_fall = False
         if (
@@ -294,6 +342,7 @@ class TrapPipeline:
                     db, node_id, link_key[1], datetime.fromtimestamp(dg.at, UTC)
                 )
             ):
+                self._undo.append(partial(setattr, entry, "count", entry.count))
                 entry.count += 1
                 self.stats.duplicates += 1
                 return
@@ -303,10 +352,12 @@ class TrapPipeline:
             self.dedup.pop(next(iter(self.dedup)))
             self.loss_at = now
         if entry is None or not (transition or new_fall):
+            self._remember(self.dedup, key)
             self.dedup[key] = DedupEntry(now, 0, node_id, d.trap_oid or "", name)
         if link_key and dg.at >= self.link_state.get(link_key, ("", 0))[1]:
             if len(self.link_state) >= MAX_DEDUP and link_key not in self.link_state:
                 del self.link_state[next(iter(self.link_state))]
+            self._remember(self.link_state, link_key)
             self.link_state[link_key] = (d.trap_oid or "", dg.at)
         label = self.labels.get(node_id, dg.ip)
         varbinds = [

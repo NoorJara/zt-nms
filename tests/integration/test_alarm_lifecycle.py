@@ -4,12 +4,14 @@
 evaluator and the real trap pipeline: what closes an alarm is a reading that proves the recovery,
 never silence, an error or the hysteresis of a rule that did not open it."""
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -28,7 +30,7 @@ from ztnms.core import dashboard
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import Alert, AlertRule, MonitoredItem, Node, NodeComponent
+from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node, NodeComponent
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import brief, chat, diagnosis, tools
 from ztnms.modules.alerting import condition, traps
@@ -39,6 +41,7 @@ from ztnms.modules.poller.worker import Poller
 from ztnms.modules.snmp.client import ErrorKind
 
 Factory = async_sessionmaker[AsyncSession]
+OPER4 = "1.3.6.1.2.1.2.2.1.8.4"
 
 
 class Refusing(FakeDevice):
@@ -850,3 +853,135 @@ async def test_a_long_reason_is_shown_whole(fac: Factory, settings: Settings) ->
     shown = await _shown(fac, settings, alert_id)
     for where, said in shown.items():
         assert reason in said, (where, said)
+
+
+# --- the receiver and the evaluator on the same ports (ADR-091 addendum) ------------------------
+
+
+async def _two_ports(fac: Factory, settings: Settings) -> tuple[int, TrapPipeline, Run]:
+    node_id, ids = await _setup(fac)
+    await _port(fac, node_id, ids, "3", "GigabitEthernet0/0/3")
+    async with fac() as db:
+        port = NodeComponent(
+            node_id=node_id, kind="interface", key="GigabitEthernet0/0/4", snmp_index="4",
+            attrs={},
+        )  # fmt: skip
+        db.add(port)
+        await db.flush()
+        item = CatalogItem(
+            node_id=node_id, component_id=port.id, category="x", metric_key="if.oper_status",
+            instance=port.key, oid=OPER4, value_type="enum", suggested_interval_s=60, attrs={},
+        )  # fmt: skip
+        db.add(item)
+        await db.flush()
+        db.add(MonitoredItem(catalog_item_id=item.id, interval_s=60, enabled=True, origin="auto"))
+        await inv.save_credential(
+            db, SecretBox(settings.secret_key), credential=None, name="tp-trap",
+            version=inv.SnmpVersion.V2C, community="zt-trap-lab", use_for_traps=True,
+        )  # fmt: skip
+        await db.commit()
+    pipe = TrapPipeline(fac, settings)
+    await pipe.refresh(force=True)
+    return node_id, pipe, Run(fac, settings)
+
+
+async def _trap_events(fac: Factory, node_id: int) -> int:
+    async with fac() as db:
+        return int(
+            (
+                await db.execute(
+                    text("SELECT count(*) FROM alert_event WHERE kind = 'trap' AND node_id = :n"),
+                    {"n": node_id},
+                )
+            ).scalar_one()
+        )
+
+
+async def _link_alarms(fac: Factory, node_id: int) -> list[tuple[str, str]]:
+    async with fac() as db:
+        rows = await db.scalars(
+            select(Alert).where(Alert.node_id == node_id, Alert.source == "trap").order_by(Alert.id)
+        )
+        return [(a.detail["interface"], a.state) for a in rows]
+
+
+async def _drop_credential(fac: Factory) -> None:
+    async with fac() as db:
+        await db.execute(text("DELETE FROM snmp_credential WHERE name = 'tp-trap'"))
+        await db.commit()
+
+
+async def test_a_batch_in_the_opposite_order_of_the_evaluator_loses_nothing(
+    fac: Factory, settings: Settings
+) -> None:
+    node_id, pipe, run = await _two_ports(fac, settings)
+    try:
+        await pipe.process([dgram(ip=HOST, ifindex=3), dgram(ip=HOST, ifindex=4)])
+        await run.read(**{OPER: 1, OPER4: 1})  # both ports read up after those falls
+        async with fac() as db:  # ...which the evaluator has not judged yet
+            await db.execute(text("UPDATE alert SET state = 'active', resolved_at = NULL"))
+            await db.commit()
+        pipe.dedup.clear()
+        pipe.link_state.clear()
+        before = await _trap_events(fac, node_id)
+        record, locked, go_on = pipe._link, asyncio.Event(), asyncio.Event()
+
+        async def pause_after_the_first(*args: Any, **kwargs: Any) -> None:
+            await record(*args, **kwargs)
+            if not locked.is_set():
+                locked.set()  # the batch holds the row of port 4
+                await go_on.wait()
+
+        pipe._link = pause_after_the_first  # type: ignore[method-assign]
+        # port 4 falls again, then port 3: the opposite of the order the evaluator takes them
+        batch = [dgram(ip=HOST, ifindex=4), dgram(ip=HOST, ifindex=3)]
+        receiving = asyncio.create_task(pipe.process(batch))
+        await locked.wait()
+        judging = asyncio.create_task(run.ev.run_once())
+        await asyncio.sleep(0.5)  # the evaluator reaches the locked row
+        go_on.set()
+        await asyncio.wait_for(receiving, 30)
+        stats = await asyncio.wait_for(judging, 30)
+        assert stats.errors == 0
+        assert await _trap_events(fac, node_id) - before == len(batch)
+        alarms = await _link_alarms(fac, node_id)
+        assert ("GigabitEthernet0/0/4", "active") in alarms  # its new fall holds it open
+        assert alarms.count(("GigabitEthernet0/0/3", "active")) == 1  # and the one of port 3
+        assert alarms.count(("GigabitEthernet0/0/3", "resolved")) == 1
+        assert pipe.stats.alerts_opened == 3
+    finally:
+        await _drop_credential(fac)
+
+
+@pytest.mark.parametrize("failures", [1, 2])
+async def test_a_failing_trap_loses_neither_the_batch_nor_its_retransmission(
+    fac: Factory, settings: Settings, failures: int
+) -> None:
+    node_id, pipe, _ = await _two_ports(fac, settings)
+    try:
+        record, left = pipe._link, [failures]
+
+        async def fail(db: AsyncSession, d: Any, *args: Any, **kwargs: Any) -> None:
+            if traps.interface_index(d) == 4 and left[0]:
+                left[0] -= 1
+                await db.execute(text("SELECT 1 / 0"))  # aborts the transaction, like a conflict
+            await record(db, d, *args, **kwargs)
+
+        pipe._link = fail  # type: ignore[method-assign]
+        bad = dgram(ip=HOST, ifindex=4, inform=True)
+        out = await pipe.process([dgram(ip=HOST, ifindex=3), bad, dgram(ip=HOST, ifindex=9)])
+        saved = await _trap_events(fac, node_id)
+        names = [name for name, _ in await _link_alarms(fac, node_id)]
+        if failures == 1:  # retried: everything is there, once
+            assert (saved, len(out.responses)) == (3, 1)
+            assert "GigabitEthernet0/0/4" in names
+            assert pipe.stats.alerts_opened == 3
+            return
+        assert (saved, len(out.responses)) == (2, 0)  # not stored: not acknowledged
+        assert "GigabitEthernet0/0/4" not in names
+        assert pipe.stats.alerts_opened == 2
+        again = await pipe.process([replace(bad, at=time.time())])  # the device retransmits
+        assert (await _trap_events(fac, node_id), len(again.responses)) == (3, 1)
+        assert "GigabitEthernet0/0/4" in [name for name, _ in await _link_alarms(fac, node_id)]
+    finally:
+        await _drop_credential(fac)

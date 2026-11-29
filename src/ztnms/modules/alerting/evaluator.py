@@ -235,7 +235,6 @@ class Evaluator:
                     stats.errors += 1
                     log.warning("alert_item_failed", item_id=item.id, error=type(exc).__name__)
             await self._nodes(db, stats, operator, open_alerts, now)
-            await self._links(db, stats, open_alerts, now)
             for key in [k for k in self.pending if k.startswith("item:") and k not in live_keys]:
                 self._forget(key)
             # items no longer monitored (deactivated, gone from the device): close their alerts
@@ -245,7 +244,11 @@ class Evaluator:
                     await service.resolve(db, alert, by="auto", reason=reason)
                     stats.resolved += 1
                     open_alerts.pop(key, None)
+            links = sorted(
+                a.id for a in open_alerts.values() if link_port.trap_index(a) is not None
+            )
             await db.commit()
+        await self._links(stats, links, now)
         return stats
 
     async def _item(
@@ -381,44 +384,50 @@ class Evaluator:
             return Decision("pending", pending_since=decision.pending_since)
         return decision
 
-    async def _links(
-        self,
-        db: AsyncSession,
-        stats: PassStats,
-        open_alerts: dict[str, Alert],
-        now: float,
-    ) -> None:
+    async def _links(self, stats: PassStats, alert_ids: list[int], now: float) -> None:
         """A linkDown trap alert whose linkUp never came: a reading of that same port, asked
-        after the last linkDown and up, closes it."""
-        for key, alert in list(open_alerts.items()):
-            if link_port.trap_index(alert) is None:
-                continue
-            port = await link_port.of_alert(db, alert)
-            if port.reading is None:
-                continue
-            mon = port.reading[0]
-            if unreadable(mon, now) is not None or mon.last_text not in HEALTHY[link_port.METRIC]:
-                continue
-            # the receiver may be recording a new fall right now: wait for it and read again
-            await db.refresh(alert, with_for_update=True)
-            if (
-                alert.state in service.OPEN_STATES
-                and mon.last_at is not None
-                and mon.last_at > link_port.down_at(alert)
-            ):
-                alert.detail = {
-                    **alert.detail,
-                    "confirmed_by": {
-                        "state": mon.last_text,
-                        "read_at": mon.last_at.isoformat(),
-                        "down_at": link_port.down_at(alert).isoformat(),
-                    },
-                }
-                await service.resolve(
-                    db, alert, by="auto", reason=alert_closure.RECOVERED, value=mon.last_value
-                )
-                open_alerts.pop(key, None)
-                stats.resolved += 1
+        after the last linkDown and up, closes it.
+
+        Each one in its own transaction, after the rest of the pass is committed: the trap
+        receiver locks these rows in the order its traps arrive, so this side must never wait
+        for one row while holding another (a deadlock lost the receiver's whole batch)."""
+        for alert_id in alert_ids:
+            try:
+                async with self.factory() as db:
+                    if await self._link_recovered(db, alert_id, now):
+                        await db.commit()
+                        stats.resolved += 1
+            except Exception as exc:  # the next pass tries again
+                stats.errors += 1
+                log.warning("alert_link_failed", alert_id=alert_id, error=type(exc).__name__)
+
+    async def _link_recovered(self, db: AsyncSession, alert_id: int, now: float) -> bool:
+        alert = await db.get(Alert, alert_id)
+        if alert is None or alert.state not in service.OPEN_STATES:
+            return False
+        port = await link_port.of_alert(db, alert)
+        if port.reading is None:
+            return False
+        mon = port.reading[0]
+        if unreadable(mon, now) is not None or mon.last_text not in HEALTHY[link_port.METRIC]:
+            return False
+        # the receiver may be recording a new fall right now: wait for it and read again
+        await db.refresh(alert, with_for_update=True)
+        down = link_port.down_at(alert)
+        if alert.state not in service.OPEN_STATES or mon.last_at is None or mon.last_at <= down:
+            return False
+        alert.detail = {
+            **alert.detail,
+            "confirmed_by": {
+                "state": mon.last_text,
+                "read_at": mon.last_at.isoformat(),
+                "down_at": down.isoformat(),
+            },
+        }
+        await service.resolve(
+            db, alert, by="auto", reason=alert_closure.RECOVERED, value=mon.last_value
+        )
+        return True
 
     async def _apply(
         self,
