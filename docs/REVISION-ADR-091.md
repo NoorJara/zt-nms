@@ -1,7 +1,7 @@
 # Revisión de ADR-091 (commit `fc4f3c4`)
 
-Para Antigravity, en lectura. Estado: **hecha** en el segundo intento (2026-11-29). **Ningún hallazgo está corregido** (espera revisión
-del usuario).
+Para Antigravity, en lectura. Estado: **hecha** en el segundo intento (2026-11-29). **A a D corregidos en el repositorio, con la suite en rojo por una prueba nueva** (ver
+al final); E y F abiertos.
 
 ## Trabajos
 
@@ -44,3 +44,30 @@ Todos son nuevos; ninguno repite los 8 a 10. Sondas temporales contra `ztnms_tes
 
 «Sin hallazgo» no equivale a verificado. **Equipo real:** latencias y ráfagas, pérdida UDP, comportamiento de traps por fabricante,
 estabilidad del ifIndex, potencia óptica en el límite, relojes entre aplicación y base.
+
+## Corrección de A a D (2026-11-29) — en el repositorio, **sin dar por verificada**
+
+Autorizada por el usuario en el orden B, A, C, D. E y F no se tocaron; 8 a 10 siguen abiertos. Sin migración, versión ni bundle.
+
+| # | Commit | Qué cambia | Prueba (`test_alarm_lifecycle.py`) |
+|---|---|---|---|
+| B | `2c470e5` | El evaluador cierra cada linkDown en su propia transacción, tras confirmar la pasada; el receptor usa un savepoint por trap, reintenta una vez y no confirma ni recuerda lo no guardado | `a_batch_in_the_opposite_order…` (con el código anterior: `deadlock detected`), `a_failing_trap…` (1 y 2 fallos; 0 guardados antes) |
+| A | `c1276ca` | El linkUp del mismo ifIndex cierra, como aviso, una alarma abierta sin conocer la interfaz; la lectura sigue sin cerrarla; la pantalla lo dice | `a_fall_older_than_the_catalog…` (fallaba antes) |
+| C | `1ac8b26` | Criterio inferido solo si la regla que sostiene la alarma es la de apertura y sigue igual (las de estado, sin umbrales); si no, «no consta el criterio» | `an_old_alarm_…`, `an_old_state_alarm…` |
+| D | `50fef9c` | Sin reglas vigentes, la pantalla anuncia el cierre que el evaluador escribirá | `without_rules_the_screen_announces…` |
+
+Cambio respecto de antes: una alarma numérica anterior a ADR-091 que ya cambió de regla se cierra como «no consta el criterio», aunque se
+haya recuperado.
+
+### Resultados sobre `50fef9c`
+
+- **Suite: FALLA**, código 1: **1448 pasadas, 1 fallida**, 7 omitidas, 7 deseleccionadas (29 min 9 s). Evidencia local
+  `dist/proofs/suite-50fef9c/` (`make-test.log` `a7cfdf86…`, `junit.xml` `a42a10ec…`).
+- **Fallida:** `a_batch_in_the_opposite_order_of_the_evaluator_loses_nothing`. **Causa confirmada:** la prueba supone que el evaluador
+  llega a la fila bloqueada en 0,5 s; retrasándolo 1 s de forma temporal falla con la misma aserción. Llegando tarde, agrupar la caída del
+  puerto 3 es el comportamiento correcto, y en esa corrida el cruce no llegó a ejercitarse. Aislada sin retraso: 5 de 5.
+- **Segundo defecto de la misma prueba:** su `UPDATE alert SET state = 'active'` no filtra por nodo y reactiva todas las alertas de
+  `ztnms_test`. Hoy no queda ninguna abierta ahí; la base de desarrollo no se toca.
+- **Recorrido aislado** (`scripts/test_alarm_cycle.sh`): 36 comprobaciones, **0 fallos**, sin errores ni interbloqueos en los registros.
+  No fuerza el cruce entre receptor y evaluador. Evidencia `dist/proofs/alarm-cycle-50fef9c/`.
+- **Desarrollo no se actualizó** (sigue con el código anterior a A–D). #382 idéntica.
