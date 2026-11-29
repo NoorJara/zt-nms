@@ -13,7 +13,7 @@ from sqlalchemy.exc import OperationalError
 from tests.integration.test_ai_agent import Scripted, claim, done, final
 from tests.integration.test_ai_assistant import seed_node, session
 from tests.integration.webtools import cleanup, client_for, csrf_from, login, make_user, run
-from ztnms.core import alert_query
+from ztnms.core import alert_closure, alert_query
 from ztnms.core.config import Settings
 from ztnms.core.models import Alert, AuditLog, Event, Node, NodeComponent, Site
 from ztnms.core.modules import load_modules
@@ -168,7 +168,12 @@ def test_recent_activity_names_each_thing_by_its_stored_type(settings: Settings)
         async with session(settings) as db:
             for n, (kind, message, alert, payload) in enumerate(
                 [
-                    ("resolved", "tw_hf se recuperó", ids["reciente"], {"by": "auto"}),
+                    (
+                        "resolved",
+                        "tw_hf se recuperó",
+                        ids["reciente"],
+                        {"by": "auto", "reason": alert_closure.RECOVERED},
+                    ),
                     ("resolved", "tw_hf cerrada por luis", ids["vieja"], {"by": "luis"}),
                     ("trap", "tw_hf trap recibido", None, {}),
                     ("label", "tw_hf etiqueta", ids["pendiente"], {}),
@@ -197,7 +202,9 @@ def test_recent_activity_names_each_thing_by_its_stored_type(settings: Settings)
             (kind, next(m for m in ("vuelve a UP", "descubrimiento", "trap recibido",
                                     "cerrada por luis", "se recuperó") if m in row))
             for row in rows
-            for kind in ("Recuperación", "Discovery", "Trap", "Cierre manual")
+            for kind in (
+                "Recuperación", "Recuperación confirmada", "Discovery", "Trap", "Cierre manual"
+            )
             if f'<span class="hr-type">{kind}</span>' in row
         ]  # fmt: skip
         assert seen == [
@@ -205,7 +212,7 @@ def test_recent_activity_names_each_thing_by_its_stored_type(settings: Settings)
             ("Discovery", "descubrimiento"),
             ("Trap", "trap recibido"),
             ("Cierre manual", "cerrada por luis"),
-            ("Recuperación", "se recuperó"),
+            ("Recuperación confirmada", "se recuperó"),
         ]
         assert "tw_hf etiqueta" not in panel
         assert "hace " in rows[0]
