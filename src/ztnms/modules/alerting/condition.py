@@ -417,10 +417,15 @@ async def _of_link(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
     down = link_port.down_at(alert)
     base = "No consta un trap linkUp"
     if port.problem:
+        way = (
+            " La cierra un trap linkUp de ese ifIndex, como aviso del equipo, o un cierre a mano."
+            if port.index_only
+            else ""
+        )
         return Condition(
             "unknown",
             f"No se puede saber desde el {_at(down)}: {port.problem}, así que ninguna lectura "
-            f"cierra la alarma. {base}.",
+            f"cierra la alarma. {base}.{way}",
         )
     if port.reading is None:
         return Condition(

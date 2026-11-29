@@ -985,3 +985,35 @@ async def test_a_failing_trap_loses_neither_the_batch_nor_its_retransmission(
         assert "GigabitEthernet0/0/4" in [name for name, _ in await _link_alarms(fac, node_id)]
     finally:
         await _drop_credential(fac)
+
+
+async def test_a_fall_older_than_the_catalog_closes_by_link_up_only(
+    fac: Factory, settings: Settings
+) -> None:
+    node_id, ids = await _setup(fac)
+    pipe = TrapPipeline(fac, settings)
+    run = Run(fac, settings)
+    await _trap(fac, pipe, node_id, up=False)  # no interface in the catalog yet
+    key = f"trap:{node_id}:link:1"
+    alert = await _by_key(fac, key)
+    await _port(fac, node_id, ids)  # the discovery
+    await run.read(**{OPER: 1})
+    assert (await _by_key(fac, key)).state == "active"  # a reading cannot prove which port
+    said = (await _said(fac, alert.id)).now
+    assert "el catálogo no sabía qué interfaz era el ifIndex 1" in said
+    assert "La cierra un trap linkUp de ese ifIndex" in said
+    await _trap(fac, pipe, node_id, up=False)  # a fall of the now known interface: its own
+    assert await _link_alarms(fac, node_id) == [
+        ("ifIndex 1", "active"),
+        ("GigabitEthernet0/0/1", "active"),
+    ]
+    await _trap(fac, pipe, node_id, up=True)
+    assert await _link_alarms(fac, node_id) == [
+        ("ifIndex 1", "resolved"),
+        ("GigabitEthernet0/0/1", "resolved"),
+    ]
+    closed = await _said(fac, alert.id)
+    assert closed.state == "notified"
+    assert closed.now.startswith("El equipo notificó que el enlace volvió")
+    assert "No consta una lectura posterior del puerto que lo confirme" in closed.now
+    assert "el catálogo no sabía qué interfaz era" in closed.now

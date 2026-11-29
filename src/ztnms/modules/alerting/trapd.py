@@ -492,8 +492,13 @@ class TrapPipeline:
         comp, name, standing = await self._standing(db, node_id, ifindex)
         mine = [a for a in standing if a.detail.get("interface") == name]
         if d.trap_oid == traps.LINK_UP:
-            # a linkUp of the ifIndex says nothing about an interface that no longer has it
-            for alert in mine:
+            # a linkUp of the ifIndex says nothing about an interface that no longer has it. An
+            # alert opened before the catalog knew the interface only ever had the ifIndex, so
+            # the device's own linkUp for that ifIndex closes it too (as a notice, ADR-091)
+            known_by_index = [
+                a for a in standing if a.detail.get("interface") == link_port.unnamed(ifindex)
+            ]
+            for alert in {a.id: a for a in (*mine, *known_by_index)}.values():
                 await service.resolve(db, alert, by="auto", reason=alert_closure.LINK_UP)
                 self.stats.alerts_resolved += 1
             return

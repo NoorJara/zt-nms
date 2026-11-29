@@ -58,6 +58,7 @@ async def interfaces(db: AsyncSession, node_id: int, ifindex: str) -> Sequence[N
 class Port:
     problem: str | None  # why the catalog cannot say it is the same interface
     reading: tuple[MonitoredItem, CatalogItem] | None = None  # its monitored state, if any
+    index_only: bool = False  # the alert never knew more than the ifIndex
 
 
 async def of_alert(db: AsyncSession, alert: Alert) -> Port:
@@ -67,7 +68,10 @@ async def of_alert(db: AsyncSession, alert: Alert) -> Port:
     saved = str(alert.detail.get("interface") or unnamed(index))
     found = await interfaces(db, alert.node_id, index)
     if saved == unnamed(index):
-        return Port(f"al llegar el trap el catálogo no sabía qué interfaz era el ifIndex {index}")
+        return Port(
+            f"al llegar el trap el catálogo no sabía qué interfaz era el ifIndex {index}",
+            index_only=True,
+        )
     if not found:
         return Port(f"ninguna interfaz del catálogo tiene hoy el ifIndex {index} de {saved}")
     if len(found) > 1:
