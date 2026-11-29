@@ -19,6 +19,7 @@
     {% if alert.detail.get('trigger') is not none and alert.detail.get('trigger') is defined %}<dt>Umbral al abrir</dt><dd>la regla que la abrió abre en {{ alert.detail.trigger }} y se suelta en {{ alert.detail.recover }}</dd>{% endif %}
     {% if alert.root_cause %}<dt>Causa raíz</dt><dd>{{ alert.root_cause }}</dd>{% endif %}
     {% if alert.resolved_at %}<dt>Resuelta</dt><dd>{{ alert.resolved_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC por {{ alert.resolved_by }}</dd>{% endif %}
+    {% if closing %}<dt>Motivo del cierre</dt><dd id="alert-closing">{{ closing.now }}</dd>{% endif %}
   </dl>
   {% if alert.detail.get('metric') and node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}/data">Ver los datos del nodo</a> · <a href="/m/validators/?node_id={{ node.id }}">Validar el nodo</a></p>{% endif %}
 </section>

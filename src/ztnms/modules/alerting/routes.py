@@ -17,7 +17,14 @@ from sqlalchemy.exc import IntegrityError
 from ztnms.core import alert_query, auth, import_jobs
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
-from ztnms.modules.alerting import loop_signals, service, trap_engine, trap_routes, trap_view
+from ztnms.modules.alerting import (
+    condition,
+    loop_signals,
+    service,
+    trap_engine,
+    trap_routes,
+    trap_view,
+)
 from ztnms.modules.alerting import rules as ar
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -333,6 +340,7 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         "alerting/alert.html",
         info,
         why=why,
+        closing=await condition.of_closed(db, alert) if alert.state == "resolved" else None,
         trap_proof=evidence,
         alert=alert,
         node=node,

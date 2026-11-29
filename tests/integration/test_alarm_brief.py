@@ -104,5 +104,6 @@ def test_each_trap_alarm_says_its_own_data(settings: Settings, model: Down) -> N
         sender.send(oid=BACK, vlan=100)
         closed, _ = _brief(client, first.id)
         assert closed["care"].startswith("Alarma resuelta automáticamente")
-        assert "llegó el trap de recuperación" in closed["now"]
+        assert closed["now"].startswith("El equipo notificó la recuperación")
+        assert "Ninguna lectura de zt-nms lo confirma" in closed["now"]
     assert model.used == 0

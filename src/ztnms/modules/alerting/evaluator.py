@@ -6,9 +6,10 @@ rule of the side that opened it recovered (hysteresis). A breach that has not la
 or that only one reading shows, is only remembered in memory (``pending``): a restart or a gap
 without readings restarts those timers, never the alerts.
 
-Only evidence closes an alert (ADR-090): a reading past the recovery limit, an answer of the node,
-or a later reading of the port up for a linkDown trap. The one exception is an item that stopped
-being monitored, closed with that reason and not as a recovery."""
+Only evidence is a recovery (ADR-090, ADR-091): a reading that meets the criterion which held the
+alert, an answer of the node, or a later reading of the port up for a linkDown trap. An item that
+stops being monitored, or a rule that is disabled, deleted, replaced or relaxed, closes it with
+that action as the reason, never as a recovery."""
 
 from __future__ import annotations
 
@@ -21,12 +22,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ztnms.core import alert_closure
 from ztnms.core.alert_rules import Current, Decision, Rule, RuleSpec, decide
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node, NodeComponent
 from ztnms.core.series_enums import HEALTHY
+from ztnms.modules.alerting import holding, service
 from ztnms.modules.alerting import rules as ar
-from ztnms.modules.alerting import service
 from ztnms.modules.discovery.profiles import Catalog, default_profiles_dir, load_catalog
 from ztnms.modules.discovery.status import WARN_AFTER_FAILURES
 
@@ -34,10 +36,6 @@ log = get_logger("ztnms.alerting")
 NODE_HEALTHY = frozenset({"up", "warning"})
 FRESH_FACTOR = 3  # a reading older than this many intervals is stale: it neither opens nor closes
 MIN_FRESH_S = 600
-# why an alert was resolved, as its history keeps it
-RECOVERED = "volvió a su rango normal"
-NOT_MONITORED = "el ítem ya no se monitorea"
-PORT_READ_UP = "una lectura SNMP posterior muestra la interfaz arriba"
 LINK_METRIC = "if.oper_status"
 
 
@@ -203,7 +201,9 @@ class Evaluator:
         self.clock = clock
         self.pending: dict[str, float] = {}
         self.first_breach: dict[str, datetime] = {}  # reading that started each pending breach
-        self.seen: dict[int, Any] = {}  # item_id -> last_at already evaluated
+        self.seen: dict[int, Any] = {}  # item_id -> (last_at, rules signature) already evaluated
+        self.operator: list[AlertRule] = []  # the rules of the pass in progress
+        self.signature = 0
 
     # --- rules ---------------------------------------------------------------------------------
 
@@ -229,7 +229,19 @@ class Evaluator:
         stats = PassStats()
         profiles = self.profiles()
         async with self.factory() as db:
-            operator = RuleIndex(await operator_rules(db))  # indexed once per pass
+            self.operator = await operator_rules(db)
+            # a changed rule re-evaluates the readings already seen
+            self.signature = hash(
+                tuple(
+                    sorted(
+                        (r.id, r.enabled, r.metric_key, r.scope_kind, r.scope_id,
+                         r.scope_value or "", r.op, r.severity, str(r.trigger), str(r.recover),
+                         r.for_s)
+                        for r in self.operator
+                    )
+                )
+            )  # fmt: skip
+            operator = RuleIndex(self.operator)  # indexed once per pass
             open_alerts = {
                 a.dedup_key: a
                 for a in (
@@ -262,7 +274,8 @@ class Evaluator:
             # items no longer monitored (deactivated, gone from the device): close their alerts
             for key, alert in list(open_alerts.items()):
                 if key.startswith("item:") and key not in live_keys:
-                    await service.resolve(db, alert, by="auto", reason=NOT_MONITORED)
+                    reason = await self._why_not_monitored(db, alert)
+                    await service.resolve(db, alert, by="auto", reason=reason)
                     stats.resolved += 1
                     open_alerts.pop(key, None)
             await db.commit()
@@ -282,36 +295,104 @@ class Evaluator:
         now: float,
     ) -> None:
         stats.items += 1
+        current_alert = open_alerts.get(key)
+
+        def in_force() -> list[Rule]:
+            profile = profiles.get(node.profile_id or "")
+            return self.rules_for(
+                item.metric_key, item.attrs or {}, list(profile.alerts) if profile else [],
+                operator, node.id, item.id, batch_of(node),
+            )  # fmt: skip
+
+        # with no rule left there is nothing to wait a reading for
+        rules = in_force() if current_alert is not None else None
+        if current_alert is not None and not rules:
+            await self._close(db, stats, key, current_alert, open_alerts, [], item.metric_key,
+                              mon.last_value, mon.last_text,
+                              unreadable(mon, now) is None)  # fmt: skip
+            return
         why_not = unreadable(mon, now)
         if why_not is not None:
             stats.skipped += 1  # nothing valid and recent: silence never opens or closes
             if why_not == "stale":
                 self._forget(key)  # a breach not seen for that long did not «last» through it
             return
-        if self.seen.get(item.id) == mon.last_at and key not in self.pending:
-            return  # same reading as the last pass
-        self.seen[item.id] = mon.last_at
-        profile = profiles.get(node.profile_id or "")
-        rules = self.rules_for(
-            item.metric_key, item.attrs or {}, list(profile.alerts) if profile else [], operator,
-            node.id, item.id, batch_of(node),
-        )  # fmt: skip
+        seen = (mon.last_at, self.signature)
+        if self.seen.get(item.id) == seen and key not in self.pending:
+            return  # same reading and same rules as the last pass
+        self.seen[item.id] = seen
+        if rules is None:
+            rules = in_force()
         if not rules:
             return
-        current_alert = open_alerts.get(key)
+        held = (current_alert.detail.get("holding") or {}) if current_alert else {}
         decision = decide(
             rules,
             mon.last_value if item.value_type not in ("enum", "text") else None,
             mon.last_text if item.value_type in ("enum", "text") else None,
             HEALTHY.get(item.metric_key),
-            Current(current_alert.severity, current_alert.rule_key) if current_alert else None,
+            Current(current_alert.severity, current_alert.rule_key, held.get("op"))
+            if current_alert
+            else None,
             self.pending.get(key),
             now,
         )
         decision = self._confirmed(key, decision, mon.last_at)
         label = node.label
         await self._apply(db, stats, key, decision, current_alert, open_alerts, node, item,
-                          mon.last_value, mon.last_text, label)  # fmt: skip
+                          mon.last_value, mon.last_text, label, rules)  # fmt: skip
+
+    async def _why_not_monitored(self, db: AsyncSession, alert: Alert) -> str:
+        """Which action took the item of this alert out of the monitoring."""
+        row = (
+            await db.execute(
+                select(CatalogItem.gone_at, MonitoredItem.enabled)
+                .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+                .where(CatalogItem.id == alert.item_id)
+            )
+        ).first()
+        if row is not None and row.enabled is False:
+            return alert_closure.ITEM_DISABLED
+        if row is not None and row.gone_at is not None:
+            return alert_closure.ITEM_GONE
+        return alert_closure.ITEM_REMOVED
+
+    async def _close(
+        self,
+        db: AsyncSession,
+        stats: PassStats,
+        key: str,
+        alert: Alert,
+        open_alerts: dict[str, Alert],
+        rules: list[Rule],
+        metric: str,
+        value: float | None,
+        text_value: str | None,
+        readable: bool,
+    ) -> None:
+        """No rule in force holds the alert any more: say whether the reading recovered it or
+        the configuration let it go."""
+        held = alert.detail.get("holding") or holding.inferred(alert, rules)
+        stateful = text_value is not None
+        healthy = NODE_HEALTHY if metric == "node.status" else HEALTHY.get(metric)
+        if (
+            held
+            and readable
+            and holding.meets(held, None if stateful else value, text_value, healthy)
+        ):
+            reason = alert_closure.RECOVERED
+        else:
+            if held:
+                done = holding.changes(held, rules, self.operator, metric)
+            elif not rules:
+                done = ["ya no hay una regla vigente para esta alarma"]
+            else:
+                done = []
+            reason = alert_closure.CONFIG + "; ".join(done) if done else alert_closure.NO_CRITERION
+        self._forget(key)
+        await service.resolve(db, alert, by="auto", reason=reason, value=value)
+        open_alerts.pop(key, None)
+        stats.resolved += 1
 
     def _forget(self, key: str) -> None:
         self.pending.pop(key, None)
@@ -357,7 +438,7 @@ class Evaluator:
                 and mon.last_text in HEALTHY[LINK_METRIC]
             ):
                 await service.resolve(
-                    db, alert, by="auto", reason=PORT_READ_UP, value=mon.last_value
+                    db, alert, by="auto", reason=alert_closure.RECOVERED, value=mon.last_value
                 )
                 open_alerts.pop(key, None)
                 stats.resolved += 1
@@ -375,6 +456,7 @@ class Evaluator:
         value: float | None,
         value_text: str | None,
         label: str,
+        rules: list[Rule],
     ) -> None:
         if decision.action == "pending" and decision.pending_since is not None:
             self.pending[key] = decision.pending_since
@@ -399,6 +481,7 @@ class Evaluator:
                     "trigger": decision.rule.trigger,
                     "recover": decision.rule.recover,
                     "rule_source": decision.rule.source,
+                    "holding": holding.snapshot(rules, decision.rule, decision.severity),
                 },
                 value=value,
             )
@@ -412,15 +495,20 @@ class Evaluator:
             and decision.rule
             and decision.severity
         ):
+            done = self._config_changes(current_alert, rules, item.metric_key)
             await service.change_severity(
-                db, current_alert, decision.severity, rule_key=decision.rule.key, value=value
+                db,
+                current_alert,
+                decision.severity,
+                rule_key=decision.rule.key,
+                value=value,
+                reason=alert_closure.CONFIG + "; ".join(done) if done else None,
             )
+            self._hold(current_alert, rules, decision)
             stats.changed += 1
         elif decision.action == "resolve" and current_alert is not None:
-            self._forget(key)
-            await service.resolve(db, current_alert, by="auto", reason=RECOVERED, value=value)
-            open_alerts.pop(key, None)
-            stats.resolved += 1
+            await self._close(db, stats, key, current_alert, open_alerts, rules, item.metric_key,
+                              value, value_text, True)  # fmt: skip
         elif decision.action == "none":
             if decision.pending_since is None:
                 self._forget(key)
@@ -428,7 +516,30 @@ class Evaluator:
                 current_alert.last_seen_at = datetime.now(UTC)
                 current_alert.value = value
                 if decision.rule is not None:  # the breach may have moved to the other side
+                    done = self._config_changes(current_alert, rules, item.metric_key)
+                    if done:  # still in breach under the new configuration: keep what was done
+                        await service.log_event(
+                            db,
+                            "config",
+                            f"{current_alert.title}: {alert_closure.CONFIG}{'; '.join(done)}",
+                            alert_id=current_alert.id,
+                            node_id=current_alert.node_id,
+                            severity=current_alert.severity,
+                        )
                     current_alert.rule_key = decision.rule.key
+                    self._hold(current_alert, rules, decision)
+
+    def _config_changes(self, alert: Alert, rules: list[Rule], metric: str) -> list[str]:
+        held = alert.detail.get("holding")
+        return holding.changes(held, rules, self.operator, metric) if held else []
+
+    @staticmethod
+    def _hold(alert: Alert, rules: list[Rule], decision: Decision) -> None:
+        if decision.rule is None:
+            return
+        held = holding.snapshot(rules, decision.rule, alert.severity)
+        if alert.detail.get("holding") != held:
+            alert.detail = {**alert.detail, "holding": held}
 
     async def _nodes(
         self,
@@ -443,12 +554,17 @@ class Evaluator:
             if node.mon_status == "unmonitored":
                 continue  # no reading: neither open nor close
             rules = self.rules_for("node.status", {}, [], operator, node.id, 0, batch_of(node))
+            key = node_key(node.id)
             if not rules:
+                orphan = open_alerts.get(key)
+                if orphan is not None:
+                    answered = answered_since(node, orphan.opened_at)
+                    await self._close(db, stats, key, orphan, open_alerts, [], "node.status", None,
+                                      "up" if answered else "snmp_silent", True)  # fmt: skip
                 continue
             state = node.mon_status
             if state == "warning" and node.mon_fail_count >= WARN_AFTER_FAILURES:
                 state = "snmp_silent"
-            key = node_key(node.id)
             current_alert = open_alerts.get(key)
             if (
                 current_alert is not None
@@ -464,7 +580,7 @@ class Evaluator:
             label = node.label
             await self._apply(
                 db, stats, key, decision, current_alert, open_alerts, node,
-                _VirtualItem(), None, state, label,
+                _VirtualItem(), None, state, label, rules,
             )  # fmt: skip
 
 

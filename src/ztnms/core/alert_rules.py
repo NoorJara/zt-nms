@@ -115,6 +115,7 @@ class Current:
 
     severity: str
     rule_key: str | None = None
+    op: str | None = None  # side that holds it, known even if its rule is no longer in force
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +143,7 @@ def decide(
     if current is not None:
         # hysteresis belongs to the side that opened the alert: the recovery band of a «high» rule
         # that never fired must not keep a «low» alert open (unknown rule: every side holds)
-        sides = {r.op for r in rules if r.key == current.rule_key}
+        sides = {current.op} if current.op else {r.op for r in rules if r.key == current.rule_key}
         in_breach = [
             r
             for r in ordered

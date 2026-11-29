@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ztnms.core import alert_closure
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
@@ -372,7 +373,7 @@ class TrapPipeline:
         if d.trap_oid == traps.LINK_UP:
             alert = await service.get_open(db, key)
             if alert is not None:
-                await service.resolve(db, alert, by="auto", reason="llegó el trap linkUp")
+                await service.resolve(db, alert, by="auto", reason=alert_closure.LINK_UP)
                 self.stats.alerts_resolved += 1
             return
         # the poller may already be alerting this interface: do not double-alert

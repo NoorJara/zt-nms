@@ -16,6 +16,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import alert_closure
 from ztnms.core.alert_query import TRAP_RULE_PREFIX
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Alert, Node, TrapRule, TrapRuleHit
@@ -99,7 +100,7 @@ async def _recover(db: AsyncSession, rule: logic.Rule, event: logic.Event) -> st
     detail["recovery_event"] = event.id
     detail["events"] = [*detail.get("events", []), event.id][-logic.MAX_EVENTS_KEPT :]
     alert.detail = detail
-    await service.resolve(db, alert, by="auto", reason="llegó el trap de recuperación", at=event.at)
+    await service.resolve(db, alert, by="auto", reason=alert_closure.TRAP_RECOVERY, at=event.at)
     return "resolved"
 
 

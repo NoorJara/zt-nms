@@ -13,20 +13,16 @@ from typing import Any, Literal
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import alert_closure
 from ztnms.core.alert_rules import RANK, Current, Rule, decide
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node
 from ztnms.core.series_enums import HEALTHY
 from ztnms.modules.alerting import evaluator as ev
+from ztnms.modules.alerting import holding
 from ztnms.modules.alerting import rules as ar
 from ztnms.modules.discovery.profiles import Catalog, default_profiles_dir, load_catalog
 
-State = Literal["ongoing", "recovered", "unknown", "closed"]
-RECOVERY_REASONS = (
-    ev.RECOVERED,
-    ev.PORT_READ_UP,
-    "llegó el trap linkUp",
-    "llegó el trap de recuperación",
-)
+State = Literal["ongoing", "recovered", "notified", "unknown", "closed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,28 +114,82 @@ async def _state_at(db: AsyncSession, item_id: int, at: datetime) -> tuple[datet
     return (row.time, row.value_text) if row else None
 
 
+async def _later_reading(db: AsyncSession, alert: Alert) -> str:
+    """For a linkUp: whether a reading taken after it confirms what the device notified."""
+    assert alert.resolved_at is not None  # noqa: S101 - the caller checked
+    index = ev.link_trap_index(alert)
+    found = (
+        await ev.port_reading(db, alert.node_id, index)
+        if index is not None and alert.node_id is not None
+        else None
+    )
+    mon = found[0] if found else None
+    if mon is None or mon.last_at is None or mon.last_at <= alert.resolved_at or mon.last_error:
+        return "No consta una lectura posterior del puerto que lo confirme."
+    state = _clip(mon.last_text or mon.last_value)
+    if mon.last_text in HEALTHY[ev.LINK_METRIC]:
+        return f"Una lectura posterior lo confirma: puerto «{state}», {_at(mon.last_at)}."
+    return f"La lectura posterior no lo confirma: puerto «{state}», {_at(mon.last_at)}."
+
+
 async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> Condition:
     assert alert.resolved_at is not None  # noqa: S101 - the caller checked
     done = await _closing(db, alert)
     reason = _clip(done.get("reason") or "")
     when = _at(alert.resolved_at)
-    if reason not in RECOVERY_REASONS:
-        why = f"«{reason}»" if reason else "sin motivo registrado"
-        who = "automáticamente" if alert.resolved_by == "auto" else f"por {alert.resolved_by}"
+    how = alert_closure.kind(reason, alert.resolved_by)
+    if how == "manual":
+        why = f" («{reason}»)" if reason else ""
         return Condition(
             "closed",
-            f"No consta que se recuperara: la alarma se cerró {who} el {when}, {why}.",
+            f"Cerrada a mano por {alert.resolved_by} el {when}{why}; no es una recuperación "
+            "confirmada.",
         )
-    if item is None or reason != ev.RECOVERED:
-        return Condition("recovered", f"Se recuperó: la alarma se cerró sola el {when} ({reason}).")
+    if how == "notified":
+        link = ev.link_trap_index(alert) is not None
+        told = (
+            "El equipo notificó que el enlace volvió"
+            if link
+            else "El equipo notificó la recuperación"
+        )
+        check = (
+            await _later_reading(db, alert) if link else "Ninguna lectura de zt-nms lo confirma."
+        )
+        return Condition("notified", f"{told} ({reason}); la alarma se cerró el {when}. {check}")
+    value = done.get("value")
+    if how == "config":
+        read = ""
+        if (
+            item is not None
+            and isinstance(value, int | float)
+            and item.value_type
+            not in (
+                "enum",
+                "text",
+            )
+        ):
+            read = f" Última lectura al cerrar: {_number(float(value), item.unit)}."
+        return Condition(
+            "closed",
+            f"Cerrada sin recuperación confirmada, el {when}: {reason.rstrip('.')}.{read}",
+        )
+    if how == "other":
+        why = f"«{reason}»" if reason else "sin motivo registrado"
+        return Condition(
+            "closed",
+            f"Cerrada automáticamente el {when} ({why}); no consta una recuperación confirmada "
+            "por sondeo.",
+        )
+    head = "Recuperación confirmada por sondeo"
+    if item is None:
+        return Condition("recovered", f"{head}; la alarma se cerró sola el {when}.")
     if item.value_type in ("enum", "text"):
         seen = await _state_at(db, item.id, alert.resolved_at)
-        said = f" «{_clip(seen[1])}» desde la lectura del {_at(seen[0])}" if seen else ""
-        return Condition("recovered", f"Se recuperó:{said}. La alarma se cerró sola el {when}.")
-    value = done.get("value")
+        said = f": «{_clip(seen[1])}» desde la lectura del {_at(seen[0])}" if seen else ""
+        return Condition("recovered", f"{head}{said}. La alarma se cerró sola el {when}.")
     last = await _sample(db, item.id, alert.resolved_at, before=False)
     if not isinstance(value, int | float):
-        return Condition("recovered", f"Se recuperó: la alarma se cerró sola el {when}.")
+        return Condition("recovered", f"{head}; la alarma se cerró sola el {when}.")
     read = f", lectura del {_at(last[0])}" if last and last[1] == float(value) else ""
     first = await _opening_value(db, alert)
     trend = None
@@ -148,7 +198,7 @@ async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> C
             f"Abrió con {_number(first, item.unit)} el {_at(alert.opened_at)} y cerró con "
             f"{_number(float(value), item.unit)}."
         )
-    said = f"Se recuperó: {_number(float(value), item.unit)}{read}."
+    said = f"{head}: {_number(float(value), item.unit)}{read}."
     return Condition("recovered", f"{said} La alarma se cerró sola el {when}.", trend)
 
 
@@ -238,8 +288,6 @@ def _numeric(
 
 async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
     item = await db.get(CatalogItem, alert.item_id) if alert.item_id else None
-    if alert.state == "resolved" and alert.resolved_at is not None:
-        return await _closed(db, alert, item)
     if item is None:
         return Condition(
             "unknown",
@@ -270,35 +318,47 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
             "ítem ya no se monitorea, sin que conste una recuperación.",
         )
     assert mon is not None  # noqa: S101 - watched
-    if why is not None:
-        return Condition("unknown", _unreadable_words(mon, item.unit, why) + stopped)
-    assert mon.last_at is not None  # noqa: S101 - readable
     profile = _profiles().get(node.profile_id or "") if node else None
+    operator = await ev.operator_rules(db)
     rules = ev.rules_for(
         list(_defaults()), item.metric_key, item.attrs or {},
-        list(profile.alerts) if profile else [], await ev.operator_rules(db),
+        list(profile.alerts) if profile else [], operator,
         item.node_id, item.id, ev.batch_of(node) if node else None,
     )  # fmt: skip
     stateful = item.value_type in ("enum", "text")
     value = None if stateful else mon.last_value
     words = mon.last_text if stateful else None
     shown = words if stateful else (None if value is None else _number(value, item.unit))
+    held = alert.detail.get("holding") or holding.inferred(alert, rules)
+    done = holding.changes(held, rules, operator, item.metric_key) if held else []
     if not rules:
+        what = "; ".join(done) or "ya no hay una regla vigente para esta alarma"
         return Condition(
             "unknown",
-            "No se puede juzgar: no hay una regla vigente para esta métrica, así que la alarma "
-            f"no se cerrará sola. Última lectura: {_clip(shown or 'sin valor')} el "
-            f"{_at(mon.last_at)}.",
+            f"La configuración cambió ({what}). El evaluador cerrará la alarma en su próxima "
+            "revisión, sin que conste una recuperación.",
         )
+    if why is not None:
+        return Condition("unknown", _unreadable_words(mon, item.unit, why) + stopped)
+    assert mon.last_at is not None  # noqa: S101 - readable
     found = decide(
         rules, value, words, HEALTHY.get(item.metric_key),
-        Current(alert.severity, alert.rule_key), None, now.timestamp(),
+        Current(alert.severity, alert.rule_key, held["op"] if held else None), None,
+        now.timestamp(),
     )  # fmt: skip
     if found.action == "resolve":
+        if held and holding.meets(held, value, words, HEALTHY.get(item.metric_key)):
+            return Condition(
+                "recovered",
+                f"La lectura del {_at(mon.last_at)} ({_clip(shown)}) cumple el criterio de "
+                "cierre. El evaluador la confirmará y cerrará la alarma en su próxima revisión.",
+            )
+        what = "; ".join(done) or alert_closure.NO_CRITERION
         return Condition(
-            "recovered",
-            f"Se recuperó: {_clip(shown)} el {_at(mon.last_at)}. La alarma se cierra en la "
-            "próxima revisión del evaluador.",
+            "unknown",
+            f"La configuración cambió ({what}) y la lectura {_clip(shown)} del {_at(mon.last_at)} "
+            "no cumple el criterio anterior. El evaluador cerrará la alarma sin que conste una "
+            "recuperación.",
         )
     if found.rule is None:
         return Condition(
@@ -337,8 +397,8 @@ async def _of_link(db: AsyncSession, alert: Alert, index: str, now: datetime) ->
     if mon.last_text in HEALTHY[ev.LINK_METRIC]:
         return Condition(
             "recovered",
-            f"Se recuperó: la lectura SNMP del {_at(mon.last_at)} muestra el puerto "
-            f"«{_clip(mon.last_text)}». La alarma se cierra en la próxima revisión del evaluador.",
+            f"La lectura del {_at(mon.last_at)} muestra el puerto «{_clip(mon.last_text)}». El "
+            "evaluador la confirmará y cerrará la alarma en su próxima revisión.",
         )
     return Condition(
         "ongoing",
@@ -348,12 +408,12 @@ async def _of_link(db: AsyncSession, alert: Alert, index: str, now: datetime) ->
 
 
 async def assess(db: AsyncSession, alert: Alert, now: datetime) -> Condition | None:
-    """The condition behind a metric rule alert or a linkDown trap alert. None for the families
-    that are judged elsewhere (operator trap rules, loops, node answers, system notices)."""
+    """The condition behind an alert: how it was closed (any family), or what the saved readings
+    say of an open metric or linkDown alert. None for the open families judged elsewhere."""
+    if alert.state == "resolved" and alert.resolved_at is not None:
+        return await of_closed(db, alert)
     index = ev.link_trap_index(alert)
     if index is not None:
-        if alert.state == "resolved" and alert.resolved_at is not None:
-            return await _closed(db, alert, None)
         return await _of_link(db, alert, index, now)
     if alert.source == "rule" and alert.item_id is not None:
         return await _of_item(db, alert, now)
@@ -361,8 +421,9 @@ async def assess(db: AsyncSession, alert: Alert, now: datetime) -> Condition | N
 
 
 async def of_closed(db: AsyncSession, alert: Alert) -> Condition:
-    """How a resolved alert with no catalog item ended, from its history."""
-    return await _closed(db, alert, None)
+    """How a resolved alert ended, from its history."""
+    item = await db.get(CatalogItem, alert.item_id) if alert.item_id else None
+    return await _closed(db, alert, item)
 
 
 __all__ = ["Condition", "assess", "of_closed", "opening_rule"]

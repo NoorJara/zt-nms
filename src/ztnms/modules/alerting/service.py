@@ -119,7 +119,13 @@ async def get_open(db: AsyncSession, dedup_key: str) -> Alert | None:
 
 
 async def change_severity(
-    db: AsyncSession, alert: Alert, severity: str, *, rule_key: str | None, value: float | None
+    db: AsyncSession,
+    alert: Alert,
+    severity: str,
+    *,
+    rule_key: str | None,
+    value: float | None,
+    reason: str | None = None,
 ) -> None:
     """Escalation re-opens an acknowledged alert (it needs attention again); de-escalation keeps
     the state."""
@@ -134,11 +140,11 @@ async def change_severity(
     await log_event(
         db,
         "escalated" if up else "de-escalated",
-        f"{alert.title}: {old} -> {severity}",
+        f"{alert.title}: {old} -> {severity}" + (f" ({reason})" if reason else ""),
         alert_id=alert.id,
         node_id=alert.node_id,
         severity=severity,
-        payload={"from": old, "to": severity, "value": value, "rule": rule_key},
+        payload={"from": old, "to": severity, "value": value, "rule": rule_key, "reason": reason},
     )
 
 

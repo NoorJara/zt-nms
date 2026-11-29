@@ -18,7 +18,7 @@ from urllib.parse import urlencode
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import alert_query, node_interfaces
+from ztnms.core import alert_closure, alert_query, node_interfaces
 from ztnms.core.events import event_ident
 from ztnms.core.models import Event, Node, NodeComponent, Site
 from ztnms.core.names import tidy_message
@@ -283,8 +283,8 @@ async def open_failures(
 
 
 def _activity_label(kind: str, payload: dict[str, Any]) -> str:
-    if kind == "resolved":  # only the network recovering is a recovery
-        return "Recuperación" if payload.get("by") == "auto" else "Cierre manual"
+    if kind == "resolved":  # the stored reason says what the closing is allowed to claim
+        return alert_closure.label(payload.get("reason"), payload.get("by"))
     return ALERT_ACTIVITY_LABELS.get(kind, kind)
 
 

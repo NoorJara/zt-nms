@@ -169,18 +169,7 @@ async def _from_traps(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) ->
     counted = f" {total} recepciones contadas en total." if total > 1 else ""
     brief.say("last", "Última recepción", f"{_at(last)} ({_age(ctx, last)}).{counted}")
     if alert.state == "resolved":
-        judged = await condition.assess(ctx.db, alert, ctx.now)
-        if judged is not None:  # a linkDown alert
-            said = judged.now
-        elif detail.get("recovery_event"):
-            said = (
-                f"Se recuperó: llegó el trap de recuperación y la alarma se cerró el "
-                f"{_at(alert.resolved_at or alert.last_seen_at)}. No es una consulta al equipo en "
-                "este momento."
-            )
-        else:
-            said = (await condition.of_closed(ctx.db, alert)).now
-        brief.say("now", NOW, said)
+        brief.say("now", NOW, (await condition.of_closed(ctx.db, alert)).now)
     else:
         recent = (ctx.now - last).total_seconds() <= FRESH_S
         said = (
@@ -282,8 +271,6 @@ async def _from_rule(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> 
         brief.say("now", NOW, judged.now)
         if judged.trend:
             brief.say("trend", "Tendencia", judged.trend)
-    elif alert.state == "resolved":
-        brief.say("now", NOW, (await condition.of_closed(ctx.db, alert)).now)
     elif alert.source == "system":
         brief.say(
             "now",

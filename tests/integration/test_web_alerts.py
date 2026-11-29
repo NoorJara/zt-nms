@@ -2,6 +2,9 @@
 """M7: the alerts web: list with filters, detail with timeline, ack/label/resolve with roles and CSRF,
 trap log, rules (admin only), API, and the home panel counts."""
 
+import html
+import re
+
 from sqlalchemy import delete, select, text
 
 from tests.integration.webtools import (
@@ -140,7 +143,15 @@ def test_alerts_pages_actions_roles_and_api(settings: Settings) -> None:
             assert "Interfaz caída" not in only.text
             assert "CPU alta" in client.get("/m/alerting/", params={"node": "pe-alertas"}).text
             assert "CPU alta" not in client.get("/m/alerting/", params={"node": "otro-nodo"}).text
-            assert "Vieja" in client.get("/m/alerting/", params={"view": "history"}).text
+            history = client.get("/m/alerting/", params={"view": "history"}).text
+            assert "Vieja" in history
+            closed = re.findall(r'/m/alerting/alert/(\d+)"[^>]*>\s*Vieja', history)
+            assert closed
+            record = html.unescape(client.get(f"/m/alerting/alert/{closed[0]}").text)
+            assert "Motivo del cierre" in record
+            # a record written before the reasons were told apart claims no recovery
+            assert "«volvió a su rango normal»" in record
+            assert "no consta una recuperación confirmada por sondeo" in record
             assert client.get(f"/m/alerting/alert/{crit_id}").status_code == 200
             assert client.get("/m/alerting/alert/99999999").status_code == 404
             denied = client.post(f"/m/alerting/alert/{crit_id}/ack", data={"csrf_token": csrf_v})

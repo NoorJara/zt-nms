@@ -1,3 +1,4 @@
+# ruff: noqa: F811 - the imported fixture is the parameter of every test
 """Opening, re-evaluation and recovery of alarms, through the real poller store, the real
 evaluator and the real trap pipeline: what closes an alarm is a reading that proves the recovery,
 never silence, an error or the hysteresis of a rule that did not open it."""
@@ -5,7 +6,7 @@ never silence, an error or the hysteresis of a rule that did not open it."""
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.integration.test_alert_scenarios import (
@@ -18,9 +19,12 @@ from tests.integration.test_alert_scenarios import (
     values,
 )
 from tests.integration.test_poller import OPER, RX, FakeDevice, _poll
+from ztnms.core import dashboard
 from ztnms.core.config import Settings
 from ztnms.core.models import Alert, AlertRule, MonitoredItem, Node, NodeComponent
-from ztnms.modules.alerting import condition
+from ztnms.core.roles import UserRole
+from ztnms.modules.ai import brief, chat, tools
+from ztnms.modules.alerting import condition, traps
 from ztnms.modules.alerting.evaluator import Evaluator
 from ztnms.modules.alerting.trapd import TrapPipeline
 from ztnms.modules.poller import runner
@@ -44,7 +48,7 @@ class Refusing(FakeDevice):
 class Run:
     def __init__(
         self,
-        fac: Factory,  # noqa: F811
+        fac: Factory,
         settings: Settings,
         device: FakeDevice | None = None,
     ):
@@ -72,7 +76,7 @@ def rx(dbm: float) -> dict[str, Any]:
 
 
 async def test_node_alarm_is_not_closed_by_a_failed_read_of_another_kind(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, _ = await _setup(fac)
@@ -95,7 +99,7 @@ async def test_node_alarm_is_not_closed_by_a_failed_read_of_another_kind(
 
 
 async def test_only_the_direction_that_opened_holds_the_alarm(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, _ = await _setup(fac)
@@ -113,7 +117,7 @@ async def test_only_the_direction_that_opened_holds_the_alarm(
 
 
 async def test_one_reading_does_not_prove_a_breach_lasted(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, _ = await _setup(fac, interval=300)
@@ -128,7 +132,7 @@ async def test_one_reading_does_not_prove_a_breach_lasted(
 
 
 async def test_a_gap_without_readings_restarts_the_minimum_duration(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, _ = await _setup(fac)
@@ -158,7 +162,7 @@ def _wall() -> float:
 
 
 async def test_silence_and_errors_leave_the_alarm_and_deactivation_is_not_a_recovery(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, ids = await _setup(fac)
@@ -190,14 +194,14 @@ async def test_silence_and_errors_leave_the_alarm_and_deactivation_is_not_a_reco
                 {"a": alert_id},
             )
         ).scalar_one()
-    assert said == "el ítem ya no se monitorea"
+    assert said == "se desactivó el ítem"
 
 
 # --- linkDown trap -------------------------------------------------------------------------------
 
 
 async def test_a_later_reading_of_the_port_up_closes_a_link_down_trap_alarm(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, ids = await _setup(fac)
@@ -231,14 +235,12 @@ async def test_a_later_reading_of_the_port_up_closes_a_link_down_trap_alarm(
 
 
 def _link_down() -> Any:
-    from ztnms.modules.alerting import traps
-
     return traps.Decoded(
         1, "x", False, 1, 1, traps.LINK_DOWN, [traps.Varbind(f"{traps.IF_INDEX}.1", "1", "Integer")]
     )
 
 
-async def _by_key(fac: Factory, key: str) -> Alert:  # noqa: F811
+async def _by_key(fac: Factory, key: str) -> Alert:
     async with fac() as db:
         return (await db.execute(select(Alert).where(Alert.dedup_key == key))).scalar_one()
 
@@ -246,7 +248,7 @@ async def _by_key(fac: Factory, key: str) -> Alert:  # noqa: F811
 # --- what the home page and the chat say, step by step -----------------------------------------
 
 
-async def _in_dbm(fac: Factory, ids: dict[str, int]) -> None:  # noqa: F811
+async def _in_dbm(fac: Factory, ids: dict[str, int]) -> None:
     async with fac() as db:
         await db.execute(
             text("UPDATE catalog_item SET unit = 'dBm' WHERE id = :i"),
@@ -255,7 +257,7 @@ async def _in_dbm(fac: Factory, ids: dict[str, int]) -> None:  # noqa: F811
         await db.commit()
 
 
-async def _said(fac: Factory, alert_id: int) -> condition.Condition:  # noqa: F811
+async def _said(fac: Factory, alert_id: int) -> condition.Condition:
     async with fac() as db:
         alert = await db.get(Alert, alert_id)
         assert alert is not None
@@ -265,7 +267,7 @@ async def _said(fac: Factory, alert_id: int) -> condition.Condition:  # noqa: F8
 
 
 async def test_the_optic_cycle_says_the_same_the_evaluator_does(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, ids = await _setup(fac)
@@ -302,7 +304,7 @@ async def test_the_optic_cycle_says_the_same_the_evaluator_does(
     assert await _events(fac, alert.id) == ["opened", "resolved"]
     said = await _said(fac, alert.id)
     assert said.state == "recovered"
-    assert said.now.startswith("Se recuperó: -18 dBm, lectura del ")
+    assert said.now.startswith("Recuperación confirmada por sondeo: -18 dBm, lectura del ")
     assert said.trend is not None
     assert "Abrió con -24.3 dBm" in said.trend
     assert "cerró con -18 dBm" in said.trend
@@ -316,7 +318,7 @@ async def test_the_optic_cycle_says_the_same_the_evaluator_does(
 
 
 async def test_what_is_said_without_readings_or_without_a_way_to_close(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, ids = await _setup(fac)
@@ -337,7 +339,7 @@ async def test_what_is_said_without_readings_or_without_a_way_to_close(
     async with fac() as db:  # a recovered reading the evaluator has not seen yet
         await db.execute(update(MonitoredItem).values(last_error=None, last_value=-10))
         await db.commit()
-    assert (await _said(fac, alert.id)).now.startswith("Se recuperó: -10 dBm")
+    assert "(-10 dBm) cumple el criterio de cierre" in (await _said(fac, alert.id)).now
 
     async with fac() as db:  # the operator removes every rule of this side
         for severity, op in (("warning", "lt"), ("critical", "lt"), ("warning", "gt")):
@@ -350,7 +352,7 @@ async def test_what_is_said_without_readings_or_without_a_way_to_close(
         await db.commit()
     said = await _said(fac, alert.id)
     assert said.state == "unknown"
-    assert "no hay una regla vigente" in said.now
+    assert "La configuración cambió (se desactivó la regla" in said.now
 
     async with fac() as db:  # an alert nobody opened through the evaluator, like a fixture's
         await db.execute(update(Alert).where(Alert.id == alert.id).values(dedup_key="x:y"))
@@ -364,7 +366,7 @@ async def test_what_is_said_without_readings_or_without_a_way_to_close(
 
 
 async def test_closed_for_another_reason_is_not_told_as_a_recovery(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, ids = await _setup(fac)
@@ -383,12 +385,12 @@ async def test_closed_for_another_reason_is_not_told_as_a_recovery(
     await run.ev.run_once()
     said = await _said(fac, alert.id)
     assert said.state == "closed"
-    assert said.now.startswith("No consta que se recuperara")
-    assert "el ítem ya no se monitorea" in said.now
+    assert said.now.startswith("Cerrada sin recuperación confirmada")
+    assert "se desactivó el ítem" in said.now
 
 
 async def test_a_critical_alarm_says_what_closes_it_and_which_rule_opened_it(
-    fac: Factory,  # noqa: F811
+    fac: Factory,
     settings: Settings,
 ) -> None:
     node_id, ids = await _setup(fac)
@@ -403,3 +405,236 @@ async def test_a_critical_alarm_says_what_closes_it_and_which_rule_opened_it(
     assert (now.severity, now.rule_key) == ("warning", "default:optic-rx-low")
     async with fac() as db:
         assert await condition.opening_rule(db, now) == "default:optic-rx-lost"
+
+
+# --- why it was closed (ADR-091) ---------------------------------------------------------------
+
+
+async def _reason(fac: Factory, alert_id: int) -> str:
+    async with fac() as db:
+        return str(
+            (
+                await db.execute(
+                    text(
+                        "SELECT payload->>'reason' FROM alert_event "
+                        "WHERE alert_id = :a AND kind = 'resolved'"
+                    ),
+                    {"a": alert_id},
+                )
+            ).scalar_one()
+        )
+
+
+async def _shown(fac: Factory, settings: Settings, alert_id: int) -> dict[str, str]:
+    """The activity label, the home summary and the chat answer for one alarm."""
+    async with fac() as db:
+        alert = await db.get(Alert, alert_id)
+        assert alert is not None
+        ctx = tools.Ctx(
+            db, UserRole.ADMIN,
+            {"alerting.view": UserRole.VIEWER, "core.inventory.view": UserRole.VIEWER},
+            frozenset({"alerting", "ai"}), settings=settings,
+        )  # fmt: skip
+        said = await brief.of_alert(ctx, alert)
+        answer = await chat.alert_answer(ctx, alert)
+        activity = [
+            i for i in await dashboard.recent_activity(db)
+            if i["alert_id"] == alert_id and i["kind"] == "resolved"
+        ]  # fmt: skip
+    return {
+        "activity": f"{activity[0]['type']} · {activity[0]['what']}" if activity else "",
+        "home": next(line.text for line in said.lines if line.key == "now"),
+        "chat": " ".join(c.text for c in answer.claims),
+    }
+
+
+async def _low_rx(
+    fac: Factory,
+    settings: Settings,
+    *custom: AlertRule,
+) -> tuple[Run, int, dict[str, int]]:
+    node_id, ids = await _setup(fac)
+    await _in_dbm(fac, ids)
+    if custom:
+        async with fac() as db:
+            for rule in custom:
+                rule.scope_kind, rule.scope_id = "item", ids["optic.rx_power"]
+                db.add(rule)
+            await db.commit()
+    run = Run(fac, settings)
+    await run.read(**rx(-24))
+    await run.read(**rx(-24))
+    alert = (await _alerts(fac, node_id))["optic.rx_power:active"]
+    return run, alert.id, ids
+
+
+def _own(trigger: float = -20, recover: float = -19) -> AlertRule:
+    return AlertRule(
+        name="RX propia", metric_key="optic.rx_power", op="lt", trigger=trigger,
+        recover=recover, severity="warning", for_s=0,
+    )  # fmt: skip
+
+
+async def _check_config(
+    fac: Factory,
+    settings: Settings,
+    alert_id: int,
+    action: str,
+) -> None:
+    reason = await _reason(fac, alert_id)
+    assert reason.startswith("cambio de configuración: "), reason
+    assert action in reason
+    shown = await _shown(fac, settings, alert_id)
+    assert shown["activity"].startswith("Cierre por configuración · "), shown
+    for where, said in shown.items():
+        assert action in said, (where, said)
+        assert "Recuperación confirmada" not in said, (where, said)
+        assert "recuperación confirmada por sondeo" not in said, (where, said)
+
+
+async def test_relaxing_the_threshold_closes_as_a_change_of_configuration(
+    fac: Factory,
+    settings: Settings,
+) -> None:
+    run, alert_id, _ = await _low_rx(fac, settings, _own())
+    async with fac() as db:
+        await db.execute(update(AlertRule).values(trigger=-26, recover=-25))
+        await db.commit()
+    await run.ev.run_once()  # no new reading needed: the rules changed
+    await _check_config(fac, settings, alert_id, "se cambió la regla «RX propia»")
+    assert "-24 dBm" in (await _shown(fac, settings, alert_id))["home"]
+
+
+async def test_replacing_the_default_rule_by_a_looser_one_is_told(
+    fac: Factory,
+    settings: Settings,
+) -> None:
+    run, alert_id, ids = await _low_rx(fac, settings)
+    async with fac() as db:
+        looser = _own(-26, -25)
+        looser.scope_kind, looser.scope_id = "item", ids["optic.rx_power"]
+        db.add(looser)
+        await db.commit()
+    await run.read(**rx(-24))
+    await _check_config(fac, settings, alert_id, "se reemplazó la regla «Potencia Rx baja»")
+
+
+async def test_disabling_one_side_closes_as_a_change_of_configuration(
+    fac: Factory,
+    settings: Settings,
+) -> None:
+    run, alert_id, ids = await _low_rx(fac, settings)  # the «high» rule stays in force
+    async with fac() as db:
+        for severity in ("warning", "critical"):
+            db.add(
+                AlertRule(
+                    name="apagada", metric_key="optic.rx_power", scope_kind="item",
+                    scope_id=ids["optic.rx_power"], op="lt", severity=severity, enabled=False,
+                )
+            )  # fmt: skip
+        await db.commit()
+    await run.read(**rx(-24))
+    await _check_config(fac, settings, alert_id, "se desactivó la regla «Potencia Rx baja»")
+
+
+async def test_deleting_the_rule_closes_as_a_change_of_configuration(
+    fac: Factory,
+    settings: Settings,
+) -> None:
+    run, alert_id, _ = await _low_rx(fac, settings, _own(-15, -14))
+    async with fac() as db:
+        await db.execute(delete(AlertRule))  # the default (-20) takes the slot
+        await db.commit()
+    await run.read(**rx(-17))  # fine for the default, still low for the deleted rule
+    await _check_config(fac, settings, alert_id, "se eliminó la regla «RX propia»")
+
+
+async def test_a_reading_that_meets_the_criterion_stays_a_recovery_even_if_rules_moved(
+    fac: Factory,
+    settings: Settings,
+) -> None:
+    run, alert_id, _ = await _low_rx(fac, settings, _own())
+    async with fac() as db:
+        await db.execute(update(AlertRule).values(trigger=-26, recover=-25))
+        await db.commit()
+    await run.read(**rx(-15))  # also past what held it (-19)
+    assert await _reason(fac, alert_id) == "recuperación confirmada por sondeo"
+    shown = await _shown(fac, settings, alert_id)
+    assert shown["activity"].startswith("Recuperación confirmada · ")
+    assert shown["home"].startswith("Recuperación confirmada por sondeo: -15 dBm")
+
+
+async def test_deactivating_the_item_is_told_as_that_action(
+    fac: Factory,
+    settings: Settings,
+) -> None:
+    run, alert_id, ids = await _low_rx(fac, settings)
+    async with fac() as db:
+        await db.execute(
+            update(MonitoredItem)
+            .where(MonitoredItem.catalog_item_id == ids["optic.rx_power"])
+            .values(enabled=False)
+        )
+        await db.commit()
+    await run.ev.run_once()
+    assert await _reason(fac, alert_id) == "se desactivó el ítem"
+    shown = await _shown(fac, settings, alert_id)
+    assert shown["activity"].startswith("Cierre por configuración · ")
+    for said in shown.values():
+        assert "se desactivó el ítem" in said
+
+
+async def test_a_link_up_trap_is_a_notice_until_a_reading_confirms_it(
+    fac: Factory,
+    settings: Settings,
+) -> None:
+    node_id, ids = await _setup(fac)
+    await _port(fac, node_id, ids)
+    run = Run(fac, settings)
+    pipe = TrapPipeline(fac, settings)
+    await _trap(fac, pipe, node_id, up=False)
+    await _trap(fac, pipe, node_id, up=True)
+    alert = await _by_key(fac, f"trap:{node_id}:link:1")
+    shown = await _shown(fac, settings, alert.id)
+    assert shown["activity"].startswith("Recuperación notificada · ")
+    for where in ("home", "chat"):
+        assert "El equipo notificó que el enlace volvió" in shown[where]
+        assert "No consta una lectura posterior del puerto que lo confirme" in shown[where]
+    await run.read(**{OPER: 2})
+    assert (
+        "La lectura posterior no lo confirma: puerto «down»"
+        in (await _shown(fac, settings, alert.id))["home"]
+    )
+    await run.read(**{OPER: 1})
+    confirmed = (await _shown(fac, settings, alert.id))["home"]
+    assert "Una lectura posterior lo confirma: puerto «up»" in confirmed
+    assert await _reason(fac, alert.id) == "el equipo notificó que el enlace volvió (trap linkUp)"
+
+
+async def _port(
+    fac: Factory, node_id: int, ids: dict[str, int], index: str = "1",
+    name: str = "GigabitEthernet0/0/1",
+) -> int:  # fmt: skip
+    async with fac() as db:
+        port = NodeComponent(
+            node_id=node_id, kind="interface", key=name, snmp_index=index, attrs={}
+        )
+        db.add(port)
+        await db.flush()
+        await db.execute(
+            text("UPDATE catalog_item SET component_id = :c WHERE id = :i"),
+            {"c": port.id, "i": ids["if.oper_status"]},
+        )
+        await db.commit()
+        return port.id
+
+
+async def _trap(fac: Factory, pipe: TrapPipeline, node_id: int, *, up: bool) -> None:
+    decoded = _link_down()
+    if up:
+        decoded.trap_oid = traps.LINK_UP
+    async with fac() as db:
+        node = await db.get(Node, node_id)
+        assert node is not None
+        await pipe._link(db, decoded, node_id, node.label)
+        await db.commit()

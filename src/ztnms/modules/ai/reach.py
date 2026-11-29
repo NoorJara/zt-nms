@@ -184,8 +184,8 @@ def condition_words(ctx: tools.Ctx, node: Node, alert: Alert, found: Reach) -> s
         )
     if evaluator.answered_since(node, alert.opened_at) and node.mon_last_ok_at is not None:
         return (
-            f"Se recuperó: la consulta de estado del {at_words(node.mon_last_ok_at)} obtuvo "
-            "respuesta. La alarma se cierra en la próxima revisión del evaluador."
+            f"La consulta de estado del {at_words(node.mon_last_ok_at)} obtuvo respuesta. El "
+            "evaluador la confirmará y cerrará la alarma en su próxima revisión."
         )
     said = f"{now_words(ctx, found)} {limit_words(found)}"
     failed = _check(node)
