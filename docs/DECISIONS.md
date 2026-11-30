@@ -1812,3 +1812,9 @@ aísla cada trap (savepoint, un reintento; lo no guardado no se confirma como in
 interfaz lo cierra el linkUp del mismo ifIndex, como aviso; una lectura no. En alarmas anteriores a ADR-091 el criterio solo se infiere
 si la regla que la sostiene es la de apertura y sigue igual (las de estado no tienen umbrales). Sin reglas vigentes, la pantalla anuncia
 el mismo cierre que escribe el evaluador.
+
+**Adenda (2026-11-30, G1 a G4).** Una alarma numérica anterior a ADR-091 que es crítica, o que tiene una regla inferior de su sentido, no
+tiene criterio verificable (los límites de esa regla no se guardaron). El motivo que anuncia la pantalla, también en alarmas de nodo, sale
+de la misma función que usa el evaluador. En trapd, un fallo de una regla o de la correlación reintenta el trap; si persiste se guardan el
+trap y su alarma de enlace, el inform no se confirma y la retransmisión ejecuta solo lo pendiente, sin duplicar el evento ni abrir lo que
+una recuperación posterior ya cerró.

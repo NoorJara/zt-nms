@@ -29,6 +29,17 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Corrección de G1 a G4 (2026-11-30, `f013dae`) — solo en el repositorio, suite con 1 fallo
+
+Commits: `11e31e5` (G1), `04e5e93` (G2 y G4), `f013dae` (G3). Sin migración, versión, bundle ni despliegue. Detalle, cambios de
+comportamiento y límites: [REVISION-ADR-091](REVISION-ADR-091.md).
+
+- **Suite: FALLA** (`make test` código 2): 1462 pasadas, 1 fallida, 7 omitidas, 7 deseleccionadas. La fallida es
+  `test_counter_wrap_reset_and_reboot_over_polls`, dependiente de tiempos y ajena a estos cambios (falla 3 de 15 veces aislada).
+  Evidencia `dist/proofs/suite-f013dae/`.
+- **Desarrollo sigue en `82bbc27`.** Demo sin cambios. **No empaquetar sin autorización.**
+- **Abiertos:** G5 a G8, E, F y 8 a 10. G1 a G4 sin revisión de Antigravity.
+
 ## Corrección de A a D de la revisión de ADR-091 (2026-11-30, `82bbc27`) — en desarrollo, para revisión
 
 Commits: `2c470e5` (B, interbloqueo), `c1276ca` (A, linkDown anterior al catálogo), `1ac8b26` (C, alarmas antiguas), `50fef9c` (D, texto

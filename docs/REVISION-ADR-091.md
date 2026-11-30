@@ -1,7 +1,8 @@
 # Revisión de ADR-091 (commit `fc4f3c4`)
 
 Para Antigravity, en lectura. Estado: **hecha** en el segundo intento (2026-11-29). **A a D corregidos y en desarrollo** (`82bbc27`, suite en verde; ver
-al final); E y F abiertos. Revisión externa de A a D: hecha (ver «Revisión de A a D»); hallazgos nuevos abiertos.
+al final); E y F abiertos. Revisión externa de A a D: hecha (ver «Revisión de A a D»). De sus hallazgos nuevos, G1 a G4 corregidos en
+`f013dae` sin revisión externa y con una prueba ajena fallida en la suite (ver al final); G5 a G8 abiertos.
 
 ## Trabajos
 
@@ -115,3 +116,38 @@ Reproducidos con sondas temporales sobre `ztnms_test`, salvo indicación. Sin co
 
 **Equipo real o ejecución:** ráfagas y pérdida UDP, orden y hora de los traps por fabricante, estabilidad del ifIndex, relojes, caída de
 la base a mitad de un lote.
+
+## Corrección de G1, G2, G4 y G3 (2026-11-30)
+
+Autorizada por el usuario. G5 a G8, E, F y 8 a 10 siguen abiertos. Sin migración, versión ni bundle. Sin revisión externa.
+
+| # | Commit | Qué cambia | Prueba (`test_alarm_lifecycle.py`) |
+|---|---|---|---|
+| G1 | `11e31e5` | Alarma numérica anterior a ADR-091: no hay criterio verificable si es crítica o si hay una regla inferior de su sentido | `an_old_critical_alarm_does_not_forget…` (relajada y desactivada) |
+| G2 | `04e5e93` | Alarma de nodo sin reglas vigentes: Inicio, chat y diagnóstico anuncian el cierre que se va a escribir | `a_node_alarm_without_rules_announces…` |
+| G4 | `04e5e93` | La pantalla usa la misma función que el evaluador (`closing_reason`) y cita el motivo literal; solo dice «La configuración cambió» si consta un cambio | `an_old_alarm_without_a_criterion_announces…` |
+| G3 | `f013dae` | Si falla una regla o la correlación se reintenta el trap entero; si vuelve a fallar se guardan el trap y su alarma de enlace, no se confirma el inform y la retransmisión ejecuta solo lo pendiente. Una regla aplicada después de una recuperación posterior no abre alarma | `a_follow_up_that_fails_once…`, `…keeps_failing…`, `a_rule_applied_late…` |
+
+Antes de corregir, las pruebas nuevas de G1 a G4 fallaban; la del caso tardío falló con el reintento ya escrito. Pasaron `make lint` y
+las pruebas de alarmas, traps, Inicio y asistente (310, antes del ajuste del caso tardío; después, 74 de traps y ciclo).
+
+**Cambios de comportamiento:** ninguna alarma numérica **crítica** anterior a ADR-091 se cierra como recuperación confirmada (tampoco
+si se recuperó), ni una de aviso con una regla informativa por debajo.
+
+**Límites que quedan:**
+- G1: una regla informativa eliminada o desactivada bajo una alarma antigua de aviso no deja rastro y no se detecta. Una alarma antigua
+  que sigue en infracción adopta como criterio las reglas vigentes en esa evaluación.
+- G3: lo pendiente vive en memoria durante la ventana de deduplicación (mínimo 60 s). Un trap sin confirmación (no inform) no se
+  retransmite: se reintenta una sola vez. Tras reiniciar el receptor o pasada la ventana, una retransmisión se guarda de nuevo. Si no se
+  pueden **cargar** las reglas al empezar el lote, el trap se confirma sin evaluarlas (comportamiento anterior).
+
+### Suite sobre `f013dae`
+
+- **FALLA**, `make test` código 2: **1462 pasadas, 1 fallida**, 7 omitidas, 7 deseleccionadas (29 min 12 s). Evidencia local
+  `dist/proofs/suite-f013dae/` (`make-test.log` `92045481…`, `junit.xml` `d0003f82…`).
+- **Fallida:** `test_poller.py::test_counter_wrap_reset_and_reboot_over_polls`. Ni la prueba ni el poller cambiaron desde `82bbc27`.
+- **Causa:** la prueba exige que entre las dos consultas pasen como mucho 1,105 s y solo duerme 1,05 s. En la suite pasaron 1,108 s.
+  Aislada falló 3 de 15 veces; alargando la espera a 1,12 s en una copia temporal falla con la misma aserción. Sin corregir.
+- Al repetir, `zt-lab-neo4j` consumía 238 % de CPU; no se comprobó que influya.
+- `test_alarm_lifecycle.py`: 48 pasadas. **Desarrollo no se actualizó** (sigue con la imagen de `82bbc27`).
+
