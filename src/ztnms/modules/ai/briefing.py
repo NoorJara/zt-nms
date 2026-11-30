@@ -1,4 +1,5 @@
-"""The proactive briefing (M15): what an operator should know on starting a session.
+"""The proactive briefing (M15): what an operator should know on starting a session or taking
+over a shift: what is pending, what changed in the period and what the saved state says now.
 
 A layer over the same read-only tools and evidence rules as the assistant: it runs when the user
 signs in (``ZTNMS_AI_BRIEFING_ON_LOGIN``) or is opened from the menu, shows only what the user's
@@ -9,14 +10,16 @@ any line.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select, text
 
+from ztnms.core import alert_closure
 from ztnms.core.models import Alert, CatalogItem, Event, MonitoredItem, Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import tools
+from ztnms.modules.ai import safety, tools
 from ztnms.modules.ai.alerts_view import SEVERITY_ES, STATE_ES
 from ztnms.modules.ai.model import (
     INFERRED,
@@ -28,10 +31,45 @@ from ztnms.modules.ai.model import (
     Report,
     verify,
 )
+from ztnms.modules.ai.series_choice import metric_name
 
 SCAN_ITEMS = 20  # gauge items inspected for anomalies: bounded work at every login
 EVENT_HOURS = 12
+PERIODS = (8, 12, 24, 168)  # the handover periods offered, in hours
+MAX_DETAIL = 10  # open alerts listed one by one; the total is always said and linked
+MAX_CHANGES = 15
 SEVERITY_ORDER = ("critical", "major", "warning", "minor", "info")
+# the saved states in the operator's words: (one, several)
+NODE_WORDS = {
+    "up": ("responde", "responden"),
+    "down": ("sin respuesta", "sin respuesta"),
+    "warning": ("con aviso", "con aviso"),
+    "unmonitored": ("sin monitorear", "sin monitorear"),
+    "unknown": ("sin estado registrado", "sin estado registrado"),
+}
+EVENT_WORDS = {
+    "critical": ("crítico", "críticos"),
+    "error": ("de error", "de error"),
+    "major": ("mayor", "mayores"),
+    "warn": ("de aviso", "de aviso"),
+    "warning": ("de aviso", "de aviso"),
+    "minor": ("menor", "menores"),
+    "info": ("informativo", "informativos"),
+}
+CHANGE_WORDS = {
+    "opened": "Abierta",
+    "resolved": "Cerrada",
+    "acked": "Reconocida",
+    "escalated": "Subió de severidad",
+    "de-escalated": "Bajó de severidad",
+    "loop_reopened": "Reabierta",
+}
+
+
+def _counted(counts: dict[str, int], words: dict[str, tuple[str, str]]) -> str:
+    order = list(words)
+    parts = sorted(counts.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)
+    return ", ".join(f"{n} {words.get(k, (k, k))[n != 1]}" for k, n in parts)
 
 
 async def _nodes(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> None:
@@ -49,10 +87,10 @@ async def _nodes(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> 
         report.claims.append(Claim(empty, UNKNOWN, "insufficient"))
         return
     down = counts.get("down", 0)
-    text = f"{total} nodos: " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())) + "."
-    e = ctx.ev("briefing", OBSERVED, text, "node", None, href="/inventory/nodes")
+    said = f"{total} {'nodo' if total == 1 else 'nodos'}: {_counted(counts, NODE_WORDS)}."
+    e = ctx.ev("briefing", OBSERVED, said, "node", None, href="/inventory/nodes")
     report.evidence.append(e)
-    report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
+    report.claims.append(Claim(said, OBSERVED, PROBABLE, (e.id,)))
     if down:
         report.checks.append(Check("Ver los nodos sin respuesta", "/inventory/nodes?status=down"))
 
@@ -67,42 +105,132 @@ async def _alerts(ctx: tools.Ctx, report: Report, site_id: int | None = None) ->
         stmt = stmt.outerjoin(Node, Node.id == Alert.node_id).where(
             or_(Node.site_id == site_id, Alert.dedup_key.like(f"trap:loop:{site_id}:%"))
         )
-    rows = (await ctx.db.execute(stmt.order_by(Alert.opened_at.desc()).limit(200))).scalars().all()
-    if not rows:
+    by_severity = (
+        await ctx.db.execute(select(stmt.subquery().c.severity, func.count()).group_by(text("1")))
+    ).all()
+    by = {str(s): int(n) for s, n in by_severity}
+    total = sum(by.values())
+    if not total:
         e = ctx.ev("briefing", OBSERVED, "No hay alertas abiertas.", "alert", None)
         report.evidence.append(e)
         report.claims.append(Claim(e.text, OBSERVED, PROBABLE, (e.id,)))
         return
-    by: dict[str, int] = {}
-    for a in rows:
-        by[a.severity] = by.get(a.severity, 0) + 1
+    rank = case(
+        {name: position for position, name in enumerate(SEVERITY_ORDER)},
+        value=Alert.severity, else_=len(SEVERITY_ORDER),
+    )  # fmt: skip
+    rows = (
+        (await ctx.db.execute(stmt.order_by(rank, Alert.opened_at.desc()).limit(MAX_DETAIL)))
+        .scalars()
+        .all()
+    )
     ordered = sorted(
         by.items(), key=lambda kv: SEVERITY_ORDER.index(kv[0]) if kv[0] in SEVERITY_ORDER else 9
     )
     parts = ", ".join(f"{n} de severidad {SEVERITY_ES.get(s, s)}" for s, n in ordered)
-    text = f"{len(rows)} alertas abiertas: {parts}."
-    e = ctx.ev("briefing", OBSERVED, text, "alert", rows[0].last_seen_at, href="/m/alerting/")
+    said = f"{total} {'alerta abierta' if total == 1 else 'alertas abiertas'}: {parts}."
+    newest = max(a.last_seen_at for a in rows)
+    e = ctx.ev("briefing", OBSERVED, said, "alert", newest, href="/m/alerting/")
     report.evidence.append(e)
-    report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
-    report.checks.append(Check("Abrir las alertas", "/m/alerting/"))
-    for a in rows[:3]:
+    report.claims.append(Claim(said, OBSERVED, PROBABLE, (e.id,)))
+    label = "Abrir la alerta" if total == 1 else f"Abrir las {total} alertas abiertas"
+    report.checks.append(Check(label, "/m/alerting/"))
+    for a in rows:
+        state = STATE_ES.get(a.state, a.state)
+        if a.state == "acknowledged" and a.acked_by:
+            state += f" por {a.acked_by}"
         item = ctx.ev(
             "briefing",
             OBSERVED,
             f"Alerta de severidad {SEVERITY_ES.get(a.severity, a.severity)} "
-            f"«{a.title[:120]}» ({STATE_ES.get(a.state, a.state)}).",
+            f"«{a.title[:120]}» ({state}) · #{a.id}, abierta el "
+            f"{a.opened_at:%Y-%m-%d %H:%M} UTC.",
             "alert",
             a.opened_at,
             href=f"/m/alerting/alert/{a.id}",
         )
         report.evidence.append(item)
         report.claims.append(Claim(item.text, OBSERVED, PROBABLE, (item.id,)))
+    if total > len(rows):
+        report.missing.append(
+            f"Se detallan {len(rows)} de {total} alertas abiertas (límite de esta pantalla); "
+            "el total está en Alertas."
+        )
 
 
-async def _events(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> None:
+async def _changes(ctx: tools.Ctx, report: Report, hours: int) -> None:
+    """What happened to the alarms in the period, from their append-only history."""
+    if tools.denial(ctx, "alerts"):
+        return  # already said with the open alerts
+    params = {"since": ctx.now - timedelta(hours=hours), "kinds": list(CHANGE_WORDS)}
+    where = "e.kind = ANY(:kinds) AND e.time >= :since AND e.alert_id IS NOT NULL"
+    counts = {
+        str(kind): int(n)
+        for kind, n in await ctx.db.execute(
+            text(f"SELECT e.kind, count(*) FROM alert_event e WHERE {where} GROUP BY 1"),  # noqa: S608
+            params,
+        )
+    }
+    if not counts:
+        said = f"No hay cambios de alarmas registrados en las últimas {hours} h."
+        e = ctx.ev("briefing", OBSERVED, said, "alert_event", None, href="/m/alerting/?view=all")
+        report.evidence.append(e)
+        report.claims.append(Claim(said, OBSERVED, PROBABLE, (e.id,)))
+        return
+    words = {
+        "opened": ("apertura", "aperturas"),
+        "resolved": ("cierre", "cierres"),
+        "acked": ("reconocimiento", "reconocimientos"),
+        "escalated": ("subida de severidad", "subidas de severidad"),
+        "de-escalated": ("bajada de severidad", "bajadas de severidad"),
+        "loop_reopened": ("reapertura", "reaperturas"),
+    }
+    total = sum(counts.values())
+    said = f"Cambios de alarmas en las últimas {hours} h: {_counted(counts, words)}."
+    e = ctx.ev("briefing", OBSERVED, said, "alert_event", None, href="/m/alerting/?view=all")
+    report.evidence.append(e)
+    report.claims.append(Claim(said, OBSERVED, PROBABLE, (e.id,)))
+    rows = await ctx.db.execute(
+        text(
+            "SELECT e.time, e.kind, e.alert_id, e.payload, e.author, a.title "  # noqa: S608
+            f"FROM alert_event e JOIN alert a ON a.id = e.alert_id WHERE {where} "
+            "ORDER BY e.time DESC, e.id DESC LIMIT :limit"
+        ),
+        {**params, "limit": MAX_CHANGES},
+    )
+    shown = 0
+    for row in rows:
+        shown += 1
+        payload = row.payload or {}
+        line = (
+            f"{row.time:%Y-%m-%d %H:%M} UTC · {CHANGE_WORDS[row.kind]}: "
+            f"#{row.alert_id} «{safety.clean(row.title)[:120]}»"
+        )
+        if row.kind == "resolved":
+            by, reason = payload.get("by"), str(payload.get("reason") or "")
+            line += f" — {alert_closure.label(reason, by)}"
+            if reason:
+                line += f" ({safety.clean(reason)[:200]})"
+        elif row.author:
+            line += f" por {safety.clean(row.author)[:64]}"
+        item = ctx.ev(
+            "briefing", OBSERVED, line + ".", "alert_event", row.time,
+            href=f"/m/alerting/alert/{row.alert_id}",
+        )  # fmt: skip
+        report.evidence.append(item)
+        report.claims.append(Claim(item.text, OBSERVED, PROBABLE, (item.id,)))
+    if total > shown:
+        report.missing.append(
+            f"Se listan los {shown} cambios más recientes de {total} del período."
+        )
+
+
+async def _events(
+    ctx: tools.Ctx, report: Report, site_id: int | None = None, hours: int = EVENT_HOURS
+) -> None:
     if not ctx.can("core.inventory.view"):
         return
-    since = ctx.now - timedelta(hours=EVENT_HOURS)
+    since = ctx.now - timedelta(hours=hours)
     stmt = select(Event.severity, func.count()).where(Event.at >= since)
     if site_id:
         stmt = stmt.join(Node, Node.id == Event.node_id).where(Node.site_id == site_id)
@@ -110,14 +238,12 @@ async def _events(ctx: tools.Ctx, report: Report, site_id: int | None = None) ->
     if not rows:
         return
     total = sum(int(n) for _, n in rows)
-    text = (
-        f"{total} eventos en las últimas {EVENT_HOURS} h: "
-        + ", ".join(f"{int(n)} {s}" for s, n in sorted(rows, key=lambda r: str(r[0])))
-        + "."
-    )
-    e = ctx.ev("briefing", OBSERVED, text, "event", None, href="/events")
+    counts = _counted({str(s): int(n) for s, n in rows}, EVENT_WORDS)
+    word = "evento registrado" if total == 1 else "eventos registrados"
+    said = f"{total} {word} en las últimas {hours} h: {counts}."
+    e = ctx.ev("briefing", OBSERVED, said, "event", None, href="/events")
     report.evidence.append(e)
-    report.claims.append(Claim(text, OBSERVED, PROBABLE, (e.id,)))
+    report.claims.append(Claim(said, OBSERVED, PROBABLE, (e.id,)))
 
 
 async def _anomalies(
@@ -158,29 +284,40 @@ async def _anomalies(
         flagged += 1
         if flagged > 3:
             continue
-        text = (
-            f"{data['metric']}: valor {data.get('current')} fuera de lo habitual según "
-            f"{sum(m['state'] == 'departure' for m in data['methods'])} de "
-            f"{sum(m['state'] != 'insufficient' for m in data['methods'])} detectores."
+        ran = sum(m["state"] != "insufficient" for m in data["methods"])
+        said = (
+            f"{metric_name(data['metric'])}: valor {data.get('current')} fuera de lo habitual "
+            f"según {sum(m['state'] == 'departure' for m in data['methods'])} de {ran} detectores."
         )
         e = ctx.ev(
-            "briefing", OBSERVED, text, "sample", None,
-            href=f"/inventory/nodes/{data['node_id']}/data",
+            "briefing", OBSERVED, said, "sample", None, href=f"/m/ai/?item={item_id}"
         )  # fmt: skip
         report.evidence.append(e)
-        report.claims.append(Claim(text, INFERRED, PROBABLE, (e.id,)))
+        report.claims.append(Claim(said, INFERRED, PROBABLE, (e.id,)))
     if flagged > 3:
         report.missing.append(
             f"Hay {flagged - 3} series más con desvío; se muestran las 3 primeras."
         )
 
 
-async def build(ctx: tools.Ctx, *, assistant_state: str | None = None) -> Report:
-    """The briefing for this user. ``assistant_state`` is added for administrators only."""
-    report = Report(scope={"briefing": True}, summary="")
-    await _nodes(ctx, report)
+def _in_section(report: Report, start: int, section: str) -> None:
+    report.claims[start:] = [replace(c, section=section) for c in report.claims[start:]]
+
+
+async def build(
+    ctx: tools.Ctx, *, assistant_state: str | None = None, hours: int = EVENT_HOURS
+) -> Report:
+    """The briefing for this user over the last ``hours``. ``assistant_state`` is added for
+    administrators only."""
+    report = Report(scope={"briefing": True, "hours": hours}, summary="")
     await _alerts(ctx, report)
-    await _events(ctx, report)
+    _in_section(report, 0, "pending")
+    start = len(report.claims)
+    await _changes(ctx, report, hours)
+    await _events(ctx, report, hours=hours)
+    _in_section(report, start, "changes")
+    start = len(report.claims)
+    await _nodes(ctx, report)
     await _anomalies(ctx, report)
     if ctx.role.at_least(UserRole.ADMIN) and assistant_state:
         e = ctx.ev(
@@ -188,6 +325,7 @@ async def build(ctx: tools.Ctx, *, assistant_state: str | None = None) -> Report
         )
         report.evidence.append(e)
         report.claims.append(Claim(assistant_state, OBSERVED, PROBABLE, (e.id,)))
+    _in_section(report, start, "state")
     report.provider = "rules"
     report.tools = ["briefing"]
     verify(report)

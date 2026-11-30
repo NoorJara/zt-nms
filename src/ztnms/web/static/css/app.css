@@ -686,3 +686,17 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .chat-others > summary { cursor: pointer; display: flex; align-items: center; gap: .35rem; min-height: 44px; font-weight: 600; }
 .chat-others > summary::before { content: "▸"; }
 .chat-others[open] > summary::before { content: "▾"; }
+
+/* Assistant, anomalies and shift handover (operator round) */
+.chat-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .2rem 0 .5rem; }
+.chat-example { min-height: 44px; }
+.chat-origin { margin: 0 0 .3rem; font-size: .8rem; font-weight: 650; color: var(--muted); }
+.chat-guide { margin: .2rem 0 .5rem; padding: .35rem .6rem; border: 1px dashed var(--accent); border-radius: var(--radius); overflow-wrap: anywhere; }
+.ai-ospf { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); }
+#ai-advanced > summary { cursor: pointer; font-weight: 700; min-height: 44px; }
+#assistant-context select, #anomaly-result select, .ai-form select, .chat-form select { max-width: 100%; }
+#assistant-context label, section.card form.row label { min-width: 0; max-width: 100%; }
+.briefing-list { list-style: disc; padding-left: 1.2rem; }
+.briefing-list li { margin-bottom: .5rem; overflow-wrap: anywhere; }
+.briefing-source { display: block; }
+.assistant-chat .home-sub { border-top: 0; margin-top: 0; padding-top: 0; }

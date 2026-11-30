@@ -4,6 +4,7 @@
 {% block content %}
 <h1>{{ alert.title }}</h1>
 <p><a href="/m/alerting/">← Alertas</a></p>
+{% if 'ai' in modules %}<p><a class="button-link" id="alert-ask" href="/m/ai/assistant?alerta={{ alert.id }}">Preguntar por esta alarma: qué se midió y qué revisar</a></p>{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <section class="card">
   <p>

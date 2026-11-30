@@ -3,6 +3,7 @@
 {% block content %}
 <p class="small"><a href="/documents">Documentos</a> › <a href="/documents/{{ doc.id }}">{{ doc.title }}</a>
   {% if q %} › <a href="/documents/search?q={{ q | urlencode }}">búsqueda «{{ q }}»</a>{% endif %}</p>
+{% if back %}<p class="doc-back"><a class="button-link" id="doc-back" href="{{ back.href }}">← {{ back.label }}</a></p>{% endif %}
 <h1>{{ doc.title }} — {{ 'página' if doc.filename.lower().endswith(('.pdf', '.docx', '.odt')) else 'sección' }} {{ page.page_no }}{% if page.label %} ({{ page.label }}){% endif %}</h1>
 <p class="small">
   {% if page.page_no > 1 %}<a href="/documents/{{ doc.id }}/pages/{{ page.page_no - 1 }}{% if q %}?q={{ q | urlencode }}{% endif %}">← anterior</a> · {% endif %}

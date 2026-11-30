@@ -50,9 +50,28 @@
     });
     part.appendChild(list);
   }
+  // the cited page keeps the way back to this same context
+  function withReturn(href) {
+    if (!safeHref(href) || href.indexOf("/documents/") !== 0) { return href; }
+    var from = window.location.pathname + window.location.search + "#home-chat";
+    return href + (href.indexOf("?") < 0 ? "?" : "&") + "volver=" + encodeURIComponent(from);
+  }
+  // which guides the checks come from and how far each applies to this device
+  function paintGuides(part, checks) {
+    var seen = {};
+    checks.forEach(function (check) {
+      if (!check.guide || seen[check.guide]) { return; }
+      seen[check.guide] = true;
+      var line = el("p", "chat-guide", "Guía usada: ");
+      line.appendChild(openLink(check.guide, check.guide_href, "chat-guide-name"));
+      line.appendChild(el("span", "small chat-guide-applies", " · " + (check.applies ||
+        "Coincide con el modelo o la familia que zt-nms registra para el equipo.")));
+      part.appendChild(line);
+    });
+  }
   function citeLine(check) {
     var cite = el("div", "muted small", "Fuente: ");
-    cite.appendChild(openLink(check.cite, check.href, "chat-cite"));
+    cite.appendChild(openLink(check.cite, withReturn(check.href), "chat-cite"));
     if (check.changes) {
       cite.appendChild(document.createTextNode(" · implica intervenir; zt-nms no lo ejecuta"));
     }
@@ -97,6 +116,7 @@
   function paintDiagnosis(parent, found) {
     var parts = {};
     var seen = parts.observed = block(parent, "Qué se observó");
+    seen.appendChild(el("p", "chat-origin", "Telemetría y registros guardados por zt-nms"));
     factList(seen, "chat-observed", found.observed);
     if (found.meaning.length) {
       parts.meaning = block(parent, "Qué significa según la MIB");
@@ -115,6 +135,8 @@
       }
     }
     var told = block(parent, "Qué recomienda la documentación");
+    told.appendChild(el("p", "chat-origin", "Texto de guías cargadas: no es una medición"));
+    paintGuides(told, found.checks);
     if (found.checks.length) { paintChecks(told, found); }
     if (found.docs_note) { told.appendChild(el("p", "chat-docs-note", found.docs_note)); }
     found.notes.forEach(function (text) { told.appendChild(el("p", "small chat-limit", text)); });
@@ -178,6 +200,7 @@
       "con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté " +
       "bien redactada o completa: abra la cita."));
     part.appendChild(el("h5", null, "Qué revisaría primero"));
+    paintGuides(part, found.checks);
     if (found.checks.length) {
       paintChecks(part, {checks: found.checks, order_by: found.order_by, expanded: false,
         first_note: "La guía no da un motivo para priorizar este paso.", model_note: null});
@@ -343,12 +366,17 @@
   }
 
   function pageScope() {
-    return (box.getAttribute("data-site-id") || "") + "/" + (box.getAttribute("data-alert-id") || "");
+    var node = box.getAttribute("data-node-id");
+    return (box.getAttribute("data-site-id") || "") + "/" +
+      (box.getAttribute("data-alert-id") || "") + (node ? "/" + node : "");
   }
-  // with an alarm picked, only what was asked about it: another alarm's answers stay stored and
-  // come back with its row
+  // with an alarm or a device picked, only what was asked about it: the other answers stay
+  // stored and come back with their context
   function shownTurns() {
-    var alarm = box.getAttribute("data-alert-id");
+    var alarm = box.getAttribute("data-alert-id"), node = box.getAttribute("data-node-id");
+    if (!alarm && node) {
+      return state.turns.filter(function (turn) { return String(turn.page).split("/")[2] === node; });
+    }
     if (!alarm) { return state.turns; }
     return state.turns.filter(function (turn) {
       return String(turn.page).split("/")[1] === alarm;
@@ -479,6 +507,8 @@
       var body = {question: text, mode: mode.value};
       if (box.getAttribute("data-alert-id")) {
         body.alert_id = Number(box.getAttribute("data-alert-id"));
+      } else if (box.getAttribute("data-node-id")) {
+        body.node_id = Number(box.getAttribute("data-node-id"));
       } else if (box.getAttribute("data-site-id")) {
         body.site_id = Number(box.getAttribute("data-site-id"));
       }
@@ -491,6 +521,13 @@
       send(body);
     });
     paintLog();
+    box.querySelectorAll("button.chat-example").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (byId("chat-send").disabled) { return; }
+        question.value = button.getAttribute("data-question");
+        byId("chat-form").requestSubmit();
+      });
+    });
     var analyzeButton = byId("chat-analyze");
     if (analyzeButton) { analyzeButton.addEventListener("click", analyze); }
     paintStored();

@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import auth, doc_search
-from ztnms.core.models import CatalogItem, MonitoredItem, Node
+from ztnms.core.models import Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import assistant, home, tools
+from ztnms.modules.ai import assistant, evidence, home, series_choice, tools
 from ztnms.web.app import render
 from ztnms.web.deps import DB, get_state, require_permission
 
@@ -28,19 +28,6 @@ def _permit(request: Request, info: auth.SessionInfo, permission: str) -> None:
     allowed = get_state(request).permissions.get(permission)
     if allowed is None or not UserRole(info.user.role).at_least(allowed):
         raise HTTPException(403, "Permiso insuficiente para esta fuente.")
-
-
-def _items() -> Any:
-    return (
-        select(
-            CatalogItem.id, CatalogItem.metric_key, CatalogItem.value_type, CatalogItem.unit,
-            Node.id.label("node_id"), Node.mgmt_ip, Node.display_name, Node.sys_name,
-            MonitoredItem.interval_s, MonitoredItem.last_error,
-        )
-        .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
-        .join(Node, Node.id == CatalogItem.node_id)
-        .where(MonitoredItem.enabled, CatalogItem.gone_at.is_(None))
-    )  # fmt: skip
 
 
 async def _anomaly(db: AsyncSession, item_id: int) -> dict[str, Any]:
@@ -73,6 +60,7 @@ async def page(
     info: Reader,
     q: Annotated[str, Query(max_length=300)] = "",
     item: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
+    origen: Annotated[str, Query(max_length=8)] = "",
 ) -> Response:
     role = UserRole(info.user.role)
     permissions = get_state(request).permissions
@@ -84,16 +72,25 @@ async def page(
         _permit(request, info, "core.inventory.view")
     if q.strip():
         _permit(request, info, "core.documents.view")
-    options = (
-        (await db.execute(_items().where(CatalogItem.value_type == "gauge")
-                          .order_by(Node.id, CatalogItem.id).limit(100))).all()
-        if can_read_nodes else []
-    )  # fmt: skip
     anomaly = await _anomaly(db, item) if item else None
+    chosen = await db.get(Node, anomaly["node_id"]) if anomaly else None
+    if chosen is not None:  # a linked series opens the list it belongs to
+        origen = series_choice.INTERNAL if chosen.origin == "internal" else series_choice.NETWORK
+    elif origen != series_choice.INTERNAL:
+        origen = series_choice.NETWORK
+    options: list[series_choice.Choice] = []
+    total, inactive = 0, 0
+    if can_read_nodes:
+        options, total = await series_choice.choices(db, origen, datetime.now(UTC))
+        inactive = await series_choice.inactive_count(db, origen)
     citations = await _retrieve(db, q.strip()) if q.strip() else None
     return render(
-        request, "ai/index.html", info, options=options, item=item, q=q,
-        anomaly=anomaly, citations=citations, can_read_docs=can_read_docs,
+        request, "ai/index.html", info, options=options, total=total, inactive=inactive,
+        origen=origen, item=item, q=q, anomaly=anomaly, citations=citations,
+        can_read_docs=can_read_docs, chosen=chosen,
+        name=series_choice.metric_name(anomaly["metric"]) if anomaly else "",
+        needed=evidence.MIN_BASELINE, window=evidence.MAX_BASELINE, sigmas=evidence.SIGMAS,
+        hourly=evidence.SEASON_MIN_PER_HOUR,
     )  # fmt: skip
 
 

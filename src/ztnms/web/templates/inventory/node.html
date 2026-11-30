@@ -5,6 +5,7 @@
 {% block content %}
 <h1 id="node-name">{% include "inventory/_node_name.html" %}</h1>
 {% include "inventory/_rediscover.html" %}
+{% if 'ai' in modules and node.origin != 'internal' %}<p><a class="button-link" id="node-ask" href="/m/ai/assistant?nodo={{ node.id }}">Preguntar por este equipo</a></p>{% endif %}
 {% if request.query_params.get('added') %}<p class="alert ok">Nodo agregado: la incorporación corre en segundo plano.</p>{% endif %}
 {% if request.query_params.get('identified') or request.query_params.get('queued') %}<p class="alert ok">En cola: el progreso se ve en «Incorporación».</p>{% endif %}
 {% set hint = (node.attrs or {}).get('hint') %}

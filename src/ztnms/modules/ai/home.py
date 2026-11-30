@@ -58,9 +58,43 @@ def _number(value: str) -> int | None:
     return int(value) if value.isdigit() and 0 < int(value) < 2**31 else None
 
 
-async def _choice(ctx: tools.Ctx, sitio: str, falla: str) -> chat.Choice:
+# questions the rules answer without a model, offered for the scope on screen
+ALARM_EXAMPLES = (
+    ("¿Qué reviso primero?", "¿Qué reviso primero?"),
+    ("Las demás comprobaciones", "¿y las demás?"),
+    ("¿Por qué se abrió?", "¿Por qué se abrió?"),
+    ("¿Quién la atiende?", "¿Quién la atiende?"),
+)
+NODE_EXAMPLES = (
+    ("¿Cómo está este equipo?", "¿Cómo está este equipo?"),
+    ("Fallas de este equipo", "¿Qué fallas tiene este equipo?"),
+)
+NETWORK_EXAMPLES = (
+    ("Fallas ahora", "¿Qué fallas hay ahora?"),
+    ("Resueltas en 7 días", "¿Qué fallas se resolvieron en los últimos 7 días?"),
+    ("Traps en 24 h", "¿Qué traps llegaron en las últimas 24 horas?"),
+)
+OSPF_EXAMPLE = ("Ruta OSPF entre dos routers", "¿Qué ruta hay hacia el router destino?")
+
+
+def examples(ctx: tools.Ctx, choice: chat.Choice) -> list[tuple[str, str]]:
+    alarms = tools.denial(ctx, "alerts") is None
+    if choice.alert is not None:
+        return list(ALARM_EXAMPLES) if alarms else []
+    if choice.node is not None:
+        return list(NODE_EXAMPLES if alarms else NODE_EXAMPLES[:1])
+    found = list(NETWORK_EXAMPLES) if alarms else []
+    if tools.denial(ctx, "ospf") is None:
+        found.append(OSPF_EXAMPLE)
+    return found
+
+
+async def _choice(ctx: tools.Ctx, sitio: str, falla: str, nodo: str = "") -> chat.Choice:
     """The scope of the page's filter; an unknown or forbidden one falls back to what is allowed."""
-    ask = chat.ChatAsk(question="contexto", site_id=_number(sitio), alert_id=_number(falla))
+    ask = chat.ChatAsk(
+        question="contexto", site_id=_number(sitio), alert_id=_number(falla),
+        node_id=_number(nodo),
+    )  # fmt: skip
     try:
         choice, _ = await chat.choose(ctx, ask)
     except (chat.NotAllowedError, chat.NotFoundError):
@@ -80,11 +114,12 @@ async def chat_box(
     sitio: Param = "",
     falla: Param = "",
     ver: Param = "",
+    nodo: Param = "",
 ) -> Response:
     """The chat for the current context; with an alarm picked, it starts with what happened.
     Loading it never calls a model."""
     ctx = _context(request, db, info)
-    choice = await _choice(ctx, sitio, falla)
+    choice = await _choice(ctx, sitio, falla, nodo)
     happened = await brief.of_alert(ctx, choice.alert) if choice.alert is not None else None
     keep = {"ver": ver} if ver in ("abiertas", "actividad") else {}
     site = _number(sitio)
@@ -96,6 +131,8 @@ async def chat_box(
         scope=choice.label,
         site_id=choice.site.id if choice.site else None,
         alert_id=choice.alert.id if choice.alert else None,
+        node_id=choice.node.id if choice.node and choice.alert is None else None,
+        examples=examples(ctx, choice),
         brief=happened,
         unpick="/?" + urlencode(without) + "#home-chat",
         whole="/?" + urlencode(keep) + "#home-chat",

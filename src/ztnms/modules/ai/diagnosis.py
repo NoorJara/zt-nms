@@ -597,6 +597,7 @@ class Candidate:
     limit: str
     document: int
     page: int
+    title: str = ""
 
 
 def _asks_check(sentence: str) -> bool:
@@ -728,7 +729,12 @@ async def _candidates(
             href = f"/documents/{hit.document_id}/pages/{hit.page_no}?" + urlencode(
                 {"q": _marks(quote)}
             )
-            out.append(Candidate("", quote, cite, href, limit, hit.document_id, hit.page_no))
+            out.append(
+                Candidate(
+                    "", quote, cite, href, limit, hit.document_id, hit.page_no,
+                    safety.clean(hit.title),
+                )
+            )  # fmt: skip
     if omitted:
         notes.append(
             f"Se omitieron {omitted} fragmento(s) que parecen instrucciones para ejecutar; "
@@ -853,6 +859,9 @@ def check_json(candidate: Candidate) -> dict[str, Any]:
         "text": candidate.text,
         "cite": candidate.cite,
         "href": candidate.href,
+        "guide": candidate.title,
+        "guide_href": f"/documents/{candidate.document}",
+        "applies": candidate.limit,
         "changes": bool(_CHANGES.search(alert_query.plain(candidate.text))),
     }
 

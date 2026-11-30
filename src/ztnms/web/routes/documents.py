@@ -3,6 +3,7 @@ reprocess, delete. Text extraction runs in the worker (``core.doc_index``)."""
 
 from __future__ import annotations
 
+import re
 from typing import Annotated
 from urllib.parse import quote, urlencode
 
@@ -302,9 +303,29 @@ async def reprocess(request: Request, db: DB, info: Uploader, doc_id: int) -> Re
     return RedirectResponse(f"/documents/{doc.id}", status_code=303)
 
 
+# only the two screens that cite a guide, with the context they were showing
+_RETURN = re.compile(r"/(?:m/ai/assistant)?(?:\?[A-Za-z0-9_=&%-]{0,120})?(?:#home-chat)?\Z")
+
+
+def return_link(value: str) -> dict[str, str] | None:
+    """Where a citation came from, so the page can lead back to the same alarm. Anything that is
+    not one of those local screens is ignored."""
+    if not value or not _RETURN.fullmatch(value):
+        return None
+    alarm = re.search(r"[?&](?:falla|alerta)=(\d{1,10})(?:&|#|\Z)", value)
+    label = f"Volver a la alerta #{alarm[1]}" if alarm else "Volver a la pregunta"
+    return {"href": value, "label": label}
+
+
 @router.get("/{doc_id}/pages/{page_no}")
 async def page_text(
-    request: Request, db: DB, info: Viewer, doc_id: int, page_no: int, q: str = ""
+    request: Request,
+    db: DB,
+    info: Viewer,
+    doc_id: int,
+    page_no: int,
+    q: str = "",
+    volver: str = "",
 ) -> Response:
     doc = await _get(db, doc_id)
     page = (
@@ -317,7 +338,10 @@ async def page_text(
     if page is None:
         raise HTTPException(404, "Página no encontrada.")
     marked = await doc_search.highlight_page(db, page.id, q) if q.strip() else None
-    return render(request, "document_page.html", info, doc=doc, page=page, q=q[:200], marked=marked)
+    return render(
+        request, "document_page.html", info, doc=doc, page=page, q=q[:200], marked=marked,
+        back=return_link(volver),
+    )  # fmt: skip
 
 
 @router.get("/{doc_id}/view")

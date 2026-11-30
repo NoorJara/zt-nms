@@ -244,7 +244,12 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
                 }
             )
     if choice.node is not None and choice.alert is None:
-        choice.label += f" · equipo {choice.node.shown_name or choice.node.mgmt_ip}"
+        shown = f"equipo {choice.node.shown_name or choice.node.mgmt_ip}"
+        choice.label = (
+            f"Equipo {choice.node.shown_name or choice.node.mgmt_ip}"
+            if choice.label == "Toda la red"
+            else f"{choice.label} · {shown}"
+        )
     if choice.interface:
         choice.label += f" · interfaz {choice.interface}"
     return choice, needs
@@ -350,7 +355,8 @@ async def rules_answer(ctx: tools.Ctx, choice: Choice, question: str) -> Report:
     else:
         report = Report(scope={"chat": True}, summary="")
         site_id = choice.site.id if choice.site else None
-        if choice.alert is None:
+        # a route question is answered by the route, not by the state of the network
+        if choice.alert is None and choice.ospf is None:
             await briefing._nodes(ctx, report, site_id)
             await briefing._alerts(ctx, report, site_id)
             await _down_interfaces(ctx, report, site_id)

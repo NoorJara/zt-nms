@@ -1,27 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Resumen de inicio{% endblock %}
+{% block title %}Resumen de inicio · entrega de turno{% endblock %}
 {% block content %}
-<h1>Resumen de inicio</h1>
-<p class="muted">Lo que conviene saber ahora, según su rol y los módulos instalados. Se calcula con datos que zt-nms ya guardó, sin modelo; cada línea cita su origen.</p>
-<section class="card" id="briefing-resumen" aria-labelledby="h-br">
-  <h2 id="h-br">Estado</h2>
-  {% for c in report.claims %}
-  <div class="ai-claim" data-kind="{{ c.kind }}">
-    <span class="ai-tag">{{ c.kind_label }}</span>
-    {{ c.text }}
-    {% if c.refs %}<span class="muted small">[{% for r in c.refs %}<a href="#ev-{{ r }}">{{ r }}</a>{% if not loop.last %}, {% endif %}{% endfor %}]</span>{% endif %}
-  </div>
-  {% else %}<p class="muted">{{ report.summary }}</p>{% endfor %}
-  {% if report.missing %}<ul class="muted small">{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% set sources = {'alert': 'registro de alertas', 'alert_event': 'historial de alarmas', 'event': 'registro de eventos', 'node': 'inventario de nodos', 'sample': 'muestras recolectadas', 'ai_backend_config': 'motor del asistente'} %}
+<h1>Resumen de inicio · entrega de turno</h1>
+<p class="muted"><a href="/">Inicio</a> muestra el estado en este momento. Aquí está lo que queda pendiente y lo que cambió en el período, con datos que zt-nms ya guardó, sin modelo.</p>
+<nav class="tabs" id="briefing-period" aria-label="Período">
+  {% for p in periods %}<a href="/m/ai/briefing?horas={{ p }}"{% if p == hours %} class="active" aria-current="page"{% endif %}>{{ '7 días' if p == 168 else 'Últimas ' ~ p ~ ' h' }}</a>
+  {% endfor %}
+</nav>
+<p class="small" id="briefing-range">Período: últimas {{ hours }} h, calculado el {{ at.strftime('%Y-%m-%d %H:%M') }} UTC.</p>
+<div id="briefing-resumen">
+{% for section, title, empty in [('pending', 'Pendiente ahora', 'Sin datos de alarmas.'), ('changes', 'Cambios en el período', 'Sin cambios que mostrar.'), ('state', 'Estado guardado de la red', 'Sin datos de nodos.')] %}
+<section class="card" id="briefing-{{ section }}" aria-labelledby="h-br-{{ section }}">
+  <h2 id="h-br-{{ section }}">{{ title }}</h2>
+  <ul class="briefing-list">
+  {% for c in report.claims if c.section == section %}
+    <li data-kind="{{ c.kind }}">{% if c.kind != 'observed' %}<span class="ai-tag">{{ c.kind_label }}</span> {% endif %}{{ c.text }}
+      {% for e in report.evidence if e.id in c.refs %}<span class="muted small briefing-source" id="ev-{{ e.id }}">Fuente {{ e.id }}: {{ sources.get(e.source, e.source) }}{% if e.href %} · <a href="{{ e.href }}">Abrir</a>{% endif %}</span>{% endfor %}
+    </li>
+  {% else %}<li class="muted">{{ empty }}</li>{% endfor %}
+  </ul>
 </section>
-<section class="card" aria-label="Fuentes">
-  <h2>Fuentes</h2>
-  <ol class="ai-src">{% for e in report.evidence %}
-    <li id="ev-{{ e.id }}"><strong>{{ e.id }}</strong> {{ e.text }}
-      <div class="muted small">Fuente: {{ e.source }} · {{ e.age if e.age_s is not none else 'sin fecha' }}{% if e.href %} · <a href="{{ e.href }}">Abrir</a>{% endif %}</div>
-    </li>{% endfor %}</ol>
-</section>
-<p>
+{% endfor %}
+</div>
+{% if report.missing %}<ul class="muted small" id="briefing-limits">{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p class="actions">
   {% for c in report.checks %}<a href="{{ c.href }}">{{ c.label }}</a> · {% endfor %}
   <a href="/" id="briefing-continue" class="primary">Continuar a Inicio</a>
   · <a href="/m/ai/assistant">Preguntar al asistente</a>

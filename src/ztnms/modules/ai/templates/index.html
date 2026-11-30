@@ -1,30 +1,65 @@
 {% extends "base.html" %}
-{% block title %}Análisis asistido{% endblock %}
+{% block title %}Anomalías de métricas{% endblock %}
 {% block content %}
-<h1>Análisis asistido</h1>
-<p>Las consultas usan muestras y documentos guardados. Las desviaciones se muestran para revisión del operador.</p>
-<section class="card">
-  <h2>Anomalías de muestras</h2>
+<h1>Anomalías de métricas</h1>
+<p>Compara la última muestra guardada de <strong>una serie numérica</strong> con sus propias muestras anteriores. No consulta equipos y una desviación no prueba una avería.</p>
+<section class="card" id="anomaly-scope" aria-labelledby="h-scope">
+  <h2 id="h-scope">Qué analiza hoy</h2>
+  <dl class="kv">
+    <dt>Referencia</dt><dd>Hasta {{ window }} muestras anteriores de las últimas 24 h.</dd>
+    <dt>Mínimo</dt><dd>{{ needed }} muestras anteriores válidas; con menos, no concluye.</dd>
+    <dt>Detector principal</dt><dd>Distancia a la media (z-score): desviación desde {{ sigmas | int }} desviaciones típicas.</dd>
+    <dt>Segundas opiniones</dt><dd>Aislamiento (mismo mínimo) y perfil horario (7 días, {{ hourly }} muestras de la misma hora).</dd>
+    <dt>No evalúa</dt><dd>Última muestra de más de 3 intervalos o con error de lectura posterior; series desactivadas.</dd>
+    <dt>Fuera de alcance</dt><dd id="anomaly-pending">Tráfico y errores (contadores), estados de interfaz, patrones semanales, pronósticos y revisión automática de toda la red.</dd>
+  </dl>
+</section>
+<section class="card" aria-labelledby="h-series">
+  <h2 id="h-series">Elegir la serie</h2>
+  <nav class="tabs" id="anomaly-origin" aria-label="Origen de las métricas">
+    <a href="/m/ai/?origen=red"{% if origen == 'red' %} class="active" aria-current="page"{% endif %}>Métricas de red</a>
+    <a href="/m/ai/?origen=interna"{% if origen == 'interna' %} class="active" aria-current="page"{% endif %}>Internas de zt-nms</a>
+  </nav>
   {% if options %}<form method="get" class="row">
-    <label>Ítem activo
+    <input type="hidden" name="origen" value="{{ origen }}">
+    <label>Serie activa
       <select name="item" required>
-        <option value="">Seleccione un ítem</option>
-        {% for row in options %}
-        <option value="{{ row.id }}"{% if item == row.id %} selected{% endif %}>{{ row.display_name or row.sys_name or row.mgmt_ip }} · {{ row.metric_key }}</option>
+        <option value="">Seleccione una serie</option>
+        {% for node, rows in options | groupby('node') %}
+        <optgroup label="{{ node }}">
+          {% for row in rows %}<option value="{{ row.item_id }}"{% if item == row.item_id %} selected{% endif %}>{{ row.name }} — {{ row.recent }} muestras en 24 h</option>
+          {% endfor %}
+        </optgroup>
         {% endfor %}
       </select>
     </label>
-    <button type="submit">Analizar muestra</button>
-  </form>{% else %}<p>Sin series numéricas activas disponibles para el análisis.</p>{% endif %}
-  {% if anomaly %}
-  <h3>{{ {'departure': 'Desviación detectada', 'normal': 'Dentro de la referencia', 'insufficient': 'Datos insuficientes'}[anomaly.state] }}</h3>
-  <p>{{ anomaly.metric }} · {{ anomaly.reason }} <a href="/inventory/nodes/{{ anomaly.node_id }}/data">Ver datos del nodo</a></p>
-  {% if anomaly.at %}<p>Muestra {{ anomaly.at[:19] | replace('T', ' ') }} UTC{% if anomaly.n is defined %} · {{ anomaly.n }} muestras previas válidas en {{ anomaly.window_hours }} h{% endif %}.</p>{% endif %}
-  {% if anomaly.current is defined and anomaly.current is not none %}
-  <p>Valor {{ anomaly.current }} {{ anomaly.unit or '' }} · media {{ anomaly.mean }} · dispersión {{ anomaly.deviation }}{% if anomaly.score is not none %} · z = {{ '%0.2f' | format(anomaly.score) }}{% endif %}.</p>
-  {% endif %}
-  {% endif %}
+    <button type="submit">Analizar la última muestra</button>
+  </form>
+  <p class="muted small" id="anomaly-count">{{ total }} series numéricas activas{% if total > options | length %}; se listan {{ options | length }}{% endif %}.</p>
+  {% else %}<p id="anomaly-empty">No hay series numéricas activas {{ 'de red' if origen == 'red' else 'internas' }}.</p>{% endif %}
+  {% if inactive %}<p class="muted small" id="anomaly-inactive">Hay {{ inactive }} series numéricas {{ 'de red' if origen == 'red' else 'internas' }} en el catálogo con el monitoreo desactivado: no aparecen. Se activan en la ficha del nodo.</p>{% endif %}
 </section>
+{% if anomaly %}
+<section class="card" id="anomaly-result" aria-labelledby="h-result">
+  <h2 id="h-result">{{ {'departure': 'Desviación detectada', 'normal': 'Dentro de la referencia', 'insufficient': 'Datos insuficientes'}[anomaly.state] }}</h2>
+  <p><strong>{{ name }}</strong> · {{ chosen.label if chosen else '' }} · <code>{{ anomaly.metric }}</code></p>
+  <p id="anomaly-reason">{{ anomaly.reason }}{% if anomaly.n is defined %} Muestras anteriores disponibles en {{ anomaly.window_hours }} h: <strong>{{ anomaly.n }}</strong> (mínimo {{ needed }}).{% endif %}</p>
+  {% if anomaly.at %}<p>Última muestra: {{ anomaly.at[:19] | replace('T', ' ') }} UTC.{% if anomaly.baseline_start is defined and anomaly.baseline_start %} Referencia: del {{ anomaly.baseline_start[:19] | replace('T', ' ') }} al {{ anomaly.baseline_end[:19] | replace('T', ' ') }} UTC.{% endif %}</p>{% else %}<p>No hay ninguna muestra guardada de esta serie.</p>{% endif %}
+  {% if anomaly.current is defined and anomaly.current is not none and anomaly.mean is not none %}
+  <p>Valor {{ '%.6g' | format(anomaly.current) }} {{ anomaly.unit or '' }} · media de la referencia {{ '%.6g' | format(anomaly.mean) }} · dispersión {{ '%.6g' | format(anomaly.deviation) }}{% if anomaly.score is not none %} · z = {{ '%0.2f' | format(anomaly.score) }}{% endif %}.</p>
+  {% endif %}
+  {% if anomaly.methods is defined %}
+  <h3>Los tres detectores</h3>
+  <ul id="anomaly-methods">
+    {% set words = {'departure': 've desviación', 'normal': 'no ve desviación', 'insufficient': 'sin datos suficientes'} %}
+    {% for m in anomaly.methods %}<li>{{ {'z-score': 'Distancia a la media', 'isolation-forest': 'Aislamiento', 'seasonal': 'Perfil horario'}[m.name] }}: <strong>{{ words[m.state] }}</strong>. {{ m.detail }}</li>
+    {% endfor %}
+  </ul>
+  <p>Conjunto: <strong>{{ {'departure': 'desviación', 'normal': 'sin desviación', 'mixed': 'los detectores no coinciden', 'insufficient': 'sin datos suficientes'}[anomaly.consensus] }}</strong>. El título usa el detector principal; la entrega de turno solo lista una serie cuando el conjunto ve desviación.</p>
+  {% endif %}
+  <p><a href="/inventory/nodes/{{ anomaly.node_id }}/data">Ver los datos del nodo</a>{% if chosen and chosen.origin != 'internal' %} · <a href="/m/ai/assistant?nodo={{ anomaly.node_id }}">Preguntar al asistente por este equipo</a>{% endif %}</p>
+</section>
+{% endif %}
 {% if can_read_docs %}
 <section class="card">
   <h2>Consultar documentos con citas</h2>

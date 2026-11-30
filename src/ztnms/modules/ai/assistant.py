@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ipaddress
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -13,9 +15,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import audit, auth
 from ztnms.core.crypto import CryptoError, SecretBox
-from ztnms.core.models import AiBackendConfig, Node
+from ztnms.core.models import AiBackendConfig, Alert, Node
 from ztnms.core.roles import UserRole
-from ztnms.modules.ai import agent, backend_config, briefing, engine, mcp_tools, safety, tools
+from ztnms.modules.ai import (
+    agent,
+    backend_config,
+    briefing,
+    engine,
+    mcp_tools,
+    safety,
+    series_choice,
+    tools,
+)
 from ztnms.modules.ai.model import CONFIDENCE, KIND_LABELS, LABELS, Report
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
@@ -153,22 +164,80 @@ async def _nodes(db: AsyncSession) -> list[Node]:
     return list(rows.scalars())
 
 
-@pages.get("/assistant")
-async def form(request: Request, db: DB, info: Reader) -> Response:
+def _number(value: str) -> int | None:
+    value = value.strip()
+    return int(value) if value.isdigit() and 0 < int(value) < 2**31 else None
+
+
+async def _page(
+    request: Request,
+    db: AsyncSession,
+    info: auth.SessionInfo,
+    *,
+    report: dict[str, Any] | None,
+    values: dict[str, Any],
+    alert_id: int | None = None,
+    node_id: int | None = None,
+) -> Response:
+    """The question with its visible context (an alarm, a device or the network) and, folded, the
+    detailed form: a device's whole evidence, one series and the OSPF route."""
     ctx = _context(request, db, info)
-    nodes = await _nodes(db) if ctx.can("core.inventory.view") else []
+    inventory = ctx.can("core.inventory.view")
+    nodes = await _nodes(db) if inventory else []
+    alerts: list[Alert] = []
+    picked: Alert | None = None
+    if tools.denial(ctx, "alerts") is None:
+        alerts = list(
+            await db.scalars(
+                select(Alert)
+                .where(Alert.state != "resolved")
+                .order_by(Alert.opened_at.desc())
+                .limit(100)
+            )
+        )
+        if alert_id:
+            picked = await db.get(Alert, alert_id)
+            if picked is not None and picked.id not in {a.id for a in alerts}:
+                alerts.insert(0, picked)  # a resolved one reached from its own page
+    node = await db.get(Node, node_id) if node_id and inventory and picked is None else None
+    if node is not None and node.origin == "internal":
+        node = None
+    about = await db.get(Node, picked.node_id) if picked and picked.node_id else None
+    series: list[series_choice.Choice] = []
+    if inventory:
+        series, _ = await series_choice.choices(db, series_choice.NETWORK, ctx.now)
+    chat_query = urlencode({"falla": picked.id} if picked else {"nodo": node.id} if node else {})
+    if node is not None:
+        values.setdefault("node_id", node.id)
     return render(
         request,
         "ai/assistant.html",
         info,
         nodes=nodes,
-        report=None,
-        form={},
+        alerts=alerts,
+        picked=picked,
+        picked_node=about if inventory else None,
+        node=node,
+        missing_alert=bool(alert_id) and picked is None,
+        chat_query=chat_query,
+        series=series,
+        report=report,
+        form=values,
         llm=await _llm(request, db),
-        can_configure=_context(request, db, info).can("ai.configure"),
+        can_configure=ctx.can("ai.configure"),
         labels=LABELS,
         levels=CONFIDENCE,
     )
+
+
+@pages.get("/assistant")
+async def form(
+    request: Request, db: DB, info: Reader, alerta: str = "", nodo: str = "", node_id: str = ""
+) -> Response:
+    return await _page(
+        request, db, info, report=None, values={},
+        alert_id=_number(alerta), node_id=_number(nodo) or _number(node_id),
+    )  # fmt: skip
 
 
 @pages.post("/assistant", dependencies=[Depends(csrf_protect)])
@@ -183,32 +252,19 @@ async def answer(
     ospf_target: Annotated[str, Form(max_length=15)] = "",
     mode: Annotated[str, Form(max_length=10)] = "rules",
 ) -> Response:
-    def number(value: str) -> int | None:
-        return int(value) if value.strip().isdigit() and 0 < int(value) < 2**31 else None
-
     body = Ask(
-        node_id=number(node_id),
-        item_id=number(item_id),
+        node_id=_number(node_id),
+        item_id=_number(item_id),
         question=question,
         ospf_origin=ospf_origin or None,
         ospf_target=ospf_target or None,
         mode="agent" if mode == "agent" else "rules",
     )
     report = await _run(request, db, info, body)
-    ctx = _context(request, db, info)
-    nodes = await _nodes(db) if ctx.can("core.inventory.view") else []
-    return render(
-        request,
-        "ai/assistant.html",
-        info,
-        nodes=nodes,
-        report=report_json(report),
-        form=body.model_dump(),
-        llm=await _llm(request, db),
-        can_configure=_context(request, db, info).can("ai.configure"),
-        labels=LABELS,
-        levels=CONFIDENCE,
-    )
+    return await _page(
+        request, db, info, report=report_json(report), values=body.model_dump(),
+        node_id=body.node_id,
+    )  # fmt: skip
 
 
 @api.post("/ask", dependencies=[Depends(csrf_protect)])
@@ -361,7 +417,14 @@ async def settings_test(request: Request, db: DB, info: Configurer) -> Response:
 # --- Proactive briefing ---------------------------------------------------------------------------
 
 
-async def _briefing(request: Request, db: AsyncSession, info: auth.SessionInfo) -> Report:
+def _period(value: str) -> int:
+    hours = int(value) if value.isdigit() else 0
+    return hours if hours in briefing.PERIODS else briefing.EVENT_HOURS
+
+
+async def _briefing(
+    request: Request, db: AsyncSession, info: auth.SessionInfo, hours: int
+) -> Report:
     ctx = _context(request, db, info)
     state: str | None = None
     if ctx.role.at_least(UserRole.ADMIN):
@@ -373,12 +436,13 @@ async def _briefing(request: Request, db: AsyncSession, info: auth.SessionInfo) 
             if backend is not None
             else f"Asistente sin modelo configurado ({origin}): responde con reglas."
         )
-    return await briefing.build(ctx, assistant_state=state)
+    return await briefing.build(ctx, assistant_state=state, hours=hours)
 
 
 @pages.get("/briefing")
-async def briefing_page(request: Request, db: DB, info: Reader) -> Response:
-    report = await _briefing(request, db, info)
+async def briefing_page(request: Request, db: DB, info: Reader, horas: str = "") -> Response:
+    hours = _period(horas)
+    report = await _briefing(request, db, info, hours)
     await audit.record(
         db,
         web_audit.actor(request),
@@ -392,9 +456,12 @@ async def briefing_page(request: Request, db: DB, info: Reader) -> Response:
         },
     )
     await db.commit()
-    return render(request, "ai/briefing.html", info, report=report_json(report))
+    return render(
+        request, "ai/briefing.html", info, report=report_json(report), hours=hours,
+        periods=briefing.PERIODS, at=datetime.now(UTC),
+    )  # fmt: skip
 
 
 @api.get("/briefing")
-async def briefing_api(request: Request, db: DB, info: Reader) -> dict[str, Any]:
-    return report_json(await _briefing(request, db, info))
+async def briefing_api(request: Request, db: DB, info: Reader, horas: str = "") -> dict[str, Any]:
+    return report_json(await _briefing(request, db, info, _period(horas)))

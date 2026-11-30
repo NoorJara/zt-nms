@@ -1,10 +1,10 @@
 {% macro context_line() %}
     <p class="chat-scope" id="chat-context">{{ 'Preguntando por' if alert_id else 'Alcance de la pregunta' }}: <strong id="chat-scope">{{ scope }}</strong>
       {% if alert_id %}<a href="{{ unpick }}" id="chat-unpick">Quitar la selección</a>{% endif %}
-      {% if alert_id or site_id %}<a href="{{ whole }}" id="chat-whole">Toda la red</a>{% endif %}</p>
+      {% if alert_id or site_id or node_id %}<a href="{{ whole }}" id="chat-whole">Toda la red</a>{% endif %}</p>
 {% endmacro %}
 <div class="home-sub home-chat" data-user="{{ user.username }}" data-csrf="{{ csrf_token }}"
-     data-site-id="{{ site_id or '' }}" data-alert-id="{{ alert_id or '' }}">
+     data-site-id="{{ site_id or '' }}" data-alert-id="{{ alert_id or '' }}" data-node-id="{{ node_id or '' }}">
   <div class="home-block-head">
     <h3 id="h-chat">Pregúntale a la IA sobre tu red</h3>
     <p class="muted small">Solo lee datos que zt-nms ya guardó; no consulta equipos.</p>
@@ -41,6 +41,10 @@
     <label class="chat-question">Pregunta
       <textarea id="chat-question" name="question" rows="1" maxlength="300" required placeholder="{{ '¿Qué reviso primero y por qué?' if alert_id else '¿Qué fallas hay ahora?' }}"></textarea>
     </label>
+    {% if examples %}<div class="chat-examples" id="chat-examples" role="group" aria-label="Preguntas que se responden sin modelo">
+      <span class="muted small">Preguntas listas:</span>
+      {% for label, question in examples %}<button type="button" class="chat-example" data-question="{{ question }}">{{ label }}</button>
+      {% endfor %}</div>{% endif %}
     <div class="chat-actions">
       <label>Motor del chat
         <select id="chat-mode">

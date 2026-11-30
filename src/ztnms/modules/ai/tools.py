@@ -356,10 +356,23 @@ async def anomaly_for_item(db: AsyncSession, item_id: int) -> dict[str, Any]:
         )
     ).all()
     last = rows[0] if rows else None
+    if last is None:  # nothing in the window: say when it was last read, if ever
+        older = await db.scalar(
+            text("SELECT max(time) FROM sample WHERE item_id = :item"), {"item": item_id}
+        )
+        if older is not None:
+            return {
+                **base,
+                "state": "insufficient",
+                "n": 0,
+                "at": older.isoformat(),
+                "reason": "No hay muestras en las últimas 24 h.",
+            }
     if last and (target.last_error or now - last.time > timedelta(seconds=3 * target.interval_s)):
         return {
             **base,
             "state": "insufficient",
+            "n": len(rows) - 1,
             "at": last.time.isoformat(),
             "reason": "La última muestra es antigua o hay un error de lectura posterior.",
         }
@@ -415,11 +428,14 @@ async def alerts(ctx: Ctx, node: Node) -> Out:
     for a in rows:
         loop = a.dedup_key.startswith("trap:loop:")
         kind = "Incidente de lazo L2" if loop else "Alerta"
+        # «crítica» and «advertencia» are the words the grounding of a model's claims reads
+        severity = {"critical": "crítica", "warning": "de advertencia", "info": "informativa"}
+        state = {"active": "pendiente", "acknowledged": "reconocida"}
         e = ctx.ev(
             "alerts",
             OBSERVED,
-            f"{kind} {a.severity} «{safety.clean(a.title)}» ({a.state}) abierta; "
-            f"última evidencia en esta alerta.",
+            f"{kind} {severity.get(a.severity, a.severity)} «{safety.clean(a.title)}» "
+            f"({state.get(a.state, a.state)}), abierta; última evidencia en esta alerta.",
             "alert",
             a.last_seen_at,
             href="/m/alerting/",
@@ -632,10 +648,11 @@ async def transport(
         if ctx.settings is None:
             raise CryptoError("sin clave de cifrado")
         box = SecretBox(ctx.settings.secret_key)
-        async with asyncio.timeout(TRANSPORT_TIMEOUT_S):
+        # its own savepoint: a rollback of the whole session would expire the node and every
+        # row already read, and the answer would fail while using them
+        async with ctx.db.begin_nested(), asyncio.timeout(TRANSPORT_TIMEOUT_S):
             views = await load(ctx.db, box, node)
     except (CryptoError, SourceError, TimeoutError, OSError):
-        await ctx.db.rollback()
         out.missing.append("Transporte sin confirmar: la fuente externa no respondió.")
         return out
     if not views:

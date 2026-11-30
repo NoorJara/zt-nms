@@ -1,10 +1,40 @@
 {% extends "base.html" %}
 {% block title %}Asistente operacional{% endblock %}
-{% block head %}<script src="/static/js/ai_wait.js?v={{ asset_v }}" defer></script>{% endblock %}
+{% block head %}<script src="/static/js/ai_wait.js?v={{ asset_v }}" defer></script>
+<script src="/static/js/home_chat.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Asistente operacional</h1>
-<p class="muted">Responde solo con datos que zt-nms ya guardó: no se conecta a equipos ni ejecuta comandos. Cada afirmación indica su origen, su frescura y su confianza.</p>
-<section class="card">
+<p class="muted">Pregunte como en el turno. Responde solo con datos que zt-nms ya guardó y con las guías cargadas: no se conecta a equipos ni ejecuta comandos.</p>
+{% if picked or node %}<p class="small" id="assistant-back">
+  {% if picked %}<a href="/m/alerting/alert/{{ picked.id }}">← Alerta #{{ picked.id }}</a>{% if picked_node %} · <a href="/inventory/nodes/{{ picked_node.id }}">Equipo {{ picked_node.label }}</a>{% endif %}
+  {% else %}<a href="/inventory/nodes/{{ node.id }}">← Equipo {{ node.label }}</a>{% endif %}</p>{% endif %}
+{% if missing_alert %}<p class="alert warn" role="alert">La alerta pedida no existe o no puede verla: se pregunta por toda la red.</p>{% endif %}
+<section class="card" aria-labelledby="h-context">
+  <h2 id="h-context">Sobre qué pregunta</h2>
+  <form method="get" action="/m/ai/assistant" class="row" id="assistant-context">
+    {% if alerts %}<label>Una alarma
+      <select name="alerta">
+        <option value="">Ninguna alarma</option>
+        {% for a in alerts %}<option value="{{ a.id }}"{% if picked and picked.id == a.id %} selected{% endif %}>#{{ a.id }} · {{ a.title }}{% if a.state == 'resolved' %} (resuelta){% endif %}</option>{% endfor %}
+      </select>
+    </label>{% endif %}
+    {% if nodes %}<label>O un equipo
+      <select name="nodo">
+        <option value="">Toda la red</option>
+        {% for n in nodes %}<option value="{{ n.id }}"{% if node and node.id == n.id %} selected{% endif %}>{{ n.shown_name or 'nombre pendiente' }} · {{ n.mgmt_ip }}</option>{% endfor %}
+      </select>
+    </label>{% endif %}
+    <button type="submit">Usar este contexto</button>
+  </form>
+  <p class="muted small">Si elige una alarma, el equipo es el de la alarma.</p>
+</section>
+<section class="card home-assistant assistant-chat" aria-label="Pregunta">
+  <div id="home-chat" hx-get="/m/ai/home/chat?{{ chat_query }}" hx-trigger="load" hx-swap="innerHTML">
+    <p class="muted small">Cargando el asistente…</p>
+  </div>
+</section>
+<details class="card" id="ai-advanced"{% if report %} open{% endif %}>
+  <summary>Consulta detallada: toda la evidencia de un equipo, una serie o una ruta OSPF</summary>
   <form method="post" action="/m/ai/assistant" class="ai-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <label>Nodo
@@ -13,17 +43,16 @@
         {% for n in nodes %}<option value="{{ n.id }}"{% if form.node_id == n.id %} selected{% endif %}>{{ n.shown_name or 'nombre pendiente' }} · {{ n.mgmt_ip }}</option>{% endfor %}
       </select>
     </label>
-    <label>Pregunta o términos para la documentación
+    <label>Términos para la documentación
       <input type="search" name="question" maxlength="300" value="{{ form.question or '' }}" autocomplete="off">
     </label>
-    <label>Ítem de muestra (id, opcional)
-      <input type="number" name="item_id" min="1" inputmode="numeric" value="{{ form.item_id or '' }}">
-    </label>
-    <label>Router OSPF de origen (opcional)
-      <input type="text" name="ospf_origin" maxlength="15" inputmode="decimal" value="{{ form.ospf_origin or '' }}" placeholder="10.0.0.1">
-    </label>
-    <label>Router OSPF de destino (opcional)
-      <input type="text" name="ospf_target" maxlength="15" inputmode="decimal" value="{{ form.ospf_target or '' }}" placeholder="10.0.0.9">
+    <label>Serie a revisar (opcional)
+      <select name="item_id">
+        <option value="">Ninguna serie</option>
+        {% for name, rows in series | groupby('node') %}<optgroup label="{{ name }}">
+          {% for row in rows %}<option value="{{ row.item_id }}"{% if form.item_id == row.item_id %} selected{% endif %}>{{ row.name }}</option>{% endfor %}
+        </optgroup>{% endfor %}
+      </select>
     </label>
     <label>Motor
       <select name="mode" id="ai-mode">
@@ -31,11 +60,20 @@
         <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>Con modelo{% if llm %} ({{ llm }}){% else %} (no configurado){% endif %}</option>
       </select>
     </label>
+    <fieldset id="ai-ospf" class="ai-ospf">
+      <legend>Ruta OSPF (solo con nodo; usa la captura guardada)</legend>
+      <label>Router OSPF de origen
+        <input type="text" name="ospf_origin" maxlength="15" inputmode="decimal" value="{{ form.ospf_origin or '' }}" placeholder="10.0.0.1">
+      </label>
+      <label>Router OSPF de destino
+        <input type="text" name="ospf_target" maxlength="15" inputmode="decimal" value="{{ form.ospf_target or '' }}" placeholder="10.0.0.9">
+      </label>
+    </fieldset>
     {% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">Configurar el motor del modelo</a></p>{% endif %}
     <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">Analizar con la evidencia</button>
     <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% else %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endif %}</p>
   </form>
-</section>
+</details>
 {% if report %}
 <section class="card" id="resumen" aria-labelledby="h-resumen">
   <h2 id="h-resumen">Resumen</h2>
