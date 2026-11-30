@@ -3,8 +3,10 @@ interval, counters to rates (wrap, reset, reboot), states written only on change
 errors, node state, shards, cycle statistics."""
 
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -200,9 +202,12 @@ async def test_gauges_counters_states_and_last_values(
 
 
 async def test_counter_wrap_reset_and_reboot_over_polls(
-    fac: async_sessionmaker[AsyncSession], settings: Settings
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import asyncio
+    # the clock the rates are computed with: the seconds between polls are set here, not waited
+    epoch = 1_000_000.0
+    clock = SimpleNamespace(time=lambda: epoch, monotonic=time.monotonic)
+    monkeypatch.setattr(runner, "time", clock)
 
     async with fac() as db:
         _node_row, ids = await _node(
@@ -217,24 +222,25 @@ async def test_counter_wrap_reset_and_reboot_over_polls(
     big = 2**32 - 500
     dev.values[host] = {UPTIME: 1_000_000, IN32: big, IN_OCT: 5_000_000}
     await _poll(p, fac)
-    await asyncio.sleep(1.05)
+    epoch += 8
     dev.values[host] = {UPTIME: 1_000_100, IN32: 1_500, IN_OCT: 5_000_000 + 2_000}  # 32-bit wrap
     await _poll(p, fac)
-    wrapped = await _samples(fac, ids["if.in_octets"])
-    assert len(wrapped) == 1
-    assert 1_900 < wrapped[0] * 1.05 < 2_300  # (1500 + 500) octets over ~1.05 s
+    # 500 octets up to 2**32 and 1500 after it, over 8 s
+    assert await _samples(fac, ids["if.in_octets"]) == [(500 + 1_500) / 8]
+    assert await _samples(fac, ids["if.out_octets"]) == [2_000 / 8]
 
-    await asyncio.sleep(1.05)
+    epoch += 5
     dev.values[host] = {UPTIME: 1_000_200, IN32: 3_000, IN_OCT: 100}  # 64-bit decrease = reset
     await _poll(p, fac)
-    assert len(await _samples(fac, ids["if.in_octets"])) == 2
-    assert len(await _samples(fac, ids["if.out_octets"])) == 1  # nothing for the reset
+    assert await _samples(fac, ids["if.in_octets"]) == [250.0, 1_500 / 5]
+    assert await _samples(fac, ids["if.out_octets"]) == [250.0]  # nothing for the reset
 
-    await asyncio.sleep(1.05)
+    epoch += 4
     dev.values[host] = {UPTIME: 50, IN32: 9_999_999, IN_OCT: 900}  # rebooted: uptime went back
     await _poll(p, fac)
-    assert len(await _samples(fac, ids["if.in_octets"])) == 2  # discarded, baseline restarted
-    assert len(await _samples(fac, ids["if.out_octets"])) == 1
+    # discarded, baseline restarted
+    assert await _samples(fac, ids["if.in_octets"]) == [250.0, 300.0]
+    assert await _samples(fac, ids["if.out_octets"]) == [250.0]
 
 
 async def test_unreachable_node_errors_warning_and_cycle_stats(
