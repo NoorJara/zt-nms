@@ -29,9 +29,26 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Ronda de turno de operación (2026-11-30, `30f9de9`) — suite con 1 fallo, desarrollo sin actualizar
+
+Vigente. Detalle de la ronda: [RONDA-OPERADOR](RONDA-OPERADOR.md). Commits `8887522` (producto) y `30f9de9` (recorridos).
+
+- **Suite: FALLA**, `make test` código 2, sobre `30f9de9c471e…` (07:39:31Z → 08:09:40Z, 30 min 4 s): **1476 pasadas, 1 fallida**, 7
+  omitidas, 7 deseleccionadas. La corrida terminó completa; no se repitió. Evidencia `dist/proofs/suite-30f9de9/` (`make-test.log`
+  `cdae81db…`, `junit.xml` `08f90b63…`, `commit`, `inicio`, `fin`, `exit-code`).
+- **Primera y única fallida:** `tests/integration/test_web_home_failures.py::test_chat_scope_asks_only_for_what_is_missing_and_cites`,
+  línea 323: `assert 'equipo' in 'Equipo tw-ai-hfa'`.
+- **Causa:** `8887522` cambió el rótulo del alcance de «Toda la red · equipo X» a «Equipo X»; la prueba busca «equipo» en minúscula. El
+  cambio se hizo después de la última corrida de las pruebas web (380 pasadas) y no se repitieron. **Las comprobaciones de las líneas
+  324 a 334 y la de auditoría posterior no llegaron a ejecutarse** (interfaz, ruta OSPF, errores 404/422/403). Sin corregir.
+- **Desarrollo sigue en `2bd9823`** (imagen `sha256:9ee8192a…`, `/health/ready` ok). No se actualizó, ni se compararon #382 y #383, ni se
+  comprobaron las cuatro pantallas en `:8480`. Demo sin cambios.
+- Siguen en marcha los contenedores temporales `zt-test-web-{api,llm,browser}` y la base copia `ztnms_iso_web`.
+- Pendiente de otra instrucción: corregir la prueba, autodiagnóstico, consola SAFE y empaquetado.
+
 ## Prueba del poller corregida, suite en verde y desarrollo en `2bd9823` (2026-11-30)
 
-Vigente; sustituye al estado de la sección siguiente.
+Desarrollo sigue en este estado; la sección anterior es posterior.
 
 - **Commit `2bd9823`:** solo cambia `tests/integration/test_poller.py`. `test_counter_wrap_reset_and_reboot_over_polls` fija el reloj con el
   que se calcula la tasa y compara valores exactos (250 y 300 octetos/s), sin esperas ni márgenes. Conserva desbordamiento, reinicio del
