@@ -5,8 +5,9 @@ evaluator and the real trap pipeline: what closes an alarm is a reading that pro
 never silence, an error or the hysteresis of a rule that did not open it."""
 
 import asyncio
+import contextlib
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -31,10 +32,18 @@ from ztnms.core import dashboard
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node, NodeComponent
+from ztnms.core.models import (
+    Alert,
+    AlertRule,
+    CatalogItem,
+    MonitoredItem,
+    Node,
+    NodeComponent,
+    TrapRule,
+)
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import brief, chat, diagnosis, tools
-from ztnms.modules.alerting import condition, service, traps
+from ztnms.modules.alerting import condition, loop_incidents, service, trap_engine, traps
 from ztnms.modules.alerting.evaluator import Evaluator
 from ztnms.modules.alerting.trapd import TrapPipeline
 from ztnms.modules.poller import runner
@@ -1284,3 +1293,132 @@ async def test_a_node_alarm_without_rules_announces_the_closing_the_evaluator_wr
         else:
             assert f"«{written}»" in said, (where, said)
             assert "sin que conste una recuperación" in said, (where, said)
+
+
+@contextlib.asynccontextmanager
+async def _link_rule(fac: Factory, **definition: Any) -> AsyncIterator[None]:
+    """An operator rule on linkDown, removed afterwards."""
+    async with fac() as db:
+        rule = TrapRule(
+            name="regla de enlace", severity="warning", enabled=True,
+            trap_oid=traps.LINK_DOWN, definition=definition,
+        )  # fmt: skip
+        db.add(rule)
+        await db.commit()
+        rule_id = rule.id
+    try:
+        yield
+    finally:
+        async with fac() as db:
+            await db.execute(delete(TrapRule).where(TrapRule.id == rule_id))
+            await db.commit()
+
+
+async def _port4_alarms(fac: Factory, node_id: int) -> list[str]:
+    """The states of the linkDown alarms of port 4 (not those of an operator rule)."""
+    async with fac() as db:
+        rows = await db.scalars(
+            select(Alert.state)
+            .where(Alert.dedup_key.like(f"trap:{node_id}:link:4%"))
+            .order_by(Alert.id)
+        )
+        return list(rows)
+
+
+async def _rule_alarms(fac: Factory, node_id: int) -> int:
+    async with fac() as db:
+        rows = await db.scalars(
+            select(Alert).where(Alert.node_id == node_id, Alert.rule_key.like("traprule:%"))
+        )
+        return len(list(rows))
+
+
+def _failing(
+    monkeypatch: pytest.MonkeyPatch, module: Any, name: str, times: int
+) -> tuple[list[int], list[int]]:
+    """Make ``module.name`` abort the transaction while failures are left. Returns the event ids
+    it was called for and the failures left (one-element list, to change them)."""
+    real, calls, left = getattr(module, name), [], [times]
+
+    async def call(db: AsyncSession, *args: Any, **kwargs: Any) -> Any:
+        calls.append(kwargs["event_id"] if "event_id" in kwargs else args[0].id)
+        result = await real(db, *args, **kwargs)
+        if left[0]:
+            left[0] -= 1
+            await db.execute(text("SELECT 1 / 0"))  # after its writes: they must not stay
+        return result
+
+    monkeypatch.setattr(module, name, call)
+    return calls, left
+
+
+@pytest.mark.parametrize("failing", ["rule", "loop"])
+async def test_a_follow_up_that_fails_once_is_retried_and_leaves_nothing_double(
+    fac: Factory, settings: Settings, monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    node_id, pipe, _ = await _two_ports(fac, settings)
+    try:
+        async with _link_rule(fac):
+            module, name = (trap_engine, "apply") if failing == "rule" else (loop_incidents, "feed")
+            calls, _ = _failing(monkeypatch, module, name, 1)
+            out = await pipe.process([dgram(ip=HOST, ifindex=4, inform=True)])
+            assert (len(calls), len(out.responses)) == (2, 1)
+            assert await _trap_events(fac, node_id) == 1
+            assert await _rule_alarms(fac, node_id) == 1
+            assert await _port4_alarms(fac, node_id) == ["active"]
+            assert pipe.stats.alerts_opened == 2
+    finally:
+        await _drop_credential(fac)
+
+
+@pytest.mark.parametrize("failing", ["rule", "loop"])
+async def test_a_follow_up_that_keeps_failing_is_not_acknowledged_nor_forgotten(
+    fac: Factory, settings: Settings, monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    node_id, pipe, _ = await _two_ports(fac, settings)
+    try:
+        async with _link_rule(fac):
+            module, name = (trap_engine, "apply") if failing == "rule" else (loop_incidents, "feed")
+            calls, left = _failing(monkeypatch, module, name, 2)  # both attempts
+            bad = dgram(ip=HOST, ifindex=4, inform=True)
+            out = await pipe.process([bad])
+            assert (len(calls), len(out.responses)) == (2, 0)
+            assert await _trap_events(fac, node_id) == 1  # the trap and its linkDown are kept
+            assert await _port4_alarms(fac, node_id) == ["active"]
+            assert await _rule_alarms(fac, node_id) == (0 if failing == "rule" else 1)
+            await pipe.process([dgram(ip=HOST, ifindex=4, up=True)])  # the link is back
+
+            left[0] = 2
+            before = len(calls)
+            out = await pipe.process([replace(bad, at=time.time())])  # still failing
+            assert (len(calls) - before, len(out.responses)) == (2, 0)
+            out = await pipe.process([replace(bad, at=time.time())])
+            assert len(out.responses) == 1
+            assert calls[-1] == calls[1]  # the stored reception (calls[0] was rolled back)
+            assert await _trap_events(fac, node_id) == 2  # the linkDown and the linkUp, once
+            assert await _rule_alarms(fac, node_id) == 1
+            # the retransmissions of the old fall did not open it again after the linkUp
+            assert await _port4_alarms(fac, node_id) == ["resolved"]
+            done = len(calls)
+            out = await pipe.process([replace(bad, at=time.time())])  # the ack was lost
+            assert (len(calls), len(out.responses)) == (done, 1)
+            assert await _trap_events(fac, node_id) == 2
+    finally:
+        await _drop_credential(fac)
+
+
+async def test_a_rule_applied_late_does_not_open_what_was_already_recovered(
+    fac: Factory, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    node_id, pipe, _ = await _two_ports(fac, settings)
+    try:
+        async with _link_rule(fac, recovery_oid=traps.LINK_UP):
+            _failing(monkeypatch, trap_engine, "apply", 2)
+            bad = dgram(ip=HOST, ifindex=4, inform=True)
+            await pipe.process([bad])
+            await pipe.process([dgram(ip=HOST, ifindex=4, up=True)])  # the recovery, applied
+            out = await pipe.process([replace(bad, at=time.time())])
+            assert len(out.responses) == 1
+            assert await _rule_alarms(fac, node_id) == 0
+    finally:
+        await _drop_credential(fac)

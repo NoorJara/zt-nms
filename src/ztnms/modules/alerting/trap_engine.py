@@ -116,8 +116,20 @@ async def _match(db: AsyncSession, rule: logic.Rule, event: logic.Event) -> str 
     key = alert_key(rule.id, group.key)
     # one writer per incident: two receivers or a replay cannot both open it
     await db.execute(select(func.pg_advisory_xact_lock(func.hashtext(key))))
-    hit = await _hit(db, rule, event, group.key, "match")
-    if hit is None:
+    # applied after a recovery received later than it (a retransmission that completes it): it
+    # belongs to what that recovery already ended
+    ended = await db.scalar(
+        select(TrapRuleHit.id)
+        .where(
+            TrapRuleHit.rule_id == rule.id,
+            TrapRuleHit.group_key == group.key,
+            TrapRuleHit.kind == "recovery",
+            TrapRuleHit.event_time > event.at,
+        )
+        .limit(1)
+    )
+    hit = await _hit(db, rule, event, group.key, "closed" if ended else "match")
+    if hit is None or ended:
         return None
     alert = await service.get_open(db, key)
     if alert is not None:

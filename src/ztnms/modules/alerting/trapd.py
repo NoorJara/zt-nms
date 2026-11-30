@@ -13,7 +13,7 @@ import contextlib
 import socket
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any
@@ -58,6 +58,21 @@ class Datagram:
     port: int
     at: float
     admitted: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Followup:
+    """What is left to do with a stored trap: its loop correlation and the operator's rules."""
+
+    event_id: int
+    at: datetime
+    seen: float  # receiver clock of the latest attempt
+    loop: tuple[str, int] | None = None  # scope, site
+    rules: operator_rules.Event | None = None
+
+
+class FollowupError(Exception):
+    """Something that follows storing a trap failed: the whole datagram is tried again."""
 
 
 @dataclass(slots=True)
@@ -116,6 +131,8 @@ class TrapPipeline:
         self.rules: list[operator_rules.Rule] = []  # the operator's, read once per batch
         # (node, request id, uptime, signature) -> when: a retransmission is the same reception
         self.received: dict[tuple[int, int, int | None, str], float] = {}
+        # stored traps whose follow-up failed: a retransmission completes it, nothing twice
+        self.unapplied: dict[tuple[int, int, int | None, str], Followup] = {}
         # what the datagram being processed changed in memory, to take back if it is not stored
         self._undo: list[Callable[[], None]] = []
         self.stats = Stats()
@@ -197,14 +214,15 @@ class TrapPipeline:
     ) -> list[Callable[[], None]]:
         """One datagram in its own savepoint, tried twice (a lock conflict passes): its failure
         loses neither the batch nor, unnoticed, itself. Nothing of a failed attempt stays: no
-        row, no inform acknowledgement and no memory that would hide a retransmission."""
+        row, no inform acknowledgement and no memory that would hide a retransmission. If only
+        what follows storing it fails again, the trap and its link alarm are kept (``_one``)."""
         for attempt in (1, 2):
             self._undo = []
             answered = len(out.responses)
             counters = {name: getattr(self.stats, name) for name in ATTEMPT_COUNTERS}
             try:
                 async with db.begin_nested():
-                    await self._one(db, dg, index, out)
+                    await self._one(db, dg, index, out, last=attempt == 2)
                 return self._undo
             except Exception as exc:  # one bad datagram must never stop the batch
                 self._take_back(self._undo)
@@ -281,8 +299,54 @@ class TrapPipeline:
             return False
         return True
 
-    async def _one(self, db: AsyncSession, dg: Datagram, index: Any, out: BatchOutput) -> None:
+    async def _follow(self, db: AsyncSession, todo: Followup) -> Followup | None:
+        """Run the loop correlation and the operator's rules, each in its own savepoint. Returns
+        what failed (None: all done)."""
+        loop, event = None, None
+        if todo.loop is not None:
+            scope, site = todo.loop
+            try:
+                async with db.begin_nested():
+                    await loop_incidents.feed(
+                        db, scope=scope, site=site, event_id=todo.event_id, at=todo.at
+                    )
+            except Exception as exc:
+                loop = todo.loop
+                log.warning("loop_correlation_failed", error=type(exc).__name__)
+        if todo.rules is not None:
+            try:
+                async with db.begin_nested():
+                    # none loaded: read them here, so a failure to read them stays pending
+                    done = await trap_engine.apply(db, todo.rules, self.rules or None)
+            except Exception as exc:
+                event = todo.rules
+                log.warning("trap_rule_failed", error=type(exc).__name__)
+            else:
+                for _, outcome in done:
+                    if outcome == "opened":
+                        self.stats.alerts_opened += 1
+                    elif outcome == "resolved":
+                        self.stats.alerts_resolved += 1
+        if loop is None and event is None:
+            return None
+        return replace(todo, seen=self.clock(), loop=loop, rules=event)
+
+    def _leave_pending(
+        self, sent: tuple[int, int, int | None, str], left: Followup, out: BatchOutput, acks: int
+    ) -> None:
+        """Not complete: no acknowledgement, and a retransmission finishes what is missing."""
+        del out.responses[acks:]
+        self.loss_at = left.seen
+        if len(self.unapplied) >= MAX_DEDUP and sent not in self.unapplied:
+            self.unapplied.pop(next(iter(self.unapplied)))
+        self._remember(self.unapplied, sent)
+        self.unapplied[sent] = left
+
+    async def _one(
+        self, db: AsyncSession, dg: Datagram, index: Any, out: BatchOutput, *, last: bool
+    ) -> None:
         now = self.clock()
+        acks = len(out.responses)
         if not dg.admitted and not self.admit(dg.ip):
             return
         node_id = self.nodes.get(dg.ip)
@@ -304,6 +368,21 @@ class TrapPipeline:
                 out.responses.append(((dg.ip, dg.port), rsp))
         sig = traps.signature(d)
         key = (node_id, sig)
+        sent = (node_id, d.request_id, d.uptime, sig)
+        window = self.settings.trap_dedup_s
+        todo = self.unapplied.get(sent)
+        if todo is not None and now - todo.seen < max(window, 60):
+            # already stored: only what failed is run again, never its event or its link alarm
+            left = await self._follow(db, todo)
+            if left is None:
+                self._remember(self.unapplied, sent)
+                del self.unapplied[sent]
+            elif not last:
+                raise FollowupError
+            else:
+                self._leave_pending(sent, left, out, acks)
+            self.stats.duplicates += 1
+            return
         link_key = None
         transition = False
         if d.trap_oid in {traps.LINK_DOWN, traps.LINK_UP} and (port := traps.interface_index(d)):
@@ -311,14 +390,12 @@ class TrapPipeline:
             previous = self.link_state.get(link_key)
             transition = bool(previous and dg.at > previous[1] and d.trap_oid != previous[0])
         entry = self.dedup.get(key)
-        window = self.settings.trap_dedup_s
         # A trap a rule watches counts every time the device sends it: identical content is not
         # the same reception. Only a retransmission (same request id and uptime) is skipped. The
         # same holds for a linkDown, which may be a new fall with identical content.
         watched = (d.trap_oid or "") in trap_engine.watched_oids(self.rules)
         down = link_key is not None and d.trap_oid == traps.LINK_DOWN
         if watched or down:
-            sent = (node_id, d.request_id, d.uptime, sig)
             seen = self.received.get(sent)
             if seen is not None and now - seen < max(window, 60):
                 self.stats.duplicates += 1
@@ -396,29 +473,22 @@ class TrapPipeline:
             at=at,
         )
         self.stats.events += 1
-        if signal is not None and site is not None:
-            try:
-                async with db.begin_nested():
-                    await loop_incidents.feed(
-                        db, scope=signal["scope"], site=site, event_id=event_id, at=at
-                    )
-            except Exception as exc:
-                self.loss_at = now
-                log.warning("loop_correlation_failed", error=type(exc).__name__)
-        if watched:
-            received = operator_rules.Event(
+        todo = Followup(
+            event_id,
+            at,
+            now,
+            loop=(signal["scope"], site) if signal is not None and site is not None else None,
+            rules=operator_rules.Event(
                 event_id, at, node_id, site, d.trap_oid or "", varbinds, label
             )
-            try:
-                async with db.begin_nested():
-                    for _, outcome in await trap_engine.apply(db, received, self.rules):
-                        if outcome == "opened":
-                            self.stats.alerts_opened += 1
-                        elif outcome == "resolved":
-                            self.stats.alerts_resolved += 1
-            except Exception as exc:
-                self.loss_at = now
-                log.warning("trap_rule_failed", error=type(exc).__name__)
+            if watched
+            else None,
+        )
+        left = await self._follow(db, todo)
+        if left is not None:
+            if not last:
+                raise FollowupError
+            self._leave_pending(sent, left, out, acks)
         if d.trap_oid in (traps.LINK_DOWN, traps.LINK_UP):
             await self._link(db, d, node_id, label, datetime.fromtimestamp(dg.at, UTC))
 
