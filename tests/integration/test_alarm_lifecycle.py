@@ -1201,3 +1201,86 @@ async def test_an_old_critical_alarm_does_not_forget_the_rule_below_that_also_he
         assert written == closure.NO_CRITERION
     else:
         assert written.startswith(closure.CONFIG), written
+
+
+@pytest.mark.parametrize("disabled", [False, True])
+async def test_an_old_alarm_without_a_criterion_announces_what_gets_written(
+    fac: Factory, settings: Settings, disabled: bool
+) -> None:
+    node_id, ids = await _setup(fac)
+    await _in_dbm(fac, ids)
+    run = Run(fac, settings)
+    await run.read(**rx(-32))
+    alert = (await _alerts(fac, node_id))["optic.rx_power:active"]
+    await run.read(**rx(-24))  # moved to another rule: no verifiable criterion
+    await _as_before(fac, alert.id)
+    run.device.values[HOST] = values(**rx(-18))
+    await _poll(run.poller, fac)
+    if disabled:
+        async with fac() as db:
+            for severity, op in (("warning", "lt"), ("critical", "lt"), ("warning", "gt")):
+                db.add(
+                    AlertRule(
+                        name="apagada", metric_key="optic.rx_power", scope_kind="item",
+                        scope_id=ids["optic.rx_power"], op=op, severity=severity, enabled=False,
+                    )
+                )  # fmt: skip
+            await db.commit()
+    shown = await _shown(fac, settings, alert.id)
+    await run.ev.run_once()
+    written = await _reason(fac, alert.id)
+    for where in ("home", "chat"):
+        assert f"«{written}»" in shown[where], (where, shown[where])
+        assert "sin que conste una recuperación" in shown[where]
+        assert "criterio anterior" not in shown[where]
+        if not disabled:
+            assert "La configuración cambió" not in shown[where]
+
+
+@pytest.mark.parametrize(("answers", "old"), [(False, False), (True, False), (True, True)])
+async def test_a_node_alarm_without_rules_announces_the_closing_the_evaluator_writes(
+    fac: Factory, settings: Settings, answers: bool, old: bool
+) -> None:
+    node_id, _ = await _setup(fac)
+    device = Refusing()
+    device.kind = ErrorKind.TIMEOUT
+    run = Run(fac, settings, device)
+    await run.poll()
+    await run.poll()
+    alert = (await _alerts(fac, node_id))["status:active"]
+    if old:
+        await _as_before(fac, alert.id)
+    if answers:
+        device.kind = None
+        device.values[HOST] = values()
+        await _poll(run.poller, fac)  # answered, not evaluated yet
+    async with fac() as db:
+        db.add(
+            AlertRule(
+                name="apagada", metric_key="node.status", scope_kind="node", scope_id=node_id,
+                op="not_healthy", severity="critical", enabled=False,
+            )
+        )  # fmt: skip
+        await db.commit()
+    shown = await _shown(fac, settings, alert.id)
+    async with fac() as db:
+        row = await db.get(Alert, alert.id)
+        assert row is not None
+        ctx = tools.Ctx(
+            db, UserRole.ADMIN,
+            {"alerting.view": UserRole.VIEWER, "core.inventory.view": UserRole.VIEWER},
+            frozenset({"alerting", "ai"}), settings=settings,
+        )  # fmt: skip
+        found = await diagnosis.subject(ctx, row)
+        answer = await diagnosis.diagnose(ctx, None, found, "¿sigue caído?", model=False)
+        report = " ".join([answer.summary, *(c.text for c in answer.claims)])
+    await run.ev.run_once()
+    written = await _reason(fac, alert.id)
+    assert (written == closure.RECOVERED) is (answers and not old)
+    for where, said in (("home", shown["home"]), ("chat", shown["chat"]), ("diagnosis", report)):
+        assert "Sigue sin" not in said, (where, said)
+        if written == closure.RECOVERED:
+            assert "como recuperación confirmada por sondeo" in said, (where, said)
+        else:
+            assert f"«{written}»" in said, (where, said)
+            assert "sin que conste una recuperación" in said, (where, said)

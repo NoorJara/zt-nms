@@ -261,6 +261,44 @@ def _closes(rules: list[Rule], rule: Rule, severity: str) -> float | None:
     return holding.closes_at(holding.snapshot(rules, rule, severity))
 
 
+def _announced(reason: str) -> str:
+    return (
+        f"El evaluador cerrará la alarma en su próxima revisión como «{reason}», sin que conste "
+        "una recuperación."
+    )
+
+
+async def _of_node(db: AsyncSession, alert: Alert) -> Condition | None:
+    """A «node without answer» alarm whose rules are gone: the evaluator closes it in its next
+    pass. None otherwise (``ai.reach`` says what the saved polls show)."""
+    node = await db.get(Node, alert.node_id) if alert.node_id else None
+    if node is None or node.mon_status == "unmonitored":
+        return None  # the evaluator does not review it
+    operator = await ev.operator_rules(db)
+    rules = ev.rules_for(
+        list(_defaults()), "node.status", {}, [], operator, node.id, 0, ev.batch_of(node)
+    )
+    if rules:
+        return None
+    held = alert.detail.get("holding") or holding.inferred(
+        alert, rules, await opening_rule(db, alert)
+    )
+    answered = ev.answered_since(node, alert.opened_at)
+    reason = ev.closing_reason(
+        held, rules, operator, "node.status", None, "up" if answered else "snmp_silent", True
+    )
+    if reason == alert_closure.RECOVERED and node.mon_last_ok_at is not None:
+        return Condition(
+            "recovered",
+            "Ya no hay una regla vigente, pero la consulta de estado del "
+            f"{_at(node.mon_last_ok_at)} obtuvo respuesta. El evaluador cerrará la alarma en su "
+            "próxima revisión como recuperación confirmada por sondeo.",
+        )
+    return Condition(
+        "unknown", f"Ya no hay una regla vigente para esta alarma. {_announced(reason)}"
+    )
+
+
 def _numeric(
     item: CatalogItem, mon: MonitoredItem, rules: list[Rule], rule: Rule,
     previous: tuple[datetime, float] | None, first: float | None, alert: Alert,
@@ -342,27 +380,30 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
         alert, rules, await opening_rule(db, alert)
     )
     done = holding.changes(held, rules, operator, item.metric_key) if held else []
+
+    def written() -> str:  # what the evaluator is going to write, decided by its own function
+        return ev.closing_reason(
+            held, rules, operator, item.metric_key, value, words,
+            why is None and mon.last_at is not None,
+        )  # fmt: skip
+
     if not rules:
-        what = "; ".join(done) or "ya no hay una regla vigente para esta alarma"
-        # the evaluator decides this very way (``_close``): say what it is going to write
-        if (
-            held
-            and why is None
-            and mon.last_at is not None
-            and holding.meets(held, value, words, HEALTHY.get(item.metric_key))
-        ):
+        reason = written()
+        if reason == alert_closure.RECOVERED and mon.last_at is not None:
+            what = "; ".join(done) or "ya no hay una regla vigente para esta alarma"
             return Condition(
                 "recovered",
                 f"La configuración cambió ({what}), pero la lectura del {_at(mon.last_at)} "
                 f"({_clip(shown)}) cumple el criterio que sostenía la alarma. El evaluador la "
                 "cerrará en su próxima revisión como recuperación confirmada por sondeo.",
             )
-        return Condition(
-            "unknown",
-            f"La configuración cambió ({what}) y no consta una lectura válida que cumpla el "
-            "criterio anterior. El evaluador cerrará la alarma en su próxima revisión, sin que "
-            "conste una recuperación.",
+        said = (
+            f"La configuración cambió ({'; '.join(done)}) y no consta una lectura válida que "
+            "cumpla el criterio anterior."
+            if done
+            else "Ya no hay una regla vigente para esta alarma."
         )
+        return Condition("unknown", f"{said} {_announced(reason)}")
     if why is not None:
         said = f"{_unreadable_words(mon, item.unit, why)}{stopped} {_severity(alert)}"
         side = next((r for r in rules if r.key == alert.rule_key), None)
@@ -394,13 +435,15 @@ async def _of_item(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
                 f"cierre{to}. {_severity(alert)} El evaluador la confirmará y cerrará la alarma "
                 "en su próxima revisión.",
             )
-        what = "; ".join(done) or alert_closure.NO_CRITERION
-        return Condition(
-            "unknown",
-            f"La configuración cambió ({what}) y la lectura {_clip(shown)} del {_at(mon.last_at)} "
-            "no cumple el criterio anterior. El evaluador cerrará la alarma sin que conste una "
-            "recuperación.",
+        reading = f"la lectura {_clip(shown)} del {_at(mon.last_at)}"
+        said = (
+            f"La configuración cambió ({'; '.join(done)}) y {reading} no cumple el criterio "
+            "anterior."
+            if done
+            else f"Las reglas vigentes ya no sostienen la alarma con {reading}, pero no consta "
+            "que esa lectura sea una recuperación."
         )
+        return Condition("unknown", f"{said} {_announced(written())}")
     if found.rule is None:
         return Condition(
             "unknown", f"No se puede saber desde el {_at(mon.last_at)}: la lectura no trae valor."
@@ -461,14 +504,17 @@ async def _of_link(db: AsyncSession, alert: Alert, now: datetime) -> Condition:
 
 
 async def assess(db: AsyncSession, alert: Alert, now: datetime) -> Condition | None:
-    """The condition behind an alert: how it was closed (any family), or what the saved readings
-    say of an open metric or linkDown alert. None for the open families judged elsewhere."""
+    """The condition behind an alert: how it was closed (any family), what the saved readings
+    say of an open metric or linkDown alert, or the closing that awaits a node alarm without
+    rules. None for the open families judged elsewhere."""
     if alert.state == "resolved" and alert.resolved_at is not None:
         return await of_closed(db, alert)
     if link_port.trap_index(alert) is not None:
         return await _of_link(db, alert, now)
     if alert.source == "rule" and alert.item_id is not None:
         return await _of_item(db, alert, now)
+    if alert.source == "rule" and alert.node_id and alert.dedup_key == ev.node_key(alert.node_id):
+        return await _of_node(db, alert)
     return None
 
 

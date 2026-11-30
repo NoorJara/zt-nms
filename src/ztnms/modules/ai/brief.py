@@ -326,7 +326,8 @@ async def _from_silence(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) 
     if alert.state == "resolved":
         said = (await condition.of_closed(ctx.db, alert)).now
     else:
-        said = reach.condition_words(ctx, node, alert, seen)
+        closing = await condition.assess(ctx.db, alert, ctx.now)
+        said = closing.now if closing else reach.condition_words(ctx, node, alert, seen)
     brief.say("now", NOW, said)
     brief.say("care", "Atención", _care(ctx, alert))
     data = f"/inventory/nodes/{node.id}/data"

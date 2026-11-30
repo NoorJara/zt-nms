@@ -153,6 +153,30 @@ class RuleIndex:
         return self._by.get((metric, kind, scope_id), [])
 
 
+def closing_reason(
+    held: holding.Holding | None,
+    rules: list[Rule],
+    operator: list[AlertRule],
+    metric: str,
+    value: float | None,
+    text_value: str | None,
+    readable: bool,
+) -> str:
+    """What gets written when the rules in force no longer hold an alert: the reading recovered
+    it, or the configuration let it go. The screens announce it with this same function."""
+    stateful = text_value is not None
+    healthy = NODE_HEALTHY if metric == "node.status" else HEALTHY.get(metric)
+    if held and readable and holding.meets(held, None if stateful else value, text_value, healthy):
+        return alert_closure.RECOVERED
+    if held:
+        done = holding.changes(held, rules, operator, metric)
+    elif not rules:
+        done = ["ya no hay una regla vigente para esta alarma"]
+    else:
+        done = []
+    return alert_closure.CONFIG + "; ".join(done) if done else alert_closure.NO_CRITERION
+
+
 class Evaluator:
     def __init__(
         self,
@@ -345,22 +369,7 @@ class Evaluator:
         held = alert.detail.get("holding") or holding.inferred(
             alert, rules, await service.opening_rule(db, alert)
         )
-        stateful = text_value is not None
-        healthy = NODE_HEALTHY if metric == "node.status" else HEALTHY.get(metric)
-        if (
-            held
-            and readable
-            and holding.meets(held, None if stateful else value, text_value, healthy)
-        ):
-            reason = alert_closure.RECOVERED
-        else:
-            if held:
-                done = holding.changes(held, rules, self.operator, metric)
-            elif not rules:
-                done = ["ya no hay una regla vigente para esta alarma"]
-            else:
-                done = []
-            reason = alert_closure.CONFIG + "; ".join(done) if done else alert_closure.NO_CRITERION
+        reason = closing_reason(held, rules, self.operator, metric, value, text_value, readable)
         self._forget(key)
         await service.resolve(db, alert, by="auto", reason=reason, value=value)
         open_alerts.pop(key, None)

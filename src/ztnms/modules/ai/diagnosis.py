@@ -397,14 +397,11 @@ async def observed(
     if from_traps:
         story = await _traps(ctx, report, found, say)
         pending += story.pending
-    judged = None if about_node else await condition.assess(ctx.db, alert, ctx.now)
-    if about_node and node is not None:
-        if alert.state == "resolved":
-            judged = await condition.of_closed(ctx.db, alert)
-        else:
-            seen_node = await reach.of_node(ctx, node, traps=False)
-            words = reach.condition_words(ctx, node, alert, seen_node)
-            judged = condition.Condition("unknown", words)
+    judged = await condition.assess(ctx.db, alert, ctx.now)
+    if about_node and node is not None and judged is None and alert.state != "resolved":
+        seen_node = await reach.of_node(ctx, node, traps=False)
+        words = reach.condition_words(ctx, node, alert, seen_node)
+        judged = condition.Condition("unknown", words)
     if judged is not None:
         record_link = f"Registro de la alerta #{alert.id}"
         say(f"Condición técnica: {judged.now}", ctx.now, record, record_link, "alert.condition")
