@@ -1806,3 +1806,9 @@ detecta.
 
 **Siguen abiertos** los hallazgos 8 (título y umbral de apertura tras cambiar de severidad), 9 (redondeo en límites no enteros) y 10
 («no hay una lectura reciente» tras un fallo inmediato).
+
+**Adenda (2026-11-30, revisión de ADR-091, A a D).** El evaluador cierra cada alarma de linkDown en su propia transacción y el receptor
+aísla cada trap (savepoint, un reintento; lo no guardado no se confirma como inform ni se recuerda). Un linkDown abierto sin conocer la
+interfaz lo cierra el linkUp del mismo ifIndex, como aviso; una lectura no. En alarmas anteriores a ADR-091 el criterio solo se infiere
+si la regla que la sostiene es la de apertura y sigue igual (las de estado no tienen umbrales). Sin reglas vigentes, la pantalla anuncia
+el mismo cierre que escribe el evaluador.

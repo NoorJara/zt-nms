@@ -29,6 +29,32 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Corrección de A a D de la revisión de ADR-091 (2026-11-30, `82bbc27`) — en desarrollo, para revisión
+
+Commits: `2c470e5` (B, interbloqueo), `c1276ca` (A, linkDown anterior al catálogo), `1ac8b26` (C, alarmas antiguas), `50fef9c` (D, texto
+sin reglas), `82bbc27` (prueba del interbloqueo). Sin migración, versión, bundle ni despliegue. Demo sin cambios. Detalle:
+[REVISION-ADR-091](REVISION-ADR-091.md).
+
+| Corrida de la suite completa | Commit | Resultado |
+|---|---|---|
+| 2026-11-29 06:28 | `50fef9c` | **Falló:** 1448 pasadas, 1 fallida (`a_batch_in_the_opposite_order…`: suponía que el evaluador llegaba en 0,5 s) |
+| 2026-11-29 07:31 | `82bbc27` | **Incompleta:** el registro se corta a las 07:34:16 (fin de la sesión), sin resumen ni código; sin fallos hasta ahí. `suite-82bbc27-interrumpida/` |
+| 2026-11-29 23:58 → 00:27 | `82bbc27` | **PASS**, `make test` código 0: **1449 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas** (29 min 11 s). `suite-82bbc27-repeticion/` (`make-test.log` `c16aae11…`, `junit.xml` `a99561fd…`) |
+
+- La corrida interrumpida dejó el contenedor temporal `zt-lab-bulk`; se guardaron sus datos y se eliminó antes de repetir.
+- **Prueba corregida:** espera, con tope de 20 s, a que PostgreSQL muestre otro proceso bloqueado por el receptor; no cambia alertas
+  ajenas y cuenta los traps guardados por puerto. Antes del commit se comprobó que pasa con el evaluador retrasado 1 y 5 s, que falla si
+  no espera el bloqueo y que con el producto anterior a B da `deadlock detected`.
+- **Recorrido aislado** sobre `50fef9c` (36 comprobaciones, 0 fallos) sigue válido: después solo cambiaron pruebas y documentación. No
+  fuerza el cruce receptor/evaluador.
+- **Desarrollo actualizado** con `82bbc27` (`make up`, imagen `sha256:e8a9e912…`, antes `a5e19ce5…`; los 429 `.py`/`.html` del contenedor
+  coinciden con el árbol). `/health/ready` 200, base y migraciones `ok` (esquema 0038). **#382 idéntica** a la referencia
+  (`dist/proofs/dev-82bbc27/382.referencia`); abiertas #380–#383 sin cambios; sin errores en api, worker, poller y trapd.
+- **Cambios de comportamiento a aceptar:** una alarma numérica anterior a ADR-091 que cambió de regla se cierra como «no consta el
+  criterio»; un linkDown abierto sin conocer la interfaz solo lo cierra el linkUp (aviso) o una persona.
+- **Abiertos:** E y F de esta revisión; 8 a 10 de la anterior. **A–D sin revisión de Antigravity.** Datos sintéticos; nada probado con
+  equipos reales.
+
 ## Corrección de los hallazgos 1 a 7 de la revisión (2026-11-29, ADR-091) — en desarrollo, para revisión
 
 Commits: `d2ff9e4` (motivo de cierre), `4fd9667` (linkDown), `389019d` (óptica), `56b18c3` (ajuste del recorrido), `54b580b`

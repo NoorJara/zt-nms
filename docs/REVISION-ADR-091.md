@@ -1,7 +1,7 @@
 # Revisión de ADR-091 (commit `fc4f3c4`)
 
-Para Antigravity, en lectura. Estado: **hecha** en el segundo intento (2026-11-29). **A a D corregidos en el repositorio, con la suite en rojo por una prueba nueva** (ver
-al final); E y F abiertos.
+Para Antigravity, en lectura. Estado: **hecha** en el segundo intento (2026-11-29). **A a D corregidos y en desarrollo** (`82bbc27`, suite en verde; ver
+al final); E y F abiertos. La corrección no ha tenido revisión externa.
 
 ## Trabajos
 
@@ -45,7 +45,7 @@ Todos son nuevos; ninguno repite los 8 a 10. Sondas temporales contra `ztnms_tes
 «Sin hallazgo» no equivale a verificado. **Equipo real:** latencias y ráfagas, pérdida UDP, comportamiento de traps por fabricante,
 estabilidad del ifIndex, potencia óptica en el límite, relojes entre aplicación y base.
 
-## Corrección de A a D (2026-11-29) — en el repositorio, **sin dar por verificada**
+## Corrección de A a D (2026-11-29)
 
 Autorizada por el usuario en el orden B, A, C, D. E y F no se tocaron; 8 a 10 siguen abiertos. Sin migración, versión ni bundle.
 
@@ -71,3 +71,8 @@ haya recuperado.
 - **Recorrido aislado** (`scripts/test_alarm_cycle.sh`): 36 comprobaciones, **0 fallos**, sin errores ni interbloqueos en los registros.
   No fuerza el cruce entre receptor y evaluador. Evidencia `dist/proofs/alarm-cycle-50fef9c/`.
 - **Desarrollo no se actualizó** (sigue con el código anterior a A–D). #382 idéntica.
+
+### Cierre sobre `82bbc27` (2026-11-30)
+
+La prueba fallida se corrigió (solo pruebas) y `make test` pasa: 1449 pasadas, 0 fallidas, 7 omitidas. Una corrida anterior sobre el
+mismo commit quedó incompleta al terminar la sesión. Desarrollo actualizado y #382 idéntica (`HANDOFF.md`).
