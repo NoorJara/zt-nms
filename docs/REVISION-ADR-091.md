@@ -2,7 +2,7 @@
 
 Para Antigravity, en lectura. Estado: **hecha** en el segundo intento (2026-11-29). **A a D corregidos y en desarrollo** (`82bbc27`, suite en verde; ver
 al final); E y F abiertos. Revisión externa de A a D: hecha (ver «Revisión de A a D»). De sus hallazgos nuevos, G1 a G4 corregidos en
-`f013dae` sin revisión externa y con una prueba ajena fallida en la suite (ver al final); G5 a G8 abiertos.
+`f013dae` sin revisión externa y suite en verde y en desarrollo en `2bd9823` (ver al final); G5 a G8 abiertos.
 
 ## Trabajos
 
@@ -150,4 +150,9 @@ si se recuperó), ni una de aviso con una regla informativa por debajo.
   Aislada falló 3 de 15 veces; alargando la espera a 1,12 s en una copia temporal falla con la misma aserción. Sin corregir.
 - Al repetir, `zt-lab-neo4j` consumía 238 % de CPU; no se comprobó que influya.
 - `test_alarm_lifecycle.py`: 48 pasadas. **Desarrollo no se actualizó** (sigue con la imagen de `82bbc27`).
+
+### Cierre sobre `2bd9823` (2026-11-30)
+
+La prueba del poller se corrigió (solo pruebas) y `make test` pasa: 1463 pasadas, 0 fallidas, 7 omitidas. Desarrollo actualizado,
+`/health/ready` 200 y #382 idéntica antes y después (`HANDOFF.md`). Sin revisión externa de G1 a G4.
 

@@ -29,6 +29,30 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Prueba del poller corregida, suite en verde y desarrollo en `2bd9823` (2026-11-30)
+
+Vigente; sustituye al estado de la sección siguiente.
+
+- **Commit `2bd9823`:** solo cambia `tests/integration/test_poller.py`. `test_counter_wrap_reset_and_reboot_over_polls` fija el reloj con el
+  que se calcula la tasa y compara valores exactos (250 y 300 octetos/s), sin esperas ni márgenes. Conserva desbordamiento, reinicio del
+  contador y reinicio del equipo.
+- **Archivos del producto:** `2bd9823` no cambia ninguno. Desde la imagen anterior de desarrollo (`82bbc27`) cambian 7, todos de G1 a G4:
+  `ai/brief.py`, `ai/diagnosis.py`, `alerting/{condition,evaluator,holding,trap_engine,trapd}.py`. Sin migración, dependencias ni
+  despliegue.
+- **Prueba focal:** 30 de 30; pasa con un equipo simulado 1,5 s más lento; `test_poller.py` 12 de 12. Con defectos temporales en
+  `interpret.py` (restaurados) falla ante desbordamiento mal sumado, reinicio del equipo ignorado y reinicio del contador que guarda un
+  valor. Tratar el descenso de 64 bits como vuelta no la hace fallar: el tope `MAX_RATE` descarta igual ese valor. Evidencia
+  `dist/proofs/suite-poller-focal/`.
+- **Suite: PASS**, `make test` código 0: **1463 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas** (29 min 9 s). Evidencia
+  `dist/proofs/suite-2bd9823/` (`make-test.log` `25487e81…`, `junit.xml` `bdc17cee…`).
+- **Desarrollo actualizado** (`make up`, imagen `sha256:9ee8192a…`, antes `e8a9e912…`). `/health/ready` HTTP 200, base y migraciones `ok`
+  (esquema 0038). Los 429 `.py`/`.html` de api, worker, poller y trapd coinciden con el árbol. Sin errores en sus registros tras arrancar
+  (unos dos minutos observados).
+- **#382 idéntica antes y después** e igual a la referencia anterior (`10c6d970…`: fila de la alerta, número de eventos y sus dos ítems).
+  Abiertas #380 a #383 sin cambios. Demo sin cambios. Evidencia `dist/proofs/dev-2bd9823/`.
+- **Abiertos:** G5 a G8, E, F y 8 a 10. G1 a G4 sin revisión de Antigravity; el recorrido `scripts/test_alarm_cycle.sh` no se repitió.
+  Cambios de comportamiento de G1 por aceptar. Datos sintéticos; nada probado con equipos reales. **No empaquetar sin autorización.**
+
 ## Corrección de G1 a G4 (2026-11-30, `f013dae`) — solo en el repositorio, suite con 1 fallo
 
 Commits: `11e31e5` (G1), `04e5e93` (G2 y G4), `f013dae` (G3). Sin migración, versión, bundle ni despliegue. Detalle, cambios de
