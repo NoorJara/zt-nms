@@ -1167,3 +1167,37 @@ async def test_without_rules_the_screen_announces_the_closing_the_evaluator_writ
     assert (said.state == "recovered") is confirmed
     assert ("como recuperación confirmada por sondeo" in said.now) is confirmed
     assert ("sin que conste una recuperación" in said.now) is not confirmed
+
+
+@pytest.mark.parametrize("what", ["relaxed", "disabled"])
+@pytest.mark.parametrize("old", [True, False])
+async def test_an_old_critical_alarm_does_not_forget_the_rule_below_that_also_held_it(
+    fac: Factory, settings: Settings, old: bool, what: str
+) -> None:
+    node_id, ids = await _setup(fac)
+    await _in_dbm(fac, ids)
+    critical = _own(-30, -28)
+    critical.severity, critical.name = "critical", "RX perdida"
+    async with fac() as db:
+        for rule in (_own(-20, -19), critical):
+            rule.scope_kind, rule.scope_id = "item", ids["optic.rx_power"]
+            db.add(rule)
+        await db.commit()
+    run = Run(fac, settings)
+    await run.read(**rx(-32))
+    alert = (await _alerts(fac, node_id))["optic.rx_power:active"]
+    if old:
+        await _as_before(fac, alert.id)
+    async with fac() as db:
+        low = (await db.scalars(select(AlertRule).where(AlertRule.severity == "warning"))).one()
+        if what == "relaxed":
+            low.trigger, low.recover = -30, -29
+        else:
+            low.enabled = False
+        await db.commit()
+    await run.read(**rx(-27))  # past the critical limit, short of the -19 that also held it
+    written = await _reason(fac, alert.id)
+    if old:  # the limit of the rule below was never saved: nothing proves a recovery
+        assert written == closure.NO_CRITERION
+    else:
+        assert written.startswith(closure.CONFIG), written
