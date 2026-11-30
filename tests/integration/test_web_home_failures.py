@@ -320,7 +320,7 @@ def test_chat_scope_asks_only_for_what_is_missing_and_cites(settings: Settings) 
         assert device["needs"][0]["field"] == "node_id"
         again = _ask(client, csrf, question="¿cómo está este equipo?", node_id=ids["node"]).json()
         assert again["status"] == "answer"
-        assert "equipo" in again["scope"]
+        assert again["scope"].startswith("Equipo tw-ai-")  # the picked device, by name
         port = _ask(client, csrf, question="revisa esta interfaz", node_id=ids["node"]).json()
         assert port["needs"][0]["field"] == "interface"
         assert port["needs"][0]["options"][0]["value"] == "GigabitEthernet0/0/9"
