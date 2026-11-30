@@ -108,4 +108,4 @@ El documento 77 no declara fabricante y el equipo de la #383 tampoco: la respues
 
 `ai_model_flow.py` y `ai_live_flow.py` no se ejecutaron (piden un modelo real). 
 **Suite completa sobre `30f9de9`: FALLA** (1476 pasadas, 1 fallida por el rótulo «Equipo X»); desarrollo no se actualizó
-([HANDOFF](HANDOFF.md)).
+([HANDOFF](HANDOFF.md)). Corregida la prueba en `cb6ba89`, la suite **pasa**: 1477, 0 fallidas.

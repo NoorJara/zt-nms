@@ -29,9 +29,22 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Ronda de turno de operación: suite en verde sobre `cb6ba89`, desarrollo sin actualizar (2026-11-30)
+
+Vigente; sustituye al resultado de la sección siguiente.
+
+- **`cb6ba89`** solo cambia una aserción de `tests/integration/test_web_home_failures.py` (espera «Equipo <nombre>»). Ningún archivo del
+  producto cambió desde `30f9de9`.
+- **Archivo completo:** 14 de 14, incluidas las comprobaciones que antes no se ejecutaron (interfaz, ruta OSPF, 404/422/403 y auditoría).
+  Evidencia `dist/proofs/test-home-failures/`.
+- **Suite: PASS**, `make test` código 0 (16:06:31Z → 16:36:12Z, 29 min 36 s): **1477 pasadas, 0 fallidas, 7 omitidas, 7
+  deseleccionadas**. Evidencia `dist/proofs/suite-cb6ba89/` (`make-test.log` `fd03c0c2…`, `junit.xml` `00923ec8…`).
+- **Desarrollo sigue en `2bd9823`**: actualizarlo, comparar #382 y #383 y comprobar las cuatro pantallas en `:8480` espera autorización.
+  Sin empaquetar.
+
 ## Ronda de turno de operación (2026-11-30, `30f9de9`) — suite con 1 fallo, desarrollo sin actualizar
 
-Vigente. Detalle de la ronda: [RONDA-OPERADOR](RONDA-OPERADOR.md). Commits `8887522` (producto) y `30f9de9` (recorridos).
+Detalle de la ronda: [RONDA-OPERADOR](RONDA-OPERADOR.md). Commits `8887522` (producto) y `30f9de9` (recorridos).
 
 - **Suite: FALLA**, `make test` código 2, sobre `30f9de9c471e…` (07:39:31Z → 08:09:40Z, 30 min 4 s): **1476 pasadas, 1 fallida**, 7
   omitidas, 7 deseleccionadas. La corrida terminó completa; no se repitió. Evidencia `dist/proofs/suite-30f9de9/` (`make-test.log`
