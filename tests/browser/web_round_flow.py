@@ -263,7 +263,7 @@ def desktop(browser) -> None:  # type: ignore[no-untyped-def]
         == [
             "Asistente operacional",
             "Anomalías",
-            "Resumen de IA",
+            "Entrega de turno",
             "Documentos (RAG)",
             "Motor del asistente",
         ],

@@ -34,6 +34,7 @@ with sync_playwright() as p:
     page.click('button[type="submit"]')
     page.wait_for_load_state()
     page.goto(f"{BASE}/m/ai/assistant")
+    page.click("#ai-advanced > summary")  # the detailed form is folded
 
     def pick_node() -> None:
         labels = page.locator('select[name="node_id"] option').all_inner_texts()
@@ -63,6 +64,7 @@ with sync_playwright() as p:
     ok(page.locator("form.ai-form").get_attribute("aria-busy") == "true", "the form is marked busy")
     # The real submit, on a fresh page: the answer arrives after the model has worked
     page.goto(f"{BASE}/m/ai/assistant")
+    page.click("#ai-advanced > summary")  # the detailed form is folded
     pick_node()
     page.fill('input[name="question"]', "¿Cómo está este nodo y qué alertas tiene?")
     page.select_option("#ai-mode", "agent")

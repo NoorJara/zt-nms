@@ -19,6 +19,7 @@ def ok(cond: bool, what: str) -> None:
 
 def submit(page: Page, node: str | None, question: str) -> str:
     page.goto(f"{BASE}/m/ai/assistant")
+    page.click("#ai-advanced > summary")  # the detailed form is folded
     if node:
         page.select_option('select[name="node_id"]', value=node)
     page.fill('input[name="question"]', question)
@@ -49,6 +50,7 @@ with sync_playwright() as p:
     page.click('form[action="/login"] button[type="submit"], main button[type="submit"]')
     page.wait_for_load_state()
     page.goto(f"{BASE}/m/ai/assistant")
+    page.click("#ai-advanced > summary")  # the detailed form is folded
     ok(
         page.locator("h1:has-text('Asistente operacional')").count() == 1,
         "page opens from the menu route",
