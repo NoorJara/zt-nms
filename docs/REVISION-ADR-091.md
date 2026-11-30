@@ -1,7 +1,7 @@
 # Revisión de ADR-091 (commit `fc4f3c4`)
 
 Para Antigravity, en lectura. Estado: **hecha** en el segundo intento (2026-11-29). **A a D corregidos y en desarrollo** (`82bbc27`, suite en verde; ver
-al final); E y F abiertos. La corrección no ha tenido revisión externa.
+al final); E y F abiertos. Revisión externa de A a D: hecha (ver «Revisión de A a D»); hallazgos nuevos abiertos.
 
 ## Trabajos
 
@@ -76,3 +76,42 @@ haya recuperado.
 
 La prueba fallida se corrigió (solo pruebas) y `make test` pasa: 1449 pasadas, 0 fallidas, 7 omitidas. Una corrida anterior sobre el
 mismo commit quedó incompleta al terminar la sesión. Desarrollo actualizado y #382 idéntica (`HANDOFF.md`).
+
+## Revisión de A a D sobre `82bbc27` (un solo trabajo, 2026-11-30 UTC)
+
+- Trabajo `job-1796002671274-993286795`, `succeeded`, 10 min 39 s; sin acciones denegadas, escrituras ni comandos. La llamada del puente
+  agotó su espera a los 340 s; el mismo trabajo siguió y no se envió otro.
+- Copia `reviews/current.4v0BOviW`: 30 archivos; código y pruebas idénticos a `82bbc27`, documentos los de `8e0cd31`.
+- **Lectura (según el registro):** 35 lecturas sin errores, todas dentro de la copia. Completos los seis prioritarios. Declara además
+  `models.py` 40–142, que **no abrió**. No abrió `worker.py`, `db.py`, `diagnosis.py`, `runner.py` ni `conftest.py`; `brief.py` sin las
+  líneas 151–229; `trap_engine.py` solo 1–140 y `loop_incidents.py` solo 1–130.
+- Registro fuera de git: `dist/proofs/review-adr-091-abcd/`.
+
+| Punto | Revisor | Contraste |
+|---|---|---|
+| B1 transacciones | Cumple | Cumple (código y prueba): el evaluador cierra cada linkDown en su transacción y la pasada principal no escribe esas filas. Su argumento no considera la pasada y no leyó completos `loop_incidents.py` ni `trap_engine.py` |
+| B2 reintento | En parte | En parte. Contadores sin revertir al fallar el commit: confirmado, pero **anterior a B** |
+| B3 segunda caída | Cumple | **En parte** (G7, G8) |
+| B4 lote y duplicados | Cumple | **En parte** (G3): un fallo del trap no descarta el lote ni duplica filas |
+| B5 prueba del bloqueo | En parte | En parte: cubre un solo orden (el receptor toma la fila primero) |
+| A | Cumple | Cumple en cómo se cierra; queda G8 |
+| C | Cumple | **No cumple** (G1) |
+| D | En parte | **No cumple** en dos caminos (G2, G4) |
+
+### Hallazgos nuevos contrastados (distintos de E, F y 8 a 10)
+
+Reproducidos con sondas temporales sobre `ztnms_test`, salvo indicación. Sin corregir.
+
+| # | Sev. | Hallazgo (líneas de `82bbc27`) | Origen |
+|---|---|---|---|
+| G1 | Media | Alarma crítica antigua: si después se relaja la regla inferior que también la sostenía, se escribe «recuperación confirmada por sondeo» (abrió con warning cierra en −19; relajada a −29; lectura −27). La misma secuencia en una alarma nueva escribe cambio de configuración. `holding.py:54-66` comprueba solo la regla de apertura | Anterior a C, que no lo cubre. No lo informó el revisor |
+| G2 | Media | Alarma de nodo con su regla desactivada: Inicio dice «Sigue sin respuesta» y la pasada siguiente la cierra por cambio de configuración, sin anuncio (`condition.py:463-472`, `reach.py:173`) | Anterior; D solo cubrió alarmas de ítem. No lo informó |
+| G3 | Media | Un fallo dentro de una regla de trap del operador se absorbe en su savepoint (`trapd.py:408-421`): no se reintenta, el inform se confirma y la retransmisión se descarta como duplicada. La correlación de loops (`399-407`) tiene la misma forma (solo lectura) | Anterior. No lo informó |
+| G4 | Media | Alarma antigua sin criterio, reglas intactas: la pantalla dice «La configuración cambió… no cumple el criterio anterior»; ni consta un cambio ni se conoce el criterio (`condition.py:397-402`). Lo escrito es «no consta el criterio» | ADR-091; C lleva más alarmas a este caso. No lo informó |
+| G5 | Baja | Si falla el commit del lote se pierden sus traps (comprobado: 0 guardados, nada confirmado) y `trusted`, `events` y `alerts_opened` quedan contados (`trapd.py:187-192`) | Anterior (el revisor lo atribuye a B; en `fc4f3c4` ya ocurría) |
+| G6 | Baja | Texto de cierre por linkUp con la frase repetida (`condition.py:173`). Confirmado leyendo | ADR-091, anterior a A–D. Del revisor |
+| G7 | Baja | Mientras el evaluador espera la fila, el sondeo guarda «down» sin trap: cierra igual con la lectura «up» anterior (`evaluator.py:410-432`; no relee el ítem). Ventana corta | Anterior. No lo informó |
+| G8 | Baja | Tras descubrirse la interfaz, otra caída abre una segunda alarma del mismo puerto y la sin nombre solo cierra por linkUp o a mano. La prueba `a_fall_older_than_the_catalog…` lo fija; el revisor afirma que no pueden coexistir | Resto del hallazgo A original |
+
+**Equipo real o ejecución:** ráfagas y pérdida UDP, orden y hora de los traps por fabricante, estabilidad del ifIndex, relojes, caída de
+la base a mitad de un lote.
