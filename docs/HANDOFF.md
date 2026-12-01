@@ -29,6 +29,26 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Salud de la recolección (ADR-093), en desarrollo y en revisión (2026-12-01, `7e8cc25`)
+
+Vigente; sustituye a la sección siguiente en lo que toca a la revisión de desarrollo. Sin empaquetar.
+
+- **Causa del «Degradado · el poller no completa ciclos»: falso positivo.** Saltaba con el último ciclo de más de 180 s y solo hay ciclo
+  cuando hubo algo que leer. Con el ítem cada 300 s: 288 lecturas en 24 h, entre 4:59 y 5:03, ninguna perdida.
+- **Cambio:** una decisión para pantalla, API y aviso ([ADR-093](DECISIONS.md)); columna «Ítems» corregida; el incidente separa última
+  señal recibida, lectura que debía ejecutarse y detección, y dice «desde» solo cuando un dato guardado lo fecha. Sin migración.
+- **Pruebas:** suite completa **1487 pasadas, 0 fallidas** (`make-test.log`) sobre el árbol **anterior** a la corrección de la columna y
+  los textos; sobre `7e8cc25`, **200 pruebas afectadas pasadas** (lista en `afectadas.txt`). La suite completa no se repitió.
+- **Demostración aislada** (`scripts/test_poller_stall.sh`, árbol anterior; la detección no cambió, solo textos y datos del incidente):
+  lecturas 05:21:30 y 05:26:31 sin avisos; poller detenido 05:27:54; aviso 05:33:07 (`Alertas activas: 1 críticas.`), uno solo mientras
+  duró; restablecido 05:40:23; muestra 05:41:31; recuperación confirmada 05:42:06. 0 fallos. Sus textos de pantalla son los anteriores.
+- **Desarrollo:** `:8480` con la imagen `sha256:7beb7974…`; 452 archivos y `alerts/default.yaml` iguales a `7e8cc25`. Entre dos
+  sondeos (05:58:57 y 06:03:41 UTC), web y API: «Sano», SNMP «esperando el próximo sondeo», 1 ítem, SSH/Telnet 0; próximo vencimiento
+  previsto 06:02:18 (leído 06:02:19) y luego 06:07:18. #382 y #383 sin diferencias. Usuario temporal borrado.
+- **No probado:** el texto nuevo de un incidente en desarrollo (no se detuvo su poller; lo cubren las pruebas); ntfy real (dev no lo tiene
+  configurado); carril CLI y varios recolectores en la demostración. La lista de nodos y el chequeo alternativo: ver ADR-093, punto 5.
+- **Evidencia** `dist/proofs/health-stall/`. **Retorno** sin migrar: imagen `zt-nms:dev-dfde98d`.
+
 ## Asistente: buscador de equipos y respuesta explicada, en desarrollo y en revisión (2026-12-01, `dfde98d`)
 
 Vigente; sustituye a la sección siguiente. Autorizado solo para desarrollo, sin empaquetar.
