@@ -139,7 +139,11 @@
     paintGuides(told, found.checks);
     if (found.checks.length) { paintChecks(told, found); }
     if (found.docs_note) { told.appendChild(el("p", "chat-docs-note", found.docs_note)); }
-    found.notes.forEach(function (text) { told.appendChild(el("p", "small chat-limit", text)); });
+    found.notes.forEach(function (text) {
+      // said once: on the assistant the guide line already carries its own limit
+      var repeated = explained() && found.checks.some(function (c) { return c.applies === text; });
+      if (!repeated) { told.appendChild(el("p", "small chat-limit", text)); }
+    });
     told.appendChild(el("p", "muted small",
       [found.checks.length ? "" : found.order_by, found.searched].filter(Boolean).join(" ")));
     parts.told = told;
@@ -147,9 +151,21 @@
     var gaps = el("ul", "chat-pending");
     found.pending.forEach(function (text) { gaps.appendChild(el("li", null, text)); });
     open.appendChild(gaps);
-    // the block that answers the question first
+    // the block that answers the question first; on the assistant, the others fold below it
+    var rest = null, answered = false;
     found.order.forEach(function (name) {
-      if (parts[name]) { parent.appendChild(parts[name]); }
+      if (!parts[name]) { return; }
+      if (!explained() || !answered) {
+        answered = true;
+        parent.appendChild(parts[name]);
+        return;
+      }
+      if (!rest) {
+        rest = el("details", "chat-proof chat-rest");
+        rest.appendChild(el("summary", null, "Todo lo observado y lo que falta verificar"));
+        parent.appendChild(rest);
+      }
+      rest.appendChild(parts[name]);
     });
   }
 
@@ -240,6 +256,7 @@
         "nuevos (por ejemplo, otro sondeo): el resumen está al día; puede volver a analizar."));
     }
     paintAnalysis(area, found);
+    paintHow(area, found.how);
   }
   function analyze() {
     var current = box, button = byId("chat-analyze"), status = byId("chat-analyze-status");
@@ -275,6 +292,7 @@
       });
     }).then(function (data) {
       if (data.status !== "analysis") { finish(data.reason); return; }
+      data.analysis.how = data.how;
       state.analyses[alarm] = data.analysis;
       save();
       finish("");
@@ -282,9 +300,64 @@
     }).catch(function (error) { finish(error.message); });
   }
 
+  // the assistant screen: the answering block in sight, the rest folded and explained
+  function explained() { return box.getAttribute("data-view") === "asistente"; }
+  function paintHow(parent, how) {
+    if (!how || !explained()) { return; }
+    var panel = el("details", "chat-proof chat-how");
+    panel.appendChild(el("summary", null, "Cómo se obtuvo esta respuesta"));
+    panel.appendChild(el("h5", null, "Dato de red"));
+    if (how.data.length) {
+      var rows = el("ul", "chat-how-data");
+      how.data.forEach(function (fact) {
+        var item = el("li", null, fact.text + " ");
+        item.appendChild(el("span", "muted small chat-how-time",
+          fact.at ? "Hora del dato: " + when(fact.at) + " " : "Sin hora guardada "));
+        if (fact.href) { item.appendChild(openLink(fact.link, fact.href, "chat-ref")); }
+        rows.appendChild(item);
+      });
+      panel.appendChild(rows);
+      if (how.data_total > how.data.length) {
+        panel.appendChild(el("p", "muted small", "Se muestran " + how.data.length + " de " +
+          how.data_total + " datos."));
+      }
+    } else {
+      panel.appendChild(el("p", "small", "No hay un dato de red guardado detrás."));
+    }
+    panel.appendChild(el("h5", null, "Pasaje citado"));
+    if (how.passage) {
+      panel.appendChild(el("blockquote", "chat-how-quote", how.passage.text));
+      var source = el("p", "small");
+      source.appendChild(openLink("Abrir el pasaje: " + how.passage.cite,
+        withReturn(how.passage.href), "chat-how-cite"));
+      panel.appendChild(source);
+      panel.appendChild(el("h5", null, "Aplicabilidad de la guía"));
+      panel.appendChild(el("p", "small chat-how-applies", how.passage.applies));
+    } else {
+      panel.appendChild(el("p", "small chat-how-none", how.passage_note));
+    }
+    if (how.selection.length) {
+      panel.appendChild(el("h5", null, how.passage ? "Por qué se eligió" : "Qué se buscó"));
+      var why = el("ul", "chat-how-why");
+      how.selection.forEach(function (text) { why.appendChild(el("li", null, text)); });
+      panel.appendChild(why);
+    }
+    if (how.others.length) {
+      panel.appendChild(el("h5", null, "Otras páginas que coincidieron"));
+      var others = el("ul", "chat-how-others");
+      how.others.forEach(function (text) { others.appendChild(el("li", null, text)); });
+      panel.appendChild(others);
+    }
+    panel.appendChild(el("h5", null, "Motor que respondió"));
+    panel.appendChild(el("p", "small chat-how-engine", how.engine.name +
+      (how.engine.role ? ". " + how.engine.role : "")));
+    parent.appendChild(panel);
+  }
+
   function paintAnswer(parent, data) {
     if (data.analysis) {
       paintAnalysis(parent, data.analysis);
+      paintHow(parent, data.how);
       return;
     }
     var report = data.report;
@@ -359,6 +432,7 @@
       report.missing.forEach(function (text) { gaps.appendChild(el("li", null, text)); });
       parent.appendChild(gaps);
     }
+    if (explained() && data.how) { paintHow(parent, data.how); return; }
     // how it was answered is a detail of the chat, not a finding about the network
     parent.appendChild(el("p", "muted small chat-engine", "Motor: " + report.provider +
       " · confianza: " + report.confidence_label + " · " +
@@ -407,6 +481,18 @@
     var area = byId("chat-needs");
     area.replaceChildren(el("p", "small", "Para responder falta un dato:"));
     var inputs = [];
+    var search = document.getElementById("node-search");
+    // a long list of devices is searched, not scrolled: the question stays written
+    if (explained() && search && data.needs.length === 1 && data.needs[0].field === "node_id" &&
+        data.needs[0].options.length > 10) {
+      area.appendChild(el("p", "small", data.needs[0].why));
+      var find = el("button", "primary", "Buscar el equipo");
+      find.type = "button";
+      find.addEventListener("click", function () { search.focus(); });
+      area.appendChild(find);
+      area.hidden = false;
+      return;
+    }
     data.needs.forEach(function (need) {
       var label = el("label", null, need.label);
       label.appendChild(el("span", "muted small", need.why));
@@ -482,6 +568,8 @@
       byId("chat-question").value = "";
       save();
       paintLog();
+      var newest = byId("chat-log").lastElementChild;
+      if (explained() && newest) { newest.scrollIntoView({block: "nearest"}); }
     }).catch(function (error) { busy(false, error.message); });
   }
 

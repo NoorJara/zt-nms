@@ -181,7 +181,7 @@ def test_failing_backend_falls_back_to_rules_and_says_why(
         assert "ai-test-result" in probe.text
         assert "no responde, rechaza la credencial" in probe.text
         assert KEY not in probe.text
-        page = client.get("/m/ai/assistant")
+        page = client.get("/m/ai/home/chat?vista=asistente")
         assert "claude-test" in page.text  # the selector offers the configured model
         reply = client.post(
             "/api/v1/ai/ask",

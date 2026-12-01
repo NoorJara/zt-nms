@@ -98,8 +98,10 @@ def optic(page: Page) -> None:
     guides = answer.locator(".chat-guide").all_inner_texts()
     ok(len(guides) == 1 and "potencia óptica" in guides[0], f"#382 rules: one guide {guides}")
     text = answer.inner_text()
-    ok("Telemetría y registros guardados" in text and "Texto de guías cargadas" in text,
-       "#382: telemetry and documentation are told apart")  # fmt: skip
+    ok("Texto de guías cargadas" in text, "#382: documentation is labelled")
+    answer.locator("details.chat-rest > summary").click()
+    ok("Telemetría y registros guardados" in answer.inner_text(),
+       "#382: telemetry is told apart")  # fmt: skip
     answer.locator("details.chat-others > summary").click()
     hrefs = answer.locator("a.chat-cite").evaluate_all("a => a.map(x => x.getAttribute('href'))")
     sources = {h.split("?")[0] for h in hrefs}
@@ -191,11 +193,11 @@ def device(page: Page) -> None:
     page.goto(f"{BASE}/m/ai/assistant")
     page.wait_for_selector("#chat-form")
     reset(page)
-    page.locator("button.chat-example", has_text="Ruta OSPF").click()
+    page.fill("#chat-question", "¿Qué ruta OSPF hay hacia el router destino?")
+    page.click("#chat-send")
     page.wait_for_selector("#chat-needs input")
     ok(page.locator("#chat-needs input").count() == 2, "OSPF: its two fields appear when asked")
-    ok(page.locator("#ai-advanced input[name='ospf_origin']").is_visible() is False,
-       "the detailed form starts folded")  # fmt: skip
+    ok(page.locator("#ai-advanced").count() == 0, "no detailed form on the assistant")
     ok(page.locator("input[name='item_id']").count() == 0, "no identifier has to be typed")
     shot(page, "asistente-ospf")
 

@@ -278,8 +278,9 @@ def check_assistant(
     page = admin.get("/m/ai/assistant")
     assert page.status_code == 200
     assert "Asistente operacional" in page.text
+    detail = admin.get("/m/ai/assistant/detalle")
     assert (
-        "no configurado" in page.text
+        "no configurado" in detail.text
     )  # the model option is offered but off: no backend installed
     ask = admin.post(
         "/api/v1/ai/ask", json={"question": "estado general"}, headers={"X-CSRF-Token": csrf}

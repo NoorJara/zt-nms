@@ -493,7 +493,9 @@ def test_web_requires_login_and_permission_and_audits_without_secrets(settings: 
             "/api/v1/ai/ask", json={"sql": "select 1"}, headers={"X-CSRF-Token": csrf}
         )
         assert extra.status_code == 422  # no free-form fields
-        form = client.post("/m/ai/assistant", data={"node_id": str(node_id), "csrf_token": csrf})
+        form = client.post(
+            "/m/ai/assistant/detalle", data={"node_id": str(node_id), "csrf_token": csrf}
+        )
         assert form.status_code == 200
         for part in ("Resumen", "Evidencia faltante", "Fuentes y citas", "Comprobaciones seguras"):
             assert part in form.text

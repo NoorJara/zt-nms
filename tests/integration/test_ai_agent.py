@@ -402,14 +402,14 @@ def test_the_form_offers_the_model_only_when_it_is_configured_and_uses_it(
     with client_for(settings, mods) as client:
         name = make_user(settings, UserRole.VIEWER)
         csrf = login(client, name)
-        off = client.get("/m/ai/assistant").text
+        off = client.get("/m/ai/assistant/detalle").text
         assert 'name="mode"' in off
         assert re.search(r'<option value="agent"[^>]*\bdisabled', off)  # not configured: explained
         assert "El modelo no está configurado" in off
         assert "/static/js/ai_wait.js" in off
         # asking for the model without one configured is answered with the rules, saying why
         forced = client.post(
-            "/m/ai/assistant",
+            "/m/ai/assistant/detalle",
             data={"node_id": str(node_id), "mode": "agent", "csrf_token": csrf},
         ).text
         assert "Motor: rules" in forced
@@ -423,11 +423,11 @@ def test_the_form_offers_the_model_only_when_it_is_configured_and_uses_it(
             ),
         )
         monkeypatch.setattr(inference, "backend_from", lambda _s: model)
-        on = client.get("/m/ai/assistant").text
+        on = client.get("/m/ai/assistant/detalle").text
         assert not re.search(r'<option value="agent"[^>]*\bdisabled', on)
         assert "puede tardar" in on
         page = client.post(
-            "/m/ai/assistant",
+            "/m/ai/assistant/detalle",
             data={
                 "node_id": str(node_id),
                 "question": "estado",

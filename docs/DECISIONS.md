@@ -1818,3 +1818,12 @@ tiene criterio verificable (los límites de esa regla no se guardaron). El motiv
 de la misma función que usa el evaluador. En trapd, un fallo de una regla o de la correlación reintenta el trap; si persiste se guardan el
 trap y su alarma de enlace, el inform no se confirma y la retransmisión ejecuta solo lo pendiente, sin duplicar el evento ni abrir lo que
 una recuperación posterior ya cerró.
+
+## ADR-092 — Asistente: buscar el equipo, la pregunta a la vista y la respuesta explicada (2026-12-01)
+
+1. En la pantalla del asistente el equipo se elige con un buscador por parte del nombre o de la IP (`/api/v1/ai/nodes`, 10 resultados);
+   la pregunta va antes del resumen y las respuestas dejan a la vista solo el bloque que contesta.
+2. El formulario de toda la evidencia (equipo, serie, OSPF) sale de esa pantalla: queda en `/m/ai/assistant/detalle`, sin enlace.
+3. «Cómo se obtuvo esta respuesta» (`modules/ai/explain.py`) muestra únicamente lo que registra el código que respondió: datos con su
+   hora, pasaje, aplicabilidad, criterios de orden y qué recibió el motor.
+4. La recuperación no cambia; es textual ([RECUPERACION-RAG](RECUPERACION-RAG.md)). El grafo visual espera a validar los pasajes.

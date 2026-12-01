@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode
@@ -31,7 +31,7 @@ from ztnms.core.models import (
     Node,
     NodeComponent,
 )
-from ztnms.modules.ai import alerts_view, priority, reach, safety, tools
+from ztnms.modules.ai import alerts_view, explain, priority, reach, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.model import (
     CONFIRMED,
@@ -53,6 +53,8 @@ MAX_CANDIDATES = 20
 MAX_STEP = 300
 MODEL_TOKENS = 450
 MAX_NOTE = 240
+MAX_FACTS = 5  # saved facts the model gets to order the checks
+APPLIES = "Coincide con el modelo o la familia que zt-nms registra para el equipo."
 
 _ASKS = re.compile(
     r"\bque (paso|ocurrio|sucedio|ha pasado|pasa|sucede)\b"
@@ -331,7 +333,10 @@ async def observed(
         report.evidence.append(e)
         if not e.suspicious:
             report.claims.append(Claim(line, OBSERVED, PROBABLE, (e.id,)))
-            shown.append({"text": line, "href": href, "link": link})
+            shown.append(
+                {"text": line, "href": href, "link": link, "source": source,
+                 "at": at.isoformat() if at else ""}
+            )  # fmt: skip
 
     grade = alerts_view.SEVERITY_ES.get(alert.severity, alert.severity)
     if alert.state == "resolved" and alert.resolved_at is not None:
@@ -674,21 +679,50 @@ def applicability(doc: Any, node: Node | None) -> tuple[int, str] | None:
     return 1, f"El documento es de {said} sin indicar modelo: confirme que aplique a {gear}."
 
 
+@dataclass(slots=True)
+class Page:
+    """What the retrieval did with one page that matched the search, as it happened."""
+
+    document: int
+    page: int
+    title: str
+    rank: float  # PostgreSQL ts_rank_cd of the page for the search
+    applies: str = ""
+    port_named: bool = False
+    outcome: str = ""
+    place: int = 0  # position after ordering (0: discarded before it)
+    checks: int = 0
+
+
+@dataclass(slots=True)
+class Search:
+    query: str
+    matched: int = 0  # pages that matched; only the best MAX_HITS by text rank are examined
+    port: str = ""
+    pages: list[Page] = field(default_factory=list)
+
+
 async def _candidates(
     ctx: tools.Ctx, found: Subject, topic: Topic
-) -> tuple[list[Candidate], list[str]]:
-    hits, _ = await doc_search.search(
+) -> tuple[list[Candidate], list[str], Search]:
+    hits, total = await doc_search.search(
         ctx.db, topic.query, doc_search.SearchFilter(), limit=MAX_HITS
     )
     notes: list[str] = []
     ranked = []
+    trace = Search(topic.query, total)
     named = re.match(r"[A-Za-z-]+|\d+[A-Za-z]+", found.component.key) if found.component else None
     port = named[0].casefold() if named else ""  # the kind of port: «10GE», «GigabitEthernet»
+    trace.port = port
     for hit in hits:
+        seen = Page(hit.document_id, hit.page_no, safety.clean(hit.title), hit.rank)
+        trace.pages.append(seen)
         fit = applicability(hit, found.node)
         if fit is None:
             notes.append(f"Se descartó «{safety.clean(hit.title)}»: es de otro fabricante.")
+            seen.outcome = "descartada: es de otro fabricante"
             continue
+        seen.applies = fit[1] or APPLIES
         row = (
             await ctx.db.execute(
                 select(DocumentPage.text, DocumentPage.title, Document.content_type)
@@ -701,13 +735,17 @@ async def _candidates(
         ).first()
         if row is None:
             continue
-        port_named = bool(port) and port in row.text.casefold()
-        ranked.append((fit[0], not port_named, -hit.rank, hit, fit[1], row))
+        seen.port_named = bool(port) and port in row.text.casefold()
+        ranked.append((fit[0], not seen.port_named, -hit.rank, hit, fit[1], row, seen))
     out: list[Candidate] = []
     used, omitted, left_out = 0, 0, False
-    for _, _, _, hit, limit, row in sorted(ranked, key=lambda r: r[:3]):
+    ordered = sorted(ranked, key=lambda r: r[:3])
+    for place, entry in enumerate(ordered, 1):
+        entry[6].place = place
+    for _, _, _, hit, limit, row, seen in ordered:
         mine = steps(row.text, row.title or "", topic.pattern)
         if not mine:
+            seen.outcome = "sin frases de comprobación sobre el tema"
             continue
         if used >= MAX_PAGES or len(out) >= MAX_CANDIDATES:
             left_out = True
@@ -722,6 +760,7 @@ async def _candidates(
             if unusable(quote):
                 omitted += 1
                 continue
+            seen.checks += 1
             section = safety.clean(step.heading or row.title or "")[:80]
             cite = f"{safety.clean(hit.title)} · {unit} {hit.page_no}"
             if section:
@@ -735,6 +774,15 @@ async def _candidates(
                     safety.clean(hit.title),
                 )
             )  # fmt: skip
+    for page in trace.pages:
+        if page.checks:
+            page.outcome = f"usada: {page.checks} comprobación(es)"
+        elif not page.outcome:
+            page.outcome = (
+                "no usada: ya estaba completo el máximo de páginas o comprobaciones"
+                if left_out
+                else "sin comprobaciones utilizables"
+            )
     if omitted:
         notes.append(
             f"Se omitieron {omitted} fragmento(s) que parecen instrucciones para ejecutar; "
@@ -749,7 +797,7 @@ async def _candidates(
     guides = list(dict.fromkeys(c.document for c in out))
     out.sort(key=lambda c: (guides.index(c.document), c.page))
     out = [replace(c, id=f"C{n}") for n, c in enumerate(out, 1)]
-    return out, list(dict.fromkeys(notes))
+    return out, list(dict.fromkeys(notes)), trace
 
 
 _ORDER_SCHEMA = {
@@ -785,7 +833,7 @@ async def _order(
             {
                 "role": "user",
                 "content": "Datos:\n"
-                + "\n".join(facts[:5])
+                + "\n".join(facts[:MAX_FACTS])
                 + f"\nComprobaciones citadas, en el orden de la guía:\n{listed}",
             },
         ],
@@ -803,6 +851,7 @@ class Guidance:
     docs_note: str  # why there is no step to show, if so
     searched: str
     topic: bool
+    search: Search | None = None  # None: the documentation was not searched
 
 
 async def guidance(ctx: tools.Ctx, found: Subject) -> Guidance:
@@ -818,6 +867,7 @@ async def guidance(ctx: tools.Ctx, found: Subject) -> Guidance:
     notes: list[str] = []
     docs_note = ""
     topic = TOPICS.get(found.family.key) if found.family else None
+    trace = None
     denied = tools.denial(ctx, "docs")
     if denied:
         docs_note = denied
@@ -826,7 +876,7 @@ async def guidance(ctx: tools.Ctx, found: Subject) -> Guidance:
             f"No se buscó documentación: no hay un tema documental para «{found.type_label}»."
         )
     else:
-        candidates, notes = await _candidates(ctx, found, topic)
+        candidates, notes, trace = await _candidates(ctx, found, topic)
         if not candidates:
             docs_note = (
                 "No hay documentación incorporada con comprobaciones pertinentes para "
@@ -847,6 +897,7 @@ async def guidance(ctx: tools.Ctx, found: Subject) -> Guidance:
         docs_note,
         "Documentación buscada por " + " · ".join(searched) + ".",
         topic is not None and not denied,
+        trace,
     )
 
 
@@ -883,6 +934,7 @@ async def diagnose(
     candidates, notes, docs_note = guide.candidates, guide.notes, guide.docs_note
     chosen: list[Candidate] = []
     proposed: priority.Order | None = None
+    sent: dict[str, int] | None = None  # what reached the model, when it answered
     order_by = ""
     denied = tools.denial(ctx, "docs")
     if candidates:
@@ -900,6 +952,7 @@ async def diagnose(
                 report.missing.append(f"El modelo no intervino: {exc}.")
             else:
                 report.provider = f"llm:{backend.model}"
+                sent = {"facts": min(len(facts), MAX_FACTS), "steps": len(candidates)}
                 by_id = {c.id: c for c in candidates}
                 chosen = [by_id[i] for i in proposed.ids]
                 if proposed.problem:
@@ -988,6 +1041,7 @@ async def diagnose(
         "alert_id": alert.id,
         "link": f"/m/alerting/alert/{alert.id}",
         "filter_text": f"Contexto: alerta #{alert.id}",
+        "how": explain.of_guidance(guide, facts_seen, checks[:1], order_by, sent),
         "diagnosis": {
             "order": [*order, "open"],
             "why": why,

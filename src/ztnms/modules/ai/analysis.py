@@ -18,7 +18,7 @@ from typing import Any
 
 from ztnms.core import alert_query
 from ztnms.core.models import Alert
-from ztnms.modules.ai import diagnosis, grounding, priority, reach, safety, tools
+from ztnms.modules.ai import diagnosis, explain, grounding, priority, reach, safety, tools
 from ztnms.modules.ai.inference import Backend
 from ztnms.modules.ai.model import OBSERVED, PROBABLE, Claim, Evidence, Report
 
@@ -254,7 +254,7 @@ async def analyze(ctx: tools.Ctx, backend: Backend, alert: Alert, question: str 
     """One call to the model. An ``InferenceError`` reaches the caller: nothing is half shown."""
     found = await diagnosis.subject(ctx, alert)
     report = Report(scope={"chat": True, "alert_id": alert.id}, summary="")
-    _, pending, story = await diagnosis.observed(ctx, report, found)
+    facts, pending, story = await diagnosis.observed(ctx, report, found)
     if story.why is None and alert.source != "trap":
         await diagnosis.rule_why(ctx, report, alert)
     # without ages: the analysis is read later, and «hace 16 s» would then be false
@@ -310,6 +310,13 @@ async def analyze(ctx: tools.Ctx, backend: Backend, alert: Alert, question: str 
         "alert_id": alert.id,
         "link": record,
         "filter_text": f"Contexto: alerta #{alert.id}",
+        "how": explain.of_guidance(
+            guidance,
+            facts,
+            checks[:1],
+            order_by,
+            {"evidence": len(evidence), "steps": len(candidates), "question": int(bool(asked))},
+        ),
         "analysis": {
             "engine": f"{backend.name} · {backend.model}",
             "at": ctx.now.isoformat(),

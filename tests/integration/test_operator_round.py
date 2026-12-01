@@ -115,13 +115,17 @@ def test_the_assistant_and_the_pages_that_open_it_keep_the_context(settings: Set
         )
         assert f"/m/ai/assistant?nodo={node_id}" in client.get(f"/inventory/nodes/{node_id}").text
         page = client.get(f"/m/ai/assistant?alerta={alert_id}").text
-        assert f'hx-get="/m/ai/home/chat?falla={alert_id}"' in page
+        assert f'hx-get="/m/ai/home/chat?falla={alert_id}&amp;vista=asistente"' in page
         assert 'name="item_id" min=' not in page  # a series is picked by name
         box = client.get(f"/m/ai/home/chat?nodo={node_id}").text
         assert f'data-node-id="{node_id}"' in box
         assert "¿Cómo está este equipo?" in box
         of_alarm = client.get(f"/m/ai/home/chat?falla={alert_id}").text
         assert 'data-question="¿y las demás?"' in of_alarm
+        assert 'id="context-keep-node"' in page  # the alarm brings its device
+        asked = client.get(f"/m/ai/home/chat?falla={alert_id}&vista=asistente").text
+        assert asked.index('id="chat-question"') < asked.index('id="chat-brief"')
+        assert of_alarm.index('id="chat-brief"') < of_alarm.index('id="chat-question"')
         gone = client.get("/m/ai/assistant?alerta=2147483000").text
         assert "no existe o no puede verla" in gone
 

@@ -4,13 +4,16 @@
       {% if alert_id or site_id or node_id %}<a href="{{ whole }}" id="chat-whole">Toda la red</a>{% endif %}</p>
 {% endmacro %}
 <div class="home-sub home-chat" data-user="{{ user.username }}" data-csrf="{{ csrf_token }}"
-     data-site-id="{{ site_id or '' }}" data-alert-id="{{ alert_id or '' }}" data-node-id="{{ node_id or '' }}">
+     data-site-id="{{ site_id or '' }}" data-alert-id="{{ alert_id or '' }}" data-node-id="{{ node_id or '' }}"{% if assistant_view %} data-view="asistente"{% endif %}>
+{% macro heading() %}
   <div class="home-block-head">
     <h3 id="h-chat">Pregúntale a la IA sobre tu red</h3>
     <p class="muted small">Solo lee datos que zt-nms ya guardó; no consulta equipos.</p>
   </div>
+{% endmacro %}
+{% macro summary() %}
   {% if brief %}
-  {{ context_line() }}
+  {% if not assistant_view %}{{ context_line() }}{% endif %}
   <section class="chat-brief" id="chat-brief" data-alert="{{ brief.alert_id }}" aria-labelledby="h-brief">
     <h4 id="h-brief">Resumen con datos guardados</h4>
     <dl>
@@ -34,10 +37,14 @@
     <div id="chat-analysis" data-key="{{ brief.data_key }}" aria-live="polite"></div>
   </section>
   {% endif %}
+{% endmacro %}
+{% macro conversation() %}
   <div id="chat-log" class="chat-log" aria-live="polite"></div>
   <div id="chat-needs" class="chat-needs" hidden></div>
+{% endmacro %}
+{% macro question_form() %}
   <form id="chat-form" class="chat-form">
-    {% if not brief %}{{ context_line() }}{% endif %}
+    {% if not brief and not assistant_view %}{{ context_line() }}{% endif %}
     <label class="chat-question">Pregunta
       <textarea id="chat-question" name="question" rows="1" maxlength="300" required placeholder="{{ '¿Qué reviso primero y por qué?' if alert_id else '¿Qué fallas hay ahora?' }}"></textarea>
     </label>
@@ -57,4 +64,10 @@
     </div>
     <p class="muted small" id="chat-status" role="status"></p>
   </form>
+{% endmacro %}
+  {% if assistant_view %}
+  {{ question_form() }}{{ conversation() }}{{ summary() }}
+  {% else %}
+  {{ heading() }}{{ summary() }}{{ conversation() }}{{ question_form() }}
+  {% endif %}
 </div>

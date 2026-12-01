@@ -7,10 +7,10 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import audit, auth
@@ -21,13 +21,14 @@ from ztnms.modules.ai import (
     agent,
     backend_config,
     briefing,
+    chat,
     engine,
     mcp_tools,
     safety,
     series_choice,
     tools,
 )
-from ztnms.modules.ai.model import CONFIDENCE, KIND_LABELS, LABELS, Report
+from ztnms.modules.ai.model import KIND_LABELS, LABELS, Report
 from ztnms.web import audit as web_audit
 from ztnms.web.app import render
 from ztnms.web.deps import DB, csrf_protect, get_state, require_permission
@@ -35,6 +36,7 @@ from ztnms.web.deps import DB, csrf_protect, get_state, require_permission
 Reader = Annotated[auth.SessionInfo, Depends(require_permission("ai.view"))]
 pages = APIRouter()
 api = APIRouter()
+MAX_MATCHES = 10  # nodes offered by the search at once
 
 
 class Ask(BaseModel):
@@ -169,64 +171,58 @@ def _number(value: str) -> int | None:
     return int(value) if value.isdigit() and 0 < int(value) < 2**31 else None
 
 
-async def _page(
-    request: Request,
-    db: AsyncSession,
-    info: auth.SessionInfo,
-    *,
-    report: dict[str, Any] | None,
-    values: dict[str, Any],
-    alert_id: int | None = None,
-    node_id: int | None = None,
-) -> Response:
-    """The question with its visible context (an alarm, a device or the network) and, folded, the
-    detailed form: a device's whole evidence, one series and the OSPF route."""
-    ctx = _context(request, db, info)
-    inventory = ctx.can("core.inventory.view")
-    nodes = await _nodes(db) if inventory else []
-    alerts: list[Alert] = []
-    picked: Alert | None = None
-    if tools.denial(ctx, "alerts") is None:
-        alerts = list(
-            await db.scalars(
-                select(Alert)
-                .where(Alert.state != "resolved")
-                .order_by(Alert.opened_at.desc())
-                .limit(100)
-            )
+def _label(node: Node) -> dict[str, Any]:
+    return {"id": node.id, "name": node.shown_name, "ip": str(node.mgmt_ip)}
+
+
+async def search_nodes(db: AsyncSession, query: str) -> tuple[list[Node], int]:
+    """Network nodes whose name or management address contains ``query``: an exact name or address
+    first, then the names that start with it."""
+    wanted = query.strip()
+    if not wanted:
+        return [], 0
+    escaped = wanted.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    names = (Node.display_name, Node.attrs["given_name"].astext, Node.sys_name)
+    address = func.host(Node.mgmt_ip)
+    fields = (*names, address)
+    inside = or_(*(f.ilike(f"%{escaped}%", escape="\\") for f in fields))
+    exact = or_(*(func.lower(f) == wanted.lower() for f in fields))
+    starts = or_(*(f.ilike(f"{escaped}%", escape="\\") for f in fields))
+    scope = (Node.origin != "internal", inside)
+    total = await db.scalar(select(func.count()).select_from(Node).where(*scope))
+    rows = await db.execute(
+        select(Node)
+        .where(*scope)
+        .order_by(
+            case((exact, 0), (starts, 1), else_=2),
+            func.lower(func.coalesce(*names, address)),
+            Node.id,
         )
-        if alert_id:
-            picked = await db.get(Alert, alert_id)
-            if picked is not None and picked.id not in {a.id for a in alerts}:
-                alerts.insert(0, picked)  # a resolved one reached from its own page
-    node = await db.get(Node, node_id) if node_id and inventory and picked is None else None
-    if node is not None and node.origin == "internal":
-        node = None
-    about = await db.get(Node, picked.node_id) if picked and picked.node_id else None
-    series: list[series_choice.Choice] = []
-    if inventory:
-        series, _ = await series_choice.choices(db, series_choice.NETWORK, ctx.now)
-    chat_query = urlencode({"falla": picked.id} if picked else {"nodo": node.id} if node else {})
-    if node is not None:
-        values.setdefault("node_id", node.id)
-    return render(
-        request,
-        "ai/assistant.html",
-        info,
-        nodes=nodes,
-        alerts=alerts,
-        picked=picked,
-        picked_node=about if inventory else None,
-        node=node,
-        missing_alert=bool(alert_id) and picked is None,
-        chat_query=chat_query,
-        series=series,
-        report=report,
-        form=values,
-        llm=await _llm(request, db),
-        can_configure=ctx.can("ai.configure"),
-        labels=LABELS,
-        levels=CONFIDENCE,
+        .limit(MAX_MATCHES)
+    )
+    return list(rows.scalars()), int(total or 0)
+
+
+@api.get("/nodes")
+async def nodes_api(
+    request: Request, db: DB, info: Reader, q: Annotated[str, Query(max_length=64)] = ""
+) -> dict[str, Any]:
+    if not _context(request, db, info).can("core.inventory.view"):
+        raise HTTPException(403, "Permiso insuficiente para esta fuente.")
+    found, total = await search_nodes(db, q)
+    return {"nodes": [_label(n) for n in found], "total": total}
+
+
+async def _alerts(ctx: tools.Ctx) -> list[Alert]:
+    if tools.denial(ctx, "alerts") is not None:
+        return []
+    return list(
+        await ctx.db.scalars(
+            select(Alert)
+            .where(Alert.state != "resolved")
+            .order_by(Alert.opened_at.desc())
+            .limit(100)
+        )
     )
 
 
@@ -234,13 +230,73 @@ async def _page(
 async def form(
     request: Request, db: DB, info: Reader, alerta: str = "", nodo: str = "", node_id: str = ""
 ) -> Response:
-    return await _page(
-        request, db, info, report=None, values={},
-        alert_id=_number(alerta), node_id=_number(nodo) or _number(node_id),
-    )  # fmt: skip
+    """The question and its visible context: an alarm, a device or the whole network."""
+    ctx = _context(request, db, info)
+    inventory = ctx.can("core.inventory.view")
+    alert_id, wanted = _number(alerta), _number(nodo) or _number(node_id)
+    alerts = await _alerts(ctx)
+    picked: Alert | None = None
+    if alert_id and tools.denial(ctx, "alerts") is None:
+        picked = await db.get(Alert, alert_id)
+        if picked is not None and picked.id not in {a.id for a in alerts}:
+            alerts.insert(0, picked)  # a resolved one reached from its own page
+    node = await db.get(Node, wanted) if wanted and inventory and picked is None else None
+    if node is not None and node.origin == "internal":
+        node = None
+    about = await db.get(Node, picked.node_id) if picked and picked.node_id else None
+    context = {"falla": picked.id} if picked else {"nodo": node.id} if node else {}
+    return render(
+        request,
+        "ai/assistant.html",
+        info,
+        alerts=alerts,
+        picked=picked,
+        alert_label=await chat.alert_label(ctx, picked) if picked else "",
+        picked_node=about if inventory else None,
+        node=node,
+        can_search=inventory,
+        missing_alert=bool(alert_id) and picked is None,
+        chat_query=urlencode({**context, "vista": "asistente"}),
+        can_configure=ctx.can("ai.configure"),
+    )
 
 
-@pages.post("/assistant", dependencies=[Depends(csrf_protect)])
+async def _detail(
+    request: Request,
+    db: AsyncSession,
+    info: auth.SessionInfo,
+    *,
+    report: dict[str, Any] | None,
+    values: dict[str, Any],
+) -> Response:
+    """A device's whole evidence, one series and the OSPF route, outside the assistant's screen."""
+    ctx = _context(request, db, info)
+    inventory = ctx.can("core.inventory.view")
+    series: list[series_choice.Choice] = []
+    if inventory:
+        series, _ = await series_choice.choices(db, series_choice.NETWORK, ctx.now)
+    return render(
+        request,
+        "ai/detail.html",
+        info,
+        nodes=await _nodes(db) if inventory else [],
+        series=series,
+        report=report,
+        form=values,
+        llm=await _llm(request, db),
+        can_configure=ctx.can("ai.configure"),
+    )
+
+
+@pages.get("/assistant/detalle")
+async def detail_form(request: Request, db: DB, info: Reader, nodo: str = "") -> Response:
+    node_id = _number(nodo)
+    return await _detail(
+        request, db, info, report=None, values={"node_id": node_id} if node_id else {}
+    )
+
+
+@pages.post("/assistant/detalle", dependencies=[Depends(csrf_protect)])
 async def answer(
     request: Request,
     db: DB,
@@ -261,10 +317,7 @@ async def answer(
         mode="agent" if mode == "agent" else "rules",
     )
     report = await _run(request, db, info, body)
-    return await _page(
-        request, db, info, report=report_json(report), values=body.model_dump(),
-        node_id=body.node_id,
-    )  # fmt: skip
+    return await _detail(request, db, info, report=report_json(report), values=body.model_dump())
 
 
 @api.post("/ask", dependencies=[Depends(csrf_protect)])

@@ -30,8 +30,7 @@ with sync_playwright() as p:
     page.fill('input[name="password"]', PASSWORD)
     page.click('button[type="submit"]')
     page.wait_for_load_state()
-    page.goto(f"{BASE}/m/ai/assistant")
-    page.click("#ai-advanced > summary")  # the detailed form is folded
+    page.goto(f"{BASE}/m/ai/assistant/detalle")
     agent = page.locator('select[name="mode"] option[value="agent"]')
     if CASE == "unconfigured":
         ok(agent.get_attribute("disabled") is not None, "the model option is disabled")

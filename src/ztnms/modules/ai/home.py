@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ztnms.core import audit
-from ztnms.modules.ai import analysis, backend_config, brief, chat, safety, tools
+from ztnms.core.models import AppSetting
+from ztnms.modules.ai import analysis, backend_config, brief, chat, explain, safety, tools
 from ztnms.modules.ai.assistant import Reader, _context, _llm, report_json
 from ztnms.modules.ai.inference import InferenceError
 from ztnms.web import audit as web_audit
@@ -74,6 +75,7 @@ NETWORK_EXAMPLES = (
     ("Resueltas en 7 días", "¿Qué fallas se resolvieron en los últimos 7 días?"),
     ("Traps en 24 h", "¿Qué traps llegaron en las últimas 24 horas?"),
 )
+ASSISTANT_VIEW = "asistente"  # the question first, the answer brief and explained
 OSPF_EXAMPLE = ("Ruta OSPF entre dos routers", "¿Qué ruta hay hacia el router destino?")
 
 
@@ -115,6 +117,7 @@ async def chat_box(
     falla: Param = "",
     ver: Param = "",
     nodo: Param = "",
+    vista: Param = "",
 ) -> Response:
     """The chat for the current context; with an alarm picked, it starts with what happened.
     Loading it never calls a model."""
@@ -124,6 +127,11 @@ async def chat_box(
     keep = {"ver": ver} if ver in ("abiertas", "actividad") else {}
     site = _number(sitio)
     without = {**keep, **({"sitio": str(site)} if site else {})}
+    assistant_view = vista == ASSISTANT_VIEW
+    offered = examples(ctx, choice)
+    if assistant_view and await db.get(AppSetting, tools.OSPF_SETTING) is None:
+        # without a saved capture the route question has no answer to give
+        offered = [e for e in offered if e != OSPF_EXAMPLE]
     return render(
         request,
         "ai/_home_chat.html",
@@ -132,7 +140,8 @@ async def chat_box(
         site_id=choice.site.id if choice.site else None,
         alert_id=choice.alert.id if choice.alert else None,
         node_id=choice.node.id if choice.node and choice.alert is None else None,
-        examples=examples(ctx, choice),
+        examples=offered,
+        assistant_view=assistant_view,
         brief=happened,
         unpick="/?" + urlencode(without) + "#home-chat",
         whole="/?" + urlencode(keep) + "#home-chat",
@@ -177,8 +186,12 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         },
     )
     await db.commit()
+    how = report.scope.get("how") or explain.of_report(
+        report, searched=bool(report.scope.get("docs_searched")) or "docs" in report.tools
+    )
     return {
         "status": "answer",
+        "how": explain.with_engine(how, report, backend.name if backend else None),
         "filter_text": report.scope.get("filter_text"),
         "filter": report.scope.get("filter"),
         "link": report.scope.get("link"),
@@ -236,6 +249,7 @@ async def analyze_alert(request: Request, db: DB, info: Reader, body: AnalyzeAsk
         return {"status": "unavailable", "alert_id": body.alert_id, "reason": reason}
     return {
         "status": "analysis",
+        "how": explain.with_engine(report.scope["how"], report, backend.name if backend else None),
         "alert_id": body.alert_id,
         "analysis": report.scope["analysis"],
     }

@@ -148,7 +148,7 @@ def _node_field(nodes: list[Node], why: str) -> dict[str, object]:
     }
 
 
-async def _alert_label(ctx: tools.Ctx, alert: Alert) -> str:
+async def alert_label(ctx: tools.Ctx, alert: Alert) -> str:
     """«Alerta #59 · Sesión BGP caída · TXL03»: the context shown above the question."""
     node = await ctx.db.get(Node, alert.node_id) if alert.node_id else None
     site_id = node.site_id if node is not None else alert.detail.get("site_id")
@@ -168,7 +168,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
         choice.alert = await ctx.db.get(Alert, ask.alert_id)
         if choice.alert is None:
             raise NotFoundError("La falla seleccionada ya no existe.")
-        choice.label = await _alert_label(ctx, choice.alert)
+        choice.label = await alert_label(ctx, choice.alert)
     elif ask.site_id:
         choice.site = await ctx.db.get(Site, ask.site_id)
         if choice.site is None:
@@ -298,6 +298,7 @@ async def _documents(ctx: tools.Ctx, report: Report, question: str) -> None:
         report.missing.append(reason)
         return
     out = await tools.docs(ctx, safety.clean(question))
+    report.scope["docs_searched"] = True
     report.evidence.extend(out.evidence)
     report.missing.extend(out.missing)
     for e in out.evidence:
@@ -742,6 +743,7 @@ __all__ = [
     "Choice",
     "NotAllowedError",
     "NotFoundError",
+    "alert_label",
     "answer",
     "choose",
     "rules_answer",

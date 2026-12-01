@@ -1,122 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Asistente operacional{% endblock %}
-{% block head %}<script src="/static/js/ai_wait.js?v={{ asset_v }}" defer></script>
-<script src="/static/js/home_chat.js?v={{ asset_v }}" defer></script>{% endblock %}
+{% block head %}<script src="/static/js/home_chat.js?v={{ asset_v }}" defer></script>
+<script src="/static/js/node_search.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Asistente operacional</h1>
 <p class="muted">Pregunte como en el turno. Responde solo con datos que zt-nms ya guardó y con las guías cargadas: no se conecta a equipos ni ejecuta comandos.</p>
-{% if picked or node %}<p class="small" id="assistant-back">
-  {% if picked %}<a href="/m/alerting/alert/{{ picked.id }}">← Alerta #{{ picked.id }}</a>{% if picked_node %} · <a href="/inventory/nodes/{{ picked_node.id }}">Equipo {{ picked_node.label }}</a>{% endif %}
-  {% else %}<a href="/inventory/nodes/{{ node.id }}">← Equipo {{ node.label }}</a>{% endif %}</p>{% endif %}
 {% if missing_alert %}<p class="alert warn" role="alert">La alerta pedida no existe o no puede verla: se pregunta por toda la red.</p>{% endif %}
-<section class="card" aria-labelledby="h-context">
-  <h2 id="h-context">Sobre qué pregunta</h2>
-  <form method="get" action="/m/ai/assistant" class="row" id="assistant-context">
-    {% if alerts %}<label>Una alarma
-      <select name="alerta">
-        <option value="">Ninguna alarma</option>
-        {% for a in alerts %}<option value="{{ a.id }}"{% if picked and picked.id == a.id %} selected{% endif %}>#{{ a.id }} · {{ a.title }}{% if a.state == 'resolved' %} (resuelta){% endif %}</option>{% endfor %}
-      </select>
-    </label>{% endif %}
-    {% if nodes %}<label>O un equipo
-      <select name="nodo">
-        <option value="">Toda la red</option>
-        {% for n in nodes %}<option value="{{ n.id }}"{% if node and node.id == n.id %} selected{% endif %}>{{ n.shown_name or 'nombre pendiente' }} · {{ n.mgmt_ip }}</option>{% endfor %}
-      </select>
-    </label>{% endif %}
-    <button type="submit">Usar este contexto</button>
-  </form>
-  <p class="muted small">Si elige una alarma, el equipo es el de la alarma.</p>
+<section class="card assistant-context" id="assistant-context" aria-label="Sobre qué pregunta">
+  <p class="chat-scope">Preguntando por:
+    <strong id="chat-scope">{% if picked %}{{ alert_label }}{% elif node %}Equipo {{ node.label }} · {{ node.mgmt_ip }}{% else %}Toda la red{% endif %}</strong>
+    {% if picked %}<a href="/m/alerting/alert/{{ picked.id }}" id="context-alert">Abrir la alerta</a>{% endif %}
+  </p>
+  {% if picked and picked_node %}<p class="chat-scope" id="context-node">Equipo de la alarma: <a href="/inventory/nodes/{{ picked_node.id }}">{{ picked_node.label }} · {{ picked_node.mgmt_ip }}</a>
+    <a href="/m/ai/assistant?nodo={{ picked_node.id }}" id="context-keep-node">Seguir solo con el equipo</a></p>{% endif %}
+  {% if node %}<p class="chat-scope" id="context-node"><a href="/inventory/nodes/{{ node.id }}">Ver el equipo</a></p>{% endif %}
+  {% if picked or node %}<p class="chat-scope"><a class="button-link" href="/m/ai/assistant" id="context-clear">Quitar el contexto</a></p>{% endif %}
+  {% if can_search %}<div class="node-search">
+    <label for="node-search">{{ 'Cambiar de equipo' if picked or node else 'Elegir un equipo' }} (nombre o IP)</label>
+    <input type="search" id="node-search" role="combobox" aria-expanded="false" aria-controls="node-results"
+           aria-autocomplete="list" autocomplete="off" maxlength="64" placeholder="Ej.: SW-1 o 198.18.99">
+    <ul id="node-results" role="listbox" aria-label="Equipos que coinciden" hidden></ul>
+    <p class="muted small" id="node-search-status" role="status"></p>
+  </div>{% endif %}
+  {% if alerts %}<details class="chat-proof" id="alarm-picker">
+    <summary>Elegir una alarma ({{ alerts | length }})</summary>
+    <ul>{% for a in alerts %}<li><a href="/m/ai/assistant?alerta={{ a.id }}"{% if picked and picked.id == a.id %} aria-current="true"{% endif %}>#{{ a.id }} · {{ a.title }}{% if a.state == 'resolved' %} (resuelta){% endif %}</a></li>{% endfor %}</ul>
+  </details>{% endif %}
 </section>
 <section class="card home-assistant assistant-chat" aria-label="Pregunta">
   <div id="home-chat" hx-get="/m/ai/home/chat?{{ chat_query }}" hx-trigger="load" hx-swap="innerHTML">
     <p class="muted small">Cargando el asistente…</p>
   </div>
 </section>
-<details class="card" id="ai-advanced"{% if report %} open{% endif %}>
-  <summary>Consulta detallada: toda la evidencia de un equipo, una serie o una ruta OSPF</summary>
-  <form method="post" action="/m/ai/assistant" class="ai-form">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Nodo
-      <select name="node_id">
-        <option value="">Sin nodo (solo documentación)</option>
-        {% for n in nodes %}<option value="{{ n.id }}"{% if form.node_id == n.id %} selected{% endif %}>{{ n.shown_name or 'nombre pendiente' }} · {{ n.mgmt_ip }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Términos para la documentación
-      <input type="search" name="question" maxlength="300" value="{{ form.question or '' }}" autocomplete="off">
-    </label>
-    <label>Serie a revisar (opcional)
-      <select name="item_id">
-        <option value="">Ninguna serie</option>
-        {% for name, rows in series | groupby('node') %}<optgroup label="{{ name }}">
-          {% for row in rows %}<option value="{{ row.item_id }}"{% if form.item_id == row.item_id %} selected{% endif %}>{{ row.name }}</option>{% endfor %}
-        </optgroup>{% endfor %}
-      </select>
-    </label>
-    <label>Motor
-      <select name="mode" id="ai-mode">
-        <option value="rules"{% if form.mode != 'agent' %} selected{% endif %}>Reglas (sin modelo)</option>
-        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>Con modelo{% if llm %} ({{ llm }}){% else %} (no configurado){% endif %}</option>
-      </select>
-    </label>
-    <fieldset id="ai-ospf" class="ai-ospf">
-      <legend>Ruta OSPF (solo con nodo; usa la captura guardada)</legend>
-      <label>Router OSPF de origen
-        <input type="text" name="ospf_origin" maxlength="15" inputmode="decimal" value="{{ form.ospf_origin or '' }}" placeholder="10.0.0.1">
-      </label>
-      <label>Router OSPF de destino
-        <input type="text" name="ospf_target" maxlength="15" inputmode="decimal" value="{{ form.ospf_target or '' }}" placeholder="10.0.0.9">
-      </label>
-    </fieldset>
-    {% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">Configurar el motor del modelo</a></p>{% endif %}
-    <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">Analizar con la evidencia</button>
-    <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% else %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endif %}</p>
-  </form>
-</details>
-{% if report %}
-<section class="card" id="resumen" aria-labelledby="h-resumen">
-  <h2 id="h-resumen">Resumen</h2>
-  <p>{{ report.summary }}</p>
-  <p class="ai-conf" id="confianza">Confianza: {{ report.confidence_label }}</p>
-  <p class="muted small">Motor: {{ report.provider }} · herramientas de lectura usadas: {{ report.tools | join(', ') or 'ninguna' }}.</p>
-</section>
-{% macro claims(section, title, empty) %}
-  <section class="card" aria-label="{{ title }}">
-    <h2>{{ title }}</h2>
-    {% set rows = report.claims | selectattr('section', 'equalto', section) | list %}
-    {% for c in rows %}
-    <div class="ai-claim" data-kind="{{ c.kind }}">
-      <span class="ai-tag">{{ c.kind_label }}</span><span class="ai-tag">{{ c.confidence_label }}</span>
-      {{ c.text }}
-      {% if c.refs %}<span class="muted small">[{% for r in c.refs %}<a href="#ev-{{ r }}">{{ r }}</a>{% if not loop.last %}, {% endif %}{% endfor %}]</span>{% endif %}
-    </div>
-    {% else %}<p class="muted">{{ empty }}</p>{% endfor %}
-  </section>
-{% endmacro %}
-{{ claims('what', 'Evidencia', 'No hay hallazgos con respaldo.') }}
-{{ claims('impact', 'Impacto', 'Sin impacto evaluable con los datos disponibles.') }}
-<section class="card" aria-label="Evidencia faltante">
-  <h2>Evidencia faltante</h2>
-  {% if report.missing %}<ul>{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">No se detectaron faltantes en las fuentes consultadas.</p>{% endif %}
-  {% if report.rejected %}<p class="ai-warn">Se descartaron {{ report.rejected | length }} afirmación(es) sin cita válida o que la evidencia citada no respalda.</p>{% endif %}
-</section>
-<section class="card" aria-label="Fuentes y citas">
-  <h2>Fuentes y citas</h2>
-  {% if report.evidence %}<ol class="ai-src">
-  {% for e in report.evidence %}
-    <li id="ev-{{ e.id }}"><strong>{{ e.id }}</strong> <span class="ai-tag">{{ e.kind_label }}</span>
-      {% if e.suspicious %}<span class="ai-tag">No usada como evidencia</span>{% endif %}
-      {% if e.tool == 'docs' %}<div class="ai-quote">{{ e.text }}</div>{% else %}{{ e.text }}{% endif %}
-      <div class="muted small">Fuente: {{ e.source }} · {{ e.age if e.age_s is not none else 'sin fecha' }}{% if e.at %} ({{ e.at[:19] | replace('T', ' ') }} UTC){% endif %}{% if e.age_s is not none and not e.fresh %} · <strong>antigua</strong>{% endif %}
-        {% if e.href %} · <a href="{{ e.href }}">Abrir</a>{% endif %}</div>
-    </li>{% endfor %}</ol>
-  {% else %}<p class="muted">Ninguna fuente aportó evidencia.</p>{% endif %}
-</section>
-<section class="card" aria-label="Acciones de comprobación">
-  <h2>Comprobaciones seguras</h2>
-  <p class="muted small">Pantallas de solo lectura de zt-nms; el asistente no ejecuta nada por usted.</p>
-  <ul>{% for c in report.checks %}<li><a href="{{ c.href }}">{{ c.label }}</a></li>{% else %}<li class="muted">Sin comprobaciones sugeridas.</li>{% endfor %}</ul>
-</section>
-{% endif %}
+{% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">Configurar el motor del modelo</a></p>{% endif %}
 {% endblock %}

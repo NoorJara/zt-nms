@@ -29,8 +29,7 @@ def login(page: Page) -> None:
 
 
 def analyse(page: Page) -> None:
-    page.goto(f"{BASE}/m/ai/assistant")
-    page.click("#ai-advanced > summary")  # the detailed form is folded
+    page.goto(f"{BASE}/m/ai/assistant/detalle")
     page.select_option('select[name="node_id"]', label="agg-demo-01 · 198.18.242.1")
     page.fill('input[name="question"]', "polienlace")
     page.fill('input[name="ospf_origin"]', "10.0.0.1")
@@ -54,8 +53,7 @@ with sync_playwright() as p:
         errors: list[str] = []
         page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
         login(page)
-        page.goto(f"{BASE}/m/ai/assistant")
-        page.click("#ai-advanced > summary")  # the detailed form is folded
+        page.goto(f"{BASE}/m/ai/assistant/detalle")
         ok(
             page.locator("h1:has-text('Asistente operacional')").count() == 1,
             f"[{label}] the assistant page opens",
