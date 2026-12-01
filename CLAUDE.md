@@ -17,6 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Importar nodos sin PRTG (2026-12-01, `1f98aea`, en dev y en revisión del usuario):** altas por CSV/Excel o Zabbix (archivo o API, sin probar contra uno real); Neo4j y SQL no dan de alta nodos (HANDOFF). Sin empaquetar.
 - **Salud de la recolección (2026-12-01, `7e8cc25`, ADR-093, en dev y en revisión del usuario):** se juzga el trabajo vencido y la señal del recolector (el «Degradado» era un falso positivo); un aviso por incidente y recuperación con muestra válida. Se retiró la regla `system.poller.lag`. Sin migración ni empaquetado (HANDOFF).
 - **Asistente operacional afinado (2026-12-01, `dfde98d`, ADR-092, en dev y en revisión del usuario):** buscador de equipos, pregunta a la vista y «Cómo se obtuvo esta respuesta»; la recuperación de guías es **textual** (`docs/RECUPERACION-RAG.md`). `make test` 1479 pasadas, 0 fallidas. Sin migración ni empaquetado; el grafo visual espera a validar los pasajes (HANDOFF).
 - **Ronda de turno de operación (2026-11-30, `cb6ba89`, solo repositorio):** asistente con contexto, anomalías, entrega de turno y citas con retorno (`docs/RONDA-OPERADOR.md`). `make test` 1477 pasadas, 0 fallidas. Dev se actualizó a `cb6ba89` (#382 y #383 sin diferencias; superado por `dfde98d`, HANDOFF). Autodiagnóstico, consola SAFE y empaquetado esperan instrucción.

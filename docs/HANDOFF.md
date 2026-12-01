@@ -29,6 +29,20 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Importar nodos sin PRTG, en desarrollo y en revisión (2026-12-01, `1f98aea`)
+
+Vigente para la revisión de desarrollo; sin empaquetar. Solo interfaz y una prueba; sin migración.
+
+- **Fuentes de alta:** CSV/Excel o lista pegada, y Zabbix (`/m/discovery/legacy`): archivo JSON `zabbix_export.hosts` o conexión a su
+  API (solo administradores). **Ninguna de las dos vías de Zabbix se ha probado contra un Zabbix real** (BLOQUEOS, M14). Neo4j y SQL no
+  dan de alta nodos; la pantalla lo dice.
+- **PRTG:** retirado de la interfaz. El backend (parser, `legacy-fetch`, importaciones guardadas) no cambió y sigue admitiéndolo si se
+  pide a mano.
+- **Pruebas** afectadas: 51 pasadas, 1 omitida; la suite completa no se repitió. Chromium en `:8480` (1440 y 390), 0 fallos: sin «PRTG»
+  y CSV sintético hasta la vista previa, directo y con asignación de columnas; ambas descartadas, sin nodos ni sitios nuevos.
+- **Desarrollo:** imagen `sha256:ffd45a46…`, 452 archivos iguales a `1f98aea`, `/health/ready` 200. Retorno: `zt-nms:dev-7e8cc25`.
+- Evidencia `dist/proofs/import-sin-prtg/`.
+
 ## Salud de la recolección (ADR-093), en desarrollo y en revisión (2026-12-01, `7e8cc25`)
 
 Vigente; sustituye a la sección siguiente en lo que toca a la revisión de desarrollo. Sin empaquetar.
