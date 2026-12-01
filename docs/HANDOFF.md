@@ -29,9 +29,28 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Asistente: buscador de equipos y respuesta explicada, en desarrollo y en revisión (2026-12-01, `dfde98d`)
+
+Vigente; sustituye a la sección siguiente. Autorizado solo para desarrollo, sin empaquetar.
+
+- **Cambios (ADR-092):** buscador de equipos por nombre parcial o IP; pregunta a la vista al entrar; la consulta detallada sale de la
+  pantalla (queda en `/m/ai/assistant/detalle`, sin enlace); «Cómo se obtuvo esta respuesta». Sin migración ni cambio en la
+  recuperación, que es **textual**: [RECUPERACION-RAG](RECUPERACION-RAG.md).
+- **Suite: PASS**, `make test` código 0: **1479 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas** (29 min 51 s), sobre el árbol
+  guardado en `dfde98d`. Evidencia `dist/proofs/dev-asistente/` (`make-test.log` `1d6fad53…`).
+- **Desarrollo** (`make up`): imagen `sha256:a3ef5f36…` en api, worker, poller y trapd; 451 archivos iguales a `dfde98d`;
+  `/health/ready` HTTP 200. #380–#383 no se tocaron: #382 y #383 sin diferencias frente a la referencia, antes y después.
+- **Chromium en `:8480`** (1440 y 390), `tests/browser/assistant_flow.py` con «Reglas» y con **Ollama real** `llama3.1:8b`: 234
+  comprobaciones, 0 fallos. #381 (sin guía) responde con reglas aunque se elija modelo: no hay pasos que ordenar. En #383 el modelo
+  propuso otro orden y el servidor conservó el de la guía. Antes, el mismo recorrido con **modelo simulado** en una API local.
+  «Analizar con IA» no se probó en `:8480`. Usuario temporal `revision-tmp`, borrado.
+- **Pendiente:** validar la recuperación con documentación real antes del grafo visual; limitaciones en el documento (corte de 20
+  páginas antes de la aplicabilidad, «sin confirmar» detrás de «otro modelo», preguntas de equipo o red sin filtrar por equipo).
+- **Retorno** sin migrar: imagen `zt-nms:dev-cb6ba89`.
+
 ## Desarrollo actualizado a `cb6ba89`, en revisión del usuario (2026-11-30)
 
-Vigente; autorizado solo para desarrollo. Sustituye al «desarrollo sigue en `2bd9823`» de las secciones siguientes.
+Autorizado solo para desarrollo. Sustituye al «desarrollo sigue en `2bd9823`» de las secciones siguientes.
 
 - **Actualizado** con `make up` desde `dde9eab` (sobre `cb6ba89` solo cambia documentación). La suite no se repitió: vale la registrada
   abajo sobre `cb6ba89` (1477 pasadas, 0 fallidas). Sin migración (esquema 0038), versión, bundle ni despliegue. Demo sin cambios.
