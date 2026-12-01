@@ -10,12 +10,62 @@
 {% macro human(b) -%}
 {%- if b is none %}—{% elif b >= 1073741824 %}{{ '%.2f' | format(b / 1073741824) }} GB{% elif b >= 1048576 %}{{ '%.1f' | format(b / 1048576) }} MB{% else %}{{ '%.0f' | format(b / 1024) }} KB{% endif -%}
 {%- endmacro %}
+{% macro incident_times(inc) -%}
+<ul class="incident-times">
+  {% for s in inc.get('signals', []) %}<li data-time="last-signal">Última señal recibida del recolector {{ s.shard }} antes de la detección: {{ when(s.last_signal_at) }}</li>{% endfor %}
+  <li data-time="expected-read">Lectura que debía ejecutarse: {% if inc.get('expected_read_at') %}{{ when(inc.expected_read_at) }}{% else %}ninguna había vencido{% endif %}</li>
+  <li data-time="detected">Detectado: {{ when(inc.get('detected_at')) }}</li>
+</ul>
+{%- endmacro %}
 {% set subs = report.subsystems %}
+{% set col = report.collection %}
 <p class="banner banner-{{ {'ok': 'ok', 'degraded': 'down', 'unknown': 'na'}.get(report.status, 'warn') }}">
   Estado general: <strong>{{ light(report.status) }}</strong>
-  {% if report.collector.age_s is not none %}<span class="muted small"> · última lectura hace {{ '%.0f' | format(report.collector.age_s) }} s</span>
+  {% if report.collector.age_s is not none %}<span class="muted small" id="collector-read"> · colector interno (mide al sistema, no a los equipos): leyó hace {{ '%.0f' | format(report.collector.age_s) }} s, el {{ when(report.collector.last_at) }}</span>
   {% else %}<span class="muted small"> · el colector todavía no escribió (se inicia con el módulo y escribe cada minuto)</span>{% endif %}
 </p>
+{% if col %}
+<section class="card" id="card-collection" aria-labelledby="h-collection">
+  <h2 id="h-collection">Trabajo de recolección <span class="light-label">{{ light('degraded' if col.status == 'degraded' else 'ok') }}</span></h2>
+  <p class="muted small">Evaluado el {{ when(col.assessed_at) }}. «Último trabajo útil» es la última muestra válida guardada de un equipo.</p>
+  {% set inc = col.incident %}
+  {% if col.status == 'degraded' and inc %}
+  <div class="alert error" role="alert" id="collection-problem">
+    {% if inc.get('degraded_since') %}<p id="collection-since"><strong>Degradado desde el {{ when(inc.degraded_since) }}</strong>: a esa hora {{ inc.since_basis }}.</p>
+    {% else %}<p id="collection-since"><strong>Degradado</strong>: no consta desde cuándo.</p>{% endif %}
+    {{ incident_times(inc) }}
+    {% for r in col.reasons %}<p class="collection-reason">{{ r }}</p>{% endfor %}
+    {% if inc.get('work') %}<p><strong>Trabajo vencido</strong></p>
+    <ul id="collection-work">{% for w in inc.work %}<li><a href="/inventory/nodes/{{ w.node_id }}/data">{{ w.node }}</a> · {{ w.metric }} {{ w.instance }} · cada {{ w.interval_s }} s · debía ejecutarse el {{ when(w.due_at) }} · último intento {{ when(w.last_attempt_at) }}</li>{% endfor %}</ul>{% endif %}
+    <p id="collection-check"><strong>Revisar primero:</strong> {{ col.first_check }}</p>
+    <p id="collection-notice">{% if inc.get('alert_id') %}Aviso: <a href="/m/alerting/alert/{{ inc.alert_id }}">alerta #{{ inc.alert_id }}</a> abierta.{% elif 'alerting' not in modules %}Sin aviso: el módulo de alertas está desactivado.{% else %}Aviso: lo abre el colector interno en su próxima pasada (cada minuto).{% endif %}</p>
+  </div>
+  {% elif inc and inc.status in ('recovered', 'closed') %}
+  <div class="alert" id="collection-recovery">
+    <p><strong>{{ 'Última recuperación confirmada' if inc.status == 'recovered' else 'Último incidente cerrado sin muestra que lo confirme' }}</strong> el {{ when(inc.closed_at) }}</p>
+    {% if inc.get('degraded_since') %}<p id="collection-since">Degradado desde el {{ when(inc.degraded_since) }}: a esa hora {{ inc.since_basis }}.</p>
+    {% else %}<p id="collection-since">No consta desde cuándo estuvo degradado.</p>{% endif %}
+    {{ incident_times(inc) }}
+    {% for e in inc.evidence %}<p class="collection-evidence">{{ e }}</p>{% endfor %}
+    {% if inc.get('alert_id') %}<p><a href="/m/alerting/alert/{{ inc.alert_id }}">Alerta #{{ inc.alert_id }}</a></p>{% endif %}
+  </div>
+  {% endif %}
+  <div class="table-wrap"><table class="table compact" id="collection-lanes">
+    <thead><tr><th>Recolector y carril</th><th>Estado</th><th>Ítems</th><th>Último trabajo útil</th><th>Próximo sondeo previsto</th></tr></thead><tbody>
+    {% for l in col.lanes %}<tr data-lane="{{ l.shard }}:{{ l.lane }}" data-state="{{ l.state }}">
+      <td>{{ l.shard }} · {{ l.label }}</td>
+      <td><strong>{{ l.state_label }}</strong>
+        {% if l.overdue_count %}<span class="small"> · {{ l.overdue_count }} vencida(s)</span>{% endif %}
+        {% for f in l.failed %}<div class="small">{{ f.node }} · {{ f.metric }} {{ f.instance }}: {{ f.error }} ({{ when(f.at) }})</div>{% endfor %}
+        {% if l.outside_window %}<div class="small muted">{{ l.outside_window }} fuera de su horario de recolección</div>{% endif %}</td>
+      <td class="lane-items">{{ l['items'] }}</td>
+      <td>{% if l.last_valid %}{{ when(l.last_valid.at) }}<div class="small muted">{{ l.last_valid.node }} · {{ l.last_valid.metric }}</div>{% elif l['items'] %}<span class="muted">sin muestra válida todavía</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if l.next_due %}{{ when(l.next_due) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody></table></div>
+  <p class="muted small">{% for s in col.shards %}Recolector {{ s.shard }}: última señal {{ when(s.heartbeat_at) }} · último ciclo con trabajo {{ when(s.cycle_at) }}{% if s.silent %} · <strong>sin señal</strong>{% endif %}.{% endfor %} Un recolector sin trabajo no registra ciclos, pero informa cada minuto.</p>
+</section>
+{% endif %}
 {% if subs.collector is defined %}<p class="alert error" role="alert">{{ subs.collector.reasons | join(' · ') }}</p>{% endif %}
 <div class="grid-2">
 {% set p = subs.poller.metrics %}
@@ -23,15 +73,16 @@
   <h2>Poller <span class="light-label">{{ light(subs.poller.status) }}</span></h2>
   {% for r in subs.poller.reasons %}<p class="small reason">{{ r }}</p>{% endfor %}
   <div class="spark-row">{{ sparks.poller }} <span class="muted small">tiempo por ciclo, 30 min</span></div>
+  <p class="muted small">Medidas del colector interno sobre los ciclos registrados; solo hay ciclo cuando hubo algo que leer. No deciden el estado: lo decide «Trabajo de recolección».</p>
   <table class="table compact"><tbody>
-    {{ kv('Ciclos por minuto', n(p, 'cycles_per_min', 1)) }}
-    {{ kv('Tiempo promedio por ciclo', n(p, 'avg_cycle_ms', 0), ' ms') }}
-    {{ kv('Nodos por ciclo', n(p, 'nodes_per_cycle')) }}
-    {{ kv('Nodos con timeout', n(p, 'timeouts')) }}
-    {{ kv('Nodos inalcanzables', n(p, 'unreachable_nodes')) }}
-    {{ kv('Tareas activas de discovery e importación', n(p, 'active_tasks')) }}
-    {{ kv('Atraso máximo', n(p, 'max_lag_s', 1), ' s (' ~ n(p, 'lag_cycles', 1) ~ ' ciclos)') }}
-    {{ kv('Ítems monitoreados', n(p, 'monitored_items')) }}
+    {{ kv('Ciclos por minuto (promedio de 5 min)', n(p, 'cycles_per_min', 1)) }}
+    {{ kv('Tiempo promedio por ciclo (5 min)', n(p, 'avg_cycle_ms', 0), ' ms') }}
+    {{ kv('Nodos por ciclo (el último de esos 5 min)', n(p, 'nodes_per_cycle')) }}
+    {{ kv('Nodos con timeout (últimos 2 min)', n(p, 'timeouts')) }}
+    {{ kv('Nodos inalcanzables (ahora)', n(p, 'unreachable_nodes')) }}
+    {{ kv('Tareas activas de discovery e importación (ahora)', n(p, 'active_tasks')) }}
+    {{ kv('Atraso máximo de los ciclos de los últimos 5 min', n(p, 'max_lag_s', 1), ' s (' ~ n(p, 'lag_cycles', 1) ~ ' ciclos de 60 s)') }}
+    {{ kv('Ítems monitoreados (ahora)', n(p, 'monitored_items')) }}
   </tbody></table>
   <details id="cupos-recolector" open>
     <summary>Cupos avanzados del recolector</summary>
@@ -42,7 +93,7 @@
     <tr><td>SNMP</td><td>{{ load.snmp_slots }} ({{ load.snmp_per_node }} por nodo)</td><td>{{ load.snmp_active }}</td><td>{{ load.snmp_waiting }}</td></tr>
     <tr><td>SSH/Telnet</td><td>{{ load.cli_slots }} (1 por nodo)</td><td>{{ load.cli_active }}</td><td>{{ load.cli_waiting }}</td></tr>
     </tbody></table>
-    <p>Atraso máximo observado en la ventana: {{ load.lag_s }} s.</p>
+    <p>Atraso máximo desde el último registro de ciclo (ventana de alrededor de 1 min, al {{ timestamp.strftime('%H:%M:%S') }} UTC): {{ load.lag_s }} s.</p>
     {% if load.snmp_cache %}{% set cache = load.snmp_cache %}
     <p class="small">Caché SNMPv2c · {{ cache.idle }}/{{ cache.limit }} clientes inactivos · {{ cache.leased }} prestados · caduca tras {{ cache.idle_s }} s.
       {{ cache.hits }} reutilizaciones · {{ cache.misses }} aperturas · {{ cache.rotated }} cambios de credencial ·

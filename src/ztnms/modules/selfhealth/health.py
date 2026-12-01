@@ -12,7 +12,10 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-LAG_CYCLES = 2.0  # poller more than this many cycles behind
+from ztnms.core import coverage
+from ztnms.core.config import Settings
+from ztnms.modules.selfhealth import work
+
 UNREACHABLE_SPIKE = 10  # nodes unreachable at once
 POOL_PCT = 80.0  # database connections over this % of max_connections
 TRAPD_SILENT_S = 300.0  # no trap for this long while nodes could send traps
@@ -20,7 +23,6 @@ STALE_S = 180.0  # a source that has not reported for this long is not alive
 COLLECTOR_STALE_S = 300.0
 
 # "warning" (amber) is half way to the degraded limits: the operator sees it coming
-WARN_LAG_CYCLES = 1.0
 WARN_UNREACHABLE = 5
 WARN_POOL_PCT = 60.0
 NOTIFY_QUEUE_PCT = 20.0  # a healthy queue is ~0 %: a listener that stopped reading fills it
@@ -66,13 +68,8 @@ def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
     bad: list[str] = []  # degraded
     soon: list[str] = []  # warning
     if subsystem == "poller":
-        lag = m.get("lag_cycles", 0)
-        if m.get("monitored_items", 0) > 0 and m.get("last_cycle_age_s", 0) > STALE_S:
-            bad.append("el poller no completa ciclos")
-        if lag > LAG_CYCLES:
-            bad.append(f"atraso de {lag:.1f} ciclos (máx. {LAG_CYCLES:.0f})")
-        elif lag > WARN_LAG_CYCLES:
-            soon.append(f"atraso de {lag:.1f} ciclos")
+        # whether the work is being done is decided by ``selfhealth.work`` (ADR-093): the age
+        # and the lag of the recorded cycles say nothing while there is nothing due
         down = m.get("unreachable_nodes", 0)
         if down >= UNREACHABLE_SPIKE:
             bad.append(f"{int(down)} nodos inalcanzables")
@@ -104,8 +101,39 @@ def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
     return ("warning", soon) if soon else ("ok", [])
 
 
-async def report(db: AsyncSession) -> dict[str, Any]:
-    """The structured health of the system (what ``/api/v1/system/health`` returns)."""
+def _collection(
+    subsystems: dict[str, Any], cov: dict[str, Any], decided: work.Verdict | None
+) -> None:
+    """Add the collection decision to the poller and a shard that fell to ``coverage``."""
+    poller = subsystems["poller"]
+    if decided is not None:
+        if decided.degraded:
+            others = poller["reasons"] if poller["status"] != "unknown" else []
+            poller.update(status="degraded", reasons=[*decided.reasons, *others])
+        else:
+            failed = sum(len(x.failed) for x in decided.assessment.lanes)
+            if failed and poller["status"] in ("ok", "warning"):
+                said = f"{failed} consulta(s) fallida(s): vea la tabla de carriles"
+                poller.update(status="warning", reasons=[*poller["reasons"], said])
+    shards = cov["shards"]
+    if shards and shards["dead"]:
+        subsystems["coverage"] = {
+            "status": "degraded",
+            "reasons": [_dead(shards["dead"], shards["never_reported"])],
+            "metrics": cov["nodes"],
+        }
+
+
+def _dead(dead: list[int], never: list[int]) -> str:
+    said = f"recolector(es) {', '.join(str(d) for d in dead)} sin reportar"
+    if never:
+        said += f" (sin primer reporte: {', '.join(str(d) for d in never)})"
+    return said + ": sus nodos no se están leyendo"
+
+
+async def report(db: AsyncSession, settings: Settings) -> dict[str, Any]:
+    """The structured health of the system: the one answer of the page and of
+    ``/api/v1/system/health``."""
     values, newest = await latest_values(db)
     now = datetime.now(UTC)
     age = (now - newest).total_seconds() if newest else None
@@ -114,8 +142,12 @@ async def report(db: AsyncSession) -> dict[str, Any]:
     for name in SUBSYSTEMS:
         status, reasons = judge(name, grouped[name])
         subsystems[name] = {"status": status, "reasons": reasons, "metrics": grouped[name]}
+    cov = await coverage.summary(db, settings.poller_shards_total)
+    decided = await work.current(db, settings) if "poller" in settings.module_names else None
+    _collection(subsystems, cov, decided)
+    broken = any(s["status"] == "degraded" for s in subsystems.values())
     if newest is None:
-        overall = "unknown"
+        overall = "degraded" if broken else "unknown"
     elif age is not None and age > COLLECTOR_STALE_S:
         overall = "degraded"
         subsystems["collector"] = {
@@ -124,9 +156,7 @@ async def report(db: AsyncSession) -> dict[str, Any]:
             "metrics": {},
         }
     else:
-        overall = (
-            "degraded" if any(s["status"] == "degraded" for s in subsystems.values()) else "ok"
-        )
+        overall = "degraded" if broken else "ok"
     return {
         "status": overall,
         "generated_at": now.isoformat(),
@@ -135,4 +165,6 @@ async def report(db: AsyncSession) -> dict[str, Any]:
             "age_s": round(age, 1) if age is not None else None,
         },
         "subsystems": subsystems,
+        "coverage": cov,
+        "collection": decided.public() if decided else None,
     }

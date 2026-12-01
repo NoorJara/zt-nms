@@ -20,8 +20,9 @@ The shards that should exist come from the deployment (``ZTNMS_POLLER_SHARDS_TOT
 the history; without it they are learned from the poller's own cycles (``poller_cycle.shard``,
 ``"index/total"``, the largest ``total``). A shard that never reported is still expected
 (``never``); cycles recorded under another total are ignored. A shard is alive when it recorded
-a cycle in the last ``ALIVE_MIN`` minutes. A node belongs to shard ``node_id % total`` (the same
-rule the poller plans with).
+a cycle, or reported its load (it does every minute, also when idle), in the last ``ALIVE_MIN``
+minutes; the fallback status check counts cycles only (ADR-093). A node belongs to shard
+``node_id % total`` (the same rule the poller plans with).
 """
 
 from __future__ import annotations
@@ -170,7 +171,7 @@ def classify(
     return Coverage("ok", f"Última lectura válida {_age(last_ok_age_s)}.", last_ok_age_s, shard)
 
 
-async def shards(db: AsyncSession, expected: int = 0) -> Shards | None:
+async def shards(db: AsyncSession, expected: int = 0, *, reports: bool = True) -> Shards | None:
     """The expected shard layout and which of its shards are alive. ``expected`` is the total the
     deployment declares (0 = unknown, learn it from the cycles); ``None`` when nothing is known."""
     rows = (
@@ -182,6 +183,16 @@ async def shards(db: AsyncSession, expected: int = 0) -> Shards | None:
             {"alive": ALIVE_MIN, "days": LAYOUT_DAYS},
         )
     ).all()
+    if reports:
+        # a poller with nothing due writes no cycle, but it reports its load every minute
+        beating = await db.execute(
+            text(
+                "SELECT substr(key, 13), true FROM app_setting WHERE key LIKE 'poller.load.%' "
+                "AND updated_at > now() - make_interval(mins => :alive)"
+            ),
+            {"alive": ALIVE_MIN},
+        )
+        rows = [*rows, *beating.all()]
     parsed: list[tuple[int, int, bool]] = []
     for shard, alive in rows:
         try:

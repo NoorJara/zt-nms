@@ -13,7 +13,7 @@ from ztnms.core import selfnode, series
 from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.logging import get_logger
-from ztnms.modules.selfhealth import metrics, notices
+from ztnms.modules.selfhealth import metrics, notices, work
 
 log = get_logger("ztnms.selfhealth")
 INTERVAL_S = 60
@@ -41,6 +41,8 @@ async def collect_once(
         await series.write_samples(db, at, samples)
         await series.update_last(db, at, last)
         await notices.evaluate(db, node.id, {k: v for k, (v, _u) in values.items()})
+        if "poller" in settings.module_names:
+            await work.publish(db, settings, node.id)
         await notify(db, "poller_round", str(node.id))  # wakes the alert evaluator on commit
         await db.commit()
     return {k: v for k, (v, _u) in values.items()}

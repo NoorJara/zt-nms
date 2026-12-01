@@ -1827,3 +1827,23 @@ una recuperación posterior ya cerró.
 3. «Cómo se obtuvo esta respuesta» (`modules/ai/explain.py`) muestra únicamente lo que registra el código que respondió: datos con su
    hora, pasaje, aplicabilidad, criterios de orden y qué recibió el motor.
 4. La recuperación no cambia; es textual ([RECUPERACION-RAG](RECUPERACION-RAG.md)). El grafo visual espera a validar los pasajes.
+
+## ADR-093 — Salud de la recolección: se juzga el trabajo, no la frecuencia de los ciclos (2026-12-01)
+
+**Contexto.** «El poller no completa ciclos» saltaba si el último `poller_cycle` tenía más de 180 s. El poller solo escribe un ciclo cuando
+hubo algo que leer, así que con un ítem cada 300 s el aviso aparecía unas dos de cada cinco veces sin ninguna lectura perdida. La regla
+`system.poller.lag` (atraso de los ciclos) no avisaba de un poller detenido: sin ciclos no hay atraso.
+
+1. **Una sola decisión** (`modules/selfhealth/work.py`), usada por la pantalla Sistema, `/api/v1/system/health` y la alerta. Degradado si
+   hay una lectura **vencida** (pasó el momento en que el poller la habría hecho más 90 s en SNMP o 180 s en CLI, contando fase, backoff y
+   horario) o un recolector **sin señal** (ni informe de carga, que es cada minuto, ni ciclo en 5 min).
+2. Cada carril (SNMP, SSH/Telnet) está en uno de cuatro estados: sin trabajo programado, esperando el próximo sondeo, consulta fallida o
+   trabajo vencido. Una consulta fallida es atención, no degradación del poller.
+3. **Un incidente, un aviso:** el colector interno abre una alerta crítica (`system:poller`) por el motor existente; ntfy la cuenta como
+   cualquier otra. Solo se cierra como recuperación cuando cada carril afectado guarda una **muestra válida posterior a la detección**; la
+   evidencia queda en la alerta, en el evento y en la pantalla. Si el trabajo afectado se desactiva, se cierra como cambio de configuración.
+4. Se retira la regla `system.poller.lag`; el atraso y la antigüedad de los ciclos quedan como medidas rotuladas con su ventana.
+5. La lista de nodos cuenta el informe de carga como señal del recolector; el chequeo alternativo de estado sigue contando solo ciclos.
+
+**Límites.** Depende del worker (colector, evaluador y ntfy): si cae, no hay aviso. Si tras volver el poller el equipo sigue sin responder,
+el incidente continúa abierto porque no hay muestra que confirme la recuperación. Un ítem reactivado se fecha desde que el colector lo ve.

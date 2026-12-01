@@ -70,8 +70,5 @@ rules:
   - {id: vrf-down, metric: mpls.vrf_oper_status, op: not_healthy, severity: warning,
      title: "VRF caída"}
 
-  # --- the system's own health (M9, internal node zt-nms-self; metrics fed by the collector) --
-  # The poller more than 2 cycles behind its schedule. The other self-health notices (unreachable
-  # spike, connection pool pressure, silent trap receiver) are EVENTS, not alerts.
-  - {id: system.poller.lag, metric: system.poller.lag_cycles, op: gt, trigger: 2, recover: 1,
-     for_s: 0, severity: critical, title: "Poller con atraso (más de 2 ciclos)"}
+# The system's own health (M9) has no rule here: whether the collection work is being done is
+# decided by the selfhealth module, which raises and closes its one alert (ADR-093).

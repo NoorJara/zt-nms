@@ -196,6 +196,8 @@ async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> C
             "por sondeo.",
         )
     head = "Recuperación confirmada por sondeo"
+    if proof_of_work := alert.detail.get("work_recovery"):  # the collection resumed (ADR-093)
+        return Condition("recovered", f"{head}: {proof_of_work} La alarma se cerró sola el {when}.")
     if (proof := alert.detail.get("confirmed_by")) is not None:  # a linkDown closed by a reading
         asked = _at(datetime.fromisoformat(proof["read_at"]))
         fell = _at(datetime.fromisoformat(proof["down_at"]))

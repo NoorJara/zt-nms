@@ -313,7 +313,7 @@ El grafo IP/MPLS se arma en memoria (networkx) desde los `link` vigentes.
 El poller, trapd y worker publican sus métricas internas cada ciclo. Se expone en:
 - UI: pestaña «Sistema» con semáforos y sparklines.
 - API: `GET /api/v1/system/health` (JSON, consumible por monitoreo externo).
-- Alertas: reglas internas (poller_lag > 2 ciclos, db_connections > 80%, etc.).
+- Alertas: una sola, la de recolección vencida o detenida, decidida igual que la pantalla y la API (ADR-093); lo demás son eventos.
 
 ### 6.7 IA (opcional)
 | Tabla | Campos clave |

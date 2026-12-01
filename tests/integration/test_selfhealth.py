@@ -31,6 +31,9 @@ async def _wipe(settings: Settings) -> None:
             await db.execute(delete(Node).where(Node.origin == "internal"))
             await db.execute(delete(Site).where(Site.name == selfnode.SELF_SITE))
             await db.execute(text("DELETE FROM poller_cycle WHERE shard = 'tsh'"))
+            # what a collector pass keeps about the collection (ADR-093)
+            await db.execute(text("DELETE FROM alert WHERE dedup_key = 'system:poller'"))
+            await db.execute(text("DELETE FROM app_setting WHERE key LIKE 'selfhealth.%'"))
             await db.commit()
     finally:
         await engine.dispose()
@@ -499,14 +502,14 @@ def test_health_api_status_codes(settings: Settings) -> None:
             assert body["collector"]["age_s"] < 60
 
             # a degraded component -> 503, with the reason
-            run(set_value("system.poller.lag_cycles", 3.0))
+            run(set_value("system.poller.unreachable_nodes", 12.0))
             bad = c.get("/api/v1/system/health")
             assert bad.status_code == 503
             assert bad.json()["status"] == "degraded"
             assert bad.json()["subsystems"]["poller"]["status"] == "degraded"
-            assert "ciclos" in bad.json()["subsystems"]["poller"]["reasons"][0]
+            assert "12 nodos" in bad.json()["subsystems"]["poller"]["reasons"][0]
             assert bad.json()["subsystems"]["db"]["status"] == "ok"  # the others stay as they were
-            run(set_value("system.poller.lag_cycles", 0.5))
+            run(set_value("system.poller.unreachable_nodes", 0.0))
             run(set_value("system.db.connections_pct", 91.0))
             db_bad = c.get("/api/v1/system/health")
             assert db_bad.status_code == 503
@@ -592,15 +595,15 @@ def test_system_tab(settings: Settings) -> None:
             assert "<html" not in frag.text
 
             # a degraded poller turns its light red and says why; the others keep theirs
-            run(set_value("system.poller.lag_cycles", 3.0))
+            run(set_value("system.poller.unreachable_nodes", 12.0))
             bad = c.get("/m/selfhealth/panels").text
             card = bad[bad.index('id="card-poller"') : bad.index('id="card-db"')]
             assert "light-down" in card
             assert "Degradado" in card
-            assert "atraso de 3.0 ciclos" in card
+            assert "12 nodos inalcanzables" in card
             assert "light-down" not in bad[bad.index('id="card-db"') :]
             # amber when it is on its way there
-            run(set_value("system.poller.lag_cycles", 1.5))
+            run(set_value("system.poller.unreachable_nodes", 6.0))
             amber = c.get("/m/selfhealth/panels").text
             assert (
                 "light-warn" in amber[amber.index('id="card-poller"') : amber.index('id="card-db"')]
@@ -695,85 +698,3 @@ def test_notices_are_events_written_once_per_change(settings: Settings) -> None:
         ("system.trapd.silent", "warn", "active", node_id),
     ]
     run(_wipe(settings))
-
-
-def test_poller_lag_opens_an_alert_on_the_internal_node(settings: Settings) -> None:
-    from ztnms.core.models import Alert
-    from ztnms.modules.alerting.evaluator import Evaluator
-
-    run(_wipe(settings))
-    run(_cycles(settings, [(0, 4, 1500, 0.2)]))
-
-    async def go() -> list[tuple[str, str, str | None, int | None]]:
-        engine = create_engine(settings, pool_size=1)
-        factory = create_session_factory(engine)
-        try:
-            await collector.collect_once(factory, settings)
-
-            async def lag(value: float) -> None:
-                async with factory() as db:
-                    await db.execute(
-                        text(
-                            "UPDATE monitored_item m SET last_value = :v, last_at = now(), "
-                            "last_polled_at = now() FROM catalog_item c "
-                            "WHERE c.id = m.catalog_item_id AND m.origin = 'internal' "
-                            "AND c.metric_key = 'system.poller.lag_cycles'"
-                        ),
-                        {"v": value},
-                    )
-                    await db.commit()
-
-            ev = Evaluator(factory)
-            history: list[tuple[str, str, str | None, int | None]] = []
-
-            async def snapshot() -> None:
-                async with factory() as db:
-                    node = await selfnode.ensure_self_node(db)
-                    alerts = (
-                        (
-                            await db.execute(
-                                select(Alert).where(Alert.node_id == node.id).order_by(Alert.id)
-                            )
-                        )
-                        .scalars()
-                        .all()
-                    )
-                    for a in alerts:
-                        history.append((a.state, a.severity, a.title, a.node_id))
-                    history.append(("--", "", None, node.id))
-
-            await lag(1.5)
-            await ev.run_once()
-            await snapshot()  # 1.5 cycles: only a warning in the tab, no alert
-            await lag(3.0)
-            await ev.run_once()
-            await snapshot()
-            await lag(1.5)
-            await ev.run_once()
-            await snapshot()  # between recover (1) and trigger (2): hysteresis keeps it open
-            await lag(0.5)
-            await ev.run_once()
-            await snapshot()
-            return history
-        finally:
-            await engine.dispose()
-
-    try:
-        h = run(go())
-        node_id = h[0][3]
-        expected_title = (
-            "Poller con atraso (más de 2 ciclos) — zt-nms-self"  # tied to the internal node
-        )
-        groups: list[list[tuple[str, str, str | None]]] = [[]]
-        for state, sev, title, _n in h:
-            if state == "--":
-                groups.append([])
-            else:
-                groups[-1].append((state, sev, title))
-        assert groups[0] == []  # 1.5 cycles: no alert
-        assert groups[1] == [("active", "critical", expected_title)]
-        assert groups[2] == [("active", "critical", expected_title)]
-        assert [s for s, *_ in groups[3]] == ["resolved"]  # recovered below 1
-        assert node_id  # tied to zt-nms-self
-    finally:
-        run(_wipe(settings))

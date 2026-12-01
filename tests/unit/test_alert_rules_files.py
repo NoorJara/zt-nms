@@ -147,13 +147,6 @@ def test_rule_from_spec_resolves_recover_and_keeps_source() -> None:
     assert (r.recover, r.source, r.key) == (85, "custom", "db:r1")
 
 
-def test_the_system_rule_judges_a_collector_metric_and_nothing_else_of_it() -> None:
-    from ztnms.modules.selfhealth import metrics
-
-    system = [s for s in ar.load_defaults() if s.metric.startswith(INTERNAL_PREFIX)]
-    assert [(s.id, s.metric, s.trigger, s.recover) for s in system] == [
-        ("system.poller.lag", "system.poller.lag_cycles", 2, 1)
-    ]
-    # the metric the rule watches is one the collector really produces
-    assert system[0].metric in {"system.poller.lag_cycles"}
-    assert metrics.CYCLE_S == 60.0  # "cycles" are measured against the poller's 60 s cycle
+def test_the_system_has_no_threshold_rule_of_its_own() -> None:
+    # whether the collection is being done is one decision of selfhealth, not a threshold
+    assert [s for s in ar.load_defaults() if s.metric.startswith(INTERNAL_PREFIX)] == []

@@ -102,7 +102,8 @@ async def poller_covered_nodes(
     shard that owns them is alive (it recorded a cycle in the last 5 minutes). A shard that fell
     does not hide behind a healthy one, and a node with only CLI items is not covered by the SNMP
     poller: this check keeps covering those and the nodes of a dead shard (audit #5)."""
-    layout = await coverage.shards(db, expected)
+    # cycles only: a node read rarely keeps being checked by the fallback
+    layout = await coverage.shards(db, expected, reports=False)
     if layout is None or not layout.alive:
         return set()
     rows = await db.execute(
