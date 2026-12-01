@@ -29,9 +29,32 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Desarrollo actualizado a `cb6ba89`, en revisión del usuario (2026-11-30)
+
+Vigente; autorizado solo para desarrollo. Sustituye al «desarrollo sigue en `2bd9823`» de las secciones siguientes.
+
+- **Actualizado** con `make up` desde `dde9eab` (sobre `cb6ba89` solo cambia documentación). La suite no se repitió: vale la registrada
+  abajo sobre `cb6ba89` (1477 pasadas, 0 fallidas). Sin migración (esquema 0038), versión, bundle ni despliegue. Demo sin cambios.
+- **Revisión en `:8480`:** `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd` con la imagen `sha256:d369e9cd…`, `healthy`; sus 448 archivos
+  `.py`, `.html`, `.js` y `.css` coinciden con `cb6ba89`. `/health/ready` HTTP 200, base y migraciones `ok`. Sin errores en sus
+  registros en los primeros minutos.
+- **#382 y #383 sin diferencias** antes, después de actualizar y después de Chromium: filas de alarma, 2 eventos de alarma, regla de
+  traps con sus 4 coincidencias y 4 eventos, ítem 36361 y su monitoreo (sin muestras retenidas en `sample`).
+- **Chromium (1440 y 390):** asistente (#382, #383), anomalías (red e internas), turno (12 h y 7 días), documentos y página citada:
+  HTTP 200, sin desbordamiento ni errores de consola. Funcionan «Volver a la alerta #383» y el botón desde la alarma. Ninguna petición
+  distinta de GET tras iniciar sesión: **no se hicieron preguntas ni se llamó al modelo**. Usuario temporal `revision-tmp`, ya borrado.
+- **Observado en desarrollo:**
+  - El motor del chat viene en «Con modelo (ollama:llama3.1:8b)» (`.env`: `ollama-general`); para respuestas sin modelo hay que
+    elegir «Reglas (sin modelo)». Las respuestas con modelo real siguen sin evaluar.
+  - Solo hay una serie de red activa (tiempo en servicio de `zt-atn-sim`, ítem 36363): los casos sintéticos con y sin historia se
+    sembraron en la copia aislada, no aquí. En esa serie, que solo crece, el aislamiento «ve desviación» y los otros dos no.
+- **Evidencia** `dist/proofs/dev-cb6ba89/` (`antes.json`, `despues*.json`, `referencia.sql`, hashes, `health.txt`, `capturas/`).
+- **Retorno** sin migrar: imagen `zt-nms:dev-2bd9823` (`sha256:9ee8192a…`).
+- Fuera de esta ronda: empaquetado, autodiagnóstico y consola SAFE.
+
 ## Ronda de turno de operación: suite en verde sobre `cb6ba89`, desarrollo sin actualizar (2026-11-30)
 
-Vigente; sustituye al resultado de la sección siguiente.
+Sustituye al resultado de la sección siguiente.
 
 - **`cb6ba89`** solo cambia una aserción de `tests/integration/test_web_home_failures.py` (espera «Equipo <nombre>»). Ningún archivo del
   producto cambió desde `30f9de9`.
