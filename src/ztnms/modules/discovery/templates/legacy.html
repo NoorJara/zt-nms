@@ -1,15 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Importar desde Zabbix o PRTG{% endblock %}
+{% block title %}Importar desde Zabbix{% endblock %}
 {% block content %}
-<h1>Importar desde Zabbix o PRTG</h1>
+<h1>Importar desde Zabbix</h1>
 <p><a href="/m/discovery/bulk">Volver a Importar nodos</a></p>
-<p>Use un JSON guardado. Para Zabbix, exporte los hosts en JSON. Para PRTG, reúna las listas <code>devices</code> y <code>sensors</code> de las tablas JSON en un mismo objeto.</p>
 <form class="card form" method="post" enctype="multipart/form-data">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <label>Origen <select name="source" required>
-    <option value="zabbix"{% if source == 'zabbix' %} selected{% endif %}>Zabbix</option>
-    <option value="prtg"{% if source == 'prtg' %} selected{% endif %}>PRTG</option>
-  </select></label>
+  <h2>Desde un archivo exportado</h2>
+  <p class="muted small" id="zabbix-format">Exportación de hosts de Zabbix en <strong>JSON</strong> (<code>.json</code>, hasta 512 KiB): un objeto con <code>zabbix_export.hosts</code>, hasta 500 hosts y 5.000 ítems. XML y YAML no se admiten. Cada host necesita una IP literal en sus interfaces; los nombres DNS no se resuelven.</p>
+  <input type="hidden" name="source" value="zabbix">
   <label>Nemónico de un sitio existente <input name="site" value="{{ site or '' }}" maxlength="20" required></label>
   <label>Archivo de exportación <input name="file" type="file" accept=".json,application/json" required></label>
   <div class="row">
@@ -20,17 +18,17 @@
 {% if can_fetch %}
 <form class="card form" method="post" action="/api/v1/discovery/legacy-fetch" id="legacy-fetch">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <h2>Leer desde el servidor (solo administradores)</h2>
-  <p class="muted small">Solo lecturas: Zabbix <code>host.get</code> e <code>item.get</code> (token de API); PRTG <code>table.json</code> (apitoken). El token se usa en esta petición y no se guarda ni se registra.</p>
+  <h2>Conexión a la API de Zabbix (solo administradores)</h2>
+  <p class="muted small">zt-nms se conecta al servidor y hace solo lecturas (<code>host.get</code> e <code>item.get</code>) con un token de API. El token se usa en esta petición y no se guarda ni se registra. Lo leído queda guardado como una importación.</p>
+  <input type="hidden" name="source" value="zabbix">
   <div class="row">
-    <label>Origen <select name="source"><option value="zabbix">Zabbix</option><option value="prtg">PRTG</option></select></label>
     <label>Dirección del servidor <input name="url" maxlength="300" placeholder="https://zabbix.ejemplo.local" required></label>
   </div>
   <div class="row">
     <label>Nemónico de un sitio existente <input name="site" maxlength="20" required></label>
     <label>Token de API <input name="token" type="password" autocomplete="new-password" maxlength="400" required></label>
   </div>
-  <div><button type="submit">Leer y guardar</button></div>
+  <div><button type="submit">Conectar, leer y guardar</button></div>
 </form>
 {% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
@@ -47,7 +45,7 @@
       <td data-label="Equipo"><span>{{ row.name or '—' }}<br>{{ row.ip or 'IP desconocida' }}</span></td>
       <td data-label="Resultado"><span><strong>{{ labels[row.status] }}</strong>{% if row.reason %}<br>{{ row.reason }}{% endif %}</span></td>
       <td data-label="Monitoreo de origen">
-        {% if row['items'] %}<details><summary>{{ row['items'] | length }} ítems o sensores</summary>
+        {% if row['items'] %}<details><summary>{{ row['items'] | length }} ítems</summary>
         <ul>{% for item in row['items'] %}<li>{{ item.name }} · {{ item.kind or 'tipo desconocido' }}{% if item.oid %} · <code>{{ item.oid }}</code>{% endif %}
           {% if item.interval_s %} · {{ item.interval_s }} s{% endif %}
           {% if item.thresholds %} · {{ item.thresholds | join(', ') }}{% endif %}
@@ -64,7 +62,7 @@
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   <input type="hidden" name="extract" value="0">
   <textarea hidden name="list">{{ result.csv }}</textarea>
-  <p>Solo se envían las filas «Por importar». Los sensores, los umbrales y las credenciales quedan fuera de esta carga.</p>
+  <p>Solo se envían las filas «Por importar». Los ítems, los umbrales y las credenciales quedan fuera de esta carga.</p>
   <button type="submit" class="primary">Continuar a la vista previa de inventario</button>
 </form>
 {% endif %}

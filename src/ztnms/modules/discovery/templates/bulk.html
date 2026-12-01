@@ -45,7 +45,8 @@
 </section>
 {% else %}
 <p>Suba un CSV o Excel, o pegue una lista. La vista previa muestra qué se agregará y permite corregir el sitio antes de confirmar. Después del discovery podrá elegir qué monitorear.</p>
-<p><a href="/m/discovery/legacy">Importar desde Zabbix o PRTG</a></p>
+<p><a href="/m/discovery/legacy" id="import-zabbix">Importar desde Zabbix: archivo JSON exportado (<code>zabbix_export.hosts</code>) o conexión a su API (solo administradores)</a></p>
+<p class="muted small" id="import-other-sources">Desde Neo4j o desde bases SQL no se dan de alta nodos: para cargar ese inventario, expórtelo a CSV o Excel. Neo4j se usa aparte, en «Fuentes de datos», para consultar la topología de transporte.</p>
 <details class="advanced"><summary>Formato y reglas de sitio</summary>
 <p class="muted small">Cada fila requiere una IP de gestión. El sitio puede venir en el archivo o derivarse con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (por ejemplo <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>). Si el sitio indicado no existe, se crea al confirmar.</p>
 <ul class="muted small">

@@ -242,7 +242,7 @@ async def fetch_api(
         elif source == "prtg":
             payload = await legacy_api.fetch_prtg(url, token)
         else:
-            raise HTTPException(422, "Seleccione Zabbix o PRTG.")
+            raise HTTPException(422, "Origen de importación no admitido.")
     except legacy_api.LegacyApiError as exc:
         raise HTTPException(502, f"No se pudo leer el origen: {exc}.") from None
     return await _save(request, db, info, source, site, payload, origin="api")

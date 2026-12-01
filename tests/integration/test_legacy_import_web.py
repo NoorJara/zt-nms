@@ -106,3 +106,26 @@ def test_offline_preview_detects_conflicts_and_reuses_idempotent_import(settings
             assert not repeated.json()["csv"]
     finally:
         cleanup(settings)
+
+
+def test_the_import_screens_offer_zabbix_by_file_or_connection(settings: Settings) -> None:
+    modules = load_modules(["about", "snmp", "discovery"])
+    try:
+        with client_for(settings, modules) as client:
+            login(client, make_user(settings, UserRole.ADMIN))
+            bulk = client.get("/m/discovery/bulk").text
+            assert 'href="/m/discovery/legacy"' in bulk
+            assert "archivo JSON exportado" in bulk
+            assert "conexión a su API" in bulk
+            assert "Neo4j o desde bases SQL no se dan de alta nodos" in bulk
+            assert 'name="file"' in bulk  # the CSV / Excel flow is on the page itself
+            update = client.get("/m/discovery/bulk?mode=update").text
+            page = client.get("/m/discovery/legacy").text
+            assert "<h1>Importar desde Zabbix</h1>" in page
+            assert "zabbix_export.hosts" in page
+            assert "Conexión a la API de Zabbix" in page
+            assert page.count('name="source" value="zabbix"') == 2
+            for screen in (bulk, update, page):
+                assert "prtg" not in screen.lower()
+    finally:
+        cleanup(settings)

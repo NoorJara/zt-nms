@@ -199,7 +199,7 @@ def parse(source: str, payload: Any) -> tuple[list[Row], list[str]]:
     elif source == "prtg":
         rows, messages = _prtg(payload)
     else:
-        raise ValueError("Seleccione Zabbix o PRTG.")
+        raise ValueError("Origen de importación no admitido.")
     ids = Counter(r.reference for r in rows if r.reference)
     ips = Counter(r.ip for r in rows if r.ip)
     for row in rows:
