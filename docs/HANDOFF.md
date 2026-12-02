@@ -31,6 +31,70 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## INFORME FINAL — segunda ronda de correcciones (ADR-099, `9b6049b`, 2026-12-02)
+
+**Estado: NO CERRADA. Codex (correlación): NO APROBADA. Antigravity (SAFE): APROBADA CON OBSERVACIONES, no apta para equipos reales. Nada de lo hallado en esta revisión está corregido; espera la decisión del usuario.** Sin `:8480` (desarrollo sigue en 0040), sin equipos reales, empaquetado ni push.
+
+- **Desarrolló y probó:** Claude Code (`claude-sonnet-5-5`), commit `9b6049b`, migración 0042.
+- **Suite completa sobre `9b6049b`:** PASS, 1576 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas, salida 0 (19:36:41–20:09:25 UTC). `dist/proofs/ronda2-suite/`.
+- **Copia revisada (la misma para ambos, intacta):** `~/.local/share/codex-gemini-pilot/reviews/current.zCTZfii2`, con `profiles/` y evidencia web. Codex 20:15–20:17 UTC; Antigravity (`gemini-4-hydrogen-high`) hasta 20:21 UTC. Solo lectura; ninguno vio `:8497` en vivo ni ejecutó la suite. Informes completos: `dist/proofs/revision-ronda2/`.
+- **Episodio nuevo para revisión visual:** http://192.168.0.222:8497/m/alerting/alert/32 (Telnet, línea 2001, sintético).
+
+### Demostración en `:8497` (repetida sobre `9b6049b`; `dist/proofs/consola-acceso/`)
+
+| Caso | Conexiones a la línea | Envíos de credencial | Comandos | Resultado |
+|---|---|---|---|---|
+| Sin identidad esperada | 0 | 0 | 0 | no configurado |
+| Sin credencial SAFE | 0 | 0 | 0 | «Falta asignar credencial SAFE» |
+| Línea a otro equipo (2002) | 1 | 1 (aceptado por el otro equipo) | 0 | identidad incorrecta |
+| Segunda petición a esa línea | 0 | 0 | 0 | reservada |
+| Credencial rechazada | 1 | 1 | 0 | rechazada |
+| Alarma y chat a la vez | 2, una tras otra | 2 | 8 | ambas ok |
+| Cancelación, cierre confirmado (extremo lento) | 2 | 2 | 7 | la segunda esperó su turno |
+| Cancelación, cierre sin confirmar | 1 | 1 | 3 | reservada; la segunda no abre |
+| C1-24-XXX, Telnet 2001 | 1 | 1 | 4 | ok, «tramo probable»; dos caídas del puerto, dos episodios |
+
+Navegador (Chromium): lector y administrador ven separados el episodio vigente y el anterior; solo el administrador ve el campo del nombre esperado y las auditorías.
+
+### Resultado por hallazgo
+
+| Id | Revisor | Dictamen sobre `9b6049b` |
+|---|---|---|
+| F-01 | Codex | En parte: si el trap trae un `ifDescr`/`ifName` que no coincide literalmente con el mapa, se descarta sin mirar el `ifIndex` |
+| F-02 | Codex | En parte: el objetivo ya se juzga por su chequeo, pero puede rotular «alarma abierta» una alarma resuelta |
+| F-04 | Codex | En parte: ver C2-02 |
+| F-09 | Codex | Corregido |
+| Episodios (F-10) | Codex | En parte: ver C2-01 y C2-03 |
+| F-03, F-05, F-11 | Codex | Corregidos |
+| F-08 | Codex | En parte |
+| F-06, F-07 | Codex | Sin corregir (no se pidió) |
+| NEW-01, NEW-02, NEW-03 | Antigravity | Corregidos (con A2-01 a A2-04) |
+| SEC-02 | Antigravity | En parte, por límite: la credencial llega antes de conocer el nombre; Telnet en claro |
+| SEC-03 | Antigravity | En parte: alias, sesiones ajenas a zt-nms, sin liberación manual, A2-01 y A2-02 |
+| NEW-07, SEC-05 | Antigravity | En parte |
+| NEW-04, NEW-05, NEW-06, SEC-07, SEC-08 | Antigravity | Sin corregir (no se pidió) |
+
+### Hallazgos nuevos, introducidos por estas correcciones
+
+| Id | Sev. | Archivo (bajo `src/ztnms/modules/`) | Impacto | Contraste de Claude Code |
+|---|---|---|---|---|
+| C2-02 (Codex) | **Alta** | `datasources/queries.py:194-201`, `alerting/correlation.py:190-196` | Un puerto repetido (`p`,`p` o `p`,`P`) cuenta como dos líneas: «tramo probable» con una sola caída observada | Reproducido |
+| C2-01 (Codex) | Media | `alerting/correlation.py:90-123` | Dos caídas en el mismo segundo quedan como un solo episodio vigente | Reproducido |
+| C2-03 (Codex) | Media | `alerting/correlation_gather.py:298-309` | Una alarma abierta tras la recuperación se asigna al episodio ya cerrado | Por lectura |
+| A2-01 (Antigravity) | Media | `cli/console.py:179-201` | La reserva no se renueva: una sesión de más de 600 s permite una segunda | Por lectura; los tiempos configurables no tienen tope |
+| A2-02 | Media | `cli/session.py:22-24,143-166` | Cierre dado por confirmado sin serlo: «is now available» en una salida, o conexión caída entre comandos | Por lectura; sin hardware |
+| A2-03 | Media | `cli/console.py:417` | El `commit` dentro de `run_keys` parte la escritura del llamador | Por lectura. Hoy `read_metric` no tiene llamadores en `src/` y el diagnóstico sí hace commit |
+| A2-04 | Baja-media | `cli/diagnosis.py:466-500` | Diagnóstico de alarma cancelado queda `running` hasta 600 s; la auditoría no dice si la credencial llegó | Por lectura |
+| A2-05 | Baja | plantillas `node.html` | Un `sysName` de 1–2 caracteres se muestra como esperado y luego se rechaza | Por lectura |
+
+### Límites y decisiones pendientes
+
+- La identidad ahora exige mayúsculas y minúsculas exactas.
+- Una línea reservada no se puede liberar desde la web antes de los 600 s; tras conectar a un equipo equivocado, corregir el cableado obliga a esperar.
+- Las señales de cierre de servidores de consola reales no están verificadas.
+- Las líneas ya configuradas siguen sin lectura hasta asignarles credencial SAFE (0041).
+- Decide el usuario qué corregir. Toda corrección crea otra versión, que vuelve a las dos revisiones.
+
 ## Correcciones de la revisión de `d69c4fd` (ADR-098, `9cbe826`): resultado y dictámenes (2026-12-02)
 
 **Estado: NO CERRADA. Codex: NO APROBADA. Antigravity: aprobada con observaciones. Nada de lo hallado en esta revisión está corregido; espera la decisión del usuario. Sin push, empaquetado ni equipos reales; desarrollo sin actualizar (sigue en 0040).**
