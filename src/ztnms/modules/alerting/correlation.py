@@ -3,9 +3,10 @@
 network. ``correlation_gather`` brings the facts; this judges them.
 
 The map (external graph) only says what DEPENDS on what. A segment is called probable only when the
-map and an OBSERVATION agree: everything zt-nms monitors behind the segment is silent and the
-neighbour before it recorded its port towards it down inside the window. Anything less keeps the
-cause open and names the datum that is missing.
+map and the OBSERVATIONS agree, all of them current: every device behind it is known to be silent,
+the neighbour before it is known to respond, and every one of its port(s) towards it was last seen
+down inside the window. A recovered port, a parallel link not known to be down, a device nobody can
+speak for, or a map cut short keep the cause open, and the report says which of those it was.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ class Observation:
     at: datetime | None
     source: str
     text: str
+    # records that describe ONE event (a port's sample, its trap and the alarm made from them)
+    incident: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,8 +49,37 @@ class HostFact:
 
 @dataclass(frozen=True, slots=True)
 class PortFact:
-    down: tuple[Observation, ...] = ()
+    down: tuple[Observation, ...] = ()  # of ports whose LAST observation in the window is down
     up: tuple[Observation, ...] = ()
+    not_down: tuple[str, ...] = ()  # why a port towards the segment is not known to be down
+
+
+def port_fact(ports: tuple[str, ...], events: list[tuple[str, str, Observation]]) -> PortFact:
+    """``events`` = (port, "down"|"up", observation). Each port counts as what was seen LAST: a
+    fall followed by a recovery is not a fall any more (the older records are kept against)."""
+    down: list[Observation] = []
+    up: list[Observation] = []
+    why: list[str] = []
+    for port in ports:
+        seen = sorted(
+            (e for e in events if e[0].lower() == port.lower() and e[2].at is not None),
+            key=lambda e: (e[2].at, e[1] == "up"),  # a tie counts as up
+        )
+        if not seen:
+            why.append(f"no hay estado del puerto {port} en la ventana")
+        elif seen[-1][1] == "down":
+            down += [o for _p, state, o in seen if state == "down"]
+            up += [o for _p, state, o in seen if state == "up"]
+        else:
+            fell = any(state == "down" for _p, state, _o in seen)
+            why.append(
+                f"el puerto {port} se recuperó: su última observación es arriba"
+                if fell
+                else f"el puerto {port} figura arriba"
+            )
+            up.append(seen[-1][2])
+            up += [o for _p, state, o in seen if state == "down"]
+    return PortFact(tuple(down), tuple(up), tuple(why))
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +91,8 @@ class Segment:
     near_ports: tuple[str, ...]
     far_ports: tuple[str, ...]
     members: tuple[str, ...]
+    links: int = 1  # parallel links of this adjacency in the map
+    unnamed: int = 0  # of those, how many have no port registered on the near side
 
     @property
     def words(self) -> str:
@@ -112,7 +146,8 @@ def segments_of(target: str, edges: list[Edge], aggregators: set[str]) -> list[S
         parallel = [e for e in edges if frozenset((e.a, e.b)) == pair]
         near_ports = tuple(dict.fromkeys(p for e in parallel for p in e.ports_of(near)))
         far_ports = tuple(dict.fromkeys(p for e in parallel for p in e.ports_of(far)))
-        out.append(Segment(near, far, near_ports, far_ports, lost))
+        unnamed = sum(1 for e in parallel if not e.ports_of(near))
+        out.append(Segment(near, far, near_ports, far_ports, lost, len(parallel), unnamed))
     out.sort(key=lambda s: (-len(s.members), s.far))
     return out
 
@@ -128,10 +163,43 @@ class Judgement:
     con: list[Observation] = field(default_factory=list)
     checks_first: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    basis: list[str] = field(default_factory=list)  # what allows naming the segment
+    blockers: list[str] = field(default_factory=list)  # what prevents locating the failure
 
 
 def _of(members: tuple[str, ...], hosts: dict[str, HostFact], state: str) -> list[str]:
     return [m for m in members if hosts.get(m, HostFact()).state == state]
+
+
+def _blockers(
+    segment: Segment, hosts: dict[str, HostFact], port: PortFact, truncated: bool
+) -> list[str]:
+    """Everything that keeps ``segment`` from being called probable; empty = it may be."""
+    out: list[str] = []
+    if truncated:
+        out.append(
+            "El mapa llegó recortado por sus límites: puede haber rutas o equipos que no se ven."
+        )
+    answering = _of(segment.members, hosts, RESPONDING)
+    if answering:
+        out.append(f"Detrás del tramo responde(n): {', '.join(answering)}.")
+    unknown = _of(segment.members, hosts, UNKNOWN)
+    if unknown:
+        out.append(f"No se sabe si responde(n) ahora, detrás del tramo: {', '.join(unknown)}.")
+    near = hosts.get(segment.near, HostFact()).state
+    if near != RESPONDING:
+        why = "tampoco responde" if near == SILENT else "no tiene una observación vigente"
+        out.append(f"El vecino anterior {segment.near} {why}.")
+    if segment.unnamed:
+        out.append(
+            f"El mapa registra {segment.links} enlace(s) entre {segment.near} y {segment.far} y "
+            f"{segment.unnamed} sin puerto: no se puede saber si queda uno disponible."
+        )
+    if port.not_down:
+        out.append(f"En {segment.near}: {'; '.join(port.not_down)}.")
+    elif not port.down:
+        out.append(f"No hay una caída vigente observada en el puerto de {segment.near}.")
+    return out
 
 
 def judge(
@@ -141,6 +209,7 @@ def judge(
     hosts: dict[str, HostFact],
     ports: dict[tuple[str, str], PortFact],
     alive: dict[str, Observation] | None = None,
+    truncated: bool = False,
 ) -> Judgement:
     """``ports[(near, far)]`` is what was observed on ``near``'s port(s) towards ``far``; ``alive``
     the silent hosts that answered by their console (powered, though without management)."""
@@ -152,6 +221,9 @@ def judge(
             "No se puede ubicar el tramo: el mapa no da un camino del nodo a un agregador."
         )
         out.cause = "Causa no determinada."
+        out.blockers.append("El mapa no da un camino del nodo a un agregador.")
+        if truncated:
+            out.blockers.append("El mapa llegó recortado por sus límites.")
         out.missing.append(
             f"Los enlaces físicos entre {target} y un equipo agregador en la fuente de topología."
         )
@@ -161,6 +233,9 @@ def judge(
         out = Judgement("redundant")
         out.headline = "El mapa registra caminos alternativos: ningún tramo único explica la pérdida de gestión."
         out.cause = "Causa no determinada; un solo corte de enlace no la explicaría según el mapa."
+        out.blockers.append("Según el mapa recibido, ningún enlace es imprescindible para el nodo.")
+        if truncated:
+            out.blockers.append("El mapa llegó recortado por sus límites.")
         out.missing.append(
             f"El estado de todos los puertos de acceso de {target} dentro de la ventana."
         )
@@ -168,20 +243,20 @@ def judge(
     access = path[-1]
     silent_of = {s: _of(s.members, hosts, SILENT) for s in path}
     answering = {s: _of(s.members, hosts, RESPONDING) for s in path}
-    # nearest to the aggregator first: the widest segment that is silent as a whole AND observed down
-    chosen = next(
-        (
-            s
-            for s in path
-            if not answering[s]
-            and target in s.members
-            and ports.get((s.near, s.far), PortFact()).down
-            and hosts.get(s.near, HostFact()).state != SILENT
-        ),
-        None,
+    port_of = {s: ports.get((s.near, s.far), PortFact()) for s in path}
+    blocked = {s: _blockers(s, hosts, port_of[s], truncated) for s in path}
+    # nearest to the aggregator first: the widest segment with nothing against it
+    chosen = next((s for s in path if target in s.members and not blocked[s]), None)
+    candidates = [s for s in path if not truncated and not answering[s] and len(silent_of[s]) >= 2]
+    # where a fall was observed (even one that recovered) is what the report has to explain
+    fallen = next((s for s in path if port_of[s].down), None) or next(
+        (s for s in path if port_of[s].up), None
     )
-    shared = next((s for s in path if not answering[s] and len(silent_of[s]) >= 2), None)
-    focus = chosen or shared or access
+    shared = next(
+        (s for s in candidates if s == fallen),
+        None if fallen is not None and port_of[fallen].down else next(iter(candidates), None),
+    )
+    focus = chosen or shared or fallen or access
     out = Judgement("uncertain", segment=None, access=access)
     seen_port = ports.get((focus.near, focus.far), PortFact())
     out.pro += list(seen_port.down)
@@ -231,14 +306,28 @@ def judge(
         ]
     elif shared is not None:
         out.verdict, out.segment = "shared_dependency", shared
-        out.headline = f"Dependencia compartida, sin falla observada en el tramo {shared.words}."
+        seen_fall = bool(port_of[shared].down)
+        out.headline = (
+            f"Dependencia compartida en {shared.words}: hay una caída observada, pero no basta para señalar el tramo."
+            if seen_fall
+            else f"Dependencia compartida, sin falla observada en el tramo {shared.words}."
+        )
         out.cause = (
             f"Causa no determinada. El mapa registra que {len(silent_of[shared])} equipos sin gestión "
-            f"dependen de {shared.words}, pero no hay una caída observada en ese tramo."
+            f"dependen de {shared.words}, "
+            + (
+                "y lo que falta saber impide atribuirles la caída observada."
+                if seen_fall
+                else "pero no hay una caída observada en ese tramo."
+            )
         )
         out.checks_first = [f"El estado actual del puerto {port_words} de {shared.near}."]
     else:
-        out.headline = "Causa no determinada: no hay evidencia que señale un tramo de transporte."
+        out.headline = (
+            "Causa no determinada: hay una caída observada, pero no basta para señalar el tramo."
+            if port_of.get(focus, PortFact()).down
+            else "Causa no determinada: no hay evidencia que señale un tramo de transporte."
+        )
         others = (
             f" Otros equipos que comparten el camino responden ({', '.join(witnesses)})."
             if witnesses
@@ -271,6 +360,15 @@ def judge(
         out.missing.append(
             f"Si {', '.join(unread)} responde(n) o no en la ventana: no hay una observación reciente."
         )
+    if chosen is not None:
+        out.basis = [
+            f"El mapa registra que {', '.join(chosen.members)} dependen de {chosen.words}.",
+            f"Todos ellos están sin gestión según observaciones vigentes ({len(silent_of[chosen])} de {len(chosen.members)}).",
+            f"El vecino anterior {chosen.near} responde.",
+            f"La última observación de cada puerto de {chosen.near} hacia el tramo ({port_words}) es caído.",
+        ]
+    else:
+        out.blockers = blocked[focus]
     if out.verdict != "probable_segment":
         out.missing.append(
             f"La causa en {target}: estado de alimentación o registro local del equipo del momento de la pérdida."
@@ -280,5 +378,5 @@ def judge(
 
 __all__ = [
     "RESPONDING", "SILENT", "UNKNOWN", "Edge", "HostFact", "Judgement", "Observation", "PortFact",
-    "Segment", "judge", "segments_of",
+    "Segment", "judge", "port_fact", "segments_of",
 ]  # fmt: skip

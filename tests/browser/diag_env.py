@@ -81,7 +81,7 @@ async def seed(settings: Settings) -> dict[str, Any]:
             node.sys_name, node.profile_id = name, profile
             await pool.set_chain(db, "node", node.id, [dev.id])
             if line is not None:
-                await console_inv.assign(db, node, server.id, line)
+                await console_inv.assign(db, node, server.id, line, dev.id)
                 await trust(db, node, CONSOLE, line)
             if method == "ssh":
                 await trust(db, node, ip, 22)

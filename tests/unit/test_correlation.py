@@ -1,8 +1,10 @@
 """The judgement of a silent node's transport segment (ADR-097). Synthetic topology."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from ztnms.core.models import Node
 from ztnms.modules.alerting import correlation as co
+from ztnms.modules.alerting.correlation_gather import host_fact
 
 AT = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
 EDGES = [
@@ -79,3 +81,96 @@ def test_console_answer_of_the_far_end_changes_what_to_check() -> None:
     assert seen("acc1") in got.pro
     assert seen("acc1") not in got.con
     assert not any("alimentación" in c for c in got.checks_first)
+
+
+def _at(minutes: int, text: str) -> co.Observation:
+    return co.Observation(AT + timedelta(minutes=minutes), "test", text)
+
+
+SILENT_BEHIND = "acc2 acc3"
+KEY = ("acc1", "acc2")
+
+
+def _judge(hosts: dict[str, co.HostFact], port: co.PortFact, **more: bool) -> co.Judgement:
+    return co.judge("acc3", EDGES, {"agg"}, hosts, {KEY: port}, **more)
+
+
+def test_f01_a_port_that_recovered_no_longer_names_the_segment() -> None:
+    events = [("p1", "down", _at(1, "fell")), ("p1", "up", _at(3, "back"))]
+    port = co.port_fact(("p1",), events)
+    got = _judge(facts(SILENT_BEHIND, "agg acc1"), port)
+    assert not port.down
+    assert got.verdict != "probable_segment"
+    assert any("se recuperó" in b for b in got.blockers)
+    assert _at(3, "back") in got.con
+    # and a fall after the recovery counts again
+    again = co.port_fact(("p1",), [*events, ("p1", "down", _at(5, "fell again"))])
+    assert _judge(facts(SILENT_BEHIND, "agg acc1"), again).verdict == "probable_segment"
+
+
+def test_f02_old_or_rebooted_state_is_not_silence() -> None:
+    now = AT + timedelta(minutes=30)
+    grace = timedelta(seconds=120)
+
+    def fact(**kw: object) -> str:
+        values: dict[str, object] = {
+            "mon_status": "warning",
+            "mon_fail_count": 3,
+            "mon_status_at": now,
+            "mon_last_ok_at": AT,
+            "mon_detail": None,
+        }
+        node = Node(**(values | kw))
+        return host_fact("n", node, None, now, grace, AT).state
+
+    assert fact() == co.SILENT
+    assert fact(mon_status_at=AT) == co.UNKNOWN  # an old check says nothing
+    assert (
+        fact(mon_fail_count=0, mon_last_ok_at=now, mon_detail="reinicio reciente") == co.RESPONDING
+    )
+    assert (
+        fact(mon_fail_count=0, mon_last_ok_at=AT, mon_detail="acceso SNMP rechazado") == co.UNKNOWN
+    )
+    assert fact(mon_status="up", mon_fail_count=1, mon_last_ok_at=now) == co.UNKNOWN
+
+
+def test_f03_a_device_nobody_can_speak_for_keeps_the_cause_open() -> None:
+    for unheard in (co.HostFact(), co.HostFact(co.UNKNOWN, 5)):  # not monitored | no recent check
+        hosts = facts("acc3", "agg acc1") | {"acc2": unheard}
+        got = _judge(hosts, DOWN)
+        assert got.verdict != "probable_segment"
+        assert any("No se sabe" in b and "acc2" in b for b in got.blockers)
+    got = _judge(facts(SILENT_BEHIND, "agg"), DOWN)  # the previous neighbour unheard
+    assert got.verdict != "probable_segment"
+    assert any("vecino anterior acc1" in b for b in got.blockers)
+
+
+def test_f04_a_parallel_link_not_known_down_keeps_the_cause_open() -> None:
+    edges = [*EDGES, co.Edge("acc1", "acc2", ("p9",), ("u",))]
+    fell = ("p1", "down", _at(1, "p1 down"))
+    for events in ([fell, ("p9", "up", _at(1, "p9 up"))], [fell]):
+        port = co.port_fact(("p1", "p9"), events)
+        got = co.judge("acc3", edges, {"agg"}, facts(SILENT_BEHIND, "agg acc1"), {KEY: port})
+        assert got.verdict != "probable_segment"
+        assert any("p9" in b for b in got.blockers)
+    both = co.port_fact(("p1", "p9"), [fell, ("p9", "down", _at(1, "p9 down"))])
+    got = co.judge("acc3", edges, {"agg"}, facts(SILENT_BEHIND, "agg acc1"), {KEY: both})
+    assert got.verdict == "probable_segment"
+    unnamed = [*EDGES, co.Edge("acc1", "acc2")]
+    got = co.judge("acc3", unnamed, {"agg"}, facts(SILENT_BEHIND, "agg acc1"), {KEY: DOWN})
+    assert got.verdict != "probable_segment"
+    assert any("sin puerto" in b for b in got.blockers)
+
+
+def test_f05_a_truncated_map_never_names_a_segment() -> None:
+    got = _judge(facts(SILENT_BEHIND, "agg acc1"), DOWN, truncated=True)
+    assert got.verdict == "uncertain"
+    assert got.segment is None
+    assert any("recortado" in b for b in got.blockers)
+
+
+def test_the_positive_case_says_what_allows_it() -> None:
+    got = _judge(facts(SILENT_BEHIND, "agg acc1"), DOWN)
+    assert got.verdict == "probable_segment"
+    assert len(got.basis) == 4
+    assert not got.blockers

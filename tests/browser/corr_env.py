@@ -126,7 +126,7 @@ async def seed(settings: Settings) -> dict[str, Any]:
             nodes[name] = node
             await pool.set_chain(db, "node", node.id, [dev.id])
             if line is not None:
-                await console_inv.assign(db, node, server.id, line)
+                await console_inv.assign(db, node, server.id, line, dev.id)
             if line == 2001:
                 key = await asyncssh.get_server_host_key(CONSOLE, line)
                 assert key is not None

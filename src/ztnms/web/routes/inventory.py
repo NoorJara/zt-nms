@@ -947,7 +947,7 @@ async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
     verified (the prompt carrying the node's name, and the accepted SSH key of the line)."""
     if not _module_active(request, "cli"):
         return {"console": None}
-    from ztnms.core.models import ConsoleServer, SshHostKey
+    from ztnms.core.models import CliCredential, ConsoleServer, SshHostKey
 
     servers = list((await db.execute(select(ConsoleServer).order_by(ConsoleServer.name))).scalars())
     current = next((s for s in servers if s.id == node.console_server_id), None)
@@ -970,6 +970,9 @@ async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
         "console": {
             "servers": servers,
             "current": current,
+            "credentials": list(
+                (await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars()
+            ),
             "port": node.console_port,
             "seen": seen if seen and seen.get("line") == node.console_port else None,
             "key": key,

@@ -188,7 +188,7 @@ _LABELS = {
     "telnet": "Telnet en la IP de gestión",
     "safe": "consola SAFE",
 }
-_OUTCOMES = {"ok": "respondió", "timeout": "tiempo agotado", "auth_rejected": "autenticación rechazada", "no_console": "sin consola asignada", "identity_mismatch": "identidad incorrecta", "hostkey_unverified": "identidad SSH sin verificar", "unreachable": "sin conexión", "not_configured": "no configurado", "refused": "no autorizado por el perfil", "unavailable": "no disponible", "error": "falló"}  # fmt: skip
+_OUTCOMES = {"ok": "respondió", "timeout": "tiempo agotado", "auth_rejected": "autenticación rechazada", "no_console": "sin consola asignada", "identity_mismatch": "identidad incorrecta", "hostkey_unverified": "identidad SSH sin verificar", "unreachable": "sin conexión", "not_configured": "no configurado", "refused": "no autorizado por el perfil", "unavailable": "no disponible", "error": "falló", "busy": "línea ocupada"}  # fmt: skip
 
 
 def _label(route: str) -> str:

@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import diagnosis as store
 from ztnms.core import inventory as inv
-from ztnms.core.audit import Actor
+from ztnms.core.audit import Actor, record
 from ztnms.core.cli_spec import CliRefusedError, CliSpec, ValueSpec
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
@@ -45,7 +45,7 @@ ACCESS = {
 }  # fmt: skip
 OUTCOMES = (
     "ok", "timeout", "auth_rejected", "no_console", "identity_mismatch", "hostkey_unverified",
-    "unreachable", "not_configured", "refused", "unavailable", "error",
+    "unreachable", "not_configured", "refused", "unavailable", "error", "busy",
 )  # fmt: skip
 ROUTE_LABELS = {
     "icmp": "ICMP", "snmp": "SNMP", "ssh": "SSH en la IP de gestión",
@@ -227,8 +227,23 @@ async def _snmp_attempt(
     ), data
 
 
+async def _audit_refusal(
+    db: AsyncSession, node: Node, actor: Actor | None, action: str, why: str
+) -> None:
+    """An attempt stopped before any connection leaves its trace too, with who asked."""
+    await record(
+        db, actor or Actor(None, "sistema"), action, object_type="node", object_id=node.id,
+        summary=f"{node.mgmt_ip}: {why}"[:200],
+    )  # fmt: skip
+
+
 async def _mgmt_cli_attempt(
-    db: AsyncSession, settings: Settings, node: Node, spec: CliSpec | None, keys: list[str]
+    db: AsyncSession,
+    settings: Settings,
+    node: Node,
+    spec: CliSpec | None,
+    keys: list[str],
+    actor: Actor | None,
 ) -> tuple[Attempt, dict[str, str], str]:
     started, t0 = datetime.now(UTC), time.monotonic()
     method = node.cli_method
@@ -248,10 +263,14 @@ async def _mgmt_cli_attempt(
             route,
         )
     try:
-        results = await service.run_commands(db, settings, node, spec, keys, use="live")
+        results = await service.run_commands(
+            db, settings, node, spec, keys, use="live", actor=actor
+        )
     except CliNotConfiguredError as exc:
+        await _audit_refusal(db, node, actor, "cli.refused", str(exc))
         return Attempt(route, "not_configured", str(exc)[:160], started), {}, route
     except CliRefusedError as exc:
+        await _audit_refusal(db, node, actor, "cli.refused", str(exc))
         return Attempt(route, "refused", str(exc)[:160], started), {}, route
     with contextlib.suppress(Exception):  # the route label only
         route = (await resolve_accesses(db, SecretBox(settings.secret_key), node))[0].method
@@ -312,8 +331,10 @@ async def _safe_attempt(
     try:
         run = await console.run_keys(db, settings, node, spec, keys, actor=actor)
     except console.ConsoleNotConfiguredError as exc:
+        await _audit_refusal(db, node, actor, "console.refused", str(exc))
         return Attempt("safe", "not_configured", str(exc)[:160], started, 0.0, via), {}
     except CliRefusedError as exc:
+        await _audit_refusal(db, node, actor, "console.refused", str(exc))
         return Attempt("safe", "refused", str(exc)[:160], started, 0.0, via), {}
     seconds = time.monotonic() - t0
     if run.ok:
@@ -332,7 +353,7 @@ async def _safe_attempt(
             "identity_mismatch",
             f"la línea no responde el equipo esperado{shown}; no se envió ningún comando"
             + (
-                " (pero las credenciales del nodo sí llegaron al login de esa línea: "
+                " (pero la credencial SAFE del nodo sí llegó al login de esa línea: "
                 "su nombre solo se ve después)"
                 if run.credentials_sent
                 else " ni ninguna credencial"
@@ -381,7 +402,7 @@ def _checks_from(
 
 
 def _attempts_words(attempts: list[Attempt]) -> str:
-    names = {"ok": "respondió", "timeout": "sin respuesta (tiempo agotado)", "auth_rejected": "autenticación rechazada", "no_console": "sin consola asignada", "identity_mismatch": "identidad incorrecta", "hostkey_unverified": "identidad SSH sin verificar", "unreachable": "sin conexión", "not_configured": "no configurado", "refused": "no autorizado por el perfil", "unavailable": "no disponible", "error": "falló"}  # fmt: skip
+    names = {"ok": "respondió", "timeout": "sin respuesta (tiempo agotado)", "auth_rejected": "autenticación rechazada", "no_console": "sin consola asignada", "identity_mismatch": "identidad incorrecta", "hostkey_unverified": "identidad SSH sin verificar", "unreachable": "sin conexión", "not_configured": "no configurado", "refused": "no autorizado por el perfil", "unavailable": "no disponible", "error": "falló", "busy": "línea ocupada"}  # fmt: skip
     return "; ".join(
         f"{ROUTE_LABELS[a.route]}: {names.get(a.outcome, a.outcome)}" for a in attempts
     )
@@ -500,7 +521,9 @@ async def run(
             done_with(snmp_attempt, "snmp", "SNMP en la IP de gestión", checks)
         # 2. SSH or Telnet on the management IP
         if result.reached_by is None:
-            cli_attempt, outputs, route = await _mgmt_cli_attempt(db, settings, node, spec, keys)
+            cli_attempt, outputs, route = await _mgmt_cli_attempt(
+                db, settings, node, spec, keys, actor
+            )
             result.attempts.append(cli_attempt)
             if cli_attempt.outcome == "ok":
                 done_with(

@@ -114,7 +114,11 @@ async def serial_line(device: fd.Device, io: fd.TelnetIO, transport: str, port: 
         user = await io.read_line(echo=True)
         io.write("Password:")
         password = await io.read_line(echo=False)
-        if user == device.user and password == device.password:
+        good = user == device.user and password == device.password
+        note(
+            port, f"{transport} auth {'ok' if good else 'rejected'} {device.hostname}"
+        )  # no secret
+        if good:
             break
         io.write("Error: Local authentication is rejected\r\n")
     else:

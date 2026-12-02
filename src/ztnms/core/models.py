@@ -397,6 +397,10 @@ class Node(Base):
         ForeignKey("console_server.id", ondelete="RESTRICT"), index=True
     )
     console_port: Mapped[int | None] = mapped_column(Integer)
+    # The ONLY credential that may be sent down that line (ADR-098); never the management chain.
+    console_credential_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cli_credential.id", ondelete="SET NULL")
+    )
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
     # Reachability (ADR-033 D1): up | down | warning | unmonitored. Written by the status check.
     mon_status: Mapped[str] = mapped_column(

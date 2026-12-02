@@ -37,15 +37,22 @@ def test_another_device_or_a_look_alike_is_refused(prompt: str) -> None:
 
 
 def test_a_node_without_a_name_cannot_prove_a_line() -> None:
-    with pytest.raises(ConsoleIdentityError, match="nombre"):
+    with pytest.raises(ConsoleIdentityError, match="sysName"):
         identity_check(expected_names(_node()))("<anything>")
     assert expected_names(_node("ab")) == set()  # too short to prove anything
 
 
-def test_names_include_the_short_form_and_the_operators() -> None:
+def test_only_the_whole_discovered_name_identifies_a_line() -> None:
+    """SEC-04: neither the operator's editable name, nor a shortened form, nor a longer name that
+    merely starts with it."""
     names = expected_names(_node("c1-24-xxx.example.net", "Nodo operador"))
-    assert {"c1-24-xxx.example.net", "c1-24-xxx", "Nodo operador"} <= names
-    identity_check(names)("c1-24-xxx#")
+    assert names == {"c1-24-xxx.example.net"}
+    identity_check(names)("C1-24-XXX.example.net#")
+    for other in ("c1-24-xxx#", "Nodo operador#", "<c1-24-xxx.example.net/2>",
+                  "c1-24-xxx.example.net:B#", "c1-24-xxx.example.net (otro)#"):  # fmt: skip
+        with pytest.raises(ConsoleIdentityError):
+            identity_check(names)(other)
+    assert expected_names(_node(None, "Nodo operador")) == set()
 
 
 def test_the_cpu_key_is_live_only() -> None:

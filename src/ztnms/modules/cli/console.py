@@ -2,10 +2,13 @@
 
 Used when the usual management path (SNMP, SSH on the management IP) does not answer. The path:
 
-1. the node's console server and line (TCP port) come from the inventory;
+1. the node's console server, line (TCP port) and SAFE credential come from the inventory. That one
+   credential is the only one ever sent down the line (never the management chain), and only one
+   session at a time runs on a line, whichever process asks (ADR-098);
 2. zt-nms connects to that line: SSH (host key verified per node and line, as ADR-050) or reverse
    Telnet;
-3. the line is woken with Enter and the first exec prompt is compared with the node's name BEFORE
+3. the line is woken with Enter and the host name of the first exec prompt is compared with the
+   node's discovered sysName BEFORE
    the first command is sent: another device's prompt stops the session, nothing is read;
 4. only the profile's ``live`` command key is sent (the same gate as every CLI use), the number is
    taken from its output with the profile's regex, and the session is closed.
@@ -15,24 +18,27 @@ It never configures anything and never sends a free-text line.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import re
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import structlog
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import text as sql
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from ztnms.core import cli_credentials as pool
 from ztnms.core import ssh_hostkeys
 from ztnms.core.audit import Actor, record
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, ConsoleServer, Node
-from ztnms.modules.cli import hostkey_alerts
+from ztnms.modules.cli import hostkey_alerts, service
 from ztnms.modules.cli.errors import (
     CliAuthError,
     CliError,
@@ -44,6 +50,13 @@ from ztnms.modules.cli.session import CliSession
 from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
 
 log = structlog.get_logger()
+LINE_WAIT_S = 60.0  # how long a second request waits for a busy line before giving up
+# after «quit»: how long the line is still held waiting for it to show that the session ended
+LINE_SETTLE_S = 5.0
+
+
+class LineBusyError(Exception):
+    """Another session holds the line."""
 
 
 class ConsoleNotConfiguredError(Exception):
@@ -67,15 +80,10 @@ class ConsoleRead:
 
 
 def expected_names(node: Node) -> set[str]:
-    """What the device must call itself: its own sysName first, the operator's name otherwise
-    (a node that was never discovered has no sysName). The short form is accepted too."""
-    names: set[str] = set()
-    for raw in (node.sys_name, node.display_name):
-        name = (raw or "").strip()
-        if len(name) >= 3:
-            names.add(name)
-            names.add(name.split(".")[0])
-    return {n for n in names if len(n) >= 3}
+    """What the device must call itself: its discovered sysName, whole. The operator's own name is
+    editable and proves nothing, and neither does a shortened form (ADR-098)."""
+    name = (node.sys_name or "").strip()
+    return {name} if len(name) >= 3 else set()
 
 
 def _prompt_line(text: str) -> str:
@@ -83,28 +91,64 @@ def _prompt_line(text: str) -> str:
     return lines[-1].strip() if lines else ""
 
 
+# the shapes of an exec prompt, each with the host name as a whole: ``<name>`` (VRP),
+# ``RP/0/RP0/CPU0:name#`` (IOS XR) and ``name#`` / ``name>``
+_PROMPTS = (
+    re.compile(r"<([^<>\s]+)>"),
+    re.compile(r"RP/\d+/\w+/CPU\d+:([^\s:#>]+)#"),
+    re.compile(r"([^\s<>#]+)[#>]"),
+)
+
+
+def hostname_of(prompt: str) -> str | None:
+    """The host name an exec prompt shows, entire (``PE1/2`` and ``PE1:B`` are not ``PE1``)."""
+    for shape in _PROMPTS:
+        found = shape.fullmatch(prompt.strip())
+        if found:
+            return found.group(1)
+    return None
+
+
 _LOOKS_LIKE_PROMPT = re.compile(r"[#>$%]\s*$")
 
 
-def names_in(text: str, names: set[str]) -> bool:
-    return any(re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w.-])", text, re.I) for n in names)
+def names_match(prompt: str, names: set[str]) -> bool:
+    shown = hostname_of(prompt)
+    return shown is not None and shown.casefold() in {n.casefold() for n in names}
 
 
 def identity_check(names: set[str]):  # type: ignore[no-untyped-def]
-    """The ``on_prompt`` of the login: the prompt must carry one of the node's names as a whole
-    word (``<name>``, ``name#``, ``RP/0/RP0/CPU0:name#``); anything else is another device."""
-    patterns = [re.compile(rf"(?<![\w.-]){re.escape(n)}(?![\w.-])", re.I) for n in names]
+    """The ``on_prompt`` of the login: the host name of the prompt must BE the node's sysName;
+    anything else is another device."""
 
     def check(text: str) -> None:
         prompt = _prompt_line(text)
-        if not patterns:
+        if not names:
             raise ConsoleIdentityError(
-                "el nodo no tiene un nombre con qué verificar la línea", prompt
+                "el nodo no tiene un sysName descubierto con qué verificar la línea", prompt[:80]
             )
-        if not any(p.search(prompt) for p in patterns):
+        if not names_match(prompt, names):
             raise ConsoleIdentityError("la línea no responde el equipo esperado", prompt[:80])
 
     return check
+
+
+@contextlib.asynccontextmanager
+async def line_lock(db: AsyncSession, host: str, port: int, wait_s: float) -> AsyncIterator[None]:
+    """One session per physical line, across processes (web and worker): a PostgreSQL advisory lock
+    on (server address, port), held on its own connection and released with its transaction."""
+    engine = db.bind
+    assert isinstance(engine, AsyncEngine)  # noqa: S101
+    key = f"zt-console-line:{host.lower()}:{port}"
+    deadline = time.monotonic() + wait_s
+    async with engine.connect() as conn, conn.begin():
+        while not await conn.scalar(
+            sql("SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": key}
+        ):
+            if time.monotonic() >= deadline:
+                raise LineBusyError("la línea está ocupada por otra sesión de zt-nms")
+            await asyncio.sleep(0.2)
+        yield
 
 
 def _secret(box: SecretBox, cred: CliCredential) -> tuple[str, str]:
@@ -130,6 +174,7 @@ class ConsoleRun:
     verified_at: datetime | None = None  # the prompt carried the node's name (identity proven)
     verified_prompt: str = ""
     seconds: float = 0.0
+    credential: str = ""  # the name of the SAFE credential used
     # the node's user name or password reached the login of whatever is behind the line. A serial
     # line shows its name only after the login, so on a wrong line this is true (ADR-094/095).
     credentials_sent: bool = False
@@ -167,13 +212,17 @@ async def run_keys(
                 "El servidor de consolas por SSH no tiene credencial de acceso."
             )
         server_login = _secret(box, cred)
-    creds, _source = await pool.effective_chain(db, node.id, node.site_id)
-    if not creds:
+    safe = (
+        await db.get(CliCredential, node.console_credential_id)
+        if node.console_credential_id
+        else None
+    )
+    if safe is None:
         raise ConsoleNotConfiguredError(
-            "El nodo no tiene credenciales CLI (ni propias, ni del sitio, ni por defecto) para "
-            "entrar al equipo por la consola."
+            "El nodo no tiene una credencial asignada a su acceso SAFE (las de gestión no se usan "
+            "por la consola)."
         )
-    device_logins = [_secret(box, c) for c in creds]
+    username, password = _secret(box, safe)
     hostkeys = await ssh_hostkeys.load_check(db, node)
     names = expected_names(node)
     proven: list[str] = []
@@ -200,7 +249,7 @@ async def run_keys(
     kind, error, seen = "", "", ""
     sent = False
     try:
-        for username, password in device_logins:
+        async with service.session_slots(node.id, settings), line_lock(db, host, port, LINE_WAIT_S):
             transport = await open_line()
             session = CliSession(
                 transport,
@@ -212,10 +261,13 @@ async def run_keys(
                 try:
                     await session.login(username, password, telnet=True, wake=True, on_prompt=check)
                 finally:
-                    sent = sent or session.sent_credentials
+                    sent = session.sent_credentials
             except CliAuthError:
-                await transport.close()  # wrong set for this device: the next one (ADR-034)
-                continue
+                await transport.close()
+                kind = "auth_rejected"
+                error = (
+                    f"la línea rechazó la credencial SAFE «{safe.name}»; no se prueba ninguna otra"
+                )
             except ConsoleIdentityError:
                 await transport.close()  # no «quit» into a line that is not the node's
                 raise
@@ -224,19 +276,19 @@ async def run_keys(
                 # A device of another family never matches this profile's prompt: the login only
                 # times out. If what it showed is an exec prompt of somebody else, say so.
                 shown = _prompt_line(session.last_text)
-                if _LOOKS_LIKE_PROMPT.search(shown) and not names_in(shown, names):
+                if _LOOKS_LIKE_PROMPT.search(shown) and not names_match(shown, names):
                     raise ConsoleIdentityError(
                         "la línea no responde el equipo esperado", shown[:80]
                     ) from None
                 raise
-            try:
-                for key in keys:
-                    outputs[key] = await session.run(key)
-            finally:
-                await session.close()
-            break
-        else:
-            kind, error = "auth_rejected", "la línea rechazó las credenciales del equipo"
+            else:
+                try:
+                    for key in keys:
+                        outputs[key] = await session.run(key)
+                finally:
+                    await session.close(LINE_SETTLE_S)
+    except LineBusyError as exc:
+        kind, error = "busy", str(exc)
     except ConsoleIdentityError as exc:
         kind, error, seen = "identity", str(exc), exc.seen
     except CliHostKeyError as exc:
@@ -274,6 +326,7 @@ async def run_keys(
             "console_server": server.name,
             "line": port,
             "method": server.method,
+            "credential_set": safe.name,
             "keys": keys,
             "ok": ok,
             "kind": kind,
@@ -283,7 +336,7 @@ async def run_keys(
     log.info("console_read", node_id=node.id, ok=ok, kind=kind, line=port)
     return ConsoleRun(
         ok, via, outputs, commands, kind, error, seen, verified_at,
-        proven[-1][:80] if proven else "", seconds, sent,
+        proven[-1][:80] if proven else "", seconds, safe.name, sent,
     )  # fmt: skip
 
 

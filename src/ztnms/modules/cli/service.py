@@ -8,8 +8,9 @@ be interfaces of that very node (from the inventory). Concurrency is bounded per
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 
 import structlog
@@ -63,6 +64,16 @@ class _Limits:
 
 
 _LIMITS = _Limits()
+
+
+@contextlib.asynccontextmanager
+async def session_slots(node_id: int, settings: Settings) -> AsyncIterator[None]:
+    """The per-node and global CLI session limits, for sessions opened outside ``execute``."""
+    async with (
+        _LIMITS.node_sem(node_id, settings.cli_per_node),
+        _LIMITS.global_sem(settings.cli_max_sessions),
+    ):
+        yield
 
 
 def reset_limits() -> None:

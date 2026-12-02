@@ -93,7 +93,7 @@ async def _world(
     node.sys_name, node.profile_id = name, profile
     node.mon_status, node.mon_status_at = status, datetime.now(UTC)
     node.mon_last_ok_at = datetime.now(UTC) - timedelta(hours=3)
-    await console_inv.assign(db, node, server.id, port)
+    await console_inv.assign(db, node, server.id, port, dev.id)
     if method == "ssh" and trusted:
         key = await asyncssh.get_server_host_key(LAB_HOST, port)
         assert key is not None

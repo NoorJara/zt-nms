@@ -174,7 +174,7 @@ async def test_a_line_wired_to_another_device_records_the_disagreement_and_gets_
     assert not [ln for ln in lines if " cmd " in ln]  # the simulator received no command at all
     assert not [ln for ln in lines if "logout" in ln]  # and no «quit» either
     assert "identidad incorrecta" in (row.conclusion or "")
-    assert "credenciales del nodo sí llegaron al login" in safe["detail"]
+    assert "la credencial SAFE del nodo sí llegó al login" in safe["detail"]
 
 
 async def test_every_route_down_lists_the_attempts_and_leaves_the_state_unknown(

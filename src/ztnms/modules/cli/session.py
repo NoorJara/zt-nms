@@ -96,7 +96,8 @@ class CliSession:
                 if on_prompt is not None:
                     on_prompt(_buf)
                 break
-            if which == 3 or (which == 1 and sent_password):
+            # asked again for either after the password went out: rejected, never sent twice
+            if which == 3 or (which in (1, 2) and sent_password):
                 raise CliAuthError("autenticación rechazada")
             if which == 2 and telnet:
                 self.sent_credentials = True
@@ -131,8 +132,14 @@ class CliSession:
         finally:
             self.allowed_lines.discard(line)
 
-    async def close(self) -> None:
+    async def close(self, settle_s: float = 0.0) -> None:
+        """Send the profile's «quit» and close. With ``settle_s`` (a shared serial line) first wait,
+        that long at most, until the line shows the session ended: it closes or asks for a login."""
         with contextlib.suppress(Exception):  # closing is best effort
             # the only thing sent besides commands: the profile's own «quit», through the same gate
             await self.t.write(guard_line(self.spec, self.spec.quit, set()) + self.t.eol)
+            deadline = time.monotonic() + settle_s
+            said = ""
+            while time.monotonic() < deadline and not _USER_RE.search(said):
+                said += await self.t.read(min(0.5, max(0.05, deadline - time.monotonic())))
         await self.t.close()

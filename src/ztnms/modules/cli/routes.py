@@ -800,11 +800,19 @@ async def node_console_save(request: Request, db: DB, info: Operator, node_id: i
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     form = await _form(request)
-    before = {"console_server_id": node.console_server_id, "console_port": node.console_port}
+    before = {
+        "console_server_id": node.console_server_id,
+        "console_port": node.console_port,
+        "console_credential_id": node.console_credential_id,
+    }
     try:
         async with db.begin_nested():
             await console_inv.assign(
-                db, node, _int(form.get("console_server_id")), form.get("console_port")
+                db,
+                node,
+                _int(form.get("console_server_id")),
+                form.get("console_port"),
+                _int(form.get("console_credential_id")),
             )
     except console_inv.ConsoleError as exc:
         if form.get("next") == "inventory":
@@ -817,7 +825,11 @@ async def node_console_save(request: Request, db: DB, info: Operator, node_id: i
         request, db, "node.console_line", object_type="node", object_id=node.id,
         summary=f"Nodo {node.mgmt_ip}: línea de consola SAFE actualizada",
         before=before,
-        after={"console_server_id": node.console_server_id, "console_port": node.console_port},
+        after={
+            "console_server_id": node.console_server_id,
+            "console_port": node.console_port,
+            "console_credential_id": node.console_credential_id,
+        },
     )  # fmt: skip
     await db.commit()
     if form.get("next") == "inventory":

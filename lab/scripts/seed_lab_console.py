@@ -129,7 +129,7 @@ async def seed() -> None:
                     )
                 node.sys_name, node.profile_id, node.vendor = name, profile, vendor
                 await pool.set_chain(db, "node", node.id, [device_cred.id])
-                await console_inv.assign(db, node, servers[method].id, line)
+                await console_inv.assign(db, node, servers[method].id, line, device_cred.id)
                 if method == "ssh":
                     key = await asyncssh.get_server_host_key(CONSOLE_HOST, line)
                     assert key is not None
@@ -147,7 +147,7 @@ async def seed() -> None:
             first = (
                 await db.execute(select(Node).where(Node.mgmt_ip == "172.31.10.104"))
             ).scalar_one()
-            await console_inv.assign(db, first, servers["ssh"].id, 2001)
+            await console_inv.assign(db, first, servers["ssh"].id, 2001, device_cred.id)
             await trust_line(db, first, 2001)
             silent = [first]
             for name, ip, profile, line, method in DIAG:
@@ -167,7 +167,7 @@ async def seed() -> None:
                 node.sys_name, node.profile_id, node.vendor = name, profile, "Huawei"
                 await pool.set_chain(db, "node", node.id, [device_cred.id])
                 if line is not None:
-                    await console_inv.assign(db, node, servers["ssh"].id, line)
+                    await console_inv.assign(db, node, servers["ssh"].id, line, device_cred.id)
                     await trust_line(db, node, line)
                 if method == "ssh":
                     await trust_line(db, node, 22, host=ip)

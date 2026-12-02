@@ -343,7 +343,9 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         "alerting/alert.html",
         info,
         diagnosis=await diagnosis_store.for_alert(db, alert_id),
-        correlation=await correlation_gather.latest(db, alert_id),
+        correlation=await correlation_gather.latest(
+            db, alert_id, audits=_can(request, info, "core.audit.view")
+        ),
         why=why,
         closing=await condition.of_closed(db, alert) if alert.state == "resolved" else None,
         trap_proof=evidence,

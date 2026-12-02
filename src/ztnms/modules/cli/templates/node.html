@@ -44,8 +44,13 @@
         {% for s in console_servers %}<option value="{{ s.id }}"{% if node.console_server_id == s.id %} selected{% endif %}>{{ s.name }} ({{ s.host }})</option>{% endfor %}
       </select></label>
     <label>Puerto TCP de la línea <input name="console_port" type="number" min="1" max="65535" value="{{ node.console_port or '' }}"></label>
+    <label>Credencial SAFE
+      <select name="console_credential_id"><option value="">(sin asignar: no se lee por consola)</option>
+        {% for c in credentials %}<option value="{{ c.id }}"{% if node.console_credential_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select></label>
     <button type="submit">Guardar</button>
   </form>
+  <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es el del sysName del nodo.</p>
   {% if not console_servers %}<p class="muted small">Primero registre un servidor en Credenciales → Consolas SAFE.</p>{% endif %}
   {% endif %}
 </section>

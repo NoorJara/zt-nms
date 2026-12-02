@@ -4,6 +4,7 @@ each line it already notes (wake, login, command) gets the time, plus one when t
 the device's name is sent. It shows the order on the wire: the prompt left before any command arrived."""
 
 import asyncio
+import os
 import sys
 from datetime import UTC, datetime
 
@@ -23,6 +24,17 @@ def prompt(self: fc.LoggedShell) -> str:
     return text
 
 
+DELAY = float(os.environ.get("CMD_DELAY_S", "0"))  # a slow line, so that two requests overlap
+_handle = fc.LoggedShell.handle
+
+
+async def handle(self: fc.LoggedShell, raw: str) -> bool:
+    more = await _handle(self, raw)
+    await asyncio.sleep(DELAY)
+    return more
+
+
+fc.LoggedShell.handle = handle
 fc.note = note
 fc.LoggedShell.prompt = prompt
 sys.exit(asyncio.run(fc.main()))

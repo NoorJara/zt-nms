@@ -103,10 +103,18 @@ async def delete_server(db: AsyncSession, server: ConsoleServer) -> None:
     await db.flush()
 
 
-async def assign(db: AsyncSession, node: Node, server_id: int | None, port: object | None) -> None:
-    """Link ``node`` to a line, or clear the link (both empty). A line serves ONE node."""
+async def assign(
+    db: AsyncSession,
+    node: Node,
+    server_id: int | None,
+    port: object | None,
+    credential_id: int | None = None,
+) -> None:
+    """Link ``node`` to a line, or clear the link (both empty). A line serves ONE node.
+    ``credential_id`` is the one credential of this node's SAFE access (none = not readable)."""
     if server_id is None and (port is None or str(port).strip() == ""):
         node.console_server_id, node.console_port = None, None
+        node.console_credential_id = None
         await db.flush()
         return
     if server_id is None:
@@ -116,6 +124,8 @@ async def assign(db: AsyncSession, node: Node, server_id: int | None, port: obje
     if await db.get(ConsoleServer, server_id) is None:
         raise ConsoleError("El servidor de consolas elegido ya no existe.")
     number = parse_port(port)
+    if credential_id is not None and await db.get(CliCredential, credential_id) is None:
+        raise ConsoleError("La credencial SAFE elegida ya no existe.")
     other = (
         (
             await db.execute(
@@ -135,4 +145,5 @@ async def assign(db: AsyncSession, node: Node, server_id: int | None, port: obje
             f"{other.shown_name or other.mgmt_ip}."
         )
     node.console_server_id, node.console_port = server_id, number
+    node.console_credential_id = credential_id
     await db.flush()
