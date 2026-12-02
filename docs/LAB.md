@@ -312,6 +312,19 @@ correr si la base tiene nodos que no son ficticios. zt-nms lee con sesiones `REA
 cualquier sentencia que no sea de lectura.
 
 
+## Servidor de consolas simulado (`zt-lab-console`, ADR-094)
+
+Contenedor `zt-lab-console` (172.31.10.120, misma imagen que `zt-lab-cli`, entrada `fake_console.py`): **un puerto TCP por línea serie**, definidos en
+`lab/cli-sim/console-lines.conf`; 7001 (SSH) → `C1-24-XXX` (Huawei), 7002 (Telnet crudo) → `C2-07-YYY` (Cisco XE), 7003 (SSH) cableado al equipo equivocado
+(`C2-07-YYY`). Los equipos de `console-devices.conf` **solo existen tras su línea** (nada responde SNMP ni SSH en 172.31.10.104-106), y nacen *sin sesión*:
+callan hasta que alguien pulsa Enter y luego piden usuario y contraseña. SSH al servidor: `ztconsole` / `zt-lab-console-pass` (fixture). La clave SSH del servidor
+se conserva en el volumen `zt-lab-console-keys`. Su CLI es la de `fake_device` (mismas salidas sintéticas y mismo registro de rechazos en
+`/var/log/zt-lab-cli/forbidden.log`; `console.log` anota «wake» y «logout» de cada línea: una línea equivocada muestra «wake» sin «logout»).
+
+    docker compose -p zt-lab -f lab/docker-compose.lab.yml up -d --build zt-lab-console
+    uv run python lab/scripts/seed_lab_console.py      # servidores, 3 nodos y huellas en la base de DESARROLLO
+    scripts/test_browser_console.sh                    # Chromium, 1440 y 390 px
+
 ## Claves SSH del simulador CLI (`zt-lab-cli`)
 
 `zt-lab-cli` genera una clave de host **nueva en cada arranque**. Como zt-nms exige una clave verificada antes de enviar credenciales (ADR-050), los tests registran la clave del

@@ -11,6 +11,8 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 
 COPY fake_device.py /usr/local/bin/zt-lab-cli
 RUN chmod 0755 /usr/local/bin/zt-lab-cli
+# the simulated console server (zt-lab-console) imports the same device CLI
+COPY fake_device.py fake_console.py /opt/zt-lab/
 
 # devices.conf and the synthetic outputs are mounted read-only (/etc/zt-lab, /outputs).
 ENTRYPOINT ["python", "/usr/local/bin/zt-lab-cli"]

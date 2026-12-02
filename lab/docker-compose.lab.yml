@@ -70,6 +70,29 @@ services:
       retries: 6
       start_period: 10s
 
+  zt-lab-console:
+    # A simulated SAFE console server (ADR-094): one TCP port per serial line (7001 ssh, 7002 telnet, 7003 ssh
+    # wired to the wrong device). Behind each line a LOGGED-OUT device that exists nowhere else on the network.
+    build: ./cli-sim
+    image: zt-lab/cli-sim:1.0.0
+    container_name: zt-lab-console
+    restart: unless-stopped
+    entrypoint: ["python", "/opt/zt-lab/fake_console.py"]
+    volumes:
+      - ./cli-sim/console-devices.conf:/etc/zt-lab/console-devices.conf:ro
+      - ./cli-sim/console-lines.conf:/etc/zt-lab/console-lines.conf:ro
+      - ./cli-sim/outputs:/outputs:ro
+      - zt-lab-console-keys:/keys      # the server's SSH host key (made once, so the fingerprint is stable)
+    networks:
+      zt-lab-sim:
+        ipv4_address: 172.31.10.120
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/zt-lab-console.ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   zt-lab-topo:
     # The INTERCONNECTED lab (SNMP + SSH/Telnet of 8 nodes in one container, so a node answers both on the
     # same IP): PE-RAN, ATN/ACSR, R6K and transport nodes linked by LLDP, one isolated node. Generated from
@@ -128,6 +151,8 @@ services:
 volumes:
   zt-lab-neo4j-data:
     name: zt-lab-neo4j-data
+  zt-lab-console-keys:
+    name: zt-lab-console-keys
   zt-lab-topo-keys:
     name: zt-lab-topo-keys
   zt-lab-topo-state:

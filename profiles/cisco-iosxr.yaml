@@ -96,6 +96,7 @@ cli:
   session_setup: ["terminal length 0"]
   allowed:
     version:         {command: "show version", why: "software version and platform"}
+    cpu:                {command: "show processes cpu", web: false, uses: [live], why: "CPU use, one minute (read on demand by the chat)", value: {metric: cpu, label: "CPU (1 min)", unit: "%", regex: 'one minute: (?P<value>\d+(?:\.\d+)?)%'}}
     lldp_neighbors:  {command: "show lldp neighbors detail", parser: cisco_iosxr.lldp_neighbor, why: "LLDP neighbours (detail)"}
     lldp_neighbor_brief: {command: "show lldp neighbors", why: "LLDP neighbours (summary)"}
     interfaces_brief: {command: "show interfaces brief", why: "state of every interface"}

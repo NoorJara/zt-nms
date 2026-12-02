@@ -199,6 +199,7 @@ cli:
   session_setup: ["screen-length 0 temporary"]
   allowed:
     version:            {command: "display version", why: "software version and model"}
+    cpu:                {command: "display cpu-usage", web: false, uses: [live], why: "CPU use, one minute (read on demand by the chat)", value: {metric: cpu, label: "CPU (1 min)", unit: "%", regex: 'one minute: (?P<value>\d+(?:\.\d+)?)%'}}
     device:             {command: "display device", why: "boards and their status"}
     interface_brief:    {command: "display interface brief", why: "state and errors of every interface"}
     lldp_neighbors:     {command: "display lldp neighbor", parser: huawei_vrp.lldp_neighbor, why: "LLDP neighbours (detail per port)"}

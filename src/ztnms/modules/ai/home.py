@@ -37,6 +37,7 @@ SOURCE_LABELS = {
     "poll.none": "registro de sondeos",
     "trap.last": "trap recibido",
     "node.mon_status": "estado de sondeo del nodo",
+    "console.read": "lectura por consola SAFE",
 }
 SOURCE_PAGES = {
     "alert": "/m/alerting/",
@@ -165,6 +166,7 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         if body.mode == "agent"
         else None
     )
+    ctx.actor = web_audit.actor(request)
     report = await chat.answer(ctx, backend, choice, body)
     await audit.record(
         db,

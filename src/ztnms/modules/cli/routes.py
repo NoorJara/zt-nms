@@ -16,11 +16,13 @@ from sqlalchemy.exc import IntegrityError
 
 from ztnms.core import auth, ssh_hostkey_import, ssh_hostkeys
 from ztnms.core import cli_credentials as pool
+from ztnms.core import console as console_inv
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.models import (
     CliCredential,
     CliCredentialLink,
+    ConsoleServer,
     Node,
     Site,
     SnmpCredential,
@@ -95,6 +97,64 @@ async def picker(request: Request, db: DB, info: Operator, q: str = "") -> Respo
 @pages.get("/credentials")
 async def credentials(request: Request, db: DB, info: Admin) -> Response:
     return await _credentials_page(request, db, info)
+
+
+async def _consoles_page(
+    request: Request, db: DB, info: auth.SessionInfo, *, status_code: int = 200, **ctx: Any
+) -> Response:
+    servers = list((await db.execute(select(ConsoleServer).order_by(ConsoleServer.name))).scalars())
+    creds = list((await db.execute(select(CliCredential).order_by(CliCredential.name))).scalars())
+    lines = {s.id: await console_inv.lines_of(db, s.id) for s in servers}
+    return render(
+        request, "cli/consoles.html", info, servers=servers, credentials=creds, lines=lines,
+        status_code=status_code, **ctx,
+    )  # fmt: skip
+
+
+@pages.get("/consoles")
+async def consoles(request: Request, db: DB, info: Admin) -> Response:
+    return await _consoles_page(request, db, info)
+
+
+@pages.post("/consoles", dependencies=[CSRF])
+async def console_save(request: Request, db: DB, info: Admin) -> Response:
+    form = await _form(request)
+    server = await db.get(ConsoleServer, int(form["id"])) if form.get("id", "").isdigit() else None
+    try:
+        async with db.begin_nested():
+            saved = await console_inv.save_server(
+                db, server=server, name=form.get("name", ""), host=form.get("host", ""),
+                method=form.get("method", ""), credential_id=_int(form.get("credential_id")),
+                note=form.get("note", ""),
+            )  # fmt: skip
+    except console_inv.ConsoleError as exc:
+        return await _consoles_page(request, db, info, error=str(exc), form=form, status_code=400)
+    await audit_action(
+        request, db, "console_server.save", object_type="console_server", object_id=saved.id,
+        summary=f"Servidor de consolas {saved.name} ({saved.method}) guardado",
+        after={"host": saved.host, "method": saved.method},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse("/m/cli/consoles?saved=1", status_code=303)
+
+
+@pages.post("/consoles/{server_id}/delete", dependencies=[CSRF])
+async def console_delete(request: Request, db: DB, info: Admin, server_id: int) -> Response:
+    server = await db.get(ConsoleServer, server_id)
+    if server is None:
+        raise HTTPException(404, "Servidor de consolas no encontrado.")
+    name = server.name
+    try:
+        async with db.begin_nested():
+            await console_inv.delete_server(db, server)
+    except console_inv.ConsoleError as exc:
+        return await _consoles_page(request, db, info, error=str(exc), status_code=400)
+    await audit_action(
+        request, db, "console_server.delete", object_type="console_server", object_id=server_id,
+        summary=f"Servidor de consolas {name} borrado",
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse("/m/cli/consoles?saved=1", status_code=303)
 
 
 @pages.get("/credentials/new")
@@ -318,6 +378,9 @@ async def node_page(
         can_edit=can_edit,
         menu=menu,
         has_spec=spec is not None,
+        console_servers=list(
+            (await db.execute(select(ConsoleServer).order_by(ConsoleServer.name))).scalars()
+        ),
         hostkeys=await ssh_hostkeys.node_keys(db, node.id),
         hk_state=(await ssh_hostkeys.states(db, [node.id])).get(node.id),
         is_admin=UserRole(info.user.role).at_least(state.permissions["cli.manage"]),
@@ -420,7 +483,11 @@ async def hostkey_observe(request: Request, db: DB, info: Admin, node_id: int) -
 
 async def _accepted(request: Request, db: Any, node: Node, row: SshHostKey) -> int:
     """After a key was trusted: its alert closes and the LLDP that waited for the identity retries."""
-    await hostkey_alerts.close_alert(db, node.id, str(node.mgmt_ip), row.port, "admin")
+    host = str(node.mgmt_ip)
+    server = await db.get(ConsoleServer, node.console_server_id) if node.console_server_id else None
+    if server is not None and row.port == node.console_port:
+        host = server.host  # the key of a SAFE line is the console server's, seen on that port
+    await hostkey_alerts.close_alert(db, node.id, host, row.port, "admin")
     return await ssh_hostkeys.retry_identity_pending(
         db, get_state(request).modules.pipeline_stages, [node.id]
     )
@@ -721,6 +788,34 @@ async def node_access_save(request: Request, db: DB, info: Operator, node_id: in
     )
     await db.commit()
     return RedirectResponse(f"/m/cli/nodes/{node.id}?saved=1", status_code=303)
+
+
+@pages.post("/nodes/{node_id}/console", dependencies=[CSRF])
+async def node_console_save(request: Request, db: DB, info: Operator, node_id: int) -> Response:
+    """The SAFE console line of a node: server and TCP port (both or none)."""
+    state = get_state(request)
+    if not UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]):
+        raise HTTPException(403, "Sin permiso para editar el inventario.")
+    node = await db.get(Node, node_id, with_for_update=True)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = await _form(request)
+    before = {"console_server_id": node.console_server_id, "console_port": node.console_port}
+    try:
+        async with db.begin_nested():
+            await console_inv.assign(
+                db, node, _int(form.get("console_server_id")), form.get("console_port")
+            )
+    except console_inv.ConsoleError as exc:
+        return await node_page(request, db, info, node, console_error=str(exc), status_code=400)
+    await audit_action(
+        request, db, "node.console_line", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: línea de consola SAFE actualizada",
+        before=before,
+        after={"console_server_id": node.console_server_id, "console_port": node.console_port},
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(f"/m/cli/nodes/{node.id}?console_saved=1#consola", status_code=303)
 
 
 # --- bulk credentials and access (ADR-070) ------------------------------------------------------

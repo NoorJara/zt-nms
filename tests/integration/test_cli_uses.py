@@ -155,6 +155,8 @@ def test_the_uses_of_every_profile_follow_the_command_and_can_be_widened_or_narr
             uses = cmd.resolved_uses
             if cmd.params:
                 assert uses == {"console"}, key  # a command with parameters is only for the console
+            elif cmd.value:
+                assert uses == {"live"}, key  # a value read on demand (chat, SAFE console): ADR-094
             elif cmd.parser:
                 seen_parser = True
                 assert uses == {"console", "discovery"}, key  # a collector's command: not an item
@@ -170,7 +172,8 @@ def test_the_uses_of_every_profile_follow_the_command_and_can_be_widened_or_narr
     assert AllowedCommand(**base, web=False).resolved_uses == {"item"}
     assert AllowedCommand(
         **base, parser="x.y", uses=["console", "item", "discovery"]
-    ).resolved_uses == set(USES)  # widened on purpose
+    ).resolved_uses == {"console", "item", "discovery"}  # widened on purpose
+    assert "live" in USES  # the on-demand use exists but is never granted by default
     with pytest.raises(ValidationError):
         AllowedCommand(**base, uses=["console", "ssh"])
     with pytest.raises(ValidationError, match="only for the console"):

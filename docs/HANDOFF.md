@@ -29,6 +29,30 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Consola SAFE (ADR-094), en desarrollo y en revisión (2026-12-02)
+
+Vigente para la revisión de desarrollo; **sin empaquetar, sin versión, sin tag**. Migración **0039** (aditiva): `make migrate`. `ZTNMS_MODULES` no cambia.
+
+- **Lo que se pidió:** escribir «CPU del nodo C1-24-XXX» en el chat general, incluso con cero alarmas; si la gestión habitual no responde, leer por la consola
+  SAFE habilitada para ese nodo, verificar la identidad y mostrar valor, hora y vía.
+- **Lo que había:** nada de SAFE (solo `safe_ip`, informativa). Se construyó: servidores de consola + línea por nodo, lectura `live` del perfil,
+  verificación de identidad (huella SSH por nodo y línea + prompt con el nombre del nodo), intención del chat y simulador. Diseño y límites: ADR-094.
+- **Se eligió** (aprobado): puerto TCP por línea, SSH con huella verificada y Telnet.
+- **Desarrollo:** `make up` con 0039 aplicada; datos del laboratorio con `lab/scripts/seed_lab_console.py` (servidores `lab-consola-ssh` y `lab-consola-telnet`, nodos
+  `C1-24-XXX`, `C2-07-YYY`, `C3-99-ZZZ`). Retorno: imagen `zt-nms:dev-c0ce7d3`; para volver hay que **bajar 0039 antes** (`alembic downgrade 0038`) o dejar la base: la
+  imagen anterior ignora las columnas nuevas pero sus pruebas de migración fallarían.
+- **Demostrado en Chromium (1440 y 390 px, `:8480`, 23 comprobaciones, 0 fallos, `scripts/test_browser_console.sh`):** «CPU del nodo C1-24-XXX» → 17 % por consola SAFE
+  `lab-consola-ssh` línea 7001, con hora UTC y comando; `C2-07-YYY` → 7 % por Telnet, línea 7002; `C3-99-ZZZ` (línea cableada a otro equipo) → **sin valor**: «no respondió como ese
+  equipo» y el prompt visto. `forbidden.log` del simulador vacío; `console.log` muestra «wake» sin «logout» en la línea equivocada (no se envió ni «quit»).
+- **Pruebas:** 21 unitarias nuevas, 8 de integración contra el simulador (Telnet, SSH sin y con huella aceptada, línea equivocada, chat con gestión caída, con gestión viva y sin línea) y 1 web.
+  Ajustada `test_cli_uses` (el uso `live` existe pero no se concede por defecto). Suite completa: ver el último punto de esta sección.
+- **Falta validar en hardware real** (detalle en ADR-094): el servidor de consolas de la red y cómo presenta la línea, cómo se despierta y se cierra una línea real, el login del equipo
+  por consola, la **salida real** de `display cpu-usage`/`show processes cpu`, el hostname del prompt frente al `sysName`, y los tiempos con una línea serie lenta. **Riesgo
+  decidido:** las credenciales del nodo llegan al login del equipo que esté tras la línea antes de poder comprobar su nombre.
+- **Fuera de esta ronda:** otras magnitudes (memoria, temperatura), lectura por consola desde el MCP o desde la ficha del nodo, alta de líneas por importación CSV, alerta cuando una línea
+  falla, empaquetado y autodiagnóstico.
+- **Suite completa: PASS**, `make test` código 0 sobre el árbol de este commit (2026-12-02, 30 min 15 s): **1521 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas**. Evidencia `dist/proofs/safe-console/` (`make-test.log`, `exit-code`, tiempos).
+
 ## Importar nodos sin PRTG, en desarrollo y en revisión (2026-12-01, `1f98aea`)
 
 Vigente para la revisión de desarrollo; sin empaquetar. Solo interfaz y una prueba; sin migración.

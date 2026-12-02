@@ -1,0 +1,4 @@
+CPU utilization for one minute: 9%; five minutes: 8%; fifteen minutes: 8%
+
+PID    1Min    5Min   15Min Process
+1      0%      0%      0% init

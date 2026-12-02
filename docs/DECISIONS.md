@@ -1847,3 +1847,41 @@ hubo algo que leer, así que con un ítem cada 300 s el aviso aparecía unas dos
 
 **Límites.** Depende del worker (colector, evaluador y ntfy): si cae, no hay aviso. Si tras volver el poller el equipo sigue sin responder,
 el incidente continúa abierto porque no hay muestra que confirme la recuperación. Un ítem reactivado se fecha desde que el colector lo ve.
+
+## ADR-094 — Consola SAFE: leer un valor por la línea serie cuando la gestión habitual no responde (2026-12-02)
+
+Etapa que ADR-089 dejó fuera («consola SAFE»). Solo desarrollo y laboratorio; migración 0039 (aditiva, reversible).
+
+1. **Modelo.** Un *servidor de consolas* (`console_server`: nombre, dirección, método `ssh`|`telnet`, credencial del servidor si es SSH) expone **un
+   puerto TCP por línea serie**. El nodo guarda servidor y puerto (`node.console_server_id`, `node.console_port`, ambos o ninguno; una línea sirve
+   a **un** nodo). Se administra en Credenciales → «Consolas SAFE» (admin) y en «CLI» del nodo (permiso de editar inventario). `safe_ip` sigue siendo
+   informativa y no interviene.
+2. **Cuándo se usa.** Pregunta simple por un valor en el chat general («CPU del nodo X», con o sin alarmas). Si la gestión habitual responde
+   (estado «up»/«warning» con chequeo reciente), se contesta con el último valor guardado del monitoreo y **no se abre ninguna línea**. Si no
+   responde y el nodo tiene línea, se hace **una** lectura por consola. Sin línea, o sin permiso `cli.run`, se dice y se muestra, rotulado como
+   anterior, el último valor guardado. Una pregunta que además nombra alarmas, interfaces, OSPF o traps sigue el flujo de siempre.
+3. **Qué se envía.** Solo la clave `live` del perfil del equipo (`cpu` en Huawei VRP, Cisco IOS XE e IOS XR): un comando `display`/`show` sin parámetros, por la
+   misma compuerta de todos los usos CLI (`check_use(key, "live")`, lista cerrada, `guard_line`). El perfil dice cómo sacar el número (`value.regex`
+   con un grupo `value`); `live` y `value` van siempre juntos y una clave `live` no sirve a la consola web, a un ítem ni al discovery.
+4. **Identidad antes de leer.** Por SSH, la huella del servidor de consolas se verifica **por nodo y línea** con la misma maquinaria de ADR-050
+   (`ssh_host_key.node_id` + `port` = puerto de la línea; «Confiar y continuar» en «CLI» del nodo, que rotula la clave como del servidor). Telnet no tiene identidad
+   (rotulado «texto plano»). Después se despierta la línea con Enter y el **prompt de exec debe traer el nombre del nodo** (su `sysName`, o el nombre del operador
+   si nunca se descubrió; como palabra completa): si trae otro, o la línea muestra un prompt de otra familia, la lectura se detiene, **no se envía ningún
+   comando ni «quit»**, no se muestra ningún valor y se dice qué prompt se vio.
+5. **Qué muestra.** Valor, hora UTC de la lectura, vía («consola SAFE «servidor» · línea N (método)») y el comando; confianza «Confirmado» solo con la lectura fresca; y que el valor
+   **no pasó por el monitoreo ni se guardó como muestra**. Cada intento queda en la auditoría (`console.read`: servidor, línea, clave, resultado, segundos; nunca credenciales).
+   La cabecera del chat deja de decir «no consulta equipos» y explica este único caso.
+
+**Límites conocidos (decididos, no ocultos).**
+- Las credenciales CLI del nodo se envían al **login del equipo que esté tras la línea** antes de poder leer su prompt, porque una consola serie no
+  muestra el nombre hasta entrar. Una línea mal cableada a un equipo con las mismas credenciales las recibe. Se mitiga con: línea única por nodo, huella
+  verificada del servidor, tiempo de espera corto y rechazo sin comandos. Con credenciales distintas por equipo el riesgo es solo de rechazo.
+- Una línea ocupada por otra sesión (o ya autenticada por otro usuario) no se arrebata: la lectura falla con el motivo.
+- Solo `cpu` y tres perfiles; añadir otra magnitud es añadir una clave `live` al perfil y su palabra a `ai/live.py` (lista cerrada).
+
+**Falta validar en hardware real** (nada de esto se pudo comprobar con el simulador): (1) qué servidor de consolas es el de la red y cómo
+presenta la línea (puerto por línea vs usuario `usuario:línea`; si usa Telnet crudo, RFC 2217 o banner propio); (2) cómo se despierta
+y se cierra una línea real (Enter, `quit`/`exit`, tiempos de inactividad, ¿la línea queda abierta para otro?); (3) el login del equipo por consola (¿pide usuario? ¿hay
+`enable`? ¿paginación por defecto?); (4) la **salida real** de `display cpu-usage` / `show processes cpu` de cada versión, porque las del simulador se escribieron
+para zt-nms (la regex busca «one minute: N%»); (5) que el prompt real lleve el hostname tal como el `sysName`; (6) que SSH al servidor use el algoritmo de clave que
+la verificación pide; (7) el efecto de leer por una línea serie lenta (tiempo de espera de 10 s por etapa).

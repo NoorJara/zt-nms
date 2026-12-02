@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Consolas SAFE{% endblock %}
+{% block content %}
+<h1>Credenciales</h1>
+{% set credential_tab = "consoles" %}
+{% include "_credential_tabs.html" %}
+<h2>Servidores de consola SAFE</h2>
+<p class="muted">Un servidor de consolas expone <strong>un puerto TCP por línea serie</strong>. Aquí se registra el servidor; la línea de cada
+  nodo (servidor y puerto) se asigna en «CLI» del nodo. Cuando la gestión habitual de un nodo no responde, zt-nms puede leer <strong>un valor</strong>
+  por su línea, con un comando de solo lectura del perfil, y solo después de comprobar que el prompt de la línea es el del nodo. Por SSH la
+  identidad del servidor se acepta una vez por nodo y línea; por Telnet la línea no tiene identidad
+  <span class="badge-err" title="Telnet viaja en texto plano">texto plano</span>.</p>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">Cambios guardados.</p>{% endif %}
+<section class="card">
+  <h2>Nuevo servidor</h2>
+  <form method="post" action="/m/cli/consoles" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Nombre <input name="name" required maxlength="80" value="{{ (form or {}).get('name', '') }}"></label>
+    <label>Dirección <input name="host" required maxlength="253" placeholder="IP o nombre" value="{{ (form or {}).get('host', '') }}"></label>
+    <label>Método
+      <select name="method">{% for m in ('ssh', 'telnet') %}<option value="{{ m }}"{% if (form or {}).get('method') == m %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
+    <label>Credencial del servidor (SSH)
+      <select name="credential_id"><option value="">(sin credencial)</option>{% for c in credentials %}<option value="{{ c.id }}">{{ c.name }} ({{ c.username }})</option>{% endfor %}</select></label>
+    <label>Nota <input name="note" maxlength="200" value="{{ (form or {}).get('note', '') }}"></label>
+    <button type="submit" class="primary">Guardar</button>
+  </form>
+</section>
+<section class="card table-wrap">
+  {% if servers %}
+  <table class="table">
+    <thead><tr><th>Nombre</th><th>Dirección</th><th>Método</th><th>Líneas asignadas</th><th></th></tr></thead>
+    <tbody>{% for s in servers %}<tr>
+      <td>{{ s.name }}{% if s.note %}<br><span class="muted small">{{ s.note }}</span>{% endif %}</td>
+      <td><code>{{ s.host }}</code></td>
+      <td>{{ s.method }}{% if s.method == 'telnet' %} <span class="badge-err">texto plano</span>{% endif %}</td>
+      <td>{% for n in lines[s.id] %}<a href="/m/cli/nodes/{{ n.id }}#consola">{{ n.console_port }} · {{ n.shown_name or n.mgmt_ip }}</a>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">ninguna</span>{% endfor %}</td>
+      <td><form method="post" action="/m/cli/consoles/{{ s.id }}/delete"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger"{% if lines[s.id] %} disabled title="Quite primero las líneas asignadas"{% endif %}>Borrar</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">Aún no hay servidores de consolas.</p>{% endif %}
+</section>
+{% endblock %}

@@ -29,6 +29,7 @@ from ztnms.modules.ai import (
     briefing,
     diagnosis,
     engine,
+    live,
     reach,
     safety,
     tools,
@@ -683,6 +684,15 @@ async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: C
     """The agent's answer when asked for and available; otherwise the rules, saying why."""
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
+    if (
+        choice.node is not None
+        and choice.alert is None
+        and choice.ospf is None
+        and choice.intent is None
+    ):
+        metric = live.metric_asked(ask.question)
+        if metric is not None:  # «CPU del nodo X»: a named value, even with zero alarms
+            return await live.answer(ctx, choice.node, metric)
     if choice.alert is not None and choice.ospf is None:
         asked = choice.intent
         rest = diagnosis.asks_rest(ask.question)

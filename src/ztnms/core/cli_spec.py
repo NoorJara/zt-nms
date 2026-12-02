@@ -24,7 +24,9 @@ PAGING_COMMANDS = frozenset({"screen-length 0 temporary", "terminal length 0"})
 READ_VERBS = frozenset({"display", "show"})
 # What a command may be used FOR (audit #2): the web console, an item the poller reads, or a
 # collector of the discovery (LLDP). Enforced by ``cli.service`` before any connection is opened.
-USES = ("console", "item", "discovery")
+# ``live``: a single value the chat asks for on demand (``AllowedCommand.value``), also over a SAFE
+# console line when the usual management path is down (ADR-094).
+USES = ("console", "item", "discovery", "live")
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{1,47}$")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -42,6 +44,44 @@ def _regex(value: str) -> str:
     return value
 
 
+class ValueSpec(BaseModel):
+    """How to read ONE number out of a command's output: ``regex`` has a group named ``value``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    metric: str  # the closed word the chat maps a question to, e.g. "cpu"
+    label: str
+    unit: str = ""
+    regex: str
+
+    @field_validator("metric")
+    @classmethod
+    def _metric(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{1,31}", value):
+            raise ValueError(f"invalid metric word {value!r}")
+        return value
+
+    @field_validator("regex")
+    @classmethod
+    def _regex(cls, value: str) -> str:
+        try:
+            pattern = re.compile(value)
+        except re.error as exc:
+            raise ValueError(f"invalid regex {value!r}: {exc}") from None
+        if "value" not in pattern.groupindex:
+            raise ValueError("the regex needs a group named 'value'")
+        return value
+
+    def extract(self, output: str) -> float | None:
+        found = re.search(self.regex, output)
+        if found is None:
+            return None
+        try:
+            return float(found.group("value"))
+        except (TypeError, ValueError):
+            return None
+
+
 class AllowedCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -56,6 +96,8 @@ class AllowedCommand(BaseModel):
     # parser reads it (a collector's command is not something to point a regex at). Say it
     # explicitly (``uses: [console, item, discovery]``) to widen or narrow it.
     uses: list[str] | None = None
+    # A number the command yields (what ``live`` reads). Only for commands without parameters.
+    value: ValueSpec | None = None
 
     @field_validator("uses")
     @classmethod
@@ -133,7 +175,9 @@ class CliSpec(BaseModel):
             for name, ptype in item.params.items():
                 if ptype not in PARAM_TYPES:
                     raise ValueError(f"{key}: unknown parameter type {ptype!r} for {name!r}")
-            if item.params and {"item", "discovery"} & item.resolved_uses:
+            if ("live" in item.resolved_uses) != (item.value is not None):
+                raise ValueError(f"{key}: «live» and «value» go together")
+            if item.params and ({"item", "discovery", "live"} & item.resolved_uses):
                 raise ValueError(f"{key}: a command with parameters is only for the console")
         return self
 

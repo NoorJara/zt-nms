@@ -59,6 +59,7 @@ class Ctx:
     node_id: int | None = None
     scope_words: str = "toda la red"  # how that scope is said in a sentence
     alert_filter: AlertFilter | None = None  # the operator's filter: the alerts tool keeps it
+    actor: Any = None  # who asks (audit of a console read); None: the system
     _n: int = 0
 
     def can(self, permission: str) -> bool:
@@ -758,6 +759,7 @@ TOOLS: dict[str, Spec] = {
         Spec("impact", "topology.view", "topology", "Impacto por enlaces LLDP"),
         Spec("ospf", "topology.view", "topology", "OSPF y ruta alternativa"),
         Spec("transport", "datasources.view", "datasources", "Transporte (grafo externo)"),
+        Spec("console", "cli.run", "cli", "Consola SAFE (lectura)"),
         Spec("docs", "core.documents.view", None, "Documentación (RAG)"),
     )
 }

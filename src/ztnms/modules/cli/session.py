@@ -43,6 +43,7 @@ class CliSession:
         self._config = re.compile(spec.config_prompt_regex)
         self._more = re.compile(spec.more_regex)
         self._on_send = on_send
+        self.last_text = ""  # what the device had shown when a read gave up (for the console)
 
     async def _read_until(self, patterns: list[re.Pattern[str]], wait_s: float) -> tuple[int, str]:
         """Read until one pattern matches the end of the buffer. Answers paging prompts."""
@@ -66,16 +67,33 @@ class CliSession:
             for i, pat in enumerate(patterns):
                 if pat.search(buf):
                     return i, buf
+        self.last_text = buf
         raise CliError(f"no answer within {wait_s:.0f} s")
 
-    async def login(self, username: str, password: str, *, telnet: bool) -> None:
-        """Wait for the exec prompt. SSH is already authenticated; Telnet asks user and password."""
+    async def login(
+        self,
+        username: str,
+        password: str,
+        *,
+        telnet: bool,
+        wake: bool = False,
+        on_prompt: Callable[[str], None] | None = None,
+    ) -> None:
+        """Wait for the exec prompt. SSH is already authenticated; Telnet asks user and password.
+
+        A serial line (SAFE console, ADR-094) says nothing until someone presses Enter: ``wake``
+        sends one. ``on_prompt`` sees the text up to the exec prompt BEFORE anything else is sent
+        (it may raise to stop the session)."""
         sent_password = False
+        if wake:
+            await self.t.write(self.t.eol)
         for _ in range(4):
             which, _buf = await self._read_until(
                 [self._prompt, _PASS_RE, _USER_RE, _FAIL_RE], self.login_timeout
             )
             if which == 0:
+                if on_prompt is not None:
+                    on_prompt(_buf)
                 break
             if which == 3 or (which == 1 and sent_password):
                 raise CliAuthError("autenticación rechazada")

@@ -188,6 +188,25 @@ class CliCredential(Base):
     )
 
 
+class ConsoleServer(Base):
+    """A console (terminal) server of the SAFE network: one TCP port per serial line (ADR-094).
+
+    ``method`` is how zt-nms reaches a line: ``ssh`` (the server authenticates with ``credential``,
+    its host key is verified per node and line) or ``telnet`` (a raw reverse-Telnet line)."""
+
+    __tablename__ = "console_server"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    host: Mapped[str] = mapped_column(String(255))
+    method: Mapped[str] = mapped_column(String(8))  # ssh | telnet
+    credential_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cli_credential.id", ondelete="SET NULL")
+    )
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CliCredentialLink(Base):
     """Ordered use of named CLI credential sets by a node, a site or the default (ADR-034).
 
@@ -337,6 +356,12 @@ class Node(Base):
     )  # ATN | ACSR | R6K | PE | OTRO: informs and filters, no template
     cli_method: Mapped[str | None] = mapped_column(String(8))
     cli_port: Mapped[int | None] = mapped_column(Integer)
+    # SAFE console (ADR-094): the console server this node's serial line hangs from and the TCP
+    # port of that line. Both or none.
+    console_server_id: Mapped[int | None] = mapped_column(
+        ForeignKey("console_server.id", ondelete="SET NULL"), index=True
+    )
+    console_port: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
     # Reachability (ADR-033 D1): up | down | warning | unmonitored. Written by the status check.
     mon_status: Mapped[str] = mapped_column(

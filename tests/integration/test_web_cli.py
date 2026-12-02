@@ -380,3 +380,116 @@ def test_web_console_optics_commands_with_a_typed_interface(settings_clean: Sett
         assert cli_lab.forbidden_log() == ""
     finally:
         run(_lab_clean(settings))
+
+
+def test_console_servers_and_the_line_of_a_node_through_the_web(settings_clean: Settings) -> None:
+    """SAFE console (ADR-094): register a server, give a node a line, and the errors are clean."""
+    settings = settings_clean
+    admin = make_user(settings, UserRole.ADMIN, tag="conadm")
+    viewer = make_user(settings, UserRole.VIEWER, tag="conview")
+    name = f"{PREFIX}safe-1"
+    with client_for(settings, MODULES) as client:
+        csrf = login(client, admin)
+        r = client.post(
+            "/inventory/pops",
+            data={
+                "name": f"{PREFIX}consite",
+                "nemonico": mnemo(f"{PREFIX}consite"),
+                "csrf_token": csrf_from(client.get("/inventory/pops").text),
+            },
+        )
+        assert r.status_code == 303
+        # a server by SSH needs its credential; a bad address is a clean error
+        r = client.post(
+            "/m/cli/consoles",
+            data={"name": name, "host": "10.1.1.1", "method": "ssh", "csrf_token": csrf},
+        )
+        assert r.status_code == 400
+        assert "credencial" in r.text
+        r = client.post(
+            "/m/cli/consoles",
+            data={"name": name, "host": "bad host!", "method": "telnet", "csrf_token": csrf},
+        )
+        assert r.status_code == 400
+        assert "dirección" in r.text.lower()
+        r = client.post(
+            "/m/cli/consoles",
+            data={"name": name, "host": "198.18.0.9", "method": "telnet", "csrf_token": csrf},
+        )
+        assert r.status_code == 303, r.text
+        page = client.get("/m/cli/consoles")
+        assert name in page.text
+        assert "198.18.0.9" in page.text
+        assert "texto plano" in page.text
+        server_id = int(re.search(r"/m/cli/consoles/(\d+)/delete", page.text)[1])  # type: ignore[index]
+
+        async def node_id() -> int:
+            engine = create_engine(settings, pool_size=1)
+            try:
+                async with create_session_factory(engine)() as db:
+                    from ztnms.core import inventory as inv
+                    from ztnms.core.models import Site
+
+                    site = (
+                        await db.execute(select(Site).where(Site.name == f"{PREFIX}consite"))
+                    ).scalar_one()
+                    node = await inv.create_node(
+                        db, mgmt_ip="198.18.78.1", site_id=site.id, role=inv.NodeRole.PE
+                    )
+                    await db.commit()
+                    return node.id
+            finally:
+                await engine.dispose()
+
+        nid = run(node_id())
+        node_page = client.get(f"/m/cli/nodes/{nid}")
+        assert "Consola SAFE" in node_page.text
+        assert "Sin línea asignada" in node_page.text
+        for form, needle in (
+            ({"console_server_id": str(server_id), "console_port": ""}, "puerto"),
+            ({"console_server_id": str(server_id), "console_port": "70000"}, "entre 1 y 65535"),
+            ({"console_server_id": "", "console_port": "7001"}, "Elija el servidor"),
+        ):
+            r = client.post(f"/m/cli/nodes/{nid}/console", data={**form, "csrf_token": csrf})
+            assert r.status_code == 400
+            assert needle in r.text, (form, r.text[:300])
+        r = client.post(
+            f"/m/cli/nodes/{nid}/console",
+            data={"console_server_id": str(server_id), "console_port": "7001", "csrf_token": csrf},
+        )
+        assert r.status_code == 303, r.text
+        shown = client.get(f"/m/cli/nodes/{nid}")
+        assert "Línea <strong>7001</strong>" in shown.text
+        assert name in shown.text
+        # a server with lines cannot be deleted
+        r = client.post(f"/m/cli/consoles/{server_id}/delete", data={"csrf_token": csrf})
+        assert r.status_code == 400
+        assert "cuelgan" in r.text
+        # clearing the line frees it
+        r = client.post(
+            f"/m/cli/nodes/{nid}/console",
+            data={"console_server_id": "", "console_port": "", "csrf_token": csrf},
+        )
+        assert r.status_code == 303
+        r = client.post(f"/m/cli/consoles/{server_id}/delete", data={"csrf_token": csrf})
+        assert r.status_code == 303
+        # viewers cannot manage servers
+        client.cookies.clear()
+        login(client, viewer)
+        assert client.get("/m/cli/consoles").status_code == 403
+
+    async def audit_text() -> str:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                rows = await db.execute(
+                    select(AuditLog.action).where(
+                        AuditLog.action.in_(["console_server.save", "node.console_line"])
+                    )
+                )
+                return " ".join(rows.scalars())
+        finally:
+            await engine.dispose()
+
+    assert "console_server.save" in run(audit_text())
+    assert "node.console_line" in run(audit_text())

@@ -28,6 +28,27 @@
   </form>
   {% endif %}
 </section>
+<section class="card" id="consola">
+  <h2>Consola SAFE</h2>
+  {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
+  {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Línea de consola guardada.</p>{% endif %}
+  {% set cs = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
+  {% if cs %}<p>Línea <strong>{{ node.console_port }}</strong> de <strong>{{ cs.name }}</strong> <span class="muted small">({{ cs.host }}, {{ cs.method }})</span>.
+    Si la gestión habitual no responde, el chat puede leer un valor por esta línea tras comprobar que el prompt es el de este nodo.</p>
+  {% else %}<p class="muted">Sin línea asignada: si la gestión habitual no responde, no hay lectura por consola.</p>{% endif %}
+  {% if can_edit %}
+  <form method="post" action="/m/cli/nodes/{{ node.id }}/console" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Servidor de consolas
+      <select name="console_server_id"><option value="">(ninguno)</option>
+        {% for s in console_servers %}<option value="{{ s.id }}"{% if node.console_server_id == s.id %} selected{% endif %}>{{ s.name }} ({{ s.host }})</option>{% endfor %}
+      </select></label>
+    <label>Puerto TCP de la línea <input name="console_port" type="number" min="1" max="65535" value="{{ node.console_port or '' }}"></label>
+    <button type="submit">Guardar</button>
+  </form>
+  {% if not console_servers %}<p class="muted small">Primero registre un servidor en Credenciales → Consolas SAFE.</p>{% endif %}
+  {% endif %}
+</section>
 <section class="card" id="identidad">
   <h2>Identidad SSH</h2>
   {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
@@ -44,7 +65,9 @@
     {% else %}<p><strong>Clave SSH nueva.</strong> Este equipo presentó la siguiente clave. Si es el equipo que espera, confíe en ella y continúe.</p>{% endif %}
     <dl class="small">
       <dt>Nodo</dt><dd>{{ node.shown_name or '(nombre pendiente)' }}</dd>
-      <dt>IP</dt><dd>{{ node.mgmt_ip }}</dd><dt>Puerto</dt><dd>{{ k.port }}</dd>
+      {% if node.console_port and k.port == node.console_port %}{% set cs2 = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
+      <dt>Línea de consola SAFE</dt><dd>servidor {{ cs2.name if cs2 else '?' }} ({{ cs2.host if cs2 else '?' }}), puerto {{ k.port }}: la clave es la del servidor de consolas para esta línea</dd>
+      {% else %}<dt>IP</dt><dd>{{ node.mgmt_ip }}</dd><dt>Puerto</dt><dd>{{ k.port }}</dd>{% endif %}
       <dt>Tipo de clave</dt><dd>{{ k.key_type or '—' }}</dd>
       <dt>Huella SHA256</dt><dd><code>{{ k.fingerprint }}</code></dd>
     </dl>
