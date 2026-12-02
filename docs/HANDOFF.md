@@ -31,6 +31,58 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Correcciones de la revisión de `d69c4fd` (ADR-098, `9cbe826`): resultado y dictámenes (2026-12-02)
+
+**Estado: NO CERRADA. Codex: NO APROBADA. Antigravity: aprobada con observaciones. Nada de lo hallado en esta revisión está corregido; espera la decisión del usuario. Sin push, empaquetado ni equipos reales; desarrollo sin actualizar (sigue en 0040).**
+
+- **Desarrolló y probó:** Claude Code (`claude-sonnet-5-5`), commit `9cbe826`, migración 0041.
+- **Suite completa sobre `9cbe826`:** PASS, 1561 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas, salida 0 (18:39:13–19:11:41 UTC). Evidencia `dist/proofs/correcciones-suite/`.
+- **Copia revisada (la misma para ambos, intacta):** `~/.local/share/codex-gemini-pilot/reviews/current.WVk3jDxI`, con `profiles/` y evidencia web. Codex `gpt-6.2-sol` (18:39–18:41 UTC); Antigravity `gemini-4-hydrogen-high` (18:39–18:44 UTC). Ninguno vio `:8497` en vivo ni ejecutó la suite. Informes completos: `dist/proofs/revision-correcciones/`.
+- **Demostración en `:8497`** (`scripts/test_console_access_demo.sh`, sintético; `dist/proofs/consola-acceso/`):
+
+| Caso | Sesiones | Intentos de autenticación | Comandos | Resultado |
+|---|---|---|---|---|
+| Línea a otro equipo (2002) | 1 | 1 (aceptado por el otro equipo) | 0 | identidad incorrecta |
+| Credencial rechazada | 1 | 1 | 0 | autenticación rechazada |
+| Alarma y chat a la vez | 2, una tras otra | 2 | 8 | ambas ok |
+| Válido, Telnet 2001 | 1 | 1 | 4 (paginación, 2 lecturas, salida) | ok, «tramo probable»: http://192.168.0.222:8497/m/alerting/alert/21 |
+
+  Navegador (Chromium): el lector no recibe auditorías en pantalla ni en el HTML; el administrador sí. Alarmas con informe anterior (#2, #3, #5, #6): ídem. En la #21 el incidente reúne 16 registros porque el recorrido se repitió varias veces dentro de la ventana. La primera corrida mostró que la línea se soltaba antes de cerrarse la sesión; se corrigió antes de `9cbe826`.
+
+### Resultado por hallazgo
+
+| Id | Revisor | Dictamen sobre `9cbe826` |
+|---|---|---|
+| SEC-01 | Antigravity | Corregido |
+| SEC-02 | Antigravity | En parte: una sola credencial y un intento; sigue viajando antes de conocer el nombre (límite) y Telnet en claro |
+| SEC-03 | Antigravity | En parte: ver NEW-02, NEW-03, NEW-04 |
+| SEC-04 | Antigravity | Corregido, con NEW-01 y NEW-06 |
+| SEC-06 | Antigravity | Corregido (queda sin auditar el rechazo por perfil sin lecturas) |
+| F-01 | Codex | **En parte:** un `linkUp` que solo trae `ifIndex` se descarta y la caída sigue vigente (reproducido) |
+| F-02 | Codex | **En parte:** el nodo objetivo se fuerza a silencioso por la alarma aunque su chequeo diga otra cosa |
+| F-03 | Codex | Corregido |
+| F-04 | Codex | **En parte:** se pierde `line_count`: una relación con varias líneas cuenta como una |
+| F-05 | Codex | Corregido |
+| Mismo incidente (F-08) | Codex | En parte: agrupa por puerto, no por episodio |
+| SEC-05, SEC-07, SEC-08, F-06, F-07 | ambos | Sin corregir (no se pidió) |
+
+### Hallazgos nuevos, introducidos por las correcciones
+
+| Id | Sev. | Archivo (bajo `src/ztnms/`) | Impacto | Contraste de Claude Code |
+|---|---|---|---|---|
+| F-09 (Codex) | Alta | `modules/alerting/correlation_gather.py:210-230` | `down` seguido de `notPresent`/`unknown`/`testing` sigue dando la caída por vigente | Reproducido |
+| F-10 (Codex) | Media | `correlation_gather.py:181`, `correlation.py:70` | Dos caídas separadas por una recuperación aparecen como una sola | Por lectura |
+| F-11 (Codex) | Media | `correlation_gather.py:264-286` | Cualquier alarma del mismo puerto (p. ej. errores) se rotula «derivada de las muestras» y va a favor | Por lectura |
+| NEW-01 (Antigravity) | Media-alta | `modules/cli/console.py:227-264` | Sin `sysName`, la credencial SAFE viaja y recién después se rechaza | Confirmado por lectura |
+| NEW-02 | Media | `modules/cli/console.py:253-289`, `session.py:135-145` | Cancelación u otra excepción deja la conexión abierta y suelta el bloqueo | Por lectura |
+| NEW-03 | Media | `modules/cli/console.py:136-151,252` | La espera retiene un cupo global y conexiones del pool hasta 60 s | Por lectura; agotamiento supuesto |
+| NEW-04 | Baja-media | `console.py:142`, `core/console.py:129-146` | Alias del mismo servidor evaden el bloqueo (límite anotado) | Por lectura |
+| NEW-05 | Baja | `modules/cli/access.py:153-166` | Borrar una credencial usada solo en SAFE no avisa y deja líneas sin lectura | Por lectura |
+| NEW-06 | Baja | `modules/cli/console.py:98` | Un prompt IOS-XR admitido por el perfil puede no reconocerse | Por lectura |
+| NEW-07 | Baja | `session.py:141-144`, `cli/routes.py:43` | Espera del cierre sin filtrar ANSI; valor no numérico en el formulario da 500 | Por lectura |
+
+**Decisiones pendientes del usuario:** (1) `sysName` con dominio y prompt sin él queda sin lectura por consola; (2) las líneas existentes quedan sin lectura hasta asignarles credencial SAFE; (3) qué corregir: toda corrección crea otra versión que vuelve a las dos revisiones.
+
 ## Informe de las tres IA: correlación de transporte y consola SAFE Telnet (2026-12-02)
 
 **Estado: dos revisiones hechas, hallazgos SIN corregir, a la espera de la decisión del usuario. No empaquetar.**
