@@ -29,6 +29,23 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Consola SAFE, Etapa 2: herramienta MCP `diagnosticar_nodo` (ADR-096), en desarrollo y en revisión (2026-12-02)
+
+Aprobada la demostración de SAFE, se hizo la Etapa 2. **Sin migración, sin empaquetar, sin versión.** Commit `ab69cfe`. Retorno: imagen `zt-nms:dev-aa39a3b` (anterior; sin cambios de base, se vuelve sin migrar).
+
+- **Qué es:** `diagnosticar_nodo {node, objetivo: completo|cpu}` en `POST /api/v1/ai/mcp`. Llama a `ai/live.run_for_node`, la misma función del chat, que llama a `modules/cli/diagnosis.run`, el ejecutor del worker para las alarmas. No reimplementa nada.
+- **Criterio de aceptación, cumplido:**
+  - *Un cliente MCP autorizado pide el diagnóstico de un nodo de ensayo:* `scripts/test_mcp_diagnosis.py` (cliente HTTP real contra `:8480`, sesión y CSRF) diagnosticó C1-24-XXX por la línea SAFE 2001 → operativo, `reached_by=safe`, cuatro intentos citados. Respuesta literal y resultado en `dist/proofs/etapa2-mcp/mcp-dev.txt`.
+  - *Respeta los permisos del operador:* exige `cli.run` y el módulo `cli` (más `core.inventory.view`). Un lector no la ve en `tools/list` y su llamada se rechaza («herramienta desconocida o no permitida»). Auditoría `ai.mcp` y la sesión de consola (`console.read`) nombran a quien la pidió.
+  - *Misma evidencia que el chat y la alarma:* la evidencia sale de `live.from_row` sobre la fila guardada; la prueba de integración compara, texto por texto, la del MCP con la del chat, y `conclusion` e `attempts` con lo que imprime la ficha de la alarma. El simulador confirma que por la línea solo llegaron `screen-length 0 temporary`, `display version`, `display ip interface brief` y `quit`.
+- **Añadidos de seguridad (ADR-096):** anuncia `openWorldHint: true` (campo `McpTool.live`; el resto sigue en `false`); el **agente con modelo nunca la recibe** salvo que se la nombre (`only`): probado también para un admin con el módulo `cli`; un diagnóstico del mismo nodo y objetivo de menos de 30 s se **reutiliza** (`reused: true`, advertencia en `missing`) para que un bucle no reabra líneas.
+- **Pruebas nuevas:** 3 de integración sobre el endpoint HTTP real (`test_mcp_diagnosis.py`) y 1 del agente (`test_ai_agent.py`). Los listados de herramientas existentes no cambian para un lector.
+- **Pendiente de hardware real y límite del login previo a la verificación del hostname:** igual que en ADR-094/095; esta herramienta no añade comandos (solo las claves `live` del perfil).
+- **Protocolo de la línea 2001: SSH**, no Telnet. Lo demuestran la conclusión guardada en `mcp-dev.txt` («lab-consola-ssh» · línea 2001 (ssh)), el intento `safe` del diagnóstico #9 y `2001 ssh login` en el log del simulador (`lab/cli-sim/console-lines.conf` la define como `ssh`).
+- **Llamada explícita por SAFE Telnet: PASS** (2026-12-02 16:22:23 UTC). `diagnosticar_nodo {node: C2-07-YYY}` por `POST /api/v1/ai/mcp` con un operador temporal (eliminado al terminar). Diagnóstico **#10 nuevo** (`reused: false`), nodo «C2-07-YYY (172.31.10.105)», vía «consola SAFE «lab-consola-telnet» · línea 7002 (telnet)», con hora en la conclusión y en cada intento; identidad verificada; operativo, `reached_by=safe`. Sesión nueva en el simulador: `7002 telnet wake` → `login` → `terminal length 0`, `show version`, `show ip interface brief`, `exit` → `logout`. Auditoría `ai.mcp` (id 1892) y `console.read` (id 1891) con el mismo usuario. El código de `zt-api` coincide con `ab69cfe` en los seis archivos comparados (MCP, `live`, diagnóstico, consola, transporte y sesión). Evidencia: `dist/proofs/etapa2-mcp/` (`mcp-telnet.json`, `telnet-simulador.log`, `telnet-bd.txt`, `telnet-codigo.txt`, `mcp_telnet.py`).
+- **Suite completa de la Etapa 2: PASS**, 1543 pasadas, 0 fallidas, 7 omitidas (4 sin clave de Anthropic, 1 sin nodo interno, 1 de volumen, 1 sin walks reales), 7 deseleccionadas, salida 0, 31 min (05:31:09–06:02:18 UTC) sobre `ab69cfe` (`base-commit`; ningún archivo de código o pruebas se modificó después de empezar). Evidencia: `make-test.log`, `exit-code`. No se repitió.
+- **Detenido para la revisión del usuario:** sin empaquetar y sin empezar la correlación con Neo4j, auditorías ni RAG.
+
 ## Consola SAFE, Etapa 1: diagnóstico por nodo con respaldo SAFE (ADR-095), en desarrollo y en revisión (2026-12-02)
 
 Vigente para la revisión de desarrollo; **sin empaquetar, sin versión, sin tag**. Migración **0040** (`make migrate`; baja a 0039 sin pérdida, ver «Retorno»). `ZTNMS_MODULES` no cambia (`cli` y `alerting` ya están).
@@ -55,11 +72,9 @@ Completa ADR-094. **Etapa 2 pendiente de su aprobación de esta demostración** 
 - **Pendiente de hardware real** (lista completa en ADR-094 y ADR-095): servidor de consolas y equipos reales, salidas reales de `display/show version` e `ip interface brief` (las regex se escribieron contra salidas sintéticas), ICMP desde el servidor de producción, tiempos reales.
 - **El login previo a la verificación del hostname (límite decidido, no resuelto):** la consola serie no muestra el nombre hasta después del login. Si la línea no está ya en un prompt, **las credenciales CLI del nodo llegan al login del equipo que esté tras la línea** y solo entonces se compara el prompt con el nombre del nodo. En la línea equivocada del ensayo el simulador registró `login C5-30-VVV` y ningún `cmd`. Cada intento lo dice («pero las credenciales del nodo sí llegaron al login de esa línea»). Con las mismas credenciales en equipos distintos las recibe; con credenciales distintas solo hay rechazo. Para cerrarlo haría falta un banner con el hostname antes del login o verificar la línea por otra vía (dato del servidor de consolas real).
 - **Retorno:** imagen `zt-nms:dev-fa6eac0` (anterior). Antes de volver hay que bajar 0040 (`alembic downgrade 0039`): borra `node_diagnosis` y devuelve la FK a `SET NULL`.
-- **Suite completa:** ver el último punto de esta sección.
+- **Suite completa de la Etapa 1: PASS**, 1539 pasadas, 0 fallidas, 7 omitidas (31 min; empezó sobre el árbol de `aa39a3b`, antes de las ediciones de la Etapa 2; la corrida de la Etapa 2 la sustituye). Evidencia `dist/proofs/etapa1-diagnostico/`.
 
-### Etapa 2 (siguiente, tras su aprobación de la demostración de SAFE; NO empezada)
-
-Exponer el ejecutor de la Etapa 1 como **herramienta MCP de solo lectura `diagnosticar_nodo`**. Criterio de aceptación: un cliente MCP autorizado pide el diagnóstico de un nodo de ensayo, se respetan los permisos del operador (`cli.run` y el alcance del nodo) y obtiene **la misma evidencia que el chat y la alarma** (los mismos intentos, vía, hora y conclusión: el MCP no reimplementa nada, llama a `modules/cli/diagnosis.run`). Registro en `mcp_tools.py` junto al servidor MCP existente (ADR-081/037), sin escritura ni modo configuración.
+### Etapa 2: ver la sección siguiente (hecha el mismo día tras su aprobación de la demostración de SAFE).
 
 ## Consola SAFE (ADR-094), en desarrollo y en revisión (2026-12-02)
 
