@@ -31,6 +31,43 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## INFORME — consola SAFE desde el alta y desde planilla (ADR-100, `6b562cc`, 2026-12-02)
+
+**Estado: detenido en `:8497` para la revisión del usuario. Codex NO aprueba; Antigravity aprueba con observaciones.
+Hallazgos sin corregir.** Sin `:8480`, equipos reales, empaquetado ni push. Base `e54cea2`; sin migración.
+
+- **Suite** (`make test` sobre `6b562cc`): 1579 pasadas, 0 fallidas, 7 omitidas, 32:26 (`dist/proofs/consola-asignacion-suite/`).
+- **Demostración** (`scripts/test_console_assign_demo.sh`, Chromium, sintético, `dist/proofs/consola-asignacion/`): alta con
+  «Sin CLI» y línea 2001; planilla con tres asignaciones nuevas; conflictos sin nada que aplicar; segunda carga «Sin cambios»;
+  registro del simulador 74 → 74 líneas (cero sesiones). El primer intento falló por una espera del guion; se borró el nodo que
+  creó y se repitió. El nodo de ejemplo es `C1-24-XXX-ALTA` en el servidor `demo-alta-telnet` (misma IP que
+  `corr-consola-telnet`), porque `C1-24-XXX` ya existía con la línea 2001. Ese entorno contiene así el caso A100-02.
+- Enlaces: `http://192.168.0.222:8497/m/discovery/nodes/new` · `/inventory/nodes/11` (alta) · `/inventory/nodes/1`
+  (pendiente de credencial) · `/m/discovery/bulk?mode=update` (plantilla «Plantilla de consolas SAFE»).
+
+### Codex (funcional): no aprobada — `dist/proofs/revision-asignacion/codex-informe.md`
+| Id | Sev. | Dónde | Hallazgo |
+|---|---|---|---|
+| A100-01 | Alta | `core/node_update.py:368,467,981-989` | Dos filas del mismo nodo, una sin datos de consola, quedan ambas en conflicto (ejecutado). |
+| A100-02 | Alta | `core/console.py:73-85,167-187`; `node_update.py:990-1007` | Dos servidores con distinto nombre y misma IP permiten el mismo puerto a dos nodos (ejecutado en lógica pura). |
+| A100-03 | Media | `core/node_update.py:813-819` | En «su nombre actual» la consola se asigna sin distinguir mayúsculas (lectura). |
+| A100-04 | Media | `core/node_update.py:378-395,463-465` | Con servidor desconocido, «Propuesta» combina el servidor actual con el puerto nuevo (lectura y captura). |
+| A100-05 | Media | `node_update.py:1284-1298`; `console.py:164` | Dos confirmaciones simultáneas podrían interbloquearse (lectura, sin reproducir). |
+
+Sin comprobar por Codex: `.xlsx` de punta a punta, reemplazo persistido, valores del formulario tras un error, concurrencia.
+
+### Antigravity (permisos, credenciales, auditoría): aprobada con observaciones — `.../agy-informe.md`
+Solo lectura y evidencia guardada. Sin hallazgos altos, secretos expuestos ni aperturas de consola. Sus identificadores
+repiten los de Codex; aquí van como AG-.
+| Id | Sev. | Hallazgo |
+|---|---|---|
+| AG-01 | Media | Interbloqueo posible entre carga masiva y guardado desde la ficha (relacionado con A100-05). |
+| AG-02 | Baja | `update_routes.update_confirm` no revisa que el módulo `cli` siga activo. |
+| AG-03 | Baja | Vista previa no ligada a quien la creó: otro editor con el identificador puede confirmarla o descartarla. |
+| AG-04 | Baja | Sin restricción única (SEC-07); carrera con borrado de servidor o POST malformado dan error 500. |
+
+**Siguen abiertos** los hallazgos de `9b6049b` (sección siguiente).
+
 ## INFORME FINAL — segunda ronda de correcciones (ADR-099, `9b6049b`, 2026-12-02)
 
 **Estado: NO CERRADA. Codex (correlación): NO APROBADA. Antigravity (SAFE): APROBADA CON OBSERVACIONES, no apta para equipos reales. Nada de lo hallado en esta revisión está corregido; espera la decisión del usuario.** Sin `:8480` (desarrollo sigue en 0040), sin equipos reales, empaquetado ni push.
