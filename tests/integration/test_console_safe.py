@@ -310,7 +310,7 @@ async def test_chat_says_what_is_missing_without_a_line_and_for_a_wrong_line(
         await db.commit()
     for name, needle in (
         (HUAWEI, "sin consola asignada"),
-        ("C3-99-ZZZ", "la línea no responde el equipo esperado"),
+        ("C3-99-ZZZ", "Se esperaba C3-99-ZZZ. Revise la asignación o el cableado de la línea 7003"),
     ):
         report = await _ask(settings, f"CPU actual de {name}")
         text = report.summary + " ".join(e.text for e in report.evidence)

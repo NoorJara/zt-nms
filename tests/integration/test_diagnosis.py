@@ -245,6 +245,7 @@ async def test_the_alarm_queues_one_diagnosis_per_episode_and_a_new_fall_has_its
     async with fac() as db:
         node = await _world(db, settings, "C1-24-XXX", 2001, "ssh", trusted=True, ip=DOWN_IP)
         node.display_name = "tc-diag-C1-24-XXX"
+        node.console_expected_name = "C1-24-XXX"  # the inventory name is not the prompt's here
         node.mon_status, node.mon_fail_count = "warning", 3
         node.mon_detail = "SNMP sin respuesta en consultas consecutivas"
         await db.commit()

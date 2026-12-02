@@ -63,11 +63,14 @@ class Attempt:
     at: datetime
     seconds: float = 0.0
     via: str = ""
+    # a line that answered as another device: what was expected, what showed, where and when
+    identity: dict[str, Any] | None = None
 
     def as_json(self) -> dict[str, Any]:
         return {
             "route": self.route, "outcome": self.outcome, "detail": self.detail,
             "at": self.at.isoformat(), "seconds": round(self.seconds, 2), "via": self.via,
+            **({"identity": self.identity} if self.identity else {}),
         }  # fmt: skip
 
 
@@ -348,20 +351,32 @@ async def _safe_attempt(
             run.via,
         ), run.outputs
     if run.kind == "identity":
-        shown = f" (mostró «{run.seen}»)" if run.seen else ""
+        assert server is not None  # noqa: S101 - run_keys talked to it
+        port = int(node.console_port)
+        expected = " o ".join(sorted(console.expected_names(node)))
+        observed = console.hostname_of(run.seen) or run.seen
+        sent = (
+            "la credencial SAFE del nodo sí llegó al login de esa línea: su nombre solo se ve "
+            "después"
+            if run.credentials_sent
+            else "no se envió ninguna credencial"
+        )
         return Attempt(
             "safe",
             "identity_mismatch",
-            f"la línea no responde el equipo esperado{shown}; no se envió ningún comando"
-            + (
-                " (pero la credencial SAFE del nodo sí llegó al login de esa línea: "
-                "su nombre solo se ve después)"
-                if run.credentials_sent
-                else " ni ninguna credencial"
-            ),
+            f"{console.mismatch_words(observed, expected, port)}. No se envió ningún comando de "
+            f"diagnóstico y se cerró la conexión ({sent})",
             started,
             seconds,
             run.via,
+            {
+                "expected": expected,
+                "observed": observed,
+                "server": server.name,
+                "host": server.host,
+                "port": port,
+                "at": datetime.now(UTC).isoformat(),
+            },
         ), {}
     if run.kind.startswith("hostkey_"):
         return Attempt(

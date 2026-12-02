@@ -456,6 +456,26 @@ class Node(Base):
         return clean_name(self.sys_name)
 
     @property
+    def console_reference(self) -> tuple[str | None, str, bool]:
+        """What this node's console line is expected to be (ADR-102): ``(name, where it comes
+        from, can a prompt show it)``. The exact name an administrator set, else the node's name
+        in the inventory, else the discovered sysName."""
+        from ztnms.core.names import clean_name
+
+        for name, source in (
+            ((self.console_expected_name or "").strip(), "nombre exacto configurado en Avanzado"),
+            (
+                clean_name(self.display_name) or clean_name((self.attrs or {}).get("given_name")),
+                "nombre del nodo en inventario",
+            ),
+            (self.discovered_name, "sysName descubierto"),
+        ):
+            if name:
+                usable = len(name) >= 3 and not any(c.isspace() or c in "<>#" for c in name)
+                return name, source, usable
+        return None, "", False
+
+    @property
     def name_pending(self) -> bool:
         """No valid name yet (neither the operator's nor a discovered sysName): the screens show
         the IP and say «nombre pendiente»."""

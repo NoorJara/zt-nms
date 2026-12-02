@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """SAFE console (ADR-094): what needs no infrastructure — identity of a line, the profile's
 ``live`` key and the question that triggers it."""
 
@@ -43,17 +42,19 @@ def test_a_node_without_a_name_cannot_prove_a_line() -> None:
     assert expected_names(_node("ab")) == set()  # too short to prove anything
 
 
-def test_only_the_whole_discovered_name_identifies_a_line() -> None:
-    """SEC-04: neither the operator's editable name, nor a shortened form, nor a longer name that
-    merely starts with it."""
-    names = expected_names(_node("c1-24-xxx.example.net", "Nodo operador"))
-    assert names == {"c1-24-xxx.example.net"}
-    identity_check(names)("c1-24-xxx.example.net#")
-    for other in ("C1-24-XXX.example.net#", "c1-24-xxx#", "Nodo operador#", "<c1-24-xxx.example.net/2>",
-                  "c1-24-xxx.example.net:B#", "c1-24-xxx.example.net (otro)#"):  # fmt: skip
+def test_the_inventory_name_comes_before_the_sysname_and_both_match_exactly() -> None:
+    """ADR-102: the node's name in the inventory, else the discovered sysName; never a shortened
+    or longer form."""
+    names = expected_names(_node("c1-24-xxx.example.net", "C1-24-XXX"))
+    assert names == {"C1-24-XXX"}
+    identity_check(names)("<C1-24-XXX>")
+    for other in ("c1-24-xxx#", "C1-24-XXX-2#", "<C1-24-XXX/2>", "c1-24-xxx.example.net#"):
         with pytest.raises(ConsoleIdentityError):
             identity_check(names)(other)
-    assert expected_names(_node(None, "Nodo operador")) == set()
+    assert expected_names(_node("c1-24-xxx.example.net")) == {"c1-24-xxx.example.net"}
+    assert expected_names(_node(None, "C1-24-XXX")) == {"C1-24-XXX"}
+    # a defined name that no prompt can show leaves the line pending: no silent fallback
+    assert expected_names(_node("C1-24-XXX", "Router del centro")) == set()
 
 
 def test_the_cpu_key_is_live_only() -> None:

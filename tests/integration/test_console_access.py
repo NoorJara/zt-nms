@@ -153,15 +153,47 @@ async def test_without_an_expected_name_nothing_is_connected(
     monkeypatch.setattr(console.TelnetTransport, "open", spy)
     async with fac() as db:
         node = await _world(db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe", ip=IP)  # fmt: skip
-        node.sys_name = None
+        node.sys_name = node.display_name = None
         await db.commit()
         nid = node.id
     before = _console_log()
     row = await _run(fac, settings, nid)
     safe = _by_route(row)["safe"]
     assert safe["outcome"] == "not_configured"
-    assert "Falta el nombre esperado" in safe["detail"]
+    assert "Pendiente de verificación" in safe["detail"]
     assert not opened and _new_lines(before) == []
+
+
+async def test_another_device_is_named_and_the_node_state_stays_unknown(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """ADR-102: the inventory name is the reference even when the sysName matches the line."""
+    from ztnms.web.routes.inventory import _line_mismatch
+
+    async with fac() as db:
+        node = await _world(db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe", ip=IP)  # fmt: skip
+        node.display_name = "C9-24-ABC"
+        await db.commit()
+        nid = node.id
+    before = _console_log()
+    row = await _run(fac, settings, nid)
+    safe = _by_route(row)["safe"]
+    said = (
+        f"La consola respondió como {CISCO}. Se esperaba C9-24-ABC. "
+        "Revise la asignación o el cableado de la línea 7002"
+    )
+    assert safe["outcome"] == "identity_mismatch" and said in safe["detail"]
+    assert said in row.conclusion and row.node_state == "unknown" and not row.checks
+    found = safe["identity"]
+    assert (found["expected"], found["observed"], found["port"]) == ("C9-24-ABC", CISCO, 7002)
+    assert found["server"] == "tc-safe-telnet" and found["host"] and found["at"]
+    lines = _new_lines(before)
+    assert [ln for ln in lines if " login " in ln] and not [ln for ln in lines if " cmd " in ln]
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        server = await db.get(console.ConsoleServer, node.console_server_id)
+        assert await _line_mismatch(db, node, server) == found
 
 
 async def test_the_configured_name_is_what_the_prompt_must_say(

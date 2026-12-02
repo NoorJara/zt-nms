@@ -1966,3 +1966,10 @@ Etapa 1 de la consola SAFE (completa ADR-094). Solo desarrollo y laboratorio; mi
 - **Cargas:** las actúa quien las preparó o un administrador.
 - **Límites:** un nombre DNS y su IP no se reconocen como el mismo destino; los hallazgos de diagnóstico y correlación de `9b6049b` siguen abiertos (otra ronda).
 
+## ADR-102 — Identidad de referencia de la línea SAFE y respuesta de otro equipo (2026-12-02, en desarrollo y en revisión; sustituye la regla de identidad de ADR-098/099)
+- **Orden (pedido del usuario):** nombre exacto configurado en Avanzado (`cli.manage`) → nombre del nodo en inventario → sysName descubierto. Coincidencia exacta, con mayúsculas.
+- **Consecuencia que cambia:** antes el nombre de inventario no acreditaba la línea. Ahora quien puede renombrar un nodo (`core.inventory.edit`) influye en qué equipo se acepta y al que se envían comandos de lectura; el renombre queda auditado.
+- **Sin referencia utilizable** (ninguna, o un nombre con espacios o menor de 3 caracteres): la asociación se guarda como «Pendiente de verificación» y no se abre la línea. No se pasa en silencio a la referencia siguiente.
+- **Otro equipo:** «La consola respondió como X. Se esperaba Y. Revise la asignación o el cableado de la línea N». Se cierra la conexión antes del primer comando; el estado es desconocido; el diagnóstico guarda esperado, observado, servidor, dirección, puerto y hora; se ve en la alarma y en la ficha.
+- **Límites:** el nombre solo se ve tras el login (la credencial SAFE ya llegó); no se envía `quit` al equipo ajeno y la línea queda reservada 600 s (ADR-099).
+

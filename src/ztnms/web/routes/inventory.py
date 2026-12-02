@@ -945,6 +945,30 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
     )
 
 
+async def _line_mismatch(db: DB, node: Node, server: Any) -> dict[str, Any] | None:
+    """The last answer of the node's CURRENT line, when it was another device: a later session
+    that proved the identity clears it; a busy or unreachable line says nothing either way."""
+    from ztnms.core.models import NodeDiagnosis
+
+    if server is None or node.console_port is None:
+        return None
+    rows = await db.execute(
+        select(NodeDiagnosis.attempts)
+        .where(NodeDiagnosis.node_id == node.id, NodeDiagnosis.status == "done")
+        .order_by(NodeDiagnosis.finished_at.desc())
+        .limit(20)
+    )
+    for (attempts,) in rows.all():
+        safe = next((a for a in attempts or [] if a.get("route") == "safe"), None)
+        if safe is None or safe.get("outcome") not in ("ok", "identity_mismatch"):
+            continue
+        found: dict[str, Any] | None = safe.get("identity")
+        if found and (found.get("host"), found.get("port")) == (server.host, node.console_port):
+            return found
+        return None
+    return None
+
+
 async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
     """The SAFE console card of the node's page: its line, protocol and when its identity was last
     verified (the prompt carrying the node's name, and the accepted SSH key of the line)."""
@@ -983,6 +1007,7 @@ async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
             )
             if current is not None and node.console_port
             else [],
+            "mismatch": await _line_mismatch(db, node, current),
             "seen": seen if seen and seen.get("line") == node.console_port else None,
             "key": key,
         },

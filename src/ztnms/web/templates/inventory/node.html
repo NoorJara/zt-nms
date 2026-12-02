@@ -40,6 +40,12 @@
   <h2>Gestión y consola SAFE</h2>
   {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
   {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Consola guardada.</p>{% endif %}
+  {% if console.mismatch %}{% set x = console.mismatch %}
+  <div class="alert error" role="alert" id="consola-otro-equipo">
+    <p><strong>La consola respondió como {{ x.observed }}. Se esperaba {{ x.expected }}. Revise la asignación o el cableado de la línea {{ x.port }}.</strong></p>
+    <p class="small">Diagnóstico del {{ x.at[:19] | replace('T', ' ') }} UTC · servidor «{{ x.server }}» ({{ x.host }}) · puerto {{ x.port }} · no se envió ningún comando de diagnóstico · estado del nodo: desconocido.</p>
+  </div>
+  {% endif %}
   {% if console.shared %}
   <div class="alert error" role="alert" id="consola-conflicto">
     <p><strong>Conflicto de línea:</strong> {{ console.current.host }}:{{ console.port }} también está asignada a
@@ -60,15 +66,17 @@
       {% if console.current.method == 'ssh' %}<br>{% if console.key %}<span class="muted small">Huella SSH del servidor aceptada el {{ console.key.verified_at.strftime('%Y-%m-%d %H:%M:%S') if console.key.verified_at else '—' }} UTC.</span>{% else %}<span class="lv lv-warn">huella SSH de esta línea sin aceptar</span> <span class="muted small">(se acepta en «CLI» del nodo)</span>{% endif %}{% else %}<br><span class="muted small">Telnet no ofrece identidad del servidor; solo cuenta el prompt.</span>{% endif %}</dd>
     {% endif %}
   </dl>
-  {% set expected = node.console_expected_name or node.discovered_name %}
-  <p id="consola-identidad">Nombre esperado en el prompt: {% if expected %}<strong>{{ expected }}</strong> <span class="muted small">({{ 'configurado por un administrador' if node.console_expected_name else 'sysName descubierto' }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">falta</span> <span class="muted small">no hay sysName descubierto ni nombre configurado: no se abre la línea</span>{% endif %}</p>
+  {% set expected, source, usable = node.console_reference %}
+  <p id="consola-identidad">Equipo esperado en esta línea: {% if expected and usable %}<strong>{{ expected }}</strong> <span class="muted small">({{ source }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">Pendiente de verificación</span> <span class="muted small">{% if expected %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% else %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endif %}; la asociación se conserva y la línea no se abre</span>{% endif %}</p>
   {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">Falta asignar credencial SAFE</p>{% endif %}
   {% if is_admin %}
+  <details class="advanced"{% if node.console_expected_name %} open{% endif %}><summary>Avanzado: nombre exacto del prompt</summary>
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console-name" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="next" value="inventory">
-    <label>Nombre exacto esperado (vacío = sysName) <input name="console_expected_name" maxlength="128" value="{{ node.console_expected_name or '' }}"></label>
+    <label>Nombre exacto del prompt (vacío = nombre del nodo; si falta, sysName) <input name="console_expected_name" maxlength="128" value="{{ node.console_expected_name or '' }}"></label>
     <button type="submit">Guardar nombre</button>
   </form>
+  </details>
   {% endif %}
   {% if can_edit %}
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console" class="row">

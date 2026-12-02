@@ -187,7 +187,7 @@ FIELDS: dict[str, FieldDef] = {f.key: f for f in (
     FieldDef("site_tipo", "Tipo de sitio", ("site_tipo",), "site", True, "inventory"),
     FieldDef("console", "Línea de consola SAFE", ("console_server", "console_port"), "node", False, "inventory", "Es la dirección del servidor de consolas y el puerto de la línea, no la «IP safe» informativa. Una celda vacía conserva ese dato."),
     FieldDef("console_credential", "Credencial SAFE", ("console_credential",), "node", True, "inventory", "Por nombre de una credencial guardada. Sin ella la línea queda «Pendiente de credencial SAFE»."),
-    FieldDef("console_name", "Nombre esperado en el prompt", ("console_name",), "node", True, "inventory", "Solo administradores; «[borrar]» vuelve al sysName."),
+    FieldDef("console_name", "Nombre esperado en el prompt", ("console_name",), "node", True, "inventory", "Solo administradores; «[borrar]» vuelve al nombre del nodo (o, si falta, al sysName)."),
 )}  # fmt: skip
 SITE_LIMITS = {"region": 120, "comuna": 100, "direccion": 300}
 

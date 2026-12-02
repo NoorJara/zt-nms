@@ -41,7 +41,7 @@ encabezado, con las columnas que el sistema reconoce, en este orden. Se completa
 | `protocolo_consola` | no | `telnet` o `ssh`. Vacío = el del servidor registrado; Telnet si es nuevo. |
 | `credencial_safe` | no | Nombre de una credencial guardada. Vacío = pendiente de credencial SAFE. |
 | `credencial_servidor_consola` | no | Credencial del servidor, solo para un servidor SSH nuevo. |
-| `nombre_prompt` | no | Nombre exacto esperado en el prompt (solo administradores). |
+| `nombre_prompt` | no | Nombre exacto del prompt, si difiere del nombre del nodo o del sysName (solo administradores). |
 
 ## Notas
 

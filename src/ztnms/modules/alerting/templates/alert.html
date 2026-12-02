@@ -40,7 +40,7 @@
       <td data-label="Hora">{{ a.at[11:19] }}</td>
       <td data-label="Vía">{{ {'icmp': 'ICMP', 'snmp': 'SNMP', 'ssh': 'SSH en la IP de gestión', 'telnet': 'Telnet en la IP de gestión', 'safe': 'consola SAFE'}.get(a.route, a.route) }}{% if a.via and a.route == 'safe' %}<br><span class="muted small">{{ a.via }}</span>{% endif %}</td>
       <td data-label="Resultado"><code>{{ a.outcome }}</code></td>
-      <td data-label="Detalle">{{ a.detail }}</td></tr>{% endfor %}</tbody>
+      <td data-label="Detalle">{{ a.detail }}{% set x = a.get('identity') %}{% if x %}<br><span class="small muted">esperado <strong>{{ x.expected }}</strong> · observado <strong>{{ x.observed }}</strong> · servidor «{{ x.server }}» ({{ x.host }}) · puerto {{ x.port }} · {{ x.at[:19] | replace('T', ' ') }} UTC</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   <p class="muted small">El diagnóstico solo lee. No cierra esta alarma: se cierra cuando el monitoreo confirma la recuperación.</p>
   {% endif %}

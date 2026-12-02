@@ -103,9 +103,11 @@
         </div>
       </details>
       {% endif %}
+      <p class="muted small">Equipo esperado en esta línea: el nombre del nodo (en «Avanzado» de abajo) y, si falta, el sysName que se descubra. Sin ninguno, la asociación queda pendiente de verificación.</p>
       {% if can_console_name %}
-      <label>Nombre exacto esperado en el prompt <span class="muted small">(vacío = el sysName que se descubra)</span>
-        <input name="console_expected_name" maxlength="128" value="{{ form.get('console_expected_name', '') }}"></label>
+      <details class="adv"{% if form.get('console_expected_name') %} open{% endif %}><summary class="small">Avanzado: nombre exacto del prompt</summary>
+      <label>Nombre exacto del prompt <span class="muted small">(solo si difiere del nombre del nodo)</span>
+        <input name="console_expected_name" maxlength="128" value="{{ form.get('console_expected_name', '') }}"></label></details>
       {% endif %}
       <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe la credencial SAFE (en claro si la línea es Telnet). Sin credencial la línea queda «Pendiente de credencial SAFE» y no se abre.{% if not can_console_name %} Solo un administrador registra servidores nuevos.{% endif %}</p>
     </details>

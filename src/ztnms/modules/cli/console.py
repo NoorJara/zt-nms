@@ -84,10 +84,10 @@ class ConsoleRead:
 
 
 def expected_names(node: Node) -> set[str]:
-    """What the device must call itself, exactly: the name an administrator set for this node's
-    console, or else its discovered sysName, whole. The operator's display name proves nothing."""
-    name = (node.console_expected_name or node.discovered_name or "").strip()
-    return {name} if len(name) >= 3 else set()
+    """What the device behind the line must call itself, exactly (``Node.console_reference``).
+    Empty = there is no usable reference identity and the line is not opened."""
+    name, _source, usable = node.console_reference
+    return {name} if name and usable else set()
 
 
 def missing_setup(node: Node) -> list[str]:
@@ -95,10 +95,16 @@ def missing_setup(node: Node) -> list[str]:
     out: list[str] = []
     if node.console_credential_id is None:
         out.append("Falta asignar credencial SAFE (las de gestión no se usan por la consola).")
-    if not expected_names(node):
+    name, _source, usable = node.console_reference
+    if name is None:
         out.append(
-            "Falta el nombre esperado del equipo: no hay sysName descubierto ni un nombre "
-            "configurado en la ficha."
+            "Pendiente de verificación: no hay identidad de referencia (nombre del nodo en "
+            "inventario, sysName descubierto o nombre exacto en Avanzado)."
+        )
+    elif not usable:
+        out.append(
+            f"Pendiente de verificación: «{name}» no puede ser el nombre de un prompt; "
+            "configure el nombre exacto en Avanzado."
         )
     return out
 
@@ -132,6 +138,13 @@ _LOOKS_LIKE_PROMPT = re.compile(r"[#>$%]\s*$")
 def names_match(prompt: str, names: set[str]) -> bool:
     shown = hostname_of(prompt)
     return shown is not None and shown in names
+
+
+def mismatch_words(observed: str, expected: str, port: int) -> str:
+    return (
+        f"La consola respondió como {observed}. Se esperaba {expected}. "
+        f"Revise la asignación o el cableado de la línea {port}"
+    )
 
 
 def identity_check(names: set[str]):  # type: ignore[no-untyped-def]
@@ -432,7 +445,9 @@ async def run_keys(
     except (LineBusyError, service.SlotsBusyError) as exc:
         kind, error = "busy", str(exc)
     except ConsoleIdentityError as exc:
-        kind, error, seen = "identity", str(exc), exc.seen
+        kind, seen = "identity", exc.seen
+        observed = hostname_of(seen) or seen
+        error = mismatch_words(observed, " o ".join(sorted(names)), port)
     except CliHostKeyError as exc:
         kind, error = f"hostkey_{exc.kind}", str(exc)
     except Exception as exc:  # asyncssh errors etc.: never leak a stack trace
@@ -476,6 +491,11 @@ async def run_keys(
             "kind": kind,
             "seconds": seconds,
             "line_reserved": held_line,
+            **(
+                {"expected": " o ".join(sorted(names)), "observed": hostname_of(seen) or seen}
+                if kind == "identity"
+                else {}
+            ),
         },
     )
     log.info("console_read", node_id=node.id, ok=ok, kind=kind, line=port)
