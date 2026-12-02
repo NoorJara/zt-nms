@@ -32,7 +32,7 @@ def upload(page, name: str, rows: list[str], shot: str) -> str:
     page.get_by_role("button", name="Siguiente: asignar columnas").click()
     page.wait_for_url("**/bulk/map/**")
     page.get_by_role("button", name="Vista previa de los cambios").click()
-    page.wait_for_url("**mode=update")
+    page.locator("#update-console").wait_for()
     page.screenshot(path=str(SHOTS / f"{shot}.png"), full_page=True)
     return page.locator("#update-console").inner_text()
 
