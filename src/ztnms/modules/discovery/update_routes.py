@@ -58,6 +58,19 @@ _CONSOLE_AUDIT = {
 }
 
 
+async def _audit_renames(
+    request: Request, db: Any, renames: list[dict[str, Any]], batch: str
+) -> None:
+    """One ``node.rename`` per node: the name also says what its console line must answer."""
+    for r in renames:
+        await audit_action(
+            request, db, "node.rename", object_type="node", object_id=r["node_id"],
+            summary="Nombre cambiado por planilla",
+            before={"display_name": r["old"]},
+            after={"display_name": r["new"], "batch": batch},
+        )  # fmt: skip
+
+
 async def _audit_consoles(
     request: Request, db: Any, batch: str, items: list[dict[str, Any]]
 ) -> None:
@@ -188,6 +201,7 @@ async def update_confirm(request: Request, db: DB, info: Editor, batch: str) -> 
                "access_nodes": len(res["access"]), "identify_queued": queued,
                "sample": res["sample"]},
     )  # fmt: skip
+    await _audit_renames(request, db, res["renames"], batch)
     await _audit_consoles(request, db, batch, res["console"])
     await db.commit()
     msg = f"Se aplicaron {res['changes']} cambios en {len(res['nodes'])} nodos."

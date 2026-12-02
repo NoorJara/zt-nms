@@ -165,6 +165,7 @@ def telnet_handler(device: fd.Device, port: int):  # type: ignore[no-untyped-def
             pass
         finally:
             writer.close()
+            note(port, f"telnet closed {device.hostname}")
 
     return handle
 

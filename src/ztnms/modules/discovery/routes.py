@@ -1080,6 +1080,7 @@ def _item_form(form: dict[str, str]) -> custom_items.ItemSpec:
 @pages.post("/bulk/{batch}/items/test", dependencies=[CSRF])
 async def bulk_item_test(request: Request, db: DB, info: Adder, batch: str) -> Response:
     """A read-only SNMP GET of the OID against one node of the batch, before saving the item."""
+    await _own_batch(db, info, batch)
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
     message, ok, value = "", False, ""
     try:
@@ -1118,6 +1119,7 @@ async def bulk_item_test(request: Request, db: DB, info: Adder, batch: str) -> R
 @pages.post("/bulk/{batch}/items", dependencies=[CSRF])
 async def bulk_item_add(request: Request, db: DB, info: Adder, batch: str) -> Response:
     """Save an OID item for the batch. It never blocks confirming the rest of the batch."""
+    await _own_batch(db, info, batch)
     from ztnms.core.models import BatchCustomItem
     from ztnms.modules.discovery import capabilities
 
@@ -1499,6 +1501,7 @@ async def node_cli_item_add(request: Request, db: DB, info: Adder, node_id: int)
 async def bulk_probe_start(request: Request, db: DB, info: Adder, batch: str) -> Response:
     """The sample: one node per vendor/type. Each row then loads its own result (progress), so
     confirming the batch is never blocked by it."""
+    await _own_batch(db, info, batch)
     from ztnms.modules.discovery import sample_probe
 
     rows = await candidates.batch_rows(db, batch)
@@ -1518,6 +1521,7 @@ async def bulk_probe_row(
     request: Request, db: DB, info: Adder, batch: str, row_id: int
 ) -> Response:
     """Read-only look at ONE node of the sample with the credential the batch gives it."""
+    await _own_batch(db, info, batch)
     from ztnms.modules.discovery import sample_probe
 
     sample = {r.id: r for r in sample_probe.pick_sample(await candidates.batch_rows(db, batch))}
@@ -1544,6 +1548,7 @@ async def bulk_probe_row(
 async def bulk_item_delete(
     request: Request, db: DB, info: Adder, batch: str, item_id: int
 ) -> Response:
+    await _own_batch(db, info, batch)
     from ztnms.core.models import BatchCustomItem
 
     row = await db.get(BatchCustomItem, item_id)
@@ -1629,6 +1634,15 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
     _own(info, rows[0].created_by)
+    updates = any(
+        (row.data or {}).get("action") == "update"
+        for row in rows
+        if row.status == candidates.Status.PENDING
+    )
+    if updates and not UserRole(info.user.role).at_least(
+        get_state(request).permissions["core.inventory.edit"]
+    ):
+        raise HTTPException(403, "Actualizar nodos existentes requiere editar el inventario.")
     consoles = any(
         (row.data or {}).get("console") for row in rows if row.status == candidates.Status.PENDING
     )
@@ -1712,6 +1726,7 @@ async def _batch_ssh(db: Any, batch: str) -> dict[str, int]:
 
 @pages.get("/bulk/{batch}/progress")
 async def bulk_progress(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await _own_batch(db, info, batch)
     job = await import_jobs.latest_job(db, batch)
     if job is None:
         raise HTTPException(404, "No hay una importación en curso para esta carga.")
@@ -1728,6 +1743,7 @@ async def bulk_progress(request: Request, db: DB, info: Adder, batch: str) -> Re
 
 @pages.post("/bulk/{batch}/cancel", dependencies=[CSRF])
 async def bulk_cancel(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await _own_batch(db, info, batch)
     if await import_jobs.request_cancel(db, batch):
         await audit_action(
             request,

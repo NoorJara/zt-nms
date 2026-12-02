@@ -40,6 +40,6 @@ docker run --rm --network host -v "$PWD/tests/browser:/t:ro" -v "$ACCESS:/admin:
 sleep 5
 log | tail -n +"$(($(wc -l < "$WORK/before.log") + 1))" > "$OUT/simulador.log"
 cat "$OUT/simulador.log"
-if grep -q 'login C1-25-YYY' "$OUT/simulador.log" && ! grep -q ' cmd ' "$OUT/simulador.log"; then
+if grep -q 'login C1-25-YYY' "$OUT/simulador.log" && grep -q 'telnet closed C1-25-YYY' "$OUT/simulador.log" && ! grep -q ' cmd ' "$OUT/simulador.log"; then
   echo "PASS la sesión se cerró antes del primer comando" | tee "$OUT/comandos.txt"
 else echo "FAIL revisar el registro del simulador" | tee "$OUT/comandos.txt"; exit 1; fi

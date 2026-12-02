@@ -107,8 +107,20 @@ async def _consoles_page(
     lines = {s.id: await console_inv.lines_of(db, s.id) for s in servers}
     return render(
         request, "cli/consoles.html", info, servers=servers, credentials=creds, lines=lines,
-        conflicts=await console_inv.conflicts(db), status_code=status_code, **ctx,
+        conflicts=await console_inv.conflicts(db), differing=await _differing_names(db),
+        status_code=status_code, **ctx,
     )  # fmt: skip
+
+
+async def _differing_names(db: Any) -> list[Node]:
+    """Nodes with a line whose expected device is not their sysName, or cannot be a prompt."""
+    rows = (await db.execute(select(Node).where(Node.console_server_id.is_not(None)))).scalars()
+    out = []
+    for node in rows:
+        name, _source, usable = node.console_reference
+        if name and (not usable or (node.discovered_name and name != node.discovered_name)):
+            out.append(node)
+    return out
 
 
 @pages.get("/consoles")

@@ -964,9 +964,25 @@ async def _line_mismatch(db: DB, node: Node, server: Any) -> dict[str, Any] | No
             continue
         found: dict[str, Any] | None = safe.get("identity")
         if found and (found.get("host"), found.get("port")) == (server.host, node.console_port):
+            # a later session of any kind (the chat's single reading) may have proven the line
+            proven = (node.attrs or {}).get("console_identity") or {}
+            later = (proven.get("server"), proven.get("line")) == (server.name, node.console_port)
+            if later and datetime.fromisoformat(proven["at"]) > datetime.fromisoformat(found["at"]):
+                return None
             return found
         return None
     return None
+
+
+def _still_proven(seen: dict[str, Any] | None, node: Node, server: Any) -> bool:
+    """A past verification is shown only while it speaks of this server, line and expected name."""
+    from ztnms.modules.cli.console import expected_names, names_match
+
+    if not seen or server is None:
+        return False
+    return (seen.get("server"), seen.get("line")) == (server.name, node.console_port) and (
+        names_match(str(seen.get("prompt", "")), expected_names(node))
+    )
 
 
 async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
@@ -1008,7 +1024,7 @@ async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
             if current is not None and node.console_port
             else [],
             "mismatch": await _line_mismatch(db, node, current),
-            "seen": seen if seen and seen.get("line") == node.console_port else None,
+            "seen": seen if _still_proven(seen, node, current) else None,
             "key": key,
         },
         "console_error": request.query_params.get("console_error", "")[:200],

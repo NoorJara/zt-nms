@@ -23,6 +23,11 @@ _PATTERNS = tuple(
 )
 
 
+def strip_controls(text: str) -> str:
+    """The whole text without control or formatting characters (nothing is cut or rewritten)."""
+    return "".join(ch for ch in text if ch.isprintable() or ch in "\n\t")
+
+
 def clean(text: str) -> str:
     """Printable, single-spaced, bounded text: no control or formatting characters."""
     kept = "".join(

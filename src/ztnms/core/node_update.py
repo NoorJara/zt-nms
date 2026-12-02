@@ -377,6 +377,11 @@ def _console_changes(
     )
     cred_id = node.console_credential_id
     name = node.console_expected_name
+
+    def host_of(pair: list[int | None]) -> str | None:
+        server = lk.servers.get(pair[0]) if pair[0] is not None else None
+        return server.host.lower() if server else None
+
     if "console" in fields:
         server_text = _cell(row, m, "console_server")
         port_text = _cell(row, m, "console_port")
@@ -461,6 +466,8 @@ def _console_changes(
                         _change("console_name", name, value, _shown(name), _shown(value), line=line)
                     )
                     name = value
+    for change in out:
+        change["host"] = host_of(change["line"] if "line" in change else change["new"])
     if said and not problems and line == cur_line and cur_line[0] is not None:
         others = _line_holders(lk, line, node)
         if others:
@@ -482,6 +489,7 @@ def _console_changes(
         "current": _console_text(lk, cur_line, node.console_credential_id, node.console_expected_name),
         "proposed": asked or _console_text(lk, line, cred_id, name),
         "said": said,
+        "unresolved": bool(asked),  # names no usable server: it proposes nothing to compare
         "kind": kind,
         "wanted": [line, cred_id, name],
         "line": line,
@@ -546,6 +554,14 @@ def _node_changes(
             problems.append("el nombre nuevo supera 255 caracteres")
         elif text and text != (node.display_name or ""):
             out.append(_change("name", node.display_name, text, _shown(node.display_name), text))
+        if (
+            any(c["field"] == "name" for c in out)
+            and node.console_server_id is not None
+            and not node.console_expected_name
+        ):
+            notes.append(
+                "este nodo tiene consola SAFE: su nombre es el que la línea debe responder"
+            )
     if "ip" in fields:
         text, clear = get("new_ip")
         if clear:
@@ -1024,7 +1040,9 @@ def _flag_console_conflicts(out: list[dict[str, Any]], lk: Lookups) -> None:
     saying = [
         o
         for o in out
-        if (o["data"].get("console") or {}).get("said") and o["result"] not in (INVALID, NO_MATCH)
+        if (o["data"].get("console") or {}).get("said")
+        and not o["data"]["console"].get("unresolved")
+        and o["result"] not in (INVALID, NO_MATCH)
     ]
     per_node: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for o in saying:
@@ -1207,6 +1225,18 @@ async def _apply_change(
         node.console_port,
     ]:
         raise StaleError("La línea de consola del nodo cambió desde la vista previa")
+    if key in CONSOLE_FIELDS:
+        server_id = new[0] if key == "console" else node.console_server_id
+        server = (
+            await db.get(ConsoleServer, server_id, populate_existing=True)
+            if server_id is not None
+            else None
+        )
+        if c.get("host") != (server.host.lower() if server else None):
+            raise StaleError(
+                "La dirección del servidor de consolas cambió desde la vista previa "
+                f"(era {c.get('host') or '—'}, ahora {server.host if server else '—'})"
+            )
     if key == "console":
         try:
             await console_inv.assign(db, node, new[0], new[1], node.console_credential_id)
@@ -1308,6 +1338,7 @@ async def confirm(
                 "identify": [],
                 "access": [],
                 "console": [],
+                "renames": [],
                 "sample": [],
                 "again": True,
             }
@@ -1331,6 +1362,7 @@ async def confirm(
     sample: list[dict[str, Any]] = []
     history: list[dict[str, Any]] = []
     consoles: list[dict[str, Any]] = []
+    renames: list[dict[str, Any]] = []
     for cand in rows:
         d = cand.data or {}
         done: list[dict[str, Any]] = []
@@ -1376,6 +1408,11 @@ async def confirm(
                 for c in done
                 if c["field"] in CONSOLE_FIELDS
             ]
+            renames += [
+                {"node_id": int(d["node_id"]), "old": c["old"], "new": c["new"]}
+                for c in done
+                if c["field"] == "name"
+            ]
             for c in done:
                 eff = FIELDS[c["field"]].effect
                 if eff == "identify":
@@ -1406,5 +1443,5 @@ async def confirm(
     return {
         "applied": applied, "failed": failed, "conflicts": conflicts, "changes": changes_n,
         "nodes": sorted(nodes_changed), "identify": sorted(identify), "access": sorted(access),
-        "sample": sample, "history": history, "console": consoles, "again": False,
+        "sample": sample, "history": history, "console": consoles, "renames": renames, "again": False,
     }  # fmt: skip

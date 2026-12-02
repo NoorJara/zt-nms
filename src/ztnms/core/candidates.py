@@ -321,7 +321,11 @@ class _ConsolePlanner:
                 raise console_inv.ConsoleError(NAME_NEEDS_ADMIN)
             expected = console_inv.parse_expected_name(name)
             if not server_text and not port_text:
-                if cells["consola_credencial"] or cells["consola_protocolo"]:
+                if (
+                    cells["consola_credencial"]
+                    or cells["consola_protocolo"]
+                    or cells["consola_servidor_credencial"]
+                ):
                     raise console_inv.ConsoleError("indique servidor y puerto de la línea")
                 return {**data, "expected_name": expected}
             if not server_text or not port_text:
@@ -371,7 +375,14 @@ class _ConsolePlanner:
         wanted: dict[tuple[str, int], list[dict[str, Any]]] = {}
         for o in out:
             console = o["data"].get("console") or {}
-            if o["status"] == Status.PENDING and console.get("host"):
+            problem = o.get("problem") or ""
+            # a row that only lacks its site becomes pending once corrected: it counts already
+            only_site = (
+                o["status"] == Status.INVALID
+                and bool(problem)
+                and all(p.startswith(_SITE_PROBLEMS) for p in problem.split("; "))
+            )
+            if (o["status"] == Status.PENDING or only_site) and console.get("host"):
                 wanted.setdefault((console["host"].lower(), console["port"]), []).append(o)
         for (host, port), rows in wanted.items():
             held = self.taken.get((host, port))
@@ -383,8 +394,9 @@ class _ConsolePlanner:
             else:
                 continue
             for o in rows:
+                before = f"{o['problem']}; " if o.get("problem") else ""
                 o["status"] = Status.CONFLICT
-                o["problem"] = f"consola: la línea {port} de {host} {why}"
+                o["problem"] = f"{before}consola: la línea {port} de {host} {why}"
 
 
 NAME_NEEDS_ADMIN = "El nombre esperado en el prompt solo lo configura un administrador."
@@ -870,6 +882,17 @@ async def _create_console(
         )  # fmt: skip
 
 
+async def _audit_name(
+    db: AsyncSession, user: AppUser | None, node: Node, old: str | None, batch: str
+) -> None:
+    await audit.record(
+        db, audit.Actor(user.id if user else None, user.username if user else "sistema"),
+        "node.rename", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: nombre puesto por importación",
+        before={"display_name": old}, after={"display_name": node.display_name, "batch": batch},
+    )  # fmt: skip
+
+
 async def _confirm_import(
     db: AsyncSession,
     rows: list[NodeCandidate],
@@ -885,6 +908,7 @@ async def _confirm_import(
         if s.nemonico
     }
     created: list[Node] = []
+    added: list[str] = []  # sites the current row created
     user = await db.get(AppUser, user_id) if user_id is not None else None
     if any((r.data or {}).get("console") for r in rows):
         await console_inv.lock_lines(db)  # before any node row
@@ -912,11 +936,13 @@ async def _confirm_import(
                 site = await inv.save_site(db, site=None, name=f"{name[:100]} ({nem})")
             await pops.apply_fields(db, site, nemonico=nem)
             by_nem[nem] = site
+            added.append(nem)
         await _fill_pop(db, site, fields, overwrite=bool(data.get("overwrite_coords")))
         return site
 
     for cand in rows:
         data: dict[str, Any] = dict(cand.data or {})
+        added.clear()
         try:
             async with db.begin_nested():
                 site = await ensure_pop(data)
@@ -934,7 +960,10 @@ async def _confirm_import(
                         if data.get("tipo_nodo") and not node.tipo:
                             node.tipo = data["tipo_nodo"]
                         if data.get("name"):  # the operator's name: discovery never replaces it
+                            old = node.display_name
                             node.display_name = str(data["name"])[:255]
+                            if node.display_name != old:
+                                await _audit_name(db, user, node, old, cand.batch)
                     else:
                         node = await inv.create_node(
                             db,
@@ -953,6 +982,7 @@ async def _confirm_import(
                         if data.get("name"):  # the imported name is the operator's: it goes in
                             node.display_name = str(data["name"])[:255]  # ``display_name``, which
                             # discovery never overwrites (it keeps the device's sysName apart)
+                            await _audit_name(db, user, node, None, cand.batch)
                         if data.get("console"):
                             await _create_console(
                                 db, node, data["console"], cand.batch, user, console_active
@@ -960,10 +990,14 @@ async def _confirm_import(
                         created.append(node)
                     cand.node_id = node.id
         except console_inv.ConsoleError as exc:
+            for nem in added:
+                by_nem.pop(nem, None)
             cand.status = Status.CONFLICT
             cand.problem = f"consola: {exc}"[:300]
             continue
         except (inv.InventoryError, pops.PopError, ValueError) as exc:
+            for nem in added:
+                by_nem.pop(nem, None)
             cand.status = Status.DUPLICATE if "Ya existe" in str(exc) else Status.INVALID
             cand.problem = str(exc)
             continue

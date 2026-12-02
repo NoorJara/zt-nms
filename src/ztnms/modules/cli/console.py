@@ -25,6 +25,7 @@ import json
 import re
 import secrets
 import time
+import unicodedata
 from collections.abc import AsyncIterator, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -114,6 +115,17 @@ def _prompt_line(text: str) -> str:
     return lines[-1].strip() if lines else ""
 
 
+_OSC = re.compile(r"\x1b\][^\x07\x1b]*(\x07|\x1b\\)?|\x1b.")
+PROMPT_KEPT = 255
+
+
+def clean_remote(text: str) -> str:
+    """Text a device on a line sent, safe to store and show: no escape sequences, control
+    characters or bidirectional marks."""
+    plain = _OSC.sub("", text)
+    return "".join(c for c in plain if unicodedata.category(c)[0] != "C").strip()[:PROMPT_KEPT]
+
+
 # the shapes of an exec prompt, each with the host name as a whole: ``<name>`` (VRP),
 # ``RP/0/RP0/CPU0:name#`` (IOS XR) and ``name#`` / ``name>``
 _PROMPTS = (
@@ -155,10 +167,13 @@ def identity_check(names: set[str]):  # type: ignore[no-untyped-def]
         prompt = _prompt_line(text)
         if not names:
             raise ConsoleIdentityError(
-                "el nodo no tiene un nombre esperado con qué verificar la línea", prompt[:80]
+                "el nodo no tiene un nombre esperado con qué verificar la línea",
+                clean_remote(prompt),
             )
         if not names_match(prompt, names):
-            raise ConsoleIdentityError("la línea no responde el equipo esperado", prompt[:80])
+            raise ConsoleIdentityError(
+                "la línea no responde el equipo esperado", clean_remote(prompt)
+            )
 
     return check
 
@@ -420,7 +435,7 @@ async def run_keys(
                     shown = _prompt_line(session.last_text)
                     if _LOOKS_LIKE_PROMPT.search(shown) and not names_match(shown, names):
                         raise ConsoleIdentityError(
-                            "la línea no responde el equipo esperado", shown[:80]
+                            "la línea no responde el equipo esperado", clean_remote(shown)
                         ) from None
                     raise
                 for key in keys:
@@ -465,7 +480,7 @@ async def run_keys(
                 "at": verified_at.isoformat(),
                 "line": port,
                 "server": server.name,
-                "prompt": proven[-1][:80],
+                "prompt": clean_remote(proven[-1]),
             },
         }
     seconds = round(time.monotonic() - started, 2)
@@ -501,7 +516,7 @@ async def run_keys(
     log.info("console_read", node_id=node.id, ok=ok, kind=kind, line=port)
     return ConsoleRun(
         ok, via, outputs, commands, kind, error, seen, verified_at,
-        proven[-1][:80] if proven else "", seconds, safe.name, sent,
+        clean_remote(proven[-1]) if proven else "", seconds, safe.name, sent,
     )  # fmt: skip
 
 

@@ -130,6 +130,7 @@ def from_row(
     report.tools = ["diagnosis"]
     refs: list[str] = []
     for a in row.attempts or []:
+        suspicious = safety.looks_like_instruction(str(a["detail"]))
         at = datetime.fromisoformat(a["at"]) if a.get("at") else None
         words = f"{_label(a['route'])}: {_outcome(a['outcome'])} — {safety.clean(a['detail'])}"
         ev = ctx.ev(
@@ -139,6 +140,7 @@ def from_row(
             "diagnosis.attempt",
             at,
             href=f"/inventory/nodes/{node.id}",
+            suspicious=suspicious,
         )
         report.evidence.append(ev)
         refs.append(ev.id)
@@ -154,11 +156,15 @@ def from_row(
         )
         report.scope["via"] = via
     if row.node_state == "operational":
-        report.claims.append(Claim(row.conclusion or "", OBSERVED, "confirmed", tuple(refs)))
+        report.claims.append(
+            Claim(safety.strip_controls(row.conclusion or ""), OBSERVED, "confirmed", tuple(refs))
+        )
     else:
         report.claims.append(
             Claim(
-                row.conclusion or "El estado actual del nodo es desconocido.",
+                safety.strip_controls(
+                    row.conclusion or "El estado actual del nodo es desconocido."
+                ),
                 UNKNOWN,
                 INSUFFICIENT,
                 tuple(refs),

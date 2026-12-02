@@ -68,6 +68,7 @@
   </dl>
   {% set expected, source, usable = node.console_reference %}
   <p id="consola-identidad">Equipo esperado en esta línea: {% if expected and usable %}<strong>{{ expected }}</strong> <span class="muted small">({{ source }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">Pendiente de verificación</span> <span class="muted small">{% if expected %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% else %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endif %}; la asociación se conserva y la línea no se abre</span>{% endif %}</p>
+  {% if node.console_server_id and not node.console_expected_name %}<p class="muted small" id="consola-renombrar">Al renombrar este nodo cambia el equipo que la línea debe responder.</p>{% endif %}
   {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">Falta asignar credencial SAFE</p>{% endif %}
   {% if is_admin %}
   <details class="advanced"{% if node.console_expected_name %} open{% endif %}><summary>Avanzado: nombre exacto del prompt</summary>

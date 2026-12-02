@@ -45,4 +45,12 @@
   </table>
   {% else %}<p class="muted">Aún no hay servidores de consolas.</p>{% endif %}
 </section>
+{% if differing %}
+<section class="card" id="console-names">
+  <h2>Revise el equipo esperado ({{ differing | length }})</h2>
+  <p class="muted small">En estas líneas lo que se espera en el prompt no es el sysName descubierto. Si el prompt es otro, configure el nombre exacto en «Avanzado» de la ficha.</p>
+  <ul>{% for n in differing %}{% set name, source, usable = n.console_reference %}
+    <li><a href="/inventory/nodes/{{ n.id }}#consola">{{ n.shown_name or n.mgmt_ip }}</a>: se espera «{{ name }}» ({{ source }}){% if n.discovered_name %}, sysName «{{ n.discovered_name }}»{% endif %}{% if not usable %} · <strong>no puede ser un prompt: pendiente de verificación</strong>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% endblock %}
