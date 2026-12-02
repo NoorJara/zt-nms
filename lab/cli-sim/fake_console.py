@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -38,6 +39,22 @@ def load_devices() -> dict[str, fd.Device]:
             continue
         ip, persona, hostname, user, password = parts[:5]
         out[hostname] = fd.Device(ip, fd.PERSONAS[persona], hostname, user, password)
+    return out
+
+
+MGMT = Path(os.environ.get("CONSOLE_MGMT_CONF", "/etc/zt-lab/console-mgmt.conf"))
+
+
+def load_mgmt() -> list[fd.Device]:
+    """Devices that ALSO answer SSH/Telnet on a management IP of this container."""
+    out: list[fd.Device] = []
+    if not MGMT.is_file():
+        return out
+    for line in MGMT.read_text().splitlines():
+        parts = line.split()
+        if parts and not parts[0].startswith("#"):
+            ip, persona, hostname, user, password = parts[:5]
+            out.append(fd.Device(ip, fd.PERSONAS[persona], hostname, user, password))
     return out
 
 
@@ -78,6 +95,16 @@ class SshIO(fd.TelnetIO):
             return "\n" if ch == "\r" else ch
 
 
+class LoggedShell(fd.Shell):
+    """The device's CLI, noting every line it receives so a test can prove what reached it."""
+
+    port = 0
+
+    async def handle(self, raw: str) -> bool:
+        note(self.port, f"cmd {raw.strip()!r}")
+        return await super().handle(raw)
+
+
 async def serial_line(device: fd.Device, io: fd.TelnetIO, transport: str, port: int) -> None:
     """The device behind the line: silent until Enter, then its own login and CLI."""
     await io.read_line(echo=False)  # the wake-up Enter (anything typed before it is dropped)
@@ -92,7 +119,9 @@ async def serial_line(device: fd.Device, io: fd.TelnetIO, transport: str, port: 
         io.write("Error: Local authentication is rejected\r\n")
     else:
         return
-    shell = fd.Shell(device, f"console-{transport}", io.write, io.read_key)
+    note(port, f"{transport} login {device.hostname}")
+    shell = LoggedShell(device, f"console-{transport}", io.write, io.read_key)
+    shell.port = port
     io.write("\r\n" + shell.prompt())
     while True:
         line = await io.read_line(echo=True)
@@ -156,6 +185,15 @@ async def main() -> int:
             )  # fmt: skip
         else:
             await asyncio.start_server(telnet_handler(device, port), "0.0.0.0", port)  # noqa: S104
+    mgmt = load_mgmt()
+    by_ip = {d.ip: d for d in mgmt}
+    for d in mgmt:  # one secondary address per device, like zt-lab-cli
+        subprocess.run(["ip", "addr", "add", f"{d.ip}/24", "dev", "eth0"], check=False)  # noqa: S603, S607, ASYNC221
+        await asyncssh.create_server(
+            lambda: fd.SSHServer(by_ip), d.ip, 22, server_host_keys=[key],
+            process_factory=fd.ssh_session, encoding="utf-8",
+        )  # fmt: skip
+        await asyncio.start_server(lambda r, w: fd.telnet_session(by_ip, r, w), d.ip, 23)
     Path("/tmp/zt-lab-console.ready").write_text("ok")  # noqa: S108, ASYNC240
     print(f"zt-lab-console: {len(lines)} lines ready", flush=True)
     await asyncio.Event().wait()

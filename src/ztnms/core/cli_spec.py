@@ -45,14 +45,18 @@ def _regex(value: str) -> str:
 
 
 class ValueSpec(BaseModel):
-    """How to read ONE number out of a command's output: ``regex`` has a group named ``value``."""
+    """How to read ONE fact out of a command's output (what the ``live`` use reads).
+
+    ``kind``: ``number`` (``regex`` has a group ``value``), ``text`` (same, the text is kept) or
+    ``row`` (a table: groups ``ifname``, ``ip`` and ``value``; the row of one IP is taken)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    metric: str  # the closed word the chat maps a question to, e.g. "cpu"
+    metric: str  # the closed word callers map a question or a check to, e.g. "cpu", "uptime"
     label: str
     unit: str = ""
     regex: str
+    kind: str = "number"
 
     @field_validator("metric")
     @classmethod
@@ -61,16 +65,24 @@ class ValueSpec(BaseModel):
             raise ValueError(f"invalid metric word {value!r}")
         return value
 
-    @field_validator("regex")
+    @field_validator("kind")
     @classmethod
-    def _regex(cls, value: str) -> str:
-        try:
-            pattern = re.compile(value)
-        except re.error as exc:
-            raise ValueError(f"invalid regex {value!r}: {exc}") from None
-        if "value" not in pattern.groupindex:
-            raise ValueError("the regex needs a group named 'value'")
+    def _kind(cls, value: str) -> str:
+        if value not in ("number", "text", "row"):
+            raise ValueError(f"unknown value kind {value!r}")
         return value
+
+    @model_validator(mode="after")
+    def _groups(self) -> ValueSpec:
+        try:
+            pattern = re.compile(self.regex)
+        except re.error as exc:
+            raise ValueError(f"invalid regex {self.regex!r}: {exc}") from None
+        needed = {"ifname", "ip", "value"} if self.kind == "row" else {"value"}
+        missing = needed - set(pattern.groupindex)
+        if missing:
+            raise ValueError(f"the regex needs a group named {sorted(missing)[0]!r}")
+        return self
 
     def extract(self, output: str) -> float | None:
         found = re.search(self.regex, output)
@@ -80,6 +92,18 @@ class ValueSpec(BaseModel):
             return float(found.group("value"))
         except (TypeError, ValueError):
             return None
+
+    def extract_text(self, output: str) -> str | None:
+        found = re.search(self.regex, output)
+        text = (found.group("value") if found else "") or ""
+        return " ".join(text.split())[:120] or None
+
+    def extract_row(self, output: str, ip: str) -> tuple[str, str] | None:
+        """(interface, state) of the row whose address is ``ip`` (with or without a mask)."""
+        for row in re.finditer(self.regex, output):
+            if row.group("ip") == ip:
+                return row.group("ifname"), " ".join(row.group("value").split())
+        return None
 
 
 class AllowedCommand(BaseModel):

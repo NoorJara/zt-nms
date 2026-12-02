@@ -149,6 +149,8 @@ cli:
   allowed:
     version:         {command: "show version", why: "software version and platform"}
     cpu:                {command: "show processes cpu", web: false, uses: [live], why: "CPU use, one minute (read on demand by the chat)", value: {metric: cpu, label: "CPU (1 min)", unit: "%", regex: 'one minute: (?P<value>\d+(?:\.\d+)?)%'}}
+    uptime:          {command: "show version", web: false, uses: [live], why: "time in service (read on demand by a diagnosis)", value: {metric: uptime, kind: text, label: "Tiempo en servicio", regex: '(?m)^\S+ uptime is (?P<value>[^\n]+)'}}
+    mgmt_interface:  {command: "show ip interface brief", web: false, uses: [live], why: "state of the interface that holds the management IP", value: {metric: mgmt_interface, kind: row, label: "Interfaz de gestión", regex: '(?m)^(?P<ifname>\S+)\s+(?P<ip>\d+\.\d+\.\d+\.\d+)\s+\S+\s+\S+\s+(?P<value>administratively down|up|down)\s+\S+\s*$'}}
     lldp_neighbors:  {command: "show lldp neighbors detail", parser: cisco_iosxe.lldp_neighbor, why: "LLDP neighbours (detail)"}
     lldp_neighbor_brief: {command: "show lldp neighbors", why: "LLDP neighbours (summary)"}
     ip_interface_brief: {command: "show ip interface brief", why: "state of every interface"}

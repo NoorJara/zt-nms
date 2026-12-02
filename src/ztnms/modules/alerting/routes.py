@@ -335,10 +335,13 @@ async def alert_page(request: Request, db: DB, info: Viewer, alert_id: int) -> R
         {**dict(t), "said": m.short(equipment), "opened_it": bool(why and t["id"] in why["events"])}
         for t, m in zip(trap_proof, meanings, strict=True)
     ]
+    from ztnms.core import diagnosis as diagnosis_store
+
     return render(
         request,
         "alerting/alert.html",
         info,
+        diagnosis=await diagnosis_store.for_alert(db, alert_id),
         why=why,
         closing=await condition.of_closed(db, alert) if alert.state == "resolved" else None,
         trap_proof=evidence,

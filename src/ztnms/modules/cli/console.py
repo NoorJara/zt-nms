@@ -20,6 +20,7 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -32,7 +33,13 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, ConsoleServer, Node
 from ztnms.modules.cli import hostkey_alerts
-from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError, ConsoleIdentityError
+from ztnms.modules.cli.errors import (
+    CliAuthError,
+    CliError,
+    CliHostKeyError,
+    ConsoleIdentityError,
+    classify,
+)
 from ztnms.modules.cli.session import CliSession
 from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
 
@@ -108,37 +115,47 @@ def via_words(server: ConsoleServer, port: int) -> str:
     return f"consola SAFE «{server.name}» · línea {port} ({server.method})"
 
 
-async def read_metric(
+@dataclass(frozen=True, slots=True)
+class ConsoleRun:
+    """What one session through a node's line produced (the diagnosis and the chat share it)."""
+
+    ok: bool
+    via: str
+    outputs: dict[str, str]  # key -> text, for the keys that ran
+    commands: dict[str, str]  # key -> the command line sent
+    # "": ok | identity | hostkey_* | timeout | auth_rejected | unreachable | error
+    kind: str = ""
+    error: str = ""
+    seen: str = ""  # the prompt that did not match (identity)
+    verified_at: datetime | None = None  # the prompt carried the node's name (identity proven)
+    verified_prompt: str = ""
+    seconds: float = 0.0
+    # the node's user name or password reached the login of whatever is behind the line. A serial
+    # line shows its name only after the login, so on a wrong line this is true (ADR-094/095).
+    credentials_sent: bool = False
+
+
+async def run_keys(
     db: AsyncSession,
     settings: Settings,
     node: Node,
     spec: CliSpec,
-    metric: str,
+    keys: list[str],
     *,
     actor: Actor | None = None,
-) -> ConsoleRead:
-    """One reading through the node's console line. Never raises for a failed line: the result
-    says why. Raises ``ConsoleNotConfiguredError`` / ``CliRefusedError`` before any connection."""
+) -> ConsoleRun:
+    """One session through the node's console line running ``keys`` (each authorized for ``live``).
+
+    Never raises for a failed line: the result says why. Raises ``ConsoleNotConfiguredError`` /
+    ``CliRefusedError`` before any connection. When the prompt proved the node, its name, line and
+    time are kept in ``node.attrs['console_identity']`` (the caller commits)."""
     if node.console_server_id is None or node.console_port is None:
         raise ConsoleNotConfiguredError("El nodo no tiene una línea de consola SAFE asignada.")
     server = await db.get(ConsoleServer, node.console_server_id)
     if server is None:
         raise ConsoleNotConfiguredError("El servidor de consolas del nodo ya no existe.")
-    key = next(
-        (
-            k
-            for k, item in spec.allowed.items()
-            if item.value is not None
-            and item.value.metric == metric
-            and "live" in item.resolved_uses
-        ),
-        None,
-    )
-    if key is None:
-        raise CliRefusedError(f"el perfil del equipo no tiene una lectura «{metric}» autorizada")
-    spec.check_use(key, "live")
-    item = spec.allowed[key]
-    assert item.value is not None  # noqa: S101 - validated with the profile
+    for key in keys:
+        spec.check_use(key, "live")
     box = SecretBox(settings.secret_key)
     port = int(node.console_port)
     via = via_words(server, port)
@@ -159,11 +176,17 @@ async def read_metric(
     device_logins = [_secret(box, c) for c in creds]
     hostkeys = await ssh_hostkeys.load_check(db, node)
     names = expected_names(node)
-    check = identity_check(names)
+    proven: list[str] = []
+    prove = identity_check(names)
+
+    def check(text: str) -> None:
+        prove(text)  # raises when the prompt is not the node's
+        proven.append(_prompt_line(text))
+
     host = server.host
-    command = item.command
+    commands = {k: spec.allowed[k].command for k in keys}
+    outputs: dict[str, str] = {}
     started = time.monotonic()
-    result = ConsoleRead(False, metric, item.value.label, item.value.unit, via=via, command=command)
 
     async def open_line() -> Transport:
         if server.method == "ssh":
@@ -174,6 +197,8 @@ async def read_metric(
             )  # fmt: skip
         return await TelnetTransport.open(host, port, settings.cli_connect_timeout_s)
 
+    kind, error, seen = "", "", ""
+    sent = False
     try:
         for username, password in device_logins:
             transport = await open_line()
@@ -184,7 +209,10 @@ async def read_metric(
                 login_timeout=settings.cli_connect_timeout_s,
             )
             try:
-                await session.login(username, password, telnet=True, wake=True, on_prompt=check)
+                try:
+                    await session.login(username, password, telnet=True, wake=True, on_prompt=check)
+                finally:
+                    sent = sent or session.sent_credentials
             except CliAuthError:
                 await transport.close()  # wrong set for this device: the next one (ADR-034)
                 continue
@@ -195,54 +223,41 @@ async def read_metric(
                 await transport.close()
                 # A device of another family never matches this profile's prompt: the login only
                 # times out. If what it showed is an exec prompt of somebody else, say so.
-                seen = _prompt_line(session.last_text)
-                if _LOOKS_LIKE_PROMPT.search(seen) and not names_in(seen, names):
+                shown = _prompt_line(session.last_text)
+                if _LOOKS_LIKE_PROMPT.search(shown) and not names_in(shown, names):
                     raise ConsoleIdentityError(
-                        "la línea no responde el equipo esperado", seen[:80]
+                        "la línea no responde el equipo esperado", shown[:80]
                     ) from None
                 raise
             try:
-                output = await session.run(key)
+                for key in keys:
+                    outputs[key] = await session.run(key)
             finally:
                 await session.close()
-            number = item.value.extract(output)
-            if number is None:
-                result = ConsoleRead(
-                    False, metric, item.value.label, item.value.unit, via=via, command=command,
-                    error="la salida del equipo no trae el valor esperado",
-                )  # fmt: skip
-            else:
-                result = ConsoleRead(
-                    True, metric, item.value.label, item.value.unit, number,
-                    datetime.now(UTC), via, command,
-                )  # fmt: skip
             break
         else:
-            result = ConsoleRead(
-                False, metric, item.value.label, item.value.unit, via=via, command=command,
-                error="la línea rechazó las credenciales del equipo",
-            )  # fmt: skip
+            kind, error = "auth_rejected", "la línea rechazó las credenciales del equipo"
     except ConsoleIdentityError as exc:
-        result = ConsoleRead(
-            False, metric, item.value.label, item.value.unit, via=via, command=command,
-            error=str(exc), kind="identity", seen=exc.seen,
-        )  # fmt: skip
+        kind, error, seen = "identity", str(exc), exc.seen
     except CliHostKeyError as exc:
-        result = ConsoleRead(
-            False, metric, item.value.label, item.value.unit, via=via, command=command,
-            error=str(exc), kind=f"hostkey_{exc.kind}",
-        )  # fmt: skip
-    except (CliError, OSError, TimeoutError, EOFError, ConnectionError) as exc:
-        result = ConsoleRead(
-            False, metric, item.value.label, item.value.unit, via=via, command=command,
-            error=str(exc) or type(exc).__name__,
-        )  # fmt: skip
+        kind, error = f"hostkey_{exc.kind}", str(exc)
     except Exception as exc:  # asyncssh errors etc.: never leak a stack trace
-        result = ConsoleRead(
-            False, metric, item.value.label, item.value.unit, via=via, command=command,
-            error=type(exc).__name__,
-        )  # fmt: skip
-
+        kind, error = classify(exc)
+    ok = not kind and len(outputs) == len(keys)
+    if not ok and not kind:
+        kind, error = "error", "el equipo no devolvió todas las salidas"
+    verified_at = datetime.now(UTC) if proven else None
+    if verified_at is not None:
+        node.attrs = {
+            **(node.attrs or {}),
+            "console_identity": {
+                "at": verified_at.isoformat(),
+                "line": port,
+                "server": server.name,
+                "prompt": proven[-1][:80],
+            },
+        }
+    seconds = round(time.monotonic() - started, 2)
     if hostkeys.events and db.bind is not None:
         factory = async_sessionmaker(db.bind, expire_on_commit=False)
         wanted = await ssh_hostkeys.persist(factory, node.id, hostkeys.events)
@@ -253,26 +268,75 @@ async def read_metric(
         "console.read",
         object_type="node",
         object_id=node.id,
-        summary=f"{node.mgmt_ip} · {via}: {command} -> {'ok' if result.ok else 'error'}",
+        summary=f"{node.mgmt_ip} · {via}: {', '.join(commands.values())} -> "
+        f"{'ok' if ok else (kind or 'error')}",
         after={
             "console_server": server.name,
             "line": port,
             "method": server.method,
-            "key": key,
-            "ok": result.ok,
-            "kind": result.kind,
-            "seconds": round(time.monotonic() - started, 2),
+            "keys": keys,
+            "ok": ok,
+            "kind": kind,
+            "seconds": seconds,
         },
     )
-    log.info("console_read", node_id=node.id, ok=result.ok, kind=result.kind, line=port)
-    return result
+    log.info("console_read", node_id=node.id, ok=ok, kind=kind, line=port)
+    return ConsoleRun(
+        ok, via, outputs, commands, kind, error, seen, verified_at,
+        proven[-1][:80] if proven else "", seconds, sent,
+    )  # fmt: skip
+
+
+def _live_key(spec: CliSpec, metric: str) -> str:
+    key = next(
+        (
+            k
+            for k, item in spec.allowed.items()
+            if item.value is not None
+            and item.value.metric == metric
+            and "live" in item.resolved_uses
+        ),
+        None,
+    )
+    if key is None:
+        raise CliRefusedError(f"el perfil del equipo no tiene una lectura «{metric}» autorizada")
+    return key
+
+
+async def read_metric(
+    db: AsyncSession,
+    settings: Settings,
+    node: Node,
+    spec: CliSpec,
+    metric: str,
+    *,
+    actor: Actor | None = None,
+) -> ConsoleRead:
+    """One numeric reading through the node's line: ``run_keys`` with the profile's key for it."""
+    key = _live_key(spec, metric)
+    item = spec.allowed[key]
+    assert item.value is not None  # noqa: S101 - validated with the profile
+    label, unit = item.value.label, item.value.unit
+    run = await run_keys(db, settings, node, spec, [key], actor=actor)
+
+    def made(ok: bool, **more: Any) -> ConsoleRead:
+        return ConsoleRead(ok, metric, label, unit, via=run.via, command=item.command, **more)
+
+    if not run.ok:
+        return made(False, error=run.error, kind=run.kind, seen=run.seen)
+    number = item.value.extract(run.outputs[key])
+    if number is None:
+        return made(False, error="la salida del equipo no trae el valor esperado")
+    return made(True, value=number, at=datetime.now(UTC))
 
 
 __all__ = [
     "ConsoleNotConfiguredError",
     "ConsoleRead",
+    "ConsoleRun",
     "expected_names",
     "identity_check",
     "read_metric",
+    "run_keys",
     "via_words",
 ]

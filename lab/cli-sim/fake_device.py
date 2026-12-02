@@ -102,7 +102,11 @@ def output_for(device: Device, command: str) -> str | None:
     path = OUTPUTS / device.persona.name / f"{name}.txt"
     if not path.is_file():
         return None
-    return path.read_text(encoding="utf-8").replace("{host}", device.hostname)
+    return (
+        path.read_text(encoding="utf-8")
+        .replace("{host}", device.hostname)
+        .replace("{ip}", device.ip)
+    )
 
 
 Write = Callable[[str], None]

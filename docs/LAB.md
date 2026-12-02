@@ -321,9 +321,15 @@ callan hasta que alguien pulsa Enter y luego piden usuario y contraseña. SSH al
 se conserva en el volumen `zt-lab-console-keys`. Su CLI es la de `fake_device` (mismas salidas sintéticas y mismo registro de rechazos en
 `/var/log/zt-lab-cli/forbidden.log`; `console.log` anota «wake» y «logout» de cada línea: una línea equivocada muestra «wake» sin «logout»).
 
+Etapa 1 (ADR-095): líneas 2001 (C1-24-XXX), 2002 (C4-11-WWW), 2003 (C5-30-VVV) y 2004 (cableada a C5-30-VVV: línea equivocada). `console.log` anota además `login` (credenciales
+recibidas) y `cmd` (cada línea que llega al equipo). `console-mgmt.conf`: el equipo C4-11-WWW responde SSH/Telnet en 172.31.10.121, que **no responde ping** (el contenedor ignora el eco ICMP:
+`sysctls: net.ipv4.icmp_echo_ignore_all`) **ni SNMP**: «el ping falla y SSH funciona».
+
     docker compose -p zt-lab -f lab/docker-compose.lab.yml up -d --build zt-lab-console
     uv run python lab/scripts/seed_lab_console.py      # servidores, 3 nodos y huellas en la base de DESARROLLO
-    scripts/test_browser_console.sh                    # Chromium, 1440 y 390 px
+    scripts/test_browser_console.sh                    # Chromium, 1440 y 390 px (ADR-094)
+    scripts/test_diagnosis_isolated.sh                 # entorno aislado, solo un worker, ~4 min (ADR-095)
+    scripts/test_browser_diagnosis.sh                  # Chromium sobre desarrollo: ficha, alarma y chat (ADR-095)
 
 ## Claves SSH del simulador CLI (`zt-lab-cli`)
 

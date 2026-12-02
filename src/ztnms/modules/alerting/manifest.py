@@ -33,6 +33,12 @@ async def _evaluate(ctx: WorkerContext) -> None:
     await evaluate(ctx)
 
 
+async def _diagnose(ctx: WorkerContext) -> None:
+    from ztnms.modules.alerting.diagnosis_worker import diagnose
+
+    await diagnose(ctx)
+
+
 async def _trapd(ctx: WorkerContext) -> None:
     from ztnms.modules.alerting.trapd_worker import trapd
 
@@ -56,6 +62,7 @@ MODULE = ModuleManifest(
     },
     workers=(
         WorkerSpec("evaluator", ProcessRole.WORKER, _evaluate),
+        WorkerSpec("diagnosis", ProcessRole.WORKER, _diagnose),
         WorkerSpec("trapd", ProcessRole.TRAPD, _trapd),
     ),
 )

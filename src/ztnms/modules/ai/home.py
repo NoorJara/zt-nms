@@ -38,6 +38,7 @@ SOURCE_LABELS = {
     "trap.last": "trap recibido",
     "node.mon_status": "estado de sondeo del nodo",
     "console.read": "lectura por consola SAFE",
+    "diagnosis.attempt": "intento del diagnóstico",
 }
 SOURCE_PAGES = {
     "alert": "/m/alerting/",

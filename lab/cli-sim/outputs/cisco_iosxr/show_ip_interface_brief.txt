@@ -1,0 +1,3 @@
+Interface                      IP-Address      Status          Protocol Vrf-Name
+MgmtEth0/RP0/CPU0/0            {ip}   Up              Up       default
+GigabitEthernet0/0/0/0         unassigned      Shutdown        Down     default

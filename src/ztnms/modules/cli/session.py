@@ -44,6 +44,7 @@ class CliSession:
         self._more = re.compile(spec.more_regex)
         self._on_send = on_send
         self.last_text = ""  # what the device had shown when a read gave up (for the console)
+        self.sent_credentials = False  # a user name or a password was written to the device
 
     async def _read_until(self, patterns: list[re.Pattern[str]], wait_s: float) -> tuple[int, str]:
         """Read until one pattern matches the end of the buffer. Answers paging prompts."""
@@ -98,8 +99,10 @@ class CliSession:
             if which == 3 or (which == 1 and sent_password):
                 raise CliAuthError("autenticación rechazada")
             if which == 2 and telnet:
+                self.sent_credentials = True
                 await self.t.write(username + self.t.eol)
             elif which == 1:
+                self.sent_credentials = True
                 await self.t.write(password + self.t.eol)  # the only place the password is used
                 sent_password = True
         else:

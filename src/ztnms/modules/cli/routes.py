@@ -807,6 +807,11 @@ async def node_console_save(request: Request, db: DB, info: Operator, node_id: i
                 db, node, _int(form.get("console_server_id")), form.get("console_port")
             )
     except console_inv.ConsoleError as exc:
+        if form.get("next") == "inventory":
+            return RedirectResponse(
+                f"/inventory/nodes/{node.id}?{urlencode({'console_error': str(exc)})}#consola",
+                status_code=303,
+            )
         return await node_page(request, db, info, node, console_error=str(exc), status_code=400)
     await audit_action(
         request, db, "node.console_line", object_type="node", object_id=node.id,
@@ -815,6 +820,10 @@ async def node_console_save(request: Request, db: DB, info: Operator, node_id: i
         after={"console_server_id": node.console_server_id, "console_port": node.console_port},
     )  # fmt: skip
     await db.commit()
+    if form.get("next") == "inventory":
+        return RedirectResponse(
+            f"/inventory/nodes/{node.id}?console_saved=1#consola", status_code=303
+        )
     return RedirectResponse(f"/m/cli/nodes/{node.id}?console_saved=1#consola", status_code=303)
 
 

@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import alert_closure
+from ztnms.core import diagnosis as diagnosis_store
 from ztnms.core.alert_rules import Current, Decision, Rule, RuleSpec, decide
 from ztnms.core.logging import get_logger
 from ztnms.core.models import Alert, AlertRule, CatalogItem, MonitoredItem, Node
@@ -486,6 +487,10 @@ class Evaluator:
                 open_alerts[key] = alert
                 stats.opened += 1
                 stats.keys.append(key)
+                if item.metric_key == "node.status":
+                    # the alarm of a silent node starts its own diagnosis (ADR-095): one per
+                    # episode, queued in this same transaction and run by the worker
+                    await diagnosis_store.enqueue_for_alert(db, alert, node)
         elif (
             decision.action == "change"
             and current_alert is not None

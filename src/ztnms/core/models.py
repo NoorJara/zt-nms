@@ -207,6 +207,41 @@ class ConsoleServer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class NodeDiagnosis(Base):
+    """One diagnosis of a node (ADR-095): what was tried, by which route, and what it showed.
+
+    ``alert_id`` ties an automatic diagnosis to its alarm EPISODE: a resolved alarm that opens again
+    is a new alert row, hence a new diagnosis; re-evaluations of the same alert never add a second
+    one (unique index). ``origin`` is ``alarm`` (the worker, web closed), ``chat`` or ``api``."""
+
+    __tablename__ = "node_diagnosis"
+    __table_args__ = (
+        Index(
+            "uq_node_diagnosis_alert",
+            "alert_id",
+            unique=True,
+            postgresql_where=text("alert_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"), index=True)
+    alert_id: Mapped[int | None] = mapped_column(ForeignKey("alert.id", ondelete="CASCADE"))
+    origin: Mapped[str] = mapped_column(String(8))  # alarm | chat | api
+    goal: Mapped[str] = mapped_column(String(16), default="full", server_default="full")
+    trigger: Mapped[str | None] = mapped_column(String(8))  # snmp | icmp: what opened the alarm
+    trigger_detail: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(8), index=True)  # pending|running|done|failed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    checks: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    reached_by: Mapped[str | None] = mapped_column(String(16))  # snmp | ssh | telnet | safe
+    node_state: Mapped[str | None] = mapped_column(String(16))  # operational | unknown
+    conclusion: Mapped[str | None] = mapped_column(Text)
+
+
 class CliCredentialLink(Base):
     """Ordered use of named CLI credential sets by a node, a site or the default (ADR-034).
 
@@ -359,7 +394,7 @@ class Node(Base):
     # SAFE console (ADR-094): the console server this node's serial line hangs from and the TCP
     # port of that line. Both or none.
     console_server_id: Mapped[int | None] = mapped_column(
-        ForeignKey("console_server.id", ondelete="SET NULL"), index=True
+        ForeignKey("console_server.id", ondelete="RESTRICT"), index=True
     )
     console_port: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")

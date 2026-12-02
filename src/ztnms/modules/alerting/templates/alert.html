@@ -24,6 +24,27 @@
   </dl>
   {% if alert.detail.get('metric') and node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}/data">Ver los datos del nodo</a> · <a href="/m/validators/?node_id={{ node.id }}">Validar el nodo</a></p>{% endif %}
 </section>
+{% if diagnosis %}
+<section class="card" id="diagnostico" aria-label="Diagnóstico automático">
+  <h2>Diagnóstico automático</h2>
+  {% if diagnosis.status in ('pending', 'running') %}<p class="muted">{{ 'En curso' if diagnosis.status == 'running' else 'En cola' }}: lo ejecuta el servicio en segundo plano, con o sin la web abierta.</p>
+  {% else %}
+  <p id="diagnostico-conclusion">{{ diagnosis.conclusion }}</p>
+  <p class="small"><span class="lv lv-{{ 'ok' if diagnosis.node_state == 'operational' else 'warn' }}">{{ 'el equipo responde' if diagnosis.node_state == 'operational' else 'estado actual desconocido' }}</span>
+    · origen de la alarma: <strong>{{ (diagnosis.trigger or '?') | upper }}</strong>{% if diagnosis.trigger_detail %} <span class="muted">({{ diagnosis.trigger_detail }})</span>{% endif %}
+    · ejecutado {{ diagnosis.finished_at.strftime('%Y-%m-%d %H:%M:%S') if diagnosis.finished_at else '—' }} UTC</p>
+  <table class="table" id="diagnostico-intentos">
+    <thead><tr><th>Hora (UTC)</th><th>Vía</th><th>Resultado</th><th>Detalle</th></tr></thead>
+    <tbody>{% for a in diagnosis.attempts %}<tr>
+      <td data-label="Hora">{{ a.at[11:19] }}</td>
+      <td data-label="Vía">{{ {'icmp': 'ICMP', 'snmp': 'SNMP', 'ssh': 'SSH en la IP de gestión', 'telnet': 'Telnet en la IP de gestión', 'safe': 'consola SAFE'}.get(a.route, a.route) }}{% if a.via and a.route == 'safe' %}<br><span class="muted small">{{ a.via }}</span>{% endif %}</td>
+      <td data-label="Resultado"><code>{{ a.outcome }}</code></td>
+      <td data-label="Detalle">{{ a.detail }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="muted small">El diagnóstico solo lee. No cierra esta alarma: se cierra cuando el monitoreo confirma la recuperación.</p>
+  {% endif %}
+</section>
+{% endif %}
 {% if alert.rule_key and alert.rule_key.startswith('traprule:') %}
 <section class="card" id="trap-alarm" aria-label="Alarma de una regla de trap">
   <h2>Regla de trap: <a href="/m/alerting/trap-rules/{{ alert.detail.trap_rule_id }}">{{ alert.detail.rule_name }}</a></h2>

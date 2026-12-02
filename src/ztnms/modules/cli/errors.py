@@ -27,3 +27,17 @@ class ConsoleIdentityError(CliError):
     def __init__(self, message: str, seen: str = "") -> None:
         super().__init__(message)
         self.seen = seen  # the prompt that was seen (cleaned, short)
+
+
+def classify(exc: BaseException) -> tuple[str, str]:
+    """(kind, words) of a failure: timeout | auth_rejected | unreachable | error (no secrets)."""
+    if isinstance(exc, CliAuthError):
+        return "auth_rejected", "autenticación rechazada"
+    text = str(exc)
+    if isinstance(exc, TimeoutError) or "no answer within" in text:
+        return "timeout", "sin respuesta dentro del tiempo de espera"
+    if isinstance(exc, ConnectionRefusedError):
+        return "unreachable", "conexión rechazada (nada escucha en ese puerto)"
+    if isinstance(exc, ConnectionError | OSError | EOFError):
+        return "unreachable", f"sin conexión ({type(exc).__name__})"
+    return "error", (text or type(exc).__name__)[:160]

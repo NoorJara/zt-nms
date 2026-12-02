@@ -200,6 +200,8 @@ cli:
   allowed:
     version:            {command: "display version", why: "software version and model"}
     cpu:                {command: "display cpu-usage", web: false, uses: [live], why: "CPU use, one minute (read on demand by the chat)", value: {metric: cpu, label: "CPU (1 min)", unit: "%", regex: 'one minute: (?P<value>\d+(?:\.\d+)?)%'}}
+    uptime:             {command: "display version", web: false, uses: [live], why: "time in service (read on demand by a diagnosis)", value: {metric: uptime, kind: text, label: "Tiempo en servicio", regex: '(?m)^HUAWEI [^\n]*uptime is (?P<value>[^\n]+)'}}
+    mgmt_interface:     {command: "display ip interface brief", web: false, uses: [live], why: "state of the interface that holds the management IP", value: {metric: mgmt_interface, kind: row, label: "Interfaz de gestión", regex: '(?m)^(?P<ifname>\S+)\s+(?P<ip>\d+\.\d+\.\d+\.\d+)(?:/\d+)?\s+(?P<value>\*?(?:up|down)(?:\(\w+\))?)\s+\S+\s*$'}}
     device:             {command: "display device", why: "boards and their status"}
     interface_brief:    {command: "display interface brief", why: "state and errors of every interface"}
     lldp_neighbors:     {command: "display lldp neighbor", parser: huawei_vrp.lldp_neighbor, why: "LLDP neighbours (detail per port)"}

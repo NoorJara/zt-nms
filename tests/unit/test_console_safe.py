@@ -115,3 +115,80 @@ def test_form_checks() -> None:
     for bad in ("0", "70000", "abc", ""):
         with pytest.raises(ConsoleError):
             parse_port(bad)
+
+
+# --- ADR-095: the diagnosis ----------------------------------------------------------------------
+
+from datetime import UTC, datetime  # noqa: E402
+
+from ztnms.core import diagnosis as store  # noqa: E402
+from ztnms.modules.cli import diagnosis as dx  # noqa: E402
+
+
+def _attempt(route: str, outcome: str, detail: str = "") -> dx.Attempt:
+    return dx.Attempt(route, outcome, detail, datetime.now(UTC), 0.1, "vía")
+
+
+@pytest.mark.parametrize(
+    ("error", "kind"),
+    [
+        ("autenticación rechazada con 2 credencial(es): a, b", "auth_rejected"),
+        ("no answer within 10 s", "timeout"),
+        ("TimeoutError", "timeout"),
+        ("no se pudo leer la clave del equipo: TimeoutError", "timeout"),
+        ("no se pudo leer la clave del equipo: OSError", "unreachable"),
+        ("[Errno 111] Connect call failed", "unreachable"),
+        ("algo raro", "error"),
+    ],
+)
+def test_failures_are_told_apart(error: str, kind: str) -> None:
+    assert dx.classify_text(error) == kind
+
+
+def test_the_origin_of_an_alarm_is_what_the_detector_recorded() -> None:
+    assert (
+        store.trigger_of(Node(mon_detail="SNMP sin respuesta en consultas consecutivas"))[0]
+        == "snmp"
+    )
+    assert store.trigger_of(Node(mon_detail="acceso SNMP rechazado"))[0] == "snmp"
+    assert store.trigger_of(Node(mon_detail="ICMP sin respuesta"))[0] == "icmp"
+    assert store.trigger_of(Node(mon_detail=None))[0] == "snmp"
+
+
+def test_a_conclusion_says_the_way_and_when_only_the_console_answered() -> None:
+    node = Node(mgmt_ip="198.18.0.1", display_name="C1-24-XXX")
+    res = dx.Result(
+        attempts=[_attempt("icmp", "timeout"), _attempt("snmp", "timeout"), _attempt("safe", "ok")],
+        reached_by="safe",
+        via="consola SAFE «srv» · línea 2001 (ssh)",
+    )
+    state, text = dx.conclude(node, "full", res, datetime(2026, 12, 2, 4, 0, 0, tzinfo=UTC))
+    assert state == "operational"
+    assert "2026-12-02 04:00:00 UTC" in text
+    assert "consola SAFE «srv» · línea 2001 (ssh)" in text
+    assert "Solo se comprobó que el equipo respondió por esa vía" in text  # no check came back
+    assert "Solo se comprobó el equipo por la consola serie" in text
+    assert "ICMP: sin respuesta" in text
+    assert "SNMP: sin respuesta" in text
+
+
+def test_nothing_answering_leaves_the_state_unknown_and_lists_why() -> None:
+    node = Node(mgmt_ip="198.18.0.1", display_name="C1-24-XXX")
+    res = dx.Result(
+        attempts=[
+            _attempt("snmp", "timeout"),
+            _attempt("safe", "identity_mismatch", "la línea no responde el equipo esperado"),
+        ]
+    )
+    state, text = dx.conclude(node, "full", res, datetime.now(UTC))
+    assert state == "unknown"
+    assert "Estado actual del nodo: desconocido" in text
+    assert "identidad incorrecta" in text
+    assert "la línea no responde el equipo esperado" in text
+
+
+def test_the_goal_of_a_question() -> None:
+    assert live.goal_of("Diagnostica C1-24-XXX ahora") == "full"
+    assert live.goal_of("CPU actual de C1-24-XXX") == "cpu"
+    assert live.goal_of("¿qué fallas hay ahora?") is None
+    assert live.goal_of("diagnóstico de las alarmas") is None

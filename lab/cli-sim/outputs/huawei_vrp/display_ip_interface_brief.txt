@@ -1,0 +1,4 @@
+Interface                         IP Address/Mask      Physical   Protocol
+GigabitEthernet0/0/1              {ip}/24      up         up
+LoopBack0                         10.255.0.1/32        up         up(s)
+NULL0                             unassigned           up         up(s)

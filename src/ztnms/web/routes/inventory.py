@@ -910,6 +910,7 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         ),
         availability_interval=get_state(request).settings.status_check_s,
         hk_state=(await ssh_hostkeys.states(db, [node_id])).get(node_id),
+        **await _console_ctx(request, db, node),
         **await _rediscover_ctx(request, db, node),
         **(await _edit_ctx(db, node) if _can(request, info, "core.inventory.edit") else {}),
         **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),
@@ -939,6 +940,42 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         and _can(request, info, "core.inventory.edit"),
         **await _pipeline_ctx(request, db, node_id),
     )
+
+
+async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
+    """The SAFE console card of the node's page: its line, protocol and when its identity was last
+    verified (the prompt carrying the node's name, and the accepted SSH key of the line)."""
+    if not _module_active(request, "cli"):
+        return {"console": None}
+    from ztnms.core.models import ConsoleServer, SshHostKey
+
+    servers = list((await db.execute(select(ConsoleServer).order_by(ConsoleServer.name))).scalars())
+    current = next((s for s in servers if s.id == node.console_server_id), None)
+    key = None
+    if current is not None and current.method == "ssh" and node.console_port:
+        key = (
+            await db.execute(
+                select(SshHostKey)
+                .where(
+                    SshHostKey.node_id == node.id,
+                    SshHostKey.port == node.console_port,
+                    SshHostKey.state == "trusted",
+                )
+                .order_by(SshHostKey.verified_at.desc().nulls_last())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    seen = (node.attrs or {}).get("console_identity")
+    return {
+        "console": {
+            "servers": servers,
+            "current": current,
+            "port": node.console_port,
+            "seen": seen if seen and seen.get("line") == node.console_port else None,
+            "key": key,
+        },
+        "console_error": request.query_params.get("console_error", "")[:200],
+    }
 
 
 async def _pipeline_ctx(request: Request, db: DB, node_id: int) -> dict[str, Any]:

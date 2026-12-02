@@ -17,7 +17,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tests.integration import cli_lab
-from tests.integration.test_ai_assistant import make_ctx, seed_item, session
+from tests.integration.test_ai_assistant import make_ctx, session
 from ztnms.core import cli_credentials as pool
 from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
@@ -86,7 +86,9 @@ async def _world(
     )  # fmt: skip
     db.add(dev)
     await db.flush()
-    node = await inv.create_node(db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE)
+    node = await inv.create_node(
+        db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE, cli_method=inv.CliMethod.NONE
+    )
     await pool.set_chain(db, "node", node.id, [dev.id])
     node.sys_name, node.profile_id = name, profile
     node.mon_status, node.mon_status_at = status, datetime.now(UTC)
@@ -201,94 +203,95 @@ async def test_a_line_is_one_node_and_a_server_with_lines_is_not_deleted(
         await console_inv.delete_server(db, server)
 
 
-# --- the chat: «CPU del nodo X» ------------------------------------------------------------------
+# --- the chat: «CPU actual de X» / «Diagnostica X ahora» ---------------------------------
+
+
+def _log(name: str) -> str:
+    docker = shutil.which("docker") or "docker"
+    cmd = [docker, "exec", "zt-lab-console", "sh", "-c", f"cat /var/log/zt-lab-cli/{name} 2>&1"]
+    out = subprocess.run(cmd, capture_output=True, text=True, check=False).stdout  # noqa: S603
+    return "" if out.startswith("cat:") else out
 
 
 def _forbidden() -> str:
-    docker = shutil.which("docker") or "docker"
-    cmd = [
-        docker,
-        "exec",
-        "zt-lab-console",
-        "sh",
-        "-c",
-        "cat /var/log/zt-lab-cli/forbidden.log 2>&1",
-    ]
-    out = subprocess.run(cmd, capture_output=True, text=True, check=False).stdout.strip()  # noqa: S603
-    return "" if out.startswith("cat:") else out
+    return _log("forbidden.log")
+
+
+def _ctx_args() -> dict[str, Any]:
+    from tests.integration.test_ai_assistant import perms
+    from ztnms.core.roles import UserRole
+
+    return {
+        "role": UserRole.OPERATOR,
+        "permissions": {**perms(), "cli.run": UserRole.OPERATOR},
+        "modules": frozenset({"cli", "discovery", "alerting", "ai"}),
+    }
+
+
+async def _ask(settings: Settings, question: str) -> Any:
+    from ztnms.modules.ai import chat
+
+    async with session(settings) as db:
+        ctx = await make_ctx(db, settings, **_ctx_args())
+        ask = chat.ChatAsk(question=question)
+        choice, needs = await chat.choose(ctx, ask)
+        assert needs == []
+        assert choice.node is not None
+        assert choice.alert is None
+        return await chat.answer(ctx, None, choice, ask)
 
 
 async def test_chat_reads_the_value_by_console_when_management_is_down_with_zero_alarms(
     fac: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:
-    from ztnms.modules.ai import chat
-
     async with fac() as db:
         node = await _world(db, settings, HUAWEI, 7001, "ssh", trusted=True)
         node.display_name = HUAWEI
         await db.commit()
-    async with session(settings) as db:
-        ctx = await make_ctx(
-            db,
-            settings,
-            role=cli_lab_role(),
-            permissions=_perms(),
-            modules=frozenset({"cli", "discovery", "alerting", "ai"}),
-        )
-        ask = chat.ChatAsk(question=f"CPU del nodo {HUAWEI}")
-        choice, needs = await chat.choose(ctx, ask)
-        assert needs == [] and choice.node is not None and choice.alert is None
-        report = await chat.answer(ctx, None, choice, ask)
-        assert report.confidence == "confirmed", report.summary
-        assert (
-            "17%" in report.summary
-            and "consola SAFE" in report.summary
-            and "7001" in report.summary
-        )
-        assert "UTC" in report.summary and "display cpu-usage" in report.summary
-        assert report.scope["via"].startswith("consola SAFE")
-        assert "console" in report.tools
-        assert _forbidden() == ""  # nothing but the allowed read command reached the device
+    before = _log("console.log")
+    report = await _ask(settings, f"CPU actual de {HUAWEI}")
+    assert report.confidence == "confirmed", report.summary
+    assert "17%" in report.summary
+    assert "consola SAFE" in report.summary
+    assert "7001" in report.summary
+    assert "UTC" in report.summary
+    assert report.scope["via"].startswith("consola SAFE")
+    assert "diagnosis" in report.tools
+    attempts = " | ".join(e.text for e in report.evidence)
+    assert "SNMP" in attempts
+    assert "consola SAFE: respondió" in attempts  # every attempt is shown, not only the last
+    assert _forbidden() == ""
+    assert "cmd 'display cpu-usage'" in _log("console.log").replace(before, "")
 
 
-async def test_chat_prefers_the_usual_path_when_management_answers(
-    fac: async_sessionmaker[AsyncSession], settings: Settings
+async def test_chat_uses_the_usual_path_and_never_opens_the_line_when_it_answers(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from ztnms.modules.ai import chat
+    from ztnms.modules.cli import diagnosis as executor
 
+    async def snmp_answers(db: Any, settings: Any, node: Any, goal: str, spec: Any) -> Any:
+        now = datetime.now(UTC)
+        return executor.Attempt("snmp", "ok", "respondió (CPU)", now, 0.1, "SNMP"), {
+            "value": 23.0,
+            "unit": "%",
+        }
+
+    monkeypatch.setattr(executor, "_snmp_attempt", snmp_answers)
     async with fac() as db:
         node = await _world(db, settings, HUAWEI, 7001, "ssh", trusted=True, status="up")
         node.display_name = HUAWEI
-        node.mon_last_ok_at = datetime.now(UTC)
-        item = await seed_item(db, node, "cpu.usage", value_type="gauge")
-        item.last_value, item.last_at = 23.0, datetime.now(UTC) - timedelta(seconds=40)
         await db.commit()
-    async with session(settings) as db:
-        ctx = await make_ctx(
-            db,
-            settings,
-            role=cli_lab_role(),
-            permissions=_perms(),
-            modules=frozenset({"cli", "discovery", "alerting", "ai"}),
-        )
-        ask = chat.ChatAsk(question=f"CPU del nodo {HUAWEI}")
-        choice, _ = await chat.choose(ctx, ask)
-        report = await chat.answer(ctx, None, choice, ask)
-        assert "23%" in report.summary and "monitoreo SNMP" in report.summary
-        assert "console" not in report.tools and report.scope["via"] == "monitoreo SNMP"
-        used = await db.execute(
-            select(AuditLog).where(
-                AuditLog.action == "console.read", AuditLog.object_id == str(choice.node.id)
-            )
-        )
-        assert used.first() is None  # the usual path answered: no line was opened
+    before = _log("console.log")
+    report = await _ask(settings, f"CPU actual de {HUAWEI}")
+    assert "23%" in report.summary
+    assert "SNMP" in report.summary
+    assert report.scope["via"] == "SNMP"
+    assert _log("console.log") == before  # no line was woken
 
 
 async def test_chat_says_what_is_missing_without_a_line_and_for_a_wrong_line(
     fac: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:
-    from ztnms.modules.ai import chat
-
     async with fac() as db:
         bare = await _world(db, settings, HUAWEI, 7001, "ssh", trusted=True)
         bare.display_name = HUAWEI
@@ -296,36 +299,13 @@ async def test_chat_says_what_is_missing_without_a_line_and_for_a_wrong_line(
         wrong = await _world(db, settings, "C3-99-ZZZ", 7003, "ssh", trusted=True, ip="198.18.77.2")
         wrong.display_name = "C3-99-ZZZ"
         await db.commit()
-    async with session(settings) as db:
-        ctx = await make_ctx(
-            db,
-            settings,
-            role=cli_lab_role(),
-            permissions=_perms(),
-            modules=frozenset({"cli", "discovery", "alerting", "ai"}),
-        )
-        for name, needle in (
-            (HUAWEI, "no tiene una línea de consola SAFE"),
-            ("C3-99-ZZZ", "no respondió como ese equipo"),
-        ):
-            ask = chat.ChatAsk(question=f"CPU del nodo {name}")
-            choice, _ = await chat.choose(ctx, ask)
-            report = await chat.answer(ctx, None, choice, ask)
-            assert needle in report.summary + " ".join(c.text for c in report.claims), (
-                report.summary
-            )
-            assert report.confidence == "insufficient"
-            assert "%" not in report.summary.replace("(", "")  # no number is invented
-
-
-def cli_lab_role():  # type: ignore[no-untyped-def]
-    from ztnms.core.roles import UserRole
-
-    return UserRole.OPERATOR
-
-
-def _perms() -> dict[str, Any]:
-    from tests.integration.test_ai_assistant import perms
-    from ztnms.core.roles import UserRole
-
-    return {**perms(), "cli.run": UserRole.OPERATOR}
+    for name, needle in (
+        (HUAWEI, "sin consola asignada"),
+        ("C3-99-ZZZ", "la línea no responde el equipo esperado"),
+    ):
+        report = await _ask(settings, f"CPU actual de {name}")
+        text = report.summary + " ".join(e.text for e in report.evidence)
+        assert needle in text, text
+        assert "desconocido" in report.summary
+        assert report.confidence == "insufficient"
+        assert "%" not in report.summary.replace("(", "")  # no number is invented

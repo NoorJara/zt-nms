@@ -1,11 +1,10 @@
-"""«CPU del nodo X»: one value asked for by name, from the usual path or, when that does not
-answer, through the node's SAFE console line (ADR-094).
+# ruff: noqa: E501
+"""«CPU actual de X» and «Diagnostica X ahora»: the chat asks the SAME executor the alarms use (ADR-095).
 
-The usual path is what zt-nms already stored from the monitoring (SNMP); this module never polls
-it. Only when the node's management is judged unreachable (not «up» or silent for longer than the
-check allows) and the node has a console line, ONE read-only command of the profile's ``live``
-key is sent through that line, after the line proved to be that node. The answer always says
-the value, the time and the way it was obtained, and what it could not establish.
+``modules.cli.diagnosis`` picks the way (ICMP/SNMP, then SSH or Telnet on the management IP, then the
+node's SAFE line only if those fail), proves the identity of a SAFE line before it sends anything and
+records every attempt. This module only turns a question into a diagnosis and its result into an
+answer with the time, the way used and the attempts; it never talks to a device itself.
 """
 
 from __future__ import annotations
@@ -13,10 +12,10 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from ztnms.core.cli_spec import CliRefusedError
-from ztnms.core.models import CatalogItem, MonitoredItem, Node
+from ztnms.core import diagnosis as store
+from ztnms.core.models import Node, NodeDiagnosis
 from ztnms.modules.ai import safety, tools
 from ztnms.modules.ai.model import (
     INSUFFICIENT,
@@ -28,9 +27,10 @@ from ztnms.modules.ai.model import (
 )
 from ztnms.modules.ai.reach import at_words
 
-# closed list: a question word -> the profile's metric word -> the catalog metric of the monitoring
-METRICS = {"cpu": ("CPU", "cpu.usage")}
+# closed list: a question word -> what the executor is asked for
+METRICS = {"cpu": ("CPU", "cpu")}
 _ASKED = {"cpu": re.compile(r"\b(cpu|procesador)\b", re.I)}
+_DIAGNOSE = re.compile(r"\bdiagn[oó]stic\w*", re.I)
 _OTHER = re.compile(r"\b(alarmas?|alertas?|fallas?|interfaz|interface|ospf|traps?)\b", re.I)
 
 
@@ -42,188 +42,122 @@ def metric_asked(question: str) -> str | None:
     return None
 
 
-def management_ok(ctx: tools.Ctx, node: Node) -> bool:
-    """Whether the usual path answered recently: «up»/«warning» and a state check inside the
-    window the evaluator itself uses for silence."""
-    every = int(ctx.settings.status_check_s) if ctx.settings is not None else 300
-    if node.mon_status not in ("up", "warning") or node.mon_last_ok_at is None:
-        return False
-    return (ctx.now - node.mon_last_ok_at).total_seconds() <= max(900, 3 * every)
+def diagnose_asked(question: str) -> bool:
+    return bool(_DIAGNOSE.search(question)) and not _OTHER.search(question)
 
 
-async def stored(ctx: tools.Ctx, node: Node, catalog_metric: str) -> MonitoredItem | None:
-    row = (
-        await ctx.db.execute(
-            select(MonitoredItem)
-            .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
-            .where(
-                CatalogItem.node_id == node.id,
-                CatalogItem.metric_key == catalog_metric,
-                MonitoredItem.origin != "internal",
-                MonitoredItem.last_value.is_not(None),
-            )
-            .order_by(MonitoredItem.last_at.desc().nulls_last())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    return row
-
-
-def _num(value: float, unit: str) -> str:
-    text = f"{value:.0f}" if float(value).is_integer() else f"{value:.1f}"
-    return f"{text}{unit}"
+def goal_of(question: str) -> str | None:
+    """``cpu`` for a value, ``full`` for «diagnostica», None when the question is another one."""
+    if diagnose_asked(question):
+        return "full"
+    return "cpu" if metric_asked(question) else None
 
 
 def _when(ctx: tools.Ctx, at: datetime | None) -> str:
     if at is None:
         return "sin hora registrada"
-    age = tools.age_text(max(0, int((ctx.now - at).total_seconds())))
-    return f"{at_words(at)} ({age})"
+    return f"{at_words(at)} ({tools.age_text(max(0, int((ctx.now - at).total_seconds())))})"
 
 
-async def answer(ctx: tools.Ctx, node: Node, metric: str) -> Report:
-    label, catalog_metric = METRICS[metric]
-    name = safety.clean(node.shown_name or str(node.mgmt_ip))
-    report = Report(scope={"chat": True, "live": metric}, summary="", provider="rules")
-    report.tools = ["availability"]
-    saved = await stored(ctx, node, catalog_metric)
+async def answer(ctx: tools.Ctx, node: Node, goal: str) -> Report:
+    """Run the diagnosis now (the chat is waiting for it) and say what it found."""
+    from ztnms.modules.cli import diagnosis as executor
 
-    def stored_text() -> str:
-        assert saved is not None  # noqa: S101
-        unit = "%" if metric == "cpu" else ""
-        return f"{label} guardado de {name}: {_num(saved.last_value or 0, unit)}"
-
-    if management_ok(ctx, node):
-        if saved is None:
-            report.claims.append(
-                Claim(
-                    f"El monitoreo de {name} responde, pero no hay un ítem de {label} activo con "
-                    "valor guardado.",
-                    UNKNOWN,
-                    INSUFFICIENT,
-                )
-            )
-            report.missing.append(
-                "No se usó la consola SAFE: la gestión habitual del nodo responde. Active el ítem "
-                "en «Qué monitorear» para ver el valor."
-            )
-        else:
-            e = ctx.ev(
-                "collection", OBSERVED,
-                f"{stored_text()}, leído por monitoreo SNMP el {_when(ctx, saved.last_at)}.",
-                "monitored_item.last_text", saved.last_at, href=f"/inventory/nodes/{node.id}",
-            )  # fmt: skip
-            report.evidence.append(e)
-            report.claims.append(Claim(e.text, OBSERVED, "confirmed", (e.id,)))
-            report.scope["via"] = "monitoreo SNMP"
-        return _close(report)
-
-    # The usual path does not answer.
-    why = f"estado «{node.mon_status}»" + (
-        f", última respuesta {_when(ctx, node.mon_last_ok_at)}" if node.mon_last_ok_at else ""
-    )
-    a = ctx.ev(
-        "availability", OBSERVED,
-        f"La gestión habitual de {name} no responde ({why}).",
-        "node.mon_status", node.mon_status_at, href=f"/inventory/nodes/{node.id}",
-    )  # fmt: skip
-    report.evidence.append(a)
-
-    def stale_note() -> None:
-        if saved is not None:
-            s = ctx.ev(
-                "collection", OBSERVED,
-                f"Último {stored_text()} el {_when(ctx, saved.last_at)}: es una lectura anterior, "
-                "no el valor actual.",
-                "monitored_item.last_text", saved.last_at, href=f"/inventory/nodes/{node.id}",
-            )  # fmt: skip
-            report.evidence.append(s)
-            report.claims.append(Claim(s.text, OBSERVED, "probable", (s.id,)))
-
-    if node.console_server_id is None or node.console_port is None:
-        report.claims.append(
-            Claim(
-                f"No se pudo leer la {label} de {name}: su gestión habitual no responde y el nodo "
-                "no tiene una línea de consola SAFE asignada.",
-                UNKNOWN, INSUFFICIENT, (a.id,),
-            )
-        )  # fmt: skip
-        stale_note()
-        report.missing.append("Asigne servidor y puerto de consola en «CLI» del nodo.")
-        return _close(report)
+    report = Report(scope={"chat": True, "live": goal}, summary="", provider="rules")
     denied = tools.denial(ctx, "console")
-    if denied:
-        report.denied.append(denied)
+    if denied or ctx.settings is None or ctx.db.bind is None:
+        report.denied.append(denied or "sin acceso a la base de datos")
         report.claims.append(
-            Claim(f"No se intentó la consola SAFE: {denied}", UNKNOWN, INSUFFICIENT)
-        )
-        stale_note()
+            Claim(f"No se ejecutó el diagnóstico: {denied or 'servicio no disponible'}", UNKNOWN, INSUFFICIENT)
+        )  # fmt: skip
         return _close(report)
+    factory = async_sessionmaker(ctx.db.bind, expire_on_commit=False)
+    async with factory() as db:
+        row = await store.create_adhoc(db, node.id, origin="chat", goal=goal)
+        row_id = row.id
+        await db.commit()
+    await executor.run(factory, ctx.settings, row_id, actor=ctx.actor)
+    async with factory() as db:
+        saved = await db.get(NodeDiagnosis, row_id)
+        assert saved is not None  # noqa: S101 - just run
+        return from_row(ctx, node, saved, report)
 
-    from ztnms.modules.cli import console
-    from ztnms.modules.discovery.service import catalog
 
-    profile = catalog().get(node.profile_id or "")
-    if profile is None or profile.cli is None or ctx.settings is None:
+def from_row(
+    ctx: tools.Ctx, node: Node, row: NodeDiagnosis, report: Report | None = None
+) -> Report:
+    """A saved diagnosis as an answer: one piece of evidence per attempt, the result on top."""
+    report = report or Report(scope={"chat": True, "live": row.goal}, summary="", provider="rules")
+    report.tools = ["diagnosis"]
+    refs: list[str] = []
+    for a in row.attempts or []:
+        at = datetime.fromisoformat(a["at"]) if a.get("at") else None
+        words = f"{_label(a['route'])}: {_outcome(a['outcome'])} — {safety.clean(a['detail'])}"
+        ev = ctx.ev(
+            "diagnosis",
+            OBSERVED,
+            words,
+            "diagnosis.attempt",
+            at,
+            href=f"/inventory/nodes/{node.id}",
+        )
+        report.evidence.append(ev)
+        refs.append(ev.id)
+    via = ""
+    if row.reached_by:
+        via = next(
+            (
+                a.get("via")
+                for a in reversed(row.attempts or [])
+                if a["outcome"] == "ok" and a.get("via")
+            ),
+            "",
+        )
+        report.scope["via"] = via
+    if row.node_state == "operational":
+        report.claims.append(Claim(row.conclusion or "", OBSERVED, "confirmed", tuple(refs)))
+    else:
         report.claims.append(
             Claim(
-                f"No se intentó la consola SAFE de {name}: el nodo no tiene un perfil con lectura "
-                f"de {label} (identifíquelo primero).",
-                UNKNOWN, INSUFFICIENT, (a.id,),
+                row.conclusion or "El estado actual del nodo es desconocido.",
+                UNKNOWN,
+                INSUFFICIENT,
+                tuple(refs),
             )
-        )  # fmt: skip
-        stale_note()
-        return _close(report)
-    try:
-        read = await console.read_metric(
-            ctx.db, ctx.settings, node, profile.cli, metric, actor=ctx.actor
         )
-    except (console.ConsoleNotConfiguredError, CliRefusedError) as exc:
-        report.claims.append(
-            Claim(f"No se pudo usar la consola SAFE de {name}: {safety.clean(str(exc))}",
-                  UNKNOWN, INSUFFICIENT, (a.id,))
-        )  # fmt: skip
-        stale_note()
-        return _close(report)
-    report.tools.append("console")
-    report.scope["via"] = read.via
-    if read.ok and read.value is not None:
-        unit = read.unit
-        c = ctx.ev(
-            "console", OBSERVED,
-            f"{label} de {name}: {_num(read.value, unit)} · leído el "
-            f"{at_words(read.at) if read.at else ''} "
-            f"por {read.via} con «{read.command}»; la línea respondió con el nombre del nodo antes "
-            "de enviar el comando.",
-            "console.read", read.at, age_s=0, href=f"/inventory/nodes/{node.id}",
-        )  # fmt: skip
-        report.evidence.append(c)
-        report.claims.append(Claim(c.text, OBSERVED, "confirmed", (c.id,)))
+        last = (row.checks or {}).get("last_known")
+        if last:
+            at = datetime.fromisoformat(last["at"])
+            ev = ctx.ev(
+                "diagnosis", OBSERVED,
+                f"Última lectura conocida de CPU: {last['value']:.0f}{last.get('unit', '')} el {_when(ctx, at)} (monitoreo; no es el valor actual).",
+                "monitored_item.last_text", at, href=f"/inventory/nodes/{node.id}",
+            )  # fmt: skip
+            report.evidence.append(ev)
+            report.claims.append(Claim(ev.text, OBSERVED, "probable", (ev.id,)))
+    if row.reached_by == "safe":
         report.missing.append(
-            "Lectura por consola serie: la gestión habitual no responde, así que este valor no "
-            "pasó por el monitoreo y no se guardó como muestra."
+            "Lectura por consola serie: la gestión habitual no respondió; lo medido no pasó por el monitoreo ni se guardó como muestra."
         )
-        return _close(report)
-    report.claims.append(Claim(_failure_words(read, name, label), UNKNOWN, INSUFFICIENT, (a.id,)))
-    stale_note()
     return _close(report)
 
 
-def _failure_words(read, name: str, label: str) -> str:  # type: ignore[no-untyped-def]
-    where = f"por {read.via}"
-    if read.kind == "identity":
-        seen = f" (mostró «{safety.clean(read.seen)}»)" if read.seen else ""
-        return (
-            f"No se muestra la {label} de {name}: la línea {where} no respondió como ese equipo"
-            f"{seen}. No se envió ningún comando ni se leyó ningún valor."
-        )
-    if read.kind.startswith("hostkey_"):
-        return (
-            f"No se leyó la {label} de {name} {where}: la identidad SSH del servidor de consolas "
-            "para esa línea no está verificada o cambió. No se enviaron credenciales; revísela en "
-            "«CLI» del nodo."
-        )
-    return f"No se pudo leer la {label} de {name} {where}: {safety.clean(read.error)[:160]}."
+_LABELS = {
+    "icmp": "ICMP",
+    "snmp": "SNMP",
+    "ssh": "SSH en la IP de gestión",
+    "telnet": "Telnet en la IP de gestión",
+    "safe": "consola SAFE",
+}
+_OUTCOMES = {"ok": "respondió", "timeout": "tiempo agotado", "auth_rejected": "autenticación rechazada", "no_console": "sin consola asignada", "identity_mismatch": "identidad incorrecta", "hostkey_unverified": "identidad SSH sin verificar", "unreachable": "sin conexión", "not_configured": "no configurado", "refused": "no autorizado por el perfil", "unavailable": "no disponible", "error": "falló"}  # fmt: skip
+
+
+def _label(route: str) -> str:
+    return _LABELS.get(route, route)
+
+
+def _outcome(outcome: str) -> str:
+    return _OUTCOMES.get(outcome, outcome)
 
 
 def _close(report: Report) -> Report:
@@ -234,4 +168,4 @@ def _close(report: Report) -> Report:
     return report
 
 
-__all__ = ["METRICS", "answer", "management_ok", "metric_asked"]
+__all__ = ["METRICS", "answer", "diagnose_asked", "from_row", "goal_of", "metric_asked"]

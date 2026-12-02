@@ -78,7 +78,11 @@ services:
     container_name: zt-lab-console
     restart: unless-stopped
     entrypoint: ["python", "/opt/zt-lab/fake_console.py"]
+    cap_add: [NET_ADMIN]          # secondary management IPs (console-mgmt.conf)
+    sysctls:
+      net.ipv4.icmp_echo_ignore_all: 1   # none of its addresses answers ping: «ping fails, SSH works»
     volumes:
+      - ./cli-sim/console-mgmt.conf:/etc/zt-lab/console-mgmt.conf:ro
       - ./cli-sim/console-devices.conf:/etc/zt-lab/console-devices.conf:ro
       - ./cli-sim/console-lines.conf:/etc/zt-lab/console-lines.conf:ro
       - ./cli-sim/outputs:/outputs:ro

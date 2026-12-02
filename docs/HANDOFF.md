@@ -29,6 +29,38 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Consola SAFE, Etapa 1: diagnóstico por nodo con respaldo SAFE (ADR-095), en desarrollo y en revisión (2026-12-02)
+
+Vigente para la revisión de desarrollo; **sin empaquetar, sin versión, sin tag**. Migración **0040** (`make migrate`; baja a 0039 sin pérdida, ver «Retorno»). `ZTNMS_MODULES` no cambia (`cli` y `alerting` ya están).
+Completa ADR-094. **Etapa 2 pendiente de su aprobación de esta demostración** (más abajo).
+
+- **Enlaces de revisión (desarrollo, `http://192.168.0.222:8480`; requieren sesión):**
+  - ficha donde se configura SAFE: `/inventory/nodes/868#consola` (C1-24-XXX: IP de gestión, `172.31.10.120:2001`, protocolo ssh, última verificación de identidad, y el formulario de servidor y puerto);
+  - alarma con su diagnóstico automático: `/m/alerting/alert/387#diagnostico` (también `388` ping falla/SSH funciona, `389` línea de otro equipo, `390` sin vías);
+  - la consola de servidores: `/m/cli/consoles`.
+- **Respuesta literal del chat** (Inicio → «Preguntar a la IA», motor «Reglas», alcance toda la red), tomada en Chromium en `:8480`:
+  - «CPU actual de C1-24-XXX» → *2026-12-02 04:55:30 UTC · C1-24-XXX respondió por consola SAFE «lab-consola-ssh» · línea 2001 (ssh). CPU 17%. Solo se comprobó el equipo por la consola serie: su gestión habitual no respondió. Intentos: SNMP: no configurado; SSH en la IP de gestión: no configurado; consola SAFE: respondió.* (confianza Confirmado; «lo medido no pasó por el monitoreo ni se guardó como muestra»)
+  - «Diagnostica C1-24-XXX ahora» → *… respondió por consola SAFE «lab-consola-ssh» · línea 2001 (ssh). Tiempo en servicio 1 day, 12 hours, 0 minute; interfaz de gestión GigabitEthernet0/0/1 up. Solo se comprobó el equipo por la consola serie… Intentos: ICMP: sin respuesta (tiempo agotado); SNMP: sin respuesta (tiempo agotado); SSH en la IP de gestión: no configurado; consola SAFE: respondió.*
+  - Texto completo en `dist/proofs/etapa1-diagnostico/capturas-chromium/chat-respuestas.txt`.
+- **Qué hace** (decisiones en ADR-095): el evaluador, al **abrir** una alarma de nodo sin respuesta, encola un diagnóstico ligado a ese episodio (único por alarma); un worker aparte lo ejecuta con la web cerrada. Registra el origen (hoy siempre SNMP: **no existe un detector ICMP**; el diagnóstico prueba ICMP como intento propio), recorre ICMP → SNMP → SSH/Telnet en la IP de gestión → línea SAFE solo si las anteriores no dan las lecturas, verifica la identidad de la línea antes de enviar comandos, y adjunta a la alarma una conclusión con hora, vía, intentos y evidencia. No cierra la alarma. El chat usa el mismo ejecutor.
+- **Demostración en entorno aislado** (`scripts/test_diagnosis_isolated.sh`: base `ztnms_iso_diag`, **solo un contenedor worker**: no hay api, web ni chat; 17 comprobaciones PASS; evidencia `dist/proofs/etapa1-diagnostico/aislado/`):
+  - **Ping falla y SSH funciona** (D1-PING-SSH): ICMP y SNMP sin respuesta, SSH ok → `reached_by=ssh`; **el simulador no vio nada en la línea 2002** (existe y no se abrió).
+  - **Gestión inaccesible y SAFE disponible** (C1-24-XXX, línea 2001): con la web cerrada la alarma abre la línea, se verifica el prompt, se guarda el diagnóstico; el simulador recibió solo `screen-length 0 temporary`, `display version`, `display ip interface brief`, `quit`; **la línea se abrió una sola vez** tras varias reevaluaciones y no hay segundo diagnóstico.
+  - **Línea de otro equipo** (D3-OTRO-EQUIPO, línea 2004): `identity_mismatch` (mostró «<C5-30-VVV>»), estado desconocido; **el simulador no recibió ningún comando**.
+  - **Todas las vías caídas** (D4-SIN-VIAS): ICMP, SNMP, CLI deshabilitada y `no_console`; conclusión «Estado actual del nodo: desconocido» con los intentos.
+  - **Chat sin alarma:** probado en integración (`test_console_safe.py`, `test_diagnosis.py`) y en Chromium sobre desarrollo (arriba).
+  - **Nueva caída tras recuperar** tiene su propio diagnóstico: probado en integración (`test_the_alarm_queues_one_diagnosis_per_episode…`), no en el entorno aislado.
+- **Pruebas nuevas:** 12 unitarias, 6 de integración del ejecutor (5 escenarios + el episodio de alarma), 3 de chat reescritas, 1 web (ficha y alarma). Chromium en `:8480` a 1440 y 390 px: 32 comprobaciones PASS, 0 errores de consola (`scripts/test_browser_diagnosis.sh`). `test_cli_uses` se ajustó (el uso `live`).
+- **Se corrigió por el camino:** la FK de `node.console_server_id` borraba el servidor dejando el puerto sin servidor (la restricción de ADR-094 lo rechazaba con un error de base): ahora es `RESTRICT` (0040).
+- **Pendiente de hardware real** (lista completa en ADR-094 y ADR-095): servidor de consolas y equipos reales, salidas reales de `display/show version` e `ip interface brief` (las regex se escribieron contra salidas sintéticas), ICMP desde el servidor de producción, tiempos reales.
+- **El login previo a la verificación del hostname (límite decidido, no resuelto):** la consola serie no muestra el nombre hasta después del login. Si la línea no está ya en un prompt, **las credenciales CLI del nodo llegan al login del equipo que esté tras la línea** y solo entonces se compara el prompt con el nombre del nodo. En la línea equivocada del ensayo el simulador registró `login C5-30-VVV` y ningún `cmd`. Cada intento lo dice («pero las credenciales del nodo sí llegaron al login de esa línea»). Con las mismas credenciales en equipos distintos las recibe; con credenciales distintas solo hay rechazo. Para cerrarlo haría falta un banner con el hostname antes del login o verificar la línea por otra vía (dato del servidor de consolas real).
+- **Retorno:** imagen `zt-nms:dev-fa6eac0` (anterior). Antes de volver hay que bajar 0040 (`alembic downgrade 0039`): borra `node_diagnosis` y devuelve la FK a `SET NULL`.
+- **Suite completa:** ver el último punto de esta sección.
+
+### Etapa 2 (siguiente, tras su aprobación de la demostración de SAFE; NO empezada)
+
+Exponer el ejecutor de la Etapa 1 como **herramienta MCP de solo lectura `diagnosticar_nodo`**. Criterio de aceptación: un cliente MCP autorizado pide el diagnóstico de un nodo de ensayo, se respetan los permisos del operador (`cli.run` y el alcance del nodo) y obtiene **la misma evidencia que el chat y la alarma** (los mismos intentos, vía, hora y conclusión: el MCP no reimplementa nada, llama a `modules/cli/diagnosis.run`). Registro en `mcp_tools.py` junto al servidor MCP existente (ADR-081/037), sin escritura ni modo configuración.
+
 ## Consola SAFE (ADR-094), en desarrollo y en revisión (2026-12-02)
 
 Vigente para la revisión de desarrollo; **sin empaquetar, sin versión, sin tag**. Migración **0039** (aditiva): `make migrate`. `ZTNMS_MODULES` no cambia.

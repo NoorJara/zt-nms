@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """M5/E2: CLI credentials and per-node access through the web (never shows or audits a secret)."""
 
 import re
@@ -22,7 +23,7 @@ from ztnms.core.models import AuditLog, CliCredential, Node
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 
-MODULES = load_modules(["about", "snmp", "discovery", "cli", "topology"])
+MODULES = load_modules(["about", "snmp", "discovery", "cli", "topology", "alerting"])
 SECRET = "S3cret-Pa55-do-not-leak"
 
 
@@ -493,3 +494,163 @@ def test_console_servers_and_the_line_of_a_node_through_the_web(settings_clean: 
 
     assert "console_server.save" in run(audit_text())
     assert "node.console_line" in run(audit_text())
+
+
+def test_the_node_page_shows_and_edits_its_safe_line_and_the_alarm_shows_its_diagnosis(
+    settings_clean: Settings,
+) -> None:
+    """Stage 1 (ADR-095): the ficha has the management IP and the console line in one place."""
+    from datetime import UTC, datetime
+
+    from ztnms.core import console as console_inv
+    from ztnms.core import inventory as inv
+    from ztnms.core.models import Alert, ConsoleServer, NodeDiagnosis
+
+    settings = settings_clean
+    admin = make_user(settings, UserRole.ADMIN, tag="fichaadm")
+
+    async def seed() -> tuple[int, int, int]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                site = await inv.save_site(db, site=None, name=f"{PREFIX}ficha")
+                node = await inv.create_node(
+                    db, mgmt_ip="198.18.79.1", site_id=site.id, role=inv.NodeRole.PE
+                )
+                node.sys_name = "C1-24-XXX"
+                a = await console_inv.save_server(
+                    db,
+                    server=None,
+                    name=f"{PREFIX}srv-a",
+                    host="198.18.79.50",
+                    method="telnet",
+                    credential_id=None,
+                )
+                b = await console_inv.save_server(
+                    db,
+                    server=None,
+                    name=f"{PREFIX}srv-b",
+                    host="198.18.79.51",
+                    method="telnet",
+                    credential_id=None,
+                )
+                alert = Alert(
+                    dedup_key=f"node:{node.id}:status", source="rule", severity="critical", state="active",
+                    title=f"Nodo sin respuesta — {PREFIX}ficha", node_id=node.id, detail={},
+                )  # fmt: skip
+                db.add(alert)
+                await db.flush()
+                db.add(
+                    NodeDiagnosis(
+                        node_id=node.id,
+                        alert_id=alert.id,
+                        origin="alarm",
+                        goal="full",
+                        trigger="snmp",
+                        trigger_detail="SNMP sin respuesta en consultas consecutivas",
+                        status="done",
+                        finished_at=datetime.now(UTC),
+                        attempts=[
+                            {
+                                "route": "icmp",
+                                "outcome": "timeout",
+                                "detail": "sin respuesta al ping en 2 s",
+                                "at": "2026-12-02T04:00:00+00:00",
+                                "seconds": 2.0,
+                                "via": "",
+                            },
+                            {
+                                "route": "safe",
+                                "outcome": "ok",
+                                "detail": "la línea respondió",
+                                "at": "2026-12-02T04:00:05+00:00",
+                                "seconds": 3.0,
+                                "via": "consola SAFE «x» · línea 2001 (ssh)",
+                            },
+                        ],
+                        checks={},
+                        reached_by="safe",
+                        node_state="operational",
+                        conclusion="2026-12-02 04:00:08 UTC · C1-24-XXX respondió por consola SAFE.",
+                    )
+                )
+                await db.commit()
+                return node.id, a.id, b.id
+        finally:
+            await engine.dispose()
+
+    nid, srv_a, srv_b = run(seed())
+    with client_for(settings, MODULES) as client:
+        csrf = login(client, admin)
+        page = client.get(f"/inventory/nodes/{nid}")
+        assert "Gestión y consola SAFE" in page.text
+        assert "198.18.79.1" in page.text
+        assert "sin línea asignada" in page.text
+        r = client.post(
+            f"/m/cli/nodes/{nid}/console",
+            data={
+                "console_server_id": str(srv_a),
+                "console_port": "2001",
+                "next": "inventory",
+                "csrf_token": csrf,
+            },
+        )
+        assert r.status_code == 303
+        assert r.headers["location"].startswith(f"/inventory/nodes/{nid}")
+        shown = client.get(f"/inventory/nodes/{nid}").text
+        assert "198.18.79.50:2001" in shown
+        assert "protocolo <strong>telnet</strong>" in shown
+        assert "aún no consta una verificación" in shown
+        # another node may use the same server on another port; the same line is refused, back on the ficha
+        r = client.post(
+            f"/m/cli/nodes/{nid}/console",
+            data={
+                "console_server_id": str(srv_b),
+                "console_port": "70000",
+                "next": "inventory",
+                "csrf_token": csrf,
+            },
+        )
+        assert r.status_code == 303
+        assert "console_error=" in r.headers["location"]
+
+        # the alarm carries its diagnosis
+        async def alert_id() -> int:
+            engine = create_engine(settings, pool_size=1)
+            try:
+                async with create_session_factory(engine)() as db:
+                    return int(
+                        (
+                            await db.execute(select(Alert.id).where(Alert.node_id == nid))
+                        ).scalar_one()
+                    )
+            finally:
+                await engine.dispose()
+
+        alert_page = client.get(f"/m/alerting/alert/{run(alert_id())}")
+        assert "Diagnóstico automático" in alert_page.text
+        assert "respondió por consola SAFE" in alert_page.text
+        assert "origen de la alarma" in alert_page.text
+        assert "<strong>SNMP</strong>" in alert_page.text
+        assert "identity" not in alert_page.text
+        assert "No cierra esta alarma" in alert_page.text
+
+    async def drop() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await db.execute(delete(Alert).where(Alert.title.like(f"%{PREFIX}ficha")))
+                await db.execute(
+                    text(
+                        "UPDATE node SET console_server_id = NULL, console_port = NULL "
+                        "WHERE console_server_id IN (SELECT id FROM console_server WHERE name LIKE 'tw_srv-%')"
+                    )
+                )
+                await db.execute(
+                    delete(ConsoleServer).where(ConsoleServer.name.like(f"{PREFIX}srv-%"))
+                )
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    run(drop())
