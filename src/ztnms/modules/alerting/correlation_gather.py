@@ -35,7 +35,8 @@ from ztnms.core.models import (
     NodeDiagnosis,
 )
 from ztnms.modules.alerting import correlation as co
-from ztnms.modules.alerting import service
+from ztnms.modules.alerting import link_port, service
+from ztnms.modules.alerting.traps import IF_INDEX
 
 log = structlog.get_logger()
 BEFORE = timedelta(minutes=15)
@@ -43,6 +44,8 @@ AFTER = timedelta(minutes=20)  # the report keeps being completed this long afte
 AUDIT_BACK = timedelta(hours=24)
 LINK_DOWN = "1.3.6.1.6.3.1.1.5.3"
 LINK_UP = "1.3.6.1.6.3.1.1.5.4"
+# ifDescr and ifName: a link trap carrying either says which interface it is about
+IF_NAMES = ("1.3.6.1.2.1.2.2.1.2.", "1.3.6.1.2.1.31.1.1.1.1.")
 REBOOT = "reinicio reciente"
 # audit actions that only prove somebody (or zt-nms itself) LOOKED
 CONSULTS = ("console.read", "ai.mcp", "ai.ask", "node_item.test", "node_item.cli_test", "oid_probe.run", "batch_sample.probe", "ssh_hostkey.observe", "node.ssh_key_observe", "cli.refused", "console.refused")  # fmt: skip
@@ -86,7 +89,13 @@ async def _area(
 
 def _edges(area: dict[str, Any]) -> list[co.Edge]:
     return [
-        co.Edge(x["a"], x["b"], tuple(x.get("a_ports") or ()), tuple(x.get("b_ports") or ()))
+        co.Edge(
+            x["a"],
+            x["b"],
+            tuple(x.get("a_ports") or ()),
+            tuple(x.get("b_ports") or ()),
+            int(x.get("lines") or 1),
+        )
         for x in area.get("links", [])
     ]
 
@@ -168,6 +177,28 @@ async def _alive(
     }  # fmt: skip
 
 
+async def _trap_ports(
+    db: AsyncSession, node: Node, payload: dict[str, Any], wanted: dict[str, str]
+) -> tuple[list[str] | None, str]:
+    """The wanted ports a link trap is about, by its name or by its ifIndex; ``None`` when the trap
+    does not allow telling which interface it is."""
+    varbinds = payload.get("varbinds", [])
+    values = {str(v.get("value", "")).lower() for v in varbinds}
+    named = [p for low, p in wanted.items() if low in values]
+    if named:
+        return named[:1], ""
+    if any(str(v.get("oid", "")).startswith(IF_NAMES) for v in varbinds):
+        return [], ""  # it names another interface
+    index = next((str(v.get("value")) for v in varbinds if str(v.get("oid", "")).startswith(IF_INDEX + ".") or v.get("name") == "ifIndex"), None)  # fmt: skip
+    if index is None:
+        return None, ""
+    found = await link_port.interfaces(db, node.id, index)
+    if len(found) != 1:
+        return None, ""
+    keys = {str(k).lower() for k in (found[0].key, found[0].name) if k}
+    return [p for low, p in wanted.items() if low in keys][:1], f" (por su ifIndex {index})"
+
+
 async def _port_fact(
     db: AsyncSession, node: Node, ports: tuple[str, ...], start: datetime, end: datetime
 ) -> co.PortFact:
@@ -198,7 +229,7 @@ async def _port_fact(
                 {"i": mon.id, "s": start, "e": end},
             )
         ).all()  # fmt: skip
-        read = [(t, v) for t, v in rows]
+        read = [(t, v) for t, v in rows if v]
         last = mon.last_at
         if (
             last is not None
@@ -207,27 +238,17 @@ async def _port_fact(
             and (not read or last > read[-1][0])
         ):
             read.append((last, mon.last_text))
-        # only the changes are listed: the first sample of each run of one state
+        # only the changes are listed: the first sample of each run of one state, and the newest
         before = ""
         for at, value in read:
-            state = "down" if "down" in value.lower() else "up" if value.lower() == "up" else ""
-            if state and state != before:
-                add(
-                    port,
-                    state,
-                    at,
-                    "muestra de estado de interfaz",
-                    f"{name}: {item.instance} en estado {value}.",
-                )
-            elif state and at == read[-1][0]:
-                add(
-                    port,
-                    state,
-                    at,
-                    "muestra de estado de interfaz",
-                    f"{name}: {item.instance} sigue en estado {value}.",
-                )
-            before = state or before
+            low = value.lower()
+            state = "down" if "down" in low else "up" if low == "up" else value
+            words = f"{name}: {item.instance} en estado {value}."
+            if state != before:
+                add(port, state, at, "muestra de estado de interfaz", words)
+            elif at == read[-1][0]:
+                add(port, state, at, "muestra de estado de interfaz", f"{name}: {item.instance} sigue en estado {value}.")  # fmt: skip
+            before = state
     traps = (
         await db.execute(
             text(
@@ -238,59 +259,61 @@ async def _port_fact(
         )
     ).all()  # fmt: skip
     for at, payload in traps:
-        values = {str(v.get("value", "")).lower() for v in (payload or {}).get("varbinds", [])}
-        hit = next((p for low, p in wanted.items() if low in values), None)
-        if hit:
-            state = "down" if payload.get("trap_oid") == LINK_DOWN else "up"
-            add(
-                hit,
-                state,
-                at,
-                f"trap link{state.title()}",
-                f"{name}: trap link{state.title()} de {hit}.",
-            )
+        state = "down" if (payload or {}).get("trap_oid") == LINK_DOWN else "up"
+        named, how = await _trap_ports(db, node, payload or {}, wanted)
+        for hit in named or []:
+            add(hit, state, at, f"trap link{state.title()}", f"{name}: trap link{state.title()} de {hit}{how}.")  # fmt: skip
+        if named is None and state == "up":
+            # a recovery that names no port could be any of them: none stays proven down before it
+            for port in wanted.values():
+                add(port, "linkUp sin puerto identificable", at, "trap linkUp", f"{name}: trap linkUp que no permite saber de qué puerto es.")  # fmt: skip
     return co.port_fact(ports, events)
 
 
 async def _other_alarms(
-    db: AsyncSession, nodes: dict[str, Node], segment: co.Segment | None,
+    db: AsyncSession, nodes: dict[str, Node], segment: co.Segment | None, port: co.PortFact,
     start: datetime, end: datetime,
-) -> tuple[list[co.Observation], list[co.Observation]]:  # fmt: skip
-    """(alarms made from the very port of the segment, any other alarm of those devices). The first
-    describe the same incident as the port's sample and trap; the second prove nothing about it."""
+) -> tuple[list[co.Observation], list[co.Observation], list[co.Observation]]:  # fmt: skip
+    """(alarms of the fall in force on the segment's port, of earlier falls, any other alarm of
+    those devices). Only an interface-state alarm of that very port describes a fall."""
     ids = {n.id: name for name, n in nodes.items()}
     rows = (
         await db.execute(
-            select(Alert, CatalogItem.instance)
+            select(Alert, CatalogItem.instance, CatalogItem.metric_key)
             .outerjoin(CatalogItem, CatalogItem.id == Alert.item_id)
             .where(Alert.node_id.in_(ids), Alert.opened_at >= start, Alert.opened_at <= end, ~Alert.dedup_key.like("node:%"))
             .order_by(Alert.opened_at)
             .limit(20)
         )
     ).all()  # fmt: skip
-    wanted = {p.lower(): p for p in segment.near_ports} if segment else {}
+    wanted = {p.lower() for p in segment.near_ports} if segment else set()
     same: list[co.Observation] = []
+    earlier: list[co.Observation] = []
     other: list[co.Observation] = []
-    for alarm, instance in rows:
+    for alarm, instance, metric in rows:
         if alarm.node_id is None:
             continue
         name = ids[alarm.node_id]
-        port = wanted.get((instance or "").lower())
-        if port and segment is not None and name == segment.near:
-            who = nodes[name].shown_name or str(nodes[name].mgmt_ip)
-            same.append(
+        low = (instance or "").lower()
+        falls = [e for e in port.episodes if e[0] == low and e[1] <= alarm.opened_at]
+        if (
+            metric == "if.oper_status" and low in wanted and falls
+            and segment is not None and name == segment.near
+        ):  # fmt: skip
+            _port, _at, label, current = max(falls, key=lambda e: e[1])
+            (same if current else earlier).append(
                 co.Observation(
                     alarm.opened_at,
                     f"alarma #{alarm.id}",
-                    f"{name}: {alarm.title} (alarma derivada de las muestras de ese puerto).",
-                    f"{who} · {port}",
+                    f"{name}: {alarm.title} (alarma de estado de ese puerto).",
+                    label,
                 )
             )
         else:
             other.append(
                 co.Observation(alarm.opened_at, f"alarma #{alarm.id}", f"{name}: {alarm.title}")
             )
-    return same, other
+    return same, earlier, other
 
 
 async def _audits(
@@ -429,6 +452,7 @@ async def build(
     dependency: list[dict[str, Any]] = []
     safe_route = "El nodo no tiene línea de consola SAFE asignada." if server_id is None else ""
     same: list[co.Observation] = []
+    older: list[co.Observation] = []
     others: list[co.Observation] = []
     audits: list[dict[str, Any]] = []
     if area is None or not area.get("found"):
@@ -448,8 +472,14 @@ async def build(
         edges, aggregators = _edges(area), {h for h, v in area["hosts"].items() if v.get("is_agg")}
         async with factory() as db:
             facts, nodes = await _host_facts(db, settings, area, start, alert.opened_at)
-            # the alarm itself says this node is silent, whatever the status says by now
-            facts[target] = co.HostFact(co.SILENT, node.id, co.Observation(alert.opened_at, f"alarma #{alert.id}", f"{name} no responde la gestión (alarma abierta)."))  # fmt: skip
+            # the node itself too is what its last check says NOW, not what opened the alarm
+            current = await db.get(Node, node.id, populate_existing=True)
+            assert current is not None  # noqa: S101 - the alarm's node
+            nodes[target] = current
+            facts[target] = host_fact(
+                target, current, alert, datetime.now(UTC),
+                timedelta(seconds=max(2 * settings.status_check_s, 120)), alert.opened_at,
+            )  # fmt: skip
             ports = {}
             for seg in co.segments_of(target, edges, aggregators):
                 if seg.near in nodes:
@@ -471,8 +501,18 @@ async def build(
                 (s for s in co.segments_of(target, edges, aggregators) if ports.get((s.near, s.far), co.PortFact()).down),
                 None,
             )  # fmt: skip
-            same, others = await _other_alarms(
-                db, {h: n for h, n in nodes.items() if h in involved}, port_segment, start, end
+            fact = (
+                ports.get((port_segment.near, port_segment.far), co.PortFact())
+                if port_segment is not None
+                else co.PortFact()
+            )
+            same, older, others = await _other_alarms(
+                db,
+                {h: n for h, n in nodes.items() if h in involved},
+                port_segment,
+                fact,
+                start,
+                end,
             )
         if error:
             judged.missing.append(
@@ -508,6 +548,8 @@ async def build(
         "what": what, "cause": judged.cause, "readings": _readings(row),
         "pro": [_obs(o) for o in judged.pro] + [_obs(o) for o in same],
         "context": [_obs(o) for o in others],
+        "inconclusive": [_obs(o) for o in judged.other],
+        "earlier": [_obs(o) for o in [*judged.earlier, *older]],
         "basis": judged.basis, "blockers": judged.blockers,
         "con": [_obs(o) for o in judged.con],
         "dependency": dependency, "safe_route": safe_route,
@@ -550,6 +592,8 @@ def _signature(report: dict[str, Any]) -> str:
         "safe_route": report["safe_route"], "guide": (report["guide"] or {}).get("href"),
         "basis": report["basis"], "blockers": report["blockers"],
         "context": sorted(x["text"] for x in report["context"]),
+        "inconclusive": sorted(x["text"] for x in report["inconclusive"]),
+        "earlier": sorted(x["text"] for x in report["earlier"]),
     }  # fmt: skip
     return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
 

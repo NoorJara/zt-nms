@@ -36,6 +36,16 @@
   {% if cs %}<p>Línea <strong>{{ node.console_port }}</strong> de <strong>{{ cs.name }}</strong> <span class="muted small">({{ cs.host }}, {{ cs.method }})</span>.
     Si la gestión habitual no responde, el chat puede leer un valor por esta línea tras comprobar que el prompt es el de este nodo.</p>
   {% else %}<p class="muted">Sin línea asignada: si la gestión habitual no responde, no hay lectura por consola.</p>{% endif %}
+  {% set expected = node.console_expected_name or node.discovered_name %}
+  <p id="consola-identidad">Nombre esperado en el prompt: {% if expected %}<strong>{{ expected }}</strong> <span class="muted small">({{ 'configurado por un administrador' if node.console_expected_name else 'sysName descubierto' }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">falta</span> <span class="muted small">no hay sysName descubierto ni nombre configurado: no se abre la línea</span>{% endif %}</p>
+  {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">Falta asignar credencial SAFE</p>{% endif %}
+  {% if is_admin %}
+  <form method="post" action="/m/cli/nodes/{{ node.id }}/console-name" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Nombre exacto esperado (vacío = sysName) <input name="console_expected_name" maxlength="128" value="{{ node.console_expected_name or '' }}"></label>
+    <button type="submit">Guardar nombre</button>
+  </form>
+  {% endif %}
   {% if can_edit %}
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
@@ -50,7 +60,7 @@
       </select></label>
     <button type="submit">Guardar</button>
   </form>
-  <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es el del sysName del nodo.</p>
+  <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es exactamente el del nombre esperado.</p>
   {% if not console_servers %}<p class="muted small">Primero registre un servidor en Credenciales → Consolas SAFE.</p>{% endif %}
   {% endif %}
 </section>

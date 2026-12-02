@@ -4,7 +4,8 @@ Against zt-lab-console; SYNTHETIC data."""
 
 import asyncio
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.integration.test_console_safe import CISCO, HUAWEI, _spec, _world, fac  # noqa: F401
@@ -17,12 +18,13 @@ from tests.integration.test_diagnosis import (
     _trust_ssh,
 )
 from ztnms.core import cli_credentials as pool
+from ztnms.core import console as console_inv
 from ztnms.core import diagnosis as store
 from ztnms.core.audit import Actor
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import AuditLog, CliCredential, Node
-from ztnms.modules.cli import console
+from ztnms.core.models import AuditLog, CliCredential, ConsoleLine, Node, NodeDiagnosis
+from ztnms.modules.cli import console, service
 from ztnms.modules.cli import diagnosis as executor
 from ztnms.modules.cli.access import encrypt_secret
 
@@ -42,7 +44,7 @@ async def test_without_its_own_credential_no_line_is_opened(
     row = await _run(fac, settings, nid)
     safe = _by_route(row)["safe"]
     assert safe["outcome"] == "not_configured"
-    assert "credencial asignada a su acceso SAFE" in safe["detail"]
+    assert "Falta asignar credencial SAFE" in safe["detail"]
     assert _new_lines(before) == []
     async with fac() as db:
         refused = (
@@ -90,7 +92,7 @@ async def test_two_requests_never_hold_the_line_at_once(
         await db.commit()
         nid, host = node.id, (await db.get(console.ConsoleServer, node.console_server_id)).host  # type: ignore[union-attr,arg-type]
     before = _console_log()
-    async with fac() as holder, console.line_lock(holder, host, 7001, 5):
+    async with fac() as holder, console.line_lease(holder, host, 7001, 5):
         # somebody else (another process) holds the line: nothing is opened, and it says so
         wait, console.LINE_WAIT_S = console.LINE_WAIT_S, 0.5
         try:
@@ -133,3 +135,131 @@ async def test_the_management_ip_session_is_audited_with_who_asked(
             await db.execute(select(AuditLog).where(AuditLog.action == "cli.run", AuditLog.object_id == str(nid)).order_by(AuditLog.id.desc()).limit(1))
         ).scalar_one()  # fmt: skip
         assert entry.username == "tc-operador"
+
+
+async def _reservation(db: AsyncSession) -> list[str]:
+    return list((await db.execute(select(ConsoleLine.state))).scalars())
+
+
+async def test_without_an_expected_name_nothing_is_connected(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[object] = []
+
+    async def spy(*a: object, **k: object) -> None:
+        opened.append(a)
+        raise AssertionError("no connection may be opened")
+
+    monkeypatch.setattr(console.TelnetTransport, "open", spy)
+    async with fac() as db:
+        node = await _world(db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe", ip=IP)  # fmt: skip
+        node.sys_name = None
+        await db.commit()
+        nid = node.id
+    before = _console_log()
+    row = await _run(fac, settings, nid)
+    safe = _by_route(row)["safe"]
+    assert safe["outcome"] == "not_configured"
+    assert "Falta el nombre esperado" in safe["detail"]
+    assert not opened and _new_lines(before) == []
+
+
+async def test_the_configured_name_is_what_the_prompt_must_say(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        node = await _world(db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe", ip=IP)  # fmt: skip
+        node.sys_name = f"{CISCO}.example.net"  # the prompt does not carry the domain
+        await db.commit()
+        run = await console.run_keys(db, settings, node, _spec("cisco-iosxe"), ["cpu"])
+        assert run.kind == "identity" and not run.outputs
+        await db.execute(delete(ConsoleLine))  # the wrong-device session had reserved the line
+        await console_inv.set_expected_name(db, node, CISCO)
+        await db.commit()
+        run = await console.run_keys(db, settings, node, _spec("cisco-iosxe"), ["cpu"])
+        await db.commit()
+        assert run.ok, run.error
+        assert await _reservation(db) == []  # a confirmed closing leaves the line free
+
+
+async def test_a_wrong_device_gets_no_command_and_the_line_stays_reserved(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    async with fac() as db:
+        node = await _world(db, settings, HUAWEI, 7002, "telnet", trusted=False, ip=IP)
+        before = _console_log()
+        first = await console.run_keys(db, settings, node, _spec("huawei-vrp"), ["cpu"])
+        await db.commit()
+        assert first.kind == "identity" and "reservada" in first.error
+        assert not [ln for ln in _new_lines(before) if " cmd " in ln]
+        assert await _reservation(db) == ["unconfirmed"]
+        again = _console_log()
+        second = await console.run_keys(db, settings, node, _spec("huawei-vrp"), ["cpu"])
+        assert second.kind == "busy" and "no confirmó su cierre" in second.error
+        assert _new_lines(again) == []
+
+
+async def test_a_closing_that_never_shows_keeps_the_line_reserved(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(console, "LINE_SETTLE_S", 0.0)
+    async with fac() as db:
+        node = await _world(db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe", ip=IP)  # fmt: skip
+        run = await console.run_keys(db, settings, node, _spec("cisco-iosxe"), ["cpu"])
+        await db.commit()
+        assert run.ok  # the reading happened; only the closing is unknown
+        assert await _reservation(db) == ["unconfirmed"]
+        second = await console.run_keys(db, settings, node, _spec("cisco-iosxe"), ["cpu"])
+        assert second.kind == "busy"
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+async def test_a_cancelled_diagnosis_closes_its_session_and_releases_what_it_held(
+    fac: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    confirmed: bool,
+) -> None:
+    """Cancelled in the middle of a command, with a far end that is slow to close (or never shows
+    it did): the transport is closed, no slot is kept and the line is free only if it showed so."""
+    running, closed = asyncio.Event(), []
+    real_close = console.CliSession.close
+
+    async def slow_run(self: console.CliSession, key: str, params: object = None) -> str:
+        running.set()
+        await asyncio.sleep(60)
+        return ""
+
+    async def slow_close(self: console.CliSession, settle_s: float = 0.0) -> bool:
+        await asyncio.sleep(1.0)  # the far end takes its time
+        ended = await real_close(self, settle_s)
+        closed.append(ended)
+        return ended and confirmed
+
+    monkeypatch.setattr(console.CliSession, "run", slow_run)
+    monkeypatch.setattr(console.CliSession, "close", slow_close)
+    async with fac() as db:
+        node = await _world(db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe", ip=IP)  # fmt: skip
+        row = await store.create_adhoc(db, node.id, origin="api", goal="full")
+        nid, rid = node.id, row.id
+        await db.commit()
+    task = asyncio.create_task(executor.run(fac, settings, rid))
+    await asyncio.wait_for(running.wait(), 60)
+    task.cancel()
+    await asyncio.sleep(0.3)
+    task.cancel()  # insisting does not skip the closing
+    async with fac() as db:
+        assert await _reservation(db) == ["active"]  # still held while it closes
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert closed == [True]  # «quit» went out and the line showed the end
+    async with fac() as db:
+        assert await _reservation(db) == ([] if confirmed else ["unconfirmed"])
+        row = await db.get(NodeDiagnosis, rid)
+        assert row is not None and row.status == "failed" and "cancelado" in row.conclusion
+        entry = (
+            await db.execute(select(AuditLog).where(AuditLog.action == "console.read", AuditLog.object_id == str(nid)))
+        ).scalars().all()  # fmt: skip
+        assert [e.after["kind"] for e in entry] == ["cancelled"]  # type: ignore[index]
+    async with service.session_slots(nid, settings, 0.5):  # the node's slot is free again
+        pass

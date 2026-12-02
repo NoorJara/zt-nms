@@ -122,7 +122,13 @@ class SshTransport:
             ) from None
         except asyncssh.PermissionDenied:
             raise CliAuthError("autenticación rechazada") from None
-        proc = await conn.create_process(term_type="vt100", term_size=(200, 50), encoding="utf-8")
+        try:
+            proc = await conn.create_process(
+                term_type="vt100", term_size=(200, 50), encoding="utf-8"
+            )
+        except BaseException:  # a cancellation too: never leave the connection behind
+            conn.close()
+            raise
         return cls(conn, proc)
 
     async def read(self, wait_s: float) -> str:

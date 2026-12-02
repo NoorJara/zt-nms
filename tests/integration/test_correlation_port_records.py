@@ -1,0 +1,123 @@
+# ruff: noqa: E501
+"""What the collector makes of real rows about one port: samples and link traps (ADR-098)."""
+
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from ztnms.core import series
+from ztnms.core.db import create_session_factory
+from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeComponent, Site
+from ztnms.modules.alerting import correlation as co
+from ztnms.modules.alerting import correlation_gather as gather
+from ztnms.modules.alerting import service
+
+PORT = "GigabitEthernet0/9/1"
+
+
+@pytest.fixture
+async def db(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    async with create_session_factory(engine)() as session:
+        yield session
+        await session.rollback()  # nothing of this file stays in the test database
+
+
+async def _port(db: AsyncSession) -> tuple[Node, CatalogItem, MonitoredItem]:
+    site = Site(name="zt-port-records", nemonico="ZTPORTREC")
+    db.add(site)
+    await db.flush()
+    node = Node(mgmt_ip="198.18.77.1", sys_name="zt-port-records", site_id=site.id, role="access")
+    db.add(node)
+    await db.flush()
+    db.add(NodeComponent(node_id=node.id, kind="interface", key=PORT, name=PORT, snmp_index="901"))
+    item = CatalogItem(
+        node_id=node.id, category="interfaces", metric_key="if.oper_status", instance=PORT,
+        oid="1.3.6.1.2.1.2.2.1.8.901", value_type="enum", suggested_interval_s=60,
+    )  # fmt: skip
+    db.add(item)
+    await db.flush()
+    mon = MonitoredItem(catalog_item_id=item.id, interval_s=60, origin="manual")
+    db.add(mon)
+    await db.flush()
+    return node, item, mon
+
+
+async def _sample(db: AsyncSession, mon: MonitoredItem, at: datetime, value: str) -> None:
+    await series.write_status(db, at, [(mon.id, value)])
+    mon.last_at, mon.last_text = at, value
+    await db.flush()
+
+
+async def _trap(db: AsyncSession, node: Node, oid: str, varbinds: list[dict[str, str]]) -> None:
+    await service.log_event(
+        db, "trap", "synthetic", node_id=node.id,
+        payload={"trap_oid": oid, "varbinds": varbinds}, at=datetime.now(UTC),
+    )  # fmt: skip
+    await db.flush()
+
+
+async def _fact(db: AsyncSession, node: Node) -> co.PortFact:
+    now = datetime.now(UTC)
+    return await gather._port_fact(
+        db, node, (PORT,), now - timedelta(minutes=15), now + timedelta(minutes=1)
+    )
+
+
+def _if_index(value: str) -> list[dict[str, str]]:
+    return [{"name": "ifIndex", "oid": f"1.3.6.1.2.1.2.2.1.1.{value}", "value": value}]
+
+
+async def test_f01_a_link_up_known_only_by_if_index_ends_the_fall(db: AsyncSession) -> None:
+    node, _item, mon = await _port(db)
+    await _sample(db, mon, datetime.now(UTC) - timedelta(minutes=5), "down")
+    assert (await _fact(db, node)).down
+    await _trap(db, node, gather.LINK_UP, _if_index("5555"))  # nobody's index: cannot be ruled out
+    assert not (await _fact(db, node)).down
+    await _sample(db, mon, datetime.now(UTC), "down")
+    assert (await _fact(db, node)).down
+    await _trap(db, node, gather.LINK_UP, _if_index("901"))
+    fact = await _fact(db, node)
+    assert not fact.down
+    assert any("se recuperó" in why for why in fact.not_down)
+    assert any("por su ifIndex 901" in o.text for o in fact.up)
+
+
+async def test_f09_the_newest_sample_decides_even_if_it_is_neither(db: AsyncSession) -> None:
+    node, _item, mon = await _port(db)
+    await _sample(db, mon, datetime.now(UTC) - timedelta(minutes=5), "down")
+    await _sample(db, mon, datetime.now(UTC) - timedelta(minutes=1), "notPresent")
+    fact = await _fact(db, node)
+    assert not fact.down
+    assert "notPresent" in fact.other[0].text
+
+
+async def test_alarms_follow_their_episode_and_only_state_alarms_count(db: AsyncSession) -> None:
+    node, item, mon = await _port(db)
+    errors = CatalogItem(
+        node_id=node.id, category="interfaces", metric_key="if.in_errors", instance=PORT,
+        oid="1.3.6.1.2.1.2.2.1.14.901", value_type="counter32", suggested_interval_s=60,
+    )  # fmt: skip
+    db.add(errors)
+    await db.flush()
+    now = datetime.now(UTC)
+    for minutes, value in ((9, "down"), (7, "up"), (5, "down")):
+        await _sample(db, mon, now - timedelta(minutes=minutes), value)
+    for n, (about, minutes) in enumerate(((item, 8), (item, 4), (errors, 4))):
+        db.add(
+            Alert(
+                node_id=node.id, item_id=about.id, title=f"alarm {n}", severity="warning",
+                state="resolved", dedup_key=f"zt-port:{n}", source="rule", opened_at=now - timedelta(minutes=minutes),
+            )
+        )  # fmt: skip
+    await db.flush()
+    fact = await _fact(db, node)
+    segment = co.Segment("near", "far", (PORT,), (), ("far",))
+    same, earlier, other = await gather._other_alarms(
+        db, {"near": node}, segment, fact, now - timedelta(minutes=15), now
+    )
+    assert [("alarm 1" in o.text) for o in same] == [True]
+    assert [("alarm 0" in o.text) for o in earlier] == [True]
+    assert [("alarm 2" in o.text) for o in other] == [True]
+    assert same[0].incident == fact.down[0].incident != earlier[0].incident

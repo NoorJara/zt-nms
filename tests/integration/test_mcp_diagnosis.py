@@ -16,7 +16,7 @@ from tests.integration.test_console_safe import _world
 from tests.integration.webtools import client_for, login, make_user, run
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import AuditLog, ConsoleServer, Node, NodeDiagnosis
+from ztnms.core.models import AuditLog, ConsoleLine, ConsoleServer, Node, NodeDiagnosis
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
 from ztnms.modules.ai import live, tools
@@ -44,6 +44,7 @@ def world(settings: Settings):  # type: ignore[no-untyped-def]
             async with create_session_factory(eng)() as db:
                 await cli_lab.clean(db)
                 await db.execute(delete(ConsoleServer).where(ConsoleServer.name.like("tc-safe%")))
+                await db.execute(delete(ConsoleLine))
                 await db.commit()
         finally:
             await eng.dispose()

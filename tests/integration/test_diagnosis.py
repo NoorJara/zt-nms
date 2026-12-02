@@ -23,7 +23,7 @@ from ztnms.core import diagnosis as store
 from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
 from ztnms.core.db import create_session_factory
-from ztnms.core.models import Alert, ConsoleServer, Node, NodeDiagnosis
+from ztnms.core.models import Alert, ConsoleLine, ConsoleServer, Node, NodeDiagnosis
 from ztnms.modules.alerting import service as alerting
 from ztnms.modules.alerting.evaluator import Evaluator
 from ztnms.modules.cli import diagnosis as executor
@@ -41,6 +41,7 @@ async def fac(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSess
         async with f() as db:
             await cli_lab.clean(db)
             await db.execute(delete(ConsoleServer).where(ConsoleServer.name.like("tc-safe%")))
+            await db.execute(delete(ConsoleLine))
             await db.execute(
                 delete(Alert).where(Alert.dedup_key.like("node:%"), Alert.title.like("%tc-diag%"))
             )

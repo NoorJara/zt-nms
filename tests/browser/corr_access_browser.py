@@ -33,6 +33,18 @@ with sync_playwright() as p:
         page.screenshot(path=str(SHOTS / f"alarma-{role}.png"), full_page=True)
         shown = "Auditorías de las últimas 24 h" in report.inner_text()
         in_html = "acredita " in page.content()
+        text = report.inner_text()
+        episodes = "Episodios y registros anteriores" in text and "Un mismo episodio" in text
+        print(
+            f"{'PASS' if episodes else 'FAIL'} {role}: la caída vigente y la anterior se ven separadas"
+        )
+        node_link = page.locator('a[href^="/inventory/nodes/"]').first.get_attribute("href")
+        page.goto(f"{BASE}{node_link}")
+        card = page.locator("#consola")
+        card.screenshot(path=str(SHOTS / f"consola-{role}.png"))
+        field = card.locator('input[name="console_expected_name"]').count() == 1
+        print(f"{'PASS' if field is sees else 'FAIL'} {role}: campo del nombre esperado={field}")
+        failed |= not episodes or field is not sees
         good = shown is sees and in_html is sees
         failed |= not good
         print(

@@ -25,7 +25,15 @@ from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_session_factory
-from ztnms.core.models import AuditLog, CliCredential, ConsoleServer, Node, Site, SshHostKey
+from ztnms.core.models import (
+    AuditLog,
+    CliCredential,
+    ConsoleLine,
+    ConsoleServer,
+    Node,
+    Site,
+    SshHostKey,
+)
 from ztnms.modules.cli import console, service
 from ztnms.modules.cli.access import encrypt_secret
 from ztnms.modules.discovery.service import catalog
@@ -44,6 +52,7 @@ async def fac(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSess
         async with f() as db:
             await cli_lab.clean(db)
             await db.execute(delete(ConsoleServer).where(ConsoleServer.name.like("tc-safe%")))
+            await db.execute(delete(ConsoleLine))
             await db.commit()
 
     await clean()

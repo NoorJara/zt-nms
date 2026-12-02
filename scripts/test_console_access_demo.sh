@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# ADR-098 on the KEPT correlation environment (KEEP=1 scripts/test_correlation_isolated.sh, port 8497):
+# ADR-098/099 on the KEPT correlation environment (KEEP=1 scripts/test_correlation_isolated.sh, port 8497):
 # upgrades it in place (its alarms and old reports stay), then walks the SAFE access of C1-24-XXX by
-# Telnet: wrongly cabled line, rejected credential, two simultaneous requests and the valid case, and
+# Telnet: missing identity or credential, wrongly cabled line, rejected credential, two simultaneous
+# requests, cancellations with a slow closing, and the valid case with two episodes of a port, and
 # looks at the alarm as a reader and as an administrator in Chromium. SYNTHETIC data.
 #   scripts/test_console_access_demo.sh [proof_dir]
 set -euo pipefail
@@ -39,15 +40,15 @@ docker start "$A" >/dev/null
 for _ in $(seq 40); do curl -fsS -o /dev/null http://127.0.0.1:8497/login && break; sleep 2; done
 
 run_py() {
-  docker create --name "$S" --network zt-nms --env-file "$WORK/env" -v "$PWD/tests/browser:/t:ro" --entrypoint python "$IMAGE" /t/corr_telnet_env.py "$1" >/dev/null
+  docker create --name "$S" --network zt-nms --env-file "$WORK/env" -v "$PWD/tests/browser:/t:ro" --entrypoint python "$IMAGE" /t/corr_telnet_env.py "$@" >/dev/null
   docker network connect zt-lab-sim "$S"
   docker start -a "$S"
   docker rm -f "$S" >/dev/null
 }
 run_py access > "$OUT/preparacion.json"
-{ echo "set -euo pipefail"; declare -p S IMAGE WORK; declare -f run_py; echo 'run_py observe'; } > "$WORK/observe.sh"
+{ echo "set -euo pipefail"; declare -p S IMAGE WORK; declare -f run_py; echo 'run_py "$@"'; } > "$WORK/env.sh"
 .venv/bin/python tests/browser/corr_access_check.py "$OUT" http://127.0.0.1:8497 "$BASE_DIR/acceso-revision.txt" "$C" \
-  "bash '$WORK/observe.sh'" | tee "$OUT/resultado.txt"
+  "bash '$WORK/env.sh' __CMD__" | tee "$OUT/resultado.txt"
 ALERT="$(sed -n 's/^ALERT //p' "$OUT/resultado.txt")"
 docker run --rm --network host -v "$PWD/tests/browser:/t:ro" -v "$BASE_DIR:/admin:ro" -v "$OUT:/out" "$BROWSER" bash -c \
   "pip install -q --break-system-packages playwright==1.49.0 2>&1 | tail -1; python /t/corr_access_browser.py http://127.0.0.1:8497 /admin/acceso-revision.txt /out/acceso-lector.txt $ALERT /out/capturas" \

@@ -839,6 +839,34 @@ async def node_console_save(request: Request, db: DB, info: Operator, node_id: i
     return RedirectResponse(f"/m/cli/nodes/{node.id}?console_saved=1#consola", status_code=303)
 
 
+@pages.post("/nodes/{node_id}/console-name", dependencies=[CSRF])
+async def node_console_name_save(request: Request, db: DB, info: Admin, node_id: int) -> Response:
+    """The exact name the console prompt must show, when it is not the sysName (administrator)."""
+    node = await db.get(Node, node_id, with_for_update=True)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = await _form(request)
+    inventory = form.get("next") == "inventory"
+    before = {"console_expected_name": node.console_expected_name}
+    try:
+        await console_inv.set_expected_name(db, node, form.get("console_expected_name"))
+    except console_inv.ConsoleError as exc:
+        if inventory:
+            return RedirectResponse(
+                f"/inventory/nodes/{node.id}?{urlencode({'console_error': str(exc)})}#consola",
+                status_code=303,
+            )
+        return await node_page(request, db, info, node, console_error=str(exc), status_code=400)
+    await audit_action(
+        request, db, "node.console_expected_name", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: nombre esperado en la consola SAFE actualizado",
+        before=before, after={"console_expected_name": node.console_expected_name},
+    )  # fmt: skip
+    await db.commit()
+    page = f"/inventory/nodes/{node.id}" if inventory else f"/m/cli/nodes/{node.id}"
+    return RedirectResponse(f"{page}?console_saved=1#consola", status_code=303)
+
+
 # --- bulk credentials and access (ADR-070) ------------------------------------------------------
 
 ACCESS_PAGE_SIZE = 50

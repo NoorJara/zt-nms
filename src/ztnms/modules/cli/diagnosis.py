@@ -15,6 +15,7 @@ name). The result says what was established and, when it is not enough, that the
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import time
 from collections.abc import Awaitable, Callable
@@ -23,7 +24,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import diagnosis as store
@@ -332,7 +333,7 @@ async def _safe_attempt(
         run = await console.run_keys(db, settings, node, spec, keys, actor=actor)
     except console.ConsoleNotConfiguredError as exc:
         await _audit_refusal(db, node, actor, "console.refused", str(exc))
-        return Attempt("safe", "not_configured", str(exc)[:160], started, 0.0, via), {}
+        return Attempt("safe", "not_configured", str(exc)[:240], started, 0.0, via), {}
     except CliRefusedError as exc:
         await _audit_refusal(db, node, actor, "console.refused", str(exc))
         return Attempt("safe", "refused", str(exc)[:160], started, 0.0, via), {}
@@ -462,6 +463,27 @@ def conclude(node: Node, goal: str, result: Result, now: datetime) -> tuple[str,
     return "operational", f"{head}{body} Intentos: {tried}."
 
 
+async def _mark_cancelled(factory: async_sessionmaker[AsyncSession], diagnosis_id: int) -> None:
+    """A cancelled request leaves no diagnosis «running»; an alarm's one stays to be retried."""
+    from ztnms.core.models import NodeDiagnosis
+
+    async with factory() as db:
+        await db.execute(
+            update(NodeDiagnosis)
+            .where(
+                NodeDiagnosis.id == diagnosis_id,
+                NodeDiagnosis.status == "running",
+                NodeDiagnosis.alert_id.is_(None),
+            )
+            .values(
+                status="failed",
+                finished_at=datetime.now(UTC),
+                conclusion="Diagnóstico cancelado antes de terminar.",
+            )
+        )
+        await db.commit()
+
+
 async def run(
     factory: async_sessionmaker[AsyncSession],
     settings: Settings,
@@ -469,6 +491,22 @@ async def run(
     *,
     actor: Actor | None = None,
     ping: Icmp = icmp.ping,
+) -> Result:
+    """Run the claimed diagnosis; a cancellation is recorded and passed on."""
+    try:
+        return await _run(factory, settings, diagnosis_id, actor=actor, ping=ping)
+    except asyncio.CancelledError:
+        await console.finish_anyway(_mark_cancelled(factory, diagnosis_id))
+        raise
+
+
+async def _run(
+    factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    diagnosis_id: int,
+    *,
+    actor: Actor | None,
+    ping: Icmp,
 ) -> Result:
     """Run the claimed diagnosis ``diagnosis_id`` and save what it found. Never raises for a route
     that fails: the attempt says why."""

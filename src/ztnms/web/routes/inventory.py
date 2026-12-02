@@ -911,6 +911,9 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         availability_interval=get_state(request).settings.status_check_s,
         hk_state=(await ssh_hostkeys.states(db, [node_id])).get(node_id),
         **await _console_ctx(request, db, node),
+        is_admin=UserRole(info.user.role).at_least(
+            get_state(request).permissions.get("cli.manage", UserRole.ADMIN)
+        ),
         **await _rediscover_ctx(request, db, node),
         **(await _edit_ctx(db, node) if _can(request, info, "core.inventory.edit") else {}),
         **await _interfaces_ctx(db, node_id, request.query_params.get("ifilter", "")),

@@ -173,6 +173,43 @@ def finished(alert: int) -> dict:
     raise SystemExit("the alarm's diagnosis did not finish")
 
 
+def node_page() -> str:
+    return client.get(f"/inventory/nodes/{NODE}").text
+
+
+def env(command: str) -> dict:
+    got = subprocess.run(
+        OBSERVE.replace("__CMD__", command), shell=True, check=False, capture_output=True, text=True
+    )
+    if got.returncode:
+        raise SystemExit(f"env {command} failed: {got.stdout[-1500:]} {got.stderr[-3000:]}")
+    return json.loads(got.stdout.strip().splitlines()[-1])
+
+
+sql("delete from console_line")
+# 0a. no expected identity: neither the sysName nor a configured one
+line(2001, PREP["good"])
+name = sql(f"select sys_name from node where id = {NODE}")
+sql(f"update node set sys_name = null, console_expected_name = null where id = {NODE}")
+c = by_chat("sin-identidad-esperada")
+ok(
+    c["resultado_safe"] == ["not_configured"]
+    and c["sesiones"] == 0
+    and c["intentos_de_autenticacion"] == 0
+    and c["comandos"] == 0,
+    "no expected identity: zero connections, zero credentials, zero commands",
+)
+sql(f"update node set sys_name = '{name}' where id = {NODE}")
+# 0b. no SAFE credential
+line(2001, "")
+c = by_chat("sin-credencial-safe")
+ok(
+    c["resultado_safe"] == ["not_configured"]
+    and c["sesiones"] == 0
+    and "Falta asignar credencial SAFE" in c["detalle"][0]
+    and "Falta asignar credencial SAFE" in node_page(),
+    "no SAFE credential: said on the node page and in the diagnosis, nothing opened",
+)
 # 1. a line wired to another device
 line(2002, PREP["good"])
 c = by_chat("linea-a-otro-equipo")
@@ -183,6 +220,11 @@ ok(
 ok(
     c["sesiones"] == 1 and c["intentos_de_autenticacion"] == 1,
     "wrong line: one session, one authentication attempt",
+)
+c = by_chat("linea-reservada-tras-otro-equipo")
+ok(
+    c["resultado_safe"] == ["busy"] and c["sesiones"] == 0,
+    "the line of the unconfirmed session stays reserved: nothing opened",
 )
 # 2. a rejected credential
 line(2001, PREP["wrong"])
@@ -228,12 +270,47 @@ ok(
     and c["comandos"] == 8,
     "both were served, one after the other",
 )
-# 4. the valid case, a new episode
-subprocess.run(OBSERVE, shell=True, check=True, capture_output=True)
+# 4. cancellations with a far end that delays the closing (the simulator takes 3 s per line)
+for name, settle in (
+    ("cancelacion-cierre-confirmado", 10),
+    ("cancelacion-cierre-sin-confirmar", 1),
+):
+    time.sleep(3)
+    before = len(log())
+    got = env(f"cancel {settle}")
+    time.sleep(4)
+    lines = log()[before:]
+    c = count(name, lines, [{"outcome": got["second"]["safe"], "detail": got["second"]["detail"]}])
+    c["cancelacion"] = got
+    order = [s.split()[3] for s in lines if s.split()[3] in ("wake", "logout")]
+    common = (
+        got["cancelled"]
+        and got["first"]["status"] == "failed"
+        and got["line_while_closing"] == ["active"]
+    )
+    if settle > 3:
+        ok(
+            bool(common)
+            and got["line_after_first"] in ([], ["active"])
+            and got["second"]["safe"] == "ok"
+            and order == ["wake", "logout", "wake", "logout"],
+            f"cancelled, closing confirmed: the second request waited its turn ({order})",
+        )
+    else:
+        ok(
+            bool(common)
+            and got["line_after_first"] == ["unconfirmed"]
+            and got["second"]["safe"] == "busy"
+            and c["sesiones"] == 1,
+            f"cancelled, closing not confirmed in time: reserved, the second one opens nothing ({order})",
+        )
+# 5. the valid case, a new episode, after an earlier fall of the same port that had recovered
+env("history")
+env("observe")
 time.sleep(35)  # the synthetic port sample opens its interface alarm
 before = len(log())
 alert = new_episode()
-subprocess.run(OBSERVE, shell=True, check=True, capture_output=True)
+env("observe")
 auto = finished(alert)
 time.sleep(40)  # one more correlation refresh
 lines = log()[before:]
@@ -276,6 +353,12 @@ sources = sorted(x["source"].split(" #")[0] for x in report["pro"] if x.get("inc
 ok(
     {"muestra de estado de interfaz", "trap linkDown"} <= set(sources),
     f"records of one incident are tied together: {sources}",
+)
+labels = {x["incident"] for x in report["pro"] if x.get("incident")}
+older = {x["incident"] for x in report["earlier"] if x.get("incident")}
+ok(
+    len(labels) == 1 and bool(older - labels) and not labels & older,
+    f"two falls of one port are two episodes: now {sorted(labels)}, before {sorted(older)}",
 )
 (OUT / "casos.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=2))
 print(f"ALERT {alert}")

@@ -12,7 +12,7 @@ speak for, or a map cut short keep the cause open, and the report says which of 
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 SILENT, RESPONDING, UNKNOWN = "silent", "responding", "unknown"
@@ -24,6 +24,7 @@ class Edge:
     b: str
     a_ports: tuple[str, ...] = ()
     b_ports: tuple[str, ...] = ()
+    lines: int = 1  # physical lines this one relation of the map stands for
 
     def ports_of(self, host: str) -> tuple[str, ...]:
         return self.a_ports if host == self.a else self.b_ports
@@ -36,7 +37,8 @@ class Observation:
     at: datetime | None
     source: str
     text: str
-    # records that describe ONE event (a port's sample, its trap and the alarm made from them)
+    # records that describe ONE fall of one port (its samples, traps and the alarm made from them);
+    # a recovery closes it, so a later fall is another one
     incident: str = ""
 
 
@@ -49,37 +51,79 @@ class HostFact:
 
 @dataclass(frozen=True, slots=True)
 class PortFact:
-    down: tuple[Observation, ...] = ()  # of ports whose LAST observation in the window is down
+    down: tuple[Observation, ...] = ()  # the current fall of ports whose LAST observation is down
     up: tuple[Observation, ...] = ()
     not_down: tuple[str, ...] = ()  # why a port towards the segment is not known to be down
+    other: tuple[Observation, ...] = ()  # last observation is neither up nor down
+    earlier: tuple[Observation, ...] = ()  # records that say nothing about the state now
+    # (port in lower case, start, label, is the fall in force) of every fall seen
+    episodes: tuple[tuple[str, datetime, str, bool], ...] = ()
+
+
+# at the same instant the reading that claims less wins
+_RANK = {"down": 0, "up": 2}
 
 
 def port_fact(ports: tuple[str, ...], events: list[tuple[str, str, Observation]]) -> PortFact:
-    """``events`` = (port, "down"|"up", observation). Each port counts as what was seen LAST: a
-    fall followed by a recovery is not a fall any more (the older records are kept against)."""
+    """``events`` = (port, state, observation); ``state`` is "down", "up" or any other reading the
+    device gave (unknown, notPresent…). Each port counts as what was seen LAST: only a down says it
+    is down now. Each fall is its own episode, closed by a recovery."""
     down: list[Observation] = []
     up: list[Observation] = []
+    other: list[Observation] = []
+    earlier: list[Observation] = []
     why: list[str] = []
+    episodes: list[tuple[str, datetime, str, bool]] = []
     for port in ports:
-        seen = sorted(
-            (e for e in events if e[0].lower() == port.lower() and e[2].at is not None),
-            key=lambda e: (e[2].at, e[1] == "up"),  # a tie counts as up
-        )
-        if not seen:
+        timed = [
+            (o.at, _RANK.get(state, 1), i, state, o)
+            for i, (p, state, o) in enumerate(events)
+            if p.lower() == port.lower() and o.at is not None
+        ]
+        if not timed:
             why.append(f"no hay estado del puerto {port} en la ventana")
-        elif seen[-1][1] == "down":
-            down += [o for _p, state, o in seen if state == "down"]
-            up += [o for _p, state, o in seen if state == "up"]
-        else:
-            fell = any(state == "down" for _p, state, _o in seen)
+            continue
+        timed.sort(key=lambda t: t[:3])
+        label, closed = "", True
+        falls: list[tuple[datetime, str]] = []
+        seen: list[tuple[str, Observation]] = []
+        for at, _rank, _i, state, obs in timed:
+            if state == "down" and closed:
+                label = f"{obs.incident or port} · caída de las {at:%H:%M:%S} UTC"
+                falls.append((at, label))
+                closed = False
+            seen.append((state, replace(obs, incident=label)))
+            if state == "up":
+                closed = True
+        state, last = seen[-1]
+        current = falls[-1][1] if falls else ""
+        mine = [(s, o) for s, o in seen if current and o.incident == current]
+        earlier += [o for _s, o in seen if o.incident and o.incident != current]
+        if state == "down":
+            down += [o for s, o in mine if s == "down"]
+            earlier += [o for s, o in mine if s != "down"]
+        elif state == "up":
+            fell = bool(falls)
             why.append(
                 f"el puerto {port} se recuperó: su última observación es arriba"
                 if fell
                 else f"el puerto {port} figura arriba"
             )
-            up.append(seen[-1][2])
-            up += [o for _p, state, o in seen if state == "down"]
-    return PortFact(tuple(down), tuple(up), tuple(why))
+            up.append(last)
+            up += [o for s, o in mine if s == "down"]
+        else:
+            why.append(
+                f"la última observación del puerto {port} es «{state}» ({last.at:%H:%M:%S} UTC): "
+                "no acredita que esté caído ni que se haya recuperado"
+            )
+            other.append(last)
+            earlier += [o for _s, o in mine if o is not last]
+        episodes += [
+            (port.lower(), at, name, state == "down" and name == current) for at, name in falls
+        ]
+    return PortFact(
+        tuple(down), tuple(up), tuple(why), tuple(other), tuple(earlier), tuple(episodes)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,8 +190,10 @@ def segments_of(target: str, edges: list[Edge], aggregators: set[str]) -> list[S
         parallel = [e for e in edges if frozenset((e.a, e.b)) == pair]
         near_ports = tuple(dict.fromkeys(p for e in parallel for p in e.ports_of(near)))
         far_ports = tuple(dict.fromkeys(p for e in parallel for p in e.ports_of(far)))
-        unnamed = sum(1 for e in parallel if not e.ports_of(near))
-        out.append(Segment(near, far, near_ports, far_ports, lost, len(parallel), unnamed))
+        # lines the map counts without a port of their own on the near side
+        unnamed = sum(max(0, max(e.lines, 1) - len(e.ports_of(near))) for e in parallel)
+        links = sum(max(e.lines, 1) for e in parallel)
+        out.append(Segment(near, far, near_ports, far_ports, lost, links, unnamed))
     out.sort(key=lambda s: (-len(s.members), s.far))
     return out
 
@@ -161,6 +207,8 @@ class Judgement:
     cause: str = ""
     pro: list[Observation] = field(default_factory=list)
     con: list[Observation] = field(default_factory=list)
+    other: list[Observation] = field(default_factory=list)  # last readings that decide nothing
+    earlier: list[Observation] = field(default_factory=list)
     checks_first: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     basis: list[str] = field(default_factory=list)  # what allows naming the segment
@@ -228,6 +276,18 @@ def judge(
             f"Los enlaces físicos entre {target} y un equipo agregador en la fuente de topología."
         )
         return out
+    now = hosts.get(target, HostFact())
+    if now.state == RESPONDING:
+        out = Judgement("uncertain")
+        out.headline = (
+            "El nodo responde según el último chequeo: no hay una falla vigente que localizar."
+        )
+        out.cause = (
+            "Causa no determinada: la pérdida de gestión que abrió la alarma ya no se observa."
+        )
+        out.con += [now.seen] if now.seen is not None else []
+        out.blockers.append(f"{target} responde la gestión según un chequeo vigente.")
+        return out
     path = segments_of(target, edges, aggregators)
     if not path:
         out = Judgement("redundant")
@@ -250,7 +310,7 @@ def judge(
     candidates = [s for s in path if not truncated and not answering[s] and len(silent_of[s]) >= 2]
     # where a fall was observed (even one that recovered) is what the report has to explain
     fallen = next((s for s in path if port_of[s].down), None) or next(
-        (s for s in path if port_of[s].up), None
+        (s for s in path if port_of[s].other or port_of[s].up), None
     )
     shared = next(
         (s for s in candidates if s == fallen),
@@ -261,6 +321,8 @@ def judge(
     seen_port = ports.get((focus.near, focus.far), PortFact())
     out.pro += list(seen_port.down)
     out.con += list(seen_port.up)
+    out.other += list(seen_port.other)
+    out.earlier += list(seen_port.earlier)
     for name in silent_of[focus]:
         if (obs := hosts[name].seen) is not None:
             out.pro.append(obs)
@@ -341,7 +403,7 @@ def judge(
             f"En {access.near}: estado del puerto {', '.join(access.near_ports) or '(no registrado)'} hacia {access.far}.",
             f"Alimentación y estado físico de {target} en el sitio.",
         ]
-    if not seen_port.down and not seen_port.up:
+    if not (seen_port.down or seen_port.up or seen_port.other):
         out.missing.append(
             f"El estado, dentro de la ventana, del puerto {port_words} de {focus.near} hacia {focus.far}."
         )
@@ -365,7 +427,16 @@ def judge(
             f"El mapa registra que {', '.join(chosen.members)} dependen de {chosen.words}.",
             f"Todos ellos están sin gestión según observaciones vigentes ({len(silent_of[chosen])} de {len(chosen.members)}).",
             f"El vecino anterior {chosen.near} responde.",
-            f"La última observación de cada puerto de {chosen.near} hacia el tramo ({port_words}) es caído.",
+            f"La última observación de cada puerto de {chosen.near} hacia el tramo ({port_words}) es caído: "
+            + "; ".join(
+                f"{o.text.rstrip('.')} ({o.at:%H:%M:%S} UTC, {o.source})"
+                for o in {
+                    o.incident: o
+                    for o in sorted(seen_port.down, key=lambda o: o.at or datetime.min)
+                }.values()
+                if o.at is not None
+            )
+            + ".",
         ]
     else:
         out.blockers = blocked[focus]

@@ -66,14 +66,29 @@ class _Limits:
 _LIMITS = _Limits()
 
 
+class SlotsBusyError(Exception):
+    """No CLI session slot became free in time."""
+
+
 @contextlib.asynccontextmanager
-async def session_slots(node_id: int, settings: Settings) -> AsyncIterator[None]:
+async def session_slots(node_id: int, settings: Settings, wait_s: float) -> AsyncIterator[None]:
     """The per-node and global CLI session limits, for sessions opened outside ``execute``."""
-    async with (
-        _LIMITS.node_sem(node_id, settings.cli_per_node),
-        _LIMITS.global_sem(settings.cli_max_sessions),
-    ):
+    held: list[asyncio.Semaphore] = []
+    try:
+        try:
+            async with asyncio.timeout(wait_s):
+                for sem in (
+                    _LIMITS.node_sem(node_id, settings.cli_per_node),
+                    _LIMITS.global_sem(settings.cli_max_sessions),
+                ):
+                    await sem.acquire()
+                    held.append(sem)
+        except TimeoutError:
+            raise SlotsBusyError("zt-nms ya tiene el máximo de sesiones CLI abiertas") from None
         yield
+    finally:
+        for sem in held:
+            sem.release()
 
 
 def reset_limits() -> None:

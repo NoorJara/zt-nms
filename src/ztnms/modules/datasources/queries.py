@@ -298,6 +298,7 @@ async def area_of_host(client: GraphClient, schema: Schema, name: str) -> dict[s
                     "b": there,
                     "a_ports": ln["local_ports"],
                     "b_ports": ln["remote_ports"],
+                    "lines": ln["line_count"],
                 },
             )
         frontier = nxt

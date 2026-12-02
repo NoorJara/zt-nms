@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """SAFE console (ADR-094): what needs no infrastructure — identity of a line, the profile's
 ``live`` key and the question that triggers it."""
 
@@ -21,7 +22,7 @@ def _node(sys_name: str | None = None, display: str | None = None) -> Node:
 
 @pytest.mark.parametrize(
     "prompt",
-    ["<C1-24-XXX>", "\n\nC1-24-XXX#", "RP/0/RP0/CPU0:c1-24-xxx#", "\r\nlogin ok\r\n<C1-24-XXX>"],
+    ["<C1-24-XXX>", "\n\nC1-24-XXX#", "RP/0/RP0/CPU0:C1-24-XXX#", "\r\nlogin ok\r\n<C1-24-XXX>"],
 )
 def test_the_prompt_must_carry_the_node_name(prompt: str) -> None:
     identity_check(expected_names(_node("C1-24-XXX")))(prompt)
@@ -37,7 +38,7 @@ def test_another_device_or_a_look_alike_is_refused(prompt: str) -> None:
 
 
 def test_a_node_without_a_name_cannot_prove_a_line() -> None:
-    with pytest.raises(ConsoleIdentityError, match="sysName"):
+    with pytest.raises(ConsoleIdentityError, match="nombre esperado"):
         identity_check(expected_names(_node()))("<anything>")
     assert expected_names(_node("ab")) == set()  # too short to prove anything
 
@@ -47,8 +48,8 @@ def test_only_the_whole_discovered_name_identifies_a_line() -> None:
     merely starts with it."""
     names = expected_names(_node("c1-24-xxx.example.net", "Nodo operador"))
     assert names == {"c1-24-xxx.example.net"}
-    identity_check(names)("C1-24-XXX.example.net#")
-    for other in ("c1-24-xxx#", "Nodo operador#", "<c1-24-xxx.example.net/2>",
+    identity_check(names)("c1-24-xxx.example.net#")
+    for other in ("C1-24-XXX.example.net#", "c1-24-xxx#", "Nodo operador#", "<c1-24-xxx.example.net/2>",
                   "c1-24-xxx.example.net:B#", "c1-24-xxx.example.net (otro)#"):  # fmt: skip
         with pytest.raises(ConsoleIdentityError):
             identity_check(names)(other)
@@ -199,3 +200,14 @@ def test_the_goal_of_a_question() -> None:
     assert live.goal_of("CPU actual de C1-24-XXX") == "cpu"
     assert live.goal_of("¿qué fallas hay ahora?") is None
     assert live.goal_of("diagnóstico de las alarmas") is None
+
+
+def test_a_configured_name_replaces_the_sys_name_exactly() -> None:
+    node = _node("device.example.net")
+    node.console_expected_name = "device"
+    assert expected_names(node) == {"device"}
+    identity_check(expected_names(node))("<device>")
+    for other in ("<device.example.net>", "<Device>", "<device-2>"):
+        with pytest.raises(ConsoleIdentityError):
+            identity_check(expected_names(node))(other)
+    assert expected_names(_node("unknown")) == set()  # a placeholder is not a name

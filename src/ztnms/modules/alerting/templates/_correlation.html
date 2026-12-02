@@ -16,10 +16,13 @@
   {% set grouped = c.pro | selectattr('incident', 'defined') | list %}
   {% for incident in grouped | map(attribute='incident') | unique %}
   {% set records = grouped | selectattr('incident', 'equalto', incident) | list %}
-  <div class="correlacion-incidente"><p><strong>Un mismo incidente: puerto {{ incident }}</strong> <span class="muted small">{{ records | length }} registro(s) de la misma falla; no son confirmaciones independientes.</span></p>{{ seen(records, '') }}</div>
+  <div class="correlacion-incidente"><p><strong>Un mismo episodio: puerto {{ incident }}</strong> <span class="muted small">{{ records | length }} registro(s) de la misma caída; no son confirmaciones independientes.</span></p>{{ seen(records, '') }}</div>
   {% endfor %}
   {% set single = c.pro | rejectattr('incident', 'defined') | list %}
   {% if single or not grouped %}{{ seen(single, 'No hay una observación que apunte a un tramo.') }}{% endif %}
+  {% if c.inconclusive %}<h3>Estado más reciente del puerto: no permite concluir</h3><div id="correlacion-sin-conclusion">{{ seen(c.inconclusive, '') }}</div>{% endif %}
+  {% if c.earlier %}<h3>Episodios y registros anteriores del puerto (no sustentan la falla actual)</h3>
+  <div id="correlacion-anteriores">{% for incident in c.earlier | selectattr('incident', 'defined') | map(attribute='incident') | unique %}<div class="correlacion-incidente"><p><strong>Episodio: puerto {{ incident }}</strong></p>{{ seen(c.earlier | selectattr('incident', 'defined') | selectattr('incident', 'equalto', incident) | list, '') }}</div>{% endfor %}{% set loose = c.earlier | rejectattr('incident', 'defined') | list %}{% if loose %}{{ seen(loose, '') }}{% endif %}</div>{% endif %}
   <h3>Evidencia en contra (observada)</h3>{{ seen(c.con, 'No se observó nada que la contradiga.') }}
   {% if c.context %}<h3>Otras alarmas de los equipos implicados (no cuentan como evidencia del tramo)</h3>{{ seen(c.context, '') }}{% endif %}
   <h3>Dependencia registrada en el mapa (no es una falla observada)</h3>{{ seen(c.dependency, 'El mapa no registra un tramo único para este nodo.') }}

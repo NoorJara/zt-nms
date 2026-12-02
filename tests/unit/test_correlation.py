@@ -102,7 +102,7 @@ def test_f01_a_port_that_recovered_no_longer_names_the_segment() -> None:
     assert not port.down
     assert got.verdict != "probable_segment"
     assert any("se recuperó" in b for b in got.blockers)
-    assert _at(3, "back") in got.con
+    assert "back" in {o.text for o in got.con}
     # and a fall after the recovery counts again
     again = co.port_fact(("p1",), [*events, ("p1", "down", _at(5, "fell again"))])
     assert _judge(facts(SILENT_BEHIND, "agg acc1"), again).verdict == "probable_segment"
@@ -174,3 +174,62 @@ def test_the_positive_case_says_what_allows_it() -> None:
     assert got.verdict == "probable_segment"
     assert len(got.basis) == 4
     assert not got.blockers
+
+
+def test_f09_a_newer_unknown_or_not_present_does_not_leave_the_old_down_in_force() -> None:
+    for reading in ("notPresent", "unknown", "testing"):
+        events = [("p1", "down", _at(1, "fell")), ("p1", reading, _at(3, f"now {reading}"))]
+        port = co.port_fact(("p1",), events)
+        got = _judge(facts(SILENT_BEHIND, "agg acc1"), port)
+        assert not port.down
+        assert got.verdict != "probable_segment"
+        assert [o.text for o in got.other] == [f"now {reading}"]
+        assert any(f"«{reading}»" in b and "no acredita" in b for b in got.blockers)
+
+
+def test_two_falls_with_a_recovery_between_are_two_episodes() -> None:
+    def on(minutes: int, text: str) -> co.Observation:
+        return co.Observation(AT + timedelta(minutes=minutes), "test", text, "acc1 · p1")
+
+    port = co.port_fact(
+        ("p1",),
+        [
+            ("p1", "down", on(1, "first fall")),
+            ("p1", "up", on(3, "back")),
+            ("p1", "down", on(5, "second fall")),
+            ("p1", "down", on(6, "still down")),
+        ],
+    )
+    assert [o.text for o in port.down] == ["second fall", "still down"]
+    assert [o.text for o in port.earlier] == ["first fall", "back"]
+    first, second = port.earlier[0].incident, port.down[0].incident
+    assert first != second
+    assert {o.incident for o in port.earlier} == {first}
+    assert {o.incident for o in port.down} == {second}
+    got = _judge(facts(SILENT_BEHIND, "agg acc1"), port)
+    assert got.verdict == "probable_segment"
+    assert not {"first fall", "back"} & {o.text for o in got.pro}
+    assert "still down" in got.basis[3]
+
+
+def test_f02_the_node_itself_answering_again_leaves_nothing_to_locate() -> None:
+    got = _judge(facts("acc2", "agg acc1 acc3"), DOWN)
+    assert got.verdict == "uncertain"
+    assert got.segment is None
+    assert "no hay una falla vigente" in got.headline
+    stale = facts("acc2", "agg acc1") | {"acc3": co.HostFact(co.UNKNOWN, 3)}
+    got = _judge(stale, DOWN)
+    assert got.verdict != "probable_segment"
+    assert any("No se sabe" in b and "acc3" in b for b in got.blockers)
+
+
+def test_f04_one_relation_standing_for_two_lines_needs_both_ports() -> None:
+    rest = [e for e in EDGES if (e.a, e.b) != KEY]
+    one_port = [*rest, co.Edge("acc1", "acc2", ("p1",), ("u",), lines=2)]
+    got = co.judge("acc3", one_port, {"agg"}, facts(SILENT_BEHIND, "agg acc1"), {KEY: DOWN})
+    assert got.verdict != "probable_segment"
+    assert any("2 enlace(s)" in b and "sin puerto" in b for b in got.blockers)
+    two = [*rest, co.Edge("acc1", "acc2", ("p1", "p9"), ("u", "v"), lines=2)]
+    both = co.port_fact(("p1", "p9"), [("p1", "down", _at(1, "a")), ("p9", "down", _at(1, "b"))])
+    got = co.judge("acc3", two, {"agg"}, facts(SILENT_BEHIND, "agg acc1"), {KEY: both})
+    assert got.verdict == "probable_segment"

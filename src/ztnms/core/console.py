@@ -103,6 +103,21 @@ async def delete_server(db: AsyncSession, server: ConsoleServer) -> None:
     await db.flush()
 
 
+_EXPECTED = re.compile(r"[^\s<>#]{3,128}")
+
+
+async def set_expected_name(db: AsyncSession, node: Node, name: object | None) -> None:
+    """The exact name the console prompt of ``node`` must show; empty = its discovered sysName."""
+    value = str(name or "").strip()
+    if value and not _EXPECTED.fullmatch(value):
+        raise ConsoleError(
+            "El nombre esperado es el que muestra el prompt: de 3 a 128 caracteres, "
+            "sin espacios ni «<», «>» o «#»."
+        )
+    node.console_expected_name = value or None
+    await db.flush()
+
+
 async def assign(
     db: AsyncSession,
     node: Node,

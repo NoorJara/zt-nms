@@ -18,6 +18,10 @@ from ztnms.modules.cli.transport import Transport
 MAX_OUTPUT = 5 * 1024 * 1024
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _USER_RE = re.compile(r"(?i)(user ?name|login)\s*:\s*$")
+# what a line shows once its session ended (a terminal server keeps the TCP link open)
+_ENDED_RE = re.compile(
+    r"(?i)((user ?name|login)\s*:\s*$|press (return|enter)[^\n]*$|is now available)"
+)
 _PASS_RE = re.compile(r"(?i)password\s*:\s*$")
 _FAIL_RE = re.compile(
     r"(?i)(permission denied|authentication fail|rejected|login invalid|invalid)[^\n]*$"
@@ -45,6 +49,8 @@ class CliSession:
         self._on_send = on_send
         self.last_text = ""  # what the device had shown when a read gave up (for the console)
         self.sent_credentials = False  # a user name or a password was written to the device
+        self.logged_in = False  # an exec prompt was reached
+        self.dropped = False  # the connection broke by itself: that ends nothing on the device
 
     async def _read_until(self, patterns: list[re.Pattern[str]], wait_s: float) -> tuple[int, str]:
         """Read until one pattern matches the end of the buffer. Answers paging prompts."""
@@ -54,6 +60,7 @@ class CliSession:
             try:
                 chunk = await self.t.read(min(1.0, max(0.05, deadline - time.monotonic())))
             except EOFError:
+                self.dropped = True
                 raise CliError("the device closed the connection") from None
             if chunk:
                 buf += ANSI.sub("", chunk).replace("\r\n", "\n").replace("\r", "")
@@ -93,6 +100,7 @@ class CliSession:
                 [self._prompt, _PASS_RE, _USER_RE, _FAIL_RE], self.login_timeout
             )
             if which == 0:
+                self.logged_in = True
                 if on_prompt is not None:
                     on_prompt(_buf)
                 break
@@ -132,14 +140,27 @@ class CliSession:
         finally:
             self.allowed_lines.discard(line)
 
-    async def close(self, settle_s: float = 0.0) -> None:
+    async def close(self, settle_s: float = 0.0) -> bool:
         """Send the profile's «quit» and close. With ``settle_s`` (a shared serial line) first wait,
-        that long at most, until the line shows the session ended: it closes or asks for a login."""
-        with contextlib.suppress(Exception):  # closing is best effort
-            # the only thing sent besides commands: the profile's own «quit», through the same gate
-            await self.t.write(guard_line(self.spec, self.spec.quit, set()) + self.t.eol)
-            deadline = time.monotonic() + settle_s
-            said = ""
-            while time.monotonic() < deadline and not _USER_RE.search(said):
-                said += await self.t.read(min(0.5, max(0.05, deadline - time.monotonic())))
-        await self.t.close()
+        that long at most, until the line shows the session ended: it closes after our «quit», or it
+        offers a new login. ``True`` only when it showed so."""
+        ended = False
+        try:
+            with contextlib.suppress(Exception):  # closing is best effort
+                # the only thing sent besides commands: the profile's own «quit», same gate
+                await self.t.write(guard_line(self.spec, self.spec.quit, set()) + self.t.eol)
+                deadline = time.monotonic() + settle_s
+                said = ""
+                while time.monotonic() < deadline:
+                    try:
+                        chunk = await self.t.read(min(0.5, max(0.05, deadline - time.monotonic())))
+                    except EOFError:
+                        ended = not self.dropped
+                        break
+                    said = (said + ANSI.sub("", chunk).replace("\r", ""))[-2000:]
+                    if _ENDED_RE.search(said):
+                        ended = True
+                        break
+        finally:
+            await self.t.close()
+        return ended

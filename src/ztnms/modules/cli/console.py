@@ -2,14 +2,15 @@
 
 Used when the usual management path (SNMP, SSH on the management IP) does not answer. The path:
 
-1. the node's console server, line (TCP port) and SAFE credential come from the inventory. That one
-   credential is the only one ever sent down the line (never the management chain), and only one
-   session at a time runs on a line, whichever process asks (ADR-098);
+1. the node's console server, line (TCP port), SAFE credential and expected name come from the
+   inventory; with the credential or the name missing nothing is opened. That one credential is the
+   only one ever sent down the line (never the management chain), and a line takes one session at a
+   time, whichever process asks, also while an earlier one may still be open (ADR-099);
 2. zt-nms connects to that line: SSH (host key verified per node and line, as ADR-050) or reverse
    Telnet;
 3. the line is woken with Enter and the host name of the first exec prompt is compared with the
-   node's discovered sysName BEFORE
-   the first command is sent: another device's prompt stops the session, nothing is read;
+   expected name (the node's discovered sysName, or the one an administrator set) BEFORE the first
+   command is sent: another device's prompt stops the session, nothing is read;
 4. only the profile's ``live`` command key is sent (the same gate as every CLI use), the number is
    taken from its output with the profile's regex, and the session is closed.
 
@@ -22,8 +23,9 @@ import asyncio
 import contextlib
 import json
 import re
+import secrets
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -52,7 +54,8 @@ from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
 log = structlog.get_logger()
 LINE_WAIT_S = 60.0  # how long a second request waits for a busy line before giving up
 # after «quit»: how long the line is still held waiting for it to show that the session ended
-LINE_SETTLE_S = 5.0
+LINE_SETTLE_S = 10.0  # waiting for the line to show the session ended
+LINE_HOLD_S = 600.0  # reservation when it never showed it (the usual idle timeout of a console)
 
 
 class LineBusyError(Exception):
@@ -80,10 +83,23 @@ class ConsoleRead:
 
 
 def expected_names(node: Node) -> set[str]:
-    """What the device must call itself: its discovered sysName, whole. The operator's own name is
-    editable and proves nothing, and neither does a shortened form (ADR-098)."""
-    name = (node.sys_name or "").strip()
+    """What the device must call itself, exactly: the name an administrator set for this node's
+    console, or else its discovered sysName, whole. The operator's display name proves nothing."""
+    name = (node.console_expected_name or node.discovered_name or "").strip()
     return {name} if len(name) >= 3 else set()
+
+
+def missing_setup(node: Node) -> list[str]:
+    """What keeps the line from being opened at all, in the operator's words."""
+    out: list[str] = []
+    if node.console_credential_id is None:
+        out.append("Falta asignar credencial SAFE (las de gestión no se usan por la consola).")
+    if not expected_names(node):
+        out.append(
+            "Falta el nombre esperado del equipo: no hay sysName descubierto ni un nombre "
+            "configurado en la ficha."
+        )
+    return out
 
 
 def _prompt_line(text: str) -> str:
@@ -114,18 +130,18 @@ _LOOKS_LIKE_PROMPT = re.compile(r"[#>$%]\s*$")
 
 def names_match(prompt: str, names: set[str]) -> bool:
     shown = hostname_of(prompt)
-    return shown is not None and shown.casefold() in {n.casefold() for n in names}
+    return shown is not None and shown in names
 
 
 def identity_check(names: set[str]):  # type: ignore[no-untyped-def]
-    """The ``on_prompt`` of the login: the host name of the prompt must BE the node's sysName;
-    anything else is another device."""
+    """The ``on_prompt`` of the login: the host name of the prompt must BE the expected name,
+    character by character; anything else is another device."""
 
     def check(text: str) -> None:
         prompt = _prompt_line(text)
         if not names:
             raise ConsoleIdentityError(
-                "el nodo no tiene un sysName descubierto con qué verificar la línea", prompt[:80]
+                "el nodo no tiene un nombre esperado con qué verificar la línea", prompt[:80]
             )
         if not names_match(prompt, names):
             raise ConsoleIdentityError("la línea no responde el equipo esperado", prompt[:80])
@@ -133,22 +149,110 @@ def identity_check(names: set[str]):  # type: ignore[no-untyped-def]
     return check
 
 
+@dataclass(slots=True)
+class LineLease:
+    may_remain: bool = False  # our session may still be open on the device behind the line
+
+
+def line_key(host: str, port: int) -> str:
+    return f"{host.lower()}:{port}"
+
+
+async def finish_anyway[T](work: Coroutine[Any, Any, T]) -> T:
+    """Run a cleanup to its end even if the caller is being cancelled, then pass that on."""
+    task = asyncio.ensure_future(work)
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                break
+            cancelled = True
+        except Exception:
+            break
+    if cancelled:
+        raise asyncio.CancelledError
+    return task.result()
+
+
+_CLAIM = sql(
+    "INSERT INTO console_line (line_key, token, state, until) "
+    "VALUES (:k, :t, 'active', clock_timestamp() + make_interval(secs => :s)) "
+    "ON CONFLICT (line_key) DO UPDATE SET token = excluded.token, state = excluded.state, "
+    "until = excluded.until WHERE console_line.until <= clock_timestamp() RETURNING token"
+)
+
+
+async def _free_line(engine: AsyncEngine, key: str, token: str, may_remain: bool) -> None:
+    async with engine.begin() as conn:
+        if may_remain:
+            await conn.execute(
+                sql(
+                    "UPDATE console_line SET state = 'unconfirmed', until = clock_timestamp() + "
+                    "make_interval(secs => :s) WHERE line_key = :k AND token = :t"
+                ),
+                {"k": key, "t": token, "s": LINE_HOLD_S},
+            )
+        else:
+            await conn.execute(
+                sql("DELETE FROM console_line WHERE line_key = :k AND token = :t"),
+                {"k": key, "t": token},
+            )
+
+
 @contextlib.asynccontextmanager
-async def line_lock(db: AsyncSession, host: str, port: int, wait_s: float) -> AsyncIterator[None]:
-    """One session per physical line, across processes (web and worker): a PostgreSQL advisory lock
-    on (server address, port), held on its own connection and released with its transaction."""
+async def line_lease(
+    db: AsyncSession, host: str, port: int, wait_s: float
+) -> AsyncIterator[LineLease]:
+    """One session per physical line, across processes (web and worker), kept as a row of
+    ``console_line``: no connection is held while waiting or while talking to the line. The row of
+    a session that may still be open (or of a process that died) stays for ``LINE_HOLD_S``."""
     engine = db.bind
     assert isinstance(engine, AsyncEngine)  # noqa: S101
-    key = f"zt-console-line:{host.lower()}:{port}"
+    key, token = line_key(host, port), secrets.token_hex(16)
     deadline = time.monotonic() + wait_s
-    async with engine.connect() as conn, conn.begin():
-        while not await conn.scalar(
-            sql("SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": key}
-        ):
+    lease = LineLease()
+    try:
+        while True:
+            async with engine.begin() as conn:
+                got = await conn.scalar(_CLAIM, {"k": key, "t": token, "s": LINE_HOLD_S})
+                held = (
+                    None
+                    if got
+                    else (
+                        await conn.execute(
+                            sql("SELECT state, until FROM console_line WHERE line_key = :k"),
+                            {"k": key},
+                        )
+                    ).first()
+                )
+            if got:
+                break
+            if held is not None and held.state == "unconfirmed":
+                raise LineBusyError(
+                    "la sesión anterior de la línea no confirmó su cierre; sigue reservada hasta "
+                    f"las {held.until.astimezone(UTC):%H:%M:%S} UTC"
+                )
             if time.monotonic() >= deadline:
                 raise LineBusyError("la línea está ocupada por otra sesión de zt-nms")
             await asyncio.sleep(0.2)
-        yield
+        yield lease
+    finally:
+        await finish_anyway(_free_line(engine, key, token, lease.may_remain))
+
+
+async def _end_session(
+    transport: Transport, session: CliSession, lease: LineLease, verified: bool, rejected: bool
+) -> None:
+    """Close whatever was opened and say whether the device may still hold our session. «quit» only
+    goes to a device proven to be the node's."""
+    if verified:
+        lease.may_remain = True  # until the line shows otherwise
+        lease.may_remain = not await session.close(LINE_SETTLE_S)
+    else:
+        lease.may_remain = session.sent_credentials and not rejected
+        await transport.close()
 
 
 def _secret(box: SecretBox, cred: CliCredential) -> tuple[str, str]:
@@ -178,6 +282,20 @@ class ConsoleRun:
     # the node's user name or password reached the login of whatever is behind the line. A serial
     # line shows its name only after the login, so on a wrong line this is true (ADR-094/095).
     credentials_sent: bool = False
+
+
+async def _record_cancel(
+    bind: Any, actor: Actor | None, node: Node, port: int, via: str, sent: bool, held: bool
+) -> None:
+    """A cancelled session leaves its trace in a transaction of its own."""
+    async with async_sessionmaker(bind, expire_on_commit=False)() as db:
+        await record(
+            db, actor or Actor(None, "sistema"), "console.read", object_type="node",
+            object_id=node.id, summary=f"{node.mgmt_ip} · {via}: cancelada",
+            after={"line": port, "ok": False, "kind": "cancelled", "line_reserved": held},
+        )  # fmt: skip
+        await db.commit()
+    log.info("console_cancelled", node_id=node.id, line=port, line_reserved=held)
 
 
 async def run_keys(
@@ -217,11 +335,9 @@ async def run_keys(
         if node.console_credential_id
         else None
     )
-    if safe is None:
-        raise ConsoleNotConfiguredError(
-            "El nodo no tiene una credencial asignada a su acceso SAFE (las de gestión no se usan "
-            "por la consola)."
-        )
+    missing = missing_setup(node)
+    if safe is None or missing:
+        raise ConsoleNotConfiguredError(" ".join(missing) or "Falta asignar credencial SAFE.")
     username, password = _secret(box, safe)
     hostkeys = await ssh_hostkeys.load_check(db, node)
     names = expected_names(node)
@@ -248,8 +364,14 @@ async def run_keys(
 
     kind, error, seen = "", "", ""
     sent = False
-    try:
-        async with service.session_slots(node.id, settings), line_lock(db, host, port, LINE_WAIT_S):
+    held_line = False
+
+    async def talk() -> None:
+        nonlocal kind, error, sent, held_line
+        async with (
+            line_lease(db, host, port, LINE_WAIT_S) as lease,
+            service.session_slots(node.id, settings, LINE_WAIT_S),
+        ):
             transport = await open_line()
             session = CliSession(
                 transport,
@@ -257,37 +379,49 @@ async def run_keys(
                 command_timeout=settings.cli_command_timeout_s,
                 login_timeout=settings.cli_connect_timeout_s,
             )
+            rejected = False
             try:
                 try:
                     await session.login(username, password, telnet=True, wake=True, on_prompt=check)
-                finally:
-                    sent = session.sent_credentials
-            except CliAuthError:
-                await transport.close()
-                kind = "auth_rejected"
-                error = (
-                    f"la línea rechazó la credencial SAFE «{safe.name}»; no se prueba ninguna otra"
-                )
-            except ConsoleIdentityError:
-                await transport.close()  # no «quit» into a line that is not the node's
-                raise
-            except CliError:
-                await transport.close()
-                # A device of another family never matches this profile's prompt: the login only
-                # times out. If what it showed is an exec prompt of somebody else, say so.
-                shown = _prompt_line(session.last_text)
-                if _LOOKS_LIKE_PROMPT.search(shown) and not names_match(shown, names):
-                    raise ConsoleIdentityError(
-                        "la línea no responde el equipo esperado", shown[:80]
-                    ) from None
-                raise
-            else:
+                except CliAuthError:
+                    rejected = True
+                    kind = "auth_rejected"
+                    error = (
+                        f"la línea rechazó la credencial SAFE «{safe.name}»; "
+                        "no se prueba ninguna otra"
+                    )
+                    return
+                except ConsoleIdentityError:
+                    raise
+                except CliError:
+                    # A device of another family never matches this profile's prompt: the login only
+                    # times out. If what it showed is an exec prompt of somebody else, say so.
+                    shown = _prompt_line(session.last_text)
+                    if _LOOKS_LIKE_PROMPT.search(shown) and not names_match(shown, names):
+                        raise ConsoleIdentityError(
+                            "la línea no responde el equipo esperado", shown[:80]
+                        ) from None
+                    raise
+                for key in keys:
+                    outputs[key] = await session.run(key)
+            finally:
+                sent = session.sent_credentials
                 try:
-                    for key in keys:
-                        outputs[key] = await session.run(key)
+                    await finish_anyway(
+                        _end_session(transport, session, lease, bool(proven), rejected)
+                    )
                 finally:
-                    await session.close(LINE_SETTLE_S)
-    except LineBusyError as exc:
+                    held_line = lease.may_remain
+
+    # nothing of the caller's transaction (or its pooled connection) waits for the line
+    await db.commit()
+    try:
+        await talk()
+    except asyncio.CancelledError:
+        if db.bind is not None:
+            await finish_anyway(_record_cancel(db.bind, actor, node, port, via, sent, held_line))
+        raise
+    except (LineBusyError, service.SlotsBusyError) as exc:
         kind, error = "busy", str(exc)
     except ConsoleIdentityError as exc:
         kind, error, seen = "identity", str(exc), exc.seen
@@ -295,6 +429,8 @@ async def run_keys(
         kind, error = f"hostkey_{exc.kind}", str(exc)
     except Exception as exc:  # asyncssh errors etc.: never leak a stack trace
         kind, error = classify(exc)
+    if held_line and kind:
+        error += " (la línea queda reservada: la sesión puede seguir abierta en el equipo)"
     ok = not kind and len(outputs) == len(keys)
     if not ok and not kind:
         kind, error = "error", "el equipo no devolvió todas las salidas"
@@ -331,6 +467,7 @@ async def run_keys(
             "ok": ok,
             "kind": kind,
             "seconds": seconds,
+            "line_reserved": held_line,
         },
     )
     log.info("console_read", node_id=node.id, ok=ok, kind=kind, line=port)
@@ -388,7 +525,11 @@ __all__ = [
     "ConsoleRead",
     "ConsoleRun",
     "expected_names",
+    "finish_anyway",
     "identity_check",
+    "line_key",
+    "line_lease",
+    "missing_setup",
     "read_metric",
     "run_keys",
     "via_words",

@@ -355,6 +355,17 @@ class Site(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ConsoleLine(Base):
+    """A serial line in use, or not yet known to be free (ADR-099). One row per (server, port)."""
+
+    __tablename__ = "console_line"
+
+    line_key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    token: Mapped[str] = mapped_column(String(32))
+    state: Mapped[str] = mapped_column(String(12))  # active | unconfirmed
+    until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Node(Base):
     __tablename__ = "node"
 
@@ -401,6 +412,8 @@ class Node(Base):
     console_credential_id: Mapped[int | None] = mapped_column(
         ForeignKey("cli_credential.id", ondelete="SET NULL")
     )
+    # The exact name the prompt must show when it is not the discovered sysName (ADR-099, admin).
+    console_expected_name: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
     # Reachability (ADR-033 D1): up | down | warning | unmonitored. Written by the status check.
     mon_status: Mapped[str] = mapped_column(
