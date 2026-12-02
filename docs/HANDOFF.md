@@ -13,6 +13,8 @@ revisión pendientes para Antigravity).
 
 ## Política permanente de colaboración (vigente desde 2026-11-26)
 
+**Desde 2026-12-02 manda la regla de las tres IA (`AGENTS.md`, `CLAUDE.md`)**: toda entrega lleva revisión funcional de Codex y de seguridad de Antigravity; donde lo de abajo diga otra cosa, está reemplazado.
+
 - **Claude (Claude Code) es el desarrollador principal:** coordina, implementa, integra, prueba, verifica en Chromium,
   despliega y documenta. Antes lo hacía Codex; el repo no distingue autores en git (todos los commits salen como `macjara`),
   solo los trailers `Co-Authored-By`.

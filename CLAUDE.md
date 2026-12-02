@@ -55,7 +55,7 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
 - **Laboratorio interconectado (ADR-069, 2026-11-19):** contenedor `zt-lab-topo` (8 nodos SNMP+SSH en la misma IP, 172.31.10.110-117, vecinos LLDP por CLI generados desde `lab/topo/topology.yaml`, nodo aislado, enlace redundante, caída/recuperación con `lab/scripts/lab_link.py`), archivos de importación `lab/import/lab-topologia.{xlsx,csv}` (credenciales previas: `lab-huawei`, `lab-ericsson`, `lab-raisecom`, `lab-cli`: `lab/scripts/seed_lab_topo.py`), topología esperada en `lab/topo/generated/TOPOLOGY.md`. Corrección: el LLDP borra los enlaces inferidos del nodo al guardarse.
 - **Cierre de la primera versión (2026-11-18, `docs/CIERRE-V1.md`):** matriz de lo implementado/verificado, lo que necesita datos reales y lo que falta (M7b: canales de notificación, mantenimiento, disponibilidad, traps v1/v3) para PE-RAN, ATN/ACSR, R6K y transporte, con la lista concreta de datos reales; resiliencia verificada en el stack vivo (`scripts/lab_resilience.py`, `docs/bench/resilience-lab.md`). Falta decidir M7b antes del bundle final.
 - **Hito siguiente:** no hay uno abierto sin datos del usuario. Lo bloqueado (M12, M13, M14, M17, M18, M15 externo, M7b) está en `docs/BLOQUEOS.md`; el estado por hito en `docs/ESTADO-HITOS.md`. Esperar plan y aprobación antes de codificar.
-- **Colaboración (relevo 2026-11-26):** Claude Code es el desarrollador principal; Antigravity revisa en lectura (seguridad, credenciales, migraciones, empaquetado). Al cerrar un bloque: commit descriptivo y, si cambia un hito, nota en `docs/ESTADO-HITOS.md`; lo pendiente de revisión va a `docs/REVISION-*.md`. Detalle en `docs/HANDOFF.md`.
+- **Colaboración:** regla permanente de las tres IA (sección propia más abajo y `AGENTS.md`); lo pendiente de revisión va a `docs/HANDOFF.md` o `docs/REVISION-*.md`.
 - **Pendientes de M6/M7:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`); verificación manual de un trap UDP real contra `zt-trapd` del stack vivo; ntfy sin probar contra un servidor real.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
@@ -115,6 +115,22 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
 7. **Cerrar un hito con tag vX.Y.Z** significa: (1) subir la versión a X.Y.Z en `pyproject.toml`,
    `src/ztnms/__init__.py` y `uv.lock` en un commit aparte; (2) crear el tag anotado sobre ese commit;
    (3) sin push ni bundle salvo que se pida; (4) mostrar `git log --oneline -6` y el tag.
+
+## Regla permanente: las tres IA participan en cada entrega (instrucción del usuario, 2026-12-02)
+
+| IA | Papel en cada entrega |
+|---|---|
+| **Claude Code** | Desarrolla y ejecuta las pruebas. Fija la versión, pide las revisiones y registra el informe. |
+| **Codex** | Revisión **funcional** independiente: si el resultado hace lo que dice y la evidencia lo justifica. |
+| **Antigravity / Gemini** | Revisión de **seguridad y riesgos operacionales**. |
+
+- La versión revisada se fija (commit base, commit revisado y lista de archivos) y **ambos revisores reciben la misma copia**,
+  sin secretos (`.env`, contraseñas, `dist/` salvo evidencia sintética elegida). Revisan **en solo lectura**, en paralelo: no
+  editan, no hacen commit, no operan Docker ni se conectan a equipos.
+- Cada hallazgo indica archivo, línea, impacto y quién lo encontró. El informe único va a `docs/HANDOFF.md`.
+- Si una IA no está disponible, se anota el motivo y la entrega queda **pendiente de esa revisión**. Las pruebas de Claude Code
+  no la sustituyen. Una corrección posterior crea otra versión, que requiere revisión.
+- Tras el informe se detiene: el usuario decide qué corregir. Empaquetar requiere su autorización.
 
 ## Stack (no cambiar sin ADR)
 - Python 3.12 gestionado con `uv`. Código async (asyncio).
