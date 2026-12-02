@@ -24,6 +24,7 @@
   </dl>
   {% if alert.detail.get('metric') and node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}/data">Ver los datos del nodo</a> · <a href="/m/validators/?node_id={{ node.id }}">Validar el nodo</a></p>{% endif %}
 </section>
+{% if correlation %}{% include "alerting/_correlation.html" %}{% endif %}
 {% if diagnosis %}
 <section class="card" id="diagnostico" aria-label="Diagnóstico automático">
   <h2>Diagnóstico automático</h2>

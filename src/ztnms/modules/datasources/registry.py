@@ -36,6 +36,9 @@ class TransportAdapter(Protocol):
     * ``node``: ``{"found": bool, "match", "host", "links", "services", "radios"}``
     * ``overview``: ``{"places": [{nemo, name, lat, lon, hosts: [...]}], "links": [{a, b, techs,
       kind, link_types, count, links: [...]}]}`` (the whole topology, for the map)
+    * ``area``: ``{"found": bool, "host", "hosts": {name: host},
+      "links": [{a, b, a_ports, b_ports}], "truncated"}``:
+      the physical neighbourhood of a node up to the aggregators (ADR-097).
     * ``path``: ``{"found": bool, "hops", "sites", "hosts", "links"}`` between two places.
 
     Every method is read-only and raises ``SourceError`` when the source does not answer.
@@ -44,6 +47,10 @@ class TransportAdapter(Protocol):
     async def pop(self, source: DataSource, secret: str | None, nemo: str) -> dict[str, Any]: ...
 
     async def node(
+        self, source: DataSource, secret: str | None, ip: str | None, names: list[str]
+    ) -> dict[str, Any]: ...
+
+    async def area(
         self, source: DataSource, secret: str | None, ip: str | None, names: list[str]
     ) -> dict[str, Any]: ...
 

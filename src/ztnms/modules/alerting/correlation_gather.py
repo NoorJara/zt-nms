@@ -1,0 +1,541 @@
+# ruff: noqa: E501
+"""Brings the facts of one silent node's alarm to ``correlation`` and keeps the report (ADR-097).
+
+It starts from the diagnosis the executor saved (its console readings are copied as they are) and
+only reads: the external graph (through the ``datasources`` cache), this database's alarms, traps,
+interface states, status checks, audit log and documents. The report is appended to the alarm's
+timeline as a ``correlation`` event; a new one is written only when what it says changes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+import re
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import structlog
+from sqlalchemy import or_, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ztnms.core import doc_search
+from ztnms.core.config import Settings
+from ztnms.core.crypto import SecretBox
+from ztnms.core.models import (
+    Alert,
+    AuditLog,
+    CatalogItem,
+    ConsoleServer,
+    DocumentPage,
+    MonitoredItem,
+    Node,
+    NodeDiagnosis,
+)
+from ztnms.modules.alerting import correlation as co
+from ztnms.modules.alerting import service
+
+log = structlog.get_logger()
+BEFORE = timedelta(minutes=15)
+AFTER = timedelta(minutes=20)  # the report keeps being completed this long after the diagnosis
+AUDIT_BACK = timedelta(hours=24)
+LINK_DOWN = "1.3.6.1.6.3.1.1.5.3"
+# audit actions that only prove somebody (or zt-nms itself) LOOKED
+CONSULTS = ("console.read", "ai.mcp", "ai.ask", "node_item.test", "node_item.cli_test", "oid_probe.run", "batch_sample.probe", "ssh_hostkey.observe", "node.ssh_key_observe")  # fmt: skip
+CHANGES = (".create", ".update", ".delete", ".move", ".save", ".console_line", ".accept", ".import", ".node_set", ".node_reset", ".monitor", ".monitor_item")  # fmt: skip
+
+
+def _iso(at: datetime | None) -> str | None:
+    return at.astimezone(UTC).isoformat() if at else None
+
+
+def _obs(o: co.Observation) -> dict[str, Any]:
+    return {"at": _iso(o.at), "source": o.source, "text": o.text}
+
+
+async def _area(
+    factory: async_sessionmaker[AsyncSession], settings: Settings, ip: str, names: list[str]
+) -> tuple[dict[str, Any] | None, str, datetime | None, str | None]:
+    """(answer, source name, when it was read from the graph, error) from the first active source."""
+    from ztnms.modules.datasources import transport
+
+    async with factory() as db:
+        views = await transport.area_views(db, SecretBox(settings.secret_key), ip, names)
+        found: tuple[dict[str, Any] | None, str, datetime | None, str | None] = (
+            None,
+            "",
+            None,
+            None,
+        )
+        for view in views:
+            source, answer = view["source"], view["area"]
+            if answer.data is None:
+                found = (None, source.name, None, answer.error or "sin respuesta")
+                continue
+            read_at = datetime.now(UTC) - timedelta(seconds=answer.age_s or 0)
+            if answer.data.get("found"):
+                return answer.data, source.name, read_at, answer.error
+            found = (answer.data, source.name, read_at, answer.error)
+        return found
+
+
+def _edges(area: dict[str, Any]) -> list[co.Edge]:
+    return [
+        co.Edge(x["a"], x["b"], tuple(x.get("a_ports") or ()), tuple(x.get("b_ports") or ()))
+        for x in area.get("links", [])
+    ]
+
+
+async def _host_facts(
+    db: AsyncSession, settings: Settings, area: dict[str, Any], start: datetime, opened: datetime
+) -> tuple[dict[str, co.HostFact], dict[str, Node]]:
+    from ztnms.modules.datasources import transport
+
+    states = await transport.host_states(db, list(area["hosts"].values()))
+    grace = timedelta(seconds=max(2 * settings.status_check_s, 120))
+    facts: dict[str, co.HostFact] = {}
+    nodes: dict[str, Node] = {}
+    for name in area["hosts"]:
+        state = states.get(name)
+        node = await db.get(Node, state.node_id) if state and state.node_id else None
+        if node is None:
+            facts[name] = co.HostFact()
+            continue
+        nodes[name] = node
+        alarm = (
+            await db.execute(
+                select(Alert).where(
+                    Alert.node_id == node.id, Alert.dedup_key.like("node:%"),
+                    or_(Alert.state != "resolved", Alert.resolved_at >= start), Alert.opened_at >= start,
+                ).order_by(Alert.opened_at.desc()).limit(1)
+            )
+        ).scalar_one_or_none()  # fmt: skip
+        ok_at = node.mon_last_ok_at
+        if node.mon_status in ("down", "warning"):
+            seen = (
+                co.Observation(alarm.opened_at, f"alarma #{alarm.id}", f"{name} no responde la gestión (alarma abierta).")
+                if alarm
+                else co.Observation(node.mon_status_at, "chequeo de estado SNMP", f"{name} no responde la gestión.")
+            )  # fmt: skip
+            facts[name] = co.HostFact(co.SILENT, node.id, seen)
+        elif node.mon_status == "up" and ok_at is not None and ok_at >= opened - grace:
+            facts[name] = co.HostFact(
+                co.RESPONDING, node.id,
+                co.Observation(ok_at, "chequeo de estado SNMP", f"{name} sigue respondiendo la gestión."),
+            )  # fmt: skip
+        else:
+            facts[name] = co.HostFact(co.UNKNOWN, node.id)
+    return facts, nodes
+
+
+async def _alive(
+    db: AsyncSession, nodes: dict[str, Node], start: datetime, end: datetime
+) -> dict[str, co.Observation]:
+    """The hosts whose own diagnosis, inside the window, reached them by the SAFE console."""
+    ids = {n.id: name for name, n in nodes.items()}
+    rows = (
+        await db.execute(
+            select(NodeDiagnosis)
+            .where(NodeDiagnosis.node_id.in_(ids), NodeDiagnosis.reached_by == "safe", NodeDiagnosis.finished_at >= start, NodeDiagnosis.finished_at <= end)
+            .order_by(NodeDiagnosis.id)
+        )
+    ).scalars()  # fmt: skip
+    return {
+        ids[d.node_id]: co.Observation(d.finished_at, f"diagnóstico #{d.id} (consola SAFE)", f"{ids[d.node_id]} respondió por consola: está encendido sin gestión habitual.")
+        for d in rows
+    }  # fmt: skip
+
+
+async def _port_fact(
+    db: AsyncSession, node: Node, ports: tuple[str, ...], start: datetime, end: datetime
+) -> co.PortFact:
+    """What was observed on those ports of ``node``: interface states, linkDown alarms and traps."""
+    wanted = {p.lower() for p in ports}
+    if not wanted:
+        return co.PortFact()
+    name = node.shown_name or str(node.mgmt_ip)
+    down: list[co.Observation] = []
+    up: list[co.Observation] = []
+    items = (
+        await db.execute(
+            select(CatalogItem, MonitoredItem)
+            .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+            .where(CatalogItem.node_id == node.id, CatalogItem.metric_key == "if.oper_status")
+        )
+    ).all()
+    for item, mon in items:
+        if item.instance.lower() not in wanted:
+            continue
+        rows = (
+            await db.execute(
+                text("SELECT time, value_text FROM sample_status WHERE item_id = :i AND time >= :s AND time <= :e ORDER BY time"),
+                {"i": mon.id, "s": start, "e": end},
+            )
+        ).all()  # fmt: skip
+        read = [(t, v) for t, v in rows]
+        if not read and mon.last_at is not None and start <= mon.last_at <= end and mon.last_text:
+            read = [(mon.last_at, mon.last_text)]
+        fell = next(((t, v) for t, v in read if "down" in v.lower()), None)
+        if fell:
+            down.append(
+                co.Observation(
+                    fell[0],
+                    "muestra de estado de interfaz",
+                    f"{name}: {item.instance} en estado {fell[1]}.",
+                )
+            )
+        if read and read[-1][1].lower() == "up":
+            up.append(
+                co.Observation(
+                    read[-1][0],
+                    "muestra de estado de interfaz",
+                    f"{name}: {item.instance} en estado up.",
+                )
+            )
+    traps = (
+        await db.execute(
+            text(
+                "SELECT time, payload FROM alert_event WHERE node_id = :n AND kind = 'trap' "
+                "AND time >= :s AND time <= :e AND payload->>'trap_oid' = :o ORDER BY time LIMIT 100"
+            ),
+            {"n": node.id, "s": start, "e": end, "o": LINK_DOWN},
+        )
+    ).all()
+    for at, payload in traps:
+        values = {str(v.get("value", "")).lower() for v in (payload or {}).get("varbinds", [])}
+        hit = next((p for p in ports if p.lower() in values), None)
+        if hit:
+            down.append(co.Observation(at, "trap linkDown", f"{name}: trap linkDown de {hit}."))
+    return co.PortFact(tuple(down), tuple(up))
+
+
+async def _other_alarms(
+    db: AsyncSession, nodes: dict[str, Node], start: datetime, end: datetime
+) -> list[co.Observation]:
+    ids = {n.id: name for name, n in nodes.items()}
+    rows = (
+        await db.execute(
+            select(Alert)
+            .where(Alert.node_id.in_(ids), Alert.opened_at >= start, Alert.opened_at <= end, ~Alert.dedup_key.like("node:%"))
+            .order_by(Alert.opened_at)
+            .limit(20)
+        )
+    ).scalars()  # fmt: skip
+    return [
+        co.Observation(a.opened_at, f"alarma #{a.id}", f"{ids[a.node_id]}: {a.title}")
+        for a in rows
+        if a.node_id
+    ]
+
+
+async def _audits(
+    db: AsyncSession, nodes: dict[str, Node], server_id: int | None, end: datetime
+) -> list[dict[str, Any]]:
+    names = {str(n.id): name for name, n in nodes.items()}
+    wanted = (AuditLog.object_type == "node") & AuditLog.object_id.in_(names)
+    if server_id is not None:
+        wanted = wanted | (
+            (AuditLog.object_type == "console_server") & (AuditLog.object_id == str(server_id))
+        )
+    rows = (
+        await db.execute(
+            select(AuditLog).where(wanted, AuditLog.at >= end - AUDIT_BACK, AuditLog.at <= end)
+            .order_by(AuditLog.at.desc()).limit(12)
+        )
+    ).scalars()  # fmt: skip
+    out = []
+    for a in rows:
+        if a.action in CONSULTS:
+            proves = "acredita una consulta, no un cambio"
+        elif a.action.endswith(CHANGES):
+            proves = "acredita un cambio en el registro de zt-nms, no en el equipo"
+        else:
+            proves = "acredita esa acción en zt-nms; no un cambio de configuración del equipo"
+        who = a.username or "sistema"
+        on = names.get(a.object_id or "", f"{a.object_type} {a.object_id}")
+        out.append(
+            {
+                "at": _iso(a.at),
+                "source": f"auditoría #{a.id}",
+                "text": f"{who} · {a.action} · {on}",
+                "proves": proves,
+            }
+        )
+    return out
+
+
+def _passage(page: str, words: tuple[str, ...]) -> tuple[int, str]:
+    best = (0, "")
+    for block in re.split(r"\n\s*\n", page):
+        flat = " ".join(block.split())
+        score = sum(1 for w in words if w in flat.lower())
+        if score > best[0] and len(flat) > 40:
+            best = (score, flat[:600])
+    return best
+
+
+async def _guide(db: AsyncSession, verdict: str, node: Node) -> dict[str, Any] | None:
+    from ztnms.modules.ai.diagnosis import applicability
+
+    if verdict == "probable_segment":
+        query, words = (
+            "enlace or puerto or tramo or transporte",
+            ("puerto", "enlace", "caíd", "vecino", "tramo"),
+        )
+    else:
+        query, words = (
+            "alimentación or gestión or equipo",
+            ("alimentación", "gestión", "un solo", "puerto", "equipo"),
+        )
+    hits, _total = await doc_search.search(db, query, doc_search.SearchFilter(), limit=8)
+    best: tuple[int, dict[str, Any]] | None = None
+    for hit in hits:
+        applies = applicability(hit, node)
+        if applies is None:
+            continue
+        page = (
+            await db.execute(select(DocumentPage.text).where(DocumentPage.document_id == hit.document_id, DocumentPage.page_no == hit.page_no))
+        ).scalar_one_or_none()  # fmt: skip
+        score, quote = _passage(page or "", words)
+        if score >= 2 and (best is None or score > best[0]):
+            best = (score, {
+                "title": hit.title, "page": hit.page_no, "quote": quote, "limit": applies[1],
+                "href": f"/documents/{hit.document_id}/view?page={hit.page_no}",
+            })  # fmt: skip
+    return best[1] if best else None
+
+
+def _readings(row: NodeDiagnosis) -> list[dict[str, Any]]:
+    """The console (or other route) readings of the diagnosis, kept as they were obtained."""
+    out = []
+    for key, c in (row.checks or {}).items():
+        if not isinstance(c, dict) or "via" not in c:
+            continue
+        if "text" in c:
+            said = c["text"]
+        elif "state" in c:
+            said = f"{c.get('ifname', '')} {c['state']}".strip()
+        elif "value" in c:
+            said = f"{c['value']}{c.get('unit') or ''}"
+        else:
+            said = c.get("unknown", "sin dato")
+        out.append(
+            {"at": c.get("at"), "source": c["via"], "text": f"{c.get('label') or key}: {said}"}
+        )
+    return out
+
+
+async def build(
+    factory: async_sessionmaker[AsyncSession], settings: Settings, diagnosis_id: int
+) -> dict[str, Any] | None:
+    """The report of the alarm of ``diagnosis_id``; None when there is nothing to correlate (the
+    usual management answered, or no transport source is configured)."""
+    async with factory() as db:
+        row = await db.get(NodeDiagnosis, diagnosis_id)
+        node = await db.get(Node, row.node_id) if row else None
+        alert = await db.get(Alert, row.alert_id) if row and row.alert_id else None
+        if row is None or node is None or alert is None or row.reached_by not in (None, "safe"):
+            return None
+        server = (
+            await db.get(ConsoleServer, node.console_server_id) if node.console_server_id else None
+        )
+        ip, names = str(node.mgmt_ip), [n for n in (node.sys_name, node.display_name) if n]
+        server_id, server_host = (server.id, server.host) if server else (None, "")
+    area, source, read_at, error = await _area(factory, settings, ip, names)
+    if not source:
+        return None
+    start = alert.opened_at - BEFORE
+    end = min(datetime.now(UTC), row.created_at + AFTER)
+    name = node.shown_name or ip
+    mapped = f"mapa «{source}»"
+    safe = next((a for a in row.attempts if a.get("route") == "safe"), None)
+    what = [{
+        "at": _iso(alert.opened_at), "source": f"alarma #{alert.id}",
+        "text": f"{name} perdió la gestión habitual.",
+    }, {
+        "at": _iso(row.finished_at), "source": f"diagnóstico #{row.id}",
+        "text": (
+            "La consola SAFE respondió: el equipo está operativo; el problema está en la gestión o el transporte hacia él."
+            if row.reached_by == "safe"
+            else "No respondió ninguna vía; estado actual del equipo desconocido."
+            + (f" Consola SAFE: {safe.get('detail')}" if safe else "")
+        ),
+    }]  # fmt: skip
+    dependency: list[dict[str, Any]] = []
+    safe_route = "El nodo no tiene línea de consola SAFE asignada." if server_id is None else ""
+    others: list[co.Observation] = []
+    audits: list[dict[str, Any]] = []
+    if area is None or not area.get("found"):
+        judged = co.Judgement(
+            "not_in_map",
+            headline="No se puede ubicar el tramo en el mapa.",
+            cause="Causa no determinada.",
+        )
+        judged.missing.append(
+            f"La fuente de topología «{source}» no respondió ({error})." if area is None
+            else f"{name} ({ip}) no está en la fuente de topología «{source}»."
+        )  # fmt: skip
+        if server_id is not None:
+            safe_route = "No se comprobó la ruta del servidor SAFE: no hay mapa del nodo."
+    else:
+        target = area["host"]
+        edges, aggregators = _edges(area), {h for h, v in area["hosts"].items() if v.get("is_agg")}
+        async with factory() as db:
+            facts, nodes = await _host_facts(db, settings, area, start, alert.opened_at)
+            # the alarm itself says this node is silent, whatever the status says by now
+            facts[target] = co.HostFact(co.SILENT, node.id, co.Observation(alert.opened_at, f"alarma #{alert.id}", f"{name} no responde la gestión (alarma abierta)."))  # fmt: skip
+            ports = {}
+            for seg in co.segments_of(target, edges, aggregators):
+                if seg.near in nodes:
+                    ports[(seg.near, seg.far)] = await _port_fact(
+                        db, nodes[seg.near], seg.near_ports, start, end
+                    )
+            judged = co.judge(
+                target, edges, aggregators, facts, ports, await _alive(db, nodes, start, end)
+            )
+            involved = {target}
+            for part in (judged.segment, judged.access):
+                if part is not None:
+                    involved |= {part.near, part.far, *part.members}
+            audits = await _audits(
+                db, {h: n for h, n in nodes.items() if h in involved}, server_id, end
+            )
+            others = await _other_alarms(
+                db, {h: n for h, n in nodes.items() if h in involved}, start, end
+            )
+        if error:
+            judged.missing.append(
+                f"El mapa mostrado es una copia guardada: la fuente no respondió ({error})."
+            )
+        for label, part in (
+            ("Tramo de acceso del nodo", judged.access),
+            ("Tramo señalado", judged.segment),
+        ):
+            if part is not None and not (label == "Tramo señalado" and part == judged.access):
+                dependency.append({
+                    "at": _iso(read_at), "source": mapped,
+                    "text": f"{label}: {part.words}. Vecino anterior: {part.near}. Comparten este transporte: {', '.join(part.members)}.",
+                })  # fmt: skip
+        if server_id is not None:
+            safe_route = await _safe_route(
+                factory, settings, server_host, judged.segment or judged.access, source
+            )
+    async with factory() as db:
+        guide = await _guide(db, judged.verdict, node)
+    missing = list(judged.missing)
+    missing.append(
+        "Registro de cambios de configuración de los equipos: zt-nms no tiene ninguna fuente que lo acredite."
+    )
+    if guide is None:
+        missing.append(
+            "Una guía aplicable en Documentos: la búsqueda no encontró un pasaje que respalde la comprobación."
+        )
+    report: dict[str, Any] = {
+        "alert_id": alert.id, "diagnosis_id": row.id, "node": name,
+        "window": [_iso(start), _iso(end)], "verdict": judged.verdict, "headline": judged.headline,
+        "segment": asdict(judged.segment) if judged.segment else None,
+        "what": what, "cause": judged.cause, "readings": _readings(row),
+        "pro": [_obs(o) for o in judged.pro] + [_obs(o) for o in others],
+        "con": [_obs(o) for o in judged.con],
+        "dependency": dependency, "safe_route": safe_route,
+        "checks_first": judged.checks_first, "missing": missing, "audits": audits, "guide": guide,
+        "written_by": "reglas de zt-nms (sin modelo de lenguaje)",
+    }  # fmt: skip
+    return report
+
+
+async def _safe_route(
+    factory: async_sessionmaker[AsyncSession], settings: Settings, host: str,
+    segment: co.Segment | None, source: str,
+) -> str:  # fmt: skip
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return f"No se conoce la ruta del servidor SAFE: «{host}» no es una IP que se pueda buscar en el mapa."
+    area, used, _at, error = await _area(factory, settings, host, [])
+    if area is None or not area.get("found"):
+        why = f" ({error})" if area is None else ""
+        return f"La ruta del servidor SAFE ({host}) no está registrada en el mapa «{used or source}»{why}."
+    edges, aggregators = _edges(area), {h for h, v in area["hosts"].items() if v.get("is_agg")}
+    path = co.segments_of(area["host"], edges, aggregators)
+    if not path:
+        return f"El servidor SAFE ({area['host']}) está en el mapa, sin un camino único hasta un agregador."
+    crosses = segment is not None and any(
+        {s.near, s.far} == {segment.near, segment.far} for s in path
+    )
+    way = " · ".join(s.words for s in path)
+    verdict = "COMPARTE el tramo analizado" if crosses else "no pasa por el tramo analizado"
+    return f"Ruta registrada del servidor SAFE ({area['host']}): {way}. Según el mapa, {verdict}."
+
+
+def _signature(report: dict[str, Any]) -> str:
+    """What the report says, without the times that move at every pass."""
+    keep = {
+        "verdict": report["verdict"], "headline": report["headline"], "cause": report["cause"],
+        "pro": sorted(x["text"] for x in report["pro"]), "con": sorted(x["text"] for x in report["con"]),
+        "dependency": [x["text"] for x in report["dependency"]], "missing": report["missing"],
+        "safe_route": report["safe_route"], "guide": (report["guide"] or {}).get("href"),
+    }  # fmt: skip
+    return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
+
+
+async def latest(db: AsyncSession, alert_id: int) -> dict[str, Any] | None:
+    found = (
+        await db.execute(
+            text("SELECT time, payload FROM alert_event WHERE alert_id = :a AND kind = 'correlation' ORDER BY time DESC, id DESC LIMIT 1"),
+            {"a": alert_id},
+        )
+    ).first()  # fmt: skip
+    return {**found.payload, "written_at": _iso(found.time)} if found else None
+
+
+async def write(
+    factory: async_sessionmaker[AsyncSession], settings: Settings, diagnosis_id: int
+) -> bool:
+    """Build and keep the report; True when a new version was written."""
+    report = await build(factory, settings, diagnosis_id)
+    if report is None:
+        return False
+    report["signature"] = _signature(report)
+    async with factory() as db:
+        before = await latest(db, report["alert_id"])
+        if before and before.get("signature") == report["signature"]:
+            return False
+        alert = await db.get(Alert, report["alert_id"])
+        await service.log_event(
+            db, "correlation", f"Correlación de transporte: {report['headline']}",
+            alert_id=report["alert_id"], node_id=alert.node_id if alert else None,
+            payload=report, author="diagnóstico",
+        )  # fmt: skip
+        await db.commit()
+    log.info("correlation_written", alert_id=report["alert_id"], verdict=report["verdict"])
+    return True
+
+
+async def refresh_open(factory: async_sessionmaker[AsyncSession], settings: Settings) -> int:
+    """Complete the reports of recent open alarms: neighbours go silent, and traps and samples
+    arrive, after the first diagnosis ended."""
+    async with factory() as db:
+        ids = list(
+            (
+                await db.execute(
+                    select(NodeDiagnosis.id)
+                    .join(Alert, Alert.id == NodeDiagnosis.alert_id)
+                    .where(NodeDiagnosis.status == "done", Alert.state != "resolved", NodeDiagnosis.created_at >= datetime.now(UTC) - AFTER)
+                    .order_by(NodeDiagnosis.id)
+                    .limit(50)
+                )
+            ).scalars()
+        )  # fmt: skip
+    written = 0
+    for diagnosis_id in ids:
+        try:
+            written += await write(factory, settings, diagnosis_id)
+        except Exception as exc:  # one report never stops the rest
+            log.warning("correlation_failed", diagnosis_id=diagnosis_id, error=type(exc).__name__)
+    return written
+
+
+__all__ = ["build", "latest", "refresh_open", "write"]

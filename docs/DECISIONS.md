@@ -1912,3 +1912,15 @@ Etapa 1 de la consola SAFE (completa ADR-094). Solo desarrollo y laboratorio; mi
 6. **Errores** son respuestas, no fallos: nodo inexistente o ambiguo, objetivo o argumento inválido, y diagnóstico no ejecutable (permiso, sin base) se devuelven en `missing` con `isError` según el caso.
 
 **Límites.** Las de ADR-094/095: lo probado es el simulador; las credenciales del nodo llegan al login de la línea antes de verificar el hostname; las regex de las salidas reales están sin validar. Esta herramienta no añade ningún comando: solo las claves `live` del perfil.
+
+## ADR-097 — Correlación del diagnóstico con la topología de transporte (2026-12-02, en desarrollo y en revisión)
+
+- **Cuándo:** solo para la alarma de un nodo cuya gestión habitual falló (`reached_by` = consola SAFE o ninguna) y con una fuente de transporte activa (módulo `datasources`). Parte del diagnóstico guardado; no vuelve a conectarse a equipos y copia sus lecturas.
+- **Mapa:** método `area` del adaptador de transporte (Neo4j, solo lectura, caché): vecindad **física** del nodo hasta los agregadores (`AGG_DEVICE`), acotada a 8 niveles y 300 equipos. Un «tramo» es un enlace sin el cual el nodo pierde todo camino a un agregador; con caminos alternativos no se señala ninguno.
+- **Regla:** `tramo probable` exige (a) que nada monitoreado detrás del tramo responda y (b) una caída **observada** en la ventana en el puerto del vecino anterior hacia él (muestra `if.oper_status` o trap `linkDown`). Solo coincidencia de topología = «dependencia compartida, sin falla observada». Lo demás = causa no determinada. Lo registrado en el mapa se muestra aparte de lo observado.
+- **Ventana:** desde 15 min antes de la alarma; el informe se completa cada 30 s durante 20 min tras el diagnóstico mientras la alarma siga abierta.
+- **Persistencia:** evento `correlation` de la línea de tiempo (`alert_event`, solo anexado); se escribe una versión nueva solo si cambia lo que dice. **Sin migración.**
+- **Auditorías:** solo `audit_log` de zt-nms: una consulta acredita una consulta; un cambio, un cambio en el registro de zt-nms. No hay fuente que acredite cambios de configuración en los equipos: el informe lo dice siempre.
+- **Guía:** búsqueda textual en Documentos, filtrada por aplicabilidad, con el párrafo citado; sin pasaje, se declara.
+- **Redacción:** por reglas. **El LLM no redacta en esta entrega** (queda como paso posterior, sobre la misma evidencia).
+- **Límites:** el impacto de enlaces paralelos se trata como una sola adyacencia; un puerto se reconoce por el nombre exacto que usa el mapa; probado solo con grafo y observaciones sintéticas.

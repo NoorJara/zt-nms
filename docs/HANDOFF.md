@@ -29,6 +29,27 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Correlación de transporte en el diagnóstico (ADR-097), en desarrollo y en revisión (2026-12-02)
+
+Etapa 2 MCP aprobada por el usuario (`88d7c87`). Esta entrega: la alarma de un nodo sin gestión muestra un informe con topología Neo4j (solo lectura), vecinos, alarmas, traps, estados de interfaz, auditorías y un pasaje de guía. Sin migración, versión ni empaquetado. El stack de desarrollo **no se actualizó** (sigue en la imagen anterior).
+
+- **Demostración (entorno aislado, datos sintéticos):** `KEEP=1 scripts/test_correlation_isolated.sh` (base `ztnms_iso_corr`, `zt-test-corr-neo4j`, worker y web en el puerto **8497**; bajar con `scripts/test_correlation_isolated.sh --down`). **36 PASS, 0 FAIL.** Usuario `revisor`; contraseña en `dist/proofs/correlacion-aislada/acceso-revision.txt` (fuera de git).
+  - Escenario 1: `/m/alerting/alert/2` (C1-24-XXX, SAFE respondió; también 3 y 4): tramo probable zd-acc1 ↔ C1-24-XXX.
+  - Escenario 2: `/m/alerting/alert/5` (ZD-X1): causa no determinada.
+  - Respuestas literales: `respuesta-*.txt` en la misma carpeta.
+- **Qué es real y qué sintético:** reales contra el simulador: caída SNMP/ICMP, consola SAFE, respuesta SNMP de los vecinos, alarmas y consulta Neo4j. Insertados por la semilla: grafo, estado de puerto, trap `linkDown`, auditorías del operador y la guía. La alarma de interfaz de zd-acc1 la abrió el evaluador **a partir de la muestra insertada**: no es evidencia independiente.
+- **No probado:** grafo real, traps por UDP en este recorrido, poller escribiendo los estados, actualización tardía del informe (las cuatro alarmas coincidieron: una versión por alarma), diseño en móvil, redacción con LLM (no implementada).
+- **Pendiente menor:** el detalle de una línea SAFE que rechaza la conexión dice «no se pudo leer la clave del equipo: ConnectionRefusedError» (texto anterior del ejecutor, confuso).
+- **Detenido para la revisión del usuario.** **Suite completa: PASS**, 1550 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas, salida 0 (16:50:54–17:22:52 UTC), sobre `88d7c87` más los cambios de esta entrega sin confirmar; después de empezar solo cambiaron scripts de `tests/browser/` que pytest no recoge. Evidencia `dist/proofs/correlacion-suite/`.
+- **Revisión independiente del diff: PENDIENTE** (incluida la de Antigravity: consulta nueva a Neo4j, datos que llegan al informe de la alarma, scripts del entorno aislado). Escrito y comprobado solo por Claude Code, sin lectura completa del diff como revisión.
+
+### Consola SAFE por Telnet en el entorno de :8497 (2026-12-02)
+
+- `scripts/test_correlation_telnet.sh` actúa sobre el entorno conservado: C1-24-XXX pasa a `corr-consola-telnet` (172.31.10.140, **Telnet, puerto 2001**), guardado en su ficha; el acceso por la IP de gestión sigue aparte (`cli_method = none`). El protocolo de consola es del **servidor de consolas** al que apunta cada nodo; los otros tres nodos siguen en su servidor SSH. `zt-lab-console` no se tocó. **Sin cambios de producto.**
+- Episodio nuevo: **alarma #6** (la #2 se cerró a mano y conserva diagnóstico e informe). 8 PASS, 0 FAIL; el simulador registra una sesión Telnet en 2001 y el prompt `<C1-24-XXX>` antes del primer comando. Evidencia: `dist/proofs/correlacion-telnet/`.
+- En el informe de la #6 ya no figuran el trap ni la alarma de interfaz (quedaron fuera de la ventana de 15 min); la muestra de puerto caído se renovó **de forma sintética** (aquí no corre poller).
+- **Espacio (solo lectura):** 16,9 GiB libres en `/`; no se retiró nada. `scripts/test_correlation_isolated.sh` dejaba un volumen anónimo de Neo4j por pasada (corregido con `rm -v`); queda uno huérfano de 541 MB, pendiente de autorización.
+
 ## Consola SAFE, Etapa 2: herramienta MCP `diagnosticar_nodo` (ADR-096), en desarrollo y en revisión (2026-12-02)
 
 Aprobada la demostración de SAFE, se hizo la Etapa 2. **Sin migración, sin empaquetar, sin versión.** Commit `ab69cfe`. Retorno: imagen `zt-nms:dev-aa39a3b` (anterior; sin cambios de base, se vuelve sin migrar).

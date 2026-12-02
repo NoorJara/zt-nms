@@ -254,6 +254,57 @@ async def links_of_site(client: GraphClient, schema: Schema, nemo: str) -> list[
     return unique
 
 
+AREA_LEVELS = 8
+AREA_HOSTS = 300
+
+
+async def area_of_host(client: GraphClient, schema: Schema, name: str) -> dict[str, Any]:
+    """The PHYSICAL neighbourhood of a host, level by level up to the aggregators: who depends on
+    whom (ADR-097). The walk does not go past an aggregator; it is bounded and says if it was cut."""
+    p = schema.props["host"]["name"]
+    first = await client.read(
+        f"MATCH (h:{schema.label('host')}) WHERE h.`{p}` = $name RETURN {host_map(schema, 'h')} AS h LIMIT 1",
+        name=name,
+    )
+    root = _host(first[0]["h"]) if first else None
+    if root is None:
+        return {"found": False}
+    hosts: dict[str, dict[str, Any]] = {name: root}
+    links: dict[str, dict[str, Any]] = {}
+    frontier, truncated = [name], False
+    for _level in range(AREA_LEVELS):
+        if not frontier:
+            break
+        nxt: list[str] = []
+        for ln in await _links(client, schema, f"h.`{p}` IN $names", names=frontier):
+            here, there = ln["local"], ln["remote"]
+            if (
+                not here
+                or not there
+                or (ln["kind"] != "physical" and ln["relation"] != schema.rels["radiolink"])
+            ):
+                continue
+            if there not in hosts:
+                if len(hosts) >= AREA_HOSTS:
+                    truncated = True
+                    continue
+                hosts[there] = ln["remote_host"]
+                if not ln["remote_host"].get("is_agg"):
+                    nxt.append(there)
+            links.setdefault(
+                ln["id"],
+                {
+                    "a": here,
+                    "b": there,
+                    "a_ports": ln["local_ports"],
+                    "b_ports": ln["remote_ports"],
+                },
+            )
+        frontier = nxt
+    return {"found": True, "host": name, "hosts": hosts, "links": list(links.values()),
+            "truncated": truncated or bool(frontier)}  # fmt: skip
+
+
 async def radios_of_host(client: GraphClient, schema: Schema, name: str) -> list[dict[str, Any]]:
     """Radios of a host (Slot > Port > Radio > RadioLink). Empty, without error, for a brand
     that has no slots (Aviat)."""

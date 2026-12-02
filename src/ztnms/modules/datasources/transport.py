@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import json
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -263,6 +264,21 @@ async def node_views(db: AsyncSession, box: SecretBox, node: Node) -> list[dict[
     ip = str(node.mgmt_ip) if node.mgmt_ip is not None else None
     names = _names(node)
     return [await _node_one(db, box, s, ip, names) for s in await _active(db)]
+
+
+async def area_views(
+    db: AsyncSession, box: SecretBox, ip: str, names: list[str]
+) -> list[dict[str, Any]]:
+    """The physical neighbourhood of a node per active source (cached like the node view)."""
+    out = []
+    for source in await _active(db):
+        adapter, secret = _need(source), service.decrypt_secret(box, source)
+        if not hasattr(adapter, "area"):
+            continue
+        read = partial(adapter.area, source, secret, ip, names)
+        answer = await cache.get(db, source, f"area:{node_key(ip, names)}", read)
+        out.append({"source": source, "area": answer})
+    return out
 
 
 # --- the snapshot written by the worker -----------------------------------------------------

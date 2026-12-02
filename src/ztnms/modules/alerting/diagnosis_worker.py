@@ -2,11 +2,13 @@
 
 It lives in the worker process, so a diagnosis happens whether or not the web or the chat are open.
 It needs the ``cli`` module (the executor opens the node's routes); without it the alarm simply has
-no automatic diagnosis and this worker idles."""
+no automatic diagnosis and this worker idles. With the ``datasources`` module, the report of each
+such alarm is also correlated with the transport map (ADR-097)."""
 
 from __future__ import annotations
 
 import asyncio
+import time
 
 from ztnms.core import diagnosis as store
 from ztnms.core.logging import get_logger
@@ -15,6 +17,7 @@ from ztnms.core.modules import WorkerContext
 
 log = get_logger("ztnms.diagnosis")
 INTERVAL_S = 3
+REFRESH_S = 30
 
 
 async def diagnose(ctx: WorkerContext) -> None:
@@ -25,9 +28,16 @@ async def diagnose(ctx: WorkerContext) -> None:
         await asyncio.Event().wait()
     from ztnms.modules.cli import diagnosis as executor
 
-    log.info("diagnosis_ready")
+    correlate = "datasources" in ctx.settings.module_names
+    refreshed = 0.0
+    log.info("diagnosis_ready", correlation=correlate)
     while True:
         try:
+            if correlate and time.monotonic() - refreshed >= REFRESH_S:
+                from ztnms.modules.alerting import correlation_gather
+
+                refreshed = time.monotonic()
+                await correlation_gather.refresh_open(ctx.db, ctx.settings)
             async with ctx.db() as db:
                 row = await store.claim_next(db)
                 claimed = row.id if row is not None else None
@@ -37,6 +47,7 @@ async def diagnose(ctx: WorkerContext) -> None:
                 continue
             try:
                 await executor.run(ctx.db, ctx.settings, claimed)
+                refreshed = 0.0  # the new diagnosis is correlated at the next turn
             except Exception as exc:  # one bad diagnosis never stops the queue
                 log.warning("diagnosis_failed", diagnosis_id=claimed, error=type(exc).__name__)
                 async with ctx.db() as db:

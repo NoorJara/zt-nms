@@ -115,6 +115,23 @@ class Neo4jTransport:
         out: dict[str, Any] = await self._run(source, secret, go)
         return out
 
+    async def area(
+        self, source: DataSource, secret: str | None, ip: str | None, names: list[str]
+    ) -> dict[str, Any]:
+        """The physical neighbourhood of a zt-nms node (matched like ``node``)."""
+
+        async def go(client: GraphClient, schema: sch.Schema) -> dict[str, Any]:
+            host = await queries.host_by_ip(client, schema, ip) if ip else None
+            for name in names:
+                if host is None:
+                    host = await queries.host_by_name(client, schema, name)
+            if host is None:
+                return {"found": False}
+            return await queries.area_of_host(client, schema, host["name"])
+
+        out: dict[str, Any] = await self._run(source, secret, go)
+        return out
+
     async def overview(self, source: DataSource, secret: str | None) -> dict[str, Any]:
         out: dict[str, Any] = await self._run(
             source, secret, lambda client, schema: queries.overview(client, schema)
