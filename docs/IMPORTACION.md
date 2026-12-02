@@ -36,6 +36,12 @@ encabezado, con las columnas que el sistema reconoce, en este orden. Se completa
 | `region` | no | Región del POP. |
 | `comuna` | no | Comuna del POP. |
 | `direccion_sitio` | no | Dirección del POP. |
+| `servidor_consola` | no | Consola SAFE: nombre o IP del servidor de consolas (no es `ip_safe`). Si no está registrado, un administrador lo registra al confirmar. |
+| `puerto_linea` | no | Consola SAFE: puerto TCP de la línea; va junto con `servidor_consola`. |
+| `protocolo_consola` | no | `telnet` o `ssh`. Vacío = el del servidor registrado; Telnet si es nuevo. |
+| `credencial_safe` | no | Nombre de una credencial guardada. Vacío = pendiente de credencial SAFE. |
+| `credencial_servidor_consola` | no | Credencial del servidor, solo para un servidor SSH nuevo. |
+| `nombre_prompt` | no | Nombre exacto esperado en el prompt (solo administradores). |
 
 ## Notas
 
@@ -169,4 +175,9 @@ En **Importar → Actualizar nodos existentes**, botón «Plantilla de consolas 
 Puede cargar primero direcciones y puertos: la línea queda «Pendiente de credencial SAFE». Una celda vacía conserva el
 valor. Repetir una carga ya aplicada muestra «Sin cambios». Importar no abre sesiones de consola. Los servidores se
 registran antes en **Credenciales → Consolas SAFE**. Al agregar un nodo, la sección «Consola SAFE» hace lo mismo.
+
+Desde ADR-101 una línea es la **dirección del servidor más el puerto**: dos registros con la misma dirección no pueden dar
+la misma línea a dos nodos. Si ya hay un conflicto, la ficha de cada nodo y «Consolas SAFE» lo muestran, la línea no se
+abre y se resuelve quitándola en la ficha del nodo que no corresponda. Al **importar nodos nuevos** las mismas columnas
+crean la asociación al confirmar; para un nodo que ya existe use «Actualizar nodos existentes».
 

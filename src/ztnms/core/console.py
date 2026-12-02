@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,6 +66,13 @@ async def save_server(
     if method not in METHODS:
         raise ConsoleError("El método debe ser ssh o telnet.")
     host = normalize_host(host)
+    await lock_lines(db)
+    if server is not None and server.id is not None and host.lower() != server.host.lower():
+        for node in await lines_of(db, server.id):
+            assert node.console_port is not None  # noqa: S101
+            others = await holders(db, host, node.console_port, except_server=server.id)
+            if others:
+                raise ConsoleError(_taken(node.console_port, host, others))
     if credential_id is not None and await db.get(CliCredential, credential_id) is None:
         raise ConsoleError("La credencial elegida ya no existe.")
     if method == "ssh" and credential_id is None:
@@ -94,6 +103,7 @@ async def lines_of(db: AsyncSession, server_id: int) -> list[Node]:
 
 
 async def delete_server(db: AsyncSession, server: ConsoleServer) -> None:
+    await lock_lines(db)
     used = await lines_of(db, server.id)
     if used:
         raise ConsoleError(
@@ -127,7 +137,7 @@ async def find_servers(db: AsyncSession, wanted: str) -> list[ConsoleServer]:
     return match_servers(list((await db.execute(select(ConsoleServer))).scalars()), wanted)
 
 
-def match_servers(servers: list[ConsoleServer], wanted: str) -> list[ConsoleServer]:
+def match_servers[S: (ConsoleServer | ServerPlan)](servers: Sequence[S], wanted: str) -> list[S]:
     text = wanted.strip().lower()
     named = [s for s in servers if s.name.lower() == text]
     if named or not text:
@@ -137,6 +147,148 @@ def match_servers(servers: list[ConsoleServer], wanted: str) -> list[ConsoleServ
     except ConsoleError:
         return []
     return [s for s in servers if s.host.lower() == host]
+
+
+async def lock_lines(db: AsyncSession) -> None:
+    """One writer of console lines and servers at a time, until the transaction ends. Take it
+    BEFORE locking node rows, so two writers never wait for each other."""
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("zt-console-assign"))))
+
+
+MAX_ID = 2**31 - 1
+
+
+def parse_id(value: object | None) -> int | None:
+    """A record id from a form: empty = none; anything else must be a plain positive integer."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if not (text.isascii() and text.isdigit() and 0 < int(text) <= MAX_ID):
+        raise ConsoleError("Dato inválido en el formulario: vuelva a elegirlo de la lista.")
+    return int(text)
+
+
+async def holders(
+    db: AsyncSession,
+    host: str,
+    port: int,
+    *,
+    except_node: int | None = None,
+    except_server: int | None = None,
+) -> list[tuple[Node, ConsoleServer]]:
+    """The nodes that have the line ``port`` of the address ``host``, under ANY server record:
+    two records with one address are one physical destination."""
+    query = (
+        select(Node, ConsoleServer)
+        .join(ConsoleServer, ConsoleServer.id == Node.console_server_id)
+        .where(func.lower(ConsoleServer.host) == host.lower(), Node.console_port == port)
+        .order_by(Node.id)
+    )
+    if except_node is not None:
+        query = query.where(Node.id != except_node)
+    if except_server is not None:
+        query = query.where(ConsoleServer.id != except_server)
+    return [(n, s) for n, s in (await db.execute(query)).all()]
+
+
+async def conflicts(db: AsyncSession) -> list[list[tuple[Node, ConsoleServer]]]:
+    """Lines (address, port) that more than one node has: data to be resolved by a person."""
+    rows = await db.execute(
+        select(Node, ConsoleServer)
+        .join(ConsoleServer, ConsoleServer.id == Node.console_server_id)
+        .where(Node.console_port.is_not(None))
+        .order_by(ConsoleServer.host, Node.console_port, Node.id)
+    )
+    lines: dict[tuple[str, int], list[tuple[Node, ConsoleServer]]] = {}
+    for node, server in rows.all():
+        lines.setdefault((server.host.lower(), int(node.console_port or 0)), []).append(
+            (node, server)
+        )
+    return [held for held in lines.values() if len(held) > 1]
+
+
+def _taken(port: int, host: str, others: list[tuple[Node, ConsoleServer]]) -> str:
+    who = ", ".join(f"{n.shown_name or n.mgmt_ip} (servidor «{s.name}»)" for n, s in others)
+    return f"La línea {port} de {host} ya está asignada a {who}."
+
+
+@dataclass(frozen=True, slots=True)
+class ServerPlan:
+    """The server a typed name or address means: a registered one, or one to register."""
+
+    server_id: int | None
+    name: str
+    host: str
+    method: str
+    credential_id: int | None = None
+
+    @property
+    def create(self) -> bool:
+        return self.server_id is None
+
+
+def plan_server(
+    servers: Sequence[ConsoleServer | ServerPlan],
+    wanted: str,
+    *,
+    protocol: str = "",
+    server_credential_id: int | None = None,
+    may_register: bool = False,
+    name: str = "",
+) -> ServerPlan:
+    """Reuse the registered server ``wanted`` means (name, or else address; ``protocol`` narrows
+    it), or plan its registration: administrators only, Telnet unless told otherwise."""
+    wanted = wanted.strip()
+    protocol = protocol.strip().lower()
+    if not wanted:
+        raise ConsoleError("Indique el servidor de consolas (nombre o IP).")
+    if protocol and protocol not in METHODS:
+        raise ConsoleError(f"Protocolo de consola desconocido: {protocol!r} (telnet o ssh).")
+    found = match_servers(servers, wanted)
+    if found:
+        fitting = [s for s in found if not protocol or s.method == protocol]
+        if not fitting:
+            raise ConsoleError(
+                f"«{wanted}» ya está registrado como {found[0].method}, no como {protocol}."
+            )
+        if len(fitting) > 1:
+            names = ", ".join(sorted(s.name for s in fitting))
+            raise ConsoleError(
+                f"«{wanted}» coincide con varios servidores ({names}): use el nombre."
+            )
+        s = fitting[0]
+        sid = s.server_id if isinstance(s, ServerPlan) else s.id
+        return ServerPlan(sid, s.name, s.host, s.method, s.credential_id)
+    if not may_register:
+        raise ConsoleError(
+            f"No hay un servidor de consolas «{wanted}»; registrar uno nuevo requiere un "
+            "administrador."
+        )
+    host = normalize_host(wanted)
+    label = name.strip() or wanted
+    if not _NAME_RE.match(label):
+        raise ConsoleError("Nombre del servidor de consolas inválido (1 a 80 caracteres).")
+    if any(s.name.lower() == label.lower() for s in servers):
+        raise ConsoleError(f"Ya existe un servidor de consolas llamado {label!r}.")
+    method = protocol or "telnet"
+    if method == "ssh" and server_credential_id is None:
+        raise ConsoleError("Un servidor por SSH necesita la credencial con la que se autentica.")
+    return ServerPlan(None, label, host, method, server_credential_id if method == "ssh" else None)
+
+
+async def all_servers(db: AsyncSession) -> list[ConsoleServer]:
+    return list((await db.execute(select(ConsoleServer).order_by(ConsoleServer.id))).scalars())
+
+
+async def register(db: AsyncSession, plan: ServerPlan) -> ConsoleServer:
+    return await save_server(
+        db,
+        server=None,
+        name=plan.name,
+        host=plan.host,
+        method=plan.method,
+        credential_id=plan.credential_id,
+    )
 
 
 async def assign(
@@ -157,31 +309,17 @@ async def assign(
         raise ConsoleError("Elija el servidor de consolas de la línea.")
     if port is None or str(port).strip() == "":
         raise ConsoleError("Indique el puerto TCP de la línea.")
-    if await db.get(ConsoleServer, server_id) is None:
-        raise ConsoleError("El servidor de consolas elegido ya no existe.")
     number = parse_port(port)
     # one writer of lines at a time: two saves cannot give the same line to two nodes
-    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("zt-console-assign"))))
+    await lock_lines(db)
+    server = await db.get(ConsoleServer, server_id, populate_existing=True)
+    if server is None:
+        raise ConsoleError("El servidor de consolas elegido ya no existe.")
     if credential_id is not None and await db.get(CliCredential, credential_id) is None:
         raise ConsoleError("La credencial SAFE elegida ya no existe.")
-    other = (
-        (
-            await db.execute(
-                select(Node).where(
-                    Node.console_server_id == server_id,
-                    Node.console_port == number,
-                    Node.id != node.id,
-                )
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if other is not None:
-        raise ConsoleError(
-            f"La línea {number} de ese servidor ya está asignada a "
-            f"{other.shown_name or other.mgmt_ip}."
-        )
+    others = await holders(db, server.host, number, except_node=node.id)
+    if others:
+        raise ConsoleError(_taken(number, server.host, others))
     node.console_server_id, node.console_port = server_id, number
     node.console_credential_id = credential_id
     await db.flush()

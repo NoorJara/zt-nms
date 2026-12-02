@@ -40,6 +40,17 @@
   <h2>Gestión y consola SAFE</h2>
   {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
   {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Consola guardada.</p>{% endif %}
+  {% if console.shared %}
+  <div class="alert error" role="alert" id="consola-conflicto">
+    <p><strong>Conflicto de línea:</strong> {{ console.current.host }}:{{ console.port }} también está asignada a
+      {% for n, s in console.shared %}<a href="/inventory/nodes/{{ n.id }}#consola">{{ n.shown_name or n.mgmt_ip }}</a> (servidor «{{ s.name }}»){{ ', ' if not loop.last }}{% endfor %}.
+      Una línea sirve a un solo nodo: no se abre hasta que quite la asignación a quien no corresponda.</p>
+    {% if can_edit %}<form method="post" action="/m/cli/nodes/{{ node.id }}/console">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="next" value="inventory">
+      <input type="hidden" name="console_server_id" value=""><input type="hidden" name="console_port" value="">
+      <button type="submit" class="danger">Quitar la línea de este nodo</button></form>{% endif %}
+  </div>
+  {% endif %}
   <dl class="kv">
     <dt>IP de gestión</dt><dd>{{ node.mgmt_ip }}{% if can_edit %} <span class="muted small">(se cambia en «Editar nodo», más abajo)</span>{% endif %}</dd>
     <dt>Consola SAFE</dt><dd>{% if console.current %}<strong>{{ console.current.host }}:{{ console.port }}</strong> · servidor «{{ console.current.name }}» · protocolo <strong>{{ console.current.method }}</strong>{% if console.current.method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">texto plano</span>{% endif %}{% else %}<span class="muted">sin línea asignada: si la gestión habitual no responde, no hay respaldo por consola</span>{% endif %}</dd>

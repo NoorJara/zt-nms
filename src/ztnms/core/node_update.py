@@ -336,7 +336,8 @@ class Lookups:
     chains: dict[int, list[int]]
     sites: dict[int, Site]
     servers: dict[int, ConsoleServer] = field(default_factory=dict)
-    held: dict[tuple[int, int], Node] = field(default_factory=dict)  # line -> node that has it
+    # (server address, port) -> the nodes that have that line, under any server record
+    held: dict[tuple[str, int], list[Node]] = field(default_factory=dict)
 
 
 def _line_text(lk: Lookups, server_id: int | None, port: int | None) -> str:
@@ -367,6 +368,13 @@ def _console_changes(
     result = ""
     cur_line: list[int | None] = [node.console_server_id, node.console_port]
     line = list(cur_line)
+    asked = ""  # what the row asks for when it names no usable server
+    said = any(
+        _cell(row, m, column)
+        for key in CONSOLE_FIELDS
+        if key in fields
+        for column in FIELDS[key].columns
+    )
     cred_id = node.console_credential_id
     name = node.console_expected_name
     if "console" in fields:
@@ -377,6 +385,8 @@ def _console_changes(
             server_text = port_text = ""
         if server_text:
             found = console_inv.match_servers(list(lk.servers.values()), server_text)
+            if len(found) != 1:
+                asked = f"{server_text} (sin identificar) · línea {port_text or cur_line[1] or '—'}"
             if not found:
                 problems.append(f"servidor de consolas desconocido: «{server_text}»")
                 result = NO_MATCH
@@ -399,11 +409,10 @@ def _console_changes(
             elif line[1] is None:
                 problems.append("falta el puerto TCP de la línea")
             elif line != cur_line:
-                holder = lk.held.get((line[0], line[1]))
-                if holder is not None and holder.id != node.id:
-                    problems.append(
-                        f"la línea {line[1]} de ese servidor ya está asignada a {holder.label}"
-                    )
+                others = _line_holders(lk, line, node)
+                if others:
+                    who = ", ".join(n.label for n in others)
+                    problems.append(f"la línea {line[1]} de ese servidor ya está asignada a {who}")
                     result = CONFLICT
                 out.append(
                     _change("console", cur_line, line, _line_text(lk, cur_line[0], cur_line[1]),
@@ -452,6 +461,15 @@ def _console_changes(
                         _change("console_name", name, value, _shown(name), _shown(value), line=line)
                     )
                     name = value
+    if said and not problems and line == cur_line and cur_line[0] is not None:
+        others = _line_holders(lk, line, node)
+        if others:
+            who = ", ".join(n.label for n in others)
+            problems.append(
+                f"la línea actual de este nodo también está asignada a {who}: resuélvalo en la "
+                "ficha (quitar la línea a quien no corresponda) y repita la carga"
+            )
+            result = CONFLICT
     if not out:
         kind = "same"
     elif cur_line[0] is None and line[0] is not None:
@@ -462,13 +480,24 @@ def _console_changes(
         kind = "complete"
     shown = {
         "current": _console_text(lk, cur_line, node.console_credential_id, node.console_expected_name),
-        "proposed": _console_text(lk, line, cred_id, name),
+        "proposed": asked or _console_text(lk, line, cred_id, name),
+        "said": said,
         "kind": kind,
         "wanted": [line, cred_id, name],
         "line": line,
         "pending_credential": line[0] is not None and cred_id is None,
     }  # fmt: skip
     return out, shown, result
+
+
+def _line_key(lk: Lookups, line: list[int | None]) -> tuple[str, int] | None:
+    server = lk.servers.get(line[0]) if line[0] is not None else None
+    return (server.host.lower(), line[1]) if server is not None and line[1] is not None else None
+
+
+def _line_holders(lk: Lookups, line: list[int | None], node: Node) -> list[Node]:
+    key = _line_key(lk, line)
+    return [n for n in lk.held.get(key, []) if n.id != node.id] if key else []
 
 
 CONSOLE_KINDS = {
@@ -776,13 +805,12 @@ async def preview(
         cli_names={c.id: c.name for c in cli},
         chains=chains,
         sites=sites,
-        servers={s.id: s for s in (await db.execute(select(ConsoleServer))).scalars()},
-        held={
-            (n.console_server_id, n.console_port): n
-            for n in nodes
-            if n.console_server_id is not None and n.console_port is not None
-        },
+        servers={s.id: s for s in await console_inv.all_servers(db)},
     )
+    for n in nodes:
+        key = _line_key(lk, [n.console_server_id, n.console_port])
+        if key:
+            lk.held.setdefault(key, []).append(n)
     exact: dict[str, list[Node]] = defaultdict(list)
     for n in nodes:
         for known in {clean_name(n.display_name), clean_name(n.sys_name)}:
@@ -811,10 +839,16 @@ async def preview(
                 if node is None:
                     result, problems = NO_MATCH, [f"no hay un nodo con la IP {ip}"]
         else:
-            # without an IP the name has to be written exactly as the node has it
+            # without an IP, and always for a console, the name is written as the node has it
+            console_row = any(
+                _cell(row, options.mapping, column)
+                for key in CONSOLE_FIELDS
+                if key in fields
+                for column in FIELDS[key].columns
+            )
             found = (
                 exact.get(ident, [])
-                if options.identifier == "auto"
+                if options.identifier == "auto" or console_row
                 else by_name.get(ident.lower(), [])
             )
             if not found:
@@ -912,27 +946,37 @@ def _mark(o: dict[str, Any], result: str, problem: str) -> None:
     o["problems"] = [problem]
 
 
+def _independent(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Two rows of one node that do not get in each other's way: one is about the console, the
+    other about something else."""
+    first, second = ({c["field"] for c in o["data"]["changes"]} for o in (a, b))
+    console = set(CONSOLE_FIELDS)
+    return not first & second and bool(first & console) != bool(second & console)
+
+
 def _flag_conflicts(out: list[dict[str, Any]], by_ip: dict[str, Node]) -> None:
     """Cross-row checks. A node in two rows with different values, a new IP that another node has
     (or that two rows want), and a shared site that the file gives different values for are flagged:
     nothing is applied for those rows (the operator fixes the file)."""
-    seen: dict[int, dict[str, Any]] = {}
+    seen: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for o in out:
         nid = o["data"]["node_id"]
         if o["result"] != UPDATE or nid is None:
             continue
-        first = seen.get(nid)
-        if first is None:
-            seen[nid] = o
-        elif first["data"]["changes"] == o["data"]["changes"]:
-            _mark(o, UNCHANGED, f"repetida (línea {first['line_no']}), igual a esa")
-        else:
-            for x in (first, o):
+        earlier = seen[nid]
+        same = next((p for p in earlier if p["data"]["changes"] == o["data"]["changes"]), None)
+        if same is not None:
+            _mark(o, UNCHANGED, f"repetida (línea {same['line_no']}), igual a esa")
+            continue
+        clash = next((p for p in earlier if not _independent(p, o)), None)
+        if clash is not None:
+            for x in (clash, o):
                 _mark(
                     x,
                     AMBIGUOUS,
-                    f"el nodo aparece en las líneas {first['line_no']} y {o['line_no']} con datos distintos",
+                    f"el nodo aparece en las líneas {clash['line_no']} y {o['line_no']} con datos distintos",
                 )
+        earlier.append(o)
     wanted: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for o in out:
         if o["result"] != UPDATE:
@@ -976,10 +1020,15 @@ def _flag_conflicts(out: list[dict[str, Any]], by_ip: dict[str, Node]) -> None:
 def _flag_console_conflicts(out: list[dict[str, Any]], lk: Lookups) -> None:
     """Within the file: one node asked for two different consoles, or two nodes for one line. Rows
     that change nothing count too (they also say what the node's console should be)."""
+    # a row with empty console cells asks for nothing: it never conflicts with one that does
+    saying = [
+        o
+        for o in out
+        if (o["data"].get("console") or {}).get("said") and o["result"] not in (INVALID, NO_MATCH)
+    ]
     per_node: dict[int, list[dict[str, Any]]] = defaultdict(list)
-    for o in out:
-        if o["data"].get("console") and o["result"] not in (INVALID, NO_MATCH):
-            per_node[o["data"]["node_id"]].append(o)
+    for o in saying:
+        per_node[o["data"]["node_id"]].append(o)
     for rows in per_node.values():
         if len({str(o["data"]["console"]["wanted"]) for o in rows}) > 1:
             lines = ", ".join(str(o["line_no"]) for o in rows[:6])
@@ -987,24 +1036,23 @@ def _flag_console_conflicts(out: list[dict[str, Any]], lk: Lookups) -> None:
                 _mark(
                     o, CONFLICT, f"la planilla da consolas distintas a este nodo (líneas {lines})"
                 )
-    per_line: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
-    for o in out:
-        shown = o["data"].get("console")
-        if shown and shown["line"][0] is not None and o["result"] not in (INVALID, NO_MATCH):
-            per_line[(shown["line"][0], shown["line"][1])].append(o)
-    for (sid, port), rows in per_line.items():
+    per_line: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    for o in saying:
+        key = _line_key(lk, o["data"]["console"]["line"])
+        if key:
+            per_line[key].append(o)
+    for key, rows in per_line.items():
         if len({o["data"]["node_id"] for o in rows}) > 1:
             lines = ", ".join(str(o["line_no"]) for o in rows[:6])
-            server = lk.servers[sid].name
-            holder = lk.held.get((sid, port))
+            held = lk.held.get(key, [])
             for o in rows:
-                if holder is None or holder.id != o["data"]["node_id"]:
+                if [n.id for n in held] != [o["data"]["node_id"]]:
                     why = (
-                        f"ya está asignada a {holder.label}"
-                        if holder is not None
+                        f"ya está asignada a {', '.join(n.label for n in held)}"
+                        if held
                         else "la piden varios nodos"
                     )
-                    _mark(o, CONFLICT, f"la línea {port} de «{server}» {why} (líneas {lines})")
+                    _mark(o, CONFLICT, f"la línea {key[1]} de {key[0]} {why} (líneas {lines})")
 
 
 async def batch_rows(db: AsyncSession, batch: str) -> list[NodeCandidate]:
@@ -1273,6 +1321,8 @@ async def confirm(
             "Confirme que entiende que los datos del sitio se aplican al sitio completo, "
             "incluidos los nodos que el archivo no menciona."
         )
+    if any(c["field"] in CONSOLE_FIELDS for r in rows for c in (r.data or {}).get("changes") or []):
+        await console_inv.lock_lines(db)  # before any node row: no two writers wait on each other
     now = datetime.now(UTC)
     applied = failed = conflicts = changes_n = 0
     nodes_changed: set[int] = set()

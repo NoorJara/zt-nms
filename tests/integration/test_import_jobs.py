@@ -169,9 +169,9 @@ def test_without_discovery_nothing_is_queued_and_cancel_keeps_what_exists(
     real = candidates.confirm_rows
     calls = {"n": 0}
 
-    async def cancelling(db, rows, *, user_id):  # type: ignore[no-untyped-def]
+    async def cancelling(db, rows, *, user_id, **kwargs):  # type: ignore[no-untyped-def]
         calls["n"] += 1
-        out = await real(db, rows, user_id=user_id)
+        out = await real(db, rows, user_id=user_id, **kwargs)
         if calls["n"] == 1:  # the operator presses "cancelar" after the first chunk
             await import_jobs.request_cancel(db, BATCH)
         return out

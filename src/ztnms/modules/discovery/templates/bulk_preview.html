@@ -84,6 +84,30 @@
   </form>
 </section>{% endif %}
 <datalist id="site-list">{% for s in site_choices %}<option value="{{ s.nemonico }}">{{ s.name }}</option>{% endfor %}</datalist>
+{% if console_columns %}
+<section class="card table-wrap" id="import-console">
+  <h2>Consola SAFE por fila</h2>
+  <p class="muted small">El servidor y la línea se guardan al confirmar el lote; no se abre ninguna sesión de consola.</p>
+  <table class="table compact">
+    <thead><tr><th>Línea</th><th>Nodo</th><th>Servidor de consolas</th><th>Puerto</th><th>Protocolo</th><th>Servidor</th><th>Credencial SAFE</th><th>Resultado</th></tr></thead>
+    <tbody>{% for r in rows %}{% set c = r.data.get('console') %}
+    <tr>
+      <td>{{ r.line_no }}</td>
+      <td>{{ r.data.get('name') or r.mgmt_ip or r.data.get('ip') }}</td>
+      {% if c and c.get('host') %}
+      <td>{{ c.name }} <span class="muted small">({{ c.host }})</span></td><td>{{ c.port }}</td><td>{{ c.method }}</td>
+      <td>{% if not c.create %}se reutiliza{% elif c.first %}<span class="lv lv-warn">se creará</span>{% else %}se reutiliza (nuevo en esta carga){% endif %}</td>
+      <td>{% if c.credential %}{{ c.credential }}{% else %}<span class="lv lv-warn">Pendiente de credencial SAFE</span>{% endif %}</td>
+      {% elif c %}
+      <td>{{ c.get('server_text') or '—' }}</td><td>{{ c.get('port_text') or '—' }}</td><td>{{ c.get('protocol_text') or '—' }}</td><td>—</td><td>—</td>
+      {% else %}
+      <td colspan="5"><span class="muted">sin consola</span></td>
+      {% endif %}
+      <td>{{ {'pending': 'se agregará', 'added': 'agregado', 'invalid': 'error', 'duplicate': 'duplicado', 'conflict': 'conflicto', 'rejected': 'descartado'}[r.status] if r.data.get('action') != 'update' else 'nodo existente' }}{% if r.problem %} <span class="small">{{ r.problem }}</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
 <section class="card table-wrap">
   <table class="table compact">
     <thead><tr><th>Línea</th><th>IP gestión</th><th>IP safe</th><th>Nodo</th><th>Sitio</th><th>Tipo</th><th>Rol</th><th>Pista</th><th>Perfil SNMP</th><th>Resultado</th></tr></thead>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -32,6 +33,7 @@ from ztnms.core.models import (
     ImportUpload,
     MonitoringPolicy,
     Node,
+    NodeCandidate,
     Site,
     SnmpCredential,
 )
@@ -46,6 +48,7 @@ from ztnms.web.audit import audit_action, snap_node
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 log = get_logger("ztnms.discovery")
+_CONSOLE_KEYS = ("console_server", "console_port", "console_credential_id", "console_expected_name")
 Adder = Annotated[auth.SessionInfo, Depends(require_permission("discovery.add_node"))]
 
 pages = APIRouter()
@@ -199,55 +202,79 @@ async def new_node_cli_preview(
 
 @pages.get("/nodes/new/console-preview")
 async def new_node_console_preview(
-    request: Request, db: DB, info: Adder, console_server: str = ""
+    request: Request,
+    db: DB,
+    info: Adder,
+    console_server: str = "",
+    console_protocol: str = "",
 ) -> Response:
     if get_state(request).modules.get("cli") is None:
         raise HTTPException(404)
     update_routes.require_edit(request, info)
+    wanted = console_server.strip()[:253]
+    plan, problem = None, ""
+    if wanted:
+        try:
+            plan = console_inv.plan_server(
+                await console_inv.all_servers(db),
+                wanted,
+                protocol=console_protocol,
+                # the preview only says what would happen: the SSH credential is checked on save
+                server_credential_id=0,
+                may_register=update_routes.can_set_console_name(request, info),
+            )
+        except console_inv.ConsoleError as exc:
+            problem = str(exc)
     return render(
         request,
         "discovery/_new_node_console_preview.html",
         info,
-        wanted=console_server.strip()[:253],
-        found=await console_inv.find_servers(db, console_server[:253]),
+        wanted=wanted,
+        plan=plan,
+        problem=problem,
     )
 
 
 async def _new_console(
     request: Request, db: Any, info: auth.SessionInfo, node: Node, form: dict[str, str]
-) -> list[tuple[str, str, dict[str, Any]]]:
+) -> list[tuple[str, str, str, int, dict[str, Any]]]:
     """The optional SAFE console of a new node, with the node page's permissions and rules.
     Returns the audit records to leave. Nothing here opens a connection."""
-    server_text, port, credential, name = (
-        form.get(k, "").strip()
-        for k in (
-            "console_server",
-            "console_port",
-            "console_credential_id",
-            "console_expected_name",
-        )
-    )
+    server_text, port, credential, name = (form.get(k, "").strip() for k in _CONSOLE_KEYS)
     if not any((server_text, port, credential, name)):
         return []
     if get_state(request).modules.get("cli") is None:
         raise console_inv.ConsoleError("La consola SAFE necesita el módulo CLI activo.")
     update_routes.require_edit(request, info)
-    if name and not update_routes.can_set_console_name(request, info):
+    admin = update_routes.can_set_console_name(request, info)
+    if name and not admin:
         raise HTTPException(403, node_update.NAME_NEEDS_ADMIN)
-    audits: list[tuple[str, str, dict[str, Any]]] = []
+    audits: list[tuple[str, str, str, int, dict[str, Any]]] = []
     if server_text or port or credential:
         if not server_text:
-            raise console_inv.ConsoleError("Elija el servidor de consolas de la línea.")
-        found = await console_inv.find_servers(db, server_text)
-        if len(found) != 1:
-            raise console_inv.ConsoleError(
-                f"«{server_text}» coincide con varios servidores de consolas: escriba su nombre."
-                if found
-                else f"No hay un servidor de consolas con el nombre o la IP «{server_text}»."
-            )
-        await console_inv.assign(db, node, found[0].id, port, _opt_int(credential))
+            raise console_inv.ConsoleError("Indique el servidor de consolas de la línea.")
+        console_inv.parse_port(port)
+        plan = console_inv.plan_server(
+            await console_inv.all_servers(db),
+            server_text,
+            protocol=form.get("console_protocol", ""),
+            server_credential_id=console_inv.parse_id(form.get("console_server_credential_id")),
+            may_register=admin,
+            name=form.get("console_server_name", ""),
+        )
+        server_id = plan.server_id
+        if server_id is None:
+            server = await console_inv.register(db, plan)
+            server_id = server.id
+            audits.append(
+                ("console_server.save",
+                 f"Servidor {server.name} registrado al agregar un nodo",
+                 "console_server", server.id, {"host": server.host, "method": server.method})
+            )  # fmt: skip
+        await console_inv.assign(db, node, server_id, port, console_inv.parse_id(credential))
         audits.append(
-            ("node.console_line", "línea de consola SAFE", {
+            ("node.console_line", f"Nodo {node.mgmt_ip}: línea de consola SAFE al agregarlo",
+             "node", node.id, {
                 "console_server_id": node.console_server_id,
                 "console_port": node.console_port,
                 "console_credential_id": node.console_credential_id,
@@ -256,8 +283,9 @@ async def _new_console(
     if name:
         await console_inv.set_expected_name(db, node, name)
         audits.append(
-            ("node.console_expected_name", "nombre esperado en la consola SAFE",
-             {"console_expected_name": node.console_expected_name})
+            ("node.console_expected_name",
+             f"Nodo {node.mgmt_ip}: nombre esperado en la consola SAFE al agregarlo",
+             "node", node.id, {"console_expected_name": node.console_expected_name})
         )  # fmt: skip
     return audits
 
@@ -267,6 +295,8 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
     try:
         async with db.begin_nested():
+            if any(form.get(k, "").strip() for k in _CONSOLE_KEYS):
+                await console_inv.lock_lines(db)
             cred_id = _opt_int(form.get("snmp_credential_id"))
             if form.get("community") and cred_id is None:
                 # The usual flow (v2c): typing only the community creates a reusable profile.
@@ -334,11 +364,10 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
         summary=f"Nodo {node.mgmt_ip} agregado (incorporación en cola: {', '.join(queued)})",
         after=snap_node(node),
     )
-    for action, what, after in console_audits:
+    for action, what, kind, object_id, after in console_audits:
         await audit_action(
-            request, db, action, object_type="node", object_id=node.id,
-            summary=f"Nodo {node.mgmt_ip}: {what} al agregarlo", after=after,
-        )  # fmt: skip
+            request, db, action, object_type=kind, object_id=object_id, summary=what, after=after
+        )
     await db.commit()
     log.info("node_added", by=info.user.id, node_id=node.id, stages=queued)
     return RedirectResponse(f"/inventory/nodes/{node.id}?added=1", status_code=303)
@@ -630,6 +659,7 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
     up = await db.get(ImportUpload, upload_id)
     if up is None:
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
+    _own(info, up.user_id)
     if _mode_of(request.query_params) == "update":
         update_routes.require_edit(request, info)
         return _update_map_page(request, info, up, form=dict(request.query_params))
@@ -659,6 +689,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
     up = await db.get(ImportUpload, upload_id)
     if up is None:
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
+    _own(info, up.user_id)
     if _mode_of(form) == "update":
         form["posted"] = "1"
         try:
@@ -682,7 +713,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
     try:
         async with db.begin_nested():
             batch, summary = await candidates.preview_mapped(
-                db, upload_id, options, user_id=info.user.id
+                db, upload_id, _with_console(request, info, options), user_id=info.user.id
             )
     except candidates.CandidateError as exc:
         return render(
@@ -807,7 +838,7 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
     try:
         async with db.begin_nested():
             batch, summary = await candidates.preview_mapped(
-                db, upload_id, options, user_id=info.user.id
+                db, upload_id, _with_console(request, info, options), user_id=info.user.id
             )
     except candidates.CandidateError as exc:
         await db.rollback()
@@ -821,6 +852,39 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
     return RedirectResponse(
         f"/m/discovery/bulk/{batch}?mode={options.mode}&discover={int(options.discover)}",
         status_code=303,
+    )
+
+
+def _own(info: auth.SessionInfo, created_by: int | None) -> None:
+    """A load being prepared belongs to who made it (an administrator may also act on it)."""
+    if (
+        created_by is not None
+        and created_by != info.user.id
+        and not (UserRole(info.user.role).at_least(UserRole.ADMIN))
+    ):
+        raise HTTPException(403, "Esta carga la preparó otro usuario.")
+
+
+async def _own_batch(db: Any, info: auth.SessionInfo, batch: str) -> None:
+    owner = (
+        await db.execute(
+            select(NodeCandidate.created_by).where(NodeCandidate.batch == batch).limit(1)
+        )
+    ).scalar_one_or_none()
+    _own(info, owner)
+
+
+def _with_console(
+    request: Request, info: auth.SessionInfo, options: candidates.ImportOptions
+) -> candidates.ImportOptions:
+    state = get_state(request)
+    role = UserRole(info.user.role)
+    return replace(
+        options,
+        console_active=state.modules.get("cli") is not None,
+        can_assign_console=role.at_least(state.permissions["core.inventory.edit"]),
+        can_register_console=update_routes.can_set_console_name(request, info),
+        can_name_console=update_routes.can_set_console_name(request, info),
     )
 
 
@@ -862,6 +926,7 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
     rows = await candidates.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
+    _own(info, rows[0].created_by)
     if rows[0].source == node_update.SOURCE:  # an update of existing nodes has its own preview
         update_routes.require_edit(request, info)
         return await update_routes.preview_page(request, db, info, batch, rows)
@@ -887,6 +952,7 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
         batch=batch,
         rows=shown[(page - 1) * per_page : page * per_page],
         counts=candidates.counts(rows),
+        console_columns=any((r.data or {}).get("console") for r in rows),
         mapped=mapped,
         summary=candidates.import_summary(rows) if mapped else {},
         status_filter=qp.get("status", ""),
@@ -1503,9 +1569,9 @@ def _preview_url(batch: str, form: dict[str, str], **extra: str) -> str:
 async def bulk_row_site(request: Request, db: DB, info: Adder, batch: str, row_id: int) -> Response:
     """Correct the site of one row of the preview (the result of the file's column, the nomenclature
     rules or the batch default is shown there and can be changed before confirming)."""
-    from ztnms.core.models import NodeCandidate
 
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    await _own_batch(db, info, batch)
     row = await db.get(NodeCandidate, row_id)
     if (
         row is None
@@ -1532,6 +1598,7 @@ async def bulk_row_site(request: Request, db: DB, info: Adder, batch: str, row_i
 @pages.post("/bulk/{batch}/sites", dependencies=[CSRF])
 async def bulk_rows_site(request: Request, db: DB, info: Adder, batch: str) -> Response:
     """Give one site to every row of the preview that has none."""
+    await _own_batch(db, info, batch)
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
     rows = [
         r
@@ -1561,6 +1628,12 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     rows = await candidates.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
+    _own(info, rows[0].created_by)
+    consoles = any(
+        (row.data or {}).get("console") for row in rows if row.status == candidates.Status.PENDING
+    )
+    if consoles and get_state(request).modules.get("cli") is None:
+        raise HTTPException(400, "La consola SAFE necesita el módulo CLI activo.")
     # how the batch is incorporated (the buttons of the preview):
     #   review (default)  discover and keep the catalog; nothing new is activated until the operator
     #                     chooses what to monitor on the batch screen;
@@ -1674,6 +1747,7 @@ async def bulk_discard(request: Request, db: DB, info: Adder, batch: str) -> Res
 
     from ztnms.core.models import BatchCustomItem
 
+    await _own_batch(db, info, batch)
     n = await candidates.reject(db, batch, user_id=info.user.id)
     await db.execute(sql_delete(BatchCustomItem).where(BatchCustomItem.batch == batch))
     dropped = await candidates.drop_batch_drafts(db, batch)  # its thresholds never took effect

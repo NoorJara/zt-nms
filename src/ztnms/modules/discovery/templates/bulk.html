@@ -52,6 +52,7 @@
 <p class="muted small">Cada fila requiere una IP de gestión. El sitio puede venir en el archivo o derivarse con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (por ejemplo <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>). Si el sitio indicado no existe, se crea al confirmar.</p>
 <ul class="muted small">
   <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen y los nodos traen su sitio, va directo a la vista previa; si no, le deja asignarlas.</li>
+  <li><strong>Consola SAFE (opcional):</strong> <code>servidor_consola</code>, <code>puerto_linea</code>, <code>protocolo_consola</code>, <code>credencial_safe</code>. Una misma planilla puede mezclar nodos con y sin consola; se crea al confirmar y no abre ninguna sesión.</li>
   <li>Sin encabezado, el orden es: <code>{{ columns | join(', ') }}</code> (<code>sitio</code> es el nemónico; también se acepta el nombre).</li>
 </ul>
 </details>

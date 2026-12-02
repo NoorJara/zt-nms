@@ -19,11 +19,14 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import audit, monpolicy, nemonico_rules, pops
 from ztnms.core import cli_credentials as pool
+from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
-from ztnms.core import monpolicy, nemonico_rules, pops
 from ztnms.core.models import (
+    AppUser,
     CliCredential,
+    ConsoleServer,
     ImportUpload,
     Node,
     NodeCandidate,
@@ -31,6 +34,7 @@ from ztnms.core.models import (
     Site,
     SnmpCredential,
 )
+from ztnms.core.roles import UserRole
 from ztnms.core.xlsx_reader import Sheet
 
 MAX_LINES = 5000
@@ -181,7 +185,23 @@ TARGETS: dict[str, str] = {
     "cred_cli_alt": "Credencial CLI de respaldo (nombre)",
     "protocolo": "Protocolo CLI (ssh, telnet, ninguno)",
     "categorias": "Categorías a monitorear",
+    "consola_servidor": "Consola SAFE: servidor de consolas (nombre o IP)",
+    "consola_puerto": "Consola SAFE: puerto TCP de la línea",
+    "consola_protocolo": "Consola SAFE: protocolo (telnet o ssh)",
+    "consola_credencial": "Consola SAFE: credencial del equipo (nombre guardado)",
+    "consola_servidor_credencial": "Consola SAFE: credencial del servidor SSH (nombre guardado)",
+    "consola_nombre": "Consola SAFE: nombre exacto esperado en el prompt",
 }
+CONSOLE_COLUMNS = {
+    "consola_servidor": ("servidor_consola", "servidor consola", "servidor de consolas",
+                         "consola_servidor", "console_server"),
+    "consola_puerto": ("puerto_linea", "puerto linea", "puerto_consola", "linea_consola",
+                       "console_port"),
+    "consola_protocolo": ("protocolo_consola", "protocolo consola"),
+    "consola_credencial": ("credencial_safe", "credencial safe"),
+    "consola_servidor_credencial": ("credencial_servidor_consola",),
+    "consola_nombre": ("nombre_prompt", "nombre prompt", "prompt_esperado"),
+}  # fmt: skip
 _GUESS = {
     "ip": (
         *("ip", "ip_noc", "mgmt_ip", "ip_gestion", "ip gestion", "ip de gestión", "address"),
@@ -225,6 +245,7 @@ _GUESS = {
     "protocolo": ("protocolo", "protocolo_cli", "metodo_cli"),
     "categorias": ("categorias_monitoreo", "categorias", "categorías"),
 }
+_GUESS.update(CONSOLE_COLUMNS)
 GUESS_NAMES = (
     _GUESS  # public alias: other import flows (core.node_update) recognise the same headers
 )
@@ -254,6 +275,119 @@ class ImportOptions:
         False  # replace the coordinates a POP already has (shown in the preview)
     )
     mapping: dict[str, int] = field(default_factory=dict)  # target -> column index
+    # SAFE console: what whoever asks for the preview may do (checked again when it is applied)
+    console_active: bool = False
+    can_assign_console: bool = False
+    can_register_console: bool = False
+    can_name_console: bool = False
+
+
+class _ConsolePlanner:
+    """The console cells of a new-node sheet: which server each row means (registered or to be
+    registered once), and who already has each line."""
+
+    def __init__(
+        self,
+        options: ImportOptions,
+        servers: list[ConsoleServer],
+        cli_creds: dict[str, int],
+        taken: dict[tuple[str, int], list[str]],
+    ) -> None:
+        self.options, self.cli_creds, self.taken = options, cli_creds, taken
+        self.servers: list[ConsoleServer | console_inv.ServerPlan] = list(servers)
+
+    def row(
+        self, row: list[str], mapping: dict[str, int], problems: list[str]
+    ) -> dict[str, Any] | None:
+        cells = {k: _cell(row, mapping, k) for k in CONSOLE_COLUMNS}
+        if not any(cells.values()):
+            return None
+        data: dict[str, Any] = {
+            "server_text": cells["consola_servidor"],
+            "port_text": cells["consola_puerto"],
+            "protocol_text": cells["consola_protocolo"],
+        }
+        o = self.options
+        if not o.console_active:
+            problems.append("la consola SAFE necesita el módulo CLI activo")
+            return data
+        if not o.can_assign_console:
+            problems.append("su usuario no puede asignar consolas")
+            return data
+        server_text, port_text = cells["consola_servidor"], cells["consola_puerto"]
+        name = cells["consola_nombre"]
+        try:
+            if name and not o.can_name_console:
+                raise console_inv.ConsoleError(NAME_NEEDS_ADMIN)
+            expected = console_inv.parse_expected_name(name)
+            if not server_text and not port_text:
+                if cells["consola_credencial"] or cells["consola_protocolo"]:
+                    raise console_inv.ConsoleError("indique servidor y puerto de la línea")
+                return {**data, "expected_name": expected}
+            if not server_text or not port_text:
+                raise console_inv.ConsoleError("la línea necesita servidor y puerto")
+            port = console_inv.parse_port(port_text)
+            server_cred = self._credential(cells["consola_servidor_credencial"])
+            plan = console_inv.plan_server(
+                self.servers,
+                server_text,
+                protocol=cells["consola_protocolo"],
+                server_credential_id=server_cred,
+                may_register=o.can_register_console,
+            )
+            credential = self._credential(cells["consola_credencial"])
+        except console_inv.ConsoleError as exc:
+            problems.append(f"consola: {exc}")
+            return data
+        planned_before = plan.create and any(
+            isinstance(s, console_inv.ServerPlan) and s.name == plan.name for s in self.servers
+        )
+        if plan.create and not planned_before:
+            self.servers.append(plan)
+        return {
+            **data,
+            "port": port,
+            "name": plan.name,
+            "host": plan.host,
+            "method": plan.method,
+            "create": plan.create,
+            "first": plan.create and not planned_before,
+            "server_credential_id": plan.credential_id if plan.create else None,
+            "credential_id": credential,
+            "credential": cells["consola_credencial"],
+            "expected_name": expected,
+        }
+
+    def _credential(self, name: str) -> int | None:
+        if not name:
+            return None
+        found = self.cli_creds.get(name.lower())
+        if found is None:
+            raise console_inv.ConsoleError(f"la credencial «{name}» no existe")
+        return found
+
+    def flag_lines(self, out: list[dict[str, Any]]) -> None:
+        """A line that another node has, or that two rows of the file ask for: those rows wait."""
+        wanted: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        for o in out:
+            console = o["data"].get("console") or {}
+            if o["status"] == Status.PENDING and console.get("host"):
+                wanted.setdefault((console["host"].lower(), console["port"]), []).append(o)
+        for (host, port), rows in wanted.items():
+            held = self.taken.get((host, port))
+            if held:
+                why = f"ya está asignada a {', '.join(held)}"
+            elif len(rows) > 1:
+                lines = ", ".join(str(r["line_no"]) for r in rows[:6])
+                why = f"la piden varias filas (líneas {lines})"
+            else:
+                continue
+            for o in rows:
+                o["status"] = Status.CONFLICT
+                o["problem"] = f"consola: la línea {port} de {host} {why}"
+
+
+NAME_NEEDS_ADMIN = "El nombre esperado en el prompt solo lo configura un administrador."
 
 
 def guess_mapping(columns: list[str]) -> dict[str, int]:
@@ -337,6 +471,17 @@ async def preview_mapped(
             )
         )
     }
+    taken: dict[tuple[str, int], list[str]] = {}
+    servers = await console_inv.all_servers(db)
+    by_server = {s.id: s for s in servers}
+    for node in (
+        await db.execute(select(Node).where(Node.console_server_id.is_not(None)))
+    ).scalars():
+        server = by_server.get(node.console_server_id or 0)
+        if server is not None and node.console_port is not None:
+            line_id = (server.host.lower(), node.console_port)
+            taken.setdefault(line_id, []).append(str(node.shown_name or node.mgmt_ip))
+    consoles = _ConsolePlanner(options, servers, cli_creds, taken)
     batch = str(uuid.uuid4())
     seen: dict[str, int] = {}
     out: list[dict[str, Any]] = []
@@ -448,6 +593,21 @@ async def preview_mapped(
             else ([] if raw_cats else list(options.default_rules))  # else the batch's table
         )
         notes += cat_notes
+        console: dict[str, Any] | None = None
+        if options.mode == "nodes":
+            cell_ip = _cell(row, mapping, "ip")
+            try:
+                known = inv.normalize_ip(cell_ip) in existing or inv.normalize_ip(cell_ip) in seen
+            except inv.InventoryError:
+                known = False
+            if known:  # nodes that exist get their console in «Actualizar nodos existentes»
+                if any(_cell(row, mapping, k) for k in CONSOLE_COLUMNS):
+                    notes.append(
+                        "la consola de esta fila se ignora: el nodo ya existe o está repetido "
+                        "(use «Actualizar nodos existentes»)"
+                    )
+            else:
+                console = consoles.row(row, mapping, problems)
         key = nem or ""
         if nem and pop_site is None:
             new_pops.add(nem)
@@ -547,12 +707,14 @@ async def preview_mapped(
                     "rules": monitor_rules,
                     "policy_id": options.policy_id,
                     "notes": notes,
+                    "console": console,
                 },
                 "status": status,
                 "problem": "; ".join(problems) or None,
                 "created_by": user_id,
             }
         )
+    consoles.flag_lines(out)
     for i in range(0, len(out), CHUNK):
         await db.execute(insert(NodeCandidate), out[i : i + CHUNK])
     sha, size = upload.sha256, upload.size_bytes
@@ -629,14 +791,92 @@ async def set_row_site(db: AsyncSession, row: NodeCandidate, code: str) -> None:
 
 
 async def confirm_rows(
-    db: AsyncSession, rows: list[NodeCandidate], *, user_id: int | None
+    db: AsyncSession,
+    rows: list[NodeCandidate],
+    *,
+    user_id: int | None,
+    console_active: bool = True,
 ) -> list[Node]:
     """Confirm one chunk of pending candidates of a mapped import (used by the background job)."""
-    return await _confirm_import(db, rows, user_id=user_id, now=datetime.now(UTC))
+    return await _confirm_import(
+        db, rows, user_id=user_id, now=datetime.now(UTC), console_active=console_active
+    )
+
+
+async def _create_console(
+    db: AsyncSession,
+    node: Node,
+    data: dict[str, Any],
+    batch: str,
+    user: AppUser | None,
+    console_active: bool,
+) -> None:
+    """The console of a node being created: permissions, module and conflicts are those of NOW,
+    not of the preview. A failure leaves the whole row uncreated."""
+    if not console_active:
+        raise console_inv.ConsoleError("el módulo CLI ya no está activo")
+    role = UserRole(user.role) if user is not None and user.active else None
+    if role is None or not role.at_least(UserRole.OPERATOR):
+        raise console_inv.ConsoleError("quien confirmó ya no puede asignar consolas")
+    admin = role.at_least(UserRole.ADMIN)
+    assert user is not None  # noqa: S101
+    actor = audit.Actor(user.id, user.username)
+
+    async def leave(
+        action: str, kind: str, object_id: int, summary: str, after: dict[str, Any]
+    ) -> None:
+        await audit.record(
+            db, actor, action, object_type=kind, object_id=object_id, summary=summary,
+            after={**after, "batch": batch},
+        )  # fmt: skip
+
+    if data.get("host"):
+        plan = console_inv.plan_server(
+            await console_inv.all_servers(db),
+            data["server_text"],
+            protocol=data["method"],
+            server_credential_id=data.get("server_credential_id"),
+            may_register=admin and bool(data.get("create")),
+        )
+        server_id = plan.server_id
+        if server_id is None:
+            server = await console_inv.register(db, plan)
+            server_id = server.id
+            await leave(
+                "console_server.save", "console_server", server.id,
+                f"Servidor de consolas {server.name} ({server.method}) registrado al importar",
+                {"host": server.host, "method": server.method},
+            )  # fmt: skip
+        elif plan.host.lower() != str(data["host"]).lower():
+            raise console_inv.ConsoleError("el servidor cambió desde la vista previa")
+        await console_inv.assign(db, node, server_id, data["port"], data.get("credential_id"))
+        await leave(
+            "node.console_line", "node", node.id,
+            f"Nodo {node.mgmt_ip}: línea de consola SAFE al importarlo",
+            {
+                "console_server_id": node.console_server_id,
+                "console_port": node.console_port,
+                "console_credential_id": node.console_credential_id,
+            },
+        )  # fmt: skip
+    if data.get("expected_name"):
+        if not admin:
+            raise console_inv.ConsoleError(NAME_NEEDS_ADMIN)
+        await console_inv.set_expected_name(db, node, data["expected_name"])
+        await leave(
+            "node.console_expected_name", "node", node.id,
+            f"Nodo {node.mgmt_ip}: nombre esperado en la consola SAFE al importarlo",
+            {"console_expected_name": node.console_expected_name},
+        )  # fmt: skip
 
 
 async def _confirm_import(
-    db: AsyncSession, rows: list[NodeCandidate], *, user_id: int | None, now: datetime
+    db: AsyncSession,
+    rows: list[NodeCandidate],
+    *,
+    user_id: int | None,
+    now: datetime,
+    console_active: bool = True,
 ) -> list[Node]:
     """Create/update POPs and nodes of the pending candidates of a mapped import."""
     by_nem: dict[str, Site] = {
@@ -645,6 +885,9 @@ async def _confirm_import(
         if s.nemonico
     }
     created: list[Node] = []
+    user = await db.get(AppUser, user_id) if user_id is not None else None
+    if any((r.data or {}).get("console") for r in rows):
+        await console_inv.lock_lines(db)  # before any node row
 
     async def ensure_pop(data: dict[str, Any]) -> Site | None:
         nem = data.get("nemonico")
@@ -710,8 +953,16 @@ async def _confirm_import(
                         if data.get("name"):  # the imported name is the operator's: it goes in
                             node.display_name = str(data["name"])[:255]  # ``display_name``, which
                             # discovery never overwrites (it keeps the device's sysName apart)
+                        if data.get("console"):
+                            await _create_console(
+                                db, node, data["console"], cand.batch, user, console_active
+                            )
                         created.append(node)
                     cand.node_id = node.id
+        except console_inv.ConsoleError as exc:
+            cand.status = Status.CONFLICT
+            cand.problem = f"consola: {exc}"[:300]
+            continue
         except (inv.InventoryError, pops.PopError, ValueError) as exc:
             cand.status = Status.DUPLICATE if "Ya existe" in str(exc) else Status.INVALID
             cand.problem = str(exc)

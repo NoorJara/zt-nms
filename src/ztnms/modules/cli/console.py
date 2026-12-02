@@ -34,6 +34,7 @@ import structlog
 from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from ztnms.core import console as console_inv
 from ztnms.core import ssh_hostkeys
 from ztnms.core.audit import Actor, record
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
@@ -319,6 +320,13 @@ async def run_keys(
         raise ConsoleNotConfiguredError("El servidor de consolas del nodo ya no existe.")
     for key in keys:
         spec.check_use(key, "live")
+    shared = await console_inv.holders(db, server.host, int(node.console_port), except_node=node.id)
+    if shared:
+        who = ", ".join(str(n.shown_name or n.mgmt_ip) for n, _s in shared)
+        raise ConsoleNotConfiguredError(
+            f"Conflicto: esta línea ({server.host}:{node.console_port}) también está asignada a "
+            f"{who}. No se abre hasta resolverlo en la ficha."
+        )
     box = SecretBox(settings.secret_key)
     port = int(node.console_port)
     via = via_words(server, port)

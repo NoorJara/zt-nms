@@ -174,7 +174,7 @@ def test_sheet_preview_apply_conflicts_and_second_import(settings: Settings) -> 
             )
             batch, page = _upload(c, token, conflicts, fields)
             shown = _text(page)
-            assert f"de «{SERVER}» ya está asignada a K-UNO" in shown
+            assert "de 198.18.0.20 ya está asignada a K-UNO" in shown
             assert "la piden varios nodos" in shown
             assert "consolas distintas a este nodo" in shown
             assert "Completa datos" in shown

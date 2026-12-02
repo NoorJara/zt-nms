@@ -125,6 +125,7 @@ async def run_job(
     *,
     concurrency: int,
     poll_s: float = POLL_S,
+    console_active: bool = True,
 ) -> None:
     """Run (or resume) one job to its end."""
     # phase 1: POPs and nodes, chunk by chunk
@@ -162,7 +163,9 @@ async def run_job(
                 job.heartbeat_at = datetime.now(UTC)
                 await db.commit()
                 break
-            created = await candidates.confirm_rows(db, rows, user_id=job.user_id)
+            created = await candidates.confirm_rows(
+                db, rows, user_id=job.user_id, console_active=console_active
+            )
             job.done += len(rows)
             job.nodes_created += len(created)
             job.heartbeat_at = datetime.now(UTC)
@@ -253,7 +256,11 @@ async def import_job_worker(ctx: WorkerContext, modules: LoadedModules) -> None:
         log.info("import_job_started", job_id=job_id)
         try:
             await run_job(
-                ctx.db, job_id, stages, concurrency=ctx.settings.import_discovery_concurrency
+                ctx.db,
+                job_id,
+                stages,
+                concurrency=ctx.settings.import_discovery_concurrency,
+                console_active=modules.get("cli") is not None,
             )
         except Exception as exc:
             log.warning("import_job_failed", job_id=job_id, error=type(exc).__name__)

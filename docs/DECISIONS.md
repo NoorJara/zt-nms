@@ -1955,3 +1955,14 @@ Etapa 1 de la consola SAFE (completa ADR-094). Solo desarrollo y laboratorio; mi
 - **Auditoría:** `node.console_line` y `node.console_expected_name`, como en la ficha, con el lote.
 - **Sin conexiones:** guardar e importar no abren sesiones de consola. Un diagnóstico automático de una alarma posterior sí usa la línea con su credencial (ADR-095).
 - **Límites:** no hay restricción única en la base (SEC-07 sigue abierto); un servidor cuyo nombre es la dirección de otro se resuelve por nombre.
+
+## ADR-101 — Consola SAFE en los tres flujos; una línea es dirección y puerto (2026-12-02, en desarrollo y en revisión; ajusta ADR-100; migración 0043)
+- **Identidad de la línea:** (dirección del servidor, puerto TCP), cualquiera sea el registro. Lo comprueban `core.console` y un disparador de la base **solo en los cambios**: los conflictos que ya existan no impiden migrar.
+- **Conflicto existente:** se muestra en la ficha y en «Consolas SAFE», la línea **no se abre** y lo resuelve una persona quitando la línea en la ficha. No se decide solo.
+- **Orden de bloqueos:** todo el que escribe líneas toma el bloqueo consultivo antes de bloquear filas de nodos.
+- **Servidor nuevo desde el alta o la importación:** solo con `cli.manage`; Telnet si no se indica otro; SSH exige la credencial del servidor. «Actualizar nodos existentes» no registra servidores. Un nombre mal escrito en un alta de administrador registraría un servidor con ese nombre: la vista previa lo dice («se creará»).
+- **Importar nodos nuevos:** columnas de consola en la plantilla y el mapeo; se crean al confirmar, revalidando permisos, módulo y conflictos; una fila cuya consola falla no crea su nodo. Para nodos que ya existen la consola de la fila se ignora y se dice.
+- **Vista previa:** una celda de consola vacía no pide nada ni entra en conflicto; con consola, el nombre del nodo debe coincidir exacto; con un servidor no identificado se muestra lo pedido.
+- **Cargas:** las actúa quien las preparó o un administrador.
+- **Límites:** un nombre DNS y su IP no se reconocen como el mismo destino; los hallazgos de diagnóstico y correlación de `9b6049b` siguen abiertos (otra ronda).
+

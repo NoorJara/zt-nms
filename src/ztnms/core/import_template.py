@@ -31,6 +31,12 @@ COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("region", "no", "Región del sitio."),
     ("comuna", "no", "Comuna del sitio."),
     ("direccion_sitio", "no", "Dirección del sitio."),
+    ("servidor_consola", "no", "Consola SAFE: nombre o IP del servidor de consolas (no es la IP safe). Si no está registrado, un administrador lo registra al confirmar."),
+    ("puerto_linea", "no", "Consola SAFE: puerto TCP de la línea (p. ej. 2001). Va junto con servidor_consola."),
+    ("protocolo_consola", "no", "Consola SAFE: telnet o ssh. Vacío = el del servidor registrado; telnet si es nuevo."),
+    ("credencial_safe", "no", "Consola SAFE: nombre de una credencial guardada. Vacío = pendiente de credencial SAFE."),
+    ("credencial_servidor_consola", "no", "Consola SAFE: credencial guardada del servidor, solo para un servidor SSH nuevo."),
+    ("nombre_prompt", "no", "Consola SAFE: nombre exacto esperado en el prompt (solo administradores)."),
 )  # fmt: skip
 
 HEADER = tuple(c for c, _r, _d in COLUMNS)

@@ -12,6 +12,11 @@
   <span class="badge-err" title="Telnet viaja en texto plano">texto plano</span>.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">Cambios guardados.</p>{% endif %}
+{% if conflicts %}<div class="alert error" role="alert" id="console-conflicts">
+  <p><strong>Líneas asignadas a más de un nodo.</strong> No se abren hasta que, en la ficha, se quite la línea a quien no corresponda.</p>
+  <ul>{% for held in conflicts %}<li>{{ held[0][1].host }}:{{ held[0][0].console_port }} —
+    {% for n, s in held %}<a href="/inventory/nodes/{{ n.id }}#consola">{{ n.shown_name or n.mgmt_ip }}</a> (servidor «{{ s.name }}»){{ ', ' if not loop.last }}{% endfor %}</li>{% endfor %}</ul>
+</div>{% endif %}
 <section class="card">
   <h2>Nuevo servidor</h2>
   <form method="post" action="/m/cli/consoles" class="row">

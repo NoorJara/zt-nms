@@ -34,6 +34,17 @@ def require_edit(request: Request, info: auth.SessionInfo) -> None:
         )
 
 
+def _own(info: auth.SessionInfo, rows: list[Any]) -> None:
+    """A load belongs to who prepared it (an administrator may also act on it)."""
+    owner = rows[0].created_by if rows else None
+    if (
+        owner is not None
+        and owner != info.user.id
+        and not (UserRole(info.user.role).at_least(UserRole.ADMIN))
+    ):
+        raise HTTPException(403, "Esta carga la preparó otro usuario.")
+
+
 def can_set_console_name(request: Request, info: auth.SessionInfo) -> bool:
     """The permission of the node page for the expected name (``cli.manage``)."""
     needed = get_state(request).permissions.get("cli.manage")
@@ -128,6 +139,18 @@ async def preview_page(
 @update_pages.post("/bulk/{batch}/update/confirm", dependencies=[CSRF])
 async def update_confirm(request: Request, db: DB, info: Editor, batch: str) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    rows = await node_update.batch_rows(db, batch)
+    _own(info, rows)
+    if get_state(request).modules.get("cli") is None and any(
+        c["field"] in node_update.CONSOLE_FIELDS
+        for r in rows
+        if r.status == candidates.Status.PENDING
+        for c in (r.data or {}).get("changes") or []
+    ):
+        message = "La consola SAFE necesita el módulo CLI activo: no se aplicó nada."
+        return RedirectResponse(
+            f"/m/discovery/bulk/{batch}?mode=update&error={quote(message)}", status_code=303
+        )
     try:
         async with db.begin_nested():
             res = await node_update.confirm(
@@ -196,6 +219,7 @@ async def update_discard(request: Request, db: DB, info: Editor, batch: str) -> 
     rows = await node_update.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
+    _own(info, rows)
     n = 0
     for r in rows:
         if r.status != candidates.Status.ADDED:

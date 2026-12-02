@@ -1,9 +1,9 @@
-ip_gestion,ip_safe,sitio,nodo,tipo_nodo,latitud,longitud,credencial_snmp_primaria,credencial_snmp_respaldo,credencial_cli_primaria,credencial_cli_respaldo,protocolo,categorias_monitoreo,rol,vendor,modelo,nombre_sitio,tipo_sitio,region,comuna,direccion_sitio
-172.31.10.110,,TXL01,PE-RAN-LAB1,PE,-33.4372,-70.6506,lab-huawei,,lab-cli,,ssh,,PE,Huawei,NE8000 M8,TXL01 POP de agregación (lab),POP,,,
-172.31.10.111,,TXL02,PE-RAN-LAB2,PE,-33.512,-70.756,lab-huawei,,lab-cli,,ssh,,PE,Huawei,NE40E-X8A,TXL02 Radio Estación PE-RAN (lab),RE,,,
-172.31.10.112,,TXL01,R6K-LAB-TXL01,R6K,-33.4372,-70.6506,lab-ericsson,,,,ninguno,,agregacion,Ericsson,Router 6672,TXL01 POP de agregación (lab),POP,,,
-172.31.10.113,,TXL03,CSG-ATN-LAB-TXL03,ATN,-33.402,-70.574,lab-huawei,,lab-cli,,ssh,,acceso,Huawei,ATN 910C-B,TXL03 Acceso ATN (lab),RE,,,
-172.31.10.114,,TXL04,CSG-ACSR-LAB-TXL04,ACSR,-33.365,-70.52,lab-huawei,,lab-cli,,ssh,,acceso,Huawei,ACSR-LAB,TXL04 Acceso ACSR (lab),RE,,,
-172.31.10.115,,TXL05,RC-SW-LAB-TXL05,OTRO,-33.33,-70.47,lab-raisecom,,lab-cli,,ssh,,transporte,Raisecom,RAX711-C-R,TXL05 Transporte (lab),RE,,,
-172.31.10.116,,TXL05,MW-TN-LAB-TXL05,OTRO,-33.33,-70.47,lab-ericsson,,,,ninguno,,transporte,Ericsson,MINI-LINK TN,TXL05 Transporte (lab),RE,,,
-172.31.10.117,,TXL06,CSG-ATN-AISLADO-TXL06,ATN,-33.61,-70.59,lab-huawei,,lab-cli,,ssh,,acceso,Huawei,ATN 910C-B,TXL06 Nodo aislado (lab),RE,,,
+ip_gestion,ip_safe,sitio,nodo,tipo_nodo,latitud,longitud,credencial_snmp_primaria,credencial_snmp_respaldo,credencial_cli_primaria,credencial_cli_respaldo,protocolo,categorias_monitoreo,rol,vendor,modelo,nombre_sitio,tipo_sitio,region,comuna,direccion_sitio,servidor_consola,puerto_linea,protocolo_consola,credencial_safe,credencial_servidor_consola,nombre_prompt
+172.31.10.110,,TXL01,PE-RAN-LAB1,PE,-33.4372,-70.6506,lab-huawei,,lab-cli,,ssh,,PE,Huawei,NE8000 M8,TXL01 POP de agregación (lab),POP,,,,,,,,,
+172.31.10.111,,TXL02,PE-RAN-LAB2,PE,-33.512,-70.756,lab-huawei,,lab-cli,,ssh,,PE,Huawei,NE40E-X8A,TXL02 Radio Estación PE-RAN (lab),RE,,,,,,,,,
+172.31.10.112,,TXL01,R6K-LAB-TXL01,R6K,-33.4372,-70.6506,lab-ericsson,,,,ninguno,,agregacion,Ericsson,Router 6672,TXL01 POP de agregación (lab),POP,,,,,,,,,
+172.31.10.113,,TXL03,CSG-ATN-LAB-TXL03,ATN,-33.402,-70.574,lab-huawei,,lab-cli,,ssh,,acceso,Huawei,ATN 910C-B,TXL03 Acceso ATN (lab),RE,,,,,,,,,
+172.31.10.114,,TXL04,CSG-ACSR-LAB-TXL04,ACSR,-33.365,-70.52,lab-huawei,,lab-cli,,ssh,,acceso,Huawei,ACSR-LAB,TXL04 Acceso ACSR (lab),RE,,,,,,,,,
+172.31.10.115,,TXL05,RC-SW-LAB-TXL05,OTRO,-33.33,-70.47,lab-raisecom,,lab-cli,,ssh,,transporte,Raisecom,RAX711-C-R,TXL05 Transporte (lab),RE,,,,,,,,,
+172.31.10.116,,TXL05,MW-TN-LAB-TXL05,OTRO,-33.33,-70.47,lab-ericsson,,,,ninguno,,transporte,Ericsson,MINI-LINK TN,TXL05 Transporte (lab),RE,,,,,,,,,
+172.31.10.117,,TXL06,CSG-ATN-AISLADO-TXL06,ATN,-33.61,-70.59,lab-huawei,,lab-cli,,ssh,,acceso,Huawei,ATN 910C-B,TXL06 Nodo aislado (lab),RE,,,,,,,,,

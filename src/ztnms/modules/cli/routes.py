@@ -107,7 +107,7 @@ async def _consoles_page(
     lines = {s.id: await console_inv.lines_of(db, s.id) for s in servers}
     return render(
         request, "cli/consoles.html", info, servers=servers, credentials=creds, lines=lines,
-        status_code=status_code, **ctx,
+        conflicts=await console_inv.conflicts(db), status_code=status_code, **ctx,
     )  # fmt: skip
 
 
@@ -119,12 +119,14 @@ async def consoles(request: Request, db: DB, info: Admin) -> Response:
 @pages.post("/consoles", dependencies=[CSRF])
 async def console_save(request: Request, db: DB, info: Admin) -> Response:
     form = await _form(request)
-    server = await db.get(ConsoleServer, int(form["id"])) if form.get("id", "").isdigit() else None
     try:
+        server_id = console_inv.parse_id(form.get("id"))
+        server = await db.get(ConsoleServer, server_id) if server_id else None
         async with db.begin_nested():
             saved = await console_inv.save_server(
                 db, server=server, name=form.get("name", ""), host=form.get("host", ""),
-                method=form.get("method", ""), credential_id=_int(form.get("credential_id")),
+                method=form.get("method", ""),
+                credential_id=console_inv.parse_id(form.get("credential_id")),
                 note=form.get("note", ""),
             )  # fmt: skip
     except console_inv.ConsoleError as exc:
@@ -796,10 +798,11 @@ async def node_console_save(request: Request, db: DB, info: Operator, node_id: i
     state = get_state(request)
     if not UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]):
         raise HTTPException(403, "Sin permiso para editar el inventario.")
+    form = await _form(request)
+    await console_inv.lock_lines(db)  # before the node row, like every writer of lines
     node = await db.get(Node, node_id, with_for_update=True)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
-    form = await _form(request)
     before = {
         "console_server_id": node.console_server_id,
         "console_port": node.console_port,
@@ -810,9 +813,9 @@ async def node_console_save(request: Request, db: DB, info: Operator, node_id: i
             await console_inv.assign(
                 db,
                 node,
-                _int(form.get("console_server_id")),
+                console_inv.parse_id(form.get("console_server_id")),
                 form.get("console_port"),
-                _int(form.get("console_credential_id")),
+                console_inv.parse_id(form.get("console_credential_id")),
             )
     except console_inv.ConsoleError as exc:
         if form.get("next") == "inventory":
