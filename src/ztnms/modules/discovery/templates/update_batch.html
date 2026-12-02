@@ -31,6 +31,29 @@
   </table>
 </section>
 {% endif %}
+{% if console_rows %}
+<section class="card table-wrap fit" id="update-console">
+  <h2>Consola SAFE por fila</h2>
+  <p class="muted small">Aplicar solo guarda estos datos: no abre ninguna sesión de consola.</p>
+  <table class="table compact fit">
+    <thead><tr><th>Línea</th><th>Nodo</th><th>Consola actual</th><th>Propuesta</th><th>Resultado</th></tr></thead>
+    <tbody>{% for r in console_rows %}{% set d = r.data %}{% set c = d.get('console') %}{% set res = 'update' if r.status == 'added' else d.get('result') %}
+      <tr class="res-{{ res }}">
+        <td data-label="Línea">{{ r.line_no }}</td>
+        <td data-label="Nodo"><span>{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a><br><span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</span></td>
+        <td data-label="Consola actual"><span>{{ c.current if c else '—' }}</span></td>
+        <td data-label="Propuesta"><span>{{ c.proposed if c else '—' }}</span></td>
+        <td data-label="Resultado"><div>
+          {% if r.status == 'added' %}<span class="lv lv-ok">Aplicada · {{ console_kinds[c.kind] }}</span>
+          {% elif res == 'unchanged' and c %}<span class="lv lv-na">Sin cambios</span>
+          {% elif res == 'update' and c %}<span class="lv lv-{{ 'na' if c.kind == 'same' else 'ok' }}">{{ console_kinds[c.kind] }}</span>
+          {% else %}<span class="lv lv-warn">{{ labels.get(res, res) | capitalize }}</span> <span class="small">{{ r.problem }}</span>{% endif %}
+          {% if c and c.pending_credential and res in ('update', 'unchanged') %}<div class="small"><span class="lv lv-warn">Pendiente de credencial SAFE</span></div>{% endif %}
+        </div></td>
+      </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
 <section class="card table-wrap fit">
   <table class="table compact fit" id="update-rows">
     <thead><tr><th>Línea</th><th>Nodo</th><th>Campo</th><th>Valor actual → nuevo</th><th>Resultado</th></tr></thead>

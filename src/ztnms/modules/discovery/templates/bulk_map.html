@@ -39,9 +39,10 @@
   <section class="card">
     <h2>2. Campos a actualizar</h2>
     <p class="muted small">Marque lo que quiere cambiar y asigne su columna. <strong>Una columna sin asignar queda fuera</strong>; <strong>una celda vacía conserva</strong> el valor actual; <code>[borrar]</code> en una celda borra un valor opcional.</p>
-    {% for title, keys in (('Datos del nodo', ('name', 'ip', 'safe_ip', 'site', 'role', 'tipo', 'hint_vendor', 'hint_model')), ('Acceso y credenciales (nombres de credenciales ya guardadas)', ('snmp', 'snmp_alt', 'cli', 'cli_alt', 'protocol', 'cli_port')), ('Datos del sitio — los comparten todos los nodos del sitio', ('coords', 'region', 'comuna', 'direccion', 'site_tipo'))) %}
+    {% for title, keys in (('Datos del nodo', ('name', 'ip', 'safe_ip', 'site', 'role', 'tipo', 'hint_vendor', 'hint_model')), ('Acceso y credenciales (nombres de credenciales ya guardadas)', ('snmp', 'snmp_alt', 'cli', 'cli_alt', 'protocol', 'cli_port')), ('Datos del sitio — los comparten todos los nodos del sitio', ('coords', 'region', 'comuna', 'direccion', 'site_tipo'))) + ((('Consola SAFE', ('console', 'console_credential', 'console_name')),) if console_on else ()) %}
     <h3>{{ title }}</h3>
-    {% for key in keys %}{% set f = update_fields[key] %}
+    {% if title.startswith('Consola') %}<p class="muted small">El «servidor de consolas» (nombre o IP) es distinto de la «IP safe», que solo es informativa. Aplicar no abre ninguna conexión.</p>{% endif %}
+    {% for key in keys if key != 'console_name' or can_console_name %}{% set f = update_fields[key] %}
     <div class="row update-field" id="field-{{ key }}">
       <label class="check"><input type="checkbox" name="field_{{ key }}" value="1"{% if key in ticked %} checked{% endif %}> <strong>{{ f.label }}</strong></label>
       {% for col in f.columns %}

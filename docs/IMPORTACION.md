@@ -152,3 +152,21 @@ de nodos ya creados. Las columnas obligatorias **de la actualización** son: una
 6. **Consultar resultados.** La confirmación actualiza el inventario y conserva la selección de monitoreo por defecto. Para volver a descubrir los nodos cuya **IP de gestión o credencial SNMP primaria** cambió, marca la casilla opcional antes de confirmar. Comienza por identificación y continúa con sus etapas dependientes. Si cambia el **acceso CLI**, la identidad SSH se verifica en la primera conexión.
 
 **Campos personalizados:** el inventario todavía no los tiene (agregarlos requiere ampliar el modelo); una columna que no esté en la lista se ignora al no asignarla.
+
+## Consolas SAFE de nodos que ya existen (ADR-100)
+
+En **Importar → Actualizar nodos existentes**, botón «Plantilla de consolas SAFE». Columnas:
+
+| Columna | Qué es |
+|---|---|
+| `ip_gestion` | Identifica el nodo. |
+| `nodo` | Nombre exacto y único; se usa solo si `ip_gestion` está vacía. |
+| `servidor_consola` | Nombre o IP del servidor de consolas ya registrado (no es la «IP safe»). |
+| `puerto_linea` | Puerto TCP de la línea. |
+| `credencial_safe` | Opcional: nombre de una credencial guardada. |
+| `nombre_prompt` | Opcional, solo administradores: nombre exacto esperado en el prompt. |
+
+Puede cargar primero direcciones y puertos: la línea queda «Pendiente de credencial SAFE». Una celda vacía conserva el
+valor. Repetir una carga ya aplicada muestra «Sin cambios». Importar no abre sesiones de consola. Los servidores se
+registran antes en **Credenciales → Consolas SAFE**. Al agregar un nodo, la sección «Consola SAFE» hace lo mismo.
+

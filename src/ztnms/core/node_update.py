@@ -35,9 +35,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import candidates, pops
 from ztnms.core import cli_credentials as pool
+from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
 from ztnms.core.models import (
     CliCredential,
+    ConsoleServer,
     ImportUpload,
     Node,
     NodeCandidate,
@@ -49,7 +51,12 @@ from ztnms.core.names import clean_name
 SOURCE = "inv_update"
 MAX_HISTORY = 500  # nodes whose own history gets an entry per confirmation
 CLEAR = "[borrar]"  # the explicit action that erases an optional value
-IDENTIFIERS = {"ip": "IP de gestión actual", "name": "Nombre actual"}
+IDENTIFIERS = {
+    "ip": "IP de gestión actual",
+    "name": "Nombre actual",
+    "auto": "IP de gestión; si la celda está vacía, nombre exacto",
+}
+CONSOLE_FIELDS = ("console", "console_credential", "console_name")
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +130,26 @@ TARGETS: dict[str, Target] = {
     "site_tipo": Target(
         "Tipo de sitio (RE, POP, NOC, DATACENTER)", ("tipo_sitio", "tipo_pop", "tipo pop")
     ),
+    "console_server": Target(
+        "Servidor de consolas SAFE (nombre o IP del servidor)",
+        (
+            "servidor_consola",
+            "servidor consola",
+            "servidor de consolas",
+            "consola_servidor",
+            "console_server",
+        ),
+    ),
+    "console_port": Target(
+        "Puerto TCP de la línea de consola",
+        ("puerto_linea", "puerto linea", "puerto_consola", "linea_consola", "console_port"),
+    ),
+    "console_credential": Target(
+        "Credencial SAFE (nombre guardado)", ("credencial_safe", "credencial safe")
+    ),
+    "console_name": Target(
+        "Nombre exacto esperado en el prompt", ("nombre_prompt", "nombre prompt", "prompt_esperado")
+    ),
 }
 IDENT_TARGETS = ("cur_ip", "cur_name")
 
@@ -158,6 +185,9 @@ FIELDS: dict[str, FieldDef] = {f.key: f for f in (
     FieldDef("comuna", "Comuna del sitio", ("comuna",), "site", True, "inventory"),
     FieldDef("direccion", "Dirección del sitio", ("direccion",), "site", True, "inventory"),
     FieldDef("site_tipo", "Tipo de sitio", ("site_tipo",), "site", True, "inventory"),
+    FieldDef("console", "Línea de consola SAFE", ("console_server", "console_port"), "node", False, "inventory", "Es la dirección del servidor de consolas y el puerto de la línea, no la «IP safe» informativa. Una celda vacía conserva ese dato."),
+    FieldDef("console_credential", "Credencial SAFE", ("console_credential",), "node", True, "inventory", "Por nombre de una credencial guardada. Sin ella la línea queda «Pendiente de credencial SAFE»."),
+    FieldDef("console_name", "Nombre esperado en el prompt", ("console_name",), "node", True, "inventory", "Solo administradores; «[borrar]» vuelve al sysName."),
 )}  # fmt: skip
 SITE_LIMITS = {"region": 120, "comuna": 100, "direccion": 300}
 
@@ -207,6 +237,8 @@ TEMPLATE_HEADERS = {
     "protocol": "protocolo", "cli_port": "puerto_cli", "hint_vendor": "vendor",
     "hint_model": "modelo", "lat": "latitud", "lon": "longitud", "region": "region",
     "comuna": "comuna", "direccion": "direccion_sitio", "site_tipo": "tipo_sitio",
+    "console_server": "servidor_consola", "console_port": "puerto_linea",
+    "console_credential": "credencial_safe", "console_name": "nombre_prompt",
 }  # fmt: skip
 
 
@@ -229,6 +261,14 @@ def documented_columns() -> list[tuple[str, str, str]]:
     return out
 
 
+CONSOLE_TEMPLATE = ("cur_ip", "cur_name", "console_server", "console_port",
+                    "console_credential", "console_name")  # fmt: skip
+
+
+def console_template_columns() -> list[str]:
+    return [TEMPLATE_HEADERS[k] for k in CONSOLE_TEMPLATE]
+
+
 def default_fields(mapping: dict[str, int]) -> list[str]:
     """The fields whose columns the file has: the screen ticks them (the operator can untick)."""
     return [k for k, f in FIELDS.items() if all(c in mapping for c in f.columns)]
@@ -237,7 +277,9 @@ def default_fields(mapping: dict[str, int]) -> list[str]:
 def validate_options(options: UpdateOptions) -> None:
     if options.identifier not in IDENTIFIERS:
         raise UpdateError("Elija cómo se identifica cada nodo: IP actual o nombre actual.")
-    ident = "cur_ip" if options.identifier == "ip" else "cur_name"
+    ident = "cur_name" if options.identifier == "name" else "cur_ip"
+    if options.identifier == "auto" and "cur_name" in options.mapping:
+        ident = "cur_name" if "cur_ip" not in options.mapping else ident
     if ident not in options.mapping:
         raise UpdateError(f"Asigne la columna de «{TARGETS[ident].label}».")
     fields = [f for f in options.fields if f in FIELDS]
@@ -293,6 +335,146 @@ class Lookups:
     cli_names: dict[int, str]
     chains: dict[int, list[int]]
     sites: dict[int, Site]
+    servers: dict[int, ConsoleServer] = field(default_factory=dict)
+    held: dict[tuple[int, int], Node] = field(default_factory=dict)  # line -> node that has it
+
+
+def _line_text(lk: Lookups, server_id: int | None, port: int | None) -> str:
+    server = lk.servers.get(server_id) if server_id is not None else None
+    if server is None:
+        return "sin consola"
+    return f"{server.name} ({server.host}, {server.method}) · línea {port}"
+
+
+def _console_text(
+    lk: Lookups, line: list[int | None], cred_id: int | None, name: str | None
+) -> str:
+    if line[0] is None:
+        return "sin consola" + (f" · nombre esperado {name}" if name else "")
+    cred = f"credencial {lk.cli_names.get(cred_id, '—')}" if cred_id else "sin credencial SAFE"
+    out = f"{_line_text(lk, line[0], line[1])} · {cred}"
+    return out + (f" · nombre esperado {name}" if name else "")
+
+
+def _console_changes(
+    row: list[str], options: UpdateOptions, fields: set[str], node: Node, lk: Lookups,
+    problems: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, Any], str]:  # fmt: skip
+    """The node's SAFE console for one row: (changes, what the preview shows, result when it is
+    not simply valid). An empty cell keeps what the node has. The rules are those of its page."""
+    m = options.mapping
+    out: list[dict[str, Any]] = []
+    result = ""
+    cur_line: list[int | None] = [node.console_server_id, node.console_port]
+    line = list(cur_line)
+    cred_id = node.console_credential_id
+    name = node.console_expected_name
+    if "console" in fields:
+        server_text = _cell(row, m, "console_server")
+        port_text = _cell(row, m, "console_port")
+        if _is_clear(server_text) or _is_clear(port_text):
+            problems.append("la línea de consola no se borra desde una planilla: use la ficha")
+            server_text = port_text = ""
+        if server_text:
+            found = console_inv.match_servers(list(lk.servers.values()), server_text)
+            if not found:
+                problems.append(f"servidor de consolas desconocido: «{server_text}»")
+                result = NO_MATCH
+            elif len(found) > 1:
+                names = ", ".join(sorted(s.name for s in found))
+                problems.append(
+                    f"«{server_text}» coincide con varios servidores ({names}): use el nombre"
+                )
+                result = AMBIGUOUS
+            else:
+                line[0] = found[0].id
+        if port_text:
+            try:
+                line[1] = console_inv.parse_port(port_text)
+            except console_inv.ConsoleError as exc:
+                problems.append(str(exc))
+        if (server_text or port_text) and not problems:
+            if line[0] is None:
+                problems.append("falta el servidor de consolas de la línea")
+            elif line[1] is None:
+                problems.append("falta el puerto TCP de la línea")
+            elif line != cur_line:
+                holder = lk.held.get((line[0], line[1]))
+                if holder is not None and holder.id != node.id:
+                    problems.append(
+                        f"la línea {line[1]} de ese servidor ya está asignada a {holder.label}"
+                    )
+                    result = CONFLICT
+                out.append(
+                    _change("console", cur_line, line, _line_text(lk, cur_line[0], cur_line[1]),
+                            _line_text(lk, line[0], line[1]))
+                )  # fmt: skip
+    if "console_credential" in fields:
+        text = _cell(row, m, "console_credential")
+        old_text = lk.cli_names.get(cred_id, "—") if cred_id else "—"
+        if _is_clear(text):
+            if cred_id:
+                out.append(
+                    _change(
+                        "console_credential", cred_id, None, old_text, "—", clear=True, line=line
+                    )
+                )
+                cred_id = None
+        elif text:
+            cred = lk.cli.get(text.lower())
+            if cred is None:
+                problems.append(
+                    f"la credencial SAFE «{text}» no existe (se elige por el nombre de una guardada)"
+                )
+            elif line[0] is None:
+                problems.append("el nodo no tiene línea de consola: indique servidor y puerto")
+            elif cred.id != cred_id:
+                out.append(
+                    _change("console_credential", cred_id, cred.id, old_text, cred.name, line=line)
+                )
+                cred_id = cred.id
+    if "console_name" in fields:
+        text = _cell(row, m, "console_name")
+        if _is_clear(text):
+            if name:
+                out.append(
+                    _change("console_name", name, None, name, "(sysName)", clear=True, line=line)
+                )
+                name = None
+        elif text:
+            try:
+                value = console_inv.parse_expected_name(text)
+            except console_inv.ConsoleError as exc:
+                problems.append(str(exc))
+            else:
+                if value != name:
+                    out.append(
+                        _change("console_name", name, value, _shown(name), _shown(value), line=line)
+                    )
+                    name = value
+    if not out:
+        kind = "same"
+    elif cur_line[0] is None and line[0] is not None:
+        kind = "new"
+    elif any(c["old"] not in (None, [None, None]) for c in out):
+        kind = "replace"
+    else:
+        kind = "complete"
+    shown = {
+        "current": _console_text(lk, cur_line, node.console_credential_id, node.console_expected_name),
+        "proposed": _console_text(lk, line, cred_id, name),
+        "kind": kind,
+        "wanted": [line, cred_id, name],
+        "line": line,
+        "pending_credential": line[0] is not None and cred_id is None,
+    }  # fmt: skip
+    return out, shown, result
+
+
+CONSOLE_KINDS = {
+    "new": "Asignación nueva", "replace": "Reemplazo", "complete": "Completa datos",
+    "same": "Sin cambios",
+}  # fmt: skip
 
 
 def _change(
@@ -544,9 +726,13 @@ def _site_changes(
     return out
 
 
+NAME_NEEDS_ADMIN = "El nombre esperado en el prompt solo lo configura un administrador."
+
+
 async def preview(
-    db: AsyncSession, upload_id: str, options: UpdateOptions, *, user_id: int | None
-) -> tuple[str, dict[str, int]]:
+    db: AsyncSession, upload_id: str, options: UpdateOptions, *, user_id: int | None,
+    can_set_console_name: bool = False,
+) -> tuple[str, dict[str, int]]:  # fmt: skip
     """Build the rows of the preview (``NodeCandidate`` with source ``inv_update``): nothing about
     the inventory changes here. Returns ``(batch, counts by result)``."""
     validate_options(options)
@@ -554,6 +740,8 @@ async def preview(
     if upload is None:
         raise UpdateError("La carga expiró: suba el archivo otra vez.")
     fields = {f for f in options.fields if f in FIELDS}
+    if "console_name" in fields and not can_set_console_name:
+        raise UpdateError(NAME_NEEDS_ADMIN)
     nodes = list((await db.execute(select(Node).where(Node.origin != "internal"))).scalars())
     by_ip = {str(n.mgmt_ip): n for n in nodes}
     by_name: dict[str, list[Node]] = defaultdict(list)
@@ -588,7 +776,18 @@ async def preview(
         cli_names={c.id: c.name for c in cli},
         chains=chains,
         sites=sites,
+        servers={s.id: s for s in (await db.execute(select(ConsoleServer))).scalars()},
+        held={
+            (n.console_server_id, n.console_port): n
+            for n in nodes
+            if n.console_server_id is not None and n.console_port is not None
+        },
     )
+    exact: dict[str, list[Node]] = defaultdict(list)
+    for n in nodes:
+        for known in {clean_name(n.display_name), clean_name(n.sys_name)}:
+            if known:
+                exact[known].append(n)
     batch = str(uuid.uuid4())
     out: list[dict[str, Any]] = []
     for line_no, row in enumerate(upload.rows, start=2):
@@ -596,11 +795,13 @@ async def preview(
         problems: list[str] = []
         result = UPDATE
         node: Node | None = None
-        ident_key = "cur_ip" if options.identifier == "ip" else "cur_name"
-        ident = _cell(row, options.mapping, ident_key)
+        mode = options.identifier
+        if mode == "auto":
+            mode = "ip" if _cell(row, options.mapping, "cur_ip") else "name"
+        ident = _cell(row, options.mapping, "cur_ip" if mode == "ip" else "cur_name")
         if not ident:
             result, problems = INVALID, ["sin identificador (celda vacía)"]
-        elif options.identifier == "ip":
+        elif mode == "ip":
             try:
                 ip = inv.normalize_ip(ident)
             except inv.InventoryError as exc:
@@ -610,7 +811,12 @@ async def preview(
                 if node is None:
                     result, problems = NO_MATCH, [f"no hay un nodo con la IP {ip}"]
         else:
-            found = by_name.get(ident.lower(), [])
+            # without an IP the name has to be written exactly as the node has it
+            found = (
+                exact.get(ident, [])
+                if options.identifier == "auto"
+                else by_name.get(ident.lower(), [])
+            )
             if not found:
                 result, problems = NO_MATCH, [f"no hay un nodo llamado «{ident}»"]
             elif len({n.id for n in found}) > 1:
@@ -622,6 +828,7 @@ async def preview(
             else:
                 node = found[0]
         changes: list[dict[str, Any]] = []
+        console_shown: dict[str, Any] | None = None
         site: Site | None = None
         if node is not None and result == UPDATE:
             changes = _node_changes(row, options, fields, node, lk, problems, notes)
@@ -629,8 +836,14 @@ async def preview(
             site = sites.get(int(dest["new"])) if dest else sites.get(node.site_id)
             if site is not None:
                 changes += _site_changes(row, options, fields, site, lk, problems, notes)
+            console_result = ""
+            if fields & set(CONSOLE_FIELDS):
+                more, console_shown, console_result = _console_changes(
+                    row, options, fields, node, lk, problems
+                )
+                changes += more
             if problems:
-                result = INVALID
+                result = console_result or INVALID
             elif not changes:
                 result, problems = (
                     UNCHANGED,
@@ -653,11 +866,15 @@ async def preview(
                     "site_label": (site.nemonico or site.name) if site is not None else None,
                     "site_nodes": site_nodes.get(site.id, 0) if site is not None else 0,
                     "changes": changes,
+                    "console": console_shown,
+                    "console_asked": bool(fields & set(CONSOLE_FIELDS)),
                     "notes": notes,
                 },
             }
         )
     _flag_conflicts(out, by_ip)
+    if fields & set(CONSOLE_FIELDS):
+        _flag_console_conflicts(out, lk)
     rows = [
         NodeCandidate(
             batch=batch,
@@ -754,6 +971,40 @@ def _flag_conflicts(out: list[dict[str, Any]], by_ip: dict[str, Node]) -> None:
                     AMBIGUOUS,
                     f"«{FIELDS[fkey].label}» es del sitio «{o['data']['site_label']}», compartido, y el archivo le da valores distintos (líneas {lines})",
                 )
+
+
+def _flag_console_conflicts(out: list[dict[str, Any]], lk: Lookups) -> None:
+    """Within the file: one node asked for two different consoles, or two nodes for one line. Rows
+    that change nothing count too (they also say what the node's console should be)."""
+    per_node: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    for o in out:
+        if o["data"].get("console") and o["result"] not in (INVALID, NO_MATCH):
+            per_node[o["data"]["node_id"]].append(o)
+    for rows in per_node.values():
+        if len({str(o["data"]["console"]["wanted"]) for o in rows}) > 1:
+            lines = ", ".join(str(o["line_no"]) for o in rows[:6])
+            for o in rows:
+                _mark(
+                    o, CONFLICT, f"la planilla da consolas distintas a este nodo (líneas {lines})"
+                )
+    per_line: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
+    for o in out:
+        shown = o["data"].get("console")
+        if shown and shown["line"][0] is not None and o["result"] not in (INVALID, NO_MATCH):
+            per_line[(shown["line"][0], shown["line"][1])].append(o)
+    for (sid, port), rows in per_line.items():
+        if len({o["data"]["node_id"] for o in rows}) > 1:
+            lines = ", ".join(str(o["line_no"]) for o in rows[:6])
+            server = lk.servers[sid].name
+            holder = lk.held.get((sid, port))
+            for o in rows:
+                if holder is None or holder.id != o["data"]["node_id"]:
+                    why = (
+                        f"ya está asignada a {holder.label}"
+                        if holder is not None
+                        else "la piden varios nodos"
+                    )
+                    _mark(o, CONFLICT, f"la línea {port} de «{server}» {why} (líneas {lines})")
 
 
 async def batch_rows(db: AsyncSession, batch: str) -> list[NodeCandidate]:
@@ -874,6 +1125,12 @@ def _current(node: Node, site: Site | None, chain: list[int], key: str) -> Any:
         return chain[1] if len(chain) > 1 else None
     if key == "protocol":
         return node.cli_method
+    if key == "console":
+        return [node.console_server_id, node.console_port]
+    if key == "console_credential":
+        return node.console_credential_id
+    if key == "console_name":
+        return node.console_expected_name
     if key in ("hint_vendor", "hint_model"):
         return getattr(node, key)
     assert site is not None  # noqa: S101 - site fields always come with a site
@@ -897,7 +1154,24 @@ async def _apply_change(
         raise StaleError(
             f"«{FIELDS[key].label}» cambió desde la vista previa (era {c['old_text']}, ahora {_cur_text(cur)})"
         )
-    if key == "name":
+    if key in ("console_credential", "console_name") and c["line"] != [
+        node.console_server_id,
+        node.console_port,
+    ]:
+        raise StaleError("La línea de consola del nodo cambió desde la vista previa")
+    if key == "console":
+        try:
+            await console_inv.assign(db, node, new[0], new[1], node.console_credential_id)
+        except console_inv.ConsoleError as exc:
+            raise StaleError(str(exc)) from None
+    elif key == "console_credential":
+        try:
+            await console_inv.assign(db, node, node.console_server_id, node.console_port, new)
+        except console_inv.ConsoleError as exc:
+            raise StaleError(str(exc)) from None
+    elif key == "console_name":
+        await console_inv.set_expected_name(db, node, new)
+    elif key == "name":
         node.display_name = new
     elif key == "ip":
         taken = (
@@ -956,8 +1230,9 @@ def _cur_text(value: Any) -> str:
 
 
 async def confirm(
-    db: AsyncSession, batch: str, *, user_id: int | None, ack_shared: bool
-) -> dict[str, Any]:
+    db: AsyncSession, batch: str, *, user_id: int | None, ack_shared: bool,
+    can_set_console_name: bool = False,
+) -> dict[str, Any]:  # fmt: skip
     """Apply the pending rows. The scope over shared sites has to be acknowledged when a site has
     nodes the file does not mention. Every value is rechecked against the current data (a changed
     one is a conflict, not overwritten) and a value that already has its new value is not applied
@@ -984,10 +1259,15 @@ async def confirm(
                 "nodes": [],
                 "identify": [],
                 "access": [],
+                "console": [],
                 "sample": [],
                 "again": True,
             }
         raise UpdateError("No hay filas por aplicar en esta carga.")
+    if not can_set_console_name and any(
+        c["field"] == "console_name" for r in rows for c in (r.data or {}).get("changes") or []
+    ):
+        raise UpdateError(NAME_NEEDS_ADMIN)
     if not ack_shared and any(s.others for s in await scope_of(db, rows)):
         raise UpdateError(
             "Confirme que entiende que los datos del sitio se aplican al sitio completo, "
@@ -1000,6 +1280,7 @@ async def confirm(
     access: set[int] = set()
     sample: list[dict[str, Any]] = []
     history: list[dict[str, Any]] = []
+    consoles: list[dict[str, Any]] = []
     for cand in rows:
         d = cand.data or {}
         done: list[dict[str, Any]] = []
@@ -1035,6 +1316,16 @@ async def confirm(
         if done:
             nodes_changed.add(int(d["node_id"]))
             changes_n += len(done)
+            consoles += [
+                {
+                    "node_id": int(d["node_id"]),
+                    "field": c["field"],
+                    "old": c["old"],
+                    "new": c["new"],
+                }
+                for c in done
+                if c["field"] in CONSOLE_FIELDS
+            ]
             for c in done:
                 eff = FIELDS[c["field"]].effect
                 if eff == "identify":
@@ -1065,5 +1356,5 @@ async def confirm(
     return {
         "applied": applied, "failed": failed, "conflicts": conflicts, "changes": changes_n,
         "nodes": sorted(nodes_changed), "identify": sorted(identify), "access": sorted(access),
-        "sample": sample, "history": history, "again": False,
+        "sample": sample, "history": history, "console": consoles, "again": False,
     }  # fmt: skip

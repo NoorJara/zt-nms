@@ -22,17 +22,20 @@ from ztnms.core import (
     pops,
     xlsx_reader,
 )
+from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import (
     CliCredential,
+    ConsoleServer,
     ImportUpload,
     MonitoringPolicy,
     Node,
     Site,
     SnmpCredential,
 )
+from ztnms.core.roles import UserRole
 from ztnms.modules.cli.access import access_endpoint
 from ztnms.modules.discovery import capabilities, legacy_routes
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
@@ -91,10 +94,20 @@ async def _form_page(
         if cli_active
         else []
     )
+    can_console = cli_active and UserRole(info.user.role).at_least(
+        get_state(request).permissions["core.inventory.edit"]
+    )
     return render(
         request,
         "discovery/new_node.html",
         info,
+        can_console=can_console,
+        can_console_name=can_console and update_routes.can_set_console_name(request, info),
+        console_servers=list(
+            (await db.execute(select(ConsoleServer).order_by(ConsoleServer.name))).scalars()
+        )
+        if can_console
+        else [],
         sites=sites,
         pop_types=await pops.type_codes(db),
         credentials=creds,
@@ -184,6 +197,71 @@ async def new_node_cli_preview(
     )
 
 
+@pages.get("/nodes/new/console-preview")
+async def new_node_console_preview(
+    request: Request, db: DB, info: Adder, console_server: str = ""
+) -> Response:
+    if get_state(request).modules.get("cli") is None:
+        raise HTTPException(404)
+    update_routes.require_edit(request, info)
+    return render(
+        request,
+        "discovery/_new_node_console_preview.html",
+        info,
+        wanted=console_server.strip()[:253],
+        found=await console_inv.find_servers(db, console_server[:253]),
+    )
+
+
+async def _new_console(
+    request: Request, db: Any, info: auth.SessionInfo, node: Node, form: dict[str, str]
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """The optional SAFE console of a new node, with the node page's permissions and rules.
+    Returns the audit records to leave. Nothing here opens a connection."""
+    server_text, port, credential, name = (
+        form.get(k, "").strip()
+        for k in (
+            "console_server",
+            "console_port",
+            "console_credential_id",
+            "console_expected_name",
+        )
+    )
+    if not any((server_text, port, credential, name)):
+        return []
+    if get_state(request).modules.get("cli") is None:
+        raise console_inv.ConsoleError("La consola SAFE necesita el módulo CLI activo.")
+    update_routes.require_edit(request, info)
+    if name and not update_routes.can_set_console_name(request, info):
+        raise HTTPException(403, node_update.NAME_NEEDS_ADMIN)
+    audits: list[tuple[str, str, dict[str, Any]]] = []
+    if server_text or port or credential:
+        if not server_text:
+            raise console_inv.ConsoleError("Elija el servidor de consolas de la línea.")
+        found = await console_inv.find_servers(db, server_text)
+        if len(found) != 1:
+            raise console_inv.ConsoleError(
+                f"«{server_text}» coincide con varios servidores de consolas: escriba su nombre."
+                if found
+                else f"No hay un servidor de consolas con el nombre o la IP «{server_text}»."
+            )
+        await console_inv.assign(db, node, found[0].id, port, _opt_int(credential))
+        audits.append(
+            ("node.console_line", "línea de consola SAFE", {
+                "console_server_id": node.console_server_id,
+                "console_port": node.console_port,
+                "console_credential_id": node.console_credential_id,
+            })
+        )  # fmt: skip
+    if name:
+        await console_inv.set_expected_name(db, node, name)
+        audits.append(
+            ("node.console_expected_name", "nombre esperado en la consola SAFE",
+             {"console_expected_name": node.console_expected_name})
+        )  # fmt: skip
+    return audits
+
+
 @pages.post("/nodes/new", dependencies=[CSRF])
 async def create_node(request: Request, db: DB, info: Adder) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
@@ -238,11 +316,12 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                     node.attrs = {**(node.attrs or {}), "import_review": True}
             if any(cli_ids):
                 await cli_credentials.set_chain(db, "node", node.id, cli_ids)
+            console_audits = await _new_console(request, db, info, node, form)
     except (
         inv.InventoryError,
         pops.PopError,
         cli_credentials.CliCredentialsError,
-        ValueError,
+        ValueError,  # console errors included
     ) as exc:
         return await _form_page(request, db, info, form=form, error=str(exc), status_code=400)
     queued = await pipeline.enqueue(db, node.id, get_state(request).modules.pipeline_stages)
@@ -255,6 +334,11 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
         summary=f"Nodo {node.mgmt_ip} agregado (incorporación en cola: {', '.join(queued)})",
         after=snap_node(node),
     )
+    for action, what, after in console_audits:
+        await audit_action(
+            request, db, action, object_type="node", object_id=node.id,
+            summary=f"Nodo {node.mgmt_ip}: {what} al agregarlo", after=after,
+        )  # fmt: skip
     await db.commit()
     log.info("node_added", by=info.user.id, node_id=node.id, stages=queued)
     return RedirectResponse(f"/inventory/nodes/{node.id}?added=1", status_code=303)
@@ -458,10 +542,22 @@ def _update_map_page(
     )
     if form.get("posted") == "1":  # the operator's own choice (possibly none) after an error
         ticked = [k for k in node_update.FIELDS if form.get(f"field_{k}") == "1"]
+    console_on = get_state(request).modules.get("cli") is not None
+    # a console sheet may name some nodes only by their name
+    ident_columns = {"cur_ip", "cur_name"} <= guess.keys()
+    if (
+        form.get("posted") != "1"
+        and "console_server" in guess
+        and ident_columns
+        and (form.get("identifier") != "name")
+    ):
+        form = {**form, "identifier": "auto"}
     return render(
         request,
         "discovery/bulk_map.html",
         info,
+        console_on=console_on,
+        can_console_name=update_routes.can_set_console_name(request, info),
         up=up,
         sample=up.rows[:5],
         targets=node_update.TARGETS,
@@ -511,8 +607,15 @@ async def _update_preview(
     if up is None:
         raise HTTPException(404, "La carga expiró: suba el archivo otra vez.")
     options = _update_options(form, up)
+    if set(options.fields) & set(node_update.CONSOLE_FIELDS) and (
+        get_state(request).modules.get("cli") is None
+    ):
+        raise node_update.UpdateError("La consola SAFE necesita el módulo CLI activo.")
     async with db.begin_nested():
-        batch, summary = await node_update.preview(db, upload_id, options, user_id=info.user.id)
+        batch, summary = await node_update.preview(
+            db, upload_id, options, user_id=info.user.id,
+            can_set_console_name=update_routes.can_set_console_name(request, info),
+        )  # fmt: skip
     await audit_action(
         request, db, "candidate.preview", object_type="candidate_batch", object_id=batch,
         summary=f"Actualizar nodos existentes: vista previa de {summary['rows']} filas",
@@ -561,7 +664,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
         try:
             return await _update_preview(request, db, info, upload_id, form)
         except candidates.CandidateError as exc:
-            await db.rollback()
+            # the savepoint already undid the preview; a full rollback would expire the session user
             up2 = await db.get(ImportUpload, upload_id)
             if up2 is None:
                 raise HTTPException(404, "La carga expiró: suba el archivo otra vez.") from None
@@ -623,6 +726,18 @@ async def bulk_update_template(request: Request, info: Adder) -> Response:
         header + "\n",
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="plantilla-actualizar-nodos.csv"'},
+    )
+
+
+@pages.get("/bulk/template-console.csv")
+async def bulk_console_template(request: Request, info: Adder) -> Response:
+    """The sheet to assign SAFE consoles to existing nodes: header only."""
+    update_routes.require_edit(request, info)
+    header = ",".join(node_update.console_template_columns())
+    return Response(
+        "\ufeff" + header + "\r\n",
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="plantilla-consolas-safe.csv"'},
     )
 
 
@@ -863,7 +978,6 @@ async def _alert_context(request: Request, db: Any, batch: str, info: Any) -> di
     if "alerting" not in state.modules.names:
         return {"alert_on": False}
     from ztnms.core.models import AlertRule
-    from ztnms.core.roles import UserRole
     from ztnms.modules.alerting import rules as ar
 
     try:

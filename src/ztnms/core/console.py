@@ -106,16 +106,37 @@ async def delete_server(db: AsyncSession, server: ConsoleServer) -> None:
 _EXPECTED = re.compile(r"[^\s<>#]{3,128}")
 
 
-async def set_expected_name(db: AsyncSession, node: Node, name: object | None) -> None:
-    """The exact name the console prompt of ``node`` must show; empty = its discovered sysName."""
+def parse_expected_name(name: object | None) -> str | None:
     value = str(name or "").strip()
     if value and not _EXPECTED.fullmatch(value):
         raise ConsoleError(
             "El nombre esperado es el que muestra el prompt: de 3 a 128 caracteres, "
             "sin espacios ni «<», «>» o «#»."
         )
-    node.console_expected_name = value or None
+    return value or None
+
+
+async def set_expected_name(db: AsyncSession, node: Node, name: object | None) -> None:
+    """The exact name the console prompt of ``node`` must show; empty = its discovered sysName."""
+    node.console_expected_name = parse_expected_name(name)
     await db.flush()
+
+
+async def find_servers(db: AsyncSession, wanted: str) -> list[ConsoleServer]:
+    """The console server(s) a person means: by its name, or else by its address."""
+    return match_servers(list((await db.execute(select(ConsoleServer))).scalars()), wanted)
+
+
+def match_servers(servers: list[ConsoleServer], wanted: str) -> list[ConsoleServer]:
+    text = wanted.strip().lower()
+    named = [s for s in servers if s.name.lower() == text]
+    if named or not text:
+        return named
+    try:
+        host = normalize_host(wanted)
+    except ConsoleError:
+        return []
+    return [s for s in servers if s.host.lower() == host]
 
 
 async def assign(
@@ -139,6 +160,8 @@ async def assign(
     if await db.get(ConsoleServer, server_id) is None:
         raise ConsoleError("El servidor de consolas elegido ya no existe.")
     number = parse_port(port)
+    # one writer of lines at a time: two saves cannot give the same line to two nodes
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("zt-console-assign"))))
     if credential_id is not None and await db.get(CliCredential, credential_id) is None:
         raise ConsoleError("La credencial SAFE elegida ya no existe.")
     other = (

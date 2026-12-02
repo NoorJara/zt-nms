@@ -1,0 +1,4 @@
+{% if not wanted %}Sin consola SAFE: el nodo se crea sin respaldo por consola.
+{% elif found | length == 1 %}{% set s = found[0] %}Servidor «<strong>{{ s.name }}</strong>» · dirección {{ s.host }} · protocolo <strong>{{ s.method }}</strong>{% if s.method == 'telnet' %} <span class="badge-err">texto plano</span>{% endif %}
+{% elif found %}<span class="lv lv-warn">Coincide con varios servidores</span>: escriba el nombre ({% for s in found %}{{ s.name }}{{ ', ' if not loop.last }}{% endfor %}).
+{% else %}<span class="lv lv-warn">No hay un servidor de consolas con ese nombre o IP.</span>{% endif %}

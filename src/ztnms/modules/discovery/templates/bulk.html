@@ -18,6 +18,7 @@
   <li><strong>Obligatorio:</strong> una columna que identifique cada nodo —su <strong>IP de gestión actual</strong> (<code>ip_gestion</code>) o su <strong>nombre actual</strong> (<code>nodo</code>)— y <strong>al menos una columna</strong> de un campo a cambiar.</li>
   <li>Para <strong>renombrar</strong> use dos columnas distintas: <code>nodo</code> (nombre actual) y <code>nodo_nuevo</code> (nombre nuevo). Para <strong>cambiar la IP</strong>: <code>ip_gestion</code> (IP actual) e <code>ip_nueva</code> (IP nueva).</li>
   <li>Una columna que no asigne <strong>queda fuera</strong> de la actualización. Una <strong>celda vacía conserva</strong> el valor que el nodo ya tiene. Para <strong>borrar</strong> un valor opcional escriba <code>[borrar]</code> en la celda.</li>
+  <li><strong>Consolas SAFE:</strong> <code>servidor_consola</code> (nombre o IP del servidor de consolas) y <code>puerto_linea</code>; <code>credencial_safe</code> es opcional (sin ella queda «Pendiente de credencial SAFE»). Importar no abre ninguna conexión.</li>
   <li>Los datos del sitio (coordenadas, región, comuna, dirección, tipo de sitio) <strong>los comparten todos los nodos del sitio</strong>: la vista previa lista cuáles se afectan.</li>
   <li>Las credenciales se piden por el <strong>nombre de una ya guardada</strong>; un archivo nunca trae claves. Vendor y modelo son las <em>pistas</em> del operador (el equipo las verifica); lo que el equipo reporta no se edita.</li>
 </ul>
@@ -31,9 +32,9 @@
     <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(el archivo no se guarda)</span>
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
     <label>Cada nodo se identifica por
-      <select name="identifier"><option value="ip"{% if form.get('identifier', 'ip') == 'ip' %} selected{% endif %}>su IP de gestión actual</option><option value="name"{% if form.get('identifier') == 'name' %} selected{% endif %}>su nombre actual</option></select>
+      <select name="identifier"><option value="ip"{% if form.get('identifier', 'ip') == 'ip' %} selected{% endif %}>su IP de gestión actual</option><option value="name"{% if form.get('identifier') == 'name' %} selected{% endif %}>su nombre actual</option><option value="auto"{% if form.get('identifier') == 'auto' %} selected{% endif %}>su IP o, si falta, su nombre exacto</option></select>
     </label>
-    <div class="row"><button type="submit" class="primary">Siguiente: asignar columnas y elegir campos</button> <a class="button-link" href="/m/discovery/bulk/template-update.csv" download>Descargar plantilla de actualización</a></div>
+    <div class="row"><button type="submit" class="primary">Siguiente: asignar columnas y elegir campos</button> <a class="button-link" href="/m/discovery/bulk/template-update.csv" download>Descargar plantilla de actualización</a> <a class="button-link" href="/m/discovery/bulk/template-console.csv" download>Plantilla de consolas SAFE</a></div>
   </form>
 </section>
 <section class="card">

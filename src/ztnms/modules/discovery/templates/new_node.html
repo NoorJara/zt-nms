@@ -70,6 +70,30 @@
       </div>
     </fieldset>
     {% endif %}
+    {% if can_console %}
+    <details class="advanced" id="new-node-console"{% if form.get('console_server') or form.get('console_port') or form.get('console_expected_name') %} open{% endif %}>
+      <summary>Consola SAFE <span class="muted small">(opcional)</span></summary>
+      <p class="muted small">Respaldo por el puerto serie. El <strong>servidor de consolas</strong> es el equipo al que zt-nms se conecta para llegar a la línea; es distinto de la «IP safe» de arriba, que solo es informativa. Guardar no abre ninguna conexión.</p>
+      <div class="row">
+        <label>Servidor de consolas <span class="muted small">(nombre o IP; escriba para buscar)</span>
+          <input id="new-node-console-server" name="console_server" list="console-server-list" maxlength="253" autocomplete="off" value="{{ form.get('console_server', '') }}"
+                 hx-get="/m/discovery/nodes/new/console-preview" hx-trigger="load, input changed delay:300ms, change" hx-target="#new-node-console-preview">
+          <datalist id="console-server-list">{% for s in console_servers %}<option value="{{ s.name }}">{{ s.host }} · {{ s.method }}</option>{% endfor %}</datalist>
+        </label>
+        <label>Puerto TCP de la línea <input name="console_port" type="number" min="1" max="65535" value="{{ form.get('console_port', '') }}" placeholder="2001"></label>
+        <label>Credencial SAFE
+          <select name="console_credential_id"><option value="">(pendiente)</option>
+            {% for c in cli_options %}<option value="{{ c.id }}"{% if form.get('console_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          </select></label>
+      </div>
+      <div id="new-node-console-preview" class="muted small" role="status"></div>
+      {% if can_console_name %}
+      <label>Nombre exacto esperado en el prompt <span class="muted small">(vacío = el sysName que se descubra)</span>
+        <input name="console_expected_name" maxlength="128" value="{{ form.get('console_expected_name', '') }}"></label>
+      {% endif %}
+      <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe la credencial SAFE (en claro si la línea es Telnet). Sin credencial la línea queda «Pendiente de credencial SAFE» y no se abre.{% if not console_servers %} No hay servidores registrados: se agregan en <a href="/m/cli/consoles">Credenciales → Consolas SAFE</a>.{% endif %}</p>
+    </details>
+    {% endif %}
     <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
       <summary>Avanzado: nombre, credencial SNMP de respaldo y pistas de fabricante/modelo</summary>
       <div class="row">

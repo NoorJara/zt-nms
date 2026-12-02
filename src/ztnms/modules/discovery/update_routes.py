@@ -34,6 +34,44 @@ def require_edit(request: Request, info: auth.SessionInfo) -> None:
         )
 
 
+def can_set_console_name(request: Request, info: auth.SessionInfo) -> bool:
+    """The permission of the node page for the expected name (``cli.manage``)."""
+    needed = get_state(request).permissions.get("cli.manage")
+    return needed is not None and UserRole(info.user.role).at_least(needed)
+
+
+_CONSOLE_AUDIT = {
+    "console": ("node.console_line", "línea de consola SAFE"),
+    "console_credential": ("node.console_line", "credencial SAFE"),
+    "console_name": ("node.console_expected_name", "nombre esperado en la consola SAFE"),
+}
+
+
+async def _audit_consoles(
+    request: Request, db: Any, batch: str, items: list[dict[str, Any]]
+) -> None:
+    """The same records the node page leaves, one per node and thing changed."""
+    for item in items:
+        action, what = _CONSOLE_AUDIT[item["field"]]
+        if item["field"] == "console":
+            before, after = (
+                {"console_server_id": v[0], "console_port": v[1]}
+                for v in (item["old"], item["new"])
+            )
+        else:
+            column = (
+                "console_credential_id"
+                if item["field"] == "console_credential"
+                else "console_expected_name"
+            )
+            before, after = {column: item["old"]}, {column: item["new"]}
+        await audit_action(
+            request, db, action, object_type="node", object_id=item["node_id"],
+            summary=f"Actualización desde planilla: {what}", before=before,
+            after={**after, "batch": batch},
+        )  # fmt: skip
+
+
 def _filter(rows: list[Any], result: str) -> list[Any]:
     if result not in node_update.RESULT_LABELS:
         return rows
@@ -68,6 +106,12 @@ async def preview_page(
         result=result,
         counts=node_update.counts_of(rows),
         labels=node_update.RESULT_LABELS,
+        console_rows=[
+            r
+            for r in shown[(page - 1) * PAGE : page * PAGE]
+            if (r.data or {}).get("console") or (r.data or {}).get("console_asked")
+        ],
+        console_kinds=node_update.CONSOLE_KINDS,
         fields=node_update.FIELDS,
         pending=len(pending),
         done=sum(1 for r in rows if r.status == candidates.Status.ADDED),
@@ -87,8 +131,9 @@ async def update_confirm(request: Request, db: DB, info: Editor, batch: str) -> 
     try:
         async with db.begin_nested():
             res = await node_update.confirm(
-                db, batch, user_id=info.user.id, ack_shared=form.get("ack_shared") == "1"
-            )
+                db, batch, user_id=info.user.id, ack_shared=form.get("ack_shared") == "1",
+                can_set_console_name=can_set_console_name(request, info),
+            )  # fmt: skip
             queued = 0
             if res["identify"] and form.get("run_identify") == "1":
                 stages = get_state(request).modules.pipeline_stages
@@ -120,6 +165,7 @@ async def update_confirm(request: Request, db: DB, info: Editor, batch: str) -> 
                "access_nodes": len(res["access"]), "identify_queued": queued,
                "sample": res["sample"]},
     )  # fmt: skip
+    await _audit_consoles(request, db, batch, res["console"])
     await db.commit()
     msg = f"Se aplicaron {res['changes']} cambios en {len(res['nodes'])} nodos."
     if res["conflicts"]:
