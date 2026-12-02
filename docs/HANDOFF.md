@@ -31,6 +31,15 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## INFORME — identidad de la línea SAFE (ADR-102, `5000bb0`, 2026-12-02)
+
+Suite: 1585 pasadas, 0 fallidas, 7 omitidas (`dist/proofs/consola-identidad-suite/`). Demostración en `:8497`:
+`dist/proofs/consola-identidad/`. **Codex no aprobada** (`dist/proofs/revision-identidad/codex-informe.md`):
+A102-01 evidencia del cierre, A102-02 nombre observado cortado, A102-03 aviso que no se limpia. **Antigravity aprobada con
+observaciones, solo laboratorio** (`.../agy-informe.md`; aquí AG102-): 01 auditoría y permiso de renombrados masivos,
+02 un operador cambia la identidad al renombrar, 03 inventario existente, 04 texto remoto hacia IA/MCP, 05 verificación
+obsoleta en la ficha. El usuario pidió corregirlos junto con los de ADR-101: ver la sección siguiente cuando exista.
+
 ## INFORME — consola SAFE en los tres flujos (ADR-101, `87d629c`, migración 0043, 2026-12-02)
 
 **Estado: detenido en `:8497` para la revisión visual del usuario. Codex NO aprueba; Antigravity aprueba con
