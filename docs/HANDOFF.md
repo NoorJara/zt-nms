@@ -31,6 +31,46 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## INFORME — consola SAFE en los tres flujos (ADR-101, `87d629c`, migración 0043, 2026-12-02)
+
+**Estado: detenido en `:8497` para la revisión visual del usuario. Codex NO aprueba; Antigravity aprueba con
+observaciones. Hallazgos nuevos sin corregir.** Sin `:8480`, equipos reales, empaquetado ni push. Dev sin actualizar.
+
+- **Suite** (`make test` sobre `87d629c`): 1584 pasadas, 0 fallidas, 7 omitidas, 32:54 (`dist/proofs/consola-flujos-suite/`).
+- **Demostración** (`scripts/test_console_flows_demo.sh`, Chromium, sintético, `dist/proofs/consola-tres-flujos/`):
+  conflicto anterior identificado y resuelto quitando la línea a `C1-24-XXX-ALTA` (nodo 11); alta manual con servidor nuevo
+  (segunda dirección del mismo simulador), Telnet 2001, credencial pendiente; importación con un nodo con consola y otro
+  sin; actualización por planilla y repetición «Sin cambios»; registro del simulador 74 → 74 y auditorías `console.*`
+  71 → 71 (cero sesiones). La importación de la demo reutiliza el servidor; crearlo desde la importación solo está en
+  pruebas automáticas.
+- Enlaces (`http://192.168.0.222:8497`): `/m/discovery/nodes/new` · `/m/discovery/bulk` ·
+  `/m/discovery/bulk/template.csv` · `/m/discovery/bulk?mode=update` · fichas `/inventory/nodes/12` (alta), `/13`
+  (importado con), `/14` (importado sin), `/8` (actualizado).
+
+### Hallazgos de ADR-100 (`6b562cc`)
+Codex: A100-01 a A100-05 **corregidos** (02 y 05 por lectura). Antigravity: AG-01, AG-02, AG-04 **corregidos**; AG-03
+**en parte**.
+
+### Codex (funcional): no aprobada — `dist/proofs/revision-flujos/codex-informe.md`
+| Id | Sev. | Dónde | Hallazgo |
+|---|---|---|---|
+| A101-01 | Alta | `core/node_update.py:417,1195,1210`; `core/console.py:315` | Si cambia la dirección del servidor entre vista previa y confirmación, se guarda la línea en un destino no aprobado (ejecutado con doble). |
+| A101-02 | Alta | `core/candidates.py:904-962` | Una fila rechazada por consola deja en memoria el sitio nuevo revertido y arrastra a otra válida (lectura). |
+| A101-03 | Media | `core/node_update.py:393,1024,1033` | Una fila ambigua bloquea otra válida del mismo nodo y oculta el motivo (ejecutado). |
+
+### Antigravity (permisos, credenciales, auditoría): aprobada con observaciones — `.../agy-informe.md`
+Sus identificadores repiten los de Codex; aquí van como AG101-.
+| Id | Sev. | Hallazgo |
+|---|---|---|
+| AG101-01 | Media | Igual que A101-02: el `IntegrityError` hace fallar el trabajo de importación y revierte el bloque. |
+| AG101-02 | Baja | Cancelar, probar muestra, ítems del lote y progreso no comprueban propiedad (resto de AG-03). |
+| AG101-03 | Baja | `credencial_servidor_consola` sola se ignora sin aviso; una fila sin sitio no participa en el aviso de línea repetida. |
+
+Sin comprobar por los revisores: ejecución de la migración y concurrencia en PostgreSQL (cubiertas en parte por la suite),
+Excel y alta SSH en navegador, revocación de permisos entre vista previa y confirmación.
+
+**Ronda aparte, abierta:** diagnóstico y correlación de `9b6049b` (sección más abajo).
+
 ## INFORME — consola SAFE desde el alta y desde planilla (ADR-100, `6b562cc`, 2026-12-02)
 
 **Estado: detenido en `:8497` para la revisión del usuario. Codex NO aprueba; Antigravity aprueba con observaciones.
