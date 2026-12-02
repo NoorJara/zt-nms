@@ -31,6 +31,49 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## Informe de las tres IA: correlación de transporte y consola SAFE Telnet (2026-12-02)
+
+**Estado: dos revisiones hechas, hallazgos SIN corregir, a la espera de la decisión del usuario. No empaquetar.**
+
+| IA | Papel | Versión | Resultado |
+|---|---|---|---|
+| Claude Code (`claude-sonnet-5-5`) | Desarrolló (`057adac`; consola SAFE `c0ce7d3..88d7c87`), probó, contrastó hallazgos | `d69c4fd` | Este informe |
+| Codex (`gpt-6.2-sol`, `--sandbox read-only`, 17:35–17:37 UTC) | Funcional | `d69c4fd`, base `88d7c87` | Escenarios respaldados; **observaciones bloqueantes** |
+| Antigravity (`gemini-4-hydrogen-high`, `--sandbox --mode plan`, 17:35–17:42 UTC) | Seguridad y operación | `d69c4fd`, bases `88d7c87` y `c0ce7d3` | **Aprobado con observaciones; no apto para equipos reales sin corregir los altos** |
+
+**Copia común:** `~/.local/share/codex-gemini-pilot/reviews/current.uf6a1ihv` (archivos versionados de `d69c4fd`, dos diffs, manifiesto, `SHA256SUMS` y evidencia sintética; intacta al terminar). Encargos, informes completos y registros: `dist/proofs/revision-correlacion/` (fuera de git).
+**Límites de la revisión:** ninguno vio la interfaz de `:8497`; la copia no incluyó `profiles/` (omisión de Claude Code: Antigravity no leyó las expresiones de prompt) ni la exportación de la base de la demo; sin hardware ni Neo4j real.
+
+**Suite:** `make test` PASS, 1550 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas, salida 0 (16:50:54–17:22:52 UTC), sobre `88d7c87` + correlación sin confirmar (mismo `src/` que `057adac`/`d69c4fd`). **No incluye el cambio del escenario Telnet** (scripts de `tests/browser/`, fuera de pytest; su recorrido: 8 PASS). No se repitió.
+
+**Respuestas:** escenario 1, «tramo probable» justificado como hipótesis en el caso sintético; muestra, trap y alarma derivada se listan como tres evidencias a favor sin decir que son un mismo origen (la regla no suma votos). Escenario 2, «causa no determinada». Solo mapa: «causa no determinada» (o «dependencia compartida» con dos silencios). SAFE: la sesión Telnet en 2001 y la separación de `cli_method` constan en la evidencia; con la línea mal conectada el otro equipo puede recibir **todos los usuarios y contraseñas de la cadena del nodo** (hasta 5) y, si la consola es SSH, antes el servidor de consolas su propio login; ante hostname distinto no se envía ningún comando de diagnóstico.
+
+### Hallazgos de Codex (funcional). Rutas bajo `src/ztnms/`
+
+| Id | Sev. | Archivo:línea | Impacto | Contraste de Claude Code |
+|---|---|---|---|---|
+| F-01 | Alta | `modules/alerting/correlation_gather.py:180`, `correlation.py:176` | Un `down` ya recuperado (`up` posterior) sigue dando «tramo probable» | Reproducido |
+| F-02 | Alta | `correlation_gather.py:108-122`, `modules/discovery/status.py:81` | `warning` (incluye reinicio reciente) o estado viejo cuenta como silencio; una alarma resuelta se llama «abierta» | Por lectura |
+| F-03 | Media | `correlation.py:176,259` | «Tramo probable» sin saber nada de otros equipos detrás | Reproducido |
+| F-04 | Alta | `correlation.py:75,107`, `correlation_gather.py:168` | Con enlaces paralelos, un puerto caído y otro arriba dan «tramo probable» | Reproducido |
+| F-05 | Alta | `modules/datasources/queries.py:287-304`, `correlation_gather.py:383` | Se ignora `truncated`: una ruta alternativa fuera del subgrafo no se ve | Por lectura (`truncated` no se usa) |
+| F-06 | Media | `correlation_gather.py:165,180` | No distingue puerto deshabilitado administrativamente de avería | Por lectura |
+| F-07 | Media | `correlation.py:97,148` | Mapa desconectado se informa como «caminos alternativos» | Reproducido |
+| F-08 | Media | `correlation_gather.py:214,440`, `_correlation.html:13` | Evidencias de un mismo origen y alarmas ajenas al puerto parecen corroboración | Por lectura |
+
+### Hallazgos de Antigravity (seguridad y operación)
+
+| Id | Sev. | Archivo:línea | Impacto | Contraste de Claude Code |
+|---|---|---|---|---|
+| SEC-01 | Alta | `modules/alerting/correlation_gather.py:233-266`, `modules/alerting/manifest.py:59`, `web/state.py:26` | Un `VIEWER` ve en la alarma usuarios y acciones de la auditoría, que es solo de `ADMIN` | Confirmado por lectura; **introducido en esta entrega** |
+| SEC-02 | Alta | `modules/cli/console.py:170-218` | Telnet en claro y toda la cadena de credenciales antes de conocer la identidad | Confirmado; el envío antes de verificar ya era límite documentado (ADR-095) |
+| SEC-03 | Alta | `modules/cli/console.py:152-238` frente a `cli/service.py:159-162` | Sin límite ni bloqueo por línea: sesiones simultáneas; contradice ADR-096 | Confirmado (no hay semáforo) |
+| SEC-04 | Media | `modules/cli/console.py:69-107`, `web/routes/inventory.py:634-647` | La identidad acepta `display_name` editable, su prefijo antes del punto y `/` o `:` como separadores | Confirmado por lectura |
+| SEC-05 | Media | `modules/cli/session.py:59-138`, `console.py:86,222-236` | Sesión ya abierta en la línea: Enter y espacio antes de verificar, `quit` la expulsa; salida sin confirmar | Código leído; efecto en hardware es supuesto |
+| SEC-06 | Media | `modules/cli/diagnosis.py:251,503` (y rechazos previos sin auditoría) | Diagnóstico de chat/MCP por IP de gestión queda auditado como «sistema» | Confirmado (no pasa `actor`) |
+| SEC-07 | Media | migración 0039, `core/console.py`, `modules/cli/routes.py:120-138` | Sin `UNIQUE` por línea; cualquier puerto TCP; editar host/método no revisa líneas asignadas | Falta de `UNIQUE` confirmada; resto por revisor |
+| SEC-08 | Baja | `alerting/templates/alert.html:41`, `console.py:105`, `correlation_gather.py:453` | «consola SAFE» repetido; 80 caracteres del prompt ajeno visibles; ruta SAFE no ubicable si el servidor es un nombre DNS | Repetición confirmada en la plantilla (en dos líneas) |
+
 ## Correlación de transporte en el diagnóstico (ADR-097), en desarrollo y en revisión (2026-12-02)
 
 Etapa 2 MCP aprobada por el usuario (`88d7c87`). Esta entrega: la alarma de un nodo sin gestión muestra un informe con topología Neo4j (solo lectura), vecinos, alarmas, traps, estados de interfaz, auditorías y un pasaje de guía. Sin migración, versión ni empaquetado. El stack de desarrollo **no se actualizó** (sigue en la imagen anterior).
@@ -43,7 +86,7 @@ Etapa 2 MCP aprobada por el usuario (`88d7c87`). Esta entrega: la alarma de un n
 - **No probado:** grafo real, traps por UDP en este recorrido, poller escribiendo los estados, actualización tardía del informe (las cuatro alarmas coincidieron: una versión por alarma), diseño en móvil, redacción con LLM (no implementada).
 - **Pendiente menor:** el detalle de una línea SAFE que rechaza la conexión dice «no se pudo leer la clave del equipo: ConnectionRefusedError» (texto anterior del ejecutor, confuso).
 - **Detenido para la revisión del usuario.** **Suite completa: PASS**, 1550 pasadas, 0 fallidas, 7 omitidas, 7 deseleccionadas, salida 0 (16:50:54–17:22:52 UTC), sobre `88d7c87` más los cambios de esta entrega sin confirmar; después de empezar solo cambiaron scripts de `tests/browser/` que pytest no recoge. Evidencia `dist/proofs/correlacion-suite/`.
-- **Revisión independiente del diff: PENDIENTE** (incluida la de Antigravity: consulta nueva a Neo4j, datos que llegan al informe de la alarma, scripts del entorno aislado). Escrito y comprobado solo por Claude Code, sin lectura completa del diff como revisión.
+- **Revisión independiente del diff: hecha después** (informe arriba); al cerrar la entrega estaba pendiente (incluida la de Antigravity: consulta nueva a Neo4j, datos que llegan al informe de la alarma, scripts del entorno aislado). Escrito y comprobado solo por Claude Code, sin lectura completa del diff como revisión.
 
 ### Consola SAFE por Telnet en el entorno de :8497 (2026-12-02)
 
