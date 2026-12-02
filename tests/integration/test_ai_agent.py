@@ -518,3 +518,27 @@ def test_the_real_model_admits_when_the_tools_have_no_evidence(settings: Setting
     assert (
         any("No existe un nodo" in m for m in report.missing) or "node_status" not in report.tools
     )
+
+
+def test_the_model_is_never_offered_a_tool_that_opens_a_connection_to_equipment(
+    settings: Settings,
+) -> None:
+    """ADR-096: ``diagnosticar_nodo`` is for MCP clients and explicit questions, not for the model alone."""
+    from ztnms.core.roles import UserRole
+
+    model = Scripted(use("diagnosticar_nodo", node="1"), done, final([]))
+
+    async def nothing(db: AsyncSession) -> None:
+        return None
+
+    from tests.integration.test_ai_assistant import perms
+
+    report = agent_run(
+        settings, model, nothing, modules=ALL | {"cli"}, role=UserRole.ADMIN,
+        permissions={**perms(), "cli.run": UserRole.OPERATOR},
+    )  # fmt: skip
+    offered = {t["function"]["name"] for t in model.tool_defs or []}
+    assert "node_status" in offered
+    assert "diagnosticar_nodo" not in offered  # even for an admin with the cli module
+    assert report.tools == []
+    assert any("herramienta inexistente" in m for m in report.missing)

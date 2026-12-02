@@ -331,6 +331,7 @@ async def mcp_endpoint(request: Request, db: DB, info: Reader) -> Response:
     import json as _json
 
     ctx = _context(request, db, info)
+    ctx.actor = web_audit.actor(request)  # a live tool audits WHO asked
     try:
         message = _json.loads(await request.body())
     except ValueError:

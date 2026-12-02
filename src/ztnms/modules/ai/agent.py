@@ -167,7 +167,14 @@ async def run_agent(
     from ztnms.modules.ai.mcp_tools import SERVER
 
     client = client or InProcessClient(SERVER, ctx)
-    listed = [t for t in await client.list_tools() if only is None or t["name"] in only]
+    # a tool that opens a connection to equipment is used only when the caller names it (``only``):
+    # the model alone never reaches a device
+    live = {n for n, t in SERVER.registry.items() if t.live}
+    listed = [
+        t
+        for t in await client.list_tools()
+        if (t["name"] in only if only is not None else t["name"] not in live)
+    ]
     allowed = {t["name"] for t in listed}
     user = safety.clean(question) or "Resume el estado de la red."
     if node_id:

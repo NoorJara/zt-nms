@@ -535,6 +535,64 @@ async def event_search(ctx: tools.Ctx, args: EventArgs) -> tools.Out:
     return out
 
 
+# --- diagnosticar_nodo -------------------------------------------------------------------------
+
+REUSE_S = 30  # a diagnosis this recent is returned again: a loop of calls never reopens a line
+
+
+class DiagnoseArgs(_Args):
+    node: str = Field(
+        min_length=1,
+        max_length=80,
+        description="Nodo por id numérico, IP de gestión (IPv4) o nombre exacto.",
+    )
+    objetivo: Literal["completo", "cpu"] = Field(
+        default="completo",
+        description="completo: estado, tiempo en servicio e interfaz de gestión; cpu: lectura "
+        "puntual de CPU.",
+    )
+
+
+async def diagnosticar_nodo(ctx: tools.Ctx, args: DiagnoseArgs) -> tools.Out:
+    """Diagnose one node NOW with the executor the chat and the alarms use (ADR-095)."""
+    from ztnms.modules.ai import live
+
+    out = tools.Out("diagnosticar_nodo")
+    if not ctx.can("core.inventory.view"):
+        out.missing.append("Su rol no puede consultar el inventario de nodos.")
+        return out
+    node, why = await resolve(ctx, args.node)
+    if node is None:
+        out.missing.append(why or "Nodo no encontrado.")
+        return out
+    goal = "cpu" if args.objetivo == "cpu" else "full"
+    try:
+        row, reused = await live.run_for_node(ctx, node, goal, origin="api", reuse_s=REUSE_S)
+    except live.NotRunError as exc:
+        out.missing.append(f"No se ejecutó el diagnóstico: {exc}")
+        return out
+    report = live.from_row(ctx, node, row)
+    out.evidence += report.evidence
+    out.missing += report.missing
+    out.facts["node"] = {"id": node.id, "name": tools.node_name(node)}
+    out.facts["diagnosis"] = {
+        "id": row.id,
+        "goal": row.goal,
+        "reused": reused,
+        "node_state": row.node_state,
+        "reached_by": row.reached_by,
+        "conclusion": row.conclusion,
+        "attempts": row.attempts,
+        "checks": row.checks,
+    }
+    if reused:
+        out.missing.append(
+            f"Se devuelve el diagnóstico #{row.id}, de hace menos de {REUSE_S} s: no se abrió "
+            "ninguna vía nueva."
+        )
+    return out
+
+
 MCP_TOOLS: dict[str, McpTool] = {
     t.name: t
     for t in (
@@ -586,6 +644,19 @@ MCP_TOOLS: dict[str, McpTool] = {
             EventArgs,
             event_search,
             "core.inventory.view",
+        ),
+        McpTool(
+            "diagnosticar_nodo",
+            "Diagnostica un nodo ahora, con la misma lógica que la alarma y el chat: ICMP y SNMP, "
+            "luego SSH/Telnet en la IP de gestión y, solo si fallan, la línea de consola SAFE del "
+            "nodo (con la identidad verificada antes de enviar comandos). Solo lee. Devuelve cada "
+            "intento con su resultado, hora y vía, y una conclusión; si ninguna vía responde, el "
+            "estado actual queda desconocido. Abre conexiones a equipos: úsala solo si se pide.",
+            DiagnoseArgs,
+            diagnosticar_nodo,
+            "cli.run",
+            "cli",
+            True,
         ),
         McpTool(
             "sql_query",

@@ -39,6 +39,9 @@ class McpTool:
     run: Handler
     permission: str
     module: str | None = None
+    # opens a connection to equipment (read-only there): never offered to the model-driven agent
+    # unless a caller names it, and announced to clients as an «open world» tool
+    live: bool = False
 
     def schema(self) -> dict[str, Any]:
         return self.args.model_json_schema()
@@ -113,7 +116,7 @@ class McpServer:
                             "name": t.name,
                             "description": t.description,
                             "inputSchema": t.schema(),
-                            "annotations": {"readOnlyHint": True, "openWorldHint": False},
+                            "annotations": {"readOnlyHint": True, "openWorldHint": t.live},
                         }
                         for t in self.listed(ctx)
                     ]

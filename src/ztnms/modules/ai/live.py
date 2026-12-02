@@ -59,28 +59,67 @@ def _when(ctx: tools.Ctx, at: datetime | None) -> str:
     return f"{at_words(at)} ({tools.age_text(max(0, int((ctx.now - at).total_seconds())))})"
 
 
-async def answer(ctx: tools.Ctx, node: Node, goal: str) -> Report:
-    """Run the diagnosis now (the chat is waiting for it) and say what it found."""
+class NotRunError(RuntimeError):
+    """The diagnosis could not be started (permission, no database): the message says why."""
+
+
+async def run_for_node(
+    ctx: tools.Ctx, node: Node, goal: str, *, origin: str = "chat", reuse_s: int = 0
+) -> tuple[NodeDiagnosis, bool]:
+    """THE way a diagnosis is asked for on demand (the chat and the MCP tool share it).
+
+    Returns the saved diagnosis and whether it is a recent one that was reused (only when
+    ``reuse_s`` > 0: a caller that may be called in a loop does not reopen a console line each time).
+    The alarm's own diagnosis runs in the worker with the same executor (``cli.diagnosis.run``)."""
+    from datetime import UTC, timedelta
+    from datetime import datetime as dt
+
+    from sqlalchemy import select
+
     from ztnms.modules.cli import diagnosis as executor
 
-    report = Report(scope={"chat": True, "live": goal}, summary="", provider="rules")
     denied = tools.denial(ctx, "console")
     if denied or ctx.settings is None or ctx.db.bind is None:
-        report.denied.append(denied or "sin acceso a la base de datos")
-        report.claims.append(
-            Claim(f"No se ejecutó el diagnóstico: {denied or 'servicio no disponible'}", UNKNOWN, INSUFFICIENT)
-        )  # fmt: skip
-        return _close(report)
+        raise NotRunError(denied or "sin acceso a la base de datos")
     factory = async_sessionmaker(ctx.db.bind, expire_on_commit=False)
+    if reuse_s > 0:
+        async with factory() as db:
+            recent = (
+                await db.execute(
+                    select(NodeDiagnosis)
+                    .where(
+                        NodeDiagnosis.node_id == node.id,
+                        NodeDiagnosis.goal == goal,
+                        NodeDiagnosis.status == "done",
+                        NodeDiagnosis.finished_at > dt.now(UTC) - timedelta(seconds=reuse_s),
+                    )
+                    .order_by(NodeDiagnosis.id.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if recent is not None:
+                return recent, True
     async with factory() as db:
-        row = await store.create_adhoc(db, node.id, origin="chat", goal=goal)
+        row = await store.create_adhoc(db, node.id, origin=origin, goal=goal)
         row_id = row.id
         await db.commit()
     await executor.run(factory, ctx.settings, row_id, actor=ctx.actor)
     async with factory() as db:
         saved = await db.get(NodeDiagnosis, row_id)
         assert saved is not None  # noqa: S101 - just run
-        return from_row(ctx, node, saved, report)
+        return saved, False
+
+
+async def answer(ctx: tools.Ctx, node: Node, goal: str) -> Report:
+    """Run the diagnosis now (the chat is waiting for it) and say what it found."""
+    report = Report(scope={"chat": True, "live": goal}, summary="", provider="rules")
+    try:
+        row, _ = await run_for_node(ctx, node, goal)
+    except NotRunError as exc:
+        report.denied.append(str(exc))
+        report.claims.append(Claim(f"No se ejecutó el diagnóstico: {exc}", UNKNOWN, INSUFFICIENT))
+        return _close(report)
+    return from_row(ctx, node, row, report)
 
 
 def from_row(
