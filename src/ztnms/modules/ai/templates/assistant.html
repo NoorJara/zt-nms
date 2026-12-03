@@ -4,7 +4,7 @@
 <script src="/static/js/node_search.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Asistente operacional</h1>
-<p class="muted">Pregunte como en el turno. Responde solo con datos que zt-nms ya guardó y con las guías cargadas: no se conecta a equipos ni ejecuta comandos.</p>
+<p class="muted">Pregunte como en el turno. Responde con datos que zt-nms ya guardó y con las guías cargadas. Solo «Diagnostica … ahora» o la CPU actual se conectan al equipo seleccionado (lectura), y solo si es el mismo que nombra la pregunta.</p>
 {% if missing_alert %}<p class="alert warn" role="alert">La alerta pedida no existe o no puede verla: se pregunta por toda la red.</p>{% endif %}
 <section class="card assistant-context" id="assistant-context" aria-label="Sobre qué pregunta">
   <p class="chat-scope">Preguntando por:

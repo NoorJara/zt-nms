@@ -477,6 +477,80 @@
     needs.replaceChildren();
   }
 
+  function deviceWords(device) { return device.name + " · " + device.ip; }
+  function actionButton(parent, text, cls, run) {
+    var button = el("button", cls, text);
+    button.type = "button";
+    button.addEventListener("click", run);
+    parent.appendChild(button);
+    return button;
+  }
+  function ownRequest(kind) {
+    if (kind === "history") { return "¿Se intentó por consola en este episodio?"; }
+    return kind === "cpu" ? "CPU actual de este equipo" : "Diagnostica este equipo ahora";
+  }
+  // The words name another device than the selected one: nothing ran. The operator changes the
+  // context and then confirms, in two separate steps.
+  function paintConflict(body, data) {
+    var found = data.conflict;
+    var area = byId("chat-needs");
+    area.replaceChildren(el("p", "chat-conflict-title",
+      "El equipo pedido no es el seleccionado. No se abrió ninguna conexión."));
+    area.appendChild(el("p", "chat-conflict-selected", "Seleccionado: " + (found.selected ?
+      deviceWords(found.selected) : found.selected_context + " (sin equipo)") +
+      (found.selected && found.selected_context ? " (" + found.selected_context + ")" : "")));
+    var asked = found.requested.map(deviceWords).concat(found.unknown.map(function (word) {
+      return "«" + word + "» (no se reconoce como un equipo de su inventario)";
+    }));
+    area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
+    found.requested.forEach(function (device) {
+      actionButton(area, "Cambiar el contexto a " + device.name, "primary chat-conflict-change",
+        function () {
+          state.pending = {node_id: device.id, name: device.name, ip: device.ip,
+            kind: found.kind, question: body.question};
+          state.draft = body.question;
+          save();
+          window.location.assign("/m/ai/assistant?nodo=" + Number(device.id));
+        });
+    });
+    // words that match no device: the operator may say it was about the selected one after all
+    if (!found.requested.length && found.selected) {
+      actionButton(area, "Era sobre " + found.selected.name + ": " +
+        (found.kind === "history" ? "consultar su registro" : "confirmar en ese equipo"),
+        "chat-conflict-keep", function () {
+          var next = {question: ownRequest(found.kind), mode: body.mode};
+          if (body.alert_id && found.kind === "history") {
+            next.alert_id = body.alert_id;
+          } else {
+            next.node_id = found.selected.id;
+          }
+          hideNeeds();
+          send(next);
+        });
+    }
+    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", hideNeeds);
+    area.hidden = false;
+  }
+  function paintPending() {
+    var pending = state.pending;
+    if (!pending || String(pending.node_id) !== box.getAttribute("data-node-id")) { return; }
+    var area = byId("chat-needs");
+    area.replaceChildren(el("p", "chat-conflict-title", "Contexto cambiado a " +
+      deviceWords(pending) + ". Todavía no se abrió ninguna conexión."));
+    area.appendChild(el("p", "small", "Pregunta pendiente: «" + pending.question + "»"));
+    function forget() { delete state.pending; state.draft = ""; byId("chat-question").value = "";
+      save(); hideNeeds(); }
+    actionButton(area, pending.kind === "history" ? "Consultar el registro de " + pending.name :
+      "Confirmar el diagnóstico de " + pending.name, "primary chat-conflict-confirm", function () {
+        var next = {question: pending.question, mode: byId("chat-mode").value,
+          node_id: pending.node_id};
+        forget();
+        send(next);
+      });
+    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", forget);
+    area.hidden = false;
+  }
+
   function paintNeeds(body, data) {
     var area = byId("chat-needs");
     area.replaceChildren(el("p", "small", "Para responder falta un dato:"));
@@ -561,6 +635,7 @@
     }).then(function (data) {
       busy(false);
       if (data.status === "needs") { paintNeeds(body, data); return; }
+      if (data.status === "conflict") { paintConflict(body, data); return; }
       hideNeeds();
       state.turns.push({question: body.question, data: data, page: pageScope()});
       state.turns = state.turns.slice(-10);
@@ -586,6 +661,7 @@
     mode.addEventListener("change", function () { state.mode = mode.value; save(); });
     byId("chat-reset").addEventListener("click", function () {
       state.turns = []; state.draft = ""; state.analyses = {}; question.value = "";
+      delete state.pending;
       save(); paintLog(); paintStored(); hideNeeds();
     });
     byId("chat-form").addEventListener("submit", function (event) {
@@ -605,10 +681,12 @@
       if (last && last.data.filter && last.page === pageScope()) {
         body.previous = last.data.filter;
       }
+      delete state.pending;  // a new question replaces whatever was waiting to be confirmed
       hideNeeds();
       send(body);
     });
     paintLog();
+    paintPending();
     var analyzeButton = byId("chat-analyze");
     if (analyzeButton) { analyzeButton.addEventListener("click", analyze); }
     paintStored();

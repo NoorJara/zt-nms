@@ -27,6 +27,7 @@ from ztnms.modules.ai import (
     alerts_view,
     analysis,
     briefing,
+    destination,
     diagnosis,
     engine,
     live,
@@ -92,6 +93,8 @@ class Choice:
     interface: str | None = None
     ospf: tuple[str, str] | None = None
     intent: Intent | None = None  # set when the question is about alarms or traps
+    history: bool = False  # «¿se intentó por consola?»: stored evidence only
+    conflict: dict[str, object] | None = None  # the words name another device: nothing runs
 
 
 def _address(text: str | None) -> str | None:
@@ -121,6 +124,10 @@ def _mentioned(question: str, nodes: list[Node]) -> list[Node]:
         if named or str(n.mgmt_ip) in addresses:
             hits.append(n)
     return hits
+
+
+def _device(node: Node) -> dict[str, object]:
+    return {"id": node.id, "name": node.shown_name or "nombre pendiente", "ip": str(node.mgmt_ip)}
 
 
 async def _interfaces(ctx: tools.Ctx, node_id: int) -> list[str]:
@@ -199,6 +206,33 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             raise NotFoundError("El equipo elegido ya no existe.")
     if choice.node is None and choice.alert is None and choice.intent and intent.node_id:
         choice.node = await ctx.db.get(Node, intent.node_id)  # the follow-up keeps its device
+    # What the operator had selected is settled before reading names: a request about another
+    # device is shown as a discrepancy and nothing runs until the context says that device.
+    choice.history = destination.history_asked(ask.question)
+    goal = None if choice.history else live.goal_of(ask.question)
+    if choice.history:
+        choice.intent = None
+    selected = choice.node
+    if (goal or choice.history) and (selected is not None or choice.alert is not None):
+        runs = goal is not None and choice.alert is None
+        others, unknown = destination.requested(
+            ask.question,
+            selected,
+            await _inventory(ctx, None),
+            history=choice.history,
+            runs=runs,
+        )
+        if others or unknown:
+            choice.conflict = {
+                "kind": "history" if choice.history else goal,
+                "selected": _device(selected) if selected else None,
+                "selected_context": choice.label if choice.alert is not None else None,
+                "requested": [_device(n) for n in others[:5]],
+                "unknown": [safety.clean(w)[:60] for w in unknown],
+            }
+            if choice.alert is None and selected is not None:
+                choice.label = f"Equipo {selected.shown_name or selected.mgmt_ip}"
+            return choice, []
     if choice.node is None and choice.alert is None:
         hits = _mentioned(ask.question, scoped)
         if len(hits) == 1:
@@ -224,7 +258,12 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
     port = _THAT_PORT.search(ask.question)
     if choice.intent is not None:  # alarms of the network need no device unless one is meant
         port = None
-    if (device or port) and choice.node is None and not needs and ctx.can("core.inventory.view"):
+    if (
+        (device or port or (choice.history and choice.alert is None))
+        and choice.node is None
+        and not needs
+        and ctx.can("core.inventory.view")
+    ):
         needs.append(
             _node_field(scoped, "La pregunta se refiere a un equipo que no está indicado.")
         )
@@ -684,6 +723,8 @@ async def answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: C
     """The agent's answer when asked for and available; otherwise the rules, saying why."""
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
+    if choice.history:
+        return await destination.history(ctx, choice.node, choice.alert)
     if (
         choice.node is not None
         and choice.alert is None

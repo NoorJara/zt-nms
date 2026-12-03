@@ -126,6 +126,22 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         raise HTTPException(403, str(exc)) from None
     except chat.NotFoundError as exc:
         raise HTTPException(404, str(exc)) from None
+    if choice.conflict is not None:  # another device was asked for: nothing runs, nothing opens
+        await audit.record(
+            db,
+            web_audit.actor(request),
+            "ai.target_conflict",
+            object_type="node",
+            object_id=choice.node.id if choice.node else None,
+            summary="Destino sin confirmar: no se abrió ninguna conexión",
+            after={
+                "question": safety.redact(body.question),
+                "alert_id": body.alert_id,
+                **choice.conflict,
+            },
+        )
+        await db.commit()
+        return {"status": "conflict", "scope": choice.label, "conflict": choice.conflict}
     if needs:  # nothing was consulted yet: ask only for what is missing
         return {"status": "needs", "scope": choice.label, "needs": needs}
     backend = (

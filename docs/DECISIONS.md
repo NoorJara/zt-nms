@@ -2008,3 +2008,20 @@ exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como da
   entregarlo al modelo. La detección es por patrones: no reconoce toda instrucción posible.
 - Un método MCP desconocido responde `-32601` con mensaje fijo.
 - Las MIB incorporadas se cargan al migrar la aplicación; la prueba que las necesita las prepara ella misma.
+
+## ADR-104 — El destino del diagnóstico es el equipo seleccionado; la consola ya intentada se responde con el registro (2026-12-03, sin migración)
+
+- **Defecto corregido:** con un equipo o una alarma seleccionados, el chat no leía el nombre escrito: «Diagnostica B ahora»
+  con A seleccionado diagnosticaba A y podía abrir la línea SAFE de A.
+- **Regla:** una pregunta que pueda abrir sesiones (diagnóstico o CPU actual), o la consulta histórica de consola, que nombre
+  otro equipo del inventario o una palabra no reconocida **no ejecuta nada**. Se muestran el equipo seleccionado y el pedido.
+  Cambiar el contexto y confirmar son dos acciones separadas. La regla vale igual con una alarma como contexto.
+- **Vocabulario cerrado:** cuando las palabras conectarían al equipo seleccionado, todo lo que no esté en la lista de
+  `modules/ai/destination.py` se trata como un posible nombre. Se prefiere pedir confirmación de más a conectar de más.
+- **«¿Se intentó por consola?»** se responde solo con `node_diagnosis` del episodio: la alarma seleccionada o, con un equipo
+  seleccionado, su alarma de equipo sin respuesta abierta (si no, la última). Sin registro de una línea abierta la respuesta es
+  «No consta un intento de consola SAFE en este episodio». No abre sesiones. Los diagnósticos pedidos a mano no pertenecen a un
+  episodio y se señalan aparte.
+- **Auditoría:** la discrepancia queda como `ai.target_conflict`.
+- **Límites:** el reconocimiento es por nombre mostrado e IP de gestión; la herramienta MCP `diagnosticar_nodo` recibe el id
+  del equipo y no cambia. Con una alarma como contexto, nombrar su propio equipo sigue respondiendo con lo guardado.
