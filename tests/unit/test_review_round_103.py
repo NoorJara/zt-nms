@@ -163,3 +163,34 @@ async def test_an_end_of_file_after_a_quit_that_never_left_confirms_nothing() ->
     assert spec is not None
     session = CliSession(Gone(), spec.cli, command_timeout=1, login_timeout=1)
     assert await session.close(1.0) is False
+
+
+def _events(*what: tuple[float, str, str]) -> list[tuple[str, str, co.Observation]]:
+    return [("p", state, _seen(AT + timedelta(seconds=at), src)) for at, state, src in what]
+
+
+@pytest.mark.parametrize("disabled", [frozenset(), frozenset({"p"})])
+def test_a105_01_no_episode_of_an_unknown_order_survives(disabled: frozenset[str]) -> None:
+    case = _events((0, "down", "trap"), (0.1, "up", "muestra"), (0.2, "down", "trap"))
+    assert co.port_fact(("p",), case, disabled).episodes == ()
+    between = _events(
+        (0, "down", "trap"), (0.1, "unknown", "x"), (0.2, "up", "muestra"), (2, "down", "trap")
+    )
+    assert co.port_fact(("p",), between, disabled).episodes == ()
+
+
+def test_a105_02_a_later_fall_after_a_clear_recovery_keeps_its_episode() -> None:
+    fact = co.port_fact(
+        ("p",),
+        _events((0, "down", "trap"), (0.1, "up", "muestra"), (2, "up", "x"), (4, "down", "trap")),
+    )
+    assert [(e[1], e[3]) for e in fact.episodes] == [(AT + timedelta(seconds=4), True)]
+    assert fact.unsure == ("p",)
+
+
+def test_ag105_01_records_of_an_untold_fall_are_not_grouped_as_an_episode() -> None:
+    fact = co.port_fact(
+        ("p",),
+        _events((0, "down", "trap"), (0.1, "up", "muestra"), (5, "up", "x"), (9, "down", "trap")),
+    )
+    assert all("12:00:00" not in o.incident for o in fact.earlier)

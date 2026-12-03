@@ -675,9 +675,16 @@ async def preview_mapped(
                                 console_expected_name=held.console_expected_name,
                                 display_name=name, sys_name=held.sys_name, attrs=held.attrs,
                             )  # fmt: skip
+                            exact = held.console_expected_name
                             notes.append(
                                 renamed.console_warning
-                                or "tiene consola SAFE: el nombre es el que la línea debe responder"
+                                or (
+                                    f"tiene consola SAFE: la línea sigue esperando el nombre "
+                                    f"exacto «{exact}», no el importado"
+                                    if exact
+                                    else "tiene consola SAFE: el nombre es el que la línea debe "
+                                    "responder"
+                                )
                             )
                     else:
                         status = Status.CONFLICT

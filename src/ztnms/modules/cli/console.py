@@ -50,7 +50,7 @@ from ztnms.modules.cli.errors import (
     ConsoleIdentityError,
     classify,
 )
-from ztnms.modules.cli.session import CliSession
+from ztnms.modules.cli.session import ANSI, CliSession
 from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
 
 log = structlog.get_logger()
@@ -115,17 +115,13 @@ def _prompt_line(text: str) -> str:
     return lines[-1].strip() if lines else ""
 
 
-# CSI, OSC/DCS-like strings, and any other escape sequence, whole
-_ESCAPES = re.compile(
-    r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[ -/]*[0-~]?"
-)
 PROMPT_KEPT = 600  # a 255 character name inside the longest prompt shape fits whole
 
 
 def clean_remote(text: str) -> str:
     """Text a device on a line sent, safe to store and show: no escape sequences, control
     characters or bidirectional marks."""
-    plain = _ESCAPES.sub("", text)
+    plain = ANSI.sub("", text)
     return "".join(c for c in plain if unicodedata.category(c)[0] != "C").strip()[:PROMPT_KEPT]
 
 

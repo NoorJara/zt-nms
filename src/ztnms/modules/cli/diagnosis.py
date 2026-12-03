@@ -376,6 +376,7 @@ async def _safe_attempt(
                 "observed": observed,
                 "server": server.name,
                 "host": server.host,
+                "method": server.method,
                 "port": port,
                 "at": datetime.now(UTC).isoformat(),
                 "why": run.why,

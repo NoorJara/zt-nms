@@ -16,7 +16,10 @@ from ztnms.modules.cli.errors import CliAuthError, CliError
 from ztnms.modules.cli.transport import Transport
 
 MAX_OUTPUT = 5 * 1024 * 1024
-ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+# CSI, OSC/DCS-like strings, and any other escape sequence, whole
+ANSI = re.compile(
+    r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[ -/]*[0-~]?"
+)
 _USER_RE = re.compile(r"(?i)(user ?name|login)\s*:\s*$")
 # what a line shows once its session ended (a terminal server keeps the TCP link open)
 _ENDED_RE = re.compile(

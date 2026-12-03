@@ -6,7 +6,7 @@
   <button type="submit" class="primary">Guardar</button>
   <button type="button" hx-get="/inventory/nodes/{{ node.id }}/name" hx-target="#node-name" hx-swap="innerHTML">Cancelar</button>
   {% if name_error %}<span class="alert error" role="alert">{{ name_error }}</span>{% endif %}
-  <span class="muted small">Vacío = usar el sysName del equipo{% if node.sys_name %} («{{ node.sys_name }}»){% endif %}.</span>
+  <span class="muted small">Vacío = quitar el nombre propio: se muestra{% if node.attrs and node.attrs.get('given_name') %} el nombre heredado de la importación («{{ node.attrs.get('given_name') }}») o{% endif %} el sysName del equipo{% if node.sys_name %} («{{ node.sys_name }}»){% endif %}.</span>
 </form>
 {% else %}
 <span id="node-label">{{ node.label }}</span>

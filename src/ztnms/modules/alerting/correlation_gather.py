@@ -343,13 +343,16 @@ async def _other_alarms(
                 )
             )
         else:
+            of_near_port = (
+                metric == "if.oper_status" and segment is not None and name == segment.near
+            )
             after = (
                 " (abierta después de recuperarse el puerto: no se asocia a esa caída)"
-                if metric == "if.oper_status"
+                if of_near_port
                 and any(e[0] == low and e[4] and e[4] < alarm.opened_at for e in port.episodes)
                 else ""
             )
-            if metric == "if.oper_status" and low in port.unsure:
+            if of_near_port and low in port.unsure:
                 after = " (orden de sucesos indeterminado: no se asocia a una caída concreta)"
             other.append(
                 co.Observation(

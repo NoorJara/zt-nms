@@ -963,7 +963,10 @@ async def _line_mismatch(db: DB, node: Node, server: Any) -> dict[str, Any] | No
         if safe is None or safe.get("outcome") not in ("ok", "identity_mismatch"):
             continue
         found: dict[str, Any] | None = safe.get("identity")
-        if found and (found.get("host"), found.get("port")) == (server.host, node.console_port):
+        if found and (
+            (found.get("host"), found.get("method", server.method), found.get("port"))
+            == (server.host, server.method, node.console_port)
+        ):
             # a later session of any kind (the chat's single reading) may have proven the line
             proven = (node.attrs or {}).get("console_identity") or {}
             later = (proven.get("host"), proven.get("method"), proven.get("line")) == (
