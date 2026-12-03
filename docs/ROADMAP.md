@@ -6,6 +6,17 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
+## Candidata de PoC 0.19.0-rc.1 (2026-12-03)
+
+| Estado | Qué |
+|---|---|
+| Comprobado en laboratorio, desde el paquete | Instalación, actualización desde 0.18.0, reinicios, alta por IP, CLI, consola SAFE por Telnet, CSV/Excel, primera muestra, alarma y diagnóstico |
+| Pendiente en la VM piloto | Instalar con `--web-bind`/`--https-proxy`, reinicio de VM, recursos, revisión visual, retorno a 0.18.0 |
+| Pendiente con equipos reales (**no aprobada**) | Hallazgo del chat que diagnostica el nodo del contexto, credencial SAFE antes de verificar, fabricantes, consola y traps reales |
+| Pendiente funcional | **Alta por hostname/FQDN** (hoy solo IP) |
+
+Detalle: [POC-0.19.0-rc.1.md](POC-0.19.0-rc.1.md).
+
 ## Estado vigente (2026-12-03)
 
 **Último cierre (`d1f97d7`):** suite 1627 pasadas, 0 fallidas; Codex y Antigravity aprueban con observaciones los cuatro

@@ -7,6 +7,13 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## ENTREGA — candidata de PoC 0.19.0-rc.1 (2026-12-03)
+
+Paquete construido desde `4d48c64`, instalación limpia y actualización desde 0.18.0 PASS, ensayo web en un servidor aislado.
+**Codex: con observaciones para piloto sin equipos; no aprobada para equipos reales. Antigravity: aprobada con observaciones;
+no aprobada para equipos reales.** Sin correcciones aplicadas, sin tag, sin push, sin `:8480`. Guía, enlaces, dictámenes y
+pendientes: [POC-0.19.0-rc.1.md](POC-0.19.0-rc.1.md).
+
 Dónde mirar, por orden: [ESTADO-HITOS.md](ESTADO-HITOS.md) (estado por hito) · [BLOQUEOS.md](BLOQUEOS.md) (lo que espera datos del
 usuario) · [DECISIONS.md](DECISIONS.md) (ADR) · [ROADMAP.md](ROADMAP.md) · [REVISION-v0.15.0.md](REVISION-v0.15.0.md) (puertas de
 revisión pendientes para Antigravity).
