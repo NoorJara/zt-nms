@@ -31,6 +31,115 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## CIERRE DE RONDA — verificación de `a08c0ab` (2026-12-03)
+
+**Estado: detenido en `:8497` para decisión del usuario. Codex NO aprueba; Antigravity aprueba con observaciones; la suite
+tiene 1 fallo. No se corrigió nada.** Sin `:8480`, equipos reales, empaquetado ni push. Sin migración ni módulo nuevo.
+
+### Qué se probó en cada commit
+
+| Prueba | `b88920d` | `a08c0ab` |
+|---|---|---|
+| Suite completa | 1617 pasadas, 0 fallidas, 7 omitidas, 7 excluidas (`dist/proofs/ronda-103/suite-final/`) | **1619 pasadas, 1 fallida**, 7 omitidas, 7 excluidas, 32:21, código 2 (`.../suite-cierre/`) |
+| Corrida interrumpida | — | Primera, cortada al 9 % (Error 143), conservada en `.../suite-cierre-interrumpida/` |
+| Pruebas relacionadas | — | 1031 pasadas, 5 omitidas, antes del commit; sin registro guardado |
+| Demostración sintética | PASS | PASS (`.../demo-salida.txt`) y episodios (`.../episodios/`) |
+| Revisión externa | Codex no / Antigravity no | Codex no / Antigravity con observaciones (`.../revision-cierre/`) |
+
+**El fallo:** `test_ai_mcp.py::test_mib_lookup_resolves_names_and_oids_and_needs_its_module` (`assert []`). Para repetir la
+suite se renombró la base `ztnms_test` (quedó como `ztnms_test_interrumpida`, sin borrar), así que partió sin MIB; la prueba
+usa MIB que cargan pruebas posteriores. Sobre el mismo commit, con la base ya poblada, el archivo pasa 14/14
+(`prueba-aislada-mib.log`). Es una dependencia de orden en la prueba; la suite completa no se repitió de nuevo.
+
+### Cambios `b88920d` → `a08c0ab` y cierre
+
+| Hallazgo | Cambio | Evidencia propia | Codex | Antigravity |
+|---|---|---|---|---|
+| A106-01 / AG106-01 | `correlation.py`: se conserva la última lectura | `test_a106_01_*` | resuelto | resuelto |
+| A106-02 | `correlation.py`: la duda antigua pasa a nota | `test_a106_02_*` | resuelto | resuelto |
+| A105-03 | `inventory.py`: registro sin método no es actual | sin prueba propia | resuelto | resuelto |
+| AG104-03 | `import_jobs.py`: sin autor no se aplica | sin prueba propia del rechazo | resuelto | **en parte** |
+| AG106-02 | `mcp.py`: limpieza y marca en la salida común | `test_ag106_02_*` | **en parte** | resuelto |
+
+### Bloqueantes que persisten (para decidir)
+
+| Caso | Impacto | Qué falta para cerrar | Quién |
+|---|---|---|---|
+| Dos puertos paralelos, ambos con caída vigente de inicio desconocido (`correlation.py:536-550`) | El dictamen es correcto, pero la justificación promete la lectura de cada puerto y cita solo una | Una lectura por puerto aunque no haya episodio, con prueba de dos puertos | Codex (bloqueante); Antigravity (menor) |
+| Texto con forma de instrucción dentro de `missing` (p. ej. nombres de nodos ambiguos) (`mcp.py:159-171`) | Sale sin aviso y llega íntegro al modelo como `FALTA` | Detectarlo también en `missing` y omitirlo del contexto del modelo | Codex; Antigravity lo da por resuelto |
+| Método MCP desconocido con caracteres de dirección (`mcp.py:125-132`) | `error.message` refleja el texto del llamador sin limpiar (no es dato de equipo) | Mensaje fijo o limpiado | Codex; Antigravity lo considera inocuo |
+
+**Observaciones de Antigravity:** pruebas faltantes de A105-03 y AG104-03; `candidates._confirm_import` aún admite
+`user_id=None` si se llama directo. Ambos revisaron la misma copia, en solo lectura; ninguno ejecutó la suite ni vio
+`:8497`. Lo de hardware real (consolas, señales de cierre, traps, grafo) no se puede comprobar. Pendientes anteriores:
+sección siguiente y «Estado vigente» del [ROADMAP](ROADMAP.md).
+
+## INFORME — cierre de pendientes SAFE, importación, MCP y correlación (ADR-103, `a08c0ab`, 2026-12-02)
+
+Sin migración ni módulo nuevo. Solo entorno aislado `:8497`, datos sintéticos. Sin `:8480`, equipos reales, empaquetado ni push.
+
+**Versiones:** `91b1bbd` → `a418b59` → `b88920d` (última revisada) → `a08c0ab` (**final**; verificada después, ver «Cierre de ronda»: el usuario pidió
+cerrar tras la revisión de `b88920d` y corregir solo lo grave).
+
+**Suite completa:** `91b1bbd` 1604 pasadas, 3 fallidas (corregidas) · `a418b59` 1613, 0 · `b88920d` 1617, 0 ·
+`a08c0ab` 1619 pasadas, 1 fallida (ver «Cierre de ronda» arriba) (`dist/proofs/ronda-103/suite-cierre/`).
+
+**Dictámenes sobre `b88920d`:** Codex **no aprobada**; Antigravity **no aprobada**. Anteriores: `91b1bbd` Codex no / Antigravity
+con observaciones; `a418b59` igual. Informes en `dist/proofs/ronda-103/revision{,-2,-final}/`.
+
+### Resultado por hallazgo
+
+«Rev.» = estado que dio el revisor sobre la última versión que vio. Las filas marcadas *sin revisión* se corrigieron en `a08c0ab`.
+
+| Hallazgo | Resultado | Prueba / evidencia | Codex | Antigravity |
+|---|---|---|---|---|
+| A102-02 (nombre cortado) | corregido | demo, 254 caracteres; `test_review_round_103` | corregido | corregido |
+| A103-01 (dirección cambiada) | corregido, también el protocolo | integración: dirección y protocolo → histórica | corregido | corregido |
+| A103-02 (vistas previas antiguas) | corregido | integración: continúa o «Regenerar» | corregido | corregido |
+| A103-03 (sesión identificada) | corregido | `sesiones.txt` de la demo | corregido | corregido |
+| AG102-02 (aviso al renombrar) | en parte: avisa; renombrar sigue cambiando la identidad (ADR-102) | integración | en parte | en parte |
+| AG102-03 (revisar líneas) | en parte: constancia informativa, no bloquea | integración, captura `4-consolas-safe` | en parte | en parte |
+| AG103-01 (MCP) | corregido; limpieza en la salida común de todas las herramientas *sin revisión* | unitaria | corregido (diagnóstico) | en parte antes de `a08c0ab` |
+| AG103-02 (invisibles) | en parte: explica la diferencia; un escape partido entre bloques puede dejar restos | unitaria | en parte | corregido en lo principal |
+| AG103-03 / AG104-03 (permisos en segundo plano) | corregido: sin autor no se aplica nada *sin revisión* | `test_import_jobs`, integración | en parte antes | presente antes |
+| A104-01…05, AG104-01, 02, 04 | corregidos | unitarias, integración, demo | corregidos | corregidos |
+| A105-01, 02, 04; AG105-01…03 | corregidos | unitarias | corregidos (con la regresión de abajo) | corregidos |
+| A105-03 / AG106-05 (registro sin protocolo) | corregido: no se presenta como actual *sin revisión* | — | en parte antes | menor |
+| A106-01 / AG106-01 (**regresión**: se perdía la caída vigente) | corregido *sin revisión* | unitaria | grave | grave |
+| A106-02 (duda antigua bloqueaba el dictamen) | corregido *sin revisión* | unitaria | grave | — |
+| AG106-02 (texto externo en MCP) | corregido *sin revisión* | unitaria | — | grave |
+| C2-01, C2-02/F-04, C2-03, F-01, F-02, F-06, F-07 | corregidos | `test_correlation*` | corregidos | corregidos |
+| F-08 | en parte hasta `b88920d`; sus dos causas corregidas *sin revisión* | unitarias | en parte | en parte |
+| A2-01 | en parte: la reserva se renueva (>600 s probado); tiempos CLI sin tope | integración | menor | en parte |
+| A2-02 | en parte: fin de conexión sin `quit` enviado no confirma; EOF y «is now available» dependen del servidor | unitaria | en parte | límite de hardware |
+| A2-03 | sigue: `run_keys` hace `commit` de la sesión del llamador (contrato documentado); fallo parcial queda «fallido» con auditoría | integración | presente | — |
+| A2-04, A2-05, NEW-05, NEW-06, NEW-07, SEC-01, SEC-06 | corregidos | unitarias, integración | corregidos | corregidos |
+
+### Pendientes menores y de decisión (no corregidos)
+
+- A106-03 (baja, Codex): el editor de nombre puede mostrar un `given_name` heredado que el modelo descarta (`unknown`, `<private>`).
+- AG106-03 (baja): la tarea que renueva la reserva se cancela sin esperarla; una cancelación antes de conectar audita «cancelled».
+- AG106-04 (baja): sin tramo con caída, el informe no anota recuperación o duda en alarmas de ese puerto (no las asocia).
+- AG106-06 (baja): «Marcar revisada» no revalida el sysName.
+- Observaciones menores: enteros fuera de rango en algunos formularios CLI; tiempos CLI sin cota (A2-01).
+- Decisión de producto, que los revisores marcan como **riesgo grave**: renombrar cambia la identidad que autoriza (SEC-04); la
+  revisión de líneas no bloquea el primer diagnóstico (AG102-03); la credencial SAFE viaja antes de ver el prompt y Telnet va en
+  claro (SEC-02); Enter inicial y paginación preceden a la verificación (SEC-05); alias DNS e IP no son la misma línea (NEW-04);
+  sin liberación manual de la reserva (SEC-03); sin unicidad estricta de líneas (SEC-07).
+- Cambio de comportamiento: verificaciones guardadas sin dirección o protocolo pasan a históricas.
+- `tests/browser/{assistant,operator}_flow.py` se actualizaron al quitar «Preguntas listas» y **no se han ejecutado**.
+
+### Demostración (`scripts/test_round_demo.sh`, repetible; datos propios por ejecución)
+
+Alta manual Telnet con servidor nuevo, importación con servidor nuevo (con y sin consola), actualización repetida «Sin cambios»,
+cero sesiones al guardar, línea correcta, otro equipo (0 comandos, cerrada), recuperación **por reasignación a otra línea** (no
+por recablear la misma), nombres de 254 caracteres, asistente con preguntas libres y citas. Evidencia: `dist/proofs/ronda-103/demo/`.
+
+### Solo se puede validar en terreno
+
+Prompts y escapes reales por familia; señales de cierre de los servidores de consola y sesiones serie ajenas; recuperación en la
+misma línea tras recablear; `ifIndex`, `ifAdminStatus` y traps reales; grafo Neo4j real; algoritmos SSH y latencias reales.
+
 ## INFORME — correcciones de ADR-101 y ADR-102 (`1979ab4`, 2026-12-02)
 
 Suite sobre `1979ab4`: 1590 passed, 7 skipped, 7 deselected, 1 warning in 1994.95s (0:33:14). **Codex no aprobada** (A102-02 en parte; nuevos A103-01 a A103-03:
