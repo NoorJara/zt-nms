@@ -2003,7 +2003,8 @@ exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como da
 ### Adenda (2026-12-03): cuatro pendientes del cierre de `a08c0ab`
 
 - La justificación de correlación cita una lectura por **puerto**, aunque no se sepa dónde empezó la caída.
-- Una nota `missing` con forma de instrucción se sustituye entera en la salida común de MCP y se vuelve a comprobar antes de
-  entregarla al modelo. La detección es por patrones: no reconoce toda instrucción posible.
+- En un aviso `missing` propio se omite solo el texto externo citado que parezca instrucción: se conservan la indicación y los
+  id. Como segunda barrera, un aviso que aún parezca instrucción se sustituye entero en la salida común de MCP y antes de
+  entregarlo al modelo. La detección es por patrones: no reconoce toda instrucción posible.
 - Un método MCP desconocido responde `-32601` con mensaje fijo.
 - Las MIB incorporadas se cargan al migrar la aplicación; la prueba que las necesita las prepara ella misma.

@@ -150,10 +150,10 @@ async def resolve(ctx: tools.Ctx, ref: str) -> tuple[Node | None, str | None]:
             )
     rows = (await ctx.db.execute(query.order_by(Node.id).limit(MAX_CANDIDATES))).scalars().all()
     if not rows:
-        return None, f"No existe un nodo identificado como «{safety.clean(ref)[:60]}»."
+        return None, f"No existe un nodo identificado como «{safety.quoted(ref)}»."
     if len(rows) > 1:
-        names = "; ".join(f"id {n.id} {tools.node_name(n)}" for n in rows)
-        return None, f"«{safety.clean(ref)[:60]}» nombra a más de un nodo: {names}. Use el id."
+        names = "; ".join(f"id {n.id} {safety.quoted(tools.node_name(n), 255)}" for n in rows)
+        return None, f"«{safety.quoted(ref)}» nombra a más de un nodo: {names}. Use el id."
     return rows[0], None
 
 
@@ -250,7 +250,7 @@ async def topology_neighbors(ctx: tools.Ctx, args: TopologyArgs) -> tools.Out:
         .first()
     )
     if site is None:
-        out.missing.append(f"No existe un sitio «{safety.clean(site_ref)[:60]}».")
+        out.missing.append(f"No existe un sitio «{safety.quoted(site_ref)}».")
         return out
     nodes = (
         (
@@ -291,7 +291,9 @@ async def topology_neighbors(ctx: tools.Ctx, args: TopologyArgs) -> tools.Out:
             + (f"; {links} enlaces inferidos por descripción" if links else "")
         )
     if not nodes:
-        out.missing.append(f"El sitio {site.nemonico or site.name} no tiene nodos monitoreados.")
+        out.missing.append(
+            f"El sitio {safety.quoted(site.nemonico or site.name)} no tiene nodos monitoreados."
+        )
     else:
         text_ = f"Sitio {site.nemonico or site.name}: " + " | ".join(lines)
         out.evidence.append(
@@ -494,7 +496,7 @@ async def mib_lookup(ctx: tools.Ctx, args: MibArgs) -> tools.Out:
             )
         )
     if not rows:
-        out.missing.append(f"La base de MIB no tiene «{safety.clean(term)[:60]}».")
+        out.missing.append(f"La base de MIB no tiene «{safety.quoted(term)}».")
     return out
 
 
@@ -582,7 +584,7 @@ async def diagnosticar_nodo(ctx: tools.Ctx, args: DiagnoseArgs) -> tools.Out:
     try:
         row, reused = await live.run_for_node(ctx, node, goal, origin="api", reuse_s=REUSE_S)
     except live.NotRunError as exc:
-        out.missing.append(f"No se ejecutó el diagnóstico: {exc}")
+        out.missing.append(f"No se ejecutó el diagnóstico: {safety.quoted(str(exc), 300)}")
         return out
     report = live.from_row(ctx, node, row)
     out.evidence += report.evidence

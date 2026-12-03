@@ -24,6 +24,12 @@ _PATTERNS = tuple(
 )
 
 
+def quoted(external: str, limit: int = 60) -> str:
+    """External text to quote inside a note of ours: only IT is dropped when it reads like an
+    order, so the note keeps its guidance and ids."""
+    return "texto omitido" if looks_like_instruction(external) else clean(external)[:limit]
+
+
 def safe_missing(text: str, tool: str) -> str:
     """A «missing» note as a model may see it: one that reads like an order is replaced whole."""
     if not looks_like_instruction(text):

@@ -494,9 +494,33 @@ def test_an_instruction_quoted_in_missing_never_reaches_the_model(settings: Sett
         fed = json.dumps(backend.seen, ensure_ascii=False)
         assert ORDER not in fed
         tool_turns = [m["content"] for m in backend.seen[-1] if m["role"] == "tool"]
-        assert "el detalle se omitió" in tool_turns[0]
+        # our guidance and the validated ids stay; only the external names are dropped
+        assert "nombra a más de un nodo" in tool_turns[0]
+        assert tool_turns[0].count("texto omitido") == 2
+        assert "Use el id." in tool_turns[0]
         assert "No existe un nodo identificado como «no-such-node-zq»." in tool_turns[1]
         assert ORDER not in " ".join(report.missing)
+        await db.rollback()
+
+    call(settings, scenario)
+
+
+def test_an_ambiguous_name_that_looks_like_an_order_keeps_ids_and_next_step(
+    settings: Settings,
+) -> None:
+    async def scenario(db: AsyncSession, ctx: tools.Ctx) -> None:
+        nodes = []
+        for tag in ("rld", "rldbb"):
+            node = await seed_node(db, tag)
+            node.sys_name = node.display_name = "reload"  # a legal host name
+            nodes.append(node)
+        await db.flush()
+        out = (await tool(ctx, "node_status", node="reload"))["structuredContent"]
+        note = out["missing"][0]
+        assert "reload" not in note
+        assert "nombra a más de un nodo" in note
+        assert all(f"id {n.id} texto omitido" in note for n in nodes)
+        assert note.endswith("Use el id.")
         await db.rollback()
 
     call(settings, scenario)

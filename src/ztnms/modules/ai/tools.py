@@ -664,7 +664,7 @@ async def transport(
         ans = view["node"]
         if not ans.usable:
             out.missing.append(
-                f"Transporte sin confirmar: la fuente «{view['source'].name}» no respondió y no hay datos guardados."  # noqa: E501
+                f"Transporte sin confirmar: la fuente «{safety.quoted(view['source'].name)}» no respondió y no hay datos guardados."  # noqa: E501
             )
             continue
         data = ans.data or {}
