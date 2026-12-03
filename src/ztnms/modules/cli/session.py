@@ -155,7 +155,8 @@ class CliSession:
                     try:
                         chunk = await self.t.read(min(0.5, max(0.05, deadline - time.monotonic())))
                     except EOFError:
-                        ended = not self.dropped
+                        # an end of file after a «quit» that never left proves nothing
+                        ended = not (self.dropped or getattr(self.t, "broken", False))
                         break
                     said = (said + ANSI.sub("", chunk).replace("\r", ""))[-2000:]
                     if _ENDED_RE.search(said):

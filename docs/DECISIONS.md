@@ -1994,3 +1994,8 @@ operativas acordadas (prioridad de identidad, coincidencia exacta, asociación s
   recuperación no se liga a la caída anterior; cuando el orden no se puede determinar, el informe lo dice; un puerto
   deshabilitado administrativamente no acredita una falla; un mapa sin camino no se llama redundante.
 - **Web:** se retira «Preguntas listas»; el asistente queda con preguntas libres.
+
+**Adenda tras las revisiones de `91b1bbd`:** la verificación y la vista previa incluyen también el protocolo del servidor; un
+puerto deshabilitado se lee del atributo que guarda el discovery; con orden dudoso no se asocian alarmas a una caída; un nombre
+exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como dato externo; un fin de conexión después de un
+«quit» que no salió no confirma el cierre.

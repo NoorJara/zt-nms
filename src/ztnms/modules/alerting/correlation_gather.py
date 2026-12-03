@@ -32,6 +32,7 @@ from ztnms.core.models import (
     DocumentPage,
     MonitoredItem,
     Node,
+    NodeComponent,
     NodeDiagnosis,
 )
 from ztnms.modules.alerting import correlation as co
@@ -274,10 +275,25 @@ async def _port_fact(
             .where(CatalogItem.node_id == node.id, CatalogItem.metric_key == "if.admin_status")
         )
     ).all()
+    # the standard profile keeps ifAdminStatus as an attribute of the interface (discovery), not
+    # as a monitored metric: both are looked at, a monitored reading wins
+    stored = (
+        await db.execute(
+            select(NodeComponent.key, NodeComponent.name, NodeComponent.attrs).where(
+                NodeComponent.node_id == node.id, NodeComponent.kind == "interface"
+            )
+        )
+    ).all()
+    said_by: dict[str, str] = {}
+    for key, label, attrs in stored:
+        for known in (key, label):
+            if known and (attrs or {}).get("admin") is not None:
+                said_by[known.lower()] = str(attrs["admin"]).lower()
+    said_by |= {i.lower(): str(said).lower() for i, said in admin if said is not None}
     disabled = frozenset(
-        wanted[i.lower()]
-        for i, said in admin
-        if i.lower() in wanted and "down" in str(said).lower()
+        name_
+        for low, name_ in wanted.items()
+        if said_by.get(low, "") == "2" or "down" in said_by.get(low, "")
     )
     return co.port_fact(ports, events, disabled)
 
@@ -333,6 +349,8 @@ async def _other_alarms(
                 and any(e[0] == low and e[4] and e[4] < alarm.opened_at for e in port.episodes)
                 else ""
             )
+            if metric == "if.oper_status" and low in port.unsure:
+                after = " (orden de sucesos indeterminado: no se asocia a una caída concreta)"
             other.append(
                 co.Observation(
                     alarm.opened_at, f"alarma #{alarm.id}", f"{name}: {alarm.title}{after}"

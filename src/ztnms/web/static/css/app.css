@@ -715,3 +715,5 @@ section.card form.row label { min-width: 0; max-width: 100%; }
 .assistant-chat .home-sub { border-top: 0; margin-top: 0; padding-top: 0; }
 /* a node name may be 255 characters without spaces: always readable whole */
 .long-name, .long-name strong, #node-label { overflow-wrap: anywhere; }
+/* a 255 character name must not push the other columns out of sight */
+.table td.name-cell { max-width: 16rem; overflow-wrap: anywhere; }

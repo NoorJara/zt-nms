@@ -481,8 +481,16 @@ class Node(Base):
     @property
     def console_warning(self) -> str:
         """What the operator has to know about this name when the node has a console line."""
-        if self.console_server_id is None or self.console_expected_name:
+        if self.console_server_id is None:
             return ""
+        if self.console_expected_name:
+            if self.console_reference[2]:
+                return ""
+            return (
+                "El nombre exacto configurado no puede ser el de un prompt (espacios, caracteres "
+                "invisibles, <, >, # o menos de 3): la línea queda pendiente. Corríjalo en "
+                "Avanzado."
+            )
         name, source, usable = self.console_reference
         if name is None:
             return (

@@ -111,7 +111,7 @@ def test_a_new_address_leaves_the_proof_historical(settings: Settings) -> None:
                 **(node.attrs or {}),
                 "console_identity": {
                     "at": "2026-12-02T10:00:00+00:00", "line": 2112, "server": SERVER,
-                    "host": server.host, "prompt": "<K-PROBADO>",
+                    "host": server.host, "method": server.method, "prompt": "<K-PROBADO>",
                 },
             }  # fmt: skip
             return node.id
@@ -125,6 +125,13 @@ def test_a_new_address_leaves_the_proof_historical(settings: Settings) -> None:
             async def move(db: Any) -> None:
                 (await _server(db, SERVER)).host = "198.18.0.98"  # same name, other address
 
+            async def protocol(db: Any) -> None:
+                server = await _server(db, SERVER)
+                server.method = "ssh" if server.method == "telnet" else "telnet"
+
+            run(_db(settings, protocol))  # same address, other protocol
+            assert 'id="consola-historica"' in c.get(f"/inventory/nodes/{nid}").text
+            run(_db(settings, protocol))
             run(_db(settings, move))
             page = c.get(f"/inventory/nodes/{nid}").text
             assert 'id="consola-pendiente"' in page

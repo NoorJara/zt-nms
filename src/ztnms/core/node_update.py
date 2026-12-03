@@ -383,6 +383,10 @@ def _console_changes(
         server = lk.servers.get(pair[0]) if pair[0] is not None else None
         return server.host.lower() if server else None
 
+    def method_of(pair: list[int | None]) -> str | None:
+        server = lk.servers.get(pair[0]) if pair[0] is not None else None
+        return server.method if server else None
+
     if "console" in fields:
         server_text = _cell(row, m, "console_server")
         port_text = _cell(row, m, "console_port")
@@ -469,6 +473,7 @@ def _console_changes(
                     name = value
     for change in out:
         change["host"] = host_of(change["line"] if "line" in change else change["new"])
+        change["method"] = method_of(change["line"] if "line" in change else change["new"])
     if said and not problems and line == cur_line and cur_line[0] is not None:
         others = _line_holders(lk, line, node)
         if others:
@@ -1239,10 +1244,12 @@ async def _apply_change(
             if server_id is not None
             else None
         )
-        if c.get("approved") != (server.host.lower() if server else ""):
+        now = f"{server.host.lower()}|{server.method}" if server else ""
+        if c.get("approved") != now:
             raise StaleError(
-                "La dirección del servidor de consolas cambió desde la vista previa "
-                f"(era {c.get('approved') or '—'}, ahora {server.host if server else '—'})"
+                "La dirección o el protocolo del servidor de consolas cambió desde la vista previa "
+                f"(era {(c.get('approved') or '—').replace('|', ' ')}, "
+                f"ahora {now.replace('|', ' ') or '—'})"
             )
     if key == "console":
         try:
@@ -1314,20 +1321,26 @@ def _cur_text(value: Any) -> str:
     return _shown(value)
 
 
-_SHOWN_LINE = re.compile(r"\(([^,()\s]+), (?:ssh|telnet)\) · línea (\d+)")
+_SHOWN_LINE = re.compile(r"\(([^,()\s]+), (ssh|telnet)\) · línea (\d+)")
 
 
 def approved_host(data: dict[str, Any], change: dict[str, Any]) -> str | None:
-    """The server address the operator saw for a console change. Previews made before ADR-103
-    did not store it apart: it is taken from the text that was SHOWN; None = it cannot be told."""
-    if "host" in change:
-        return str(change["host"]) if change["host"] else ""
+    """The destination the operator saw for a console change, as «address|protocol» ("" = none).
+    Older previews did not store it apart: it is taken from the text that was SHOWN; None = it
+    cannot be told."""
+    if "host" in change and not change["host"]:
+        return ""
+    if change.get("host") and change.get("method"):
+        return f"{change['host']}|{change['method']}"
     pair = change["new"] if change["field"] == "console" else change.get("line")
     shown = change["new_text"] if change["field"] == "console" else ""
     shown = shown or str((data.get("console") or {}).get("proposed") or "")
     found = _SHOWN_LINE.search(shown)
-    if pair and pair[0] is not None and found and int(found.group(2)) == pair[1]:
-        return found.group(1).lower()
+    if pair and pair[0] is not None and found and int(found.group(3)) == pair[1]:
+        host = found.group(1).lower()
+        if change.get("host") and change["host"] != host:
+            return None
+        return f"{host}|{found.group(2)}"
     return None
 
 
@@ -1357,6 +1370,7 @@ async def regenerate_destinations(db: AsyncSession, batch: str) -> int:
             pair = c["new"] if c["field"] == "console" else c.get("line")
             server = servers.get(pair[0]) if pair and pair[0] is not None else None
             c["host"] = server.host.lower() if server else None
+            c["method"] = server.method if server else None
             if server is not None:
                 assert pair is not None  # noqa: S101 - it gave the server
                 shown = f"{server.name} ({server.host}, {server.method}) · línea {pair[1]}"

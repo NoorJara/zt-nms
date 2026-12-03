@@ -966,7 +966,9 @@ async def _line_mismatch(db: DB, node: Node, server: Any) -> dict[str, Any] | No
         if found and (found.get("host"), found.get("port")) == (server.host, node.console_port):
             # a later session of any kind (the chat's single reading) may have proven the line
             proven = (node.attrs or {}).get("console_identity") or {}
-            later = (proven.get("host"), proven.get("line")) == (server.host, node.console_port)
+            later = (proven.get("host"), proven.get("method"), proven.get("line")) == (
+                server.host, server.method, node.console_port,
+            )  # fmt: skip
             if later and datetime.fromisoformat(proven["at"]) > datetime.fromisoformat(found["at"]):
                 return None
             return found
@@ -981,7 +983,8 @@ def _still_proven(seen: dict[str, Any] | None, node: Node, server: Any) -> bool:
     if not seen or server is None:
         return False
     # a record without the address (older version) cannot prove which line it was
-    return (seen.get("host"), seen.get("line")) == (server.host, node.console_port) and (
+    proved = (seen.get("host"), seen.get("method"), seen.get("line"))
+    return proved == (server.host, server.method, node.console_port) and (
         names_match(str(seen.get("prompt", "")), expected_names(node))
     )
 

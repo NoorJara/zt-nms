@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 SILENT, RESPONDING, UNKNOWN = "silent", "responding", "unknown"
@@ -59,6 +60,7 @@ class PortFact:
     earlier: tuple[Observation, ...] = ()  # records that say nothing about the state now
     # (port in lower case, start, label, is the fall in force, recovery time) of every fall seen
     episodes: tuple[tuple[str, datetime, str, bool, datetime | None], ...] = ()
+    unsure: tuple[str, ...] = ()  # ports (lower case) whose order of events cannot be told
 
 
 # at the same instant the reading that claims less wins
@@ -86,6 +88,7 @@ def port_fact(
     earlier: list[Observation] = []
     why: list[str] = []
     episodes: list[tuple[str, datetime, str, bool, datetime | None]] = []
+    unsure: list[str] = []
     for port in unique_ports(ports):
         timed = [
             (o.at, _RANK.get(state, 1), i, state, o)
@@ -130,13 +133,22 @@ def port_fact(
             and last.at is not None
             and (o.at == last.at or (o.source != last.source and last.at - o.at <= SAME_MOMENT))
         ]
+        # an earlier pair that cannot be ordered makes where each fall began and ended unknown
+        unclear = bool(unordered) or any(
+            {a, b} == {"down", "up"}
+            and x.at is not None
+            and y.at is not None
+            and (x.at == y.at or (x.source != y.source and y.at - x.at <= SAME_MOMENT))
+            for (a, x), (b, y) in pairwise(seen)
+        )
+        if unclear:
+            unsure.append(port.lower())
         if unordered:
             why.append(
                 f"no se puede determinar el orden de «caído» y «arriba» en el puerto {port} "
                 f"({last.at:%H:%M:%S} UTC): no acredita que esté caído ni que se haya recuperado"
             )
             other += [unordered[-1], last]
-            episodes += [(port.lower(), at, name, False, end) for at, name, end in falls]
             continue
         mine = [(s, o) for s, o in seen if current and o.incident == current]
         earlier += [o for _s, o in seen if o.incident and o.incident != current]
@@ -159,12 +171,24 @@ def port_fact(
             )
             other.append(last)
             earlier += [o for _s, o in mine if o is not last]
-        episodes += [
-            (port.lower(), at, name, state == "down" and name == current, end)
-            for at, name, end in falls
-        ]
+        if unclear:
+            why.append(
+                f"en el puerto {port} no se puede determinar el orden de algunos sucesos "
+                "anteriores: las alarmas no se asocian a una caída concreta"
+            )
+        else:
+            episodes += [
+                (port.lower(), at, name, state == "down" and name == current, end)
+                for at, name, end in falls
+            ]
     return PortFact(
-        tuple(down), tuple(up), tuple(why), tuple(other), tuple(earlier), tuple(episodes)
+        tuple(down),
+        tuple(up),
+        tuple(why),
+        tuple(other),
+        tuple(earlier),
+        tuple(episodes),
+        tuple(unsure),
     )
 
 

@@ -668,6 +668,17 @@ async def preview_mapped(
                     elif options.on_existing == "update":
                         action = "update"
                         notes.append(f"se moverá de «{cur_nem or 'sin sitio'}» a «{nem}»")
+                        held = await db.get(Node, _nid) if name else None
+                        if held is not None and held.console_server_id is not None:
+                            renamed = Node(
+                                console_server_id=held.console_server_id,
+                                console_expected_name=held.console_expected_name,
+                                display_name=name, sys_name=held.sys_name, attrs=held.attrs,
+                            )  # fmt: skip
+                            notes.append(
+                                renamed.console_warning
+                                or "tiene consola SAFE: el nombre es el que la línea debe responder"
+                            )
                     else:
                         status = Status.CONFLICT
                         problems = [
@@ -802,6 +813,10 @@ async def set_row_site(db: AsyncSession, row: NodeCandidate, code: str) -> None:
         row.status = Status.PENDING
 
 
+# the role of «core.inventory.edit» and «discovery.add_node» (a test keeps them equal)
+EDIT_ROLE = UserRole.OPERATOR
+
+
 async def confirm_rows(
     db: AsyncSession,
     rows: list[NodeCandidate],
@@ -910,7 +925,7 @@ async def _confirm_import(
     created: list[Node] = []
     added: list[str] = []  # sites the current row created
     user = await db.get(AppUser, user_id, populate_existing=True) if user_id is not None else None
-    may_edit = user is not None and user.active and UserRole(user.role).at_least(UserRole.OPERATOR)
+    may_edit = user is not None and user.active and UserRole(user.role).at_least(EDIT_ROLE)
     if user_id is not None and not may_edit:
         for cand in rows:
             cand.status = Status.INVALID

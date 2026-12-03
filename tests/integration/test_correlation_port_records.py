@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from ztnms.core import series
@@ -125,3 +126,18 @@ async def test_alarms_follow_their_episode_and_only_state_alarms_count(db: Async
     assert [("alarm 0" in o.text) for o in earlier] == [True]
     assert [("alarm 2" in o.text) for o in other] == [True]
     assert same[0].incident == fact.down[0].incident != earlier[0].incident
+
+
+async def test_a104_01_an_interface_disabled_at_discovery_proves_no_failure(
+    db: AsyncSession,
+) -> None:
+    node, _item, mon = await _port(db)
+    await _sample(db, mon, datetime.now(UTC), "down")
+    component = (
+        await db.execute(select(NodeComponent).where(NodeComponent.node_id == node.id))
+    ).scalar_one()
+    component.attrs = {"admin": 2}  # how the standard profile keeps ifAdminStatus
+    await db.flush()
+    fact = await _fact(db, node)
+    assert not fact.down
+    assert any("administrativamente" in why for why in fact.not_down)

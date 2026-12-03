@@ -119,9 +119,10 @@ def test_the_assistant_and_the_pages_that_open_it_keep_the_context(settings: Set
         assert 'name="item_id" min=' not in page  # a series is picked by name
         box = client.get(f"/m/ai/home/chat?nodo={node_id}").text
         assert f'data-node-id="{node_id}"' in box
-        assert "¿Cómo está este equipo?" in box
+        assert "Preguntas listas" not in box  # free questions only (ADR-103)
+        assert 'id="chat-question"' in box
         of_alarm = client.get(f"/m/ai/home/chat?falla={alert_id}").text
-        assert 'data-question="¿y las demás?"' in of_alarm
+        assert "chat-example" not in of_alarm
         assert 'id="context-keep-node"' in page  # the alarm brings its device
         asked = client.get(f"/m/ai/home/chat?falla={alert_id}&vista=asistente").text
         assert asked.index('id="chat-question"') < asked.index('id="chat-brief"')

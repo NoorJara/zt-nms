@@ -93,7 +93,7 @@
     <tbody>{% for r in rows %}{% set c = r.data.get('console') %}
     <tr>
       <td>{{ r.line_no }}</td>
-      <td>{{ r.data.get('name') or r.mgmt_ip or r.data.get('ip') }}</td>
+      <td class="name-cell">{{ r.data.get('name') or r.mgmt_ip or r.data.get('ip') }}</td>
       {% if c and c.get('host') %}
       <td>{{ c.name }} <span class="muted small">({{ c.host }})</span></td><td>{{ c.port }}</td><td>{{ c.method }}</td>
       <td>{% if not c.create %}se reutiliza{% elif c.first %}<span class="lv lv-warn">se creará</span>{% else %}se reutiliza (nuevo en esta carga){% endif %}</td>
@@ -117,7 +117,7 @@
       <td>{{ r.line_no }}</td>
       <td>{% if r.node_id %}<a href="/inventory/nodes/{{ r.node_id }}">{{ r.mgmt_ip }}</a>{% else %}{{ r.mgmt_ip or r.data.get('ip') }}{% endif %}</td>
       <td class="small">{{ r.data.get('safe_ip') or '' }}</td>
-      <td>{{ r.data.get('name') or '' }}</td>
+      <td class="name-cell">{{ r.data.get('name') or '' }}</td>
       <td>{% if r.data.get('pop_label') %}<strong>{{ r.data.pop_label }}</strong>{% if r.data.get('pop_new') %} <span class="muted small">(nuevo)</span>{% endif %}
         {% set src = (r.data.get('extraction') or {}).get('source') %}<br><span class="muted small">{% if src == 'columna' %}del archivo{% elif src == 'regla' %}por nomenclatura{% elif src == 'corregido' %}corregido{% else %}sitio por defecto{% endif %}</span>
         {% else %}<span class="muted">sin sitio</span>{% endif %}

@@ -34,7 +34,8 @@ awk -v run="$RUN" -v long="$LONG" '$3=="C1-24-XXX" && !done {
   split("OK-" run " OTRO-" run " MAL-" run " " long "B", names, " ")
   for (i = 1; i <= 4; i++) print "198.18.250." i, $2, names[i], $4, $5
   done = 1 }' lab/cli-sim/console-devices.conf > "$WORK/devices.conf"
-printf '%s\n' "2001 telnet OTRO-$RUN" "2002 telnet OK-$RUN" "2004 telnet MAL-$RUN" "2005 telnet ${LONG}B" > "$WORK/lines.conf"
+printf '%s\n' "2001 telnet OTRO-$RUN" "2002 telnet OK-$RUN" "2004 telnet MAL-$RUN" "2005 telnet ${LONG}B" \
+  "2101 telnet OK-$RUN" "2102 telnet OK-$RUN" "2103 telnet OK-$RUN" > "$WORK/lines.conf"
 # kept with the proof (lab credentials of the simulator, mode 600) while the container runs
 CONF="$OUT/sim-conf"
 mkdir -p "$CONF"
@@ -50,7 +51,9 @@ docker create --name "$C" --network zt-lab-sim --network-alias "zt-alta-$RUN" --
 docker start "$C" >/dev/null
 sleep 4
 
-log() { docker exec "$C" cat /var/log/zt-lab-cli/console.log 2>/dev/null || true; }
+# every destination that saving touches (2001-2005, 2101-2103) is listened to; a log that cannot be
+# read is a failure, an absent one means nothing ever connected
+log() { docker exec "$C" sh -c 'if [ -e /var/log/zt-lab-cli/console.log ]; then cat /var/log/zt-lab-cli/console.log; fi'; }
 browser() {
   docker run --rm --network host -v "$PWD/tests/browser:/t:ro" -v "$ACCESS:/admin:ro" -v "$OUT:/out" "$BROWSER" bash -c \
     "pip install -q --break-system-packages playwright==1.49.0 2>&1 | tail -1; python /t/round_demo.py $1 http://127.0.0.1:8497 /admin/acceso-revision.txt /out/capturas $RUN" \

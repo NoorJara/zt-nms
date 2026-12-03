@@ -42,7 +42,12 @@ pages = APIRouter()
 
 
 def _int(value: Any) -> int | None:
-    return int(value) if value not in (None, "") else None
+    if value in (None, ""):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Se esperaba un número en el formulario.") from None
 
 
 SLOTS = (1, 2, 3)

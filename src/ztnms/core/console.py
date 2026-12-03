@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -118,10 +119,11 @@ _EXPECTED = re.compile(r"[^\s<>#]{3,128}")
 
 def parse_expected_name(name: object | None) -> str | None:
     value = str(name or "").strip()
-    if value and not _EXPECTED.fullmatch(value):
+    hidden = any(unicodedata.category(ch)[0] == "C" for ch in value)
+    if value and (hidden or not _EXPECTED.fullmatch(value)):
         raise ConsoleError(
             "El nombre esperado es el que muestra el prompt: de 3 a 128 caracteres, "
-            "sin espacios ni «<», «>» o «#»."
+            "sin espacios, caracteres invisibles ni «<», «>» o «#»."
         )
     return value or None
 

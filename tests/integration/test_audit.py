@@ -87,6 +87,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/m/discovery/bulk/{batch}/review/save-policy"): "batch.policy_saved",
     ("POST", "/m/discovery/bulk/{batch}/update/confirm"): "candidate.update_confirm",
     ("POST", "/m/discovery/bulk/{batch}/update/discard"): "candidate.update_discard",
+    ("POST", "/m/discovery/bulk/{batch}/update/regenerate"): "candidate.update_regenerate",
     ("POST", "/m/discovery/bulk/{batch}/oid/{probe_id}/apply"): "oid_probe.apply",
     ("POST", "/m/discovery/bulk/{batch}/rows/{row_id}/site"): "candidate.site",
     ("POST", "/m/discovery/bulk/{batch}/sites"): "candidate.site",
@@ -326,7 +327,7 @@ def test_every_write_action_is_audited_without_secrets(
     web.post(f"/inventory/nodes/{node}/pipeline/retry", data={"csrf_token": token, "stage": "all"})
     web.post(f"/inventory/nodes/{node}/catalog/base", data={"csrf_token": token, "action": "none"})
     # existing nodes updated from a list (ADR-067): one batch discarded, one confirmed
-    for action in ("discard", "confirm"):
+    for action in ("regenerate", "discard", "confirm"):
         up = web.post(
             "/m/discovery/bulk",
             data={

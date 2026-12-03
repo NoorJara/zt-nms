@@ -133,7 +133,7 @@ def clean_remote(text: str) -> str:
 # ``RP/0/RP0/CPU0:name#`` (IOS XR) and ``name#`` / ``name>``
 _PROMPTS = (
     re.compile(r"<([^<>\s]+)>"),
-    re.compile(r"RP/\d+/\w+/CPU\d+:([^\s:#>]+)#"),
+    re.compile(r"RP/[^\s:]+:([^\s:#>]+)#"),
     re.compile(r"([^\s<>#]+)[#>]"),
 )
 
@@ -397,7 +397,10 @@ async def run_keys(
 
     Never raises for a failed line: the result says why. Raises ``ConsoleNotConfiguredError`` /
     ``CliRefusedError`` before any connection. When the prompt proved the node, its name, line and
-    time are kept in ``node.attrs['console_identity']`` (the caller commits)."""
+    time are kept in ``node.attrs['console_identity']``.
+
+    COMMITS ``db`` before talking to the line and after auditing: call it with nothing of your
+    own pending."""
     if node.console_server_id is None or node.console_port is None:
         raise ConsoleNotConfiguredError("El nodo no tiene una línea de consola SAFE asignada.")
     server = await db.get(ConsoleServer, node.console_server_id)
@@ -491,9 +494,11 @@ async def run_keys(
                     # times out. If what it showed is an exec prompt of somebody else, say so.
                     shown = _prompt_line(session.last_text)
                     if _LOOKS_LIKE_PROMPT.search(shown) and not names_match(shown, names):
-                        raise ConsoleIdentityError(
+                        other = ConsoleIdentityError(
                             "la línea no responde el equipo esperado", clean_remote(shown)
-                        ) from None
+                        )
+                        other.raw = shown  # to explain invisible differences
+                        raise other from None
                     raise
                 for key in keys:
                     outputs[key] = await session.run(key)
@@ -541,6 +546,7 @@ async def run_keys(
                 "line": port,
                 "server": server.name,
                 "host": server.host,
+                "method": server.method,
                 "prompt": clean_remote(proven[-1]),
             },
         }

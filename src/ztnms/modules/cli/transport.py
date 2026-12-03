@@ -144,8 +144,10 @@ class SshTransport:
 
     async def write(self, data: str) -> None:
         self._proc.stdin.write(data)
-        with contextlib.suppress(ConnectionError):
+        try:
             await self._proc.stdin.drain()
+        except ConnectionError:
+            self.broken = True  # what was written may never have arrived
 
     async def close(self) -> None:
         with contextlib.suppress(Exception):
@@ -214,8 +216,10 @@ class TelnetTransport:
 
     async def write(self, data: str) -> None:
         self._w.write(data.encode("utf-8").replace(b"\xff", b"\xff\xff"))
-        with contextlib.suppress(ConnectionError):
+        try:
             await self._w.drain()
+        except ConnectionError:
+            self.broken = True
 
     async def close(self) -> None:
         with contextlib.suppress(Exception):

@@ -600,7 +600,7 @@ def test_the_node_page_shows_and_edits_its_safe_line_and_the_alarm_shows_its_dia
         shown = client.get(f"/inventory/nodes/{nid}").text
         assert "198.18.79.50:2001" in shown
         assert "protocolo <strong>telnet</strong>" in shown
-        assert "aún no consta una verificación" in shown
+        assert "no consta una verificación" in shown
         # another node may use the same server on another port; the same line is refused, back on the ficha
         r = client.post(
             f"/m/cli/nodes/{nid}/console",

@@ -6,11 +6,21 @@ from typing import Any
 
 import pytest
 
+from ztnms.core import candidates
+from ztnms.core import console as console_inv
 from ztnms.core.models import Node
 from ztnms.modules.ai import safety
 from ztnms.modules.alerting import correlation as co
-from ztnms.modules.cli.console import expected_names, identity_check, why_different
+from ztnms.modules.cli.console import (
+    expected_names,
+    hostname_of,
+    identity_check,
+    why_different,
+)
 from ztnms.modules.cli.errors import ConsoleIdentityError
+from ztnms.modules.cli.session import CliSession
+from ztnms.modules.discovery.service import catalog
+from ztnms.web.state import CORE_PERMISSIONS
 
 AT = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
 
@@ -106,3 +116,50 @@ def test_a_port_disabled_by_an_operator_proves_no_failure() -> None:
 def test_a_map_that_does_not_connect_is_not_called_redundant() -> None:
     edges = [co.Edge("agg", "a"), co.Edge("target", "b")]
     assert co.judge("target", edges, {"agg"}, {}, {}).verdict == "not_in_map"
+
+
+def test_an_ambiguous_order_gives_no_episode_to_attach_alarms_to() -> None:
+    ms = timedelta(milliseconds=100)
+    events = [
+        ("p", "down", _seen(AT, "trap")),
+        ("p", "up", _seen(AT + ms, "muestra")),
+        ("p", "down", _seen(AT + 2 * ms, "trap")),
+    ]
+    fact = co.port_fact(("p",), events)
+    assert fact.episodes == ()
+    assert fact.unsure == ("p",)
+
+
+def test_an_ios_xr_prompt_of_any_node_name_gives_the_host_name() -> None:
+    assert hostname_of("RP/0/RSP0/CPU0:PE-1.lab#") == "PE-1.lab"
+    assert hostname_of("RP/0/RP0:PE-1#") == "PE-1"
+
+
+def test_an_exact_name_with_hidden_characters_is_refused_and_warned() -> None:
+    with pytest.raises(console_inv.ConsoleError):
+        console_inv.parse_expected_name("C1\u200b-24")
+    assert "Avanzado" in _node(console_expected_name="C1\u202e-24").console_warning
+
+
+def test_the_worker_asks_the_same_role_as_the_web() -> None:
+    assert CORE_PERMISSIONS["core.inventory.edit"] == candidates.EDIT_ROLE
+
+
+async def test_an_end_of_file_after_a_quit_that_never_left_confirms_nothing() -> None:
+    class Gone:
+        eol = "\r"
+        broken = False
+
+        async def write(self, data: str) -> None:
+            self.broken = True
+
+        async def read(self, wait_s: float) -> str:
+            raise EOFError
+
+        async def close(self) -> None:
+            return None
+
+    spec = catalog().get("huawei-vrp")
+    assert spec is not None
+    session = CliSession(Gone(), spec.cli, command_timeout=1, login_timeout=1)
+    assert await session.close(1.0) is False
