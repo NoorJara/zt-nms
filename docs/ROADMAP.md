@@ -8,6 +8,10 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 
 ## Estado vigente (2026-12-03)
 
+**Último cierre (`d1f97d7`):** suite 1627 pasadas, 0 fallidas; Codex y Antigravity aprueban con observaciones los cuatro
+pendientes de `a08c0ab` ([HANDOFF](HANDOFF.md)). **Primer enlace de la revisión visual:**
+`http://192.168.0.222:8497/m/discovery/nodes/new`.
+
 Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
 
 ### Qué código sirve cada entorno (comparado archivo por archivo con Git)
@@ -15,7 +19,7 @@ Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
 | Entorno | Código | Base | Tiene | No tiene |
 |---|---|---|---|---|
 | `:8480` desarrollo | `88d7c87` | 0040 | Recolector con muestras vivas, `selfhealth`, `ai` con Ollama, diagnóstico y MCP `diagnosticar_nodo` | ADR-097–103: correlación, credencial SAFE propia, identidad, tres flujos |
-| `:8497` aislado sintético | `a08c0ab` | 0043 | api y worker, consolas simuladas, datos sintéticos | Recolector, `selfhealth`, modelo de IA |
+| `:8497` aislado sintético | `d1f97d7` | 0043 | api y worker, consolas simuladas, datos sintéticos | Recolector, `selfhealth`, modelo de IA |
 | `:8496` demo (solo `127.0.0.1`) | `c6ad7ae` | — | Demo aceptada (ronda4) | Todo lo posterior |
 | Último bundle certificado | `v0.18.0` | 0038 | Sin desplegar | Migraciones 0039–0043 y ADR-088–103 |
 
@@ -27,7 +31,7 @@ Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
 | Salud de ZT‑NMS | Pestaña Sistema, aviso por incidente y recuperación | `:8480` | ADR-093, suite | Recursos por contenedor excluidos; 1.000 nodos/24 h | Recorrido en Sistema; ensayo autorizado |
 | Alarmas y traps | Reglas, estados, recuperación por evidencia, reglas de traps | `:8480` | Suite, recorrido de ciclo con fixtures | 8–10, E, F, G5–G8; sin trap de equipo real; M7b diferido | Prueba por hallazgo; trap real |
 | Consola SAFE | Servidores y líneas, tres flujos, identidad antes de comandos | `:8497` (parcial en `:8480`) | Suite, simulador, demo | Ver grupos 1–3; nunca contra hardware | Prueba con equipo y servidor de consola reales autorizados |
-| MCP | Herramientas de lectura y `diagnosticar_nodo` | `:8480` (salida limpiada solo en `:8497`) | Suite, cliente HTTP contra dev | Ver dictámenes; texto externo | Dictámenes sin bloqueantes y cliente real |
+| MCP | Herramientas de lectura y `diagnosticar_nodo` | `:8480` (salida limpiada solo en `:8497`) | Suite, cliente HTTP contra dev, error fijo en `:8497` | Texto externo por título documental y contexto del chat (grupo 8) | Dictámenes sin bloqueantes y cliente real |
 | Correlación con Neo4j | «Tramo probable» o «no determinada» en la alarma de nodo sin gestión | `:8497` | Suite y episodios sintéticos | Ver grupo 4; grafo real | Pares de sitios y caminos reales conocidos |
 | Documentos y asistente | Subir guías, preguntas con evidencia y citas | `:8480` (modelo), `:8497` (reglas) | Suite, fixtures sintéticos | Recuperación **textual**, sin semántica; corpus real; API externa sin probar | Preguntas de control sobre guías reales |
 | Preparación del piloto | Bundle `v0.18.0` instalable | sin desplegar | Instalación, actualización y retorno (v0.18.0) | Lo posterior no está empaquetado; actualización desde 0.12.0 sin certificar | `make bundle`, `test-install`, `test-upgrade` del candidato elegido, con autorización |
@@ -45,10 +49,10 @@ Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
 5. **Alarmas:** hallazgos 8–10 (ADR-090), E y F, G5–G8 (ADR-091).
 6. **Límites de entrada:** tiempos de CLI sin tope y rangos de enteros.
 7. **Escala y empaquetado:** 1.000 nodos/24 h; actualización desde 0.12.0; M7b diferido.
-8. **Bloqueantes del dictamen de cierre sobre `a08c0ab`** (Codex; ver [HANDOFF](HANDOFF.md)): una sola cita con dos puertos
-   paralelos de inicio incierto; texto externo en `missing` de MCP sin detectar; método MCP desconocido reflejado sin limpiar.
-9. **Pruebas:** `test_mib_lookup…` depende de que otra prueba cargue antes las MIB; A105-03 y AG104-03 sin prueba propia.
-
+8. **Texto externo hacia el modelo fuera de `missing`:** título documental como fuente de la evidencia y contexto que el chat
+   antepone a la pregunta; detección por patrones. Cierre: prueba por cada camino con una instrucción sintética.
+9. **Permisos y pruebas (bajas):** `core.inventory.view` en seguimiento del chat y `topology_neighbors`; `mibdb.view` en
+   `mib_lookup`; A105-03 y AG104-03 sin prueba propia. Los cuatro pendientes de `a08c0ab` quedaron cerrados en `d1f97d7`.
 Lo que depende de datos reales sigue en [BLOQUEOS.md](BLOQUEOS.md). Las ideas futuras permanecen en el backlog de este
 documento (M13 evolución, M12 SQL, M18, navegación).
 
@@ -57,7 +61,7 @@ documento (M13 evolución, M12 SQL, M18, navegación).
 Objetivo: recorrer las pantallas antes de decidir cambios visuales. **Hito cerrado** cuando cada recorrido tenga anotado
 «aprobado», «con observaciones» o «bloqueado», en escritorio (1440 px) y móvil (390 px).
 
-**Bases:** `A` = `http://192.168.0.222:8497` (código `a08c0ab`, datos sintéticos, usuario `revisor`/admin; archivo de acceso
+**Bases:** `A` = `http://192.168.0.222:8497` (código `d1f97d7`, datos sintéticos, usuario `revisor`/admin; archivo de acceso
 `dist/proofs/correlacion-aislada/acceso-revision.txt`; también existe `lector`, rol lectura, cuya contraseña no está en ese
 archivo: un admin la restablece en `A/admin/users`). `D` = `http://192.168.0.222:8480` (desarrollo, código `88d7c87`, **anterior**
 a ADR-097–103, con recolector). En `D` los recorridos que guardan datos modifican la base de desarrollo.
@@ -66,6 +70,9 @@ Los enlaces de `D` no se comprobaron con sesión iniciada. Las comprobaciones de
 pasada visual nueva ni de móvil sobre todos los enlaces. El «resultado esperado» es lo que debe confirmar la revisión.
 
 En móvil, en todos: sin barra horizontal de página, tablas como fichas, menú por toque y los botones de confirmar visibles.
+
+**Empezar por** `A/m/discovery/nodes/new` (pantalla de alta; respondió 200 el 2026-12-03 con `d1f97d7`), seguir con
+`A/m/alerting/alert/32`, las fichas de consola y el asistente. El recorrido 1 completo necesita `D`.
 
 ### 1. Agregar o importar → descubrir → elegir qué monitorear → primera muestra (primero)
 
@@ -118,9 +125,8 @@ Todas las de arriba se pueden mirar. Estas no permiten dar por bueno su **result
 
 | Pantalla | Se puede revisar | Depende de |
 |---|---|---|
-| Recorrido 1 completo en `A` | No (sin recolector; límite del entorno) | Un entorno con recolector y `a08c0ab` |
-| Justificación de correlación con dos puertos paralelos | Disposición sí | Grupo 8 (falta una cita); no se comprobó que los datos sembrados lo muestren |
-| Asistente con modelo ante texto de equipos con forma de orden | Disposición sí | Grupo 8 (`missing` de MCP); `A` no tiene modelo |
+| Recorrido 1 completo en `A` | No (sin recolector; límite del entorno) | Un entorno con recolector y `d1f97d7` |
+| Asistente con modelo ante texto de equipos con forma de orden | Disposición sí | Grupo 8 (título documental y contexto del chat); `A` no tiene modelo |
 | Editor de nombre de nodo con nombres heredados (`unknown`, `<private>`) | Sí | A106-03 |
 | Alarmas en `D`: título y umbral al abrir, «sin lectura reciente», texto de cierre por linkUp | Sí | ADR-090 nº 8 y 10; ADR-091 G6 |
 | Salud de ZT‑NMS: `D/m/selfhealth/` (lectura) | Sí, solo en `D` | Revisión anterior |

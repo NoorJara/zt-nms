@@ -31,6 +31,42 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## CIERRE — cuatro pendientes de `a08c0ab` (`d1f97d7`, 2026-12-03)
+
+**Estado: cerrado y detenido en `:8497` para la revisión visual. Suite en verde; Codex y Antigravity aprueban con
+observaciones el mismo commit.** Sin migración ni módulo nuevo. Sin `:8480`, equipos reales, empaquetado ni push.
+
+| Punto | Resultado | Comprobación | Codex | Antigravity |
+|---|---|---|---|---|
+| 1. Cita por puerto paralelo | Resuelto | unitaria con dos puertos: dos citas de interfaces distintas y «tramo probable» | resuelto | resuelto |
+| 2. `missing` de MCP | Resuelto | integración con el agente y modelo simulado: la instrucción no entra; los avisos legítimos, los id y «Use el id.» se conservan | resuelto | resuelto (salvedad: patrones) |
+| 3. Método MCP desconocido | Resuelto | integración por HTTP y llamada real en `:8497`: `-32601` «método no soportado» | resuelto | resuelto |
+| 4. Prueba MIB | Resuelto en la preparación de la prueba (la aplicación ya carga las MIB al migrar) | sola sobre base recién creada: 1 pasada (`mib-base-nueva-d1f97d7.log`) | resuelto | resuelto por lectura |
+
+**Suite completa de `d1f97d7`, base de pruebas creada por la propia corrida:** 1627 pasadas, **0 fallidas**, 7 omitidas, 7
+excluidas, 31:51, código 0 (`dist/proofs/ronda-104/suite-d1f97d7/`).
+
+**Versiones intermedias** (informes en `dist/proofs/ronda-104/`):
+- `45817ce`: suite 1624 pasadas, 0 fallidas. Codex **no aprobada** (un nombre como `reload` borraba el aviso con los id);
+  Antigravity con observaciones.
+- `25abe63`: Codex **no aprobada** (nombres `run` y `command`, inocuos por separado, juntos borraban el aviso); Antigravity con
+  observaciones. Su suite se detuvo al cambiar el código (registro parcial conservado).
+- `d1f97d7`: corrige ambos; los dos aprueban con observaciones.
+
+**`:8497`** sirve `d1f97d7` (comparado archivo por archivo), `/health/ready` correcto, base 0043 con los mismos datos
+(44 nodos, 33 alarmas, 19 servidores de consola). Imagen anterior: `zt-nms:corr-a08c0ab`.
+
+**Observaciones pendientes (fuera de los cuatro puntos, sin corregir):**
+- El título de un documento llega al modelo como fuente de la evidencia aunque su texto se omita (ambos).
+- El chat antepone a la pregunta el título de una alarma o nombres de nodo, sitio o interfaz sin filtrarlos (ambos;
+  Antigravity: media).
+- La detección es por patrones: no reconoce toda instrucción y tiene falsos positivos (`reload`, que ya no borra la guía).
+- Bajas (Antigravity): seguimiento del chat y `topology_neighbors` sin comprobar `core.inventory.view`; `mib_lookup` no exige
+  `mibdb.view`; un cliente MCP distinto del propio no se revalida entero; `missing` del modelo y la métrica de anomalías sin
+  limpiar.
+- Si las citas juntas activan el filtro, el aviso muestra solo los id (decisión de presentación).
+- Bases de pruebas conservadas, sin borrar: `ztnms_test_interrumpida` y las `ztnms_test_*` de esta ronda.
+
 ## CIERRE DE RONDA — verificación de `a08c0ab` (2026-12-03)
 
 **Estado: detenido en `:8497` para decisión del usuario. Codex NO aprueba; Antigravity aprueba con observaciones; la suite
