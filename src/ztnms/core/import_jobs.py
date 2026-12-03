@@ -163,9 +163,15 @@ async def run_job(
                 job.heartbeat_at = datetime.now(UTC)
                 await db.commit()
                 break
-            created = await candidates.confirm_rows(
-                db, rows, user_id=job.user_id, console_active=console_active
-            )
+            if job.user_id is None:  # the account that confirmed no longer exists
+                for row in rows:
+                    row.status = candidates.Status.INVALID
+                    row.problem = "quien confirmó la carga ya no existe: no se aplicó"
+                created = []
+            else:
+                created = await candidates.confirm_rows(
+                    db, rows, user_id=job.user_id, console_active=console_active
+                )
             job.done += len(rows)
             job.nodes_created += len(created)
             job.heartbeat_at = datetime.now(UTC)

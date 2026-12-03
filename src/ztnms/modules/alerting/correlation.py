@@ -60,6 +60,7 @@ class PortFact:
     # (port in lower case, start, label, is the fall in force, recovery time) of every fall seen
     episodes: tuple[tuple[str, datetime, str, bool, datetime | None], ...] = ()
     unsure: tuple[str, ...] = ()  # ports (lower case) whose order of events cannot be told
+    notes: tuple[str, ...] = ()  # doubts about the past that do not weigh on the state now
 
 
 # at the same instant the reading that claims less wins
@@ -124,6 +125,7 @@ def port_fact(
     why: list[str] = []
     episodes: list[tuple[str, datetime, str, bool, datetime | None]] = []
     unsure: list[str] = []
+    notes: list[str] = []
     for port in unique_ports(ports):
         timed = [
             (o.at, _RANK.get(state, 1), i, state, o)
@@ -157,6 +159,8 @@ def port_fact(
         if len(sure) < len(falls):
             unsure.append(port.lower())
             told = {f[1] for f in sure}
+            if current not in told:
+                current = ""  # where the fall in force began is unknown; its state is not
             seen = [(s, o if o.incident in told else replace(o, incident="")) for s, o in seen]
             state, last = seen[-1]
             doubts = _order_doubts(seen)
@@ -178,6 +182,10 @@ def port_fact(
             episodes += [(port.lower(), at, name, False, end) for at, name, end in sure]
             continue
         mine = [(s, o) for s, o in seen if current and o.incident == current]
+        if len(sure) < len(falls):
+            # the latest reading is still a reading; the others are history of unknown order
+            mine = mine or [(state, last)]
+            earlier += [o for _s, o in seen if not o.incident and o is not last]
         earlier += [o for _s, o in seen if o.incident and o.incident != current]
         if state == "down":
             down += [o for s, o in mine if s == "down"]
@@ -199,10 +207,12 @@ def port_fact(
             other.append(last)
             earlier += [o for _s, o in mine if o is not last]
         if len(sure) < len(falls):
-            why.append(
+            doubt = (
                 f"en el puerto {port} no se puede determinar el orden de algunos sucesos "
                 "anteriores: sus alarmas no se asocian a una caída concreta"
             )
+            # it says nothing against a fall that the latest reading shows
+            (notes if state == "down" else why).append(doubt)
         episodes += [
             (port.lower(), at, name, state == "down" and name == current, end)
             for at, name, end in sure
@@ -215,6 +225,7 @@ def port_fact(
         tuple(earlier),
         tuple(episodes),
         tuple(unsure),
+        tuple(notes),
     )
 
 
@@ -422,6 +433,7 @@ def judge(
     out.con += list(seen_port.up)
     out.other += list(seen_port.other)
     out.earlier += list(seen_port.earlier)
+    out.missing += list(seen_port.notes)
     for name in silent_of[focus]:
         if (obs := hosts[name].seen) is not None:
             out.pro.append(obs)

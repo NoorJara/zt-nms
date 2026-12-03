@@ -13,6 +13,7 @@ import openpyxl
 import pytest
 from sqlalchemy import delete, func, select, text
 
+from tests.integration.webtools import author_id
 from ztnms.core import candidates, import_jobs, xlsx_reader
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
@@ -95,7 +96,9 @@ async def _measure(settings: Settings, rows: int) -> dict[str, float]:
         assert summary["pending"] == rows - no_pop
         assert summary["invalid"] == no_pop
         async with factory() as db:
-            job = await import_jobs.create_job(db, batch, user_id=None, discover=False)
+            job = await import_jobs.create_job(
+                db, batch, user_id=await author_id(db), discover=False
+            )
             await db.commit()
         t = time.perf_counter()
         await import_jobs.claim(factory)

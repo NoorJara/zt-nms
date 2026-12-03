@@ -7,6 +7,7 @@ import re
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
@@ -175,3 +176,11 @@ def nemo_of(site_id: int | str) -> str:
             await engine.dispose()
 
     return run(_get())
+
+
+async def author_id(db: Any) -> int:
+    """An active operator, as whoever confirms an import: a job without an author does nothing."""
+    user = await auth.create_user(
+        db, new_username("author"), PASSWORD, UserRole.OPERATOR, must_change_password=False
+    )
+    return int(user.id)

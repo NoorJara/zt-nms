@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, func, select, text, update
 
-from tests.integration.webtools import cleanup, client_for, login, make_user
+from tests.integration.webtools import author_id, cleanup, client_for, login, make_user
 from ztnms.core import candidates, import_jobs
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
@@ -93,8 +93,12 @@ def test_chunks_progress_and_staggered_discovery(
 
     async def scenario(factory):  # type: ignore[no-untyped-def]
         async with factory() as db:
-            job = await import_jobs.create_job(db, BATCH, user_id=None, discover=True)
-            again = await import_jobs.create_job(db, BATCH, user_id=None, discover=True)
+            job = await import_jobs.create_job(
+                db, BATCH, user_id=await author_id(db), discover=True
+            )
+            again = await import_jobs.create_job(
+                db, BATCH, user_id=await author_id(db), discover=True
+            )
             assert again.id == job.id  # one live job per batch
             await db.commit()
         assert (await import_jobs.claim(factory)) == job.id
@@ -180,7 +184,9 @@ def test_without_discovery_nothing_is_queued_and_cancel_keeps_what_exists(
 
     async def scenario(factory):  # type: ignore[no-untyped-def]
         async with factory() as db:
-            job = await import_jobs.create_job(db, BATCH, user_id=None, discover=False)
+            job = await import_jobs.create_job(
+                db, BATCH, user_id=await author_id(db), discover=False
+            )
             await db.commit()
         await import_jobs.claim(factory)
         await import_jobs.run_job(factory, job.id, STAGES, concurrency=4, poll_s=0.01)
@@ -222,7 +228,9 @@ def test_a_job_abandoned_by_a_dead_worker_is_resumed(
 
     async def scenario(factory):  # type: ignore[no-untyped-def]
         async with factory() as db:
-            job = await import_jobs.create_job(db, BATCH, user_id=None, discover=False)
+            job = await import_jobs.create_job(
+                db, BATCH, user_id=await author_id(db), discover=False
+            )
             await db.commit()
         await import_jobs.claim(factory)
         # the worker dies right after the first chunk: simulate by running one chunk by hand

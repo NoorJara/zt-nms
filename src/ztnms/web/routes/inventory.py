@@ -964,7 +964,7 @@ async def _line_mismatch(db: DB, node: Node, server: Any) -> dict[str, Any] | No
             continue
         found: dict[str, Any] | None = safe.get("identity")
         if found and (
-            (found.get("host"), found.get("method", server.method), found.get("port"))
+            (found.get("host"), found.get("method"), found.get("port"))
             == (server.host, server.method, node.console_port)
         ):
             # a later session of any kind (the chat's single reading) may have proven the line
