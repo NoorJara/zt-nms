@@ -45,12 +45,22 @@
   </table>
   {% else %}<p class="muted">Aún no hay servidores de consolas.</p>{% endif %}
 </section>
-{% if differing %}
-<section class="card" id="console-names">
-  <h2>Revise el equipo esperado ({{ differing | length }})</h2>
-  <p class="muted small">En estas líneas lo que se espera en el prompt no es el sysName descubierto. Si el prompt es otro, configure el nombre exacto en «Avanzado» de la ficha.</p>
-  <ul>{% for n in differing %}{% set name, source, usable = n.console_reference %}
-    <li><a href="/inventory/nodes/{{ n.id }}#consola">{{ n.shown_name or n.mgmt_ip }}</a>: se espera «{{ name }}» ({{ source }}){% if n.discovered_name %}, sysName «{{ n.discovered_name }}»{% endif %}{% if not usable %} · <strong>no puede ser un prompt: pendiente de verificación</strong>{% endif %}</li>{% endfor %}</ul>
+{% if reviews %}
+{% set words = {'review': 'pendiente de revisión', 'pending': 'no se puede verificar', 'reviewed': 'revisada', 'exact': 'nombre exacto configurado', 'same': 'coincide con el sysName'} %}
+<section class="card table-wrap" id="console-names">
+  <h2>Equipo esperado en cada línea</h2>
+  <p class="muted small">Pendientes: <strong>{{ reviews | selectattr('state', 'in', ['review', 'pending']) | list | length }}</strong> de {{ reviews | length }}. Revisar solo deja constancia; no cambia nombres ni asignaciones. Si el prompt es otro, configure el nombre exacto en «Avanzado» de la ficha.</p>
+  <table class="table">
+    <thead><tr><th>Nodo</th><th>Línea</th><th>Se espera en el prompt</th><th>sysName</th><th>Estado</th><th></th></tr></thead>
+    <tbody>{% for r in reviews %}<tr class="long-name">
+      <td data-label="Nodo"><a href="/inventory/nodes/{{ r.node.id }}#consola">{{ r.node.shown_name or r.node.mgmt_ip }}</a></td>
+      <td data-label="Línea"><code>{{ r.line }}</code></td>
+      <td data-label="Se espera">{% if r.name %}«{{ r.name }}» <span class="muted small">({{ r.source }})</span>{% else %}<span class="muted">sin identidad</span>{% endif %}</td>
+      <td data-label="sysName">{{ r.node.discovered_name or '—' }}</td>
+      <td data-label="Estado"><span class="lv lv-{{ 'warn' if r.state in ('review', 'pending') else 'ok' }}">{{ words[r.state] }}</span>{% if r.state == 'reviewed' %} <span class="muted small">{{ r.mark.by }} · {{ r.mark.at[:19] | replace('T', ' ') }} UTC</span>{% endif %}</td>
+      <td>{% if r.state == 'review' %}<form method="post" action="/m/cli/consoles/reviewed"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="node_id" value="{{ r.node.id }}"><input type="hidden" name="expected" value="{{ r.name }}"><input type="hidden" name="line" value="{{ r.line }}"><button type="submit">Marcar revisada</button></form>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
 </section>
 {% endif %}
 {% endblock %}

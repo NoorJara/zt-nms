@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
+import itertools
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import asyncssh
@@ -67,10 +70,19 @@ def load_lines(devices: dict[str, fd.Device]) -> list[tuple[int, str, fd.Device]
     return lines
 
 
+SESSION: contextvars.ContextVar[str] = contextvars.ContextVar("session", default="")
+_SESSIONS = itertools.count(1)
+
+
+def new_session() -> None:
+    SESSION.set(f"{os.getpid()}-{int(time.time())}-{next(_SESSIONS)}")
+
+
 def note(port: int, what: str) -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     with (LOG_DIR / "console.log").open("a", encoding="utf-8") as fh:
-        fh.write(f"{port} {what}\n")
+        session = SESSION.get()
+        fh.write(f"{port} {what}" + (f" session={session}" if session else "") + "\n")
 
 
 class SshIO(fd.TelnetIO):
@@ -148,6 +160,7 @@ class ConsoleSSH(asyncssh.SSHServer):
 
 def ssh_handler(device: fd.Device, port: int):  # type: ignore[no-untyped-def]
     async def handle(process: asyncssh.SSHServerProcess[str]) -> None:
+        new_session()
         process.channel.set_echo(False)
         process.channel.set_line_mode(False)
         with contextlib.suppress(asyncio.IncompleteReadError, ConnectionError, asyncssh.Error):
@@ -159,6 +172,7 @@ def ssh_handler(device: fd.Device, port: int):  # type: ignore[no-untyped-def]
 
 def telnet_handler(device: fd.Device, port: int):  # type: ignore[no-untyped-def]
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        new_session()
         try:
             await serial_line(device, fd.TelnetIO(reader, writer), "telnet", port)
         except (asyncio.IncompleteReadError, ConnectionError):

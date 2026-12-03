@@ -48,10 +48,6 @@
     <label class="chat-question">Pregunta
       <textarea id="chat-question" name="question" rows="1" maxlength="300" required placeholder="{{ '¿Qué reviso primero y por qué?' if alert_id else '¿Qué fallas hay ahora?' }}"></textarea>
     </label>
-    {% if examples %}<div class="chat-examples" id="chat-examples" role="group" aria-label="Preguntas que se responden sin modelo">
-      <span class="muted small">Preguntas listas:</span>
-      {% for label, question in examples %}<button type="button" class="chat-example" data-question="{{ question }}">{{ label }}</button>
-      {% endfor %}</div>{% endif %}
     <div class="chat-actions">
       <label>Motor del chat
         <select id="chat-mode">

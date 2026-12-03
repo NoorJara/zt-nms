@@ -5,6 +5,7 @@ ARCHITECTURE section 6.7. Module tables live in each module's own migrations bra
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import date, datetime
 from typing import Any
 
@@ -471,9 +472,37 @@ class Node(Base):
             (self.discovered_name, "sysName descubierto"),
         ):
             if name:
-                usable = len(name) >= 3 and not any(c.isspace() or c in "<>#" for c in name)
+                usable = len(name) >= 3 and not any(
+                    c.isspace() or c in "<>#" or unicodedata.category(c)[0] == "C" for c in name
+                )
                 return name, source, usable
         return None, "", False
+
+    @property
+    def console_warning(self) -> str:
+        """What the operator has to know about this name when the node has a console line."""
+        if self.console_server_id is None or self.console_expected_name:
+            return ""
+        name, source, usable = self.console_reference
+        if name is None:
+            return (
+                "No hay identidad de referencia para la consola SAFE: la línea queda pendiente "
+                "de verificación y no se abre."
+            )
+        if not usable:
+            return (
+                f"El nombre «{name}» ({source}) no puede usarse para verificar el prompt "
+                "(espacios, <, >, #, caracteres invisibles o menos de 3): la línea queda "
+                "pendiente. Cambie el nombre o configure el nombre exacto en Avanzado."
+            )
+        from ztnms.core.names import clean_name
+
+        if not clean_name(self.display_name) and clean_name((self.attrs or {}).get("given_name")):
+            return (
+                f"La consola esperará «{name}», un nombre heredado de una importación anterior, "
+                "no el sysName descubierto."
+            )
+        return ""
 
     @property
     def name_pending(self) -> bool:

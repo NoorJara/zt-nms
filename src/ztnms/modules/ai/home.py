@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ztnms.core import audit
-from ztnms.core.models import AppSetting
 from ztnms.modules.ai import analysis, backend_config, brief, chat, explain, safety, tools
 from ztnms.modules.ai.assistant import Reader, _context, _llm, report_json
 from ztnms.modules.ai.inference import InferenceError
@@ -62,35 +61,7 @@ def _number(value: str) -> int | None:
 
 
 # questions the rules answer without a model, offered for the scope on screen
-ALARM_EXAMPLES = (
-    ("¿Qué reviso primero?", "¿Qué reviso primero?"),
-    ("Las demás comprobaciones", "¿y las demás?"),
-    ("¿Por qué se abrió?", "¿Por qué se abrió?"),
-    ("¿Quién la atiende?", "¿Quién la atiende?"),
-)
-NODE_EXAMPLES = (
-    ("¿Cómo está este equipo?", "¿Cómo está este equipo?"),
-    ("Fallas de este equipo", "¿Qué fallas tiene este equipo?"),
-)
-NETWORK_EXAMPLES = (
-    ("Fallas ahora", "¿Qué fallas hay ahora?"),
-    ("Resueltas en 7 días", "¿Qué fallas se resolvieron en los últimos 7 días?"),
-    ("Traps en 24 h", "¿Qué traps llegaron en las últimas 24 horas?"),
-)
 ASSISTANT_VIEW = "asistente"  # the question first, the answer brief and explained
-OSPF_EXAMPLE = ("Ruta OSPF entre dos routers", "¿Qué ruta hay hacia el router destino?")
-
-
-def examples(ctx: tools.Ctx, choice: chat.Choice) -> list[tuple[str, str]]:
-    alarms = tools.denial(ctx, "alerts") is None
-    if choice.alert is not None:
-        return list(ALARM_EXAMPLES) if alarms else []
-    if choice.node is not None:
-        return list(NODE_EXAMPLES if alarms else NODE_EXAMPLES[:1])
-    found = list(NETWORK_EXAMPLES) if alarms else []
-    if tools.denial(ctx, "ospf") is None:
-        found.append(OSPF_EXAMPLE)
-    return found
 
 
 async def _choice(ctx: tools.Ctx, sitio: str, falla: str, nodo: str = "") -> chat.Choice:
@@ -130,10 +101,6 @@ async def chat_box(
     site = _number(sitio)
     without = {**keep, **({"sitio": str(site)} if site else {})}
     assistant_view = vista == ASSISTANT_VIEW
-    offered = examples(ctx, choice)
-    if assistant_view and await db.get(AppSetting, tools.OSPF_SETTING) is None:
-        # without a saved capture the route question has no answer to give
-        offered = [e for e in offered if e != OSPF_EXAMPLE]
     return render(
         request,
         "ai/_home_chat.html",
@@ -142,7 +109,6 @@ async def chat_box(
         site_id=choice.site.id if choice.site else None,
         alert_id=choice.alert.id if choice.alert else None,
         node_id=choice.node.id if choice.node and choice.alert is None else None,
-        examples=offered,
         assistant_view=assistant_view,
         brief=happened,
         unpick="/?" + urlencode(without) + "#home-chat",

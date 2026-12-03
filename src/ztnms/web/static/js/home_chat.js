@@ -609,13 +609,6 @@
       send(body);
     });
     paintLog();
-    box.querySelectorAll("button.chat-example").forEach(function (button) {
-      button.addEventListener("click", function () {
-        if (byId("chat-send").disabled) { return; }
-        question.value = button.getAttribute("data-question");
-        byId("chat-form").requestSubmit();
-      });
-    });
     var analyzeButton = byId("chat-analyze");
     if (analyzeButton) { analyzeButton.addEventListener("click", analyze); }
     paintStored();

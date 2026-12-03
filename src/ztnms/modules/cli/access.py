@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import cli_credentials as pool
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import AppSetting, CliCredential, Node, Site
+from ztnms.core.models import AppSetting, CliCredential, ConsoleServer, Node, Site
 
 DEFAULT_METHOD_KEY = "cli.default_method"
 DEFAULT_PORT_KEYS = {"ssh": "cli.default_port_ssh", "telnet": "cli.default_port_telnet"}
@@ -156,6 +156,19 @@ async def credential_usage(db: AsyncSession, cred_id: int) -> dict[str, int]:
 
 async def delete_credential(db: AsyncSession, cred: CliCredential) -> None:
     use = await credential_usage(db, cred.id)
+    safe = await db.scalar(
+        select(func.count()).select_from(Node).where(Node.console_credential_id == cred.id)
+    )
+    servers = await db.scalar(
+        select(func.count())
+        .select_from(ConsoleServer)
+        .where(ConsoleServer.credential_id == cred.id)
+    )
+    if safe or servers:
+        raise CliCredentialError(
+            f"En uso como credencial SAFE de {safe} nodo(s) y de {servers} servidor(es) de "
+            "consolas: cámbiela allí antes de borrarla."
+        )
     if use["node"] or use["site"] or use["default"]:
         raise CliCredentialError(
             f"En uso por {use['node']} nodo(s), {use['site']} sitio(s)"

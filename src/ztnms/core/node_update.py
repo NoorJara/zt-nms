@@ -23,6 +23,7 @@ current name), which fields are updated, and the file says the new values.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -559,8 +560,14 @@ def _node_changes(
             and node.console_server_id is not None
             and not node.console_expected_name
         ):
+            new_name = next(c["new"] for c in out if c["field"] == "name")
+            probe = Node(
+                console_server_id=node.console_server_id, display_name=new_name,
+                sys_name=node.sys_name, attrs=node.attrs,
+            )  # fmt: skip
             notes.append(
-                "este nodo tiene consola SAFE: su nombre es el que la línea debe responder"
+                probe.console_warning
+                or "este nodo tiene consola SAFE: su nombre es el que la línea debe responder"
             )
     if "ip" in fields:
         text, clear = get("new_ip")
@@ -1232,10 +1239,10 @@ async def _apply_change(
             if server_id is not None
             else None
         )
-        if c.get("host") != (server.host.lower() if server else None):
+        if c.get("approved") != (server.host.lower() if server else ""):
             raise StaleError(
                 "La dirección del servidor de consolas cambió desde la vista previa "
-                f"(era {c.get('host') or '—'}, ahora {server.host if server else '—'})"
+                f"(era {c.get('approved') or '—'}, ahora {server.host if server else '—'})"
             )
     if key == "console":
         try:
@@ -1307,6 +1314,63 @@ def _cur_text(value: Any) -> str:
     return _shown(value)
 
 
+_SHOWN_LINE = re.compile(r"\(([^,()\s]+), (?:ssh|telnet)\) · línea (\d+)")
+
+
+def approved_host(data: dict[str, Any], change: dict[str, Any]) -> str | None:
+    """The server address the operator saw for a console change. Previews made before ADR-103
+    did not store it apart: it is taken from the text that was SHOWN; None = it cannot be told."""
+    if "host" in change:
+        return str(change["host"]) if change["host"] else ""
+    pair = change["new"] if change["field"] == "console" else change.get("line")
+    shown = change["new_text"] if change["field"] == "console" else ""
+    shown = shown or str((data.get("console") or {}).get("proposed") or "")
+    found = _SHOWN_LINE.search(shown)
+    if pair and pair[0] is not None and found and int(found.group(2)) == pair[1]:
+        return found.group(1).lower()
+    return None
+
+
+def needs_regeneration(rows: list[NodeCandidate]) -> bool:
+    return any(
+        approved_host(r.data or {}, c) is None
+        for r in rows
+        if r.status == candidates.Status.PENDING
+        for c in (r.data or {}).get("changes") or []
+        if c["field"] in CONSOLE_FIELDS
+    )
+
+
+async def regenerate_destinations(db: AsyncSession, batch: str) -> int:
+    """Rewrite the console destination of the pending rows with what it is NOW, so that the
+    operator can look at it and approve it. Nothing is applied. Returns the rows rewritten."""
+    servers = {s.id: s for s in await console_inv.all_servers(db)}
+    changed = 0
+    for row in await batch_rows(db, batch):
+        data = dict(row.data or {})
+        changes = [dict(c) for c in data.get("changes") or []]
+        mine = [c for c in changes if c["field"] in CONSOLE_FIELDS]
+        if row.status != candidates.Status.PENDING or not mine:
+            continue
+        shown = ""
+        for c in mine:
+            pair = c["new"] if c["field"] == "console" else c.get("line")
+            server = servers.get(pair[0]) if pair and pair[0] is not None else None
+            c["host"] = server.host.lower() if server else None
+            if server is not None:
+                assert pair is not None  # noqa: S101 - it gave the server
+                shown = f"{server.name} ({server.host}, {server.method}) · línea {pair[1]}"
+                if c["field"] == "console":
+                    c["new_text"] = shown
+        data["changes"] = changes
+        if data.get("console") and shown:
+            data["console"] = {**data["console"], "proposed": f"{shown} · destino regenerado"}
+        row.data = data
+        changed += 1
+    await db.flush()
+    return changed
+
+
 async def confirm(
     db: AsyncSession, batch: str, *, user_id: int | None, ack_shared: bool,
     can_set_console_name: bool = False,
@@ -1347,6 +1411,11 @@ async def confirm(
         c["field"] == "console_name" for r in rows for c in (r.data or {}).get("changes") or []
     ):
         raise UpdateError(NAME_NEEDS_ADMIN)
+    if needs_regeneration(rows):
+        raise UpdateError(
+            "Esta vista previa es de una versión anterior y no dice qué destino se aprobó: "
+            "use «Regenerar vista previa», revísela y confirme."
+        )
     if not ack_shared and any(s.others for s in await scope_of(db, rows)):
         raise UpdateError(
             "Confirme que entiende que los datos del sitio se aplican al sitio completo, "
@@ -1372,7 +1441,12 @@ async def confirm(
                 if node is None:
                     raise UpdateError("el nodo ya no existe")
                 chain = await pool.chain(db, "node", node.id)
-                for c in d["changes"]:
+                for stored in d["changes"]:
+                    c = (
+                        {**stored, "approved": approved_host(d, stored)}
+                        if stored["field"] in CONSOLE_FIELDS
+                        else stored
+                    )
                     site_id = int(c["site_id"]) if "site_id" in c else None
                     site = await db.get(Site, site_id) if site_id is not None else None
                     if await _apply_change(db, node, site, chain, c):

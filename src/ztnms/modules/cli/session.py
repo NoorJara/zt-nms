@@ -20,7 +20,7 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _USER_RE = re.compile(r"(?i)(user ?name|login)\s*:\s*$")
 # what a line shows once its session ended (a terminal server keeps the TCP link open)
 _ENDED_RE = re.compile(
-    r"(?i)((user ?name|login)\s*:\s*$|press (return|enter)[^\n]*$|is now available)"
+    r"(?i)((user ?name|login)\s*:\s*$|press (return|enter)[^\n]*$|is now available[^\n]*\s*\Z)"
 )
 _PASS_RE = re.compile(r"(?i)password\s*:\s*$")
 _FAIL_RE = re.compile(

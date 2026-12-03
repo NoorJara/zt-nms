@@ -688,8 +688,6 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .chat-others[open] > summary::before { content: "▾"; }
 
 /* Assistant, anomalies and shift handover (operator round) */
-.chat-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .2rem 0 .5rem; }
-.chat-example { min-height: 44px; }
 .chat-origin { margin: 0 0 .3rem; font-size: .8rem; font-weight: 650; color: var(--muted); }
 .chat-guide { margin: .2rem 0 .5rem; padding: .35rem .6rem; border: 1px dashed var(--accent); border-radius: var(--radius); overflow-wrap: anywhere; }
 .ai-ospf { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -715,3 +713,5 @@ section.card form.row label { min-width: 0; max-width: 100%; }
 .briefing-list li { margin-bottom: .5rem; overflow-wrap: anywhere; }
 .briefing-source { display: block; }
 .assistant-chat .home-sub { border-top: 0; margin-top: 0; padding-top: 0; }
+/* a node name may be 255 characters without spaces: always readable whole */
+.long-name, .long-name strong, #node-label { overflow-wrap: anywhere; }

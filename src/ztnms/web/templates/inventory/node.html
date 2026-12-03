@@ -41,9 +41,10 @@
   {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
   {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Consola guardada.</p>{% endif %}
   {% if console.mismatch %}{% set x = console.mismatch %}
-  <div class="alert error" role="alert" id="consola-otro-equipo">
+  <div class="alert error long-name" role="alert" id="consola-otro-equipo">
     <p><strong>La consola respondió como {{ x.observed }}. Se esperaba {{ x.expected }}. Revise la asignación o el cableado de la línea {{ x.port }}.</strong></p>
     <p class="small">Diagnóstico del {{ x.at[:19] | replace('T', ' ') }} UTC · servidor «{{ x.server }}» ({{ x.host }}) · puerto {{ x.port }} · no se envió ningún comando de diagnóstico · estado del nodo: desconocido.</p>
+    {% if x.why %}<p class="small" id="consola-por-que">{{ x.why }}</p>{% endif %}
   </div>
   {% endif %}
   {% if console.shared %}
@@ -62,12 +63,13 @@
     <dt>Consola SAFE</dt><dd>{% if console.current %}<strong>{{ console.current.host }}:{{ console.port }}</strong> · servidor «{{ console.current.name }}» · protocolo <strong>{{ console.current.method }}</strong>{% if console.current.method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">texto plano</span>{% endif %}{% else %}<span class="muted">sin línea asignada: si la gestión habitual no responde, no hay respaldo por consola</span>{% endif %}</dd>
     {% if console.current %}
     <dt>Credencial SAFE</dt><dd>{% set cred = console.credentials | selectattr('id', 'equalto', node.console_credential_id) | list | first %}{% if cred %}{{ cred.name }} <span class="muted small">(solo esta se envía por la línea; las de gestión van aparte)</span>{% else %}<span class="lv lv-warn">Pendiente de credencial SAFE</span> <span class="muted small">Falta asignar credencial SAFE: no se lee por consola hasta elegir una</span>{% endif %}</dd>
-    <dt>Identidad de la línea</dt><dd>{% if console.seen %}el prompt de la línea fue el de este nodo el <strong>{{ console.seen.at[:19] | replace('T', ' ') }} UTC</strong> <span class="muted small">(«{{ console.seen.prompt }}»)</span>{% else %}<span class="muted">aún no consta una verificación del equipo conectado a esta línea</span>{% endif %}
+    <dt>Identidad de la línea</dt><dd>{% if console.seen %}el prompt de la línea fue el de este nodo el <strong>{{ console.seen.at[:19] | replace('T', ' ') }} UTC</strong> <span class="muted small">(«{{ console.seen.prompt }}»)</span>{% else %}<span class="lv lv-warn" id="consola-pendiente">pendiente de verificación</span> <span class="muted small">no consta una verificación del equipo conectado a esta línea</span>{% if console.past %}<br><span class="muted small" id="consola-historica">Verificación anterior (histórica, no vale para la línea actual): «{{ console.past.prompt }}» el {{ console.past.at[:19] | replace('T', ' ') }} UTC en {{ console.past.host or console.past.server }}:{{ console.past.line }}.</span>{% endif %}{% endif %}
       {% if console.current.method == 'ssh' %}<br>{% if console.key %}<span class="muted small">Huella SSH del servidor aceptada el {{ console.key.verified_at.strftime('%Y-%m-%d %H:%M:%S') if console.key.verified_at else '—' }} UTC.</span>{% else %}<span class="lv lv-warn">huella SSH de esta línea sin aceptar</span> <span class="muted small">(se acepta en «CLI» del nodo)</span>{% endif %}{% else %}<br><span class="muted small">Telnet no ofrece identidad del servidor; solo cuenta el prompt.</span>{% endif %}</dd>
     {% endif %}
   </dl>
   {% set expected, source, usable = node.console_reference %}
-  <p id="consola-identidad">Equipo esperado en esta línea: {% if expected and usable %}<strong>{{ expected }}</strong> <span class="muted small">({{ source }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">Pendiente de verificación</span> <span class="muted small">{% if expected %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% else %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endif %}; la asociación se conserva y la línea no se abre</span>{% endif %}</p>
+  <p id="consola-identidad" class="long-name">Equipo esperado en esta línea: {% if expected and usable %}<strong>{{ expected }}</strong> <span class="muted small">({{ source }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">Pendiente de verificación</span> <span class="muted small">{% if expected %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% else %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endif %}; la asociación se conserva y la línea no se abre</span>{% endif %}</p>
+  {% if node.console_warning %}<p class="alert warn long-name" id="consola-aviso-nombre">{{ node.console_warning }}</p>{% endif %}
   {% if node.console_server_id and not node.console_expected_name %}<p class="muted small" id="consola-renombrar">Al renombrar este nodo cambia el equipo que la línea debe responder.</p>{% endif %}
   {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">Falta asignar credencial SAFE</p>{% endif %}
   {% if is_admin %}

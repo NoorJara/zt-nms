@@ -50,10 +50,13 @@ async def _sample(db: AsyncSession, mon: MonitoredItem, at: datetime, value: str
     await db.flush()
 
 
-async def _trap(db: AsyncSession, node: Node, oid: str, varbinds: list[dict[str, str]]) -> None:
+async def _trap(
+    db: AsyncSession, node: Node, oid: str, varbinds: list[dict[str, str]], later_s: int = 0
+) -> None:
     await service.log_event(
         db, "trap", "synthetic", node_id=node.id,
-        payload={"trap_oid": oid, "varbinds": varbinds}, at=datetime.now(UTC),
+        payload={"trap_oid": oid, "varbinds": varbinds},
+        at=datetime.now(UTC) + timedelta(seconds=later_s),
     )  # fmt: skip
     await db.flush()
 
@@ -77,7 +80,8 @@ async def test_f01_a_link_up_known_only_by_if_index_ends_the_fall(db: AsyncSessi
     assert not (await _fact(db, node)).down
     await _sample(db, mon, datetime.now(UTC), "down")
     assert (await _fact(db, node)).down
-    await _trap(db, node, gather.LINK_UP, _if_index("901"))
+    # a sample and a trap less than a second apart would not tell which came first
+    await _trap(db, node, gather.LINK_UP, _if_index("901"), later_s=3)
     fact = await _fact(db, node)
     assert not fact.down
     assert any("se recuperó" in why for why in fact.not_down)

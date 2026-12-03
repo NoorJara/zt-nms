@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any
 
 SILENT, RESPONDING, UNKNOWN = "silent", "responding", "unknown"
 
@@ -56,15 +57,26 @@ class PortFact:
     not_down: tuple[str, ...] = ()  # why a port towards the segment is not known to be down
     other: tuple[Observation, ...] = ()  # last observation is neither up nor down
     earlier: tuple[Observation, ...] = ()  # records that say nothing about the state now
-    # (port in lower case, start, label, is the fall in force) of every fall seen
-    episodes: tuple[tuple[str, datetime, str, bool], ...] = ()
+    # (port in lower case, start, label, is the fall in force, recovery time) of every fall seen
+    episodes: tuple[tuple[str, datetime, str, bool, datetime | None], ...] = ()
 
 
 # at the same instant the reading that claims less wins
 _RANK = {"down": 0, "up": 2}
+# two sources this close do not tell which of two opposite readings happened first
+SAME_MOMENT = timedelta(seconds=1)
 
 
-def port_fact(ports: tuple[str, ...], events: list[tuple[str, str, Observation]]) -> PortFact:
+def unique_ports(ports: tuple[str, ...]) -> tuple[str, ...]:
+    """A port written twice (or with other capitals) is ONE port."""
+    return tuple({p.lower(): p for p in reversed(ports)}.values())[::-1]
+
+
+def port_fact(
+    ports: tuple[str, ...],
+    events: list[tuple[str, str, Observation]],
+    disabled: frozenset[str] = frozenset(),
+) -> PortFact:
     """``events`` = (port, state, observation); ``state`` is "down", "up" or any other reading the
     device gave (unknown, notPresent…). Each port counts as what was seen LAST: only a down says it
     is down now. Each fall is its own episode, closed by a recovery."""
@@ -73,8 +85,8 @@ def port_fact(ports: tuple[str, ...], events: list[tuple[str, str, Observation]]
     other: list[Observation] = []
     earlier: list[Observation] = []
     why: list[str] = []
-    episodes: list[tuple[str, datetime, str, bool]] = []
-    for port in ports:
+    episodes: list[tuple[str, datetime, str, bool, datetime | None]] = []
+    for port in unique_ports(ports):
         timed = [
             (o.at, _RANK.get(state, 1), i, state, o)
             for i, (p, state, o) in enumerate(events)
@@ -85,18 +97,47 @@ def port_fact(ports: tuple[str, ...], events: list[tuple[str, str, Observation]]
             continue
         timed.sort(key=lambda t: t[:3])
         label, closed = "", True
-        falls: list[tuple[datetime, str]] = []
+        falls: list[list[Any]] = []  # [start, label, recovery time]
         seen: list[tuple[str, Observation]] = []
         for at, _rank, _i, state, obs in timed:
             if state == "down" and closed:
                 label = f"{obs.incident or port} · caída de las {at:%H:%M:%S} UTC"
-                falls.append((at, label))
+                again = sum(1 for f in falls if f[1].startswith(label))
+                if again:  # another fall within the same second is still another one
+                    label += f" ({again + 1}.ª de ese segundo, {at:%S.%f})"
+                falls.append([at, label, None])
                 closed = False
             seen.append((state, replace(obs, incident=label)))
             if state == "up":
+                if not closed:
+                    falls[-1][2] = at
                 closed = True
         state, last = seen[-1]
         current = falls[-1][1] if falls else ""
+        if port.lower() in {p.lower() for p in disabled}:
+            why.append(
+                f"el puerto {port} está deshabilitado administrativamente: su caída no acredita "
+                "una falla"
+            )
+            other.append(last)
+            episodes += [(port.lower(), at, name, False, end) for at, name, end in falls]
+            continue
+        unordered = [
+            o
+            for s, o in seen[:-1]
+            if {s, state} == {"down", "up"}
+            and o.at is not None
+            and last.at is not None
+            and (o.at == last.at or (o.source != last.source and last.at - o.at <= SAME_MOMENT))
+        ]
+        if unordered:
+            why.append(
+                f"no se puede determinar el orden de «caído» y «arriba» en el puerto {port} "
+                f"({last.at:%H:%M:%S} UTC): no acredita que esté caído ni que se haya recuperado"
+            )
+            other += [unordered[-1], last]
+            episodes += [(port.lower(), at, name, False, end) for at, name, end in falls]
+            continue
         mine = [(s, o) for s, o in seen if current and o.incident == current]
         earlier += [o for _s, o in seen if o.incident and o.incident != current]
         if state == "down":
@@ -119,7 +160,8 @@ def port_fact(ports: tuple[str, ...], events: list[tuple[str, str, Observation]]
             other.append(last)
             earlier += [o for _s, o in mine if o is not last]
         episodes += [
-            (port.lower(), at, name, state == "down" and name == current) for at, name in falls
+            (port.lower(), at, name, state == "down" and name == current, end)
+            for at, name, end in falls
         ]
     return PortFact(
         tuple(down), tuple(up), tuple(why), tuple(other), tuple(earlier), tuple(episodes)
@@ -188,10 +230,16 @@ def segments_of(target: str, edges: list[Edge], aggregators: set[str]) -> list[S
         lost = tuple(sorted(h for h in full if h not in cut))
         near, far = (edge.a, edge.b) if edge.a in cut else (edge.b, edge.a)
         parallel = [e for e in edges if frozenset((e.a, e.b)) == pair]
-        near_ports = tuple(dict.fromkeys(p for e in parallel for p in e.ports_of(near)))
-        far_ports = tuple(dict.fromkeys(p for e in parallel for p in e.ports_of(far)))
-        # lines the map counts without a port of their own on the near side
-        unnamed = sum(max(0, max(e.lines, 1) - len(e.ports_of(near))) for e in parallel)
+        near_ports = unique_ports(tuple(p for e in parallel for p in e.ports_of(near)))
+        far_ports = unique_ports(tuple(p for e in parallel for p in e.ports_of(far)))
+        # lines the map counts without a port of their own on the near side: a port that two
+        # relations name is one port, not two
+        counted: set[str] = set()
+        unnamed = 0
+        for e in parallel:
+            mine = {p.lower() for p in e.ports_of(near)} - counted
+            unnamed += max(0, max(e.lines, 1) - len(mine))
+            counted |= mine
         links = sum(max(e.lines, 1) for e in parallel)
         out.append(Segment(near, far, near_ports, far_ports, lost, links, unnamed))
     out.sort(key=lambda s: (-len(s.members), s.far))
@@ -263,7 +311,8 @@ def judge(
     the silent hosts that answered by their console (powered, though without management)."""
     alive = alive or {}
     known = {h for e in edges for h in (e.a, e.b)}
-    if target not in known or not aggregators & known:
+    connected = target in _depth(_neighbours(edges), aggregators)
+    if target not in known or not aggregators & known or not connected:
         out = Judgement("not_in_map")
         out.headline = (
             "No se puede ubicar el tramo: el mapa no da un camino del nodo a un agregador."

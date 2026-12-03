@@ -101,7 +101,8 @@ def search(page: Page, touch: bool) -> None:
     ok("SINTETICO-SW-1" in page.inner_text("#chat-scope"), "Enter picks it: context shown")
     page.click("#chat-reset")
     page.select_option("#chat-mode", "rules")  # about the context, not the engine
-    page.locator("button.chat-example", has_text="¿Cómo está este equipo?").click()
+    page.fill("#chat-question", "¿Cómo está este equipo?")
+    page.click("#chat-send")
     ok(until(page, lambda: page.locator(".chat-turn").count() == 1), "asked about SW-1")
     ok("SINTETICO-SW-1" in page.locator(".chat-turn").last.inner_text(), "answer about SW-1")
     found = options(page, "SW-2")

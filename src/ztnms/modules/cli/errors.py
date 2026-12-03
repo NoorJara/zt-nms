@@ -26,7 +26,8 @@ class ConsoleIdentityError(CliError):
 
     def __init__(self, message: str, seen: str = "") -> None:
         super().__init__(message)
-        self.seen = seen  # the prompt that was seen (cleaned, short)
+        self.seen = seen  # the prompt that was seen (cleaned)
+        self.raw = seen  # as received: only to explain why it did not match
 
 
 def classify(exc: BaseException) -> tuple[str, str]:

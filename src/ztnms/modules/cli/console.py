@@ -115,14 +115,17 @@ def _prompt_line(text: str) -> str:
     return lines[-1].strip() if lines else ""
 
 
-_OSC = re.compile(r"\x1b\][^\x07\x1b]*(\x07|\x1b\\)?|\x1b.")
-PROMPT_KEPT = 255
+# CSI, OSC/DCS-like strings, and any other escape sequence, whole
+_ESCAPES = re.compile(
+    r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b[\]P^_][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[ -/]*[0-~]?"
+)
+PROMPT_KEPT = 600  # a 255 character name inside the longest prompt shape fits whole
 
 
 def clean_remote(text: str) -> str:
     """Text a device on a line sent, safe to store and show: no escape sequences, control
     characters or bidirectional marks."""
-    plain = _OSC.sub("", text)
+    plain = _ESCAPES.sub("", text)
     return "".join(c for c in plain if unicodedata.category(c)[0] != "C").strip()[:PROMPT_KEPT]
 
 
@@ -152,6 +155,38 @@ def names_match(prompt: str, names: set[str]) -> bool:
     return shown is not None and shown in names
 
 
+def _code(char: str) -> str:
+    return f"U+{ord(char):04X} {unicodedata.name(char, 'carácter sin nombre')}"
+
+
+def why_different(expected: str, raw_prompt: str) -> str:
+    """Why a prompt that may LOOK like the expected name is not it; "" when the difference is plain
+    to the eye. ``raw_prompt`` is what the device sent, before cleaning."""
+    hidden = [c for c in raw_prompt if unicodedata.category(c)[0] == "C" and c not in "\r\n"]
+    if hidden:
+        codes = ", ".join(dict.fromkeys(_code(c) for c in hidden))
+        return f"El texto recibido trae caracteres invisibles que no se muestran: {codes}."
+    cleaned = clean_remote(raw_prompt)
+    seen = hostname_of(cleaned) or cleaned
+    at = next(
+        (i for i, (a, b) in enumerate(zip(expected, seen, strict=False)) if a != b),
+        min(len(expected), len(seen)),
+    )
+    alike = (
+        expected.casefold() == seen.casefold()
+        or at >= 20
+        or not (expected.isascii() and seen.isascii())
+    )
+    if not alike:
+        return ""
+    wanted = f"«{expected[at]}» ({_code(expected[at])})" if at < len(expected) else "el final"
+    got = f"«{seen[at]}» ({_code(seen[at])})" if at < len(seen) else "el final"
+    return (
+        f"Difieren desde el carácter {at + 1}: se esperaba {wanted} y llegó {got} "
+        f"({len(expected)} y {len(seen)} caracteres)."
+    )
+
+
 def mismatch_words(observed: str, expected: str, port: int) -> str:
     return (
         f"La consola respondió como {observed}. Se esperaba {expected}. "
@@ -171,9 +206,11 @@ def identity_check(names: set[str]):  # type: ignore[no-untyped-def]
                 clean_remote(prompt),
             )
         if not names_match(prompt, names):
-            raise ConsoleIdentityError(
+            error = ConsoleIdentityError(
                 "la línea no responde el equipo esperado", clean_remote(prompt)
             )
+            error.raw = prompt
+            raise error
 
     return check
 
@@ -230,6 +267,20 @@ async def _free_line(engine: AsyncEngine, key: str, token: str, may_remain: bool
             )
 
 
+async def _keep_line(engine: AsyncEngine, key: str, token: str) -> None:
+    while True:
+        await asyncio.sleep(LINE_HOLD_S / 3)
+        with contextlib.suppress(Exception):  # the next beat tries again
+            async with engine.begin() as conn:
+                await conn.execute(
+                    sql(
+                        "UPDATE console_line SET until = clock_timestamp() + "
+                        "make_interval(secs => :s) WHERE line_key = :k AND token = :t"
+                    ),
+                    {"k": key, "t": token, "s": LINE_HOLD_S},
+                )
+
+
 @contextlib.asynccontextmanager
 async def line_lease(
     db: AsyncSession, host: str, port: int, wait_s: float
@@ -266,7 +317,11 @@ async def line_lease(
             if time.monotonic() >= deadline:
                 raise LineBusyError("la línea está ocupada por otra sesión de zt-nms")
             await asyncio.sleep(0.2)
-        yield lease
+        beat = asyncio.create_task(_keep_line(engine, key, token))
+        try:
+            yield lease
+        finally:
+            beat.cancel()
     finally:
         await finish_anyway(_free_line(engine, key, token, lease.may_remain))
 
@@ -311,6 +366,7 @@ class ConsoleRun:
     # the node's user name or password reached the login of whatever is behind the line. A serial
     # line shows its name only after the login, so on a wrong line this is true (ADR-094/095).
     credentials_sent: bool = False
+    why: str = ""  # why a name that looks like the expected one is not (identity)
 
 
 async def _record_cancel(
@@ -321,7 +377,8 @@ async def _record_cancel(
         await record(
             db, actor or Actor(None, "sistema"), "console.read", object_type="node",
             object_id=node.id, summary=f"{node.mgmt_ip} · {via}: cancelada",
-            after={"line": port, "ok": False, "kind": "cancelled", "line_reserved": held},
+            after={"line": port, "ok": False, "kind": "cancelled", "line_reserved": held,
+                   "credentials_sent": sent},
         )  # fmt: skip
         await db.commit()
     log.info("console_cancelled", node_id=node.id, line=port, line_reserved=held)
@@ -451,6 +508,7 @@ async def run_keys(
 
     # nothing of the caller's transaction (or its pooled connection) waits for the line
     await db.commit()
+    why = ""
     try:
         await talk()
     except asyncio.CancelledError:
@@ -462,7 +520,9 @@ async def run_keys(
     except ConsoleIdentityError as exc:
         kind, seen = "identity", exc.seen
         observed = hostname_of(seen) or seen
-        error = mismatch_words(observed, " o ".join(sorted(names)), port)
+        expected = " o ".join(sorted(names))
+        error = mismatch_words(observed, expected, port)
+        why = why_different(expected, exc.raw)
     except CliHostKeyError as exc:
         kind, error = f"hostkey_{exc.kind}", str(exc)
     except Exception as exc:  # asyncssh errors etc.: never leak a stack trace
@@ -480,6 +540,7 @@ async def run_keys(
                 "at": verified_at.isoformat(),
                 "line": port,
                 "server": server.name,
+                "host": server.host,
                 "prompt": clean_remote(proven[-1]),
             },
         }
@@ -513,10 +574,11 @@ async def run_keys(
             ),
         },
     )
+    await db.commit()
     log.info("console_read", node_id=node.id, ok=ok, kind=kind, line=port)
     return ConsoleRun(
         ok, via, outputs, commands, kind, error, seen, verified_at,
-        clean_remote(proven[-1]) if proven else "", seconds, safe.name, sent,
+        clean_remote(proven[-1]) if proven else "", seconds, safe.name, sent, why,
     )  # fmt: skip
 
 

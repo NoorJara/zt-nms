@@ -966,7 +966,7 @@ async def _line_mismatch(db: DB, node: Node, server: Any) -> dict[str, Any] | No
         if found and (found.get("host"), found.get("port")) == (server.host, node.console_port):
             # a later session of any kind (the chat's single reading) may have proven the line
             proven = (node.attrs or {}).get("console_identity") or {}
-            later = (proven.get("server"), proven.get("line")) == (server.name, node.console_port)
+            later = (proven.get("host"), proven.get("line")) == (server.host, node.console_port)
             if later and datetime.fromisoformat(proven["at"]) > datetime.fromisoformat(found["at"]):
                 return None
             return found
@@ -980,7 +980,8 @@ def _still_proven(seen: dict[str, Any] | None, node: Node, server: Any) -> bool:
 
     if not seen or server is None:
         return False
-    return (seen.get("server"), seen.get("line")) == (server.name, node.console_port) and (
+    # a record without the address (older version) cannot prove which line it was
+    return (seen.get("host"), seen.get("line")) == (server.host, node.console_port) and (
         names_match(str(seen.get("prompt", "")), expected_names(node))
     )
 
@@ -1025,6 +1026,7 @@ async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
             else [],
             "mismatch": await _line_mismatch(db, node, current),
             "seen": seen if _still_proven(seen, node, current) else None,
+            "past": seen if seen and not _still_proven(seen, node, current) else None,
             "key": key,
         },
         "console_error": request.query_params.get("console_error", "")[:200],

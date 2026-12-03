@@ -909,7 +909,14 @@ async def _confirm_import(
     }
     created: list[Node] = []
     added: list[str] = []  # sites the current row created
-    user = await db.get(AppUser, user_id) if user_id is not None else None
+    user = await db.get(AppUser, user_id, populate_existing=True) if user_id is not None else None
+    may_edit = user is not None and user.active and UserRole(user.role).at_least(UserRole.OPERATOR)
+    if user_id is not None and not may_edit:
+        for cand in rows:
+            cand.status = Status.INVALID
+            cand.problem = "quien confirmó ya no tiene permiso para incorporar o editar nodos"
+        await db.flush()
+        return []
     if any((r.data or {}).get("console") for r in rows):
         await console_inv.lock_lines(db)  # before any node row
 
@@ -949,6 +956,8 @@ async def _confirm_import(
                 if data.get("kind") == "node":
                     assert site is not None  # noqa: S101 - ensure_pop always returns a site here
                     if data.get("action") == "update":
+                        if not may_edit:
+                            raise inv.InventoryError("actualizar exige un usuario con permiso")
                         node = (
                             await db.execute(
                                 select(Node).where(func.host(Node.mgmt_ip) == str(cand.mgmt_ip))

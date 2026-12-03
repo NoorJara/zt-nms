@@ -12,4 +12,5 @@
 <span id="node-label">{{ node.label }}</span>
 {% if can_edit %}<button type="button" class="icon-btn" title="Cambiar el nombre" aria-label="Cambiar el nombre del nodo" hx-get="/inventory/nodes/{{ node.id }}/name/edit" hx-target="#node-name" hx-swap="innerHTML">✎</button>{% endif %}
 <span class="status status-{{ node.status }}">{{ node.status }}</span>
+{% if node.console_warning %}<span class="alert warn" role="alert" id="node-name-console">{{ node.console_warning }}</span>{% endif %}
 {% endif %}

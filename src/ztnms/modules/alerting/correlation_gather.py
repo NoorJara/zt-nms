@@ -140,7 +140,7 @@ def host_fact(
         return co.HostFact(co.UNKNOWN, node.id)
     if node.mon_status in ("down", "warning") and node.mon_fail_count > 0:
         seen = (
-            co.Observation(alarm.opened_at, f"alarma #{alarm.id}", f"{name} no responde la gestión (alarma abierta; último chequeo {checked:%H:%M:%S} UTC).")
+            co.Observation(alarm.opened_at, f"alarma #{alarm.id}", f"{name} no responde la gestión (alarma {'ya resuelta' if alarm.state == 'resolved' else 'abierta'}; último chequeo {checked:%H:%M:%S} UTC).")
             if alarm
             else co.Observation(checked, "chequeo de estado SNMP", f"{name} no responde la gestión.")
         )  # fmt: skip
@@ -187,14 +187,14 @@ async def _trap_ports(
     named = [p for low, p in wanted.items() if low in values]
     if named:
         return named[:1], ""
-    if any(str(v.get("oid", "")).startswith(IF_NAMES) for v in varbinds):
-        return [], ""  # it names another interface
+    # a name written another way (or another interface's): the ifIndex decides when it can
+    names_other = any(str(v.get("oid", "")).startswith(IF_NAMES) for v in varbinds)
     index = next((str(v.get("value")) for v in varbinds if str(v.get("oid", "")).startswith(IF_INDEX + ".") or v.get("name") == "ifIndex"), None)  # fmt: skip
     if index is None:
-        return None, ""
+        return ([] if names_other else None), ""
     found = await link_port.interfaces(db, node.id, index)
     if len(found) != 1:
-        return None, ""
+        return ([] if names_other else None), ""
     keys = {str(k).lower() for k in (found[0].key, found[0].name) if k}
     return [p for low, p in wanted.items() if low in keys][:1], f" (por su ifIndex {index})"
 
@@ -267,7 +267,19 @@ async def _port_fact(
             # a recovery that names no port could be any of them: none stays proven down before it
             for port in wanted.values():
                 add(port, "linkUp sin puerto identificable", at, "trap linkUp", f"{name}: trap linkUp que no permite saber de qué puerto es.")  # fmt: skip
-    return co.port_fact(ports, events)
+    admin = (
+        await db.execute(
+            select(CatalogItem.instance, MonitoredItem.last_text)
+            .join(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+            .where(CatalogItem.node_id == node.id, CatalogItem.metric_key == "if.admin_status")
+        )
+    ).all()
+    disabled = frozenset(
+        wanted[i.lower()]
+        for i, said in admin
+        if i.lower() in wanted and "down" in str(said).lower()
+    )
+    return co.port_fact(ports, events, disabled)
 
 
 async def _other_alarms(
@@ -295,12 +307,17 @@ async def _other_alarms(
             continue
         name = ids[alarm.node_id]
         low = (instance or "").lower()
-        falls = [e for e in port.episodes if e[0] == low and e[1] <= alarm.opened_at]
+        # an alarm opened after the port recovered does not belong to that fall
+        falls = [
+            e
+            for e in port.episodes
+            if e[0] == low and e[1] <= alarm.opened_at and (e[4] is None or alarm.opened_at <= e[4])
+        ]
         if (
             metric == "if.oper_status" and low in wanted and falls
             and segment is not None and name == segment.near
         ):  # fmt: skip
-            _port, _at, label, current = max(falls, key=lambda e: e[1])
+            _port, _at, label, current, _end = max(falls, key=lambda e: e[1])
             (same if current else earlier).append(
                 co.Observation(
                     alarm.opened_at,
@@ -310,8 +327,16 @@ async def _other_alarms(
                 )
             )
         else:
+            after = (
+                " (abierta después de recuperarse el puerto: no se asocia a esa caída)"
+                if metric == "if.oper_status"
+                and any(e[0] == low and e[4] and e[4] < alarm.opened_at for e in port.episodes)
+                else ""
+            )
             other.append(
-                co.Observation(alarm.opened_at, f"alarma #{alarm.id}", f"{name}: {alarm.title}")
+                co.Observation(
+                    alarm.opened_at, f"alarma #{alarm.id}", f"{name}: {alarm.title}{after}"
+                )
             )
     return same, earlier, other
 

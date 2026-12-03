@@ -1974,3 +1974,23 @@ Etapa 1 de la consola SAFE (completa ADR-094). Solo desarrollo y laboratorio; mi
 - **Límites:** el nombre solo se ve tras el login (la credencial SAFE ya llegó); no se envía `quit` al equipo ajeno y la línea queda reservada 600 s (ADR-099).
 
 - **Correcciones tras la revisión de `5000bb0`:** los renombres por planilla e importación dejan `node.rename` por nodo; actualizar existentes al importar exige `core.inventory.edit`; el texto del equipo se limpia (controles, secuencias y marcas bidireccionales) y se marca ante la IA y MCP; «Consolas SAFE» lista las líneas cuyo equipo esperado difiere del sysName. **Se mantiene** que un operador cambia la identidad aceptada al renombrar (es el orden pedido); se avisa en la ficha y en la vista previa.
+
+## ADR-103 — Cierre de pendientes de consola SAFE, importación, MCP y correlación (2026-12-02)
+
+Correcciones sobre `1979ab4` y sobre la ronda de correlación de `9b6049b`. Sin migración ni módulo nuevo. No cambian reglas
+operativas acordadas (prioridad de identidad, coincidencia exacta, asociación sin sysName, reserva de 600 s).
+
+- **Identidad:** el prompt se conserva entero; si no coincide por caracteres invisibles, parecidos o muy largos, se dice dónde
+  difiere. La verificación guarda la **dirección** del servidor: al cambiarla queda como histórica y la línea, pendiente. Los
+  registros sin dirección (versión anterior) también son históricos.
+- **Vistas previas anteriores:** el destino aprobado se toma del texto que se mostró; si no se puede saber, hay que
+  «Regenerar vista previa» antes de confirmar.
+- **Revisión de líneas:** «Consolas SAFE» lista todas las líneas; un administrador marca revisada una discrepancia (queda en
+  `attrs.console_review` y en auditoría). Es solo constancia: no habilita ni bloquea sesiones.
+- **Permisos y texto externo:** el trabajo en segundo plano revalida al usuario; toda la respuesta MCP se limpia y el texto del
+  equipo se declara dato externo.
+- **Reserva:** una sesión viva renueva su reserva; un diagnóstico que falla a medias queda «fallido» y conserva la auditoría.
+- **Correlación:** un puerto repetido es un puerto; dos caídas en el mismo segundo son dos episodios; una alarma posterior a la
+  recuperación no se liga a la caída anterior; cuando el orden no se puede determinar, el informe lo dice; un puerto
+  deshabilitado administrativamente no acredita una falla; un mapa sin camino no se llama redundante.
+- **Web:** se retira «Preguntas listas»; el asistente queda con preguntas libres.

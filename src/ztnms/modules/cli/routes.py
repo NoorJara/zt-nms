@@ -5,6 +5,7 @@ read-only web console (E5)."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from time import time
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -107,20 +108,83 @@ async def _consoles_page(
     lines = {s.id: await console_inv.lines_of(db, s.id) for s in servers}
     return render(
         request, "cli/consoles.html", info, servers=servers, credentials=creds, lines=lines,
-        conflicts=await console_inv.conflicts(db), differing=await _differing_names(db),
+        conflicts=await console_inv.conflicts(db), reviews=await _line_reviews(db),
         status_code=status_code, **ctx,
     )  # fmt: skip
 
 
-async def _differing_names(db: Any) -> list[Node]:
-    """Nodes with a line whose expected device is not their sysName, or cannot be a prompt."""
-    rows = (await db.execute(select(Node).where(Node.console_server_id.is_not(None)))).scalars()
+def _review_mark(node: Node, host: str) -> dict[str, Any]:
+    """What an administrator approves: this name, on this line, with this sysName."""
+    return {
+        "expected": node.console_reference[0],
+        "sys_name": node.discovered_name,
+        "line": f"{host.lower()}:{node.console_port}",
+    }
+
+
+async def _line_reviews(db: Any) -> list[dict[str, Any]]:
+    """Every assigned line with where its expected name comes from and whether it was reviewed."""
+    hosts = {s.id: s.host for s in (await db.execute(select(ConsoleServer))).scalars()}
+    stmt = select(Node).where(Node.console_server_id.is_not(None)).order_by(Node.id)
     out = []
-    for node in rows:
-        name, _source, usable = node.console_reference
-        if name and (not usable or (node.discovered_name and name != node.discovered_name)):
-            out.append(node)
-    return out
+    for node in (await db.execute(stmt)).scalars():
+        name, source, usable = node.console_reference
+        mark = (node.attrs or {}).get("console_review") or {}
+        wanted = _review_mark(node, hosts[node.console_server_id])
+        if name is None or not usable:
+            state = "pending"  # cannot be verified at all
+        elif node.console_expected_name:
+            state = "exact"
+        elif {k: mark.get(k) for k in wanted} == wanted:
+            state = "reviewed"
+        elif node.discovered_name == name:
+            state = "same"
+        else:
+            state = "review"
+        out.append(
+            {"node": node, "name": name, "source": source, "usable": usable, "state": state,
+             "mark": mark, "line": wanted["line"]}
+        )  # fmt: skip
+    order = {"review": 0, "pending": 1, "reviewed": 2, "exact": 3, "same": 4}
+    return sorted(out, key=lambda r: order[r["state"]])
+
+
+@pages.post("/consoles/reviewed", dependencies=[CSRF])
+async def console_reviewed(request: Request, db: DB, info: Admin) -> Response:
+    """An administrator looked at a discrepancy and accepts the expected name. It only records the
+    review: no name and no assignment changes."""
+    form = await _form(request)
+    try:
+        node_id = console_inv.parse_id(form.get("node_id"))
+    except console_inv.ConsoleError as exc:
+        return await _consoles_page(request, db, info, error=str(exc), status_code=400)
+    node = await db.get(Node, node_id, with_for_update=True) if node_id else None
+    server = (
+        await db.get(ConsoleServer, node.console_server_id)
+        if node is not None and node.console_server_id
+        else None
+    )
+    if node is None or server is None:
+        raise HTTPException(404, "Línea no encontrada.")
+    name, _source, usable = node.console_reference
+    shown = (form.get("expected", ""), form.get("line", ""))
+    if not usable or shown != (name, f"{server.host.lower()}:{node.console_port}"):
+        return await _consoles_page(
+            request, db, info, status_code=409,
+            error="La línea o el nombre esperado cambiaron: revise la lista de nuevo.",
+        )  # fmt: skip
+    mark = {
+        **_review_mark(node, server.host),
+        "by": info.user.username,
+        "at": datetime.now(UTC).isoformat(),
+    }
+    node.attrs = {**(node.attrs or {}), "console_review": mark}
+    await audit_action(
+        request, db, "node.console_review", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: equipo esperado revisado", after=mark,
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse("/m/cli/consoles?saved=1#console-names", status_code=303)
 
 
 @pages.get("/consoles")

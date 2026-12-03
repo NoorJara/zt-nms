@@ -138,6 +138,7 @@ async def preview_page(
         console_kinds=node_update.CONSOLE_KINDS,
         fields=node_update.FIELDS,
         pending=len(pending),
+        stale=node_update.needs_regeneration(pending),
         done=sum(1 for r in rows if r.status == candidates.Status.ADDED),
         change_count=sum(len((r.data or {}).get("changes") or []) for r in pending),
         scope=scope,
@@ -147,6 +148,22 @@ async def preview_page(
         error=qp.get("error", ""),
         queued=qp.get("queued", ""),
     )
+
+
+@update_pages.post("/bulk/{batch}/update/regenerate", dependencies=[CSRF])
+async def update_regenerate(request: Request, db: DB, info: Editor, batch: str) -> Response:
+    """A preview that does not say what was approved is rewritten for the operator to look at."""
+    rows = await node_update.batch_rows(db, batch)
+    if not rows:
+        raise HTTPException(404, "Carga no encontrada.")
+    _own(info, rows)
+    count = await node_update.regenerate_destinations(db, batch)
+    await audit_action(
+        request, db, "candidate.update_regenerate", object_type="candidate_batch",
+        object_id=batch, summary=f"Vista previa regenerada: {count} fila(s) de consola",
+    )  # fmt: skip
+    await db.commit()
+    return RedirectResponse(f"/m/discovery/bulk/{batch}?mode=update", status_code=303)
 
 
 @update_pages.post("/bulk/{batch}/update/confirm", dependencies=[CSRF])

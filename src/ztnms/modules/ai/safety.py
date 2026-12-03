@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Any
 
 MAX_QUOTE = 400
 # Phrases that address an agent or ask for an action. Matching is deliberately broad: a flagged
@@ -23,6 +24,27 @@ _PATTERNS = tuple(
 )
 
 
+def clean_tree(value: Any) -> Any:
+    """A structure with every string in it (keys excluded) free of control characters."""
+    if isinstance(value, str):
+        return strip_controls(value)
+    if isinstance(value, dict):
+        return {k: clean_tree(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [clean_tree(v) for v in value]
+    return value
+
+
+def strings_of(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in strings_of(v)]
+    if isinstance(value, list | tuple):
+        return [s for v in value for s in strings_of(v)]
+    return []
+
+
 def strip_controls(text: str) -> str:
     """The whole text without control or formatting characters (nothing is cut or rewritten)."""
     return "".join(ch for ch in text if ch.isprintable() or ch in "\n\t")
@@ -30,16 +52,20 @@ def strip_controls(text: str) -> str:
 
 def clean(text: str) -> str:
     """Printable, single-spaced, bounded text: no control or formatting characters."""
+    return _flat(text)[:MAX_QUOTE]
+
+
+def _flat(text: str) -> str:
     kept = "".join(
         " " if ch.isspace() else ch
         for ch in unicodedata.normalize("NFKC", text)
         if ch.isprintable() or ch.isspace()
     )
-    return re.sub(r" {2,}", " ", kept).strip()[:MAX_QUOTE]
+    return re.sub(r" {2,}", " ", kept).strip()
 
 
 def looks_like_instruction(text: str) -> bool:
-    flat = clean(text)
+    flat = _flat(text)  # the whole text: an instruction after a long preamble counts too
     return any(p.search(flat) for p in _PATTERNS)
 
 

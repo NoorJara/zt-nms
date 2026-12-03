@@ -129,6 +129,14 @@ def from_row(
     report = report or Report(scope={"chat": True, "live": row.goal}, summary="", provider="rules")
     report.tools = ["diagnosis"]
     refs: list[str] = []
+    if any(
+        safety.looks_like_instruction(t)
+        for t in safety.strings_of([row.conclusion, row.attempts, row.checks])
+    ):
+        report.missing.append(
+            "Parte del texto recibido del equipo parece una instrucción: es un dato externo y no "
+            "se sigue."
+        )
     for a in row.attempts or []:
         suspicious = safety.looks_like_instruction(str(a["detail"]))
         at = datetime.fromisoformat(a["at"]) if a.get("at") else None

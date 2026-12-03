@@ -364,7 +364,9 @@ async def _safe_attempt(
         return Attempt(
             "safe",
             "identity_mismatch",
-            f"{console.mismatch_words(observed, expected, port)}. No se envió ningún comando de "
+            f"{console.mismatch_words(observed, expected, port)}. "
+            + (f"{run.why} " if run.why else "")
+            + "El nombre observado es un dato recibido del equipo. No se envió ningún comando de "
             f"diagnóstico y se cerró la conexión ({sent})",
             started,
             seconds,
@@ -376,6 +378,8 @@ async def _safe_attempt(
                 "host": server.host,
                 "port": port,
                 "at": datetime.now(UTC).isoformat(),
+                "why": run.why,
+                "observed_is": "dato externo recibido del equipo",
             },
         ), {}
     if run.kind.startswith("hostkey_"):
@@ -496,6 +500,36 @@ async def _mark_cancelled(factory: async_sessionmaker[AsyncSession], diagnosis_i
                 conclusion="Diagnóstico cancelado antes de terminar.",
             )
         )
+        # an alarm's one goes back to the queue at once
+        await db.execute(
+            update(NodeDiagnosis)
+            .where(
+                NodeDiagnosis.id == diagnosis_id,
+                NodeDiagnosis.status == "running",
+                NodeDiagnosis.alert_id.is_not(None),
+            )
+            .values(status="pending", started_at=None)
+        )
+        await db.commit()
+
+
+async def _mark_failed(factory: async_sessionmaker[AsyncSession], diagnosis_id: int) -> None:
+    from ztnms.core.models import NodeDiagnosis
+
+    async with factory() as db:
+        await db.execute(
+            update(NodeDiagnosis)
+            .where(NodeDiagnosis.id == diagnosis_id, NodeDiagnosis.status == "running")
+            .values(
+                status="failed",
+                finished_at=datetime.now(UTC),
+                node_state="unknown",
+                conclusion=(
+                    "El diagnóstico falló antes de terminar: estado desconocido. Las sesiones "
+                    "que se hayan abierto constan en la auditoría."
+                ),
+            )
+        )
         await db.commit()
 
 
@@ -512,6 +546,11 @@ async def run(
         return await _run(factory, settings, diagnosis_id, actor=actor, ping=ping)
     except asyncio.CancelledError:
         await console.finish_anyway(_mark_cancelled(factory, diagnosis_id))
+        raise
+    except Exception:
+        # nothing half written: the sessions that happened are audited already, and the diagnosis
+        # says it did not finish instead of staying «running»
+        await console.finish_anyway(_mark_failed(factory, diagnosis_id))
         raise
 
 

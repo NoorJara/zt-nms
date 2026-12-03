@@ -45,7 +45,8 @@ def turns(page: Page) -> int:
 
 def ask(page: Page, label: str) -> None:
     before = turns(page)
-    page.locator("button.chat-example", has_text=label).first.click()
+    page.fill("#chat-question", {"Las demás comprobaciones": "¿y las demás?"}.get(label, label))
+    page.click("#chat-send")
     # the CSP forbids string predicates in wait_for_function: poll
     for _ in range(150):
         if turns(page) > before:

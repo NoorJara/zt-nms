@@ -86,6 +86,8 @@
 </section>
 {% if pending %}
 <section class="card" id="update-confirm">
+  {% if stale %}<div class="alert warn" role="alert" id="update-stale"><p>Esta vista previa es de una versión anterior y no dice qué destino de consola se aprobó. Regénerela, revise el destino y confirme.</p>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/update/regenerate"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Regenerar vista previa</button></form></div>{% endif %}
   <form method="post" action="/m/discovery/bulk/{{ batch }}/update/confirm" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <p class="small">{{ change_count }} cambios en {{ pending }} nodos. Al confirmar se vuelve a comprobar cada valor: si alguien lo cambió desde esta vista previa, queda como conflicto y no se pisa.</p>
