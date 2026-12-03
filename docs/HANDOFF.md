@@ -31,6 +31,13 @@ revisión pendientes para Antigravity).
 - Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
+## INFORME — correcciones de ADR-101 y ADR-102 (`1979ab4`, 2026-12-02)
+
+Suite sobre `1979ab4`: 1590 passed, 7 skipped, 7 deselected, 1 warning in 1994.95s (0:33:14). **Codex no aprobada** (A102-02 en parte; nuevos A103-01 a A103-03:
+`dist/proofs/revision-correcciones/codex-informe.md`). **Antigravity aprobada con observaciones** (AG102-02 y AG102-03
+en parte; nuevos AG103-01 a AG103-03: `.../agy-informe.md`). El usuario autorizó cerrar todo en una ronda (sección
+siguiente).
+
 ## INFORME — identidad de la línea SAFE (ADR-102, `5000bb0`, 2026-12-02)
 
 Suite: 1585 pasadas, 0 fallidas, 7 omitidas (`dist/proofs/consola-identidad-suite/`). Demostración en `:8497`:
