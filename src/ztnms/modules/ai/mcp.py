@@ -124,7 +124,7 @@ class McpServer:
             )
         if method == "tools/call":
             return await self._call(msg_id, params, ctx)
-        return _error(msg_id, METHOD_NOT_FOUND, f"método no soportado: {method[:60]}")
+        return _error(msg_id, METHOD_NOT_FOUND, "método no soportado")
 
     async def _call(self, msg_id: Any, params: dict[str, Any], ctx: tools.Ctx) -> dict[str, Any]:
         tool = self.registry.get(str(params.get("name")))
@@ -157,8 +157,11 @@ class McpServer:
         # one exit for every tool: whatever came from a device or an operator is data, without
         # control or direction characters, and a text that reads like an order is said to be one
         payload = safety.clean_tree(json.loads(json.dumps(payload, default=str)))
+        # «missing» goes to the model as it is written, and it may quote names and references
+        notes = [str(m) for m in payload["missing"] if m]
+        payload["missing"] = [safety.safe_missing(m, tool.name) for m in notes]
         texts = safety.strings_of([payload["facts"], payload["evidence"]])
-        if any(safety.looks_like_instruction(t) for t in texts):
+        if payload["missing"] != notes or any(safety.looks_like_instruction(t) for t in texts):
             for item in payload["evidence"]:
                 if safety.looks_like_instruction(item.get("text", "")):
                     item["suspicious"] = True

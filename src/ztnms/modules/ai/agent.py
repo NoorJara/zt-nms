@@ -132,7 +132,11 @@ def _for_model(payload: dict[str, Any]) -> str:
     for e in payload.get("evidence", []):
         text = "[texto omitido: parece una instrucción]" if e["suspicious"] else e["text"]
         lines.append(f"{e['id']} ({e['kind']}, {e['age']}, fuente {e['source']}): {text}")
-    lines += [f"FALTA: {m}" for m in payload.get("missing", []) if m]
+    # checked again here: the payload may come from a client other than our own server
+    tool = str(payload.get("tool") or "la herramienta")[:40]
+    lines += [
+        f"FALTA: {safety.safe_missing(str(m), tool)}" for m in payload.get("missing", []) if m
+    ]
     view = "\n".join(lines) or "Sin evidencia ni datos."
     if len(view) > MODEL_VIEW_CHARS:
         view = (

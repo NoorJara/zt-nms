@@ -231,3 +231,29 @@ def test_ag106_02_every_mcp_answer_is_cleaned_and_marks_external_text() -> None:
     assert payload["facts"]["node"] == "SW-1"
     assert payload["external_data"]
     assert any("instrucción" in m for m in payload["missing"])
+
+
+def test_two_parallel_ports_of_unknown_start_are_each_quoted_in_the_basis() -> None:
+    edges = [
+        co.Edge("agg", "acc1", ("a1",), ("u",)),
+        co.Edge("acc1", "acc2", ("xe-1", "xe-2"), ("u1", "u2")),
+    ]
+    events = [
+        (port, state, _seen(AT + timedelta(seconds=at), src, f"acc1: {port} caído a las {at} s"))
+        for port, late in (("xe-1", 4), ("xe-2", 5))
+        for at, state, src in ((0, "down", "trap"), (0.1, "up", "muestra"), (late, "down", "trap"))
+    ]
+    fact = co.port_fact(("xe-1", "xe-2"), events)
+    assert fact.episodes == ()
+    assert {o.port for o in fact.down} == {"xe-1", "xe-2"}
+    hosts = {
+        "agg": co.HostFact(co.RESPONDING, 1),
+        "acc1": co.HostFact(co.RESPONDING, 2),
+        "acc2": co.HostFact(co.SILENT, 3),
+    }
+    got = co.judge("acc2", edges, {"agg"}, hosts, {("acc1", "acc2"): fact})
+    assert got.verdict == "probable_segment"
+    quoted = got.basis[-1]
+    assert "xe-1 caído a las 4 s" in quoted
+    assert "xe-2 caído a las 5 s" in quoted
+    assert quoted.count("caído a las") == 2

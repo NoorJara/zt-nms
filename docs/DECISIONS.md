@@ -1999,3 +1999,11 @@ operativas acordadas (prioridad de identidad, coincidencia exacta, asociación s
 puerto deshabilitado se lee del atributo que guarda el discovery; con orden dudoso no se asocian alarmas a una caída; un nombre
 exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como dato externo; un fin de conexión después de un
 «quit» que no salió no confirma el cierre.
+
+### Adenda (2026-12-03): cuatro pendientes del cierre de `a08c0ab`
+
+- La justificación de correlación cita una lectura por **puerto**, aunque no se sepa dónde empezó la caída.
+- Una nota `missing` con forma de instrucción se sustituye entera en la salida común de MCP y se vuelve a comprobar antes de
+  entregarla al modelo. La detección es por patrones: no reconoce toda instrucción posible.
+- Un método MCP desconocido responde `-32601` con mensaje fijo.
+- Las MIB incorporadas se cargan al migrar la aplicación; la prueba que las necesita las prepara ella misma.

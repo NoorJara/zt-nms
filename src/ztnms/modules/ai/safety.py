@@ -24,6 +24,16 @@ _PATTERNS = tuple(
 )
 
 
+def safe_missing(text: str, tool: str) -> str:
+    """A «missing» note as a model may see it: one that reads like an order is replaced whole."""
+    if not looks_like_instruction(text):
+        return text
+    return (
+        f"Falta un dato en «{tool}»; el detalle se omitió porque contiene un texto externo no "
+        "confiable. Revíselo en el inventario o en la ficha."
+    )
+
+
 def clean_tree(value: Any) -> Any:
     """A structure with every string in it (keys excluded) free of control characters."""
     if isinstance(value, str):

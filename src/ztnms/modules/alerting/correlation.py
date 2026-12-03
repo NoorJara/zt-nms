@@ -41,6 +41,7 @@ class Observation:
     # records that describe ONE fall of one port (its samples, traps and the alarm made from them);
     # a recovery closes it, so a later fall is another one
     incident: str = ""
+    port: str = ""  # the interface it was read on, kept even when its fall cannot be told
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,7 +148,7 @@ def port_fact(
                     label += f" ({again + 1}.ª de ese segundo, {at:%S.%f})"
                 falls.append([at, label, None])
                 closed = False
-            seen.append((state, replace(obs, incident=label)))
+            seen.append((state, replace(obs, incident=label, port=port)))
             if state == "up":
                 if not closed:
                     falls[-1][2] = at
@@ -542,7 +543,7 @@ def judge(
             + "; ".join(
                 f"{o.text.rstrip('.')} ({o.at:%H:%M:%S} UTC, {o.source})"
                 for o in {
-                    o.incident: o
+                    o.port or o.incident: o  # one reading for each port, with or without a start
                     for o in sorted(seen_port.down, key=lambda o: o.at or datetime.min)
                 }.values()
                 if o.at is not None
