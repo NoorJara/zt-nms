@@ -233,6 +233,24 @@ def test_ag106_02_every_mcp_answer_is_cleaned_and_marks_external_text() -> None:
     assert any("instrucción" in m for m in payload["missing"])
 
 
+def test_the_fallback_notes_of_missing_never_read_like_an_order() -> None:
+    from ztnms.modules.ai import safety
+
+    for text in (
+        "No existe un nodo con esa identificación.",
+        "Esa identificación corresponde a más de un nodo: id 1; id 2. Use el id.",
+        "No existe un sitio así.",
+        "El sitio con id 7 no tiene nodos monitoreados.",
+        "La base de MIB no tiene ese término.",
+        "No se ejecutó el diagnóstico (detalle omitido).",
+        "Transporte sin confirmar: la fuente externa no respondió y no hay datos guardados.",
+        "No hay un tipo guardado así: se buscó ese texto en el título de las alarmas, "
+        "lo que puede omitir o incluir de más.",
+        "Argumento inválido; revise los parámetros de la herramienta.",
+    ):
+        assert safety.note(text, "x") == text
+
+
 def test_two_parallel_ports_of_unknown_start_are_each_quoted_in_the_basis() -> None:
     edges = [
         co.Edge("agg", "acc1", ("a1",), ("u",)),

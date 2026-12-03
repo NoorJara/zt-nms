@@ -225,9 +225,14 @@ async def _write(
         report.evidence.append(e)
         report.claims.append(Claim(line, UNKNOWN, INSUFFICIENT, (e.id,)))
     if flt.text:
+        looked = (
+            "se buscó ese texto en el título de las alarmas, lo que puede omitir o incluir de más."
+        )
         report.missing.append(
-            f"No hay un tipo guardado llamado «{flt.text}»: se buscó ese texto en el título de las "
-            "alarmas, lo que puede omitir o incluir de más."
+            safety.note(
+                f"No hay un tipo guardado llamado «{safety.quoted(flt.text)}»: {looked}",
+                f"No hay un tipo guardado así: {looked}",
+            )
         )
     if grouped and total > 1:
         groups = data["by_failure"]

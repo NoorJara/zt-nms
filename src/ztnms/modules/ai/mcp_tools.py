@@ -150,10 +150,17 @@ async def resolve(ctx: tools.Ctx, ref: str) -> tuple[Node | None, str | None]:
             )
     rows = (await ctx.db.execute(query.order_by(Node.id).limit(MAX_CANDIDATES))).scalars().all()
     if not rows:
-        return None, f"No existe un nodo identificado como «{safety.quoted(ref)}»."
+        return None, safety.note(
+            f"No existe un nodo identificado como «{safety.quoted(ref)}».",
+            "No existe un nodo con esa identificación.",
+        )
     if len(rows) > 1:
         names = "; ".join(f"id {n.id} {safety.quoted(tools.node_name(n), 255)}" for n in rows)
-        return None, f"«{safety.quoted(ref)}» nombra a más de un nodo: {names}. Use el id."
+        ids = "; ".join(f"id {n.id}" for n in rows)
+        return None, safety.note(
+            f"«{safety.quoted(ref)}» nombra a más de un nodo: {names}. Use el id.",
+            f"Esa identificación corresponde a más de un nodo: {ids}. Use el id.",
+        )
     return rows[0], None
 
 
@@ -250,7 +257,11 @@ async def topology_neighbors(ctx: tools.Ctx, args: TopologyArgs) -> tools.Out:
         .first()
     )
     if site is None:
-        out.missing.append(f"No existe un sitio «{safety.quoted(site_ref)}».")
+        out.missing.append(
+            safety.note(
+                f"No existe un sitio «{safety.quoted(site_ref)}».", "No existe un sitio así."
+            )
+        )
         return out
     nodes = (
         (
@@ -291,8 +302,12 @@ async def topology_neighbors(ctx: tools.Ctx, args: TopologyArgs) -> tools.Out:
             + (f"; {links} enlaces inferidos por descripción" if links else "")
         )
     if not nodes:
+        label = safety.quoted(site.nemonico or site.name)
         out.missing.append(
-            f"El sitio {safety.quoted(site.nemonico or site.name)} no tiene nodos monitoreados."
+            safety.note(
+                f"El sitio {label} no tiene nodos monitoreados.",
+                f"El sitio con id {site.id} no tiene nodos monitoreados.",
+            )
         )
     else:
         text_ = f"Sitio {site.nemonico or site.name}: " + " | ".join(lines)
@@ -496,7 +511,12 @@ async def mib_lookup(ctx: tools.Ctx, args: MibArgs) -> tools.Out:
             )
         )
     if not rows:
-        out.missing.append(f"La base de MIB no tiene «{safety.quoted(term)}».")
+        out.missing.append(
+            safety.note(
+                f"La base de MIB no tiene «{safety.quoted(term)}».",
+                "La base de MIB no tiene ese término.",
+            )
+        )
     return out
 
 
@@ -584,7 +604,12 @@ async def diagnosticar_nodo(ctx: tools.Ctx, args: DiagnoseArgs) -> tools.Out:
     try:
         row, reused = await live.run_for_node(ctx, node, goal, origin="api", reuse_s=REUSE_S)
     except live.NotRunError as exc:
-        out.missing.append(f"No se ejecutó el diagnóstico: {safety.quoted(str(exc), 300)}")
+        out.missing.append(
+            safety.note(
+                f"No se ejecutó el diagnóstico: {safety.quoted(str(exc), 300)}",
+                "No se ejecutó el diagnóstico (detalle omitido).",
+            )
+        )
         return out
     report = live.from_row(ctx, node, row)
     out.evidence += report.evidence

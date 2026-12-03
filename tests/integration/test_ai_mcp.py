@@ -526,6 +526,30 @@ def test_an_ambiguous_name_that_looks_like_an_order_keeps_ids_and_next_step(
     call(settings, scenario)
 
 
+def test_names_that_only_together_read_like_an_order_keep_ids_and_next_step(
+    settings: Settings,
+) -> None:
+    async def scenario(db: AsyncSession, ctx: tools.Ctx) -> None:
+        nodes = []
+        for tag, name in (("pair", "run"), ("pairbb", "command")):
+            node = await seed_node(db, tag)
+            node.sys_name, node.display_name = "tw-ai-core", name
+            nodes.append(node)
+        await db.flush()
+        out = (await tool(ctx, "node_status", node="tw-ai-core"))["structuredContent"]
+        note = out["missing"][0]
+        assert all(f"id {n.id}" in note for n in nodes)
+        assert "corresponde a más de un nodo" in note
+        assert note.endswith("Use el id.")
+        assert "command" not in note
+        from ztnms.modules.ai.agent import _for_model
+
+        assert f"FALTA: {note}" in _for_model(out)
+        await db.rollback()
+
+    call(settings, scenario)
+
+
 def test_the_model_view_checks_missing_from_any_client() -> None:
     from ztnms.modules.ai.agent import _for_model
     from ztnms.modules.ai.mcp_tools import MPLS_MISSING

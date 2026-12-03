@@ -135,9 +135,11 @@ class McpServer:
         except ValidationError as exc:
             first = exc.errors()[0]
             where = ".".join(str(x) for x in first["loc"]) or "argumentos"
-            return _ok(
-                msg_id, self._result(tool, None, f"Argumento inválido ({where}): {first['msg']}")
+            problem = safety.note(
+                f"Argumento inválido ({safety.quoted(where)}): {first['msg']}",
+                "Argumento inválido; revise los parámetros de la herramienta.",
             )
+            return _ok(msg_id, self._result(tool, None, problem))
         out = await tool.run(ctx, args)
         return _ok(msg_id, self._result(tool, out, None))
 

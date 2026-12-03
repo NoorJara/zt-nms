@@ -30,6 +30,12 @@ def quoted(external: str, limit: int = 60) -> str:
     return "texto omitido" if looks_like_instruction(external) else clean(external)[:limit]
 
 
+def note(text: str, fallback: str) -> str:
+    """A note of ours that quotes external text. Pieces harmless one by one can read like an
+    order together: then the note is replaced by ``fallback``, made only of our words and ids."""
+    return fallback if looks_like_instruction(text) else text
+
+
 def safe_missing(text: str, tool: str) -> str:
     """A «missing» note as a model may see it: one that reads like an order is replaced whole."""
     if not looks_like_instruction(text):
