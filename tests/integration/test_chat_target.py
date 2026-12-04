@@ -266,6 +266,12 @@ async def test_without_a_selection_the_operator_chooses_the_device(
     _, needs, report = await _choose(settings, "Diagnostica ahora")
     assert report is None
     assert needs[0]["field"] == "node_id"
+    async with fac() as db:  # a device called «ahora» does not become the target by itself
+        (await db.get(Node, b)).display_name = "AHORA"
+        await db.commit()
+    choice, needs, _ = await _choose(settings, "Diagnostica ahora")
+    assert choice.proposal is None
+    assert needs[0]["field"] == "node_id"
     async with fac() as db:
         (await db.get(Node, a)).sys_name = "shared"
         (await db.get(Node, b)).sys_name = "shared"

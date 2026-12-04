@@ -289,7 +289,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
         unknown = [] if spoken or destination.generic(slot) else [slot]
         if not offered and unknown:
             offered = destination.mentioned(slot, None, everyone)
-        if offered or unknown or context:
+        if spoken or unknown or context:  # with nothing named or selected: pick one
             if choice.alert is None and selected is not None:
                 choice.label = f"Equipo {selected.shown_name or selected.mgmt_ip}"
             choice.proposal = {
