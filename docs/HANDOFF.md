@@ -7,6 +7,30 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — confirmación explícita desde el chat (ADR-105, `2b995ec`, 2026-12-04): sin rc.2
+
+El chat ya no conecta por texto. Suite en base limpia **1695 pasadas, 0 fallidas, 7 omitidas**. **Antigravity: defecto
+CERRADO** (laboratorio; candidata con observaciones; equipos reales no aprobada). **Codex: NO CERRADO** (candidata no
+aprobada). Por la condición del usuario **no se generó 0.19.0-rc.2**; rc.1 intacta. Sin tag, push, `:8480` ni equipos reales.
+
+**Demostración** (`dist/proofs/poc-rc2/demo105/`, sobre `2b995ec`, simulador): 16 consultas y órdenes escritas, 0 peticiones
+de ejecución y registro de la consola idéntico; A seleccionado, se escribe B, cambio y doble clic: 1 petición, 1
+diagnóstico, 7 líneas todas del puerto 7002 y auditoría `ai.diagnose_confirmed` + `console.read` en B. Los cinco hallazgos
+de `f9cc346` quedan cerrados según Codex.
+
+**Abiertos, sin corregir** (informes en `dist/proofs/poc-rc2/2b995ec/revision/`; el primer intento de Antigravity no produjo
+informe porque quiso ejecutar un comando):
+
+1. Alta (Codex, lectura de código): entre la comprobación de la IP en `home.py:213` y la relectura del nodo en
+   `cli/diagnosis.py:571`, una edición de inventario puede cambiar la IP que se sondea.
+2. Media (Codex, **reproducido**): «¿…en la alarma #N de B o en A?» responde solo por la alarma de B y no menciona A
+   (`chat.py:148`).
+3. Baja (Codex y antes Antigravity, **reproducido**): «¿Se intentó por consola por A antes?» no reconoce el nodo «A» y
+   responde por el seleccionado (`destination.py:163`).
+4. Bajas (Antigravity): nombre de equipo sin `safety.clean` en botones y alcance; el historial no pasa por `verify()`; si se
+   cancela la primera petición HTTP se cancela el diagnóstico compartido; identificador de botón reutilizable por otro
+   usuario autorizado y sin índice; topes de 5000 nodos y 8 candidatos. Siguen las observaciones previas ajenas.
+
 ## RONDA — selección del destino del diagnóstico (ADR-104, `f9cc346`, 2026-12-04): sin rc.2
 
 **Resultado:** el recorrido pedido funciona (A seleccionado, «Diagnostica B ahora», cambio, confirmación, solo la línea de B),

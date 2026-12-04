@@ -6,6 +6,15 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
+## Confirmación explícita desde el chat (2026-12-04, `2b995ec`, ADR-105)
+
+| Estado | Qué |
+|---|---|
+| Comprobado con simuladores | Escribir no conecta; el botón sobre un id abre una sola sesión en el equipo mostrado; suite 1695/0 |
+| **Abierto** | Codex no cierra (carrera de IP y dos preguntas históricas); **0.19.0-rc.2 no generada** |
+| Sin validar en terreno | Equipos y servidores de consola reales |
+| Pendiente funcional | Alta por hostname/FQDN; salto anterior por LLDP o descripción |
+
 ## Selección del destino del diagnóstico (2026-12-04, `f9cc346`, ADR-104)
 
 | Estado | Qué |
