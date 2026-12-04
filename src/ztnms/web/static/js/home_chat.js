@@ -485,64 +485,105 @@
     parent.appendChild(button);
     return button;
   }
-  function ownRequest(kind) {
-    return kind === "cpu" ? "CPU actual de este equipo" : "Diagnostica este equipo ahora";
+  function withIp(device) { return device.name + " (" + device.ip + ")"; }
+  function newToken() {
+    var bytes = new Uint8Array(18);
+    window.crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (b) {
+      return ("0" + b.toString(16)).slice(-2);
+    }).join("");
   }
-  // The words name another device than the selected one: nothing ran. The operator changes the
-  // context and then confirms, in two separate steps.
+  // THE way the chat connects: a click on a button that names the device, sending its id. The
+  // token names this button, so clicking twice cannot run twice.
+  function confirmButton(area, device, goal, question, forget) {
+    var token = newToken();
+    var button = actionButton(area, "Confirmar diagnóstico de " + withIp(device),
+      "primary chat-confirm", function () {
+        if (button.disabled) { return; }
+        button.disabled = true;
+        if (forget) { forget(); }
+        send({node_id: device.id, ip: device.ip, goal: goal, token: token},
+          "/api/v1/ai/chat/diagnose", question);
+      });
+  }
+  function notYet(area, goal) {
+    area.appendChild(el("p", "small chat-goal", goal === "cpu" ?
+      "Se pide leer la CPU actual (solo lectura)." : "Se pide un diagnóstico (solo lectura)."));
+  }
+  // a live diagnosis was asked for: nothing ran. One device: its button. Several or another one:
+  // choose it first.
+  function paintProposal(body, data) {
+    var found = data.proposal;
+    var area = byId("chat-needs");
+    var selected = found.selected;
+    area.replaceChildren(el("p", "chat-conflict-title", "Todavía no se abrió ninguna conexión."));
+    notYet(area, found.goal);
+    var same = found.candidates.length === 1 && !found.unknown.length &&
+      (!selected || selected.id === found.candidates[0].id);
+    if (!same) {
+      area.appendChild(el("p", "chat-conflict-selected", "Seleccionado: " + (selected ?
+        deviceWords(selected) : found.selected_context ?
+        found.selected_context + " (sin equipo)" : "ningún equipo") +
+        (selected && found.selected_context ? " (" + found.selected_context + ")" : "")));
+      var asked = found.candidates.map(deviceWords).concat(found.unknown.map(function (word) {
+        return "«" + word + "» (no se reconoce como un equipo de su inventario)";
+      }));
+      area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
+    }
+    if (found.denied) {
+      area.appendChild(el("p", "chat-denied", "No puede ejecutarlo: " + found.denied));
+      actionButton(area, "Cerrar", "linkbtn chat-conflict-cancel", hideNeeds);
+      area.hidden = false;
+      return;
+    }
+    function choose(device) {
+      // another device than the one on screen: the context changes first, then it is confirmed
+      if (selected && selected.id === device.id) {
+        area.replaceChildren(el("p", "chat-conflict-title",
+          "Todavía no se abrió ninguna conexión."));
+        notYet(area, found.goal);
+        confirmButton(area, device, found.goal, body.question);
+        actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", hideNeeds);
+        return;
+      }
+      state.pending = {node_id: device.id, name: device.name, ip: device.ip, goal: found.goal,
+        question: body.question};
+      state.draft = body.question;
+      save();
+      window.location.assign("/m/ai/assistant?nodo=" + Number(device.id));
+    }
+    if (same) {
+      confirmButton(area, found.candidates[0], found.goal, body.question);
+    } else {
+      var offered = found.candidates.length ? found.candidates : selected ? [selected] : [];
+      offered.forEach(function (device) {
+        actionButton(area, (selected && selected.id === device.id ? "Elegir " :
+          "Cambiar el contexto a ") + withIp(device), "chat-conflict-change",
+          function () { choose(device); });
+      });
+    }
+    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", hideNeeds);
+    area.hidden = false;
+  }
+  // a question whose device or alarm is unclear: nothing ran, the operator writes it again
   function paintConflict(body, data) {
     var found = data.conflict;
     var area = byId("chat-needs");
-    var order = found.kind === "full" || found.kind === "cpu";
     area.replaceChildren(el("p", "chat-conflict-title", (found.kind === "history" ?
       "No está claro sobre qué equipo o alarma pregunta." :
       "El equipo escrito no es el seleccionado o no es único.") +
       " No se abrió ninguna conexión."));
     area.appendChild(el("p", "chat-conflict-selected", "Seleccionado: " + (found.selected ?
       deviceWords(found.selected) : found.selected_context ?
-      found.selected_context + " (sin equipo)" : "ningún equipo") +
-      (found.selected && found.selected_context ? " (" + found.selected_context + ")" : "")));
+      found.selected_context + " (sin equipo)" : "ningún equipo")));
     var asked = found.requested.map(deviceWords).concat(found.unknown.map(function (word) {
       return word.indexOf("alarma #") === 0 ? word + " (no existe o no es de ese equipo)" :
-        "«" + word + "» (no se reconoce como un equipo de su inventario)";
+        "«" + word + "» (no se reconoce)";
     }));
     area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
-    if (!order) {
-      // a question is never turned into an order: the operator writes it again, more precisely
-      area.appendChild(el("p", "small chat-conflict-precise", "Precise la pregunta (nombre " +
-        "completo o IP de un solo equipo, o el número de una alarma con #). Para conectarse " +
-        "escriba «Diagnostica NOMBRE ahora»."));
-      actionButton(area, "Cerrar", "linkbtn chat-conflict-cancel", hideNeeds);
-      area.hidden = false;
-      return;
-    }
-    found.requested.forEach(function (device) {
-      actionButton(area, "Cambiar el contexto a " + device.name, "primary chat-conflict-change",
-        function () {
-          state.pending = {node_id: device.id, name: device.name, ip: device.ip,
-            kind: found.kind, question: body.question, send: ownRequest(found.kind)};
-          state.draft = body.question;
-          save();
-          window.location.assign("/m/ai/assistant?nodo=" + Number(device.id));
-        });
-    });
-    // words that match no device: the operator may say it was about the selected one after all
-    if (!found.requested.length && found.selected) {
-      actionButton(area, "Era sobre " + found.selected.name + ": " +
-        (body.alert_id ? "responder sobre esta alarma" : "confirmar en ese equipo"),
-        "chat-conflict-keep", function () {
-          var next = {question: ownRequest(found.kind), mode: body.mode};
-          if (body.alert_id) {  // the context on screen stays what is asked about
-            next.alert_id = body.alert_id;
-          } else {
-            next.node_id = found.selected.id;
-            next.confirmed = true;
-          }
-          hideNeeds();
-          send(next);
-        });
-    }
-    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", hideNeeds);
+    area.appendChild(el("p", "small chat-conflict-precise", "Precise la pregunta: nombre " +
+      "completo o IP de cada equipo, o el número de una alarma con #."));
+    actionButton(area, "Cerrar", "linkbtn chat-conflict-cancel", hideNeeds);
     area.hidden = false;
   }
   function paintPending() {
@@ -551,18 +592,14 @@
     var area = byId("chat-needs");
     area.replaceChildren(el("p", "chat-conflict-title", "Contexto cambiado a " +
       deviceWords(pending) + ". Todavía no se abrió ninguna conexión."));
-    area.appendChild(el("p", "small", "Usted escribió: «" + pending.question +
-      "». Al confirmar se envía: «" + pending.send + "», solo para " + pending.name + "."));
+    notYet(area, pending.goal);
+    area.appendChild(el("p", "small", "Usted escribió: «" + pending.question + "»."));
     function forget() { delete state.pending; state.draft = ""; byId("chat-question").value = "";
-      save(); hideNeeds(); }
-    actionButton(area, (pending.kind === "cpu" ? "Confirmar la lectura de CPU de " :
-      "Confirmar el diagnóstico de ") + pending.name, "primary chat-conflict-confirm", function () {
-        var next = {question: pending.send, mode: byId("chat-mode").value,
-          node_id: pending.node_id, confirmed: true};
-        forget();
-        send(next);
-      });
-    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", forget);
+      save(); }
+    confirmButton(area, {id: pending.node_id, name: pending.name, ip: pending.ip}, pending.goal,
+      pending.question, forget);
+    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", function () {
+      forget(); hideNeeds(); });
     area.hidden = false;
   }
 
@@ -631,10 +668,11 @@
     byId("chat-status").textContent = text || "";
   }
 
-  function send(body) {
+  function send(body, url, asked) {
     var current = box;
-    busy(true, body.mode === "agent" ? "Consultando al modelo; puede tardar…" : "Consultando…");
-    window.fetch("/api/v1/ai/chat", {
+    busy(true, url ? "Diagnosticando; puede tardar…" :
+      body.mode === "agent" ? "Consultando al modelo; puede tardar…" : "Consultando…");
+    window.fetch(url || "/api/v1/ai/chat", {
       method: "POST",
       credentials: "same-origin",
       headers: {"Content-Type": "application/json", "X-CSRF-Token": current.getAttribute("data-csrf")},
@@ -651,8 +689,9 @@
       busy(false);
       if (data.status === "needs") { paintNeeds(body, data); return; }
       if (data.status === "conflict") { paintConflict(body, data); return; }
+      if (data.status === "confirm") { paintProposal(body, data); return; }
       hideNeeds();
-      state.turns.push({question: body.question, data: data, page: pageScope()});
+      state.turns.push({question: asked || body.question, data: data, page: pageScope()});
       state.turns = state.turns.slice(-10);
       state.draft = "";
       byId("chat-question").value = "";

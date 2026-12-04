@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ztnms.core import audit
-from ztnms.modules.ai import analysis, backend_config, brief, chat, explain, safety, tools
+from ztnms.core.models import Node
+from ztnms.modules.ai import analysis, backend_config, brief, chat, explain, live, safety, tools
 from ztnms.modules.ai.assistant import Reader, _context, _llm, report_json
 from ztnms.modules.ai.inference import InferenceError
 from ztnms.web import audit as web_audit
@@ -142,6 +143,8 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         )
         await db.commit()
         return {"status": "conflict", "scope": choice.label, "conflict": choice.conflict}
+    if choice.proposal is not None:  # writing never connects: the page offers the button
+        return {"status": "confirm", "scope": choice.label, "proposal": choice.proposal}
     if needs:  # nothing was consulted yet: ask only for what is missing
         return {"status": "needs", "scope": choice.label, "needs": needs}
     backend = (
@@ -187,6 +190,45 @@ async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -
         "at": ctx.now.isoformat(),
         "report": readable(report_json(report)),
     }
+
+
+class DiagnoseAsk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    node_id: int = Field(ge=1, le=2147483647)
+    ip: str = Field(max_length=45)  # the one shown on the button
+    goal: Literal["full", "cpu"]
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{16,64}$")
+
+
+@api.post("/chat/diagnose", dependencies=[Depends(csrf_protect)])
+async def confirm_diagnosis(
+    request: Request, db: DB, info: Reader, body: DiagnoseAsk
+) -> dict[str, Any]:
+    """The only way the chat connects to a device: the click on a button that names it."""
+    ctx = _context(request, db, info)
+    ctx.actor = web_audit.actor(request)
+    denied = tools.denial(ctx, "console")
+    if denied or not ctx.can("core.inventory.view"):
+        raise HTTPException(403, denied or "Su rol no permite ver equipos.")
+    node = await db.get(Node, body.node_id)
+    if node is None or node.origin == "internal":
+        raise HTTPException(404, "El equipo elegido ya no existe.")
+    if str(node.mgmt_ip) != body.ip:
+        raise HTTPException(409, "La IP del equipo cambió: pida el diagnóstico otra vez.")
+    try:
+        report = await live.confirmed(ctx, node, body.goal, body.token)
+    except live.NotRunError as exc:
+        raise HTTPException(403, str(exc)) from None
+    how = explain.of_report(report, searched=False)
+    return {
+        "status": "answer",
+        "how": explain.with_engine(how, report, None),
+        "scope": f"Equipo {node.shown_name or node.mgmt_ip}",
+        "filter_text": None, "filter": None, "link": None, "alert_id": None,
+        "diagnosis": None, "analysis": None,
+        "at": ctx.now.isoformat(),
+        "report": readable(report_json(report)),
+    }  # fmt: skip
 
 
 class AnalyzeAsk(BaseModel):

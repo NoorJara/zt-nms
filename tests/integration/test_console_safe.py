@@ -5,6 +5,7 @@ Lines: 7001 ssh -> C1-24-XXX (Huawei), 7002 telnet -> C2-07-YYY (Cisco IOS XE), 
 C2-07-YYY. The devices behind them exist nowhere else on the network, so «the management does not
 answer» is real. Needs ``make lab-up``."""
 
+import secrets
 import shutil
 import subprocess
 from collections.abc import AsyncIterator
@@ -238,16 +239,21 @@ def _ctx_args() -> dict[str, Any]:
 
 
 async def _ask(settings: Settings, question: str) -> Any:
-    from ztnms.modules.ai import chat
+    from ztnms.core import audit
+    from ztnms.modules.ai import chat, live
 
     async with session(settings) as db:
         ctx = await make_ctx(db, settings, **_ctx_args())
         ask = chat.ChatAsk(question=question)
         choice, needs = await chat.choose(ctx, ask)
         assert needs == []
-        assert choice.node is not None
-        assert choice.alert is None
-        return await chat.answer(ctx, None, choice, ask)
+        assert choice.proposal is not None  # writing never connects
+        [device] = choice.proposal["candidates"]
+        ctx.actor = audit.Actor(None, "operador", None)
+        node = await db.get(Node, device["id"])
+        assert node is not None
+        goal = choice.proposal["goal"]
+        return await live.confirmed(ctx, node, goal, secrets.token_urlsafe(18))
 
 
 async def test_chat_reads_the_value_by_console_when_management_is_down_with_zero_alarms(

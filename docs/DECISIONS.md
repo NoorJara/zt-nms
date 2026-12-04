@@ -2033,3 +2033,23 @@ exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como da
 - **Límites:** las formas reconocidas son un conjunto cerrado en español; la herramienta MCP `diagnosticar_nodo` recibe el id
   del equipo y no cambia; con una alarma como contexto, nombrar su propio equipo responde con lo guardado; la comparación de
   nombres usa los primeros 5000 equipos del inventario.
+
+## ADR-105 — El chat no se conecta por texto: un diagnóstico en vivo exige confirmar un botón (2026-12-04, sin migración)
+
+**Contexto.** Tres rondas de revisión de ADR-104 encontraron frases nuevas con las que interpretar texto libre conectaba (o
+podía conectar) a un equipo no pedido. **Decisión del usuario:** confirmación explícita para todo diagnóstico en vivo pedido
+desde el chat. Reemplaza en ADR-104 todo lo que ejecutaba desde la frase y el campo `confirmed`.
+
+- Escribir una pregunta u orden abre **cero** conexiones. `POST /api/v1/ai/chat` devuelve `status: confirm` con los equipos
+  candidatos; interpretar la frase solo propone.
+- Con un destino inequívoco se muestra «Confirmar diagnóstico de NOMBRE (IP)»; con varios (alias compartido, equipo llamado
+  como una palabra de la orden) se elige primero; si no es el seleccionado, primero cambia el contexto.
+- El clic llama a `POST /api/v1/ai/chat/diagnose` con **id de nodo, IP mostrada, objetivo e identificador del botón**; no
+  viaja ninguna frase. El servidor exige sesión, CSRF, `ai.view`, `cli.run` y `core.inventory.view`, y responde 409 si la IP
+  del nodo cambió.
+- **Un botón, un diagnóstico:** bajo un candado por nodo, la repetición del mismo botón devuelve el diagnóstico guardado y
+  otra petición mientras uno está en curso se une a él (auditoría `ai.diagnose_confirmed`). No se reutiliza un diagnóstico ya
+  terminado para un botón nuevo.
+- Las preguntas históricas responden **cada** equipo o alarma identificado (hasta cinco), con su episodio y hora; un nombre
+  compartido o una palabra desconocida piden precisión.
+- **No cambia** el diagnóstico automático de las alarmas (worker) ni la herramienta MCP `diagnosticar_nodo`.

@@ -636,6 +636,7 @@ dialog.card[aria-label^="Nueva credencial"]::backdrop { background: rgb(0 0 0 / 
 .chat-needs { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .9rem; border: 1px solid var(--warn); background: var(--warn-bg); border-radius: var(--radius); padding: .5rem .75rem; margin-bottom: .5rem; }
 .chat-needs[hidden] { display: none; }
 .chat-needs p { width: 100%; margin: 0; }
+.chat-summary { white-space: pre-line; }
 .chat-needs label { display: grid; gap: .15rem; font-weight: 650; }
 @media (max-width: 48rem) {
   .chat-log { max-height: 30rem; }

@@ -9,13 +9,16 @@ answer with the time, the way used and the attempts; it never talks to a device 
 
 from __future__ import annotations
 
+import asyncio
 import re
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from ztnms.core import audit
 from ztnms.core import diagnosis as store
-from ztnms.core.models import Node, NodeDiagnosis
+from ztnms.core.models import AuditLog, Node, NodeDiagnosis
 from ztnms.modules.ai import safety, tools
 from ztnms.modules.ai.model import (
     INSUFFICIENT,
@@ -71,10 +74,7 @@ async def run_for_node(
     Returns the saved diagnosis and whether it is a recent one that was reused (only when
     ``reuse_s`` > 0: a caller that may be called in a loop does not reopen a console line each time).
     The alarm's own diagnosis runs in the worker with the same executor (``cli.diagnosis.run``)."""
-    from datetime import UTC, timedelta
     from datetime import datetime as dt
-
-    from sqlalchemy import select
 
     from ztnms.modules.cli import diagnosis as executor
 
@@ -110,16 +110,79 @@ async def run_for_node(
         return saved, False
 
 
-async def answer(ctx: tools.Ctx, node: Node, goal: str) -> Report:
-    """Run the diagnosis now (the chat is waiting for it) and say what it found."""
-    report = Report(scope={"chat": True, "live": goal}, summary="", provider="rules")
-    try:
-        row, _ = await run_for_node(ctx, node, goal)
-    except NotRunError as exc:
-        report.denied.append(str(exc))
-        report.claims.append(Claim(f"No se ejecutó el diagnóstico: {exc}", UNKNOWN, INSUFFICIENT))
+CONFIRMED = "ai.diagnose_confirmed"
+_WAIT_S = 180
+
+
+async def confirmed(ctx: tools.Ctx, node: Node, goal: str, token: str) -> Report:
+    """The operator clicked «Confirmar diagnóstico de …»: run it once on that device id.
+
+    ``token`` names the button that was clicked. Under a lock per device, a second click (or a
+    second tab while one is running) gets the SAME diagnosis instead of another session."""
+    denied = tools.denial(ctx, "console")
+    if denied or ctx.settings is None or ctx.db.bind is None or ctx.actor is None:
+        raise NotRunError(denied or "sin acceso a la base de datos")
+    from ztnms.modules.cli import diagnosis as executor
+
+    factory = async_sessionmaker(ctx.db.bind, expire_on_commit=False)
+    async with factory() as db:
+        await db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtext(f"chat-diagnosis:{node.id}")))
+        )
+        earlier = (
+            await db.execute(
+                select(AuditLog.after["diagnosis_id"].as_integer())
+                .where(
+                    AuditLog.action == CONFIRMED,
+                    AuditLog.object_id == str(node.id),
+                    AuditLog.after["button"].astext == token,
+                    AuditLog.after["goal"].astext == goal,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        row = await db.get(NodeDiagnosis, earlier) if earlier else None
+        if row is None:
+            row = (
+                await db.execute(
+                    select(NodeDiagnosis)
+                    .where(
+                        NodeDiagnosis.node_id == node.id,
+                        NodeDiagnosis.origin == "chat",
+                        NodeDiagnosis.goal == goal,
+                        NodeDiagnosis.status == "running",
+                        NodeDiagnosis.started_at > datetime.now(UTC) - timedelta(seconds=_WAIT_S),
+                    )
+                    .order_by(NodeDiagnosis.id.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+        new = row is None
+        if row is None:
+            row = await store.create_adhoc(db, node.id, origin="chat", goal=goal)
+        row_id = row.id
+        if earlier is None:
+            await audit.record(
+                db, ctx.actor, CONFIRMED, object_type="node", object_id=node.id,
+                summary=f"Diagnóstico confirmado: {node.mgmt_ip}",
+                after={"button": token, "goal": goal, "diagnosis_id": row_id, "reused": not new},
+            )  # fmt: skip
+        await db.commit()
+    if new:
+        await executor.run(factory, ctx.settings, row_id, actor=ctx.actor)
+    for _ in range(_WAIT_S * 2):
+        async with factory() as db:
+            saved = await db.get(NodeDiagnosis, row_id)
+        if saved is None or saved.status != "running":
+            break
+        await asyncio.sleep(0.5)
+    if saved is None or saved.status == "running":
+        report = Report(scope={"chat": True, "live": goal}, summary="", provider="rules")
+        report.claims.append(
+            Claim("El diagnóstico sigue en curso; no se abrió otro.", UNKNOWN, INSUFFICIENT)
+        )
         return _close(report)
-    return from_row(ctx, node, row, report)
+    return from_row(ctx, node, saved)
 
 
 def from_row(
@@ -221,4 +284,4 @@ def _close(report: Report) -> Report:
     return report
 
 
-__all__ = ["METRICS", "answer", "diagnose_asked", "from_row", "goal_of", "metric_asked"]
+__all__ = ["METRICS", "confirmed", "diagnose_asked", "from_row", "goal_of", "metric_asked"]

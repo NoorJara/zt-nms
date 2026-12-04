@@ -1,7 +1,9 @@
-# ruff: noqa: F811, PT018 - fixtures imported from the SAFE console tests
-"""ADR-104: the chat never runs on one device when the words name another, and «¿se intentó por
-consola?» is answered from the stored episode without opening anything."""
+# ruff: noqa: F811 - fixtures imported from the SAFE console tests
+"""ADR-104/105: writing in the chat never connects; the only way is the click that names one device
+id. History questions read the stored episodes without opening anything."""
 
+import asyncio
+import secrets
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
@@ -18,10 +20,11 @@ from tests.integration.test_console_safe import (  # noqa: F401 - fixtures
     fac,
 )
 from tests.integration.test_diagnosis import _console_log
+from ztnms.core import audit
 from ztnms.core import diagnosis as store
 from ztnms.core.config import Settings
 from ztnms.core.models import Alert, Node, NodeDiagnosis
-from ztnms.modules.ai import chat, destination
+from ztnms.modules.ai import chat, destination, live
 from ztnms.modules.cli import diagnosis as executor
 
 B_NAME = "C3-99-ZZZ"
@@ -91,9 +94,8 @@ async def test_a_short_or_shared_name_is_never_taken_as_the_selected_device(
         else:
             (await db.get(Node, b)).display_name = name
         await db.commit()
-    choice, _, report = await _choose(settings, f"Diagnostica {name} ahora", node_id=a)
-    assert report is None
-    assert b in [d["id"] for d in choice.conflict["requested"]]
+    choice, _, _ = await _choose(settings, f"Diagnostica {name} ahora", node_id=a)
+    assert b in _offered(choice)
 
 
 @pytest.mark.parametrize(
@@ -121,7 +123,8 @@ async def test_an_alarm_follow_up_does_not_swallow_a_new_order(
     choice, _, _ = await _choose_only(
         settings, "Diagnostica este equipo ahora", node_id=a, previous=previous
     )
-    assert choice.live == "full"
+    assert choice.proposal["goal"] == "full"
+    assert _offered(choice) == [a]
     assert choice.intent is None
 
 
@@ -202,12 +205,44 @@ def no_execution(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(executor, "run", forbidden)
 
 
+def _offered(choice: Any) -> list[int]:
+    return [d["id"] for d in choice.proposal["candidates"]]
+
+
+@pytest.mark.parametrize(
+    ("question", "target"),
+    [
+        ("Diagnostica ahora", "a"),
+        ("Diagnostica este equipo ahora", "a"),
+        (f"Diagnostica {HUAWEI} ahora", "a"),
+        (f"¿Cuál es el uso de CPU actual de {HUAWEI}?", "a"),
+        ("¿Diagnosticar este equipo?", "a"),
+        ("¿Diagnostica este equipo?", "a"),
+        (f"Diagnostica {B_NAME} ahora", "b"),
+        ("Diagnostica 198.18.77.2 ahora", "b"),
+        (f"CPU actual de {B_NAME}", "b"),
+    ],
+)
+async def test_writing_only_proposes_a_device_and_connects_to_nothing(
+    fac: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    no_execution: None,
+    question: str,
+    target: str,
+) -> None:
+    ids = dict(zip("ab", await _two(fac, settings), strict=True))
+    before = (_console_log(), _log("console.log"))
+    choice, needs, report = await _choose(settings, question, node_id=ids["a"])
+    assert needs == []
+    assert _offered(choice) == [ids[target]]
+    assert choice.proposal["selected"]["id"] == ids["a"]
+    assert report.summary == chat.NOT_RUN
+    assert (_console_log(), _log("console.log")) == before
+
+
 @pytest.mark.parametrize(
     "question",
     [
-        f"Diagnostica {B_NAME} ahora",
-        "Diagnostica 198.18.77.2 ahora",
-        f"CPU actual de {B_NAME}",
         f"Diagnostica {HUAWEI} y {B_NAME} ahora",
         "Diagnostica C3-99 ahora",
         "Diagnostica 198.18.200.9 ahora",
@@ -215,64 +250,83 @@ def no_execution(monkeypatch: pytest.MonkeyPatch) -> None:
         "Diagnostica #2 ahora",
     ],
 )
-async def test_another_or_unknown_device_stops_everything(
-    fac: async_sessionmaker[AsyncSession],
-    settings: Settings,
-    no_execution: None,
-    question: str,
+async def test_an_unknown_or_partial_name_is_said_and_never_assumed(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None, question: str
+) -> None:
+    a, _ = await _two(fac, settings)
+    choice, _, _ = await _choose(settings, question, node_id=a)
+    assert choice.proposal["unknown"]
+    assert choice.proposal["selected"]["id"] == a
+
+
+async def test_without_a_selection_the_operator_chooses_the_device(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
 ) -> None:
     a, b = await _two(fac, settings)
-    before = (_console_log(), _log("console.log"))
-    choice, needs, report = await _choose(settings, question, node_id=a)
-    assert needs == [] and report is None
-    assert choice.conflict is not None
-    assert choice.conflict["selected"]["id"] == a
-    if B_NAME in question or "198.18.77.2" in question:
-        assert [d["id"] for d in choice.conflict["requested"]] == [b]
-    else:
-        assert choice.conflict["unknown"]
-    assert (_console_log(), _log("console.log")) == before
+    _, needs, report = await _choose(settings, "Diagnostica ahora")
+    assert report is None
+    assert needs[0]["field"] == "node_id"
+    async with fac() as db:
+        (await db.get(Node, a)).sys_name = "shared"
+        (await db.get(Node, b)).sys_name = "shared"
+        await db.commit()
+    choice, _, _ = await _choose(settings, "Diagnostica shared ahora")
+    assert sorted(_offered(choice)) == sorted([a, b])
 
 
-async def test_the_same_rule_applies_to_the_context_of_an_alarm(
+async def test_an_order_in_the_context_of_an_alarm_names_both(
     fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
 ) -> None:
     a, b = await _two(fac, settings)
     alert_id = await _alarm(fac, a)
-    choice, _, report = await _choose(settings, f"Diagnostica {B_NAME} ahora", alert_id=alert_id)
-    assert report is None
-    assert choice.conflict["selected"]["id"] == a
-    assert choice.conflict["selected_context"].startswith(f"Alerta #{alert_id}")
-    assert [d["id"] for d in choice.conflict["requested"]] == [b]
+    choice, _, _ = await _choose(settings, f"Diagnostica {B_NAME} ahora", alert_id=alert_id)
+    assert choice.proposal["selected"]["id"] == a
+    assert choice.proposal["selected_context"].startswith(f"Alerta #{alert_id}")
+    assert _offered(choice) == [b]
 
 
-@pytest.mark.parametrize(
-    "question",
-    [
-        "Diagnostica ahora",
-        "Diagnostica este equipo ahora",
-        f"Diagnostica {HUAWEI} ahora",
-        f"¿Cuál es el uso de CPU actual de {HUAWEI}?",
-    ],
-)
-async def test_the_selected_device_is_diagnosed(
-    fac: async_sessionmaker[AsyncSession],
-    settings: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    question: str,
+async def _confirm(settings: Settings, node_id: int, token: str, **args: Any) -> Any:
+    from tests.integration.test_console_safe import make_ctx, session
+
+    async with session(settings) as db:
+        ctx = await make_ctx(db, settings, **(args or _ctx_args()))
+        ctx.actor = audit.Actor(None, "operador", None)
+        return await live.confirmed(ctx, await db.get(Node, node_id), "full", token)
+
+
+async def test_a_double_click_makes_one_diagnosis(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    a, _ = await _two(fac, settings)
+    a, b = await _two(fac, settings)
     ran: list[int] = []
 
-    async def fake(factory: Any, cfg: Any, diagnosis_id: int, **kwargs: Any) -> Any:
+    async def slow(factory: Any, cfg: Any, diagnosis_id: int, **kwargs: Any) -> Any:
+        await asyncio.sleep(0.3)
         async with factory() as db:
             row = await db.get(NodeDiagnosis, diagnosis_id)
             ran.append(row.node_id)
+            row.status, row.finished_at = "done", datetime.now(UTC)
+            row.attempts, row.checks, row.conclusion = [], {}, "hecho"
+            await db.commit()
 
-    monkeypatch.setattr(executor, "run", fake)
-    choice, needs, _ = await _choose(settings, question, node_id=a)
-    assert choice.conflict is None and needs == []
-    assert ran == [a]
+    monkeypatch.setattr(executor, "run", slow)
+    token = secrets.token_urlsafe(18)
+    await asyncio.gather(_confirm(settings, b, token), _confirm(settings, b, token))
+    await _confirm(settings, b, token)  # a repeated request of the same button, later
+    assert ran == [b]
+    await _confirm(settings, b, secrets.token_urlsafe(18))  # another button: another diagnosis
+    assert ran == [b, b]
+    assert a not in ran
+
+
+async def test_confirming_needs_the_permission(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, _ = await _two(fac, settings)
+    args = _ctx_args()
+    args["permissions"] = {k: v for k, v in args["permissions"].items() if k != "cli.run"}
+    with pytest.raises(live.NotRunError):
+        await _confirm(settings, a, secrets.token_urlsafe(18), **args)
 
 
 async def test_confirming_b_opens_only_the_line_of_b(
@@ -280,10 +334,10 @@ async def test_confirming_b_opens_only_the_line_of_b(
 ) -> None:
     _, b = await _two(fac, settings)
     before = _log("console.log")
-    choice, _, report = await _choose(settings, f"Diagnostica {B_NAME} ahora", node_id=b)
-    assert choice.conflict is None and report is not None
+    await _confirm(settings, b, secrets.token_urlsafe(18))
     new = _log("console.log").replace(before, "")
-    assert "7003" in new and "7001" not in new
+    assert "7003" in new
+    assert "7001" not in new
 
 
 async def _alarm(fac: async_sessionmaker[AsyncSession], node_id: int) -> int:
@@ -419,7 +473,7 @@ async def test_history_with_a_shared_name_asks_which_one(
     assert {d["id"] for d in choice.conflict["requested"]} == {a, b}
 
 
-async def test_a_question_about_what_was_recorded_is_never_offered_as_an_order(
+async def test_a_question_about_what_was_recorded_is_never_taken_as_an_order(
     fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
 ) -> None:
     a, b = await _two(fac, settings)
@@ -429,20 +483,81 @@ async def test_a_question_about_what_was_recorded_is_never_offered_as_an_order(
     choice, _, report = await _choose(settings, f"Oye, diagnostica {B_NAME} porfa", node_id=a)
     assert report is None
     assert choice.conflict["kind"] == "read"
+    assert choice.proposal is None
 
 
-@pytest.mark.parametrize("name", ["AHORA", "ya", "este"])
-async def test_a_device_named_like_a_word_of_the_order_stops_it(
-    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None, name: str
+@pytest.mark.parametrize(
+    ("name", "question"),
+    [
+        ("AHORA", "Diagnostica AHORA"),
+        ("ya", "Diagnostica este equipo ya"),
+        ("este", "Diagnostica este equipo"),
+        ("este equipo", "Diagnostica este equipo"),
+    ],
+)
+async def test_a_device_named_like_a_word_of_the_order_is_offered_too(
+    fac: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    no_execution: None,
+    name: str,
+    question: str,
 ) -> None:
     a, b = await _two(fac, settings)
     async with fac() as db:
         (await db.get(Node, b)).display_name = name
         await db.commit()
-    question = "Diagnostica este equipo ya" if name != "AHORA" else "Diagnostica AHORA"
+    choice, _, _ = await _choose(settings, question, node_id=a)
+    assert b in _offered(choice)
+
+
+async def test_an_alias_that_contains_the_whole_order_hides_nothing(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, b = await _two(fac, settings)
+    async with fac() as db:
+        (await db.get(Node, a)).sys_name = "Diagnostica Ahora"
+        (await db.get(Node, b)).display_name = "AHORA"
+        await db.commit()
+    choice, _, _ = await _choose(settings, "Diagnostica Ahora", node_id=a)
+    assert b in _offered(choice)
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "¿Se intentó por consola en {b} o {a}?",
+        "¿Se intentó por consola en {b} y en {a}?",
+        "¿Qué resultados tiene el diagnóstico de {b} y {a}?",
+        "¿Se intentó por consola en la alarma #{alert_b} o #{alert_a}?",
+    ],
+)
+async def test_history_of_two_answers_each_with_its_episode(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None, template: str
+) -> None:
+    a, b = await _two(fac, settings)
+    alert_a, alert_b = await _episode(fac, a, 7001), await _alarm(fac, b)
+    question = template.format(a=HUAWEI, b=B_NAME, alert_a=alert_a, alert_b=alert_b)
     choice, _, report = await _choose(settings, question, node_id=a)
-    assert report is None
-    assert [d["id"] for d in choice.conflict["requested"]] == [b]
+    assert choice.conflict is None, choice.conflict
+    lines = report.summary.split("\n")
+    assert len(lines) == 2
+    of_a = next(line for line in lines if f"alarma #{alert_a}" in line)
+    of_b = next(line for line in lines if f"alarma #{alert_b}" in line)
+    assert "línea 7001" in of_a
+    assert "UTC" in of_a
+    assert "No consta" in of_b
+    assert "7001" not in of_b
+
+
+async def test_the_results_of_b_are_read_from_its_record(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, b = await _two(fac, settings)
+    await _episode(fac, b, 7003)
+    question = f"¿Qué resultados tiene el diagnóstico de {B_NAME}?"
+    choice, _, report = await _choose(settings, question, node_id=a)
+    assert choice.proposal is None
+    assert "línea 7003" in report.summary
 
 
 async def test_the_previous_filter_is_never_the_device_of_a_request(
@@ -450,9 +565,10 @@ async def test_the_previous_filter_is_never_the_device_of_a_request(
 ) -> None:
     a, _ = await _two(fac, settings)
     for question in ("Diagnostica ahora", "CPU actual"):
-        choice, _, _ = await _choose_only(settings, question, previous={"node_id": a})
+        choice, needs, _ = await _choose_only(settings, question, previous={"node_id": a})
         assert choice.node is None
-        assert choice.live is None
+        assert choice.proposal is None
+        assert needs[0]["field"] == "node_id"
 
 
 async def test_history_for_a_device_named_with_one_letter(
@@ -470,21 +586,51 @@ async def test_history_for_a_device_named_with_one_letter(
         assert "7001" not in report.summary
 
 
-async def test_the_confirmation_click_settles_only_an_order_about_this_device(
-    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+def test_the_endpoint_checks_the_user_the_token_and_the_device_shown(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    a, b = await _two(fac, settings)
-    async with fac() as db:
-        (await db.get(Node, b)).display_name = "AHORA"
-        await db.commit()
-    sent = "Diagnostica este equipo ahora"
-    choice, _, _ = await _choose_only(settings, sent, node_id=a, confirmed=True)
-    assert choice.live == "full"
-    assert choice.node.id == a
-    assert choice.conflict is None
-    # typed, not clicked: still ambiguous; and the click never covers a written destination
-    choice, _, _ = await _choose_only(settings, sent, node_id=a)
-    assert choice.conflict is not None
-    choice, _, _ = await _choose_only(settings, "Diagnostica AHORA", node_id=a, confirmed=True)
-    assert choice.live is None
-    assert choice.conflict is not None
+    from sqlalchemy import select
+
+    from tests.integration.webtools import cleanup, client_for, login, make_user, run
+    from ztnms.core.db import create_engine, create_session_factory
+    from ztnms.core.modules import load_modules
+    from ztnms.core.roles import UserRole
+
+    async def never(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("nothing may run")
+
+    monkeypatch.setattr(executor, "run", never)
+
+    async def some_node() -> tuple[int, str]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                a, _ = await _two(create_session_factory(engine), settings)
+                row = (await db.execute(select(Node).where(Node.id == a))).scalar_one()
+                return row.id, str(row.mgmt_ip)
+        finally:
+            await engine.dispose()
+
+    node_id, ip = run(some_node())
+    body = {"node_id": node_id, "ip": ip, "goal": "full", "token": secrets.token_urlsafe(18)}
+    url = "/api/v1/ai/chat/diagnose"
+    modules = load_modules(["about", "snmp", "discovery", "cli", "alerting", "ai"])
+    viewer = make_user(settings, UserRole.VIEWER)
+    operator = make_user(settings, UserRole.OPERATOR)
+    try:
+        with client_for(settings, modules) as client:
+            assert client.post(url, json=body).status_code in (401, 403)
+            csrf = login(client, viewer)
+            assert client.post(url, json=body).status_code == 403  # no CSRF
+            refused = client.post(url, json=body, headers={"X-CSRF-Token": csrf})
+            assert refused.status_code == 403, refused.text
+        with client_for(settings, modules) as client:
+            headers = {"X-CSRF-Token": login(client, operator)}
+            moved = client.post(url, json=body | {"ip": "198.18.0.1"}, headers=headers)
+            assert moved.status_code in (403, 409), moved.text
+            gone = client.post(url, json=body | {"node_id": 2147483000}, headers=headers)
+            assert gone.status_code in (403, 404), gone.text
+            extra = client.post(url, json=body | {"question": "x"}, headers=headers)
+            assert extra.status_code == 422
+    finally:
+        cleanup(settings)

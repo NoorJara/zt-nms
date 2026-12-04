@@ -39,6 +39,9 @@ _CPU = re.compile(
 _CPU_HOW_MUCH = re.compile(
     rf"cuant[ao] (?:de )?(?:cpu|procesador) (?:usa|tiene|consume){_NOW}(?: (?P<slot>.+?))??{_NOW}"
 )
+_NOUN = re.compile(
+    r"\b(?:el|un|del|al|ese|este|ultimo|hay|hubo) diagnostico\b|\bresultados? (?:del? )?"
+)
 _PAST_SLOT = re.compile(r"\b(ayer|anoche|antes|semana|mes|hoy|ultim[oa]s?|fue|hubo|tuvo|estuvo)\b")
 _GENERIC = frozenset(
     ["", "este", "este equipo", "este nodo", "ese equipo", "ese nodo", "el equipo", "el nodo",
@@ -63,7 +66,7 @@ _HISTORY_WORDS = frozenset("""a al algun alguna antes aqui automatico como con c
     usaron valor ver vez y ya abrio abrieron abierto accedio accedieron llego ejecutado ejecuto ejecutaron
     conecto conectaron alarma alerta registro registraron registrado mostro mostraron encontro encontraron
     concluyo arrojo arrojaron vio vieron dijo indico reporto informo quedo obtuvo detecto devolvio guardo
-    guardado""".split())  # fmt: skip  # noqa: SIM905
+    guardado resultados tiene tienen dieron cuales ni guardados""".split())  # fmt: skip  # noqa: SIM905
 
 
 def _plain(question: str) -> str:
@@ -101,20 +104,31 @@ def candidates(slot: str, nodes: list[Node]) -> list[Node]:
     return [n for n in nodes if forms & set(_aliases(n))]
 
 
-def written(question: str, selected: Node, nodes: list[Node]) -> list[Node]:
-    """Other devices any of whose names, however short, is a whole word of the request.
+def written(question: str, nodes: list[Node]) -> list[Node]:
+    """Devices any of whose names, however short, is a whole word of the request.
 
-    A device may be called «AHORA» or «A»: then the same words mean two things and nothing runs.
-    The selected device's own names are taken out first."""
+    A device may be called «AHORA» or «A»: then the same words mean two things, so it is offered
+    as one more candidate."""
     text = _plain(question)
-    for alias in sorted(set(_aliases(selected)), key=len, reverse=True):
-        text = re.sub(rf"(?<![\w.-]){re.escape(alias)}(?![\w-])", " ", text)
     return [
         n
         for n in nodes
-        if n.id != selected.id
-        and any(re.search(rf"(?<![\w.-]){re.escape(a)}(?![\w-])", text) for a in _aliases(n))
+        if any(re.search(rf"(?<![\w.-]){re.escape(a)}(?![\w-])", text) for a in _aliases(n))
     ]
+
+
+def shared_name(question: str, nodes: list[Node]) -> bool:
+    """Two of these devices answer to the same written name: which one is meant is unknown."""
+    text = _plain(question)
+    seen: set[str] = set()
+    for node in nodes:
+        names = {
+            a for a in _aliases(node) if re.search(rf"(?<![\w.-]){re.escape(a)}(?![\w-])", text)
+        }
+        if names & seen:
+            return True
+        seen |= names
+    return False
 
 
 def mentioned(question: str, selected: Node | None, nodes: list[Node]) -> list[Node]:
@@ -137,7 +151,7 @@ def history_asked(question: str) -> bool:
     return (
         parse_request(question) is None
         and bool(_ABOUT.search(text))
-        and bool(_HISTORY.search(text))
+        and bool(_HISTORY.search(text) or _NOUN.search(text))
     )
 
 
@@ -149,7 +163,7 @@ def history_words(question: str, nodes: list[Node]) -> tuple[list[int], list[Nod
     named = mentioned(rest, None, nodes)
     # a name of one or two letters counts only right after «en»/«de», where a target goes
     targets = re.findall(
-        r"\b(?:en|de|del|sobre|para|a|con) (?:el |la )?(?:equipo |nodo )?(?=([\w.-]+))", rest
+        r"\b(?:en|de|del|sobre|para|a|con|o|y) (?:el |la )?(?:equipo |nodo )?(?=([\w.-]+))", rest
     )
     targets += rest.split()[-1:]  # «…por consola, A?»
     for word in targets:
@@ -277,14 +291,45 @@ async def history(
     return report
 
 
+async def history_of_each(
+    ctx: tools.Ctx, targets: list[tuple[Node | None, Alert | None]], question: str
+) -> Report:
+    """The stored result of every device or alarm asked about, each with its episode."""
+    merged = Report(scope={"chat": True}, summary="", provider="rules")
+    merged.tools = ["diagnosis"]
+    lines: list[str] = []
+    confirmed = True
+    for node, alert in targets:
+        part = await history(ctx, node, alert, question)
+        name = (
+            safety.clean(tools.node_name(node)) if node else f"Alerta #{alert.id if alert else ''}"
+        )
+        line = f"{name}: {part.summary} {part.scope.get('filter_text') or ''}".strip()
+        lines.append(line)
+        refs = tuple(e.id for e in part.evidence)
+        merged.evidence += part.evidence
+        confirmed = confirmed and part.confidence == "confirmed"
+        merged.claims.append(
+            Claim(line, OBSERVED, "confirmed", refs)
+            if part.confidence == "confirmed"
+            else Claim(line, UNKNOWN, INSUFFICIENT, refs)
+        )
+        merged.missing += [m for m in part.missing if m not in merged.missing]
+    merged.summary = "\n".join(lines)
+    merged.confidence = "confirmed" if confirmed else INSUFFICIENT
+    return merged
+
+
 __all__ = [
     "NO_ATTEMPT",
     "candidates",
     "generic",
     "history",
     "history_asked",
+    "history_of_each",
     "history_words",
     "mentioned",
     "parse_request",
+    "shared_name",
     "written",
 ]

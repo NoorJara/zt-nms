@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 from urllib.parse import urlencode
@@ -73,9 +73,6 @@ class ChatAsk(BaseModel):
     ospf_origin: str | None = Field(default=None, max_length=15)
     ospf_target: str | None = Field(default=None, max_length=15)
     mode: Literal["rules", "agent"] = "rules"
-    # the operator clicked «Confirmar» on the device in ``node_id``: it settles the destination of
-    # an order about «este equipo», and of nothing else
-    confirmed: bool = False
     previous: Previous | None = None  # the filter of the last answer: follow-ups change it
 
 
@@ -98,7 +95,10 @@ class Choice:
     intent: Intent | None = None  # set when the question is about alarms or traps
     history: bool = False  # «¿se intentó por consola?»: stored evidence only
     conflict: dict[str, object] | None = None  # the words name another device: nothing runs
-    live: str | None = None  # the only thing that lets the chat connect to ``node``
+    # a live diagnosis was asked for: what the page offers to confirm. Text never connects (ADR-105)
+    proposal: dict[str, object] | None = None
+    # a history question about several devices or alarms: (device, alarm) of each
+    targets: list[tuple[Node | None, Alert | None]] = field(default_factory=list)
     unrun: bool = False  # talks about diagnosis or CPU without being a request to connect
 
 
@@ -138,24 +138,36 @@ def _device(node: Node) -> dict[str, object]:
 async def _history_scope(
     ctx: tools.Ctx, choice: Choice, question: str, nodes: list[Node]
 ) -> tuple[list[Node], list[str]]:
-    """Point a history question at the episode it asks about; what is left over is doubt.
+    """Point a history question at the episodes it asks about; what is left over is doubt.
 
-    One alarm number or one device written without ambiguity replaces the selection (reading only).
+    The alarm numbers or devices written without ambiguity replace the selection (reading only).
     Anything else is returned to be clarified, and the selection stays as it was."""
     refs, named, unknown = destination.history_words(question, nodes)
-    unknown += [f"alarma #{n}" for n in refs] if len(refs) > 1 else []
-    if unknown or len(named) > 1:
-        return named, unknown or []
+    if unknown or destination.shared_name(question, named):
+        return named, unknown
     if refs:
         if tools.denial(ctx, "alerts"):
             raise NotAllowedError("Su rol o la instalación no permiten consultar alertas.")
-        alert = await ctx.db.get(Alert, refs[0]) if refs[0] < 2**31 else None
-        if alert is None or (named and alert.node_id != named[0].id):
-            return named, [f"alarma #{refs[0]}"]
-        node = await ctx.db.get(Node, alert.node_id) if alert.node_id else None
-        visible = node is not None and node.origin != "internal" and ctx.can("core.inventory.view")
-        choice.alert, choice.node = alert, node if visible else None
-        choice.label = await alert_label(ctx, alert)
+        pairs: list[tuple[Node | None, Alert | None]] = []
+        for ref in refs[:5]:
+            alert = await ctx.db.get(Alert, ref) if ref < 2**31 else None
+            if alert is None or (named and alert.node_id not in {n.id for n in named}):
+                return named, [f"alarma #{ref}"]
+            node = await ctx.db.get(Node, alert.node_id) if alert.node_id else None
+            visible = (
+                node is not None and node.origin != "internal" and ctx.can("core.inventory.view")
+            )
+            pairs.append((node if visible else None, alert))
+        if len(pairs) > 1:
+            choice.targets, choice.alert, choice.node = pairs, None, None
+            choice.label = " y ".join(f"Alerta #{a.id}" for _, a in pairs if a is not None)
+        else:
+            choice.node, choice.alert = pairs[0]
+            choice.label = await alert_label(ctx, pairs[0][1])  # type: ignore[arg-type]
+    elif len(named) > 1:
+        choice.targets = [(n, None) for n in named[:5]]
+        choice.alert, choice.node = None, None
+        choice.label = " y ".join(f"Equipo {n.shown_name or n.mgmt_ip}" for n in named[:5])
     elif named and (choice.node is None or choice.alert is None or named[0].id != choice.node.id):
         choice.alert, choice.node = None, named[0]
         choice.label = "Toda la red"  # the label below names the device
@@ -250,8 +262,8 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
         node = await ctx.db.get(Node, intent.node_id) if ctx.can("core.inventory.view") else None
         if node is not None and node.origin != "internal":
             choice.node = node
-    # What the operator had selected is settled before reading names. A session needs a whole
-    # recognized request whose target is that device; anything else runs nothing.
+    # What the operator had selected is settled before reading names. Writing never connects: a
+    # recognized request only yields the proposal whose button runs on one device id.
     selected = choice.node
     choice.history = destination.history_asked(ask.question)
     parsed = None if choice.history else destination.parse_request(ask.question)
@@ -268,34 +280,34 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
     elif parsed:
         goal, slot = parsed
         spoken = destination.candidates(slot, everyone)
-        if not spoken and destination.generic(slot):
-            choice.live = goal if selected is not None else None
-        elif context:
-            if selected is not None and [n.id for n in spoken] == [selected.id]:
-                choice.live = goal
-            else:
-                others = [n for n in spoken if selected is None or n.id != selected.id]
-                if not spoken:
-                    others = destination.mentioned(slot, selected, everyone)
-                    unknown = [] if others else [slot]
-        elif len(spoken) == 1:
-            choice.node, choice.live = spoken[0], goal
-        elif spoken:  # a name shared by several devices: the operator picks one first
-            others = spoken
-        else:
-            others = destination.mentioned(slot, None, everyone)
-            unknown = [] if others else [slot]
+        offered = list(spoken)
+        if selected is not None and destination.generic(slot):
+            offered.insert(0, selected)
+        # a device named like any word of the request is a candidate too: the operator picks
+        offered += destination.written(ask.question, everyone)
+        offered = list({n.id: n for n in offered}.values())
+        unknown = [] if spoken or destination.generic(slot) else [slot]
+        if not offered and unknown:
+            offered = destination.mentioned(slot, None, everyone)
+        if offered or unknown or context:
+            if choice.alert is None and selected is not None:
+                choice.label = f"Equipo {selected.shown_name or selected.mgmt_ip}"
+            choice.proposal = {
+                "goal": goal,
+                "selected": _device(selected) if selected else None,
+                "selected_context": choice.label if choice.alert is not None else None,
+                "candidates": [_device(n) for n in offered[:8]],
+                "unknown": [safety.clean(safety.redact(w))[:60] for w in unknown],
+                "denied": tools.denial(ctx, "console"),
+            }
+            return choice, []
+        if ctx.can("core.inventory.view"):
+            return choice, [_node_field(everyone, "Elija el equipo antes de diagnosticar.")]
     elif loose and context:
         others = destination.mentioned(ask.question, selected, everyone)
-    clicked = ask.confirmed and ask.node_id and parsed and parsed[1] == "este equipo"
-    if choice.live and choice.node is not None and not clicked:
-        also = destination.written(ask.question, choice.node, everyone)
-        if also:
-            choice.live, others = None, also
     if others or unknown:
         choice.conflict = {
-            # only a recognized order can be confirmed into a connection
-            "kind": "history" if choice.history else (parsed[0] if parsed else "read"),
+            "kind": "history" if choice.history else "read",
             "selected": _device(selected) if selected else None,
             "selected_context": choice.label if choice.alert is not None else None,
             "requested": [_device(n) for n in others[:5]],
@@ -333,6 +345,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
     if (
         (device or port or (choice.history and choice.alert is None))
         and choice.node is None
+        and not choice.targets
         and not needs
         and ctx.can("core.inventory.view")
     ):
@@ -793,7 +806,7 @@ async def alert_answer(ctx: tools.Ctx, alert: Alert) -> Report:
 
 NOT_RUN = (
     "No me conecté al equipo. Para un diagnóstico o una lectura en vivo escriba «Diagnostica este "
-    "equipo ahora» o «CPU actual de este equipo»."
+    "equipo ahora» o «CPU actual de este equipo» y confirme con el botón."
 )
 
 
@@ -808,10 +821,12 @@ async def _answer(ctx: tools.Ctx, backend: Backend | None, choice: Choice, ask: 
     """The agent's answer when asked for and available; otherwise the rules, saying why."""
     ctx.site_id = choice.site.id if choice.site else None
     ctx.node_id = choice.node.id if choice.node else None
+    if choice.history and choice.targets:
+        return await destination.history_of_each(ctx, choice.targets, ask.question)
     if choice.history:
         return await destination.history(ctx, choice.node, choice.alert, ask.question)
-    if choice.live and choice.node is not None and choice.alert is None and choice.ospf is None:
-        return await live.answer(ctx, choice.node, choice.live)  # even with zero alarms
+    if choice.proposal is not None:
+        return Report(scope={"chat": True}, summary=NOT_RUN, provider="rules", missing=[NOT_RUN])
     if choice.alert is not None and choice.ospf is None:
         asked = choice.intent
         rest = diagnosis.asks_rest(ask.question)
