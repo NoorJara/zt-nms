@@ -541,10 +541,16 @@ async def run(
     *,
     actor: Actor | None = None,
     ping: Icmp = icmp.ping,
+    expected_ip: str | None = None,
 ) -> Result:
-    """Run the claimed diagnosis; a cancellation is recorded and passed on."""
+    """Run the claimed diagnosis; a cancellation is recorded and passed on.
+
+    ``expected_ip`` is the address a person confirmed: if the device now has another one, nothing
+    is contacted. The alarms' own diagnoses pass none."""
     try:
-        return await _run(factory, settings, diagnosis_id, actor=actor, ping=ping)
+        return await _run(
+            factory, settings, diagnosis_id, actor=actor, ping=ping, expected_ip=expected_ip
+        )
     except asyncio.CancelledError:
         await console.finish_anyway(_mark_cancelled(factory, diagnosis_id))
         raise
@@ -562,6 +568,7 @@ async def _run(
     *,
     actor: Actor | None,
     ping: Icmp,
+    expected_ip: str | None,
 ) -> Result:
     """Run the claimed diagnosis ``diagnosis_id`` and save what it found. Never raises for a route
     that fails: the attempt says why."""
@@ -574,6 +581,18 @@ async def _run(
         if row is None or node is None:
             raise LookupError("diagnosis or node not found")
         goal = row.goal
+        # the very object every attempt below uses: what is checked here is what gets contacted
+        if expected_ip is not None and str(node.mgmt_ip) != expected_ip:
+            why = (
+                f"La IP del equipo cambió de {expected_ip} a {node.mgmt_ip} después de confirmar: "
+                "no se abrió ninguna conexión. Pida el diagnóstico otra vez."
+            )
+            await store.finish(
+                db, row, attempts=[], checks={}, reached_by=None, node_state="unknown",
+                conclusion=why, failed=True,
+            )  # fmt: skip
+            await db.commit()
+            return Result(node_state="unknown", conclusion=why)
         profile = catalog().get(node.profile_id or "")
         spec = profile.cli if profile else None
         wanted = ["cpu"] if goal == "cpu" else list(FULL_KEYS)

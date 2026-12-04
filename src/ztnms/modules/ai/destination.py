@@ -163,7 +163,8 @@ def history_words(question: str, nodes: list[Node]) -> tuple[list[int], list[Nod
     named = mentioned(rest, None, nodes)
     # a name of one or two letters counts only right after «en»/«de», where a target goes
     targets = re.findall(
-        r"\b(?:en|de|del|sobre|para|a|con|o|y) (?:el |la )?(?:equipo |nodo )?(?=([\w.-]+))", rest
+        r"\b(?:en|de|del|sobre|para|por|a|con|o|y) (?:el |la )?(?:equipo |nodo )?(?=([\w.-]+))",
+        rest,
     )
     targets += rest.split()[-1:]  # «…por consola, A?»
     for word in targets:
@@ -315,6 +316,13 @@ async def history_of_each(
             else Claim(line, UNKNOWN, INSUFFICIENT, refs)
         )
         merged.missing += [m for m in part.missing if m not in merged.missing]
+    if any(a is not None for _, a in targets):
+        merged.missing += [
+            f"Para {safety.clean(tools.node_name(n))} no indicó una alarma: se muestra su último "
+            "episodio de equipo sin respuesta, si existe."
+            for n, a in targets
+            if a is None and n is not None
+        ]
     merged.summary = "\n".join(lines)
     merged.confidence = "confirmed" if confirmed else INSUFFICIENT
     return merged

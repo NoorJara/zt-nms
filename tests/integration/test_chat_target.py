@@ -640,3 +640,55 @@ def test_the_endpoint_checks_the_user_the_token_and_the_device_shown(
             assert extra.status_code == 422
     finally:
         cleanup(settings)
+
+
+async def test_an_address_changed_after_confirming_is_never_contacted(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The inventory is edited between the check of the click and the executor reading the node."""
+    _, b = await _two(fac, settings)
+    real = executor.run
+
+    async def edited_first(factory: Any, cfg: Any, diagnosis_id: int, **kwargs: Any) -> Any:
+        async with factory() as db:
+            (await db.get(Node, b)).mgmt_ip = "198.18.77.99"
+            await db.commit()
+        return await real(factory, cfg, diagnosis_id, **kwargs)
+
+    monkeypatch.setattr(executor, "run", edited_first)
+    before = (_console_log(), _log("console.log"))
+    report = await _confirm(settings, b, secrets.token_urlsafe(18))
+    assert "cambió de 198.18.77.2 a 198.18.77.99" in report.summary
+    assert (_console_log(), _log("console.log")) == before
+
+
+async def test_a_device_named_besides_an_alarm_is_answered_too(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, b = await _two(fac, settings)
+    alert_a, alert_b = await _episode(fac, a, 7001), await _episode(fac, b, 7003)
+    question = f"¿Se intentó por consola en la alarma #{alert_b} de {B_NAME} o en {HUAWEI}?"
+    choice, _, report = await _choose(settings, question, node_id=a)
+    assert choice.conflict is None, choice.conflict
+    lines = report.summary.split("\n")
+    assert len(lines) == 2
+    assert f"alarma #{alert_b}" in lines[0]
+    assert f"alarma #{alert_a}" in lines[1]
+    assert any("no indicó una alarma" in m for m in report.missing)
+
+
+@pytest.mark.parametrize(
+    "question", ["¿Se intentó por consola por A antes?", "¿Se intentó por consola por A?"]
+)
+async def test_por_introduces_a_short_name(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None, question: str
+) -> None:
+    a, b = await _two(fac, settings)
+    async with fac() as db:
+        (await db.get(Node, b)).display_name = "A"
+        await db.commit()
+    await _episode(fac, a, 7001)
+    await _episode(fac, b, 7003)
+    _, _, report = await _choose(settings, question, node_id=a)
+    assert "línea 7003" in report.summary
+    assert "7001" not in report.summary

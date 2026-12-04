@@ -2053,3 +2053,7 @@ desde el chat. Reemplaza en ADR-104 todo lo que ejecutaba desde la frase y el ca
 - Las preguntas históricas responden **cada** equipo o alarma identificado (hasta cinco), con su episodio y hora; un nombre
   compartido o una palabra desconocida piden precisión.
 - **No cambia** el diagnóstico automático de las alarmas (worker) ni la herramienta MCP `diagnosticar_nodo`.
+- **Correcciones tras la revisión de `2b995ec`:** el ejecutor recibe la IP confirmada y no contacta nada si el nodo ya tiene
+  otra (la relectura es única; los diagnósticos de alarmas no la pasan); solo se une a un diagnóstico en curso confirmado para
+  la misma IP; un equipo nombrado además de una alarma también se responde, avisando que se usa su último episodio; «por»
+  introduce nombres cortos.

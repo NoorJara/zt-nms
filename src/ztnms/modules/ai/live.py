@@ -125,6 +125,7 @@ async def confirmed(ctx: tools.Ctx, node: Node, goal: str, token: str) -> Report
     from ztnms.modules.cli import diagnosis as executor
 
     factory = async_sessionmaker(ctx.db.bind, expire_on_commit=False)
+    ip = str(node.mgmt_ip)  # the one on the button: the caller checked it
     async with factory() as db:
         await db.execute(
             select(func.pg_advisory_xact_lock(func.hashtext(f"chat-diagnosis:{node.id}")))
@@ -137,6 +138,7 @@ async def confirmed(ctx: tools.Ctx, node: Node, goal: str, token: str) -> Report
                     AuditLog.object_id == str(node.id),
                     AuditLog.after["button"].astext == token,
                     AuditLog.after["goal"].astext == goal,
+                    AuditLog.after["ip"].astext == ip,
                 )
                 .limit(1)
             )
@@ -152,6 +154,14 @@ async def confirmed(ctx: tools.Ctx, node: Node, goal: str, token: str) -> Report
                         NodeDiagnosis.goal == goal,
                         NodeDiagnosis.status == "running",
                         NodeDiagnosis.started_at > datetime.now(UTC) - timedelta(seconds=_WAIT_S),
+                        # only one confirmed for this same address can be joined
+                        NodeDiagnosis.id.in_(
+                            select(AuditLog.after["diagnosis_id"].as_integer()).where(
+                                AuditLog.action == CONFIRMED,
+                                AuditLog.object_id == str(node.id),
+                                AuditLog.after["ip"].astext == ip,
+                            )
+                        ),
                     )
                     .order_by(NodeDiagnosis.id.desc())
                     .limit(1)
@@ -165,11 +175,12 @@ async def confirmed(ctx: tools.Ctx, node: Node, goal: str, token: str) -> Report
             await audit.record(
                 db, ctx.actor, CONFIRMED, object_type="node", object_id=node.id,
                 summary=f"Diagnóstico confirmado: {node.mgmt_ip}",
-                after={"button": token, "goal": goal, "diagnosis_id": row_id, "reused": not new},
+                after={"button": token, "goal": goal, "ip": ip, "diagnosis_id": row_id,
+                       "reused": not new},
             )  # fmt: skip
         await db.commit()
     if new:
-        await executor.run(factory, ctx.settings, row_id, actor=ctx.actor)
+        await executor.run(factory, ctx.settings, row_id, actor=ctx.actor, expected_ip=ip)
     for _ in range(_WAIT_S * 2):
         async with factory() as db:
             saved = await db.get(NodeDiagnosis, row_id)

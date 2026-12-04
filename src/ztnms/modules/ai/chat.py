@@ -158,9 +158,16 @@ async def _history_scope(
                 node is not None and node.origin != "internal" and ctx.can("core.inventory.view")
             )
             pairs.append((node if visible else None, alert))
+        # a device named besides the alarms is part of the question: it is answered too
+        covered = {a.node_id for _, a in pairs if a is not None}
+        pairs += [(n, None) for n in named if n.id not in covered]
         if len(pairs) > 1:
             choice.targets, choice.alert, choice.node = pairs, None, None
-            choice.label = " y ".join(f"Alerta #{a.id}" for _, a in pairs if a is not None)
+            words = [
+                f"Alerta #{a.id}" if a else f"Equipo {n.shown_name or n.mgmt_ip}" if n else ""
+                for n, a in pairs
+            ]
+            choice.label = " y ".join(w for w in words if w)
         else:
             choice.node, choice.alert = pairs[0]
             choice.label = await alert_label(ctx, pairs[0][1])  # type: ignore[arg-type]
