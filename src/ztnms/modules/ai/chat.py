@@ -233,7 +233,16 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             choice.node = node
         elif ask.node_id:
             raise NotFoundError("El equipo elegido ya no existe.")
-    if choice.node is None and choice.alert is None and choice.intent and intent.node_id:
+    inherits = not destination.history_asked(ask.question) and (
+        destination.parse_request(ask.question) is None
+    )
+    if (
+        inherits
+        and choice.node is None
+        and choice.alert is None
+        and choice.intent
+        and intent.node_id
+    ):
         # the follow-up keeps its device; ``previous`` comes from the page: check it like any id
         node = await ctx.db.get(Node, intent.node_id) if ctx.can("core.inventory.view") else None
         if node is not None and node.origin != "internal":
@@ -275,9 +284,14 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             unknown = [] if others else [slot]
     elif loose and context:
         others = destination.mentioned(ask.question, selected, everyone)
+    if choice.live and choice.node is not None:
+        also = destination.written(ask.question, choice.node, everyone)
+        if also:
+            choice.live, others = None, also
     if others or unknown:
         choice.conflict = {
-            "kind": "history" if choice.history else (parsed[0] if parsed else loose),
+            # only a recognized order can be confirmed into a connection
+            "kind": "history" if choice.history else (parsed[0] if parsed else "read"),
             "selected": _device(selected) if selected else None,
             "selected_context": choice.label if choice.alert is not None else None,
             "requested": [_device(n) for n in others[:5]],

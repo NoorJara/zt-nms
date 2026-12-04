@@ -417,3 +417,54 @@ async def test_history_with_a_shared_name_asks_which_one(
     choice, _, report = await _choose(settings, "¿Se intentó por consola en shared?", node_id=a)
     assert report is None
     assert {d["id"] for d in choice.conflict["requested"]} == {a, b}
+
+
+async def test_a_question_about_what_was_recorded_is_never_offered_as_an_order(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, b = await _two(fac, settings)
+    await _episode(fac, b, 7003)
+    _, _, report = await _choose(settings, f"¿Qué registró el diagnóstico de {B_NAME}?", node_id=a)
+    assert "línea 7003" in report.summary
+    choice, _, report = await _choose(settings, f"Oye, diagnostica {B_NAME} porfa", node_id=a)
+    assert report is None
+    assert choice.conflict["kind"] == "read"
+
+
+@pytest.mark.parametrize("name", ["AHORA", "ya", "este"])
+async def test_a_device_named_like_a_word_of_the_order_stops_it(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None, name: str
+) -> None:
+    a, b = await _two(fac, settings)
+    async with fac() as db:
+        (await db.get(Node, b)).display_name = name
+        await db.commit()
+    question = "Diagnostica este equipo ya" if name != "AHORA" else "Diagnostica AHORA"
+    choice, _, report = await _choose(settings, question, node_id=a)
+    assert report is None
+    assert [d["id"] for d in choice.conflict["requested"]] == [b]
+
+
+async def test_the_previous_filter_is_never_the_device_of_a_request(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, _ = await _two(fac, settings)
+    for question in ("Diagnostica ahora", "CPU actual"):
+        choice, _, _ = await _choose_only(settings, question, previous={"node_id": a})
+        assert choice.node is None
+        assert choice.live is None
+
+
+async def test_history_for_a_device_named_with_one_letter(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, b = await _two(fac, settings)
+    async with fac() as db:
+        (await db.get(Node, b)).display_name = "A"
+        await db.commit()
+    alert_a = await _episode(fac, a, 7001)
+    await _episode(fac, b, 7003)
+    for question in ("¿Se intentó por consola para A?", "¿Se intentó por consola, A?"):
+        _, _, report = await _choose(settings, question, alert_id=alert_a)
+        assert "línea 7003" in report.summary
+        assert "7001" not in report.summary

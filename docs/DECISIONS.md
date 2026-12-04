@@ -2024,6 +2024,9 @@ exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como da
   candidatos, un nombre parcial o una alarma que no existe o no es del equipo nombrado se pide precisión. Con un equipo, el
   episodio es su alarma de equipo sin respuesta abierta (si no, la última). Sin intento de línea registrado: «No consta un
   intento de consola SAFE en este episodio». Los diagnósticos pedidos a mano no pertenecen a un episodio y se señalan aparte.
+- **Solo una orden reconocida se puede confirmar.** Ante una pregunta o frase suelta se pide precisión, sin botón que la
+  convierta en orden. Un equipo llamado como una palabra de la orden («AHORA», «ya») la vuelve ambigua y no se ejecuta.
+  El filtro de alarmas anterior nunca aporta el equipo de una orden ni de una pregunta histórica.
 - **Texto externo:** un detalle del equipo que parezca una instrucción no se repite en la respuesta.
 - **Auditoría:** la discrepancia queda como `ai.target_conflict`.
 - **Límites:** las formas reconocidas son un conjunto cerrado en español; la herramienta MCP `diagnosticar_nodo` recibe el id

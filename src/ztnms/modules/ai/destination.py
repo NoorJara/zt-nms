@@ -49,7 +49,9 @@ _HISTORY = re.compile(
     r"\b(intento|intentaron|intentado|probo|probaron|probado|se uso|usaron|usado|abrio|abrieron|"
     r"abierto|entro|entraron|accedio|accedieron|llego|hubo|hizo|hicieron|hecho|fue|dio|salio|"
     r"ejecuto|ejecutaron|ejecutado|conecto|conectaron|consta|diagnosticado|diagnosticaron|"
-    r"se diagnostico|ya se)\b"
+    r"se diagnostico|ya se|registro|registraron|registrado|mostro|mostraron|encontro|encontraron|"
+    r"concluyo|arrojo|arrojaron|vio|vieron|dijo|indico|reporto|informo|quedo|obtuvo|detecto|"
+    r"devolvio|guardo|guardado)\b"
 )
 _ABOUT = re.compile(r"\b(consola|diagnostic\w*)\b")
 _ALARM_REF = r"(?:#\s*|\b(?:alarma|alerta) (?:numero )?#?\s*)(\d+)"
@@ -59,7 +61,9 @@ _HISTORY_WORDS = frozenset("""a al algun alguna antes aqui automatico como con c
     este fue ha han hay hecho hizo hicieron hubo intentado intentaron intento la las le linea lo los no nodo o
     para por probado probaron probo que resultado safe salio se serie si su sobre un una ultima ultimo uso usado
     usaron valor ver vez y ya abrio abrieron abierto accedio accedieron llego ejecutado ejecuto ejecutaron
-    conecto conectaron alarma alerta""".split())  # fmt: skip  # noqa: SIM905
+    conecto conectaron alarma alerta registro registraron registrado mostro mostraron encontro encontraron
+    concluyo arrojo arrojaron vio vieron dijo indico reporto informo quedo obtuvo detecto devolvio guardo
+    guardado""".split())  # fmt: skip  # noqa: SIM905
 
 
 def _plain(question: str) -> str:
@@ -97,6 +101,22 @@ def candidates(slot: str, nodes: list[Node]) -> list[Node]:
     return [n for n in nodes if forms & set(_aliases(n))]
 
 
+def written(question: str, selected: Node, nodes: list[Node]) -> list[Node]:
+    """Other devices any of whose names, however short, is a whole word of the request.
+
+    A device may be called «AHORA» or «A»: then the same words mean two things and nothing runs.
+    The selected device's own names are taken out first."""
+    text = _plain(question)
+    for alias in sorted(set(_aliases(selected)), key=len, reverse=True):
+        text = re.sub(rf"(?<![\w.-]){re.escape(alias)}(?![\w-])", " ", text)
+    return [
+        n
+        for n in nodes
+        if n.id != selected.id
+        and any(re.search(rf"(?<![\w.-]){re.escape(a)}(?![\w-])", text) for a in _aliases(n))
+    ]
+
+
 def mentioned(question: str, selected: Node | None, nodes: list[Node]) -> list[Node]:
     """Other devices written somewhere in the question (names of three characters or more)."""
     text = plain(question)
@@ -128,7 +148,11 @@ def history_words(question: str, nodes: list[Node]) -> tuple[list[int], list[Nod
     rest = re.sub(_ALARM_REF, " ", text)
     named = mentioned(rest, None, nodes)
     # a name of one or two letters counts only right after «en»/«de», where a target goes
-    for word in re.findall(r"\b(?:en|de|del|sobre) (?:el |la )?(?:equipo |nodo )?([\w.-]+)", rest):
+    targets = re.findall(
+        r"\b(?:en|de|del|sobre|para|a|con) (?:el |la )?(?:equipo |nodo )?(?=([\w.-]+))", rest
+    )
+    targets += rest.split()[-1:]  # «…por consola, A?»
+    for word in targets:
         named += [n for n in candidates(word.strip(".-"), nodes) if n not in named]
     for alias in sorted({a for n in named for a in _aliases(n)}, key=len, reverse=True):
         rest = re.sub(rf"(?<![\w-]){re.escape(alias)}(?![\w-])", " ", rest)
@@ -172,6 +196,8 @@ async def history(
         ).scalar_one_or_none()
         if node is None and alert.node_id:
             node = await ctx.db.get(Node, alert.node_id)
+            if node is not None and node.origin == "internal":
+                node = None
         state = "resuelta" if alert.state == "resolved" else "abierta"
         episode = f"Episodio consultado: alarma #{alert.id} ({state}), abierta el {alert.opened_at:%Y-%m-%d %H:%M} UTC."
         report.scope.update(alert_id=alert.id, link=f"/m/alerting/alert/{alert.id}")
@@ -260,4 +286,5 @@ __all__ = [
     "history_words",
     "mentioned",
     "parse_request",
+    "written",
 ]
