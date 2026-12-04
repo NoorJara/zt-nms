@@ -2009,19 +2009,23 @@ exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como da
 - Un método MCP desconocido responde `-32601` con mensaje fijo.
 - Las MIB incorporadas se cargan al migrar la aplicación; la prueba que las necesita las prepara ella misma.
 
-## ADR-104 — El destino del diagnóstico es el equipo seleccionado; la consola ya intentada se responde con el registro (2026-12-03, sin migración)
+## ADR-104 — El destino del diagnóstico es el equipo seleccionado; las preguntas históricas solo leen (2026-12-04, sin migración)
 
 - **Defecto corregido:** con un equipo o una alarma seleccionados, el chat no leía el nombre escrito: «Diagnostica B ahora»
   con A seleccionado diagnosticaba A y podía abrir la línea SAFE de A.
-- **Regla:** una pregunta que pueda abrir sesiones (diagnóstico o CPU actual), o la consulta histórica de consola, que nombre
-  otro equipo del inventario o una palabra no reconocida **no ejecuta nada**. Se muestran el equipo seleccionado y el pedido.
-  Cambiar el contexto y confirmar son dos acciones separadas. La regla vale igual con una alarma como contexto.
-- **Vocabulario cerrado:** cuando las palabras conectarían al equipo seleccionado, todo lo que no esté en la lista de
-  `modules/ai/destination.py` se trata como un posible nombre. Se prefiere pedir confirmación de más a conectar de más.
-- **«¿Se intentó por consola?»** se responde solo con `node_diagnosis` del episodio: la alarma seleccionada o, con un equipo
-  seleccionado, su alarma de equipo sin respuesta abierta (si no, la última). Sin registro de una línea abierta la respuesta es
-  «No consta un intento de consola SAFE en este episodio». No abre sesiones. Los diagnósticos pedidos a mano no pertenecen a un
-  episodio y se señalan aparte.
+- **Conectar exige una petición completa y reconocida:** «Diagnostica X ahora», «haz un diagnóstico de X», «CPU actual de X»
+  (formas en `modules/ai/destination.py`). Una frase que solo habla de diagnóstico o CPU no conecta. El destino escrito se
+  resuelve contra **todos** los nombres e IP de **todos** los equipos, por cortos que sean; se conecta solo si resuelve a un
+  único equipo y es el seleccionado. Se prefiere no conectar y pedir la orden completa.
+- **Destino distinto, compartido o desconocido:** se muestran el seleccionado y el pedido y no se ejecuta nada. Cambiar el
+  contexto y confirmar son dos acciones; al confirmar se envía una orden sobre «este equipo». Igual con una alarma de contexto.
+- **Preguntas históricas** («¿Ya se hizo el diagnóstico?», «¿Se intentó por consola?»): solo leen `node_diagnosis` y abren cero
+  sesiones. Una sola alarma `#n` o un solo equipo escrito sin ambigüedad sustituyen al seleccionado para esa lectura; con dos
+  candidatos, un nombre parcial o una alarma que no existe o no es del equipo nombrado se pide precisión. Con un equipo, el
+  episodio es su alarma de equipo sin respuesta abierta (si no, la última). Sin intento de línea registrado: «No consta un
+  intento de consola SAFE en este episodio». Los diagnósticos pedidos a mano no pertenecen a un episodio y se señalan aparte.
+- **Texto externo:** un detalle del equipo que parezca una instrucción no se repite en la respuesta.
 - **Auditoría:** la discrepancia queda como `ai.target_conflict`.
-- **Límites:** el reconocimiento es por nombre mostrado e IP de gestión; la herramienta MCP `diagnosticar_nodo` recibe el id
-  del equipo y no cambia. Con una alarma como contexto, nombrar su propio equipo sigue respondiendo con lo guardado.
+- **Límites:** las formas reconocidas son un conjunto cerrado en español; la herramienta MCP `diagnosticar_nodo` recibe el id
+  del equipo y no cambia; con una alarma como contexto, nombrar su propio equipo responde con lo guardado; la comparación de
+  nombres usa los primeros 5000 equipos del inventario.

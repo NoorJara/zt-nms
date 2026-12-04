@@ -494,20 +494,26 @@
   function paintConflict(body, data) {
     var found = data.conflict;
     var area = byId("chat-needs");
-    area.replaceChildren(el("p", "chat-conflict-title",
-      "El equipo pedido no es el seleccionado. No se abrió ninguna conexión."));
+    area.replaceChildren(el("p", "chat-conflict-title", (found.kind === "history" ?
+      "No está claro sobre qué equipo o alarma pregunta." :
+      "El equipo pedido no es el seleccionado.") + " No se abrió ninguna conexión."));
     area.appendChild(el("p", "chat-conflict-selected", "Seleccionado: " + (found.selected ?
-      deviceWords(found.selected) : found.selected_context + " (sin equipo)") +
+      deviceWords(found.selected) : found.selected_context ?
+      found.selected_context + " (sin equipo)" : "ningún equipo") +
       (found.selected && found.selected_context ? " (" + found.selected_context + ")" : "")));
     var asked = found.requested.map(deviceWords).concat(found.unknown.map(function (word) {
       return "«" + word + "» (no se reconoce como un equipo de su inventario)";
     }));
     area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
+    if (found.kind === "history") {
+      area.appendChild(el("p", "small", "Precise la pregunta: nombre completo o IP de un solo " +
+        "equipo, o el número de una alarma (#)."));
+    }
     found.requested.forEach(function (device) {
       actionButton(area, "Cambiar el contexto a " + device.name, "primary chat-conflict-change",
         function () {
           state.pending = {node_id: device.id, name: device.name, ip: device.ip,
-            kind: found.kind, question: body.question};
+            kind: found.kind, question: body.question, send: ownRequest(found.kind)};
           state.draft = body.question;
           save();
           window.location.assign("/m/ai/assistant?nodo=" + Number(device.id));
@@ -516,10 +522,11 @@
     // words that match no device: the operator may say it was about the selected one after all
     if (!found.requested.length && found.selected) {
       actionButton(area, "Era sobre " + found.selected.name + ": " +
-        (found.kind === "history" ? "consultar su registro" : "confirmar en ese equipo"),
+        (found.kind === "history" ? "consultar su registro" :
+          body.alert_id ? "responder sobre esta alarma" : "confirmar en ese equipo"),
         "chat-conflict-keep", function () {
           var next = {question: ownRequest(found.kind), mode: body.mode};
-          if (body.alert_id && found.kind === "history") {
+          if (body.alert_id) {  // the context on screen stays what is asked about
             next.alert_id = body.alert_id;
           } else {
             next.node_id = found.selected.id;
@@ -537,12 +544,13 @@
     var area = byId("chat-needs");
     area.replaceChildren(el("p", "chat-conflict-title", "Contexto cambiado a " +
       deviceWords(pending) + ". Todavía no se abrió ninguna conexión."));
-    area.appendChild(el("p", "small", "Pregunta pendiente: «" + pending.question + "»"));
+    area.appendChild(el("p", "small", "Usted escribió: «" + pending.question +
+      "». Al confirmar se envía: «" + pending.send + "», solo para " + pending.name + "."));
     function forget() { delete state.pending; state.draft = ""; byId("chat-question").value = "";
       save(); hideNeeds(); }
     actionButton(area, pending.kind === "history" ? "Consultar el registro de " + pending.name :
       "Confirmar el diagnóstico de " + pending.name, "primary chat-conflict-confirm", function () {
-        var next = {question: pending.question, mode: byId("chat-mode").value,
+        var next = {question: pending.send, mode: byId("chat-mode").value,
           node_id: pending.node_id};
         forget();
         send(next);

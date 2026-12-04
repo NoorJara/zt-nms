@@ -1,9 +1,9 @@
 # ruff: noqa: E501
 """Which device a question is about, and what was already tried by console (ADR-104).
 
-Nothing here talks to a device. A request that could open a session («Diagnostica X ahora», «CPU
-actual de X») is answered with the discrepancy, and nothing runs, when the words name a device other
-than the one selected in the chat (or the alarm), or words that are not recognized. «¿Se intentó por
+Nothing here talks to a device. A session is opened only when the WHOLE question is a recognized
+order («Diagnostica X ahora») or current-value request («CPU actual de X») whose target resolves to
+exactly one device: the one selected in the chat. Anything else runs nothing. «¿Se intentó por
 consola?» is answered only from the diagnosis stored for that episode.
 """
 
@@ -21,36 +21,68 @@ from ztnms.modules.ai import live, safety, tools
 from ztnms.modules.ai.model import INSUFFICIENT, OBSERVED, UNKNOWN, Claim, Report
 
 NO_ATTEMPT = "No consta un intento de consola SAFE en este episodio"
-# outcomes that mean the executor never opened the line
-_NOT_OPENED = {"no_console", "not_configured", "refused", "unavailable", "busy"}
+# outcomes that mean the executor did not try to reach the line
+_NOT_TRIED = {"no_console", "not_configured", "refused", "unavailable", "busy"}
+
+# the whole question must match: «¿cómo fue el diagnóstico?» is not an order
+_NOW = r"(?: (?:ahora(?: mismo)?|ya))?"
+_DIAGNOSE = re.compile(
+    r"(?:diagnostica|diagnosticar|diagnosticame|diagnostique|"
+    r"(?:haz|hazme|ejecuta|corre|lanza|realiza) (?:un |el )?diagnostico(?: (?:de|del|a|al|en))?)"
+    rf"{_NOW}(?: (?P<slot>.+?))??{_NOW}"
+)
+_CPU = re.compile(
+    r"(?:(?:cual es|cuanta es|dame|muestrame|muestra|dime|ver) )?(?:(?:el|la) )?"
+    r"(?:(?:uso|valor|porcentaje) de )?(?:(?:la|el) )?(?:cpu|procesador)(?: (?:actual|ahora))?"
+    rf"(?: (?:de|del|en)(?: (?P<slot>.+?))??)?(?: actual)?{_NOW}"
+)
+_CPU_HOW_MUCH = re.compile(
+    rf"cuant[ao] (?:de )?(?:cpu|procesador) (?:usa|tiene|consume){_NOW}(?: (?P<slot>.+?))??{_NOW}"
+)
+_PAST_SLOT = re.compile(r"\b(ayer|anoche|antes|semana|mes|hoy|ultim[oa]s?|fue|hubo|tuvo|estuvo)\b")
+_GENERIC = frozenset(
+    ["", "este", "este equipo", "este nodo", "ese equipo", "ese nodo", "el equipo", "el nodo",
+     "equipo", "nodo", "del equipo", "el equipo seleccionado", "este equipo seleccionado"]
+)  # fmt: skip
 
 _HISTORY = re.compile(
     r"\b(intento|intentaron|intentado|probo|probaron|probado|se uso|usaron|usado|abrio|abrieron|"
-    r"abierto|entro|entraron|accedio|accedieron|llego|hubo|ejecuto|ejecutaron|conecto|conectaron|"
-    r"consta)\b"
+    r"abierto|entro|entraron|accedio|accedieron|llego|hubo|hizo|hicieron|hecho|fue|dio|salio|"
+    r"ejecuto|ejecutaron|ejecutado|conecto|conectaron|consta|diagnosticado|diagnosticaron|"
+    r"se diagnostico|ya se)\b"
 )
-_ORDER = re.compile(
-    r"\bdiagnostic(a|ar|ame|alo|ala|que)\b|\b(haz|hace|ejecuta|corre|lanza|realiza)\b.*\bdiagnostico\b"
-)
-# the words a request is made of: anything else may be the name of a device
-_WORDS = frozenset("""a ahora al actual actualmente algun alguna antes aqui automatico cual cuanta cuanto como con
-    consola consta cpu cuando dame de del diagnostica diagnosticame diagnosticar diagnosticalo
-    diagnosticala diagnostico diagnostique dime el en entro entraron episodio equipo es esa ese esta
-    estan este esto favor fue ha haz han hay haya hizo hubo intentado intentaron intento la las le
-    linea lo los me mide mismo momento muestra muestrame necesito no nodo o para pasa por porcentaje
-    probado probaron probo procesador puede puedes podrias que quiero responde safe se serie si su
-    tiene tuvo un una uso usado usaron valor ver vez y ya abrio abrieron abierto accedio accedieron
-    llego ejecuta ejecuto ejecutaron conecto conectaron corre lanza realiza hace alarma alerta""".split())  # fmt: skip  # noqa: SIM905
+_ABOUT = re.compile(r"\b(consola|diagnostic\w*)\b")
+_ALARM_REF = r"(?:#\s*|\b(?:alarma|alerta) (?:numero )?#?\s*)(\d+)"
+# history only reads, so it can afford to be strict: any other word may be a device
+_HISTORY_WORDS = frozenset("""a al algun alguna antes aqui automatico como con consola consta cual cuando de del
+    diagnostico diagnosticado diagnosticaron diagnosticar dio el en entro entraron episodio equipo es ese esta
+    este fue ha han hay hecho hizo hicieron hubo intentado intentaron intento la las le linea lo los no nodo o
+    para por probado probaron probo que resultado safe salio se serie si su sobre un una ultima ultimo uso usado
+    usaron valor ver vez y ya abrio abrieron abierto accedio accedieron llego ejecutado ejecuto ejecutaron
+    conecto conectaron alarma alerta""".split())  # fmt: skip  # noqa: SIM905
 
 
-def history_asked(question: str) -> bool:
-    """«¿Se intentó por consola?»: a question about the past, never an order to connect."""
-    text = plain(question)
-    return bool(re.search(r"\bconsola\b", text)) and bool(_HISTORY.search(text))
+def _plain(question: str) -> str:
+    text = re.sub(r"[¿?¡!,;]", " ", plain(question))
+    text = " ".join(text.split()).strip(" .")
+    return re.sub(r"^por favor | por favor$", "", text).strip(" .")
 
 
-def _spoken(name: str, text: str) -> bool:
-    return len(name) > 2 and bool(re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text))
+def parse_request(question: str) -> tuple[str, str] | None:
+    """(goal, target words) when the question asks to connect now, else None."""
+    if live.goal_of(question) is None:  # alarms, interfaces, routes: another question
+        return None
+    text = _plain(question)
+    for goal, pattern in (("full", _DIAGNOSE), ("cpu", _CPU), ("cpu", _CPU_HOW_MUCH)):
+        found = pattern.fullmatch(text)
+        if found:
+            slot = (found["slot"] or "").strip(" .")
+            return None if _PAST_SLOT.search(slot) else (goal, slot)
+    return None
+
+
+def generic(slot: str) -> bool:
+    return slot in _GENERIC
 
 
 def _aliases(node: Node) -> Iterable[str]:
@@ -59,31 +91,49 @@ def _aliases(node: Node) -> Iterable[str]:
             yield plain(value)
 
 
-def requested(
-    question: str, selected: Node | None, nodes: list[Node], *, history: bool, runs: bool
-) -> tuple[list[Node], list[str]]:
-    """(other devices named, words that may name a device and match none).
+def candidates(slot: str, nodes: list[Node]) -> list[Node]:
+    """Every device the target words may mean, by any of its names, however short."""
+    forms = {slot, re.sub(r"^(?:(?:el|la) )?(?:equipo|nodo|router|switch) ", "", slot)}
+    return [n for n in nodes if forms & set(_aliases(n))]
 
-    ``runs``: the words would connect to the selected device if nothing stopped them, so every word
-    outside the closed vocabulary counts. Otherwise only an order («diagnostica …») is that strict,
-    and the rest of the questions only stop at something written like a device name."""
+
+def mentioned(question: str, selected: Node | None, nodes: list[Node]) -> list[Node]:
+    """Other devices written somewhere in the question (names of three characters or more)."""
     text = plain(question)
-    others = [
+    return [
         n
         for n in nodes
         if (selected is None or n.id != selected.id)
-        and any(_spoken(plain(v), text) for v in (n.shown_name or "", str(n.mgmt_ip)) if v)
+        and any(
+            len(a) > 2 and re.search(rf"(?<![\w-]){re.escape(a)}(?![\w-])", text)
+            for a in _aliases(n)
+        )
     ]
-    rest = re.sub(r"#\s*\d+", " ", text)
-    known = [a for n in ([selected] if selected else []) + others for a in _aliases(n)]
-    for alias in sorted(set(known), key=len, reverse=True):
+
+
+def history_asked(question: str) -> bool:
+    """A question about what was done («¿Ya se hizo el diagnóstico?»): never an order to connect."""
+    text = _plain(question)
+    return (
+        parse_request(question) is None
+        and bool(_ABOUT.search(text))
+        and bool(_HISTORY.search(text))
+    )
+
+
+def history_words(question: str, nodes: list[Node]) -> tuple[list[int], list[Node], list[str]]:
+    """(alarm numbers, devices, unexplained words) written in a history question."""
+    text = _plain(question)
+    refs = sorted({int(n) for n in re.findall(_ALARM_REF, text)})
+    rest = re.sub(_ALARM_REF, " ", text)
+    named = mentioned(rest, None, nodes)
+    # a name of one or two letters counts only right after «en»/«de», where a target goes
+    for word in re.findall(r"\b(?:en|de|del|sobre) (?:el |la )?(?:equipo |nodo )?([\w.-]+)", rest):
+        named += [n for n in candidates(word.strip(".-"), nodes) if n not in named]
+    for alias in sorted({a for n in named for a in _aliases(n)}, key=len, reverse=True):
         rest = re.sub(rf"(?<![\w-]){re.escape(alias)}(?![\w-])", " ", rest)
-    words = [w.strip(".-_") for w in re.findall(r"[\w.:-]+", rest)]
-    left = [w.strip(":") for w in words if w.strip(":") and w.strip(":") not in _WORDS]
-    strict = not history and (runs or bool(_ORDER.search(text)))
-    if not strict:
-        left = [w for w in left if re.search(r"[\d_-]|\w\.\w", w)]
-    return others, left[:5]
+    words = [w.strip(".-_:") for w in re.findall(r"[\w.:#-]+", rest)]
+    return refs, named, [w for w in words if w and w not in _HISTORY_WORDS][:5]
 
 
 async def _episode(ctx: tools.Ctx, node: Node) -> Alert | None:
@@ -98,8 +148,13 @@ async def _episode(ctx: tools.Ctx, node: Node) -> Alert | None:
     ).scalar_one_or_none()
 
 
-async def history(ctx: tools.Ctx, node: Node | None, alert: Alert | None) -> Report:
-    """What the stored diagnosis of the episode says about the console. Reads only."""
+async def history(
+    ctx: tools.Ctx, node: Node | None, alert: Alert | None, question: str = "consola"
+) -> Report:
+    """What the stored diagnosis of the episode says. Reads only.
+
+    About the console, the SAFE line alone; about «the diagnosis», every recorded attempt."""
+    console_only = "consola" in _plain(question)
     report = Report(scope={"chat": True}, summary="", provider="rules")
     report.tools = ["diagnosis"]
     if not ctx.can("core.inventory.view"):
@@ -107,7 +162,8 @@ async def history(ctx: tools.Ctx, node: Node | None, alert: Alert | None) -> Rep
         report.summary = report.denied[0]
         report.claims.append(Claim(report.summary, UNKNOWN, INSUFFICIENT))
         return report
-    if alert is None and node is not None and not tools.denial(ctx, "alerts"):
+    unread = alert is None and bool(tools.denial(ctx, "alerts"))
+    if alert is None and node is not None and not unread:
         alert = await _episode(ctx, node)
     row = None
     if alert is not None:
@@ -124,39 +180,55 @@ async def history(ctx: tools.Ctx, node: Node | None, alert: Alert | None) -> Rep
         report.scope["filter_text"] = (
             "No hay un episodio de equipo sin respuesta guardado para este contexto."
         )
-    attempts = [a for a in (row.attempts or []) if a.get("route") == "safe"] if row else []
-    opened = [a for a in attempts if a.get("outcome") not in _NOT_OPENED]
-    shown = opened or attempts
+    recorded = list(row.attempts or []) if row else []
+    attempts = [a for a in recorded if a.get("route") == "safe" or not console_only]
+    tried = [a for a in attempts if a.get("outcome") not in _NOT_TRIED]
     refs: list[str] = []
-    words = ""
-    for a in shown:
+    said: list[str] = []
+    for a in tried or attempts:
         at = datetime.fromisoformat(a["at"]) if a.get("at") else None
-        detail = safety.clean(str(a.get("detail") or ""))
+        detail, via = str(a.get("detail") or ""), str(a.get("via") or "")
+        suspicious = safety.looks_like_instruction(f"{detail} {via}")
+        if suspicious:  # data from the device or the console server: never repeated as a finding
+            detail, via = "texto recibido omitido porque parece una instrucción", ""
         words = (
-            f"{live._outcome(a['outcome'])} — {detail}"
-            + (f" · {safety.clean(str(a['via']))}" if a.get("via") else "")
+            ("" if console_only else f"{live._label(a['route'])}: ")
+            + f"{live._outcome(a['outcome'])} — {safety.clean(detail)}"
+            + (f" · {safety.clean(via)}" if via else "")
             + (f" · {at:%Y-%m-%d %H:%M:%S} UTC" if at else "")
         )
+        said.append(words)
         ev = ctx.ev(
-            "diagnosis", OBSERVED, f"consola SAFE: {words}", "diagnosis.attempt", at,
+            "diagnosis", OBSERVED,
+            f"consola SAFE: {words}" if console_only else words, "diagnosis.attempt", at,
             href=f"/inventory/nodes/{node.id}" if node else None,
-            suspicious=safety.looks_like_instruction(str(a.get("detail") or "")),
+            suspicious=suspicious,
         )  # fmt: skip
         report.evidence.append(ev)
         refs.append(ev.id)
-    if opened:
-        report.summary = f"Sí consta un intento de consola SAFE en este episodio: {words}."
+    words = "; ".join(said)
+    if tried:
+        head = (
+            "Sí consta un intento de consola SAFE en este episodio"
+            if console_only
+            else "Diagnóstico guardado de este episodio"
+        )
+        report.summary = f"{head}: {words}."
         report.claims.append(Claim(report.summary, OBSERVED, "confirmed", tuple(refs)))
     else:
-        report.summary = f"{NO_ATTEMPT}."
+        report.summary = (
+            f"{NO_ATTEMPT}." if console_only else "No consta un diagnóstico en este episodio."
+        )
         report.claims.append(Claim(report.summary, UNKNOWN, INSUFFICIENT, tuple(refs)))
         why = ""
         if attempts:
-            why = f"El registro indica que la línea no se abrió: {words}."
+            why = f"El registro indica que no se llegó a intentar la línea: {words}."
         elif row is not None and row.status in ("pending", "running"):
             why = "El diagnóstico de este episodio todavía no ha terminado."
         elif row is not None and row.reached_by:
             why = f"El diagnóstico guardado muestra que el equipo respondió por {live._label(row.reached_by)}."
+        if unread:
+            why = "Su rol o la instalación no permiten consultar alertas: no se pudo buscar el episodio."
         if why:
             report.missing.append(why)
     if node is not None:
@@ -170,13 +242,22 @@ async def history(ctx: tools.Ctx, node: Node | None, alert: Alert | None) -> Rep
         ).scalar_one_or_none()
         if manual is not None:
             report.missing.append(
-                f"Hay además diagnósticos pedidos a mano para {tools.node_name(node)} (el último, "
+                f"Hay además diagnósticos pedidos a mano para {safety.clean(tools.node_name(node))} (el último, "
                 f"{manual.created_at:%Y-%m-%d %H:%M} UTC), que no pertenecen a un episodio: "
                 "véalos en la ficha del equipo."
             )
     report.missing.append("Esta consulta solo leyó registros guardados: no abrió ninguna sesión.")
-    report.confidence = "confirmed" if opened else INSUFFICIENT
+    report.confidence = "confirmed" if tried else INSUFFICIENT
     return report
 
 
-__all__ = ["NO_ATTEMPT", "history", "history_asked", "requested"]
+__all__ = [
+    "NO_ATTEMPT",
+    "candidates",
+    "generic",
+    "history",
+    "history_asked",
+    "history_words",
+    "mentioned",
+    "parse_request",
+]
