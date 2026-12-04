@@ -6,6 +6,16 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
+## Selección del destino del diagnóstico (2026-12-04, `f9cc346`, ADR-104)
+
+| Estado | Qué |
+|---|---|
+| Comprobado con simuladores | A seleccionado y «Diagnostica B ahora»: cambio, confirmación y solo la línea de B; consultas históricas sin sesiones |
+| **Abierto** | Codex no cierra el defecto (HANDOFF); **0.19.0-rc.2 no generada**; falta la decisión sobre confirmar siempre con un clic |
+| Sin validar en terreno | Todo lo anterior: no hay equipos ni servidores de consola reales |
+| Pendiente funcional | Alta por hostname/FQDN; diagnóstico por vías alternativas, con revisión del puerto vecino por LLDP o descripción (salto anterior) |
+| Motor | «Reglas» sigue por defecto en la PoC; los resultados de OTel quedan como experimento |
+
 ## Candidata de PoC 0.19.0-rc.1 (2026-12-03)
 
 | Estado | Qué |

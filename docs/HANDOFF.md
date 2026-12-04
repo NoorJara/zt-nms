@@ -7,6 +7,42 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — selección del destino del diagnóstico (ADR-104, `f9cc346`, 2026-12-04): sin rc.2
+
+**Resultado:** el recorrido pedido funciona (A seleccionado, «Diagnostica B ahora», cambio, confirmación, solo la línea de B),
+pero **Codex no da el defecto por cerrado** y Antigravity sí. Como la condición era que ambos lo cerraran, **no se generó
+0.19.0-rc.2**. La rc.1 y su evidencia se conservan. Sin tag, push, `:8480` ni equipos reales.
+
+| Commit | Suite en base limpia | Codex | Antigravity |
+|---|---|---|---|
+| `b801c53` | 1641 pasadas, **2 fallidas** (`ntfy`: alarmas que dejaba la prueba nueva) | No aprobada | Con observaciones / equipos reales no |
+| `f287ba7` | 1676 pasadas, 0 fallidas | **No cerrado** | Cerrado |
+| `f9cc346` | 1683 pasadas, 0 fallidas | **No cerrado** | Cerrado |
+
+**Hallazgos de Codex sobre `f9cc346`, sin corregir** (informe en `dist/proofs/poc-rc2/f9cc346/revision/`):
+
+1. Alta — `destination.py:104`: si un alias del equipo seleccionado contiene la orden entera («Diagnostica Ahora») y otro se
+   llama «AHORA», se ejecuta en el seleccionado.
+2. Alta — `destination.py:29`: «¿Diagnosticar este equipo?» se toma como orden (**comprobado**; también «¿Diagnostica este
+   equipo?»).
+3. Alta — `destination.py:144`: «¿Se intentó por consola en B o A…?» responde solo por B (solo lectura).
+4. Media — «¿Qué resultados tiene el diagnóstico de B?» no se reconoce como histórica: pide precisión, no ejecuta.
+5. Media — un equipo llamado literalmente «este equipo» impide confirmar en otro (no ejecuta).
+
+Antigravity (bajas): nombre de equipo sin `safety.quoted` en una nota; equipos llamados «A», «O», «Y» en preguntas
+históricas; tope de 5000 en la unicidad. Siguen abiertas sus observaciones previas ajenas: `engine.ask` y
+`topology_neighbors` sin `core.inventory.view`, `mib_lookup` sin `mibdb.view`, auditoría de `ai.mcp`, texto externo en
+`source`, credencial SAFE antes de verificar el equipo.
+
+**Demostración** (simulador, `dist/proofs/poc-rc2/demo104c/`, grabada antes del último ajuste de `confirmed`): 15 consultas y
+casos ambiguos con el registro de la consola sin líneas nuevas, un solo diagnóstico guardado y 9 `ai.target_conflict`; al
+confirmar B, 7 líneas, todas del puerto 7002, y `console.read` del nodo B.
+
+**Decisión pendiente del usuario.** Cada ronda abre variantes nuevas de interpretar texto libre. Recomendación: que el chat
+**nunca abra una sesión solo por el texto**: toda orden muestra «Confirmar diagnóstico de NOMBRE (IP)» y se conecta
+únicamente con ese clic (id del nodo, sin interpretar la frase). Cuesta un clic en el caso correcto y deja los hallazgos 1, 2
+y 5 sin efecto; 3 y 4 son de solo lectura.
+
 ## ENTREGA — candidata de PoC 0.19.0-rc.1 (2026-12-03)
 
 Paquete construido desde `4d48c64`, instalación limpia y actualización desde 0.18.0 PASS, ensayo web en un servidor aislado.
