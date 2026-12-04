@@ -536,6 +536,7 @@
             next.alert_id = body.alert_id;
           } else {
             next.node_id = found.selected.id;
+            next.confirmed = true;
           }
           hideNeeds();
           send(next);
@@ -557,7 +558,7 @@
     actionButton(area, (pending.kind === "cpu" ? "Confirmar la lectura de CPU de " :
       "Confirmar el diagnóstico de ") + pending.name, "primary chat-conflict-confirm", function () {
         var next = {question: pending.send, mode: byId("chat-mode").value,
-          node_id: pending.node_id};
+          node_id: pending.node_id, confirmed: true};
         forget();
         send(next);
       });

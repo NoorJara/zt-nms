@@ -2027,6 +2027,7 @@ exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como da
 - **Solo una orden reconocida se puede confirmar.** Ante una pregunta o frase suelta se pide precisión, sin botón que la
   convierta en orden. Un equipo llamado como una palabra de la orden («AHORA», «ya») la vuelve ambigua y no se ejecuta.
   El filtro de alarmas anterior nunca aporta el equipo de una orden ni de una pregunta histórica.
+  El clic de confirmación viaja marcado (`confirmed`) y solo fija el destino de una orden sobre «este equipo».
 - **Texto externo:** un detalle del equipo que parezca una instrucción no se repite en la respuesta.
 - **Auditoría:** la discrepancia queda como `ai.target_conflict`.
 - **Límites:** las formas reconocidas son un conjunto cerrado en español; la herramienta MCP `diagnosticar_nodo` recibe el id

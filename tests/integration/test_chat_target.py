@@ -468,3 +468,23 @@ async def test_history_for_a_device_named_with_one_letter(
         _, _, report = await _choose(settings, question, alert_id=alert_a)
         assert "línea 7003" in report.summary
         assert "7001" not in report.summary
+
+
+async def test_the_confirmation_click_settles_only_an_order_about_this_device(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    a, b = await _two(fac, settings)
+    async with fac() as db:
+        (await db.get(Node, b)).display_name = "AHORA"
+        await db.commit()
+    sent = "Diagnostica este equipo ahora"
+    choice, _, _ = await _choose_only(settings, sent, node_id=a, confirmed=True)
+    assert choice.live == "full"
+    assert choice.node.id == a
+    assert choice.conflict is None
+    # typed, not clicked: still ambiguous; and the click never covers a written destination
+    choice, _, _ = await _choose_only(settings, sent, node_id=a)
+    assert choice.conflict is not None
+    choice, _, _ = await _choose_only(settings, "Diagnostica AHORA", node_id=a, confirmed=True)
+    assert choice.live is None
+    assert choice.conflict is not None

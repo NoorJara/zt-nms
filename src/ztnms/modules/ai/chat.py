@@ -73,6 +73,9 @@ class ChatAsk(BaseModel):
     ospf_origin: str | None = Field(default=None, max_length=15)
     ospf_target: str | None = Field(default=None, max_length=15)
     mode: Literal["rules", "agent"] = "rules"
+    # the operator clicked «Confirmar» on the device in ``node_id``: it settles the destination of
+    # an order about «este equipo», and of nothing else
+    confirmed: bool = False
     previous: Previous | None = None  # the filter of the last answer: follow-ups change it
 
 
@@ -284,7 +287,8 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             unknown = [] if others else [slot]
     elif loose and context:
         others = destination.mentioned(ask.question, selected, everyone)
-    if choice.live and choice.node is not None:
+    clicked = ask.confirmed and ask.node_id and parsed and parsed[1] == "este equipo"
+    if choice.live and choice.node is not None and not clicked:
         also = destination.written(ask.question, choice.node, everyone)
         if also:
             choice.live, others = None, also
