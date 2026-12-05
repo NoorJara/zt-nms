@@ -7,6 +7,27 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — alcance de las preguntas históricas (`56cd0cd` → `3c7e426`, 2026-12-04): sin rc.2
+
+| Commit | Suite en base limpia | Codex | Antigravity |
+|---|---|---|---|
+| `56cd0cd` | 1699 pasadas, 0 fallidas | No cerrado (dos casos de historia) | Cerrado |
+| `3c7e426` | 1710 pasadas, 0 fallidas, 7 omitidas | **No cerrado** | Cerrado, con observaciones |
+
+**Ningún revisor encontró una sesión abierta sin confirmación.** Demostración en `dist/proofs/poc-rc2/demo-fin/`: escribir, 0
+conexiones; doble clic en B, 1 sesión (puerto 7002). Los casos de `56cd0cd` (reproducidos en `casos56/`, 0 conexiones)
+quedan cubiertos.
+
+**Abiertos, sin corregir (todos de solo lectura):**
+
+1. «¿Se intentó por consola en el SW antes?» (artículo + nombre de 1–2 letras) responde por el equipo seleccionado
+   (Antigravity; **reproducido** en el intérprete).
+2. «…en C2-07-YYY ni SW antes» pide precisión de más (**reproducido**). Igual «en este caso» (**reproducido**).
+3. Con un equipo y sin alarma seleccionada, «ese episodio» usa su último episodio (Codex).
+4. «alarma #antigua o en A» (A es su dueño) responde solo la alarma antigua (Codex).
+5. Si una parte se contradice, no se responden las otras válidas (Codex).
+6. Antigravity: motivo del conflicto sin tope ni redacción en la auditoría; observaciones bajas previas.
+
 ## RONDA — confirmación explícita desde el chat (ADR-105, `2b995ec`, 2026-12-04): sin rc.2
 
 El chat ya no conecta por texto. Suite en base limpia **1695 pasadas, 0 fallidas, 7 omitidas**. **Antigravity: defecto

@@ -17,6 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Historia del chat (2026-12-04, `3c7e426`, sin migración):** suite 1710/0; ningún revisor halló sesiones sin confirmación; Antigravity cierra, **Codex no** (alcance de consultas históricas, solo lectura): **rc.2 sin generar**, rc.1 conservada. Espera decisión del usuario (HANDOFF). Sin `:8480`, equipos reales, tag ni push sin autorización.
 - **Confirmación explícita en el chat (2026-12-04, ADR-105, `2b995ec`, sin migración):** escribir no conecta; suite 1695/0; Antigravity cierra, **Codex no** (carrera de IP y dos preguntas históricas, sin corregir): **rc.2 no generada**, rc.1 conservada. Espera decisión del usuario (HANDOFF). Sin `:8480`, equipos reales, tag ni push sin autorización.
 - **Destino del diagnóstico (2026-12-04, ADR-104, `f9cc346`, sin migración):** el recorrido A/B funciona con simuladores, pero **Codex no da el defecto por cerrado** (Antigravity sí): **0.19.0-rc.2 no generada**, rc.1 conservada. Falta la decisión del usuario sobre confirmar siempre con un clic (HANDOFF). Sin `:8480`, equipos reales, tag ni push sin autorización.
 - **Candidata de PoC 0.19.0-rc.1 (2026-12-03, paquete de `4d48c64`, sin tag):** ensayada desde el paquete en `:8499` (aislado, sintético). Codex con observaciones, Antigravity aprueba con observaciones, **ninguno la aprueba para equipos reales**; sin corregir. Alta por hostname/FQDN pendiente. Guía: `docs/POC-0.19.0-rc.1.md`.

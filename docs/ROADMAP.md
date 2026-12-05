@@ -6,6 +6,11 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
+## Preguntas históricas del chat (2026-12-04, `3c7e426`)
+
+Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance de solo lectura (HANDOFF); Codex no cierra:
+**0.19.0-rc.2 sin generar**, a la espera de la decisión del usuario.
+
 ## Confirmación explícita desde el chat (2026-12-04, `2b995ec`, ADR-105)
 
 | Estado | Qué |
