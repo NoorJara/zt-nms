@@ -7,6 +7,14 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## ENTREGA — candidata de PoC 0.19.0-rc.2 (2026-12-04)
+
+Autorizada por el usuario desde `3c7e426`, aceptando las limitaciones de las consultas históricas. Paquete
+`dist/zt-nms-0.19.0-rc.2-offline.tar.gz`, SHA-256 `e7b97ef7f32d0d30fc3869f806cfc281da9d2db72ee590a373038d9093c96161`.
+Instalación limpia y actualización desde 0.18.0: PASS. Entorno de revisión en `192.168.0.222:8498` (`zt-test-poc2-*`,
+sintético). Guía, dictámenes, enlaces, muestra y limitaciones: [POC-0.19.0-rc.2.md](POC-0.19.0-rc.2.md). rc.1 (`:8499`)
+conservada. Sin tag, push, `:8480` ni equipos reales. **Espera la revisión web del usuario.**
+
 ## RONDA — alcance de las preguntas históricas (`56cd0cd` → `3c7e426`, 2026-12-04): sin rc.2
 
 | Commit | Suite en base limpia | Codex | Antigravity |

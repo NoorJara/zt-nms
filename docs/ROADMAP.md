@@ -6,6 +6,16 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
+## Candidata de PoC 0.19.0-rc.2 (2026-12-04)
+
+| Estado | Qué |
+|---|---|
+| Comprobado desde el paquete, con simuladores | Instalación, actualización desde 0.18.0, alta por IP → primera muestra, confirmación en el chat |
+| Aceptado por el usuario para la PoC | Limitaciones de las consultas históricas ([guía](POC-0.19.0-rc.2.md)); Codex no cerró, Antigravity sí |
+| En curso | Revisión web del usuario |
+| **Pendiente** | **Selector explícito de episodio** en las consultas históricas; alta por hostname/FQDN; salto anterior por LLDP o descripción |
+| Sin validar en terreno | Equipos y servidores de consola reales (no aprobada) |
+
 ## Preguntas históricas del chat (2026-12-04, `3c7e426`)
 
 Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance de solo lectura (HANDOFF); Codex no cierra:
