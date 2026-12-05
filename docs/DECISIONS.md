@@ -2057,3 +2057,7 @@ desde el chat. Reemplaza en ADR-104 todo lo que ejecutaba desde la frase y el ca
   otra (la relectura es única; los diagnósticos de alarmas no la pasan); solo se une a un diagnóstico en curso confirmado para
   la misma IP; un equipo nombrado además de una alarma también se responde, avisando que se usa su último episodio; «por»
   introduce nombres cortos.
+- **Alcance de las preguntas históricas (tras la revisión de `56cd0cd`):** la pregunta se divide en partes por «o», «y» y
+  «ni»; **todas las referencias de una parte deben ser del mismo equipo** (número de alarma, nombre, «ese equipo»). «Ese
+  episodio», «esta alarma» y «aquí» son lo seleccionado. Cada parte es una respuesta; si una parte se contradice o no hay
+  seleccionado al que referirse, no se responde: se dice por qué y se pide precisión. Máximo cinco.

@@ -692,3 +692,60 @@ async def test_por_introduces_a_short_name(
     _, _, report = await _choose(settings, question, node_id=a)
     assert "línea 7003" in report.summary
     assert "7001" not in report.summary
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "¿Se intentó por consola en la alarma #{alert_b} o en {a}?",
+        "¿Se intentó por consola en {a} o en la alarma #{alert_b}?",
+        "¿Se intentó por consola en este equipo y en {b}?",
+        "¿Se intentó por consola en esta alarma y en {b}?",
+    ],
+)
+async def test_coordinated_references_are_each_answered(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None, template: str
+) -> None:
+    a, b = await _two(fac, settings)
+    alert_a, alert_b = await _episode(fac, a, 7001), await _episode(fac, b, 7003)
+    question = template.format(a=HUAWEI, b=B_NAME, alert_b=alert_b)
+    context = {"alert_id": alert_a} if "esta alarma" in question else {"node_id": a}
+    choice, _, report = await _choose(settings, question, **context)
+    assert choice.conflict is None, choice.conflict
+    assert len(report.summary.split("\n")) == 2
+    assert f"alarma #{alert_a}" in report.summary
+    assert f"alarma #{alert_b}" in report.summary
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "¿Se intentó por consola en la alarma #{alert_a} de {b} o en la alarma #{alert_b} de {a}?",
+        "¿Se intentó por consola en la alarma #{alert_b} de {a}?",
+        "¿Se intentó por consola en {a} en la alarma #{alert_b}?",
+        "¿Se intentó por consola en ese episodio en {b}?",
+        "¿Se intentó por consola en {b} en esta alarma?",
+        "¿Se intentó por consola aquí en {b}?",
+    ],
+)
+async def test_references_that_contradict_ask_for_precision_and_say_why(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None, template: str
+) -> None:
+    a, b = await _two(fac, settings)
+    alert_a, alert_b = await _episode(fac, a, 7001), await _episode(fac, b, 7003)
+    question = template.format(a=HUAWEI, b=B_NAME, alert_a=alert_a, alert_b=alert_b)
+    before = (_console_log(), _log("console.log"))
+    choice, _, report = await _choose(settings, question, alert_id=alert_a)
+    assert report is None
+    assert choice.conflict["why"].startswith("Las referencias no coinciden")
+    assert (_console_log(), _log("console.log")) == before
+
+
+async def test_this_episode_without_a_selection_is_not_guessed(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, no_execution: None
+) -> None:
+    await _two(fac, settings)
+    question = f"¿Se intentó por consola en ese episodio en {B_NAME}?"
+    choice, _, report = await _choose(settings, question)
+    assert report is None
+    assert "No hay un episodio" in choice.conflict["why"]

@@ -577,10 +577,13 @@
       deviceWords(found.selected) : found.selected_context ?
       found.selected_context + " (sin equipo)" : "ningún equipo")));
     var asked = found.requested.map(deviceWords).concat(found.unknown.map(function (word) {
-      return word.indexOf("alarma #") === 0 ? word + " (no existe o no es de ese equipo)" :
+      return word.indexOf("alarma #") === 0 ? word + " (no existe)" :
         "«" + word + "» (no se reconoce)";
     }));
-    area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
+    if (asked.length) {
+      area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
+    }
+    if (found.why) { area.appendChild(el("p", "chat-conflict-why", found.why)); }
     area.appendChild(el("p", "small chat-conflict-precise", "Precise la pregunta: nombre " +
       "completo o IP de cada equipo, o el número de una alarma con #."));
     actionButton(area, "Cerrar", "linkbtn chat-conflict-cancel", hideNeeds);

@@ -137,48 +137,81 @@ def _device(node: Node) -> dict[str, object]:
 
 async def _history_scope(
     ctx: tools.Ctx, choice: Choice, question: str, nodes: list[Node]
-) -> tuple[list[Node], list[str]]:
-    """Point a history question at the episodes it asks about; what is left over is doubt.
+) -> tuple[list[Node], list[str], str]:
+    """Point a history question at the episodes it asks about.
 
-    The alarm numbers or devices written without ambiguity replace the selection (reading only).
-    Anything else is returned to be clarified, and the selection stays as it was."""
+    Each coordinated part («… o en A») must refer to ONE device; those episodes replace the
+    selection (reading only). Otherwise returns (devices, unknown words, why it is unclear) and the
+    selection stays as it was."""
     refs, named, unknown = destination.history_words(question, nodes)
     if unknown or destination.shared_name(question, named):
-        return named, unknown
-    if refs:
-        if tools.denial(ctx, "alerts"):
-            raise NotAllowedError("Su rol o la instalación no permiten consultar alertas.")
-        pairs: list[tuple[Node | None, Alert | None]] = []
-        for ref in refs[:5]:
-            alert = await ctx.db.get(Alert, ref) if ref < 2**31 else None
-            if alert is None or (named and alert.node_id not in {n.id for n in named}):
-                return named, [f"alarma #{ref}"]
-            node = await ctx.db.get(Node, alert.node_id) if alert.node_id else None
+        return named, unknown, ""
+    if refs and tools.denial(ctx, "alerts"):
+        raise NotAllowedError("Su rol o la instalación no permiten consultar alertas.")
+    alerts: dict[int, Alert] = {}
+    for ref in refs:
+        found = await ctx.db.get(Alert, ref) if ref < 2**31 else None
+        if found is None:
+            return named, [f"alarma #{ref}"], ""
+        alerts[ref] = found
+    selected_node, selected_alert = choice.node, choice.alert
+    by_id = {n.id: n for n in nodes}
+
+    def called(node_id: int | None) -> str:
+        node = by_id.get(node_id or 0)
+        return tools.node_name(node) if node else "otro equipo"
+
+    pairs: list[tuple[Node | None, Alert | None]] = []
+    for part in destination.history_parts(question, named):
+        episodes = [alerts[n] for n in part.alarms]
+        devices = list(part.devices)
+        if part.this_episode and selected_alert is not None:
+            episodes.append(selected_alert)
+        elif part.this_episode or part.this_device:
+            if selected_node is None:
+                return named, [], "No hay un episodio o equipo seleccionado al que referirse."
+            devices.append(selected_node.id)
+        owners = {a.node_id for a in episodes} | set(devices)
+        if len({a.id for a in episodes}) > 1 or len(owners) > 1:
+            words = [f"la alarma #{a.id} es de {safety.clean(called(a.node_id))}" for a in episodes]
+            words += [f"se nombra {safety.clean(called(d))}" for d in dict.fromkeys(devices)]
+            return named, [], f"Las referencias no coinciden: {'; '.join(words)}."
+        if episodes:
+            node = await ctx.db.get(Node, episodes[0].node_id) if episodes[0].node_id else None
             visible = (
                 node is not None and node.origin != "internal" and ctx.can("core.inventory.view")
             )
-            pairs.append((node if visible else None, alert))
-        # a device named besides the alarms is part of the question: it is answered too
-        covered = {a.node_id for _, a in pairs if a is not None}
-        pairs += [(n, None) for n in named if n.id not in covered]
-        if len(pairs) > 1:
-            choice.targets, choice.alert, choice.node = pairs, None, None
-            words = [
-                f"Alerta #{a.id}" if a else f"Equipo {n.shown_name or n.mgmt_ip}" if n else ""
-                for n, a in pairs
-            ]
-            choice.label = " y ".join(w for w in words if w)
+            pairs.append((node if visible else None, episodes[0]))
         else:
-            choice.node, choice.alert = pairs[0]
-            choice.label = await alert_label(ctx, pairs[0][1])  # type: ignore[arg-type]
-    elif len(named) > 1:
-        choice.targets = [(n, None) for n in named[:5]]
-        choice.alert, choice.node = None, None
-        choice.label = " y ".join(f"Equipo {n.shown_name or n.mgmt_ip}" for n in named[:5])
-    elif named and (choice.node is None or choice.alert is None or named[0].id != choice.node.id):
-        choice.alert, choice.node = None, named[0]
-        choice.label = "Toda la red"  # the label below names the device
-    return [], []
+            pairs.append((by_id[devices[0]], None))
+    # the same episode or device written twice is one answer
+    covered = {a.node_id for _, a in pairs if a is not None}
+    unique: dict[tuple[str, int], tuple[Node | None, Alert | None]] = {}
+    for node, alert in pairs:
+        if alert is not None:
+            unique[("alarm", alert.id)] = (node, alert)
+        elif node is not None and node.id not in covered:
+            unique[("node", node.id)] = (node, None)
+    pairs = list(unique.values())
+    if len(pairs) > 5:
+        return named, [], "Se pueden consultar hasta cinco episodios o equipos por pregunta."
+    if len(pairs) > 1:
+        choice.targets, choice.alert, choice.node = pairs, None, None
+        words = [
+            f"Alerta #{a.id}" if a else f"Equipo {n.shown_name or n.mgmt_ip}" if n else ""
+            for n, a in pairs
+        ]
+        choice.label = " y ".join(w for w in words if w)
+    elif pairs and pairs[0][1] is not None:
+        choice.node, choice.alert = pairs[0]
+        choice.label = await alert_label(ctx, pairs[0][1])
+    elif pairs:
+        only = pairs[0][0]
+        assert only is not None  # noqa: S101 - a pair has a device or an alarm
+        if choice.node is None or choice.alert is None or only.id != choice.node.id:
+            choice.alert, choice.node = None, only
+            choice.label = "Toda la red"  # the label below names the device
+    return [], [], ""
 
 
 async def _interfaces(ctx: tools.Ctx, node_id: int) -> list[str]:
@@ -280,10 +313,11 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
     context = selected is not None or choice.alert is not None
     others: list[Node] = []
     unknown: list[str] = []
+    why = ""
     everyone = await _inventory(ctx, None) if choice.history or parsed or loose else []
     if choice.history:
-        others, unknown = await _history_scope(ctx, choice, ask.question, everyone)
-        selected = selected if others or unknown else choice.node
+        others, unknown, why = await _history_scope(ctx, choice, ask.question, everyone)
+        selected = selected if others or unknown or why else choice.node
     elif parsed:
         goal, slot = parsed
         spoken = destination.candidates(slot, everyone)
@@ -312,8 +346,9 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             return choice, [_node_field(everyone, "Elija el equipo antes de diagnosticar.")]
     elif loose and context:
         others = destination.mentioned(ask.question, selected, everyone)
-    if others or unknown:
+    if others or unknown or why:
         choice.conflict = {
+            "why": why,
             "kind": "history" if choice.history else "read",
             "selected": _device(selected) if selected else None,
             "selected_context": choice.label if choice.alert is not None else None,

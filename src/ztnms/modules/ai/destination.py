@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import select
@@ -175,6 +176,71 @@ def history_words(question: str, nodes: list[Node]) -> tuple[list[int], list[Nod
     return refs, named, [w for w in words if w and w not in _HISTORY_WORDS][:5]
 
 
+_COORDINATOR = re.compile(r"\b(?:o|u|y|e|ni)\b")
+# «ese episodio», «esta alarma», «aquí»: what is selected on screen
+_THIS_EPISODE = re.compile(
+    r"\b(?:(?:ese|este|el mismo) (?:episodio|caso)|(?:esa|esta|la misma) (?:alarma|alerta|falla)"
+    r"(?! *(?:numero )?#? *\d)|aqui)\b"
+)
+_THIS_DEVICE = re.compile(r"\b(?:ese|este|el mismo) (?:equipo|nodo|router|switch)\b")
+
+
+_SHORT_INTRO = (
+    "(?:"
+    + "|".join(
+        rf"(?<=\b{word} )"
+        for word in (
+            "en",
+            "de",
+            "del",
+            "por",
+            "para",
+            "a",
+            "o",
+            "y",
+            "con",
+            "sobre",
+            "equipo",
+            "nodo",
+        )
+    )
+    + ")"
+)
+
+
+@dataclass
+class Part:
+    """What one coordinated part of a history question refers to; all of it must be one device."""
+
+    alarms: list[int] = field(default_factory=list)
+    devices: list[int] = field(default_factory=list)
+    this_episode: bool = False
+    this_device: bool = False
+
+
+def history_parts(question: str, named: list[Node]) -> list[Part]:
+    """Split «en la alarma #4 de B o en A» into the references that go together."""
+    text = _THIS_DEVICE.sub(" ¶ ", _THIS_EPISODE.sub(" § ", _plain(question)))
+    text = re.sub(_ALARM_REF, r" ¤\1 ", text)
+    aliases = sorted(((a, n.id) for n in named for a in _aliases(n)), key=lambda x: -len(x[0]))
+    for alias, node_id in aliases:
+        name = rf"(?<![\w.¤¦-]){re.escape(alias)}(?![\w-])"
+        if len(alias) <= 2:  # a name only where a target goes, or at the end
+            name = rf"{_SHORT_INTRO}{name}|{name}(?= *$)"
+        text = re.sub(name, f" ¦{node_id} ", text)
+    parts = []
+    for chunk in _COORDINATOR.split(text):
+        part = Part(
+            [int(n) for n in re.findall(r"¤(\d+)", chunk)],
+            list(dict.fromkeys(int(n) for n in re.findall(r"¦(\d+)", chunk))),
+            "§" in chunk,
+            "¶" in chunk,
+        )
+        if part.alarms or part.devices or part.this_episode or part.this_device:
+            parts.append(part)
+    return parts
+
+
 async def _episode(ctx: tools.Ctx, node: Node) -> Alert | None:
     """The device's silent-node alarm: the open one, else the last one."""
     return (
@@ -335,6 +401,7 @@ __all__ = [
     "history",
     "history_asked",
     "history_of_each",
+    "history_parts",
     "history_words",
     "mentioned",
     "parse_request",
