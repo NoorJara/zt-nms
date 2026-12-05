@@ -715,6 +715,8 @@ async def test_coordinated_references_are_each_answered(
     assert len(report.summary.split("\n")) == 2
     assert f"alarma #{alert_a}" in report.summary
     assert f"alarma #{alert_b}" in report.summary
+    assert choice.node is None  # no device is picked besides what was asked
+    assert "·" not in choice.label
 
 
 @pytest.mark.parametrize(

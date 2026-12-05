@@ -359,7 +359,7 @@ async def choose(ctx: tools.Ctx, ask: ChatAsk) -> tuple[Choice, list[dict[str, o
             choice.label = f"Equipo {selected.shown_name or selected.mgmt_ip}"
         return choice, []
     choice.unrun = loose is not None
-    if choice.node is None and choice.alert is None:
+    if choice.node is None and choice.alert is None and not choice.targets:
         hits = _mentioned(ask.question, scoped)
         if len(hits) == 1:
             choice.node = hits[0]
