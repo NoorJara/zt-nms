@@ -1,0 +1,170 @@
+"""Two blockers of the main flow: (1) a policy chosen on purpose applies alone, never together
+with the ones inherited from the vendor/site/role; (2) the selection forms of a big catalog (more
+than 1000 fields) are accepted."""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select
+
+from tests.integration.test_choose_monitoring import _add, _db
+from tests.integration.test_choose_monitoring import web as web
+from tests.integration.webtools import PREFIX, login, make_user, run
+from ztnms.core import monitor_choice, monpolicy
+from ztnms.core.config import Settings
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.models import CatalogItem, MonitoredItem, MonitoringPolicy, Node
+from ztnms.core.roles import UserRole
+
+
+def _with_db(settings: Settings, fn):  # type: ignore[no-untyped-def]
+    async def go():  # type: ignore[no-untyped-def]
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                out = await fn(db)
+                await db.commit()
+                return out
+        finally:
+            await engine.dispose()
+
+    return run(go())
+
+
+@pytest.fixture
+def policies(settings: Settings) -> Iterator[None]:
+    async def wipe(db):  # type: ignore[no-untyped-def]
+        await db.execute(delete(MonitoringPolicy).where(MonitoringPolicy.name.like(f"{PREFIX}%")))
+
+    _with_db(settings, wipe)
+    yield
+    _with_db(settings, wipe)
+
+
+def _policy(settings: Settings, name: str, category: str, bind: tuple[str, str] | None) -> int:
+    async def make(db):  # type: ignore[no-untyped-def]
+        p = await monpolicy.create_policy(
+            db, f"{PREFIX}{name}", "", [{"category": category, "match": {"select": "all"}}],
+            user_id=None,
+        )  # fmt: skip
+        if bind:
+            await monpolicy.add_binding(db, p.id, *bind)
+        return int(p.id)
+
+    return int(_with_db(settings, make))
+
+
+def test_chosen_policy_applies_alone(web: TestClient, settings: Settings, policies: None) -> None:
+    inherited = _policy(settings, "heredada", "protocols", ("vendor", "huawei"))
+    chosen = _policy(settings, "elegida", "base", None)
+    node_id, _w, _t = _add(web, settings, monitoring="policy", policy_id=str(chosen))
+    _name, attrs, items = _db(settings, node_id)
+    assert attrs[monitor_choice.KEY] == monitor_choice.NAMED
+    # the vendor policy (BGP) did not decide for it; the chosen one has nothing to turn on here
+    assert [on for _i, _n, on in items] == [None, None]
+    assert inherited != chosen
+
+
+def test_chosen_policy_still_turns_its_items_on(
+    web: TestClient, settings: Settings, policies: None
+) -> None:
+    _policy(settings, "heredada-base", "base", ("vendor", "huawei"))
+    chosen = _policy(settings, "elegida-bgp", "protocols", None)
+    node_id, _w, _t = _add(web, settings, monitoring="policy", policy_id=str(chosen))
+    _name, _attrs, items = _db(settings, node_id)
+    assert [on for _i, _n, on in items] == [True, True]
+
+
+def test_applying_a_policy_to_a_manual_node_does_not_bring_back_the_inherited(
+    web: TestClient, settings: Settings, policies: None
+) -> None:
+    _policy(settings, "heredada-hw", "protocols", ("vendor", "huawei"))
+    chosen = _policy(settings, "elegida-base", "base", None)
+    node_id, _w, token = _add(web, settings)
+    assert _db(settings, node_id)[1][monitor_choice.KEY] == monitor_choice.MANUAL
+    r = web.post(
+        "/policies/apply",
+        data={"csrf_token": token, "policy_id": str(chosen), "scope_type": "nodes",
+              "node_ids": [str(node_id)], "save_binding": "1"},
+    )  # fmt: skip
+    assert r.status_code < 400, r.text[:200]
+    attrs = _db(settings, node_id)[1]
+    assert attrs[monitor_choice.KEY] == monitor_choice.NAMED  # not back to «inherited applies»
+    assert [on for _i, _n, on in _db(settings, node_id)[2]] == [None, None]
+
+
+def test_a_policy_bound_to_the_batch_makes_its_manual_nodes_follow_it(
+    web: TestClient, settings: Settings, policies: None
+) -> None:
+    node_id, _w, _t = _add(web, settings)
+
+    async def put_batch(db):  # type: ignore[no-untyped-def]
+        node = await db.get(Node, node_id)
+        node.attrs = {**node.attrs, "import_batch": "batch-blocker"}
+        p = await monpolicy.create_policy(
+            db, f"{PREFIX}lote", "", [{"category": "protocols", "match": {"select": "all"}}],
+            user_id=None,
+        )  # fmt: skip
+        await monpolicy.add_binding(db, p.id, "lote", "batch-blocker")
+        from ztnms.core import candidates
+
+        return await candidates.mark_named(db, "batch-blocker")
+
+    assert _with_db(settings, put_batch) == 1
+    assert _db(settings, node_id)[1][monitor_choice.KEY] == monitor_choice.NAMED
+
+
+def test_big_catalog_selection_is_accepted(web: TestClient, settings: Settings) -> None:
+    node_id, _w, token = _add(web, settings)
+    total = 700
+
+    async def fill(db):  # type: ignore[no-untyped-def]
+        for n in range(total):
+            db.add(CatalogItem(
+                node_id=node_id, category="interfaces", metric_key="if.oper_status",
+                instance=f"Gi0/0/{n}", oid="1.3.6.1.2.1.2.2.1.8", value_type="enum",
+                suggested_interval_s=300,
+            ))  # fmt: skip
+        await db.flush()
+        return list(
+            await db.scalars(
+                select(CatalogItem.id).where(
+                    CatalogItem.node_id == node_id, CatalogItem.category == "interfaces"
+                )
+            )
+        )
+
+    ids = _with_db(settings, fill)
+    assert len(ids) == total
+    form: dict[str, object] = {"csrf_token": token, "shown": [str(i) for i in ids]}
+    form["item"] = [str(i) for i in ids]
+    form.update({f"interval_{i}": "300" for i in ids})  # 3 fields per item: 2100 in all
+    r = web.post(f"/inventory/nodes/{node_id}/selection/review", data=form)
+    assert r.status_code == 200, r.text[:200]
+    assert f"Activar monitoreo de {total} ítems" in r.text
+    apply_form: dict[str, object] = {"csrf_token": token, "start": [str(i) for i in ids]}
+    apply_form.update({f"interval_{i}": "300" for i in ids})
+    r = web.post(f"/inventory/nodes/{node_id}/selection/apply", data=apply_form)
+    assert r.status_code == 303, r.text[:200]
+    assert f"applied={total}-0-0" in r.headers["location"]
+
+    async def on(db):  # type: ignore[no-untyped-def]
+        return len(
+            list(
+                await db.scalars(
+                    select(MonitoredItem.id)
+                    .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+                    .where(CatalogItem.node_id == node_id, MonitoredItem.enabled.is_(True))
+                )
+            )
+        )
+
+    assert _with_db(settings, on) == total
+    web.cookies.clear()
+    viewer = login(web, make_user(settings, UserRole.VIEWER))
+    bad = web.post(
+        f"/inventory/nodes/{node_id}/selection/review",
+        data={**form, "csrf_token": "x" * 20 + viewer[20:]},
+    )
+    assert bad.status_code == 403  # the token is still checked on a big form

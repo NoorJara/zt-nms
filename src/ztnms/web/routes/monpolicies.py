@@ -296,7 +296,9 @@ async def apply(request: Request, db: DB, info: Manager) -> Response:
             for node in await db.scalars(chosen):
                 if monitor_choice.is_manual(node.attrs):
                     attrs = dict(node.attrs or {})
-                    attrs.pop(monitor_choice.KEY, None)
+                    attrs[monitor_choice.KEY] = (
+                        monitor_choice.NAMED
+                    )  # this policy, nothing inherited
                     attrs["named_policy_selection"] = True  # the policy, not «recommended»
                     node.attrs = attrs
         if scope_type == "nodes":

@@ -32,7 +32,7 @@ from ztnms.core.models import (
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
-from ztnms.web.deps import CSRF, DB, get_state, require_permission
+from ztnms.web.deps import CSRF_LARGE, DB, LARGE_FORM_FIELDS, get_state, require_permission
 from ztnms.web.routes.data import Row, display_value
 
 router = APIRouter(prefix="/inventory/nodes")
@@ -370,13 +370,13 @@ async def _node_items(db: DB, node_id: int, ids: set[int]) -> list[Any]:
     return list(res.all())
 
 
-@router.post("/{node_id}/selection/review", dependencies=[CSRF])
+@router.post("/{node_id}/selection/review", dependencies=[CSRF_LARGE])
 async def review_selection(request: Request, db: DB, info: Manager, node_id: int) -> Response:
     """Step 2: what confirming would do (nothing is written here)."""
     node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
-    form = await request.form(max_fields=100_000)
+    form = await request.form(max_fields=LARGE_FORM_FIELDS)
     shown, checked = _ids(form, "shown"), _ids(form, "item")
     plan: dict[str, list[dict[str, Any]]] = {"start": [], "stop": [], "retime": [], "keep": []}
     for item, mon, comp in await _node_items(db, node_id, shown):
@@ -411,13 +411,13 @@ async def review_selection(request: Request, db: DB, info: Manager, node_id: int
     )
 
 
-@router.post("/{node_id}/selection/apply", dependencies=[CSRF])
+@router.post("/{node_id}/selection/apply", dependencies=[CSRF_LARGE])
 async def apply_selection(request: Request, db: DB, info: Manager, node_id: int) -> Response:
     """Step 3: write exactly what was confirmed. Repeating the same post changes nothing more."""
     node = await db.get(Node, node_id, with_for_update=True)  # one confirmation at a time
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
-    form = await request.form(max_fields=100_000)
+    form = await request.form(max_fields=LARGE_FORM_FIELDS)
     start, stop, retime = _ids(form, "start"), _ids(form, "stop"), _ids(form, "retime")
     started = stopped = changed = 0
     for item, mon, _comp in await _node_items(db, node_id, start | stop | retime):
@@ -463,7 +463,7 @@ async def apply_selection(request: Request, db: DB, info: Manager, node_id: int)
     )
 
 
-@router.post("/{node_id}/catalog/{category}", dependencies=[CSRF])
+@router.post("/{node_id}/catalog/{category}", dependencies=[CSRF_LARGE])
 async def save_catalog(
     request: Request, db: DB, info: Manager, node_id: int, category: str
 ) -> Response:

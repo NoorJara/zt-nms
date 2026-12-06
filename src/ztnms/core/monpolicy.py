@@ -370,13 +370,18 @@ async def apply_rules(
     return prev
 
 
-async def bindings_for_node(db: AsyncSession, node: Node) -> list[int]:
-    """Policy ids bound to this node by vendor, POP, role or the node itself."""
+async def bindings_for_node(
+    db: AsyncSession, node: Node, *, chosen_only: bool = False
+) -> list[int]:
+    """Policy ids bound to this node by vendor, POP, role or the node itself. ``chosen_only``
+    keeps those the operator bound to the node or to its import batch."""
     pairs = [("pop", str(node.site_id)), ("role", node.role), ("node", str(node.id))]
     batch = (node.attrs or {}).get("import_batch")
     if batch:
         pairs.append(("lote", str(batch)))  # the nodes of an import carry its batch id
-    if node.vendor:
+    if chosen_only:
+        pairs = [p for p in pairs if p[0] in ("node", "lote")]
+    elif node.vendor:
         pairs.append(("vendor", node.vendor.lower()))
     stmt = select(MonitoringPolicyBinding.policy_id).where(
         or_(
@@ -393,12 +398,18 @@ async def bindings_for_node(db: AsyncSession, node: Node) -> list[int]:
 
 
 async def apply_bindings(
-    db: AsyncSession, node: Node, *, only_items: set[int] | None = None, user_id: int | None = None
+    db: AsyncSession,
+    node: Node,
+    *,
+    only_items: set[int] | None = None,
+    user_id: int | None = None,
+    chosen_only: bool = False,
 ) -> int:
-    """Apply every policy bound to the node (used after discovery/re-discovery). Returns how many
-    items were activated."""
+    """Apply every policy bound to the node (used after discovery/re-discovery); with
+    ``chosen_only``, just those chosen for the node or its batch. Returns how many items were
+    activated."""
     total = 0
-    for pid in await bindings_for_node(db, node):
+    for pid in await bindings_for_node(db, node, chosen_only=chosen_only):
         rules = await rules_of(db, pid)
         total += (
             await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)

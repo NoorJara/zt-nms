@@ -1093,6 +1093,19 @@ async def mark_manual(db: AsyncSession, batch: str) -> None:
     )
 
 
+async def mark_named(db: AsyncSession, batch: str) -> int:
+    """A policy was bound to this batch on purpose: its manual nodes follow that policy (and only
+    it) from now on."""
+    res = await db.execute(
+        text(
+            "UPDATE node SET attrs = attrs || CAST(:patch AS jsonb) "
+            "WHERE attrs->>'import_batch' = :b AND attrs->>'monitor_choice' = 'manual'"
+        ),
+        {"patch": '{"monitor_choice": "named", "named_policy_selection": true}', "b": batch},
+    )
+    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
 def review_holds(node_attrs: dict[str, Any] | None) -> bool:
     """Does this node wait for its batch review? Every automatic activation checks this."""
     return bool((node_attrs or {}).get("import_review"))
@@ -1104,10 +1117,12 @@ async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batc
     its CLI credential list (primary, then backup)."""
     attrs = dict(node.attrs or {})
     attrs["import_batch"] = batch
-    if data.get("policy_id"):
-        attrs["named_policy_selection"] = True
     if data.get("manual"):
         attrs[monitor_choice.KEY] = monitor_choice.MANUAL
+    if data.get("policy_id"):
+        attrs["named_policy_selection"] = True
+    if data.get("policy_id") or data.get("rules"):
+        attrs[monitor_choice.KEY] = monitor_choice.NAMED  # what the batch chose, not the inherited
     if data.get("review"):
         attrs["import_review"] = True
     if data.get("rules"):

@@ -378,7 +378,11 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 if await db.get(MonitoringPolicy, policy_id) is None:
                     raise inv.InventoryError("La política elegida ya no existe.")
                 await monpolicy.add_binding(db, policy_id, "node", str(node.id))
-                node.attrs = {**(node.attrs or {}), "named_policy_selection": True}
+                node.attrs = {
+                    **(node.attrs or {}),
+                    "named_policy_selection": True,
+                    monitor_choice.KEY: monitor_choice.NAMED,  # that policy only, not the inherited
+                }
             if any(cli_ids):
                 await cli_credentials.set_chain(db, "node", node.id, cli_ids)
             console_audits = await _new_console(request, db, info, node, form)
@@ -1698,6 +1702,12 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
         review = action == "review"
     else:
         discover, review = form.get("discover") == "1", False
+    if action == "policy" and not any(
+        (row.data or {}).get("policy_id") or (row.data or {}).get("rules")
+        for row in rows
+        if row.status == candidates.Status.PENDING
+    ):
+        raise HTTPException(400, "Esta carga no tiene una política elegida para aplicar.")
     if action != "policy" and any((row.data or {}).get("policy_id") for row in rows):
         review = True
     if review:

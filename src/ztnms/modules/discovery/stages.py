@@ -172,7 +172,9 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
         if summary["new_item_ids"] and not held:
             only = set(summary["new_item_ids"])
             if not monitor_choice.is_manual(node.attrs):  # no inherited policy decides for it
-                activated = await monpolicy.apply_bindings(db, node, only_items=only)
+                activated = await monpolicy.apply_bindings(
+                    db, node, only_items=only, chosen_only=monitor_choice.is_named(node.attrs)
+                )
             # the categories the node was imported with (every item of them)
             activated += await monpolicy.apply_node_categories(db, node, only_items=only)
         # the OID items defined for this node's import batch (only where the catalog has a gap)
@@ -281,7 +283,10 @@ async def catalog_stage(ctx: StageContext) -> StageOutcome:
             await monpolicy.bindings_for_node(db, node)
         )
         manual = monitor_choice.is_manual(node.attrs)
-        created = 0 if held or selected or manual else await activate(db, node.id, ctx.policy)
+        named = monitor_choice.is_named(node.attrs)
+        created = (
+            0 if held or selected or manual or named else await activate(db, node.id, ctx.policy)
+        )
         counts = await catalog_counts(db, node.id)
         await db.commit()
     mode = ctx.policy.catalog_mode.value
@@ -294,8 +299,8 @@ async def catalog_stage(ctx: StageContext) -> StageOutcome:
         )
     elif held:
         text = "catálogo guardado: a la espera de revisión, nada nuevo se activa"
-    elif selected:
-        text = "catálogo guardado: se usa la política seleccionada"
+    elif selected or named:
+        text = "catálogo guardado: se usa la política elegida"
     if parts:
         text += f" · {parts}"
     return StageOutcome(

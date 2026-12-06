@@ -121,17 +121,32 @@ def require_permission(perm: str) -> Callable[..., Awaitable[auth.SessionInfo]]:
     return check
 
 
-async def csrf_protect(request: Request, info: CurrentSession) -> None:
-    """For state-changing requests: form field or header must match the session CSRF token."""
+LARGE_FORM_FIELDS = 100_000  # a catalog selection sends up to three fields per item
+
+
+async def _csrf_check(request: Request, info: CurrentSession, max_fields: int) -> None:
     sent = request.headers.get(CSRF_HEADER)
     if sent is None:
-        form = await request.form()
+        # The form is parsed (and cached) here, before the route reads it: the limit that counts
+        # is this one, so routes that post a whole catalog use ``CSRF_LARGE``.
+        form = await request.form(max_fields=max_fields)
         value = form.get(CSRF_FIELD)
         sent = value if isinstance(value, str) else None
     if not sent or not secrets.compare_digest(sent, info.session.csrf_token):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Token CSRF inválido. Recargue la página.")
 
 
+async def csrf_protect(request: Request, info: CurrentSession) -> None:
+    """For state-changing requests: form field or header must match the session CSRF token."""
+    await _csrf_check(request, info, 1000)
+
+
+async def csrf_protect_large(request: Request, info: CurrentSession) -> None:
+    """Same check for the routes that receive a node's or a batch's whole selection."""
+    await _csrf_check(request, info, LARGE_FORM_FIELDS)
+
+
 Admin = Depends(require_role(UserRole.ADMIN))
 Operator = Depends(require_role(UserRole.OPERATOR))
 CSRF = Depends(csrf_protect)
+CSRF_LARGE = Depends(csrf_protect_large)

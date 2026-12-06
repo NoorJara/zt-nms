@@ -19,7 +19,7 @@ from ztnms.core.models import CatalogItem, MonitoredItem, MonitoringPolicy, Node
 from ztnms.modules.discovery import oid_probe
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
-from ztnms.web.deps import CSRF, DB, get_state, require_permission
+from ztnms.web.deps import CSRF_LARGE, DB, LARGE_FORM_FIELDS, get_state, require_permission
 
 Adder = Annotated[auth.SessionInfo, Depends(require_permission("discovery.add_node"))]
 batch_pages = APIRouter()
@@ -33,7 +33,11 @@ LABELS = {
 
 
 async def _form(request: Request) -> dict[str, str]:
-    return {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    return {
+        k: v
+        for k, v in (await request.form(max_fields=LARGE_FORM_FIELDS)).items()
+        if isinstance(v, str)
+    }
 
 
 async def _batch_label(db: Any, batch: str) -> str:
@@ -134,7 +138,7 @@ async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Resp
     )  # fmt: skip
 
 
-@batch_pages.post("/bulk/{batch}/review/apply", dependencies=[CSRF])
+@batch_pages.post("/bulk/{batch}/review/apply", dependencies=[CSRF_LARGE])
 async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Response:
     form = await _form(request)
     flt = batch_review.Filters.of(form)
@@ -173,7 +177,7 @@ async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Res
     return RedirectResponse(f"/m/discovery/bulk/{batch}/results?{q}", status_code=303)
 
 
-@batch_pages.post("/bulk/{batch}/review/save-policy", dependencies=[CSRF])
+@batch_pages.post("/bulk/{batch}/review/save-policy", dependencies=[CSRF_LARGE])
 async def review_save_policy(request: Request, db: DB, info: Adder, batch: str) -> Response:
     """Keep the selection (capabilities and interface criteria) as a reusable monitoring policy
     for future discoveries; optionally bind it to this batch's nodes so their re-discoveries
@@ -209,6 +213,7 @@ async def review_save_policy(request: Request, db: DB, info: Adder, batch: str) 
         bound = bool(form.get("bind"))
         if bound:
             await monpolicy.add_binding(db, policy.id, "lote", batch)
+            await candidates.mark_named(db, batch)
     except monpolicy.MonPolicyError as exc:
         await db.rollback()
         return RedirectResponse(
@@ -228,7 +233,7 @@ async def review_save_policy(request: Request, db: DB, info: Adder, batch: str) 
     )
 
 
-@batch_pages.post("/bulk/{batch}/review/close", dependencies=[CSRF])
+@batch_pages.post("/bulk/{batch}/review/close", dependencies=[CSRF_LARGE])
 async def review_close(request: Request, db: DB, info: Adder, batch: str) -> Response:
     n = await batch_review.close_review(db, batch)
     await audit_action(
@@ -240,7 +245,7 @@ async def review_close(request: Request, db: DB, info: Adder, batch: str) -> Res
     return RedirectResponse(f"/m/discovery/bulk/{batch}/review?closed={n}", status_code=303)
 
 
-@batch_pages.post("/bulk/{batch}/review/retry", dependencies=[CSRF])
+@batch_pages.post("/bulk/{batch}/review/retry", dependencies=[CSRF_LARGE])
 async def review_retry(request: Request, db: DB, info: Adder, batch: str) -> Response:
     """Queue the discovery again for nodes whose discovery failed, was partial or did not finish
     (all of them under the filters, or one node). The batch stays in review: nothing is
@@ -432,7 +437,7 @@ async def _probe_or_404(db: Any, batch: str, probe_id: int) -> Any:
     return probe
 
 
-@batch_pages.post("/bulk/{batch}/oid/probe", dependencies=[CSRF])
+@batch_pages.post("/bulk/{batch}/oid/probe", dependencies=[CSRF_LARGE])
 async def oid_probe_start(request: Request, db: DB, info: Adder, batch: str) -> Response:
     form = await request.form()
     back = _safe_back(batch, str(form.get("back") or ""))
@@ -503,7 +508,7 @@ def _picks(form: Any) -> oid_probe.Selection:
     return oid_probe.parse_selection([str(v) for v in form.getlist("pick")])
 
 
-@batch_pages.post("/bulk/{batch}/oid/{probe_id}/review", dependencies=[CSRF])
+@batch_pages.post("/bulk/{batch}/oid/{probe_id}/review", dependencies=[CSRF_LARGE])
 async def oid_probe_review(
     request: Request, db: DB, info: Adder, batch: str, probe_id: int
 ) -> Response:
@@ -525,7 +530,7 @@ async def oid_probe_review(
     )  # fmt: skip
 
 
-@batch_pages.post("/bulk/{batch}/oid/{probe_id}/apply", dependencies=[CSRF])
+@batch_pages.post("/bulk/{batch}/oid/{probe_id}/apply", dependencies=[CSRF_LARGE])
 async def oid_probe_apply(
     request: Request, db: DB, info: Adder, batch: str, probe_id: int
 ) -> Response:

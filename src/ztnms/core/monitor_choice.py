@@ -2,7 +2,9 @@
 
 A node added with «descubrir y elegir después» carries ``attrs.monitor_choice = "manual"``: no
 automatic path (recommended items, inherited policies) turns anything on, neither after the first
-discovery nor after later ones. Nodes without the mark keep their previous behaviour. A rule the
+discovery nor after later ones. ``"named"`` is the same, except that the policies chosen on purpose
+for that node or its import batch do apply (never the ones of its site, role or vendor). Nodes
+without the mark keep their previous behaviour. A rule the
 operator saves or applies on purpose still works. Activation time of an item is
 ``monitored_item.created_at`` (reset when a stopped item is turned on again).
 """
@@ -15,6 +17,7 @@ from ztnms.core.models import MonitoredItem
 
 KEY = "monitor_choice"
 MANUAL = "manual"
+NAMED = "named"  # only the policies chosen for this node or its batch, nothing inherited
 
 UNSELECTED = "unselected"
 WAITING = "waiting"
@@ -30,6 +33,10 @@ STATE_LABELS = {
 
 def is_manual(attrs: dict[str, Any] | None) -> bool:
     return (attrs or {}).get(KEY) == MANUAL
+
+
+def is_named(attrs: dict[str, Any] | None) -> bool:
+    return (attrs or {}).get(KEY) == NAMED
 
 
 def item_state(mon: MonitoredItem | None) -> str:
