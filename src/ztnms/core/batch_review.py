@@ -138,14 +138,21 @@ def _state(
     return "complete", ""
 
 
-async def nodes(db: AsyncSession, batch: str, flt: Filters | None = None) -> list[BatchNode]:
-    """The nodes of an import batch with how their discovery went (filtered)."""
+async def nodes(
+    db: AsyncSession, batch: str, flt: Filters | None = None, *, node_id: int | None = None
+) -> list[BatchNode]:
+    """The nodes of an import batch (or one node) with how their discovery went (filtered)."""
     rows = list(
         (
             await db.execute(
                 select(Node, Site)
                 .join(Site, Site.id == Node.site_id)
-                .where(Node.attrs["import_batch"].astext == batch, Node.origin != "internal")
+                .where(
+                    Node.id == node_id
+                    if node_id is not None
+                    else Node.attrs["import_batch"].astext == batch,
+                    Node.origin != "internal",
+                )
                 .order_by(Node.id)
             )
         ).all()

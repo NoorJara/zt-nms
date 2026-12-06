@@ -1,5 +1,6 @@
 <section class="card" id="pipeline"{% if pipeline_busy %} hx-get="/inventory/nodes/{{ node.id }}/pipeline" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   <h2>Incorporación {% if pipeline_busy %}<span class="muted small">(en curso…)</span>{% endif %}</h2>
+  <p class="muted small">El detalle de cada etapa es de su última ejecución. Lo monitoreado hoy está en <a href="/inventory/nodes/{{ node.id }}/catalog#monitoreo">el catálogo</a>.</p>
   {% if stages %}
   <table class="table compact">
     <thead><tr><th>Etapa</th><th>Estado</th><th>Detalle</th><th>Intentos</th><th>Duración</th><th>Terminó</th><th></th></tr></thead>

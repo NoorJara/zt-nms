@@ -99,6 +99,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/discovery/nodes/{node_id}/discover"): "node.identify",
     ("POST", "/inventory/nodes/{node_id}/pipeline/retry"): "node.pipeline_retry",
     ("POST", "/inventory/nodes/{node_id}/catalog/{category}"): "catalog.update",
+    ("POST", "/inventory/nodes/{node_id}/selection/apply"): "catalog.update",
     ("POST", "/policies"): "monpolicy.create",
     ("POST", "/policies/{policy_id}"): "monpolicy.update",
     ("POST", "/policies/{policy_id}/delete"): "monpolicy.delete",
@@ -144,6 +145,8 @@ AUDITED: dict[tuple[str, str], str] = {
 }
 # POST routes that change nothing (they take a body too large for a query string).
 READ_ONLY_POST = {
+    # step 2 of the selection only shows what confirming would do
+    ("POST", "/inventory/nodes/{node_id}/selection/review"),
     ("POST", "/m/discovery/legacy"),  # M14 preview of a saved export: writes nothing
     ("POST", "/api/v1/discovery/legacy-preview"),
     ("POST", "/api/v1/mibdb/resolve"),

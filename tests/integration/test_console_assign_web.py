@@ -272,7 +272,7 @@ def test_new_node_with_its_console_in_one_form(settings: Settings) -> None:
             )
             assert res.status_code == 303, res.text
             assert run(_db(settings, _lines))[f"{NET}12"] == (SERVER, 2012, None, "K-NUEVO")
-            ficha = c.get(res.headers["location"]).text
+            ficha = c.get(res.headers["location"].split("/catalog")[0]).text  # the node page
             assert "Pendiente de credencial SAFE" in ficha
     finally:
         run(_db(settings, _wipe))

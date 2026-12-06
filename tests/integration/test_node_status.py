@@ -166,9 +166,7 @@ def test_status_card_values_severity_and_na(settings: Settings) -> None:
 
             for tag in ("bare", "stale"):  # no data / old data / not monitored: N/A, never a zero
                 na = _tiles(c.get(f"/inventory/nodes/{ids[tag]}/status").text)
-                assert na == dict.fromkeys(
-                    ("CPU", "RAM", "Uptime", "Temperatura"), ("na", "N/A")
-                ), tag
+                assert na == {}, tag  # an indicator with nothing to say is not shown
             pool = _tiles(c.get(f"/inventory/nodes/{ids['pool']}/status").text)
             # RAM reported as "used": 75 % of the Cisco pool is the worst of the two pools
             assert pool["RAM"] == ("ok", "75%")

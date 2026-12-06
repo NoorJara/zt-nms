@@ -6,12 +6,13 @@
   {% if next_snmp %}<p class="small">Próxima recolección SNMP elegible según política: {{ next_snmp.strftime('%Y-%m-%d %H:%M:%S') }} UTC. El inicio depende del recolector y sus cupos.</p>{% endif %}
   <p class="muted small">Si el poller no cubre el nodo, la sonda de respaldo consulta sysUpTime cada {{ availability_interval }} s.</p>
   <div class="tiles">
-    {% for t in tiles %}
+    {% for t in tiles if t.state != 'na' %}
     <span class="tile tile-{{ t.state }}" title="{{ t.detail or ('Sin lectura reciente: el dato no existe en este nodo, no está en monitoreo o el poller no lo leyó en los últimos 15 min') }}"{% if t.state == 'na' %} aria-label="{{ t.label }}: no disponible"{% endif %}>
       <span class="tile-n">{{ t.text }}</span><span class="tile-l">{{ t.label }}</span></span>
     {% endfor %}
   </div>
+  {% if tiles and not (tiles | rejectattr('state', 'equalto', 'na') | list) %}<p class="muted small">Sin indicadores de CPU, RAM, temperatura o tiempo en servicio con lecturas recientes en este nodo.</p>{% endif %}
   {% if cov %}<p class="small">Cobertura: <span class="lv lv-{{ cov.level }}">{{ cov.label }}</span> <span class="muted">{{ cov.detail }}</span></p>{% endif %}
-  <p class="muted small">Últimas lecturas del poller (se actualizan solas cada 30 s). «N/A» = ese dato no existe para el nodo o no se está monitoreando;
+  <p class="muted small">Últimas lecturas del poller (se actualizan solas cada 30 s). Solo se muestran los indicadores con lectura;
     <a href="/inventory/nodes/{{ node_id }}/catalog">actívelo en el catálogo</a>. Colores: verde normal, amarillo aviso, rojo crítico.</p>
 </section>

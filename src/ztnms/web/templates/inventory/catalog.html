@@ -3,15 +3,50 @@
 {% block head %}<script src="/static/js/catalog.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>Catálogo de <a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></h1>
+{% if request.query_params.get('added') %}<p class="alert ok" role="status">Nodo agregado.</p>{% endif %}
 {% if request.query_params.get('saved') %}{% set s = request.query_params.get('saved').split('-') %}<p class="alert ok">Guardado: {{ s[0] }} activados, {{ s[1] }} desactivados.</p>{% endif %}
+{% if request.query_params.get('applied') %}{% set s = request.query_params.get('applied').split('-') %}<p class="alert ok" role="status">Confirmado: {{ s[0] }} activados, {{ s[1] }} detenidos, {{ s[2] }} intervalos cambiados.</p>{% endif %}
 <div id="modal"></div>
+<section class="card" id="resultado">
+  <h2>Resultado del descubrimiento</h2>
+  <dl class="kv">
+    <dt>Nombre de inventario</dt><dd class="long-name">{{ node.display_name or '— (sin nombre propio)' }}</dd>
+    <dt>sysName observado (SNMP)</dt><dd class="long-name">{{ node.sys_name or '— (aún no observado)' }}</dd>
+    <dt>IP de gestión</dt><dd>{{ node.mgmt_ip }}</dd>
+    <dt>Equipo identificado</dt><dd>{{ [node.vendor, node.model, node.os, node.os_version] | select | join(' ') or '— (sin identificar)' }}</dd>
+    <dt>Hora</dt><dd>{{ discovery.get('at', '')[:19] | replace('T', ' ') ~ ' UTC' if discovery.get('at') else '—' }}</dd>
+    <dt>Recorrido</dt><dd><span class="lv lv-{{ {'complete': 'ok', 'partial': 'warn', 'failed': 'down', 'pending': 'na'}[summary.state] }}">{{ summary.state_label }}</span> {{ summary.detail }}</dd>
+  </dl>
+  {% if busy %}<p role="status" hx-get="/inventory/nodes/{{ node.id }}/catalog-progress" hx-trigger="every 2s" hx-swap="none"><span class="spinner"></span> Identificando y descubriendo… la página se actualiza al terminar.</p>
+  {% elif summary.counted %}
+  <p><strong>Encontrado: {{ summary.total }} ítems.</strong> Ninguno se consulta periódicamente hasta que esté seleccionado.</p>
+  <p class="row">{% for c, items, instances in summary.counted %}<a class="button-link{% if loop.first %} primary{% endif %}" href="#cat-{{ c.value }}" data-open-category="{{ c.value }}">Elegir entre {{ items }} ítem{{ '' if items == 1 else 's' }} de {{ c.label }}</a> {% endfor %}</p>
+  {% else %}<p class="alert warn">El descubrimiento no encontró ítems que monitorear{% if summary.state != 'complete' %}: quedan pendientes de verificar{% endif %}.</p>{% endif %}
+  <p class="muted small">La disponibilidad del nodo se comprueba aparte (una consulta de sysUpTime), aunque no elija ninguna métrica.</p>
+  {% if summary.gaps or discovery.get('tables') %}
+  <details class="advanced"><summary>Detalle avanzado: capacidades no observadas, tablas SNMP e ítems manuales</summary>
+    {% for kind, title in (('pending', 'Pendiente de verificar'), ('absent', 'No observado tras completar el descubrimiento')) %}
+      {% set rows = summary.gaps | selectattr(2, 'equalto', kind) | list %}
+      {% if rows %}<h3>{{ title }}</h3><p class="small">{% for cat, label, _k in rows %}{{ cat }}: {{ label }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% endfor %}
+    {% if discovery.get('tables') %}<h3>Tablas SNMP consultadas</h3><p class="small">{% for name, res in discovery.tables | dictsort %}<code>{{ name }}</code> {{ {'found': 'con datos', 'absent': 'sin datos'}.get(res, res) }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if 'discovery' in modules and can_manage %}<p><a href="/inventory/nodes/{{ node.id }}#monitor-section">Agregar ítems manuales por OID o comando CLI</a></p>{% endif %}
+  </details>
+  {% endif %}
+</section>
+{% if proposals %}
+<section class="card" id="propuestas">
+  <h2>Políticas guardadas o heredadas (sin aplicar)</h2>
+  <p class="small muted">Usted eligió decidir: esto es lo que cada una activaría hoy. Ninguna se aplica sola.</p>
+  <ul>{% for p in proposals %}<li><strong>{{ p.name }}</strong> — {{ p.origin }}: activaría {{ p['items'] }} ítem{{ '' if p['items'] == 1 else 's' }}.</li>{% endfor %}</ul>
+  <p class="small">Para usar los recomendados, márquelos abajo y confirme; para una política, «Aplicar política».</p>
+</section>
+{% endif %}
 {% if can_manage %}<p><button type="button" hx-get="/policies/apply?scope_type=node&amp;scope_value={{ node.id }}&amp;back={{ request.url.path }}" hx-target="#modal">Aplicar política</button></p>{% endif %}
-<p class="muted">Lo que <strong>este equipo</strong> tiene, según su último discovery{% if discovery.get('at') %} ({{ discovery.at[:19] | replace('T', ' ') }}, {{ discovery.pdus }} PDUs){% endif %}.
-  Modo de la política: <strong>{{ 'activar recomendados automáticamente' if policy.catalog_mode.value == 'auto' else 'preguntar' }}</strong>.
-  Lo activado se consulta desde el poller (M8).</p>
+{% include "inventory/_monitoring_status.html" %}
 {% if discovery.get('incomplete') %}<p class="alert warn">Discovery incompleto: {{ discovery.incomplete }}. Suba el presupuesto en la política si hace falta.</p>{% endif %}
 {% if not categories and not inventory and not alarms %}
-<p class="alert warn">Sin catálogo todavía: el nodo no se ha descubierto (ver «Incorporación» en su ficha).</p>
+{% if not busy %}<p class="alert warn">Sin catálogo todavía: revise «Incorporación» en <a href="/inventory/nodes/{{ node.id }}">la ficha</a>.</p>{% endif %}
 {% else %}
 <form method="get" class="row small quick">
   <input type="hidden" name="category" value="{{ opened }}">
@@ -25,12 +60,11 @@
   <button type="submit">Filtrar</button>
   {% if filters %}<a href="?category={{ opened }}">Quitar filtros</a>{% endif %}
 </form>
+<form method="post" action="/inventory/nodes/{{ node.id }}/selection/review" class="form" id="seleccion">
+<input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
 {% for sec in sections %}{% set c = sec.category %}{% set n = counts[c.value] %}
 <details class="cat" id="cat-{{ c.value }}" data-category="{{ c.value }}"{% if (opened and opened == c.value) or (not opened and loop.first) %} open{% endif %}>
   <summary><strong>{{ c.label }}</strong> <span class="muted small">{{ n.total }} ítems · ★ {{ n.recommended }} · activos {{ n.monitored }}{% if filters and sec.rows | length != 0 %} · mostradas {{ sec.rows | length }} instancia(s){% endif %}</span></summary>
-<form method="post" action="/inventory/nodes/{{ node.id }}/catalog/{{ c.value }}" class="form" data-catalog-form>
-  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <input type="hidden" name="back" value="{{ request.url.path }}?category={{ c.value }}{% for f in filters %}&amp;{{ f }}=1{% endfor %}">
   <section class="card table-wrap">
     <p class="muted small">{{ sec.rows | length }} instancia(s) mostradas{% if filters %} con filtros{% endif %}. Las acciones solo afectan lo mostrado.</p>
     <table class="table compact">
@@ -38,16 +72,16 @@
       <tbody>
       {% for instance, attrs, items in sec.rows %}
       <tr>
-        <td class="nowrap">{{ instance }}
+        <td class="long-name"><strong>{{ instance_label(instance, attrs) }}</strong>
           {% if attrs %}<br><span class="muted small">{% if attrs.get('alias') %}{{ attrs.alias }} · {% endif %}{% if 'up' in attrs %}{{ 'up' if attrs.up else 'down' }}{% endif %}{% if attrs.get('physical') %} · física{% endif %}{% if attrs.get('traffic') %} · tráfico{% endif %}{% if attrs.get('lldp_neighbor') %} · LLDP{% endif %}{% if attrs.get('vendor_name') %}{{ attrs.vendor_name }} {{ attrs.get('part_number') or '' }}{% endif %}</span>{% endif %}
         </td>
         <td>
           {% for item, mon in items %}
           <input type="hidden" name="shown" value="{{ item.id }}">
-          <label class="check item{% if item.recommended %} rec{% endif %}" title="{{ item.oid }} · {{ item.value_type }}{% if item.unit %} · {{ item.unit }}{% endif %}">
+          <label class="check item{% if item.recommended %} rec{% endif %}{% if item.metric_key in fleet %} fleet{% endif %}" title="{{ item.oid }} · {{ item.value_type }}{% if item.unit %} · {{ item.unit }}{% endif %}">
             <input type="checkbox" name="item" value="{{ item.id }}"{% if mon and mon.enabled %} checked{% endif %}{% if not can_manage %} disabled{% endif %}>
             {{ item.metric_key }}{% if item.recommended %} ★{% endif %}{% if item.metric_key in fleet and not (mon and mon.enabled) %} <span class="ai-tag" title="La mayoría de los nodos con el mismo perfil ya lo monitorean">flota</span>{% endif %}
-            {% if mon and mon.last_error %}<span class="lv lv-warn" title="{{ mon.last_error }}">error</span>{% elif mon and mon.last_at %}<strong class="small" title="última lectura {{ mon.last_at.strftime('%H:%M:%S') }} UTC">= {{ mon.last_text or ('%.4g' | format(mon.last_value)) }}</strong>{% endif %}
+            {% set st = state_of(mon) %}<span class="item-state lv lv-{{ {'unselected': 'na', 'waiting': 'warn', 'measuring': 'ok', 'error': 'down'}[st] }}">{{ state_labels[st] }}</span>{% if st == 'measuring' %} <strong class="small" title="última lectura {{ mon.last_at.strftime('%H:%M:%S') }} UTC">= {{ mon.last_text or ('%.4g' | format(mon.last_value)) }}</strong>{% endif %}
             {% if item.attrs.get('value_at_discovery') is not none %}<span class="muted small">{{ item.attrs.value_at_discovery }}{{ ' ' ~ item.unit if item.unit else '' }}</span>{% endif %}
             {% if item.attrs.get('thresholds') %}<span class="muted small">[{% for k, v in item.attrs.thresholds.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}]</span>{% endif %}
             {% if can_manage %}<input class="interval" name="interval_{{ item.id }}" inputmode="numeric" size="5" placeholder="{{ mon.interval_s if mon else item.suggested_interval_s }}" title="intervalo (s) de este ítem">{% endif %}
@@ -60,18 +94,23 @@
     </table>
   </section>
   {% if can_manage %}
-  <div class="row">
-    <label>Intervalo de la categoría (s) <input name="category_interval" inputmode="numeric" size="6" placeholder="{{ policy.interval_for(c.value) }}"></label>
-    <button type="submit" name="action" value="save" class="primary">Guardar selección</button>
-    <button type="submit" name="action" value="recommended">Activar recomendados</button>
-    {% if fleet %}<button type="submit" name="action" value="fleet" title="Los recomendados por el perfil y lo que ya monitorean los nodos similares">Activar recomendados por la flota</button>{% endif %}
-    <button type="submit" name="action" value="all">Activar toda la categoría</button>
-    <button type="submit" name="action" value="none" class="danger">Desactivar la categoría</button>
-  </div>
+  <p class="row small">
+    <button type="button" data-mark="recommended">Marcar recomendados</button>
+    {% if fleet %}<button type="button" data-mark="fleet" title="Los recomendados por el perfil y lo que ya monitorean los nodos similares">Marcar recomendados por la flota</button>{% endif %}
+    <button type="button" data-mark="all">Marcar toda la categoría</button>
+    <button type="button" data-mark="none">Desmarcar la categoría</button>
+    <span class="muted">Marcar no activa nada: falta revisar y confirmar. Intervalo propuesto: el escrito junto a cada ítem.</span>
+  </p>
   {% endif %}
-</form>
 </details>
 {% endfor %}
+{% if can_manage and sections %}
+<div class="card selection-bar" id="barra-seleccion">
+  <span id="seleccion-resumen" role="status" data-found="{{ summary.total }}">Marque los ítems que quiere monitorear.</span>
+  <button type="submit" class="primary">Revisar selección</button>
+</div>
+{% endif %}
+</form>
 {% if inventory %}
 <details class="cat" id="cat-inventory" data-category="inventory"{% if opened == 'inventory' %} open{% endif %}>
   <summary><strong>Inventario (ENTITY)</strong> <span class="muted small">{{ inventory | length }} componente(s) · solo lectura</span></summary>

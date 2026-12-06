@@ -110,7 +110,9 @@ def create_site(
     return int(m.group(1))
 
 
-def add_node(c: TestClient, token: str, ip: str, site_id: int, cred_id: int | None) -> int:
+def add_node(
+    c: TestClient, token: str, ip: str, site_id: int, cred_id: int | None, **extra: str
+) -> int:
     r = c.post(
         "/m/discovery/nodes/new",
         data={
@@ -119,6 +121,7 @@ def add_node(c: TestClient, token: str, ip: str, site_id: int, cred_id: int | No
             "pop": nemo_of(site_id),
             "role": "PE",
             "snmp_credential_id": str(cred_id or ""),
+            **extra,
         },
     )
     assert r.status_code == 303, r.text

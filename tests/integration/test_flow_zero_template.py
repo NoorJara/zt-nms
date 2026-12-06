@@ -88,12 +88,13 @@ def test_add_node_with_a_community_and_see_data(settings: Settings) -> None:
                     "pop": nemo_of(run(site_id())),
                     "role": "acceso",
                     "community": COMMUNITY,
+                    "monitoring": "inherited",  # this flow checks data without a manual choice
                     "csrf_token": csrf,
                 },
             )
             assert r.status_code == 303, r.text
             location = r.headers["location"]
-            node_id = int(location.split("/inventory/nodes/")[1].split("?")[0])
+            node_id = int(location.split("/inventory/nodes/")[1].split("/")[0])
 
             # 2-3. the worker runs the pipeline on its own: identify -> discover -> catalog
             drain(settings, modules=("snmp", "discovery"))

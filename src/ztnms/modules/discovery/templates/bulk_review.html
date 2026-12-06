@@ -33,6 +33,13 @@
 </section>
 <form method="get" id="sel">
   {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <section class="card" id="excepciones">
+    <details{% if skipped %} open{% endif %}>
+      <summary><strong>Excepciones por nodo</strong> <span class="muted small">{{ chosen }} de {{ shown }} nodos del filtro entran en la activación</span></summary>
+      <p class="small muted">Marque los nodos que quiere <strong>dejar fuera</strong>. Para elegir ítem por ítem en un nodo, abra su catálogo.</p>
+      {% for n in shown_nodes[:500] %}<p class="row small"><label class="check"><input type="checkbox" name="skip_{{ n.id }}" value="1"{% if n.id in skipped %} checked{% endif %}> dejar fuera <strong>{{ n.label }}</strong></label> <span class="muted">{{ n.ip }} · {{ n.site }} · {{ states[n.state] }}</span> <a href="/inventory/nodes/{{ n.id }}/catalog">catálogo del nodo</a></p>{% endfor %}
+    </details>
+  </section>
   {% macro rowlink(kind, g, n) %}{% if n %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': kind} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ n }} nodo{{ '' if n == 1 else 's' }}</a>{% else %}—{% endif %}{% endmacro %}
   {% for key, section_label, _cats in sections %}
   {% set rows = by_section[key] %}
@@ -127,10 +134,10 @@
     </details>
     {% endif %}
     {% elif ticked %}<p class="muted small">Pulse «Ver qué se activaría» para ver los números antes de confirmar.</p>
-    {% else %}<p class="muted small">Marque una o varias capacidades. Se activan sobre los {{ shown }} nodos del filtro actual.</p>{% endif %}
+    {% else %}<p class="muted small">Marque una o varias capacidades. Se activan sobre {{ chosen }} nodos (filtro actual menos excepciones).</p>{% endif %}
     <div class="row">
       <button type="submit">Ver qué se activaría</button>
-      <button type="submit" class="primary" formmethod="post" formaction="/m/discovery/bulk/{{ batch }}/review/apply"{% if not plan or not plan.items and not plan.already %} disabled{% endif %}>Confirmar y activar en los {{ shown }} nodos</button>
+      <button type="submit" class="primary" formmethod="post" formaction="/m/discovery/bulk/{{ batch }}/review/apply"{% if not plan or not plan.items and not plan.already %} disabled{% endif %}>{% if plan %}Activar monitoreo de {{ plan['items'] }} ítem{{ '' if plan['items'] == 1 else 's' }} en {{ plan.nodes }} nodo{{ '' if plan.nodes == 1 else 's' }}{% else %}Activar monitoreo{% endif %}</button>
     </div>
     {% if plan %}<input type="hidden" name="expect_items" value="{{ plan.items }}"><input type="hidden" name="expect_nodes" value="{{ plan.nodes }}">{% endif %}
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
@@ -158,7 +165,7 @@
 {% if held %}
 <section class="card">
   <h2>Cerrar la revisión</h2>
-  <p class="small">{{ held }} nodos de este lote esperan su revisión: el discovery guarda su catálogo pero ninguna política activa ítems nuevos por sí sola. Al cerrarla, vuelven a seguir las políticas como cualquier nodo.</p>
+  <p class="small">{{ held }} nodos de este lote esperan su revisión. Cerrarla no activa nada: los nodos creados para que usted elija siguen sin activar recomendados ni políticas heredadas.</p>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/review/close" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Cerrar la revisión del lote</button></form>
 </section>{% endif %}
 {% endblock %}

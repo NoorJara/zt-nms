@@ -14,7 +14,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from ztnms.core import candidates, custom_items, monpolicy
+from ztnms.core import candidates, custom_items, monitor_choice, monpolicy
 from ztnms.core import inventory as inv
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.events import emit, node_ref
@@ -171,7 +171,8 @@ async def discover_stage(ctx: StageContext) -> StageOutcome:
         activated = 0
         if summary["new_item_ids"] and not held:
             only = set(summary["new_item_ids"])
-            activated = await monpolicy.apply_bindings(db, node, only_items=only)
+            if not monitor_choice.is_manual(node.attrs):  # no inherited policy decides for it
+                activated = await monpolicy.apply_bindings(db, node, only_items=only)
             # the categories the node was imported with (every item of them)
             activated += await monpolicy.apply_node_categories(db, node, only_items=only)
         # the OID items defined for this node's import batch (only where the catalog has a gap)
@@ -279,13 +280,19 @@ async def catalog_stage(ctx: StageContext) -> StageOutcome:
         selected = bool((node.attrs or {}).get("named_policy_selection")) and bool(
             await monpolicy.bindings_for_node(db, node)
         )
-        created = 0 if held or selected else await activate(db, node.id, ctx.policy)
+        manual = monitor_choice.is_manual(node.attrs)
+        created = 0 if held or selected or manual else await activate(db, node.id, ctx.policy)
         counts = await catalog_counts(db, node.id)
         await db.commit()
     mode = ctx.policy.catalog_mode.value
     parts = ", ".join(f"{k} {v['total']}" for k, v in sorted(counts.items()) if v["total"])
-    text = f"modo {'automático' if mode == 'auto' else 'preguntar'}: {created} activados"
-    if held:
+    auto = "automático" if mode == "auto" else "preguntar"
+    text = f"modo {auto}: en esta incorporación se activaron {created} ítems nuevos"
+    if manual:
+        text = (
+            "catálogo guardado: usted elige qué monitorear; en esta incorporación no se activó nada"
+        )
+    elif held:
         text = "catálogo guardado: a la espera de revisión, nada nuevo se activa"
     elif selected:
         text = "catálogo guardado: se usa la política seleccionada"

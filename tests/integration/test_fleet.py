@@ -93,7 +93,7 @@ def test_the_catalog_marks_fleet_items_and_activates_them_on_request(settings: S
         page = client.get(f"/inventory/nodes/{node_id}/catalog?category=base")
         assert page.status_code == 200
         assert 'title="La mayoría de los nodos con el mismo perfil' in page.text
-        assert "Activar recomendados por la flota" in page.text
+        assert "Marcar recomendados por la flota" in page.text
         saved = client.post(
             f"/inventory/nodes/{node_id}/catalog/base",
             data={

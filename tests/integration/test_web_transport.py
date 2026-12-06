@@ -68,7 +68,7 @@ def test_radio_category_in_catalog_and_policies(web: TestClient, settings: Setti
     admin = login(web, make_user(settings, UserRole.ADMIN))
     cred = create_credential(web, admin, f"{PREFIX}tn", version="v2c", community="zt-ericsson")
     site = create_site(web, admin, f"{PREFIX}Sitio radio", cred)
-    node = add_node(web, admin, "172.31.10.23", site, None)
+    node = add_node(web, admin, "172.31.10.23", site, None, monitoring="inherited")
 
     # the catalog shows the radio group, with its counter, the stars and select-all
     assert run(_catalog(settings, node)).get("transport_radio") == 23

@@ -191,7 +191,7 @@ def test_add_a_node_registering_a_new_console_server(settings: Settings) -> None
             res = c.post("/m/discovery/nodes/new", data={**data, "csrf_token": token})
             assert res.status_code == 303, res.text
             assert run(_db(settings, _lines))[f"{NET}20"] == (NEW_HOST, 2001, None, None)
-            ficha = c.get(res.headers["location"]).text
+            ficha = c.get(res.headers["location"].split("/catalog")[0]).text  # the node page
             assert f"{NEW_HOST}:2001" in ficha
     finally:
         run(_db(settings, _clean))

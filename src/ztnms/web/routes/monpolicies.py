@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
-from ztnms.core import auth
+from ztnms.core import auth, monitor_choice
 from ztnms.core import monpolicy as mp
 from ztnms.core import policy as pol
 from ztnms.core.logging import get_logger
@@ -290,6 +290,14 @@ async def apply(request: Request, db: DB, info: Manager) -> Response:
                     and not attrs.get("import_batch")
                     and attrs.pop("import_review", None)
                 ):
+                    node.attrs = attrs
+        if scope_type in ("node", "nodes") and ids:
+            chosen = select(Node).where(Node.id.in_(ids)).order_by(Node.id).with_for_update()
+            for node in await db.scalars(chosen):
+                if monitor_choice.is_manual(node.attrs):
+                    attrs = dict(node.attrs or {})
+                    attrs.pop(monitor_choice.KEY, None)
+                    attrs["named_policy_selection"] = True  # the policy, not «recommended»
                     node.attrs = attrs
         if scope_type == "nodes":
             for node_id in ids:

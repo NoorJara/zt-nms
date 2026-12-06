@@ -52,6 +52,11 @@ def _cli_installed(request: Request) -> bool:
     return "cli" in get_state(request).modules.names
 
 
+def _skipped(data: Any) -> set[int]:
+    """Nodes the operator left out of this activation (``skip_<id>``)."""
+    return {int(k[5:]) for k in data if k.startswith("skip_") and k[5:].isdigit()}
+
+
 @batch_pages.get("/bulk/{batch}/review")
 async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Response:
     qp = request.query_params
@@ -66,7 +71,9 @@ async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Resp
     if policy_id.isdigit() and not ticked:
         ticked = batch_review.selection_from_policy(await monpolicy.rules_of(db, int(policy_id)))
     sel = batch_review.selection_from_form(ticked)
-    plan = await batch_review.plan(db, sel, [n.id for n in shown]) if sel else None
+    skipped = _skipped(qp)
+    chosen = [n.id for n in shown if n.id not in skipped]
+    plan = await batch_review.plan(db, sel, chosen) if sel else None
     iface_rows, iface_total = (
         await batch_review.interface_rows(db, plan) if plan is not None else ([], 0)
     )
@@ -101,6 +108,9 @@ async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Resp
         counts=batch_review.counts(everything),
         total=len(everything),
         shown=len(shown),
+        shown_nodes=shown,
+        skipped=skipped,
+        chosen=len(chosen),
         sections=batch_review.SECTIONS,
         by_section=by_section,
         others=others,
@@ -130,21 +140,23 @@ async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Res
     flt = batch_review.Filters.of(form)
     shown = await batch_review.nodes(db, batch, flt)
     sel = batch_review.selection_from_form(form)
-    back = {**flt.query(), **sel.query()}
+    skipped = _skipped(form)
+    back = {**flt.query(), **sel.query(), **{f"skip_{i}": "1" for i in sorted(skipped)}}
     if not sel:
         return RedirectResponse(
             f"/m/discovery/bulk/{batch}/review?{urlencode(flt.query())}", status_code=303
         )
     # Confirming is a second step: what the operator saw (items and nodes) must still be what
     # would happen, or the screen is shown again with the new numbers.
-    plan = await batch_review.plan(db, sel, [n.id for n in shown])
+    chosen = [n.id for n in shown if n.id not in skipped]
+    plan = await batch_review.plan(db, sel, chosen)
     seen = (form.get("expect_items", ""), form.get("expect_nodes", ""))
     if seen != (str(plan.items), str(plan.nodes)):
         return RedirectResponse(
             f"/m/discovery/bulk/{batch}/review?{urlencode({**back, 'stale': '1'})}", status_code=303
         )
     # nothing to activate yet (the import job has not created the nodes): said, and audited as 0
-    done = await batch_review.apply(db, sel, [n.id for n in shown], user_id=info.user.id)
+    done = await batch_review.apply(db, sel, chosen, user_id=info.user.id)
     await audit_action(
         request, db, "batch.activate", object_type="candidate_batch", object_id=batch,
         summary=f"Lote: {done.to_activate} ítems activados en {plan.nodes} nodos "
@@ -152,7 +164,7 @@ async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Res
         after={"items": done.to_activate, "already": done.already, "nodes": plan.nodes,
                "intervals_s": {str(k): v for k, v in plan.intervals.items()},
                "capabilities": sorted(sel.fields()), "interfaces": sel.iface,
-               "filters": flt.query()},
+               "filters": flt.query(), "excluded_nodes": sorted(skipped)},
     )  # fmt: skip
     await db.commit()
     if not shown:

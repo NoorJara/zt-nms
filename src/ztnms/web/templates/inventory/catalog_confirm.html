@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Confirmar monitoreo — {{ node.label }}{% endblock %}
+{% block content %}
+<h1>Confirmar monitoreo de {{ node.label }}</h1>
+<p>{{ node.mgmt_ip }} · <strong>{{ found }}</strong> ítems encontrados · <strong>{{ chosen }}</strong> elegidos.</p>
+{% for key, title in (('start', 'Se activan'), ('stop', 'Se detienen'), ('retime', 'Cambian de intervalo'), ('keep', 'Siguen igual')) %}
+{% if plan[key] %}
+<section class="card table-wrap"><h2>{{ title }}: {{ plan[key] | length }}</h2>
+  <table class="table compact"><thead><tr><th>Instancia</th><th>Ítem</th><th>Intervalo</th></tr></thead>
+  <tbody>{% for r in plan[key][:300] %}<tr><td class="long-name">{{ r.label }}</td><td>{{ r.item.metric_key }}</td><td>{{ r.interval }} s</td></tr>{% endfor %}</tbody></table>
+  {% if plan[key] | length > 300 %}<p class="small muted">Se muestran 300 de {{ plan[key] | length }}.</p>{% endif %}
+</section>
+{% endif %}
+{% endfor %}
+{% set n = plan.start | length %}
+{% if plan.start or plan.stop or plan.retime %}
+<form method="post" action="/inventory/nodes/{{ node.id }}/selection/apply" class="row">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  {% for key in ('start', 'stop', 'retime') %}{% for r in plan[key] %}<input type="hidden" name="{{ key }}" value="{{ r.item.id }}">{% if key != 'stop' %}<input type="hidden" name="interval_{{ r.item.id }}" value="{{ r.interval }}">{% endif %}{% endfor %}{% endfor %}
+  <button type="submit" class="primary">{% if n %}Activar monitoreo de {{ n }} ítem{{ '' if n == 1 else 's' }}{% if plan.stop %} y detener {{ plan.stop | length }}{% endif %}{% elif plan.stop %}Detener monitoreo de {{ plan.stop | length }} ítem{{ '' if plan.stop | length == 1 else 's' }}{% else %}Cambiar el intervalo{% endif %}</button>
+  <a class="button-link" href="/inventory/nodes/{{ node.id }}/catalog">Volver sin cambios</a>
+</form>
+{% else %}
+<p class="alert warn">No hay cambios que confirmar.</p><p><a class="button-link" href="/inventory/nodes/{{ node.id }}/catalog">Volver al catálogo</a></p>
+{% endif %}
+{% endblock %}

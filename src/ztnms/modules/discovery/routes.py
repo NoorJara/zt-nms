@@ -17,6 +17,7 @@ from ztnms.core import (
     custom_items,
     import_jobs,
     import_template,
+    monitor_choice,
     monpolicy,
     node_update,
     pipeline,
@@ -25,6 +26,7 @@ from ztnms.core import (
 )
 from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
+from ztnms.core import policy as pol
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import (
@@ -32,6 +34,7 @@ from ztnms.core.models import (
     ConsoleServer,
     ImportUpload,
     MonitoringPolicy,
+    MonitoringPolicyBinding,
     Node,
     NodeCandidate,
     Site,
@@ -121,9 +124,32 @@ async def _form_page(
         cli_options=cli_options,
         vendors=await _vendors(),
         policies=list(await db.scalars(select(MonitoringPolicy).order_by(MonitoringPolicy.name))),
+        inherited=await _inherited(db),
         status_code=status_code,
         **ctx,
     )
+
+
+async def _inherited(db: Any) -> dict[str, Any]:
+    """What «aplicar lo heredado» would follow, for the add-node form."""
+    stored = await pol.get_policy(db, pol.Scope.GLOBAL)
+    saved = (stored.settings or {}).get("catalog_mode") if stored else None
+    rows = await db.execute(
+        select(
+            MonitoringPolicy.name,
+            MonitoringPolicyBinding.scope_type,
+            MonitoringPolicyBinding.scope_value,
+        )
+        .join(MonitoringPolicyBinding, MonitoringPolicyBinding.policy_id == MonitoringPolicy.id)
+        .where(MonitoringPolicyBinding.scope_type.in_(("pop", "role", "vendor")))
+        .order_by(MonitoringPolicy.name)
+        .limit(20)
+    )
+    return {
+        "mode": saved or pol.BUILTIN["catalog_mode"],
+        "origin": "política global" if saved else "de fábrica",
+        "bindings": [tuple(r) for r in rows.all()],
+    }
 
 
 async def _resolve_pop(db: Any, form: dict[str, str]) -> int:
@@ -336,14 +362,23 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 hint_model=form.get("hint_model"),
                 display_name=form.get("display_name"),
             )
+            # Who decides what is monitored: the operator, after the discovery (default), or a
+            # policy chosen on purpose. Older clients sent only policy_id/apply_policy.
             policy_id = _opt_int(form.get("policy_id"))
-            if policy_id is not None:
+            choice = form.get("monitoring") or (
+                "policy" if policy_id is not None and form.get("apply_policy") == "1" else "later"
+            )
+            if choice not in ("later", "inherited", "policy"):
+                raise inv.InventoryError("Elija qué hacer con el monitoreo.")
+            if choice == "policy" and policy_id is None:
+                raise inv.InventoryError("Elija la política guardada que quiere aplicar.")
+            if choice == "later":
+                node.attrs = {**(node.attrs or {}), monitor_choice.KEY: monitor_choice.MANUAL}
+            elif choice == "policy" and policy_id is not None:
                 if await db.get(MonitoringPolicy, policy_id) is None:
                     raise inv.InventoryError("La política elegida ya no existe.")
                 await monpolicy.add_binding(db, policy_id, "node", str(node.id))
                 node.attrs = {**(node.attrs or {}), "named_policy_selection": True}
-                if form.get("apply_policy") != "1":
-                    node.attrs = {**(node.attrs or {}), "import_review": True}
             if any(cli_ids):
                 await cli_credentials.set_chain(db, "node", node.id, cli_ids)
             console_audits = await _new_console(request, db, info, node, form)
@@ -370,7 +405,10 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
         )
     await db.commit()
     log.info("node_added", by=info.user.id, node_id=node.id, stages=queued)
-    return RedirectResponse(f"/inventory/nodes/{node.id}?added=1", status_code=303)
+    where = f"/inventory/nodes/{node.id}"
+    return RedirectResponse(
+        f"{where}/catalog?added=1" if queued else f"{where}?added=1", status_code=303
+    )
 
 
 @pages.post("/nodes/{node_id}/identify", dependencies=[CSRF])
@@ -1664,6 +1702,8 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
         review = True
     if review:
         await candidates.mark_review(db, batch)
+    if action != "policy":
+        await candidates.mark_manual(db, batch)
     # an import can be thousands of rows: the worker runs it in the background
     try:
         job = await import_jobs.create_job(db, batch, user_id=info.user.id, discover=discover)

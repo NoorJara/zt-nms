@@ -16,6 +16,9 @@
         <input id="new-node-site" name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
         <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
       </label>
+      <label>Nombre del nodo <span class="muted small">(opcional)</span>
+        <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="vacío: sysName del equipo">
+      </label>
       <label>Tipo de nodo
         <select name="tipo_nodo"><option value="">(sin tipo)</option>{% for t in node_types %}<option value="{{ t.code }}"{% if form.get('tipo_nodo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select>
       </label>
@@ -112,15 +115,10 @@
       <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe la credencial SAFE (en claro si la línea es Telnet). Sin credencial la línea queda «Pendiente de credencial SAFE» y no se abre.{% if not can_console_name %} Solo un administrador registra servidores nuevos.{% endif %}</p>
     </details>
     {% endif %}
-    <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('display_name') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
-      <summary>Avanzado: nombre, credencial SNMP de respaldo y pistas de fabricante/modelo</summary>
+    <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
+      <summary>Avanzado: credencial SNMP de respaldo y pistas de fabricante/modelo</summary>
       <div class="row">
         {{ credential_picker('snmp', 'snmp_credential_alt_id', 'Credencial SNMP de respaldo', credentials, form.get('snmp_credential_alt_id'), '(ninguna)') }}
-      </div>
-      <div class="row">
-      <label>Nombre <span class="muted small">(opcional; si lo deja vacío se usa el sysName del equipo)</span>
-        <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="CSG-0000-XX-LUGAR-ZM982">
-      </label>
       </div>
     <div class="row">
       <label>Pista de vendor <span class="muted small">(opcional)</span>
@@ -137,11 +135,16 @@
     <div class="row">
       <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">Probar credenciales</button>
       <span id="test-busy" class="htmx-indicator muted small">probando…</span>
-      <fieldset>
-        <legend>Política de monitoreo</legend>
+      <fieldset id="que-monitorear">
+        <legend>Qué monitorear</legend>
+        {% set choice = form.get('monitoring') or ('policy' if form.get('apply_policy') == '1' else 'later') %}
+        <label class="check"><input type="radio" name="monitoring" value="later"{% if choice == 'later' %} checked{% endif %}> <strong>Descubrir y elegir después</strong></label>
+        <p class="muted small">Identifica y descubre el equipo y lo lleva a su catálogo. Nada se consulta periódicamente hasta que usted lo confirme.</p>
+        <label class="check"><input type="radio" name="monitoring" value="inherited"{% if choice == 'inherited' %} checked{% endif %}> Aplicar automáticamente lo heredado</label>
+        <p class="muted small">Modo de catálogo global: <strong>{{ 'activar recomendados' if inherited.mode == 'auto' else 'preguntar (no activa recomendados)' }}</strong> (origen: {{ inherited.origin }}); un sitio o rol puede cambiarlo.
+          {% if inherited.bindings %}Además, según sitio, rol o vendor: {% for name, scope, value in inherited.bindings %}«{{ name }}» ({{ scope }} {{ value }}){{ ', ' if not loop.last }}{% endfor %}.{% else %}No hay políticas asociadas a sitios, roles ni vendors.{% endif %}</p>
+        <label class="check"><input type="radio" name="monitoring" value="policy"{% if choice == 'policy' %} checked{% endif %}> Aplicar automáticamente una política guardada</label>
         {{ monitoring_picker(policies, form.get("policy_id") if form is defined else none) }}
-        <label class="check"><input type="checkbox" name="apply_policy" value="1"{% if form is defined and form.get('apply_policy') == '1' %} checked{% endif %}> Aplicar automáticamente la política elegida tras discovery</label>
-        <p class="muted small">Sin confirmación, revise qué activar desde la ficha del nodo.</p>
       </fieldset>
       <button type="submit" class="primary">Agregar e incorporar</button>
     </div>

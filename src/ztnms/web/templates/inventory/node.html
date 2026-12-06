@@ -14,6 +14,8 @@
 {% if node.last_error %}<p class="alert error" role="alert">{{ node.last_error }}</p>{% endif %}
 <section class="card">
   <dl class="kv">
+    <dt>Nombre de inventario</dt><dd class="long-name" id="nombre-inventario">{{ node.display_name or '— (sin nombre propio)' }}</dd>
+    <dt>sysName observado (SNMP)</dt><dd class="long-name" id="nombre-sysname">{{ node.sys_name or '— (aún no observado)' }}</dd>
     <dt>IP de gestión</dt><dd>{{ node.mgmt_ip }}</dd>
     <dt>Sitio</dt><dd><a href="/inventory/nodes?site={{ site.id }}">{{ site.name }}</a></dd>
     <dt>Rol</dt><dd>{{ node.role }}</dd>

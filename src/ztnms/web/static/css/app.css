@@ -718,3 +718,16 @@ section.card form.row label { min-width: 0; max-width: 100%; }
 .long-name, .long-name strong, #node-label { overflow-wrap: anywhere; }
 /* a 255 character name must not push the other columns out of sight */
 .table td.name-cell { max-width: 16rem; overflow-wrap: anywhere; }
+
+/* Catalog selection: nothing is saved until confirmed. */
+.selection-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .75rem;
+  align-items: center; justify-content: space-between; }
+.item-state { white-space: nowrap; }
+#monitoreo .table td, #resultado .kv dd { overflow-wrap: anywhere; }
+@media (max-width: 48rem) {
+  #monitoreo table, #monitoreo tbody, #monitoreo tr, #monitoreo td { display: block; width: 100%; }
+  #monitoreo thead { display: none; }
+  #monitoreo td::before { content: attr(data-label) ": "; font-weight: 600; }
+  #seleccion table, #seleccion tbody, #seleccion tr, #seleccion td { display: block; width: 100%; }
+  #seleccion td.nowrap { white-space: normal; }
+}

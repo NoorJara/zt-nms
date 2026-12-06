@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from tests.integration.test_excel_import import _drain_jobs
+from tests.integration.test_node_update import _confirm, _flow
 from tests.integration.test_web_bulk import (  # noqa: F401 - fixtures
     COMMUNITY,
     _ip,
@@ -17,6 +18,7 @@ from tests.integration.test_web_bulk import (  # noqa: F401 - fixtures
 )
 from tests.integration.test_web_discovery import create_credential, create_site
 from tests.integration.webtools import PREFIX, drain, login, make_user, run
+from ztnms.core import monitor_choice
 from ztnms.core.config import Settings
 from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import CatalogItem, MonitoredItem, Node
@@ -298,3 +300,78 @@ async def _set_ssh(settings: Settings, node_id: int) -> None:
             await db.commit()
     finally:
         await engine.dispose()
+
+
+async def _per_node(settings: Settings, ips: list[str]) -> dict[str, tuple[str | None, bool, int]]:
+    """ip -> (inventory name, operator decides, enabled items)."""
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            out = {}
+            for node in await db.scalars(select(Node).where(func.host(Node.mgmt_ip).in_(ips))):
+                n = await db.scalar(
+                    select(func.count())
+                    .select_from(MonitoredItem)
+                    .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+                    .where(CatalogItem.node_id == node.id, MonitoredItem.enabled)
+                )
+                out[str(node.mgmt_ip)] = (
+                    node.display_name,
+                    monitor_choice.is_manual(node.attrs),
+                    int(n or 0),
+                )
+            return out
+    finally:
+        await engine.dispose()
+
+
+def test_mixed_batch_with_a_node_left_out_repeat_and_rediscovery(
+    web: TestClient, settings: Settings, fifty_nodes: None
+) -> None:
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    for i in range(4, 6):
+        create_credential(
+            web, token, f"{PREFIX}rv-{i:02d}", version="v2c", community=f"{COMMUNITY}-{i:02d}"
+        )
+    site = f"{PREFIX}Sitio mixto"
+    create_site(web, token, site)
+    batch = _import(web, token, settings, [4, 5], site, "review").split("|")[0]
+    ips = [_ip(4), _ip(5)]
+    run(_queue_discovery(settings, run(_site_of(settings, ips))))
+    drain(settings)
+    before = run(_per_node(settings, ips))
+    assert before == {ips[0]: ("rv-04", True, 0), ips[1]: ("rv-05", True, 0)}
+
+    base = f"/m/discovery/bulk/{batch}/review"
+    page = web.get(base).text
+    ids = [int(i) for i in re.findall(r'name="skip_(\d+)"', page)]
+    assert len(ids) == 2
+    assert 'name="cap_interfaces__estado"' in page
+    chosen = {"cap_interfaces__estado": "1", f"skip_{ids[1]}": "1"}
+    preview = web.get(base, params=chosen).text
+    expected = re.search(r'name="expect_items" value="(\d+)"', preview)
+    assert expected
+    assert int(expected.group(1)) > 0
+    assert 'name="expect_nodes" value="1"' in preview
+    assert f"Activar monitoreo de {expected.group(1)} ítem" in preview
+    form = {"csrf_token": token, **chosen, "expect_items": expected.group(1), "expect_nodes": "1"}
+    assert web.post(f"{base}/apply", data=form).status_code == 303
+    after = run(_per_node(settings, ips))
+    assert after[ips[0]][2] == int(expected.group(1))
+    assert after[ips[1]][2] == 0
+    web.post(f"{base}/apply", data=form)  # the same confirmation again: nothing is duplicated
+    assert run(_per_node(settings, ips)) == after
+
+    web.post(f"{base}/close", data={"csrf_token": token})
+    run(_queue_discovery(settings, run(_site_of(settings, ips))))
+    drain(settings)
+    assert run(_per_node(settings, ips)) == after  # names and choices survive, nothing new
+
+    # «Actualizar nodos existentes»: a new name keeps what was chosen
+    update, preview = _flow(web, token, f"ip_gestion,nodo_nuevo\n{ips[0]},rv-renombrado", ["name"])
+    assert update, preview
+    assert _confirm(web, update, preview).status_code == 303
+    run(_drain_jobs(settings))
+    drain(settings)
+    renamed = run(_per_node(settings, ips))[ips[0]]
+    assert renamed == ("rv-renombrado", True, after[ips[0]][2])

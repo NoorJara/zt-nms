@@ -133,8 +133,8 @@ def test_the_node_forms_ask_for_ip_pop_role_and_snmp_and_hide_the_rest(
     start = html.index("<summary>Avanzado")
     end = html.index("</details>", start)
     advanced = html[start:end]
+    assert 'name="display_name"' in html[:start]  # the name is asked up front, by IP and site
     for field in (
-        'name="display_name"',
         'name="snmp_credential_alt_id"',
         'name="hint_vendor"',
         'name="hint_model"',

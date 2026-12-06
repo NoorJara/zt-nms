@@ -1,0 +1,20 @@
+<section class="card table-wrap" id="monitoreo"{% if mon_status.waiting %} hx-get="/inventory/nodes/{{ node.id }}/monitoring-status" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+  <h2>Monitoreo elegido ahora</h2>
+  <p><strong>{{ mon_status.rows | length }}</strong> seleccionados · {{ mon_status.measuring }} midiendo · {{ mon_status.waiting }} esperando primera muestra · {{ mon_status.errors }} con error de lectura · {{ mon_status.unselected }} sin seleccionar.</p>
+  {% if mon_status.rows %}
+  <table class="table compact">
+    <thead><tr><th>Instancia</th><th>Ítem</th><th>Estado</th><th>Valor</th><th>Hora (UTC)</th><th>Intervalo</th><th>Activado</th></tr></thead>
+    <tbody>{% for r in mon_status.rows[:200] %}
+    <tr>
+      <td class="long-name" data-label="Instancia"><a href="/inventory/nodes/{{ node.id }}/data/instance?category={{ r.item.category }}&amp;instance={{ r.item.instance | urlencode }}&amp;range=1h">{{ r.label }}</a></td>
+      <td data-label="Ítem">{{ r.item.metric_key }}</td>
+      <td data-label="Estado"><span class="lv lv-{{ {'waiting': 'warn', 'measuring': 'ok', 'error': 'down'}[r.state] }}">{{ state_labels[r.state] }}</span>{% if r.state == 'error' %}<br><span class="small">{{ r.mon.last_error }}</span>{% endif %}</td>
+      <td data-label="Valor">{{ r.value if r.value is not none else '—' }}</td>
+      <td data-label="Hora" class="small">{{ r.mon.last_at.strftime('%Y-%m-%d %H:%M:%S') if r.state == 'measuring' else '—' }}</td>
+      <td data-label="Intervalo">{{ r.mon.interval_s }} s</td>
+      <td data-label="Activado" class="small">{{ r.origin }}{% if r.user %} ({{ r.user }}){% endif %} · {{ r.mon.created_at.strftime('%Y-%m-%d %H:%M:%S') if r.mon.created_at else 'fecha no registrada' }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% if mon_status.rows | length > 200 %}<p class="small muted">Se muestran 200; el resto en «Ver datos recolectados».</p>{% endif %}
+  {% endif %}
+</section>

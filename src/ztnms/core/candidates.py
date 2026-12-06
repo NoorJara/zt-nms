@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import audit, monpolicy, nemonico_rules, pops
+from ztnms.core import audit, monitor_choice, monpolicy, nemonico_rules, pops
 from ztnms.core import cli_credentials as pool
 from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
@@ -1081,6 +1081,18 @@ async def drop_batch_drafts(db: AsyncSession, batch: str) -> int:
     return int(res.rowcount or 0)  # type: ignore[attr-defined]
 
 
+async def mark_manual(db: AsyncSession, batch: str) -> None:
+    """The new nodes of this batch wait for the operator's choice, also after the review closes:
+    no recommended item or inherited policy turns itself on (``core.monitor_choice``)."""
+    await db.execute(
+        text(
+            "UPDATE node_candidate SET data = data || CAST(:patch AS jsonb) "
+            "WHERE batch = :b AND status = 'pending' AND coalesce(data->>'action', '') <> 'update'"
+        ),
+        {"patch": '{"manual": true}', "b": batch},
+    )
+
+
 def review_holds(node_attrs: dict[str, Any] | None) -> bool:
     """Does this node wait for its batch review? Every automatic activation checks this."""
     return bool((node_attrs or {}).get("import_review"))
@@ -1094,6 +1106,8 @@ async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batc
     attrs["import_batch"] = batch
     if data.get("policy_id"):
         attrs["named_policy_selection"] = True
+    if data.get("manual"):
+        attrs[monitor_choice.KEY] = monitor_choice.MANUAL
     if data.get("review"):
         attrs["import_review"] = True
     if data.get("rules"):
