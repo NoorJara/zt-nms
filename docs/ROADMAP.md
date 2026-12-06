@@ -11,6 +11,24 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
+### Ronda de presentación del vecino BGP (2026-12-06, `bf37126`, sin migración)
+
+`:8501` sirve ahora `bf37126` (`0cc2f42` más esta ronda; datos conservados). Ficha: «Ver y elegir los 2 vecinos BGP» y la lista
+de vecinos con su estado. Detalle del vecino: nodo, IP, AS remoto, último estado, fecha y hora en UTC, intervalo, historial de
+estados con leyenda, períodos «sin muestras» distintos de los estados, un punto si hay una sola lectura y tabla de muestras.
+«Agregar ítem» por OID o CLI quedó en «Avanzado»; hoy **crea el ítem y lo pone en monitoreo en el mismo envío, sin revisión**
+(prueba propia). Pruebas relacionadas 862 pasadas y 5 nuevas; **suite completa y revisiones de Codex y Antigravity sin ejecutar
+sobre `bf37126`**.
+
+**Bloqueantes conocidos, sin corregir** (detalle en los grupos A y B):
+
+1. **Políticas:** elegir una política en el alta o en un lote también aplica las heredadas de sitio, rol y fabricante, y la
+   política guardada desde el lote no se aplica a nodos manuales.
+2. **Catálogos grandes:** revisar o confirmar la selección da HTTP 400 sobre 1000 campos (≈334 ítems marcados o ≈500 mostrados).
+
+Límite del historial: solo se guardan los cambios de estado, así que un corte entre dos cambios no se ve; únicamente se detecta el
+tiempo antes de la primera lectura y después de la última.
+
 ### Resumen de una página
 
 **Etapa:** revisión visual del flujo principal (Zero-Template). No hay candidata de ese código ni aprobación de los revisores.

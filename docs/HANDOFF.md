@@ -7,6 +7,15 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — vecino BGP presentable (2026-12-06, `bf37126`, sin migración)
+
+Sobre `0cc2f42`. Capturas en `dist/proofs/ux/web/shots/` (`presentacion-*`, escritorio y móvil, sin desborde horizontal). Datos
+sintéticos: `BGP-REVISION` (`.18`, del usuario, sin tocar), `BGP-DEMO` con **dos cambios de estado inyectados en SQL** (idle de
+14:18 a 14:58 UTC) para mostrar el historial, y `BGP-PUNTO` (`.119`) creado por la web para el caso de una sola lectura.
+Al recrear los contenedores en `:8501` se perdió su conexión a la red del laboratorio; se reconectó a mano
+(`docker network connect zt-lab-sim`) y hubo unos minutos sin muestras.
+Pruebas: 862 relacionadas y 5 nuevas (`tests/integration/test_peer_detail.py`); suite completa y revisiones **pendientes**.
+
 ## RONDA — flujo principal: el operador elige qué monitorear (2026-12-05, `0cc2f42`, sin migración)
 
 Cambios `d1ef006`, `6cbcf2c`, `0cc2f42` sobre `01f0f64`. Suite en base limpia sobre `0cc2f42`: **1714 pasadas, 0 fallidas,
