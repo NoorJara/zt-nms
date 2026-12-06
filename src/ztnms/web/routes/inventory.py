@@ -32,7 +32,16 @@ from ztnms.core.catalog import catalog_counts
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.logging import get_logger
-from ztnms.core.models import CatalogItem, CliCredential, Node, NodeStage, Site, SnmpCredential
+from ztnms.core.models import (
+    CatalogItem,
+    CliCredential,
+    MonitoredItem,
+    Node,
+    NodeComponent,
+    NodeStage,
+    Site,
+    SnmpCredential,
+)
 from ztnms.core.roles import UserRole
 from ztnms.modules.poller.runner import next_snmp_release
 from ztnms.web.app import render
@@ -880,6 +889,35 @@ def _rediscovery_text(policy: pol.EffectivePolicy, settings: Settings) -> str:
     return f"{seconds // 3600} h" if seconds % 3600 == 0 else f"{seconds} s"
 
 
+async def _bgp_peers(db: DB, node_id: int) -> list[dict[str, Any]]:
+    """BGP neighbours the discovery found on this node, with how each one is monitored."""
+    from ztnms.core import monitor_choice
+
+    res = await db.execute(
+        select(CatalogItem, MonitoredItem, NodeComponent)
+        .outerjoin(MonitoredItem, MonitoredItem.catalog_item_id == CatalogItem.id)
+        .outerjoin(NodeComponent, NodeComponent.id == CatalogItem.component_id)
+        .where(
+            CatalogItem.node_id == node_id,
+            CatalogItem.metric_key == "bgp.peer_state",
+            CatalogItem.gone_at.is_(None),
+        )
+        .order_by(CatalogItem.instance)
+    )
+    out = []
+    for item, mon, comp in res:
+        state = monitor_choice.item_state(mon)
+        out.append({
+            "ip": item.instance,
+            "remote_as": (comp.attrs or {}).get("remote_as") if comp else None,
+            "category": item.category,
+            "state": state,
+            "label": monitor_choice.STATE_LABELS[state],
+            "value": mon.last_text if mon and state == "measuring" else None,
+        })  # fmt: skip
+    return out
+
+
 @router.get("/nodes/{node_id}")
 async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> Response:
     node = await db.get(Node, node_id)
@@ -929,6 +967,8 @@ async def node_detail(request: Request, db: DB, info: Viewer, node_id: int) -> R
         effective=effective,
         policy=eff_policy,
         catalog_counts=await catalog_counts(db, node_id),
+        bgp_peers=await _bgp_peers(db, node_id),
+        can_choose=_can(request, info, "core.catalog.manage"),
         categories=list(pol.Category),
         rediscovery_text=_rediscovery_text(eff_policy, get_state(request).settings),
         policy_fields=pol.FIELD_LABELS,

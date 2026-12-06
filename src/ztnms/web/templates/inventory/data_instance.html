@@ -5,8 +5,24 @@
 <p class="alert" role="status">Fuera de horario · el historial conserva las últimas muestras.
 {% for r in rows %}<span>{{ r.item.metric_key }} {{ sample_age(r.mon.last_at) }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
 {% endif %}
-<h1>{{ instance or category }}</h1>
-<p><a href="/inventory/nodes/{{ node.id }}/data?range={{ range_key }}">← Datos de {{ node.label }}</a></p>
+{% if peer %}<h1>Vecino BGP {{ peer.ip }}</h1>{% else %}<h1>{{ instance or category }}</h1>{% endif %}
+<p><a href="/inventory/nodes/{{ node.id }}/data?range={{ range_key }}">← Datos de {{ node.label }}</a>
+  · <a href="/inventory/nodes/{{ node.id }}/catalog?category={{ category }}#cat-{{ category }}">Catálogo del nodo</a></p>
+{% if peer %}
+{% set m = peer.row.mon %}
+<section class="card" aria-label="Resumen del vecino">
+  <dl class="peer-head">
+    <div><dt>Nodo</dt><dd><a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></dd></div>
+    <div><dt>IP del vecino</dt><dd>{{ peer.ip }}</dd></div>
+    <div><dt>AS remoto</dt><dd>{{ peer.remote_as if peer.remote_as else 'no informado por el equipo' }}</dd></div>
+    <div><dt>Último estado observado</dt><dd>
+      {% if m.last_error %}<span class="lv lv-warn" title="{{ m.last_error }}">error de lectura</span>
+      {% else %}{% set h = health(peer.row) %}<span class="{{ 'state-ok-text' if h == 'ok' else ('state-bad-text' if h == 'bad' else '') }}">{{ (m.last_text or '—') | capitalize }}</span>{% endif %}</dd></div>
+    <div><dt>Fecha y hora de esa lectura</dt><dd>{{ utc(m.last_at) }}{% if m.last_at %}<br><span class="muted small">{{ sample_age(m.last_at) }}</span>{% endif %}</dd></div>
+    <div><dt>Intervalo de consulta</dt><dd>{{ every(m.interval_s) }}</dd></div>
+  </dl>
+</section>
+{% endif %}
 <form method="get" class="row">
   <input type="hidden" name="category" value="{{ category }}"><input type="hidden" name="instance" value="{{ instance }}">
   <label>Período
@@ -14,13 +30,33 @@
   </label>
   <button type="submit">Ver</button>
 </form>
+{% for hst in histories %}
+<section class="card">
+  <h2>{% if peer %}Historial de estados{% else %}{{ hst.row.item.metric_key }}{% endif %}</h2>
+  <p class="muted small">Horas en UTC. Solo se guarda cuándo cambia el estado: cada estado dura hasta la última lectura.</p>
+  <figure class="chart-box"><figcaption class="muted small">{{ hst.row.item.metric_key }}</figcaption>{{ hst.svg }}</figure>
+  {{ hst.legend }}
+  <h3>Muestras</h3>
+  {% if hst.table %}
+  <div class="table-wrap"><table class="table compact">
+    <thead><tr><th>Fecha y hora</th><th>Estado</th><th>Qué es</th></tr></thead>
+    <tbody>{% for t in hst.table %}
+      <tr><td data-label="Fecha y hora">{{ utc(t.at) }}</td>
+        <td data-label="Estado"><strong class="{{ 'state-ok-text' if t.ok else 'state-bad-text' }}">{{ t.state | capitalize }}</strong></td>
+        <td data-label="Qué es">{{ t.note }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}<p class="muted">Sin muestras guardadas en este período. El ítem puede estar esperando su primera lectura.</p>{% endif %}
+</section>
+{% endfor %}
+{% if charts or not histories %}
 <section class="card">
   <p>{% for r in rows %}<span class="kv-inline"><span class="muted small">{{ r.item.metric_key }}</span>
-    {% if r.mon.last_error %}<span class="lv lv-warn" title="{{ r.mon.last_error }}">error</span>{% else %}{% set h = health(r) %}<strong class="{{ 'state-ok-text' if h == 'ok' else ('state-bad-text' if h == 'bad' else '') }}">{{ display_value(r) }}</strong>{% endif %}</span> {% endfor %}</p>
+    {% if r.mon.last_error %}<span class="lv lv-warn" title="{{ r.mon.last_error }}">error</span>{% else %}<strong>{{ display_value(r) }}</strong>{% endif %}</span> {% endfor %}</p>
   <div class="charts">
   {% for c in charts %}
     <figure class="chart-box"><figcaption>{{ c.title }}</figcaption>{{ c.svg }}{% if c.legend %}{{ c.legend }}{% endif %}</figure>
   {% endfor %}
   </div>
 </section>
+{% endif %}
 {% endblock %}

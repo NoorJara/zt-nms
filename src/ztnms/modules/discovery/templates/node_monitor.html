@@ -27,7 +27,11 @@
   </ul>
   <p class="small"><a href="/inventory/nodes/{{ node.id }}/catalog?category=custom">Ver en el catálogo</a></p>
   {% endif %}
+  <details class="advanced" id="avanzado-items"{% if item_saved or item_error %} open{% endif %}>
+    <summary><strong>Avanzado: agregar un ítem por OID o por comando CLI</strong></summary>
+    <p class="small">Para lo que el descubrimiento no encontró. <strong>«Agregar ítem» crea el ítem y lo pone en monitoreo en el mismo envío</strong>, sin paso de revisión; «Probar lectura» no guarda nada.</p>
   {% set item_action = '/m/discovery/nodes/' ~ node.id ~ '/items' %}{% set test_action = item_action ~ '/test' %}{% set save_label = 'Agregar ítem a este nodo' %}{% set hx_target = '#monitor-section' %}
   {% include "discovery/_oid_item_form.html" %}
   {% include "discovery/_cli_item_form.html" %}
+  </details>
 </section>

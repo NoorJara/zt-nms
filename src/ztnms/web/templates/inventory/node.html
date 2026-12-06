@@ -123,6 +123,16 @@
   <p><a class="button-link" href="/inventory/nodes/{{ node.id }}/data">Ver datos recolectados</a>
     · <a href="#politica-efectiva">Consultar horarios e intervalos</a>
     {% if role == 'admin' %} · <a href="/inventory/policies/node/{{ node.id }}#horarios">Editar horarios e intervalos</a>{% endif %}</p>
+  {% if bgp_peers %}{% set np = bgp_peers | length %}{% set nm = bgp_peers | selectattr('state', 'ne', 'unselected') | list | length %}
+  <div class="bgp-action">
+    <a class="button-link primary" href="/inventory/nodes/{{ node.id }}/catalog?category={{ bgp_peers[0].category }}#cat-{{ bgp_peers[0].category }}">{{ 'Ver y elegir' if can_choose else 'Ver' }} {{ 'el vecino BGP' if np == 1 else 'los ' ~ np ~ ' vecinos BGP' }}</a>
+    <span class="muted small">{{ nm }} de {{ np }} en monitoreo · {{ np - nm }} sin seleccionar</span>
+  </div>
+  <ul class="bgp-peers">{% for b in bgp_peers %}
+    <li><strong>{{ b.ip }}</strong>{% if b.remote_as %} · AS remoto {{ b.remote_as }}{% endif %} · {{ b.label }}{% if b.value %} ({{ b.value }}){% endif %}
+      {% if b.state != 'unselected' %} · <a href="/inventory/nodes/{{ node.id }}/data/instance?category={{ b.category }}&amp;instance={{ b.ip | urlencode }}&amp;range=24h">Ver detalle</a>{% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
   {% if catalog_counts %}
   <p>{% for c in categories %}{% set n = catalog_counts.get(c.value) %}{% if n and n.total %}<a href="/inventory/nodes/{{ node.id }}/catalog?category={{ c.value }}">{{ c.label }}</a> {{ n.total }} <span class="muted small">(rec. {{ n.recommended }}, activos {{ n.monitored }})</span>{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p>
   <a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a>

@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from ztnms.core import auth, charts, series, weekly
 from ztnms.core import policy as pol
-from ztnms.core.models import CatalogItem, MonitoredItem, Node
+from ztnms.core.models import CatalogItem, MonitoredItem, Node, NodeComponent
 from ztnms.core.series_enums import HEALTHY
 from ztnms.web.app import render
 from ztnms.web.deps import DB, get_state, require_permission
@@ -251,6 +251,10 @@ async def instance_data(
     ]
     if not rows:
         raise HTTPException(404, "Esa instancia no tiene ítems activos.")
+    now = datetime.now(UTC)
+    state_rows = [r for r in rows if r.item.value_type in ("enum", "text")]
+    other_rows = [r for r in rows if r not in state_rows]
+    histories = [await _history(db, r, rng, now) for r in state_rows]
     return render(
         request,
         "inventory/data_instance.html",
@@ -261,8 +265,69 @@ async def instance_data(
         range_key=key,
         ranges=series.RANGES,
         rows=rows,
-        charts=await charts_for_rows(db, rows, rng),
+        peer=await _peer(db, node, rows),
+        histories=histories,
+        charts=await charts_for_rows(db, other_rows, rng),
+        utc=fmt_utc,
+        every=every,
         display_value=display_value,
         health=health,
         **await _collection_context(request, db, node),
     )
+
+
+def fmt_utc(stamp: datetime | None) -> str:
+    """A date and time with its zone, always explicit (the server keeps UTC)."""
+    return "—" if stamp is None else stamp.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def every(seconds: int | None) -> str:
+    if not seconds:
+        return "—"
+    if seconds % 3600 == 0:
+        return f"cada {seconds // 3600} h"
+    return (
+        f"cada {seconds // 60} min" if seconds % 60 == 0 and seconds >= 120 else f"cada {seconds} s"
+    )
+
+
+async def _peer(db: DB, node: Node, rows: list[Row]) -> dict[str, Any] | None:
+    """What a BGP neighbour is, from the component the discovery read; None for anything else."""
+    bgp = next((r for r in rows if r.item.metric_key == "bgp.peer_state"), None)
+    if bgp is None:
+        return None
+    attrs: dict[str, Any] = {}
+    if bgp.item.component_id is not None:
+        comp = await db.get(NodeComponent, bgp.item.component_id)
+        attrs = dict(comp.attrs or {}) if comp else {}
+    remote = attrs.get("remote_as")
+    return {"ip": bgp.item.instance, "remote_as": remote, "row": bgp}
+
+
+async def _history(db: DB, row: Row, rng: Any, now: datetime) -> dict[str, Any]:
+    """A state item: its history strip, legend, and the table of what was observed."""
+    start = now - rng
+    pts = await series.read_status(db, row.item.id, rng, now=now)
+    healthy = HEALTHY.get(row.item.metric_key, frozenset())
+    svg, legend = charts.state_history(
+        pts, start, now, healthy,
+        last_seen=row.mon.last_at, interval_s=row.mon.interval_s, title=row.item.metric_key,
+    )  # fmt: skip
+    table: list[dict[str, Any]] = []
+    for i, p in enumerate(pts):
+        note = "cambio de estado"
+        if i == 0:
+            note = (
+                "estado vigente al comenzar el período"
+                if p.at < start
+                else "primera lectura guardada"
+            )
+        table.append({"at": p.at, "state": p.value, "ok": p.value in healthy, "note": note})
+    last = row.mon.last_at
+    if pts and last is not None and (last - pts[-1].at).total_seconds() > 1:
+        table.append({
+            "at": last, "state": pts[-1].value, "ok": pts[-1].value in healthy,
+            "note": "última lectura, el estado no cambió",
+        })  # fmt: skip
+    table.reverse()
+    return {"row": row, "svg": svg, "legend": legend, "table": table[:200], "count": len(pts)}

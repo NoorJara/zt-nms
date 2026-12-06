@@ -30,7 +30,7 @@
       {% if rows %}<h3>{{ title }}</h3><p class="small">{% for cat, label, _k in rows %}{{ cat }}: {{ label }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
     {% endfor %}
     {% if discovery.get('tables') %}<h3>Tablas SNMP consultadas</h3><p class="small">{% for name, res in discovery.tables | dictsort %}<code>{{ name }}</code> {{ {'found': 'con datos', 'absent': 'sin datos'}.get(res, res) }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
-    {% if 'discovery' in modules and can_manage %}<p><a href="/inventory/nodes/{{ node.id }}#monitor-section">Agregar ítems manuales por OID o comando CLI</a></p>{% endif %}
+    {% if 'discovery' in modules and can_manage %}<p><a href="/inventory/nodes/{{ node.id }}#avanzado-items">Avanzado: agregar un ítem manual por OID o comando CLI</a></p>{% endif %}
   </details>
   {% endif %}
 </section>

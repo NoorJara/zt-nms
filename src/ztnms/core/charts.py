@@ -205,3 +205,124 @@ def state_strip(
         )
     parts.append("</svg>")
     return Markup("".join(parts))  # noqa: S704
+
+
+STATE_H = 28
+
+
+def _clock(t: datetime) -> str:
+    return t.strftime("%H:%M:%S")
+
+
+def state_history(
+    points: Sequence[StatusPoint],
+    start: datetime,
+    end: datetime,
+    healthy: frozenset[str],
+    *,
+    last_seen: datetime | None,
+    interval_s: int,
+    title: str = "estado",
+) -> tuple[Markup, Markup]:
+    """History of an enum state: the SVG and its legend.
+
+    Only state CHANGES are stored, so a state lasts from its change to the last reading
+    (``last_seen``). Time before the first reading and after the last one (beyond twice the
+    interval) is drawn as «sin muestras», never as a state. A single reading is a dot.
+    Colour is never the only cue: every state is named in the legend and in a tooltip."""
+    pts = sorted(points, key=lambda p: p.at)
+    total = max((end - start).total_seconds(), 1.0)
+    tol = timedelta(seconds=max(2 * interval_s, 120))
+
+    def x(t: datetime) -> float:
+        return ML + PLOT_W * min(max((t - start).total_seconds() / total, 0.0), 1.0)
+
+    # (kind, t0, t1, state, dot)
+    spans: list[tuple[str, datetime, datetime, str, bool]] = []
+    cursor = start
+    if pts and pts[0].at > start:
+        spans.append(("gap", start, pts[0].at, "", False))
+        cursor = pts[0].at
+    for i, p in enumerate(pts):
+        nxt = pts[i + 1].at if i + 1 < len(pts) else None
+        t0 = max(p.at, start)
+        t1 = nxt if nxt is not None else max(last_seen or p.at, p.at)
+        if t1 < start:
+            continue
+        single = nxt is None and (t1 - t0) < timedelta(seconds=max(1.5 * interval_s, 60))
+        spans.append(("state", t0, max(t1, t0), p.value, single))
+        cursor = max(t1, t0)
+    if not spans:
+        spans.append(("gap", start, end, "", False))
+    elif end - cursor > tol:
+        spans.append(("gap", cursor, end, "", False))
+
+    parts = [
+        f'<svg class="chart chart-strip" viewBox="0 0 {W} {STATE_H + 30}" role="img" '
+        f'aria-label="{escape(title)}">',
+        f'<rect class="chart-bg" x="{ML}" y="4" width="{PLOT_W}" height="{STATE_H}"/>',
+    ]
+    seen: list[str] = []
+    for kind, t0, t1, state, dot in spans:
+        x0, x1 = x(t0), x(t1)
+        width = x1 - x0
+        if kind == "gap":
+            tip = f"Sin muestras de {_clock(t0)} a {_clock(t1)} UTC"
+            parts.append(
+                f'<rect class="state-gap" x="{x0:.1f}" y="4" width="{max(width, 1):.1f}" '
+                f'height="{STATE_H}"><title>{escape(tip)}</title></rect>'
+            )
+            if width > 90:
+                parts.append(
+                    f'<text class="state-gap-text" x="{x0 + width / 2:.1f}" '
+                    f'y="{4 + STATE_H / 2 + 4}" text-anchor="middle">sin muestras</text>'
+                )
+            continue
+        if state not in seen:
+            seen.append(state)
+        cls = "state-ok" if state in healthy else "state-bad"
+        tip = f"{state.capitalize()} · {_clock(t0)}" + ("" if dot else f" a {_clock(t1)}") + " UTC"
+        if dot or width < 8:
+            cx = min(max(x0, ML + 8), ML + PLOT_W - 8)
+            parts.append(
+                f'<circle class="state-dot {cls}" cx="{cx:.1f}" cy="{4 + STATE_H / 2}" r="8">'
+                f"<title>{escape(tip)}</title></circle>"
+            )
+            continue
+        parts.append(
+            f'<rect class="{cls}" x="{x0:.1f}" y="4" width="{width:.1f}" height="{STATE_H}">'
+            f"<title>{escape(tip)}</title></rect>"
+        )
+        if width > 70:
+            parts.append(
+                f'<text class="state-text" x="{x0 + width / 2:.1f}" y="{4 + STATE_H / 2 + 4}" '
+                f'text-anchor="middle">{escape(state.capitalize()[:14])}</text>'
+            )
+    span = end - start
+    for i in range(5):
+        t = start + span * (i / 4)
+        parts.append(
+            f'<text class="chart-label" x="{x(t):.1f}" y="{STATE_H + 22}" text-anchor="middle">'
+            f"{escape(_x_label(t, span))}</text>"
+        )
+    parts.append("</svg>")
+
+    items = []
+    for state in seen:
+        ok = state in healthy
+        items.append(
+            f'<li><i class="swatch {"sw-ok" if ok else "sw-bad"}"></i>'
+            f"<strong>{escape(state.capitalize())}</strong> "
+            f'<span class="muted">{"estado esperado" if ok else "estado no esperado"}</span></li>'
+        )
+    items.append(
+        '<li><i class="swatch sw-gap"></i><strong>Sin muestras</strong> '
+        '<span class="muted">no hubo lectura (antes de activar o sin respuesta); '
+        "no es un estado</span></li>"
+    )
+    items.append(
+        '<li><i class="swatch sw-dot"></i><strong>Punto</strong> '
+        '<span class="muted">una sola lectura en ese momento</span></li>'
+    )
+    legend_html = f'<ul class="state-legend">{"".join(items)}</ul>'
+    return Markup("".join(parts)), Markup(legend_html)  # noqa: S704 - escaped above
