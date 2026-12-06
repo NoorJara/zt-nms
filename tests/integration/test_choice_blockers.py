@@ -168,3 +168,39 @@ def test_big_catalog_selection_is_accepted(web: TestClient, settings: Settings) 
         data={**form, "csrf_token": "x" * 20 + viewer[20:]},
     )
     assert bad.status_code == 403  # the token is still checked on a big form
+
+
+def test_a_batch_policy_does_not_override_the_choice_to_review_first(
+    web: TestClient, settings: Settings, policies: None
+) -> None:
+    """«Importar y descubrir» with a policy preselected: the nodes wait for the operator; only
+    «aplicar la política» (no manual mark) makes the policy decide on its own."""
+    from ztnms.core import candidates
+
+    node_id, _w, _t = _add(web, settings)  # starts manual
+
+    async def run_cases(db):  # type: ignore[no-untyped-def]
+        node = await db.get(Node, node_id)
+        p = await monpolicy.create_policy(
+            db, f"{PREFIX}lote-previo", "", [{"category": "protocols", "match": {"select": "all"}}],
+            user_id=None,
+        )  # fmt: skip
+        out = {}
+        for label, data in (
+            ("review", {"policy_id": p.id, "manual": True, "review": True}),
+            ("review_rules", {"rules": [{"category": "base"}], "manual": True}),
+            ("policy", {"policy_id": p.id}),
+            ("rules", {"rules": [{"category": "base"}]}),
+        ):
+            node.attrs = {}
+            await candidates._after_create(db, node, data, "batch-x")
+            out[label] = node.attrs.get(monitor_choice.KEY)
+        return out
+
+    got = _with_db(settings, run_cases)
+    assert got == {
+        "review": monitor_choice.MANUAL,
+        "review_rules": monitor_choice.MANUAL,
+        "policy": monitor_choice.NAMED,
+        "rules": monitor_choice.NAMED,
+    }

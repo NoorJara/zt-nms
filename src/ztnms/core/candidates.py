@@ -1117,11 +1117,13 @@ async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batc
     its CLI credential list (primary, then backup)."""
     attrs = dict(node.attrs or {})
     attrs["import_batch"] = batch
-    if data.get("manual"):
-        attrs[monitor_choice.KEY] = monitor_choice.MANUAL
     if data.get("policy_id"):
         attrs["named_policy_selection"] = True
-    if data.get("policy_id") or data.get("rules"):
+    if data.get("manual"):
+        # the operator chose to review first: nothing is applied by itself, not even the policy
+        # preselected for the batch, until they bind or apply it on the review screen
+        attrs[monitor_choice.KEY] = monitor_choice.MANUAL
+    elif data.get("policy_id") or data.get("rules"):
         attrs[monitor_choice.KEY] = monitor_choice.NAMED  # what the batch chose, not the inherited
     if data.get("review"):
         attrs["import_review"] = True
