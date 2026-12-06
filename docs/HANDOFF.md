@@ -7,6 +7,20 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — regresión del lote (`fdd7323`, 2026-12-06, sin migración)
+
+`_after_create` (`core/candidates.py`): `manual` gana sobre política o reglas preseleccionadas. Prueba nueva con cuatro casos.
+Suite completa **1725 pasadas, 0 fallidas, 7 omitidas, 7 excluidas, código 0** (`dist/proofs/ux/lote/`). Desplegado en `:8501`.
+**Codex: laboratorio con observaciones, equipos reales no aprobada** (`dist/proofs/ux/lote/revision/codex-informe.md`).
+**Antigravity: sin informe** (`RESOURCE_EXHAUSTED`, cuota individual agotada, reinicio en ~144 h): revisión de seguridad
+**pendiente**; repetirla sobre el mismo commit cuando haya cuota o decidir otro revisor.
+
+| # | Hallazgo (Codex) | Gravedad |
+|---|---|---|
+| 1 | Retomar un lote marcado «revisar» y confirmar con «aplicar la política»: las filas pendientes conservan `manual`/`review` y no siguen la política. Arreglo: al elegir `policy`, limpiar esas marcas en las filas pendientes | Media |
+| 2 | `mark_named` no alcanza filas pendientes; con el parche quedan `manual` y el lote queda mezclado | Media |
+| 3 | El cierre de revisión cuenta como «siguen las políticas» a nodos que están en `manual`; los lotes de `4e2599d` conservan `named` | Baja |
+
 ## RONDA — bloqueantes de política y catálogos grandes (2026-12-06, `4e2599d`, sin migración)
 
 Sobre `bf37126`. Suite completa **1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas, código 0** (`dist/proofs/ux/blockers/`).

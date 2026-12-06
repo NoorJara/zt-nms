@@ -11,6 +11,17 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
+### Corrección de la regresión del lote (2026-12-06, `fdd7323`, sin migración)
+
+`:8501` sirve `fdd7323` (datos conservados). **Suite completa: 1725 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
+**Codex: laboratorio con observaciones; equipos reales no aprobada.** H-01 queda corregido para altas nuevas: «Importar y
+descubrir» y «Solo crear» dejan los nodos en «elegir después» aunque haya política preseleccionada. **Antigravity: no pudo
+revisar** (cuota agotada, error 429, se restablece en unas 144 h): **la revisión de seguridad de `fdd7323` queda pendiente** y las
+pruebas propias no la sustituyen. Observaciones nuevas de Codex, sin corregir: (1) si se retoma un lote ya marcado «revisar» y se
+confirma con «aplicar la política», las filas pendientes conservan `manual` y no siguen la política; (2) con una política asociada
+mientras el lote aún crea nodos, `mark_named` solo alcanza a los ya creados; (3) el cierre de revisión dice que los nodos «vuelven a
+seguir las políticas» aunque sigan en `manual`; los lotes creados con `4e2599d` conservan `named`.
+
 ### Ronda de bloqueantes y vecino BGP (2026-12-06, `4e2599d`, sin migración)
 
 `:8501` sirve `4e2599d` (datos conservados). **Suite completa: 1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
@@ -36,10 +47,10 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 
 | | |
 |---|---|
-| Código en revisión | `4e2599d` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
-| Suite sobre `4e2599d` | 1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
-| Codex | **No aprobada** (laboratorio ni equipos reales): lote con política preseleccionada, políticas sumadas, ventanas heredadas. Revisión estática |
-| Antigravity | Laboratorio **con observaciones**; equipos reales **no aprobada**: misma regresión del lote, memoria con 100 000 campos, SVG sin cota. Revisión estática |
+| Código en revisión | `fdd7323` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Suite sobre `fdd7323` | 1725 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
+| Codex (`fdd7323`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: retomar un lote cambiando a «aplicar la política», filas pendientes, mensaje de cierre. Revisión estática |
+| Antigravity | **Pendiente sobre `fdd7323`** (cuota agotada, se restablece en ~144 h). Sobre `4e2599d`: laboratorio con observaciones, equipos reales no aprobada |
 | Instalable vigente | 0.19.0-rc.2 (código `3c7e426`, 470 archivos, 0 distintos), en `:8498`. **No contiene el flujo nuevo** |
 | Instalables conservados | rc.2 `e7b97ef7…`, rc.1 `0678fd80…`, v0.18.0 `b97e8a66…` (SHA-256 comprobados hoy) |
 
