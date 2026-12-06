@@ -205,14 +205,14 @@
   <h2>Política efectiva</h2>
   <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → sitio → rol → nodo).
     {% if role == 'admin' %}<a href="/inventory/policies/node/{{ node.id }}">Editar la política de este nodo</a>{% endif %}</p>
-  <table class="table compact">
+  <div class="table-wrap"><table class="table compact">
     <tbody>
     {% for name, (group, label, help) in policy_fields.items() %}{% set v = policy.values.get(name) %}{% if v and name != 'snmp_credential_id' %}
     <tr><td class="small">{{ group }}</td><td>{{ label }}</td><td><code>{{ {True: 'sí', False: 'no'}.get(v.value, v.value) if v.value is sameas true or v.value is sameas false else v.value }}</code>{% if v.clamped %} <span class="muted small">(limitado por el techo del servidor)</span>{% endif %}</td>
       <td class="muted small">{{ {'builtin': 'de fábrica', 'env': 'techo del servidor', 'global': 'global', 'site': 'sitio', 'role': 'rol', 'node': 'nodo', 'named': 'política guardada vinculada', 'default': 'por defecto'}[v.origin] }}</td></tr>
     {% endif %}{% endfor %}
     </tbody>
-  </table>
+  </table></div>
 </section>
 {% if "datasources" in modules %}
 <div id="graph-section" hx-get="/m/datasources/fragments/node/{{ node.id }}" hx-trigger="load" hx-swap="outerHTML">
