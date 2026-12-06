@@ -731,3 +731,4 @@ section.card form.row label { min-width: 0; max-width: 100%; }
   #seleccion table, #seleccion tbody, #seleccion tr, #seleccion td { display: block; width: 100%; }
   #seleccion td.nowrap { white-space: normal; }
 }
+#seleccion label.item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; max-width: 100%; }

@@ -12,7 +12,7 @@
       else if (b.defaultChecked) { stop += 1; }
     });
     out.textContent = "Encontrados " + out.dataset.found + " · elegidos " + chosen +
-      " · por activar " + fresh + (stop ? " · por detener " + stop : "") + " (sin confirmar)";
+      " · por activar " + fresh + (stop ? " · por detener " + stop : "") + (fresh || stop ? " (sin confirmar)" : "");
   }
   document.addEventListener("change", function (ev) {
     var box = ev.target;

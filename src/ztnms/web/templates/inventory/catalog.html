@@ -48,6 +48,7 @@
 {% if not categories and not inventory and not alarms %}
 {% if not busy %}<p class="alert warn">Sin catálogo todavía: revise «Incorporación» en <a href="/inventory/nodes/{{ node.id }}">la ficha</a>.</p>{% endif %}
 {% else %}
+{% if counts.get('interfaces', {}).get('total') or counts.get('optics', {}).get('total') %}
 <form method="get" class="row small quick">
   <input type="hidden" name="category" value="{{ opened }}">
   <strong>Filtros rápidos:</strong>
@@ -60,6 +61,7 @@
   <button type="submit">Filtrar</button>
   {% if filters %}<a href="?category={{ opened }}">Quitar filtros</a>{% endif %}
 </form>
+{% endif %}
 <form method="post" action="/inventory/nodes/{{ node.id }}/selection/review" class="form" id="seleccion">
 <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
 {% for sec in sections %}{% set c = sec.category %}{% set n = counts[c.value] %}

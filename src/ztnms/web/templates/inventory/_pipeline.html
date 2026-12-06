@@ -2,7 +2,7 @@
   <h2>Incorporación {% if pipeline_busy %}<span class="muted small">(en curso…)</span>{% endif %}</h2>
   <p class="muted small">El detalle de cada etapa es de su última ejecución. Lo monitoreado hoy está en <a href="/inventory/nodes/{{ node.id }}/catalog#monitoreo">el catálogo</a>.</p>
   {% if stages %}
-  <table class="table compact">
+  <div class="table-wrap"><table class="table compact">
     <thead><tr><th>Etapa</th><th>Estado</th><th>Detalle</th><th>Intentos</th><th>Duración</th><th>Terminó</th><th></th></tr></thead>
     <tbody>
     {% for st in stages %}{% set r = stage_rows.get(st.name) %}
@@ -21,7 +21,7 @@
     </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% if can_edit %}
   <form method="post" action="/inventory/nodes/{{ node.id }}/pipeline/retry" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="stage" value="all">
