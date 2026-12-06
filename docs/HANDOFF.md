@@ -40,6 +40,9 @@ distinto del nombre.
 | 11 | Auditoría: lote auditado al final, el alta no registra la opción de monitoreo; rutas de lote sin control de propietario | Antigravity |
 | 12 | Catálogo sin paginación y sondeo cada 2–5 s | Antigravity |
 
+Cierre de estado (2026-12-05): suite y dictámenes recuperados (código 0); roadmap único en [ROADMAP](ROADMAP.md), «Estado
+vigente». El límite de campos se volvió a comprobar con un caso mínimo (1001 campos → 400).
+
 Observación propia: en móvil, la ficha de un nodo con muchas interfaces se desborda (tabla de interfaces).
 
 ## ENTREGA — candidata de PoC 0.19.0-rc.2 (2026-12-04)
