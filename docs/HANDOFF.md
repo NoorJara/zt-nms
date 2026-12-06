@@ -7,6 +7,30 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — bloqueantes de política y catálogos grandes (2026-12-06, `4e2599d`, sin migración)
+
+Sobre `bf37126`. Suite completa **1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas, código 0** (`dist/proofs/ux/blockers/`).
+Desplegado en `:8501` (datos conservados; al recrear contenedores se reconectó la red `zt-lab-sim`). Informes en
+`dist/proofs/ux/blockers/revision/`. **Codex: no aprobada. Antigravity: laboratorio con observaciones, equipos reales no
+aprobada.** Sin corregir; esperan decisión.
+
+| # | Hallazgo | Quién |
+|---|---|---|
+| H-01 | **Regresión mía.** `_after_create` (`core/candidates.py`) deja `named` aunque el operador eligió revisar: tras cerrar la revisión se aplica la política del lote. Arreglo propuesto: `manual` gana | Cx, Ag |
+| 2 | El modo elegido aplica todas las asociaciones de nodo y lote, más reglas de categoría y OID del lote | Cx |
+| 3 | Las ventanas de recolección de sitio, rol o fabricante siguen rigiendo si la política elegida no define la suya (`monpolicy.py`, `poller/runner.py`) | Cx |
+| 4 | `mark_named` no alcanza filas del lote aún no creadas | Cx |
+| 5 | Historial BGP: corte entre dos cambios pintado como continuo; punto usado también en tramos cortos | Cx |
+| 6 | Encabezado BGP: «error de lectura» junto a la hora de la última lectura válida | Cx |
+| 7 | CSRF grande: parseo de 100 000 campos antes del permiso y sin tope de cuerpo (un `VIEWER` puede forzarlo) | Ag |
+| 8 | Cuatro rutas (`save_catalog`, tres de OID del lote) con límite normal si el token va en cabecera; `IN` con >32 767 ids no comprobado | Ag |
+| 9 | SVG del historial y lista de vecinos BGP sin cota; solo `bgp.peer_state` | Ag |
+| 10 | Importación: política borrada entre vista previa y confirmación aborta el bloque | Ag |
+
+Corregidos de la ronda anterior (según ambos): #1 (campos) y #6 (`action=policy` sin política); parciales: #2 y #8. Siguen
+abiertos a propósito: #3, #4, #5, #7, #9, #10, #11 y #12 de `0cc2f42`. Demostración en `:8501`: formulario de 2209 campos → 200;
+token falso → 403.
+
 ## RONDA — vecino BGP presentable (2026-12-06, `bf37126`, sin migración)
 
 Sobre `0cc2f42`. Capturas en `dist/proofs/ux/web/shots/` (`presentacion-*`, escritorio y móvil, sin desborde horizontal). Datos

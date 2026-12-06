@@ -11,34 +11,35 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
-### Ronda de presentación del vecino BGP (2026-12-06, `bf37126`, sin migración)
+### Ronda de bloqueantes y vecino BGP (2026-12-06, `4e2599d`, sin migración)
 
-`:8501` sirve ahora `bf37126` (`0cc2f42` más esta ronda; datos conservados). Ficha: «Ver y elegir los 2 vecinos BGP» y la lista
-de vecinos con su estado. Detalle del vecino: nodo, IP, AS remoto, último estado, fecha y hora en UTC, intervalo, historial de
-estados con leyenda, períodos «sin muestras» distintos de los estados, un punto si hay una sola lectura y tabla de muestras.
-«Agregar ítem» por OID o CLI quedó en «Avanzado»; hoy **crea el ítem y lo pone en monitoreo en el mismo envío, sin revisión**
-(prueba propia). Pruebas relacionadas 862 pasadas y 5 nuevas; **suite completa y revisiones de Codex y Antigravity sin ejecutar
-sobre `bf37126`**.
+`:8501` sirve `4e2599d` (datos conservados). **Suite completa: 1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
+**Codex: no aprobada** (laboratorio ni equipos reales). **Antigravity: laboratorio con observaciones; equipos reales no aprobada.**
+Ambos hallaron la **misma regresión de esta ronda** (H-01): en un lote con política preseleccionada, «Importar y descubrir» o
+«Solo crear» deja los nodos en modo «política elegida» en vez de «elegir después»; al cerrar la revisión, el siguiente
+descubrimiento aplica esa política sin decisión del operador. Sin corregir: espera tu decisión (recomendado: que `manual` gane
+cuando el operador eligió revisar; cambio de una línea en `core/candidates.py::_after_create`).
 
-**Bloqueantes conocidos, sin corregir** (detalle en los grupos A y B):
+| Bloqueante | Estado |
+|---|---|
+| Catálogos grandes (>1000 campos) | **Corregido** en revisar/confirmar de un nodo y en las rutas del lote; demostrado en `:8501` con 2209 campos (200) y token falso (403). Quedan: cuatro rutas sin límite ampliado si el token va en cabecera, y parseo previo al permiso (Ag H-02/H-03) |
+| Política elegida aplica sola | **Parcial:** el alta individual y «aplicar a nodos» quedan bien. Falla en el lote (H-01), suma asociaciones de nodo y de lote, reglas de categoría y OID del lote (Cx), y no filtra las ventanas de recolección heredadas (Cx); filas del lote aún no creadas quedan fuera de `mark_named` (Cx) |
 
-1. **Políticas:** elegir una política en el alta o en un lote también aplica las heredadas de sitio, rol y fabricante, y la
-   política guardada desde el lote no se aplica a nodos manuales.
-2. **Catálogos grandes:** revisar o confirmar la selección da HTTP 400 sobre 1000 campos (≈334 ítems marcados o ≈500 mostrados).
-
-Límite del historial: solo se guardan los cambios de estado, así que un corte entre dos cambios no se ve; únicamente se detecta el
-tiempo antes de la primera lectura y después de la última.
+Vecino BGP (ficha, detalle, historial, «Agregar ítem» en Avanzado): demostrado en navegador con datos sintéticos. Observaciones
+sin corregir: el historial pinta como continuo un corte entre dos cambios y usa el punto también para tramos cortos (Cx); el
+encabezado mezcla «error de lectura» con la hora de la última lectura válida (Cx); el SVG y la lista de vecinos no tienen cota
+(Ag H-04). «Agregar ítem» por OID o CLI sigue creando y activando en un solo envío.
 
 ### Resumen de una página
 
-**Etapa:** revisión visual del flujo principal (Zero-Template). No hay candidata de ese código ni aprobación de los revisores.
+**Etapa:** revisión visual del flujo principal (Zero-Template) y decisión sobre los hallazgos de `4e2599d`. No hay candidata de ese código ni aprobación de los revisores.
 
 | | |
 |---|---|
-| Código en revisión | `0cc2f42` en `http://192.168.0.222:8501` (473 archivos comparados, 0 distintos; la salud dice «dev (0.18.0)»). Los commits posteriores son solo documentación |
-| Suite sobre `0cc2f42` | 1714 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (35 min) |
-| Codex | **No aprobada** (laboratorio ni equipos reales). Revisión estática |
-| Antigravity | Laboratorio **con observaciones**; equipos reales **no aprobada**. Revisión estática |
+| Código en revisión | `4e2599d` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Suite sobre `4e2599d` | 1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
+| Codex | **No aprobada** (laboratorio ni equipos reales): lote con política preseleccionada, políticas sumadas, ventanas heredadas. Revisión estática |
+| Antigravity | Laboratorio **con observaciones**; equipos reales **no aprobada**: misma regresión del lote, memoria con 100 000 campos, SVG sin cota. Revisión estática |
 | Instalable vigente | 0.19.0-rc.2 (código `3c7e426`, 470 archivos, 0 distintos), en `:8498`. **No contiene el flujo nuevo** |
 | Instalables conservados | rc.2 `e7b97ef7…`, rc.1 `0678fd80…`, v0.18.0 `b97e8a66…` (SHA-256 comprobados hoy) |
 
@@ -48,13 +49,13 @@ redescubrir, política elegida y lote mixto.
 **Bloqueantes reales**
 
 - Para aceptar la pantalla: solo tu revisión visual.
-- Para generar otra candidata: la garantía «solo mide lo elegido» tiene huecos (grupo A) y los catálogos grandes fallan (grupo B).
+- Para generar otra candidata: la regresión del lote (H-01) y el resto del grupo A; el límite de campos ya está corregido (grupo B, con tres observaciones).
 - Para equipos reales: grupos A–D, autorización tuya y datos de terreno ([BLOQUEOS.md](BLOQUEOS.md)).
 
 **Orden de los próximos hitos** (propuesta; cada uno espera tu aprobación)
 
 1. **Revisión visual** en `:8501` (ahora).
-2. **Garantía de selección:** grupos A y B, con suite y las dos revisiones sobre el mismo commit.
+2. **Garantía de selección:** lo que queda del grupo A y las observaciones del grupo B, con suite y las dos revisiones sobre el mismo commit.
 3. **Identidad, permisos y sesión:** grupos C y D.
 4. **Candidata nueva** (autorización tuya): bundle, instalación limpia y actualización desde rc.2 y 0.18.0.
 5. **VM piloto:** instalación, reinicio, recursos, respaldo y retorno.
@@ -116,8 +117,8 @@ Estáticos salvo donde se indica; detalle en [HANDOFF](HANDOFF.md). Cx = Codex, 
 
 | Grupo | Qué | Fuente |
 |---|---|---|
-| **A. Puede medir algo no elegido** | Política elegida suma las heredadas; ficha con activación de un paso; cerrar un lote deja reglas y OID guardados; lote confirmado por cantidades; `action=policy` sin política; política guardada del lote no se aplica a nodos manuales | Cx, Ag |
-| **B. Tamaño** | Revisar o confirmar da HTTP 400 sobre 1000 campos (desde ~334 ítems marcados o ~500 mostrados). Mecanismo **comprobado hoy** en un caso mínimo (1001 campos → 400). Excepciones de lote cortadas en 500; catálogo sin paginación y sondeo cada 2–5 s | Ag |
+| **A. Puede medir algo no elegido** | **Nuevo:** lote con política preseleccionada + «Importar y descubrir» queda en modo elegido; modo elegido suma asociaciones, reglas y OID del lote y no filtra ventanas heredadas; filas pendientes fuera de `mark_named`. **Antiguos:** ficha con activación de un paso; cerrar un lote deja reglas y OID guardados; lote confirmado por cantidades. **Corregidos en `4e2599d`:** `action=policy` sin política; política guardada del lote en nodos manuales; política del alta sin heredadas (alta individual) | Cx, Ag |
+| **B. Tamaño** | **Corregido** el 400 sobre 1000 campos en revisar/confirmar. Quedan: parseo de hasta 100 000 campos antes del permiso y sin tope de cuerpo; cuatro rutas con límite normal si el token va en cabecera; excepciones de lote cortadas en 500; catálogo, lista BGP y SVG sin paginación; sondeo cada 2–5 s | Ag |
 | **C. Identidad SAFE** | Renombrar puede cambiar el nombre que autoriza la línea; la credencial viaja antes de ver el prompt; sesión de línea y señales de cierre sin hardware | Cx, Ag y rondas previas |
 | **D. Permisos y trazabilidad** | Rutas de revisión de lote sin control de propietario; token CSRF en la URL de la vista previa del lote; auditoría incompleta; permisos `*.view` en MCP y chat | Ag y rondas previas |
 | **E. Estados incoherentes** | «error»/«midiendo» difieren entre catálogo, resultados del lote y reactivaciones | Cx, Ag |
