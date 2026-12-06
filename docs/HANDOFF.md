@@ -7,6 +7,41 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — flujo principal: el operador elige qué monitorear (2026-12-05, `0cc2f42`, sin migración)
+
+Cambios `d1ef006`, `6cbcf2c`, `0cc2f42` sobre `01f0f64`. Suite en base limpia sobre `0cc2f42`: **1714 pasadas, 0 fallidas,
+7 omitidas**. Sin candidata nueva, tag, push, `:8480` ni equipos reales. rc.2 sin cambios (su entorno `:8498` se volvió a
+encender tras un reinicio de la VM).
+
+**Caso `.18` de la rc.2 (sin tocarlo):** alta 05:45:51 UTC; primera incorporación activó los 2 ítems BGP a las 05:45:53
+(modo automático de fábrica, `origin=auto`, sin autor); el redescubrimiento de las 05:47 sobrescribió el detalle de la etapa y
+cuenta solo ítems nuevos («0 activados»). Ambos tienen muestras (`established`).
+
+**Demostrado en laboratorio** (entorno aislado `:8501`, `zt-test-ux-*`, instalación rc.2 con la imagen del commit; capturas en
+`dist/proofs/ux/web/shots/`): alta con nombre y sin política (2 vecinos, 0 seleccionados); elegir uno y primera muestra; el
+otro sin seleccionar; redescubrimiento conserva nombre y selección; política elegida; lote mixto con excepción; sysName
+distinto del nombre.
+
+**Dictámenes sobre `0cc2f42`** (`dist/proofs/ux/0cc2f42/revision/`): **Codex: no aprobada** (laboratorio ni equipos reales).
+**Antigravity: laboratorio con observaciones; equipos reales no aprobada.** Hallazgos **sin corregir**, esperan decisión:
+
+| # | Hallazgo | Quién |
+|---|---|---|
+| 1 | Revisar/confirmar falla con más de 1000 campos (≈333–500 ítems): el control CSRF lee el formulario sin el límite ampliado. **Reproducido** (600 ítems → HTTP 400) | Antigravity |
+| 2 | Elegir una política en el alta también aplica las heredadas de sitio/rol/fabricante; con «lo heredado» o política, además | Codex, Antigravity |
+| 3 | La ficha conserva activaciones de un paso («Guardar y activar», casillas al instante, ítems OID/CLI) | Codex |
+| 4 | Cerrar la revisión deja correr reglas de categoría y OID del lote en redescubrimientos; lotes previos recuperan caminos automáticos | Codex, Antigravity |
+| 5 | La confirmación del lote compara solo cantidades, no qué ítems | Codex |
+| 6 | `action=policy` sin política deja los nodos en automático | Antigravity |
+| 7 | Token CSRF en la URL de «Ver qué se activaría» (formulario GET); excepciones cortadas en 500 nodos sin aviso | Antigravity |
+| 8 | Política guardada desde el lote «para redescubrimientos» no se aplica a nodos manuales | Codex |
+| 9 | Estado «error»/«midiendo» incoherente en resultados del lote y reactivaciones (incl. importación heredada) | Codex, Antigravity |
+| 10 | Renombrar cambia la identidad esperada de la consola SAFE (regla previa, ahora el nombre está a la vista); credencial enviada antes de verificar | Codex, Antigravity |
+| 11 | Auditoría: lote auditado al final, el alta no registra la opción de monitoreo; rutas de lote sin control de propietario | Antigravity |
+| 12 | Catálogo sin paginación y sondeo cada 2–5 s | Antigravity |
+
+Observación propia: en móvil, la ficha de un nodo con muchas interfaces se desborda (tabla de interfaces).
+
 ## ENTREGA — candidata de PoC 0.19.0-rc.2 (2026-12-04)
 
 Autorizada por el usuario desde `3c7e426`, aceptando las limitaciones de las consultas históricas. Paquete

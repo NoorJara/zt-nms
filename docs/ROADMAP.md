@@ -6,6 +6,15 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
+## Flujo principal: el operador elige qué monitorear (2026-12-05, `0cc2f42`)
+
+| Estado | Qué |
+|---|---|
+| Demostrado con simuladores | Alta «descubrir y elegir después», nombre manual, resultado en el catálogo, confirmación, primera muestra, política elegida, lote mixto, conservación al redescubrir |
+| **No aprobado** | Codex no aprueba; Antigravity con observaciones en laboratorio (HANDOFF) |
+| **Pendiente** | Catálogos grandes (límite de 1000 campos), políticas heredadas junto a la elegida, activaciones de un paso en la ficha, caminos del lote; selector de episodio; hostname/FQDN |
+| En espera | Revisión visual del usuario; decisión sobre qué corregir; sin candidata nueva |
+
 ## Candidata de PoC 0.19.0-rc.2 (2026-12-04)
 
 | Estado | Qué |
