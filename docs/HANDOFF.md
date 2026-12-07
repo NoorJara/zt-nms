@@ -7,6 +7,19 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — seguridad de `a514177` por Codex (2026-12-07)
+
+Primera revisión con la regla de dos IA (ADR-106). Informe: `dist/proofs/ux/lote2/seguridad/codex-informe.md` (lanzada con
+`scripts/revision_codex.sh`). **Laboratorio: con observaciones. Equipos reales: no aprobada.** Suite 1726/0 y dictamen funcional
+de `a514177` sin cambios; las cinco limitaciones de importación siguen en `b4a37ae`. Sin corregir; esperan decisión.
+
+| # | Hallazgo | Gravedad |
+|---|---|---|
+| 1 | Sin comprobación de propietario en `batch_routes.py` (`/review`, `/review/apply`, `/review/save-policy`, `/review/close`, `/review/retry`, `/oid/*`, `/gap`, `/found`, `/results`) ni en «Aplicar política» con alcance `lote`; `mark_named` lo agrava | Alta (reales) |
+| 2 | Auditoría incompleta de quién autorizó aplicar la política (alta, `candidate.confirm`, alcance `nodes`, `batch.policy_saved`, redescubrimiento `named` sin autor) | Media |
+| 3 | CSRF grande: análisis de 100 000 campos antes del permiso, sin tope de bytes; cuatro rutas con límite normal si el token va en cabecera | Media |
+| 4 | Detalle de estado: consulta toda la serie antes de recortar la tabla a 200 | Media |
+
 ## RONDA — lote retomado y filas pendientes (`a514177`, 2026-12-06, sin migración)
 
 `candidates.clear_review_choice` (al confirmar con «aplicar la política») y `mark_named` también sobre filas pendientes;
@@ -214,22 +227,22 @@ revisión pendientes para Antigravity).
 
 ## Política permanente de colaboración (vigente desde 2026-11-26)
 
-**Desde 2026-12-02 manda la regla de las tres IA (`AGENTS.md`, `CLAUDE.md`)**: toda entrega lleva revisión funcional de Codex y de seguridad de Antigravity; donde lo de abajo diga otra cosa, está reemplazado.
+**Desde 2026-12-07 manda la regla de dos IA (`AGENTS.md`, `CLAUDE.md`)**: Claude Code implementa y prueba; Codex revisa funcionalidad y seguridad. Antigravity queda retirado (sus informes son historial). Reemplaza la regla de las tres IA del 2026-12-02; donde lo de abajo diga otra cosa, está reemplazado.
 
 - **Claude (Claude Code) es el desarrollador principal:** coordina, implementa, integra, prueba, verifica en Chromium,
   despliega y documenta. Antes lo hacía Codex; el repo no distingue autores en git (todos los commits salen como `macjara`),
   solo los trailers `Co-Authored-By`.
-- **Antigravity revisa en lectura** los cambios de seguridad, credenciales, secretos, migraciones, persistencia, concurrencia,
+- **Codex revisa en lectura** (antes Antigravity) los cambios de seguridad, credenciales, secretos, migraciones, persistencia, concurrencia,
   poller, empaquetado, actualización, arquitectura y diffs transversales de alto riesgo. Para CSS, textos y disposición basta
   la aceptación en Chromium con capturas reales.
 - **Rastro para el revisor:** al cerrar cada bloque relevante, un commit descriptivo (qué, por qué, qué se probó) y, si cambia
   el estado de un hito, una nota en `ESTADO-HITOS.md`. Lo que requiera revisión se añade a `REVISION-*.md` con archivos,
-  invariantes y evidencia mínima, para que Antigravity no necesite contexto de la conversación.
+  invariantes y evidencia mínima, para que el revisor no necesite contexto de la conversación.
 - **Decisiones ya tomadas (ADR) no se reinterpretan** por cambiar quién las ejecuta. Lo que quedó ambiguo o a medias se
   escribe como tal (aquí o en `BLOQUEOS.md`), no se resuelve en silencio.
 - **Un hito a la vez, con plan y aprobación** (CLAUDE.md). Una ronda amplia y autónoma solo existe si el usuario la
   autoriza explícitamente para esa sesión (así fue la «ronda de cierre» del 2026-11-25/26).
-- Si la revisión de Antigravity expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
+- Si la revisión de Codex expira o no responde, se registra y la puerta de seguridad queda **pendiente**; no se reintenta
   automáticamente. Sin push no hay revisión externa: ver «Repositorio» abajo.
 
 ## CIERRE — cuatro pendientes de `a08c0ab` (`d1f97d7`, 2026-12-03)

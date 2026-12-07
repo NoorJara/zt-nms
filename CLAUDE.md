@@ -17,6 +17,8 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Seguridad de `a514177` (2026-12-07, Codex):** laboratorio con observaciones, **equipos reales no aprobada**; suite 1726/0 y dictamen funcional sin cambios. Hallazgos sin corregir (HANDOFF): propiedad de los lotes en las rutas de revisión (el mayor), auditoría de quién autorizó la política, CSRF grande, carga del detalle de estados. En `:8501`; sin candidata, `:8480`, equipos reales, tag ni push.
+- **Regla de revisión (2026-12-07):** solo Claude Code (implementa y prueba) y Codex (revisa funcionalidad y seguridad); Antigravity retirado, informes anteriores como historial. `scripts/revision_codex.sh` lanza a Codex. Lo anterior que diga «Antigravity» es historia.
 - **Lote retomado y filas pendientes (2026-12-06, `a514177`, sin migración):** suite 1726/0; **Codex con observaciones (lab), no aprobada para equipos reales; Antigravity sin revisar (cuota, ~144 h)**; cinco observaciones de importaciones en curso **aceptadas como límite del piloto** (ROADMAP, «Límites del piloto aceptados»; no cambiar el lote mientras se crea); sin activación sin decisión expresa hallada. En `:8501`; sin candidata nueva, `:8480`, equipos reales, tag ni push.
 - **Regresión del lote corregida (2026-12-06, `fdd7323`, sin migración):** suite 1725/0; **Codex con observaciones (lab), no aprobada para equipos reales; Antigravity sin revisar (cuota agotada, ~144 h)**; tres observaciones de Codex sin corregir (HANDOFF). En `:8501`; sin candidata nueva, `:8480`, equipos reales, tag ni push.
 - **Bloqueantes de política y catálogos grandes (2026-12-06, `4e2599d`, sin migración):** suite 1724/0; límite de 1000 campos corregido (demostrado en `:8501`); política elegida solo en parte; **Codex no aprueba, Antigravity con observaciones (lab; equipos reales no)**; regresión del lote (H-01) sin corregir, espera decisión (HANDOFF). Incluye el vecino BGP presentable. En `:8501`; sin candidata nueva, `:8480`, equipos reales, tag ni push.
@@ -71,7 +73,7 @@ _Actualizar al final de CADA sesión y después de cada commit importante._
 - **Laboratorio interconectado (ADR-069, 2026-11-19):** contenedor `zt-lab-topo` (8 nodos SNMP+SSH en la misma IP, 172.31.10.110-117, vecinos LLDP por CLI generados desde `lab/topo/topology.yaml`, nodo aislado, enlace redundante, caída/recuperación con `lab/scripts/lab_link.py`), archivos de importación `lab/import/lab-topologia.{xlsx,csv}` (credenciales previas: `lab-huawei`, `lab-ericsson`, `lab-raisecom`, `lab-cli`: `lab/scripts/seed_lab_topo.py`), topología esperada en `lab/topo/generated/TOPOLOGY.md`. Corrección: el LLDP borra los enlaces inferidos del nodo al guardarse.
 - **Cierre de la primera versión (2026-11-18, `docs/CIERRE-V1.md`):** matriz de lo implementado/verificado, lo que necesita datos reales y lo que falta (M7b: canales de notificación, mantenimiento, disponibilidad, traps v1/v3) para PE-RAN, ATN/ACSR, R6K y transporte, con la lista concreta de datos reales; resiliencia verificada en el stack vivo (`scripts/lab_resilience.py`, `docs/bench/resilience-lab.md`). Falta decidir M7b antes del bundle final.
 - **Hito siguiente:** no hay uno abierto sin datos del usuario. Lo bloqueado (M12, M13, M14, M17, M18, M15 externo, M7b) está en `docs/BLOQUEOS.md`; el estado por hito en `docs/ESTADO-HITOS.md`. Esperar plan y aprobación antes de codificar.
-- **Colaboración:** regla permanente de las tres IA (sección propia más abajo y `AGENTS.md`); lo pendiente de revisión va a `docs/HANDOFF.md` o `docs/REVISION-*.md`.
+- **Colaboración:** regla permanente de dos IA, Claude Code implementa y Codex revisa (sección propia más abajo y `AGENTS.md`; Antigravity retirado el 2026-12-07); lo pendiente de revisión va a `docs/HANDOFF.md` o `docs/REVISION-*.md`.
 - **Pendientes de M6/M7:** benchmark de 1 h con 50 nodos y perfilar los 12 s por nodo del poller (`docs/bench/poller-m6.md`); verificación manual de un trap UDP real contra `zt-trapd` del stack vivo; ntfy sin probar contra un servidor real.
 - **ADR-033/034 mandan:** LLDP se descubre SOLO por CLI (SSH/Telnet), nunca por SNMP; SNMP = métricas. CLI web solo por clave
   de la lista permitida (menú, sin texto libre). Credenciales CLI = pool de sets con nombre y fallback (ADR-034). SNMP: la red real usa v2c.
@@ -132,19 +134,22 @@ Si el código y `ARCHITECTURE.md` no coinciden, **para y pregunta**; no cambies 
    `src/ztnms/__init__.py` y `uv.lock` en un commit aparte; (2) crear el tag anotado sobre ese commit;
    (3) sin push ni bundle salvo que se pida; (4) mostrar `git log --oneline -6` y el tag.
 
-## Regla permanente: las tres IA participan en cada entrega (instrucción del usuario, 2026-12-02)
+## Regla permanente: Claude Code implementa y Codex revisa (instrucción del usuario, 2026-12-07)
+
+Reemplaza la regla de las tres IA del 2026-12-02. **Antigravity / Gemini queda retirado del flujo activo**: sin invocaciones
+automáticas, esperas ni recordatorios. Sus informes anteriores se conservan como historial.
 
 | IA | Papel en cada entrega |
 |---|---|
-| **Claude Code** | Desarrolla y ejecuta las pruebas. Fija la versión, pide las revisiones y registra el informe. |
-| **Codex** | Revisión **funcional** independiente: si el resultado hace lo que dice y la evidencia lo justifica. |
-| **Antigravity / Gemini** | Revisión de **seguridad y riesgos operacionales**. |
+| **Claude Code** | Desarrolla y ejecuta las pruebas. Fija la versión, pide la revisión y registra el informe. |
+| **Codex (ChatGPT)** | Revisión independiente, **funcional** (si el resultado hace lo que dice y la evidencia lo justifica) y de **seguridad y riesgos operacionales**: permisos, credenciales, propiedad de los datos, auditoría. |
 
-- La versión revisada se fija (commit base, commit revisado y lista de archivos) y **ambos revisores reciben la misma copia**,
-  sin secretos (`.env`, contraseñas, `dist/` salvo evidencia sintética elegida). Revisan **en solo lectura**, en paralelo: no
-  editan, no hacen commit, no operan Docker ni se conectan a equipos.
+- La versión revisada se fija (commit base, commit revisado y lista de archivos) y Codex recibe una copia limpia (solo archivos
+  versionados), sin secretos (`.env`, contraseñas, `dist/` salvo evidencia sintética elegida). Revisa **en solo lectura**: no
+  edita, no hace commit, no opera Docker ni se conecta a equipos. Se lanza con `scripts/revision_codex.sh` (un encargo
+  funcional y otro de seguridad; pueden ir en dos corridas).
 - Cada hallazgo indica archivo, línea, impacto y quién lo encontró. El informe único va a `docs/HANDOFF.md`.
-- Si una IA no está disponible, se anota el motivo y la entrega queda **pendiente de esa revisión**. Las pruebas de Claude Code
+- Si Codex no está disponible, se anota el motivo y la entrega queda **pendiente de esa revisión**. Las pruebas de Claude Code
   no la sustituyen. Una corrección posterior crea otra versión, que requiere revisión.
 - Tras el informe se detiene: el usuario decide qué corregir. Empaquetar requiere su autorización.
 

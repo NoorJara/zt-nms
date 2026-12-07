@@ -1,4 +1,5 @@
 # GEMINI.md — zt-nms
 
-Lea `AGENTS.md` (regla de las tres IA) y `CLAUDE.md` (reglas del proyecto y de seguridad). Antigravity / Gemini revisa en
-cada entrega la **seguridad y los riesgos operacionales**, en solo lectura, sobre la copia fijada que se le entrega.
+**Retirado (2026-12-07):** Antigravity / Gemini ya no participa en el flujo de zt-nms. La regla vigente es
+«Claude Code implementa y Codex revisa» (`CLAUDE.md`, `AGENTS.md`). Sus informes anteriores quedan como historial en
+`docs/HANDOFF.md` y `docs/REVISION-*.md`. No lo invoque.

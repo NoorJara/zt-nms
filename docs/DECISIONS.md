@@ -2061,3 +2061,12 @@ desde el chat. Reemplaza en ADR-104 todo lo que ejecutaba desde la frase y el ca
   «ni»; **todas las referencias de una parte deben ser del mismo equipo** (número de alarma, nombre, «ese equipo»). «Ese
   episodio», «esta alarma» y «aquí» son lo seleccionado. Cada parte es una respuesta; si una parte se contradice o no hay
   seleccionado al que referirse, no se responde: se dice por qué y se pide precisión. Máximo cinco.
+
+## ADR-106 — Dos IA: Claude Code implementa y Codex revisa; Antigravity retirado (2026-12-07, sin migración)
+
+**Decisión del usuario.** Reemplaza la regla de las tres IA (2026-12-02). Claude Code desarrolla y prueba; Codex (ChatGPT) revisa
+funcionalidad y también seguridad y riesgos operacionales, en solo lectura y sobre una copia limpia del commit fijado
+(`scripts/revision_codex.sh`). Antigravity / Gemini sale del flujo activo: sin invocaciones automáticas, esperas ni
+recordatorios; sus informes anteriores se conservan como historial. Si Codex no está disponible la entrega queda pendiente de su
+revisión; las pruebas de Claude Code no la sustituyen. Tras el informe se detiene el trabajo y el usuario decide qué corregir.
+**Motivo registrado:** la cuota de Antigravity se agotó durante la ronda de `a514177` (error 429, ~144 h).

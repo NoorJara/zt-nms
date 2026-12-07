@@ -11,6 +11,23 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
+### Regla de revisión y seguridad de `a514177` (2026-12-07)
+
+**Desde hoy revisan solo Claude Code (implementa y prueba) y Codex (funcionalidad y seguridad); Antigravity está retirado**
+(ADR-106, `CLAUDE.md`, `AGENTS.md`; script `scripts/revision_codex.sh`). **Seguridad de `a514177` por Codex: laboratorio con
+observaciones; equipos reales no aprobada** (`dist/proofs/ux/lote2/seguridad/codex-informe.md`). Suite 1726/0 y dictamen funcional
+sin cambios. Hallazgos, sin corregir:
+
+| Gravedad | Hallazgo |
+|---|---|
+| **Alta (equipos reales)** | Las rutas de revisión del lote (`/review`, `/review/apply`, `/review/save-policy`, `/review/close`, `/review/retry`, `/oid/*`, `/gap`, `/found`, `/results`) **no comprueban propietario**, a diferencia de la vista previa, la confirmación, el cancelar y el descartar. Con `mark_named`, un operador puede cambiar el modo de los nodos de un lote ajeno y levantar su retención. También «Aplicar política» con alcance `lote` |
+| Media | **Auditoría:** el alta con política no registra la opción ni la política; `candidate.confirm` omite acción, política, nodos e ítems; con alcance `nodes` no quedan los ids; `batch.policy_saved` no guarda el lote completo ni los nodos cambiados; el redescubrimiento `named` activa sin autor (`created_by` nulo). Hoy no se puede reconstruir quién autorizó una activación diferida |
+| Media | CSRF grande: el formulario de hasta 100 000 campos se analiza antes del permiso (un `VIEWER` puede forzarlo) y sin tope de bytes; cuatro rutas conservan el límite normal con token en cabecera |
+| Media | El detalle de un ítem de estado lee toda la serie del período antes de recortar la tabla a 200 (cualquier `VIEWER`) |
+| Positivo | Un `VIEWER` no puede cambiar el monitoreo por las rutas revisadas; escapes y credenciales sin exposición nueva |
+
+Orden sugerido si se corrige: propiedad de lotes y auditoría de la decisión primero (son lo que más pesa para equipos reales).
+
 ### Límites del piloto aceptados: importaciones en curso (2026-12-07)
 
 Decisión del usuario: las cinco observaciones de Codex sobre `a514177` **se documentan como límite del piloto** y no se corrigen
@@ -25,7 +42,7 @@ Mientras no se corrijan, la forma segura de operar es esta:
 | Reconfirmar un lote activo conserva el `discover` original | No reconfirmar un lote en marcha; cargarlo de nuevo si hay que cambiar de acción |
 | Las filas pendientes conservan la retención tras cerrar la revisión | Cerrar la revisión cuando el lote ya terminó de crear nodos |
 
-Cierre: una prueba que recorra el POST, un trabajo activo y el cierre, con bloqueo de filas, más la revisión de Antigravity
+Cierre: una prueba que recorra el POST, un trabajo activo y el cierre, con bloqueo de filas, más la revisión de seguridad de Codex
 (cuota agotada hasta ~2026-12-12). Hasta entonces `a514177` **no se recomienda para equipos reales**.
 
 ### Lote retomado y filas pendientes (2026-12-06, `a514177`, sin migración)
@@ -79,7 +96,7 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 | Código en revisión | `a514177` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
 | Suite sobre `a514177` | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
 | Codex (`a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
-| Antigravity | **Pendiente sobre `a514177`** (cuota agotada, se restablece en ~144 h). Sobre `4e2599d`: laboratorio con observaciones, equipos reales no aprobada |
+| Seguridad (Codex, `a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: propiedad de lotes, auditoría de la decisión, CSRF grande. Antigravity retirado (2026-12-07) |
 | Instalable vigente | 0.19.0-rc.2 (código `3c7e426`, 470 archivos, 0 distintos), en `:8498`. **No contiene el flujo nuevo** |
 | Instalables conservados | rc.2 `e7b97ef7…`, rc.1 `0678fd80…`, v0.18.0 `b97e8a66…` (SHA-256 comprobados hoy) |
 
