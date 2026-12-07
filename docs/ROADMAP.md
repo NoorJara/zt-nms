@@ -11,6 +11,13 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
+### Propiedad de los lotes (2026-12-07, `c5af199`, sin migración)
+
+`:8501` sirve `c5af199`. Suite **1727 pasadas, 0 fallidas**. **Codex: laboratorio con observaciones; equipos reales no aprobada.**
+La propiedad quedó cerrada en las rutas de revisión, OID y alcance «lote», pero no en: lotes sin dueño, alcance «lote» vacío,
+nodos ajenos en la prueba OID e importaciones heredadas. Queda por decidir si la propiedad se extiende a nodos y políticas
+(detalle en HANDOFF). Sigue abierta la auditoría de quién autorizó la política.
+
 ### Regla de revisión y seguridad de `a514177` (2026-12-07)
 
 **Desde hoy revisan solo Claude Code (implementa y prueba) y Codex (funcionalidad y seguridad); Antigravity está retirado**
@@ -93,7 +100,7 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 
 | | |
 |---|---|
-| Código en revisión | `a514177` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Código en revisión | `c5af199` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
 | Suite sobre `a514177` | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
 | Codex (`a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
 | Seguridad (Codex, `a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: propiedad de lotes, auditoría de la decisión, CSRF grande. Antigravity retirado (2026-12-07) |

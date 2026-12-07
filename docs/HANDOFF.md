@@ -7,6 +7,27 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — propiedad de los lotes (`c5af199`, 2026-12-07, sin migración)
+
+`modules/discovery/ownership.py` en las 13 rutas de revisión/OID y en el alcance «lote» de las políticas; prueba de consola SAFE sin
+depender del orden. Suite **1727 pasadas, 0 fallidas, 7 omitidas, 7 excluidas, código 0** (`dist/proofs/ux/lote3/`). En `:8501`.
+**Codex (funcional y seguridad): laboratorio con observaciones; equipos reales no aprobada**
+(`dist/proofs/ux/lote3/revision/codex-informe.md`). La propiedad queda **cerrada solo en parte**. Revisión estática; sin corregir.
+
+| # | Hallazgo (Codex) | Gravedad |
+|---|---|---|
+| 1 | Lote sin dueño (creador borrado o candidatos purgados): entra cualquier operador; `LIMIT 1` sin orden | Alta |
+| 2 | Alcance `lote` vacío puede guardarse como asociación y alcanzar las ventanas de nodos sin lote | Alta |
+| 3 | La prueba OID acepta nodos que no son del lote de la URL (lecturas SNMP y activación) | Alta |
+| 4 | Por alcance `node`/`nodes`/sitio/rol/fabricante y por la ficha se actúa sobre nodos de un lote ajeno en revisión | Alta (decisión de diseño) |
+| 5 | Otro operador puede editar o borrar una política asociada a un lote ajeno | Alta (decisión de diseño) |
+| 6 | Importaciones heredadas Zabbix/PRTG: ver, recalcular y aplicar por id sin comprobar autor | Alta |
+| 7 | Listados, fichas, eventos y reintentos por nodo muestran o encolan sobre lotes ajenos | Media (decisión de diseño) |
+| 8 | La prueba SAFE puede aceptar una auditoría anterior del puerto 7002 (no exige `object_id` del nodo) | Media |
+
+Pregunta abierta para el usuario: ¿la propiedad es solo de la **carga y su revisión** (inventario compartido entre operadores) o se
+extiende a los nodos y políticas que salen de ella? De eso dependen 4, 5 y 7.
+
 ## RONDA — seguridad de `a514177` por Codex (2026-12-07)
 
 Primera revisión con la regla de dos IA (ADR-106). Informe: `dist/proofs/ux/lote2/seguridad/codex-informe.md` (lanzada con
