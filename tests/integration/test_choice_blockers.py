@@ -270,3 +270,57 @@ def test_pending_rows_follow_the_operators_later_decision(
     assert got["cleared"][2] == {"action": "update", "manual": True}
     assert got["attrs"][monitor_choice.KEY] == monitor_choice.NAMED
     assert got["attrs"]["import_review"] is True
+
+
+def test_batch_review_belongs_to_whoever_prepared_the_batch(
+    settings: Settings, policies: None
+) -> None:
+    """Every review screen, the OID probe and the policy scope «lote» refuse another operator;
+    the creator and an administrator are let in."""
+    from tests.integration.webtools import cleanup, client_for
+    from ztnms.core.models import AppUser, NodeCandidate
+    from ztnms.core.modules import load_modules
+
+    cleanup(settings)
+    mods = load_modules(["about", "snmp", "discovery"])
+    owner = make_user(settings, UserRole.OPERATOR, tag="dueno")
+    other = make_user(settings, UserRole.OPERATOR, tag="otro")
+    admin = make_user(settings, UserRole.ADMIN, tag="adm")
+    batch = "batch-ownership-1"
+    pid = str(_policy(settings, "propiedad", "base", None))
+
+    async def seed(db):  # type: ignore[no-untyped-def]
+        uid = await db.scalar(select(AppUser.id).where(AppUser.username == owner))
+        db.add(NodeCandidate(batch=batch, source="bulk", line_no=1, mgmt_ip="198.18.88.1",
+                             data={}, status="pending", created_by=uid))  # fmt: skip
+
+    _with_db(settings, seed)
+    base = f"/m/discovery/bulk/{batch}"
+    reads = [f"{base}/review", f"{base}/gap", f"{base}/found", f"{base}/results"]
+    posts = [f"{base}/review/apply", f"{base}/review/save-policy", f"{base}/review/close",
+             f"{base}/review/retry", f"{base}/oid/probe"]  # fmt: skip
+    scope = {"scope_type": "lote", "scope_value": batch}
+    try:
+        with client_for(settings, mods) as c:
+            token = login(c, other)
+            for url in reads:
+                assert c.get(url).status_code == 403, url
+            for url in posts:
+                assert c.post(url, data={"csrf_token": token}).status_code == 403, url
+            assert c.get("/policies/apply", params=scope).status_code == 403
+            assert c.get("/policies/preview", params={**scope, "policy_id": pid}).status_code == 403
+            res = c.post("/policies/apply", data={"csrf_token": token, "policy_id": pid, **scope})
+            assert res.status_code == 403
+        for who in (owner, admin):
+            with client_for(settings, mods) as c:
+                token = login(c, who)
+                for url in reads:
+                    assert c.get(url).status_code != 403, (who, url)
+                for url in posts:
+                    assert c.post(url, data={"csrf_token": token}).status_code != 403, (who, url)
+    finally:
+        _with_db(
+            settings,
+            lambda db: db.execute(delete(NodeCandidate).where(NodeCandidate.batch == batch)),
+        )
+        cleanup(settings)

@@ -16,7 +16,7 @@ from sqlalchemy import func, select, text
 
 from ztnms.core import auth, batch_review, candidates, custom_items, monpolicy
 from ztnms.core.models import CatalogItem, MonitoredItem, MonitoringPolicy, Node, Site
-from ztnms.modules.discovery import oid_probe
+from ztnms.modules.discovery import oid_probe, ownership
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF_LARGE, DB, LARGE_FORM_FIELDS, get_state, require_permission
@@ -63,6 +63,7 @@ def _skipped(data: Any) -> set[int]:
 
 @batch_pages.get("/bulk/{batch}/review")
 async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     qp = request.query_params
     flt = batch_review.Filters.of(qp)
     everything = await batch_review.nodes(db, batch)
@@ -140,6 +141,7 @@ async def review_page(request: Request, db: DB, info: Adder, batch: str) -> Resp
 
 @batch_pages.post("/bulk/{batch}/review/apply", dependencies=[CSRF_LARGE])
 async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     form = await _form(request)
     flt = batch_review.Filters.of(form)
     shown = await batch_review.nodes(db, batch, flt)
@@ -179,6 +181,7 @@ async def review_apply(request: Request, db: DB, info: Adder, batch: str) -> Res
 
 @batch_pages.post("/bulk/{batch}/review/save-policy", dependencies=[CSRF_LARGE])
 async def review_save_policy(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     """Keep the selection (capabilities and interface criteria) as a reusable monitoring policy
     for future discoveries; optionally bind it to this batch's nodes so their re-discoveries
     follow it."""
@@ -235,6 +238,7 @@ async def review_save_policy(request: Request, db: DB, info: Adder, batch: str) 
 
 @batch_pages.post("/bulk/{batch}/review/close", dependencies=[CSRF_LARGE])
 async def review_close(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     n = await batch_review.close_review(db, batch)
     await audit_action(
         request, db, "batch.review_close", object_type="candidate_batch", object_id=batch,
@@ -247,6 +251,7 @@ async def review_close(request: Request, db: DB, info: Adder, batch: str) -> Res
 
 @batch_pages.post("/bulk/{batch}/review/retry", dependencies=[CSRF_LARGE])
 async def review_retry(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     """Queue the discovery again for nodes whose discovery failed, was partial or did not finish
     (all of them under the filters, or one node). The batch stays in review: nothing is
     activated."""
@@ -286,6 +291,7 @@ def _locate(groups: list[Any], others: list[Any], category: str, key: str, metri
 
 @batch_pages.get("/bulk/{batch}/gap")
 async def gap_page(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     """The nodes of the batch where a capability is not found (observed absent after a complete
     discovery, or still to verify) with the known reason for each and what can be done about it."""
     qp = request.query_params
@@ -318,6 +324,7 @@ async def gap_page(request: Request, db: DB, info: Adder, batch: str) -> Respons
 
 @batch_pages.get("/bulk/{batch}/found")
 async def found_page(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     """The rows behind «Encontrada»: per node, how many items of the capability its catalog has
     and how many are already active."""
     qp = request.query_params
@@ -363,6 +370,7 @@ CASE WHEN m.last_error IS NOT NULL THEN 'error'
 
 @batch_pages.get("/bulk/{batch}/results")
 async def results_page(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     """How many ACTIVE items of the batch's nodes have a valid sample taken after they were
     activated (measuring), are still waiting for it, or failed to read; each counter opens its
     list."""
@@ -439,6 +447,7 @@ async def _probe_or_404(db: Any, batch: str, probe_id: int) -> Any:
 
 @batch_pages.post("/bulk/{batch}/oid/probe", dependencies=[CSRF_LARGE])
 async def oid_probe_start(request: Request, db: DB, info: Adder, batch: str) -> Response:
+    await ownership.own_batch(db, info, batch)
     form = await request.form()
     back = _safe_back(batch, str(form.get("back") or ""))
     key = "all_ids" if form.get("scope") == "all" else "node_ids"
@@ -486,6 +495,7 @@ async def _results(db: Any, probe_id: int) -> list[tuple[Any, Any, str]]:
 async def oid_probe_page(
     request: Request, db: DB, info: Adder, batch: str, probe_id: int
 ) -> Response:
+    await ownership.own_batch(db, info, batch)
     probe = await _probe_or_404(db, batch, probe_id)
     rows = await _results(db, probe_id)
     counts: dict[str, int] = {}
@@ -512,6 +522,7 @@ def _picks(form: Any) -> oid_probe.Selection:
 async def oid_probe_review(
     request: Request, db: DB, info: Adder, batch: str, probe_id: int
 ) -> Response:
+    await ownership.own_batch(db, info, batch)
     """Before activating: nodes, instances, metric name, type, unit, interval and how many items are
     new, already active or an existing operator exception. Nothing is created here."""
     probe = await _probe_or_404(db, batch, probe_id)
@@ -534,6 +545,7 @@ async def oid_probe_review(
 async def oid_probe_apply(
     request: Request, db: DB, info: Adder, batch: str, probe_id: int
 ) -> Response:
+    await ownership.own_batch(db, info, batch)
     probe = await _probe_or_404(db, batch, probe_id)
     form = await request.form()
     selection = _picks(form)
@@ -561,6 +573,7 @@ async def oid_probe_apply(
 async def oid_probe_verify(
     request: Request, db: DB, info: Adder, batch: str, probe_id: int
 ) -> Response:
+    await ownership.own_batch(db, info, batch)
     """Waiting for the first sample / measuring / read error for the items of the confirmed
     selection, with their detail, and the ones that were already active."""
     probe = await _probe_or_404(db, batch, probe_id)

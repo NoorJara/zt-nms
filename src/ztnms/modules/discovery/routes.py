@@ -42,7 +42,7 @@ from ztnms.core.models import (
 )
 from ztnms.core.roles import UserRole
 from ztnms.modules.cli.access import access_endpoint
-from ztnms.modules.discovery import capabilities, legacy_routes
+from ztnms.modules.discovery import capabilities, legacy_routes, ownership
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
 from ztnms.modules.discovery.spec import load_base
 from ztnms.modules.snmp.client import SnmpClient, SnmpError
@@ -897,23 +897,8 @@ async def bulk_preview(request: Request, db: DB, info: Adder) -> Response:
     )
 
 
-def _own(info: auth.SessionInfo, created_by: int | None) -> None:
-    """A load being prepared belongs to who made it (an administrator may also act on it)."""
-    if (
-        created_by is not None
-        and created_by != info.user.id
-        and not (UserRole(info.user.role).at_least(UserRole.ADMIN))
-    ):
-        raise HTTPException(403, "Esta carga la preparó otro usuario.")
-
-
-async def _own_batch(db: Any, info: auth.SessionInfo, batch: str) -> None:
-    owner = (
-        await db.execute(
-            select(NodeCandidate.created_by).where(NodeCandidate.batch == batch).limit(1)
-        )
-    ).scalar_one_or_none()
-    _own(info, owner)
+_own = ownership.own
+_own_batch = ownership.own_batch
 
 
 def _with_console(

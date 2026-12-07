@@ -45,10 +45,17 @@ def _rules_from_form(form: Any) -> list[dict[str, Any]]:
     return mp.rules_from_form(form)
 
 
-async def _scope_nodes(db: DB, form_or_query: Any) -> tuple[str, str, list[int]]:
-    """(scope_type, scope_value, node ids) from a form or a query string."""
+async def _scope_nodes(
+    db: DB, form_or_query: Any, info: auth.SessionInfo | None = None
+) -> tuple[str, str, list[int]]:
+    """(scope_type, scope_value, node ids) from a form or a query string. The scope «lote» is
+    somebody's import: only its creator or an administrator may use it."""
     scope_type = str(form_or_query.get("scope_type") or "")
     scope_value = str(form_or_query.get("scope_value") or "")
+    if scope_type == "lote" and info is not None:
+        from ztnms.modules.discovery import ownership
+
+        await ownership.own_batch(db, info, scope_value)
     try:
         if scope_type == "nodes":
             ids = [int(str(v)) for v in form_or_query.getlist("node_ids") if str(v).isdigit()]
@@ -226,7 +233,7 @@ async def new_policy(request: Request, db: DB, info: Manager) -> Response:
 async def apply_dialog(request: Request, db: DB, info: Manager) -> Response:
     """The "Aplicar política" dialog (HTMX fragment), opened from a node, a list or a POP."""
     q = request.query_params
-    scope_type, scope_value, ids = await _scope_nodes(db, q)
+    scope_type, scope_value, ids = await _scope_nodes(db, q, info)
     policies = list(
         (await db.execute(select(MonitoringPolicy).order_by(MonitoringPolicy.name))).scalars()
     )
@@ -253,7 +260,7 @@ async def preview(request: Request, db: DB, info: Manager) -> Response:
     if not pid.isdigit():
         return render(request, "_monpolicy_preview.html", info, prev=None)
     policy = await _policy(db, int(pid))
-    _, _, ids = await _scope_nodes(db, q)
+    _, _, ids = await _scope_nodes(db, q, info)
     prev = await mp.preview(db, await mp.rules_of(db, policy.id), ids)
     return render(
         request,
@@ -272,7 +279,7 @@ async def apply(request: Request, db: DB, info: Manager) -> Response:
     if not pid.isdigit():
         raise HTTPException(400, "Elija una política.")
     policy = await _policy(db, int(pid))
-    scope_type, scope_value, ids = await _scope_nodes(db, form)
+    scope_type, scope_value, ids = await _scope_nodes(db, form, info)
     rules = await mp.rules_of(db, policy.id)
     bound = False
     if form.get("save_binding"):

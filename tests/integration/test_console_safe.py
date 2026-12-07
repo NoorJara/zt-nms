@@ -133,11 +133,20 @@ async def test_telnet_line_reads_the_value_after_proving_the_device(
         assert "tc-safe-telnet" in read.via and "7002" in read.via and "telnet" in read.via
         assert read.at is not None and abs((datetime.now(UTC) - read.at).total_seconds()) < 60
         audit = (
-            (await db.execute(select(AuditLog).where(AuditLog.action == "console.read")))
+            (
+                await db.execute(
+                    select(AuditLog)
+                    .where(AuditLog.action == "console.read")
+                    .order_by(AuditLog.id.desc())
+                )
+            )
             .scalars()
             .all()
         )
-        assert audit and audit[-1].after["ok"] is True and audit[-1].after["line"] == 7002  # type: ignore[index]
+        # other tests also write console.read rows: look for the one of THIS line, not the last
+        mine = [a for a in audit if (a.after or {}).get("line") == 7002]
+        assert mine
+        assert mine[0].after["ok"] is True  # type: ignore[index]
 
 
 async def test_ssh_line_is_refused_until_its_host_key_is_accepted(
