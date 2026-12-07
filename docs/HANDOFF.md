@@ -24,6 +24,9 @@ Desplegado en `:8501`. **Codex: laboratorio con observaciones, equipos reales no
 
 La prueba nueva no recorre el POST, un trabajo activo ni el cierre.
 
+**Decisión del usuario (2026-12-07):** las cinco se documentan como **límite del piloto**, sin corregir; la forma segura de operar
+está en `docs/ROADMAP.md`, «Límites del piloto aceptados».
+
 ## RONDA — regresión del lote (`fdd7323`, 2026-12-06, sin migración)
 
 `_after_create` (`core/candidates.py`): `manual` gana sobre política o reglas preseleccionadas. Prueba nueva con cuatro casos.

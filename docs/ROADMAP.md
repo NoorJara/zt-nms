@@ -11,6 +11,23 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
+### Límites del piloto aceptados: importaciones en curso (2026-12-07)
+
+Decisión del usuario: las cinco observaciones de Codex sobre `a514177` **se documentan como límite del piloto** y no se corrigen
+ahora. Ninguna activa monitoreo sin decisión expresa; afectan solo a quien cambia de opinión **mientras un lote se está creando**.
+Mientras no se corrijan, la forma segura de operar es esta:
+
+| Límite | Qué hacer en el piloto |
+|---|---|
+| Asociar una política al lote mientras se crean nodos puede dejar el lote mezclado | Esperar a que el progreso del lote termine antes de asociar la política |
+| La vista previa oculta «Aplicar la política» si las filas solo traen `named` | Elegir la política en el formulario de la carga, no solo asociarla desde la revisión |
+| Asociar desde «Qué monitorear» con alcance lote no alcanza a las filas pendientes | Asociar el lote desde la pantalla de revisión del lote, no desde «Qué monitorear» |
+| Reconfirmar un lote activo conserva el `discover` original | No reconfirmar un lote en marcha; cargarlo de nuevo si hay que cambiar de acción |
+| Las filas pendientes conservan la retención tras cerrar la revisión | Cerrar la revisión cuando el lote ya terminó de crear nodos |
+
+Cierre: una prueba que recorra el POST, un trabajo activo y el cierre, con bloqueo de filas, más la revisión de Antigravity
+(cuota agotada hasta ~2026-12-12). Hasta entonces `a514177` **no se recomienda para equipos reales**.
+
 ### Lote retomado y filas pendientes (2026-12-06, `a514177`, sin migración)
 
 `:8501` sirve `a514177` (datos conservados). **Suite completa: 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
@@ -20,8 +37,8 @@ agotada, ~144 h); la revisión de seguridad de `a514177` queda pendiente. Hallaz
 importaciones en curso: (1) carrera: asociar la política mientras el worker crea un bloque puede dejar el lote mezclado;
 (2) la vista previa oculta «Aplicar la política» si las filas solo traen `named`; (3) asociar desde «Qué monitorear» con alcance
 `lote` no llama a `mark_named`; (4) reconfirmar un lote activo conserva el `discover` original y puede terminar sin descubrir;
-(5) las filas pendientes conservan la retención después de cerrar la revisión. Recomendación: no seguir puliendo importaciones
-concurrentes ahora; decidir si basta con documentarlas como límite del piloto.
+(5) las filas pendientes conservan la retención después de cerrar la revisión. Decisión del usuario (2026-12-07): documentarlas como límite del piloto
+(sección anterior).
 
 ### Corrección de la regresión del lote (2026-12-06, `fdd7323`, sin migración)
 
