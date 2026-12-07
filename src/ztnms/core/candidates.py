@@ -1093,9 +1093,29 @@ async def mark_manual(db: AsyncSession, batch: str) -> None:
     )
 
 
+async def clear_review_choice(db: AsyncSession, batch: str) -> int:
+    """The operator now asks to APPLY the batch's policy: pending rows marked earlier with «review
+    first» or «I choose» (a confirmation that was interrupted and resumed) drop those marks."""
+    res = await db.execute(
+        text(
+            "UPDATE node_candidate SET data = data - 'manual' - 'review' "
+            "WHERE batch = :b AND status = 'pending' AND coalesce(data->>'action', '') <> 'update'"
+        ),
+        {"b": batch},
+    )
+    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
 async def mark_named(db: AsyncSession, batch: str) -> int:
-    """A policy was bound to this batch on purpose: its manual nodes follow that policy (and only
-    it) from now on."""
+    """A policy was bound to this batch on purpose: its manual nodes, and the rows still waiting to
+    become nodes, follow that policy (and only it) from now on. The review hold is kept."""
+    await db.execute(
+        text(
+            "UPDATE node_candidate SET data = (data - 'manual') || CAST(:patch AS jsonb) "
+            "WHERE batch = :b AND status = 'pending' AND coalesce(data->>'action', '') <> 'update'"
+        ),
+        {"patch": '{"named": true}', "b": batch},
+    )
     res = await db.execute(
         text(
             "UPDATE node SET attrs = attrs || CAST(:patch AS jsonb) "
@@ -1117,13 +1137,13 @@ async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batc
     its CLI credential list (primary, then backup)."""
     attrs = dict(node.attrs or {})
     attrs["import_batch"] = batch
-    if data.get("policy_id"):
+    if data.get("policy_id") or data.get("named"):
         attrs["named_policy_selection"] = True
     if data.get("manual"):
         # the operator chose to review first: nothing is applied by itself, not even the policy
         # preselected for the batch, until they bind or apply it on the review screen
         attrs[monitor_choice.KEY] = monitor_choice.MANUAL
-    elif data.get("policy_id") or data.get("rules"):
+    elif data.get("policy_id") or data.get("rules") or data.get("named"):
         attrs[monitor_choice.KEY] = monitor_choice.NAMED  # what the batch chose, not the inherited
     if data.get("review"):
         attrs["import_review"] = True

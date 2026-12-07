@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 
 from tests.integration.test_choose_monitoring import _add, _db
 from tests.integration.test_choose_monitoring import web as web
@@ -204,3 +204,69 @@ def test_a_batch_policy_does_not_override_the_choice_to_review_first(
         "policy": monitor_choice.NAMED,
         "rules": monitor_choice.NAMED,
     }
+
+
+def test_pending_rows_follow_the_operators_later_decision(
+    web: TestClient, settings: Settings, policies: None
+) -> None:
+    """A resumed import: «aplicar la política» clears the earlier «review first» marks, and a
+    policy bound to the batch reaches the rows that are not nodes yet (the hold stays)."""
+    from ztnms.core import candidates
+    from ztnms.core.models import NodeCandidate
+
+    node_id, _w, _t = _add(web, settings)
+    batch = "batch-resumed-1"
+
+    async def go(db):  # type: ignore[no-untyped-def]
+        node = await db.get(Node, node_id)
+        pol = await monpolicy.create_policy(
+            db, f"{PREFIX}reanudado", "", [{"category": "base", "match": {"select": "all"}}],
+            user_id=None,
+        )  # fmt: skip
+        marks = {"manual": True, "review": True, "policy_id": pol.id}
+        for n in (1, 2):
+            db.add(NodeCandidate(
+                batch=batch, source="bulk", line_no=n, mgmt_ip=f"198.18.77.{n}",
+                data=dict(marks), status="pending",
+            ))  # fmt: skip
+        db.add(NodeCandidate(
+            batch=batch, source="bulk", line_no=3, mgmt_ip="198.18.77.3",
+            data={"action": "update", "manual": True}, status="pending",
+        ))  # fmt: skip
+        await db.flush()
+
+        async def rows():  # type: ignore[no-untyped-def]
+            found = await db.scalars(
+                select(NodeCandidate).where(NodeCandidate.batch == batch).order_by(NodeCandidate.id)
+            )
+            return [dict(r.data) for r in found]
+
+        out = {}
+        await db.execute(text("SELECT 1"))
+        await candidates.mark_named(db, batch)
+        await db.refresh(node)
+        out["named"] = await rows()
+        for r in await db.scalars(select(NodeCandidate).where(NodeCandidate.batch == batch)):
+            if r.line_no != 3:
+                r.data = dict(marks)
+        await db.flush()
+        await candidates.clear_review_choice(db, batch)
+        out["cleared"] = await rows()
+        await db.execute(delete(NodeCandidate).where(NodeCandidate.batch == batch))
+        node.attrs = {}
+        await candidates._after_create(db, node, out["named"][0], batch)
+        out["attrs"] = dict(node.attrs)
+        return out
+
+    got = _with_db(settings, go)
+    for row in got["named"][:2]:
+        assert row.get("named") is True
+        assert "manual" not in row
+        assert row["review"] is True
+    assert got["named"][2] == {"action": "update", "manual": True}  # existing nodes: untouched
+    for row in got["cleared"][:2]:
+        assert "manual" not in row
+        assert "review" not in row
+    assert got["cleared"][2] == {"action": "update", "manual": True}
+    assert got["attrs"][monitor_choice.KEY] == monitor_choice.NAMED
+    assert got["attrs"]["import_review"] is True

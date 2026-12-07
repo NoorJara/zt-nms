@@ -1703,7 +1703,9 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     else:
         discover, review = form.get("discover") == "1", False
     if action == "policy" and not any(
-        (row.data or {}).get("policy_id") or (row.data or {}).get("rules")
+        (row.data or {}).get("policy_id")
+        or (row.data or {}).get("rules")
+        or (row.data or {}).get("named")
         for row in rows
         if row.status == candidates.Status.PENDING
     ):
@@ -1714,6 +1716,8 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
         await candidates.mark_review(db, batch)
     if action != "policy":
         await candidates.mark_manual(db, batch)
+    else:
+        await candidates.clear_review_choice(db, batch)
     # an import can be thousands of rows: the worker runs it in the background
     try:
         job = await import_jobs.create_job(db, batch, user_id=info.user.id, discover=discover)
