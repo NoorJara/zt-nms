@@ -324,3 +324,43 @@ def test_batch_review_belongs_to_whoever_prepared_the_batch(
             lambda db: db.execute(delete(NodeCandidate).where(NodeCandidate.batch == batch)),
         )
         cleanup(settings)
+
+
+def test_unknown_owner_empty_batch_and_foreign_probe_nodes_are_refused(
+    web: TestClient, settings: Settings, policies: None
+) -> None:
+    """Not knowing who owns a batch grants nothing; an empty «lote» is not a scope; an OID probe of
+    a batch only takes that batch's nodes."""
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from ztnms.core import custom_items
+    from ztnms.core.models import NodeCandidate
+    from ztnms.modules.discovery import oid_probe, ownership
+
+    node_id, _w, _t = _add(web, settings)
+    operator = SimpleNamespace(user=SimpleNamespace(id=-5, role=UserRole.OPERATOR.value))
+    admin = SimpleNamespace(user=SimpleNamespace(id=-6, role=UserRole.ADMIN.value))
+    pid = _policy(settings, "vacio", "base", None)
+
+    async def go(db):  # type: ignore[no-untyped-def]
+        db.add(NodeCandidate(batch="batch-orphan", source="bulk", line_no=1,
+                             mgmt_ip="198.18.89.1", data={}, status="pending"))  # fmt: skip
+        await db.flush()
+        for batch in ("batch-orphan", "batch-purged"):  # no creator / no rows at all
+            with pytest.raises(HTTPException):
+                await ownership.own_batch(db, operator, batch)
+            await ownership.own_batch(db, admin, batch)
+        await db.execute(delete(NodeCandidate).where(NodeCandidate.batch == "batch-orphan"))
+        with pytest.raises(monpolicy.MonPolicyError):
+            await monpolicy.add_binding(db, pid, "lote", "")
+        with pytest.raises(monpolicy.MonPolicyError):
+            await monpolicy.nodes_for_scope(db, "lote", " ")
+        assert monpolicy.linked_windows({("lote", ""): {"a": "b"}}, 1, 1, "pe", None, None) == {}
+        spec = custom_items.validate("x", "1.3.6.1.2.1.1.3.0", "gauge", "", "300")
+        with pytest.raises(oid_probe.ProbeError):
+            await oid_probe.create(db, batch="batch-otro", user_id=None, spec=spec,
+                                   name_oid="", node_ids=[node_id])  # fmt: skip
+
+    _with_db(settings, go)

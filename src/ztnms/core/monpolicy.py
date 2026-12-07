@@ -215,6 +215,8 @@ async def nodes_for_scope(db: AsyncSession, scope_type: str, scope_value: str) -
     elif scope_type == "role":
         stmt = stmt.where(Node.role == scope_value)
     elif scope_type == "lote":
+        if not scope_value.strip():
+            raise MonPolicyError("Lote inválido.")
         stmt = stmt.where(Node.attrs["import_batch"].astext == scope_value)
     else:
         if not scope_value.isdigit():
@@ -603,6 +605,8 @@ async def add_binding(db: AsyncSession, policy_id: int, scope_type: str, scope_v
     """Save a binding; returns False when it already existed."""
     if scope_type not in SCOPE_TYPES:
         raise MonPolicyError(f"Alcance desconocido: {scope_type!r}.")
+    if scope_type == "lote" and not scope_value.strip():
+        raise MonPolicyError("Lote inválido.")
     value = scope_value.lower() if scope_type == "vendor" else scope_value
     result = await db.execute(
         insert(MonitoringPolicyBinding)
@@ -664,9 +668,10 @@ def linked_windows(
         ("vendor", (vendor or "").lower()),
         ("pop", str(site_id)),
         ("role", role),
-        ("lote", batch or ""),
         ("node", str(node_id)),
     ]
+    if batch:  # a node outside any import must never match a binding saved with an empty batch
+        keys.insert(3, ("lote", batch))
     return {name: value for key in keys for name, value in layers.get(key, {}).items()}
 
 

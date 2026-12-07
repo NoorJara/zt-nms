@@ -14,7 +14,7 @@ from typing import Any
 
 import asyncssh
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tests.integration import cli_lab
@@ -126,27 +126,26 @@ async def test_telnet_line_reads_the_value_after_proving_the_device(
         node = await _world(
             db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe"
         )
+        before = await db.scalar(select(func.coalesce(func.max(AuditLog.id), 0)))
         read = await console.read_metric(db, settings, node, _spec("cisco-iosxe"), "cpu")
         assert read.ok, read
         assert read.value == 7.0 and read.unit == "%"
         assert read.command == "show processes cpu"
         assert "tc-safe-telnet" in read.via and "7002" in read.via and "telnet" in read.via
         assert read.at is not None and abs((datetime.now(UTC) - read.at).total_seconds()) < 60
-        audit = (
-            (
-                await db.execute(
-                    select(AuditLog)
-                    .where(AuditLog.action == "console.read")
-                    .order_by(AuditLog.id.desc())
+        # exactly the row this call wrote: newer than before it, and of this node
+        mine = (
+            await db.scalars(
+                select(AuditLog).where(
+                    AuditLog.action == "console.read",
+                    AuditLog.id > before,
+                    AuditLog.object_id == str(node.id),
                 )
             )
-            .scalars()
-            .all()
-        )
-        # other tests also write console.read rows: look for the one of THIS line, not the last
-        mine = [a for a in audit if (a.after or {}).get("line") == 7002]
-        assert mine
+        ).all()
+        assert len(mine) == 1
         assert mine[0].after["ok"] is True  # type: ignore[index]
+        assert mine[0].after["line"] == 7002  # type: ignore[index]
 
 
 async def test_ssh_line_is_refused_until_its_host_key_is_accepted(

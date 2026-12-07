@@ -91,13 +91,12 @@ async def create(
     name_oid = name_oid.strip().lstrip(".")
     if name_oid and not _OID.match(name_oid):
         raise ProbeError("El OID de la columna de nombre debe ser numérico.")
-    found = set(
-        (await db.execute(select(Node.id).where(Node.id.in_(ids), Node.origin != "internal")))
-        .scalars()
-        .all()
-    )
+    stmt = select(Node.id).where(Node.id.in_(ids), Node.origin != "internal")
+    if batch is not None:  # a probe of an import asks only that import's devices
+        stmt = stmt.where(Node.attrs["import_batch"].astext == batch)
+    found = set((await db.execute(stmt)).scalars().all())
     if found != set(ids):
-        raise ProbeError("Algún nodo seleccionado ya no existe.")
+        raise ProbeError("Algún nodo seleccionado ya no existe o no es de este lote.")
     probe = OidProbe(
         batch=batch,
         user_id=user_id,
@@ -440,9 +439,10 @@ async def _validated(
             )
         ).scalars()
     }
-    live = set(
-        (await db.execute(select(Node.id).where(Node.id.in_(list(selection))))).scalars().all()
-    )
+    stmt = select(Node.id).where(Node.id.in_(list(selection)))
+    if probe.batch is not None:  # also for probes saved before the check at creation
+        stmt = stmt.where(Node.attrs["import_batch"].astext == probe.batch)
+    live = set((await db.execute(stmt)).scalars().all())
     for node_id, oids in selection.items():
         res = results.get(node_id)
         if res is None or node_id not in live:

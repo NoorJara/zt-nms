@@ -17,19 +17,21 @@ from ztnms.core.roles import UserRole
 
 
 def own(info: auth.SessionInfo, created_by: int | None) -> None:
-    """A load being prepared belongs to who made it (an administrator may also act on it)."""
-    if (
-        created_by is not None
-        and created_by != info.user.id
-        and not (UserRole(info.user.role).at_least(UserRole.ADMIN))
-    ):
+    """A load belongs to who made it. Without a known creator (deleted user, purged rows) only an
+    administrator may act on it: not knowing the owner never grants access."""
+    if created_by != info.user.id and not UserRole(info.user.role).at_least(UserRole.ADMIN):
         raise HTTPException(403, "Esta carga la preparó otro usuario.")
 
 
 async def own_batch(db: Any, info: auth.SessionInfo, batch: str) -> None:
-    owner = (
-        await db.execute(
-            select(NodeCandidate.created_by).where(NodeCandidate.batch == batch).limit(1)
+    """Every row of the batch must be this user's; no rows or mixed creators: administrators."""
+    owners = (
+        (
+            await db.execute(
+                select(NodeCandidate.created_by).where(NodeCandidate.batch == batch).distinct()
+            )
         )
-    ).scalar_one_or_none()
-    own(info, owner)
+        .scalars()
+        .all()
+    )
+    own(info, owners[0] if len(owners) == 1 else None)

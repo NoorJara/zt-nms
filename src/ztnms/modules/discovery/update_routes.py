@@ -16,6 +16,7 @@ from fastapi.responses import RedirectResponse
 from ztnms.core import auth, candidates, events, node_update, pipeline
 from ztnms.core.models import Node
 from ztnms.core.roles import UserRole
+from ztnms.modules.discovery import ownership
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -36,13 +37,7 @@ def require_edit(request: Request, info: auth.SessionInfo) -> None:
 
 def _own(info: auth.SessionInfo, rows: list[Any]) -> None:
     """A load belongs to who prepared it (an administrator may also act on it)."""
-    owner = rows[0].created_by if rows else None
-    if (
-        owner is not None
-        and owner != info.user.id
-        and not (UserRole(info.user.role).at_least(UserRole.ADMIN))
-    ):
-        raise HTTPException(403, "Esta carga la preparó otro usuario.")
+    ownership.own(info, rows[0].created_by if rows else None)
 
 
 def can_set_console_name(request: Request, info: auth.SessionInfo) -> bool:
