@@ -11,6 +11,18 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
+### Lote retomado y filas pendientes (2026-12-06, `a514177`, sin migración)
+
+`:8501` sirve `a514177` (datos conservados). **Suite completa: 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
+**Codex: laboratorio con observaciones; equipos reales no aprobada.** Las dos observaciones mejoran pero no quedan cerradas en todos
+los caminos. Codex **no halló** una alta que aplique una política sin decisión expresa. **Antigravity: sin revisar** (cuota
+agotada, ~144 h); la revisión de seguridad de `a514177` queda pendiente. Hallazgos nuevos de Codex, sin corregir, todos en
+importaciones en curso: (1) carrera: asociar la política mientras el worker crea un bloque puede dejar el lote mezclado;
+(2) la vista previa oculta «Aplicar la política» si las filas solo traen `named`; (3) asociar desde «Qué monitorear» con alcance
+`lote` no llama a `mark_named`; (4) reconfirmar un lote activo conserva el `discover` original y puede terminar sin descubrir;
+(5) las filas pendientes conservan la retención después de cerrar la revisión. Recomendación: no seguir puliendo importaciones
+concurrentes ahora; decidir si basta con documentarlas como límite del piloto.
+
 ### Corrección de la regresión del lote (2026-12-06, `fdd7323`, sin migración)
 
 `:8501` sirve `fdd7323` (datos conservados). **Suite completa: 1725 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
@@ -47,10 +59,10 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 
 | | |
 |---|---|
-| Código en revisión | `fdd7323` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
-| Suite sobre `fdd7323` | 1725 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
-| Codex (`fdd7323`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: retomar un lote cambiando a «aplicar la política», filas pendientes, mensaje de cierre. Revisión estática |
-| Antigravity | **Pendiente sobre `fdd7323`** (cuota agotada, se restablece en ~144 h). Sobre `4e2599d`: laboratorio con observaciones, equipos reales no aprobada |
+| Código en revisión | `a514177` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Suite sobre `a514177` | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
+| Codex (`a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
+| Antigravity | **Pendiente sobre `a514177`** (cuota agotada, se restablece en ~144 h). Sobre `4e2599d`: laboratorio con observaciones, equipos reales no aprobada |
 | Instalable vigente | 0.19.0-rc.2 (código `3c7e426`, 470 archivos, 0 distintos), en `:8498`. **No contiene el flujo nuevo** |
 | Instalables conservados | rc.2 `e7b97ef7…`, rc.1 `0678fd80…`, v0.18.0 `b97e8a66…` (SHA-256 comprobados hoy) |
 

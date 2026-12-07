@@ -7,6 +7,23 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — lote retomado y filas pendientes (`a514177`, 2026-12-06, sin migración)
+
+`candidates.clear_review_choice` (al confirmar con «aplicar la política») y `mark_named` también sobre filas pendientes;
+`bulk_confirm` cuenta `named`. Suite **1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas, código 0** (`dist/proofs/ux/lote2/`).
+Desplegado en `:8501`. **Codex: laboratorio con observaciones, equipos reales no aprobada**
+(`dist/proofs/ux/lote2/revision/codex-informe.md`); no halló activación sin decisión expresa. **Antigravity: sin revisar** (cuota).
+
+| # | Hallazgo (Codex) | Gravedad |
+|---|---|---|
+| 1 | Carrera: el worker lee filas sin bloquear; `mark_named` durante la creación puede dejar el lote mezclado manual/named | Media |
+| 2 | `bulk_preview.html:65` no muestra «Aplicar la política» si las filas solo traen `named` | Media |
+| 3 | `monpolicies.py` (alcance `lote`) guarda la asociación sin `mark_named` | Media |
+| 4 | Reconfirmar un lote activo conserva el `discover` original; «Solo crear» + «Aplicar la política» termina sin descubrir (`import_jobs.py`) | Media |
+| 5 | Las filas pendientes conservan `review` tras cerrar la revisión y nacen retenidas | Media |
+
+La prueba nueva no recorre el POST, un trabajo activo ni el cierre.
+
 ## RONDA — regresión del lote (`fdd7323`, 2026-12-06, sin migración)
 
 `_after_create` (`core/candidates.py`): `manual` gana sobre política o reglas preseleccionadas. Prueba nueva con cuatro casos.
