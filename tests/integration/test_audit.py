@@ -584,7 +584,10 @@ def test_every_write_action_is_audited_without_secrets(
 
                 await s_db.execute(_del(_MPol).where(_MPol.name == "aud if policy"))  # a leftover
                 await s_db.execute(_del(_Node).where(_fn.host(_Node.mgmt_ip) == "198.18.240.9"))
-                n = _Node(mgmt_ip="198.18.240.9", role="otro", site_id=site)
+                n = _Node(
+                    mgmt_ip="198.18.240.9", role="otro", site_id=site,
+                    attrs={"import_batch": "aud-batch"},  # a probe asks only its batch's nodes
+                )  # fmt: skip
                 s_db.add(n)
                 await s_db.commit()
                 return int(n.id)
