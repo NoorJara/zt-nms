@@ -7,6 +7,25 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — lotes sin dueño, alcance vacío, OID y prueba SAFE (`41e5f6f`, 2026-12-07, sin migración)
+
+Decisión del usuario: **la propiedad es solo de la carga y su revisión**; nodos y políticas son compartidos entre operadores.
+Commits `0336340` y `41e5f6f` (sobre `0336340` la suite falló 5 pruebas: `test_audit` sondeaba un nodo ajeno a su lote y dejaba
+residuo que rompía las de Excel). Suite sobre `41e5f6f`: **1728 pasadas, 0 fallidas, 7 omitidas, 7 excluidas, código 0**. En
+`:8501`. **Codex: laboratorio con observaciones; equipos reales no aprobada** (`dist/proofs/ux/lote5/revision/codex-informe.md`).
+La prueba SAFE queda cerrada; 1, 2 y 3 en parte. Sin corregir:
+
+| # | Hallazgo (Codex) | Gravedad | Requiere |
+|---|---|---|---|
+| 1 | Vista previa, confirmación y actualización de cargas autorizan por la primera fila, no por todas | Alta | Un lote con autores mezclados (no hay camino normal que lo cree) |
+| 2 | Una asociación «lote» vacía ya guardada rompe la edición de su política (introducido en `0336340`) | Media | Dato previo anómalo |
+| 3 | Un lote de solo espacios aún resuelve ventanas y asociaciones | Media | Dos datos anómalos a la vez |
+| 4 | El worker ejecuta resultados OID pendientes anteriores al cambio sobre nodos ajenos | Alta | Pruebas encoladas antes de actualizar |
+| 5 | Resultados y verificación OID muestran datos fuera del lote en pruebas antiguas | Media | Pruebas anteriores al cambio |
+
+Conteo en dev y `:8501` (solo lectura, 2026-12-07): 0 asociaciones vacías, 0 lotes mezclados, 0 resultados OID pendientes y 0
+fuera de su lote. No se revisó otra instalación.
+
 ## RONDA — propiedad de los lotes (`c5af199`, 2026-12-07, sin migración)
 
 `modules/discovery/ownership.py` en las 13 rutas de revisión/OID y en el alcance «lote» de las políticas; prueba de consola SAFE sin
