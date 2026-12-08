@@ -7,6 +7,22 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — archivos privados, `.meta` sin dirección, solo Huawei y resumen (`7039311`, 2026-12-08, sin migración)
+
+Autorizada por el usuario (la propuesta de la ronda anterior). Suite sobre `7039311`: **1757 pasadas, 0 fallidas, 7 omitidas, 7
+excluidas** (`dist/proofs/ux/lote13/`). Comprobado con snmpsim y una dirección local sin respuesta; nunca con un equipo real.
+**Codex** (`dist/proofs/ux/lote13/revision/codex-informe.md`): **laboratorio con observaciones; equipos reales no aprobada: no
+ejecutar `--solo-huawei` contra un equipo real para compartir su resumen con esta versión.** `--solo-huawei` pide las 34 columnas
+y el resumen no copia ningún dato. Sin corregir, a la espera del usuario:
+- **Alta:** una captura interrumpida (filas ya escritas, sin estado en `.meta`) sale como `responde=sí` con conteo sin aviso; no se
+  comprueba el final de la captura ni que `.meta` y `.walk` sean de la misma.
+- **Alta:** si no puede restringir permisos, el conversor avisa, escribe igual y termina en 0.
+- **Alta:** las salidas se abren por nombre y siguen enlaces (riesgo en carpetas donde otros pueden escribir).
+- **Media:** `.meta` copia `--level/--auth/--priv` y la línea de versión sin validar; fallos de lectura o escritura del recolector
+  quedan silenciados y pueden figurar como `absent`; `--branch-limit 0` quita el límite (anterior).
+- **Media:** `ROADMAP.md`, `BLOQUEOS.md` y `LAB.md` aún nombran walks o muestras reales sin decir que no salen de la red.
+- El diff que recibe Codex no incluye `docs/` (`scripts/revision_codex.sh`); evaluó los documentos de la copia.
+
 ## RONDA — resumen estructural del perfil Huawei (`0d3ad09`, 2026-12-08, sin migración)
 
 Autorizada por el usuario. `tools/summarize_walk.py` informa por cada una de las **34** columnas Huawei del perfil si hay filas,
