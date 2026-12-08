@@ -231,3 +231,35 @@ def test_collector_walks_every_column_the_huawei_profile_reads() -> None:
         for column in table["columns"].values():
             oid = f"{table['entry']}.{column}" if isinstance(column, int) else str(column)
             assert any(oid == w or oid.startswith(w + ".") for w in walked), (table["id"], oid)
+
+
+def test_huawei_descriptions_targets_and_zoned_peers_do_not_survive(tmp_path: Path) -> None:
+    """The four leaks Codex reported on 7322804 (invented data)."""
+    base = "1.3.6.1.4.1.2011.5.25"
+    zoned = bytes([10, 9, 9, 2, 0, 0, 0, 7])
+    v6z = bytes.fromhex("26001f180000000000000000000000bb00000009")
+    utf = "gestión".encode()
+    body = "\n".join(
+        [
+            _rec(f"{base}.31.1.1.10.1.8.0.1", "4x", _hex("Ventilador CLIENTE-X")),
+            _rec(f"{base}.31.1.1.10.1.9.0.1", "4x", _hex("FAN-NODO-X")),
+            _rec(f"{base}.31.1.1.18.1.9.0.1", "4x", _hex("Fuente POP-X")),
+            _rec(f"{base}.177.1.1.1.1.4.0.1.1.3.8.{_arcs(zoned)}", "2", "3"),
+            _rec(f"{base}.177.1.1.1.1.4.0.2.1.4.20.{_arcs(v6z)}", "2", "4"),
+            # a form we do not understand (a host name as peer address): the row is dropped
+            _rec(f"{base}.177.1.1.1.1.4.0.1.1.16.6.{_arcs(b'peer-x')}", "2", "16"),
+            _rec(f"{base}.180.1.8.1.2.{len(utf)}.{_arcs(utf)}.5", "2", "1"),
+            # looks like a substitute and would collide with the first one
+            _rec(f"{base}.180.1.8.1.2.10.{_arcs(b'target-001')}.5", "2", "2"),
+        ]
+    )
+    code, out = _run(tmp_path, "hw2", body)
+    assert code == 0
+    blob = "\n".join(_text(r) for r in out.values()) + "\n".join(out)
+    for original in ("CLIENTE-X", "NODO-X", "POP-X", "10.9.9.2", _arcs(utf), _arcs(b"peer-x"),
+                     _arcs(v6z[:16])):  # fmt: skip
+        assert original not in blob, original
+    ip = json.loads((tmp_path / "map.json").read_text())["ip"]["10.9.9.2"]
+    assert f"{base}.177.1.1.1.1.4.0.1.1.3.8.{ip}.0.0.0.7" in out  # zone kept
+    assert len([o for o in out if o.startswith(f"{base}.180.")]) == 2  # no row lost
+    assert len([o for o in out if o.startswith(f"{base}.177.")]) == 2

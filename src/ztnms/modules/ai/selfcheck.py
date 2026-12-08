@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from ztnms.core.crypto import SecretBox
 from ztnms.core.diagnostics import FAIL, OFF, OK, UNKNOWN, Check, Context, Report, not_asked
 from ztnms.modules.ai import backend_config
 from ztnms.modules.ai.tools import TOOLS
@@ -11,13 +10,13 @@ from ztnms.modules.ai.tools import TOOLS
 async def check(ctx: Context) -> Report:
     name = "motor del asistente"
     row = await backend_config.load(ctx.db)
-    backend = (
-        backend_config.build(row, ctx.settings, SecretBox(ctx.settings.secret_key)) if row else None
-    )
-    if row is None or backend is None:
-        dep = Check(name, OFF, "sin modelo configurado en la web: el asistente responde sin modelo")
+    # the same choice the assistant makes: the one saved on the web, else the environment's
+    backend = await backend_config.resolve(ctx.db, ctx.settings)
+    if backend is None:
+        dep = Check(name, OFF, "sin modelo configurado: el asistente responde sin modelo")
     elif not ctx.live:
-        state = {True: OK, False: FAIL, None: UNKNOWN}[row.last_test_ok]
+        tested_ok = row.last_test_ok if row else None
+        state = {True: OK, False: FAIL, None: UNKNOWN}[tested_ok]
         dep = Check(name, state, "según la última prueba") if state != UNKNOWN else not_asked(name)
     else:
         up = await backend.available()

@@ -116,3 +116,72 @@ def test_datasource_check_never_sends_the_stored_secret(monkeypatch) -> None:  #
     ctx = SimpleNamespace(db=None, live=True, settings=None)
     asyncio.run(selfcheck.check(ctx))
     assert probed == [("otro-destino", 7999)]
+
+
+def test_mib_check_needs_the_name_not_just_an_ancestor(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import asyncio
+    from types import SimpleNamespace
+    from typing import ClassVar
+
+    from ztnms.modules.mibdb import selfcheck
+    from ztnms.modules.mibdb.resolver import Resolution
+
+    class RootOnly:
+        by_oid: ClassVar[dict[tuple[int, ...], None]] = {(1,): None}
+
+        def resolve(self, oid: str) -> Resolution:
+            return Resolution(oid, SimpleNamespace(name="iso"), (3,))  # type: ignore[arg-type]
+
+    async def index(_db):  # type: ignore[no-untyped-def]
+        return RootOnly()
+
+    monkeypatch.setattr(selfcheck, "get_index", index)
+    report = asyncio.run(selfcheck.check(SimpleNamespace(db=None)))  # type: ignore[arg-type]
+    assert report.smoke.status == diagnostics.UNKNOWN
+
+
+def test_ai_check_sees_the_engine_set_by_environment(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import asyncio
+    from types import SimpleNamespace
+
+    from ztnms.modules.ai import selfcheck
+
+    class Engine:
+        async def available(self) -> bool:
+            return True
+
+    async def no_row(_db):  # type: ignore[no-untyped-def]
+        return None
+
+    monkeypatch.setattr(selfcheck.backend_config, "load", no_row)
+    monkeypatch.setattr(selfcheck.backend_config.inference, "backend_from", lambda _s: Engine())
+    for live, expected in ((True, diagnostics.OK), (False, diagnostics.UNKNOWN)):
+        ctx = SimpleNamespace(db=None, live=live, settings=None)
+        report = asyncio.run(selfcheck.check(ctx))  # type: ignore[arg-type]
+        assert report.dependencies[0].status == expected
+
+
+def test_a_read_only_user_does_not_get_the_recorded_failure_text(settings: Settings) -> None:
+    from dataclasses import replace
+
+    from ztnms.core.modules import LoadedModules
+
+    async def failed(ctx):  # type: ignore[no-untyped-def]
+        return diagnostics.Report(
+            diagnostics.Check("x", diagnostics.OK),
+            activity="lectura",
+            failure="display cpu-usage en 198.18.0.9",
+        )
+
+    mods = load_modules(["about", "selfhealth"])
+    patched = LoadedModules(tuple(replace(m, selfcheck=failed) for m in mods.modules))
+    with client_for(settings, patched) as c:
+        login(c, make_user(settings, UserRole.VIEWER))
+        for url in ("/api/v1/system/health/modules", "/m/selfhealth/modules"):
+            res = c.get(url)
+            assert res.status_code == 200
+            assert "198.18.0.9" not in res.text
+            assert "visible para operadores" in res.text
+        c.cookies.clear()
+        login(c, make_user(settings, UserRole.OPERATOR))
+        assert "198.18.0.9" in c.get("/api/v1/system/health/modules").text

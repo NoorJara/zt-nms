@@ -51,8 +51,26 @@ async def _modules(request: Request, *, live: bool) -> tuple[list[dict[str, Any]
     return rows, at
 
 
-async def _modules_json(request: Request, *, live: bool) -> JSONResponse:
+HIDDEN_DETAIL = "detalle visible para operadores"
+
+
+def _may_probe(request: Request, info: auth.SessionInfo) -> bool:
+    needed = get_state(request).permissions["selfhealth.probe"]
+    return UserRole(info.user.role).at_least(needed)
+
+
+def _for_reader(
+    request: Request, info: auth.SessionInfo, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The recorded failure text names addresses and commands: not for a read-only user."""
+    if _may_probe(request, info):
+        return rows
+    return [{**r, "failure": HIDDEN_DETAIL if r["failure"] else ""} for r in rows]
+
+
+async def _modules_json(request: Request, info: auth.SessionInfo, *, live: bool) -> JSONResponse:
     rows, at = await _modules(request, live=live)
+    rows = _for_reader(request, info, rows)
     failing = any(r["status"] == diagnostics.FAIL for r in rows)
     return JSONResponse(
         {"checked_at": at.isoformat(), "live": live, "modules": rows},
@@ -61,23 +79,22 @@ async def _modules_json(request: Request, *, live: bool) -> JSONResponse:
 
 
 @api.get("/health/modules")
-async def modules_health(request: Request, _info: Viewer) -> JSONResponse:
+async def modules_health(request: Request, info: Viewer) -> JSONResponse:
     """Every active module from what is already recorded: opens no outside connection."""
-    return await _modules_json(request, live=False)
+    return await _modules_json(request, info, live=False)
 
 
 @api.post("/health/modules", dependencies=[CSRF])
-async def modules_probe(request: Request, _info: Prober) -> JSONResponse:
+async def modules_probe(request: Request, info: Prober) -> JSONResponse:
     """The same, asking now: dependencies and a sample of devices (no device login)."""
-    return await _modules_json(request, live=True)
+    return await _modules_json(request, info, live=True)
 
 
 async def _modules_page(request: Request, info: auth.SessionInfo, *, live: bool) -> Response:
     rows, at = await _modules(request, live=live)
-    needed = get_state(request).permissions["selfhealth.probe"]
     return render(
-        request, "selfhealth/modules.html", info, rows=rows, checked_at=at, live=live,
-        can_probe=UserRole(info.user.role).at_least(needed),
+        request, "selfhealth/modules.html", info, rows=_for_reader(request, info, rows),
+        checked_at=at, live=live, can_probe=_may_probe(request, info),
     )  # fmt: skip
 
 

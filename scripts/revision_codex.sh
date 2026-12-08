@@ -4,7 +4,7 @@
 #
 # Uso: scripts/revision_codex.sh <commit> <base> <carpeta-de-salida> <encargo.txt> [recorrido.md]
 #   - copia limpia del commit (git archive: solo archivos versionados, sin .env ni dist/);
-#   - evidencia/cambio.diff = diff base..commit de src y tests; evidencia/recorrido.md si se indica;
+#   - evidencia/cambio.diff = diff base..commit de src, tests, tools y scripts; evidencia/recorrido.md si se indica;
 #   - salida: <carpeta>/codex-informe.md, codex.log, codex.exit, copia (ruta de la copia).
 # Nunca edita el repositorio, no usa Docker ni red hacia equipos; no lanza ningún otro revisor.
 set -euo pipefail
@@ -20,7 +20,7 @@ REVIEWS="${REVIEWS_DIR:-$HOME/.local/share/codex-gemini-pilot/reviews}"
 mkdir -p "$REVIEWS"; COPY="$(mktemp -d "$REVIEWS/current.XXXXXXXXXX")"
 git archive "$COMMIT" | tar -x -C "$COPY"
 mkdir "$COPY/evidencia"
-git diff "$BASE" "$COMMIT" -- src tests > "$COPY/evidencia/cambio.diff"
+git diff "$BASE" "$COMMIT" -- src tests tools scripts > "$COPY/evidencia/cambio.diff"
 [ -n "$TRAIL" ] && cp "$TRAIL" "$COPY/evidencia/recorrido.md"
 echo "$COPY" > "$OUT/copia"; rm -f "$OUT/codex.exit"
 env -u OPENAI_API_KEY "${CODEX_BIN:-$HOME/.local/bin/codex}" exec --ignore-user-config --skip-git-repo-check \

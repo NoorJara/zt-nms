@@ -7,6 +7,31 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — fugas del anonimizador, B2 y B4 (2026-12-08, sin migración)
+
+Autorizada por el usuario. Corregido: descripciones de ventilador y fuente, destino de alarma de cualquier codificación (también
+`target-*`), vecino BGP con zona; una fila con índice que no se entiende **se descarta** en vez de salir; B2 (un usuario de solo
+lectura no recibe el texto de la última falla); B4 (el estado de IA mira el motor que usa el asistente; MIB exige el nombre).
+
+**Documentados sin corregir por decisión del usuario (2026-12-08):**
+
+| # | Hallazgo (Codex) |
+|---|---|
+| A3, M3 | Reconfirmar o retomar un lote en marcha puede mezclar opciones y atribuir a otra persona; en un caso la vista previa oculta el botón |
+| A4 | El texto del evento dice «reglas de la carga» aunque las haya cambiado la ficha (el autor ya es correcto) |
+| A5 | Con políticas superpuestas el evento no reconstruye toda la decisión |
+| B3 | Varios «Probar ahora» simultáneos repiten las pruebas; sin plazo global |
+| B5 | La muestra SNMP se corta antes de buscar credencial; SNMPv3 authPriv reintenta sin privacidad |
+| Alta | Nodos de la versión anterior ya en `named` aún aplican una asociación de carga sin autor (0 en `:8501`) |
+| Alta | «Probar ahora» consulta con su comunidad la IP nueva de un nodo editado y aún no redescubierto |
+| M1 | La limpieza de lo no elegido puede borrar selecciones anteriores al registro de autor |
+| M2 | Guardar la ficha sin nada marcado recupera `monitor_categories` antiguas |
+| M4 | Un OID de lote se activa al cerrar la revisión también en nodos «elegir después» |
+| M5 (resto) | La misma VRF queda con un nombre en el índice L3VPN y otro en el valor BGP de Huawei |
+
+**Límites del anonimizador que no se tocaron:** números de alarma y de pseudowire visibles; `entPhysicalDescr`/`entPhysicalName`
+no se sustituyen. **No compartir ni generar un walk real hasta que el usuario lo confirme.**
+
 ## RONDA — tres graves y walk Huawei (`7322804` + pruebas `b6adb53`, 2026-12-08, sin migración nueva)
 
 Autorizada por el usuario. Suite sobre `7322804`: 1736 pasadas, 2 fallidas (esperaban que «elegir después» guardara política y
