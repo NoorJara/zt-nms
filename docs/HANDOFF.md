@@ -13,6 +13,20 @@ Autorizada por el usuario. Corregido: descripciones de ventilador y fuente, dest
 `target-*`), vecino BGP con zona; una fila con índice que no se entiende **se descarta** en vez de salir; B2 (un usuario de solo
 lectura no recibe el texto de la última falla); B4 (el estado de IA mira el motor que usa el asistente; MIB exige el nombre).
 
+Suite sobre `dd49bf9`: **1742 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`dist/proofs/ux/lote10/`). Sin desplegar.
+**Codex sobre `dd49bf9`** (`dist/proofs/ux/lote10/revision/codex-informe.md`): **laboratorio con observaciones; equipos reales no
+aprobada. Las cuatro fugas NO quedan cerradas por completo;** el anonimizador solo sirve como paso previo dentro de la red del
+operador, y su código 0 no autoriza compartir. Sin corregir, a la espera del usuario:
+- **Alta:** un destino de alarma llamado `target-001` puede recibir ese mismo sustituto y salir intacto, con el detector en 0.
+- **Alta:** las ramas completas de estado y óptica de Huawei (`.31.1.1.1`, `.31.1.1.3`) recogen columnas con texto libre
+  (p. ej. `vendor_name`) sin regla de sustitución.
+- **Alta (código anterior, análisis estático):** dos guardados simultáneos del motor de IA pueden dejar la URL nueva con la clave
+  de la anterior.
+- **Media:** los 4 octetos de zona BGP salen intactos; filas que pueden perderse con salida 0 (destinos `ff` texto/binario, índice
+  de un arco, vacío, tipo DNS); IA, MIB, CLI y alerting pueden mostrar «Funciona» sin evidencia suficiente (el historial CLI
+  ignora `cli.run`, que no registra `after.ok`).
+- **Baja:** el nombre de cada fuente activa sigue visible para un lector. B2 corregido para el texto de las fallas.
+
 **Documentados sin corregir por decisión del usuario (2026-12-08):**
 
 | # | Hallazgo (Codex) |
