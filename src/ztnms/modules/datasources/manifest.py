@@ -47,7 +47,14 @@ async def _worker(ctx: WorkerContext) -> None:
     await run(ctx.db, ctx.settings)
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.datasources.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="datasources",
     version="1.0.0",
     description="Fuentes de datos externas de solo lectura (Neo4j hoy; Zabbix y PRTG en M14).",

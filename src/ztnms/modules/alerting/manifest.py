@@ -45,7 +45,14 @@ async def _trapd(ctx: WorkerContext) -> None:
     await trapd(ctx)
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.alerting.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="alerting",
     version="1.0.0",
     description="Alertas por umbral con histéresis, eventos y receptor de traps (v2c).",

@@ -10,7 +10,14 @@ async def _poller(ctx: WorkerContext) -> None:
     await poller(ctx)
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.poller.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="poller",
     version="1.0.0",
     description="Poller SNMP: recolecta los ítems activados y guarda las series de tiempo.",

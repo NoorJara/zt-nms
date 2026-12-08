@@ -20,7 +20,14 @@ def _api():  # type: ignore[no-untyped-def]
     return api
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.about.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="about",
     version="1.0.0",
     description="Versión, módulos activos, estado e historial de versiones instaladas.",

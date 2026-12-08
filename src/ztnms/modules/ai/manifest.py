@@ -18,7 +18,14 @@ def _api():  # type: ignore[no-untyped-def]
     return api
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.ai.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="ai",
     version="0.2.0",
     description="Anomalías explicables y asistentes de lectura sobre datos guardados.",

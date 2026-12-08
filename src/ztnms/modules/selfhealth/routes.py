@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
@@ -9,11 +10,12 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
-from ztnms.core import auth
+from ztnms.core import auth, diagnostics
 from ztnms.core.models import AppSetting
+from ztnms.core.roles import UserRole
 from ztnms.modules.selfhealth import health, sparkline, work
 from ztnms.web.app import render
-from ztnms.web.deps import DB, get_state, require_permission
+from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 api = APIRouter()
 pages = APIRouter()
@@ -27,6 +29,66 @@ async def system_health(request: Request, db: DB, _info: Viewer) -> JSONResponse
     200 when everything is ``ok`` (or there is no data yet), 503 when any component is degraded."""
     body = await health.report(db, get_state(request).settings)
     return JSONResponse(body, status_code=503 if body["status"] == "degraded" else 200)
+
+
+# --- what each module says about itself (ADR-108) ------------------------------------------------
+
+Prober = Annotated[auth.SessionInfo, Depends(require_permission("selfhealth.probe"))]
+LIVE_REUSE_S = 30.0  # a second «Probar ahora» within this time asks nothing again
+
+
+async def _modules(request: Request, *, live: bool) -> tuple[list[dict[str, Any]], datetime]:
+    state = get_state(request)
+    kept = getattr(request.app.state, "selfcheck_live", None)
+    if live and kept is not None and time.monotonic() - kept[0] < LIVE_REUSE_S:
+        return kept[1], kept[2]
+    rows = await diagnostics.run_all(
+        state.modules, state.session_factory, state.settings, live=live
+    )
+    at = datetime.now(UTC)
+    if live:
+        request.app.state.selfcheck_live = (time.monotonic(), rows, at)
+    return rows, at
+
+
+async def _modules_json(request: Request, *, live: bool) -> JSONResponse:
+    rows, at = await _modules(request, live=live)
+    failing = any(r["status"] == diagnostics.FAIL for r in rows)
+    return JSONResponse(
+        {"checked_at": at.isoformat(), "live": live, "modules": rows},
+        status_code=503 if failing else 200,
+    )
+
+
+@api.get("/health/modules")
+async def modules_health(request: Request, _info: Viewer) -> JSONResponse:
+    """Every active module from what is already recorded: opens no outside connection."""
+    return await _modules_json(request, live=False)
+
+
+@api.post("/health/modules", dependencies=[CSRF])
+async def modules_probe(request: Request, _info: Prober) -> JSONResponse:
+    """The same, asking now: dependencies and a sample of devices (no device login)."""
+    return await _modules_json(request, live=True)
+
+
+async def _modules_page(request: Request, info: auth.SessionInfo, *, live: bool) -> Response:
+    rows, at = await _modules(request, live=live)
+    needed = get_state(request).permissions["selfhealth.probe"]
+    return render(
+        request, "selfhealth/modules.html", info, rows=rows, checked_at=at, live=live,
+        can_probe=UserRole(info.user.role).at_least(needed),
+    )  # fmt: skip
+
+
+@pages.get("/modules")
+async def modules_page(request: Request, info: Viewer) -> Response:
+    return await _modules_page(request, info, live=False)
+
+
+@pages.post("/modules", dependencies=[CSRF])
+async def modules_page_probe(request: Request, info: Prober) -> Response:
+    return await _modules_page(request, info, live=True)
 
 
 # --- the "Sistema" tab ---------------------------------------------------------------------------

@@ -2091,3 +2091,18 @@ una selección; y lo que el sistema activaba después (descubrimiento) quedaba s
 políticas y conservan sus propios eventos. El modo «automático» del catálogo (sin política) tampoco. Si otra persona edita
 las reglas de una política ya asociada, el autor de la asociación no cambia: la edición queda en su propio evento y cada
 `monpolicy.activated` guarda las reglas que se aplicaron.
+
+## ADR-108 — Autodiagnóstico por módulo (2026-12-07, ampliación de M9, sin migración)
+
+Cada módulo declara `selfcheck` en su manifiesto (`modules/<nombre>/selfcheck.py`) y reporta: prueba propia y barata,
+dependencias, último éxito y última falla de lo que **ya registra**, y límites conocidos (texto corto con referencia a
+`docs/BLOQUEOS.md`, que no viaja en la imagen). Se consulta en Sistema → «Estado por módulo» y en
+`GET /api/v1/system/health/modules` (503 si alguno falla).
+
+- La consulta normal **no abre conexiones**. «Probar ahora» (`POST`, con CSRF, permiso `selfhealth.probe`: operador) pregunta a
+  las dependencias y a una muestra de hasta 3 equipos; el resultado se reutiliza 30 s.
+- **Nunca se inicia sesión en un equipo:** SNMP hace un GET del grupo system; CLI solo abre el puerto TCP. ntfy se consulta en
+  `/v1/health` sin tema ni token (el token solo lo tiene el worker): no demuestra que un envío funcione. El motor de IA usa su
+  consulta de disponibilidad, sin generar texto.
+- Un chequeo que falla o no termina en 20 s queda como «Con fallas» con solo el tipo de error; no oculta a los demás.
+- No reemplaza la suite: `ok` significa que la prueba barata pasó, no que el módulo esté certificado.

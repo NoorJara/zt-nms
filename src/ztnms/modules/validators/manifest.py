@@ -20,7 +20,14 @@ def _api():  # type: ignore[no-untyped-def]
     return api
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.validators.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="validators",
     version="1.0.0",
     description="Validador de sitio y nodo: lecturas SNMP en vivo + vecinos LLDP (por CLI).",

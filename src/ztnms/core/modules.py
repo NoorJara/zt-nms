@@ -194,6 +194,8 @@ class ModuleManifest:
     post_migrate: PostMigrateHook | None = None
     # Onboarding pipeline stages this module contributes (ARCHITECTURE 4.9; from M4).
     pipeline_stages: tuple[PipelineStage, ...] = ()
+    # What the module says about itself (ADR-108); see ``core.diagnostics``.
+    selfcheck: Callable[[Any], Awaitable[Any]] | None = None
 
 
 @dataclass(frozen=True, slots=True)

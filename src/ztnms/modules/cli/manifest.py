@@ -17,7 +17,14 @@ def _pages():  # type: ignore[no-untyped-def]
     return pages
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.cli.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="cli",
     version="1.0.0",
     description="Motor CLI de solo lectura (SSH/Telnet) con lista cerrada de comandos por perfil.",

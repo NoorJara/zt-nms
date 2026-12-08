@@ -20,7 +20,14 @@ def _api():  # type: ignore[no-untyped-def]
     return api
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.snmp.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="snmp",
     version="1.0.0",
     description="Adaptador SNMP v2c/v3: consultas de solo lectura y prueba de credenciales.",

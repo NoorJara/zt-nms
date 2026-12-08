@@ -32,7 +32,14 @@ async def _import_worker(ctx):  # type: ignore[no-untyped-def]
     await import_worker(ctx)
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.mibdb.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="mibdb",
     version="1.0.0",
     description=(

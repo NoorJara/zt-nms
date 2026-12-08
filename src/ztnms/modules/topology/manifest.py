@@ -55,7 +55,14 @@ async def _descriptors_worker(ctx: WorkerContext) -> None:
     await descriptor_refresh(ctx)
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.topology.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="topology",
     version="1.0.0",
     description="Vecinos LLDP descubiertos por CLI (SSH/Telnet), nunca por SNMP (ADR-033).",

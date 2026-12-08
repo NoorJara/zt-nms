@@ -35,7 +35,14 @@ async def _collector(ctx: WorkerContext) -> None:
     await run(ctx.db, ctx.settings)
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.selfhealth.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="selfhealth",
     version="1.0.0",
     description="Salud del propio zt-nms: poller, base de datos, traps y discovery (nodo interno).",
@@ -45,6 +52,9 @@ MODULE = ModuleManifest(
     templates=_HERE / "templates",
     menu=(MenuEntry("Sistema", "/m/selfhealth/", UserRole.VIEWER),),
     api_prefix="system",
-    permissions={"selfhealth.view": UserRole.VIEWER},
+    permissions={
+        "selfhealth.view": UserRole.VIEWER,
+        "selfhealth.probe": UserRole.OPERATOR,  # opens connections to dependencies and devices
+    },
     workers=(WorkerSpec("collector", ProcessRole.WORKER, _collector),),
 )

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Estado por módulo{% endblock %}
+{% block content %}
+<h1>Estado por módulo</h1>
+<p class="muted small"><a href="/m/selfhealth/">← Sistema</a> · Revisado {{ checked_at.strftime("%Y-%m-%d %H:%M:%S") }} UTC ·
+  {% if live %}<strong>con pruebas de conexión hechas ahora</strong>{% else %}según lo ya registrado, sin abrir conexiones{% endif %} ·
+  <a href="/api/v1/system/health/modules">JSON de la API</a></p>
+{% if can_probe %}
+<form method="post" action="/m/selfhealth/modules">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <button type="submit">Probar ahora</button>
+  <span class="muted small">Pregunta a las dependencias y a una muestra de hasta 3 equipos por SNMP y puerto CLI, sin iniciar sesión en ellos.</span>
+</form>
+{% endif %}
+{% set words = {"ok": "Funciona", "fail": "Falla", "unknown": "Sin evidencia", "off": "Sin configurar"} %}
+{% for r in rows %}
+<section class="card" id="mod-{{ r.module }}">
+  <h2>{{ r.module }} — {{ r.label }}</h2>
+  <ul>
+    <li><strong>{{ words[r.smoke.status] }}</strong> · {{ r.smoke.name }}{% if r.smoke.detail %}: {{ r.smoke.detail }}{% endif %}</li>
+    {% for d in r.dependencies %}
+    <li><strong>{{ words[d.status] }}</strong> · {{ d.name }}{% if d.detail %}: {{ d.detail }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if r.activity %}
+  <p class="small">Último éxito ({{ r.activity }}): {{ r.last_ok[:19] | replace("T", " ") if r.last_ok else "sin registro" }} ·
+    última falla: {{ r.last_failure[:19] | replace("T", " ") if r.last_failure else "sin registro" }}{% if r.failure %} — {{ r.failure }}{% endif %}</p>
+  {% endif %}
+  {% if r.limits %}<p class="muted small">Límites conocidos: {{ r.limits | join(" · ") }}</p>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

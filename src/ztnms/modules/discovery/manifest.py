@@ -60,7 +60,14 @@ async def _oid_probes(ctx: WorkerContext) -> None:
     await worker(ctx)
 
 
+async def _selfcheck(ctx):  # type: ignore[no-untyped-def]
+    from ztnms.modules.discovery.selfcheck import check
+
+    return await check(ctx)
+
+
 MODULE = ModuleManifest(
+    selfcheck=_selfcheck,
     name="discovery",
     version="1.0.0",
     description="Alta de nodos e identificación (fingerprint) con perfiles YAML por vendor.",
