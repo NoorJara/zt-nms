@@ -7,6 +7,13 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — anonimizador Huawei como lista cerrada (2026-12-08, sin migración)
+
+Autorizada por el usuario. Ver adenda de ADR-108. En las grabaciones Huawei del laboratorio se conservan todas las filas que lee
+el perfil. **Conocido y anterior:** tres de ellas terminan con código 2 porque una MAC o un nombre de interfaz (la descripción de
+puerto LLDP es el nombre) sigue en otra columna estándar; falla hacia el lado seguro, sin corregir. **No compartir ni generar un
+walk real hasta que el usuario lo confirme.**
+
 ## RONDA — fugas del anonimizador, B2 y B4 (2026-12-08, sin migración)
 
 Autorizada por el usuario. Corregido: descripciones de ventilador y fuente, destino de alarma de cualquier codificación (también

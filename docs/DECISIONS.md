@@ -2116,3 +2116,10 @@ dependencias, último éxito y última falla de lo que **ya registra**, y límit
   sesión sigue en «Fuentes de datos», solo administrador).
 - Recolector de walks: columnas de las 7 tablas Huawei que lee el perfil; el anonimizador cubre vecino BGP (IPv4/IPv6), VRF,
   parámetros de alarma y nombre del destino SNMP. No probado contra un equipo real.
+
+### Adenda a ADR-108 (2026-12-08): Huawei en el anonimizador es una lista cerrada
+
+Dos rondas de fugas mostraron que tapar casos no alcanzaba. Bajo `1.3.6.1.4.1.2011` solo salen las columnas que lee el perfil;
+todo texto o binario de ellas se sustituye (también fabricante y número de parte de los ópticos: la lista de texto permitido
+está vacía); lo demás, y las filas con índice no reconocido, se descarta y se cuenta. Ningún sustituto puede ser un valor real
+del walk. El recolector pide exactamente esas columnas. Otros fabricantes y las MIB estándar siguen con las reglas anteriores.

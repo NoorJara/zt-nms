@@ -19,6 +19,12 @@ match between nodes):
 - Serial numbers (entPhysicalSerialNum) and MAC addresses (vendor OUI kept).
 - Secrets given with --secret (communities, passphrases): any value containing them.
 
+Huawei (1.3.6.1.4.1.2011) is a CLOSED list: only the table columns the zt-nms profile reads leave.
+Every text or binary value in them is replaced, names and addresses inside their indexes too; any
+other Huawei row, and any row whose index has an unknown form, is DROPPED and counted.
+
+A substitute is never equal to a real value of the walk.
+
 Not touched: sysObjectID, sysDescr (model and software version are needed for fingerprinting),
 interface names, counters and states.
 
@@ -28,7 +34,8 @@ interface names, counters and states.
 
 Writes the anonymized file, updates the mapping file (CONFIDENTIAL: real values, mode 600) and a
 report <output>.report.txt (CONFIDENTIAL: lists original -> substitute). Exit code 2 if, after
-anonymizing, any known original value is still present (leak check). Keep mapping and report inside
+anonymizing, any known original value is still present (leak check), if two rows end up with the
+same OID, if a substitute equals a real value, or if nothing is left. Keep mapping and report inside
 the operator's network; only the anonymized .snmprec may be shared.
 """
 
@@ -59,18 +66,28 @@ ALIAS_PREFIXES = (
     "1.3.6.1.2.1.47.1.1.1.1.14.",  # entPhysicalAlias
     "1.3.6.1.2.1.47.1.1.1.1.15.",  # entPhysicalAssetID
     "1.3.6.1.2.1.10.166.11.1.2.2.1.3.",  # mplsL3VpnVrfDescription (L3VPN)
-    "1.3.6.1.4.1.2011.5.25.180.1.8.1.3.",  # hwActiveAlarmParameters (free text)
-    "1.3.6.1.4.1.2011.5.25.177.1.1.1.1.6.",  # hwBgpPeerVrfName
-    "1.3.6.1.4.1.2011.5.25.31.1.1.10.1.8.",  # hwEntityFanDesc
-    "1.3.6.1.4.1.2011.5.25.31.1.1.10.1.9.",  # hwEntityFanName
-    "1.3.6.1.4.1.2011.5.25.31.1.1.18.1.9.",  # hwEntityPwrDesc
 )
-# HUAWEI-ALARM-MIB hwAlarmActiveTable: col.<len>.<target name>.alarmIndex
-HW_ALARM_PREFIX = "1.3.6.1.4.1.2011.5.25.180.1.8.1."
-# HUAWEI-BGP-VPN-MIB hwBgpPeerAddrFamilyTable: col.instance.afi.safi.addrType.<len>.<address>
-HW_BGP_PREFIX = "1.3.6.1.4.1.2011.5.25.177.1.1.1.1."
+HW_ENTERPRISE = "1.3.6.1.4.1.2011."
+_HW = HW_ENTERPRISE + "5.25."
+HW_ALARM_ENTRY = _HW + "180.1.8.1"  # index: <len>.<SNMP target name>.alarmIndex
+HW_BGP_ENTRY = _HW + "177.1.1.1.1"  # index: instance.afi.safi.addrType.<len>.<address>
+# table entry -> (columns the profile reads, form of the index). Nothing else of Huawei leaves.
+HW_TABLES: dict[str, tuple[tuple[int, ...], str]] = {
+    _HW + "31.1.1.1.1": ((5, 7, 11), "numbers"),  # hwEntityStateTable
+    _HW + "31.1.1.3.1": (
+        (5, 7, 8, 9, 13, 14, 15, 16, 20, 21, 22, 23, 24, 25),
+        "numbers",
+    ),  # hwOpticalModuleInfoTable
+    _HW + "31.1.1.10.1": ((6, 7, 8, 9), "numbers"),  # hwFanStatusTable
+    _HW + "31.1.1.18.1": ((5, 6, 9), "numbers"),  # hwPwrStatusTable
+    _HW + "119.4.1.1.1.1": ((1, 5, 6, 7), "numbers"),  # hwPWVcTable
+    HW_ALARM_ENTRY: ((2, 3), "alarm"),  # hwAlarmActiveTable
+    HW_BGP_ENTRY: ((2, 3, 4, 6), "bgp"),  # hwBgpPeerAddrFamilyTable
+}
+NUMERIC_TAGS = ("2", "64", "65", "66", "67", "70")
 # InetAddressType -> (octets of the address, octets of its zone index)
 INET_FORMS = {1: (4, 0), 2: (16, 0), 3: (4, 4), 4: (16, 4)}
+INET_DNS = 16
 IFDESCR_PREFIX = "1.3.6.1.2.1.2.2.1.2."
 SERIAL_PREFIXES = ("1.3.6.1.2.1.47.1.1.1.1.11.",)  # entPhysicalSerialNum
 MAC_PREFIXES = (
@@ -114,6 +131,14 @@ class Mapping:
     contact: dict[str, str] = field(default_factory=dict)
     ipv6: dict[str, str] = field(default_factory=dict)
     target: dict[str, str] = field(default_factory=dict)
+    peer: dict[str, str] = field(default_factory=dict)
+    zone: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.reserved: set[str] = set()  # real values of this walk: never used as substitutes
+
+    def tables(self) -> dict[str, dict[str, str]]:
+        return {name: getattr(self, name) for name in self.__dataclass_fields__}
 
     @classmethod
     def load(cls, path: Path | None) -> Mapping:
@@ -126,7 +151,7 @@ class Mapping:
         tmp = path.with_suffix(path.suffix + ".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(self.__dict__, fh, indent=1, ensure_ascii=False, sort_keys=True)
+            json.dump(self.tables(), fh, indent=1, ensure_ascii=False, sort_keys=True)
         tmp.replace(path)
 
     def ip_for(self, real: str) -> str:
@@ -135,7 +160,7 @@ class Mapping:
             n = len(self.ip) + 1
             while True:
                 fake = str(FAKE_NET.network_address + n)
-                if fake not in used:
+                if fake not in used and fake not in self.reserved:
                     break
                 n += 1
             self.ip[real] = fake
@@ -143,14 +168,20 @@ class Mapping:
 
     def label_for(self, table: dict[str, str], real: str, prefix: str) -> str:
         if real not in table:
-            table[real] = f"{prefix}-{len(table) + 1:03d}"
+            used = set(table.values())
+            n = len(table) + 1
+            while (fake := f"{prefix}-{n:03d}") in used or fake in self.reserved:
+                n += 1
+            table[real] = fake
         return table[real]
 
     def mac_for(self, real: bytes) -> bytes:
         key = real.hex()
         if key not in self.mac:
             n = len(self.mac) + 1
-            self.mac[key] = (real[:3] + n.to_bytes(3, "big")).hex()  # keep OUI (vendor)
+            while (fake := (real[:3] + n.to_bytes(3, "big")).hex()) in self.reserved:
+                n += 1
+            self.mac[key] = fake  # keeps the OUI (vendor)
         return bytes.fromhex(self.mac[key])
 
 
@@ -203,10 +234,31 @@ class Anonymizer:
         self.extra = tuple(p.rstrip(".") + "." for p in extra)
         self.stats: Counter[str] = Counter()
         self.sensitive: set[str] = set()  # originals that must not survive (leak check)
+        self.lost: list[str] = []  # rows that ended up with the OID of another one
 
     # --- pass 1: learn originals --------------------------------------------------------------
 
+    def _reserve(self, records: list[Record]) -> None:
+        for r in records:
+            if r.tag == "64":
+                self.m.reserved.add(r.raw)
+            data = r.as_bytes()
+            if data is not None:
+                if len(data) == 6:
+                    self.m.reserved.add(data.hex())
+                text = r.as_text()
+                if text:
+                    self.m.reserved.add(text)
+                    self.m.reserved.update(IPV4_TEXT.findall(text))
+            self.m.reserved.update(self._ips_in_index(r.oid))
+            row = self._hw_row(r.oid)
+            if row and row[2] == "alarm":
+                raw = self._octets(row[3][:-1])
+                if raw:
+                    self.m.reserved.add(raw.decode("utf-8", "replace"))
+
     def learn(self, records: list[Record]) -> None:
+        self._reserve(records)
         for r in records:
             if r.tag == "64" and self._real_ip(r.raw):
                 self.m.ip_for(r.raw)
@@ -238,9 +290,10 @@ class Anonymizer:
                 ip = ".".join(arcs[start : start + 4])
                 if self._real_ip(ip):
                     found.append(ip)
-        if oid.startswith(HW_BGP_PREFIX):
-            peer = self._hw_bgp_peer(arcs)
-            if peer and len(peer[1]) == 4:
+        row = self._hw_row(oid)
+        if row and row[2] == "bgp":
+            peer = self._hw_bgp_peer(row[3])
+            if peer and peer[0] != INET_DNS and len(peer[1]) == 4:
                 ip = ".".join(str(b) for b in peer[1])
                 if self._real_ip(ip):
                     found.append(ip)
@@ -260,21 +313,14 @@ class Anonymizer:
     def rewrite(self, records: list[Record]) -> list[Record]:
         out: dict[str, Record] = {}
         for r in records:
-            if self._unreadable(r.oid):
-                self.stats["row dropped (unknown index form)"] += 1
+            huawei = r.oid.startswith(HW_ENTERPRISE)
+            new = self._rewrite_huawei(r) if huawei else self._rewrite_one(r)
+            if new is None:
                 continue
-            new = self._rewrite_one(r)
+            if new.oid in out:
+                self.lost.append(new.oid)
             out[new.oid] = new
         return [out[k] for k in sorted(out, key=lambda o: tuple(int(x) for x in o.split(".")))]
-
-    def _unreadable(self, oid: str) -> bool:
-        """An index that may carry operator data and that we cannot parse: fail closed."""
-        if oid.startswith(HW_BGP_PREFIX):
-            return self._hw_bgp_peer(oid.split(".")) is None
-        if oid.startswith(HW_ALARM_PREFIX):
-            start = HW_ALARM_PREFIX.count(".") + 1
-            return not self._octets(oid.split(".")[start:-1])
-        return False
 
     def _rewrite_oid(self, oid: str) -> str:
         arcs = oid.split(".")
@@ -291,10 +337,6 @@ class Anonymizer:
                 else:
                     i += 1
         oid = ".".join(arcs)
-        if oid.startswith(HW_BGP_PREFIX):
-            oid = self._rewrite_hw_bgp_index(oid) or oid  # unreadable rows never get here
-        if oid.startswith(HW_ALARM_PREFIX):
-            oid = self._rewrite_hw_alarm_index(oid) or oid
         if oid.startswith(VRF_INDEX_PREFIX):
             oid = self._rewrite_vrf_index(oid)
         return oid
@@ -310,57 +352,116 @@ class Anonymizer:
         except ValueError:
             return None
 
-    def _hw_bgp_peer(self, arcs: list[str]) -> tuple[int, bytes, bytes] | None:
-        """(where the address starts, address, zone) of a peer index of a form we understand."""
-        start = HW_BGP_PREFIX.count(".") + 5  # column, instance, afi, safi, type
-        if len(arcs) <= start:
-            return None
-        form = INET_FORMS.get(int(arcs[start - 1]))
-        data = self._octets(arcs[start:])
-        if form is None or data is None or len(data) != sum(form):
-            return None
-        return start, data[: form[0]], data[form[0] :]
+    # --- Huawei: closed list ------------------------------------------------------------------
 
-    def _rewrite_hw_bgp_index(self, oid: str) -> str | None:
-        """The peer address is in the index. None = unknown form: the row must not leave."""
-        arcs = oid.split(".")
-        peer = self._hw_bgp_peer(arcs)
+    @staticmethod
+    def _hw_row(oid: str) -> tuple[str, int, str, list[str]] | None:
+        """(table entry, column, index form, index) when this is a column the profile reads."""
+        for entry, (columns, form) in HW_TABLES.items():
+            if oid.startswith(entry + "."):
+                column, *index = oid[len(entry) + 1 :].split(".")
+                if int(column) in columns and index:
+                    return entry, int(column), form, index
+        return None
+
+    def _hw_bgp_peer(self, index: list[str]) -> tuple[int, bytes, bytes] | None:
+        """(address type, address, zone) of a peer index of a form we understand."""
+        if len(index) < 5:
+            return None
+        kind = int(index[3])
+        data = self._octets(index[4:])
+        if data is None:
+            return None
+        if kind == INET_DNS:
+            return kind, data, b""
+        form = INET_FORMS.get(kind)
+        if form is None or len(data) != sum(form):
+            return None
+        return kind, data[: form[0]], data[form[0] :]
+
+    @staticmethod
+    def _counted(data: bytes) -> list[str]:
+        return [str(len(data)), *(str(b) for b in data)]
+
+    def _hw_index(self, form: str, index: list[str]) -> list[str] | None:
+        """The index without operator data, or None when its form is not understood."""
+        if form == "numbers":
+            return index if len(index) <= 3 else None
+        if form == "alarm":
+            if len(index) == 1:
+                return index
+            raw = self._octets(index[:-1])
+            if raw is None:
+                return None
+            if not raw:
+                return index
+            # the name of the SNMP target the operator configured, whatever its bytes
+            fake = self.m.label_for(self.m.target, raw.hex(), "target")
+            self.stats["alarm target (OID index)"] += 1
+            return [*self._counted(fake.encode("ascii")), index[-1]]
+        peer = self._hw_bgp_peer(index)
         if peer is None:
             return None
-        start, address, zone = peer
-        if len(address) == 16:
-            real = address.hex()
-            if real not in self.m.ipv6:  # documentation range 2001:db8::/32
-                self.m.ipv6[real] = "20010db8" + f"{len(self.m.ipv6) + 1:024x}"
-            address = bytes.fromhex(self.m.ipv6[real])
-            self.stats["ipv6 (OID index)"] += 1
+        kind, address, zone = peer
+        if kind == INET_DNS:
+            address = self.m.label_for(self.m.peer, address.hex(), "peer").encode("ascii")
+            self.stats["peer name (OID index)"] += 1
+        elif len(address) == 16:
+            if any(address):
+                real = address.hex()
+                if real not in self.m.ipv6:  # documentation range 2001:db8::/32
+                    self.m.ipv6[real] = "20010db8" + f"{len(self.m.ipv6) + 1:024x}"
+                address = bytes.fromhex(self.m.ipv6[real])
+                self.stats["ipv6 (OID index)"] += 1
         else:
             ip = ".".join(str(b) for b in address)
             if ip in self.m.ip:
                 address = bytes(int(x) for x in self.m.ip[ip].split("."))
                 self.stats["ip (OID index)"] += 1
-        data = address + zone
-        return ".".join([*arcs[:start], str(len(data)), *(str(b) for b in data)])
+        if any(zone):
+            real = zone.hex()
+            if real not in self.m.zone:
+                self.m.zone[real] = f"{len(self.m.zone) + 1:08x}"
+            zone = bytes.fromhex(self.m.zone[real])
+        return [*index[:4], *self._counted(address + zone)]
 
-    def _rewrite_hw_alarm_index(self, oid: str) -> str | None:
-        """The first index is the name of the SNMP target the operator configured, whatever its
-        bytes. None = unknown form: the row must not leave."""
-        arcs = oid.split(".")
-        start = HW_ALARM_PREFIX.count(".") + 1
-        raw = self._octets(arcs[start:-1])
-        if not raw:
+    def _rewrite_huawei(self, r: Record) -> Record | None:
+        row = self._hw_row(r.oid)
+        if row is None:
+            self.stats["row dropped (not read by the profile)"] += 1
             return None
-        try:
-            name = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            name = raw.hex()
-        # every name is replaced, also one that looks like a substitute: no two end up equal
-        fake = self.m.label_for(self.m.target, name, "target")
-        if not re.fullmatch(r"target-\d+", name):
-            self.sensitive.add(name)
-        self.stats["alarm target (OID index)"] += 1
-        new = [str(len(fake)), *(str(b) for b in fake.encode("ascii"))]
-        return ".".join([*arcs[:start], *new, arcs[-1]])
+        entry, column, form, index = row
+        tag = r.tag.split(":", 1)[0]
+        data = r.as_bytes()
+        # an OID value is only expected as the identifier of an active alarm
+        known = data is not None or tag in NUMERIC_TAGS or (tag == "6" and form == "alarm")
+        new_index = self._hw_index(form, index) if known else None
+        if new_index is None:
+            self.stats["row dropped (unknown index or value form)"] += 1
+            return None
+        oid = ".".join([entry, str(column), *new_index])
+        if data is None:
+            if tag == "64" and r.raw in self.m.ip:
+                self.stats["ip"] += 1
+                return Record(oid, r.tag, self.m.ip[r.raw])
+            return Record(oid, r.tag, r.raw)
+        if not data:
+            return Record(oid, "4x", "")
+        if self.secrets and any(s.encode() in data for s in self.secrets):
+            self.stats["secret"] += 1
+            return Record(oid, "4x", b"REDACTED".hex())
+        text = r.as_text()
+        key = text if text is not None else data.hex()
+        self.stats["huawei text"] += 1
+        if form == "bgp" and column == 6:  # the same substitute as in the L3VPN tables
+            self.sensitive.add(key)
+            fake = self.m.label_for(self.m.vrf, key, "vrf")
+        else:
+            # hardware texts are not searched elsewhere: the same words appear in sysDescr
+            if form == "alarm":
+                self.sensitive.add(key)
+            fake = self.m.label_for(self.m.alias, key, "desc")
+        return Record(oid, "4x", fake.encode().hex())
 
     def _rewrite_vrf_index(self, oid: str) -> str:
         # MPLS-L3VPN-STD-MIB: <prefix>.1.2.<table>.1.<col>.<len>.<chars...>[.rest of index]
@@ -452,6 +553,17 @@ class Anonymizer:
 
     # --- leak check ---------------------------------------------------------------------------
 
+    def problems(self, records: list[Record]) -> list[str]:
+        out = [f"dos filas quedaron con el mismo OID: {oid}" for oid in self.lost]
+        for name, table in self.m.tables().items():
+            if name in ("mac", "ipv6", "zone"):
+                continue
+            clash = sorted(set(table.values()) & self.m.reserved)
+            out += [f"un sustituto coincide con un valor real: {value}" for value in clash]
+        if not records:
+            out.append("no quedó ninguna fila")
+        return out
+
     def leaks(self, records: list[Record]) -> list[str]:
         haystack_text = []
         haystack_hex = []
@@ -498,7 +610,7 @@ def write_report(path: Path, anon: Anonymizer, source: Path, leaks: list[str]) -
         "",
         "Tabla de correspondencias acumulada (mapping):",
     ]
-    for category, table in anon.m.__dict__.items():
+    for category, table in anon.m.tables().items():
         if table:
             lines.append(f"[{category}]")
             lines += [f"  {real} -> {fake}" for real, fake in sorted(table.items())]
@@ -544,7 +656,7 @@ def main(argv: list[str] | None = None) -> int:
     anon = Anonymizer(mapping, secrets, ifdescr=args.ifdescr, extra=args.extra_oid)
     anon.learn(records)
     result = anon.rewrite(records)
-    leaks = anon.leaks(result)
+    leaks = anon.leaks(result) + anon.problems(result)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
@@ -559,9 +671,12 @@ def main(argv: list[str] | None = None) -> int:
         "replaced: " + ", ".join(f"{k}={v}" for k, v in sorted(anon.stats.items())), file=sys.stderr
     )
     print(f"report (CONFIDENTIAL): {report}; mapping (CONFIDENTIAL): {args.map}", file=sys.stderr)
+    dropped = sum(v for k, v in anon.stats.items() if k.startswith("row dropped"))
+    if dropped:
+        print(f"WARNING: {dropped} row(s) left out of the output, see report", file=sys.stderr)
     if leaks:
         print(
-            f"LEAK CHECK FAILED: {len(leaks)} original value(s) still present, see report",
+            f"LEAK CHECK FAILED: {len(leaks)} problem(s), do not share the file, see report",
             file=sys.stderr,
         )
         return 2

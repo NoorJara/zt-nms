@@ -246,7 +246,7 @@ def test_huawei_descriptions_targets_and_zoned_peers_do_not_survive(tmp_path: Pa
             _rec(f"{base}.31.1.1.18.1.9.0.1", "4x", _hex("Fuente POP-X")),
             _rec(f"{base}.177.1.1.1.1.4.0.1.1.3.8.{_arcs(zoned)}", "2", "3"),
             _rec(f"{base}.177.1.1.1.1.4.0.2.1.4.20.{_arcs(v6z)}", "2", "4"),
-            # a form we do not understand (a host name as peer address): the row is dropped
+            # a host name as peer address: replaced, the row stays
             _rec(f"{base}.177.1.1.1.1.4.0.1.1.16.6.{_arcs(b'peer-x')}", "2", "16"),
             _rec(f"{base}.180.1.8.1.2.{len(utf)}.{_arcs(utf)}.5", "2", "1"),
             # looks like a substitute and would collide with the first one
@@ -260,6 +260,68 @@ def test_huawei_descriptions_targets_and_zoned_peers_do_not_survive(tmp_path: Pa
                      _arcs(v6z[:16])):  # fmt: skip
         assert original not in blob, original
     ip = json.loads((tmp_path / "map.json").read_text())["ip"]["10.9.9.2"]
-    assert f"{base}.177.1.1.1.1.4.0.1.1.3.8.{ip}.0.0.0.7" in out  # zone kept
+    assert f"{base}.177.1.1.1.1.4.0.1.1.3.8.{ip}.0.0.0.1" in out  # zone replaced by a number
     assert len([o for o in out if o.startswith(f"{base}.180.")]) == 2  # no row lost
-    assert len([o for o in out if o.startswith(f"{base}.177.")]) == 2
+    assert len([o for o in out if o.startswith(f"{base}.177.")]) == 3
+
+
+def test_huawei_is_a_closed_list(tmp_path: Path) -> None:
+    """Nothing of Huawei leaves unless the profile reads it, and no text of it stays."""
+    base = "1.3.6.1.4.1.2011.5.25"
+    body = "\n".join(
+        [
+            _rec(f"{base}.31.1.1.1.1.5.100", "2", "42"),  # CPU: stays
+            _rec(f"{base}.31.1.1.1.1.12.100", "4x", _hex("BOM CLIENTE-X")),  # unused column
+            _rec(f"{base}.31.1.1.3.1.4.100", "4x", _hex("serie CLIENTE-X")),  # unused column
+            _rec(f"{base}.31.1.1.3.1.24.100", "4x", _hex("CLIENTE-X 2600:1f18::aa")),
+            _rec(f"{base}.31.1.1.3.1.25.100", "4x", "0a090902"),  # binary
+            _rec("1.3.6.1.4.1.2011.99.1.1.7." + _arcs(b"CLIENTE-X"), "2", "1"),  # unknown table
+            _rec(f"{base}.31.1.1.10.1.8.1.2.3.4.5.6", "4x", _hex("x")),  # index too long
+            _rec(f"{base}.31.1.1.1.1.7.100", "68", "9f78"),  # opaque value
+        ]
+    )
+    code, out = _run(tmp_path, "closed", body)
+    assert code == 0
+    assert sorted(out) == [
+        f"{base}.31.1.1.1.1.5.100",
+        f"{base}.31.1.1.3.1.24.100",
+        f"{base}.31.1.1.3.1.25.100",
+    ]
+    assert _text(out[f"{base}.31.1.1.3.1.24.100"]).startswith("desc-")
+    assert _text(out[f"{base}.31.1.1.3.1.25.100"]).startswith("desc-")
+    report = (tmp_path / "out" / "closed.snmprec.report.txt").read_text()
+    assert "row dropped (not read by the profile): 3" in report
+    assert "row dropped (unknown index or value form): 2" in report
+
+
+def test_a_substitute_is_never_a_real_value(tmp_path: Path) -> None:
+    alarm = "1.3.6.1.4.1.2011.5.25.180.1.8.1.2"
+    body = "\n".join(
+        [
+            _rec("1.3.6.1.2.1.1.5.0", "4x", _hex("node-001")),
+            # first real target already looks like the first substitute
+            _rec(f"{alarm}.10.{_arcs(b'target-001')}.5", "2", "1"),
+            # text «ff» and the byte 0xFF are different names
+            _rec(f"{alarm}.2.{_arcs(b'ff')}.5", "2", "2"),
+            _rec(f"{alarm}.1.255.5", "2", "3"),
+        ]
+    )
+    code, out = _run(tmp_path, "same", body)
+    assert code == 0
+    assert _text(out["1.3.6.1.2.1.1.5.0"]) != "node-001"
+    assert f"{alarm}.10.{_arcs(b'target-001')}.5" not in out
+    assert len([o for o in out if o.startswith(alarm)]) == 3
+
+
+def test_the_closed_list_is_what_the_profile_reads() -> None:
+    root = Path(__file__).resolve().parents[2]
+    profile = yaml.safe_load((root / "profiles" / "huawei-vrp.yaml").read_text())
+    read = {
+        t["entry"]: tuple(sorted(t["columns"].values()))
+        for t in profile["discover"]
+        if t["entry"].startswith(anon.HW_ENTERPRISE)
+    }
+    assert {e: tuple(sorted(c)) for e, (c, _) in anon.HW_TABLES.items()} == read
+    script = (root / "tools" / "collect_walk.sh").read_text()
+    walked = set(re.findall(r'^\s*"huawei\w+\|([\d.]+)\|', script, re.MULTILINE))
+    assert walked == {f"{e}.{c}" for e, columns in read.items() for c in columns}
