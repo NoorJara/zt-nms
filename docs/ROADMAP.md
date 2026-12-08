@@ -11,6 +11,13 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
 histórica; si difiere, manda esta sección.
 
+### Auditoría de autorización y autodiagnóstico (2026-12-07, `e1009ff`, migración 0044)
+
+`:8501` sirve `e1009ff`; suite **1734 pasadas, 0 fallidas**. ADR-107 (quién autorizó cada política) y ADR-108 (Sistema → «Estado
+por módulo») implementados. **Codex sobre `eedc3d8`: laboratorio con observaciones; equipos reales no aprobada.** Abiertos los
+más graves: reglas de una carga «elegir después» que se aplican sin autor al redescubrir; política preasociada que se activa al
+elegir otra; secreto de Neo4j hacia un destino cambiado desde «Probar ahora» (detalle en HANDOFF).
+
 ### Propiedad solo de la carga (2026-12-07, `41e5f6f`, sin migración)
 
 Decisión del usuario: la propiedad cubre la carga y su revisión; el inventario es compartido. `:8501` sirve `41e5f6f`; suite
@@ -107,7 +114,7 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 
 | | |
 |---|---|
-| Código en revisión | `41e5f6f` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Código en revisión | `e1009ff` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
 | Suite sobre `a514177` | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
 | Codex (`a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
 | Seguridad (Codex, `a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: propiedad de lotes, auditoría de la decisión, CSRF grande. Antigravity retirado (2026-12-07) |

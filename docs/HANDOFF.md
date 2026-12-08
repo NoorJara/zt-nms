@@ -7,6 +7,36 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — residuos de propiedad, auditoría de autorización y autodiagnóstico (`e1009ff`, 2026-12-07, migración 0044)
+
+Autorizada por el usuario en cuatro puntos. Commits `5624b21` (propiedad mira todas las filas; asociación vacía no bloquea la
+edición), `8b1c14d` (ADR-107, migración 0044), `eedc3d8` (ADR-108) y `e1009ff` (tres defectos propios del autodiagnóstico:
+`alerting` sin reglas propias salía «Con fallas»; `cli` y `ai` decían «Funciona» sin probar nada). Suite sobre `e1009ff`:
+**1734 pasadas, 0 fallidas, 7 omitidas, 7 excluidas, código 0** (`dist/proofs/ux/lote7/`). En `:8501`; chequeo en vivo ahí: 9
+funcionan, `topology` sin evidencia, `datasources` sin configurar, ntfy y motor de IA sin configurar.
+**Codex revisó `eedc3d8`, no `e1009ff`** (`dist/proofs/ux/lote6/revision/codex-informe.md`): **laboratorio con observaciones;
+equipos reales no aprobada; ADR-107 y ADR-108 no se dan por cerrados.** Revisión estática. Sin corregir:
+
+| # | Hallazgo (Codex) | Gravedad |
+|---|---|---|
+| A1 | Carga en «elegir después»: tras cerrar la revisión, el siguiente descubrimiento aplica las reglas de la carga **sin decisión ni autor** (el camino existía desde antes; era el #4 de `0cc2f42`) | Alta |
+| A2 | Una política preasociada y no elegida puede activarse al asociar otra distinta desde la revisión (modo `named` acepta todas) | Alta |
+| A3 | Reconfirmar un lote con trabajo activo registra a una persona y ejecuta con otra | Media |
+| A4 | Reglas editadas en la ficha por B se atribuyen a A en el redescubrimiento | Media |
+| A5 | Con varias asociaciones prevalece la más específica aunque no tenga autor; el evento omite intervalo e ids de ítems | Media |
+| B1 | «Probar ahora» (operador) autentica contra Neo4j; si cambió la URI se envía el secreto anterior al destino nuevo | Alta |
+| B2 | El GET muestra a un VIEWER resúmenes de comandos CLI y errores guardados | Media |
+| B3 | La reutilización de 30 s no cubre peticiones simultáneas; sin plazo global | Media |
+| B4 | `ai` ignora el motor configurado por entorno; `mibdb` puede pasar con solo la raíz (lo de `cli` y `alerting` se corrigió en `e1009ff`) | Media |
+| B5 | La muestra SNMP se corta antes de buscar credenciales; un timeout v3 authPriv repite en authNoPriv | Baja |
+
+Propiedad de cargas: Codex no halló rutas que miren solo una fila.
+
+**Punto 4 (contraste con el código, sin cambios):** M12 renombra etiquetas y propiedades pero la estructura de consultas es
+fija; M13 carga OSPF como JSON propio (128 routers, 256 KiB), sin conversor, MPLS sin pantalla; M14 Zabbix en JSON o API,
+tope 500; M17 por `ZTNMS_LOOP_TRAP_PROFILES`, traps v2c; M18 sin modelo; M7b diferido por decisión; **walk Huawei:
+`tools/collect_walk.sh` recoge 2 de las 7 tablas del perfil** y `test_real_walks.py` solo comprueba la identificación.
+
 ## RONDA — lotes sin dueño, alcance vacío, OID y prueba SAFE (`41e5f6f`, 2026-12-07, sin migración)
 
 Decisión del usuario: **la propiedad es solo de la carga y su revisión**; nodos y políticas son compartidos entre operadores.
