@@ -13,12 +13,13 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import expected, weekly
+from ztnms.core import audit, expected, weekly
 from ztnms.core.models import (
+    AppUser,
     CatalogItem,
     MonitoredItem,
     MonitoringPolicy,
@@ -372,11 +373,16 @@ async def apply_rules(
     return prev
 
 
-async def bindings_for_node(
+# when several bindings reach a node, the most specific one is the one reported
+_SPECIFIC = ("node", "lote", "role", "pop", "vendor")
+_CHUNK = 100  # the audit log keeps at most 100 entries of a list: longer ones take several rows
+
+
+async def matching_bindings(
     db: AsyncSession, node: Node, *, chosen_only: bool = False
-) -> list[int]:
-    """Policy ids bound to this node by vendor, POP, role or the node itself. ``chosen_only``
-    keeps those the operator bound to the node or to its import batch."""
+) -> list[MonitoringPolicyBinding]:
+    """Bindings that reach this node by vendor, POP, role, batch or the node itself, most specific
+    first. ``chosen_only`` keeps those bound to the node or to its import batch."""
     pairs = [("pop", str(node.site_id)), ("role", node.role), ("node", str(node.id))]
     batch = (node.attrs or {}).get("import_batch")
     if batch:
@@ -385,7 +391,7 @@ async def bindings_for_node(
         pairs = [p for p in pairs if p[0] in ("node", "lote")]
     elif node.vendor:
         pairs.append(("vendor", node.vendor.lower()))
-    stmt = select(MonitoringPolicyBinding.policy_id).where(
+    stmt = select(MonitoringPolicyBinding).where(
         or_(
             *[
                 and_(
@@ -396,7 +402,81 @@ async def bindings_for_node(
             ]
         )
     )
-    return sorted(set((await db.execute(stmt)).scalars()))
+    rows = list(await db.scalars(stmt))
+    return sorted(rows, key=lambda r: (_SPECIFIC.index(r.scope_type), r.id))
+
+
+async def bindings_for_node(
+    db: AsyncSession, node: Node, *, chosen_only: bool = False
+) -> list[int]:
+    """Policy ids bound to this node (see :func:`matching_bindings`)."""
+    rows = await matching_bindings(db, node, chosen_only=chosen_only)
+    return sorted({r.policy_id for r in rows})
+
+
+async def record_authorization(
+    db: AsyncSession,
+    actor: audit.Actor,
+    *,
+    via: str,
+    policy: MonitoringPolicy | None,
+    scope_type: str,
+    scope_value: str,
+    node_ids: list[int],
+    extra: dict[str, Any] | None = None,
+) -> None:
+    """A person decided that monitoring applies: who, through which screen, which policy and over
+    what (ADR-107). Same transaction as the change; every node id is kept (one row per hundred)."""
+    ids = sorted(node_ids)
+    parts = [ids[i : i + _CHUNK] for i in range(0, len(ids), _CHUNK)] or [[]]
+    name = policy.name if policy else None
+    for n, part in enumerate(parts, start=1):
+        await audit.record(
+            db,
+            actor,
+            "monpolicy.authorize",
+            object_type="monitoring_policy" if policy else "candidate_batch",
+            object_id=policy.id if policy else scope_value,
+            summary=(
+                f"Autorizó {'la política «' + name + '»' if name else 'las reglas de la carga'}"
+                f" ({via}) sobre {scope_type} {scope_value or ''}: {len(ids)} nodo(s)"
+            ),
+            after={
+                "via": via,
+                "policy_id": policy.id if policy else None,
+                "policy": name,
+                "scope_type": scope_type,
+                "scope_value": scope_value,
+                "nodes": len(ids),
+                "node_ids": part,
+                "part": f"{n}/{len(parts)}",
+                **(extra or {}),
+            },
+        )
+
+
+async def _record_activation(
+    db: AsyncSession, node: Node, items: int, rules: list[RuleView], what: dict[str, Any]
+) -> None:
+    """The system activated items later, on somebody's earlier decision: say whose."""
+    await audit.record(
+        db,
+        audit.SYSTEM,
+        "monpolicy.activated",
+        object_type="node",
+        object_id=node.id,
+        summary=(
+            f"{node.mgmt_ip}: {items} ítems activados por "
+            f"{what.get('policy') or 'las reglas de la carga'}; autorizó "
+            f"{what.get('authorized_name') or 'desconocido (anterior al registro)'}"
+        ),
+        after={
+            **what,
+            "batch": (node.attrs or {}).get("import_batch"),
+            "items": items,
+            "rules": [{"category": r.category, "match": r.match.model_dump()} for r in rules],
+        },
+    )
 
 
 async def apply_bindings(
@@ -408,14 +488,44 @@ async def apply_bindings(
     chosen_only: bool = False,
 ) -> int:
     """Apply every policy bound to the node (used after discovery/re-discovery); with
-    ``chosen_only``, just those chosen for the node or its batch. Returns how many items were
-    activated."""
+    ``chosen_only``, just those chosen for the node or its batch. Items carry whoever authorized
+    the binding and each activation is audited. Returns how many items were activated."""
+    by_policy: dict[int, MonitoringPolicyBinding] = {}
+    for binding in await matching_bindings(db, node, chosen_only=chosen_only):
+        by_policy.setdefault(binding.policy_id, binding)
     total = 0
-    for pid in await bindings_for_node(db, node, chosen_only=chosen_only):
+    for pid, binding in sorted(by_policy.items()):
         rules = await rules_of(db, pid)
-        total += (
-            await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)
+        done = (
+            await apply_rules(
+                db,
+                rules,
+                [node.id],
+                user_id=user_id if user_id is not None else binding.authorized_by,
+                only_items=only_items,
+            )
         ).to_activate
+        total += done
+        if done:
+            policy = await db.get(MonitoringPolicy, pid)
+            await _record_activation(
+                db,
+                node,
+                done,
+                rules,
+                {
+                    "policy_id": pid,
+                    "policy": policy.name if policy else None,
+                    "scope_type": binding.scope_type,
+                    "scope_value": binding.scope_value,
+                    "binding_id": binding.id,
+                    "authorized_by": binding.authorized_by,
+                    "authorized_name": binding.authorized_name,
+                    "authorized_at": binding.authorized_at.isoformat()
+                    if binding.authorized_at
+                    else None,
+                },
+            )
     return total
 
 
@@ -539,9 +649,26 @@ async def apply_node_categories(
     rules = views_from_dicts(raw)
     activated = 0
     if rules:
+        decided = attrs.get("monitor_authorized") or {}
+        owner = user_id
+        if owner is None and decided.get("user_id") is not None:
+            owner = await db.scalar(select(AppUser.id).where(AppUser.id == decided["user_id"]))
         activated = (
-            await apply_rules(db, rules, [node.id], user_id=user_id, only_items=only_items)
+            await apply_rules(db, rules, [node.id], user_id=owner, only_items=only_items)
         ).to_activate
+        if activated and user_id is None:
+            await _record_activation(
+                db,
+                node,
+                activated,
+                rules,
+                {
+                    "policy": None,
+                    "authorized_by": decided.get("user_id"),
+                    "authorized_name": decided.get("name"),
+                    "authorized_at": decided.get("at"),
+                },
+            )
     include = overrides_of(attrs)[0]
     if include:
         res = await db.execute(
@@ -601,20 +728,45 @@ async def set_item_choice(
     return want
 
 
-async def add_binding(db: AsyncSession, policy_id: int, scope_type: str, scope_value: str) -> bool:
-    """Save a binding; returns False when it already existed."""
+async def add_binding(
+    db: AsyncSession,
+    policy_id: int,
+    scope_type: str,
+    scope_value: str,
+    *,
+    by: audit.Actor | None = None,
+) -> bool:
+    """Save a binding with who authorized it; returns False when it already existed (then only an
+    unknown authorizer is filled in: the first known one stays)."""
     if scope_type not in SCOPE_TYPES:
         raise MonPolicyError(f"Alcance desconocido: {scope_type!r}.")
     if scope_type == "lote" and not scope_value.strip():
         raise MonPolicyError("Lote inválido.")
     value = scope_value.lower() if scope_type == "vendor" else scope_value
+    who: dict[str, Any] = (
+        {"authorized_by": by.user_id, "authorized_name": by.username, "authorized_at": func.now()}
+        if by is not None and by.user_id is not None
+        else {}
+    )
     result = await db.execute(
         insert(MonitoringPolicyBinding)
-        .values(policy_id=policy_id, scope_type=scope_type, scope_value=value)
+        .values(policy_id=policy_id, scope_type=scope_type, scope_value=value, **who)
         .on_conflict_do_nothing(constraint="uq_mp_binding_scope")
         .returning(MonitoringPolicyBinding.id)
     )
-    return result.scalar_one_or_none() is not None
+    saved = result.scalar_one_or_none() is not None
+    if who and not saved:
+        await db.execute(
+            update(MonitoringPolicyBinding)
+            .where(
+                MonitoringPolicyBinding.policy_id == policy_id,
+                MonitoringPolicyBinding.scope_type == scope_type,
+                MonitoringPolicyBinding.scope_value == value,
+                MonitoringPolicyBinding.authorized_name.is_(None),
+            )
+            .values(**who)
+        )
+    return saved
 
 
 def validate_collection(raw: dict[str, str]) -> dict[str, str]:

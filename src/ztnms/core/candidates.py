@@ -1009,7 +1009,7 @@ async def _confirm_import(
                             snmp_credential_alt_id=data.get("credential_alt_id"),
                             cli_method=_cli_method(data.get("protocol")),
                         )
-                        await _after_create(db, node, data, cand.batch)
+                        await _after_create(db, node, data, cand.batch, user)
                         if data.get("name"):  # the imported name is the operator's: it goes in
                             node.display_name = str(data["name"])[:255]  # ``display_name``, which
                             # discovery never overwrites (it keeps the device's sysName apart)
@@ -1131,7 +1131,13 @@ def review_holds(node_attrs: dict[str, Any] | None) -> bool:
     return bool((node_attrs or {}).get("import_review"))
 
 
-async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batch: str) -> None:
+async def _after_create(
+    db: AsyncSession,
+    node: Node,
+    data: dict[str, Any],
+    batch: str,
+    user: AppUser | None = None,
+) -> None:
     """What a new node of an import gets besides its own fields: its batch (the monitoring policy
     chosen for the batch applies to it when its discovery ends), the categories to monitor and
     its CLI credential list (primary, then backup)."""
@@ -1147,14 +1153,24 @@ async def _after_create(db: AsyncSession, node: Node, data: dict[str, Any], batc
         attrs[monitor_choice.KEY] = monitor_choice.NAMED  # what the batch chose, not the inherited
     if data.get("review"):
         attrs["import_review"] = True
+    # who decided what applies: only when the load applies it («elegir después» decides nothing)
+    by = None
+    if user is not None and not data.get("manual"):
+        by = audit.Actor(user.id, user.username)
     if data.get("rules"):
         attrs["monitor_rules"] = list(data["rules"])
+        if by is not None:
+            attrs["monitor_authorized"] = {
+                "user_id": by.user_id,
+                "name": by.username,
+                "at": datetime.now(UTC).isoformat(),
+            }
     node.attrs = attrs
     cli_ids = [c for c in (data.get("cli_ids") or []) if c is not None]
     if cli_ids:
         await pool.set_chain(db, "node", node.id, cli_ids)
     if data.get("policy_id"):
-        await monpolicy.add_binding(db, int(data["policy_id"]), "lote", batch)
+        await monpolicy.add_binding(db, int(data["policy_id"]), "lote", batch, by=by)
 
 
 async def _fill_pop(

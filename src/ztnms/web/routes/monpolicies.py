@@ -18,7 +18,7 @@ from ztnms.core.logging import get_logger
 from ztnms.core.models import MonitoringPolicy, MonitoringPolicyBinding, Node
 from ztnms.core.policy import Category
 from ztnms.web.app import render
-from ztnms.web.audit import audit_action
+from ztnms.web.audit import actor, audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 router = APIRouter(prefix="/policies")
@@ -310,10 +310,18 @@ async def apply(request: Request, db: DB, info: Manager) -> Response:
                     node.attrs = attrs
         if scope_type == "nodes":
             for node_id in ids:
-                bound = await mp.add_binding(db, policy.id, "node", str(node_id)) or bound
+                bound = (
+                    await mp.add_binding(db, policy.id, "node", str(node_id), by=actor(request))
+                    or bound
+                )
         elif scope_type in mp.SCOPE_TYPES:
-            bound = await mp.add_binding(db, policy.id, scope_type, scope_value)
+            bound = await mp.add_binding(db, policy.id, scope_type, scope_value, by=actor(request))
     prev = await mp.apply_rules(db, rules, ids, user_id=info.user.id)
+    await mp.record_authorization(
+        db, actor(request), via="aplicar política", policy=policy,
+        scope_type=scope_type, scope_value=scope_value, node_ids=ids,
+        extra={"binding_saved": bound, "activated": prev.to_activate},
+    )  # fmt: skip
     await audit_action(
         request,
         db,

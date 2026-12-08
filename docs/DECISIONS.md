@@ -2070,3 +2070,24 @@ funcionalidad y también seguridad y riesgos operacionales, en solo lectura y so
 recordatorios; sus informes anteriores se conservan como historial. Si Codex no está disponible la entrega queda pendiente de su
 revisión; las pruebas de Claude Code no la sustituyen. Tras el informe se detiene el trabajo y el usuario decide qué corregir.
 **Motivo registrado:** la cuota de Antigravity se agotó durante la ronda de `a514177` (error 429, ~144 h).
+
+## ADR-107 — Quién autorizó cada política de monitoreo (2026-12-07, migración 0044)
+
+**Contexto.** `audit_log` (ADR-023) ya registraba usuario y fecha, pero no bastaba para reconstruir una activación: el alta con
+política no guardaba la política; `candidate.confirm` no decía acción ni política; «Aplicar política» no guardaba los nodos de
+una selección; y lo que el sistema activaba después (descubrimiento) quedaba sin autor y sin evento.
+
+**Decisión.** Sin tabla nueva de auditoría:
+- `monpolicy.authorize`: cada decisión de una persona (alta de nodo, confirmación de carga con «aplicar la política», «Aplicar
+  política», asociación desde la revisión del lote): quién, cuándo, por qué pantalla, política, alcance y **todos** los ids de
+  nodo (una fila por cada cien).
+- La asociación (`monitoring_policy_binding`) guarda quién la autorizó (migración 0044). La primera persona conocida se
+  conserva; las anteriores a este cambio quedan **desconocidas**, no se adivinan.
+- `monpolicy.activated`: cuando el sistema activa ítems más tarde, un evento por nodo y política con quién lo autorizó, la
+  asociación usada, el lote, las reglas aplicadas en ese momento y la cantidad. `monitored_item.created_by` lleva a esa persona.
+- «Elegir después» no autoriza nada y no escribe autor.
+
+**Fuera de alcance.** La selección manual por capacidad en la revisión del lote, los ítems por OID y la ficha del nodo no son
+políticas y conservan sus propios eventos. El modo «automático» del catálogo (sin política) tampoco. Si otra persona edita
+las reglas de una política ya asociada, el autor de la asociación no cambia: la edición queda en su propio evento y cada
+`monpolicy.activated` guarda las reglas que se aplicaron.

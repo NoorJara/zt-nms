@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 from typing import Annotated, Any
 
@@ -47,7 +48,7 @@ from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
 from ztnms.modules.discovery.spec import load_base
 from ztnms.modules.snmp.client import SnmpClient, SnmpError
 from ztnms.web.app import render
-from ztnms.web.audit import audit_action, snap_node
+from ztnms.web.audit import actor, audit_action, snap_node
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
 
 log = get_logger("ztnms.discovery")
@@ -375,9 +376,14 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
             if choice == "later":
                 node.attrs = {**(node.attrs or {}), monitor_choice.KEY: monitor_choice.MANUAL}
             elif choice == "policy" and policy_id is not None:
-                if await db.get(MonitoringPolicy, policy_id) is None:
+                policy = await db.get(MonitoringPolicy, policy_id)
+                if policy is None:
                     raise inv.InventoryError("La política elegida ya no existe.")
-                await monpolicy.add_binding(db, policy_id, "node", str(node.id))
+                await monpolicy.add_binding(db, policy_id, "node", str(node.id), by=actor(request))
+                await monpolicy.record_authorization(
+                    db, actor(request), via="alta de nodo", policy=policy,
+                    scope_type="node", scope_value=str(node.id), node_ids=[node.id],
+                )  # fmt: skip
                 node.attrs = {
                     **(node.attrs or {}),
                     "named_policy_selection": True,
@@ -1654,6 +1660,25 @@ async def bulk_rows_site(request: Request, db: DB, info: Adder, batch: str) -> R
     return RedirectResponse(_preview_url(batch, form, site_set=str(len(rows))), status_code=303)
 
 
+async def _authorize_load(request: Request, db: DB, batch: str, rows: list[Any]) -> None:
+    """«Aplicar la política» of a load: its nodes do not exist yet, so the decision is recorded
+    over the batch; each later activation names the node and this person."""
+    pending = [r.data or {} for r in rows if r.status == candidates.Status.PENDING]
+    chosen = Counter(int(d["policy_id"]) for d in pending if d.get("policy_id"))
+    for policy_id, count in sorted(chosen.items()):
+        await monpolicy.record_authorization(
+            db, actor(request), via="confirmación de la carga",
+            policy=await db.get(MonitoringPolicy, policy_id),
+            scope_type="lote", scope_value=batch, node_ids=[], extra={"rows": count},
+        )  # fmt: skip
+    ruled = sum(1 for d in pending if d.get("rules"))
+    if ruled:
+        await monpolicy.record_authorization(
+            db, actor(request), via="confirmación de la carga", policy=None,
+            scope_type="lote", scope_value=batch, node_ids=[], extra={"rows": ruled},
+        )  # fmt: skip
+
+
 @pages.post("/bulk/{batch}/confirm", dependencies=[CSRF])
 async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
@@ -1703,6 +1728,7 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
         await candidates.mark_manual(db, batch)
     else:
         await candidates.clear_review_choice(db, batch)
+        await _authorize_load(request, db, batch, rows)
     # an import can be thousands of rows: the worker runs it in the background
     try:
         job = await import_jobs.create_job(db, batch, user_id=info.user.id, discover=discover)

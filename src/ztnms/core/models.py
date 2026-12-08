@@ -802,6 +802,12 @@ class MonitoringPolicyBinding(Base):
     policy_id: Mapped[int] = mapped_column(ForeignKey("monitoring_policy.id", ondelete="CASCADE"))
     scope_type: Mapped[str] = mapped_column(String(8))
     scope_value: Mapped[str] = mapped_column(String(64))
+    # who decided this policy applies here (ADR-107); NULL: saved before it was recorded
+    authorized_by: Mapped[int | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="SET NULL", name="fk_mp_binding_authorized_by")
+    )
+    authorized_name: Mapped[str | None] = mapped_column(String(64))
+    authorized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuditLog(Base):

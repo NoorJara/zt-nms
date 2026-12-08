@@ -18,7 +18,7 @@ from ztnms.core import auth, batch_review, candidates, custom_items, monpolicy
 from ztnms.core.models import CatalogItem, MonitoredItem, MonitoringPolicy, Node, Site
 from ztnms.modules.discovery import oid_probe, ownership
 from ztnms.web.app import render
-from ztnms.web.audit import audit_action
+from ztnms.web.audit import actor, audit_action
 from ztnms.web.deps import CSRF_LARGE, DB, LARGE_FORM_FIELDS, get_state, require_permission
 
 Adder = Annotated[auth.SessionInfo, Depends(require_permission("discovery.add_node"))]
@@ -215,8 +215,13 @@ async def review_save_policy(request: Request, db: DB, info: Adder, batch: str) 
         )  # fmt: skip
         bound = bool(form.get("bind"))
         if bound:
-            await monpolicy.add_binding(db, policy.id, "lote", batch)
+            await monpolicy.add_binding(db, policy.id, "lote", batch, by=actor(request))
             await candidates.mark_named(db, batch)
+            await monpolicy.record_authorization(
+                db, actor(request), via="revisión del lote", policy=policy,
+                scope_type="lote", scope_value=batch,
+                node_ids=await monpolicy.nodes_for_scope(db, "lote", batch),
+            )  # fmt: skip
     except monpolicy.MonPolicyError as exc:
         await db.rollback()
         return RedirectResponse(
