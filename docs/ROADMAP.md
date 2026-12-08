@@ -553,7 +553,8 @@ LLDP mantiene la prioridad.
 
 **Evidencia necesaria para ampliar cobertura:** por modelo y versión de
 software, sysDescr/sysObjectID, MIB revisada con descripción de unidades e
-índices, y walk anonimizado de las tablas correspondientes. Para BER/SNR/MSE,
+índices, y la forma de las tablas correspondientes (columnas, tipos e índices),
+sin walks ni valores del equipo. Para BER/SNR/MSE,
 una lectura documentada de esa magnitud y el puerto asociado. Para ACM del
 MINI-LINK, filas reales de `xfCarrierTerminationTable` que permitan comprobar
 perfil actual, máximo seleccionado y capacidades. Para óptica coherente,
@@ -567,12 +568,15 @@ entregar el sitio, equipo y puerto/ifIndex de los extremos A y B. Para
 cada extremo se requiere fabricante, modelo exacto, versión de software
 y `sysObjectID`/`sysDescr`, más la referencia RF fechada del mismo enlace
 (portadora, banda o frecuencia y potencia Tx/Rx cuando conste, con
-unidades). Adjuntar la MIB autorizada y sus dependencias, y el walk
-anonimizado autorizado de interfaz, radio y portadora, preservando los
-índices. El enlace y los valores todavía no han sido identificados.
-Para retomar, Codex correlaciona en un fixture offline el puerto, el
-ifIndex y la fila RF vigente de cada extremo, contrasta unidades y
-sentido, y ejecuta la regresión de clasificación con y sin evidencia.
+unidades). Adjuntar la MIB autorizada y sus dependencias. **El walk de
+interfaz, radio y portadora no se entrega, tampoco anonimizado** (decisión
+del 2026-12-08): se examina dentro de la red del operador. El enlace y los
+valores todavía no han sido identificados. Para retomar, la correlación de
+puerto, ifIndex y fila RF vigente de cada extremo, con sus unidades y
+sentido, se comprueba dentro de esa red; fuera de ella la regresión de
+clasificación usa un fixture sintético con la misma forma. El resumen sin
+valores (`tools/summarize_walk.py`) hoy solo cubre las tablas Huawei del
+perfil.
 
 ## M12 — Fuentes de datos externas + integración Neo4j (solo lectura) ◐ parcial para operación real
 > **Hecho en M12 (ADR-045), contra un Neo4j de laboratorio con datos ficticios.** Reemplaza el diseño original (módulo `transport`,

@@ -2132,3 +2132,7 @@ red e informa, por cada una de las 34 columnas Huawei del perfil, si tiene filas
 índice. Todo texto que imprime es una constante de la herramienta y lo único variable son los conteos. No sirve como
 grabación de pruebas ni dice modelo o versión del equipo.
 
+Segunda ronda (mismo día): `.walk`, `.meta`, `.snmprec`, salida anonimizada, mapa e informe quedan legibles solo por su
+dueño; el `.meta` guarda el tipo de error y no el mensaje; `--solo-huawei` recolecta únicamente las columnas del perfil; y
+el resumen solo dice «no responde» tras una consulta correcta sin filas (si no, «desconocido»).
+

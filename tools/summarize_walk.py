@@ -5,10 +5,12 @@ Python 3 standard library only, no network (runs on the operator's server).
 
     python3 tools/summarize_walk.py node.walk > resumen.txt
 
-Input: the ``.walk`` of tools/collect_walk.sh (or a ``.snmprec``). With ``<name>.meta`` next to
-``<name>.walk`` a column cut by time or by an error is told apart from one the device lacks.
+Input: the ``.walk`` of tools/collect_walk.sh (or a ``.snmprec``). ``responde=no`` is said only
+when ``<name>.meta``, next to ``<name>.walk``, records that the query went well and found nothing;
+after an error, a time limit or without that record the answer is ``responde=desconocido``.
 
-For each column: whether it has rows, how many, their data type and the shape of their index.
+For each column: whether it answered, its rows, their data type and the shape of their index. It
+does not show that discovery works: filters, scales and thresholds depend on the values.
 Every word printed is a constant of this file and the only variable data are row counts: no values,
 texts, addresses, index numbers, names or file names. Rows outside the profile are ignored.
 
@@ -92,16 +94,21 @@ PEERS = {
 }
 INET_DNS = 16
 OTHER_SHAPE = "otra forma"
-META_NOTES = {
-    "time-limit": "tiempo agotado: conteo parcial",
-    "error": "error al consultar: no se sabe si existe",
+# status of a column query in the .meta -> (why a column without rows is unknown, note with rows)
+CUT = {
+    "time-limit": ("tiempo agotado", "conteo parcial: tiempo agotado"),
+    "error": ("error al consultar", "conteo parcial: error al consultar"),
 }
+NO_RECORD = "no hay registro de la consulta"
+MISMATCH = "el .meta no concuerda con el walk"
 
 OID_RE = re.compile(r"\d+(\.\d+)+")
 WALK_RE = re.compile(r"^\.?(\d+(?:\.\d+)+) = (.*)$")
 TYPED_RE = re.compile(r"^([A-Za-z][\w -]*?):(.*)$", re.DOTALL)
 SKIP_RE = re.compile(r"^No (Such (Object|Instance)|more variables)")
-META_RE = re.compile(r"^\S+\s+([\d.]+)\s+\d+ lines\s+\d+s\s+(ok|absent|time-limit|error)")
+META_RE = re.compile(
+    r"^\S+\s+([\d.]+)\s+(\d{1,9}) lines\s+\d+s\s+(ok|absent|time-limit|error)(?=$|[ :])"
+)
 
 
 def _walk_records(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
@@ -196,29 +203,43 @@ def shape(form: str, index: list[int]) -> str:
     return f"4 números + {expected[1]}"
 
 
-def meta_status(path: Path) -> dict[str, str]:
-    """Branch OID -> status word; the error text (it may name the device) is not read."""
-    out = {}
+def meta_status(path: Path) -> dict[str, tuple[str, int]]:
+    """Column OID -> (status word, rows the collector saw); error texts are not read."""
+    out: dict[str, tuple[str, int]] = {}
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         match = META_RE.match(line)
         if match:
-            out[match.group(1)] = match.group(2)
+            oid, rows, word = match.group(1), int(match.group(2)), match.group(3)
+            if oid not in out or out[oid][0] not in CUT:  # a later "ok" does not erase a failure
+                out[oid] = (word, rows)
     return out
+
+
+def verdict(rows: int, record: tuple[str, int] | None) -> tuple[str, str]:
+    """(answer, note) of a column; both are fixed phrases."""
+    word, seen = record or ("", 0)
+    if word in CUT:
+        unknown, partial = CUT[word]
+        return ("sí", partial) if rows else ("desconocido", unknown)
+    if word and (seen != rows or (word == "ok") != bool(rows)):
+        return ("sí" if rows else "desconocido"), MISMATCH
+    if rows:
+        return "sí", ""
+    return ("no", "") if word == "absent" else ("desconocido", NO_RECORD)
 
 
 def _tally(counter: Counter[str]) -> str:
     return ", ".join(f"{name} x{n}" for name, n in sorted(counter.items()))
 
 
-def summarize(records: dict[str, str], status: dict[str, str] | None) -> str:
+def summarize(records: dict[str, str], status: dict[str, tuple[str, int]]) -> str:
     out = [
         "zt-nms: resumen estructural del perfil Huawei (sin valores del equipo)",
         "Solo nombres del perfil, conteos de filas, tipos de dato y formas de índice.",
         "Léalo antes de enviarlo. El walk del que sale SÍ tiene datos reales: no lo comparta.",
+        "Dice qué columnas traen filas; no demuestra que el descubrimiento funcione.",
     ]
-    if status is None:
-        out.append("Sin .meta: una columna sin filas puede deberse a un error o a falta de tiempo.")
-    answered = total = 0
+    answers: Counter[str] = Counter()
     for table, entry, form, columns in TABLES:
         out += ["", f"{table}  {entry}"]
         for column, name in sorted(columns.items()):
@@ -230,16 +251,19 @@ def summarize(records: dict[str, str], status: dict[str, str] | None) -> str:
                     types[kind] += 1
                     shapes[shape(form, [int(a) for a in oid[len(prefix) + 1 :].split(".")])] += 1
             rows = sum(types.values())
-            total += 1
-            answered += 1 if rows else 0
-            line = f"  {column:>2} {name:<13} responde={'sí' if rows else 'no'} filas={rows}"
+            answer, note = verdict(rows, status.get(prefix))
+            answers[answer] += 1
+            line = f"  {column:>2} {name:<13} responde={answer} filas={rows}"
             if rows:
                 line += f" | tipo: {_tally(types)} | índice: {_tally(shapes)}"
-            note = META_NOTES.get((status or {}).get(prefix, ""))
             if note:
                 line += f" | {note}"
             out.append(line)
-    out += ["", f"Columnas del perfil con filas: {answered} de {total}."]
+    out += [
+        "",
+        f"Columnas del perfil: {sum(answers.values())}. Con filas: {answers['sí']}; "
+        f"sin filas: {answers['no']}; sin saber: {answers['desconocido']}.",
+    ]
     return "\n".join(out) + "\n"
 
 
@@ -251,8 +275,9 @@ def main(argv: list[str]) -> int:
         source = Path(argv[1])
         records = read(source.read_text(encoding="utf-8", errors="replace").splitlines())
         meta = source.with_suffix(".meta")
-        status = meta_status(meta) if source.suffix == ".walk" and meta.exists() else None
-        if not records:
+        status = meta_status(meta) if source.suffix == ".walk" and meta.exists() else {}
+        columns = {f"{entry}.{c}" for _, entry, _, names in TABLES for c in names}
+        if not records and not columns & status.keys():  # every query failing is still a result
             print("la entrada no tiene registros SNMP: no se generó el resumen", file=sys.stderr)
             return 1
         sys.stdout.write(summarize(records, status))

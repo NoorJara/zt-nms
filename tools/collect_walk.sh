@@ -14,20 +14,24 @@
 #   tools/collect_walk.sh --host 10.0.0.1 --out ne40e-sitio1                      # v2c, asks community
 #   tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv \
 #                         --auth SHA-256 --priv AES-128                           # v3, asks passphrases
+#   tools/collect_walk.sh --host 10.0.0.1 --out pe1 --solo-huawei                 # only the Huawei columns
 #   tools/collect_walk.sh --list                                                  # show the branches
 #
 # Secrets are never passed on the command line (they would show in `ps`): they are read from the
 # environment (ZTW_COMMUNITY, ZTW_AUTH_PASS, ZTW_PRIV_PASS) or asked interactively, and written to a
 # temporary snmp.conf (mode 600) that is deleted at the end. They never reach the output files.
-# The output files are created with the umask of your shell (run `umask 077` first), and a failed
-# query writes the net-snmp message, which names the device, into <out>.meta.
+# The output files are readable by your user only. A failed query is recorded in <out>.meta as a
+# kind of error (timeout, authentication, other); the net-snmp message, which names the device, is
+# shown on the terminal only.
 #
 # Output: <out>.walk (raw snmpbulkwalk output, numeric OIDs, strings in hex) and <out>.meta (what was
 # collected, timings, errors; no secrets). Next steps, inside the network (docs/LAB.md):
 #   python3 tools/summarize_walk.py <out>.walk > resumen.txt      # no device values
 #   python3 tools/walk2snmprec.py <out>.walk > <out>.snmprec
-#   python3 tools/anonymize_walk.py <out>.snmprec --map mapping.json --secret ... -o <name>.snmprec
+#   python3 tools/anonymize_walk.py <out>.snmprec --map mapping.json -o <name>.snmprec
+#       (with ZTW_COMMUNITY / ZTW_AUTH_PASS / ZTW_PRIV_PASS exported it also removes those secrets)
 set -euo pipefail
+umask 077  # everything written here holds real data of the network
 
 # name | OID | why it is safe/useful
 BRANCHES=(
@@ -92,8 +96,9 @@ BRANCHES=(
 HOST="" OUT="" VERSION="2c" USER_NAME="" LEVEL="authPriv" AUTH="SHA-256" PRIV="AES-128" CONTEXT=""
 TIMEOUT=5 RETRIES=1 BRANCH_LIMIT=300 PAUSE=2 MAXREP=10
 EXTRA=()
+ONLY_HUAWEI=0 LIST=0
 
-usage() { sed -n '2,29p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,32p' "$0"; exit "${1:-0}"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
@@ -112,11 +117,21 @@ while [[ $# -gt 0 ]]; do
     --pause) PAUSE="$2"; shift 2 ;;
     --max-repetitions) MAXREP="$2"; shift 2 ;;
     --extra) EXTRA+=("extra|$2|added with --extra"); shift 2 ;;
-    --list) for b in "${BRANCHES[@]}"; do IFS='|' read -r n o w <<<"$b"; printf '%-20s %-32s %s\n' "$n" "$o" "$w"; done; exit 0 ;;
+    --solo-huawei) ONLY_HUAWEI=1; shift ;;
+    --list) LIST=1; shift ;;
     -h|--help) usage 0 ;;
     *) echo "unknown option: $1" >&2; usage 2 ;;
   esac
 done
+
+if [[ $ONLY_HUAWEI -eq 1 ]]; then
+  [[ ${#EXTRA[@]} -eq 0 ]] || die "--solo-huawei cannot be combined with --extra"
+  mapfile -t BRANCHES < <(printf '%s\n' "${BRANCHES[@]}" | grep '^huawei')
+fi
+if [[ $LIST -eq 1 ]]; then
+  for b in "${BRANCHES[@]}"; do IFS='|' read -r n o w <<<"$b"; printf '%-20s %-32s %s\n' "$n" "$o" "$w"; done
+  exit 0
+fi
 
 [[ -n "$HOST" && -n "$OUT" ]] || usage 2
 command -v snmpbulkwalk >/dev/null || die "snmpbulkwalk not found: install net-snmp client tools (snmp)"
@@ -173,6 +188,8 @@ chmod 600 "$CONF_DIR/snmp.conf"
 export SNMPCONFPATH="$CONF_DIR" SNMP_PERSISTENT_DIR="$CONF_DIR" MIBS=""
 WALK="$OUT.walk" META="$OUT.meta"
 : > "$WALK"
+: > "$META"
+chmod 600 "$WALK" "$META"  # files left by an earlier run keep their mode otherwise
 {
   echo "# zt-nms collect_walk $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "# net-snmp $(snmpbulkwalk --version 2>&1 | head -1)"
@@ -197,13 +214,22 @@ for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
   if [[ $rc -eq 124 ]]; then
     status="time-limit (partial data kept)"
   elif [[ $rc -ne 0 ]]; then
-    status="error: $(head -c 120 "$CONF_DIR/branch.err" | tr '\n' ' ')"
+    # the net-snmp message names the device: only its kind is written to the file
+    if grep -q -i 'timeout' "$CONF_DIR/branch.err"; then
+      status="error: timeout"
+    elif grep -q -i -E 'authentication|unknown user|decryption|security level' "$CONF_DIR/branch.err"; then
+      status="error: authentication"
+    else
+      status="error: rc=$rc"
+    fi
+    echo "  detalle (solo en pantalla): $(head -c 200 "$CONF_DIR/branch.err" | tr '\n' ' ')" >&2
   fi
   # Absent branches answer "No Such Object/Instance": not an error, just nothing to keep.
   grep -v -E ' = No (Such (Object|Instance)|more variables)' "$tmp" >> "$WALK" || true
-  lines=$(grep -c '^\.' "$tmp" || true)
-  if grep -q -E ' = No (Such (Object|Instance)|more variables)' "$tmp" && [[ "$lines" -le 1 ]]; then
-    status=absent lines=0
+  lines=$(grep -E '^\.' "$tmp" | grep -c -v -E ' = No (Such (Object|Instance)|more variables)' || true)
+  # "absent" only when the query itself went well: an error or a cut says nothing about the device
+  if [[ "$status" == ok && "$lines" -eq 0 ]]; then
+    status=absent
   fi
   secs=$(( $(date +%s) - start ))
   total=$((total + lines))

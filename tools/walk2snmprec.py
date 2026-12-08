@@ -4,14 +4,17 @@
 Python 3 standard library only (runs on a server without internet). Expects numeric OIDs and hex
 strings (``snmpbulkwalk -On -Ox -Oe -Ot -OU``); continuation lines of long Hex-STRINGs are joined.
 
-The output holds the real data of the device: it stays inside the operator's network.
+The output holds the real data of the device: it stays inside the operator's network. When it is
+redirected to a file, that file is made readable by its owner only.
 
     python3 tools/walk2snmprec.py node.walk > node.snmprec
 """
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 import sys
 from collections.abc import Iterable, Iterator
 
@@ -111,12 +114,22 @@ def convert(lines: Iterable[str]) -> list[str]:
     return [out[o] for o in sorted(out, key=oid_key)]
 
 
+def _keep_private(fd: int) -> None:
+    """``> file`` follows the shell umask: close that file to others before writing real data."""
+    if stat.S_ISREG(os.fstat(fd).st_mode):
+        os.fchmod(fd, 0o600)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] in ("-h", "--help"):
         print(__doc__, file=sys.stderr)
         return 2
     with open(argv[1], encoding="utf-8", errors="replace") as fh:
         records = convert(fh)
+    try:
+        _keep_private(sys.stdout.fileno())
+    except OSError:
+        print("no se pudo restringir el archivo de salida; revise sus permisos", file=sys.stderr)
     sys.stdout.write("\n".join(records) + ("\n" if records else ""))
     print(f"{len(records)} records", file=sys.stderr)
     return 0

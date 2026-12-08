@@ -34,8 +34,10 @@ Not touched: sysObjectID, sysDescr (model and software version are needed for fi
 interface names, counters and states.
 
     python3 tools/anonymize_walk.py node.snmprec --map mapping.json \\
-        -o lab/recordings/real/node.snmprec --secret <community> [--secret ...] \\
-        [--ifdescr] [--extra-oid 1.3.6.1.4.1.2011.x.y ...]
+        -o lab/recordings/real/node.snmprec [--ifdescr] [--extra-oid 1.3.6.1.4.1.2011.x.y ...]
+
+Secrets to remove come from ZTW_COMMUNITY, ZTW_AUTH_PASS and ZTW_PRIV_PASS (``--secret`` also works,
+but it stays in the shell history and shows in ``ps``).
 
 Writes the anonymized file, updates the mapping file (CONFIDENTIAL: real values, mode 600) and a
 report <output>.report.txt (CONFIDENTIAL: lists original -> substitute). Exit code 2 if, after
@@ -128,6 +130,14 @@ def is_kept_ip(ip: ipaddress.IPv4Address) -> bool:
     return "01" not in bits and bits.startswith("1")  # contiguous netmask (e.g. 255.255.255.0)
 
 
+def write_private(path: Path, text: str) -> None:
+    """Write a file only its owner can read, also when it already existed with a wider mode."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
 @dataclass
 class Mapping:
     ip: dict[str, str] = field(default_factory=dict)
@@ -158,9 +168,7 @@ class Mapping:
 
     def save(self, path: Path) -> None:
         tmp = path.with_suffix(path.suffix + ".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(self.tables(), fh, indent=1, ensure_ascii=False, sort_keys=True)
+        write_private(tmp, json.dumps(self.tables(), indent=1, ensure_ascii=False, sort_keys=True))
         tmp.replace(path)
 
     def ip_for(self, real: str) -> str:
@@ -623,9 +631,7 @@ def write_report(path: Path, anon: Anonymizer, source: Path, leaks: list[str]) -
         if table:
             lines.append(f"[{category}]")
             lines += [f"  {real} -> {fake}" for real, fake in sorted(table.items())]
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+    write_private(path, "\n".join(lines) + "\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -668,9 +674,7 @@ def main(argv: list[str] | None = None) -> int:
     leaks = anon.leaks(result) + anon.problems(result)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(
-        "\n".join(f"{r.oid}|{r.tag}|{r.raw}" for r in result) + "\n", encoding="utf-8"
-    )
+    write_private(args.output, "\n".join(f"{r.oid}|{r.tag}|{r.raw}" for r in result) + "\n")
     mapping.save(args.map)
     report = args.report or args.output.with_name(args.output.name + ".report.txt")
     write_report(report, anon, args.input, leaks)

@@ -63,7 +63,7 @@ y digas la ventana, y con qué hardware representativo se contrasta la guía de 
   basta como backend o fijar presupuesto de una API externa (la API de Anthropic está implementada y sin probar en vivo:
   `tests/integration/test_ai_anthropic_live.py` corre con `ZTNMS_TEST_ANTHROPIC_KEY` y `..._MODEL`).
 - **M7b (V1 operativa):** decidido el 2026-11-26, opción A: **diferidos** canales adicionales, mantenimiento, disponibilidad y traps v1/v3 (`CIERRE-V1.md`). La conexión a equipos reales espera tu autorización aparte.
-- **M10 · Huawei:** un walk real de un equipo con las 7 tablas en SKIP resueltas por texto (ver ADR-043, adenda).
+- **M10 · Huawei:** el resumen sin valores (`tools/summarize_walk.py`, `LAB.md`) de un equipo con las 7 tablas en SKIP resueltas por texto (ver ADR-043, adenda). El walk no se entrega, tampoco anonimizado.
 - **M11:** retomar solo por decisión tuya.
 - **PRTG:** fuera de la POC (decisión del 2026-11-26); su hallazgo de seguridad sigue pendiente (`REVISION-v0.15.0.md` §8). Zabbix queda opcional.
 - **Certificación desde 0.12.0:** el entorno histórico y su clave no existen.

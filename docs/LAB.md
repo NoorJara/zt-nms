@@ -22,16 +22,17 @@ hay `vrp`, `ios`, `iosxe`, `iosxr`, `raisecom`, `raisecom-ros`, `ericsson-ipos`,
 Herramientas en `tools/` (prioridad Huawei ATN/CX, que no tienen grabación pública). `collect_walk.sh` solo necesita
 net-snmp y bash; los `.py`, solo Python 3 estándar: todo corre en un servidor sin internet.
 
-**Resumen sin valores** (para validar el perfil Huawei):
+**Resumen sin valores** (para saber qué columnas del perfil Huawei trae un equipo):
 ```bash
-umask 077
-tools/collect_walk.sh --host 10.0.0.1 --out equipo
+tools/collect_walk.sh --host 10.0.0.1 --out equipo --solo-huawei   # solo las 34 columnas Huawei llegan al disco
 python3 tools/summarize_walk.py equipo.walk > resumen.txt
 ```
-Por cada una de las 34 columnas Huawei del perfil: si tiene filas, cuántas, tipo de dato y forma del índice. No lleva
-valores, textos, direcciones, números de índice ni nombres de archivo. Con `equipo.meta` al lado distingue una columna
-cortada por tiempo o error. No dice modelo ni versión del equipo: si hacen falta, los indica la persona. No sirve como
-grabación de pruebas. Después, borrar `equipo.walk` y `equipo.meta`.
+Por cada columna: si responde, cuántas filas, tipo de dato y forma del índice. No lleva valores, textos, direcciones,
+números de índice ni nombres de archivo; sí revela cantidades (módulos, alarmas, vecinos). Compartir solo el resumen de
+una captura propia. `responde=no` se dice únicamente cuando `equipo.meta` registra una consulta correcta sin filas; tras
+un error, un corte por tiempo o sin registro dice `desconocido`. **No demuestra que el descubrimiento funcione** (filtros,
+escalas y umbrales dependen de los valores), no dice modelo ni versión del equipo y no sirve como grabación de pruebas.
+Después, borrar `equipo.walk` y `equipo.meta`.
 
 **1. Recolectar** (en un servidor de la red del operador; solo lectura, ramas acotadas):
 ```bash
@@ -40,32 +41,36 @@ tools/collect_walk.sh --host 10.0.0.1 --out atn-sitio3         # v2c: pide la co
 tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv --auth SHA-256 --priv AES-128
 ```
 - Recorre: system, IF-MIB (ifTable/ifXTable), ENTITY-MIB, ENTITY-SENSOR-MIB, LLDP-MIB, MPLS-LSR/TE/LDP,
-  configuración de MPLS-L3VPN y PW-STD, OSPF (general, áreas, interfaces, vecinos), BGP4 (peers), Huawei
-  `hwEntityStateTable` (CPU/memoria/temperatura) y `hwOpticalModuleInfoTable` (ópticas), escalar de versión
-  ROS de Raisecom. **No** recorre: árbol completo, tablas de rutas, `bgp4PathAttrTable`, LSDB de OSPF, tabla
+  configuración de MPLS-L3VPN y PW-STD, OSPF (general, áreas, interfaces, vecinos), BGP4 (peers), las
+  columnas que lee el perfil de siete tablas Huawei (estado de entidad, ópticas, ventiladores, fuentes, alarmas
+  activas, vecinos BGP por familia y pseudowires), escalar de versión ROS de Raisecom. **No** recorre: árbol completo, tablas de rutas, `bgp4PathAttrTable`, LSDB de OSPF, tabla
   de rutas de VRF. `--extra <oid>` agrega ramas puntuales (las tablas de rutas están bloqueadas).
 - Cuidado con el equipo: GETBULK con `--max-repetitions 10`, timeout por consulta (`--timeout 5`), tiempo
   máximo por rama (`--branch-limit 300`, deja lo obtenido) y pausa entre ramas (`--pause 2`).
 - Secretos: por variable de entorno (`ZTW_COMMUNITY`, `ZTW_AUTH_PASS`, `ZTW_PRIV_PASS`) o pregunta sin eco;
   van a un `snmp.conf` temporal (600) que se borra: nunca en la línea de comandos (`ps`) ni en la salida.
-- Salida: `<out>.walk` (OIDs numéricos, textos en hex, sin pérdida) y `<out>.meta` (ramas, líneas, tiempos,
-  errores; sin secretos, pero un error de consulta nombra la IP del equipo). Se crean con el `umask` del shell.
+- Salida: `<out>.walk` (OIDs numéricos, textos en hex, sin pérdida) y `<out>.meta` (ramas, filas, tiempos y tipo de
+  error: `timeout`, `authentication` o `rc=N`). El mensaje de net-snmp, que nombra el equipo, solo se muestra en
+  pantalla. Ambos quedan legibles solo por tu usuario; también el `.snmprec`, la salida anonimizada, el mapa y el informe.
 
 **2. Convertir y anonimizar** (en el mismo servidor o dentro de la red; el resultado tampoco sale):
 ```bash
 python3 tools/walk2snmprec.py atn-sitio3.walk > atn-sitio3.snmprec
 python3 tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
-    -o anon/huawei-atn910-sitio3.snmprec --secret '<comunidad>'
+    -o anon/huawei-atn910-sitio3.snmprec
 ```
+La comunidad o las claves a borrar se toman de `ZTW_COMMUNITY`, `ZTW_AUTH_PASS` y `ZTW_PRIV_PASS`; cargarlas sin dejarlas
+en el historial: `read -rs ZTW_COMMUNITY; export ZTW_COMMUNITY`.
 - Reemplaza de forma **consistente** (el mismo `mapping.json` para todos los walks de la red): IPs (valores,
   texto, índices de BGP/OSPF/LLDP, identificadores LDP) por 198.18.0.0/15; sysName y nombres LLDP por
   `node-NNN`; sysContact; sysLocation por `location-NNN`; ifAlias, descripciones de puertos LLDP,
   entPhysicalAlias/AssetID y descripciones de VRF por `desc-NNN`; nombres de VRF (en índices) por `vrf-NNN`;
-  números de serie por `SN-NNN`; MACs (conserva el OUI del fabricante); y cualquier valor que contenga un
-  `--secret`. Opcional `--ifdescr` si las descripciones de interfaz son texto libre.
+  números de serie por `SN-NNN`; MACs (conserva el OUI del fabricante); y cualquier valor que contenga uno de
+  esos secretos. Opcional `--ifdescr` si las descripciones de interfaz son texto libre.
 - Conserva lo necesario para identificar y descubrir: `sysObjectID`, `sysDescr` (modelo y versión), nombres de
   interfaz, contadores y estados. Así LLDP, BGP y OSPF siguen coincidiendo entre walks de distintos nodos.
-- **Verificación de fugas**: si algún valor original queda en la salida, termina con código 2 y lo indica.
+- **Verificación de fugas, parcial:** termina con código 2 si reconoce en la salida un valor que había marcado como
+  sensible (los de menos de tres caracteres no se buscan). **Código 0 no significa que no queden datos reales.**
 - `mapping.json` y `<salida>.report.txt` contienen los valores reales. Ni ellos ni el `.snmprec` anonimizado se
   comparten. `.gitignore` excluye `*.walk`, `*.meta`,
   `mapping*.json` y `*.report.txt`.
@@ -125,7 +130,7 @@ credenciales SNMP `lab-*` correspondientes y su asignación a los nodos se siemb
 | .22 | `zt-huawei` | `synthetic/huawei-atn-sim` | **Sintético** (escrito para zt-nms): Huawei ATN 910C-B con todas las categorías del catálogo (interfaces, ópticas con umbrales, CPU/memoria, LLDP, BGP, OSPF, LDP, TE, PW, VRF) | 2011.2.999.1 |
 
 (OIDs abreviados: prefijo `1.3.6.1.4.1.`.) No hay grabación pública de un ATN ni de un CX "puros": sus reglas de
-fingerprint quedan marcadas "sin validar con grabación" hasta tener un walk real anonimizado.
+fingerprint quedan marcadas "sin validar con grabación" hasta validarlas con un walk real dentro de la red del operador.
 
 Nodo SNMPv3 (`zt-lab-snmpd-v3`, 172.31.10.21): net-snmp `snmpd` real que **solo habla v3** (contexto vacío, como
 los equipos) y reenvía por proxy v2c los datos del nodo Raisecom ROS (.14), así tiene identidad y datos reales.
@@ -186,7 +191,7 @@ Para agregar un nodo v2c: una línea `<ip> <comunidad> <grabación>` en `nodes.c
     una parte (p. ej. `vrp_ne8000` trae solo BGP, sin interfaces); revisar antes de usarlas.
   - `lab/recordings/synthetic/`: generados por `lab/generator/` a partir de perfiles YAML de modelo
     (interfaces, CPU, memoria, temperatura, DOM, MPLS/BGP) con valores coherentes.
-  - `lab/recordings/real/`: walks reales anonimizados (si se consiguen).
+  - `lab/recordings/real/`: solo en una copia dentro de la red del operador (walks reales, aunque estén anonimizados).
 - Objetivo inicial: 30–50 nodos (mezcla de los cuatro vendors + genéricos).
 
 ## SNMPv3 en el laboratorio (desde M2)
@@ -266,7 +271,7 @@ Las grabaciones públicas casi no traen MPLS ni LLDP coherente. `lab/scripts/gen
 estándar) genera `lab/recordings/synthetic/huawei-atn-sim.snmprec`: un ATN **inventado** (direcciones 198.18.0.0/15,
 sin datos reales) que expone cada categoría del catálogo. `--variant rediscovery` produce el mismo equipo tras un
 cambio (una interfaz menos, una nueva y el `Eth-Trunk1` renumerado) para probar el re-discovery sin red. No sirve
-para validar la familia ATN (`validated: false` hasta tener un walk real anonimizado).
+para validar la familia ATN (`validated: false` hasta validarla con un walk real dentro de la red del operador).
 
 ### zt-lab-cli: LLDP (M5/E6, ADR-033)
 Los tres equipos simulados se ven entre sí (si A ve a B, B ve a A) y `zt-atn-sim` tiene además un vecino desconocido:

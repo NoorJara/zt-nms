@@ -67,8 +67,8 @@ def test_what_the_summary_says(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert "tipo: vacío x1 | índice: 2 números x1" in lines[("8", "desc")]
     assert "tipo: OID x1 | índice: nombre contado + número x1" in lines[("2", "alarm_id")]
     assert "índice: 4 números + IPv4 x1" in lines[("6", "vrf")]
-    assert "responde=no filas=0" in lines[("7", "mem")]
-    assert "Columnas del perfil con filas: 5 de 34." in out
+    assert "responde=desconocido filas=0" in lines[("7", "mem")]
+    assert "Columnas del perfil: 34. Con filas: 5; sin filas: 0; sin saber: 29." in out
 
 
 def test_index_shapes_are_a_fixed_set() -> None:
@@ -81,21 +81,52 @@ def test_index_shapes_are_a_fixed_set() -> None:
     assert summary.shape("bgp", [0, 1]) == "otra forma"
 
 
-def test_a_cut_column_is_told_apart_and_its_error_text_stays(
+def _meta(column: int, rows: int, status: str) -> str:
+    return f"huawei {BASE}.31.1.1.1.1.{column}  {rows:>6} lines    5s  {status}\n"
+
+
+def _column(out: str, column: int, name: str) -> str:
+    return next(x for x in out.splitlines() if x.split()[:2] == [str(column), name])
+
+
+def test_absent_is_said_only_after_a_query_that_went_well(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    meta = (
-        f"huaweiEntityState7  {BASE}.31.1.1.1.1.7       0 lines    5s  "
-        "error: Timeout: No Response from 10.9.8.7\n"
-        f"huaweiEntityState11 {BASE}.31.1.1.1.1.11      3 lines  300s  "
-        "time-limit (partial data kept)\n"
+    (tmp_path / "n.meta").write_text(
+        _meta(5, 0, "absent")
+        + _meta(7, 0, "error: Timeout: No Response from 10.9.8.7")
+        + _meta(11, 1, "time-limit (partial data kept)")
     )
-    (tmp_path / "n.meta").write_text(meta)
     out = _run(tmp_path, "n", f".{BASE}.31.1.1.1.1.11.9 = INTEGER: 40", capsys)
-    assert "error al consultar: no se sabe si existe" in out
-    assert "tiempo agotado: conteo parcial" in out
+    assert _column(out, 5, "cpu").endswith("responde=no filas=0")
+    assert _column(out, 7, "mem").endswith("responde=desconocido filas=0 | error al consultar")
+    assert "responde=sí filas=1" in _column(out, 11, "temp")
+    assert _column(out, 11, "temp").endswith("conteo parcial: tiempo agotado")
     assert "10.9.8.7" not in out
-    assert "Sin .meta" not in out
+
+
+def test_every_query_failing_is_still_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "n.meta").write_text(_meta(5, 0, "error: authentication"))
+    out = _run(tmp_path, "n", "", capsys)
+    assert _column(out, 5, "cpu").endswith("responde=desconocido filas=0 | error al consultar")
+    assert "Con filas: 0; sin filas: 0; sin saber: 34." in out
+
+
+def test_a_meta_that_does_not_match_proves_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "n.meta").write_text(
+        _meta(5, 7, "ok")  # says rows, the walk has none
+        + _meta(7, 0, "errorFALSO")  # not a status
+        + _meta(11, 0, "error: timeout")
+        + _meta(11, 0, "absent")  # a later line does not erase the failure
+    )
+    out = _run(tmp_path, "n", ".1.3.6.1.2.1.1.3.0 = 5", capsys)
+    assert _column(out, 5, "cpu").endswith("filas=0 | el .meta no concuerda con el walk")
+    assert _column(out, 7, "mem").endswith("no hay registro de la consulta")
+    assert _column(out, 11, "temp").endswith("error al consultar")
 
 
 def test_snmprec_input_and_bad_input(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
