@@ -14,10 +14,24 @@ Sirve para consultar qué OIDs/tablas y reglas de detección usa cada OS
 hay `vrp`, `ios`, `iosxe`, `iosxr`, `raisecom`, `raisecom-ros`, `ericsson-ipos`, `ericsson-tn`,
 `ericsson-ml`, `ericsson-6600`). Licencia GPLv3: **nunca** se copia nada al producto (ADR-039).
 
-## Walks reales anonimizados (pruebas de regresión)
-Herramientas en `tools/` para sacar walks de **equipos reales** (prioridad Huawei ATN/CX, que no tienen
-grabación pública) y convertirlos en pruebas del laboratorio. `collect_walk.sh` solo necesita net-snmp y
-bash; `walk2snmprec.py` y `anonymize_walk.py` solo Python 3 estándar: todo corre en un servidor sin internet.
+## Walks de equipos reales (solo dentro de la red del operador)
+> **No compartir.** El walk y todo lo que sale de él, **también anonimizado**, se queda en la red del operador. El
+> anonimizador deja pasar nombres de clientes y circuitos, vecinos, datos LLDP e IPv6, aunque termine en 0 (HANDOFF).
+> Lo único pensado para salir es el **resumen sin valores** (`tools/summarize_walk.py`), y el operador lo lee antes.
+
+Herramientas en `tools/` (prioridad Huawei ATN/CX, que no tienen grabación pública). `collect_walk.sh` solo necesita
+net-snmp y bash; los `.py`, solo Python 3 estándar: todo corre en un servidor sin internet.
+
+**Resumen sin valores** (para validar el perfil Huawei):
+```bash
+umask 077
+tools/collect_walk.sh --host 10.0.0.1 --out equipo
+python3 tools/summarize_walk.py equipo.walk > resumen.txt
+```
+Por cada una de las 34 columnas Huawei del perfil: si tiene filas, cuántas, tipo de dato y forma del índice. No lleva
+valores, textos, direcciones, números de índice ni nombres de archivo. Con `equipo.meta` al lado distingue una columna
+cortada por tiempo o error. No dice modelo ni versión del equipo: si hacen falta, los indica la persona. No sirve como
+grabación de pruebas. Después, borrar `equipo.walk` y `equipo.meta`.
 
 **1. Recolectar** (en un servidor de la red del operador; solo lectura, ramas acotadas):
 ```bash
@@ -35,9 +49,9 @@ tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv
 - Secretos: por variable de entorno (`ZTW_COMMUNITY`, `ZTW_AUTH_PASS`, `ZTW_PRIV_PASS`) o pregunta sin eco;
   van a un `snmp.conf` temporal (600) que se borra: nunca en la línea de comandos (`ps`) ni en la salida.
 - Salida: `<out>.walk` (OIDs numéricos, textos en hex, sin pérdida) y `<out>.meta` (ramas, líneas, tiempos,
-  errores; sin la IP del equipo ni secretos).
+  errores; sin secretos, pero un error de consulta nombra la IP del equipo). Se crean con el `umask` del shell.
 
-**2. Convertir y anonimizar** (de preferencia en el mismo servidor, antes de sacar nada de la red):
+**2. Convertir y anonimizar** (en el mismo servidor o dentro de la red; el resultado tampoco sale):
 ```bash
 python3 tools/walk2snmprec.py atn-sitio3.walk > atn-sitio3.snmprec
 python3 tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
@@ -52,13 +66,13 @@ python3 tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
 - Conserva lo necesario para identificar y descubrir: `sysObjectID`, `sysDescr` (modelo y versión), nombres de
   interfaz, contadores y estados. Así LLDP, BGP y OSPF siguen coincidiendo entre walks de distintos nodos.
 - **Verificación de fugas**: si algún valor original queda en la salida, termina con código 2 y lo indica.
-- `mapping.json` y `<salida>.report.txt` son **CONFIDENCIALES** (contienen los valores reales): quedan en la
-  red del operador. Solo el `.snmprec` anonimizado se comparte. `.gitignore` excluye `*.walk`, `*.meta`,
+- `mapping.json` y `<salida>.report.txt` contienen los valores reales. Ni ellos ni el `.snmprec` anonimizado se
+  comparten. `.gitignore` excluye `*.walk`, `*.meta`,
   `mapping*.json` y `*.report.txt`.
 
-**3. Agregar como prueba de regresión** (en la VM de desarrollo):
+**3. Agregar como prueba de regresión** (solo en una copia del proyecto **dentro de la red del operador**):
 1. Copiar el `.snmprec` anonimizado a `lab/recordings/real/` (fuera de git por defecto).
-2. Revisarlo a mano una vez (p. ej. `grep -i` de nombres de la empresa o clientes).
+2. No llevarlo a la VM de desarrollo ni a ningún revisor externo.
 3. Declarar lo esperado en `lab/recordings/real/cases.yaml`:
    ```yaml
    - recording: huawei-atn910-sitio3.snmprec
@@ -79,7 +93,7 @@ convertir → anonimizar → el fingerprint sigue identificando el equipo, en v2
 | Escala (prueba puntual ~500 nodos) | Índices raros, contadores que se reinician de forma inesperada |
 | Fallas: interfaz caída, BGP caído, nodo sin respuesta, timeouts | Tablas lentas u OIDs declarados pero no implementados |
 
-Cuando exista un walk real (anonimizado), se agrega a `lab/recordings/real/` y pasa a ser prueba de regresión.
+Un walk real solo se usa como regresión dentro de la red del operador (ver «Walks de equipos reales»).
 
 ## Uso rápido
 ```bash

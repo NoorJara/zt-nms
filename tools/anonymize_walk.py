@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Anonymize a .snmprec walk consistently, before it leaves the operator's network.
+"""Replace operator data in a .snmprec walk consistently, for use INSIDE the operator's network.
+
+WARNING: the output is NOT safe to send outside the operator's network, not even with exit code 0:
+customer and circuit names, neighbours, LLDP data, IPv6 and other data can survive (see
+docs/HANDOFF.md). To share the structure of the Huawei tables use tools/summarize_walk.py.
 
 Python 3 standard library only (runs on a server without internet).
 
@@ -23,7 +27,8 @@ Huawei (1.3.6.1.4.1.2011) is a CLOSED list: only the table columns the zt-nms pr
 Every text or binary value in them is replaced, names and addresses inside their indexes too; any
 other Huawei row, and any row whose index has an unknown form, is DROPPED and counted.
 
-A substitute is never equal to a real value of the walk.
+Substitutes avoid the real values the tool looks at; that is not guaranteed for every one of them
+(DNS peers, IPv6 and zones can come out unchanged).
 
 Not touched: sysObjectID, sysDescr (model and software version are needed for fingerprinting),
 interface names, counters and states.
@@ -35,8 +40,8 @@ interface names, counters and states.
 Writes the anonymized file, updates the mapping file (CONFIDENTIAL: real values, mode 600) and a
 report <output>.report.txt (CONFIDENTIAL: lists original -> substitute). Exit code 2 if, after
 anonymizing, any known original value is still present (leak check), if two rows end up with the
-same OID, if a substitute equals a real value, or if nothing is left. Keep mapping and report inside
-the operator's network; only the anonymized .snmprec may be shared.
+same OID, if a substitute equals a real value, or if nothing is left. Keep the output, the mapping
+and the report inside the operator's network: none of them is to be shared.
 """
 
 from __future__ import annotations
@@ -53,6 +58,10 @@ from pathlib import Path
 
 IPV4_TEXT = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 FAKE_NET = ipaddress.ip_network("198.18.0.0/15")
+SHARE_WARNING = (
+    "AVISO: la salida es solo para uso dentro de su red. No la comparta, tampoco si termina en 0: "
+    "pueden quedar nombres de clientes o circuitos, vecinos y direcciones."
+)
 
 SYS_CONTACT = "1.3.6.1.2.1.1.4.0"
 SYS_NAME = "1.3.6.1.2.1.1.5.0"
@@ -671,6 +680,7 @@ def main(argv: list[str] | None = None) -> int:
         "replaced: " + ", ".join(f"{k}={v}" for k, v in sorted(anon.stats.items())), file=sys.stderr
     )
     print(f"report (CONFIDENTIAL): {report}; mapping (CONFIDENTIAL): {args.map}", file=sys.stderr)
+    print(SHARE_WARNING, file=sys.stderr)
     dropped = sum(v for k, v in anon.stats.items() if k.startswith("row dropped"))
     if dropped:
         print(f"WARNING: {dropped} row(s) left out of the output, see report", file=sys.stderr)

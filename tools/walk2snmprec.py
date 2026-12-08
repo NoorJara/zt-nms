@@ -4,6 +4,8 @@
 Python 3 standard library only (runs on a server without internet). Expects numeric OIDs and hex
 strings (``snmpbulkwalk -On -Ox -Oe -Ot -OU``); continuation lines of long Hex-STRINGs are joined.
 
+The output holds the real data of the device: it stays inside the operator's network.
+
     python3 tools/walk2snmprec.py node.walk > node.snmprec
 """
 

@@ -2123,3 +2123,12 @@ Dos rondas de fugas mostraron que tapar casos no alcanzaba. Bajo `1.3.6.1.4.1.20
 todo texto o binario de ellas se sustituye (también fabricante y número de parte de los ópticos: la lista de texto permitido
 está vacía); lo demás, y las filas con índice no reconocido, se descarta y se cuenta. Ningún sustituto puede ser un valor real
 del walk. El recolector pide exactamente esas columnas. Otros fabricantes y las MIB estándar siguen con las reglas anteriores.
+
+### Adenda a ADR-108 (2026-12-08): para validar el perfil Huawei se comparte un resumen sin valores, no un walk
+
+Decisión del usuario tras tres rondas de fugas: el walk y el anonimizador quedan **solo para uso dentro de la red del
+operador** (lo dicen las herramientas y `docs/LAB.md`). Para validar el perfil, `tools/summarize_walk.py` lee el walk en esa
+red e informa, por cada una de las 34 columnas Huawei del perfil, si tiene filas, cuántas, el tipo de dato y la forma del
+índice. Todo texto que imprime es una constante de la herramienta y lo único variable son los conteos. No sirve como
+grabación de pruebas ni dice modelo o versión del equipo.
+

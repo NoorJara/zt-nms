@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Structural summary of the Huawei columns the zt-nms profile reads, WITHOUT any device value.
+
+Python 3 standard library only, no network (runs on the operator's server).
+
+    python3 tools/summarize_walk.py node.walk > resumen.txt
+
+Input: the ``.walk`` of tools/collect_walk.sh (or a ``.snmprec``). With ``<name>.meta`` next to
+``<name>.walk`` a column cut by time or by an error is told apart from one the device lacks.
+
+For each column: whether it has rows, how many, their data type and the shape of their index.
+Every word printed is a constant of this file and the only variable data are row counts: no values,
+texts, addresses, index numbers, names or file names. Rows outside the profile are ignored.
+
+The input file DOES hold real data: it stays inside the operator's network.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+
+# (table, entry OID, index form, {column: name in the profile}); a test compares it with the profile
+_HW = "1.3.6.1.4.1.2011.5.25."
+TABLES: tuple[tuple[str, str, str, dict[int, str]], ...] = (
+    ("hwEntityStateTable", _HW + "31.1.1.1.1", "numbers", {5: "cpu", 7: "mem", 11: "temp"}),
+    (
+        "hwOpticalModuleInfoTable",
+        _HW + "31.1.1.3.1",
+        "numbers",
+        {
+            5: "temp",
+            7: "bias",
+            8: "rx",
+            9: "tx",
+            13: "rx_low",
+            14: "rx_high",
+            15: "tx_low",
+            16: "tx_high",
+            20: "rx_low_warn",
+            21: "rx_high_warn",
+            22: "tx_low_warn",
+            23: "tx_high_warn",
+            24: "vendor_name",
+            25: "part_number",
+        },
+    ),
+    (
+        "hwFanStatusTable",
+        _HW + "31.1.1.10.1",
+        "numbers",
+        {6: "present", 7: "state", 8: "desc", 9: "name"},
+    ),
+    ("hwPwrStatusTable", _HW + "31.1.1.18.1", "numbers", {5: "present", 6: "state", 9: "desc"}),
+    ("hwAlarmActiveTable", _HW + "180.1.8.1", "alarm", {2: "alarm_id", 3: "para"}),
+    (
+        "hwBgpPeerAddrFamilyTable",
+        _HW + "177.1.1.1.1",
+        "bgp",
+        {2: "afi", 3: "safi", 4: "type", 6: "vrf"},
+    ),
+    (
+        "hwPWVcTable",
+        _HW + "119.4.1.1.1.1",
+        "numbers",
+        {1: "vc_id", 5: "status", 6: "in_label", 7: "out_label"},
+    ),
+)
+
+# net-snmp label or snmprec tag -> what is printed
+TYPES = {
+    "INTEGER": "entero", "2": "entero",
+    "OID": "OID", "6": "OID",
+    "IpAddress": "IpAddress", "Network Address": "IpAddress", "64": "IpAddress",
+    "Counter32": "Counter32", "65": "Counter32",
+    "Gauge32": "Gauge32", "Unsigned32": "Gauge32", "66": "Gauge32",
+    "Timeticks": "TimeTicks", "67": "TimeTicks",
+    "Opaque": "Opaque", "68": "Opaque",
+    "Counter64": "Counter64", "70": "Counter64",
+}  # fmt: skip
+OCTETS = ("STRING", "Hex-STRING", "BITS", "4", "4x")
+UNKNOWN_TYPE = "no reconocido"
+# InetAddressType -> (octets expected, what is printed)
+PEERS = {
+    1: (4, "IPv4"),
+    2: (16, "IPv6"),
+    3: (8, "IPv4 con zona"),
+    4: (20, "IPv6 con zona"),
+}
+INET_DNS = 16
+OTHER_SHAPE = "otra forma"
+META_NOTES = {
+    "time-limit": "tiempo agotado: conteo parcial",
+    "error": "error al consultar: no se sabe si existe",
+}
+
+OID_RE = re.compile(r"\d+(\.\d+)+")
+WALK_RE = re.compile(r"^\.?(\d+(?:\.\d+)+) = (.*)$")
+TYPED_RE = re.compile(r"^([A-Za-z][\w -]*?):(.*)$", re.DOTALL)
+SKIP_RE = re.compile(r"^No (Such (Object|Instance)|more variables)")
+META_RE = re.compile(r"^\S+\s+([\d.]+)\s+\d+ lines\s+\d+s\s+(ok|absent|time-limit|error)")
+
+
+def _walk_records(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
+    oid, rest = "", ""
+    for raw in lines:
+        line = raw.rstrip("\r\n")
+        if not line or line.startswith("#"):
+            continue
+        match = WALK_RE.match(line)
+        if match:
+            if oid:
+                yield oid, rest
+            oid, rest = match.group(1), match.group(2)
+        elif oid:
+            rest = f"{rest} {line.strip()}"  # long Hex-STRING or multi-line text
+    if oid:
+        yield oid, rest
+
+
+def _octets_kind(label: str, value: str) -> str:
+    try:
+        if label in ("4x", "Hex-STRING", "BITS"):
+            data = bytes.fromhex("".join(value.split()))
+        else:
+            data = value.strip().strip('"').encode("utf-8")
+        text = data.decode("utf-8")
+    except ValueError:
+        return "binario"
+    if not data:
+        return "vacío"
+    return "texto" if all(c.isprintable() or c in "\r\n\t" for c in text) else "binario"
+
+
+def _walk_type(rest: str) -> str | None:
+    rest = rest.strip()
+    if SKIP_RE.match(rest):
+        return None
+    if rest == '""':
+        return "vacío"
+    match = TYPED_RE.match(rest)
+    if match:
+        label, value = match.group(1), match.group(2)
+        if label in OCTETS:
+            return _octets_kind(label, value)
+        return TYPES.get(label, UNKNOWN_TYPE)
+    return "TimeTicks" if rest.isdigit() else UNKNOWN_TYPE  # -Ot prints a bare number
+
+
+def read(lines: list[str]) -> dict[str, str]:
+    """OID -> data type. Values are looked at only to name their type, never kept."""
+    first = next((line for line in lines if line and not line.startswith("#")), "")
+    out: dict[str, str] = {}
+    if "|" in first and " = " not in first:  # snmprec
+        for line in lines:
+            parts = line.rstrip("\r\n").split("|", 2)
+            oid = parts[0].lstrip(".")
+            if len(parts) == 3 and OID_RE.fullmatch(oid):
+                tag = parts[1].split(":", 1)[0]
+                kind = _octets_kind(tag, parts[2]) if tag in OCTETS else None
+                out[oid] = kind or TYPES.get(tag, UNKNOWN_TYPE)
+        return out
+    for oid, rest in _walk_records(lines):
+        kind = _walk_type(rest)
+        if kind is not None:
+            out[oid] = kind
+    return out
+
+
+def _counted(arcs: list[int]) -> bool:
+    return bool(arcs) and arcs[0] == len(arcs) - 1 and all(a < 256 for a in arcs[1:])
+
+
+def shape(form: str, index: list[int]) -> str:
+    """Shape of an index; the answer is always one of a fixed set of phrases."""
+    if form == "numbers":
+        if len(index) >= 5:
+            return "5 números o más"
+        return "1 número" if len(index) == 1 else f"{len(index)} números"
+    if form == "alarm":
+        if len(index) == 1:
+            return "1 número"
+        return "nombre contado + número" if _counted(index[:-1]) else OTHER_SHAPE
+    # bgp: instance.afi.safi.addressType.<length>.<address>
+    if len(index) < 5 or not _counted(index[4:]):
+        return OTHER_SHAPE
+    kind, length = index[3], index[4]
+    if kind == INET_DNS:
+        return "4 números + nombre contado"
+    expected = PEERS.get(kind)
+    if expected is None or expected[0] != length:
+        return OTHER_SHAPE
+    return f"4 números + {expected[1]}"
+
+
+def meta_status(path: Path) -> dict[str, str]:
+    """Branch OID -> status word; the error text (it may name the device) is not read."""
+    out = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        match = META_RE.match(line)
+        if match:
+            out[match.group(1)] = match.group(2)
+    return out
+
+
+def _tally(counter: Counter[str]) -> str:
+    return ", ".join(f"{name} x{n}" for name, n in sorted(counter.items()))
+
+
+def summarize(records: dict[str, str], status: dict[str, str] | None) -> str:
+    out = [
+        "zt-nms: resumen estructural del perfil Huawei (sin valores del equipo)",
+        "Solo nombres del perfil, conteos de filas, tipos de dato y formas de índice.",
+        "Léalo antes de enviarlo. El walk del que sale SÍ tiene datos reales: no lo comparta.",
+    ]
+    if status is None:
+        out.append("Sin .meta: una columna sin filas puede deberse a un error o a falta de tiempo.")
+    answered = total = 0
+    for table, entry, form, columns in TABLES:
+        out += ["", f"{table}  {entry}"]
+        for column, name in sorted(columns.items()):
+            prefix = f"{entry}.{column}"
+            types: Counter[str] = Counter()
+            shapes: Counter[str] = Counter()
+            for oid, kind in records.items():
+                if oid.startswith(prefix + "."):
+                    types[kind] += 1
+                    shapes[shape(form, [int(a) for a in oid[len(prefix) + 1 :].split(".")])] += 1
+            rows = sum(types.values())
+            total += 1
+            answered += 1 if rows else 0
+            line = f"  {column:>2} {name:<13} responde={'sí' if rows else 'no'} filas={rows}"
+            if rows:
+                line += f" | tipo: {_tally(types)} | índice: {_tally(shapes)}"
+            note = META_NOTES.get((status or {}).get(prefix, ""))
+            if note:
+                line += f" | {note}"
+            out.append(line)
+    out += ["", f"Columnas del perfil con filas: {answered} de {total}."]
+    return "\n".join(out) + "\n"
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or argv[1] in ("-h", "--help"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        source = Path(argv[1])
+        records = read(source.read_text(encoding="utf-8", errors="replace").splitlines())
+        meta = source.with_suffix(".meta")
+        status = meta_status(meta) if source.suffix == ".walk" and meta.exists() else None
+        if not records:
+            print("la entrada no tiene registros SNMP: no se generó el resumen", file=sys.stderr)
+            return 1
+        sys.stdout.write(summarize(records, status))
+    except Exception as exc:  # a traceback or message could quote real data
+        print(f"no se pudo generar el resumen ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

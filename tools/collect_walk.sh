@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# zt-nms — collect a SAFE, bounded SNMP walk from a real node (read-only), for lab regression tests.
+# zt-nms — collect a SAFE, bounded SNMP walk from a real node (read-only).
+#
+# WARNING: the walk and everything made from it (also after tools/anonymize_walk.py) are for use
+# INSIDE THE OPERATOR'S NETWORK ONLY. Do not send them outside: customer and circuit names, neighbours
+# and addresses can survive anonymizing. To share the structure of the Huawei tables use
+# tools/summarize_walk.py, which prints no value of the device.
 #
 # Only net-snmp (snmpbulkwalk) + bash/coreutils are needed: runs on a server without internet.
 # Walks only the branches listed below (no full-tree walk, no routing tables, no BGP path attributes,
@@ -14,9 +19,12 @@
 # Secrets are never passed on the command line (they would show in `ps`): they are read from the
 # environment (ZTW_COMMUNITY, ZTW_AUTH_PASS, ZTW_PRIV_PASS) or asked interactively, and written to a
 # temporary snmp.conf (mode 600) that is deleted at the end. They never reach the output files.
+# The output files are created with the umask of your shell (run `umask 077` first), and a failed
+# query writes the net-snmp message, which names the device, into <out>.meta.
 #
 # Output: <out>.walk (raw snmpbulkwalk output, numeric OIDs, strings in hex) and <out>.meta (what was
-# collected, timings, errors; no host address, no secrets). Next steps (docs/LAB.md):
+# collected, timings, errors; no secrets). Next steps, inside the network (docs/LAB.md):
+#   python3 tools/summarize_walk.py <out>.walk > resumen.txt      # no device values
 #   python3 tools/walk2snmprec.py <out>.walk > <out>.snmprec
 #   python3 tools/anonymize_walk.py <out>.snmprec --map mapping.json --secret ... -o <name>.snmprec
 set -euo pipefail
@@ -85,7 +93,7 @@ HOST="" OUT="" VERSION="2c" USER_NAME="" LEVEL="authPriv" AUTH="SHA-256" PRIV="A
 TIMEOUT=5 RETRIES=1 BRANCH_LIMIT=300 PAUSE=2 MAXREP=10
 EXTRA=()
 
-usage() { sed -n '2,24p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,29p' "$0"; exit "${1:-0}"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
@@ -203,4 +211,5 @@ for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
   sleep "$PAUSE"
 done
 echo "# total lines: $total" >> "$META"
-echo "Listo: $WALK ($total OIDs) y $META. Siguiente paso: tools/walk2snmprec.py y tools/anonymize_walk.py." >&2
+echo "Listo: $WALK ($total OIDs) y $META. Resumen sin valores: python3 tools/summarize_walk.py $WALK" >&2
+echo "AVISO: $WALK y $META tienen datos reales. Son solo para uso dentro de su red: no los comparta (tampoco anonimizados)." >&2
