@@ -13,11 +13,11 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import audit, expected, weekly
+from ztnms.core import audit, expected, monitor_choice, weekly
 from ztnms.core.models import (
     AppUser,
     CatalogItem,
@@ -635,6 +635,30 @@ def parse_categories(text: str) -> tuple[list[str], list[str]]:
     return found, notes
 
 
+async def forget_unchosen(db: AsyncSession, nodes: list[Node]) -> None:
+    """Before a «elegir después» node starts following a policy somebody chose: drop what its load
+    carried but nobody chose (rules on the node, and the batch binding saved without a person)."""
+    batches = set()
+    for node in nodes:
+        attrs = dict(node.attrs or {})
+        if not monitor_choice.is_manual(attrs):
+            continue
+        if attrs.get("import_batch"):
+            batches.add(str(attrs["import_batch"]))
+        if not attrs.get("monitor_authorized"):
+            attrs.pop("monitor_rules", None)
+            attrs.pop("monitor_categories", None)
+            node.attrs = attrs
+    if batches:
+        await db.execute(
+            delete(MonitoringPolicyBinding).where(
+                MonitoringPolicyBinding.scope_type == "lote",
+                MonitoringPolicyBinding.scope_value.in_(batches),
+                MonitoringPolicyBinding.authorized_name.is_(None),
+            )
+        )
+
+
 async def apply_node_categories(
     db: AsyncSession, node: Node, *, only_items: set[int] | None = None, user_id: int | None = None
 ) -> int:
@@ -646,6 +670,9 @@ async def apply_node_categories(
     were activated."""
     attrs = node.attrs or {}
     raw = attrs.get("monitor_rules") or rules_from_categories(attrs.get("monitor_categories") or [])
+    # the system never applies rules a «elegir después» node merely carries from its load
+    if user_id is None and monitor_choice.is_manual(attrs) and not attrs.get("monitor_authorized"):
+        raw = []
     rules = views_from_dicts(raw)
     activated = 0
     if rules:

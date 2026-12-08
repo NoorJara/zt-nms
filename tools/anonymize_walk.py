@@ -59,7 +59,13 @@ ALIAS_PREFIXES = (
     "1.3.6.1.2.1.47.1.1.1.1.14.",  # entPhysicalAlias
     "1.3.6.1.2.1.47.1.1.1.1.15.",  # entPhysicalAssetID
     "1.3.6.1.2.1.10.166.11.1.2.2.1.3.",  # mplsL3VpnVrfDescription (L3VPN)
+    "1.3.6.1.4.1.2011.5.25.180.1.8.1.3.",  # hwActiveAlarmParameters (free text)
+    "1.3.6.1.4.1.2011.5.25.177.1.1.1.1.6.",  # hwBgpPeerVrfName
 )
+# HUAWEI-ALARM-MIB hwAlarmActiveTable: col.<len>.<target name>.alarmIndex
+HW_ALARM_PREFIX = "1.3.6.1.4.1.2011.5.25.180.1.8.1."
+# HUAWEI-BGP-VPN-MIB hwBgpPeerAddrFamilyTable: col.instance.afi.safi.addrType.<len>.<address>
+HW_BGP_PREFIX = "1.3.6.1.4.1.2011.5.25.177.1.1.1.1."
 IFDESCR_PREFIX = "1.3.6.1.2.1.2.2.1.2."
 SERIAL_PREFIXES = ("1.3.6.1.2.1.47.1.1.1.1.11.",)  # entPhysicalSerialNum
 MAC_PREFIXES = (
@@ -101,6 +107,7 @@ class Mapping:
     mac: dict[str, str] = field(default_factory=dict)
     vrf: dict[str, str] = field(default_factory=dict)
     contact: dict[str, str] = field(default_factory=dict)
+    ipv6: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path | None) -> Mapping:
@@ -225,6 +232,10 @@ class Anonymizer:
                 ip = ".".join(arcs[start : start + 4])
                 if self._real_ip(ip):
                     found.append(ip)
+        if oid.startswith(HW_BGP_PREFIX):
+            addr = arcs[HW_BGP_PREFIX.count(".") + 5 :]  # column, instance, afi, safi, type
+            if len(addr) == 5 and addr[0] == "4" and self._real_ip(".".join(addr[1:])):
+                found.append(".".join(addr[1:]))
         for prefix in LLDP_MAN_ADDR_PREFIXES:
             if oid.startswith(prefix):
                 tail = arcs[prefix.count(".") + 1 :]  # after the column
@@ -260,9 +271,49 @@ class Anonymizer:
                 else:
                     i += 1
         oid = ".".join(arcs)
+        if oid.startswith(HW_BGP_PREFIX):
+            oid = self._rewrite_hw_bgp_index(oid)
+        if oid.startswith(HW_ALARM_PREFIX):
+            oid = self._rewrite_hw_alarm_index(oid)
         if oid.startswith(VRF_INDEX_PREFIX):
             oid = self._rewrite_vrf_index(oid)
         return oid
+
+    def _rewrite_hw_bgp_index(self, oid: str) -> str:
+        """The peer address is in the index; IPv6 ones get a documentation address."""
+        arcs = oid.split(".")
+        start = HW_BGP_PREFIX.count(".") + 5
+        addr = arcs[start:]
+        if len(addr) == 17 and addr[0] == "16":
+            real = bytes(int(a) for a in addr[1:]).hex()
+            if real not in self.m.ipv6:  # documentation range 2001:db8::/32
+                self.m.ipv6[real] = "20010db8" + f"{len(self.m.ipv6) + 1:024x}"
+            fake = bytes.fromhex(self.m.ipv6[real])
+            self.stats["ipv6 (OID index)"] += 1
+            return ".".join([*arcs[:start], "16", *(str(b) for b in fake)])
+        if len(addr) == 5 and addr[0] == "4":
+            ip = ".".join(addr[1:])
+            if ip in self.m.ip:
+                self.stats["ip (OID index)"] += 1
+                return ".".join([*arcs[:start], "4", *self.m.ip[ip].split(".")])
+        return oid
+
+    def _rewrite_hw_alarm_index(self, oid: str) -> str:
+        """The first index is the name of the SNMP target the operator configured."""
+        arcs = oid.split(".")
+        start = HW_ALARM_PREFIX.count(".") + 1
+        try:
+            n = int(arcs[start])
+            name = bytes(int(a) for a in arcs[start + 1 : start + 1 + n]).decode("ascii")
+        except (ValueError, UnicodeDecodeError, IndexError):
+            return oid
+        if len(name) != n or not name or name.startswith("target-"):
+            return oid
+        fake = self.m.label_for(self.m.alias, name, "target")
+        self.sensitive.add(name)
+        self.stats["alarm target (OID index)"] += 1
+        new = [str(len(fake)), *(str(b) for b in fake.encode("ascii"))]
+        return ".".join(arcs[:start] + new + arcs[start + 1 + n :])
 
     def _rewrite_vrf_index(self, oid: str) -> str:
         # MPLS-L3VPN-STD-MIB: <prefix>.1.2.<table>.1.<col>.<len>.<chars...>[.rest of index]

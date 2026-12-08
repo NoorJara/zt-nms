@@ -85,3 +85,34 @@ def test_a_check_that_crashes_does_not_hide_the_others(settings: Settings) -> No
     assert "RuntimeError" in rows["about"]["smoke"]["detail"]
     assert "secreto" not in str(rows)
     assert rows["snmp"]["smoke"]["name"] != "autodiagnóstico"
+
+
+def test_datasource_check_never_sends_the_stored_secret(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Codex B1: «Probar ahora» only opens the port of a data source."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from ztnms.modules.datasources import selfcheck
+
+    source = SimpleNamespace(
+        name="grafo", type="neo4j", uri="bolt://otro-destino:7999", active=True,
+        secret_enc=b"x", username="u", last_status="ok", last_error=None,
+        last_checked_at=None, last_sync_at=None,
+    )  # fmt: skip
+
+    async def fake_sources(*_a, **_k):  # type: ignore[no-untyped-def]
+        return [source]
+
+    monkeypatch.setattr(selfcheck.service, "list_sources", fake_sources)
+
+    probed: list[tuple[str, int]] = []
+
+    async def fake_tcp(name, host, port, *a):  # type: ignore[no-untyped-def]
+        probed.append((host, port))
+        return diagnostics.Check(name, diagnostics.OK, "puerto abierto")
+
+    monkeypatch.setattr(selfcheck, "tcp", fake_tcp)
+    assert not hasattr(selfcheck, "SecretBox")
+    ctx = SimpleNamespace(db=None, live=True, settings=None)
+    asyncio.run(selfcheck.check(ctx))
+    assert probed == [("otro-destino", 7999)]

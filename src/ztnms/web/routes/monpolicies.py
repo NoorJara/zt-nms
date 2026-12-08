@@ -300,7 +300,9 @@ async def apply(request: Request, db: DB, info: Manager) -> Response:
                     node.attrs = attrs
         if scope_type in ("node", "nodes") and ids:
             chosen = select(Node).where(Node.id.in_(ids)).order_by(Node.id).with_for_update()
-            for node in await db.scalars(chosen):
+            picked = list(await db.scalars(chosen))
+            await mp.forget_unchosen(db, picked)
+            for node in picked:
                 if monitor_choice.is_manual(node.attrs):
                     attrs = dict(node.attrs or {})
                     attrs[monitor_choice.KEY] = (

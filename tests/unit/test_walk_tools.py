@@ -1,9 +1,13 @@
 """tools/walk2snmprec.py and tools/anonymize_walk.py (stdlib only, for the operator's servers)."""
 
 import json
+import re
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 from tests.walk_tools import load
 
@@ -175,3 +179,55 @@ def test_leak_check_fails_when_something_survives(
     monkeypatch.setattr(anon.Anonymizer, "_rewrite_one", lambda self, r: r)  # simulate a bug
     code, _ = _run(tmp_path, "y", body)
     assert code == 2
+
+
+def _arcs(data: bytes) -> str:
+    return ".".join(str(b) for b in data)
+
+
+def test_huawei_tables_hide_peers_vrfs_alarm_text_and_targets(tmp_path: Path) -> None:
+    base = "1.3.6.1.4.1.2011.5.25"
+    v6 = bytes.fromhex("26001f180000000000000000000000aa")
+    body = "\n".join(
+        [
+            _rec(f"{base}.177.1.1.1.1.4.0.1.1.1.4.10.9.9.2", "2", "1"),
+            _rec(f"{base}.177.1.1.1.1.6.0.1.1.1.4.10.9.9.2", "4x", _hex("VRF-ACME")),
+            _rec(f"{base}.177.1.1.1.1.4.0.2.1.2.16.{_arcs(v6)}", "2", "2"),
+            _rec(f"{base}.180.1.8.1.2.7.{_arcs(b'nmsACME')}.5", "2", "123"),
+            _rec(f"{base}.180.1.8.1.3.7.{_arcs(b'nmsACME')}.5", "4x", _hex("peer ACME down")),
+        ]
+    )
+    code, out = _run(tmp_path, "hw", body)
+    assert code == 0
+    blob = "\n".join(_text(r) for r in out.values()) + "\n".join(out)
+    for original in ("ACME", "10.9.9.2", _arcs(v6), _arcs(b"nmsACME")):
+        assert original not in blob, original
+    mapping = json.loads((tmp_path / "map.json").read_text())
+    assert f"{base}.177.1.1.1.1.4.0.1.1.1.4.{mapping['ip']['10.9.9.2']}" in out
+    assert list(mapping["ipv6"]) == [v6.hex()]
+    # same shape as the device: the alarm index still ends in its number
+    assert all(o.endswith(".5") for o in out if o.startswith(f"{base}.180."))
+
+
+def test_collector_walks_every_column_the_huawei_profile_reads() -> None:
+    root = Path(__file__).resolve().parents[2]
+    script = (root / "tools" / "collect_walk.sh").read_text()
+    walked = re.findall(r'^\s*"\w+\|([\d.]+)\|', script, re.MULTILINE)
+    profile = yaml.safe_load((root / "profiles" / "huawei-vrp.yaml").read_text())
+
+    def tables(node: object) -> Iterator[dict[str, Any]]:
+        if isinstance(node, dict):
+            if "entry" in node and "columns" in node:
+                yield node
+            for value in node.values():
+                yield from tables(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from tables(value)
+
+    found = list(tables(profile))
+    assert found
+    for table in found:
+        for column in table["columns"].values():
+            oid = f"{table['entry']}.{column}" if isinstance(column, int) else str(column)
+            assert any(oid == w or oid.startswith(w + ".") for w in walked), (table["id"], oid)

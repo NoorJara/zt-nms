@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -1262,6 +1263,12 @@ async def node_monitor_save(request: Request, db: DB, info: Adder, node_id: int)
         return await _node_monitor_page(request, db, info, node, error=str(exc))
     attrs = dict(node.attrs or {})
     attrs["monitor_rules"] = rules
+    who = actor(request)  # these rules are this person's decision from now on
+    attrs["monitor_authorized"] = {
+        "user_id": who.user_id,
+        "name": who.username,
+        "at": datetime.now(UTC).isoformat(),
+    }
     if not attrs.get("import_batch"):
         attrs.pop("import_review", None)
     node.attrs = attrs

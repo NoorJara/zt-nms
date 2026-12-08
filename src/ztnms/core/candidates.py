@@ -1111,11 +1111,15 @@ async def mark_named(db: AsyncSession, batch: str) -> int:
     become nodes, follow that policy (and only it) from now on. The review hold is kept."""
     await db.execute(
         text(
-            "UPDATE node_candidate SET data = (data - 'manual') || CAST(:patch AS jsonb) "
+            "UPDATE node_candidate SET data = (CASE WHEN data->>'manual' = 'true' "
+            "THEN data - 'manual' - 'policy_id' - 'rules' ELSE data END) "
+            "|| CAST(:patch AS jsonb) "
             "WHERE batch = :b AND status = 'pending' AND coalesce(data->>'action', '') <> 'update'"
         ),
         {"patch": '{"named": true}', "b": batch},
     )
+    held = select(Node).where(Node.attrs["import_batch"].astext == batch).with_for_update()
+    await monpolicy.forget_unchosen(db, list(await db.scalars(held)))
     res = await db.execute(
         text(
             "UPDATE node SET attrs = attrs || CAST(:patch AS jsonb) "
@@ -1157,7 +1161,9 @@ async def _after_create(
     by = None
     if user is not None and not data.get("manual"):
         by = audit.Actor(user.id, user.username)
-    if data.get("rules"):
+    # «elegir después» keeps nothing of the load's rules or policy on the node: nothing that was
+    # not chosen can be applied later by a rediscovery or by choosing something else
+    if data.get("rules") and not data.get("manual"):
         attrs["monitor_rules"] = list(data["rules"])
         if by is not None:
             attrs["monitor_authorized"] = {
@@ -1169,7 +1175,7 @@ async def _after_create(
     cli_ids = [c for c in (data.get("cli_ids") or []) if c is not None]
     if cli_ids:
         await pool.set_chain(db, "node", node.id, cli_ids)
-    if data.get("policy_id"):
+    if data.get("policy_id") and not data.get("manual"):
         await monpolicy.add_binding(db, int(data["policy_id"]), "lote", batch, by=by)
 
 

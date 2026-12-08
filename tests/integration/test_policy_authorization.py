@@ -2,7 +2,7 @@
 binding, and named again when the system activates items later."""
 
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from tests.integration.test_choice_blockers import _policy, _with_db
 from tests.integration.test_choice_blockers import policies as policies
@@ -175,3 +175,66 @@ def test_load_confirmation_and_its_nodes_name_who_confirmed(
             await db.execute(delete(NodeCandidate).where(NodeCandidate.batch == batch))
 
         _with_db(settings, wipe)
+
+
+def test_choose_later_applies_nothing_that_was_not_chosen(
+    web: TestClient, settings: Settings, policies: None
+) -> None:
+    """Codex A1/A2: the load's rules and preselected policy never come back on their own."""
+    from ztnms.core import candidates
+
+    node_id, _w, _t = _add(web, settings)
+    preselected = _policy(settings, "preseleccionada", "protocols", None)
+    chosen = _policy(settings, "elegida", "environment", None)
+    batch = "batch-later-1"
+    data = {
+        "policy_id": preselected,
+        "rules": [{"category": "protocols"}],
+        "manual": True,
+        "review": True,
+    }
+
+    async def check(db):  # type: ignore[no-untyped-def]
+        async def active() -> int:
+            stmt = (
+                select(func.count())
+                .select_from(MonitoredItem)
+                .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+                .where(CatalogItem.node_id == node_id)
+            )
+            return int(await db.scalar(stmt) or 0)
+
+        user = await db.scalar(select(AppUser).limit(1))
+        node = await db.get(Node, node_id)
+        node.attrs = {}
+        await candidates._after_create(db, node, data, batch, user)
+        assert "monitor_rules" not in node.attrs
+        assert not await db.scalar(
+            select(MonitoringPolicyBinding).where(MonitoringPolicyBinding.scope_value == batch)
+        )
+        # review closed, then a rediscovery
+        node.attrs = {k: v for k, v in node.attrs.items() if k != "import_review"}
+        assert await monpolicy.apply_node_categories(db, node) == 0
+        assert await monpolicy.apply_bindings(db, node, chosen_only=True) == 0
+        assert await active() == 0
+
+        # a node stored by the previous version: rules on it and the unchosen batch binding
+        node.attrs = {**node.attrs, "monitor_rules": [{"category": "protocols"}]}
+        await monpolicy.add_binding(db, preselected, "lote", batch)
+        await db.flush()
+        assert await monpolicy.apply_node_categories(db, node) == 0
+        by = monpolicy.audit.Actor(user.id, user.username)
+        await monpolicy.add_binding(db, chosen, "lote", batch, by=by)
+        await candidates.mark_named(db, batch)
+        await db.flush()
+        await db.refresh(node)
+        assert "monitor_rules" not in node.attrs
+        bound = await db.scalars(
+            select(MonitoringPolicyBinding.policy_id).where(
+                MonitoringPolicyBinding.scope_value == batch
+            )
+        )
+        assert list(bound) == [chosen]
+        await db.rollback()
+
+    _with_db(settings, check)

@@ -2106,3 +2106,12 @@ dependencias, último éxito y última falla de lo que **ya registra**, y límit
   consulta de disponibilidad, sin generar texto.
 - Un chequeo que falla o no termina en 20 s queda como «Con fallas» con solo el tipo de error; no oculta a los demás.
 - No reemplaza la suite: `ok` significa que la prueba barata pasó, no que el módulo esté certificado.
+
+### Adenda a ADR-107/108 (2026-12-07): tres hallazgos graves de Codex
+
+- «Elegir después» ya no guarda en el nodo las reglas de la carga ni asocia su política preseleccionada; el sistema no aplica
+  reglas que un nodo manual solo trae de la carga, y al elegir una política se descartan las asociaciones de carga sin autor.
+- El autodiagnóstico de fuentes de datos comprueba solo el puerto: nunca envía el secreto guardado (la prueba con inicio de
+  sesión sigue en «Fuentes de datos», solo administrador).
+- Recolector de walks: columnas de las 7 tablas Huawei que lee el perfil; el anonimizador cubre vecino BGP (IPv4/IPv6), VRF,
+  parámetros de alarma y nombre del destino SNMP. No probado contra un equipo real.

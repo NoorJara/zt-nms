@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from ztnms.core.crypto import SecretBox
-from ztnms.core.diagnostics import FAIL, OFF, OK, UNKNOWN, Check, Context, Report
+from urllib.parse import urlparse
+
+from ztnms.core.diagnostics import FAIL, OFF, OK, UNKNOWN, Check, Context, Report, tcp
 from ztnms.modules.datasources import service
+
+BOLT_PORT = 7687
 
 
 async def check(ctx: Context) -> Report:
@@ -13,12 +16,14 @@ async def check(ctx: Context) -> Report:
     for source in sources:
         label = f"fuente «{source.name}» ({source.type})"
         if ctx.live:
-            outcome = await service.test_source(SecretBox(ctx.settings.secret_key), source)
-            deps.append(
-                Check(
-                    label, OK if outcome.ok else FAIL, "responde" if outcome.ok else "no responde"
-                )
-            )
+            # only the port: the stored secret is never sent from here (an address may have been
+            # changed without retyping it, and this button is an operator's)
+            where = urlparse(source.uri)
+            if where.hostname is None:
+                deps.append(Check(label, UNKNOWN, "dirección no reconocida"))
+                continue
+            port = where.port or BOLT_PORT
+            deps.append(await tcp(label, where.hostname, port))
         else:
             state = {"ok": OK, "unreachable": FAIL}.get(source.last_status or "", UNKNOWN)
             deps.append(Check(label, state, "según la última prueba o sincronización"))
@@ -34,5 +39,8 @@ async def check(ctx: Context) -> Report:
         last_ok=max(synced, default=None),
         last_failure=worst.last_checked_at if worst else None,
         failure=(worst.last_error or "") if worst else "",
-        limits=("Solo probado con un grafo ficticio (BLOQUEOS, M12)",),
+        limits=(
+            "«Probar ahora» comprueba el puerto, no el inicio de sesión (ver Fuentes de datos)",
+            "Solo probado con un grafo ficticio (BLOQUEOS, M12)",
+        ),
     )
