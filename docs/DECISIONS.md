@@ -2111,6 +2111,7 @@ dependencias, último éxito y última falla de lo que **ya registra**, y límit
 
 - «Elegir después» ya no guarda en el nodo las reglas de la carga ni asocia su política preseleccionada; el sistema no aplica
   reglas que un nodo manual solo trae de la carga, y al elegir una política se descartan las asociaciones de carga sin autor.
+  Efecto visible: tras «Importar y descubrir», la ficha del nodo ya no aparece premarcada con las categorías del archivo.
 - El autodiagnóstico de fuentes de datos comprueba solo el puerto: nunca envía el secreto guardado (la prueba con inicio de
   sesión sigue en «Fuentes de datos», solo administrador).
 - Recolector de walks: columnas de las 7 tablas Huawei que lee el perfil; el anonimizador cubre vecino BGP (IPv4/IPv6), VRF,

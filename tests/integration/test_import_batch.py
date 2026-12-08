@@ -170,7 +170,10 @@ def test_a_batch_carries_credentials_protocol_categories_and_a_policy(
     assert "categoría «zzz» desconocida" in preview
     base = r.headers["location"].split("?")[0]
     batch = base.rsplit("/", 1)[1]
-    confirm = web.post(f"{base}/confirm", data={"csrf_token": csrf_from(preview)})
+    # «aplicar la política»: without that decision the load's rules and policy are not kept
+    confirm = web.post(
+        f"{base}/confirm", data={"csrf_token": csrf_from(preview), "action": "policy"}
+    )
     assert confirm.status_code == 303, confirm.text
     assert run(_drain_jobs(settings)) == ["done"]
 

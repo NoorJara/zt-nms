@@ -442,13 +442,13 @@ async def _batch_state(
         await engine.dispose()
 
 
-def _confirm(c, mapped, token: str) -> str:  # type: ignore[no-untyped-def]
+def _confirm(c, mapped, token: str, action: str = "") -> str:  # type: ignore[no-untyped-def]
     """Preview and confirm a mapped upload; returns the preview page (the worker is drained)."""
     prev = c.get(mapped.headers["location"])
     assert prev.status_code == 200, prev.text
     done = c.post(
         mapped.headers["location"].split("?")[0] + "/confirm",
-        data={"csrf_token": csrf_from(prev.text)},
+        data={"csrf_token": csrf_from(prev.text), "action": action},
     )
     assert done.status_code == 303, done.text
     return prev.text
@@ -496,7 +496,7 @@ def test_an_excel_without_credential_columns_takes_the_batch_credentials_and_pol
                 c, r.headers["location"], snmp1=str(prim), snmp2=str(alt), policy_id=str(policy)
             )
             assert mapped.status_code == 303, mapped.text
-            _confirm(c, mapped, token)
+            _confirm(c, mapped, token, action="policy")  # only then is the load's policy bound
             assert run(_drain_jobs(settings)) == ["done"]
             by_ip, bindings = run(_batch_state(settings))
             assert by_ip == {"198.18.79.11": (prim, alt), "198.18.79.12": (prim, alt)}
