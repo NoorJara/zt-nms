@@ -7,6 +7,32 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — resumen estructural del perfil Huawei (`0d3ad09`, 2026-12-08, sin migración)
+
+Autorizada por el usuario. `tools/summarize_walk.py` informa por cada una de las **34** columnas Huawei del perfil si hay filas,
+cuántas, tipo y forma del índice, sin valores. El walk y el anonimizador quedan **solo para uso dentro de la red del usuario**
+(advertido en las herramientas y en `docs/LAB.md`). Los ópticos siguen sustituidos por el anonimizador (decisión del usuario).
+Probado con snmpsim y grabaciones del laboratorio; nunca con un equipo real.
+
+Suite sobre `0d3ad09`: **1751 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`dist/proofs/ux/lote12/`).
+**Codex** (`dist/proofs/ux/lote12/revision/codex-informe.md`): **laboratorio con observaciones; equipos reales no aprobada.** El
+resumen puede compartirse **solo** si sale de una captura propia y confiable y el operador acepta divulgar conteos, tipos, formas
+y notas de consulta; no se halló copia literal de ningún dato. Sin corregir, a la espera del usuario:
+- **Alta:** «responde=no» significa solo «sin filas reconocidas»; una captura sin ninguna fila sale con error y sin diagnóstico.
+- **Alta:** el recolector puede reescribir `error` o `time-limit` como `absent`, y el resumen acepta un `.meta` vacío o ajeno.
+- **Alta:** el resumen no acredita el descubrimiento (identificación, filtros, centinelas, escalas y umbrales).
+- **Alta:** `docs/ROADMAP.md` (reanudación de M11) todavía pide adjuntar un walk anonimizado.
+- **Alta (anterior):** `docs/LAB.md` promete código 2 ante «algún» valor original y usa `--secret` en la línea de comandos (queda
+  en `ps` y en el historial); «sin secretos» del `.meta` no está garantizado.
+- **Media:** conteos y formas permiten codificar datos con una entrada hostil; una fila malformada anula el informe; tipos y
+  duplicados se cuentan por la forma escrita; los errores del conversor citan OID y valor; `--extra` bloquea solo algunos prefijos
+  de rutas; `--branch-limit 0` quita el límite de tiempo.
+
+**B2 y B4** quedaron corregidos en `dd49bf9` (sin desplegar). **A3, A4, A5, B3 y B5** siguen documentados sin corregir (tabla
+más abajo). **M5 (resto) está resuelto** desde `f6aa844`: la misma VRF recibe un solo sustituto (comprobado 2026-12-08).
+**Propuesta pendiente de decisión:** permisos 600 de los intermedios, `.meta` sin dirección, recolección solo Huawei y exactitud
+del resumen; las tablas estándar del anonimizador se dejan para después.
+
 ## RONDA — anonimizador Huawei como lista cerrada (2026-12-08, sin migración)
 
 Autorizada por el usuario. Ver adenda de ADR-108. En las grabaciones Huawei del laboratorio se conservan todas las filas que lee
