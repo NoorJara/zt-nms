@@ -7,6 +7,23 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — tres graves y walk Huawei (`7322804` + pruebas `b6adb53`, 2026-12-08, sin migración nueva)
+
+Autorizada por el usuario. Suite sobre `7322804`: 1736 pasadas, 2 fallidas (esperaban que «elegir después» guardara política y
+categorías); sobre `b6adb53`, solo pruebas y docs: **1738 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`dist/proofs/ux/lote9/`).
+**Sin desplegar:** `:8501` sigue en `e1009ff`.
+**Codex sobre `7322804`** (`dist/proofs/ux/lote8/revision/codex-informe.md`): **laboratorio con observaciones; equipos reales no
+aprobada.** Sin corregir, a la espera del usuario:
+- **Alta:** el anonimizador deja pasar nombre/descripción de ventiladores y fuentes, destino de alarma no ASCII o que empieza por
+  `target-`, IP en índice BGP con zona y los identificadores de alarma/PW, con el detector de fugas en 0 (reproducido con datos
+  inventados). **No compartir walks Huawei.**
+- **Alta:** nodos ya en `named` con una asociación de carga sin autor (versión anterior) aún la aplican (0 en `:8501`).
+- **Alta:** «Probar ahora» SNMP consulta la IP nueva de un nodo editado y aún no redescubierto, con su comunidad.
+- **Media:** `forget_unchosen` puede borrar selecciones previas al registro de autoría; guardar la ficha sin nada marcado recupera
+  `monitor_categories` antiguas; reconfirmar un lote en marcha mezcla opciones; un OID de lote se activa en nodos manuales;
+  el anonimizador puede perder filas por colisión de nombres.
+- `scripts/revision_codex.sh` arma el diff solo con `src` y `tests`: `tools/` no va en `cambio.diff`.
+
 ## RONDA — residuos de propiedad, auditoría de autorización y autodiagnóstico (`e1009ff`, 2026-12-07, migración 0044)
 
 Autorizada por el usuario en cuatro puntos. Commits `5624b21` (propiedad mira todas las filas; asociación vacía no bloquea la
