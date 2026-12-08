@@ -9,8 +9,8 @@ import urllib.request
 from sqlalchemy import func, select
 
 from ztnms.core.diagnostics import FAIL, OFF, OK, Check, Context, Report, not_asked
-from ztnms.core.models import AlertRule, Event
-from ztnms.modules.alerting import notify
+from ztnms.core.models import Event
+from ztnms.modules.alerting import evaluator, notify
 
 
 def _ntfy_health(url: str) -> bool:
@@ -32,17 +32,21 @@ async def check(ctx: Context) -> Report:
     else:
         up = await asyncio.to_thread(_ntfy_health, ctx.settings.ntfy_url)
         ntfy = Check(name, OK if up else FAIL, "responde" if up else "no responde")
-    rules = await ctx.db.scalar(
-        select(func.count()).select_from(AlertRule).where(AlertRule.enabled.is_(True))
-    )
+    # only the operator's rules are rows (factory ones come from the profiles): zero is healthy
+    rules = await evaluator.operator_rules(ctx.db)
     trap = await ctx.db.scalar(select(func.max(Event.at)).where(Event.kind == "trap"))
     return Report(
-        smoke=Check("reglas de alerta activas", OK if rules else FAIL, f"{rules} reglas"),
+        smoke=Check(
+            "leer las reglas de alerta",
+            OK,
+            f"{len(rules)} reglas del operador; las de fábrica vienen de los perfiles",
+        ),
         dependencies=[ntfy],
         activity="trap procesado",
         last_ok=trap,
         limits=(
             "Se comprueba que ntfy responda, no un envío (el token solo lo tiene el worker)",
+            "No comprueba que el evaluador del worker esté corriendo",
             "Traps solo v2c; sin probar con equipos reales (M7b)",
         ),
     )

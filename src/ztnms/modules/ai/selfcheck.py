@@ -5,6 +5,7 @@ from __future__ import annotations
 from ztnms.core.crypto import SecretBox
 from ztnms.core.diagnostics import FAIL, OFF, OK, UNKNOWN, Check, Context, Report, not_asked
 from ztnms.modules.ai import backend_config
+from ztnms.modules.ai.tools import TOOLS
 
 
 async def check(ctx: Context) -> Report:
@@ -24,11 +25,18 @@ async def check(ctx: Context) -> Report:
     tested = row.last_test_at if row else None
     ok = tested if row and row.last_test_ok else None
     return Report(
-        smoke=Check("asistente sin modelo", OK, "las respuestas por reglas no dependen del motor"),
+        smoke=Check(
+            "herramientas de consulta del asistente",
+            OK if TOOLS else FAIL,
+            f"{len(TOOLS)} herramientas de solo lectura registradas",
+        ),
         dependencies=[dep],
         activity="prueba del motor",
         last_ok=ok,
         last_failure=tested if row and row.last_test_ok is False else None,
         failure=(row.last_test_error or "") if row else "",
-        limits=("Corpus real y API externa sin validar (BLOQUEOS)",),
+        limits=(
+            "No comprueba la calidad de una respuesta",
+            "Corpus real y API externa sin validar (BLOQUEOS)",
+        ),
     )

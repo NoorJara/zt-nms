@@ -30,6 +30,10 @@ def test_every_module_answers_and_only_an_operator_probes(settings: Settings) ->
             # none of the checks crashed
             assert [r for r in rows.values() if r["smoke"]["name"] == "autodiagnóstico"] == []
             assert rows["mibdb"]["smoke"]["status"] == diagnostics.OK
+            # a healthy install with no operator rules is not a failure
+            assert rows["alerting"]["status"] != diagnostics.FAIL
+            assert rows["cli"]["smoke"]["status"] == diagnostics.OK
+            assert rows["ai"]["smoke"]["status"] == diagnostics.OK
             assert rows["discovery"]["last_ok"]
             assert "no probado ahora" in rows["snmp"]["dependencies"][0]["detail"]
             page = c.get("/m/selfhealth/modules")
