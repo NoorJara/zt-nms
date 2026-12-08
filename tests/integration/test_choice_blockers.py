@@ -364,3 +364,52 @@ def test_unknown_owner_empty_batch_and_foreign_probe_nodes_are_refused(
                                    name_oid="", node_ids=[node_id])  # fmt: skip
 
     _with_db(settings, go)
+
+
+def test_mixed_author_load_and_stored_empty_lote_binding(
+    settings: Settings, policies: None
+) -> None:
+    """A load with rows of two authors is refused to either operator even if the first row is
+    theirs; a policy holding an old empty «lote» binding can still be opened and edited."""
+    from tests.integration.webtools import cleanup, client_for
+    from ztnms.core.models import AppUser, MonitoringPolicyBinding, NodeCandidate
+    from ztnms.core.modules import load_modules
+
+    cleanup(settings)
+    mods = load_modules(["about", "snmp", "discovery"])
+    first = make_user(settings, UserRole.OPERATOR, tag="uno")
+    second = make_user(settings, UserRole.OPERATOR, tag="dos")
+    admin = make_user(settings, UserRole.ADMIN, tag="adm")
+    batch = "batch-mixed-1"
+    pid = _policy(settings, "con-lote-vacio", "base", None)
+
+    async def seed(db):  # type: ignore[no-untyped-def]
+        for n, who in enumerate((first, second), start=1):
+            uid = await db.scalar(select(AppUser.id).where(AppUser.username == who))
+            db.add(NodeCandidate(batch=batch, source="bulk", line_no=n, mgmt_ip=f"198.18.90.{n}",
+                                 data={}, status="pending", created_by=uid))  # fmt: skip
+        # written directly: today's add_binding refuses it
+        db.add(MonitoringPolicyBinding(policy_id=pid, scope_type="lote", scope_value=""))
+
+    _with_db(settings, seed)
+    base = f"/m/discovery/bulk/{batch}"
+    try:
+        for who in (first, second):
+            with client_for(settings, mods) as c:
+                token = login(c, who)
+                assert c.get(base).status_code == 403
+                for url in (f"{base}/confirm", f"{base}/update/regenerate",
+                            f"{base}/update/confirm", f"{base}/update/discard"):  # fmt: skip
+                    res = c.post(url, data={"csrf_token": token})
+                    assert res.status_code in (403, 404), (who, url, res.status_code)
+        with client_for(settings, mods) as c:
+            login(c, admin)
+            assert c.get(base).status_code == 200
+            assert c.get(f"/policies/{pid}/edit").status_code == 200
+        assert _with_db(settings, lambda db: monpolicy.bound_nodes(db, pid)) == []
+    finally:
+        _with_db(
+            settings,
+            lambda db: db.execute(delete(NodeCandidate).where(NodeCandidate.batch == batch)),
+        )
+        cleanup(settings)

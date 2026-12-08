@@ -635,7 +635,10 @@ async def bound_nodes(db: AsyncSession, policy_id: int) -> list[Node]:
     )
     ids: set[int] = set()
     for row in rows:
-        ids.update(await nodes_for_scope(db, row.scope_type, row.scope_value))
+        try:
+            ids.update(await nodes_for_scope(db, row.scope_type, row.scope_value))
+        except MonPolicyError:  # a binding saved before today's validation covers no node;
+            continue  # it must not block editing the policy (it can still be removed there)
     if not ids:
         return []
     return list(await db.scalars(select(Node).where(Node.id.in_(ids)).order_by(Node.id)))

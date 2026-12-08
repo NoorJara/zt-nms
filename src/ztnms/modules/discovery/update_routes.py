@@ -35,11 +35,6 @@ def require_edit(request: Request, info: auth.SessionInfo) -> None:
         )
 
 
-def _own(info: auth.SessionInfo, rows: list[Any]) -> None:
-    """A load belongs to who prepared it (an administrator may also act on it)."""
-    ownership.own(info, rows[0].created_by if rows else None)
-
-
 def can_set_console_name(request: Request, info: auth.SessionInfo) -> bool:
     """The permission of the node page for the expected name (``cli.manage``)."""
     needed = get_state(request).permissions.get("cli.manage")
@@ -151,7 +146,7 @@ async def update_regenerate(request: Request, db: DB, info: Editor, batch: str) 
     rows = await node_update.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
-    _own(info, rows)
+    await ownership.own_batch(db, info, batch)
     count = await node_update.regenerate_destinations(db, batch)
     await audit_action(
         request, db, "candidate.update_regenerate", object_type="candidate_batch",
@@ -165,7 +160,7 @@ async def update_regenerate(request: Request, db: DB, info: Editor, batch: str) 
 async def update_confirm(request: Request, db: DB, info: Editor, batch: str) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
     rows = await node_update.batch_rows(db, batch)
-    _own(info, rows)
+    await ownership.own_batch(db, info, batch)
     if get_state(request).modules.get("cli") is None and any(
         c["field"] in node_update.CONSOLE_FIELDS
         for r in rows
@@ -245,7 +240,7 @@ async def update_discard(request: Request, db: DB, info: Editor, batch: str) -> 
     rows = await node_update.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
-    _own(info, rows)
+    await ownership.own_batch(db, info, batch)
     n = 0
     for r in rows:
         if r.status != candidates.Status.ADDED:

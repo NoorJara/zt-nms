@@ -953,7 +953,7 @@ async def bulk_batch(request: Request, db: DB, info: Adder, batch: str) -> Respo
     rows = await candidates.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
-    _own(info, rows[0].created_by)
+    await _own_batch(db, info, batch)  # every row counts, not just the first
     if rows[0].source == node_update.SOURCE:  # an update of existing nodes has its own preview
         update_routes.require_edit(request, info)
         return await update_routes.preview_page(request, db, info, batch, rows)
@@ -1660,7 +1660,7 @@ async def bulk_confirm(request: Request, db: DB, info: Adder, batch: str) -> Res
     rows = await candidates.batch_rows(db, batch)
     if not rows:
         raise HTTPException(404, "Carga no encontrada.")
-    _own(info, rows[0].created_by)
+    await _own_batch(db, info, batch)  # every row counts, not just the first
     updates = any(
         (row.data or {}).get("action") == "update"
         for row in rows
