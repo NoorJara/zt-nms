@@ -14,6 +14,17 @@ el perfil. **Conocido y anterior:** tres de ellas terminan con código 2 porque 
 puerto LLDP es el nombre) sigue en otra columna estándar; falla hacia el lado seguro, sin corregir. **No compartir ni generar un
 walk real hasta que el usuario lo confirme.**
 
+Suite sobre `f6aa844`: **1745 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`dist/proofs/ux/lote11/`).
+**Codex** (`dist/proofs/ux/lote11/revision/codex-informe.md`): **laboratorio con observaciones; equipos reales no aprobada; un
+walk anonimizado NO debe compartirse tras una revisión ordinaria, aunque termine en 0.** Sin corregir:
+- **Alta, rama Huawei:** el valor OID de una alarma sale íntegro y puede codificar texto; los arcos de índice numéricos (hasta 3,
+  y los 4 primeros de BGP) no se validan; un par DNS `peer-001`, la IPv6 `2001:db8::1` o la zona `1` pueden quedar como estaban
+  (la regla «ningún sustituto es real» no las cubre).
+- **Alta, fuera de Huawei (anterior):** MPLS/pseudowire (nombres, vecinos, RD/RT), sysDescr, nombres e inventario, LLDP e IPv6;
+  `.walk` y `.meta` quedan con datos reales y permisos del `umask`.
+- **Media:** IPv4 especiales se conservan; sufijos de tag sin validar; dos MAC pueden recibir la misma identidad; el conversor
+  funde OID duplicados sin avisar; mapa sin bloqueo y salida escrita aunque dé 2; índices fuera de la forma esperada se pierden.
+
 ## RONDA — fugas del anonimizador, B2 y B4 (2026-12-08, sin migración)
 
 Autorizada por el usuario. Corregido: descripciones de ventilador y fuente, destino de alarma de cualquier codificación (también
