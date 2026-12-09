@@ -7,6 +7,16 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — segunda corrección de la regla de datos reales, solo documentación (`5646de4`, 2026-12-08)
+
+Autorizada por el usuario; incluye el riesgo de reconocimiento aceptado. **Codex** (`dist/proofs/ux/lote16/revision/codex-informe.md`):
+**con observaciones** (lo anterior quedó resuelto). Sin corregir, a la espera del usuario:
+- **Alta:** `INSTALL.md` mantiene OpenStreetMap como mapa base por defecto, contra la regla de `LAB.md`.
+- **Media:** `INSTALL.md` admite ntfy público con token; la «copia externa» del respaldo y del `.env` (`INSTALL.md`, `POC-SITIO-1.md`,
+  `CIERRE-V1.md`) no dice que sea fuera del servidor pero dentro de la red; «OID de varbind» debe ser el de definición, no el de
+  instancia (puede llevar IP o MAC en el índice).
+- **Baja:** las versiones de Neo4j y Zabbix/PRTG se piden y no están en la lista de lo que puede salir.
+
 ## RONDA — ninguna muestra de la red real se entrega, solo documentación (`e407b17`, 2026-12-08)
 
 Autorizada por el usuario. La regla está en `LAB.md`, «Datos de la red real». Sin código ni suite (la última, 1763/0 sobre
