@@ -182,7 +182,7 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 
 | | |
 |---|---|
-| Código en revisión | `e1009ff` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Código en revisión | `ab4075f` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
 | Suite sobre `a514177` | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
 | Codex (`a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
 | Seguridad (Codex, `a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: propiedad de lotes, auditoría de la decisión, CSRF grande. Antigravity retirado (2026-12-07) |
