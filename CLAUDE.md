@@ -17,6 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Captura incompleta del walk (2026-12-08, `23190ed`, sin migración):** suite 1763/0; **Codex con observaciones (lab), no aprobada para equipos reales** (`.meta` ajeno con igual total, fallo en temporales; HANDOFF). Última ronda autorizada sobre estas herramientas; espera decisión del usuario.
 - **Walk privado y resumen (2026-12-08, `7039311`, sin migración):** suite 1757/0; **Codex con observaciones (lab), no aprobada para equipos reales** (captura interrumpida presentada como completa, conversor que sigue sin poder restringir permisos; HANDOFF). Sin desplegar; espera decisión del usuario.
 - **Resumen Huawei sin valores (2026-12-08, `0d3ad09`, sin migración):** suite 1751/0; walk y anonimizador **solo dentro de la red del usuario**; **Codex con observaciones (lab), no aprobada para equipos reales** (el resumen puede decir «no responde» ante un error; HANDOFF). Espera decisión del usuario.
 - **Anonimizador como lista cerrada (2026-12-08, `f6aa844`, sin migración):** suite 1745/0; **Codex: equipos reales no aprobada y el walk anonimizado NO debe compartirse**, aunque termine en 0 (restos en Huawei y, sobre todo, en MPLS/LLDP/inventario estándar). Espera decisión del usuario sobre el enfoque (HANDOFF).

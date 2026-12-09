@@ -7,6 +7,19 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — captura incompleta y fallos al escribir (`23190ed`, 2026-12-08, sin migración)
+
+Autorizada por el usuario como última ronda sobre estas herramientas. Suite sobre `23190ed`: **1763 pasadas, 0 fallidas, 7
+omitidas, 7 excluidas** (`dist/proofs/ux/lote14/`). Con snmpsim: captura completa y captura cortada marcada `INCOMPLETA`; nunca
+con un equipo real. **Codex** (`dist/proofs/ux/lote14/revision/codex-informe.md`): **laboratorio con observaciones; equipos reales
+no aprobada, incluido compartir solo el resumen.** Sin corregir, a la espera del usuario:
+- **Alta:** un `.meta` de otra captura con el mismo total pasa por `Captura: completa.`.
+- **Alta:** si falla la escritura de los temporales del recolector (`branch.out`, `.err`, `.kept`), puede seguir y terminar en 0.
+- **Alta:** quedan peticiones de muestras reales no walk (`ROADMAP.md` M1/M3 y M11; `BLOQUEOS.md` OSPF, LFIB, sesiones y traps;
+  `LAB.md` capturas de un incidente).
+- **Media:** «completa» significa que el recolector llegó al final, aunque fallen consultas (las columnas sí se marcan); la guía
+  no corta si falla `mktemp`/`cd` y usa `$ZT` sin comillas; `LAB.md` promete de más sobre el anonimizador y `--extra`.
+
 ## RONDA — archivos privados, `.meta` sin dirección, solo Huawei y resumen (`7039311`, 2026-12-08, sin migración)
 
 Autorizada por el usuario (la propuesta de la ronda anterior). Suite sobre `7039311`: **1757 pasadas, 0 fallidas, 7 omitidas, 7
