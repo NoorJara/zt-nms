@@ -7,6 +7,17 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — ninguna muestra de la red real se entrega, solo documentación (`e407b17`, 2026-12-08)
+
+Autorizada por el usuario. La regla está en `LAB.md`, «Datos de la red real». Sin código ni suite (la última, 1763/0 sobre
+`23190ed`). **Codex** (`dist/proofs/ux/lote15/revision/codex-informe.md`): **no aprobada.** Sin corregir, a la espera del usuario:
+- **Alta:** `POC-SITIO-1.md` pide nombres, IP y salidas de diagnóstico sin decir que se quedan dentro.
+- **Alta:** `BLOQUEOS.md` (M18) pide asociaciones nodo-sector, geometrías y sitios que se solapan.
+- **Alta:** `ROADMAP.md` (M7b histórico) pide un respaldo con su clave sin exigir que sea sintético.
+- **Media:** M15 no dice que usar una API externa de IA con datos reales los saca de la red.
+- **Media:** las listas de «qué puede salir» de `LAB.md` y `CIERRE-V1.md` no coinciden; nombres de esquema, conteos y combinaciones
+  de modelo y versión pueden distinguir una instalación (decisión del usuario).
+
 ## RONDA — captura incompleta y fallos al escribir (`23190ed`, 2026-12-08, sin migración)
 
 Autorizada por el usuario como última ronda sobre estas herramientas. Suite sobre `23190ed`: **1763 pasadas, 0 fallidas, 7
