@@ -17,7 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
-- **Cierre (2026-12-09, `ab4075f`, sin migración, desplegado en `:8501`):** suite 1771/0; **Codex con observaciones (lab), no aprobada para equipos reales**; roadmap con porcentajes en `docs/ROADMAP.md`; paquete de fuentes `dist/zt-nms-fuente-ab4075f.tar.gz`. Sin push, tag ni candidata; espera decisión del usuario.
+- **Cierre (2026-12-09, `ab4075f`, sin migración, desplegado en `:8501`):** suite 1771/0; **Codex con observaciones (lab), no aprobada para equipos reales**; roadmap con porcentajes en `docs/ROADMAP.md`; paquete de fuentes `dist/zt-nms-fuente-2026-12-09.tar.gz`. Sin push, tag ni candidata; espera decisión del usuario.
 - **Datos de la red real (2026-12-08, `f0c3aff`, solo documentación):** ninguna muestra sale de la red del operador (`docs/LAB.md`, «Datos de la red real»); Codex con observaciones (dos medias de texto; HANDOFF). Sin push; espera decisión del usuario.
 - **Captura incompleta del walk (2026-12-08, `23190ed`, sin migración):** suite 1763/0; **Codex con observaciones (lab), no aprobada para equipos reales** (`.meta` ajeno con igual total, fallo en temporales; HANDOFF). Última ronda autorizada sobre estas herramientas; espera decisión del usuario.
 - **Walk privado y resumen (2026-12-08, `7039311`, sin migración):** suite 1757/0; **Codex con observaciones (lab), no aprobada para equipos reales** (captura interrumpida presentada como completa, conversor que sigue sin poder restringir permisos; HANDOFF). Sin desplegar; espera decisión del usuario.

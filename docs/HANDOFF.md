@@ -24,8 +24,12 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
   - **Baja:** si otro administrador borra la fuente durante una edición rechazada, la respuesta es un 500.
 - `:8501` sirve `ab4075f` (`zt-nms:ux-ab4075f`; anterior `ux-e1009ff`, copia del compose en `/root/docker-compose.ux-e1009ff.bak`
   del contenedor `zt-test-ux-dind`); 4 servicios sanos, sin errores en los logs.
-- Paquete de código fuente para revisión externa: `dist/zt-nms-fuente-ab4075f.tar.gz` (sin `.git`, sin `.env`, sin capturas con
+- Paquete de código fuente para revisión externa: `dist/zt-nms-fuente-2026-12-09.tar.gz` (sin `.git`, sin `.env`, sin capturas con
   direcciones públicas; direcciones de la VM y códigos de sitio de ejemplo sustituidos). Sin push, tag ni candidata.
+- **Hallazgo de la revisión del paquete:** `lab/vendor-images/CX.img` y `NE40E.img` (imágenes de disco VRP de Huawei, 1,1 GB cada
+  una) estaban versionadas desde el commit `34430d2` aunque `.gitignore` y `CLAUDE.md` lo prohíben. Se sacaron del índice (siguen
+  en el disco y en la **historia** de git, cuyo paquete pesa 815 MB). **Sin reescribir la historia:** decidirlo es del usuario. Las
+  copias que `scripts/revision_codex.sh` entregó a Codex en revisiones anteriores las incluían.
 
 ## RONDA DE CIERRE (2026-12-08, sin migración)
 
