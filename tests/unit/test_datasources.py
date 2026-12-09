@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+from cryptography.fernet import Fernet
 from neo4j import READ_ACCESS
 from neo4j.exceptions import AuthError, ServiceUnavailable
 
@@ -111,7 +112,10 @@ def test_reads_and_quoted_names_pass_the_guard() -> None:
 
 def test_uri_schemes() -> None:
     assert check_uri("bolt://127.0.0.1:7687") == "bolt://127.0.0.1:7687"
-    assert check_uri("neo4j+s://db.example.org") == "neo4j+s://db.example.org"
+    assert check_uri("bolt+s://db.example.org") == "bolt+s://db.example.org"
+    for routing in ("neo4j://db.example.org", "neo4j+s://db.example.org", "neo4j+ssc://x"):
+        with pytest.raises(SourceError):  # a cluster could announce other servers for the password
+            check_uri(routing)
     for bad in (
         "http://x",
         "127.0.0.1:7687",
@@ -477,3 +481,20 @@ def test_graph_text_is_escaped_and_nulls_do_not_break_the_sections() -> None:
     )  # fmt: skip
     assert "<script>" not in html
     assert "<b>x</b>" not in html
+
+
+def test_the_password_only_goes_to_the_address_it_was_saved_with() -> None:
+    from types import SimpleNamespace
+
+    from ztnms.core.crypto import SecretBox
+    from ztnms.modules.datasources import service
+
+    box = SecretBox(Fernet.generate_key().decode())
+    source = SimpleNamespace(
+        uri="bolt://a.example:7687", secret_enc=service._seal(box, "bolt://a.example:7687", "pw")
+    )
+    assert service.decrypt_secret(box, source) == "pw"  # type: ignore[arg-type]
+    source.uri = "bolt://other.example:7687"  # changed by any path other than the form
+    assert service.decrypt_secret(box, source) is None  # type: ignore[arg-type]
+    legacy = SimpleNamespace(uri="bolt://a.example:7687", secret_enc=box.encrypt("pw"))
+    assert service.decrypt_secret(box, legacy) is None  # type: ignore[arg-type]

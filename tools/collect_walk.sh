@@ -209,6 +209,7 @@ NETSNMP="$(snmpbulkwalk --version 2>&1 | grep -m1 -o -E '^NET-SNMP version: [0-9
   echo "# ${NETSNMP:-net-snmp: version desconocida}"
   echo "# snmp version $VERSION$( [[ "$VERSION" == 3 ]] && echo " level $LEVEL auth $AUTH priv $PRIV" )"
   echo "# timeout ${TIMEOUT}s retries $RETRIES branch-limit ${BRANCH_LIMIT}s pause ${PAUSE}s max-repetitions $MAXREP"
+  echo "# consultas $(( ${#BRANCHES[@]} + ${#EXTRA[@]} ))"
   echo "# branch | oid | lines | seconds | status"
 } > "$META"
 

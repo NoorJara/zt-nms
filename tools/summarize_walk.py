@@ -115,6 +115,7 @@ TYPED_RE = re.compile(r"^([A-Za-z][\w -]*?):(.*)$", re.DOTALL)
 SKIP_RE = re.compile(r"^No (Such (Object|Instance)|more variables)")
 MARK_RE = re.compile(r"^# captura ([0-9a-f]{16})$")
 TOTAL_RE = re.compile(r"^# total lines: (\d{1,9})$")
+QUERIES_RE = re.compile(r"^# consultas (\d{1,4})$")
 META_RE = re.compile(
     r"^\S+\s+([\d.]+)\s+(\d{1,9}) lines\s+\d+s\s+(ok|absent|time-limit|error)(?=$|[ :])"
 )
@@ -230,6 +231,12 @@ def finished(meta: Path, lines: list[str]) -> bool:
     match = TOTAL_RE.match(recorded[-1]) if recorded else None
     mark = MARK_RE.match(lines[0]) if lines else None
     if not match or not mark or lines[0] not in recorded:
+        return False
+    # every query the collector announced has its record (one outside the profile cannot go missing)
+    announced = [int(m.group(1)) for r in recorded if (m := QUERIES_RE.match(r))]
+    if len(announced) != 1 or announced[0] < 1:
+        return False
+    if sum(1 for r in recorded if META_RE.match(r)) != announced[0]:
         return False
     found = (WALK_RE.match(line.rstrip("\r\n")) for line in lines)
     return int(match.group(1)) == sum(1 for m in found if m and not SKIP_RE.match(m.group(2)))

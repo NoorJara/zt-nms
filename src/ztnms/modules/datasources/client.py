@@ -20,7 +20,9 @@ from ztnms.core.logging import get_logger
 
 log = get_logger("ztnms.datasources")
 
-SCHEMES = ("bolt", "bolt+s", "bolt+ssc", "neo4j", "neo4j+s", "neo4j+ssc")
+# Direct connections only: a routing scheme (neo4j://) makes the driver follow the server addresses
+# the cluster announces and send the password to them, not just to the address that was configured.
+SCHEMES = ("bolt", "bolt+s", "bolt+ssc")
 WRITE_WORDS = re.compile(
     r"\b(CREATE|INSERT|MERGE|SET|DELETE|DETACH|NODETACH|REMOVE|DROP|LOAD|FOREACH|"
     r"GRANT|DENY|REVOKE|ALTER|RENAME|TERMINATE|USE|START|STOP|ENABLE|DISABLE)\b",
@@ -72,7 +74,10 @@ def check_uri(uri: str) -> str:
     except ValueError:
         valid = False
     if not valid:
-        raise SourceError("URI Neo4j no válida. Use bolt:// o neo4j:// sin credenciales en la URI.")
+        raise SourceError(
+            "URI Neo4j no válida. Use bolt://, bolt+s:// o bolt+ssc:// (conexión directa, "
+            "sin enrutamiento) y sin credenciales en la URI."
+        )
     return uri
 
 

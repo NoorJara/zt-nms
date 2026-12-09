@@ -127,7 +127,7 @@ async def save(
     source.uri = uri
     source.username = data.username
     if data.secret:
-        source.secret_enc = box.encrypt(data.secret)
+        source.secret_enc = _seal(box, uri, data.secret)
     source.schema_map = schema
     source.cache_ttl_s = data.cache_ttl_s
     source.sync_interval_s = data.sync_interval_s
@@ -136,8 +136,24 @@ async def save(
     return source
 
 
+_BOUND = "zt-uri\n"
+
+
+def _seal(box: SecretBox, uri: str, secret: str) -> bytes:
+    """The password is stored together with the address it was typed for."""
+    return box.encrypt(f"{_BOUND}{uri}\n{secret}")
+
+
 def decrypt_secret(box: SecretBox, source: DataSource) -> str | None:
-    return box.decrypt(source.secret_enc) if source.secret_enc else None
+    """The password, only for the address it was saved with. One saved before it was bound to an
+    address (or whose address changed by any other path) is not sent anywhere: retype it."""
+    if not source.secret_enc:
+        return None
+    plain = box.decrypt(source.secret_enc)
+    if not plain.startswith(_BOUND):
+        return None
+    uri, _, secret = plain[len(_BOUND) :].partition("\n")
+    return secret if uri == source.uri else None
 
 
 def snapshot(source: DataSource) -> dict[str, Any]:

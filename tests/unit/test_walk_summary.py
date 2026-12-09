@@ -44,6 +44,11 @@ def _walk(name: str, number: int, address: bytes, vrf: str, target: str) -> str:
 def _run(tmp_path: Path, name: str, body: str, capsys: pytest.CaptureFixture[str]) -> str:
     path = tmp_path / f"{name}.walk"
     path.write_text(body + "\n")
+    meta = path.with_suffix(".meta")
+    if meta.exists() and "# consultas" not in meta.read_text():
+        # the collector announces how many queries it makes; these fixtures announce what they hold
+        held = sum(1 for x in meta.read_text().splitlines() if summary.META_RE.match(x))
+        meta.write_text(meta.read_text().replace(MARK + "\n", f"{MARK}\n# consultas {held}\n", 1))
     assert summary.main(["summarize_walk", str(path)]) == 0
     return str(capsys.readouterr().out)
 
@@ -179,7 +184,15 @@ def test_the_header_says_when_a_query_failed_and_rejects_a_foreign_meta(
     )
     (tmp_path / "n.meta").write_text(other)
     assert "CON FALLOS" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
-    (tmp_path / "n.meta").write_text(good.replace(_meta(5, 1, "ok"), ""))
+    # the record of the profile column is lost although the collector announced it: not complete
+    announced = good.replace(MARK + "\n", MARK + f"\n# consultas {good.count(' lines ')}\n", 1)
+    (tmp_path / "n.meta").write_text(announced.replace(_meta(5, 1, "ok"), ""))
+    assert "INCOMPLETA" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
+    # ...and a collector that never made that query (announces one less): column without record
+    lost = good.replace(_meta(5, 1, "ok"), "").replace(
+        MARK + "\n", MARK + f"\n# consultas {good.count(' lines ') - 1}\n", 1
+    )
+    (tmp_path / "n.meta").write_text(lost)
     out = _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
     assert "CON FALLOS" in out
     assert _column(out, 5, "cpu").endswith("no hay registro de la consulta")
@@ -208,3 +221,15 @@ def test_the_tables_are_what_the_profile_reads() -> None:
     profile = yaml.safe_load((ROOT / "profiles" / "huawei-vrp.yaml").read_text())
     read = {t["entry"]: {v: k for k, v in t["columns"].items()} for t in profile["discover"]}
     assert {entry: columns for _, entry, _, columns in summary.TABLES} == read
+
+
+def test_a_missing_record_of_a_query_outside_the_profile_is_not_complete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # the collector announced 3 queries; the .meta holds only 2 records
+    (tmp_path / "n.meta").write_text(
+        f"{MARK}\n# consultas 3\n" + _meta(5, 1, "ok") + _meta(7, 0, "absent") + _total(1)
+    )
+    out = _run(tmp_path, "n", f"{MARK}\n.{BASE}.31.1.1.1.1.5.9 = INTEGER: 40", capsys)
+    assert "Captura: INCOMPLETA" in out
+    assert "Captura: completa" not in out
