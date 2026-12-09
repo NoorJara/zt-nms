@@ -43,7 +43,7 @@ Hecho y validado con fixtures y UDP en loopback. Lo que falta es **validación r
 (`ZTNMS_LOOP_TRAP_PROFILES`) deben escribirse con OID exactos de cada modelo y versión, nunca adivinados:
 1. **Capturas de traps** de un incidente de loop, revisadas dentro de tu red (no se entregan), y el modelo y versión del emisor.
 2. La misma revisión **del control normal** (tráfico de broadcast ordinario) y de la **recuperación**.
-3. Para cada trap propietario: el OID exacto y qué varbind lleva el puerto, la VLAN y la MAC.
+3. Para cada trap propietario: el OID exacto de definición (no el de instancia del trap) y qué varbind lleva el puerto, la VLAN y la MAC.
 Hoy solo hay mapeos de protección, movimiento MAC, tormenta y recuperación como **mecanismo**; ningún modelo concreto
 está mapeado. Desbloquea: validar las señales fuertes por modelo.
 

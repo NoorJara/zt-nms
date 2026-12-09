@@ -94,7 +94,7 @@ un servidor aislado. Hora sincronizada.
 5. Comprobar: `/health/ready` con versión `0.18.0` y migraciones `ok`; la revisión de `zt-api` es `4549364…`;
    `docker compose -p zt-nms ps` todo sano; `docker exec zt-worker ztnms check-secrets` sale 0.
 6. Web: cambiar la contraseña inicial, crear usuarios. **Respaldos → Respaldar ahora**; copiar ese respaldo y el `.env` **fuera del
-   servidor** (**P1**; sin `ZTNMS_SECRET_KEY` no se descifran las credenciales).
+   servidor, dentro de la red del operador** (**P1**; sin `ZTNMS_SECRET_KEY` no se descifran las credenciales).
 7. Opcional: Ollama (no viene en el bundle; sin modelo el asistente responde con reglas) y guías en IA / ML → Documentos.
 
 ## 4. Validación con un equipo conocido
@@ -175,7 +175,7 @@ aprobación. **Retorno:** desactivar la regla; su administrador quita el destino
 | P2 (solo actualización) | 0.17.0 conservando los datos | `cd /ruta/a/zt-nms-0.17.0 && sudo ./install.sh` (sin migración que bajar) | Sí, en servidor aislado |
 | P2 bis | 0.17.0 como antes de actualizar | Instalar 0.17.0 y restaurar el `ztnms-0.17.0-<fecha>.dump` previo (pierde lo posterior) | No ensayado como secuencia |
 
-Antes de actualizar, tener en el servidor el bundle de 0.17.0 y copia externa del respaldo y del `.env`.
+Antes de actualizar, tener en el servidor el bundle de 0.17.0 y una copia del respaldo y del `.env` fuera del servidor, en un destino dentro de la red del operador.
 
 ## 7. Qué hace falta autorizar
 1. Ejecutar los comandos de identificación (§1) en el servidor.

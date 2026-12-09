@@ -22,7 +22,9 @@ Se revisan y prueban dentro de esa red. La VM de desarrollo y los revisores exte
 
 **Qué puede salir** (esta es la única lista; los demás documentos remiten a ella):
 - modelo, versión de software y `sysObjectID` de los equipos;
-- las MIB del fabricante que se puedan compartir, y los OID y tipos de varbind de una notificación;
+- producto, edición y versión de los sistemas que se conectan (Neo4j, Zabbix o PRTG), sin direcciones ni nombres;
+- las MIB del fabricante que se puedan compartir, y de una notificación los tipos de sus varbinds y los OID **tal como los
+  define la MIB**: nunca el OID de instancia copiado de un trap, cuyo índice puede llevar una IP, una MAC o un nombre;
 - nombres de etiquetas, relaciones y propiedades de un esquema, e índices, sin valores;
 - características del servidor (SO, arquitectura, CPU, RAM, disco, Docker y Compose), versión y esquema de zt-nms y orden de
   magnitud de la escala;
@@ -36,7 +38,7 @@ de ella.
 
 **Servicios externos conectados al producto:** también sacan datos reales, sin que nadie entregue nada. El asistente con la
 **API de Anthropic** (o un Ollama fuera de la red) le envía la pregunta y la evidencia; un servidor **ntfy** externo recibe
-los avisos; y el **mapa** pide teselas a un servidor público desde el navegador. Con datos reales: modelo solo local o sin
+el conteo de alertas por severidad; y el **mapa** pide teselas a un servidor público desde el navegador. Con datos reales: modelo solo local o sin
 modelo, ntfy propio o desactivado, y `ZTNMS_MAP_TILE_URL` vacío o con teselas propias.
 
 Las pruebas del proyecto usan datos sintéticos con la misma forma. Donde otro documento pida «datos reales», «muestras» o
@@ -554,5 +556,5 @@ revisa **dentro de su red; las capturas no se entregan**. Allí se
 contrasta la MIB y sus unidades, se registra `kind`, `port`,
 `other_port`, `vlan` y `mac` por OID exacto cuando apliquen y se compara
 la apertura, evidencia y recuperación contra el incidente de referencia.
-Fuera solo van el modelo y versión, los OID y tipos de varbind de la
+Fuera solo van el modelo y versión, los OID de definición (no los de instancia) y tipos de varbind de la
 notificación y la conclusión; la regresión usa traps sintéticos.

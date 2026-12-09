@@ -131,6 +131,10 @@ Cierre el puerto 8480 del servidor al resto de la red (si el proxy está en el m
 
 ### Secretos por servicio
 
+> **Antes de cargar datos reales** (`LAB.md`, «Datos de la red real»): el valor de fábrica de `ZTNMS_MAP_TILE_URL` usa el mapa
+> público de OpenStreetMap, que ve qué zona mira el operador. En `.env`, déjela **vacía** (`ZTNMS_MAP_TILE_URL=`, solo puntos) o
+> apúntela a teselas propias y aplique con `docker compose -p zt-nms up -d`. Para ntfy, use solo un servidor dentro de su red.
+
 `.env` guarda los secretos, pero cada servicio solo recibe los que necesita: la clave `ZTNMS_SECRET_KEY` (descifra las credenciales SNMP y CLI) llega a `zt-api`, `zt-worker`, `zt-poller` y `zt-trapd`, **no** a `zt-migrate`; `ZTNMS_NTFY_TOKEN` solo a `zt-worker`; la contraseña de la base a los servicios de aplicación y al respaldo. No hay que cambiar nada: la clave existente se conserva. Para comprobar que un servicio descifra lo guardado (tras actualizar o restaurar): `docker exec zt-worker ztnms check-secrets` (imprime solo conteos; sale 0 si todo se descifra).
 
 ## 4. Actualización
@@ -176,8 +180,8 @@ En una actualización `install.sh`:
     Solo se aceptan communities de un **perfil SNMP marcado «para traps»** y desde la IP de un nodo registrado; el resto queda como evento
     «rechazado» (con límite por minuto). Para ráfagas grandes suba el buffer UDP del servidor: `sysctl -w net.core.rmem_max=8388608`.
   - **ntfy (opcional):** defina `ZTNMS_NTFY_URL` y `ZTNMS_NTFY_TOPIC` (y `ZTNMS_NTFY_TOKEN` si su servidor lo pide) en `.env`; envía solo el
-    conteo de alertas por severidad, sin nombres. En ntfy.sh público cualquiera que conozca el topic puede leer los avisos: use un servidor
-    propio o un token. Sin esas variables no se envía nada.
+    conteo de alertas por severidad, sin nombres. Con datos reales use **solo un servidor ntfy dentro de su red**: uno externo, como
+    ntfy.sh, recibe esos avisos aunque tenga token (el token solo limita quién los lee). Sin esas variables no se envía nada.
 
 - desde 0.9.0 (M8, ADR-037/040/041): migraciones 0014 a 0018 (POPs, tipos y reglas de nemónico, carga de Excel, trabajos de importación,
   enlaces inferidos). **No hay módulo nuevo**: `ZTNMS_MODULES` no cambia. Variables nuevas (opcionales, ver `.env.example`):
@@ -217,7 +221,7 @@ En una actualización `install.sh`:
   configuradas nada cambia. La imagen incluye el driver `neo4j`; el servidor Neo4j es externo (no va en el compose del producto).
 
 - Mapa de POPs (ADR-046): pestaña «Mapa» junto a «POPs». Variable nueva `ZTNMS_MAP_TILE_URL` (opcional; por defecto las teselas de OpenStreetMap, que
-  descarga el navegador del operador: requiere internet **en ese navegador**, no en el servidor). Vacía = sin mapa base, solo los puntos. La CSP permite
+  descarga el navegador del operador: requiere internet **en ese navegador**, no en el servidor). Vacía = sin mapa base, solo los puntos; **con datos reales, vacía o con teselas propias**. La CSP permite
   imágenes solo de ese host. Sin migración.
 
 - Simplificación de POP y Nodo (ADR-047): migración 0024 (`make migrate`). Quita los tipos de POP que nombraban un rol de equipo (core, agregación, RAN 4G/5G,
@@ -310,7 +314,7 @@ inventario, credenciales cifradas, documentos, MIBs importadas, auditoría) en `
 | `ZTNMS_BACKUP_KEEP` | `7` | respaldos correctos que se conservan (los más viejos se borran) |
 | `ZTNMS_BACKUP_DIR` | `./backups` | directorio del servidor (escribible por uid 1000) |
 
-Aplique cambios con `docker compose -p zt-nms up -d`. **Copie los respaldos fuera del servidor** (y `.env`):
+Aplique cambios con `docker compose -p zt-nms up -d`. **Copie los respaldos fuera del servidor** (y `.env`), **a un destino dentro de su red** (juntos llevan los datos y su clave):
 un respaldo que vive solo en el mismo disco no sirve ante la pérdida del servidor. Los respaldos que hace
 `install.sh` antes de cada actualización (`ztnms-<versión>-<fecha>.dump`) nunca se borran solos.
 

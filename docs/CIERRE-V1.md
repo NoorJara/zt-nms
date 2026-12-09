@@ -65,7 +65,7 @@ Leyenda: ✅ implementado **y verificado en el laboratorio** · 🟨 implementad
 5. **Qué debe alertar y cómo avisar**: lista de alertas deseadas con severidad (p. ej. enlace caído, Rx bajo, modulación degradada, nodo caído, CPU), **canales** de notificación a habilitar (ntfy real, correo/SMTP, Telegram, Teams, webhook) y **ventanas de mantenimiento** habituales.
 6. **Traps**: qué equipos los envían, su versión (v1/v2c/v3) y los OID de enterprise que importan; idealmente **un trap real** hacia el `zt-trapd` de tu instalación, nunca al de desarrollo.
 7. **Escala y retención**: cantidad de nodos, interfaces medias por nodo, intervalo deseado y cuántos meses de historial, para dimensionar, corregir el déficit medido en el ensayo de 1 h y preparar el de 24 h.
-8. **Servidor destino**: CPU, RAM, disco, SO y versión de Docker/Compose, si hay proxy HTTPS o solo red de gestión, y dónde se copian los respaldos.
+8. **Servidor destino**: CPU, RAM, disco, SO y versión de Docker/Compose, si hay proxy HTTPS o solo red de gestión, y qué tipo de destino, dentro de tu red, recibe los respaldos (sin direcciones ni rutas).
 9. **Identidad SSH**: cargar en tu instalación las huellas de los equipos con CLI (no se entregan); decir si hay equipos solo con Telnet.
 10. **Raisecom**: modelo, versión y `sysObjectID` reales (y si exponen DDM por SNMP).
 
@@ -82,13 +82,13 @@ Leyenda: ✅ implementado **y verificado en el laboratorio** · 🟨 implementad
 
 **No necesarios para V1** (placeholders vacíos `ai`, `connectors`, M13–M18).
 
-**Antes de generar el bundle final:** (a) la lista anterior decidida (construida o declarada fuera de V1), (b) los datos reales 1–2 y 5–6 incorporados como perfiles/reglas, (c) cerrar el déficit del benchmark de 1 h (50 nodos) y perfilar el tiempo por nodo, (d) un trap UDP real recibido, (e) versión y tag (`1.0.0`), `make bundle`, `make test-install` y `make test-upgrade` desde la versión previa, (f) copia del `.env` con `ZTNMS_SECRET_KEY` y plan de respaldo fuera del servidor.
+**Antes de generar el bundle final:** (a) la lista anterior decidida (construida o declarada fuera de V1), (b) los datos reales 1–2 y 5–6 incorporados como perfiles/reglas, (c) cerrar el déficit del benchmark de 1 h (50 nodos) y perfilar el tiempo por nodo, (d) un trap UDP real recibido, (e) versión y tag (`1.0.0`), `make bundle`, `make test-install` y `make test-upgrade` desde la versión previa, (f) copia del `.env` con `ZTNMS_SECRET_KEY` y plan de respaldo fuera del servidor y dentro de la red del operador.
 
 ### Puertas de entrega para el otro servidor
 
 | Clase | Pendiente verificable |
 |---|---|
-| Instalación técnica | Confirmar requisitos del destino (§3.8), modo de acceso, espacio y destino externo de respaldos. Identificar la versión instalada si se trata de una actualización. Construir el bundle de entrega con versión nueva, commit y checksum. Probar instalación limpia, actualización desde el origen identificado, restauración con la misma clave de cifrado, descifrado de credenciales y continuidad de muestras. |
+| Instalación técnica | Confirmar requisitos del destino (§3.8), modo de acceso, espacio y destino de respaldos fuera del servidor, dentro de la red del operador. Identificar la versión instalada si se trata de una actualización. Construir el bundle de entrega con versión nueva, commit y checksum. Probar instalación limpia, actualización desde el origen identificado, restauración con la misma clave de cifrado, descifrado de credenciales y continuidad de muestras. |
 | Decisión de alcance V1 | Confirmar qué canales adicionales a ntfy son obligatorios, si mantenimiento y reportes de disponibilidad entran en la primera entrega, y si se incluye óptica/protección. Decidir traps v1/v3 según los emisores reales. Registrar lo que se difiere antes de versionar el bundle final. |
 | Evidencia para operar | Matriz por modelo/versión con SNMP y LLDP, nomenclatura y huellas SSH; trap UDP representativo y entrega al canal escogido; esquema y medición de Neo4j si se habilita; carga y retención para dimensionar. Los resultados de laboratorio se registran como tales. |
 | Diferible | Canales, mantenimiento, disponibilidad y cobertura de traps o transporte que el alcance aprobado deje fuera. La correlación avanzada y los demás hitos posteriores siguen en el roadmap. |
