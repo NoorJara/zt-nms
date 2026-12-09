@@ -7,6 +7,13 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## CORRECCIÓN DE LOS DOS ALTOS ABIERTOS (`a88da67`, 2026-12-09, sin migración)
+
+- Neo4j: la contraseña se guarda ligada a su dirección y no se envía si esta cambia por cualquier vía; las guardadas antes quedan
+  sin envío hasta reescribirlas; solo URI directas (`bolt`, `bolt+s`, `bolt+ssc`), sin `neo4j://`.
+- Resumen: el recolector anuncia `# consultas N`; «Captura: completa» exige un registro por cada una (un walk anterior se lee como
+  incompleto). Suite: **1773 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`lote20`). `:8501` en `a88da67`. Sin revisión nueva de Codex.
+
 ## RESULTADO DE LA RONDA DE CIERRE (`ab4075f`, 2026-12-09, sin migración)
 
 - Suite sobre `ab4075f`: **1771 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`dist/proofs/ux/lote19/`). Antes, sobre `ec9bb69`: 1770/0
