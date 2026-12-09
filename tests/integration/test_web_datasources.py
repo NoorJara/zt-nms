@@ -286,3 +286,22 @@ def test_a_stale_form_cannot_restore_an_address_that_was_already_replaced(
         assert run(go()) == DEAD
     finally:
         cleanup(settings)
+
+
+def test_saving_a_source_somebody_deleted_goes_back_to_the_list_with_a_notice(
+    web: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ztnms.modules.datasources import service
+
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    web.post("/m/datasources/", data=_form(token, f"{PREFIX}borrada"))
+    src = run(_sources(settings))[0]
+
+    async def gone(*_a: object, **_k: object) -> None:
+        raise service.SourceGoneError("La fuente ya no existe: otra persona la borró.")
+
+    monkeypatch.setattr(service, "save", gone)
+    res = web.post(f"/m/datasources/{src.id}", data=_form(token, f"{PREFIX}borrada"))
+    assert res.status_code == 303
+    assert res.headers["location"].endswith("?gone=1")
+    assert "otra persona la borró" in web.get("/m/datasources/?gone=1").text

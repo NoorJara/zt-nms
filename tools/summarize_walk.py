@@ -21,6 +21,7 @@ The input file DOES hold real data: it stays inside the operator's network.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 from collections import Counter
@@ -116,6 +117,7 @@ SKIP_RE = re.compile(r"^No (Such (Object|Instance)|more variables)")
 MARK_RE = re.compile(r"^# captura ([0-9a-f]{16})$")
 TOTAL_RE = re.compile(r"^# total lines: (\d{1,9})$")
 QUERIES_RE = re.compile(r"^# consultas (\d{1,4})$")
+SHA_RE = re.compile(r"^# sha256 ([0-9a-f]{64})$")
 PLAN_RE = re.compile(r"^# plan (\d+(?:\.\d+)+)$")
 META_RE = re.compile(
     r"^\S+\s+([\d.]+)\s+(\d{1,9}) lines\s+\d+s\s+(ok|absent|time-limit|error)(?=$|[ :])"
@@ -226,8 +228,10 @@ def meta_status(path: Path) -> dict[str, tuple[str, int]]:
     return out
 
 
-def finished(meta: Path, lines: list[str]) -> bool:
-    """Same capture mark in both, and the walk holds as many rows as the .meta's final total."""
+def finished(meta: Path, lines: list[str], digest: str = "") -> bool:
+    """The capture is whole: same mark in both files, the walk is byte for byte the one the
+    collector closed (its digest), one record and one section per planned query, and as many rows
+    as the .meta's final total. ``digest`` is the SHA-256 of the walk file."""
     recorded = meta.read_text(encoding="utf-8", errors="replace").splitlines()
     match = TOTAL_RE.match(recorded[-1]) if recorded else None
     mark = MARK_RE.match(lines[0]) if lines else None
@@ -242,6 +246,11 @@ def finished(meta: Path, lines: list[str]) -> bool:
     if not announced or len(plan) != len(plan_lines) or len(plan) != int(announced.group(1)):
         return False
     if len(set(plan)) != len(plan) or not plan:
+        return False
+    shas = [m.group(1) for r in recorded if (m := SHA_RE.match(r))]
+    if len(shas) != 1 or sum(1 for r in recorded if r.startswith("# sha256")) != 1:
+        return False
+    if not digest or shas[0] != digest:  # a row edited, moved or cut after the capture
         return False
     records = [m.group(1) for r in recorded if (m := META_RE.match(r))]
     if sorted(records) != sorted(plan):
@@ -284,22 +293,21 @@ def _sections(lines: list[str]) -> dict[str, list[str]] | None:
 
 
 def _rows_agree(recorded: list[str], lines: list[str], plan: list[str]) -> bool:
-    """A query outside the profile has no other check, so each of them is read on its own: the
-    rows under its marker are all of its branch, none repeated, as many as its record says, and
-    the record's word agrees with them (an "absent" has no rows, an "ok" has some). Branches that
-    overlap are no problem: every branch has its own section."""
+    """Each query is read on its own, the columns of the profile included: one section per planned
+    query, every row of the walk inside one of them and under its OID, none repeated, as many as the
+    query's record says, and a record word that agrees with them (an "absent" has no rows, an "ok"
+    has some). Overlapping branches are no problem: every branch has its own section."""
     sections = _sections(lines)
-    if sections is None or not set(sections) <= set(plan):
+    if sections is None or set(sections) != set(plan):
         return False
-    profile = {f"{entry}.{c}" for _, entry, _, names in TABLES for c in names}
+    if _walk_rows(lines).total() != sum(len(rows) for rows in sections.values()):
+        return False  # a row outside every section
     for r in recorded:
         m = META_RE.match(r)
-        if not m or m.group(1) in profile:
+        if not m:
             continue
         oid, declared, word = m.group(1), int(m.group(2)), m.group(3)
-        rows = sections.get(oid)
-        if rows is None:
-            return False
+        rows = sections[oid]
         if any(not (o == oid or o.startswith(oid + ".")) for o in rows):
             return False
         if len(set(rows)) != len(rows) or len(rows) != declared:
@@ -381,7 +389,9 @@ def main(argv: list[str]) -> int:
         meta = source.with_suffix(".meta")
         recorded = source.suffix == ".walk" and meta.exists()
         status = meta_status(meta) if recorded else {}
-        complete = recorded and finished(meta, lines)
+        complete = recorded and finished(
+            meta, lines, hashlib.sha256(source.read_bytes()).hexdigest()
+        )
         columns = {f"{entry}.{c}" for _, entry, _, names in TABLES for c in names}
         if not records and not columns & status.keys():  # every query failing is still a result
             print("la entrada no tiene registros SNMP: no se generó el resumen", file=sys.stderr)

@@ -9,11 +9,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import CryptoError, SecretBox
-from ztnms.core.models import DataSource
+from ztnms.core.models import DataSource, DataSourceCache
 from ztnms.modules.datasources import registry
 from ztnms.modules.datasources.registry import TestOutcome
 
@@ -28,6 +29,10 @@ STATUS_LABELS = {
 
 class SourceFormError(Exception):
     """Invalid form input; the message is shown to the operator (Spanish)."""
+
+
+class SourceGoneError(SourceFormError):
+    """The source was deleted (by someone else) between loading the form and saving it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,11 +119,19 @@ async def save(
     data: SourceInput,
     *,
     source: DataSource | None = None,
+    before: dict[str, Any] | None = None,
 ) -> DataSource:
+    """``before`` (an empty dict) receives the audit snapshot of the row as it is when it is locked,
+    which is the state this save really replaces, not the one the form was opened on."""
     if source is not None:
         # over what is stored now, one save at a time (the row lock lasts until commit); what is
         # kept or changed is judged against THIS state, not the one the form was opened on
-        await db.refresh(source, with_for_update=True)
+        try:
+            await db.refresh(source, with_for_update=True)
+        except InvalidRequestError:  # the row is gone
+            raise SourceGoneError("La fuente ya no existe: otra persona la borró.") from None
+        if before is not None:
+            before.update(snapshot(source))
     _stype, uri, schema = _validated(data, source.uri if source is not None else None)
     clash = (
         await db.execute(select(DataSource.id).where(DataSource.name == data.name))
@@ -132,6 +145,15 @@ async def save(
         if source.secret_enc is not None and not data.secret and source.uri != uri:
             # "Probar conexión" and the automatic sync would send it to the new address
             raise SourceFormError("Cambió el servidor: vuelva a escribir la contraseña.")
+    moved = source.id is not None and source.uri != uri
+    if moved:
+        # what the old address answered (and the state it left) must not pass for the new one's
+        await db.execute(delete(DataSourceCache).where(DataSourceCache.source_id == source.id))
+        source.last_status = "never"
+        source.last_error = None
+        source.last_checked_at = None
+        source.last_sync_at = None
+        source.last_sync_summary = {}
     source.name = data.name
     source.uri = uri
     source.username = data.username
@@ -141,7 +163,10 @@ async def save(
     source.cache_ttl_s = data.cache_ttl_s
     source.sync_interval_s = data.sync_interval_s
     source.active = data.active
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:  # another save took the name between the check and now
+        raise SourceFormError("Ya existe una fuente con ese nombre.") from None
     return source
 
 

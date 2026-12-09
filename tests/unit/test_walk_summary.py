@@ -1,5 +1,6 @@
 """tools/summarize_walk.py: structure of the Huawei columns, never a value of the device."""
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -41,17 +42,44 @@ def _walk(name: str, number: int, address: bytes, vrf: str, target: str) -> str:
     )
 
 
+def _sectioned(body: str, plan: list[str]) -> str:
+    """A walk as the collector writes it: a ``# rama`` marker per planned query and, under it, the
+    rows of that branch. Rows that belong to no planned query stay outside every section."""
+    lines = body.splitlines()
+    rows = lines[1:]
+
+    def oid_of(row: str) -> str:
+        return row.split(" = ")[0].lstrip(".")
+
+    inside = [[r for r in rows if oid_of(r).startswith(o + ".") or oid_of(r) == o] for o in plan]
+    stray = [r for r in rows if not any(r in group for group in inside)]
+    out = [lines[0], *stray]
+    for oid, group in zip(plan, inside, strict=True):
+        out += [f"# rama {oid}", *group]
+    return "\n".join(out)
+
+
 def _run(tmp_path: Path, name: str, body: str, capsys: pytest.CaptureFixture[str]) -> str:
+    """Writes the walk and completes the .meta the way the collector would have: the announcement
+    and the plan from the records it holds, a section per planned query, and the walk's digest."""
     path = tmp_path / f"{name}.walk"
-    path.write_text(body + "\n")
     meta = path.with_suffix(".meta")
-    if meta.exists() and "# consultas" not in meta.read_text():
-        # the collector announces its plan; these fixtures announce the queries they hold
-        held = [
-            m.group(1) for x in meta.read_text().splitlines() if (m := summary.META_RE.match(x))
-        ]
-        head = f"{MARK}\n# consultas {len(held)}\n" + "".join(f"# plan {o}\n" for o in held)
-        meta.write_text(meta.read_text().replace(MARK + "\n", head, 1))
+    if meta.exists():
+        text = meta.read_text()
+        if "# consultas" not in text:
+            held = [m.group(1) for x in text.splitlines() if (m := summary.META_RE.match(x))]
+            head = f"{MARK}\n# consultas {len(held)}\n" + "".join(f"# plan {o}\n" for o in held)
+            text = text.replace(MARK + "\n", head, 1)
+        if "# rama" not in body:
+            plan = [m.group(1) for x in text.splitlines() if (m := summary.PLAN_RE.match(x))]
+            body = _sectioned(body, plan)
+        path.write_text(body + "\n")
+        if "# sha256" not in text:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            text = text.replace("# total lines", f"# sha256 {digest}\n# total lines", 1)
+        meta.write_text(text)
+    else:
+        path.write_text(body + "\n")
     assert summary.main(["summarize_walk", str(path)]) == 0
     return str(capsys.readouterr().out)
 
@@ -141,10 +169,10 @@ def test_a_meta_that_does_not_match_proves_nothing(
         + _meta(11, 0, "error: timeout")
         + _total(1)
     )
-    out = _run(tmp_path, "n", f"{MARK}\n" + ".1.3.6.1.2.1.1.3.0 = 5", capsys)
-    assert _column(out, 5, "cpu").endswith("filas=0 | el .meta no concuerda con el walk")
-    assert _column(out, 7, "mem").endswith("no hay registro de la consulta")
-    assert _column(out, 11, "temp").endswith("error al consultar")
+    out = _run(tmp_path, "n", f"{MARK}\n" + ".1.3.6.1.2.1.1.3.0 = 5", capsys)  # a row in no section
+    assert "Captura: INCOMPLETA" in out
+    assert _column(out, 5, "cpu").endswith("filas=0 | captura incompleta")
+    assert _column(out, 7, "mem").endswith("responde=desconocido filas=0 | captura incompleta")
 
 
 @pytest.mark.parametrize(
@@ -185,19 +213,16 @@ def test_the_header_says_when_a_query_failed_and_rejects_a_foreign_meta(
         _total(1), "ifXTable 1.3.6.1.2.1.31.1.1 0 lines 9s error: timeout\n" + _total(1)
     )
     (tmp_path / "n.meta").write_text(other)
-    with_section = f"{MARK}\n{row}\n# rama 1.3.6.1.2.1.31.1.1"  # the failed branch has its marker
-    assert "CON FALLOS" in _run(tmp_path, "n", with_section, capsys)
+    assert "CON FALLOS" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
     # the plan holds the profile column but its record is lost: the capture is not whole
     planned = [m.group(1) for x in good.splitlines() if (m := summary.META_RE.match(x))]
     head = f"{MARK}\n# consultas {len(planned)}\n" + "".join(f"# plan {o}\n" for o in planned)
     announced = good.replace(MARK + "\n", head, 1)
     (tmp_path / "n.meta").write_text(announced.replace(_meta(5, 1, "ok"), ""))
     assert "INCOMPLETA" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
-    # a collector that never made that query (it is not in its plan either): column without record
+    # the query is in no plan and no record, yet its row is in the walk: a row in no section
     (tmp_path / "n.meta").write_text(good.replace(_meta(5, 1, "ok"), ""))
-    out = _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
-    assert "CON FALLOS" in out
-    assert _column(out, 5, "cpu").endswith("no hay registro de la consulta")
+    assert "INCOMPLETA" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
 
     (tmp_path / "n.meta").write_text(good.replace(MARK, "# captura ffffffffffffffff"))
     assert "INCOMPLETA" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
@@ -238,10 +263,12 @@ def _capture(
     plan: list[str] | None = None,
     head: str | None = None,
     marks: list[str] | None = None,
+    columns: dict[str, tuple[int, str, list[str]]] | None = None,
 ) -> str:
     """The walk and .meta as the collector writes them. A branch is (oid, rows declared, status,
     OIDs of the rows under its marker); every column of the profile is an absent query."""
-    every = branches + [(c, 0, "absent", []) for c in PROFILE]
+    columns = columns or {}
+    every = branches + [(c, *columns.get(c, (0, "absent", []))) for c in PROFILE]
     oids = plan if plan is not None else [b[0] for b in every]
     walk = [MARK]
     for oid, _, _, rows in every:
@@ -349,3 +376,58 @@ def test_a_capture_that_does_not_hold_its_plan_is_never_complete(
             else "# rama 1.3.6.1.2.1.99.1.1",
         )
     assert "INCOMPLETA" in _header(tmp_path, capsys, walk), case
+
+
+COL5 = f"{BASE}.31.1.1.1.1.5"
+COL7 = f"{BASE}.31.1.1.1.1.7"
+ROW5 = f"{COL5}.9"
+
+
+def _seal(tmp_path: Path, walk: str) -> None:
+    """Closes the .meta with the digest of this walk, as the collector does when it finishes."""
+    digest = hashlib.sha256((walk + "\n").encode()).hexdigest()
+    meta = tmp_path / "n.meta"
+    meta.write_text(
+        meta.read_text().replace("# total lines", f"# sha256 {digest}\n# total lines", 1)
+    )
+
+
+def test_a_column_of_the_profile_is_read_on_its_own_branch(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mine = {COL5: (1, "ok", [ROW5])}
+    walk = _capture(tmp_path, [GOOD_A], columns=mine)
+    assert _header(tmp_path, capsys, walk) == "Captura: completa."
+    # its row sits under another column that the .meta declares absent: not complete
+    moved = {COL5: (1, "ok", []), COL7: (0, "absent", [ROW5])}
+    walk = _capture(tmp_path, [GOOD_A], columns=moved)
+    assert "INCOMPLETA" in _header(tmp_path, capsys, walk)
+    # its marker is missing and the row falls before another branch's section
+    walk = _capture(tmp_path, [GOOD_A], columns=mine, marks=[o for o in PROFILE if o != COL5])
+    assert "INCOMPLETA" in _header(tmp_path, capsys, walk)
+
+
+def test_a_value_cut_or_edited_after_the_capture_is_not_complete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    walk = _capture(tmp_path, [GOOD_A], columns={COL5: (1, "ok", [ROW5])})
+    _seal(tmp_path, walk)
+    assert _header(tmp_path, capsys, walk) == "Captura: completa."  # the sealed walk is accepted
+    # the value of the last row loses its text, with the OID and the counts intact
+    cut = walk.replace(f".{OUT_A}.1.1 = INTEGER: 1", f".{OUT_A}.1.1 = INTEGER:")
+    assert cut != walk
+    assert "INCOMPLETA" in _header(tmp_path, capsys, cut)
+    # the file ends in the middle of a row
+    assert "INCOMPLETA" in _header(tmp_path, capsys, walk[: walk.rindex("INTEGER") + 4])
+    # no digest in the .meta at all (a collector that did not close the capture)
+    meta = tmp_path / "n.meta"
+    meta.write_text("\n".join(x for x in meta.read_text().splitlines() if "sha256" not in x) + "\n")
+    out = _run_raw(tmp_path, "n", walk, capsys)
+    assert "Captura: INCOMPLETA" in out
+
+
+def _run_raw(tmp_path: Path, name: str, body: str, capsys: pytest.CaptureFixture[str]) -> str:
+    path = tmp_path / f"{name}.walk"
+    path.write_text(body + "\n")
+    assert summary.main(["summarize_walk", str(path)]) == 0
+    return str(capsys.readouterr().out)

@@ -7,6 +7,22 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA DE LOS CINCO ABIERTOS DE `04605be` (2026-12-09, sin migración)
+
+- **C-03.1:** el recolector cierra el walk y guarda su huella SHA-256 en el .meta (`# sha256`); el resumen la compara con el archivo y
+  lee **todas** las ramas, también las columnas del perfil: un marcador por consulta planeada, cada fila dentro de una sección y bajo
+  su OID, sin repetir, tantas como declara el .meta, «absent» sin filas y «ok» con filas. Mover una fila entre columnas o dejarla
+  fuera de toda sección ya no da «completa».
+- **C-03.2:** truncar o editar el valor de cualquier fila (también la última) cambia la huella: «INCOMPLETA». Sin `# sha256` (recolector
+  anterior) también. **Límite aceptado:** quien edite a la vez el walk y el .meta (recalculando la huella) fabrica una captura coherente.
+- **C-04.1:** `service.save(..., before=...)` toma el estado «antes» de la fila ya bloqueada y refrescada; la auditoría lo usa.
+- **C-04.2:** borrar la fuente entre la carga y el guardado vuelve a la lista con un aviso (`SourceGoneError`); dos altas con el mismo
+  nombre a la vez dan el error del formulario (la restricción única se traduce).
+- **C-04.3:** al cambiar la URI se borran la caché y el estado (`never`, sin errores ni resumen) de la fuente; probar, sincronizar y
+  consultar guardan su resultado solo si la fila sigue con la dirección preguntada (bloqueo compartido de la fila), si no
+  responden «La dirección de la fuente cambió mientras se consultaba». Pruebas con dos sesiones en
+  `tests/integration/test_datasources_races.py`.
+
 ## RESULTADO DE LA RONDA `04605be` (2026-12-09)
 
 - Suite: **1795 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`lote22`). `:8501` en `04605be`.

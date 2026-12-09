@@ -5,6 +5,7 @@
 <p class="muted small">Conecte sistemas externos en <strong>solo lectura</strong>. El conector disponible, Neo4j, muestra equipos, enlaces y caminos de transporte.
   Si una fuente no responde, el resto de zt-nms sigue operativo.</p>
 {% if saved %}<p class="alert ok" role="status">Fuente guardada.</p>{% endif %}
+{% if gone %}<p class="alert warn" role="status">Esa fuente ya no existe: otra persona la borró mientras la editaba.</p>{% endif %}
 <section class="card table-wrap">
   {% if sources %}
   <table class="table">

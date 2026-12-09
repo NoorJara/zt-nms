@@ -10,14 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ztnms.core.crypto import SecretBox
 from ztnms.core.logging import get_logger
 from ztnms.core.models import DataSource
-from ztnms.modules.datasources import service
+from ztnms.modules.datasources import cache, service
 
 log = get_logger("ztnms.datasources")
 
 
 async def sync_source(db: AsyncSession, box: SecretBox, source: DataSource) -> dict[str, Any]:
     """Test the source and keep what it answered as the summary of the sync."""
+    used_uri = source.uri
     outcome = await service.test_source(box, source)
+    if not await cache.uri_unchanged(db, source.id, used_uri):
+        return {"ok": False, "error": cache.CHANGED}  # nothing is recorded for the new address
     service.record_outcome(source, outcome)
     summary: dict[str, Any] = {"ok": outcome.ok}
     if outcome.ok:
@@ -37,6 +40,9 @@ async def sync_source(db: AsyncSession, box: SecretBox, source: DataSource) -> d
         source.last_sync_at = datetime.now(UTC)
     else:
         summary["error"] = outcome.error
+    if not await cache.uri_unchanged(db, source.id, used_uri):
+        await db.refresh(source)  # drops what this sync set on the row: it is not the new address's
+        return {"ok": False, "error": cache.CHANGED}
     source.last_sync_summary = summary
     await db.flush()
     return summary

@@ -1,5 +1,6 @@
 """tools/collect_walk.sh with a fake snmpbulkwalk, and the permissions of everything it leads to."""
 
+import hashlib
 import os
 import shutil
 import stat
@@ -83,7 +84,8 @@ def test_statuses_without_the_device_address_and_private_files(tmp_path: Path) -
     assert _mode(tmp_path / "n.walk") == 0o600
     assert _mode(tmp_path / "n.meta") == 0o600
     walk = (tmp_path / "n.walk").read_text().splitlines()
-    assert summary.finished(tmp_path / "n.meta", walk)
+    digest = hashlib.sha256((tmp_path / "n.walk").read_bytes()).hexdigest()
+    assert summary.finished(tmp_path / "n.meta", walk, digest)
 
 
 def test_collector_does_not_write_through_a_link(tmp_path: Path) -> None:

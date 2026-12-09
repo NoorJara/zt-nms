@@ -16,7 +16,7 @@ from ztnms.core.crypto import CryptoError
 from ztnms.core.logging import get_logger
 from ztnms.core.models import DataSource, Node, Site
 from ztnms.core.roles import UserRole
-from ztnms.modules.datasources import queries, registry, service, sync, transport
+from ztnms.modules.datasources import cache, queries, registry, service, sync, transport
 from ztnms.modules.datasources.service import STATUS_LABELS, SourceFormError
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -62,7 +62,10 @@ async def _list_page(
 
 @pages.get("/")
 async def index(request: Request, db: DB, info: Manager) -> Response:
-    return await _list_page(request, db, info, saved=request.query_params.get("saved"))
+    return await _list_page(
+        request, db, info, saved=request.query_params.get("saved"),
+        gone=request.query_params.get("gone"),
+    )  # fmt: skip
 
 
 def _form_page(
@@ -109,11 +112,14 @@ async def _save(
 ) -> Response:
     form = await request.form()
     values = {k: v for k, v in form.items() if k not in ("secret", "csrf_token")}
-    before = service.snapshot(source) if source is not None else None
+    before: dict[str, Any] = {}  # filled by save() from the row as it is when locked
     try:
         data = service.parse_form(form)
         box = service.secret_box(get_state(request).settings.secret_key)
-        saved = await service.save(db, box, data, source=source)
+        saved = await service.save(db, box, data, source=source, before=before)
+    except service.SourceGoneError:
+        await db.rollback()
+        return RedirectResponse("/m/datasources/?gone=1", status_code=303)
     except SourceFormError as exc:
         await db.rollback()
         if source is not None:
@@ -122,7 +128,7 @@ async def _save(
     await audit_action(
         request, db, "datasource.update" if source else "datasource.create",
         object_type="data_source", object_id=saved.id, summary=f"Fuente de datos {saved.name}",
-        before=before, after=service.snapshot(saved),
+        before=before or None, after=service.snapshot(saved),
     )  # fmt: skip
     await db.commit()
     return RedirectResponse("/m/datasources/?saved=1", status_code=303)
@@ -160,9 +166,15 @@ async def _act(
         return render(request, "datasources/_result.html", info, source=source, ok=False,
                       message=str(exc), outcome=None, action=action)  # fmt: skip
     if action == "test":
+        used_uri = source.uri
         outcome = await service.test_source(box, source)
-        service.record_outcome(source, outcome)
-        message = None if outcome.ok else outcome.error
+        if await cache.uri_unchanged(db, source.id, used_uri):
+            service.record_outcome(source, outcome)
+            message = None if outcome.ok else outcome.error
+        else:  # the address was edited while testing: that answer is not the new address's
+            await db.refresh(source)
+            outcome = registry.TestOutcome(False, error=cache.CHANGED)
+            message = cache.CHANGED
     else:
         summary = await sync.sync_source(db, box, source)
         outcome = registry.TestOutcome(

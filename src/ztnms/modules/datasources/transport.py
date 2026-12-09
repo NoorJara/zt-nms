@@ -319,6 +319,7 @@ async def snapshot(
     from sqlalchemy import select
 
     adapter, secret = _need(source), service.decrypt_secret(box, source)
+    used_uri = source.uri
     nemos = [
         n
         for n in (
@@ -350,6 +351,9 @@ async def snapshot(
         )
     tasks.append(one(MAP_KEY, lambda: adapter.overview(source, secret)))
     await asyncio.gather(*tasks)
+    if not await cache.uri_unchanged(db, source.id, used_uri):
+        return {"coords": 0, "pops": 0, "nodes": 0, "stored": 0, "errors": 1, "pruned": 0,
+                "first_error": cache.CHANGED}  # fmt: skip
     for key, payload in results:
         await cache.store(db, source.id, key, payload, origin="snapshot")
     coords = await _inherit_coordinates(db, source, results)

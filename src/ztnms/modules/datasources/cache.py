@@ -17,6 +17,7 @@ from ztnms.modules.datasources.client import SourceError
 
 RETRY_AFTER_FAILURE_S = 30  # a source that just failed is not asked again for this long
 KEEP_DAYS = 7
+CHANGED = "La dirección de la fuente cambió mientras se consultaba: vuelva a consultar."
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,19 @@ async def mark(db: AsyncSession, source: DataSource, error: str | None) -> None:
     await db.flush()
 
 
+async def uri_unchanged(db: AsyncSession, source_id: int, used_uri: str) -> bool:
+    """True while the source still has the address an answer was asked of. The row is locked for
+    sharing until the transaction ends, so an edit of the address waits for the answer to be
+    stored and then clears it; an answer of the old server never lands under the new address."""
+    current = await db.scalar(
+        select(DataSource.uri)
+        .where(DataSource.id == source_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    return current == used_uri
+
+
 async def get(
     db: AsyncSession,
     source: DataSource,
@@ -75,6 +89,7 @@ async def get(
 ) -> Answer:
     """The answer for ``key``: from the cache while fresh (TTL of the source), else from the source,
     else (source down) the last stored one, marked stale."""
+    used_uri = source.uri  # the address this answer is asked of
     row = await db.get(DataSourceCache, (source.id, key))
     age = _age(row.fetched_at) if row else None
     if row is not None and not force and age is not None and age < source.cache_ttl_s:
@@ -93,9 +108,13 @@ async def get(
             data = await fetch()
         except SourceError as exc:
             error = str(exc)
-            await mark(db, source, error)
+            if await uri_unchanged(db, source.id, used_uri):
+                await mark(db, source, error)
             await db.commit()
         else:
+            if not await uri_unchanged(db, source.id, used_uri):
+                await db.commit()  # drop the lock: the address changed while it was asked
+                return Answer("unavailable", None, None, CHANGED)
             await store(db, source.id, key, data)
             if source.last_status != "ok":
                 await mark(db, source, None)

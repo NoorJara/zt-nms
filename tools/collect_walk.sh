@@ -268,6 +268,11 @@ for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
   printf '%-20s %-32s %6s lines %4ss  %s\n' "$name" "$oid" "$lines" "$secs" "$status" | tee -a "$META" >&2
   sleep "$PAUSE"
 done
+# the walk is final: its digest goes in the .meta, so a row that is edited, moved or cut afterwards
+# no longer matches (the summary compares it)
+DIGEST="$(sha256sum -- "$WALK" | cut -d' ' -f1)"
+[[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || die "no se pudo calcular la huella de $WALK: captura incompleta"
+echo "# sha256 $DIGEST" >> "$META" || die "no se pudo escribir $META"
 echo "# total lines: $total" >> "$META"
 echo "Listo: $WALK ($total OIDs) y $META. Resumen sin valores: python3 tools/summarize_walk.py $WALK" >&2
 echo "AVISO: $WALK y $META tienen datos reales. Son solo para uso dentro de su red: no los comparta (tampoco anonimizados)." >&2
