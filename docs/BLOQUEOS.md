@@ -49,10 +49,10 @@ está mapeado. Desbloquea: validar las señales fuertes por modelo.
 
 ## M18 · Afectación por tecnología (3G/4G/5G)
 Sin avanzar, a propósito. El modelo de cobertura **no existe** y no se inventa. Necesito:
-1. **Asociaciones nodo ↔ sector ↔ tecnología** (qué equipo sirve 3G, 4G o 5G en cada sitio).
-2. **Geometría o referencia de cobertura** (azimut y alcance por sector, o polígonos) para decidir qué sitio vecino cubre la zona.
-3. **Casos de solapamiento** conocidos (sitios que se cubren entre sí) para validar el criterio «caído / afectado
-   parcialmente / cubierto por…».
+1. **La forma de las asociaciones nodo ↔ sector ↔ tecnología**, con ejemplos inventados.
+2. **Cómo describes la cobertura** (azimut y alcance por sector, o polígonos), sin geometrías reales.
+3. **El criterio de solapamiento** («caído / afectado parcialmente / cubierto por…»). Las asociaciones, geometrías y casos
+   reales se cargan y validan dentro de tu red; fuera solo va el resultado.
 
 ## M16 · Ensayo de 1.000 nodos durante 24 h
 No lo bloquean datos de la red, sino una decisión: ocupa esta VM (compartida) un día entero. Necesito que **autorices el ensayo**
@@ -60,8 +60,8 @@ y digas la ventana, y con qué hardware representativo se contrasta la guía de 
 `docs/bench/poller-m6.md`).
 
 ## Otros
-- **M15 · validación externa:** evaluar dentro de tu red con tus manuales, runbooks y eventos (no se entregan; fuera va el resultado); confirmar si el Ollama local
-  basta como backend o fijar presupuesto de una API externa (la API de Anthropic está implementada y sin probar en vivo:
+- **M15 · validación con datos reales:** evaluar dentro de tu red con tus manuales, runbooks y eventos (no se entregan; fuera va el resultado); confirmar si el Ollama local
+  basta como backend o fijar presupuesto de una API externa, **que solo se prueba con datos sintéticos: con datos reales, la pregunta y la evidencia saldrían de tu red** (la API de Anthropic está implementada y sin probar en vivo:
   `tests/integration/test_ai_anthropic_live.py` corre con `ZTNMS_TEST_ANTHROPIC_KEY` y `..._MODEL`).
 - **M7b (V1 operativa):** decidido el 2026-11-26, opción A: **diferidos** canales adicionales, mantenimiento, disponibilidad y traps v1/v3 (`CIERRE-V1.md`). La conexión a equipos reales espera tu autorización aparte.
 - **M10 · Huawei:** el resumen sin valores (`tools/summarize_walk.py`, `LAB.md`) de un equipo con las 7 tablas en SKIP resueltas por texto (ver ADR-043, adenda). El walk no se entrega, tampoco anonimizado.

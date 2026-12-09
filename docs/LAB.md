@@ -20,11 +20,27 @@ capturas de paquetes o de traps, salidas de CLI, tablas de enrutamiento y MPLS (
 de Zabbix o PRTG, volcados del grafo, nombres de equipos y sitios, huellas SSH, mediciones, documentos internos y eventos.
 Se revisan y prueban dentro de esa red. La VM de desarrollo y los revisores externos están fuera.
 
-Pueden salir: modelo, versión de software y `sysObjectID`; las MIB del fabricante que se puedan compartir; nombres de
-etiquetas, relaciones y propiedades de un esquema, sin valores; la conclusión de una prueba («coincide» o «no coincide», y
-qué falló, sin citar datos); decisiones y requisitos; y el resumen sin valores de la sección siguiente. Las pruebas del
-proyecto usan datos sintéticos con la misma forma. Donde otro documento pida «datos reales», «muestras» o «capturas», se
-entiende así.
+**Qué puede salir** (esta es la única lista; los demás documentos remiten a ella):
+- modelo, versión de software y `sysObjectID` de los equipos;
+- las MIB del fabricante que se puedan compartir, y los OID y tipos de varbind de una notificación;
+- nombres de etiquetas, relaciones y propiedades de un esquema, e índices, sin valores;
+- características del servidor (SO, arquitectura, CPU, RAM, disco, Docker y Compose), versión y esquema de zt-nms y orden de
+  magnitud de la escala;
+- el resumen sin valores de la sección siguiente;
+- la conclusión de una prueba («coincide» o «no coincide», y qué falló, sin citar datos), decisiones y requisitos, con
+  ejemplos inventados.
+
+**Riesgo aceptado (usuario, 2026-12-08):** aunque no llevan valores, los conteos, la forma de los índices, los nombres de un
+esquema, los OID propietarios y la combinación de modelos y versiones pueden ayudar a reconocer la red a quien ya sepa algo
+de ella.
+
+**Servicios externos conectados al producto:** también sacan datos reales, sin que nadie entregue nada. El asistente con la
+**API de Anthropic** (o un Ollama fuera de la red) le envía la pregunta y la evidencia; un servidor **ntfy** externo recibe
+los avisos; y el **mapa** pide teselas a un servidor público desde el navegador. Con datos reales: modelo solo local o sin
+modelo, ntfy propio o desactivado, y `ZTNMS_MAP_TILE_URL` vacío o con teselas propias.
+
+Las pruebas del proyecto usan datos sintéticos con la misma forma. Donde otro documento pida «datos reales», «muestras» o
+«capturas», se entiende así.
 
 ## Walks de equipos reales (solo dentro de la red del operador)
 > **No compartir.** El walk y todo lo que sale de él, **también anonimizado**, se queda en la red del operador. El

@@ -22,7 +22,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
 - **No certificado:** actualización desde 0.12.0 (falta el entorno histórico y su clave), rollback de versión e
   interrupción abrupta durante la restauración.
 - **Entornos:** dev (:8480) y demo (:8496) con lo más reciente.
-- **Lo que depende de datos tuyos** (M12, M13, M14, M17, M18, validación externa de M15, alcance de M7b): ver
+- **Lo que depende de datos tuyos** (M12, M13, M14, M17, M18, validación de M15 con datos reales (dentro de tu red), alcance de M7b): ver
   [BLOQUEOS.md](BLOQUEOS.md).
 
 | Hito | Estado |

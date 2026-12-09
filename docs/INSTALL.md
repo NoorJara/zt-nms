@@ -207,7 +207,7 @@ En una actualización `install.sh`:
   instalador lo actualiza; si lo personalizó, agregue `ai` a mano (`make check-env` imprime la línea). Sin modelo el asistente responde con
   reglas. Variables nuevas (opcionales): `ZTNMS_AI_BRIEFING_ON_LOGIN` (resumen de inicio tras el login, `true` por defecto) y las de
   `ZTNMS_AI_*` ya existentes; el motor del modelo (sin modelo, Ollama o API de Anthropic) se elige desde Asistente → «Configurar el motor del
-  modelo» (solo admin), y esa configuración sustituye a las variables. `ztnms check-secrets` cuenta también la clave del motor.
+  modelo» (solo admin), y esa configuración sustituye a las variables. **Con la API de Anthropic, o un Ollama fuera de su red, la pregunta y la evidencia (datos reales) salen de la red**; ver `LAB.md`, «Datos de la red real». `ztnms check-secrets` cuenta también la clave del motor.
 
 - M12 (fuentes de datos externas, ADR-045): migración 0023 y **módulo nuevo `datasources`** (pestaña «Fuentes de datos», solo admin; secciones de
   transporte en el POP y en el nodo). La lista de fábrica de `ZTNMS_MODULES` pasa a

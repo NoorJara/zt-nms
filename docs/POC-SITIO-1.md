@@ -4,6 +4,9 @@ Preparado el 2026-11-28. **Nada de esto se ha ejecutado en un servidor ni contra
 esperan la autorización del usuario.** La certificación de `v0.18.0` está cerrada (`HANDOFF.md`). Los datos reales (IP, nombres,
 communities, capturas, MIB del fabricante) **no entran a git**.
 
+**Todo lo que esta guía pide (nombres, IP, salidas de comandos, consultas, logs, capturas y resultados con valores) se anota y revisa
+dentro de la red del operador; no se envía fuera.** Solo puede salir lo que enumera `LAB.md`, «Datos de la red real».
+
 ## 1. Qué consta y qué falta
 
 | Dato | En los registros | Qué se necesita |
@@ -22,7 +25,7 @@ servidor.
 
 ### Comandos de identificación (solo lectura, los ejecuta quien administre el servidor)
 
-No muestran claves. No enviar el `.env` completo.
+No muestran claves, pero sí nombres, direcciones y puertos: **la salida no se envía fuera de la red**.
 
 ```bash
 hostname; uname -m; . /etc/os-release; echo "$PRETTY_NAME"; nproc; free -g | head -2

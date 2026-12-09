@@ -56,7 +56,7 @@ Leyenda: ✅ implementado **y verificado en el laboratorio** · 🟨 implementad
 
 ## 3. Comprobaciones con datos reales (lista concreta)
 
-**Nada de esta lista se entrega como muestra, tampoco anonimizado** (`LAB.md`, «Datos de la red real»): se revisa dentro de la red del operador y fuera solo van modelo, versión, `sysObjectID`, decisiones y la conclusión.
+**Nada de esta lista se entrega como muestra, tampoco anonimizado** (`LAB.md`, «Datos de la red real»): se revisa dentro de la red del operador y fuera solo va lo que esa sección enumera.
 
 1. **Identificación y descubrimiento en un equipo real de cada tipo** (modelo, versión y `sysObjectID`; en Huawei, además, el resumen sin valores): un **PE-RAN** (NE40E o CX, el que sea), un **ATN**, un **ACSR**, un **R6K** y un **MINI-LINK con modulación adaptativa** (la tabla ACM). Si hay RTN/OptiX o óptica coherente Cisco en el alcance, uno de cada uno.
 2. **Revisión de la salida de CLI de vecinos LLDP** (`display lldp neighbor`, `show lldp neighbors detail` o equivalente) de Huawei, Raisecom y Ericsson, con un par de vecinos conocidos, para validar el parser Raisecom y escribir el de Ericsson.
@@ -126,7 +126,8 @@ base de ensayo vacía y restaurar el respaldo **anterior al cambio** con
 la configuración y clave preservadas. Verificar revisión Alembic,
 readiness, recuentos, descifrado y continuidad de muestras antes de
 considerar el rollback demostrado. La responsabilidad de facilitar el
-origen es del custodio de respaldos y de Marcel. Codex ejecuta el ensayo.
+origen es del custodio de respaldos y de Marcel. **Un respaldo con datos reales y su clave no salen de la
+red del operador:** el ensayo con él se hace allí; en desarrollo (y para Codex) solo con un respaldo sintético.
 
 ### Opciones de alcance operativo pendientes de aprobación
 
