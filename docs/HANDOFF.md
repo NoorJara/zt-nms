@@ -7,6 +7,26 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RESULTADO DE LA RONDA DE CIERRE (`ab4075f`, 2026-12-09, sin migración)
+
+- Suite sobre `ab4075f`: **1771 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`dist/proofs/ux/lote19/`). Antes, sobre `ec9bb69`: 1770/0
+  (`lote18`).
+- **Codex, revisión final** (`lote18/revision/codex-informe.md` sobre `ec9bb69`; segunda pasada `lote19/revision/codex-informe.md`
+  sobre `ab4075f`): **laboratorio con observaciones; equipos reales no aprobada.** Corregido tras la primera: la contraseña de
+  Neo4j ya no sigue a una dirección cambiada al editar, el resultado de una prueba de IA se descarta si la configuración cambió, el
+  error de la fuente se oculta a lectores, «completa» exige que no falle ninguna consulta, y los diagnósticos no llevan datos del
+  equipo. **Abiertos tras la segunda** (sin corregir, límites conocidos):
+  - **Alta:** fuentes heredadas con dirección y contraseña ya mal asociadas; una URI `neo4j://` puede autenticar en otro servidor
+    que anuncie el clúster.
+  - **Alta:** «Captura: completa» tolera la ausencia del registro de una rama fuera del perfil si coinciden marca y total.
+  - **Media:** un error al abrir el walk puede imprimir la ruta en un traceback; las API de transporte del POP y del nodo devuelven
+    a un lector el error del conector.
+  - **Baja:** si otro administrador borra la fuente durante una edición rechazada, la respuesta es un 500.
+- `:8501` sirve `ab4075f` (`zt-nms:ux-ab4075f`; anterior `ux-e1009ff`, copia del compose en `/root/docker-compose.ux-e1009ff.bak`
+  del contenedor `zt-test-ux-dind`); 4 servicios sanos, sin errores en los logs.
+- Paquete de código fuente para revisión externa: `dist/zt-nms-fuente-ab4075f.tar.gz` (sin `.git`, sin `.env`, sin capturas con
+  direcciones públicas; direcciones de la VM y códigos de sitio de ejemplo sustituidos). Sin push, tag ni candidata.
+
 ## RONDA DE CIERRE (2026-12-08, sin migración)
 
 Orden del usuario: una sola ronda, sin preguntas intermedias. Hecho: motor de IA sin mezcla de clave y destino en guardados

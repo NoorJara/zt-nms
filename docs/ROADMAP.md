@@ -275,7 +275,7 @@ Estáticos salvo donde se indica; detalle en [HANDOFF](HANDOFF.md). Cx = Codex, 
 
 | Puerto | Estado | Código |
 |---|---|---|
-| `:8501` revisión del flujo | Activo | `0cc2f42` |
+| `:8501` revisión del flujo | Activo | `ab4075f` (2026-12-09) |
 | `:8498` rc.2 instalada | Activo (vuelto a encender) | `3c7e426` |
 | `:8480` desarrollo | Activo | `88d7c87` (462 archivos, 0 distintos) |
 | `:8496` demo (solo `127.0.0.1`) | Activo | No comparado hoy |
