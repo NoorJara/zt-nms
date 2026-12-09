@@ -17,6 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Cinco abiertos de `04605be` (2026-12-09, `b4eff60`, sin migración, en `:8501`):** suite 1804/0; **Codex: laboratorio aprobado con observaciones, equipos reales no aprobada**; sin PostgreSQL en su entorno (integración solo recolectada); quedan tres medias y tres bajas (HANDOFF). Sin push, tag ni candidata; espera decisión del usuario.
 - **Medias de C-03/C-04 (2026-12-09, `04605be`, sin migración, en `:8501`):** suite 1795/0; **Codex: laboratorio aprobado con observaciones, equipos reales no aprobada** (cinco hallazgos abiertos, HANDOFF; `bolt://` sin TLS documentado como límite del laboratorio). Sin push, tag ni candidata; espera decisión del usuario.
 - **Altos corregidos (2026-12-09, `a88da67`, sin migración, en `:8501`):** suite 1773/0; contraseña de Neo4j ligada a su dirección y sin `neo4j://`; «completa» exige un registro por consulta; sin revisión nueva de Codex.
 - **Cierre (2026-12-09, `ab4075f`, sin migración):** suite 1771/0; **Codex con observaciones (lab), no aprobada para equipos reales**; roadmap con porcentajes en `docs/ROADMAP.md`; paquete de fuentes `dist/zt-nms-fuente-2026-12-09.tar.gz`. Sin push, tag ni candidata; espera decisión del usuario.

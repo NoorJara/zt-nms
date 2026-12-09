@@ -7,6 +7,23 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RESULTADO DE LA RONDA `b4eff60` (2026-12-09)
+
+- Suite: **1804 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`lote23`). `:8501` en `b4eff60`.
+- **Codex (`lote23/revision/codex-informe.md`): laboratorio aprobado con observaciones; equipos reales NO aprobada.** Ejecutó 91 pruebas
+  unitarias y el driver de Neo4j; **no pudo levantar PostgreSQL** (sin servidor ni timescaledb/vector en su entorno): las 13 pruebas de
+  integración solo se recolectaron. Cierre: C-03.1 y C-03.2 cerrados; C-04.1 y C-04.2 cerrados por inspección; **C-04.3 parcial**.
+- **Abiertos, sin corregir (no se abre otra ronda sin orden del usuario):**
+  1. **Media:** interbloqueo posible entre dos operaciones sobre la misma fuente (ambas toman `FOR SHARE` y luego actualizan); la
+     sincronización conserva el bloqueo durante el snapshot remoto.
+  2. **Media:** un cambio de URI A→B→A deja pasar una respuesta anterior a ambos cambios (la guarda compara solo la URI).
+  3. **Media:** el resumen de columnas mezcla filas de ramas solapadas (una rama padre aporta una fila y la columna `absent` sale «sí»,
+     aunque con aviso de discrepancia).
+  4. **Baja:** la rama de error de `cache.get` puede devolver la caché de la URI anterior como «stale».
+  5. **Baja:** un formulario inválido sobre una fuente borrada a la vez puede dar 500.
+  6. **Baja:** el resumen y la huella leen el walk en dos lecturas.
+  Límites aceptados confirmados en ROADMAP: `bolt://` sin TLS, falsificación coherente de walk+.meta, grafía de `ZTNMS_SECRET_KEY`.
+
 ## RONDA DE LOS CINCO ABIERTOS DE `04605be` (2026-12-09, sin migración)
 
 - **C-03.1:** el recolector cierra el walk y guarda su huella SHA-256 en el .meta (`# sha256`); el resumen la compara con el archivo y
