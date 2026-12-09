@@ -41,9 +41,9 @@ class CommandResult:
     output: str = ""
     error: str = ""
     seconds: float = 0.0
-    kind: str = (
-        ""  # "hostkey_unknown" | "hostkey_changed" | "hostkey_unstable": identity not verified
-    )
+    # why there is no output: "hostkey_*" (identity not verified), "auth" (credential rejected),
+    # "unreachable" (no session); "" otherwise
+    kind: str = ""
 
 
 class _Limits:

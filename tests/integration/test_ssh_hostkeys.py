@@ -235,7 +235,7 @@ async def test_accepting_binds_the_key_and_then_the_fallback_applies(
     # identity verified: the server rejects the passwords, and ONLY NOW the next set is tried
     assert [p for _u, p in device.attempts] == ["pw0", "pw1"]
     assert "autenticación rechazada" in res[0].error
-    assert res[0].kind == ""
+    assert res[0].kind == "auth"
 
 
 async def test_a_key_that_changes_between_the_observation_and_the_login_stops_it(
@@ -276,7 +276,7 @@ async def test_the_dated_transition_covers_only_nodes_that_already_existed(
         with pytest.raises(hk.HostKeyError, match="máximo"):
             await hk.enable_transition(db, None, (datetime.now(UTC) + timedelta(days=400)).date())
     res = await _run(fac, settings, old.id)
-    assert res[0].kind == ""  # connected as before (transition)...
+    assert res[0].kind == "auth"  # connected as before (transition)...
     assert len(device.attempts) == 2  # ...and tried both sets
     assert await _rows(fac, old.id) == {device.fingerprint: "pending"}  # ...but it stays pending
     device.attempts.clear()
