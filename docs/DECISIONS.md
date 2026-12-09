@@ -577,7 +577,7 @@ prueba en red real debe hacerse con el diagnóstico de discovery.
 **Consecuencias:** migración 0013, módulo `alerting`, servicio `zt-trapd` (compose, instalador, bundle), versión 0.8.0.
 
 ## ADR-037 · 2026-11-13 · aceptada · M8 = POP (sitio con nemónico) e importación masiva; renumeración
-**Contexto:** en la red real un sitio es un POP: ubicación física con un nemónico único (p. ej. `ZM982`). Hasta ahora `site.name` era texto
+**Contexto:** en la red real un sitio es un POP: ubicación física con un nemónico único (p. ej. `ZZ901`). Hasta ahora `site.name` era texto
 libre. Hay unos 6.500 nodos y 8.000–10.000 POPs por importar desde Excel. (El prompt original citaba «ADR-006», que entonces ya existía (hoy ADR-038).)
 **Decisión:** (aprobadas por el usuario)
 - **POP = nemónico = sitio físico**, 1 POP → N nodos, nodo sin POP permitido (puede faltar). Los servicios lógicos (MPLS, VPN, túneles, LSP)
@@ -657,7 +657,7 @@ archivo lo trae (nunca lo inventa).
 
 ## ADR-041 · 2026-11-13 · aceptada · Enlaces inferidos de la descripción de las interfaces (kind `descriptor`)
 **Contexto:** hay equipos (o vendors/roles enteros) que no dan LLDP, y sin vecinos no hay topología. Los operadores suelen nombrar los
-puertos por lo que hay al otro lado («UPLINK a ZM982»). ADR-033 fija que el LLDP se descubre solo por CLI; esto no es LLDP.
+puertos por lo que hay al otro lado («UPLINK a ZZ901»). ADR-033 fija que el LLDP se descubre solo por CLI; esto no es LLDP.
 **Decisión:**
 - Para los nodos **sin vecinos LLDP activos** (ni vistos por ellos ni como extremo remoto de otro), se leen el `ifAlias` y el `ifDescr` que
   el discovery ya guardó en `node_component` (no se consulta nada a la red) y se buscan tokens con el patrón `ZTNMS_DESCRIPTOR_PATTERN`
@@ -891,7 +891,7 @@ dibujo de Leaflet bajo esa CSP. Las coordenadas del grafo real no se han visto (
 
 ## ADR-047 · 2026-11-14 · aceptada · Simplificación de POP y Nodo: lo esencial a la vista, importación única y capa de transporte desacoplada
 **Contexto:** a lo largo de los hitos se acumularon campos y pantallas, y el modelo debe calzar con la red real (un **Sitio/POP** identificado por un código
-corto como `FS764`, que no tiene equipo propio; **Nodos** —R6K, ATN/ACSR, PE— todos al mismo nivel; la **capa de transporte** como enriquecimiento aparte). La
+corto como `ZZ902`, que no tiene equipo propio; **Nodos** —R6K, ATN/ACSR, PE— todos al mismo nivel; la **capa de transporte** como enriquecimiento aparte). La
 revisión se hizo leyendo el código y la base, campo por campo.
 **Diagnóstico (qué usa cada campo):**
 - **POP.** Usados: nemónico (clave de todo), nombre, coordenadas (mapa), perfil SNMP del POP, método/puerto CLI y lista de credenciales CLI (herencia

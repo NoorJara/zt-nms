@@ -187,7 +187,7 @@ En una actualización `install.sh`:
   enlaces inferidos). **No hay módulo nuevo**: `ZTNMS_MODULES` no cambia. Variables nuevas (opcionales, ver `.env.example`):
   `ZTNMS_IMPORT_MAX_MB` (20), `ZTNMS_IMPORT_MAX_ROWS` (50000), `ZTNMS_IMPORT_DISCOVERY_CONCURRENCY` (5), `ZTNMS_DESCRIPTOR_PATTERN`,
   `ZTNMS_DESCRIPTOR_FIELDS`, `ZTNMS_DESCRIPTOR_EVERY_S`.
-  - **POPs:** un sitio es un POP con un **nemónico único** (`ZM982`); los sitios que ya existían reciben uno provisional (derivado del
+  - **POPs:** un sitio es un POP con un **nemónico único** (`ZZ901`); los sitios que ya existían reciben uno provisional (derivado del
     nombre, marcado «provisional»: confírmelo o corríjalo en «POPs»). Tipos de sitio editables (RE, POP, NOC, DATACENTER, CORE, …).
     API `/api/v1/pops` (y `/api/v1/sites`, el nombre anterior).
   - **Importar desde Excel (.xlsx):** «Alta masiva» → suba el archivo (no se guarda) → asigne columnas (no existe «community»: las credenciales

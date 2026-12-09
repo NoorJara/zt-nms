@@ -179,7 +179,7 @@ Filtros por defecto: interfaces `adminStatus=up`, interfaces físicas/subinterfa
 **Individual:** el operador marca ítems e intervalo en el catálogo de un nodo.
 **Masiva — por política:**
 - Por vendor/familia: "Todos los Huawei VRP → interfaces UP + CPU + memoria + ópticas + MPLS".
-- Por POP/sitio: "Todos los nodos del POP ZM982 → CPU + RAM + interfaces + ópticas".
+- Por POP/sitio: "Todos los nodos del POP ZZ901 → CPU + RAM + interfaces + ópticas".
 - Por rol: "Todos los PE → MPLS completo + BGP + ópticas". "Todos los acceso → interfaces + CPU".
 - Perfil de monitoreo reutilizable: guardar una selección como "estándar PE" y aplicarlo con un clic.
 Las políticas se almacenan en BD y se re-aplican en cada re-discovery.

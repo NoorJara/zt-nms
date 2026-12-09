@@ -56,14 +56,14 @@ def test_picks_a_sheet_and_skips_leading_blank_rows() -> None:
     second = wb.create_sheet("b")
     second.append([None, None])
     second.append(["ip", "pop"])
-    second.append(["198.18.0.1", "ZM982"])
+    second.append(["198.18.0.1", "ZZ901"])
     out = io.BytesIO()
     wb.save(out)
     sheet = read(out.getvalue(), sheet="b")
     assert (sheet.name, sheet.columns, sheet.rows) == (
         "b",
         ["ip", "pop"],
-        [["198.18.0.1", "ZM982"]],
+        [["198.18.0.1", "ZZ901"]],
     )
     assert read(out.getvalue()).name == "a"  # default: the first sheet
 

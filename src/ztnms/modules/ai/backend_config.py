@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.config import Settings
@@ -107,7 +108,10 @@ async def load(db: AsyncSession) -> AiBackendConfig | None:
 async def save(
     db: AsyncSession, box: SecretBox | None, data: BackendInput, actor: str
 ) -> AiBackendConfig:
-    row = await load(db)
+    # one save at a time, over what is stored now: two admins saving together must not leave one's
+    # key next to the other's destination (released at commit or rollback)
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("zt-ai-backend"))))
+    row = await db.get(AiBackendConfig, 1, populate_existing=True)
     base, model = validate(data, row)
     if data.backend == ANTHROPIC and data.api_key and box is None:
         raise BackendFormError("No se puede cifrar la credencial: falta ZTNMS_SECRET_KEY.")

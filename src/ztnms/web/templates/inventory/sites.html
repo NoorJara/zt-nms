@@ -6,7 +6,7 @@
 <h1>Sitios <span class="muted small">(avanzado)</span></h1>
 <p class="alert warn small" role="note">Los sitios se administran <strong>desde los nodos</strong>: el sitio es un dato del nodo (se importa con él, se cambia con «Cambiar de sitio los seleccionados» y se quita solo al quedar vacío). Esta pantalla queda para <strong>limpiar sitios que quedaron sin nodos</strong> de antes y para editar los datos de uno. <a href="/inventory/nodes">Ir a Nodos</a></p>
 {% if request.query_params.get('deleted') %}<p class="alert ok" role="status">POP borrado.</p>{% endif %}
-<p class="muted small">Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZM982</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br><strong>Estado</strong>: «Caído» si todos los nodos monitoreados del POP están caídos, «Parcial» si alguno lo está, «Con alertas» si hay un nodo en warning o una alerta abierta; los nodos sin monitorear no cuentan.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
+<p class="muted small">Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZZ901</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br><strong>Estado</strong>: «Caído» si todos los nodos monitoreados del POP están caídos, «Parcial» si alguno lo está, «Con alertas» si hay un nodo en warning o una alerta abierta; los nodos sin monitorear no cuentan.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">POP guardado.</p>{% endif %}
 <div id="modal"></div>
@@ -71,7 +71,7 @@
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
     <div class="row">
-      <label>Nemónico <span class="muted small">(único; A-Z 0-9 - _)</span> <input name="nemonico" maxlength="20" pattern="[A-Za-z0-9_\-]{1,20}"{% if not editing %} required{% endif %} value="{{ editing.nemonico or '' if editing else form.get('nemonico', '') if form else '' }}" placeholder="ZM982"></label>
+      <label>Nemónico <span class="muted small">(único; A-Z 0-9 - _)</span> <input name="nemonico" maxlength="20" pattern="[A-Za-z0-9_\-]{1,20}"{% if not editing %} required{% endif %} value="{{ editing.nemonico or '' if editing else form.get('nemonico', '') if form else '' }}" placeholder="ZZ901"></label>
       <label>Nombre <input name="name" maxlength="120" value="{{ editing.name if editing else '' }}" placeholder="(por defecto, el nemónico)"></label>
       <label>Tipo <select name="tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if editing and editing.tipo == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
     </div>

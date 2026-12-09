@@ -13,7 +13,7 @@
       <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
       <label>IP safe <span class="muted small">(opcional; red de administración)</span> <input name="safe_ip" value="{{ form.get('safe_ip', '') }}" placeholder="10.1.0.1"></label>
       <label>Sitio <span class="muted small">(nemónico; escriba para buscar)</span>
-        <input id="new-node-site" name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZM982">
+        <input id="new-node-site" name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZZ901">
         <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
       </label>
       <label>Nombre del nodo <span class="muted small">(opcional)</span>

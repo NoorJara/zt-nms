@@ -6,10 +6,10 @@ Python 3 standard library only, no network (runs on the operator's server).
     python3 tools/summarize_walk.py node.walk > resumen.txt
 
 Input: the ``.walk`` of tools/collect_walk.sh (or a ``.snmprec``). Counts are taken as complete only
-when ``<name>.meta``, next to ``<name>.walk``, ends with the collector's total and that total is the
-number of rows of the walk; otherwise every column is marked. ``responde=no`` is said only when, in
-a complete capture, the query went well and found nothing; after an error, a time limit or without
-that record the answer is ``responde=desconocido``.
+when ``<name>.meta``, next to ``<name>.walk``, carries the same capture mark, ends with the
+collector's total and that total is the number of rows of the walk; otherwise every column is
+marked. ``responde=no`` is said only when, in a complete capture, the query went well and found
+nothing; after an error, a time limit or without that record the answer is ``responde=desconocido``.
 
 For each column: whether it answered, its rows, their data type and the shape of their index. It
 does not show that discovery works: filters, scales and thresholds depend on the values.
@@ -105,6 +105,7 @@ NO_RECORD = "no hay registro de la consulta"
 # unfinished capture: (note of a column with rows, why a column without rows is unknown)
 UNFINISHED = ("conteo sin comprobar: captura incompleta", "captura incompleta")
 COMPLETE_LINE = "Captura: completa."
+PARTIAL_LINE = "Captura: terminada CON FALLOS en alguna consulta; vea la nota de cada columna."
 UNFINISHED_LINE = "Captura: INCOMPLETA o sin comprobar; los conteos no valen como resultado."
 MISMATCH = "el .meta no concuerda con el walk"
 
@@ -112,6 +113,7 @@ OID_RE = re.compile(r"\d+(\.\d+)+")
 WALK_RE = re.compile(r"^\.?(\d+(?:\.\d+)+) = (.*)$")
 TYPED_RE = re.compile(r"^([A-Za-z][\w -]*?):(.*)$", re.DOTALL)
 SKIP_RE = re.compile(r"^No (Such (Object|Instance)|more variables)")
+MARK_RE = re.compile(r"^# captura ([0-9a-f]{16})$")
 TOTAL_RE = re.compile(r"^# total lines: (\d{1,9})$")
 META_RE = re.compile(
     r"^\S+\s+([\d.]+)\s+(\d{1,9}) lines\s+\d+s\s+(ok|absent|time-limit|error)(?=$|[ :])"
@@ -223,10 +225,11 @@ def meta_status(path: Path) -> dict[str, tuple[str, int]]:
 
 
 def finished(meta: Path, lines: list[str]) -> bool:
-    """The .meta ends with the collector's total and the walk holds exactly that many rows."""
-    last = meta.read_text(encoding="utf-8", errors="replace").splitlines()[-1:]
-    match = TOTAL_RE.match(last[0]) if last else None
-    if not match:
+    """Same capture mark in both, and the walk holds as many rows as the .meta's final total."""
+    recorded = meta.read_text(encoding="utf-8", errors="replace").splitlines()
+    match = TOTAL_RE.match(recorded[-1]) if recorded else None
+    mark = MARK_RE.match(lines[0]) if lines else None
+    if not match or not mark or lines[0] not in recorded:
         return False
     found = (WALK_RE.match(line.rstrip("\r\n")) for line in lines)
     return int(match.group(1)) == sum(1 for m in found if m and not SKIP_RE.match(m.group(2)))
@@ -259,6 +262,8 @@ def summarize(records: dict[str, str], status: dict[str, tuple[str, int]], compl
         "Dice qué columnas traen filas; no demuestra que el descubrimiento funcione.",
         COMPLETE_LINE if complete else UNFINISHED_LINE,
     ]
+    state = len(out) - 1
+    failed = False
     answers: Counter[str] = Counter()
     for table, entry, form, columns in TABLES:
         out += ["", f"{table}  {entry}"]
@@ -273,12 +278,15 @@ def summarize(records: dict[str, str], status: dict[str, tuple[str, int]], compl
             rows = sum(types.values())
             answer, note = verdict(rows, status.get(prefix), complete)
             answers[answer] += 1
+            failed = failed or bool(note)
             line = f"  {column:>2} {name:<13} responde={answer} filas={rows}"
             if rows:
                 line += f" | tipo: {_tally(types)} | índice: {_tally(shapes)}"
             if note:
                 line += f" | {note}"
             out.append(line)
+    if complete and failed:
+        out[state] = PARTIAL_LINE
     out += [
         "",
         f"Columnas del perfil: {sum(answers.values())}. Con filas: {answers['sí']}; "

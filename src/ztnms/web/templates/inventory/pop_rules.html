@@ -4,8 +4,8 @@
 <h1>Reglas de extracción del nemónico</h1>
 <p class="muted">Cómo se obtiene el POP (nemónico) de un equipo cuando el archivo importado no lo trae: según su vendor y rol se lee
 un segmento del hostname, se aplica un patrón, o se exige la columna POP del archivo. El valor de la columna siempre gana.
-Todo candidato se valida contra la «forma de nemónico» de la regla (por defecto letras + dígitos, p. ej. <code>ZM982</code>):
-<code>PCS</code> en <code>…-PCS-ZM982</code> no es un POP.
+Todo candidato se valida contra la «forma de nemónico» de la regla (por defecto letras + dígitos, p. ej. <code>ZZ901</code>):
+<code>PCS</code> en <code>…-PCS-ZZ901</code> no es un POP.
 <a href="/inventory/pops">← POPs</a></p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">Regla guardada.</p>{% endif %}
@@ -14,7 +14,7 @@ Todo candidato se valida contra la «forma de nemónico» de la regla (por defec
 <section class="card">
   <h2>Vista previa</h2>
   <form method="get" action="/inventory/pops/rules" class="row">
-    <label>Hostname <input name="hostname" value="{{ request.query_params.get('hostname', '') }}" placeholder="CSG-0000-XX-LUGAR-PCS-ZM982"></label>
+    <label>Hostname <input name="hostname" value="{{ request.query_params.get('hostname', '') }}" placeholder="CSG-0000-XX-LUGAR-PCS-ZZ901"></label>
     <label>Vendor <input name="vendor" value="{{ request.query_params.get('vendor', '') }}" placeholder="Ericsson"></label>
     <label>Rol <input name="role" value="{{ request.query_params.get('role', '') }}" placeholder="acceso"></label>
     <label>Columna POP <input name="column" value="{{ request.query_params.get('column', '') }}" placeholder="(opcional)"></label>

@@ -141,6 +141,11 @@ command -v timeout >/dev/null || die "coreutils 'timeout' not found"
 for n in "$TIMEOUT" "$RETRIES" "$BRANCH_LIMIT" "$PAUSE" "$MAXREP"; do
   [[ "$n" =~ ^[0-9]+$ ]] || die "numeric options must be integers"
 done
+[[ "$BRANCH_LIMIT" =~ [1-9] ]] || die "--branch-limit must be above 0 (0 would remove the time limit)"
+# these are copied to the .meta: only the known words (the rejected text is not repeated)
+[[ "$LEVEL" =~ ^(noAuthNoPriv|authNoPriv|authPriv)$ ]] || die "--level: noAuthNoPriv, authNoPriv or authPriv"
+[[ "$AUTH" =~ ^(MD5|SHA(-?(1|224|256|384|512))?)$ ]] || die "--auth: MD5, SHA, SHA-224, SHA-256, SHA-384 or SHA-512"
+[[ "$PRIV" =~ ^(DES|AES(-?(128|192|256))?)$ ]] || die "--priv: DES, AES, AES-128, AES-192 or AES-256"
 for b in "${EXTRA[@]}"; do
   IFS='|' read -r _ oid _ <<<"$b"
   [[ "$oid" =~ ^[0-9]+(\.[0-9]+)+$ ]] || die "--extra needs a numeric OID: $oid"
@@ -194,9 +199,14 @@ for f in "$WALK" "$META"; do
   (set -C; : > "$f") || die "no se pudo crear $f"
   [[ "$(stat -c %a -- "$f")" == 600 ]] || die "no se pudo proteger $f: use una carpeta propia (docs/LAB.md)"
 done
+# a random mark in both files: the summary only trusts a .meta of the same run
+CAPTURE="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+echo "# captura $CAPTURE" >> "$WALK" || die "no se pudo escribir $WALK"
+NETSNMP="$(snmpbulkwalk --version 2>&1 | grep -m1 -o -E '^NET-SNMP version: [0-9][0-9A-Za-z.]*' || true)"
 {
   echo "# zt-nms collect_walk $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "# net-snmp $(snmpbulkwalk --version 2>&1 | head -1)"
+  echo "# captura $CAPTURE"
+  echo "# ${NETSNMP:-net-snmp: version desconocida}"
   echo "# snmp version $VERSION$( [[ "$VERSION" == 3 ]] && echo " level $LEVEL auth $AUTH priv $PRIV" )"
   echo "# timeout ${TIMEOUT}s retries $RETRIES branch-limit ${BRANCH_LIMIT}s pause ${PAUSE}s max-repetitions $MAXREP"
   echo "# branch | oid | lines | seconds | status"
@@ -206,15 +216,21 @@ total=0
 for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
   IFS='|' read -r name oid _why <<<"$b"
   start=$(date +%s)
-  tmp="$CONF_DIR/branch.out"
+  tmp="$CONF_DIR/branch.out" err="$CONF_DIR/branch.err" kept="$CONF_DIR/branch.kept"
   status=ok
+  # fresh work files: a leftover of the previous branch must never be taken for this one
+  rm -f -- "$tmp" "$err" "$kept" || die "no se pudo preparar el temporal: captura incompleta"
+  { : > "$tmp" && : > "$err" && : > "$kept"; } || die "no se pudo crear el temporal: captura incompleta"
   # -On numeric OIDs, -Ox strings as hex (lossless), -Oe numeric enums, -Ot raw timeticks, -OU no units,
   # -Cc tolerate non-increasing OIDs (buggy agents), -Cr max-repetitions per GETBULK.
+  # Through cat: net-snmp does not report a full disk, cat does.
   set +e
   timeout "$BRANCH_LIMIT" snmpbulkwalk -On -Ox -Oe -Ot -OU -Cc "-Cr$MAXREP" -t "$TIMEOUT" -r "$RETRIES" \
-    "$HOST" "$oid" > "$tmp" 2> "$CONF_DIR/branch.err"
-  rc=$?
+    "$HOST" "$oid" 2> "$err" | cat > "$tmp"
+  codes=("${PIPESTATUS[@]}")
   set -e
+  rc=${codes[0]}
+  [[ ${codes[1]} -eq 0 ]] || die "no se pudo guardar la respuesta: captura incompleta"
   if [[ $rc -eq 124 ]]; then
     status="time-limit (partial data kept)"
   elif [[ $rc -ne 0 ]]; then
@@ -229,13 +245,12 @@ for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
     echo "  detalle (solo en pantalla): $(head -c 200 "$CONF_DIR/branch.err" | tr '\n' ' ')" >&2
   fi
   # Absent branches answer "No Such Object/Instance": not an error, just nothing to keep.
-  kept="$CONF_DIR/branch.kept"
   # grep: 1 means "nothing to keep"; anything above is a failure to read or write
   grep_rc=0
   grep -v -E ' = No (Such (Object|Instance)|more variables)' "$tmp" > "$kept" || grep_rc=$?
   [[ $grep_rc -le 1 ]] || die "no se pudo filtrar la respuesta: captura incompleta"
   cat -- "$kept" >> "$WALK" || die "no se pudo escribir $WALK: captura incompleta"
-  lines=$(grep -c -E '^\.' "$kept" || true)
+  lines=$(grep -c -E '^\.' "$kept" || [[ $? -eq 1 ]]) || die "no se pudo leer la respuesta: captura incompleta"
   # "absent" only when the query itself went well: an error or a cut says nothing about the device
   if [[ "$status" == ok && "$lines" -eq 0 ]]; then
     status=absent

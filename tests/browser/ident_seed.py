@@ -53,7 +53,7 @@ async def seed() -> dict[str, object]:
             n = 0
             for i in range(1, 7):
                 n += 1
-                name = f"PE-RAN-NE40E-ZM982-SANTIAGO-CENTRO-NORTE-ANTENA-SECTOR-{i:02d}"
+                name = f"PE-RAN-NE40E-ZZ901-SANTIAGO-CENTRO-NORTE-ANTENA-SECTOR-{i:02d}"
                 node = Node(
                     mgmt_ip=f"198.18.240.{n}",
                     role="PE",
@@ -113,7 +113,7 @@ async def seed() -> dict[str, object]:
                     )
             for i in range(1, 7):
                 n += 1
-                name = f"CSG-ATN950B-FS764-LA-FLORIDA-COMPLEJO-NORTE-ANTENA-{i:02d}"
+                name = f"CSG-ATN950B-ZZ902-LA-FLORIDA-COMPLEJO-NORTE-ANTENA-{i:02d}"
                 node = Node(
                     mgmt_ip=f"198.18.240.{n}",
                     role="acceso",

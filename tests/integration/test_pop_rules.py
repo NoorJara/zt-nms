@@ -88,16 +88,16 @@ def test_rules_page_preview_edit_and_permissions(settings: Settings) -> None:
             assert "solo columna" in page.text  # the seeded PE rule is listed
             prev = c.get(
                 "/inventory/pops/rules",
-                params={"hostname": "CSG-0000-XX-LUGAR-PCS-ZM982", "vendor": "Ericsson"},
+                params={"hostname": "CSG-0000-XX-LUGAR-PCS-ZZ901", "vendor": "Ericsson"},
             )
-            assert "<strong>ZM982</strong>" in prev.text
+            assert "<strong>ZZ901</strong>" in prev.text
             bad = c.get(
                 "/inventory/pops/rules",
-                params={"hostname": "CSG-0000-XX-LUGAR-ZM982-PCS", "vendor": "Ericsson"},
+                params={"hostname": "CSG-0000-XX-LUGAR-ZZ901-PCS", "vendor": "Ericsson"},
             )
             assert "NO VÁLIDO" in bad.text
-            col = c.get("/inventory/pops/rules", params={"column": "fs792"})
-            assert "<strong>FS792</strong>" in col.text
+            col = c.get("/inventory/pops/rules", params={"column": "zz904"})
+            assert "<strong>ZZ904</strong>" in col.text
 
             token = csrf_from(page.text)
             form = {
@@ -114,9 +114,9 @@ def test_rules_page_preview_edit_and_permissions(settings: Settings) -> None:
             }
             assert c.post("/inventory/pops/rules", data=form).status_code == 303
             new = c.get(
-                "/inventory/pops/rules", params={"hostname": "r-ta226-x", "vendor": "cisco"}
+                "/inventory/pops/rules", params={"hostname": "r-zz906-x", "vendor": "cisco"}
             )
-            assert "<strong>TA226</strong>" in new.text
+            assert "<strong>ZZ906</strong>" in new.text
             # an unsafe or broken definition is rejected with the reason
             evil = c.post(
                 "/inventory/pops/rules",
@@ -132,7 +132,7 @@ def test_rules_page_preview_edit_and_permissions(settings: Settings) -> None:
             edit = c.post("/inventory/pops/rules", data={**form, "id": str(rule_id), "enabled": ""})
             assert edit.status_code == 303
             off = c.get(
-                "/inventory/pops/rules", params={"hostname": "r-ta226-x", "vendor": "cisco"}
+                "/inventory/pops/rules", params={"hostname": "r-zz906-x", "vendor": "cisco"}
             )
             assert "SIN NEMÓNICO" in off.text  # disabled: it no longer applies
             assert (

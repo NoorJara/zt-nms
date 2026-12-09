@@ -3,7 +3,7 @@
 Order of authority: the value of the file's POP column (when the row has one) beats any rule; a rule
 (first enabled match by vendor/role, by ``position``) reads the hostname; no rule means no mnemonic.
 Every candidate is validated: the rule's ``validate_pattern`` decides what looks like a mnemonic, so
-``PCS`` in ``...-PCS-ZM982`` is never taken for one. Nothing here knows a company or a vendor.
+``PCS`` in ``...-PCS-ZZ901`` is never taken for one. Nothing here knows a company or a vendor.
 """
 
 from __future__ import annotations

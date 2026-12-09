@@ -17,7 +17,7 @@ from ztnms.core.models import CatalogItem, LldpNeighbor, Node, NodeComponent, Si
 from ztnms.modules.validators import service
 from ztnms.modules.validators.limits import load_limits
 
-SITE = "tv-FS792"
+SITE = "tv-ZZ904"
 OTHER = "tv-SANT"
 IF_OPER = "1.3.6.1.2.1.2.2.1.8."
 IF_ADMIN = "1.3.6.1.2.1.2.2.1.7."
@@ -125,16 +125,16 @@ async def test_site_tree_both_ends_degraded_link_and_unknown_neighbour(
         site = await inv.save_site(db, site=None, name=SITE)
         other = await inv.save_site(db, site=None, name=OTHER)
         atn, a = await _node(
-            db, site, "ATN-FS792", "172.31.10.211", ["GE0/0/1", "GE0/0/2", "GE0/0/3"]
+            db, site, "ATN-ZZ904", "172.31.10.211", ["GE0/0/1", "GE0/0/2", "GE0/0/3"]
         )
         pe, p = await _node(db, other, "PE-SANT01", "172.31.10.212", ["GE1/0/3"])
-        atn3, c = await _node(db, site, "ATN-FS793", "172.31.10.213", ["GE0/0/1"])
+        atn3, c = await _node(db, site, "ATN-ZZ905", "172.31.10.213", ["GE0/0/1"])
         db.add_all(
             [
                 _link(atn, "GE0/0/1", pe, "GigabitEthernet1/0/3", "PE-SANT01"),
-                _link(atn, "GE0/0/2", atn3, "GigabitEthernet0/0/1", "ATN-FS793"),
+                _link(atn, "GE0/0/2", atn3, "GigabitEthernet0/0/1", "ATN-ZZ905"),
                 _link(atn, "GE0/0/3", None, "Ethernet1/1", "unknown-ext"),
-                _link(atn3, "GE0/0/1", atn, "GE0/0/2", "ATN-FS792"),
+                _link(atn3, "GE0/0/1", atn, "GE0/0/2", "ATN-ZZ904"),
             ]
         )
         await db.commit()
@@ -150,10 +150,10 @@ async def test_site_tree_both_ends_degraded_link_and_unknown_neighbour(
     }
     async with fac() as db:
         result = await service.validate_site(
-            db, settings, "tv-fs792", reader=fake_reader(readings), limits=load_limits()
+            db, settings, "tv-zz904", reader=fake_reader(readings), limits=load_limits()
         )
     assert result["status"] == "WARNING"
-    atn_v = next(n for n in result["nodes"] if n["name"] == "ATN-FS792")
+    atn_v = next(n for n in result["nodes"] if n["name"] == "ATN-ZZ904")
     assert atn_v["status"] == "WARNING"
     assert atn_v["cpu_percent"] == 34.0
     by_if = {lk["local"]["interface"]: lk for lk in atn_v["links"]}

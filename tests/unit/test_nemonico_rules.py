@@ -30,16 +30,16 @@ RULES = [ACCESS, ATN, PE]
 
 def test_last_segment_for_access_devices() -> None:
     # synthetic hostnames shaped like the real convention (no company data)
-    r = nr.extract(RULES, hostname="CSG-0000-XX-LUGAR-PCS-ZM982", vendor="Ericsson", role="acceso")
-    assert (r.status, r.nemonico, r.source, r.rule) == ("ok", "ZM982", "regla", "access")
-    r = nr.extract(RULES, hostname="cab1-950b-l-cda-lugar-ta226", vendor="Huawei", role="acceso")
-    assert (r.status, r.nemonico, r.rule) == ("ok", "TA226", "atn")
-    r = nr.extract(RULES, hostname="CSG-1-ESTRM019", vendor="Ericsson")
-    assert r.nemonico == "ESTRM019"  # five letters + three digits is a valid shape
+    r = nr.extract(RULES, hostname="CSG-0000-XX-LUGAR-PCS-ZZ901", vendor="Ericsson", role="acceso")
+    assert (r.status, r.nemonico, r.source, r.rule) == ("ok", "ZZ901", "regla", "access")
+    r = nr.extract(RULES, hostname="cab1-950b-l-cda-lugar-zz906", vendor="Huawei", role="acceso")
+    assert (r.status, r.nemonico, r.rule) == ("ok", "ZZ906", "atn")
+    r = nr.extract(RULES, hostname="CSG-1-ZZTEST019", vendor="Ericsson")
+    assert r.nemonico == "ZZTEST019"  # five letters + three digits is a valid shape
 
 
 def test_a_segment_that_is_not_a_mnemonic_is_refused() -> None:
-    r = nr.extract(RULES, hostname="CSG-0000-XX-LUGAR-ZM982-PCS", vendor="Ericsson")
+    r = nr.extract(RULES, hostname="CSG-0000-XX-LUGAR-ZZ901-PCS", vendor="Ericsson")
     assert (r.status, r.nemonico) == ("invalid", None)
     assert "PCS" in r.reason
     assert (
@@ -48,47 +48,47 @@ def test_a_segment_that_is_not_a_mnemonic_is_refused() -> None:
 
 
 def test_column_beats_rules_and_column_only_rules_need_it() -> None:
-    r = nr.extract(RULES, hostname="CSG-1-AB123", vendor="Ericsson", column=" fs792 ")
-    assert (r.nemonico, r.source) == ("FS792", "columna")
-    bad = nr.extract(RULES, hostname="x-ZM982", vendor="Ericsson", column="not a code!")
+    r = nr.extract(RULES, hostname="CSG-1-AB123", vendor="Ericsson", column=" zz904 ")
+    assert (r.nemonico, r.source) == ("ZZ904", "columna")
+    bad = nr.extract(RULES, hostname="x-ZZ901", vendor="Ericsson", column="not a code!")
     assert (bad.status, bad.source) == ("invalid", "columna")  # a bad column is never replaced
     pe = nr.extract(RULES, hostname="PE-RAN-CIUDAD-001", vendor="Huawei", role="PE")
     assert (pe.status, pe.nemonico) == ("none", None)
     assert "columna" in pe.reason
     assert (
-        nr.extract(RULES, hostname="x", vendor="Huawei", role="PE", column="ESTRM019").nemonico
-        == "ESTRM019"
+        nr.extract(RULES, hostname="x", vendor="Huawei", role="PE", column="ZZTEST019").nemonico
+        == "ZZTEST019"
     )
 
 
 def test_matching_order_disabled_and_missing_rules() -> None:
     generic = rule(name="generic")
-    assert nr.extract([ACCESS, generic], hostname="a-b-ZM982", vendor="Ericsson").rule == "access"
-    assert nr.extract([ACCESS, generic], hostname="a-b-ZM982", vendor="Cisco").rule == "generic"
+    assert nr.extract([ACCESS, generic], hostname="a-b-ZZ901", vendor="Ericsson").rule == "access"
+    assert nr.extract([ACCESS, generic], hostname="a-b-ZZ901", vendor="Cisco").rule == "generic"
     off = rule(name="off", enabled=False)
-    assert nr.extract([off], hostname="a-ZM982").status == "none"
-    assert nr.extract([], hostname="a-ZM982").status == "none"
-    assert nr.extract([ACCESS], hostname="a-ZM982", vendor="Cisco").status == "none"  # no match
+    assert nr.extract([off], hostname="a-ZZ901").status == "none"
+    assert nr.extract([], hostname="a-ZZ901").status == "none"
+    assert nr.extract([ACCESS], hostname="a-ZZ901", vendor="Cisco").status == "none"  # no match
     assert nr.matches(ATN, "HUAWEI Technologies", "Acceso")  # contains, case-insensitive
     assert not nr.matches(ATN, "Huawei", "PE")
 
 
 def test_hostnames_without_the_needed_shape_do_not_invent_a_mnemonic() -> None:
-    for name in ("", "   ", None, "ZM982", "----"):
+    for name in ("", "   ", None, "ZZ901", "----"):
         assert nr.extract([ACCESS], hostname=name, vendor="Ericsson").status == "none", name
     second = rule(name="second", segment_from_end=2)
-    assert nr.extract([second], hostname="a-ZM982-PCS").nemonico == "ZM982"
-    assert nr.extract([second], hostname="ZM982-PCS").status == "none"  # too few segments
+    assert nr.extract([second], hostname="a-ZZ901-PCS").nemonico == "ZZ901"
+    assert nr.extract([second], hostname="ZZ901-PCS").status == "none"  # too few segments
     dot = rule(name="dot", separator=".")
-    assert nr.extract([dot], hostname="r1.site.zm982").nemonico == "ZM982"
+    assert nr.extract([dot], hostname="r1.site.zz901").nemonico == "ZZ901"
 
 
 def test_regex_strategy() -> None:
     rx = rule(name="rx", strategy="regex", pattern=r"^pe-(?P<pop>[a-z]+\d+)-")
-    assert nr.extract([rx], hostname="PE-ZM982-core1").nemonico == "ZM982"
+    assert nr.extract([rx], hostname="PE-ZZ901-core1").nemonico == "ZZ901"
     assert nr.extract([rx], hostname="other").status == "none"
     plain = rule(name="plain", strategy="regex", pattern=r"([a-z]{2}\d{3})$")  # first group
-    assert nr.extract([plain], hostname="router-ta226").nemonico == "TA226"
+    assert nr.extract([plain], hostname="router-zz906").nemonico == "ZZ906"
     shape = rule(name="shape", strategy="regex", pattern=r"-(\w+)$")
     assert nr.extract([shape], hostname="a-core").status == "invalid"  # "CORE" has no digits
 

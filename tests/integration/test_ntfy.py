@@ -16,7 +16,7 @@ from ztnms.core.db import create_session_factory
 from ztnms.core.models import AppSetting
 from ztnms.modules.alerting import notify, service
 
-SECRET_NAME = "nodo-secreto-FS792"
+SECRET_NAME = "nodo-secreto-ZZ904"
 
 
 class Recorder:

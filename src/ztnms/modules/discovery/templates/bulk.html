@@ -61,7 +61,7 @@
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
 <input type="hidden" name="mode" value="nodes">
     <label>Lista
-      <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,FS764,PE,-33.45,-70.66&#10;10.0.0.2,FS765,acceso">{{ form.get('list', '') }}</textarea>
+      <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,ZZ902,PE,-33.45,-70.66&#10;10.0.0.2,ZZ903,acceso">{{ form.get('list', '') }}</textarea>
     </label>
     <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(con un Excel se asignan las columnas en el paso siguiente; el archivo no se guarda)</span>
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>

@@ -28,7 +28,7 @@ def test_positional_list_without_header() -> None:
 
 
 def test_a_shorter_positional_list_uses_the_first_columns() -> None:
-    sheet = cand.sheet_from_text("10.0.0.1,pe1,FS764\n10.0.0.2,pe2,FS765\n")
+    sheet = cand.sheet_from_text("10.0.0.1,pe1,ZZ902\n10.0.0.2,pe2,ZZ903\n")
     assert sheet.columns == ["ip", "nombre", "sitio"]
 
 
@@ -51,7 +51,7 @@ def test_credentials_columns_empty_and_too_long_are_refused() -> None:
     with pytest.raises(cand.CandidateError, match="credenciales"):
         cand.sheet_from_text("ip,comunidad\n10.0.0.1,public\n")
     with pytest.raises(cand.CandidateError, match="credenciales"):
-        cand.sheet_from_text("ip_gestion,sitio,password\n10.0.0.1,FS764,x\n")
+        cand.sheet_from_text("ip_gestion,sitio,password\n10.0.0.1,ZZ902,x\n")
     with pytest.raises(cand.CandidateError, match="vacía"):
         cand.sheet_from_text("\n# nada\n")
     with pytest.raises(cand.CandidateError, match="encabezado"):
@@ -97,9 +97,9 @@ def test_a_valid_point_outside_chile_only_adds_a_note() -> None:
 
 
 def test_a_pasted_list_with_a_header_becomes_a_sheet() -> None:
-    sheet = cand.sheet_from_text("pop;lat;lon\nFS764;-33,4;-70,6\nFS765;;\n")
+    sheet = cand.sheet_from_text("pop;lat;lon\nZZ902;-33,4;-70,6\nZZ903;;\n")
     assert sheet.columns == ["pop", "lat", "lon"]
-    assert sheet.rows == [["FS764", "-33,4", "-70,6"], ["FS765", "", ""]]
+    assert sheet.rows == [["ZZ902", "-33,4", "-70,6"], ["ZZ903", "", ""]]
     assert len(sheet.sha256) == 64
     with __import__("pytest").raises(cand.CandidateError):
         cand.sheet_from_text("pop;lat;lon")  # a header and no data
@@ -125,8 +125,8 @@ def test_the_headers_of_a_pop_export_are_recognised() -> None:
 
 
 def test_pop_is_the_mnemonic_column_and_old_lists_still_parse() -> None:
-    sheet = cand.sheet_from_text("ip,pop,lat,lon\n10.0.0.1,FS764,-33.4,-70.6\n")
-    assert _as_dicts(sheet) == [{"ip": "10.0.0.1", "pop": "FS764", "lat": "-33.4", "lon": "-70.6"}]
+    sheet = cand.sheet_from_text("ip,pop,lat,lon\n10.0.0.1,ZZ902,-33.4,-70.6\n")
+    assert _as_dicts(sheet) == [{"ip": "10.0.0.1", "pop": "ZZ902", "lat": "-33.4", "lon": "-70.6"}]
     assert cand.guess_mapping(sheet.columns)["pop"] == 1
     old = cand.sheet_from_text("10.0.0.1,pe1,Sitio Norte,PE,Huawei,NE40E,\n")
     assert _as_dicts(old)[0]["sitio"] == "Sitio Norte"  # no header: the positional format

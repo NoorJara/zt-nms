@@ -3,6 +3,7 @@ the fallback to rules when the configured backend fails."""
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
@@ -199,3 +200,38 @@ def test_failing_backend_falls_back_to_rules_and_says_why(
     assert last.last_test_ok is False
     assert not re.search(KEY, str(last.last_test_error))
     run(_db(keyed, lambda db: db.execute(text("SELECT 1"))))
+
+
+def test_two_saves_at_once_never_mix_one_key_with_the_other_destination(keyed: Settings) -> None:
+    box = SecretBox(keyed.secret_key)
+
+    def form(url: str, key: str) -> backend_config.BackendInput:
+        return backend_config.BackendInput("anthropic", url, "claude-test", key, True)
+
+    async def scenario() -> tuple[str, str]:
+        engine = create_engine(keyed, pool_size=2)
+        factory = create_session_factory(engine)
+        try:
+            async with factory() as db:
+                await backend_config.save(db, box, form("https://uno.example", KEY), "a")
+                await db.commit()
+            async with factory() as first, factory() as second:
+                await backend_config.load(second)  # the second admin opened the old row
+                await backend_config.save(first, box, form("https://dos.example", KEY + "2"), "a")
+                late = asyncio.create_task(
+                    backend_config.save(second, box, form("https://uno.example", KEY + "3"), "b")
+                )
+                await asyncio.sleep(0.3)
+                assert not late.done()  # waits for the first one
+                await first.commit()
+                await late
+                await second.commit()
+            async with factory() as db:
+                row = await backend_config.load(db)
+                assert row is not None
+                assert row.secret_enc is not None
+                return row.base_url, box.decrypt(row.secret_enc)
+        finally:
+            await engine.dispose()
+
+    assert run(scenario()) == ("https://uno.example", KEY + "3")

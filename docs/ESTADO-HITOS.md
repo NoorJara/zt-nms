@@ -3,6 +3,8 @@
 Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `HANDOFF.md`, `DECISIONS.md` (ADR-042, 043,
 081, 082 y sus adendas) y `BLOQUEOS.md`. Si algo difiere, mandan esos documentos.
 
+**Porcentajes vigentes (2026-12-08): `ROADMAP.md`, «Estado vigente».**
+
 ## Resumen general
 
 - **En desarrollo, para revisión (2026-11-30, `82bbc27`):** corregidos A a D de `REVISION-ADR-091.md`; `make test` 1449 pasadas y recorrido en verde; sin versión.

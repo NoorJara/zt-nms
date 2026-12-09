@@ -34,8 +34,8 @@ async def _wipe(settings: Settings) -> None:
 def test_nemonico_rules() -> None:
     assert pops.normalize_nemonico(" zm 982 ") == "ZM-982"
     assert pops.normalize_nemonico("***") is None
-    assert pops.validate_nemonico("ZM982") == "ZM982"
-    assert pops.validate_nemonico("zm982") == "ZM982"  # case only: accepted
+    assert pops.validate_nemonico("ZZ901") == "ZZ901"
+    assert pops.validate_nemonico("zz901") == "ZZ901"  # case only: accepted
     assert pops.validate_nemonico("") is None
     for bad in ("ZM 982", "ÑANDU", "A" * 21, "ZM/982", "***"):
         with pytest.raises(pops.PopError):

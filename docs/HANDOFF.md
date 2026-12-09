@@ -7,6 +7,13 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA DE CIERRE (2026-12-08, sin migración)
+
+Orden del usuario: una sola ronda, sin preguntas intermedias. Hecho: motor de IA sin mezcla de clave y destino en guardados
+simultáneos; marca común de captura entre `.walk` y `.meta`, parada ante fallos de temporales, opciones validadas y encabezado
+`CON FALLOS`; dos textos de la regla de datos; códigos de sitio de ejemplo sustituidos por inventados (`ZZ9xx`); roadmap con
+porcentajes y límites aceptados (`ROADMAP.md`, «Estado vigente»). Resultado de la suite, Codex, `:8501` y paquete: más abajo.
+
 ## RONDA — cinco puntos de la regla de datos reales, solo documentación (`f0c3aff`, 2026-12-08)
 
 Autorizada por el usuario. **Codex** (`dist/proofs/ux/lote17/revision/codex-informe.md`): **con observaciones**; los cinco puntos

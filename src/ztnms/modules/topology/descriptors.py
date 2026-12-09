@@ -1,7 +1,7 @@
 """Links inferred from interface descriptions (ADR-041), for nodes that have no LLDP neighbours.
 
 Many devices (or whole vendors/roles) give no LLDP, but operators name their ports after what is on
-the other side ("UPLINK a ZM982"). This reads the ``alias`` / ``descr`` text of the interfaces that
+the other side ("UPLINK a ZZ901"). This reads the ``alias`` / ``descr`` text of the interfaces that
 discovery already stored (nothing is queried on the network), looks for tokens that match the
 mnemonic of a KNOWN POP (``ZTNMS_DESCRIPTOR_PATTERN``, group 1 = candidate) and records a link of
 kind ``descriptor`` with a confidence below LLDP's (kind ``transport`` when the port has radio

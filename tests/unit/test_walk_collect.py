@@ -96,6 +96,36 @@ def test_collector_does_not_write_through_a_link(tmp_path: Path) -> None:
     assert not (tmp_path / "n.walk").is_symlink()
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--branch-limit", "0"),
+        ("--level", "10.9.8.7"),
+        ("--auth", "secreto"),
+        ("--priv", "AES\nx"),
+    ],
+)
+def test_collector_rejects_what_it_would_copy_or_could_not_bound(
+    tmp_path: Path, args: tuple[str, str]
+) -> None:
+    result = _collect(tmp_path, "--solo-huawei", *args)
+    assert result.returncode != 0
+    assert not (tmp_path / "n.meta").exists()
+
+
+def test_collector_stops_when_the_answer_cannot_be_saved(tmp_path: Path) -> None:
+    cat = tmp_path / "bin" / "cat"  # the same as a full temporary disk
+    cat.parent.mkdir(exist_ok=True)
+    cat.write_text("#!/usr/bin/env bash\nexit 1\n")
+    cat.chmod(0o755)
+
+    result = _collect(tmp_path, "--solo-huawei")
+
+    assert result.returncode != 0
+    assert "captura incompleta" in result.stderr
+    assert "# total lines" not in (tmp_path / "n.meta").read_text()
+
+
 def test_collector_stops_when_it_cannot_write(tmp_path: Path) -> None:
     # the walk turns into a directory in the middle of the run
     break_it = f'rm -f "{tmp_path}/n.walk"; mkdir "{tmp_path}/n.walk"; '

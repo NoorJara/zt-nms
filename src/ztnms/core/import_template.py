@@ -12,7 +12,7 @@ from __future__ import annotations
 COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("ip_gestion", "sí", "IP con la que se monitorea el nodo (SNMP/CLI). Es la clave: no puede repetirse."),
     ("ip_safe", "no", "Segunda IP (red de administración/segura). Solo informativa por ahora."),
-    ("sitio", "sí", "Nemónico del sitio donde está el nodo (p. ej. FS764). Si no existe, se crea."),
+    ("sitio", "sí", "Nemónico del sitio donde está el nodo (p. ej. ZZ902). Si no existe, se crea."),
     ("nodo", "no", "Nombre/hostname. Si se deja vacío lo descubre el discovery."),
     ("tipo_nodo", "no", "ATN, ACSR, R6K, PE u OTRO. Informa y filtra; da el rol por defecto."),
     ("latitud", "no", "Latitud del sitio (grados decimales; -33.45 o -33,45)."),

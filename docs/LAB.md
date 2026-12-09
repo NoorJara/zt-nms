@@ -56,35 +56,35 @@ net-snmp y bash; los `.py`, solo Python 3 estándar: todo corre en un servidor s
 otros pueden escribir, un enlace preparado podría desviar la salida. Trabajar siempre en una carpeta recién creada, que solo
 tu usuario puede abrir, redirigir con `>` (no con `| tee`) y borrarla al terminar:
 ```bash
-ZT=/ruta/a/zt-nms
-cd "$(mktemp -d "$HOME/walk.XXXXXX")"    # los comandos de abajo se ejecutan aquí, con $ZT/tools/...
+ZT="/ruta/a/zt-nms"
+d="$(mktemp -d "$HOME/walk.XXXXXX")" && cd "$d" && echo "OK: $d"    # si no aparece OK, no siga
 ```
 
 **Resumen sin valores** (para saber qué columnas del perfil Huawei trae un equipo):
 ```bash
-$ZT/tools/collect_walk.sh --host 10.0.0.1 --out equipo --solo-huawei   # pide solo las 34 columnas Huawei
-python3 $ZT/tools/summarize_walk.py equipo.walk > resumen.txt
+"$ZT"/tools/collect_walk.sh --host 10.0.0.1 --out equipo --solo-huawei   # pide solo las 34 columnas Huawei
+python3 "$ZT"/tools/summarize_walk.py equipo.walk > resumen.txt
 ```
 Por cada columna: si responde, cuántas filas, tipo de dato y forma del índice. No lleva valores, textos, direcciones,
 números de índice ni nombres de archivo; sí revela cantidades (módulos, alarmas, vecinos). Compartir solo el resumen de
 una captura propia. **El resumen debe decir `Captura: completa.`**: si la recolección se interrumpió, falló al escribir o
-`equipo.meta` no es de ese `equipo.walk`, dice `INCOMPLETA`, marca cada columna y no sirve como resultado (repetir la
-captura). `responde=no` se dice únicamente cuando `equipo.meta` registra una consulta correcta sin filas; tras
+`equipo.meta` no es de ese `equipo.walk`, dice `INCOMPLETA`; si terminó pero alguna consulta falló, dice `CON FALLOS`. En
+los dos casos no sirve como resultado de las columnas marcadas (repetir la captura). `responde=no` se dice únicamente cuando `equipo.meta` registra una consulta correcta sin filas; tras
 un error, un corte por tiempo o sin registro dice `desconocido`. **No demuestra que el descubrimiento funcione** (filtros,
 escalas y umbrales dependen de los valores), no dice modelo ni versión del equipo y no sirve como grabación de pruebas.
 Después, borrar `equipo.walk` y `equipo.meta`.
 
 **1. Recolectar** (en un servidor de la red del operador; solo lectura, ramas acotadas):
 ```bash
-$ZT/tools/collect_walk.sh --list                                   # ramas que recorre y por qué
-$ZT/tools/collect_walk.sh --host 10.0.0.1 --out atn-sitio3         # v2c: pide la comunidad sin mostrarla
-$ZT/tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv --auth SHA-256 --priv AES-128
+"$ZT"/tools/collect_walk.sh --list                                   # ramas que recorre y por qué
+"$ZT"/tools/collect_walk.sh --host 10.0.0.1 --out atn-sitio3         # v2c: pide la comunidad sin mostrarla
+"$ZT"/tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv --auth SHA-256 --priv AES-128
 ```
 - Recorre: system, IF-MIB (ifTable/ifXTable), ENTITY-MIB, ENTITY-SENSOR-MIB, LLDP-MIB, MPLS-LSR/TE/LDP,
   configuración de MPLS-L3VPN y PW-STD, OSPF (general, áreas, interfaces, vecinos), BGP4 (peers), las
   columnas que lee el perfil de siete tablas Huawei (estado de entidad, ópticas, ventiladores, fuentes, alarmas
   activas, vecinos BGP por familia y pseudowires), escalar de versión ROS de Raisecom. **No** recorre: árbol completo, tablas de rutas, `bgp4PathAttrTable`, LSDB de OSPF, tabla
-  de rutas de VRF. `--extra <oid>` agrega ramas puntuales (las tablas de rutas están bloqueadas).
+  de rutas de VRF. `--extra <oid>` agrega ramas puntuales (se rechazan solo los prefijos de rutas conocidos: revise el OID antes).
 - Cuidado con el equipo: GETBULK con `--max-repetitions 10`, timeout por consulta (`--timeout 5`), tiempo
   máximo por rama (`--branch-limit 300`, deja lo obtenido) y pausa entre ramas (`--pause 2`).
 - Secretos: por variable de entorno (`ZTW_COMMUNITY`, `ZTW_AUTH_PASS`, `ZTW_PRIV_PASS`) o pregunta sin eco;
@@ -97,14 +97,14 @@ $ZT/tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level auth
 
 **2. Convertir y anonimizar** (en el mismo servidor o dentro de la red; el resultado tampoco sale):
 ```bash
-python3 $ZT/tools/walk2snmprec.py atn-sitio3.walk > atn-sitio3.snmprec
+python3 "$ZT"/tools/walk2snmprec.py atn-sitio3.walk > atn-sitio3.snmprec
 mkdir -m 700 anon
-python3 $ZT/tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
+python3 "$ZT"/tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
     -o anon/huawei-atn910-sitio3.snmprec
 ```
 La comunidad o las claves a borrar se toman de `ZTW_COMMUNITY`, `ZTW_AUTH_PASS` y `ZTW_PRIV_PASS`; cargarlas sin dejarlas
 en el historial: `read -rs ZTW_COMMUNITY; export ZTW_COMMUNITY`.
-- Reemplaza de forma **consistente** (el mismo `mapping.json` para todos los walks de la red): IPs (valores,
+- En los campos y formatos que reconoce (el resto sale igual), reemplaza de forma **consistente** (el mismo `mapping.json` para todos los walks de la red): IPs (valores,
   texto, índices de BGP/OSPF/LLDP, identificadores LDP) por 198.18.0.0/15; sysName y nombres LLDP por
   `node-NNN`; sysContact; sysLocation por `location-NNN`; ifAlias, descripciones de puertos LLDP,
   entPhysicalAlias/AssetID y descripciones de VRF por `desc-NNN`; nombres de VRF (en índices) por `vrf-NNN`;

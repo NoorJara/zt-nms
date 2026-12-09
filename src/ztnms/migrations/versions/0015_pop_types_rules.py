@@ -28,7 +28,7 @@ TYPES = [
     ("DATACENTER", "Data center", 8),
 ]
 SHAPE = (
-    "^[A-Z]{1,6}[0-9]{1,5}$"  # letters then digits: ZM982, TA226, ESTRM019 (not 'PCS', not 'CC')
+    "^[A-Z]{1,6}[0-9]{1,5}$"  # letters then digits: ZZ901, ZZ906, ZZTEST019 (not 'PCS', not 'CC')
 )
 
 

@@ -83,7 +83,7 @@ ROWS = [
     ],
     ["198.18.79.4", "CAB1-ATN-LUGAR-TXA101", "", "Huawei", "acceso", "", None, None, ""],
     ["198.18.79.5", "RTR-SIN-NEMONICO", "", "Cisco", "P", "", None, None, ""],
-    ["198.18.79.6", "CSG-0000-XX-MAL-ZM982-PCS", "", "Ericsson", "acceso", "", None, None, ""],
+    ["198.18.79.6", "CSG-0000-XX-MAL-ZZ901-PCS", "", "Ericsson", "acceso", "", None, None, ""],
     ["no-es-ip", "x", "TXA999", "Huawei", "PE", "", None, None, ""],
     ["198.18.79.1", "REPETIDA", "", "Ericsson", "acceso", "", None, None, ""],
 ]

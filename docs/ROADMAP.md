@@ -6,10 +6,78 @@ Estado: ⬜ pendiente · ◐ parcial · ✅ terminado
 > **Nota de numeración:** Claude Code mantiene su propia secuencia interna de milestones (con sub-commits).
 > Este roadmap es la referencia canónica del alcance; la implementación puede agrupar o dividir hitos.
 
-## Estado vigente (2026-12-05)
+## Estado vigente (2026-12-08): porcentajes
 
-Esta sección es el roadmap vigente. Lo que sigue («Estado verificable de M0–M16» y los hitos) describe alcance y evidencia
-histórica; si difiere, manda esta sección.
+**General: 78 % construido y probado en laboratorio** (promedio simple de M0–M18; 85 % sin contar M11, en pausa,
+y M18, sin empezar). **Validado en terreno: 0 %**: nada se ha probado en la red del operador ni contra equipos reales.
+
+Método: cada criterio vale 1 (cumplido en laboratorio), 0,5 (en parte) o 0; el porcentaje es la media del hito. «n/a» = el
+hito no depende de terreno. No mide esfuerzo ni calidad: los hallazgos abiertos están en la sección de límites.
+
+| Hito | Laboratorio | Criterios | Terreno | En parte o sin hacer | Falta para cerrarlo |
+|---|---|---|---|---|---|
+| M0 · Esqueleto y laboratorio | **100 %** | 3 de 3 | n/a | — | — |
+| M1 · SNMP e identificación | **100 %** | 3 de 3 | 0 % | — | Confirmar variantes de la red |
+| M2 · Base de MIB | **88 %** | 3,5 de 4 | n/a | MIB de fabricante (algunas no compilan) | MIB de radio y placas OptiX |
+| M3 · Discovery y catálogo | **100 %** | 3 de 3 | 0 % | — | Cobertura en equipos grandes |
+| M4 · Poller y series | **100 %** | 4 de 4 | 0 % | — | Cadencia con carga real (ver M16) |
+| M5 · Alertas y traps | **80 %** | 4 de 5 | 0 % | traps v1/v3 (diferidos) | Traps v3; recibir un trap real |
+| M6 · Interfaz de operación | **92 %** | 5,5 de 6 | 0 % | estados coherentes y móvil | Estados que difieren entre pantallas; aceptación del flujo |
+| M7 · Topología, laboratorio y empaquetado | **80 %** | 4 de 5 | 0 % | bundle del código actual; guía de dimensionamiento | Bundle nuevo; instalar en otro servidor |
+| M7b · Alcance V1 operativa (adenda) | **29 %** | 2 de 7 | 0 % | restauración interrumpida certificada; canales extra; mantenimiento; disponibilidad; traps v1/v3 | Diferido por decisión (opción A) |
+| M8 · Sitios e importación masiva | **100 %** | 5 de 5 | 0 % | — | Nombres reales |
+| M9 · Salud del NMS | **89 %** | 8 de 9 | 0 % | recursos por contenedor (excepción) | — |
+| M10 · Discovery completo y selección masiva | **88 %** | 3,5 de 4 | 0 % | discovery exhaustivo (sin QoS, ARP/MAC, LSDB) | Verificar las tablas Huawei en un equipo |
+| M11 · Perfiles de transporte (en pausa) | **33 %** | 2,3 de 7 | 0 % | MINI-LINK; OptiX/RTN; Cisco coherente; DWDM; Raisecom; categorías (1 de 3) | En pausa por tu decisión |
+| M12 · Neo4j de solo lectura | **100 %** | 4 de 4 | 0 % | — | Grafo real |
+| M13 · Ruta IP/MPLS y transporte con impacto | **50 %** | 3,5 de 7 | 0 % | LSP (sin pantalla); vista de servicio; impacto combinado; redundancia; BGP/VRF | BGP/VRF, servicio, datos MPLS |
+| M14 · Migración Zabbix/PRTG | **75 %** | 3 de 4 | 0 % | prueba de 100 hosts | Prueba de 100 hosts |
+| M15 · Anomalías, RAG y agente | **88 %** | 3,5 de 4 | 0 % | RAG (textual, sin vectores) | Corpus y eventos reales; búsqueda semántica |
+| M16 · Escala de 1.000 nodos | **50 %** | 2,5 de 5 | 0 % | caché de sesiones (solo v2c); 1.000 nodos 24 h; guía basada en eso | Ensayo de 24 h |
+| M17 · Loops L2 por traps | **62 %** | 2,5 de 4 | 0 % | mapeos por fabricante; correlación con contadores | Traps reales |
+| M18 · Afectación por tecnología | **0 %** | 0 de 3 | 0 % | modelo de cobertura; vista; criterio sitio caído | Todo |
+
+M7b es una adenda y no entra en el promedio.
+
+| Módulo | Laboratorio | Terreno | Qué es | En parte o sin hacer | Falta |
+|---|---|---|---|---|---|
+| `about` | **100 %** | 0 % | Versión, módulos y salud | — | — |
+| `snmp` | **100 %** | 0 % | Cliente SNMP | — | Equipos reales |
+| `discovery` | **70 %** | 0 % | Alta, identificación, catálogo, importación | garantía de selección en todos los caminos; alta por hostname | Límites aceptados de lotes |
+| `mibdb` | **83 %** | 0 % | Base de MIB | MIB de fabricante | MIB que no compilan |
+| `cli` | **60 %** | 0 % | SSH/Telnet de solo lectura | identidad SSH (Telnet sin ella); LLDP Raisecom (sintético); LLDP Ericsson | Parsers Raisecom y Ericsson |
+| `topology` | **75 %** | 0 % | Grafo, impacto y OSPF | impacto; LSP | Datos reales |
+| `selfhealth` | **50 %** | 0 % | Salud y autodiagnóstico | estado por módulo (evidencia a veces débil); recursos por contenedor | — |
+| `datasources` | **100 %** | 0 % | Fuentes externas (Neo4j) | — | Grafo real (SQL es solo una propuesta) |
+| `validators` | **100 %** | 0 % | Validadores declarativos | — | Reglas contra equipos reales |
+| `poller` | **75 %** | 0 % | Recolección | escala 1.000 | Ensayo de escala |
+| `alerting` | **58 %** | 0 % | Alarmas, traps y avisos | ntfy sin probar en servidor real; otros canales; mantenimiento | Canales y mantenimiento |
+| `ai` | **75 %** | 0 % | Asistente | RAG textual; API externa sin probar en vivo | Corpus real |
+| `connectors` | **0 %** | 0 % | Paquete vacío (lo cubre datasources) | sin contenido | Retirar o implementar |
+
+Fuera de los módulos: la consola SAFE (ADR-094 a 105) está probada solo con simuladores; el paquete `trapd` está vacío (el
+receptor de traps vive en `alerting`).
+
+### Límites aceptados y cerrados (2026-12-08)
+
+Decisión del usuario: se documentan y **no** se corrigen en esta etapa.
+
+| Límite | Efecto | Cómo operar |
+|---|---|---|
+| A3 | Reconfirmar un lote en marcha puede mezclar opciones y atribuirlas a otra persona | No reconfirmar un lote en marcha |
+| A4 | El evento dice «reglas de la carga» aunque las cambiara la ficha | Mirar el autor, que es correcto |
+| A5 | Con políticas superpuestas el evento no reconstruye toda la decisión | Evitar superponer políticas |
+| B3 | Varios «Probar ahora» simultáneos repiten las pruebas, sin plazo global | Un operador a la vez |
+| B5 | Muestra SNMP cortada antes de buscar credencial; v3 authPriv reintenta sin privacidad | No usar «Probar ahora» como prueba de v3 cifrado |
+| Alta | Nodos de la versión anterior en modo política aún aplican una asociación de carga sin autor | Revisar las asociaciones tras actualizar |
+| Alta | «Probar ahora» consulta con su comunidad la IP nueva de un nodo editado | Redescubrir antes de probar |
+| Selección | La limpieza de lo no elegido puede borrar selecciones antiguas; guardar la ficha sin marcas recupera categorías viejas; un OID de lote se activa en nodos «elegir después» | Revisar «Qué monitorear» tras cerrar una carga o guardar una ficha |
+| Walk | El anonimizador deja pasar datos reales | Walk y anonimizado solo dentro de la red |
+| Mapa | El valor de fábrica usa teselas públicas | Vaciar `ZTNMS_MAP_TILE_URL` |
+
+Las secciones siguientes son historia; si difieren de esta, manda esta.
+
+## Estado al 2026-12-05 (historia)
 
 ### Auditoría de autorización y autodiagnóstico (2026-12-07, `e1009ff`, migración 0044)
 
@@ -481,7 +549,7 @@ sus códigos de salida quedan en [HANDOFF](HANDOFF.md).
 - **Por nodo individual:** checkboxes como ahora, pero sobre el catálogo completo.
 - **Por vendor/familia (política):** "Para TODOS los Huawei VRP → monitorear: interfaces UP + CPU +
   memoria + ópticas DDM + MPLS LSP + BGP peers". Se aplica a nodos existentes y futuros del mismo perfil.
-- **Por POP/sitio:** "Todos los nodos del POP ZM982 → activar CPU + RAM + interfaces + ópticas".
+- **Por POP/sitio:** "Todos los nodos del POP ZZ901 → activar CPU + RAM + interfaces + ópticas".
 - **Por rol:** "Todos los PE → MPLS completo + BGP + ópticas". "Todos los acceso → interfaces + CPU".
 - **Perfil de monitoreo reutilizable:** guardar una selección como "perfil estándar PE" y aplicarlo
   con un clic a nuevos nodos o a un grupo.
@@ -648,8 +716,8 @@ la actualización masiva de M8.
 - Vista de servicio completa: VRF o pseudowire → todos los nodos IP + todos los hops TX.
 - Análisis de impacto combinado:
   * Corte de grafo IP (networkx) + corte de grafo TX (Cypher).
-  * "Si cae el enlace MW entre FS792 y ZM431, ¿qué PEs quedan sin conectividad?"
-  * "¿Tiene FS792 ruta de backup de transporte?" (paths alternativos en Neo4j).
+  * "Si cae el enlace MW entre ZZ904 y ZZ907, ¿qué PEs quedan sin conectividad?"
+  * "¿Tiene ZZ904 ruta de backup de transporte?" (paths alternativos en Neo4j).
 - Mapa de redundancia: mostrar caminos de backup en ambas capas.
 **Disponible en el grafo local.** En el detalle de un enlace LLDP registrado,
 «Buscar otro camino LLDP» excluye sus dos puertos y muestra el itinerario
@@ -881,7 +949,7 @@ registran en su propio apartado.
   vecindades LLDP guardadas, inundación, recuperación y reapertura, roles y
   auditoría. [Reproducción](LAB.md#m17--traps-de-loop-l2-en-laboratorio).
 - **Validación en red real.** Pendiente. Operación de Red revisa las señales
-  dentro de su red y entrega solo los mapeos de OID con modelo y versión
+  dentro de su red y entrega solo los mapeos de OID de definición (no los de instancia) con modelo y versión
   (sin puertos, VLAN, MAC ni vecinos reales). El criterio operativo incluye un
   incidente conocido, su recuperación y un control de broadcast normal.
 
