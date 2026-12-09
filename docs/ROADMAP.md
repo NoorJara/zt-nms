@@ -178,7 +178,7 @@ desde el reinicio de la VM del 2026-12-05: lo comprobado allí no se puede abrir
 |---|---|---|---|---|
 | Alta individual | Agregar por IP con nombre, credenciales y consola opcional | `:8501/m/discovery/nodes/new` | Hostname/FQDN; rol operador no crea credenciales ni servidor de consola; caminos API sin verificar | Recorrido tuyo y alta contra un equipo autorizado |
 | Alta masiva | CSV/Excel con vista previa y nombre; elegir por capacidad con excepciones | `:8501/m/discovery/bulk` | Grupos A, B y E; Excel no se recorrió en navegador en esta ronda | Lote de >500 nodos y catálogo grande en navegador |
-| Descubrimiento y catálogo | Identificar y ver instancias, completo o parcial | `:8501/inventory/nodes/8/catalog` | Selección entre 100 interfaces sin demostrar (se vio 64 ítems de interfaz); sin paginación | Walks reales por fabricante y un equipo grande |
+| Descubrimiento y catálogo | Identificar y ver instancias, completo o parcial | `:8501/inventory/nodes/8/catalog` | Selección entre 100 interfaces sin demostrar (se vio 64 ítems de interfaz); sin paginación | Prueba por fabricante y con un equipo grande dentro de la red del operador (sin entregar walks) |
 | Selección y primeras muestras | Elegir, confirmar y ver valor y hora | El mismo enlace | Grupos A, B y E; «error de lectura» solo con prueba unitaria; ficha con activación de un paso | Aceptación tuya y prueba por cada camino |
 | Alarmas y traps | Reglas, estados, recuperación por evidencia, reglas de traps | `:8480` (código `88d7c87`) | ADR-090 8–10, E, F, G5–G8; canales, mantenimiento y traps v1/v3 diferidos | Prueba por hallazgo y traps reales |
 | Consola SAFE | Líneas por tres flujos, identidad antes de comandos, diagnóstico con confirmación | `:8498` (rc.2, [guía](POC-0.19.0-rc.2.md)) | Grupos C y D; SSH de consola sin ensayar | Equipo y servidor de consola reales |
@@ -233,8 +233,8 @@ detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-proba
 | M7 · Topología, laboratorio y bundle | Terminado | LLDP por CLI y topología. Laboratorio interconectado `da7e521`; instalación y actualización histórica del bundle 0.12.0. | RC.2 aceptado como base limpia del piloto. Faltan candidato operativo y certificación histórica. | Alcance, destino y origen de actualización. |
 | M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en `2781eb9` y mejoras en `9996362`. [Volumen histórico](bench/import-m8.md) de 1.000 y 10.000 filas sin discovery. | Importación y asignación a escala de 500 verificadas. La última regresión completa recuperada excluyó el test de volumen. | Muestra representativa y reglas reales de nombres y sitios. |
 | M9 · Salud del NMS | Parcial | Nodo interno, métricas y alerta de atraso `939a43c`. v0.10.0 se cerró con excepciones. | Volcado concurrente corregido en `68dcf10`. Recursos por contenedor y profundidad de NOTIFY quedaron fuera. | Excepciones cerradas el 2026-11-25 (ADR-042, adenda): cola NOTIFY medida; recursos por contenedor, excepción permanente. Nada pendiente de tu parte salvo objetar la decisión. |
-| M10 · Discovery por perfil y selección masiva | Parcial (alcance V1 reducido, ADR-043) | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB y walks reales de Huawei; confirmar alcance original o reducido. | **2026-11-25:** recomendación por flota hecha; ARP/MAC, QoS y LSDB fuera de la V1; las 7 tablas Huawei se resuelven desde el texto de la MIB (`make profiles-check`); falta verificarlas con un equipo real.
-| M11 · Perfiles de transporte | En pausa por decisión de alcance | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB y muestras anonimizadas de transporte; decidir familias de la primera entrega. |
+| M10 · Discovery por perfil y selección masiva | Parcial (alcance V1 reducido, ADR-043) | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB de Huawei y resumen sin valores (el walk no se entrega); confirmar alcance original o reducido. | **2026-11-25:** recomendación por flota hecha; ARP/MAC, QoS y LSDB fuera de la V1; las 7 tablas Huawei se resuelven desde el texto de la MIB (`make profiles-check`); falta verificarlas con un equipo real.
+| M11 · Perfiles de transporte | En pausa por decisión de alcance | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB de transporte y forma de las tablas sin valores (sin walks ni muestras del equipo); decidir familias de la primera entrega. |
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
 | M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. OSPF dirigido con caminos alternativos e impacto por una adyacencia, más dependencias Neo4j por tramo, verificado con fixtures. | Verificar OSPF con datos reales, agregar soporte interárea y validar LSP, impacto de servicio combinado y redundancia. | Datos MPLS y grafo TX real con rutas conocidas; depende de M12. | **2026-11-25:** OSPF interárea y trazado de LSP hechos contra fixtures (ADR-082); BGP/VRF no construidos; ver `BLOQUEOS.md`.
 | M14 · Migración Zabbix/PRTG | Parcial | Importadores offline con vista previa, conflictos y resultados por fila. | Activación equivalente de monitoreo y paridad con 100 hosts. | Exportaciones autorizadas y equivalencias de ítems, unidades y condiciones. | **2026-11-25:** lectura por API de Zabbix y PRTG, tablas `legacy_*`, equivalencia por OID y activación (ADR-082); falta la prueba con 100 hosts reales y la elección del origen; ver `BLOQUEOS.md`.
@@ -309,8 +309,8 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
    y alcance de M7b. Construir el bundle con checksum y probar instalación
    limpia, actualización y restauración con la clave original. La evidencia
    actual corresponde al bundle histórico.
-2. **Validar transporte y Neo4j.** Obtener MIB, walks y puertos RF de
-   referencia, más un grafo de solo lectura con caminos contrastables.
+2. **Validar transporte y Neo4j.** Obtener las MIB y comprobar los puertos RF
+   de referencia dentro de la red del operador (los walks no se entregan), más un grafo de solo lectura con caminos contrastables.
    El trabajo actual se concentra en M12. Las brechas de M11 quedan registradas para una eventual reapertura.
 3. **Preparar la evolución.** La medición del poller ya conserva trabajos concurrentes. Falta
    corregir y medir la cadencia antes del benchmark de M16. La correlación combinada de M13 requiere validar los datos MPLS y M12.
@@ -556,10 +556,11 @@ software, sysDescr/sysObjectID, MIB revisada con descripción de unidades e
 índices, y la forma de las tablas correspondientes (columnas, tipos e índices),
 sin walks ni valores del equipo. Para BER/SNR/MSE,
 una lectura documentada de esa magnitud y el puerto asociado. Para ACM del
-MINI-LINK, filas reales de `xfCarrierTerminationTable` que permitan comprobar
-perfil actual, máximo seleccionado y capacidades. Para óptica coherente,
-OptiX/RTN y protección de anillo, muestras del equipo con sus tablas de
-sensores, inventario y estado. La protección requiere además una transición
+MINI-LINK, comprobar dentro de la red del operador, con las filas reales de
+`xfCarrierTerminationTable`, el perfil actual, el máximo seleccionado y las
+capacidades. Para óptica coherente, OptiX/RTN y protección de anillo, revisar
+allí mismo las tablas de sensores, inventario y estado. Ninguna fila ni muestra
+del equipo sale de esa red. La protección requiere además una transición
 identificada para verificar el evento y su recuperación.
 
 **Evidencia para una eventual reanudación de M11.** Operación de Transporte (Marcel

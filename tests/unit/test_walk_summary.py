@@ -85,6 +85,10 @@ def _meta(column: int, rows: int, status: str) -> str:
     return f"huawei {BASE}.31.1.1.1.1.{column}  {rows:>6} lines    5s  {status}\n"
 
 
+def _total(rows: int) -> str:
+    return f"# total lines: {rows}\n"
+
+
 def _column(out: str, column: int, name: str) -> str:
     return next(x for x in out.splitlines() if x.split()[:2] == [str(column), name])
 
@@ -96,6 +100,7 @@ def test_absent_is_said_only_after_a_query_that_went_well(
         _meta(5, 0, "absent")
         + _meta(7, 0, "error: Timeout: No Response from 10.9.8.7")
         + _meta(11, 1, "time-limit (partial data kept)")
+        + _total(1)
     )
     out = _run(tmp_path, "n", f".{BASE}.31.1.1.1.1.11.9 = INTEGER: 40", capsys)
     assert _column(out, 5, "cpu").endswith("responde=no filas=0")
@@ -108,7 +113,7 @@ def test_absent_is_said_only_after_a_query_that_went_well(
 def test_every_query_failing_is_still_reported(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (tmp_path / "n.meta").write_text(_meta(5, 0, "error: authentication"))
+    (tmp_path / "n.meta").write_text(_meta(5, 0, "error: authentication") + _total(0))
     out = _run(tmp_path, "n", "", capsys)
     assert _column(out, 5, "cpu").endswith("responde=desconocido filas=0 | error al consultar")
     assert "Con filas: 0; sin filas: 0; sin saber: 34." in out
@@ -122,11 +127,30 @@ def test_a_meta_that_does_not_match_proves_nothing(
         + _meta(7, 0, "errorFALSO")  # not a status
         + _meta(11, 0, "error: timeout")
         + _meta(11, 0, "absent")  # a later line does not erase the failure
+        + _total(1)
     )
     out = _run(tmp_path, "n", ".1.3.6.1.2.1.1.3.0 = 5", capsys)
     assert _column(out, 5, "cpu").endswith("filas=0 | el .meta no concuerda con el walk")
     assert _column(out, 7, "mem").endswith("no hay registro de la consulta")
     assert _column(out, 11, "temp").endswith("error al consultar")
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        "",  # interrupted before the end
+        "# total lines: 3\n",  # of another capture
+        "# total lines: 1\nhuawei 1.2 0 lines 1s ok\n",  # the total is not the last line
+    ],
+)
+def test_an_unfinished_capture_is_never_taken_as_complete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], end: str
+) -> None:
+    (tmp_path / "n.meta").write_text(_meta(5, 1, "ok") + _meta(7, 0, "absent") + end)
+    out = _run(tmp_path, "n", f".{BASE}.31.1.1.1.1.5.9 = INTEGER: 40", capsys)
+    assert "Captura: INCOMPLETA" in out
+    assert _column(out, 5, "cpu").endswith("conteo sin comprobar: captura incompleta")
+    assert _column(out, 7, "mem").endswith("responde=desconocido filas=0 | captura incompleta")
 
 
 def test_snmprec_input_and_bad_input(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

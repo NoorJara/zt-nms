@@ -22,23 +22,33 @@ hay `vrp`, `ios`, `iosxe`, `iosxr`, `raisecom`, `raisecom-ros`, `ericsson-ipos`,
 Herramientas en `tools/` (prioridad Huawei ATN/CX, que no tienen grabación pública). `collect_walk.sh` solo necesita
 net-snmp y bash; los `.py`, solo Python 3 estándar: todo corre en un servidor sin internet.
 
+**Antes de recolectar: carpeta nueva y privada.** Las herramientas escriben por nombre de archivo; en una carpeta donde
+otros pueden escribir, un enlace preparado podría desviar la salida. Trabajar siempre en una carpeta recién creada, que solo
+tu usuario puede abrir, redirigir con `>` (no con `| tee`) y borrarla al terminar:
+```bash
+ZT=/ruta/a/zt-nms
+cd "$(mktemp -d "$HOME/walk.XXXXXX")"    # los comandos de abajo se ejecutan aquí, con $ZT/tools/...
+```
+
 **Resumen sin valores** (para saber qué columnas del perfil Huawei trae un equipo):
 ```bash
-tools/collect_walk.sh --host 10.0.0.1 --out equipo --solo-huawei   # solo las 34 columnas Huawei llegan al disco
-python3 tools/summarize_walk.py equipo.walk > resumen.txt
+$ZT/tools/collect_walk.sh --host 10.0.0.1 --out equipo --solo-huawei   # pide solo las 34 columnas Huawei
+python3 $ZT/tools/summarize_walk.py equipo.walk > resumen.txt
 ```
 Por cada columna: si responde, cuántas filas, tipo de dato y forma del índice. No lleva valores, textos, direcciones,
 números de índice ni nombres de archivo; sí revela cantidades (módulos, alarmas, vecinos). Compartir solo el resumen de
-una captura propia. `responde=no` se dice únicamente cuando `equipo.meta` registra una consulta correcta sin filas; tras
+una captura propia. **El resumen debe decir `Captura: completa.`**: si la recolección se interrumpió, falló al escribir o
+`equipo.meta` no es de ese `equipo.walk`, dice `INCOMPLETA`, marca cada columna y no sirve como resultado (repetir la
+captura). `responde=no` se dice únicamente cuando `equipo.meta` registra una consulta correcta sin filas; tras
 un error, un corte por tiempo o sin registro dice `desconocido`. **No demuestra que el descubrimiento funcione** (filtros,
 escalas y umbrales dependen de los valores), no dice modelo ni versión del equipo y no sirve como grabación de pruebas.
 Después, borrar `equipo.walk` y `equipo.meta`.
 
 **1. Recolectar** (en un servidor de la red del operador; solo lectura, ramas acotadas):
 ```bash
-tools/collect_walk.sh --list                                   # ramas que recorre y por qué
-tools/collect_walk.sh --host 10.0.0.1 --out atn-sitio3         # v2c: pide la comunidad sin mostrarla
-tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv --auth SHA-256 --priv AES-128
+$ZT/tools/collect_walk.sh --list                                   # ramas que recorre y por qué
+$ZT/tools/collect_walk.sh --host 10.0.0.1 --out atn-sitio3         # v2c: pide la comunidad sin mostrarla
+$ZT/tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv --auth SHA-256 --priv AES-128
 ```
 - Recorre: system, IF-MIB (ifTable/ifXTable), ENTITY-MIB, ENTITY-SENSOR-MIB, LLDP-MIB, MPLS-LSR/TE/LDP,
   configuración de MPLS-L3VPN y PW-STD, OSPF (general, áreas, interfaces, vecinos), BGP4 (peers), las
@@ -51,12 +61,15 @@ tools/collect_walk.sh --host 10.0.0.1 --out pe1 -v 3 --user ops --level authPriv
   van a un `snmp.conf` temporal (600) que se borra: nunca en la línea de comandos (`ps`) ni en la salida.
 - Salida: `<out>.walk` (OIDs numéricos, textos en hex, sin pérdida) y `<out>.meta` (ramas, filas, tiempos y tipo de
   error: `timeout`, `authentication` o `rc=N`). El mensaje de net-snmp, que nombra el equipo, solo se muestra en
-  pantalla. Ambos quedan legibles solo por tu usuario; también el `.snmprec`, la salida anonimizada, el mapa y el informe.
+  pantalla. Ambos se crean de nuevo (se borran los de una corrida anterior con el mismo `--out`) y quedan legibles solo
+  por tu usuario; si no se pueden proteger o escribir, la recolección se detiene. El `.snmprec`, la salida anonimizada, el
+  mapa y el informe también quedan privados; el conversor no escribe nada en un archivo que no pueda proteger.
 
 **2. Convertir y anonimizar** (en el mismo servidor o dentro de la red; el resultado tampoco sale):
 ```bash
-python3 tools/walk2snmprec.py atn-sitio3.walk > atn-sitio3.snmprec
-python3 tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
+python3 $ZT/tools/walk2snmprec.py atn-sitio3.walk > atn-sitio3.snmprec
+mkdir -m 700 anon
+python3 $ZT/tools/anonymize_walk.py atn-sitio3.snmprec --map mapping.json \
     -o anon/huawei-atn910-sitio3.snmprec
 ```
 La comunidad o las claves a borrar se toman de `ZTW_COMMUNITY`, `ZTW_AUTH_PASS` y `ZTW_PRIV_PASS`; cargarlas sin dejarlas
@@ -425,7 +438,7 @@ No use el puerto 8480 para cargar datos de este ejercicio.
 | M3/M10 · Discovery y selección | Completo, parcial, fallido y primera muestra posterior a activación. Reintento sin nuevos ítems. | Recorridos anteriores `diagnostics`, `workflow` y topología | El parcial reproducible usa el límite de 12 PDUs en la base temporal del verificador. |
 | M4/M5/M7 · Grafo, alertas y recuperación | 7 enlaces, 5 recíprocos y 2 unilaterales, 1 nodo aislado. L2 DOWN/UP actualiza muestras, alertas y vecinos sin duplicarlos. | Recorrido L2 anterior, con muestras y alertas del simulador | Ensayar solo con el simulador reservado. Registrar aparte un trap UDP de equipo real. |
 | M13 · Camino alternativo LLDP | Con L2 disponible, perdido y recuperado, mostrar L1 + L3 y conservar los IDs LLDP. | Chromium en la demo, puerto 8496. Detalle LLDP y SNMP en vivo de ambos extremos. | La continuidad de un servicio requiere pruebas de tráfico y evidencia MPLS y de transporte. |
-| M11/M12 · Transporte | Evidencia RF por puerto y camino Neo4j con mapa de esquema | 35 pruebas dirigidas sobre `9aa5ee1`, grafo y casos RF ficticios | Walks RF y esquema y caminos del grafo real. |
+| M11/M12 · Transporte | Evidencia RF por puerto y camino Neo4j con mapa de esquema | 35 pruebas dirigidas sobre `9aa5ee1`, grafo y casos RF ficticios | Walks RF (examinados solo dentro de la red del operador, no se entregan) y esquema y caminos del grafo real. |
 
 ### Demostración operativa aislada
 

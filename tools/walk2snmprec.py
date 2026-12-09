@@ -5,7 +5,8 @@ Python 3 standard library only (runs on a server without internet). Expects nume
 strings (``snmpbulkwalk -On -Ox -Oe -Ot -OU``); continuation lines of long Hex-STRINGs are joined.
 
 The output holds the real data of the device: it stays inside the operator's network. When it is
-redirected to a file, that file is made readable by its owner only.
+redirected to a file, that file is made readable by its owner only; if that cannot be done, nothing
+is written and the exit code is 1. Through a pipe (``| tee``) the permissions are not controlled.
 
     python3 tools/walk2snmprec.py node.walk > node.snmprec
 """
@@ -118,6 +119,8 @@ def _keep_private(fd: int) -> None:
     """``> file`` follows the shell umask: close that file to others before writing real data."""
     if stat.S_ISREG(os.fstat(fd).st_mode):
         os.fchmod(fd, 0o600)
+        if stat.S_IMODE(os.fstat(fd).st_mode) & 0o077:  # a filesystem may ignore the change
+            raise PermissionError("mode not applied")
 
 
 def main(argv: list[str]) -> int:
@@ -129,8 +132,14 @@ def main(argv: list[str]) -> int:
     try:
         _keep_private(sys.stdout.fileno())
     except OSError:
-        print("no se pudo restringir el archivo de salida; revise sus permisos", file=sys.stderr)
-    sys.stdout.write("\n".join(records) + ("\n" if records else ""))
+        print("no se pudo proteger el archivo de salida: no se escribió nada", file=sys.stderr)
+        return 1
+    try:
+        sys.stdout.write("\n".join(records) + ("\n" if records else ""))
+        sys.stdout.flush()
+    except OSError:
+        print("no se pudo escribir la salida completa: no la use", file=sys.stderr)
+        return 1
     print(f"{len(records)} records", file=sys.stderr)
     return 0
 

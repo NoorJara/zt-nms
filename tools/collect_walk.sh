@@ -20,7 +20,8 @@
 # Secrets are never passed on the command line (they would show in `ps`): they are read from the
 # environment (ZTW_COMMUNITY, ZTW_AUTH_PASS, ZTW_PRIV_PASS) or asked interactively, and written to a
 # temporary snmp.conf (mode 600) that is deleted at the end. They never reach the output files.
-# The output files are readable by your user only. A failed query is recorded in <out>.meta as a
+# The output files are created anew, readable by your user only (an earlier <out>.walk/.meta is deleted);
+# if one cannot be protected or written the run stops. Work in a new private folder (docs/LAB.md). A failed query is recorded in <out>.meta as a
 # kind of error (timeout, authentication, other); the net-snmp message, which names the device, is
 # shown on the terminal only.
 #
@@ -98,7 +99,7 @@ TIMEOUT=5 RETRIES=1 BRANCH_LIMIT=300 PAUSE=2 MAXREP=10
 EXTRA=()
 ONLY_HUAWEI=0 LIST=0
 
-usage() { sed -n '2,32p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,33p' "$0"; exit "${1:-0}"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
@@ -187,9 +188,12 @@ chmod 600 "$CONF_DIR/snmp.conf"
 
 export SNMPCONFPATH="$CONF_DIR" SNMP_PERSISTENT_DIR="$CONF_DIR" MIBS=""
 WALK="$OUT.walk" META="$OUT.meta"
-: > "$WALK"
-: > "$META"
-chmod 600 "$WALK" "$META"  # files left by an earlier run keep their mode otherwise
+# never write through what is already there (a file of an earlier run, a link): remove and create
+rm -f -- "$META" "$WALK" || die "no se pudo reemplazar $WALK o $META"
+for f in "$WALK" "$META"; do
+  (set -C; : > "$f") || die "no se pudo crear $f"
+  [[ "$(stat -c %a -- "$f")" == 600 ]] || die "no se pudo proteger $f: use una carpeta propia (docs/LAB.md)"
+done
 {
   echo "# zt-nms collect_walk $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "# net-snmp $(snmpbulkwalk --version 2>&1 | head -1)"
@@ -225,8 +229,13 @@ for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
     echo "  detalle (solo en pantalla): $(head -c 200 "$CONF_DIR/branch.err" | tr '\n' ' ')" >&2
   fi
   # Absent branches answer "No Such Object/Instance": not an error, just nothing to keep.
-  grep -v -E ' = No (Such (Object|Instance)|more variables)' "$tmp" >> "$WALK" || true
-  lines=$(grep -E '^\.' "$tmp" | grep -c -v -E ' = No (Such (Object|Instance)|more variables)' || true)
+  kept="$CONF_DIR/branch.kept"
+  # grep: 1 means "nothing to keep"; anything above is a failure to read or write
+  grep_rc=0
+  grep -v -E ' = No (Such (Object|Instance)|more variables)' "$tmp" > "$kept" || grep_rc=$?
+  [[ $grep_rc -le 1 ]] || die "no se pudo filtrar la respuesta: captura incompleta"
+  cat -- "$kept" >> "$WALK" || die "no se pudo escribir $WALK: captura incompleta"
+  lines=$(grep -c -E '^\.' "$kept" || true)
   # "absent" only when the query itself went well: an error or a cut says nothing about the device
   if [[ "$status" == ok && "$lines" -eq 0 ]]; then
     status=absent

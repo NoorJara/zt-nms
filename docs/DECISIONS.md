@@ -2136,3 +2136,8 @@ Segunda ronda (mismo día): `.walk`, `.meta`, `.snmprec`, salida anonimizada, ma
 dueño; el `.meta` guarda el tipo de error y no el mensaje; `--solo-huawei` recolecta únicamente las columnas del perfil; y
 el resumen solo dice «no responde» tras una consulta correcta sin filas (si no, «desconocido»).
 
+
+Tercera ronda (mismo día): el resumen solo da por completa una captura cuyo `.meta` termina en el total del recolector y ese
+total coincide con las filas del `.walk`; el recolector crea sus archivos de nuevo y se detiene si no puede protegerlos o
+escribirlos; el conversor no escribe en un archivo que no pueda proteger. Los enlaces en carpetas ajenas no se resuelven en
+código: la guía exige una carpeta nueva y privada.

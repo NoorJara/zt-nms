@@ -13,6 +13,7 @@ from tests.walk_tools import TOOLS, load
 
 anon = load("anonymize_walk")
 summary = load("summarize_walk")
+w2s = load("walk2snmprec")
 
 BASE = "1.3.6.1.4.1.2011.5.25.31.1.1"
 HOST = "198.18.55.7"
@@ -37,17 +38,18 @@ def _mode(path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
 
-def _collect(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    fake = tmp_path / "bin" / "snmpbulkwalk"
-    fake.parent.mkdir(exist_ok=True)
-    fake.write_text(FAKE)
-    fake.chmod(0o755)
+def _collect(tmp_path: Path, *args: str, fake: str = FAKE) -> subprocess.CompletedProcess[str]:
+    client = tmp_path / "bin" / "snmpbulkwalk"
+    client.parent.mkdir(exist_ok=True)
+    client.write_text(fake)
+    client.chmod(0o755)
     bash = shutil.which("bash")
     assert bash is not None
+    path = f"{client.parent}:{os.environ['PATH']}"
     return subprocess.run(  # noqa: S603 - our own script and a fake client
         [bash, str(TOOLS / "collect_walk.sh"), "--host", HOST, "--out", str(tmp_path / "n"),
          "--pause", "0", "--branch-limit", "1", *args],
-        env={**os.environ, "PATH": f"{fake.parent}:{os.environ['PATH']}", "ZTW_COMMUNITY": SECRET},
+        env={**os.environ, "PATH": path, "ZTW_COMMUNITY": SECRET},
         capture_output=True,
         text=True,
         timeout=60,
@@ -79,6 +81,47 @@ def test_statuses_without_the_device_address_and_private_files(tmp_path: Path) -
     assert HOST in result.stderr  # the operator still sees the detail on screen
     assert _mode(tmp_path / "n.walk") == 0o600
     assert _mode(tmp_path / "n.meta") == 0o600
+    walk = (tmp_path / "n.walk").read_text().splitlines()
+    assert summary.finished(tmp_path / "n.meta", walk)
+
+
+def test_collector_does_not_write_through_a_link(tmp_path: Path) -> None:
+    other = tmp_path / "ajeno"
+    other.write_text("intacto")
+    (tmp_path / "n.walk").symlink_to(other)
+    os.link(other, tmp_path / "n.meta")
+
+    assert _collect(tmp_path, "--solo-huawei").returncode == 0
+    assert other.read_text() == "intacto"
+    assert not (tmp_path / "n.walk").is_symlink()
+
+
+def test_collector_stops_when_it_cannot_write(tmp_path: Path) -> None:
+    # the walk turns into a directory in the middle of the run
+    break_it = f'rm -f "{tmp_path}/n.walk"; mkdir "{tmp_path}/n.walk"; '
+    result = _collect(
+        tmp_path, "--solo-huawei", fake=FAKE.replace('case "$oid"', break_it + 'case "$oid"')
+    )
+
+    assert result.returncode != 0
+    assert "captura incompleta" in result.stderr
+    assert "# total lines" not in (tmp_path / "n.meta").read_text()
+
+
+def test_converter_writes_nothing_if_it_cannot_protect_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    walk = tmp_path / "n.walk"
+    walk.write_text(".1.3.6.1.2.1.1.5.0 = Hex-STRING: 50 45 2D 31\n")
+
+    def refuse(fd: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(w2s, "_keep_private", refuse)
+    assert w2s.main(["walk2snmprec", str(walk)]) == 1
+    captured = capfd.readouterr()
+    assert captured.out == ""
+    assert "no se escribió nada" in captured.err
 
 
 def test_only_huawei_asks_for_nothing_else(tmp_path: Path) -> None:

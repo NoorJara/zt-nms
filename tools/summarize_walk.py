@@ -5,9 +5,11 @@ Python 3 standard library only, no network (runs on the operator's server).
 
     python3 tools/summarize_walk.py node.walk > resumen.txt
 
-Input: the ``.walk`` of tools/collect_walk.sh (or a ``.snmprec``). ``responde=no`` is said only
-when ``<name>.meta``, next to ``<name>.walk``, records that the query went well and found nothing;
-after an error, a time limit or without that record the answer is ``responde=desconocido``.
+Input: the ``.walk`` of tools/collect_walk.sh (or a ``.snmprec``). Counts are taken as complete only
+when ``<name>.meta``, next to ``<name>.walk``, ends with the collector's total and that total is the
+number of rows of the walk; otherwise every column is marked. ``responde=no`` is said only when, in
+a complete capture, the query went well and found nothing; after an error, a time limit or without
+that record the answer is ``responde=desconocido``.
 
 For each column: whether it answered, its rows, their data type and the shape of their index. It
 does not show that discovery works: filters, scales and thresholds depend on the values.
@@ -100,12 +102,17 @@ CUT = {
     "error": ("error al consultar", "conteo parcial: error al consultar"),
 }
 NO_RECORD = "no hay registro de la consulta"
+# unfinished capture: (note of a column with rows, why a column without rows is unknown)
+UNFINISHED = ("conteo sin comprobar: captura incompleta", "captura incompleta")
+COMPLETE_LINE = "Captura: completa."
+UNFINISHED_LINE = "Captura: INCOMPLETA o sin comprobar; los conteos no valen como resultado."
 MISMATCH = "el .meta no concuerda con el walk"
 
 OID_RE = re.compile(r"\d+(\.\d+)+")
 WALK_RE = re.compile(r"^\.?(\d+(?:\.\d+)+) = (.*)$")
 TYPED_RE = re.compile(r"^([A-Za-z][\w -]*?):(.*)$", re.DOTALL)
 SKIP_RE = re.compile(r"^No (Such (Object|Instance)|more variables)")
+TOTAL_RE = re.compile(r"^# total lines: (\d{1,9})$")
 META_RE = re.compile(
     r"^\S+\s+([\d.]+)\s+(\d{1,9}) lines\s+\d+s\s+(ok|absent|time-limit|error)(?=$|[ :])"
 )
@@ -215,8 +222,20 @@ def meta_status(path: Path) -> dict[str, tuple[str, int]]:
     return out
 
 
-def verdict(rows: int, record: tuple[str, int] | None) -> tuple[str, str]:
+def finished(meta: Path, lines: list[str]) -> bool:
+    """The .meta ends with the collector's total and the walk holds exactly that many rows."""
+    last = meta.read_text(encoding="utf-8", errors="replace").splitlines()[-1:]
+    match = TOTAL_RE.match(last[0]) if last else None
+    if not match:
+        return False
+    found = (WALK_RE.match(line.rstrip("\r\n")) for line in lines)
+    return int(match.group(1)) == sum(1 for m in found if m and not SKIP_RE.match(m.group(2)))
+
+
+def verdict(rows: int, record: tuple[str, int] | None, complete: bool = True) -> tuple[str, str]:
     """(answer, note) of a column; both are fixed phrases."""
+    if not complete:
+        return ("sí", UNFINISHED[0]) if rows else ("desconocido", UNFINISHED[1])
     word, seen = record or ("", 0)
     if word in CUT:
         unknown, partial = CUT[word]
@@ -232,12 +251,13 @@ def _tally(counter: Counter[str]) -> str:
     return ", ".join(f"{name} x{n}" for name, n in sorted(counter.items()))
 
 
-def summarize(records: dict[str, str], status: dict[str, tuple[str, int]]) -> str:
+def summarize(records: dict[str, str], status: dict[str, tuple[str, int]], complete: bool) -> str:
     out = [
         "zt-nms: resumen estructural del perfil Huawei (sin valores del equipo)",
         "Solo nombres del perfil, conteos de filas, tipos de dato y formas de índice.",
         "Léalo antes de enviarlo. El walk del que sale SÍ tiene datos reales: no lo comparta.",
         "Dice qué columnas traen filas; no demuestra que el descubrimiento funcione.",
+        COMPLETE_LINE if complete else UNFINISHED_LINE,
     ]
     answers: Counter[str] = Counter()
     for table, entry, form, columns in TABLES:
@@ -251,7 +271,7 @@ def summarize(records: dict[str, str], status: dict[str, tuple[str, int]]) -> st
                     types[kind] += 1
                     shapes[shape(form, [int(a) for a in oid[len(prefix) + 1 :].split(".")])] += 1
             rows = sum(types.values())
-            answer, note = verdict(rows, status.get(prefix))
+            answer, note = verdict(rows, status.get(prefix), complete)
             answers[answer] += 1
             line = f"  {column:>2} {name:<13} responde={answer} filas={rows}"
             if rows:
@@ -273,14 +293,17 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         source = Path(argv[1])
-        records = read(source.read_text(encoding="utf-8", errors="replace").splitlines())
+        lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+        records = read(lines)
         meta = source.with_suffix(".meta")
-        status = meta_status(meta) if source.suffix == ".walk" and meta.exists() else {}
+        recorded = source.suffix == ".walk" and meta.exists()
+        status = meta_status(meta) if recorded else {}
+        complete = recorded and finished(meta, lines)
         columns = {f"{entry}.{c}" for _, entry, _, names in TABLES for c in names}
         if not records and not columns & status.keys():  # every query failing is still a result
             print("la entrada no tiene registros SNMP: no se generó el resumen", file=sys.stderr)
             return 1
-        sys.stdout.write(summarize(records, status))
+        sys.stdout.write(summarize(records, status, complete))
     except Exception as exc:  # a traceback or message could quote real data
         print(f"no se pudo generar el resumen ({type(exc).__name__})", file=sys.stderr)
         return 1

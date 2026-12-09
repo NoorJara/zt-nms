@@ -2,8 +2,9 @@
 
 Todo lo demás del ROADMAP se resolvió o tiene una decisión documentada (ver ADR-042, 043, 081 y sus adendas, y
 `ESTADO-HITOS.md`). Esto es lo que **no se puede avanzar sin material que solo tú tienes**. Para cada punto: qué falta,
-en qué forma entregarlo y qué se desbloquea. Los datos reales de la empresa no entran al repo: entrégalos anonimizados
-y fuera de git (CLAUDE.md, «Datos de empresa»).
+en qué forma entregarlo y qué se desbloquea. Los datos reales de la empresa no entran al repo ni a git (CLAUDE.md,
+«Datos de empresa»). Lo que se pueda entregar va anonimizado; **los walks de equipos reales no se entregan, tampoco
+anonimizados** (`LAB.md`).
 
 ## M12 · Neo4j real
 Código terminado contra el grafo ficticio (`zt-lab-neo4j`). Necesito:
