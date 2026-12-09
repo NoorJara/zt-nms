@@ -7,6 +7,14 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA — cinco puntos de la regla de datos reales, solo documentación (`f0c3aff`, 2026-12-08)
+
+Autorizada por el usuario. **Codex** (`dist/proofs/ux/lote17/revision/codex-informe.md`): **con observaciones**; los cinco puntos
+quedan resueltos salvo uno en parte. Sin corregir (se propuso cerrar el tema):
+- **Media:** `ROADMAP.md` (M17, «mapeos de OID») no repite que son los OID de definición, no los de instancia.
+- **Media:** `CIERRE-V1.md` ofrece Telegram, Teams, SMTP y webhooks sin exigir destino interno para probar con eventos reales.
+- Límite: el valor de fábrica de `ZTNMS_MAP_TILE_URL` sigue siendo el mapa público (`.env.example`, sin cambiar).
+
 ## RONDA — segunda corrección de la regla de datos reales, solo documentación (`5646de4`, 2026-12-08)
 
 Autorizada por el usuario; incluye el riesgo de reconocimiento aceptado. **Codex** (`dist/proofs/ux/lote16/revision/codex-informe.md`):
