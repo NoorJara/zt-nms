@@ -7,6 +7,22 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RESULTADO DE LA RONDA `e51ebda` (2026-12-09, migración 0045)
+
+- Corregidos los tres medios de `b4eff60`: generación por fuente (ADR-109), bloqueo exclusivo solo al escribir y «conflicto» en el
+  resumen. Suite: **1808 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`lote24`).
+- **PostgreSQL de revisión:** `zt-review-db` (sin red, socket) y `zt-review-neo4j` (sin red). El sandbox de Codex no puede abrir ningún
+  socket; las pruebas las lanzó un ejecutor externo (`lote24/ejecutor.py`) en un contenedor sin ruta hacia fuera, a pedido de Codex.
+  Codex corrió con `workspace-write` (solo la copia desechable), no `read-only`.
+- **Codex (`lote24/revision/codex-informe.md`), con ejecución real: laboratorio aprobado con observaciones; equipos reales NO.**
+  54 pruebas pedidas pasan; reproducciones propias 3 pasan y 2 fallan. Interbloqueo **cerrado**, A→B→A **cerrado**, resumen **parcial**.
+- **Abiertos, sin corregir (no se abre otra ronda sin orden del usuario):**
+  1. **Media, regresión de esta ronda:** `sync.py` ya no comprueba la generación entre la prueba de conexión y el snapshot: si la
+     dirección cambia durante la prueba, el snapshot consulta la dirección anterior con la credencial anterior (la respuesta se descarta).
+  2. **Parcial (resumen):** con captura incompleta, una fila de la rama padre sigue saliendo «responde=sí» (encabezado «INCOMPLETA»).
+  3. Sin verificar: actualización desde 0044 con fuentes preexistentes (solo inspeccionada por Codex).
+  Siguen los tres bajos de `b4eff60` y los límites aceptados.
+
 ## RESULTADO DE LA RONDA `b4eff60` (2026-12-09)
 
 - Suite: **1804 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`lote23`). `:8501` en `b4eff60`.
