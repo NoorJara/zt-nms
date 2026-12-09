@@ -7,6 +7,21 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RESULTADO DE LA RONDA `04605be` (2026-12-09)
+
+- Suite: **1795 pasadas, 0 fallidas, 7 omitidas, 7 excluidas** (`lote22`). `:8501` en `04605be`.
+- **Codex (`lote22/revision/codex-informe.md`): laboratorio aprobado con observaciones; equipos reales NO aprobada.** Ejecutó 89 pruebas
+  unitarias (resumen, recolector, fuentes) y cargó el driver de Neo4j; no ejecutó integración, PostgreSQL, Neo4j ni navegador.
+- **Abiertos, sin corregir (decisión del usuario: no abrir otra ronda sin su orden):**
+  - **C-03.1 (media):** el cotejo por rama omite las columnas del perfil: mover una fila de una columna a otra sección deja «completa».
+  - **C-03.2 (baja):** truncar el valor de la última fila (`INTEGER: 1` → `INTEGER:`) deja «completa».
+  - **C-04.1 (media):** la auditoría toma el estado «antes» antes de bloquear la fila; con ediciones concurrentes puede atribuir mal.
+  - **C-04.2 (media):** un borrado entre la carga y el guardado, o dos altas con el mismo nombre, dan 500.
+  - **C-04.3 (media):** al cambiar la URI se conservan estado y caché del servidor anterior; una prueba iniciada antes puede dejar la nueva
+    URI «conectada» con la respuesta del servidor anterior.
+  - Límites aceptados por decisión: `bolt://` sin TLS (revisar antes de conectar a un Neo4j o equipo real), falsificación coherente
+    de walk y .meta, grafía de `ZTNMS_SECRET_KEY` (ROADMAP, «Límites aceptados»).
+
 ## RONDA DE LAS CUATRO MEDIAS DE C-03 Y C-04 (2026-12-09, sin migración)
 
 - **Orden del usuario:** corregir las medias; `bolt://` sin TLS **no se corrige**: queda documentado como límite del laboratorio
