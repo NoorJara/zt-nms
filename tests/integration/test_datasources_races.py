@@ -194,3 +194,110 @@ async def test_a_test_started_before_the_change_cannot_mark_the_new_address_conn
         assert src.uri == NEW
         assert src.last_status == "never"
         assert src.last_sync_summary == {}
+
+
+async def test_a_to_b_to_a_does_not_bring_an_old_answer_back(
+    settings: Settings, factory: Any
+) -> None:
+    box = SecretBox(settings.secret_key)
+    sid = await _make(factory)
+
+    async def fetch() -> dict[str, str]:  # the address goes to NEW and back to OLD meanwhile
+        for uri in (NEW, OLD):
+            async with factory() as other:
+                row = await other.get(DataSource, sid)
+                assert row is not None
+                await service.save(other, box, _data(uri, secret="clave"), source=row)
+                await other.commit()
+        return {"servidor": "de antes de los dos cambios"}
+
+    async with factory() as db:
+        src = await db.get(DataSource, sid)
+        assert src is not None
+        answer = await cache.get(db, src, "k", fetch)
+    assert answer.state == "unavailable"
+    assert answer.error == cache.CHANGED
+    async with factory() as db:
+        src = await db.get(DataSource, sid)
+        assert src is not None
+        assert src.uri == OLD  # the address is the same as at the start...
+        assert src.generation == 2  # ...but it is not the same generation
+        assert await cache.count(db, sid) == 0
+
+
+async def test_two_operations_on_one_source_at_once_do_not_deadlock(
+    settings: Settings, factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    box = SecretBox(settings.secret_key)
+    sid = await _make(factory)
+
+    async def ok_test(_box: SecretBox, _source: DataSource) -> TestOutcome:
+        await asyncio.sleep(0.05)
+        return TestOutcome(True, version="1", counts={})
+
+    monkeypatch.setattr(service, "test_source", ok_test)
+
+    async def one() -> dict[str, Any]:
+        async with factory() as db:
+            src = await db.get(DataSource, sid)
+            assert src is not None
+            summary = await sync.sync_source(db, box, src)
+            await db.commit()
+            return summary
+
+    async def read() -> Any:  # a page reading a key and updating the state at the same time
+        async with factory() as db:
+            src = await db.get(DataSource, sid)
+            assert src is not None
+
+            async def fetch() -> dict[str, str]:
+                await asyncio.sleep(0.05)
+                return {"a": "b"}
+
+            return await cache.get(db, src, "k", fetch, force=True)
+
+    results = await asyncio.wait_for(
+        asyncio.gather(one(), one(), read(), read(), return_exceptions=True), timeout=60
+    )
+    assert not [r for r in results if isinstance(r, BaseException)], results
+
+
+async def test_a_sync_does_not_hold_the_row_while_it_waits_for_the_remote_snapshot(
+    settings: Settings, factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    box = SecretBox(settings.secret_key)
+    sid = await _make(factory)
+    edited = asyncio.Event()
+
+    async def ok_test(_box: SecretBox, _source: DataSource) -> TestOutcome:
+        return TestOutcome(True, version="1", counts={})
+
+    async def slow_snapshot(*_a: Any, **_k: Any) -> dict[str, Any]:
+        # the remote queries are running: an edit must go through now, not wait for the sync
+        async with factory() as other:
+            row = await other.get(DataSource, sid)
+            assert row is not None
+            await asyncio.wait_for(
+                service.save(other, box, _data(NEW, secret="clave"), source=row), timeout=10
+            )
+            await other.commit()
+        edited.set()
+        return {"stored": 1}
+
+    from ztnms.modules.datasources import transport
+
+    monkeypatch.setattr(service, "test_source", ok_test)
+    monkeypatch.setattr(transport, "snapshot", slow_snapshot)
+    async with factory() as db:
+        src = await db.get(DataSource, sid)
+        assert src is not None
+        summary = await sync.sync_source(db, box, src)
+        await db.commit()
+    assert edited.is_set()
+    assert summary == {"ok": False, "error": cache.CHANGED}
+    async with factory() as db:
+        src = await db.get(DataSource, sid)
+        assert src is not None
+        assert src.uri == NEW
+        assert src.last_status == "never"
+        assert src.last_sync_summary == {}

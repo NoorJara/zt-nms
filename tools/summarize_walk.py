@@ -326,7 +326,7 @@ def verdict(rows: int, record: tuple[str, int] | None, complete: bool = True) ->
         unknown, partial = CUT[word]
         return ("sí", partial) if rows else ("desconocido", unknown)
     if word and (seen != rows or (word == "ok") != bool(rows)):
-        return ("sí" if rows else "desconocido"), MISMATCH
+        return "conflicto", MISMATCH  # the record and the rows disagree: neither is believed
     if rows:
         return "sí", "" if word else NO_RECORD
     return ("no", "") if word == "absent" else ("desconocido", NO_RECORD)
@@ -373,7 +373,8 @@ def summarize(records: dict[str, str], status: dict[str, tuple[str, int]], compl
     out += [
         "",
         f"Columnas del perfil: {sum(answers.values())}. Con filas: {answers['sí']}; "
-        f"sin filas: {answers['no']}; sin saber: {answers['desconocido']}.",
+        f"sin filas: {answers['no']}; sin saber: {answers['desconocido']}"
+        + (f"; en conflicto: {answers['conflicto']}." if answers["conflicto"] else "."),
     ]
     return "\n".join(out) + "\n"
 

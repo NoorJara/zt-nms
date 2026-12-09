@@ -66,17 +66,19 @@ async def mark(db: AsyncSession, source: DataSource, error: str | None) -> None:
     await db.flush()
 
 
-async def uri_unchanged(db: AsyncSession, source_id: int, used_uri: str) -> bool:
-    """True while the source still has the address an answer was asked of. The row is locked for
-    sharing until the transaction ends, so an edit of the address waits for the answer to be
-    stored and then clears it; an answer of the old server never lands under the new address."""
+async def unchanged(db: AsyncSession, source_id: int, used_generation: int) -> bool:
+    """True while the source is still at the generation an answer was asked under (every change of
+    address, user or password raises it, so A -> B -> A does not bring an old answer back). The
+    row is locked EXCLUSIVELY until the transaction ends: two operations queue instead of both
+    holding a shared lock and then deadlocking on the update, and an edit waits for the answer to
+    be stored and then clears it. Call it only after the remote answer is in, never before."""
     current = await db.scalar(
-        select(DataSource.uri)
+        select(DataSource.generation)
         .where(DataSource.id == source_id)
-        .with_for_update(read=True)
+        .with_for_update()
         .execution_options(populate_existing=True)
     )
-    return current == used_uri
+    return current == used_generation
 
 
 async def get(
@@ -89,7 +91,7 @@ async def get(
 ) -> Answer:
     """The answer for ``key``: from the cache while fresh (TTL of the source), else from the source,
     else (source down) the last stored one, marked stale."""
-    used_uri = source.uri  # the address this answer is asked of
+    used_generation = source.generation  # what this answer is asked under
     row = await db.get(DataSourceCache, (source.id, key))
     age = _age(row.fetched_at) if row else None
     if row is not None and not force and age is not None and age < source.cache_ttl_s:
@@ -108,11 +110,11 @@ async def get(
             data = await fetch()
         except SourceError as exc:
             error = str(exc)
-            if await uri_unchanged(db, source.id, used_uri):
+            if await unchanged(db, source.id, used_generation):
                 await mark(db, source, error)
             await db.commit()
         else:
-            if not await uri_unchanged(db, source.id, used_uri):
+            if not await unchanged(db, source.id, used_generation):
                 await db.commit()  # drop the lock: the address changed while it was asked
                 return Answer("unavailable", None, None, CHANGED)
             await store(db, source.id, key, data)

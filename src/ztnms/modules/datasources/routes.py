@@ -166,9 +166,9 @@ async def _act(
         return render(request, "datasources/_result.html", info, source=source, ok=False,
                       message=str(exc), outcome=None, action=action)  # fmt: skip
     if action == "test":
-        used_uri = source.uri
+        used_generation = source.generation
         outcome = await service.test_source(box, source)
-        if await cache.uri_unchanged(db, source.id, used_uri):
+        if await cache.unchanged(db, source.id, used_generation):
             service.record_outcome(source, outcome)
             message = None if outcome.ok else outcome.error
         else:  # the address was edited while testing: that answer is not the new address's

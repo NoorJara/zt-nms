@@ -16,16 +16,16 @@ log = get_logger("ztnms.datasources")
 
 
 async def sync_source(db: AsyncSession, box: SecretBox, source: DataSource) -> dict[str, Any]:
-    """Test the source and keep what it answered as the summary of the sync."""
-    used_uri = source.uri
-    outcome = await service.test_source(box, source)
-    if not await cache.uri_unchanged(db, source.id, used_uri):
-        return {"ok": False, "error": cache.CHANGED}  # nothing is recorded for the new address
-    service.record_outcome(source, outcome)
+    """Test the source and keep what it answered as the summary of the sync.
+
+    Nothing is written to the row, and so no lock is taken, until every remote answer is in: the
+    row is locked once, at the end, and only for the local writes."""
+    used_generation = source.generation
+    outcome = await service.test_source(box, source)  # remote, no lock
     summary: dict[str, Any] = {"ok": outcome.ok}
+    started = datetime.now(UTC)
     if outcome.ok:
         summary.update(version=outcome.version, counts=outcome.counts or {})
-        started = datetime.now(UTC)
         try:
             from ztnms.modules.datasources import transport
 
@@ -37,12 +37,13 @@ async def sync_source(db: AsyncSession, box: SecretBox, source: DataSource) -> d
             log.warning("datasource_snapshot_failed", source=source.name, error=type(exc).__name__)
             summary["snapshot"] = {"error": type(exc).__name__}
         summary["seconds"] = round((datetime.now(UTC) - started).total_seconds(), 1)
-        source.last_sync_at = datetime.now(UTC)
     else:
         summary["error"] = outcome.error
-    if not await cache.uri_unchanged(db, source.id, used_uri):
-        await db.refresh(source)  # drops what this sync set on the row: it is not the new address's
-        return {"ok": False, "error": cache.CHANGED}
+    if not await cache.unchanged(db, source.id, used_generation):  # locks the row from here on
+        return {"ok": False, "error": cache.CHANGED}  # nothing is recorded for the new generation
+    service.record_outcome(source, outcome)
+    if outcome.ok:
+        source.last_sync_at = datetime.now(UTC)
     source.last_sync_summary = summary
     await db.flush()
     return summary

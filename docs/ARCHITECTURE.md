@@ -352,6 +352,10 @@ Tabla `data_source_cache` (PostgreSQL): TTL por fuente para consultas en vivo y 
 `sync_interval_s`. Si la fuente no responde se sirve lo último guardado indicando su antigüedad; una fuente que acaba de fallar
 no se reconsulta durante 30 s.
 
+Cada fuente tiene una **generación** (`data_source.generation`, migración 0045) que sube al cambiar dirección, usuario o contraseña.
+Toda respuesta remota se acepta solo si la generación no cambió desde que se pidió (volver a la dirección anterior no la restaura).
+La fila se bloquea en exclusiva **después** de tener las respuestas remotas y solo para las escrituras locales.
+
 ### 7.5 API y vistas
 ```
 GET /api/v1/pops/{nemonico}/transport    # equipos, enlaces y camino hacia otro sitio

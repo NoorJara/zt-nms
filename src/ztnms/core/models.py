@@ -1077,6 +1077,9 @@ class DataSource(Base):
     cache_ttl_s: Mapped[int] = mapped_column(Integer, default=300, server_default="300")
     sync_interval_s: Mapped[int] = mapped_column(Integer, default=21600, server_default="21600")
     active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Goes up with every change of address, user or password: an answer is accepted only if it
+    # was asked under the generation the row still has (A -> B -> A does not bring it back).
+    generation: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # never | ok | unreachable (the last test or sync)
     last_status: Mapped[str] = mapped_column(String(16), default="never", server_default="never")
     last_error: Mapped[str | None] = mapped_column(String(300))

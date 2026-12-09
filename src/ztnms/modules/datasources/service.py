@@ -146,6 +146,10 @@ async def save(
             # "Probar conexión" and the automatic sync would send it to the new address
             raise SourceFormError("Cambió el servidor: vuelva a escribir la contraseña.")
     moved = source.id is not None and source.uri != uri
+    if source.id is not None and (
+        moved or data.secret or (data.username or None) != (source.username or None)
+    ):
+        source.generation = (source.generation or 0) + 1  # older answers are no longer accepted
     if moved:
         # what the old address answered (and the state it left) must not pass for the new one's
         await db.execute(delete(DataSourceCache).where(DataSourceCache.source_id == source.id))

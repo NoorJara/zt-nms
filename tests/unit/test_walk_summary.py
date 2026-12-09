@@ -431,3 +431,17 @@ def _run_raw(tmp_path: Path, name: str, body: str, capsys: pytest.CaptureFixture
     path.write_text(body + "\n")
     assert summary.main(["summarize_walk", str(path)]) == 0
     return str(capsys.readouterr().out)
+
+
+def test_a_parent_branch_row_in_an_absent_column_is_a_conflict_not_a_yes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parent = f"{BASE}.31.1.1.1"
+    walk = _capture(tmp_path, [(parent, 1, "ok", [f"{BASE}.31.1.1.1.1.5.9"])])
+    out = _run(tmp_path, "n", walk, capsys)
+    cpu = _column(out, 5, "cpu")
+    assert "responde=conflicto" in cpu  # neither the record («absent») nor the row is believed
+    assert "responde=sí" not in cpu
+    assert "el .meta no concuerda con el walk" in cpu
+    assert "Captura: terminada CON FALLOS" in out
+    assert "en conflicto: 1." in out

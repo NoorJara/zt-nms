@@ -2147,3 +2147,11 @@ código: la guía exige una carpeta nueva y privada.
 Decisión del usuario, que amplía la de los walks: capturas, salidas de CLI, tablas de enrutamiento, exportaciones, corpus y
 eventos se revisan dentro de la red del operador y no se entregan, tampoco anonimizados. La regla y lo que sí puede salir
 están en `LAB.md`, «Datos de la red real».
+
+## ADR-109 — Generación por fuente de datos y bloqueo solo para escribir (2026-12-09, migración 0045)
+
+La guarda comparaba el texto de la dirección (A→B→A dejaba pasar una respuesta vieja) y tomaba un bloqueo compartido que luego
+se ampliaba para actualizar (interbloqueo), sostenido en la sincronización durante las consultas remotas. Ahora: contador
+`generation` (dirección, usuario o contraseña), bloqueo exclusivo (`FOR UPDATE`) tomado solo cuando ya están las respuestas
+remotas, y `sync_source` no escribe en la fila hasta el final. En el resumen del walk, un registro que no concuerda con las filas
+de su columna sale «conflicto», nunca «sí».
