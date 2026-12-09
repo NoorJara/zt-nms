@@ -24,7 +24,7 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Node, NodeComponent
 from ztnms.core.ssh_hostkeys import HostKeyCheck
-from ztnms.modules.cli import hostkey_alerts
+from ztnms.modules.cli import hostkey_alerts, reach
 from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_accesses
 from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError
 from ztnms.modules.cli.session import CliSession
@@ -109,6 +109,13 @@ async def interface_names(db: AsyncSession, node_id: int) -> set[str]:
     for key, name in rows.all():
         names.update(v for v in (key, name) if v)
     return names
+
+
+def _failure(session: CliSession | None, exc: Exception) -> str:
+    """Why no session came to be: the credential was rejected, or the device was not reached."""
+    if isinstance(exc, CliAuthError):
+        return reach.AUTH
+    return reach.UNREACHABLE if session is None else ""
 
 
 async def _open(access: CliAccess, settings: Settings, host: str, check: HostKeyCheck) -> Transport:
@@ -234,9 +241,13 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
             ]
         except (CliError, OSError, TimeoutError, EOFError, ConnectionError) as exc:
             error = str(exc) or type(exc).__name__
-            results = [CommandResult(k, c, False, error=error) for k, c in plan]
+            kind = _failure(session, exc)
+            results = [CommandResult(k, c, False, error=error, kind=kind) for k, c in plan]
         except Exception as exc:  # asyncssh errors etc.: never leak a stack trace to the web
-            results = [CommandResult(k, c, False, error=type(exc).__name__) for k, c in plan]
+            kind = _failure(session, exc)
+            results = [
+                CommandResult(k, c, False, error=type(exc).__name__, kind=kind) for k, c in plan
+            ]
         finally:
             if session is not None:
                 await session.close()
@@ -266,8 +277,18 @@ async def run_commands(
     why. Raises ``CliNotConfiguredError`` / ``CliRefusedError`` before touching the network."""
     prep = await prepare(db, settings, node, spec, keys, use=use, params=params)
     results, access = await execute(prep, settings)
-    if prep.hostkeys.events and db.bind is not None:
-        await finish(async_sessionmaker(db.bind, expire_on_commit=False), prep)
+    if db.bind is not None:
+        factory = async_sessionmaker(db.bind, expire_on_commit=False)
+        if prep.hostkeys.events:
+            await finish(factory, prep)
+        if results:
+            first = results[0]
+            outcome = first.kind if first.kind in (reach.AUTH, reach.UNREACHABLE) else ""
+            if first.ok:
+                outcome = reach.OK
+            if outcome:
+                ids = [a.credential_id for a in prep.accesses]
+                await reach.remember(factory, node.id, outcome, prep.accesses[0], ids)
     if audit:
         await record(
             db,

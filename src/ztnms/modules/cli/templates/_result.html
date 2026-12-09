@@ -1,5 +1,7 @@
 {% if result.error %}
 <p class="alert error" role="alert">{{ result.error }}</p>
+{% if result.kind and result.kind.startswith('hostkey_') %}<p><a href="/m/cli/nodes/{{ result.node_id }}?hk_state=1#identidad">Revisar la clave SSH del equipo</a></p>
+{% elif result.kind in ('unreachable', 'auth') %}<p><a href="/m/cli/nodes/{{ result.node_id }}?configurar=1">Configurar método, puerto o credencial, o usar la consola física</a></p>{% endif %}
 {% else %}
 <div class="terminal-wrap">
   <div class="terminal-head small muted">{{ result.node }} · <code>{{ result.command }}</code> · {{ result.seconds }} s</div>

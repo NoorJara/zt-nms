@@ -5,10 +5,75 @@
 {% block content %}
 <h1>CLI de {{ node.label }}</h1>
 <p><a href="/inventory/nodes/{{ node.id }}">← Volver al nodo</a></p>
+{% set q = request.query_params %}
+{% set pending_keys = hostkeys | selectattr('state', 'equalto', 'pending') | list %}
+{% set needs_trust = reach.code in ('trust', 'changed') or pending_keys %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if request.query_params.get('saved') %}<p class="alert ok">Acceso CLI guardado.</p>{% endif %}
+{% if needs_trust %}
+<section class="card" id="identidad">
+  <h2>Identidad SSH: confirmar antes de ejecutar</h2>
+  {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
+  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">Clave aceptada: desde ahora la autenticación queda ligada a ella.{% if hk_state == 'verified' %} Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endif %}</p>{% endif %}
+  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">Clave leída: decida abajo.</p>{% endif %}
+  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">clave aceptada</span>
+    {% elif hk_state == 'changed' %}<span class="lv lv-down">la clave cambió: CLI bloqueado, revíselo</span>
+    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">CLI pendiente de verificar: clave por aceptar (no se envían contraseñas todavía)</span>
+    {% else %}<span class="muted">este nodo no usa SSH</span>{% endif %}
+    <span class="muted small">El SNMP del nodo no depende de esto.</span></p>
+  {% for k in hostkeys if k.state == 'pending' %}
+  <div class="card" id="key-{{ k.id }}">
+    {% if hk_state == 'changed' %}<p class="alert error" role="alert"><strong>La clave SSH de este equipo cambió.</strong> La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.</p>
+    {% else %}<p><strong>Clave SSH nueva.</strong> Este equipo presentó la siguiente clave. Si es el equipo que espera, confíe en ella y continúe.</p>{% endif %}
+    <dl class="small">
+      <dt>Nodo</dt><dd>{{ node.shown_name or '(nombre pendiente)' }}</dd>
+      {% if node.console_port and k.port == node.console_port %}{% set cs2 = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
+      <dt>Línea de consola SAFE</dt><dd>servidor {{ cs2.name if cs2 else '?' }} ({{ cs2.host if cs2 else '?' }}), puerto {{ k.port }}: la clave es la del servidor de consolas para esta línea</dd>
+      {% else %}<dt>IP</dt><dd>{{ node.mgmt_ip }}</dd><dt>Puerto</dt><dd>{{ k.port }}</dd>{% endif %}
+      <dt>Tipo de clave</dt><dd>{{ k.key_type or '—' }}</dd>
+      <dt>Huella SHA256</dt><dd><code>{{ k.fingerprint }}</code></dd>
+    </dl>
+    {% if is_admin %}
+    <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/{{ k.id }}/approve" class="row">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="fingerprint" value="{{ k.fingerprint }}">
+      <button type="submit" class="{{ 'danger' if hk_state == 'changed' else 'primary' }}">Confiar y continuar</button>
+      <a class="button-link" href="/m/cli/nodes/{{ node.id }}">Cancelar</a>
+    </form>{% endif %}
+  </div>
+  {% endfor %}
+  {% if is_admin and effective and effective.method == 'ssh' %}
+  <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/observe" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button type="submit" class="linkbtn" title="Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan) y la muestra para decidir.">Leer la clave del equipo ahora</button>
+  </form>{% endif %}
+</section>
+{% endif %}
 <section class="card">
-  <h2>Acceso CLI</h2>
+  <h2>Consola de solo lectura</h2>
+  {% if effective %}<p class="small">{{ effective.method }}:{{ effective.port }} · credencial <code>{{ effective.sets[0].name }}</code>{% if reach.code != 'ready' %} · <span class="lv lv-warn">{{ reach.why }}</span>{% endif %}</p>
+  {% else %}<p class="alert warn">{{ problem }} Configúrelo abajo.</p>{% endif %}
+  <p class="muted small">Solo comandos <code>display</code>/<code>show</code> de la lista permitida del perfil del equipo, elegidos de este menú
+    (no hay texto libre). Cada ejecución queda en la auditoría con quién, cuándo, nodo y comando.</p>
+  {% if effective and effective.method == 'telnet' %}<p class="alert warn">Este nodo usa <strong>Telnet</strong>: la sesión viaja en texto plano.</p>{% endif %}
+  {% if not effective %}
+  {% elif has_spec and menu %}
+  <form hx-post="/m/cli/nodes/{{ node.id }}/run" hx-target="#console-out" hx-indicator="#console-busy" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>Comando
+      <select name="key">
+        {% for m in menu %}<option value="{{ m.key }}">{{ m.command }}{% if m.why %} — {{ m.why }}{% endif %}</option>{% endfor %}
+      </select></label>
+    <label>Interfaz <span class="muted small">(solo para comandos con {ifname})</span>
+      <select name="p_ifname"><option value="">—</option>{% for i in interfaces %}<option>{{ i }}</option>{% endfor %}</select></label>
+    <button type="submit" class="primary">Ejecutar</button>
+    <span id="console-busy" class="htmx-indicator muted small">ejecutando…</span>
+  </form>
+  <div id="console-out" aria-live="polite"></div>
+  {% elif has_spec %}<p class="muted">Sin comandos para consola.</p>
+  {% else %}<p class="muted">El perfil de este equipo no define comandos CLI (por ejemplo Ericsson, hasta tener una muestra real).</p>{% endif %}
+</section>
+{% set setup_open = reach.code in ('setup', 'none') or error or q.get('saved') or q.get('configurar') %}
+<details class="advanced" id="acceso"{% if setup_open %} open{% endif %}><summary>Acceso CLI: método, puerto y credencial{% if not setup_open %} (configurar a mano){% endif %}</summary>
   {% if effective %}
   <p>Efectivo: <strong>{{ effective.method }}</strong>:{{ effective.port }} · credenciales, en orden:
     {% for s in effective.sets %}<code>{{ s.name }}</code> <span class="muted small">({{ s.username }})</span>{% if not loop.last %} → {% endif %}{% endfor %}
@@ -27,9 +92,34 @@
     <button type="submit">Guardar</button>
   </form>
   {% endif %}
-</section>
-<section class="card" id="consola">
-  <h2>Consola SAFE</h2>
+</details>
+<details class="advanced"{% if not needs_trust %} id="identidad"{% endif %}{% if not needs_trust and (q.get('hk_error') or q.get('hk_approved') or q.get('hk_observed') or q.get('hk_state')) %} open{% endif %}><summary>Identidad SSH (claves del equipo)</summary>
+{% if not needs_trust %}
+  {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
+  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">Clave aceptada: desde ahora la autenticación queda ligada a ella.{% if hk_state == 'verified' %} Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endif %}</p>{% endif %}
+  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">Clave leída: decida abajo.</p>{% endif %}
+  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">clave aceptada</span>
+    {% elif hk_state == 'changed' %}<span class="lv lv-down">la clave cambió: CLI bloqueado, revíselo</span>
+    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">CLI pendiente de verificar: clave por aceptar (no se envían contraseñas todavía)</span>
+    {% else %}<span class="muted">este nodo no usa SSH</span>{% endif %}
+    <span class="muted small">El SNMP del nodo no depende de esto.</span></p>
+  {% if is_admin and effective and effective.method == 'ssh' %}
+  <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/observe" class="inline">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button type="submit" class="linkbtn" title="Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan) y la muestra para decidir.">Leer la clave del equipo ahora</button>
+  </form>{% endif %}
+{% endif %}
+  {% set trusted_keys = hostkeys | selectattr('state', 'equalto', 'trusted') | list %}
+  {% if trusted_keys %}
+  <table class="table compact">
+    <thead><tr><th>Puerto</th><th>Tipo</th><th>Huella SHA256 aceptada</th><th>Origen</th></tr></thead>
+    <tbody>{% for k in trusted_keys %}<tr>
+      <td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td><td><code>{{ k.fingerprint }}</code></td>
+      <td class="small">{{ {'accepted': 'aceptada al conectar', 'approved': 'aceptada', 'import': 'inventario importado', 'lab': 'laboratorio', 'observed': 'observada'}.get(k.source, k.source) }}{% if k.verified_at %} · {{ k.verified_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% if k.verified_by %} · usuario #{{ k.verified_by }}{% endif %}{% if k.note %} · {{ k.note }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% elif not (hostkeys | selectattr('state', 'equalto', 'pending') | list) %}<p class="muted small">Todavía no hay claves registradas para este nodo.</p>{% endif %}
+</details>
+<details class="advanced" id="consola"{% if console_error or q.get('console_saved') %} open{% endif %}><summary>Si la gestión habitual no responde, usar consola física (Consola SAFE){% if node.console_server_id and not node.console_credential_id %} <span class="badge-err">falta la credencial SAFE</span>{% endif %}</summary>
   {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
   {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Línea de consola guardada.</p>{% endif %}
   {% set cs = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
@@ -65,71 +155,5 @@
   <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es exactamente el del nombre esperado.</p>
   {% if not console_servers %}<p class="muted small">Primero registre un servidor en Credenciales → Consolas SAFE.</p>{% endif %}
   {% endif %}
-</section>
-<section class="card" id="identidad">
-  <h2>Identidad SSH</h2>
-  {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
-  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">Clave aceptada: desde ahora la autenticación queda ligada a ella.{% if hk_state == 'verified' %} Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endif %}</p>{% endif %}
-  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">Clave leída: decida abajo.</p>{% endif %}
-  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">clave aceptada</span>
-    {% elif hk_state == 'changed' %}<span class="lv lv-down">la clave cambió: CLI bloqueado, revíselo</span>
-    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">CLI pendiente de verificar: clave por aceptar (no se envían contraseñas todavía)</span>
-    {% else %}<span class="muted">este nodo no usa SSH</span>{% endif %}
-    <span class="muted small">El SNMP del nodo no depende de esto.</span></p>
-  {% for k in hostkeys if k.state == 'pending' %}
-  <div class="card" id="key-{{ k.id }}">
-    {% if hk_state == 'changed' %}<p class="alert error" role="alert"><strong>La clave SSH de este equipo cambió.</strong> La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.</p>
-    {% else %}<p><strong>Clave SSH nueva.</strong> Este equipo presentó la siguiente clave. Si es el equipo que espera, confíe en ella y continúe.</p>{% endif %}
-    <dl class="small">
-      <dt>Nodo</dt><dd>{{ node.shown_name or '(nombre pendiente)' }}</dd>
-      {% if node.console_port and k.port == node.console_port %}{% set cs2 = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
-      <dt>Línea de consola SAFE</dt><dd>servidor {{ cs2.name if cs2 else '?' }} ({{ cs2.host if cs2 else '?' }}), puerto {{ k.port }}: la clave es la del servidor de consolas para esta línea</dd>
-      {% else %}<dt>IP</dt><dd>{{ node.mgmt_ip }}</dd><dt>Puerto</dt><dd>{{ k.port }}</dd>{% endif %}
-      <dt>Tipo de clave</dt><dd>{{ k.key_type or '—' }}</dd>
-      <dt>Huella SHA256</dt><dd><code>{{ k.fingerprint }}</code></dd>
-    </dl>
-    {% if is_admin %}
-    <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/{{ k.id }}/approve" class="row">
-      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="fingerprint" value="{{ k.fingerprint }}">
-      <button type="submit" class="{{ 'danger' if hk_state == 'changed' else 'primary' }}">Confiar y continuar</button>
-      <a class="button-link" href="/m/cli/nodes/{{ node.id }}">Cancelar</a>
-    </form>{% endif %}
-  </div>
-  {% endfor %}
-  {% set trusted_keys = hostkeys | selectattr('state', 'equalto', 'trusted') | list %}
-  {% if trusted_keys %}
-  <table class="table compact">
-    <thead><tr><th>Puerto</th><th>Tipo</th><th>Huella SHA256 aceptada</th><th>Origen</th></tr></thead>
-    <tbody>{% for k in trusted_keys %}<tr>
-      <td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td><td><code>{{ k.fingerprint }}</code></td>
-      <td class="small">{{ {'accepted': 'aceptada al conectar', 'approved': 'aceptada', 'import': 'inventario importado', 'lab': 'laboratorio', 'observed': 'observada'}.get(k.source, k.source) }}{% if k.verified_at %} · {{ k.verified_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% if k.verified_by %} · usuario #{{ k.verified_by }}{% endif %}{% if k.note %} · {{ k.note }}{% endif %}</td></tr>{% endfor %}</tbody>
-  </table>
-  {% elif not (hostkeys | selectattr('state', 'equalto', 'pending') | list) %}<p class="muted small">Todavía no hay claves registradas para este nodo.</p>{% endif %}
-  {% if is_admin and effective and effective.method == 'ssh' %}
-  <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/observe" class="inline">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit" class="linkbtn" title="Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan) y la muestra para decidir.">Leer la clave del equipo ahora</button>
-  </form>{% endif %}
-</section>
-<section class="card">
-  <h2>Consola de solo lectura</h2>
-  <p class="muted small">Solo comandos <code>display</code>/<code>show</code> de la lista permitida del perfil del equipo, elegidos de este menú
-    (no hay texto libre). Cada ejecución queda en la auditoría con quién, cuándo, nodo y comando.</p>
-  {% if effective and effective.method == 'telnet' %}<p class="alert warn">Este nodo usa <strong>Telnet</strong>: la sesión viaja en texto plano.</p>{% endif %}
-  {% if has_spec and menu %}
-  <form hx-post="/m/cli/nodes/{{ node.id }}/run" hx-target="#console-out" hx-indicator="#console-busy" class="row">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Comando
-      <select name="key">
-        {% for m in menu %}<option value="{{ m.key }}">{{ m.command }}{% if m.why %} — {{ m.why }}{% endif %}</option>{% endfor %}
-      </select></label>
-    <label>Interfaz <span class="muted small">(solo para comandos con {ifname})</span>
-      <select name="p_ifname"><option value="">—</option>{% for i in interfaces %}<option>{{ i }}</option>{% endfor %}</select></label>
-    <button type="submit" class="primary">Ejecutar</button>
-    <span id="console-busy" class="htmx-indicator muted small">ejecutando…</span>
-  </form>
-  <div id="console-out" aria-live="polite"></div>
-  {% elif has_spec %}<p class="muted">Sin comandos para consola.</p>
-  {% else %}<p class="muted">El perfil de este equipo no define comandos CLI (por ejemplo Ericsson, hasta tener una muestra real).</p>{% endif %}
-</section>
+</details>
 {% endblock %}

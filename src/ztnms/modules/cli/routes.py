@@ -30,7 +30,7 @@ from ztnms.core.models import (
     SshHostKey,
 )
 from ztnms.core.roles import UserRole
-from ztnms.modules.cli import access, hostkey_alerts, service
+from ztnms.modules.cli import access, hostkey_alerts, reach, service
 from ztnms.web.app import render
 from ztnms.web.audit import actor, audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -97,7 +97,10 @@ async def picker(request: Request, db: DB, info: Operator, q: str = "") -> Respo
         )
     rows = (await db.execute(stmt.limit(200))).all()
     can_manage = UserRole(info.user.role).at_least(get_state(request).permissions["cli.manage"])
-    return render(request, "cli/index.html", info, rows=rows, q=q, can_manage=can_manage)
+    states = await reach.states(db, [n for n, _site in rows])
+    return render(
+        request, "cli/index.html", info, rows=rows, q=q, can_manage=can_manage, states=states
+    )
 
 
 @pages.get("/credentials")
@@ -400,6 +403,7 @@ async def node_run(request: Request, db: DB, info: Operator, node_id: int) -> Re
                 result["truncated"] = len(text) > MAX_SHOWN
             else:
                 result["error"] = r.error
+                result["kind"] = r.kind
                 status = 502
         except access.CliNotConfiguredError as exc:
             result["error"] = str(exc)
@@ -408,6 +412,7 @@ async def node_run(request: Request, db: DB, info: Operator, node_id: int) -> Re
             result["error"] = f"Rechazado: {exc}"
             status = 400
     result["node"] = node.label
+    result["node_id"] = node.id
     return render(request, "cli/_result.html", info, result=result, status_code=status)
 
 
@@ -456,6 +461,7 @@ async def node_page(
         site=site,
         credentials=creds,
         chain_ids=await pool.chain(db, "node", node.id),
+        reach=(await reach.states(db, [node]))[node.id],
         effective=effective,
         problem=problem,
         can_edit=can_edit,

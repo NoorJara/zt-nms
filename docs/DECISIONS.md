@@ -2155,3 +2155,12 @@ se ampliaba para actualizar (interbloqueo), sostenido en la sincronización dura
 `generation` (dirección, usuario o contraseña), bloqueo exclusivo (`FOR UPDATE`) tomado solo cuando ya están las respuestas
 remotas, y `sync_source` no escribe en la fila hasta el final. En el resumen del walk, un registro que no concuerda con las filas
 de su columna sale «conflicto», nunca «sí».
+
+## ADR-110 — La consola CLI se abre sin formularios; el estado sale de lo que ocurrió, no de un sondeo (2026-12-09, sin migración)
+
+La pantalla del nodo pone primero el menú de comandos; el acceso (método, puerto, credencial), la identidad SSH y la consola
+SAFE quedan plegados y se abren solos cuando hacen falta. Una clave SSH por aceptar se muestra arriba (no se envían credenciales
+sin ella, ADR-070). La lista de la pestaña CLI dice «Listo», «Aceptar clave», «Revisar clave», «Configurar» o «Sin acceso».
+zt-nms no sondea puertos: se usa la configuración efectiva (la misma del discovery), la identidad SSH y el resultado del último
+intento real (`node.attrs.cli_reach`, ligado al método, puerto y lista de credenciales con que se obtuvo). La credencial SNMP
+no sirve como acceso SSH/Telnet. La auditoría de ejecuciones no cambia.
