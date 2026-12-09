@@ -54,20 +54,20 @@ Leyenda: ✅ implementado **y verificado en el laboratorio** · 🟨 implementad
 - ⬜ `transport_optical` (lambdas, OSNR, EDFA; falta OPT-IF-MIB), `transport_protection` (SNCP/MSP/anillos), Huawei RTN/OptiX (las MIB de radio no compilan), Cisco óptica coherente, BER/SNR/MSE de radio (la MIB no lo expone como magnitud).
 - 🟨 Neo4j real (ver arriba).
 
-## 3. Datos reales que se necesitan (lista concreta)
+## 3. Comprobaciones con datos reales (lista concreta)
 
-Todo **anonimizado** y fuera del repositorio (regla de datos de empresa); basta una copia que se pueda convertir a grabación `.snmprec` de laboratorio.
+**Nada de esta lista se entrega como muestra, tampoco anonimizado** (`LAB.md`, «Datos de la red real»): se revisa dentro de la red del operador y fuera solo van modelo, versión, `sysObjectID`, decisiones y la conclusión.
 
-1. **`snmpwalk` completo (`-On`, v2c) de un equipo real de cada tipo**, con el sysDescr y sysObjectID visibles: un **PE-RAN** (NE40E o CX, el que sea), un **ATN**, un **ACSR**, un **R6K** y un **MINI-LINK con modulación adaptativa** (la tabla ACM). Si hay RTN/OptiX o óptica coherente Cisco en el alcance, uno de cada uno.
-2. **Salida de CLI de vecinos LLDP** (`display lldp neighbor`, `show lldp neighbors detail` o equivalente) de Huawei, Raisecom y Ericsson, con un par de vecinos conocidos, para validar el parser Raisecom y escribir el de Ericsson.
-3. **Neo4j real**: etiquetas, propiedades y tipos de relación (`CALL db.schema.visualization()` o un volcado de esquema), cantidad aproximada de nodos/relaciones, una cuenta de **solo lectura** y permiso para medir el coste de `shortestPath`.
-4. **Muestras de nomenclatura**: unos 20 hostnames reales por tipo (ATN, ACSR, R6K, PE) y la columna de nemónico del PE-RAN, para confirmar las reglas de extracción del POP.
+1. **Identificación y descubrimiento en un equipo real de cada tipo** (modelo, versión y `sysObjectID`; en Huawei, además, el resumen sin valores): un **PE-RAN** (NE40E o CX, el que sea), un **ATN**, un **ACSR**, un **R6K** y un **MINI-LINK con modulación adaptativa** (la tabla ACM). Si hay RTN/OptiX o óptica coherente Cisco en el alcance, uno de cada uno.
+2. **Revisión de la salida de CLI de vecinos LLDP** (`display lldp neighbor`, `show lldp neighbors detail` o equivalente) de Huawei, Raisecom y Ericsson, con un par de vecinos conocidos, para validar el parser Raisecom y escribir el de Ericsson.
+3. **Neo4j real**: nombres de etiquetas, propiedades y tipos de relación (sin valores), orden de magnitud, y una cuenta de **solo lectura** configurada en tu instalación para medir allí el coste de `shortestPath`.
+4. **Nomenclatura**: la regla de formación de los nombres por tipo (ATN, ACSR, R6K, PE), con ejemplos inventados, y comprobar allí con los nombres reales las reglas de extracción del POP.
 5. **Qué debe alertar y cómo avisar**: lista de alertas deseadas con severidad (p. ej. enlace caído, Rx bajo, modulación degradada, nodo caído, CPU), **canales** de notificación a habilitar (ntfy real, correo/SMTP, Telegram, Teams, webhook) y **ventanas de mantenimiento** habituales.
-6. **Traps**: qué equipos los envían, su versión (v1/v2c/v3) y los OID de enterprise que importan; idealmente **un trap real** hacia el `zt-trapd` del stack de desarrollo.
+6. **Traps**: qué equipos los envían, su versión (v1/v2c/v3) y los OID de enterprise que importan; idealmente **un trap real** hacia el `zt-trapd` de tu instalación, nunca al de desarrollo.
 7. **Escala y retención**: cantidad de nodos, interfaces medias por nodo, intervalo deseado y cuántos meses de historial, para dimensionar, corregir el déficit medido en el ensayo de 1 h y preparar el de 24 h.
 8. **Servidor destino**: CPU, RAM, disco, SO y versión de Docker/Compose, si hay proxy HTTPS o solo red de gestión, y dónde se copian los respaldos.
-9. **Identidad SSH**: lista (inventario) de huellas `SHA256:` de los equipos con CLI y cuántos solo tienen Telnet.
-10. **Raisecom**: sysDescr y modelo/versión reales (y si exponen DDM por SNMP).
+9. **Identidad SSH**: cargar en tu instalación las huellas de los equipos con CLI (no se entregan); decir si hay equipos solo con Telnet.
+10. **Raisecom**: modelo, versión y `sysObjectID` reales (y si exponen DDM por SNMP).
 
 ## 4. Módulos y piezas antes del bundle final
 

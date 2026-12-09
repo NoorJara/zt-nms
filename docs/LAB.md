@@ -14,6 +14,18 @@ Sirve para consultar qué OIDs/tablas y reglas de detección usa cada OS
 hay `vrp`, `ios`, `iosxe`, `iosxr`, `raisecom`, `raisecom-ros`, `ericsson-ipos`, `ericsson-tn`,
 `ericsson-ml`, `ericsson-6600`). Licencia GPLv3: **nunca** se copia nada al producto (ADR-039).
 
+## Datos de la red real: se revisan dentro, no se entregan
+Regla del usuario (2026-12-08). **Ninguna muestra de la red del operador sale de ella, tampoco anonimizada:** walks,
+capturas de paquetes o de traps, salidas de CLI, tablas de enrutamiento y MPLS (OSPF, LFIB, LDP, BGP, VRF), exportaciones
+de Zabbix o PRTG, volcados del grafo, nombres de equipos y sitios, huellas SSH, mediciones, documentos internos y eventos.
+Se revisan y prueban dentro de esa red. La VM de desarrollo y los revisores externos están fuera.
+
+Pueden salir: modelo, versión de software y `sysObjectID`; las MIB del fabricante que se puedan compartir; nombres de
+etiquetas, relaciones y propiedades de un esquema, sin valores; la conclusión de una prueba («coincide» o «no coincide», y
+qué falló, sin citar datos); decisiones y requisitos; y el resumen sin valores de la sección siguiente. Las pruebas del
+proyecto usan datos sintéticos con la misma forma. Donde otro documento pida «datos reales», «muestras» o «capturas», se
+entiende así.
+
 ## Walks de equipos reales (solo dentro de la red del operador)
 > **No compartir.** El walk y todo lo que sale de él, **también anonimizado**, se queda en la red del operador. El
 > anonimizador deja pasar nombres de clientes y circuitos, vecinos, datos LLDP e IPv6, aunque termine en 0 (HANDOFF).
@@ -233,8 +245,8 @@ equipo real; el perfil de credencial permite elegir la variante).
   por el puerto correspondiente), generadas por `lab/generator/` a partir de una topología YAML. Incluye
   casos de prueba: vecino desconocido (→ sugerencia de alta) y discrepancia entre fuentes (→ revisión).
 - **containerlab + FRR + lldpd:** LLDP real entre contenedores.
-- **CLI:** los parsers se prueban con salidas reales anonimizadas guardadas como fixtures en
-  `tests/fixtures/cli/<familia>/` (p. ej. `display lldp neighbor` de VRP, `show lldp neighbors detail` de IOS-XE).
+- **CLI:** los parsers se prueban con salidas sintéticas con la forma de las del equipo, guardadas como fixtures en
+  `tests/fixtures/cli/<familia>/` (las salidas reales no se entregan) (p. ej. `display lldp neighbor` de VRP, `show lldp neighbors detail` de IOS-XE).
 - **Traps:** el generador incluye `lldpRemTablesChange` para probar la recolección anticipada.
 
 ## Capa 3 — generador de traps
@@ -520,13 +532,11 @@ recuperación por silencio. Una recaída respaldada por nuevas señales
 en los 300 s siguientes al cierre automático reabre el incidente.
 Reconocimiento y cierre manual se auditan con los permisos de Alertas.
 
-Para validar posteriormente en la red, Operación entrega una captura
-autorizada y anonimizada de un incidente identificado, otra de su
-recuperación y un período de broadcast normal. Eliminar communities y
-otros secretos antes de transferir. Preservar OID, tipos de varbind,
-orden/fechas y la correspondencia estable entre sitio, modelo/versión,
-puertos, VLAN, MAC y vecinos. Contrastar la MIB y sus unidades y
-registrar `kind`, `port`, `other_port`, `vlan` y `mac` por OID exacto
-cuando apliquen. Probar primero con replay offline en laboratorio y
-comparar la apertura, evidencia y recuperación contra el incidente
-operativo de referencia.
+Para validar posteriormente en la red, Operación captura un incidente
+identificado, su recuperación y un período de broadcast normal, y los
+revisa **dentro de su red; las capturas no se entregan**. Allí se
+contrasta la MIB y sus unidades, se registra `kind`, `port`,
+`other_port`, `vlan` y `mac` por OID exacto cuando apliquen y se compara
+la apertura, evidencia y recuperación contra el incidente de referencia.
+Fuera solo van el modelo y versión, los OID y tipos de varbind de la
+notificación y la conclusión; la regresión usa traps sintéticos.

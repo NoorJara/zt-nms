@@ -2,18 +2,18 @@
 
 Todo lo demás del ROADMAP se resolvió o tiene una decisión documentada (ver ADR-042, 043, 081 y sus adendas, y
 `ESTADO-HITOS.md`). Esto es lo que **no se puede avanzar sin material que solo tú tienes**. Para cada punto: qué falta,
-en qué forma entregarlo y qué se desbloquea. Los datos reales de la empresa no entran al repo ni a git (CLAUDE.md,
-«Datos de empresa»). Lo que se pueda entregar va anonimizado; **los walks de equipos reales no se entregan, tampoco
-anonimizados** (`LAB.md`).
+en qué forma resolverlo y qué se desbloquea. Los datos reales de la empresa no entran al repo ni a git (CLAUDE.md,
+«Datos de empresa»). **Ninguna muestra de la red se entrega, tampoco anonimizada: se revisa dentro de tu red** (`LAB.md`,
+«Datos de la red real»).
 
 ## M12 · Neo4j real
 Código terminado contra el grafo ficticio (`zt-lab-neo4j`). Necesito:
 1. **Versión de Neo4j** y si es Community o Enterprise.
-2. **Esquema**: etiquetas de nodo, tipos de relación y nombres de propiedades de Lugar, Host, enlace y servicio (el mapa
+2. **Esquema (solo nombres, sin valores)**: etiquetas de nodo, tipos de relación y nombres de propiedades de Lugar, Host, enlace y servicio (el mapa
    de esquema de la pestaña «Fuentes de datos» se llena con eso; hoy trae un mapa por defecto del grafo ficticio).
 3. **Una cuenta de solo lectura** (usuario y contraseña, que se cargan en la web, nunca en el repo).
-4. **Cardinalidades e índices** (cuántos Lugares y Hosts; qué propiedades tienen índice) para medir `shortestPath`.
-5. **Pares de sitios con caminos TX conocidos** (origen, destino, camino esperado) para contrastar resultados.
+4. **Índices y orden de magnitud** (qué propiedades tienen índice; decenas, miles) para medir `shortestPath`.
+5. **Contraste con caminos TX conocidos**, hecho dentro de tu red: nos dices si coinciden y qué falló, sin sitios ni caminos.
 Desbloquea: correspondencias, exactitud y coste en el grafo real; M13 con transporte real.
 
 ## M13 · Ruta IP/MPLS
@@ -21,19 +21,19 @@ Hecho contra fixtures: OSPF de área única e **interárea** (`lab/import/ospf-m
 captura de LFIB (`lab/import/lsp-m13.json`, `topology/lsp.py`; biblioteca lista, **sin pantalla** porque no hay datos).
 **BGP y VRF no se construyeron:** su semántica (sesiones, route-targets, importación/exportación) no se puede validar sin
 datos reales y un modelo inventado engañaría. Necesito:
-1. **Un par OSPF de referencia**: dos routers del backbone, su camino esperado y el coste, más la captura de su base de
-   estados (adyacencias con métricas y áreas) en el formato JSON de `ospf-m13.json`.
-2. **El incidente real** (§M13 del ROADMAP): qué cambió, cuándo y cómo se vio, para contrastar el SPF con el reenvío.
-3. **Datos MPLS**: tabla LFIB (in-label, out-label, next-hop) de los routers de una ruta conocida, FEC y sesiones LDP.
-4. **BGP/VRF** (solo si los quieres): sesiones y VRF de un PE con sus route-targets, y un servicio con evidencia de reenvío.
+1. **Contraste OSPF dentro de tu red**: con un par de routers del backbone, comparar camino y coste calculados con los
+   reales. La base de estados (formato de `ospf-m13.json`) se carga allí; no se entrega.
+2. **El incidente real** (§M13 del ROADMAP): contrastarlo allí; fuera solo va si el SPF coincidió con el reenvío.
+3. **MPLS**: contrastar allí la LFIB, FEC y sesiones LDP de una ruta conocida; ninguna tabla se entrega.
+4. **BGP/VRF** (solo si los quieres): decirnos qué debe mostrar y responder; sesiones, VRF y route-targets no se entregan.
 Desbloquea: contraste OSPF real, la pantalla de LSP, impacto combinado IP + transporte.
 
 ## M14 · Migración Zabbix/PRTG
 Hecho sin decidir el origen: lectura por API de **ambos** (Zabbix `host.get`/`item.get`, PRTG `table.json`), tablas
 `legacy_*`, equivalencia por OID y activación (modo migración, pantalla `/m/discovery/legacy`). Necesito:
 1. **Cuál es el origen** (Zabbix o PRTG) y su **versión**.
-2. **Una exportación anonimizada** (o acceso de lectura a la API con un token) de unos 100 hosts representativos con sus
-   ítems, triggers e intervalos. Es la prueba de cierre del hito.
+2. **La prueba con unos 100 hosts**, importados por tu instalación dentro de tu red (archivo o API con un token que no
+   sale de ella). Es la prueba de cierre del hito; fuera solo va el resultado.
 3. **Las equivalencias que quieres conservar**: ítems sin OID SNMP (agente, PRTG sensores no SNMP), unidades y la
    traducción de condiciones (triggers de Zabbix → reglas de alerta de zt-nms; hoy solo se muestran como referencia).
 Desbloquea: cerrar M14 («un Zabbix con 100 hosts se importa y los mismos ítems quedan activos»).
@@ -41,8 +41,8 @@ Desbloquea: cerrar M14 («un Zabbix con 100 hosts se importa y los mismos ítems
 ## M17 · Loops L2
 Hecho y validado con fixtures y UDP en loopback. Lo que falta es **validación real**; los mapeos propietarios de OID
 (`ZTNMS_LOOP_TRAP_PROFILES`) deben escribirse con OID exactos de cada modelo y versión, nunca adivinados:
-1. **Capturas de traps** de un incidente de loop real (o de uno pasado) con modelo y versión del equipo emisor.
-2. Las mismas **del control normal** (tráfico de broadcast ordinario) y de la **recuperación**.
+1. **Capturas de traps** de un incidente de loop, revisadas dentro de tu red (no se entregan), y el modelo y versión del emisor.
+2. La misma revisión **del control normal** (tráfico de broadcast ordinario) y de la **recuperación**.
 3. Para cada trap propietario: el OID exacto y qué varbind lleva el puerto, la VLAN y la MAC.
 Hoy solo hay mapeos de protección, movimiento MAC, tormenta y recuperación como **mecanismo**; ningún modelo concreto
 está mapeado. Desbloquea: validar las señales fuertes por modelo.
@@ -60,7 +60,7 @@ y digas la ventana, y con qué hardware representativo se contrasta la guía de 
 `docs/bench/poller-m6.md`).
 
 ## Otros
-- **M15 · validación externa:** corpus (manuales, runbooks) y eventos reales autorizados; confirmar si el Ollama local
+- **M15 · validación externa:** evaluar dentro de tu red con tus manuales, runbooks y eventos (no se entregan; fuera va el resultado); confirmar si el Ollama local
   basta como backend o fijar presupuesto de una API externa (la API de Anthropic está implementada y sin probar en vivo:
   `tests/integration/test_ai_anthropic_live.py` corre con `ZTNMS_TEST_ANTHROPIC_KEY` y `..._MODEL`).
 - **M7b (V1 operativa):** decidido el 2026-11-26, opción A: **diferidos** canales adicionales, mantenimiento, disponibilidad y traps v1/v3 (`CIERRE-V1.md`). La conexión a equipos reales espera tu autorización aparte.

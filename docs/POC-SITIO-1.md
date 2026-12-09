@@ -148,15 +148,15 @@ verificar contra su equipo**:
 
 Para otro fabricante no se adelantan nombres: se pide el módulo que defina la notificación.
 
-### Captura autorizada
-Una captura UDP en el servidor de zt-nms (o la que entregue el fabricante para ese modelo y versión) con: (a) el evento, (b) sus
+### Captura autorizada (se queda en la red del operador)
+Una captura UDP en el servidor de zt-nms de la red del operador (o la que entregue el fabricante para ese modelo y versión) con: (a) el evento, (b) sus
 repeticiones, (c) la recuperación si existe, (d) un período normal de control. Con modelo, versión, configuración de envío de traps
 (sin claves), hora y qué ocurrió en la red.
 ```bash
 sudo tcpdump -ni <interfaz> -s0 -w traps-sitio1.pcap 'udp port 162 and src host <IP del equipo>'
 ```
-**La captura contiene la community en claro** y datos de la red: se guarda fuera de git, con permisos restringidos, y se anonimiza antes
-de entregarla. Si el trap ya llega a zt-nms, su detalle muestra OID, tipos y valores recibidos y sirve para definir la regla; la captura
+**La captura contiene la community en claro** y datos de la red: se guarda fuera de git, con permisos restringidos, y **no se entrega,
+tampoco anonimizada**; se revisa dentro de la red (`LAB.md`, «Datos de la red real»). Si el trap ya llega a zt-nms, su detalle muestra OID, tipos y valores recibidos y sirve para definir la regla; la captura
 sigue siendo la prueba de lo que salió del equipo.
 
 **Verificación:** el trap aparece en Monitoreo → Alertas → «Eventos y reglas de traps» con el equipo correcto → importar la MIB → el mismo

@@ -2141,3 +2141,9 @@ Tercera ronda (mismo día): el resumen solo da por completa una captura cuyo `.m
 total coincide con las filas del `.walk`; el recolector crea sus archivos de nuevo y se detiene si no puede protegerlos o
 escribirlos; el conversor no escribe en un archivo que no pueda proteger. Los enlaces en carpetas ajenas no se resuelven en
 código: la guía exige una carpeta nueva y privada.
+
+### Adenda (2026-12-08): ninguna muestra de la red real sale de ella
+
+Decisión del usuario, que amplía la de los walks: capturas, salidas de CLI, tablas de enrutamiento, exportaciones, corpus y
+eventos se revisan dentro de la red del operador y no se entregan, tampoco anonimizados. La regla y lo que sí puede salir
+están en `LAB.md`, «Datos de la red real».
