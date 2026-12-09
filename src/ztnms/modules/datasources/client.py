@@ -8,6 +8,7 @@ driver is created on first use and recreated once if the connection is lost (rec
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,7 +23,10 @@ log = get_logger("ztnms.datasources")
 
 # Direct connections only: a routing scheme (neo4j://) makes the driver follow the server addresses
 # the cluster announces and send the password to them, not just to the address that was configured.
-SCHEMES = ("bolt", "bolt+s", "bolt+ssc")
+# bolt+s verifies the server certificate (so the name is proved to be the server); bolt+ssc accepts
+# any certificate and is not allowed. Plain bolt has no proof of identity at all: only for an
+# address written as a number (or localhost), which no name resolution can redirect.
+SCHEMES = ("bolt", "bolt+s")
 WRITE_WORDS = re.compile(
     r"\b(CREATE|INSERT|MERGE|SET|DELETE|DETACH|NODETACH|REMOVE|DROP|LOAD|FOREACH|"
     r"GRANT|DENY|REVOKE|ALTER|RENAME|TERMINATE|USE|START|STOP|ENABLE|DISABLE)\b",
@@ -59,6 +63,16 @@ def assert_read_only(cypher: str) -> None:
         raise WriteRefusedError(f"statement refused (read-only client): {found.group(1).upper()}")
 
 
+def _fixed_address(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def check_uri(uri: str) -> str:
     try:
         parsed = urlsplit(uri)
@@ -73,10 +87,12 @@ def check_uri(uri: str) -> str:
         )
     except ValueError:
         valid = False
+    if valid and parsed.scheme == "bolt" and not _fixed_address(parsed.hostname or ""):
+        valid = False
     if not valid:
         raise SourceError(
-            "URI Neo4j no válida. Use bolt://, bolt+s:// o bolt+ssc:// (conexión directa, "
-            "sin enrutamiento) y sin credenciales en la URI."
+            "URI Neo4j no válida. Use bolt+s:// (certificado verificado), o bolt:// solo con una "
+            "dirección numérica; sin enrutamiento ni credenciales en la URI."
         )
     return uri
 

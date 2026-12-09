@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
 from ztnms.core import auth
+from ztnms.core.crypto import CryptoError
 from ztnms.core.logging import get_logger
 from ztnms.core.models import DataSource, Node, Site
 from ztnms.core.roles import UserRole
@@ -69,11 +70,20 @@ def _form_page(
     values: dict[str, Any] | None = None, status_code: int = 200,
 ) -> Response:  # fmt: skip
     types = registry.types()
+    bound = False
+    if source is not None and source.secret_enc:
+        try:
+            bound = service.secret_is_bound(
+                service.secret_box(get_state(request).settings.secret_key), source
+            )
+        except (SourceFormError, CryptoError):
+            bound = False
     return render(
         request,
         "datasources/form.html",
         info,
         source=source,
+        secret_bound=bound,
         types=types,
         schema_example=registry.get("neo4j").default_schema(),
         schema_text=registry.schema_json(source) if source and source.schema_map else "",

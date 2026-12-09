@@ -37,13 +37,20 @@ def validate_uri(uri: str) -> str:
 
 
 def client_for(source: DataSource, secret: str | None) -> GraphClient:
+    if source.secret_enc and secret is None:
+        raise SourceError(
+            "La contraseña guardada no está ligada a este servidor: vuelva a escribirla."
+        )
     return GraphClient(source.uri, source.username, secret, timeout_s=10.0)
 
 
 async def test(source: DataSource, secret: str | None) -> TestOutcome:
     """Version and node count per label. A source that does not answer is a result, not an error."""
     schema = sch.Schema.from_map(source.schema_map)
-    client = client_for(source, secret)
+    try:
+        client = client_for(source, secret)
+    except SourceError as exc:
+        return TestOutcome(False, error=str(exc))
     try:
         health = await client.health()
         if not health.ok:

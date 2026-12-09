@@ -113,6 +113,13 @@ def test_reads_and_quoted_names_pass_the_guard() -> None:
 def test_uri_schemes() -> None:
     assert check_uri("bolt://127.0.0.1:7687") == "bolt://127.0.0.1:7687"
     assert check_uri("bolt+s://db.example.org") == "bolt+s://db.example.org"
+    assert check_uri("bolt://localhost:7687") == "bolt://localhost:7687"
+    assert check_uri("bolt://[::1]:7687") == "bolt://[::1]:7687"
+    # no proof of identity: not with a certificate that is not verified, nor plain over a name
+    # that name resolution could point elsewhere
+    for weak in ("bolt+ssc://db.example.org", "bolt://db.example.org:7687"):
+        with pytest.raises(SourceError):
+            check_uri(weak)
     for routing in ("neo4j://db.example.org", "neo4j+s://db.example.org", "neo4j+ssc://x"):
         with pytest.raises(SourceError):  # a cluster could announce other servers for the password
             check_uri(routing)
@@ -498,3 +505,41 @@ def test_the_password_only_goes_to_the_address_it_was_saved_with() -> None:
     assert service.decrypt_secret(box, source) is None  # type: ignore[arg-type]
     legacy = SimpleNamespace(uri="bolt://a.example:7687", secret_enc=box.encrypt("pw"))
     assert service.decrypt_secret(box, legacy) is None  # type: ignore[arg-type]
+
+
+def test_an_older_password_cannot_pass_for_a_bound_one() -> None:
+    import json
+    from types import SimpleNamespace
+
+    from ztnms.core.crypto import SecretBox
+    from ztnms.modules.datasources import service
+
+    box = SecretBox(Fernet.generate_key().decode())
+    uri = "bolt://10.0.0.5:7687"
+    # an older password shaped like the new format, with the current address inside
+    forged = service._BOUND + json.dumps({"u": uri, "s": "x", "t": "0" * 64})
+    old = SimpleNamespace(uri=uri, secret_enc=box.encrypt(forged))
+    assert service.decrypt_secret(box, old) is None  # type: ignore[arg-type]
+    assert not service.secret_is_bound(box, old)  # type: ignore[arg-type]
+    # a multi-line older password that merely contains the address
+    multi = SimpleNamespace(uri=uri, secret_enc=box.encrypt(f"{service._BOUND}\n{uri}\nclave"))
+    assert service.decrypt_secret(box, multi) is None  # type: ignore[arg-type]
+    # another installation's key cannot have tagged it
+    other = SecretBox(Fernet.generate_key().decode())
+    alien = SimpleNamespace(
+        uri=uri, secret_enc=box.encrypt(other.decrypt(service._seal(other, uri, "pw")))
+    )
+    assert service.decrypt_secret(box, alien) is None  # type: ignore[arg-type]
+
+
+async def test_a_source_with_an_unbound_password_reports_it_instead_of_failing() -> None:
+    from types import SimpleNamespace
+
+    from ztnms.modules.datasources import neo4j_type
+
+    source = SimpleNamespace(
+        uri="bolt://10.0.0.5:7687", username="u", secret_enc=b"x", schema_map={}
+    )
+    outcome = await neo4j_type.test(source, None)  # type: ignore[arg-type]
+    assert not outcome.ok
+    assert "vuelva a escribirla" in (outcome.error or "")

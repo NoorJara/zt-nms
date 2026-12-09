@@ -116,6 +116,7 @@ SKIP_RE = re.compile(r"^No (Such (Object|Instance)|more variables)")
 MARK_RE = re.compile(r"^# captura ([0-9a-f]{16})$")
 TOTAL_RE = re.compile(r"^# total lines: (\d{1,9})$")
 QUERIES_RE = re.compile(r"^# consultas (\d{1,4})$")
+PLAN_RE = re.compile(r"^# plan (\d+(?:\.\d+)+)$")
 META_RE = re.compile(
     r"^\S+\s+([\d.]+)\s+(\d{1,9}) lines\s+\d+s\s+(ok|absent|time-limit|error)(?=$|[ :])"
 )
@@ -232,14 +233,51 @@ def finished(meta: Path, lines: list[str]) -> bool:
     mark = MARK_RE.match(lines[0]) if lines else None
     if not match or not mark or lines[0] not in recorded:
         return False
-    # every query the collector announced has its record (one outside the profile cannot go missing)
-    announced = [int(m.group(1)) for r in recorded if (m := QUERIES_RE.match(r))]
-    if len(announced) != 1 or announced[0] < 1:
+    # one announcement, one plan of N distinct queries, and exactly one record for each of them
+    # (a header repeated or malformed, a duplicate or a missing record: the capture is not whole)
+    heads = [r for r in recorded if r.startswith("# consultas")]
+    plan_lines = [r for r in recorded if r.startswith("# plan")]
+    announced = QUERIES_RE.match(heads[0]) if len(heads) == 1 else None
+    plan = [m.group(1) for r in plan_lines if (m := PLAN_RE.match(r))]
+    if not announced or len(plan) != len(plan_lines) or len(plan) != int(announced.group(1)):
         return False
-    if sum(1 for r in recorded if META_RE.match(r)) != announced[0]:
+    if len(set(plan)) != len(plan) or not plan:
         return False
-    found = (WALK_RE.match(line.rstrip("\r\n")) for line in lines)
-    return int(match.group(1)) == sum(1 for m in found if m and not SKIP_RE.match(m.group(2)))
+    records = [m.group(1) for r in recorded if (m := META_RE.match(r))]
+    if sorted(records) != sorted(plan):
+        return False
+    return _rows_agree(recorded, lines, plan) and _total_agrees(match, lines)
+
+
+def _walk_rows(lines: list[str]) -> Counter[str]:
+    rows: Counter[str] = Counter()
+    for line in lines:
+        m = WALK_RE.match(line.rstrip("\r\n"))
+        if m and not SKIP_RE.match(m.group(2)):
+            rows[m.group(1)] += 1
+    return rows
+
+
+def _total_agrees(total: re.Match[str], lines: list[str]) -> bool:
+    return int(total.group(1)) == sum(_walk_rows(lines).values())
+
+
+def _rows_agree(recorded: list[str], lines: list[str], plan: list[str]) -> bool:
+    """A query outside the profile has no other check: its .meta rows are those of the walk."""
+    if any(a != b and b.startswith(a + ".") for a in plan for b in plan):
+        return (
+            True  # an --extra inside another branch is counted in both: only the total is checked
+        )
+    profile = {f"{entry}.{c}" for _, entry, _, names in TABLES for c in names}
+    rows = _walk_rows(lines)
+    for r in recorded:
+        m = META_RE.match(r)
+        if m and m.group(1) not in profile:
+            oid = m.group(1)
+            seen = sum(n for key, n in rows.items() if key == oid or key.startswith(oid + "."))
+            if seen != int(m.group(2)):
+                return False
+    return True
 
 
 def verdict(rows: int, record: tuple[str, int] | None, complete: bool = True) -> tuple[str, str]:

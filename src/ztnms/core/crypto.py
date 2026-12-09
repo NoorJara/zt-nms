@@ -5,6 +5,9 @@ The key comes only from ``ZTNMS_SECRET_KEY``; it is never stored in the database
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import SecretStr
 
@@ -27,6 +30,7 @@ class SecretBox:
             raise CryptoError("ZTNMS_SECRET_KEY is not set")
         try:
             self._fernet = Fernet(raw.encode("ascii"))
+            self._mac_key = hashlib.sha256(b"zt-nms-tag\0" + raw.encode("ascii")).digest()
         except (ValueError, UnicodeEncodeError):
             # Do not chain the original exception: its message could echo key material.
             raise CryptoError("ZTNMS_SECRET_KEY is not a valid Fernet key") from None
@@ -39,6 +43,11 @@ class SecretBox:
             return self._fernet.decrypt(token).decode("utf-8")
         except InvalidToken:
             raise CryptoError("cannot decrypt secret: wrong key or corrupted data") from None
+
+    def tag(self, *parts: str) -> str:
+        """A keyed tag over the parts: only who holds the key can produce one."""
+        data = b"\0".join(x.encode("utf-8") for x in parts)
+        return hmac.new(self._mac_key, data, hashlib.sha256).hexdigest()
 
     def __repr__(self) -> str:
         return "SecretBox(<key hidden>)"

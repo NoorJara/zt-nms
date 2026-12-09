@@ -36,7 +36,7 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.doc_index import process_document
-from ztnms.core.models import CatalogItem, CliCredential, MonitoredItem, NodeStage
+from ztnms.core.models import CatalogItem, CliCredential, DataSource, MonitoredItem, NodeStage
 from ztnms.modules.alerting import service as alerting
 from ztnms.modules.cli.access import encrypt_secret
 from ztnms.modules.datasources import service as sources
@@ -179,7 +179,9 @@ async def seed(settings: Settings) -> dict[str, Any]:
             object_id=nodes["C1-24-XXX"].id,
             summary="cambio sintético del inventario",
         )
-        await sources.save(db, box, sources.SourceInput(type="neo4j", name="grafo-sintetico", uri="bolt://zt-test-corr-neo4j:7687", username="neo4j", secret="zt-test-corr-pw", schema_text="", cache_ttl_s=30, sync_interval_s=86400, active=True))  # fmt: skip
+        # a container name over plain bolt is not accepted by the form (no proof of identity): the isolated
+        # environment of the check inserts the row itself
+        db.add(DataSource(type="neo4j", name="grafo-sintetico", uri="bolt://zt-test-corr-neo4j:7687", username="neo4j", secret_enc=sources._seal(box, "bolt://zt-test-corr-neo4j:7687", "zt-test-corr-pw"), cache_ttl_s=30, sync_interval_s=86400, active=True))  # fmt: skip
         doc = await documents.store(db, filename="guia-sintetica-transporte.md", content=GUIDE.encode(), title="Guía sintética: pérdida de gestión en transporte", tags="sintetico", uploaded_by=None, max_bytes=1_000_000, metadata={"vendor": "Huawei", "doc_type": "runbook", "language": "es"})  # fmt: skip
         doc_id = doc.id
         await db.commit()

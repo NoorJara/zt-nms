@@ -46,9 +46,12 @@ def _run(tmp_path: Path, name: str, body: str, capsys: pytest.CaptureFixture[str
     path.write_text(body + "\n")
     meta = path.with_suffix(".meta")
     if meta.exists() and "# consultas" not in meta.read_text():
-        # the collector announces how many queries it makes; these fixtures announce what they hold
-        held = sum(1 for x in meta.read_text().splitlines() if summary.META_RE.match(x))
-        meta.write_text(meta.read_text().replace(MARK + "\n", f"{MARK}\n# consultas {held}\n", 1))
+        # the collector announces its plan; these fixtures announce the queries they hold
+        held = [
+            m.group(1) for x in meta.read_text().splitlines() if (m := summary.META_RE.match(x))
+        ]
+        head = f"{MARK}\n# consultas {len(held)}\n" + "".join(f"# plan {o}\n" for o in held)
+        meta.write_text(meta.read_text().replace(MARK + "\n", head, 1))
     assert summary.main(["summarize_walk", str(path)]) == 0
     return str(capsys.readouterr().out)
 
@@ -136,7 +139,6 @@ def test_a_meta_that_does_not_match_proves_nothing(
         + _meta(5, 7, "ok")  # says rows, the walk has none
         + _meta(7, 0, "errorFALSO")  # not a status
         + _meta(11, 0, "error: timeout")
-        + _meta(11, 0, "absent")  # a later line does not erase the failure
         + _total(1)
     )
     out = _run(tmp_path, "n", f"{MARK}\n" + ".1.3.6.1.2.1.1.3.0 = 5", capsys)
@@ -184,15 +186,14 @@ def test_the_header_says_when_a_query_failed_and_rejects_a_foreign_meta(
     )
     (tmp_path / "n.meta").write_text(other)
     assert "CON FALLOS" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
-    # the record of the profile column is lost although the collector announced it: not complete
-    announced = good.replace(MARK + "\n", MARK + f"\n# consultas {good.count(' lines ')}\n", 1)
+    # the plan holds the profile column but its record is lost: the capture is not whole
+    planned = [m.group(1) for x in good.splitlines() if (m := summary.META_RE.match(x))]
+    head = f"{MARK}\n# consultas {len(planned)}\n" + "".join(f"# plan {o}\n" for o in planned)
+    announced = good.replace(MARK + "\n", head, 1)
     (tmp_path / "n.meta").write_text(announced.replace(_meta(5, 1, "ok"), ""))
     assert "INCOMPLETA" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
-    # ...and a collector that never made that query (announces one less): column without record
-    lost = good.replace(_meta(5, 1, "ok"), "").replace(
-        MARK + "\n", MARK + f"\n# consultas {good.count(' lines ') - 1}\n", 1
-    )
-    (tmp_path / "n.meta").write_text(lost)
+    # a collector that never made that query (it is not in its plan either): column without record
+    (tmp_path / "n.meta").write_text(good.replace(_meta(5, 1, "ok"), ""))
     out = _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
     assert "CON FALLOS" in out
     assert _column(out, 5, "cpu").endswith("no hay registro de la consulta")
@@ -223,13 +224,70 @@ def test_the_tables_are_what_the_profile_reads() -> None:
     assert {entry: columns for _, entry, _, columns in summary.TABLES} == read
 
 
-def test_a_missing_record_of_a_query_outside_the_profile_is_not_complete(
+def _capture(tmp_path: Path, meta: str) -> str:
+    """A .meta written as the collector does it: marks, announcement, plan, records, total."""
+    oids = [m.group(1) for x in meta.splitlines() if (m := summary.META_RE.match(x))]
+    head = f"{MARK}\n# consultas {len(oids)}\n" + "".join(f"# plan {o}\n" for o in oids)
+    (tmp_path / "n.meta").write_text(meta.replace(MARK + "\n", head, 1))
+    return head
+
+
+OUT_A = "1.3.6.1.2.1.31.1.1"  # two branches outside the profile
+OUT_B = "1.3.6.1.2.1.47.1.1.1"
+
+
+def _outside(oid: str, rows: int, status: str = "ok") -> str:
+    return f"x {oid} {rows:>6} lines 1s {status}\n"
+
+
+def _incomplete(tmp_path: Path, capsys: pytest.CaptureFixture[str], walk: str) -> bool:
+    out = _run(tmp_path, "n", walk, capsys)
+    return "Captura: INCOMPLETA" in out
+
+
+WALK_OUT = f"{MARK}\n.{OUT_A}.1.1 = INTEGER: 1\n.{OUT_B}.2.1 = INTEGER: 2"
+
+
+def test_a_capture_with_every_planned_query_once_is_complete(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # the collector announced 3 queries; the .meta holds only 2 records
-    (tmp_path / "n.meta").write_text(
-        f"{MARK}\n# consultas 3\n" + _meta(5, 1, "ok") + _meta(7, 0, "absent") + _total(1)
-    )
-    out = _run(tmp_path, "n", f"{MARK}\n.{BASE}.31.1.1.1.1.5.9 = INTEGER: 40", capsys)
+    _capture(tmp_path, f"{MARK}\n" + _outside(OUT_A, 1) + _outside(OUT_B, 1) + _total(2))
+    assert not _incomplete(tmp_path, capsys, WALK_OUT)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",  # a planned query without record
+        "duplicate",  # a record twice makes up for one missing
+        "rows",  # the branch declares rows the walk does not have
+        "twice",  # two announcements
+        "malformed",  # a second, malformed announcement
+        "plan_twice",  # the same query planned twice
+        "foreign",  # a record of a query that was not planned
+    ],
+)
+def test_a_capture_that_does_not_hold_its_plan_is_never_complete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    plan = f"{MARK}\n# consultas 2\n# plan {OUT_A}\n# plan {OUT_B}\n"
+    both = _outside(OUT_A, 1) + _outside(OUT_B, 1) + _total(2)
+    metas = {
+        "missing": plan + _outside(OUT_A, 1) + _total(1),
+        "duplicate": plan + _outside(OUT_A, 1) + _outside(OUT_A, 1) + _total(2),
+        "rows": plan + _outside(OUT_A, 1) + _outside(OUT_B, 9) + _total(2),
+        "twice": plan.replace("# consultas 2\n", "# consultas 2\n# consultas 2\n") + both,
+        "malformed": plan + "# consultas dos\n" + both,
+        "plan_twice": f"{MARK}\n# consultas 2\n# plan {OUT_A}\n# plan {OUT_A}\n" + both,
+        "foreign": plan + _outside(OUT_A, 1) + _outside("1.3.6.1.2.1.99.1.1", 1) + _total(2),
+    }
+    (tmp_path / "n.meta").write_text(metas[case])
+    out = _run_raw(tmp_path, "n", WALK_OUT, capsys)
     assert "Captura: INCOMPLETA" in out
-    assert "Captura: completa" not in out
+
+
+def _run_raw(tmp_path: Path, name: str, body: str, capsys: pytest.CaptureFixture[str]) -> str:
+    path = tmp_path / f"{name}.walk"
+    path.write_text(body + "\n")
+    assert summary.main(["summarize_walk", str(path)]) == 0
+    return str(capsys.readouterr().out)

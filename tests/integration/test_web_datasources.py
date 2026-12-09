@@ -135,3 +135,45 @@ def test_only_an_admin_manages_sources_and_a_viewer_reads_the_health(
     r = web.get("/api/v1/datasources/health")  # viewers may read it
     assert r.status_code in (200, 503)
     assert r.json()["status"] in ("none", "ok", "degraded")  # no sources configured is not an error
+
+
+def test_a_source_saved_before_the_binding_can_still_be_edited_and_tested(
+    web: TestClient, settings: Settings
+) -> None:
+    from ztnms.core.crypto import SecretBox
+
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    legacy_uri = "neo4j://127.0.0.1:1"  # a routing address, no longer accepted for a new source
+    box = SecretBox(settings.secret_key)
+
+    async def seed() -> int:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                row = DataSource(
+                    type="neo4j", name=f"{PREFIX}viejo", uri=legacy_uri, username="neo4j",
+                    secret_enc=box.encrypt("clave-anterior"),
+                )  # fmt: skip
+                db.add(row)
+                await db.commit()
+                return row.id
+        finally:
+            await engine.dispose()
+
+    sid = run(seed())
+    page = web.get(f"/m/datasources/{sid}/edit")
+    assert "vuelva a escribirla" in page.text  # the form no longer says «sin cambios»
+    # testing it is a result on the page, not a server error, and nothing is sent without a password
+    res = web.post(f"/m/datasources/{sid}/test", data={"csrf_token": token})
+    assert res.status_code == 200
+    assert "vuelva a escribirla" in res.text
+    # the address is unchanged: it can be renamed and turned off without touching it
+    form = _form(token, f"{PREFIX}viejo2", uri=legacy_uri, secret="", active="")
+    assert web.post(f"/m/datasources/{sid}", data=form).status_code == 303
+    # a new address must be an acceptable one
+    bad = _form(token, f"{PREFIX}viejo2", uri="neo4j://127.0.0.1:2", secret=SECRET)
+    assert web.post(f"/m/datasources/{sid}", data=bad).status_code == 422
+    # retyping the password with a valid address binds it again
+    good = _form(token, f"{PREFIX}viejo2", uri=DEAD, secret=SECRET)
+    assert web.post(f"/m/datasources/{sid}", data=good).status_code == 303
+    assert "(sin cambios)" in web.get(f"/m/datasources/{sid}/edit").text

@@ -3,6 +3,7 @@ Fernet (``ZTNMS_SECRET_KEY``) and is never returned, logged or audited."""
 
 from __future__ import annotations
 
+import hmac
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -81,12 +82,20 @@ def parse_form(form: Any) -> SourceInput:
     )
 
 
-def _validated(data: SourceInput) -> tuple[registry.SourceType, str, dict[str, Any]]:
+def _validated(
+    data: SourceInput, keep_uri: str | None = None
+) -> tuple[registry.SourceType, str, dict[str, Any]]:
     if not data.name or len(data.name) > NAME_MAX:
         raise SourceFormError(f"El nombre es obligatorio (máximo {NAME_MAX} caracteres).")
     try:
         stype = registry.get(data.type)
-        uri = stype.validate_uri(data.uri)
+        # an address already stored stays as it is (so the source can still be renamed or turned
+        # off); one that is changed or new must be acceptable
+        uri = (
+            data.uri.strip()
+            if keep_uri is not None and data.uri.strip() == keep_uri
+            else stype.validate_uri(data.uri)
+        )
         schema: dict[str, Any] = {}
         if data.schema_text:
             try:
@@ -108,7 +117,7 @@ async def save(
     *,
     source: DataSource | None = None,
 ) -> DataSource:
-    _stype, uri, schema = _validated(data)
+    _stype, uri, schema = _validated(data, source.uri if source is not None else None)
     clash = (
         await db.execute(select(DataSource.id).where(DataSource.name == data.name))
     ).scalar_one_or_none()
@@ -136,24 +145,45 @@ async def save(
     return source
 
 
-_BOUND = "zt-uri\n"
+_BOUND = "zt-bound-v2:"
 
 
 def _seal(box: SecretBox, uri: str, secret: str) -> bytes:
-    """The password is stored together with the address it was typed for."""
-    return box.encrypt(f"{_BOUND}{uri}\n{secret}")
+    """The password is stored with the address it was typed for and a keyed tag over both: an
+    older password, whatever characters it holds, cannot pass for a bound one."""
+    body = {"u": uri, "s": secret, "t": box.tag("datasource", uri, secret)}
+    return box.encrypt(_BOUND + json.dumps(body))
+
+
+def _unseal(box: SecretBox, source: DataSource) -> tuple[str | None, str | None]:
+    """(address, password) of a bound secret; (None, None) for an older or tampered one."""
+    if not source.secret_enc:
+        return None, None
+    plain = box.decrypt(source.secret_enc)
+    if not plain.startswith(_BOUND):
+        return None, None
+    try:
+        body = json.loads(plain[len(_BOUND) :])
+        uri, secret, tag = body["u"], body["s"], body["t"]
+        if not all(isinstance(x, str) for x in (uri, secret, tag)):
+            return None, None
+    except (ValueError, KeyError, TypeError):
+        return None, None
+    if not hmac.compare_digest(tag, box.tag("datasource", uri, secret)):
+        return None, None
+    return uri, secret
+
+
+def secret_is_bound(box: SecretBox, source: DataSource) -> bool:
+    """True when the stored password is usable for the source's current address."""
+    return _unseal(box, source)[0] == source.uri
 
 
 def decrypt_secret(box: SecretBox, source: DataSource) -> str | None:
     """The password, only for the address it was saved with. One saved before it was bound to an
     address (or whose address changed by any other path) is not sent anywhere: retype it."""
-    if not source.secret_enc:
-        return None
-    plain = box.decrypt(source.secret_enc)
-    if not plain.startswith(_BOUND):
-        return None
-    uri, _, secret = plain[len(_BOUND) :].partition("\n")
-    return secret if uri == source.uri else None
+    uri, secret = _unseal(box, source)
+    return secret if uri is not None and uri == source.uri else None
 
 
 def snapshot(source: DataSource) -> dict[str, Any]:

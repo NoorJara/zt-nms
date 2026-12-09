@@ -7,6 +7,19 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## CORRECCIÓN DE C-01 A C-04 (2026-12-09, sin migración)
+
+- **C-01:** el formato ligado lleva una etiqueta con clave (HMAC con la clave de la instalación) sobre dirección y contraseña: una
+  contraseña anterior, con los caracteres que tenga, no puede hacerse pasar por una ligada.
+- **C-02:** `bolt+ssc://` ya no se acepta; `bolt://` solo con dirección numérica o `localhost`; con nombre, `bolt+s://` (certificado
+  verificado). Un nombre de contenedor del laboratorio aislado se inserta a mano (`tests/browser/corr_env.py`).
+- **C-03:** el recolector escribe `# consultas N` y un `# plan <oid>` por consulta; el resumen exige un único aviso, un plan sin
+  repetidos, un registro por consulta planeada (ni duplicados ni ajenos) y, fuera del perfil, filas del .meta = filas del walk.
+  **Límite:** quien edite a la vez walk, .meta, aviso y plan puede fabricar una captura coherente; el resumen detecta accidentes, no
+  falsificaciones con acceso a los archivos.
+- **C-04:** una fuente guardada antes sigue editable y desactivable sin cambiar su dirección (aunque sea `neo4j://`); el formulario
+  dice que la contraseña hay que reescribirla; probar o sincronizar da un resultado en pantalla, no un 500.
+
 ## CORRECCIÓN DE LOS DOS ALTOS ABIERTOS (`a88da67`, 2026-12-09, sin migración)
 
 - Neo4j: la contraseña se guarda ligada a su dirección y no se envía si esta cambia por cualquier vía; las guardadas antes quedan
