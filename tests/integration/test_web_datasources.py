@@ -98,6 +98,13 @@ def test_create_edit_test_and_delete_a_source(web: TestClient, settings: Setting
     assert body["sources"][0]["status"] == "unreachable"
     assert "secret" not in str(body).lower()
 
+    # a changed destination never receives the stored password
+    moved = _form(token, f"{PREFIX}neo", secret="", uri="bolt://127.0.0.2:1")
+    r = web.post(f"/m/datasources/{src.id}", data=moved)
+    assert r.status_code == 422
+    assert "vuelva a escribir la contraseña" in r.text
+    assert run(_sources(settings))[0].uri == src.uri
+
     # edit: empty password keeps the stored one; deactivating shows «desactivada»
     before = run(_sources(settings))[0].secret_enc
     r = web.post(

@@ -173,6 +173,17 @@ def test_the_header_says_when_a_query_failed_and_rejects_a_foreign_meta(
     (tmp_path / "n.meta").write_text(good.replace("1s absent", "1s error: timeout", 1))
     assert "CON FALLOS" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
 
+    # a failed branch outside the profile, and a column with rows but without its record
+    other = good.replace(
+        _total(1), "ifXTable 1.3.6.1.2.1.31.1.1 0 lines 9s error: timeout\n" + _total(1)
+    )
+    (tmp_path / "n.meta").write_text(other)
+    assert "CON FALLOS" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
+    (tmp_path / "n.meta").write_text(good.replace(_meta(5, 1, "ok"), ""))
+    out = _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
+    assert "CON FALLOS" in out
+    assert _column(out, 5, "cpu").endswith("no hay registro de la consulta")
+
     (tmp_path / "n.meta").write_text(good.replace(MARK, "# captura ffffffffffffffff"))
     assert "INCOMPLETA" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
 

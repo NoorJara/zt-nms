@@ -246,7 +246,7 @@ def verdict(rows: int, record: tuple[str, int] | None, complete: bool = True) ->
     if word and (seen != rows or (word == "ok") != bool(rows)):
         return ("sí" if rows else "desconocido"), MISMATCH
     if rows:
-        return "sí", ""
+        return "sí", "" if word else NO_RECORD
     return ("no", "") if word == "absent" else ("desconocido", NO_RECORD)
 
 
@@ -255,6 +255,7 @@ def _tally(counter: Counter[str]) -> str:
 
 
 def summarize(records: dict[str, str], status: dict[str, tuple[str, int]], complete: bool) -> str:
+    """``status`` holds every query of the run, also those outside the profile."""
     out = [
         "zt-nms: resumen estructural del perfil Huawei (sin valores del equipo)",
         "Solo nombres del perfil, conteos de filas, tipos de dato y formas de índice.",
@@ -263,7 +264,7 @@ def summarize(records: dict[str, str], status: dict[str, tuple[str, int]], compl
         COMPLETE_LINE if complete else UNFINISHED_LINE,
     ]
     state = len(out) - 1
-    failed = False
+    failed = any(word in CUT for word, _ in status.values())
     answers: Counter[str] = Counter()
     for table, entry, form, columns in TABLES:
         out += ["", f"{table}  {entry}"]

@@ -188,6 +188,22 @@ async def resolve(db: AsyncSession, settings: Settings | None) -> Backend | None
     return build(row, settings, _box(settings))
 
 
+def _tested(row: AiBackendConfig) -> tuple[str, str, str, bytes | None]:
+    return row.backend, row.base_url, row.model, row.secret_enc
+
+
+async def _record_if_unchanged(
+    db: AsyncSession, tested: tuple[str, str, str, bytes | None], ok: bool, error: str | None
+) -> bool:
+    """The check takes a while: another admin may have saved a different engine meanwhile."""
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("zt-ai-backend"))))
+    row = await db.get(AiBackendConfig, 1, populate_existing=True)
+    if row is None or _tested(row) != tested:
+        return False
+    await record_test(db, row, ok, error)
+    return True
+
+
 async def record_test(db: AsyncSession, row: AiBackendConfig, ok: bool, error: str | None) -> None:
     row.last_test_ok = ok
     row.last_test_at = datetime.now(UTC)
@@ -201,13 +217,17 @@ async def test(db: AsyncSession, settings: Settings | None) -> tuple[bool, str]:
     backend = build(row, settings, _box(settings)) if row else None
     if row is None or backend is None:
         return False, "No hay un motor con modelo configurado."
+    tested = _tested(row)
+    changed = (False, "La configuración cambió durante la prueba: pruebe de nuevo.")
     if await backend.available():
-        await record_test(db, row, True, None)
+        if not await _record_if_unchanged(db, tested, True, None):
+            return changed
         return True, "El servidor responde y tiene el modelo configurado."
     reason = (
         "no responde, rechaza la credencial o no tiene ese modelo"
         if row.backend == ANTHROPIC
         else "no responde o no tiene ese modelo"
     )
-    await record_test(db, row, False, reason)
+    if not await _record_if_unchanged(db, tested, False, reason):
+        return changed
     return False, f"El servidor {reason}."

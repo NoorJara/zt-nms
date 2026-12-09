@@ -14,6 +14,7 @@ from sqlalchemy import select
 from ztnms.core import auth
 from ztnms.core.logging import get_logger
 from ztnms.core.models import DataSource, Node, Site
+from ztnms.core.roles import UserRole
 from ztnms.modules.datasources import queries, registry, service, sync, transport
 from ztnms.modules.datasources.service import STATUS_LABELS, SourceFormError
 from ztnms.web.app import render
@@ -104,6 +105,8 @@ async def _save(
         saved = await service.save(db, box, data, source=source)
     except SourceFormError as exc:
         await db.rollback()
+        if source is not None:
+            await db.refresh(source)  # the rollback expired it; the form reads its fields
         return _form_page(request, info, source, str(exc), values, status_code=422)
     await audit_action(
         request, db, "datasource.update" if source else "datasource.create",
@@ -179,11 +182,14 @@ async def sync_now(request: Request, db: DB, info: Manager, source_id: int) -> R
 
 
 @api.get("/health")
-async def health(db: DB, _info: Viewer) -> JSONResponse:
+async def health(request: Request, db: DB, info: Viewer) -> JSONResponse:
     """State of every configured source as of its last test or sync. 200 when none is down (or
     none is configured), 503 when an active source does not answer."""
+    needed = get_state(request).permissions["datasources.manage"]
+    manages = UserRole(info.user.role).at_least(needed)
     rows = []
     for s in await service.list_sources(db):
+        error = s.last_error if manages or not s.last_error else "detalle solo para administradores"
         rows.append(
             {
                 "id": s.id,
@@ -193,7 +199,7 @@ async def health(db: DB, _info: Viewer) -> JSONResponse:
                 "version": (s.last_sync_summary or {}).get("version"),
                 "checked_age_s": _age_s(s.last_checked_at),
                 "last_sync_age_s": _age_s(s.last_sync_at),
-                "error": s.last_error,
+                "error": error,
             }
         )
     down = [r for r in rows if r["status"] == "unreachable"]

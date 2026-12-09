@@ -242,7 +242,10 @@ for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
     else
       status="error: rc=$rc"
     fi
-    echo "  detalle (solo en pantalla): $(head -c 200 "$CONF_DIR/branch.err" | tr '\n' ' ')" >&2
+    # the message names the device: to a terminal only, never into a redirected log
+    if [[ -t 2 ]]; then
+      echo "  detalle (solo en pantalla): $(head -c 200 "$err" | tr '\n' ' ')" >&2
+    fi
   fi
   # Absent branches answer "No Such Object/Instance": not an error, just nothing to keep.
   # grep: 1 means "nothing to keep"; anything above is a failure to read or write

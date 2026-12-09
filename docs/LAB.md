@@ -68,7 +68,8 @@ python3 "$ZT"/tools/summarize_walk.py equipo.walk > resumen.txt
 Por cada columna: si responde, cuántas filas, tipo de dato y forma del índice. No lleva valores, textos, direcciones,
 números de índice ni nombres de archivo; sí revela cantidades (módulos, alarmas, vecinos). Compartir solo el resumen de
 una captura propia. **El resumen debe decir `Captura: completa.`**: si la recolección se interrumpió, falló al escribir o
-`equipo.meta` no es de ese `equipo.walk`, dice `INCOMPLETA`; si terminó pero alguna consulta falló, dice `CON FALLOS`. En
+`equipo.meta` no es de ese `equipo.walk`, dice `INCOMPLETA`; si terminó pero alguna consulta falló o no quedó registrada, dice `CON FALLOS`.
+«Completa» no protege contra archivos editados a mano. En
 los dos casos no sirve como resultado de las columnas marcadas (repetir la captura). `responde=no` se dice únicamente cuando `equipo.meta` registra una consulta correcta sin filas; tras
 un error, un corte por tiempo o sin registro dice `desconocido`. **No demuestra que el descubrimiento funcione** (filtros,
 escalas y umbrales dependen de los valores), no dice modelo ni versión del equipo y no sirve como grabación de pruebas.
@@ -91,7 +92,7 @@ Después, borrar `equipo.walk` y `equipo.meta`.
   van a un `snmp.conf` temporal (600) que se borra: nunca en la línea de comandos (`ps`) ni en la salida.
 - Salida: `<out>.walk` (OIDs numéricos, textos en hex, sin pérdida) y `<out>.meta` (ramas, filas, tiempos y tipo de
   error: `timeout`, `authentication` o `rc=N`). El mensaje de net-snmp, que nombra el equipo, solo se muestra en
-  pantalla. Ambos se crean de nuevo (se borran los de una corrida anterior con el mismo `--out`) y quedan legibles solo
+  una terminal (no va a un log redirigido). Ambos se crean de nuevo (se borran los de una corrida anterior con el mismo `--out`) y quedan legibles solo
   por tu usuario; si no se pueden proteger o escribir, la recolección se detiene. El `.snmprec`, la salida anonimizada, el
   mapa y el informe también quedan privados; el conversor no escribe nada en un archivo que no pueda proteger.
 

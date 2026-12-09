@@ -78,7 +78,8 @@ def test_statuses_without_the_device_address_and_private_files(tmp_path: Path) -
     assert "error: timeout" in meta
     assert "error: authentication" in meta
     assert "error: rc=2" in meta
-    assert HOST in result.stderr  # the operator still sees the detail on screen
+    assert HOST not in result.stderr  # redirected: the detail goes to a terminal only
+    assert SECRET not in result.stderr
     assert _mode(tmp_path / "n.walk") == 0o600
     assert _mode(tmp_path / "n.meta") == 0o600
     walk = (tmp_path / "n.walk").read_text().splitlines()
@@ -136,6 +137,19 @@ def test_collector_stops_when_it_cannot_write(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "captura incompleta" in result.stderr
     assert "# total lines" not in (tmp_path / "n.meta").read_text()
+
+
+def test_converter_error_does_not_quote_the_device(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    walk = tmp_path / "n.walk"
+    walk.write_text(".1.3.6.1.4.1.9.10.9.8.7 = Rareza: CLIENTE-ACME\n")
+
+    assert w2s.main(["walk2snmprec", str(walk)]) == 1
+    captured = capfd.readouterr()
+    assert captured.out == ""
+    assert "ACME" not in captured.err
+    assert "10.9.8.7" not in captured.err
 
 
 def test_converter_writes_nothing_if_it_cannot_protect_the_file(

@@ -127,8 +127,12 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] in ("-h", "--help"):
         print(__doc__, file=sys.stderr)
         return 2
-    with open(argv[1], encoding="utf-8", errors="replace") as fh:
-        records = convert(fh)
+    try:
+        with open(argv[1], encoding="utf-8", errors="replace") as fh:
+            records = convert(fh)
+    except ConversionError:  # its message quotes the OID and the value of the device
+        print("hay un valor que no se reconoce: no se escribió nada", file=sys.stderr)
+        return 1
     try:
         _keep_private(sys.stdout.fileno())
     except OSError:

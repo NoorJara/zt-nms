@@ -117,6 +117,12 @@ async def save(
     if source is None:
         source = DataSource(type=data.type)
         db.add(source)
+    else:
+        # over what is stored now, one save at a time (the row lock lasts until commit)
+        await db.refresh(source, with_for_update=True)
+        if source.secret_enc is not None and not data.secret and source.uri != uri:
+            # "Probar conexión" and the automatic sync would send it to the new address
+            raise SourceFormError("Cambió el servidor: vuelva a escribir la contraseña.")
     source.name = data.name
     source.uri = uri
     source.username = data.username

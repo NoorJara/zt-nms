@@ -28,7 +28,7 @@ hito no depende de terreno. No mide esfuerzo ni calidad: los hallazgos abiertos 
 | M8 · Sitios e importación masiva | **100 %** | 5 de 5 | 0 % | — | Nombres reales |
 | M9 · Salud del NMS | **89 %** | 8 de 9 | 0 % | recursos por contenedor (excepción) | — |
 | M10 · Discovery completo y selección masiva | **88 %** | 3,5 de 4 | 0 % | discovery exhaustivo (sin QoS, ARP/MAC, LSDB) | Verificar las tablas Huawei en un equipo |
-| M11 · Perfiles de transporte (en pausa) | **33 %** | 2,3 de 7 | 0 % | MINI-LINK; OptiX/RTN; Cisco coherente; DWDM; Raisecom; categorías (1 de 3) | En pausa por tu decisión |
+| M11 · Perfiles de transporte (en pausa) | **36 %** | 2,5 de 7 | 0 % | MINI-LINK; OptiX/RTN; Cisco coherente; DWDM; Raisecom; categorías (1 de 3) | En pausa por tu decisión |
 | M12 · Neo4j de solo lectura | **100 %** | 4 de 4 | 0 % | — | Grafo real |
 | M13 · Ruta IP/MPLS y transporte con impacto | **50 %** | 3,5 de 7 | 0 % | LSP (sin pantalla); vista de servicio; impacto combinado; redundancia; BGP/VRF | BGP/VRF, servicio, datos MPLS |
 | M14 · Migración Zabbix/PRTG | **75 %** | 3 de 4 | 0 % | prueba de 100 hosts | Prueba de 100 hosts |
