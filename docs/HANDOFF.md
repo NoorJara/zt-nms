@@ -7,6 +7,19 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA DE LAS CUATRO MEDIAS DE C-03 Y C-04 (2026-12-09, sin migración)
+
+- **Orden del usuario:** corregir las medias; `bolt://` sin TLS **no se corrige**: queda documentado como límite del laboratorio
+  (ROADMAP, «Límites aceptados») y debe revisarse antes de conectar a un Neo4j o equipo real. C-01 y C-02 sin más cambios.
+- **C-03:** el recolector pone `# rama <oid>` antes de las filas de cada consulta; el resumen lee cada rama fuera del perfil por
+  separado (todas sus filas bajo su prefijo, sin repetir, tantas como declara el .meta, y «absent» sin filas / «ok» con filas), de
+  modo que una rama solapada ya no desactiva el cotejo de las demás. Un marcador repetido o de una consulta no planeada la deja
+  incompleta. Un walk sin marcadores (recolector anterior) se lee como incompleto.
+- **C-04:** una credencial ilegible, dañada, de otra clave o mal formada nunca lanza: «vuelva a escribirla» al probar y sincronizar;
+  el guardado valida contra la fila ya bloqueada y refrescada (una edición vieja no restaura una URI ya reemplazada); no se guarda
+  una contraseña nueva para una dirección que ya no se acepta; el formulario no dice «sin cambios» en ese caso.
+- **Fixture de navegador:** `scripts/test_correlation_isolated.sh` pasa la IP numérica del contenedor de Neo4j.
+
 ## CORRECCIÓN DE C-01 A C-04 (2026-12-09, sin migración)
 
 - **C-01:** el formato ligado lleva una etiqueta con clave (HMAC con la clave de la instalación) sobre dirección y contraseña: una

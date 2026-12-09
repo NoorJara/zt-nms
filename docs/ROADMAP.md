@@ -74,6 +74,9 @@ Decisión del usuario: se documentan y **no** se corrigen en esta etapa.
 | Selección | La limpieza de lo no elegido puede borrar selecciones antiguas; guardar la ficha sin marcas recupera categorías viejas; un OID de lote se activa en nodos «elegir después» | Revisar «Qué monitorear» tras cerrar una carga o guardar una ficha |
 | Walk | El anonimizador deja pasar datos reales | Walk y anonimizado solo dentro de la red |
 | Mapa | El valor de fábrica usa teselas públicas | Vaciar `ZTNMS_MAP_TILE_URL` |
+| **Neo4j sin TLS (alto, de Codex)** | `bolt://` cifra nada ni prueba la identidad del servidor: con una dirección numérica nadie la redirige por nombre, pero quien esté en la red puede suplantar ese extremo y recibir la contraseña; `localhost` puede llegar a otro proceso local. `bolt+ssc://` y `neo4j://` ya no se aceptan | **Límite conocido del laboratorio: revisarlo antes de conectar a un Neo4j o equipo real**; para uso real, `bolt+s://` con certificado verificado y una cuenta de solo lectura |
+| Resumen del walk | Quien edite a la vez el walk, el `.meta`, el aviso y el plan puede fabricar una captura coherente | El resumen detecta accidentes, no falsificaciones; los archivos son solo para uso propio |
+| Clave de la instalación | La etiqueta de la contraseña de Neo4j depende de cómo está escrita `ZTNMS_SECRET_KEY`: una grafía equivalente obliga a reescribirla | No reescribir la clave; si cambia, reescribir las contraseñas de las fuentes |
 
 Las secciones siguientes son historia; si difieren de esta, manda esta.
 

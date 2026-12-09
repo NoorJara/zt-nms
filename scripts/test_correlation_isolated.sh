@@ -40,8 +40,12 @@ sql "CREATE DATABASE $DB"
     echo "ZTNMS_CLI_CONNECT_TIMEOUT_S=6"
   } > "$WORK/env" )
 
+# plain bolt is only accepted for a numeric address (a name could be pointed elsewhere)
+GRAPH_IP=""
+graph_ip() { docker inspect -f '{{ (index .NetworkSettings.Networks "zt-nms").IPAddress }}' "$G"; }
+
 run_py() {  # run_py <command>: a throwaway container on both networks
-  docker create --name "$S" --network zt-nms --env-file "$WORK/env" -v "$PWD/tests/browser:/t:ro" --entrypoint python "$IMAGE" /t/corr_env.py "$1" >/dev/null
+  docker create --name "$S" --network zt-nms --env-file "$WORK/env" -e ZT_CORR_GRAPH_IP="$GRAPH_IP" -v "$PWD/tests/browser:/t:ro" --entrypoint python "$IMAGE" /t/corr_env.py "$1" >/dev/null
   docker network connect zt-lab-sim "$S"
   docker start -a "$S"
   docker rm -f "$S" >/dev/null
@@ -51,6 +55,7 @@ docker run -d --name "$G" --network zt-nms -e NEO4J_AUTH=neo4j/zt-test-corr-pw \
   -e NEO4J_server_memory_heap_initial__size=256m -e NEO4J_server_memory_heap_max__size=384m \
   -e NEO4J_server_memory_pagecache_size=64m neo4j:2026.07-community >/dev/null
 for _ in $(seq 40); do docker exec "$G" cypher-shell -u neo4j -p zt-test-corr-pw 'RETURN 1' >/dev/null 2>&1 && break; sleep 3; done
+GRAPH_IP="$(graph_ip)"
 run_py graph > "$OUT/grafo.cypher"
 docker exec -i "$G" cypher-shell -u neo4j -p zt-test-corr-pw < "$OUT/grafo.cypher"
 

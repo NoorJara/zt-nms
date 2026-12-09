@@ -177,3 +177,112 @@ def test_a_source_saved_before_the_binding_can_still_be_edited_and_tested(
     good = _form(token, f"{PREFIX}viejo2", uri=DEAD, secret=SECRET)
     assert web.post(f"/m/datasources/{sid}", data=good).status_code == 303
     assert "(sin cambios)" in web.get(f"/m/datasources/{sid}/edit").text
+
+
+def test_an_unreadable_password_gives_a_message_in_test_and_sync(
+    web: TestClient, settings: Settings
+) -> None:
+    from ztnms.core.crypto import SecretBox, generate_key
+
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    foreign = SecretBox(generate_key()).encrypt("otra-clave")  # written by another installation
+
+    async def seed() -> int:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                row = DataSource(
+                    type="neo4j", name=f"{PREFIX}ajena", uri=DEAD, username="neo4j",
+                    secret_enc=foreign,
+                )  # fmt: skip
+                db.add(row)
+                await db.commit()
+                return row.id
+        finally:
+            await engine.dispose()
+
+    sid = run(seed())
+    for action in ("test", "sync"):
+        res = web.post(f"/m/datasources/{sid}/{action}", data={"csrf_token": token})
+        assert res.status_code == 200, action
+        assert "vuelva a escribirla" in res.text, action
+    assert web.get(f"/m/datasources/{sid}/edit").status_code == 200
+
+
+def test_a_new_password_is_not_saved_for_an_address_that_is_no_longer_accepted(
+    web: TestClient, settings: Settings
+) -> None:
+    from ztnms.core.crypto import SecretBox
+    from ztnms.modules.datasources import service
+
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    box = SecretBox(settings.secret_key)
+    legacy = "neo4j://127.0.0.1:1"
+
+    async def seed() -> int:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                row = DataSource(
+                    type="neo4j", name=f"{PREFIX}ligada", uri=legacy, username="neo4j",
+                    secret_enc=service._seal(box, legacy, "clave"),
+                )  # fmt: skip
+                db.add(row)
+                await db.commit()
+                return row.id
+        finally:
+            await engine.dispose()
+
+    sid = run(seed())
+    # bound to its address, but the address no longer works: the form must not say «sin cambios»
+    assert "(sin cambios)" not in web.get(f"/m/datasources/{sid}/edit").text
+    form = _form(token, f"{PREFIX}ligada", uri=legacy, secret="nueva")
+    assert web.post(f"/m/datasources/{sid}", data=form).status_code == 422
+
+
+def test_a_stale_form_cannot_restore_an_address_that_was_already_replaced(
+    settings: Settings,
+) -> None:
+    from ztnms.core.crypto import SecretBox
+    from ztnms.modules.datasources import service
+
+    box = SecretBox(settings.secret_key)
+    legacy = "neo4j://127.0.0.1:1"
+
+    def data(uri: str, secret: str | None) -> service.SourceInput:
+        return service.SourceInput(
+            type="neo4j", name=f"{PREFIX}carrera", uri=uri, username="neo4j", secret=secret,
+            schema_text="", cache_ttl_s=300, sync_interval_s=3600, active=True,
+        )  # fmt: skip
+
+    async def go() -> str:
+        engine = create_engine(settings, pool_size=2)
+        try:
+            factory = create_session_factory(engine)
+            async with factory() as db:
+                row = DataSource(type="neo4j", name=f"{PREFIX}carrera", uri=legacy)
+                db.add(row)
+                await db.commit()
+                sid = row.id
+            async with factory() as first, factory() as second:
+                stale = await first.get(DataSource, sid)  # the form was opened on the old address
+                assert stale is not None
+                fresh = await second.get(DataSource, sid)
+                assert fresh is not None
+                await service.save(second, box, data(DEAD, "clave"), source=fresh)
+                await second.commit()  # somebody replaced the address meanwhile
+                with pytest.raises(service.SourceFormError):
+                    await service.save(first, box, data(legacy, None), source=stale)
+                await first.rollback()
+            async with factory() as db:
+                final = await db.get(DataSource, sid)
+                assert final is not None
+                return final.uri
+        finally:
+            await engine.dispose()
+
+    cleanup(settings)
+    try:
+        assert run(go()) == DEAD
+    finally:
+        cleanup(settings)

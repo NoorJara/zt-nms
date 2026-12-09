@@ -73,10 +73,11 @@ def _form_page(
     bound = False
     if source is not None and source.secret_enc:
         try:
+            registry.get(source.type).validate_uri(source.uri)  # an address no longer accepted
             bound = service.secret_is_bound(
                 service.secret_box(get_state(request).settings.secret_key), source
             )
-        except (SourceFormError, CryptoError):
+        except (SourceFormError, CryptoError, ValueError, KeyError):
             bound = False
     return render(
         request,

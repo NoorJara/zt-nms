@@ -39,7 +39,8 @@ def validate_uri(uri: str) -> str:
 def client_for(source: DataSource, secret: str | None) -> GraphClient:
     if source.secret_enc and secret is None:
         raise SourceError(
-            "La contraseña guardada no está ligada a este servidor: vuelva a escribirla."
+            "La contraseña guardada no se puede usar con este servidor (es anterior, está dañada "
+            "o es de otra clave): vuelva a escribirla."
         )
     return GraphClient(source.uri, source.username, secret, timeout_s=10.0)
 

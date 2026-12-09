@@ -543,3 +543,29 @@ async def test_a_source_with_an_unbound_password_reports_it_instead_of_failing()
     outcome = await neo4j_type.test(source, None)  # type: ignore[arg-type]
     assert not outcome.ok
     assert "vuelva a escribirla" in (outcome.error or "")
+
+
+def test_an_unreadable_password_is_reported_never_raised() -> None:
+    import json
+    from types import SimpleNamespace
+
+    from ztnms.core.crypto import SecretBox
+    from ztnms.modules.datasources import service
+
+    box = SecretBox(Fernet.generate_key().decode())
+    uri = "bolt://10.0.0.5:7687"
+    other = SecretBox(Fernet.generate_key().decode())
+    cases = {
+        "another key": other.encrypt("pw"),
+        "damaged token": b"gAAAAA-not-a-token",
+        "non-ascii tag": box.encrypt(service._BOUND + json.dumps({"u": uri, "s": "x", "t": "é"})),
+        "lone surrogate": box.encrypt(
+            service._BOUND + '{"u": "' + uri + '", "s": "\\ud800", "t": "00"}'
+        ),
+        "not json": box.encrypt(service._BOUND + "{nope"),
+        "wrong types": box.encrypt(service._BOUND + json.dumps({"u": 1, "s": 2, "t": 3})),
+    }
+    for name, token in cases.items():
+        src = SimpleNamespace(uri=uri, secret_enc=token)
+        assert service.decrypt_secret(box, src) is None, name  # type: ignore[arg-type]
+        assert not service.secret_is_bound(box, src), name  # type: ignore[arg-type]

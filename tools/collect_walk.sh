@@ -255,6 +255,8 @@ for b in "${BRANCHES[@]}" "${EXTRA[@]}"; do
   grep_rc=0
   grep -v -E ' = No (Such (Object|Instance)|more variables)' "$tmp" > "$kept" || grep_rc=$?
   [[ $grep_rc -le 1 ]] || die "no se pudo filtrar la respuesta: captura incompleta"
+  # a marker per branch: the summary reads each one on its own (comments are ignored by the tools)
+  echo "# rama $oid" >> "$WALK" || die "no se pudo escribir $WALK: captura incompleta"
   cat -- "$kept" >> "$WALK" || die "no se pudo escribir $WALK: captura incompleta"
   lines=$(grep -c -E '^\.' "$kept" || [[ $? -eq 1 ]]) || die "no se pudo leer la respuesta: captura incompleta"
   # "absent" only when the query itself went well: an error or a cut says nothing about the device

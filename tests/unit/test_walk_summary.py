@@ -185,7 +185,8 @@ def test_the_header_says_when_a_query_failed_and_rejects_a_foreign_meta(
         _total(1), "ifXTable 1.3.6.1.2.1.31.1.1 0 lines 9s error: timeout\n" + _total(1)
     )
     (tmp_path / "n.meta").write_text(other)
-    assert "CON FALLOS" in _run(tmp_path, "n", f"{MARK}\n{row}", capsys)
+    with_section = f"{MARK}\n{row}\n# rama 1.3.6.1.2.1.31.1.1"  # the failed branch has its marker
+    assert "CON FALLOS" in _run(tmp_path, "n", with_section, capsys)
     # the plan holds the profile column but its record is lost: the capture is not whole
     planned = [m.group(1) for x in good.splitlines() if (m := summary.META_RE.match(x))]
     head = f"{MARK}\n# consultas {len(planned)}\n" + "".join(f"# plan {o}\n" for o in planned)
@@ -224,70 +225,127 @@ def test_the_tables_are_what_the_profile_reads() -> None:
     assert {entry: columns for _, entry, _, columns in summary.TABLES} == read
 
 
-def _capture(tmp_path: Path, meta: str) -> str:
-    """A .meta written as the collector does it: marks, announcement, plan, records, total."""
-    oids = [m.group(1) for x in meta.splitlines() if (m := summary.META_RE.match(x))]
-    head = f"{MARK}\n# consultas {len(oids)}\n" + "".join(f"# plan {o}\n" for o in oids)
-    (tmp_path / "n.meta").write_text(meta.replace(MARK + "\n", head, 1))
-    return head
-
-
-OUT_A = "1.3.6.1.2.1.31.1.1"  # two branches outside the profile
+OUT_A = "1.3.6.1.2.1.31.1.1"  # branches outside the profile
 OUT_B = "1.3.6.1.2.1.47.1.1.1"
+NESTED = f"{OUT_A}.9"  # an --extra inside OUT_A: both are asked, both hold their own rows
+PROFILE = [f"{entry}.{c}" for _, entry, _, names in summary.TABLES for c in names]
 
 
-def _outside(oid: str, rows: int, status: str = "ok") -> str:
-    return f"x {oid} {rows:>6} lines 1s {status}\n"
+def _capture(
+    tmp_path: Path,
+    branches: list[tuple[str, int, str, list[str]]],
+    *,
+    plan: list[str] | None = None,
+    head: str | None = None,
+    marks: list[str] | None = None,
+) -> str:
+    """The walk and .meta as the collector writes them. A branch is (oid, rows declared, status,
+    OIDs of the rows under its marker); every column of the profile is an absent query."""
+    every = branches + [(c, 0, "absent", []) for c in PROFILE]
+    oids = plan if plan is not None else [b[0] for b in every]
+    walk = [MARK]
+    for oid, _, _, rows in every:
+        if marks is None or oid in marks:
+            walk.append(f"# rama {oid}")
+        walk += [f".{o} = INTEGER: 1" for o in rows]
+    meta = [MARK, head if head is not None else f"# consultas {len(oids)}"]
+    meta += [f"# plan {o}" for o in oids]
+    meta += [f"x {oid} {n:>6} lines 1s {word}" for oid, n, word, _ in every]
+    meta.append(f"# total lines: {sum(len(b[3]) for b in every)}")
+    (tmp_path / "n.meta").write_text("\n".join(meta) + "\n")
+    return "\n".join(walk)
 
 
-def _incomplete(tmp_path: Path, capsys: pytest.CaptureFixture[str], walk: str) -> bool:
+def _header(tmp_path: Path, capsys: pytest.CaptureFixture[str], walk: str) -> str:
     out = _run(tmp_path, "n", walk, capsys)
-    return "Captura: INCOMPLETA" in out
+    return next(x for x in out.splitlines() if x.startswith("Captura"))
 
 
-WALK_OUT = f"{MARK}\n.{OUT_A}.1.1 = INTEGER: 1\n.{OUT_B}.2.1 = INTEGER: 2"
+GOOD_A = (OUT_A, 1, "ok", [f"{OUT_A}.1.1"])
+GOOD_B = (OUT_B, 1, "ok", [f"{OUT_B}.2.1"])
 
 
-def test_a_capture_with_every_planned_query_once_is_complete(
+def test_a_whole_capture_says_complete(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    walk = _capture(tmp_path, [GOOD_A, GOOD_B])
+    assert _header(tmp_path, capsys, walk) == "Captura: completa."
+
+
+def test_overlapping_branches_are_each_checked_on_their_own(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _capture(tmp_path, f"{MARK}\n" + _outside(OUT_A, 1) + _outside(OUT_B, 1) + _total(2))
-    assert not _incomplete(tmp_path, capsys, WALK_OUT)
+    nested = (NESTED, 1, "ok", [f"{NESTED}.1"])
+    outer = (OUT_A, 2, "ok", [f"{OUT_A}.1.1", f"{NESTED}.1"])  # the outer one sees the inner row
+    walk = _capture(tmp_path, [outer, nested, GOOD_B])
+    assert _header(tmp_path, capsys, walk) == "Captura: completa."
+    # an overlap no longer switches the checks off for the others: B holds a row of another branch
+    alien = (OUT_B, 1, "ok", [f"{OUT_A}.1.7"])
+    walk = _capture(tmp_path, [outer, nested, alien])
+    assert "INCOMPLETA" in _header(tmp_path, capsys, walk)
 
 
 @pytest.mark.parametrize(
     "case",
     [
-        "missing",  # a planned query without record
-        "duplicate",  # a record twice makes up for one missing
-        "rows",  # the branch declares rows the walk does not have
-        "twice",  # two announcements
-        "malformed",  # a second, malformed announcement
+        "missing_record",  # a planned query without record
+        "duplicate_record",  # a record twice makes up for one missing
+        "rows_declared",  # the branch declares rows its section does not have
+        "absent_with_rows",  # an «absent» that declares (and has) a row
+        "ok_without_rows",  # an «ok» with no row
+        "repeated_row",  # one row twice in place of two different ones, same total
+        "alien_row",  # a row of another branch inside this one
+        "two_announcements",
+        "malformed_announcement",
         "plan_twice",  # the same query planned twice
-        "foreign",  # a record of a query that was not planned
+        "unplanned_record",  # a record of a query that was not planned
+        "unplanned_marker",  # a branch marker of a query that was not planned
+        "repeated_marker",
+        "no_marker",  # a branch outside the profile without its section
     ],
 )
 def test_a_capture_that_does_not_hold_its_plan_is_never_complete(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
 ) -> None:
-    plan = f"{MARK}\n# consultas 2\n# plan {OUT_A}\n# plan {OUT_B}\n"
-    both = _outside(OUT_A, 1) + _outside(OUT_B, 1) + _total(2)
-    metas = {
-        "missing": plan + _outside(OUT_A, 1) + _total(1),
-        "duplicate": plan + _outside(OUT_A, 1) + _outside(OUT_A, 1) + _total(2),
-        "rows": plan + _outside(OUT_A, 1) + _outside(OUT_B, 9) + _total(2),
-        "twice": plan.replace("# consultas 2\n", "# consultas 2\n# consultas 2\n") + both,
-        "malformed": plan + "# consultas dos\n" + both,
-        "plan_twice": f"{MARK}\n# consultas 2\n# plan {OUT_A}\n# plan {OUT_A}\n" + both,
-        "foreign": plan + _outside(OUT_A, 1) + _outside("1.3.6.1.2.1.99.1.1", 1) + _total(2),
-    }
-    (tmp_path / "n.meta").write_text(metas[case])
-    out = _run_raw(tmp_path, "n", WALK_OUT, capsys)
-    assert "Captura: INCOMPLETA" in out
-
-
-def _run_raw(tmp_path: Path, name: str, body: str, capsys: pytest.CaptureFixture[str]) -> str:
-    path = tmp_path / f"{name}.walk"
-    path.write_text(body + "\n")
-    assert summary.main(["summarize_walk", str(path)]) == 0
-    return str(capsys.readouterr().out)
+    two = (OUT_A, 2, "ok", [f"{OUT_A}.1.1", f"{OUT_A}.1.2"])
+    branches = {
+        "rows_declared": [(OUT_A, 9, "ok", [f"{OUT_A}.1.1"]), GOOD_B],
+        "absent_with_rows": [(OUT_A, 1, "absent", [f"{OUT_A}.1.1"]), GOOD_B],
+        "ok_without_rows": [(OUT_A, 0, "ok", []), GOOD_B],
+        "repeated_row": [(OUT_A, 2, "ok", [f"{OUT_A}.1.1", f"{OUT_A}.1.1"]), GOOD_B],
+        "alien_row": [(OUT_A, 1, "ok", [f"{OUT_B}.2.1"]), GOOD_B],
+    }.get(case, [two, GOOD_B])
+    kw: dict[str, object] = {}
+    every = [b[0] for b in branches] + PROFILE
+    if case == "missing_record":
+        kw["plan"] = every
+    if case == "two_announcements":
+        kw["head"] = f"# consultas {len(every)}\n# consultas {len(every)}"
+    if case == "malformed_announcement":
+        kw["head"] = f"# consultas {len(every)}\n# consultas dos"
+    if case == "plan_twice":
+        kw["plan"] = [*every, OUT_A]
+    if case == "unplanned_record":
+        kw["plan"] = [*every[:-1], "1.3.6.1.2.1.99.1.1"]
+    if case == "unplanned_marker":
+        kw["marks"] = [*every, "1.3.6.1.2.1.99.1.1"]
+    if case == "no_marker":
+        kw["marks"] = [o for o in every if o != OUT_A]
+    walk = _capture(tmp_path, branches, **kw)  # type: ignore[arg-type]
+    meta = (tmp_path / "n.meta").read_text()
+    if case == "missing_record":  # drop the last record line: the plan still lists it
+        lines = meta.splitlines()
+        i = max(k for k, x in enumerate(lines) if x.startswith("x "))
+        (tmp_path / "n.meta").write_text("\n".join(lines[:i] + lines[i + 1 :]) + "\n")
+    if case == "duplicate_record":
+        lines = meta.splitlines()
+        i = max(k for k, x in enumerate(lines) if x.startswith("x "))
+        (tmp_path / "n.meta").write_text(
+            "\n".join([*lines[: i + 1], lines[i], *lines[i + 1 :]]) + "\n"
+        )
+    if case == "unplanned_marker" or case == "repeated_marker":
+        walk = walk.replace(
+            f"# rama {OUT_B}",
+            f"# rama {OUT_B}\n# rama {OUT_B}"
+            if case == "repeated_marker"
+            else "# rama 1.3.6.1.2.1.99.1.1",
+        )
+    assert "INCOMPLETA" in _header(tmp_path, capsys, walk), case

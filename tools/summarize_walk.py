@@ -249,6 +249,9 @@ def finished(meta: Path, lines: list[str]) -> bool:
     return _rows_agree(recorded, lines, plan) and _total_agrees(match, lines)
 
 
+SECTION_RE = re.compile(r"^# rama (\d+(?:\.\d+)+)$")
+
+
 def _walk_rows(lines: list[str]) -> Counter[str]:
     rows: Counter[str] = Counter()
     for line in lines:
@@ -262,21 +265,47 @@ def _total_agrees(total: re.Match[str], lines: list[str]) -> bool:
     return int(total.group(1)) == sum(_walk_rows(lines).values())
 
 
+def _sections(lines: list[str]) -> dict[str, list[str]] | None:
+    """OIDs of the rows under each ``# rama <oid>`` marker of the walk; None if one is repeated.
+    Rows before the first marker (or in a walk without markers) belong to no branch."""
+    out: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in lines:
+        mark = SECTION_RE.match(line.rstrip("\r\n"))
+        if mark:
+            if mark.group(1) in out:
+                return None
+            current = out.setdefault(mark.group(1), [])
+            continue
+        m = WALK_RE.match(line.rstrip("\r\n"))
+        if m and current is not None and not SKIP_RE.match(m.group(2)):
+            current.append(m.group(1))
+    return out
+
+
 def _rows_agree(recorded: list[str], lines: list[str], plan: list[str]) -> bool:
-    """A query outside the profile has no other check: its .meta rows are those of the walk."""
-    if any(a != b and b.startswith(a + ".") for a in plan for b in plan):
-        return (
-            True  # an --extra inside another branch is counted in both: only the total is checked
-        )
+    """A query outside the profile has no other check, so each of them is read on its own: the
+    rows under its marker are all of its branch, none repeated, as many as its record says, and
+    the record's word agrees with them (an "absent" has no rows, an "ok" has some). Branches that
+    overlap are no problem: every branch has its own section."""
+    sections = _sections(lines)
+    if sections is None or not set(sections) <= set(plan):
+        return False
     profile = {f"{entry}.{c}" for _, entry, _, names in TABLES for c in names}
-    rows = _walk_rows(lines)
     for r in recorded:
         m = META_RE.match(r)
-        if m and m.group(1) not in profile:
-            oid = m.group(1)
-            seen = sum(n for key, n in rows.items() if key == oid or key.startswith(oid + "."))
-            if seen != int(m.group(2)):
-                return False
+        if not m or m.group(1) in profile:
+            continue
+        oid, declared, word = m.group(1), int(m.group(2)), m.group(3)
+        rows = sections.get(oid)
+        if rows is None:
+            return False
+        if any(not (o == oid or o.startswith(oid + ".")) for o in rows):
+            return False
+        if len(set(rows)) != len(rows) or len(rows) != declared:
+            return False
+        if (word == "absent" and rows) or (word == "ok" and not rows):
+            return False
     return True
 
 

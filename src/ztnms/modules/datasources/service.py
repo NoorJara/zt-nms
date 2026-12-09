@@ -91,11 +91,9 @@ def _validated(
         stype = registry.get(data.type)
         # an address already stored stays as it is (so the source can still be renamed or turned
         # off); one that is changed or new must be acceptable
-        uri = (
-            data.uri.strip()
-            if keep_uri is not None and data.uri.strip() == keep_uri
-            else stype.validate_uri(data.uri)
-        )
+        # (not when a new password comes with it: it would be saved for an unusable address)
+        same = keep_uri is not None and data.uri.strip() == keep_uri and not data.secret
+        uri = data.uri.strip() if same else stype.validate_uri(data.uri)
         schema: dict[str, Any] = {}
         if data.schema_text:
             try:
@@ -117,6 +115,10 @@ async def save(
     *,
     source: DataSource | None = None,
 ) -> DataSource:
+    if source is not None:
+        # over what is stored now, one save at a time (the row lock lasts until commit); what is
+        # kept or changed is judged against THIS state, not the one the form was opened on
+        await db.refresh(source, with_for_update=True)
     _stype, uri, schema = _validated(data, source.uri if source is not None else None)
     clash = (
         await db.execute(select(DataSource.id).where(DataSource.name == data.name))
@@ -127,8 +129,6 @@ async def save(
         source = DataSource(type=data.type)
         db.add(source)
     else:
-        # over what is stored now, one save at a time (the row lock lasts until commit)
-        await db.refresh(source, with_for_update=True)
         if source.secret_enc is not None and not data.secret and source.uri != uri:
             # "Probar conexión" and the automatic sync would send it to the new address
             raise SourceFormError("Cambió el servidor: vuelva a escribir la contraseña.")
@@ -156,20 +156,22 @@ def _seal(box: SecretBox, uri: str, secret: str) -> bytes:
 
 
 def _unseal(box: SecretBox, source: DataSource) -> tuple[str | None, str | None]:
-    """(address, password) of a bound secret; (None, None) for an older or tampered one."""
+    """(address, password) of a bound secret; (None, None) for one that is older, tampered, damaged
+    or written with another key: none of them is ever sent, and none of them is an error."""
     if not source.secret_enc:
         return None, None
-    plain = box.decrypt(source.secret_enc)
-    if not plain.startswith(_BOUND):
-        return None, None
     try:
+        plain = box.decrypt(source.secret_enc)
+        if not plain.startswith(_BOUND):
+            return None, None
         body = json.loads(plain[len(_BOUND) :])
         uri, secret, tag = body["u"], body["s"], body["t"]
         if not all(isinstance(x, str) for x in (uri, secret, tag)):
             return None, None
-    except (ValueError, KeyError, TypeError):
-        return None, None
-    if not hmac.compare_digest(tag, box.tag("datasource", uri, secret)):
+        expected = box.tag("datasource", uri, secret)
+        if not hmac.compare_digest(tag.encode("ascii"), expected.encode("ascii")):
+            return None, None
+    except (CryptoError, ValueError, KeyError, TypeError):  # ValueError: JSON and encodings
         return None, None
     return uri, secret
 
