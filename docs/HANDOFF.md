@@ -7,6 +7,29 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## CONTRASEÑA EN ESPERA, `collect_cli.py` E INTERBLOQUEO: `d939461` (2026-12-10, sin migración nueva)
+
+Ronda autorizada por el usuario sobre lo abierto de `66ae9fe`.
+
+**Pruebas:** `make lint` limpio. Suite completa sobre `d939461`: **1837 pasadas, 2 fallidas, 9 omitidas**
+(`dist/proofs/ux/lote33`). Las dos fallas eran `test_cli_pool.py` (dejaba la lista de credenciales sin confirmar y el
+bloqueo nuevo, correctamente, no enviaba); ajustada la prueba, 5/5. La suite completa **no se repitió** tras ese ajuste de
+prueba. Los caminos del producto que conectan no llevan cambios sin confirmar en nodo ni credenciales (revisado en código).
+
+**Codex (estático, `lote33/codex-informe.md`): laboratorio aislado con credenciales sintéticas con observaciones; equipos
+reales NO.** `collect_cli.py` **cerrado**; interbloqueo en lote **cerrado para ese cruce**; contraseña en espera **parcial
+(alta)**. Sin corregir:
+
+1. **Alta** — SSH directo: cambiar el puerto global/de sitio, o insertar una lista de credenciales de mayor precedencia,
+   justo después de leerlos no toca ninguna fila bloqueada; la contraseña sale al destino anterior (clave aún aceptada).
+2. **Baja (supuesta)** — en `asyncssh`, durante un intercambio de claves el paquete puede quedar en cola y salir después de
+   soltar el bloqueo; la prueba no cubre ese caso ni `keyboard-interactive`.
+3. **Media (deducida)** — la **primera** confirmación de una línea SAFE puede cruzarse con una edición del nodo que toma
+   `FOR UPDATE` (interbloqueo).
+4. **Menor** — el cierre del bloqueo no está protegido contra una segunda cancelación; una prueba no libera su último intento.
+
+Siguen sin medir el consumo del pool y la escala.
+
 ## HALLAZGOS DE `ca0d3c2` CORREGIDOS EN PARTE: `66ae9fe` (2026-12-10, ADR-111 adenda, migración 0048)
 
 Orden del usuario: corregir los 5 hallazgos de Codex sobre `ca0d3c2` y el caso del operador que cambia credenciales.
