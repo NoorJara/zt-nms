@@ -2245,3 +2245,13 @@ sin rechazos, medianas 71, 163 y 369 ms. No se midió con equipos ni en el servi
 
 Se mantiene por diseño: un envío puede demorar milisegundos (como máximo, lo que tarda en escribirse la contraseña) un
 cambio de listas, valores globales o del sitio; y un cambio en curso puede hacer fallar una lectura, que no envía nada.
+
+### Adenda (2026-12-10): lo escrito en una sesión abierta sale ya o no sale; mover nodos también hace cola
+
+Sobre la revisión de `e00dd1a`:
+
+- La contraseña del equipo detrás de una consola va por un canal SSH ya abierto (o por Telnet), donde `drain()` puede
+  volver con bytes pendientes. `write_secret` no cede: se niega si la ventana no admite todo, si hay un intercambio de
+  claves o algo en cola, y si tras escribir queda algo dentro del proceso corta la conexión y lo descarta.
+- Mover nodos, la importación que actualiza nodos y guardar un servidor de consolas toman la cola de cambios masivos antes
+  de cualquier fila (después del bloqueo de líneas).

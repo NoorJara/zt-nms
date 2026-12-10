@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import audit, monitor_choice, monpolicy, nemonico_rules, pops
+from ztnms.core import audit, bulk_lock, monitor_choice, monpolicy, nemonico_rules, pops
 from ztnms.core import cli_credentials as pool
 from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
@@ -941,6 +941,7 @@ async def _confirm_import(
         return []
     if any((r.data or {}).get("console") for r in rows):
         await console_inv.lock_lines(db)  # before any node row
+    await bulk_lock.serialize(db)  # it may move many existing nodes: after the lines, before rows
 
     async def ensure_pop(data: dict[str, Any]) -> Site | None:
         nem = data.get("nemonico")

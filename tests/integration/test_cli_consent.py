@@ -31,8 +31,9 @@ from tests.integration.test_ssh_hostkeys import (  # noqa: F401
 )
 from tests.integration.test_ssh_hostkeys import fac as hk_fac  # noqa: F401
 from tests.integration.webtools import client_for, login, make_user, run
-from ztnms.core import bulk_lock, deletion
+from ztnms.core import bulk_lock, deletion, node_sites
 from ztnms.core import cli_credentials as pool
+from ztnms.core import console as console_inv
 from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
@@ -51,7 +52,7 @@ from ztnms.core.roles import UserRole
 from ztnms.modules.cli import access, consent, console, gate, service
 from ztnms.modules.cli.access import ClearTextNotAuthorizedError, encrypt_secret
 from ztnms.modules.cli.errors import CliAuthError, CliWithdrawnError
-from ztnms.modules.cli.transport import SshTransport
+from ztnms.modules.cli.transport import SshTransport, TelnetTransport
 from ztnms.modules.discovery.service import catalog
 
 
@@ -871,3 +872,116 @@ async def test_each_authorization_of_a_batch_is_confirmed_on_its_own(
     finally:
         await engine.dispose()
         await _lab_clean(settings)
+
+
+@pytest.mark.parametrize("stall", ["window", "key_exchange", "none"])
+async def test_a_password_on_the_channel_leaves_now_or_never(stall: str) -> None:
+    """The login of a device behind a console is written on an open SSH channel."""
+    received: list[str] = []
+    served: list[asyncssh.SSHServerConnection] = []
+
+    async def shell(process: asyncssh.SSHServerProcess[str]) -> None:
+        with contextlib.suppress(Exception):
+            while data := await process.stdin.read(100):
+                received.append(data)
+
+    class Srv(asyncssh.SSHServer):
+        def connection_made(self, conn: asyncssh.SSHServerConnection) -> None:
+            served.append(conn)
+
+        def begin_auth(self, username: str) -> bool:
+            return False
+
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    server = await asyncssh.create_server(
+        Srv, "127.0.0.1", 0, server_host_keys=[key], process_factory=shell,
+        window=8 if stall == "window" else 65536,
+    )  # fmt: skip
+    port = server.sockets[0].getsockname()[1]
+    try:
+        conn = await asyncssh.connect(
+            "127.0.0.1", port, username="u", known_hosts=None, client_keys=None, agent_path=None
+        )
+        transport = SshTransport(conn, await conn.create_process(term_type="vt100"))
+        await asyncio.sleep(0.3)
+        if stall == "key_exchange":
+            served[-1]._send_kexinit()
+            served[-1]._transport.pause_reading()  # type: ignore[union-attr]
+            await asyncio.sleep(0.3)
+        if stall == "none":
+            transport.write_secret("pw-of-the-test\r")
+        else:
+            with pytest.raises(CliWithdrawnError, match="en cola"):
+                transport.write_secret("pw-of-the-test\r")
+        await asyncio.sleep(0.5)
+        conn.close()
+    finally:
+        server.close()
+    assert ("pw-of-the-test" in "".join(received)) is (stall == "none")
+    assert stall == "none" or "pw-" not in "".join(received)
+
+
+def test_telnet_drops_what_the_socket_did_not_take() -> None:
+    class Socket:
+        def __init__(self, left: int) -> None:
+            self.left, self.written, self.aborted = left, b"", False
+
+        def is_closing(self) -> bool:
+            return False
+
+        def get_write_buffer_size(self) -> int:
+            return self.left if self.written else 0
+
+        def abort(self) -> None:
+            self.aborted = True
+
+    for left in (0, 5):
+        sock = Socket(left)
+
+        class Writer:
+            transport = sock
+
+            def write(self, data: bytes, to: Socket = sock) -> None:
+                to.written += data
+
+        line = TelnetTransport(None, Writer())  # type: ignore[arg-type]
+        if left:
+            with pytest.raises(CliWithdrawnError):
+                line.write_secret("pw\r\n")
+        else:
+            line.write_secret("pw\r\n")
+        assert sock.aborted is bool(left)
+
+
+@pytest.mark.parametrize("change", ["move", "console_server"])
+async def test_a_change_waiting_its_turn_holds_nothing(
+    change: str,
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    """Review of e00dd1a: moving nodes held them and then queued to clean up the emptied site."""
+    nid, _ = await _telnet_node(fac, settings)
+
+    async def other() -> None:
+        async with fac() as db:
+            if change == "move":
+                await node_sites.move_nodes(db, [nid], "ZZQQ01")
+            else:
+                server = ConsoleServer(name="gate-test", host="198.18.9.9", method="telnet")
+                db.add(server)
+                await db.flush()
+                await console_inv.save_server(
+                    db, server=server, name="gate-test", host="198.18.9.10", method="telnet",
+                    credential_id=None, note="",
+                )  # fmt: skip
+            await db.rollback()
+
+    async with fac() as first:
+        await bulk_lock.serialize(first)
+        second = asyncio.create_task(other())
+        done, _pending = await asyncio.wait({second}, timeout=1.0)
+        assert not done
+        async with asyncio.timeout(3):  # the owner of the queue gets the node
+            assert await first.get(Node, nid, with_for_update=True) is not None
+        await first.rollback()
+    await asyncio.wait_for(second, 5)

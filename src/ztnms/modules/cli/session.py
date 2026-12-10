@@ -6,7 +6,6 @@ shows a configuration prompt the session is aborted (``CliRefusedError``): zt-nm
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import re
 import time
@@ -116,14 +115,14 @@ class CliSession:
                 raise CliAuthError("autenticación rechazada")
             if which == 1 or (which == 2 and telnet):
                 held = before_send() if before_send else contextlib.nullcontext()
-                # what authorizes it cannot change while held; 5 s bounds a stalled line
-                async with held, asyncio.timeout(5):
-                    self.sent_credentials = True
+                # what authorizes it cannot change while held; the write does not yield
+                async with held:
                     if which == 2:
-                        await self.t.write(username + self.t.eol)
+                        self.t.write_secret(username + self.t.eol)
                     else:
-                        await self.t.write(password + self.t.eol)  # the only use of it
+                        self.t.write_secret(password + self.t.eol)  # the only use of it
                         sent_password = True
+                    self.sent_credentials = True
         else:
             raise CliError("could not log in")
         for line in self.spec.session_setup:

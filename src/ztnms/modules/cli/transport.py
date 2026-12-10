@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from typing import Protocol
+from typing import Any, Protocol
 
 import asyncssh
 
@@ -28,6 +28,10 @@ class Transport(Protocol):
         """Text received within ``wait_s`` ("" if none). Raises EOFError when the peer closed."""
 
     async def write(self, data: str) -> None: ...
+
+    def write_secret(self, data: str) -> None:
+        """Write a credential so that it has left this process on return, or not at all. It does
+        not yield: the caller holds what authorizes it. Raises ``CliWithdrawnError``."""
 
     async def close(self) -> None: ...
 
@@ -72,6 +76,10 @@ async def _verify_identity(
     raise CliHostKeyError(verdict, f"{shown} ({fingerprint}); no se enviaron credenciales", event)
 
 
+QUEUED = (
+    "La sesión no podía entregar la contraseña en ese momento (habría quedado en cola): se cortó "
+    "la sesión sin enviarla."
+)
 REKEYING = "El equipo estaba renegociando las claves de la sesión SSH: no se envió la contraseña."
 
 
@@ -79,6 +87,27 @@ def _exchanging_keys(conn: asyncssh.SSHClientConnection) -> bool:
     """A key exchange is under way, so a packet written now would wait in a queue (asyncssh
     2.24.1, pinned: there is no public way to ask; test_cli_consent drives a real exchange)."""
     return conn._kex is not None or not conn._kex_complete
+
+
+def _unsent(conn: asyncssh.SSHClientConnection, channel: Any) -> bool:
+    """Something this session wrote is still waiting inside the process: for the channel window,
+    for a key exchange or for the socket."""
+    transport = conn._transport
+    return bool(
+        transport is None
+        or _exchanging_keys(conn)
+        or channel._send_buf
+        or conn._deferred_packets
+        or transport.get_write_buffer_size()
+    )
+
+
+def _abort(conn: asyncssh.SSHClientConnection) -> None:
+    """Drop the connection and everything queued in it."""
+    transport = conn._transport
+    if transport is not None:
+        transport.abort()
+    conn.abort()
 
 
 class SshTransport:
@@ -192,6 +221,19 @@ class SshTransport:
         except ConnectionError:
             self.broken = True  # what was written may never have arrived
 
+    def write_secret(self, data: str) -> None:
+        channel = self._proc.channel
+        # a window too small would let only part of it out and keep the rest
+        if _unsent(self._conn, channel) or channel._send_window < len(data.encode()):
+            self.broken = True
+            _abort(self._conn)
+            raise CliWithdrawnError(QUEUED)
+        self._proc.stdin.write(data)
+        if _unsent(self._conn, channel):
+            self.broken = True
+            _abort(self._conn)  # before yielding: what is queued never leaves
+            raise CliWithdrawnError(QUEUED)
+
     async def close(self) -> None:
         with contextlib.suppress(Exception):
             self._proc.close()
@@ -263,6 +305,16 @@ class TelnetTransport:
             await self._w.drain()
         except ConnectionError:
             self.broken = True
+
+    def write_secret(self, data: str) -> None:
+        transport = self._w.transport
+        if transport.is_closing() or transport.get_write_buffer_size():
+            transport.abort()
+            raise CliWithdrawnError(QUEUED)
+        self._w.write(data.encode())
+        if transport.get_write_buffer_size():  # the socket did not take it all
+            transport.abort()
+            raise CliWithdrawnError(QUEUED)
 
     async def close(self) -> None:
         with contextlib.suppress(Exception):

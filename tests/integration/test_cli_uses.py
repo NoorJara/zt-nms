@@ -46,6 +46,9 @@ class FakeTransport:
         self.net.sent.append(line)
         self.buf = f"{line}\n{self.net.outputs.get(line, 'ok')}\n{PROMPT}"
 
+    def write_secret(self, data: str) -> None:
+        self.net.sent.append(data.rstrip("\r\n"))
+
     async def close(self) -> None:
         self.net.closed += 1
 

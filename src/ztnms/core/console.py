@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import bulk_lock
 from ztnms.core.models import CliCredential, ConsoleServer, Node
 
 METHODS = ("ssh", "telnet")
@@ -68,6 +69,8 @@ async def save_server(
         raise ConsoleError("El método debe ser ssh o telnet.")
     host = normalize_host(host)
     await lock_lines(db)
+    if server is not None:
+        await bulk_lock.serialize(db)  # its address reaches every node that hangs from it
     if server is not None and server.id is not None and host.lower() != server.host.lower():
         for node in await lines_of(db, server.id):
             assert node.console_port is not None  # noqa: S101

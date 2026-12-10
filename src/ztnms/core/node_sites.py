@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import deletion, pops
+from ztnms.core import bulk_lock, deletion, pops
 from ztnms.core import inventory as inv
 from ztnms.core.models import Node, Site
 
@@ -64,6 +64,7 @@ async def move_nodes(db: AsyncSession, node_ids: Sequence[int], code: str) -> Mo
     """Give the nodes the site ``code`` and remove the sites that this leaves empty (each one is
     checked again right before; one with a blocker stays and is reported)."""
     ids = sorted(set(node_ids))
+    await bulk_lock.serialize(db)  # before the node rows: the cleanup of empty sites queues too
     site, created = await ensure_site(db, code)
     before = {
         int(s) for s in (await db.execute(select(Node.site_id).where(Node.id.in_(ids)))).scalars()
