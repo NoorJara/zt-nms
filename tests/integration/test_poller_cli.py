@@ -2,6 +2,7 @@
 """Piece C2: the poller's CLI lane (fake CLI, real database). Synthetic node 198.18.247.x."""
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -27,7 +28,10 @@ def _fake_cli(monkeypatch: pytest.MonkeyPatch, answer: Any) -> None:
     results come from ``answer(keys)``; the lane under test is the poller's, not the device's."""
 
     async def prepare(db: Any, st: Any, nd: Any, spec: Any, keys: Any, **kw: Any) -> Any:
-        return SimpleNamespace(keys=list(keys), node_id=nd.id, hostkeys=SimpleNamespace(events=[]))
+        return SimpleNamespace(
+            keys=list(keys), node_id=nd.id, hostkeys=SimpleNamespace(events=[]),
+            stamp={}, started=datetime.now(UTC),
+        )  # fmt: skip
 
     async def execute(prep: Any, st: Any) -> tuple[list[Any], Any]:
         return await answer(prep.keys), None

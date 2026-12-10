@@ -7,6 +7,18 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA DE LA COLUMNA CLI `b1f4d4b` (2026-12-09, migración 0046)
+
+- Corregidos los 3 medios y el bajo del informe de `f58c3ab`. Suite en `lote27`. `:8501` con `ux-b1f4d4b`.
+- **Codex (`lote27/revision/codex-informe.md`), estático: laboratorio con observaciones; equipos reales NO.** Clave por puerto y
+  enlace a la consola física **cerrados**; «Listo» y resultado guardado **parciales**.
+- **Abiertos, sin corregir (no se abre otra ronda sin orden del usuario):**
+  1. **Media:** una rotación de contraseña entre resolver la credencial y calcular el sello atribuye el resultado a la nueva.
+  2. **Media:** login correcto con fallo del primer comando no se registra (puede persistir «Sin acceso»).
+  3. **Parte del punto 3:** el commit de `cli.run` espera a la escritura de la nota; empates y orden por reloj de preparación.
+  4. **Bajas:** `states` carga todo el catálogo de credenciales y lee las claves dos veces; el poller escribe aunque nada cambie.
+  Sigue abierta la excepción de identidad previa (transición, Telnet, SAFE) y los dos abiertos de `e51ebda`.
+
 ## CONSOLA CLI SIMPLIFICADA `f58c3ab` / `2273031` (2026-12-09, sin migración, ADR-110)
 
 - Menú de comandos primero; acceso, identidad SSH y consola SAFE plegados; columna accionable en la pestaña CLI. Suite sobre
