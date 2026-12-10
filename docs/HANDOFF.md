@@ -7,6 +7,26 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA SOBRE LOS HALLAZGOS: `0407d9e` (2026-12-10, migración 0050), en `:8480` y `:8501`; SIN tag
+
+Autorizada por el usuario: «corrige los hallazgos de Codex y avísame antes del tag». Dos vueltas: `e00dd1a` (hallazgos
+sobre `d69d07c`; Codex dejó dos puntos parciales, `lote37`) y `0407d9e` (esos dos).
+
+**Sobre `0407d9e`:** `make test` **1857 pasadas, 0 fallidas, 9 omitidas**; instalación limpia, actualización desde 0.18.0
+y desde 0.19.0-rc.2, proxy HTTPS y `bind`: **PASS** (`dist/proofs/ux/lote38`). `:8480` actualizado con `OLLAMA=0`,
+datos conservados; respaldo previo `backups/pre-0407d9e-20261210-1533.dump`.
+
+**Codex (estático, `lote38/codex-informe.md`): laboratorio sí; producción y equipos reales NO; no recomienda el tag
+`0.19.0` como versión de producción.** Sin corregir:
+
+1. **Alta, bloqueante** — la contraseña del **inicio de sesión SSH** (equipo directo o servidor de consolas) puede quedar
+   en el búfer del transporte tras soltar el bloqueo (leído en `asyncssh`; la entrega tardía es deducida).
+2. **Alta operacional, bloqueante** — borrar un nodo con credenciales propias puede interbloquearse con guardar su acceso
+   CLI (deducido).
+3. **Mejoras** — con `ProxyCommand`/`ProxyJump` en la configuración SSH local la comprobación nueva no sirve o falla; una
+   importación que esperó la cola puede usar un POP ya borrado; tras un envío parcial el mensaje y `sent_credentials`
+   afirman que no se envió.
+
 ## PREPARACIÓN DE LA VERSIÓN OFICIAL: `bf42032` (2026-12-10, migración 0049), en `:8480` y `:8501`
 
 Pedido del usuario: aplicar el ajuste de la prueba, repetir los ensayos y «terminar todo» para tener lista la versión
