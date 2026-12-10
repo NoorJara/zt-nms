@@ -2188,7 +2188,9 @@ la **borra** (disparadores en la base), también si después se vuelve al valor 
 rechaza. No se liga a la contraseña: rotarla no pide autorizar de nuevo.
 
 Límites: una autorización no verifica nada; un recableado o una suplantación en la ruta siguen pudiendo recibir la
-contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). El puerto Telnet por defecto que venga del sitio
-queda cubierto por la comparación al conectar, no por el disparador. **Al actualizar**, los nodos Telnet y las líneas SAFE
+contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). **Corrección tras la revisión de Codex (sin
+resolver):** con método o puerto Telnet heredados del sitio o de los valores globales, la autorización no se borra: deja de
+valer mientras difiere y **reaparece** al volver al valor anterior. La frase «también si después se vuelve al valor anterior»
+solo vale para los campos propios del nodo y del servidor de consolas. Otros abiertos en HANDOFF. **Al actualizar**, los nodos Telnet y las líneas SAFE
 existentes dejan de leerse hasta autorizarlos.
 

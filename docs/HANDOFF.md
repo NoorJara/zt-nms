@@ -7,6 +7,32 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## EXCEPCIÓN DE IDENTIDAD `ca0d3c2` (2026-12-10, ADR-111, migración 0047)
+
+Orden del usuario: «corrige la excepción de identidad antes de pensar en equipos reales». Decisiones suyas: eliminar la
+transición SSH; Telnet con autorización por nodo; consola SAFE con confirmación por línea.
+
+**Pruebas:** `make lint` limpio; suite completa **1815 pasadas, 0 fallidas, 9 omitidas** (`dist/proofs/ux/lote31`). Dos
+pruebas de diagnóstico fallaban al reconstruir el laboratorio (el simulador de consola anota `session=` desde ADR-103 y corría
+una imagen vieja); se ajustaron las pruebas, no el producto.
+
+**Codex (estático, `dist/proofs/ux/lote31/codex-informe.md`): laboratorio aislado con credenciales sintéticas con
+observaciones; equipos reales NO. El hallazgo 1 del lote25 sigue abierto.** Sin corregir, a decisión del usuario:
+
+1. **Alta** — una conexión ya preparada (en espera de cupo o de línea) envía la contraseña aunque entretanto se revoque la
+   autorización, cambie el destino o se revoque la clave SSH (`cli/service.py`, `cli/console.py`, `core/ssh_hostkeys.py`).
+2. **Alta** — con método o puerto heredados del sitio o globales, cambiar y volver reactiva la autorización. Un operador puede
+   además cambiar la cadena de credenciales de un nodo Telnet autorizado sin nueva autorización.
+3. **Alta si se usa con equipos reales** — `tools/collect_cli.py` acepta claves nuevas (`accept-new`) y usa Telnet sin
+   autorización.
+4. **Media** — el token del formulario es un hash del contenido: una pantalla anterior a un cambio y su reversión puede volver
+   a conceder; no se bloquean sitio, valores por defecto ni servidor al conceder.
+5. **Media** — la sección de autorizaciones ignora el filtro del lote, descarta en silencio lo que pase de 500 y no muestra la
+   credencial SAFE.
+6. Menor — los disparadores borran permisos sin dejar evento de revocación en la auditoría.
+
+No ejecutado por Codex: suite, carreras y subida/bajada de la migración. La bajada de 0047 no se probó tampoco aquí.
+
 ## HALLAZGO 1 Y PRUEBAS SIN `ollama-general` `b127eae` (2026-12-10)
 
 - Suite (`lote30`): **1813 pasadas, 0 fallidas, 9 omitidas** (las 2 de más son las de Ollama real), **7 excluidas**. `:8501` en `ux-b127eae`.
