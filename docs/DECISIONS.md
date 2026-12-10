@@ -2224,3 +2224,24 @@ credenciales de mayor precedencia podían cambiar el destino mientras salía la 
 - El envío bloquea además el sitio del nodo (método y puerto heredados).
 - Autorizar toma primero el bloqueo de clave del nodo: así espera a una edición en curso sin tener nada que esa edición
   necesite (interbloqueo de la primera confirmación SAFE).
+
+### Adenda (2026-12-10): cambios sobre muchos nodos, conexiones propias e intercambio de claves (migración 0050)
+
+Sobre la revisión de `d69d07c`:
+
+- Renombrar un ajuste `cli.default*` y `TRUNCATE` de `app_setting` o `cli_credential_link` también pasan por la compuerta y
+  anulan autorizaciones.
+- Anular bloquea primero los nodos (`FOR KEY SHARE`), para esperar una edición sin tener la fila que esa edición necesita.
+- Los cambios sobre muchos nodos (valores globales, sitio, asignación masiva, borrados, actualización masiva) hacen cola
+  con un bloqueo consultivo (`core/bulk_lock.py`), tomado antes de cualquier fila (después del de líneas de consola). La
+  asignación masiva recorre en orden de nodo y un interbloqueo o fila ocupada deja ese nodo para reintentar.
+- La comprobación usa **conexiones propias** (sin el pool de las peticiones, que podían agotarlo), con
+  `lock_timeout` de 200 ms. Cada envío abre y cierra una conexión.
+- Si el equipo está renegociando claves SSH cuando toca escribir la contraseña, no se entrega (`asyncssh` la habría
+  encolado). Usa dos atributos internos de `asyncssh` 2.24.1: al cambiar de versión hay que repetir su prueba.
+
+Medido en la VM de desarrollo (base temporal, 10.000 nodos): cambio global 0,16 s; 8, 20 y 50 comprobaciones simultáneas,
+sin rechazos, medianas 71, 163 y 369 ms. No se midió con equipos ni en el servidor de destino.
+
+Se mantiene por diseño: un envío puede demorar milisegundos (como máximo, lo que tarda en escribirse la contraseña) un
+cambio de listas, valores globales o del sitio; y un cambio en curso puede hacer fallar una lectura, que no envía nada.

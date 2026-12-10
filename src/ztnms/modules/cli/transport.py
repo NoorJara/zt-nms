@@ -72,6 +72,15 @@ async def _verify_identity(
     raise CliHostKeyError(verdict, f"{shown} ({fingerprint}); no se enviaron credenciales", event)
 
 
+REKEYING = "El equipo estaba renegociando las claves de la sesión SSH: no se envió la contraseña."
+
+
+def _exchanging_keys(conn: asyncssh.SSHClientConnection) -> bool:
+    """A key exchange is under way, so a packet written now would wait in a queue (asyncssh
+    2.24.1, pinned: there is no public way to ask; test_cli_consent drives a real exchange)."""
+    return conn._kex is not None or not conn._kex_complete
+
+
 class SshTransport:
     """Password login and an interactive shell (a PTY, as a terminal would)."""
 
@@ -100,6 +109,11 @@ class SshTransport:
         fingerprint = pinned.get_fingerprint("sha256")
         withdrawn: list[CliWithdrawnError] = []
         releases: list[asyncio.Task[bool | None]] = []
+        made: list[asyncssh.SSHClientConnection] = []
+
+        class Client(asyncssh.SSHClient):
+            def connection_made(self, conn: asyncssh.SSHClientConnection) -> None:
+                made.append(conn)
 
         async def secret() -> str | None:
             """asyncssh asks for it and writes it without giving up the loop in between, so a
@@ -111,6 +125,10 @@ class SshTransport:
                 withdrawn.append(exc)
                 return None
             releases.append(asyncio.ensure_future(held.__aexit__(None, None, None)))
+            if not made or _exchanging_keys(made[-1]):
+                # asyncssh would queue the password and send it after the lock is gone
+                withdrawn.append(CliWithdrawnError(REKEYING))
+                return None
             return password
 
         try:
@@ -124,6 +142,7 @@ class SshTransport:
                     server_host_key_algs=[algorithm],
                     client_keys=None,
                     agent_path=None,
+                    client_factory=Client,
                     preferred_auth=["password", "keyboard-interactive"],
                     login_timeout=wait_s,
                 ),
@@ -139,6 +158,10 @@ class SshTransport:
             if withdrawn:
                 raise withdrawn[0] from None
             raise CliAuthError("autenticación rechazada") from None
+        except Exception:
+            if withdrawn:  # whatever happened after the refusal, the refusal is the reason
+                raise withdrawn[0] from None
+            raise
         finally:
             for release in releases:
                 await release

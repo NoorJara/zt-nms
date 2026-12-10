@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from ztnms.core import (
     audit,
     auth,
+    bulk_lock,
     coverage,
     deletion,
     export,
@@ -787,6 +788,7 @@ async def node_site_save(request: Request, db: DB, info: Editor, node_id: int) -
         raise HTTPException(404, "Nodo no encontrado.")
     form = await _form(request)
     before = snap_site(site)
+    await bulk_lock.serialize(db)  # the access of a site reaches all its nodes
     try:
         async with db.begin_nested():
             if form.get("pop_name", "").strip():

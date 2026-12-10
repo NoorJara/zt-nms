@@ -4,18 +4,27 @@ The rows that grant it are locked FOR SHARE, checked, and held only for the writ
 committed before is seen, and one that comes after waits until the password has left. A new row has
 nothing to lock, so writers of credential lists and of the default settings also pass through
 ``cli_send_gate`` (migration 0049), which is held in SHARE here. The locks are
-taken with NOWAIT, so this side never waits holding anything and cannot be part of a deadlock."""
+taken with NOWAIT, and any other wait is cut after ``lock_timeout``, so this side never waits for
+long holding something and cannot be part of a deadlock. They are taken on connections of their own:
+the requests waiting for their turn must not be able to use them all up."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import weakref
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 
 import structlog
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import NullPool
 
 from ztnms.core.models import (
     CliCredential,
@@ -38,6 +47,25 @@ UNCHECKED = "No se pudo comprobar que el envío sigue autorizado: no se envió l
 ATTEMPTS, PAUSE_S = 10, 0.2  # a row being written right now: try again, holding nothing
 
 
+_OWN: weakref.WeakKeyDictionary[AsyncEngine, async_sessionmaker[AsyncSession]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Sessions that connect when asked and close for real, outside the application's pool. How
+    many exist at once is bounded by the CLI sessions themselves (``cli_max_sessions``)."""
+    found = _OWN.get(engine)
+    if found is None:
+        own = create_async_engine(
+            engine.url,
+            poolclass=NullPool,
+            connect_args={"server_settings": {"application_name": "zt-nms-cli-gate"}},
+        )
+        found = _OWN[engine] = async_sessionmaker(own, expire_on_commit=False)
+    return found
+
+
 async def _lock(
     db: AsyncSession,
     node_id: int,
@@ -47,6 +75,7 @@ async def _lock(
     ssh_port: int | None,
 ) -> None:
     share = {"read": True, "nowait": True}
+    await db.execute(text("SET LOCAL lock_timeout = '200ms'"))
     await db.execute(text("LOCK TABLE cli_send_gate IN SHARE MODE NOWAIT"))
     node = await db.get(Node, node_id, with_for_update=share)
     if node is not None:  # the method and port it may inherit
@@ -102,17 +131,17 @@ async def holding(
                 await check(db)
             break
         except CliWithdrawnError:
-            await db.close()
+            await asyncio.shield(db.close())
             raise
         except Exception as exc:  # when in doubt, the password stays here
-            await db.close()
+            await asyncio.shield(db.close())
             if _row_busy(exc) and attempt < ATTEMPTS:
                 await asyncio.sleep(PAUSE_S)
                 continue
             log.warning("cli_recheck_failed", node_id=node_id, error=type(exc).__name__)
             raise CliWithdrawnError(UNCHECKED) from None
-        except BaseException:
-            await db.close()
+        except BaseException:  # a cancellation too: the connection never stays behind
+            await asyncio.shield(db.close())
             raise
     try:
         yield

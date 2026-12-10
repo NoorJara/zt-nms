@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import bulk_lock
 from ztnms.core.models import (
     Alert,
     AlertRule,
@@ -88,6 +89,7 @@ async def delete_nodes(db: AsyncSession, node_ids: Sequence[int]) -> int:
     ids = sorted(set(node_ids))
     if not ids:
         return 0
+    await bulk_lock.serialize(db)
     internal = await _scalar(
         db, select(func.count()).where(Node.id.in_(ids), Node.origin == "internal")
     )
@@ -146,6 +148,7 @@ async def delete_pop(
 ) -> tuple[int, int]:
     """Delete a POP. Its nodes are moved to ``move_to`` or deleted (``with_nodes``); with neither
     and nodes present it refuses. Returns (nodes moved, nodes deleted)."""
+    await bulk_lock.serialize(db)
     ids = await pop_node_ids(db, site.id)
     moved = deleted = 0
     if ids:

@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import bulk_lock
 from ztnms.core.crypto import SecretBox
 from ztnms.core.events import emit, node_ref
 from ztnms.core.models import AppSetting, Node, NodeType, Policy, Site, SnmpCredential
@@ -410,6 +411,8 @@ async def save_site(
         raise InventoryError("El perfil SNMP elegido no existe.")
     if cli_port is not None and not 1 <= cli_port <= 65535:
         raise InventoryError("Puerto CLI inválido.")
+    if site is not None:
+        await bulk_lock.serialize(db)  # its nodes inherit the CLI access
     obj = site or Site()
     obj.name = name
     obj.region = region.strip() or None

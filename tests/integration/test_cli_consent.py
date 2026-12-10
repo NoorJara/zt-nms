@@ -3,13 +3,13 @@
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any
 
 import asyncssh
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.integration import cli_lab
@@ -31,6 +31,7 @@ from tests.integration.test_ssh_hostkeys import (  # noqa: F401
 )
 from tests.integration.test_ssh_hostkeys import fac as hk_fac  # noqa: F401
 from tests.integration.webtools import client_for, login, make_user, run
+from ztnms.core import bulk_lock, deletion
 from ztnms.core import cli_credentials as pool
 from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
@@ -47,7 +48,7 @@ from ztnms.core.models import (
     SshHostKey,
 )
 from ztnms.core.roles import UserRole
-from ztnms.modules.cli import access, consent, console, service
+from ztnms.modules.cli import access, consent, console, gate, service
 from ztnms.modules.cli.access import ClearTextNotAuthorizedError, encrypt_secret
 from ztnms.modules.cli.errors import CliAuthError, CliWithdrawnError
 from ztnms.modules.cli.transport import SshTransport
@@ -595,6 +596,237 @@ async def test_over_ssh_the_lock_is_released_only_after_the_password_is_written(
             hk.HostKeyCheck(1, trusted), held,
         )  # fmt: skip
     assert order[:3] == ["locked", "sent", "released"], order
+
+
+# --- review of d69d07c ----------------------------------------------------------------
+
+
+async def _gate_sessions_left(fac: async_sessionmaker[AsyncSession]) -> int:  # noqa: F811
+    async with fac() as db:
+        return int(
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND application_name = 'zt-nms-cli-gate'"
+                )
+            )
+        )
+
+
+async def _sender(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+    nid: int,
+) -> Callable[[], AbstractAsyncContextManager[None]]:
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        used = (await access.resolve_accesses(db, SecretBox(settings.secret_key), node))[0]
+        host = str(node.mgmt_ip)
+    own = gate.sessions(fac.kw["bind"])
+    return lambda: service._still_allowed(own, settings, nid, host, used, None)
+
+
+async def test_a_default_renamed_away_waits_and_voids(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        db.add(AppSetting(key="cli.default_port_telnet", value=23))
+        await db.flush()
+        await cli_lab.authorize(db, node)
+        await db.commit()
+    gate_ = await _sender(fac, settings, nid)
+
+    async def rename() -> None:
+        async with fac() as db:
+            await db.execute(
+                text(
+                    "UPDATE app_setting SET key = 'x.parked' WHERE key = 'cli.default_port_telnet'"
+                )
+            )
+            await db.commit()
+
+    try:
+        async with gate_():
+            renaming = asyncio.create_task(rename())
+            done, _pending = await asyncio.wait({renaming}, timeout=1.0)
+            assert not done
+        await asyncio.wait_for(renaming, 5)
+        async with fac() as db:
+            assert not await _is_granted(db, nid)
+    finally:
+        async with fac() as db:
+            await db.execute(
+                text("DELETE FROM app_setting WHERE key IN ('x.parked', 'cli.default_port_telnet')")
+            )
+            await db.commit()
+
+
+@pytest.mark.parametrize("table", ["app_setting", "cli_credential_link"])
+async def test_truncating_voids_the_authorizations(
+    table: str,
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    async with fac() as db:
+        await db.execute(text(f"TRUNCATE {table}"))
+        binding = await db.scalar(
+            select(NodeCliConsent.binding).where(
+                NodeCliConsent.node_id == nid, NodeCliConsent.kind == consent.TELNET
+            )
+        )
+        assert binding is None
+        await db.rollback()  # the shared test database keeps its rows
+
+
+async def test_a_cancelled_wait_leaves_no_connection_or_lock(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    gate_ = await _sender(fac, settings, nid)
+    async with fac() as holder:
+        await holder.get(Node, nid, with_for_update=True)
+        for delay in (0.0, 0.01, 0.05, 0.3):  # connecting, locking, between retries
+            attempt = asyncio.create_task(gate_().__aenter__())
+            await asyncio.sleep(delay)
+            attempt.cancel()
+            with contextlib.suppress(asyncio.CancelledError, CliWithdrawnError):
+                await attempt
+    await asyncio.sleep(0.5)
+    assert await _gate_sessions_left(fac) == 0
+    async with gate_():  # and nothing is left locked
+        pass
+
+
+async def test_the_check_does_not_depend_on_the_application_pool(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    engine = create_engine(settings, pool_size=1)
+    small = create_session_factory(engine)
+    try:
+        gate_ = await _sender(small, settings, nid)
+        held = [small() for _ in range(11)]  # pool 1 + overflow 10: nothing left
+        try:
+            for db in held:
+                await db.execute(text("SELECT 1"))
+            async with asyncio.timeout(5), gate_():
+                pass
+        finally:
+            for db in held:
+                await db.close()
+    finally:
+        await engine.dispose()
+
+
+async def test_changes_over_many_nodes_wait_for_each_other(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    await _telnet_node(fac, settings)
+
+    async def delete_none() -> None:
+        async with fac() as db:
+            await deletion.delete_nodes(db, [-1])
+            await db.rollback()
+
+    async with fac() as first:
+        await bulk_lock.serialize(first)
+        second = asyncio.create_task(delete_none())
+        done, _pending = await asyncio.wait({second}, timeout=1.0)
+        assert not done
+        await first.rollback()
+    await asyncio.wait_for(second, 5)
+
+
+async def test_a_default_change_does_not_deadlock_with_an_edit_of_a_node(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, site_id = await _telnet_node(fac, settings)
+    async with fac() as db:  # inherits the port, and nobody ever authorized it: no row yet
+        site = await db.get(Site, site_id)
+        assert site is not None
+        node = await db.get(Node, nid)
+        assert node is not None
+        site.cli_port = node.cli_port = None
+        await db.flush()
+        await db.execute(delete(NodeCliConsent).where(NodeCliConsent.node_id == nid))
+        await db.commit()
+
+    async def change_default() -> None:
+        async with fac() as db:
+            db.add(AppSetting(key="cli.default_port_telnet", value=2323))
+            await db.commit()
+
+    try:
+        async with fac() as editor:
+            node = await editor.get(Node, nid, with_for_update=True)
+            assert node is not None
+            changing = asyncio.create_task(change_default())
+            await asyncio.sleep(0.5)
+            node.mgmt_ip = "198.18.250.19"  # voids the authorization of this node
+            await asyncio.wait_for(editor.commit(), 5)
+        await asyncio.wait_for(changing, 5)
+    finally:
+        async with fac() as db:
+            await db.execute(text("DELETE FROM app_setting WHERE key = 'cli.default_port_telnet'"))
+            await db.commit()
+
+
+async def test_no_password_is_queued_behind_a_key_exchange(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The device starts a real key exchange while the check runs: asyncssh would keep the
+    password for later, after the lock is gone."""
+    served: list[asyncssh.SSHServerConnection] = []
+    sent: list[bytes] = []
+    real = asyncssh.SSHClientConnection.send_userauth_packet
+
+    def spy(self: Any, pkttype: int, *args: bytes, **kwargs: Any) -> None:
+        sent.extend(a for a in args if b"pw-of-the-test" in a)
+        real(self, pkttype, *args, **kwargs)
+
+    monkeypatch.setattr(asyncssh.SSHClientConnection, "send_userauth_packet", spy)
+
+    class Srv(asyncssh.SSHServer):
+        def connection_made(self, conn: asyncssh.SSHServerConnection) -> None:
+            served.append(conn)
+
+        def begin_auth(self, username: str) -> bool:
+            return True
+
+        def password_auth_supported(self) -> bool:
+            return True
+
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    server = await asyncssh.create_server(Srv, "127.0.0.1", 0, server_host_keys=[key])
+    port = server.sockets[0].getsockname()[1]
+    fingerprint = key.get_fingerprint("sha256")
+
+    @contextlib.asynccontextmanager
+    async def held(_fingerprint: str) -> AsyncIterator[None]:
+        served[-1]._send_kexinit()
+        served[-1]._transport.pause_reading()  # type: ignore[union-attr]  # never finishes
+        await asyncio.sleep(0.5)
+        yield
+
+    try:
+        with pytest.raises(CliWithdrawnError, match="renegociando"):
+            await SshTransport.open(
+                "127.0.0.1", port, "u", "pw-of-the-test", 3,
+                hk.HostKeyCheck(1, {port: {fingerprint: "ssh-ed25519"}}), held,
+            )  # fmt: skip
+    finally:
+        server.close()
+    assert sent == []
 
 
 async def test_each_authorization_of_a_batch_is_confirmed_on_its_own(

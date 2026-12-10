@@ -14,10 +14,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from typing import cast
 
 import structlog
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from ztnms.core import ssh_hostkeys
 from ztnms.core.audit import Actor, record
@@ -250,7 +251,7 @@ async def prepare(
     first = accesses[0]
     if db.bind is None:
         raise CliNotConfiguredError("Sin conexión a la base para comprobar la autorización.")
-    factory = async_sessionmaker(db.bind, expire_on_commit=False)
+    factory = gate.sessions(cast(AsyncEngine, db.bind))
     if first.method == "telnet":
         binding = consent.telnet_binding(
             str(node.mgmt_ip), first.port, [a.credential_id for a in accesses]

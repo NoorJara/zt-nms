@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import bulk_lock
 from ztnms.core import cli_credentials as pool
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import AppSetting, CliCredential, ConsoleServer, Node, Site
@@ -212,6 +213,7 @@ async def set_defaults(
     for port in (port_ssh, port_telnet):
         if port is not None and not 1 <= port <= 65535:
             raise CliCredentialError("Puerto inválido.")
+    await bulk_lock.serialize(db)  # the defaults reach every node that inherits them
     try:
         await pool.set_chain(db, "default", 0, credential_ids)
     except pool.CliCredentialsError as exc:

@@ -13,9 +13,9 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import Select, func, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from ztnms.core import auth, ssh_hostkey_import, ssh_hostkeys
+from ztnms.core import auth, bulk_lock, ssh_hostkey_import, ssh_hostkeys
 from ztnms.core import cli_credentials as pool
 from ztnms.core import console as console_inv
 from ztnms.core.cli_spec import CliRefusedError, CliSpec
@@ -1414,9 +1414,13 @@ async def access_apply(request: Request, db: DB, info: Admin, _editor: Inventory
 
     changes = _access_changes(form)
     ids = [r["id"] for r in data["rows"]]
+    await bulk_lock.serialize(db)  # before any row: one change over many nodes at a time
     found = (
         await db.execute(
-            _access_query(flt).where(Node.id.in_(ids)).order_by(Node.id).with_for_update(of=Node)
+            _access_query(flt)
+            .where(Node.id.in_(ids))
+            .order_by(Node.id)
+            .with_for_update(of=Node, key_share=True)
         )
     ).all()
     nodes = {n.id: (n, s) for n, s in found}
@@ -1427,7 +1431,8 @@ async def access_apply(request: Request, db: DB, info: Admin, _editor: Inventory
     successful: list[int] = []
     failed: list[int] = []
     applied = 0
-    for row in data["rows"]:
+    # in node order, like every statement that voids authorizations; shown as previewed
+    for row in sorted(data["rows"], key=lambda item: item["id"]):
         nid = row["id"]
         row["changes"] = _access_view_changes(row["before"], row["after"], snmp, cli)
         try:
@@ -1457,12 +1462,18 @@ async def access_apply(request: Request, db: DB, info: Admin, _editor: Inventory
                 row["status"] = "Aplicado"
                 applied += 1
             successful.append(nid)
-        except (ValueError, pool.CliCredentialsError, IntegrityError) as exc:
+        except (ValueError, pool.CliCredentialsError, DBAPIError) as exc:
+            # a deadlock or a busy row undoes only this node (its savepoint): it can be retried
+            if isinstance(exc, DBAPIError) and not (
+                isinstance(exc, IntegrityError)
+                or getattr(exc.orig, "sqlstate", None) in ("40P01", "55P03")
+            ):
+                raise
             failed.append(nid)
             row["status"] = "Fallido"
             row["error"] = (
                 "Los datos cambiaron durante la asignación."
-                if isinstance(exc, IntegrityError)
+                if isinstance(exc, DBAPIError)
                 else str(exc)
             )
 

@@ -34,7 +34,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import candidates, pops
+from ztnms.core import bulk_lock, candidates, pops
 from ztnms.core import cli_credentials as pool
 from ztnms.core import console as console_inv
 from ztnms.core import inventory as inv
@@ -1437,6 +1437,7 @@ async def confirm(
         )
     if any(c["field"] in CONSOLE_FIELDS for r in rows for c in (r.data or {}).get("changes") or []):
         await console_inv.lock_lines(db)  # before any node row: no two writers wait on each other
+    await bulk_lock.serialize(db)  # after the lines, before any node row
     now = datetime.now(UTC)
     applied = failed = conflicts = changes_n = 0
     nodes_changed: set[int] = set()

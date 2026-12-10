@@ -234,6 +234,8 @@ En una actualización `install.sh`:
   SAFE por autorizar», en lote; o la ficha CLI del nodo). Si había una transición SSH activa, esos nodos pasan a «CLI pendiente
   de verificar».
   La migración 0049 agrega la compuerta de envío (`cli_send_gate`, vacía); no cambia datos.
+  La 0050 completa esa protección. **Para volver atrás** desde 0049/0050, bajar las migraciones con los servicios
+  detenidos. La aplicación usa un solo rol de base de datos (dueño de las tablas); separar roles no está previsto.
 - **Identidad SSH de los equipos (auditoría #1, ADR-050; simplificada por ADR-070): migración 0028 (`make migrate`; tabla `ssh_host_key`).** zt-nms **no envía credenciales a un equipo cuya
   clave SSH no haya aceptado una persona**. Desde ADR-070 la aceptación es la habitual de la primera conexión (**«Confiar y continuar»**), sin teclear huellas. Qué pasa al actualizar:
   1. El SNMP de todos los nodos sigue igual. El CLI (consola, ítems por comando, LLDP) de los nodos SSH **queda «CLI pendiente de verificar»** hasta que se acepte su clave;

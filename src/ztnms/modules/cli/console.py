@@ -30,7 +30,7 @@ from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import structlog
 from sqlalchemy import text as sql
@@ -499,7 +499,7 @@ async def run_keys(
     if db.bind is None:
         raise ConsoleNotConfiguredError("Sin conexión a la base para comprobar la autorización.")
     allowed = _line_gate(
-        async_sessionmaker(db.bind, expire_on_commit=False), node, server, safe,
+        gate.sessions(cast(AsyncEngine, db.bind)), node, server, safe,
         await db.get(CliCredential, server.credential_id) if server.method == "ssh" else None,
     )  # fmt: skip
     names = expected_names(node)

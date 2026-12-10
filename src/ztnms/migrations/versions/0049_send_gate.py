@@ -47,6 +47,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # with the services stopped; the order is the writers': setting or list first, gate last
+    op.execute(
+        "LOCK TABLE app_setting, cli_credential_link, cli_send_gate IN ACCESS EXCLUSIVE MODE"
+    )
     for name, _events, table, _condition in TRIGGERS:
         op.execute(f"DROP TRIGGER {name} ON {table}")
     op.execute("DROP FUNCTION ztnms_enter_send_gate()")
