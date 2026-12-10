@@ -9,7 +9,8 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 
 ## RONDA DE LA COLUMNA CLI `b1f4d4b` (2026-12-09, migración 0046)
 
-- Corregidos los 3 medios y el bajo del informe de `f58c3ab`. Suite en `lote27`. `:8501` con `ux-b1f4d4b`.
+- Corregidos los 3 medios y el bajo del informe de `f58c3ab`. Suite: la de `lote27` dio 2 fallas (sustituto de prueba sin `stamp`
+  ni `started`); sobre `8971249`: **1811 pasadas, 0 fallidas** (`lote28`). `:8501` con `ux-b1f4d4b`.
 - **Codex (`lote27/revision/codex-informe.md`), estático: laboratorio con observaciones; equipos reales NO.** Clave por puerto y
   enlace a la consola física **cerrados**; «Listo» y resultado guardado **parciales**.
 - **Abiertos, sin corregir (no se abre otra ronda sin orden del usuario):**
