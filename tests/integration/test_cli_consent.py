@@ -985,3 +985,94 @@ async def test_a_change_waiting_its_turn_holds_nothing(
             assert await first.get(Node, nid, with_for_update=True) is not None
         await first.rollback()
     await asyncio.wait_for(second, 5)
+
+
+@pytest.mark.parametrize("method", ["password", "keyboard-interactive"])
+async def test_a_login_password_stuck_behind_a_backlog_is_never_delivered(
+    method: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of 0407d9e: a congested socket kept the packet, and it left after the lock."""
+    served: list[asyncssh.SSHServerConnection] = []
+    clients: list[asyncssh.SSHClientConnection] = []
+    received: list[str] = []
+    made = asyncssh.SSHClientConnection.connection_made
+
+    def spy(self: Any, transport: Any) -> None:
+        clients.append(self)
+        made(self, transport)
+
+    monkeypatch.setattr(asyncssh.SSHClientConnection, "connection_made", spy)
+
+    class Srv(asyncssh.SSHServer):
+        def connection_made(self, conn: asyncssh.SSHServerConnection) -> None:
+            served.append(conn)
+
+        def begin_auth(self, username: str) -> bool:
+            return True
+
+        def password_auth_supported(self) -> bool:
+            return method == "password"
+
+        def validate_password(self, username: str, password: str) -> bool:
+            received.append(password)
+            return False
+
+        def kbdint_auth_supported(self) -> bool:
+            return method == "keyboard-interactive"
+
+        def get_kbdint_challenge(self, username: str, lang: str, submethods: str) -> Any:
+            return "", "", "", [("Password:", False)]
+
+        def validate_kbdint_response(self, username: str, responses: Any) -> bool:
+            received.extend(responses)
+            return False
+
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    server = await asyncssh.create_server(Srv, "127.0.0.1", 0, server_host_keys=[key])
+    port = server.sockets[0].getsockname()[1]
+    fingerprint = key.get_fingerprint("sha256")
+
+    @contextlib.asynccontextmanager
+    async def held(_fingerprint: str) -> AsyncIterator[None]:
+        served[-1]._transport.pause_reading()  # type: ignore[union-attr]
+        # fill the socket: whatever is written next waits inside this process
+        clients[-1].send_packet(2, asyncssh.packet.String(bytes(30_000_000)))  # SSH_MSG_IGNORE
+        assert clients[-1]._transport.get_write_buffer_size()  # type: ignore[union-attr]
+        try:
+            yield
+        finally:
+            served[-1]._transport.resume_reading()  # type: ignore[union-attr]  # after the lock
+
+    try:
+        with pytest.raises(CliWithdrawnError, match="en cola"):
+            await SshTransport.open(
+                "127.0.0.1", port, "u", "pw-of-the-test", 5,
+                hk.HostKeyCheck(1, {port: {fingerprint: "ssh-ed25519"}}), held,
+            )  # fmt: skip
+        await asyncio.sleep(1)
+    finally:
+        server.close()
+    assert received == []
+
+
+async def test_deleting_a_node_does_not_deadlock_with_saving_its_access(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+
+    async def delete_it() -> None:
+        async with fac() as db:
+            await deletion.delete_nodes(db, [nid])
+            await db.rollback()  # the lab node stays
+
+    async with fac() as editor:  # as node_access_save: the node first, then its list
+        node = await editor.get(Node, nid, with_for_update={"key_share": True})
+        assert node is not None
+        deleting = asyncio.create_task(delete_it())
+        await asyncio.sleep(0.8)
+        assert not deleting.done()
+        async with asyncio.timeout(5):
+            await pool.set_chain(editor, "node", nid, [])
+        await editor.rollback()
+    await asyncio.wait_for(deleting, 5)

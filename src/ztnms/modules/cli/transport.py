@@ -102,6 +102,14 @@ def _unsent(conn: asyncssh.SSHClientConnection, channel: Any) -> bool:
     )
 
 
+def _login_unsent(conn: asyncssh.SSHClientConnection) -> bool:
+    """During authentication, with no channel yet. A connection already torn down keeps nothing."""
+    transport = conn._transport
+    return transport is not None and bool(
+        _exchanging_keys(conn) or transport.get_write_buffer_size()
+    )
+
+
 def _abort(conn: asyncssh.SSHClientConnection) -> None:
     """Drop the connection and everything queued in it."""
     transport = conn._transport
@@ -137,27 +145,37 @@ class SshTransport:
         algorithm = pinned.algorithm.decode()
         fingerprint = pinned.get_fingerprint("sha256")
         withdrawn: list[CliWithdrawnError] = []
-        releases: list[asyncio.Task[bool | None]] = []
+        releases: list[asyncio.Task[Any]] = []
         made: list[asyncssh.SSHClientConnection] = []
 
         class Client(asyncssh.SSHClient):
             def connection_made(self, conn: asyncssh.SSHClientConnection) -> None:
                 made.append(conn)
 
+        async def release(held: AbstractAsyncContextManager[None]) -> None:
+            """Runs right after the password was written, with the lock still held: what is
+            still inside the process now would leave without it, so it is dropped."""
+            if made and _login_unsent(made[-1]):
+                withdrawn.append(CliWithdrawnError(QUEUED))
+                _abort(made[-1])  # before any await
+            await held.__aexit__(None, None, None)
+
         async def secret() -> str | None:
-            """asyncssh asks for it and writes it without giving up the loop in between, so a
-            release scheduled here runs after the password left (test_cli_consent checks it)."""
+            """asyncssh asks for it and writes it without giving up the loop in between (both
+            password and keyboard-interactive), so a release scheduled here runs after the
+            write (test_cli_consent checks it)."""
             held = before_password(fingerprint)
             try:
                 await held.__aenter__()
             except CliWithdrawnError as exc:
                 withdrawn.append(exc)
                 return None
-            releases.append(asyncio.ensure_future(held.__aexit__(None, None, None)))
             if not made or _exchanging_keys(made[-1]):
                 # asyncssh would queue the password and send it after the lock is gone
+                releases.append(asyncio.ensure_future(held.__aexit__(None, None, None)))
                 withdrawn.append(CliWithdrawnError(REKEYING))
                 return None
+            releases.append(asyncio.ensure_future(release(held)))
             return password
 
         try:
@@ -192,8 +210,11 @@ class SshTransport:
                 raise withdrawn[0] from None
             raise
         finally:
-            for release in releases:
-                await release
+            for pending in releases:
+                await pending
+        if withdrawn:  # an aborted connection may still be handed back as established
+            conn.close()
+            raise withdrawn[0]
         try:
             proc = await conn.create_process(
                 term_type="vt100", term_size=(200, 50), encoding="utf-8"

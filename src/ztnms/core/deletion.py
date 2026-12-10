@@ -95,6 +95,11 @@ async def delete_nodes(db: AsyncSession, node_ids: Sequence[int]) -> int:
     )
     if internal:
         raise DeletionError("El nodo interno del sistema no se puede borrar.")
+    # The nodes before anything that points at them, in the order an edit takes them: an edit of
+    # one of them waits here holding nothing. NO KEY: the collectors' inserts do not wait.
+    await db.execute(
+        select(Node.id).where(Node.id.in_(ids)).order_by(Node.id).with_for_update(key_share=True)
+    )
     item_ids = list(
         (await db.execute(select(CatalogItem.id).where(CatalogItem.node_id.in_(ids)))).scalars()
     )

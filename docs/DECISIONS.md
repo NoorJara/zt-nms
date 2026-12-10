@@ -2255,3 +2255,12 @@ Sobre la revisión de `e00dd1a`:
   claves o algo en cola, y si tras escribir queda algo dentro del proceso corta la conexión y lo descarta.
 - Mover nodos, la importación que actualiza nodos y guardar un servidor de consolas toman la cola de cambios masivos antes
   de cualquier fila (después del bloqueo de líneas).
+
+### Adenda (2026-12-10): la contraseña del inicio de sesión tampoco queda en cola; borrar toma primero los nodos
+
+Sobre la revisión de `0407d9e`:
+
+- Tras escribir la contraseña del inicio de sesión SSH (`password` o `keyboard-interactive`), y antes de soltar el
+  bloqueo, si queda algo sin salir del proceso se corta la conexión. Probado con el socket realmente atascado.
+- El borrado de nodos toma primero sus filas (`FOR NO KEY UPDATE`, que no frena las inserciones del recolector). El
+  interbloqueo con guardar el acceso CLI se reprodujo antes de corregirlo.
