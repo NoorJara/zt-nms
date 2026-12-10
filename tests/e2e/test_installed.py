@@ -178,6 +178,8 @@ def check_inventory(admin: httpx.Client, csrf: str) -> None:
         time.sleep(3)
     assert "status-unreachable" in node
     assert "perfil por defecto" in node
+    # the page the operator lands on says so too
+    assert "no respondió" in admin.get(f"{ficha}/catalog").text
 
 
 def _state_file() -> Path:
