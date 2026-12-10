@@ -7,6 +7,27 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## INSTALACIÓN Y ACTUALIZACIÓN SOBRE `d939461` (2026-12-10): sin candidata ni tag
+
+Pedido del usuario: `make test-install` y `make test-upgrade` sobre `d939461`, avisando antes de cualquier candidata o tag.
+Paquete de ensayo (no es candidata): `dist/zt-nms-0.18.0-prueba.d939461-offline.tar.gz`, construido desde `d939461`.
+Evidencia: `dist/proofs/ux/lote34`.
+
+| Ensayo | Tal como está en el repositorio | Con la prueba de aceptación ajustada |
+|---|---|---|
+| Instalación limpia (incluye respaldo y restauración) | **FAIL** | PASS |
+| Actualización desde 0.18.0 | **FAIL** | PASS |
+| Actualización desde 0.19.0-rc.2 | **FAIL** | PASS |
+
+**Causa de las tres fallas:** `tests/e2e/test_installed.py` (`check_inventory`) sigue la redirección del alta, que desde
+`d1ef006` lleva a `…/catalog`, y busca ahí el estado «sin respuesta», que esa pantalla no muestra. El ajuste consulta la
+ficha del nodo (`dist/proofs/ux/lote34/ajuste-prueba.patch`, **sin aplicar** en `main`).
+
+**Observado, sin corregir:** tras agregar un equipo que no responde, la pantalla de catálogo solo dice «Sin catálogo
+todavía: revise Incorporación en la ficha»; la prueba no encontró ahí el estado «sin respuesta».
+
+No se corrieron `test_install_proxy.sh` ni `test_install_bind.sh`.
+
 ## CONTRASEÑA EN ESPERA, `collect_cli.py` E INTERBLOQUEO: `d939461` (2026-12-10, sin migración nueva)
 
 Ronda autorizada por el usuario sobre lo abierto de `66ae9fe`.
