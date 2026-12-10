@@ -85,6 +85,7 @@ async def test_fallback_uses_the_next_set_only_when_authentication_fails(
         await pool.set_chain(db, "node", node_id, [wrong])
         if method == "telnet":
             await cli_lab.authorize(db, node)
+        await db.commit()  # an uncommitted change of the list would hold the send back (ADR-111)
         res = await service.run_commands(
             db, settings, node, spec, ["version"], use="console", audit=False
         )
