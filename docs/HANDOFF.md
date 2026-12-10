@@ -7,6 +7,19 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## CONSOLA CLI SIMPLIFICADA `f58c3ab` / `2273031` (2026-12-09, sin migración, ADR-110)
+
+- Menú de comandos primero; acceso, identidad SSH y consola SAFE plegados; columna accionable en la pestaña CLI. Suite sobre
+  `2273031`: **1809 pasadas, 0 fallidas** (`lote26`). `:8501` con la imagen `ux-cli` (`f58c3ab`; el commit posterior solo cambia
+  un comentario y dos pruebas). Vista en Chromium con HTML renderizado de datos del simulador; no se navegó en `:8501`.
+- Pendiente: los recorridos de `tests/browser/manual_cli_flow.py` (fuera de la suite) pueden necesitar abrir las secciones plegadas.
+- **Codex (`lote25/revision/codex-informe.md`), estático sobre `f58c3ab`: laboratorio con observaciones; equipos reales NO.** Sin corregir:
+  1. **Alta, previa:** la garantía de identidad tiene excepciones (transición SSH activa, Telnet, línea SAFE antes del prompt).
+  2. **Media:** el estado SSH se calcula por nodo y la conexión verifica por puerto («Listo» o «Revisar clave» falsos).
+  3. **Media:** «Listo» sin intento previo o sin comandos en el perfil; un fallo anterior sigue valiendo si cambia la IP o la contraseña.
+  4. **Media:** discovery/diagnóstico pueden pisar `node.attrs.cli_reach`; la nota se escribe antes de la auditoría con otra conexión del pool.
+  5. **Baja:** el enlace «o usar la consola física» abre el acceso, no la sección SAFE.
+
 ## RESULTADO DE LA RONDA `e51ebda` (2026-12-09, migración 0045)
 
 - Corregidos los tres medios de `b4eff60`: generación por fuente (ADR-109), bloqueo exclusivo solo al escribir y «conflicto» en el

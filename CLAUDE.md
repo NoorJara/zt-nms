@@ -17,6 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Consola CLI simplificada (2026-12-09, `2273031`, sin migración, ADR-110; `:8501` con `ux-cli`):** menú primero, resto plegado, columna Listo/Aceptar o Revisar clave/Configurar/Sin acceso; suite 1809/0; **Codex (estático): laboratorio con observaciones, equipos reales no** (exactitud de la columna; HANDOFF). Sin push, tag ni candidata; espera decisión del usuario.
 - **Tres medios de `b4eff60` (2026-12-09, `e51ebda`, migración 0045: `make migrate`, en `:8501`):** suite 1808/0; **Codex con ejecución real: laboratorio con observaciones, equipos reales no**; queda una media nueva (el snapshot puede consultar la dirección retirada) y el resumen parcial (HANDOFF). Sin push, tag ni candidata; espera decisión del usuario.
 - **Cinco abiertos de `04605be` (2026-12-09, `b4eff60`, sin migración, en `:8501`):** suite 1804/0; **Codex: laboratorio aprobado con observaciones, equipos reales no aprobada**; sin PostgreSQL en su entorno (integración solo recolectada); quedan tres medias y tres bajas (HANDOFF). Sin push, tag ni candidata; espera decisión del usuario.
 - **Medias de C-03/C-04 (2026-12-09, `04605be`, sin migración, en `:8501`):** suite 1795/0; **Codex: laboratorio aprobado con observaciones, equipos reales no aprobada** (cinco hallazgos abiertos, HANDOFF; `bolt://` sin TLS documentado como límite del laboratorio). Sin push, tag ni candidata; espera decisión del usuario.
