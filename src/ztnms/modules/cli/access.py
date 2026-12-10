@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -33,6 +34,13 @@ class CliAccess:
     credential_id: int | None = None
     source: str = "node"  # where the list came from: node | site | default
     credential_name: str = ""
+    # of the very row this password was read from: an outcome is never credited to another one
+    digest: str = ""
+
+
+def credential_digest(username: str, secret_enc: bytes) -> str:
+    """Changes whenever the user or the password is saved again; says nothing about either."""
+    return hashlib.sha256(username.encode() + b"\0" + secret_enc).hexdigest()[:16]
 
 
 def encrypt_secret(box: SecretBox, password: str, enable: str | None) -> bytes:
@@ -90,6 +98,7 @@ async def resolve_accesses(db: AsyncSession, box: SecretBox, node: Node) -> list
                 credential_id=cred.id,
                 source=source,
                 credential_name=cred.name,
+                digest=credential_digest(cred.username, cred.secret_enc),
             )
         )
     return out

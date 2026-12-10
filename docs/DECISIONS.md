@@ -2167,3 +2167,6 @@ lo pisen). El resultado se liga a dirección, método, puerto, credenciales (res
 aceptadas: si algo cambia deja de contar, y un intento anterior que termina tarde no reemplaza a uno posterior. «Listo» exige
 un intento correcto; sin él dice «Sin probar»; un perfil sin comandos de consola dice «Sin comandos». La credencial SNMP no
 sirve como acceso SSH/Telnet. La auditoría de ejecuciones no cambia.
+Adenda (2026-12-09): el resumen de la credencial sale de la misma lectura que usa la conexión; abrir sesión cuenta como
+intento correcto aunque falle el comando; la auditoría `cli.run` se confirma en su propia transacción apenas termina la
+ejecución, antes de la nota (si no puede, va con la transacción del llamador).

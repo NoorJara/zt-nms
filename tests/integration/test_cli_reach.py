@@ -1,10 +1,14 @@
 """The CLI list says whether a node opens without configuring anything, from the configuration, the
 SSH identity and the last real attempt (nothing is probed)."""
 
+import asyncio
+import contextlib
 import re
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.integration.test_web_cli import (
     MODULES,
@@ -14,13 +18,16 @@ from tests.integration.test_web_cli import (
 )
 from tests.integration.webtools import client_for, login, make_user, run
 from ztnms.core import cli_credentials as pool
+from ztnms.core import ssh_hostkeys
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_engine, create_session_factory
-from ztnms.core.models import CliCredential, Node, NodeCliReach, SshHostKey
+from ztnms.core.models import AuditLog, CliCredential, Node, NodeCliReach, SshHostKey
 from ztnms.core.roles import UserRole
 from ztnms.modules.cli import reach
 from ztnms.modules.cli.access import encrypt_secret
+from ztnms.modules.cli.errors import CliError
+from ztnms.modules.cli.session import CliSession
 
 
 def _chip(page: str, node_id: int) -> str:
@@ -190,5 +197,102 @@ def test_an_attempt_that_ends_late_does_not_replace_a_newer_one(settings_clean: 
 
     try:
         assert run(scenario()) == reach.OK
+    finally:
+        run(_lab_clean(settings))
+
+
+def test_a_password_rotated_while_preparing_is_not_credited_with_the_result(
+    settings_clean: Settings,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = settings_clean
+    ids = run(_lab_node_ids(settings))
+    node = ids["zt-atn-sim"]
+    operator = make_user(settings, UserRole.OPERATOR, tag="clirot")
+    load_check = ssh_hostkeys.load_check
+
+    async def rotate_then_load(db: AsyncSession, target: Node) -> object:
+        await _secret(settings, target.id)  # lands after the password was read for this attempt
+        return await load_check(db, target)
+
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, operator)
+            monkeypatch.setattr(ssh_hostkeys, "load_check", rotate_then_load)
+            r = client.post(f"/m/cli/nodes/{node}/run", data={"key": "version", "csrf_token": csrf})
+            assert r.status_code == 200  # the old password, already read, still opened it
+            monkeypatch.setattr(ssh_hostkeys, "load_check", load_check)
+            assert _chip(client.get("/m/cli/").text, node) == "Sin probar"  # the new one: untried
+    finally:
+        run(_lab_clean(settings))
+
+
+def test_a_login_that_works_counts_even_if_the_first_command_fails(
+    settings_clean: Settings,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = settings_clean
+    ids = run(_lab_node_ids(settings))
+    node = ids["zt-atn-sim"]
+    operator = make_user(settings, UserRole.OPERATOR, tag="clifirst")
+
+    async def timed_out(*_a: object, **_k: object) -> str:
+        raise CliError("tiempo agotado")
+
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, operator)
+            monkeypatch.setattr(CliSession, "run", timed_out)
+            r = client.post(f"/m/cli/nodes/{node}/run", data={"key": "version", "csrf_token": csrf})
+            assert r.status_code == 502
+            assert _chip(client.get("/m/cli/").text, node) == "Listo"
+    finally:
+        run(_lab_clean(settings))
+
+
+def test_the_audit_entry_is_committed_before_the_note_is_written(
+    settings_clean: Settings,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = settings_clean
+    ids = run(_lab_node_ids(settings))
+    node = ids["zt-atn-sim"]
+    operator = make_user(settings, UserRole.OPERATOR, tag="cliaudit")
+    seen: list[int] = []
+
+    async def look_from_outside(
+        factory: async_sessionmaker[AsyncSession], node_id: int, *_a: object
+    ) -> None:
+        async with factory() as db:  # another transaction: only what is committed shows
+            rows = await db.execute(
+                select(AuditLog.id).where(
+                    AuditLog.action == "cli.run", AuditLog.object_id == str(node_id)
+                )
+            )
+            seen.append(len(rows.all()))
+        raise asyncio.CancelledError  # the request dies while the note is written
+
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, operator)
+            monkeypatch.setattr(reach, "remember", look_from_outside)
+            with contextlib.suppress(BaseException):
+                client.post(f"/m/cli/nodes/{node}/run", data={"key": "version", "csrf_token": csrf})
+        assert seen == [1]
+
+        async def kept() -> int:
+            engine = create_engine(settings, pool_size=1)
+            try:
+                async with create_session_factory(engine)() as db:
+                    rows = await db.execute(
+                        select(AuditLog.id).where(
+                            AuditLog.action == "cli.run", AuditLog.object_id == str(node)
+                        )
+                    )
+                    return len(rows.all())
+            finally:
+                await engine.dispose()
+
+        assert run(kept()) == 1  # once, and it stayed
     finally:
         run(_lab_clean(settings))

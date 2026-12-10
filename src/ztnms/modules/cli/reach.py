@@ -7,7 +7,6 @@ needs an attempt that worked with exactly what is configured now."""
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -44,11 +43,6 @@ class State:
 
 READY = State("ready", "Listo", "El último intento abrió la sesión.")
 UNTRIED = State("untried", "Sin probar", "Configurado; todavía no se ha abierto una sesión.")
-
-
-def credential_digest(username: str, secret_enc: bytes) -> str:
-    """Changes whenever the user or the password is saved again; says nothing about either."""
-    return hashlib.sha256(username.encode() + b"\0" + secret_enc).hexdigest()[:16]
 
 
 def stamp(
@@ -133,7 +127,7 @@ async def states(db: AsyncSession, nodes: Sequence[Node]) -> dict[int, State]:
     for scope, scope_id, credential_id in rows.all():
         chains.setdefault((scope, scope_id), []).append(credential_id)
     digests = {
-        c.id: credential_digest(c.username, c.secret_enc)
+        c.id: access.credential_digest(c.username, c.secret_enc)
         for c in (await db.execute(select(CliCredential))).scalars()
     }
     keys = await key_states(db, ids_wanted)

@@ -10,8 +10,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import structlog
@@ -23,7 +23,7 @@ from ztnms.core.audit import Actor, record
 from ztnms.core.cli_spec import CliRefusedError, CliSpec, build_command
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import CliCredential, Node, NodeComponent
+from ztnms.core.models import Node, NodeComponent
 from ztnms.core.ssh_hostkeys import HostKeyCheck
 from ztnms.modules.cli import hostkey_alerts, reach
 from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_accesses
@@ -45,6 +45,7 @@ class CommandResult:
     # why there is no output: "hostkey_*" (identity not verified), "auth" (credential rejected),
     # "unreachable" (no session); "" otherwise
     kind: str = ""
+    opened: bool = False  # the login worked, whatever happened to the command afterwards
 
 
 class _Limits:
@@ -112,11 +113,11 @@ async def interface_names(db: AsyncSession, node_id: int) -> set[str]:
     return names
 
 
-def _failure(session: CliSession | None, exc: Exception) -> str:
-    """Why no session came to be: the credential was rejected, or the device was not reached."""
+def _failure(logged_in: bool, exc: Exception) -> str:
+    """Why no session came to be: the credential was rejected, or no session could be opened."""
     if isinstance(exc, CliAuthError):
         return reach.AUTH
-    return reach.UNREACHABLE if session is None else ""
+    return "" if logged_in else reach.UNREACHABLE
 
 
 async def _open(access: CliAccess, settings: Settings, host: str, check: HostKeyCheck) -> Transport:
@@ -185,16 +186,9 @@ async def prepare(
     accesses = await resolve_accesses(db, SecretBox(settings.secret_key), node)
     hostkeys = await ssh_hostkeys.load_check(db, node)
     first = accesses[0]
-    wanted = [a.credential_id for a in accesses]
-    rows = await db.execute(
-        select(CliCredential.id, CliCredential.username, CliCredential.secret_enc).where(
-            CliCredential.id.in_([i for i in wanted if i is not None])
-        )
-    )
-    digests = {i: reach.credential_digest(u, s) for i, u, s in rows.all()}
     used = reach.stamp(
         str(node.mgmt_ip), first.method, first.port,
-        [(i, digests.get(i, "")) for i in wanted if i is not None],
+        [(a.credential_id, a.digest) for a in accesses if a.credential_id is not None],
         hostkeys.trusted.get(first.port, {}),
     )  # fmt: skip
     return Prepared(
@@ -212,6 +206,7 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
         _LIMITS.global_sem(settings.cli_max_sessions),
     ):
         session: CliSession | None = None
+        logged_in = False
         try:
             for candidate in accesses:
                 try:
@@ -239,6 +234,7 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
                     + ", ".join(a.credential_name for a in accesses)
                 )
             assert session is not None  # noqa: S101 - set when the loop broke out
+            logged_in = True
             for key, command in plan:
                 started = time.monotonic()
                 try:
@@ -259,16 +255,18 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
             ]
         except (CliError, OSError, TimeoutError, EOFError, ConnectionError) as exc:
             error = str(exc) or type(exc).__name__
-            kind = _failure(session, exc)
+            kind = _failure(logged_in, exc)
             results = [CommandResult(k, c, False, error=error, kind=kind) for k, c in plan]
         except Exception as exc:  # asyncssh errors etc.: never leak a stack trace to the web
-            kind = _failure(session, exc)
+            kind = _failure(logged_in, exc)
             results = [
                 CommandResult(k, c, False, error=type(exc).__name__, kind=kind) for k, c in plan
             ]
         finally:
             if session is not None:
                 await session.close()
+    if logged_in:
+        results = [replace(r, opened=True) for r in results]
     return results, access
 
 
@@ -286,7 +284,7 @@ async def note_outcome(
     if not results:
         return
     first = results[0]
-    if first.ok:
+    if any(r.ok or r.opened for r in results):
         outcome = reach.OK
     elif first.kind in (reach.AUTH, reach.UNREACHABLE):
         outcome = first.kind
@@ -295,6 +293,25 @@ async def note_outcome(
     else:
         return
     await reach.remember(factory, prep.node_id, outcome, prep.stamp, prep.started)
+
+
+async def _audit_now(
+    factory: async_sessionmaker[AsyncSession] | None,
+    db: AsyncSession,
+    entry: Callable[[AsyncSession], Awaitable[None]],
+) -> None:
+    """The command already ran on the device: its audit entry is committed at once, in its own
+    transaction, so nothing that happens to the caller afterwards can drop it. If that is not
+    possible it goes with the caller's transaction, never nowhere."""
+    if factory is not None:
+        try:
+            async with factory() as own:
+                await entry(own)
+                await own.commit()
+            return
+        except Exception as exc:
+            log.warning("cli_audit_deferred", error=type(exc).__name__)
+    await entry(db)
 
 
 async def run_commands(
@@ -317,20 +334,26 @@ async def run_commands(
     if factory is not None and prep.hostkeys.events:
         await finish(factory, prep)
     if audit:
-        await record(
-            db,
-            actor or Actor(None, "sistema"),
-            "cli.run",
-            object_type="node",
-            object_id=node.id,
-            summary=f"{prep.host} ({access.method}): "
-            + ", ".join(f"{r.command or r.key} -> {'ok' if r.ok else 'error'}" for r in results),
-            after={
-                "commands": list(keys),
-                "transport": access.method,
-                "credential_set": access.credential_name,
-            },
-        )
+
+        async def entry(session: AsyncSession) -> None:
+            await record(
+                session,
+                actor or Actor(None, "sistema"),
+                "cli.run",
+                object_type="node",
+                object_id=node.id,
+                summary=f"{prep.host} ({access.method}): "
+                + ", ".join(
+                    f"{r.command or r.key} -> {'ok' if r.ok else 'error'}" for r in results
+                ),
+                after={
+                    "commands": list(keys),
+                    "transport": access.method,
+                    "credential_set": access.credential_name,
+                },
+            )
+
+        await _audit_now(factory, db, entry)
     if factory is not None:
         await note_outcome(factory, prep, results)  # after the audit entry, never instead of it
     log.info("cli_run", node_id=node.id, transport=access.method, commands=len(results))
