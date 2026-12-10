@@ -7,6 +7,32 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## HALLAZGOS DE `ca0d3c2` CORREGIDOS EN PARTE: `66ae9fe` (2026-12-10, ADR-111 adenda, migración 0048)
+
+Orden del usuario: corregir los 5 hallazgos de Codex sobre `ca0d3c2` y el caso del operador que cambia credenciales.
+
+**Pruebas:** `make lint` limpio; suite completa **1832 pasadas, 0 fallidas, 9 omitidas** (`dist/proofs/ux/lote32`).
+
+**Codex (estático, `lote32/codex-informe.md`): laboratorio aislado con credenciales sintéticas con observaciones; equipos
+reales NO.**
+
+| Caso | Estado según Codex |
+|---|---|
+| 1. Conexión en espera | **Parcial (alta):** un cambio confirmado *durante* la comprobación (entre sus consultas) todavía pasa |
+| 2. Reaparece al deshacer | Cerrado |
+| 3. `collect_cli.py` | **Parcial:** la configuración OpenSSH local (`KnownHostsCommand`, `VerifyHostKeyDNS`) puede aportar confianza |
+| 4. Pantalla vieja y carreras al conceder | Cerrado (la credencial del servidor de consolas no entra en el vínculo SAFE) |
+| 5. Lista en lote | Cerrado |
+| 6. Operador que cambia credenciales | Cerrado |
+
+Nuevos, sin corregir:
+- **Media** — posible interbloqueo entre guardar los valores globales y conceder en lote (orden inverso de filas); deducido,
+  no reproducido.
+- **Media** — la comprobación abre otra sesión de base; `run_commands` (consola web) retiene la suya: con el pool saturado el
+  login se bloquea hasta agotar el tiempo. Sin medir.
+- **Media** — la lista y los disparadores crecen con el inventario (reemplazar la lista global recorre miles de nodos). Sin medir.
+- La bajada 0048→0047 pierde las autorizaciones; solo probada en una base sin nodos.
+
 ## EXCEPCIÓN DE IDENTIDAD `ca0d3c2` (2026-12-10, ADR-111, migración 0047)
 
 Orden del usuario: «corrige la excepción de identidad antes de pensar en equipos reales». Decisiones suyas: eliminar la
