@@ -7,6 +7,29 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA CORTA: `a861587` (2026-12-10, base `0407d9e`, sin migración nueva)
+
+Autorizada por el usuario solo para los dos bloqueantes de `0407d9e`. Sin tag, push ni versión oficial.
+
+- `make test`: 1860 pasadas, 0 fallidas, 9 omitidas. Instalación limpia, actualización desde 0.18.0 y desde rc.2,
+  proxy y bind: PASS (`dist/proofs/ux/lote39/`).
+- Las tres pruebas nuevas fallan sin la corrección; el interbloqueo se reprodujo.
+- `:8480` y `:8501` en `a861587`, sanos.
+
+**Codex (estático, sin ejecutar pruebas): laboratorio sí con observaciones; producción y equipos reales no; no
+recomienda el tag `0.19.0`.**
+
+- Interbloqueo borrar nodo / guardar acceso CLI: **cerrado**.
+- Contraseña del login SSH: **parcial** (cerrado en conexión directa). Con `ProxyJump` el búfer consultado es el del
+  canal interior y puede reportar cero; con `ProxyCommand` hay además una **regresión** (el adaptador no tiene
+  `get_write_buffer_size()`). Ambos solo se activan con un archivo de configuración SSH local. Comprobado por Claude
+  Code: la imagen del producto no lo trae (usuario `ztnms` con HOME `/nonexistent`, sin `/etc/ssh`, sin montaje en
+  Compose). Corrección posible, sin aplicar: no leer configuración SSH local (`config=None`).
+- Mejoras abiertas: POP obsoleto en una importación que esperó la cola (**la única que afecta a una instalación solo
+  SNMP**); mensaje y `sent_credentials` tras un envío parcial.
+
+Pendiente del usuario: seguir corrigiendo, o etiquetar `0.19.0-rc.3` como piloto (solo SNMP, sin credenciales CLI).
+
 ## RONDA SOBRE LOS HALLAZGOS: `0407d9e` (2026-12-10, migración 0050), en `:8480` y `:8501`; SIN tag
 
 Autorizada por el usuario: «corrige los hallazgos de Codex y avísame antes del tag». Dos vueltas: `e00dd1a` (hallazgos
