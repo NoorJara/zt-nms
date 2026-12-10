@@ -7,6 +7,37 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## PREPARACIÓN DE LA VERSIÓN OFICIAL: `bf42032` (2026-12-10, migración 0049), en `:8480` y `:8501`
+
+Pedido del usuario: aplicar el ajuste de la prueba, repetir los ensayos y «terminar todo» para tener lista la versión
+oficial para producción. Se interpretó como cerrar lo pendiente y dejar `:8480` al día; **sin versión, tag, push ni
+candidata**.
+
+**Cambios:** prueba de aceptación ajustada; migración 0049 (`cli_send_gate`) y bloqueo del sitio (nada heredado cambia
+mientras sale la contraseña); autorizar ya no puede interbloquearse con una edición del nodo; el catálogo dice que el
+equipo no respondió.
+
+**Sobre `bf42032`:** `make lint` limpio (en `d69d07c`; después solo cambió una prueba), `make test` **1843 pasadas, 0
+fallidas, 9 omitidas**; instalación limpia con respaldo y restauración, actualización desde 0.18.0 y desde 0.19.0-rc.2,
+instalación con proxy HTTPS y con `bind`: **PASS**. Evidencia `dist/proofs/ux/lote35` (suite, Codex) y `lote36` (ensayos).
+La suite corrió sobre el código de `d69d07c`.
+
+**`:8480`:** estaba no disponible (imagen vieja y base ya migrada por las pruebas). Actualizado con `OLLAMA=0` (sin la red
+de `ollama-general`); `/health/ready` ok; 11 nodos, 35 alertas, 18 usuarios y las alertas #382/#383 conservadas;
+credenciales descifran. **Las 5 líneas SAFE piden autorización.** Respaldo previo `backups/pre-bf42032-20261210-1402.dump`;
+imagen anterior `zt-nms:dev-antes-bf42032` (volver exige restaurar el respaldo).
+
+**Codex sobre `d69d07c` (estático, `lote35/codex-informe.md`): laboratorio aislado sí; producción y equipos reales
+pendientes.** Cerrados: interbloqueo de la primera confirmación SAFE, mensaje de catálogo y prueba. Sin corregir:
+
+1. **Media** — renombrar por SQL una clave `cli.default*` o `TRUNCATE` no pasan por la compuerta (sin ruta en la aplicación).
+2. **Media** — asignación masiva frente a una edición global o un borrado de nodos puede interbloquearse y no se recupera
+   por fila (deducido).
+3. **Media** — bajar la migración 0049 con la aplicación en marcha puede interbloquearse (bajar con servicios detenidos).
+4. **Media** — esperas cruzadas entre envíos y cambios de configuración; permisos de `LOCK TABLE` si se separan roles.
+5. **Parcial** — cierre del bloqueo ante cancelación durante la adquisición.
+6. **Abierto** — envío diferido de `asyncssh` en un intercambio de claves; pool de conexiones y escala sin medir.
+
 ## INSTALACIÓN Y ACTUALIZACIÓN SOBRE `d939461` (2026-12-10): sin candidata ni tag
 
 Pedido del usuario: `make test-install` y `make test-upgrade` sobre `d939461`, avisando antes de cualquier candidata o tag.
