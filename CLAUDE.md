@@ -17,6 +17,7 @@ con Docker Compose. Nunca asumas que el entorno de producción es esta máquina.
 
 ## Estado actual
 _Actualizar al final de CADA sesión y después de cada commit importante._
+- **Preparación de sesión y pruebas sin `ollama-general` (2026-12-10, `b127eae`, en `:8501`):** suite 1813/0 (9 omitidas); Codex (estático) cierra ambos; equipos reales no aprobada (auditoría `cli.run`, HANDOFF). Las pruebas con Ollama real solo con `ZTNMS_TEST_OLLAMA_URL`. Sin push, tag ni candidata.
 - **Tres puntos CLI (2026-12-09, `00a358a`, en `:8501`):** suite 1813 pasadas, 1 fallida (prueba de IA que usa `ollama-general`: correr con `ZTNMS_TEST_OLLAMA_URL=http://127.0.0.1:1`); **Codex (estático): laboratorio con observaciones, equipos reales no**; quedan tres medias (HANDOFF). Sin push, tag ni candidata; espera decisión del usuario.
 - **Columna CLI veraz (2026-12-09, `b1f4d4b`, migración 0046: `make migrate`; en `:8501`):** suite 1811/0; **Codex (estático): laboratorio con observaciones, equipos reales no**; quedan dos medias y dos bajas (HANDOFF). Sin push, tag ni candidata; espera decisión del usuario.
 - **Consola CLI simplificada (2026-12-09, `2273031`, sin migración, ADR-110; `:8501` con `ux-cli`):** menú primero, resto plegado, columna Listo/Aceptar o Revisar clave/Configurar/Sin acceso; suite 1809/0; **Codex (estático): laboratorio con observaciones, equipos reales no** (exactitud de la columna; HANDOFF). Sin push, tag ni candidata; espera decisión del usuario.

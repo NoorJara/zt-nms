@@ -7,6 +7,13 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## HALLAZGO 1 Y PRUEBAS SIN `ollama-general` `b127eae` (2026-12-10)
+
+- Suite (`lote30`): **1813 pasadas, 0 fallidas, 9 omitidas** (las 2 de más son las de Ollama real), **7 excluidas**. `:8501` en `ux-b127eae`.
+- **Codex (`lote30/revision/codex-informe.md`), estático:** ambos **cerrados**; laboratorio con observaciones; equipos reales NO.
+- **Abierto (baja):** la prueba de `session_setup` no comprueba qué comando recibió (`test_cli_reach.py`). Siguen los puntos 2 a 4
+  de `00a358a` (auditoría `cli.run`).
+
 ## TRES PUNTOS DE LA CONSOLA CLI `00a358a` (2026-12-09, sin migración nueva)
 
 - Corregidos los puntos 1 a 3 de `b1f4d4b`. Suite (`lote29`): **1813 pasadas, 1 fallida**, 7 omitidas, 7 excluidas. La falla es
