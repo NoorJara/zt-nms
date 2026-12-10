@@ -7,6 +7,21 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## TRES PUNTOS DE LA CONSOLA CLI `00a358a` (2026-12-09, sin migración nueva)
+
+- Corregidos los puntos 1 a 3 de `b1f4d4b`. Suite (`lote29`): **1813 pasadas, 1 fallida**, 7 omitidas, 7 excluidas. La falla es
+  `test_ai_agent.py::test_end_to_end_with_the_real_ollama...` (el modelo no devolvió el formato pedido); no se repitió. `:8501` con
+  `ux-00a358a`.
+- **Atención:** esas pruebas usan por defecto el contenedor `ollama-general`, contra la regla de no usarlo: las corridas de
+  `make test` hechas en este equipo lo consultaron. Propuesta sin aplicar: exigir `ZTNMS_TEST_OLLAMA_URL` explícito. Mientras tanto,
+  correr con `ZTNMS_TEST_OLLAMA_URL=http://127.0.0.1:1` (las omite).
+- **Codex (`lote29/revision/codex-informe.md`), estático: laboratorio con observaciones; equipos reales NO.** Rotación de
+  contraseña **cerrado**; primer comando y auditoría **parciales**. Abiertos, sin corregir:
+  1. **Media:** si falla `session_setup` tras el prompt, ahora se registra «Sin acceso» (antes no se clasificaba).
+  2. **Media:** un commit de auditoría de resultado incierto puede duplicar `cli.run` (respaldo en la transacción del llamador).
+  3. **Media:** el commit de auditoría pide otra conexión del pool sin plazo propio.
+  4. Parte del punto 3: si entra el respaldo, o falla `finish()`, o se cancela la ejecución, la entrada aún puede perderse.
+
 ## RONDA DE LA COLUMNA CLI `b1f4d4b` (2026-12-09, migración 0046)
 
 - Corregidos los 3 medios y el bajo del informe de `f58c3ab`. Suite: la de `lote27` dio 2 fallas (sustituto de prueba sin `stamp`
