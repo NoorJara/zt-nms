@@ -296,3 +296,30 @@ def test_the_audit_entry_is_committed_before_the_note_is_written(
         assert run(kept()) == 1  # once, and it stayed
     finally:
         run(_lab_clean(settings))
+
+
+def test_a_failure_while_preparing_the_session_is_not_a_node_without_access(
+    settings_clean: Settings,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = settings_clean
+    ids = run(_lab_node_ids(settings))
+    node = ids["zt-atn-sim"]  # its profile removes paging right after the login
+    operator = make_user(settings, UserRole.OPERATOR, tag="clisetup")
+    sent: list[str] = []
+
+    async def no_answer(_self: object, line: str) -> str:
+        sent.append(line)
+        raise CliError("tiempo agotado")
+
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, operator)
+            monkeypatch.setattr(CliSession, "_send", no_answer)
+            r = client.post(f"/m/cli/nodes/{node}/run", data={"key": "version", "csrf_token": csrf})
+            assert r.status_code == 502
+            assert "?configurar=1" not in r.text  # it was reached: nothing to configure
+            assert len(sent) == 1  # it was the preparation that failed
+            assert _chip(client.get("/m/cli/").text, node) == "Listo"
+    finally:
+        run(_lab_clean(settings))

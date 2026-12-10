@@ -1,11 +1,10 @@
-# ruff: noqa: E501, S607
+# ruff: noqa: E501
 """The agent over the MCP tools: a scripted model (deterministic) and the real local Ollama."""
 
 from __future__ import annotations
 
 import json
 import re
-import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -446,20 +445,11 @@ def test_the_form_offers_the_model_only_when_it_is_configured_and_uses_it(
 
 
 def _real_ollama() -> OllamaBackend | None:
-    """The Ollama of this server: ZTNMS_TEST_OLLAMA_URL, else the ``ollama-general`` container's
-    address (read-only ``docker inspect``). None when nothing answers: the test is skipped."""
+    """A real Ollama ONLY when ZTNMS_TEST_OLLAMA_URL names it: the suite never looks for one by
+    itself (other projects' containers on this host are not ours to use). Else the test is skipped."""
     import os
 
     url = os.environ.get("ZTNMS_TEST_OLLAMA_URL")
-    if not url:
-        try:
-            ip = subprocess.run(
-                ["docker", "inspect", "ollama-general", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"],
-                capture_output=True, text=True, timeout=5, check=True,
-            ).stdout.split()  # fmt: skip
-        except (OSError, subprocess.SubprocessError):
-            return None
-        url = f"http://{ip[0]}:11434" if ip else None
     if not url:
         return None
     try:
@@ -473,7 +463,9 @@ def _real_ollama() -> OllamaBackend | None:
 
 
 real = _real_ollama()
-needs_ollama = pytest.mark.skipif(real is None, reason="no Ollama reachable from this host")
+needs_ollama = pytest.mark.skipif(
+    real is None, reason="real Ollama only with ZTNMS_TEST_OLLAMA_URL set (and answering)"
+)
 
 
 @needs_ollama

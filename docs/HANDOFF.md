@@ -13,11 +13,11 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
   `test_ai_agent.py::test_end_to_end_with_the_real_ollama...` (el modelo no devolvió el formato pedido); no se repitió. `:8501` con
   `ux-00a358a`.
 - **Atención:** esas pruebas usan por defecto el contenedor `ollama-general`, contra la regla de no usarlo: las corridas de
-  `make test` hechas en este equipo lo consultaron. Propuesta sin aplicar: exigir `ZTNMS_TEST_OLLAMA_URL` explícito. Mientras tanto,
-  correr con `ZTNMS_TEST_OLLAMA_URL=http://127.0.0.1:1` (las omite).
+  `make test` hechas en este equipo lo consultaron. **Corregido el 2026-12-10:** las pruebas con Ollama real solo corren si
+  `ZTNMS_TEST_OLLAMA_URL` lo nombra; ya no se busca el contenedor.
 - **Codex (`lote29/revision/codex-informe.md`), estático: laboratorio con observaciones; equipos reales NO.** Rotación de
   contraseña **cerrado**; primer comando y auditoría **parciales**. Abiertos, sin corregir:
-  1. **Media:** si falla `session_setup` tras el prompt, ahora se registra «Sin acceso» (antes no se clasificaba).
+  1. **Media, corregida el 2026-12-10:** si falla `session_setup` tras el prompt ya no se registra «Sin acceso» (cuenta el prompt).
   2. **Media:** un commit de auditoría de resultado incierto puede duplicar `cli.run` (respaldo en la transacción del llamador).
   3. **Media:** el commit de auditoría pide otra conexión del pool sin plazo propio.
   4. Parte del punto 3: si entra el respaldo, o falla `finish()`, o se cancela la ejecución, la entrada aún puede perderse.

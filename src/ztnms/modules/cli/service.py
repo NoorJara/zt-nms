@@ -113,11 +113,15 @@ async def interface_names(db: AsyncSession, node_id: int) -> set[str]:
     return names
 
 
-def _failure(logged_in: bool, exc: Exception) -> str:
+def _prompted(session: CliSession | None) -> bool:
+    return session is not None and session.logged_in
+
+
+def _failure(opened: bool, exc: Exception) -> str:
     """Why no session came to be: the credential was rejected, or no session could be opened."""
     if isinstance(exc, CliAuthError):
         return reach.AUTH
-    return "" if logged_in else reach.UNREACHABLE
+    return "" if opened else reach.UNREACHABLE
 
 
 async def _open(access: CliAccess, settings: Settings, host: str, check: HostKeyCheck) -> Transport:
@@ -206,7 +210,7 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
         _LIMITS.global_sem(settings.cli_max_sessions),
     ):
         session: CliSession | None = None
-        logged_in = False
+        opened = False  # the device showed its prompt, even if preparing the session then failed
         try:
             for candidate in accesses:
                 try:
@@ -234,7 +238,6 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
                     + ", ".join(a.credential_name for a in accesses)
                 )
             assert session is not None  # noqa: S101 - set when the loop broke out
-            logged_in = True
             for key, command in plan:
                 started = time.monotonic()
                 try:
@@ -255,17 +258,18 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
             ]
         except (CliError, OSError, TimeoutError, EOFError, ConnectionError) as exc:
             error = str(exc) or type(exc).__name__
-            kind = _failure(logged_in, exc)
+            kind = _failure(_prompted(session), exc)
             results = [CommandResult(k, c, False, error=error, kind=kind) for k, c in plan]
         except Exception as exc:  # asyncssh errors etc.: never leak a stack trace to the web
-            kind = _failure(logged_in, exc)
+            kind = _failure(_prompted(session), exc)
             results = [
                 CommandResult(k, c, False, error=type(exc).__name__, kind=kind) for k, c in plan
             ]
         finally:
+            opened = _prompted(session)
             if session is not None:
                 await session.close()
-    if logged_in:
+    if opened:
         results = [replace(r, opened=True) for r in results]
     return results, access
 
