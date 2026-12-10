@@ -464,6 +464,8 @@ separar BD en host/volumen rápido (SSD/NVMe), escalar pollers si >500 nodos.
 - zt-nms es **solo lectura**: no implementa `SET` ni comandos de configuración.
   Neo4j también es solo lectura (no se escribe desde zt-nms).
 - Credenciales cifradas (Fernet), clave solo en entorno. Logs sin secretos.
+- Ninguna contraseña de equipo se envía sin identidad verificada (SSH: clave aceptada) o, donde no se puede verificar
+  antes (Telnet y consola SAFE), sin autorización explícita y auditada para ese nodo y destino (ADR-111).
 - Postgres sin puerto expuesto fuera del host salvo configuración explícita.
 
 ## 15. Decisiones abiertas

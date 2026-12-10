@@ -2170,3 +2170,25 @@ sirve como acceso SSH/Telnet. La auditoría de ejecuciones no cambia.
 Adenda (2026-12-09): el resumen de la credencial sale de la misma lectura que usa la conexión; abrir sesión cuenta como
 intento correcto aunque falle el comando; la auditoría `cli.run` se confirma en su propia transacción apenas termina la
 ejecución, antes de la nota (si no puede, va con la transacción del llamador).
+
+## ADR-111 — Ninguna contraseña sin identidad verificada o autorización explícita (2026-12-10, migración 0047)
+
+Decisión del usuario: cerrar las tres excepciones que Codex señaló (lote25, hallazgo 1) antes de pensar en equipos reales.
+
+1. **SSH:** se elimina la «transición» de ADR-070 (pantalla, ruta, ajustes y rama de conexión). Sin clave aceptada no hay
+   credenciales, sin excepciones. La migración borra los ajustes `ssh.hostkey_report_*`.
+2. **Telnet:** no puede verificar al equipo y viaja en texto plano. No se envía nada hasta que un administrador lo autorice
+   **por nodo** (ficha CLI o en lote en «CLI › Identidad SSH»).
+3. **Consola SAFE:** el prompt solo se ve después del login. No se envía la credencial hasta que un administrador confirme
+   que **esa línea va a ese nodo**. Sin confirmación la línea no se abre. La comprobación del prompt se mantiene.
+
+La autorización (`node_cli_consent`) guarda quién y cuándo, queda en auditoría (`cli.consent_grant` / `cli.consent_revoke`)
+y se liga a lo que se vio: Telnet a dirección y puerto; SAFE a servidor, dirección, método, línea y credencial. Cambiar eso
+la **borra** (disparadores en la base), también si después se vuelve al valor anterior; confirmar con una pantalla vieja se
+rechaza. No se liga a la contraseña: rotarla no pide autorizar de nuevo.
+
+Límites: una autorización no verifica nada; un recableado o una suplantación en la ruta siguen pudiendo recibir la
+contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). El puerto Telnet por defecto que venga del sitio
+queda cubierto por la comparación al conectar, no por el disparador. **Al actualizar**, los nodos Telnet y las líneas SAFE
+existentes dejan de leerse hasta autorizarlos.
+

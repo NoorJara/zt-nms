@@ -111,6 +111,7 @@ async def _world(
             db, node, port, key.get_fingerprint("sha256"), user_id=None, source="lab",
             key_type=key.algorithm.decode(), note="zt-lab-console (laboratorio)",
         )  # fmt: skip
+    await cli_lab.authorize(db, node)
     await db.commit()
     return node
 

@@ -25,8 +25,14 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Node, NodeComponent
 from ztnms.core.ssh_hostkeys import HostKeyCheck
-from ztnms.modules.cli import hostkey_alerts, reach
-from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_accesses
+from ztnms.modules.cli import consent, hostkey_alerts, reach
+from ztnms.modules.cli.access import (
+    TELNET_NOT_AUTHORIZED,
+    ClearTextNotAuthorizedError,
+    CliAccess,
+    CliNotConfiguredError,
+    resolve_accesses,
+)
 from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError
 from ztnms.modules.cli.session import CliSession
 from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
@@ -190,6 +196,10 @@ async def prepare(
     accesses = await resolve_accesses(db, SecretBox(settings.secret_key), node)
     hostkeys = await ssh_hostkeys.load_check(db, node)
     first = accesses[0]
+    if first.method == "telnet":
+        binding = consent.telnet_binding(str(node.mgmt_ip), first.port)
+        if await consent.granted(db, node.id, consent.TELNET, binding) is None:
+            raise ClearTextNotAuthorizedError(TELNET_NOT_AUTHORIZED)
     used = reach.stamp(
         str(node.mgmt_ip), first.method, first.port,
         [(a.credential_id, a.digest) for a in accesses if a.credential_id is not None],

@@ -34,7 +34,6 @@
   <a href="/inventory/export.csv?what=components&amp;{{ export_query }}">componentes</a>,
   <a href="/inventory/export.csv?what=interfaces&amp;{{ export_query }}">interfaces</a></p>
 <div id="modal"></div>
-{% if ssh_transition %}<p class="alert warn" role="status"><strong>Transición de claves SSH hasta el {{ ssh_transition.until }}:</strong> {{ ssh_transition.unverified }} nodos SSH aún sin clave verificada reciben sus credenciales sin haber verificado al equipo. <a href="/m/cli/hostkeys">Verificar claves</a></p>{% endif %}
 {% if request.query_params.get('deleted') %}<p class="alert ok" role="status">Borrado hecho.</p>{% endif %}
 {% if request.query_params.get('move_error') %}<p class="alert error" role="alert">{{ request.query_params.get('move_error') }}</p>{% endif %}
 {% if empty_sites and can_delete %}<p class="small muted">Hay {{ empty_sites }} sitio(s) sin nodos de antes de este cambio (los que quedan vacíos al borrar o mover nodos se quitan solos). <a href="/inventory/pops?empty=1">Limpiarlos…</a></p>{% endif %}

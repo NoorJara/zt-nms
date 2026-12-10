@@ -48,6 +48,19 @@
   </form>{% endif %}
 </section>
 {% endif %}
+{% set tn = consents.telnet %}
+{% if tn %}
+<section class="card" id="autorizacion">
+  {% if tn.granted %}
+  <p class="small">Telnet autorizado por <strong>{{ tn.granted.username }}</strong> el {{ tn.granted.at.strftime('%Y-%m-%d %H:%M') }} UTC (la contraseña viaja en texto plano).
+    {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="telnet"><input type="hidden" name="action" value="revoke"><button type="submit" class="linkbtn">Retirar</button></form>{% endif %}</p>
+  {% else %}
+  <h2>Telnet: falta autorizar</h2>
+  <p class="alert warn">Telnet envía la contraseña en texto plano y no permite verificar al equipo. No se envía hasta que un administrador lo autorice para {{ tn.detail }}.</p>
+  {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="telnet"><input type="hidden" name="token" value="{{ tn.token }}"><button type="submit" class="primary">Autorizar Telnet en este nodo</button></form>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
 <section class="card">
   <h2>Consola de solo lectura</h2>
   {% if effective %}<p class="small">{{ effective.method }}:{{ effective.port }} · credencial <code>{{ effective.sets[0].name }}</code>{% if reach.code != 'ready' %} · <span class="lv lv-warn">{{ reach.why }}</span>{% endif %}</p>
@@ -129,6 +142,14 @@
   {% set expected, source, usable = node.console_reference %}
   <p id="consola-identidad">Equipo esperado en esta línea: {% if expected and usable %}<strong>{{ expected }}</strong> <span class="muted small">({{ source }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">Pendiente de verificación</span> <span class="muted small">{% if expected %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% else %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endif %}; la asociación se conserva y la línea no se abre</span>{% endif %}</p>
   {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">Falta asignar credencial SAFE</p>{% endif %}
+  {% set sf = consents.safe %}
+  {% if sf and sf.granted %}
+  <p class="small" id="consola-autorizada">Línea confirmada por <strong>{{ sf.granted.username }}</strong> el {{ sf.granted.at.strftime('%Y-%m-%d %H:%M') }} UTC.
+    {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="safe"><input type="hidden" name="action" value="revoke"><button type="submit" class="linkbtn">Retirar</button></form>{% endif %}</p>
+  {% elif sf %}
+  <p class="alert warn" id="consola-sin-confirmar">Falta confirmar la línea: no se envía la credencial SAFE hasta que un administrador confirme que {{ sf.detail }} está conectada a este nodo.</p>
+  {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="safe"><input type="hidden" name="token" value="{{ sf.token }}"><button type="submit" class="primary">Confirmar que la línea va a este nodo</button></form>{% endif %}
+  {% endif %}
   {% if is_admin %}
   <details class="advanced"{% if node.console_expected_name %} open{% endif %}><summary>Avanzado: nombre exacto del prompt</summary>
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console-name" class="row">

@@ -15,6 +15,7 @@ from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, Node, Site
+from ztnms.modules.cli import consent
 from ztnms.modules.cli.access import encrypt_secret
 
 LAB = Path(__file__).parents[2] / "lab" / "cli-sim"
@@ -89,8 +90,19 @@ async def lab_nodes(
             ids[dev.hostname] = node.id
             if method == "ssh":
                 await trust_lab_key(db, node, dev.ip)
+            else:
+                await authorize(db, node)
         await db.commit()
     return ids
+
+
+async def authorize(db: AsyncSession, node: Node) -> None:
+    """The admin's authorization (ADR-111) for the routes the node uses now."""
+    await db.flush()
+    for kind in (consent.TELNET, consent.SAFE):
+        binding = await consent.current_binding(db, node, kind)
+        if binding is not None:
+            await consent.grant(db, node.id, kind, binding, None, "lab")
 
 
 async def trust_lab_key(db: AsyncSession, node: Node, ip: str, port: int = 22) -> None:

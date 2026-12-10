@@ -34,8 +34,7 @@ async def _verify_identity(
     host: str, port: int, wait_s: float, check: HostKeyCheck
 ) -> asyncssh.SSHKey:
     """The device's host key, read WITHOUT authenticating, and the verdict on it: only a key whose
-    fingerprint was verified (or, in the dated transition of a node that already existed and has no
-    verified key, any key, recorded as pending) lets the login go on."""
+    fingerprint was verified lets the login go on."""
     wanted = check.key_types(port)
     try:
         key = await asyncio.wait_for(
@@ -61,11 +60,8 @@ async def _verify_identity(
     event = HostKeyEvent(
         verdict, host, port, key.algorithm.decode(), fingerprint,
         key.export_public_key("openssh").decode().strip(),
-        connected=verdict == "unknown" and check.report,
     )  # fmt: skip
     check.events.append(event)
-    if event.connected:
-        return key  # the dated transition: connect as before, the key stays pending
     shown = (
         "la clave SSH del equipo cambió respecto de la verificada"
         if verdict == "changed"

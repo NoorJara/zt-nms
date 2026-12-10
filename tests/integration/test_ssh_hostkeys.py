@@ -19,7 +19,7 @@ from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_session_factory
-from ztnms.core.models import Alert, Event, Node, Site, SshHostKey
+from ztnms.core.models import Alert, AppSetting, Event, Node, Site, SshHostKey
 from ztnms.modules.cli import access, hostkey_alerts, service
 from ztnms.modules.cli import transport as cli_transport
 from ztnms.modules.discovery.profiles import default_profiles_dir, load_catalog
@@ -86,7 +86,6 @@ async def fac(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSess
             await cli_lab.clean(db)
             await db.execute(delete(Alert).where(Alert.dedup_key.like("ssh-hostkey:%")))
             await db.execute(delete(Event).where(Event.kind.like("ssh_key_%")))
-            await hk.disable_transition(db)
             await db.commit()
 
     await clean()
@@ -263,36 +262,28 @@ async def test_a_key_that_changes_between_the_observation_and_the_login_stops_it
     assert await _events(fac, node.id, "ssh_key_changed") == 1
 
 
-async def test_the_dated_transition_covers_only_nodes_that_already_existed(
+async def test_there_is_no_mode_that_logs_in_without_an_accepted_key(
     fac: async_sessionmaker[AsyncSession], settings: Settings, device: Device
 ) -> None:
-    from datetime import UTC, datetime, timedelta
-
+    """The dated transition is gone (ADR-111): even with its old settings still in the database, a
+    node without an accepted key never receives a credential."""
     async with fac() as db:
-        old = await _node(db, settings, device.port, name="n1")
-        await hk.enable_transition(db, None, (datetime.now(UTC) + timedelta(days=30)).date())
-        new = await _node(db, settings, device.port, name="n2")  # created AFTER: always enforced
+        node = await _node(db, settings, device.port, name="n1")
+        for key, value in (
+            ("ssh.hostkey_report_until", "2099-01-01"),
+            ("ssh.hostkey_report_max_node", 2_000_000_000),
+        ):
+            await db.merge(AppSetting(key=key, value=value))
         await db.commit()
-        with pytest.raises(hk.HostKeyError, match="máximo"):
-            await hk.enable_transition(db, None, (datetime.now(UTC) + timedelta(days=400)).date())
-    res = await _run(fac, settings, old.id)
-    assert res[0].kind == "auth"  # connected as before (transition)...
-    assert len(device.attempts) == 2  # ...and tried both sets
-    assert await _rows(fac, old.id) == {device.fingerprint: "pending"}  # ...but it stays pending
-    device.attempts.clear()
-    res = await _run(fac, settings, new.id)
-    assert res[0].kind == "hostkey_unknown"
-    assert device.attempts == []
-    # a verified key is enforced even during the transition
-    async with fac() as db:
-        node = await db.get(Node, old.id)
-        assert node is not None
-        await hk.trust(db, node, device.port, await _other_fingerprint(), user_id=None,
-                       source="import", key_type="ssh-ed25519")  # fmt: skip
-        await db.commit()
-    res = await _run(fac, settings, old.id)
-    assert res[0].kind == "hostkey_changed"
-    assert device.attempts == []
+    try:
+        res = await _run(fac, settings, node.id)
+        assert res[0].kind == "hostkey_unknown"
+        assert device.attempts == []
+        assert await _rows(fac, node.id) == {device.fingerprint: "pending"}
+    finally:
+        async with fac() as db:
+            await db.execute(delete(AppSetting).where(AppSetting.key.like("ssh.hostkey_report_%")))
+            await db.commit()
 
 
 async def test_a_verified_key_lets_the_lab_device_be_read(

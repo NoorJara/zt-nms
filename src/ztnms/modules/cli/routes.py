@@ -30,7 +30,7 @@ from ztnms.core.models import (
     SshHostKey,
 )
 from ztnms.core.roles import UserRole
-from ztnms.modules.cli import access, hostkey_alerts, reach, service
+from ztnms.modules.cli import access, consent, hostkey_alerts, reach, service
 from ztnms.web.app import render
 from ztnms.web.audit import actor, audit_action
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -481,6 +481,7 @@ async def node_page(
         hostkeys=await ssh_hostkeys.node_keys(db, node.id),
         hk_state=hk_state,
         changed_ports=changed_ports,
+        consents=await consent.of_node(db, node),
         is_admin=UserRole(info.user.role).at_least(state.permissions["cli.manage"]),
         status_code=status_code,
         **ctx,
@@ -804,40 +805,84 @@ async def hostkeys_page(request: Request, db: DB, info: Admin) -> Response:
         unread=await ssh_hostkeys.nodes_without_key(db, batch=batch, node_ids=ids),
         batch=batch,
         ids=",".join(map(str, ids or [])),
-        max_days=ssh_hostkeys.MAX_TRANSITION_DAYS,
+        to_consent=await consent.pending(db),
         saved=q.get("saved", ""),
         error=q.get("error", ""),
         flash={k: q.get(k, "") for k in ("accepted", "problems", "changed", "read", "failed")},
+        authorized=q.get("authorized", ""),
+        stale=q.get("stale", ""),
     )  # fmt: skip
 
 
-@pages.post("/hostkeys/transition", dependencies=[CSRF])
-async def hostkeys_transition(request: Request, db: DB, info: Admin) -> Response:
-    """Enable (until a date) or end the transition for the nodes that already exist."""
-    from datetime import date
-    from urllib.parse import quote
-
-    form = await _form(request)
-    if form.get("action") == "end":
-        await ssh_hostkeys.disable_transition(db)
-        await audit_action(
-            request, db, "ssh_hostkey.transition", object_type="settings",
-            summary="Transición de claves SSH terminada: se exige verificar todas",
-        )  # fmt: skip
-        await db.commit()
-        return RedirectResponse("/m/cli/hostkeys?saved=ended", status_code=303)
-    try:
-        until = date.fromisoformat(form.get("until", ""))
-        trans = await ssh_hostkeys.enable_transition(db, info.user.id, until)
-    except ValueError as exc:  # also HostKeyError
-        return RedirectResponse(f"/m/cli/hostkeys?error={quote(str(exc)[:200])}", status_code=303)
+async def _apply_consent(
+    request: Request, db: Any, info: auth.SessionInfo, node: Node, kind: str, token: str
+) -> bool:
+    """Grant what the admin saw (``token``); False when the node's configuration changed since."""
+    binding = await consent.current_binding(db, node, kind)
+    if binding is None or token != consent.token(binding):
+        return False
+    await consent.grant(db, node.id, kind, binding, info.user.id, info.user.username)
     await audit_action(
-        request, db, "ssh_hostkey.transition", object_type="settings",
-        summary=f"Transición de claves SSH hasta {trans.until} para los nodos existentes",
-        after={"until": trans.until.isoformat(), "max_node_id": trans.max_node_id},
+        request, db, "cli.consent_grant", object_type="node", object_id=node.id,
+        summary=f"Nodo {node.mgmt_ip}: autorizado enviar la credencial ({kind})",
+        after={"kind": kind, **binding},
     )  # fmt: skip
+    return True
+
+
+@pages.post("/nodes/{node_id}/consent", dependencies=[CSRF])
+async def node_consent(request: Request, db: DB, info: Admin, node_id: int) -> Response:
+    node = await db.get(Node, node_id, with_for_update=True)
+    if node is None:
+        raise HTTPException(404, "Nodo no encontrado.")
+    form = await _form(request)
+    kind = form.get("kind", "")
+    if kind not in (consent.TELNET, consent.SAFE):
+        raise HTTPException(400, "Autorización desconocida.")
+    if form.get("action") == "revoke":
+        if await consent.revoke(db, node.id, kind):
+            await audit_action(
+                request, db, "cli.consent_revoke", object_type="node", object_id=node.id,
+                summary=f"Nodo {node.mgmt_ip}: autorización retirada ({kind})",
+                after={"kind": kind},
+            )  # fmt: skip
+    elif not await _apply_consent(request, db, info, node, kind, form.get("token", "")):
+        error = "La configuración cambió desde que abrió la pantalla: revísela y confirme otra vez."
+        return await node_page(request, db, info, node, error=error, status_code=409)
+    else:
+        await ssh_hostkeys.retry_identity_pending(
+            db, get_state(request).modules.pipeline_stages, [node.id]
+        )
     await db.commit()
-    return RedirectResponse("/m/cli/hostkeys?saved=enabled", status_code=303)
+    anchor = "consola" if kind == consent.SAFE else "autorizacion"
+    shown = "?consola=1" if kind == consent.SAFE else "?autorizado=1"
+    return RedirectResponse(f"/m/cli/nodes/{node.id}{shown}#{anchor}", status_code=303)
+
+
+@pages.post("/consents", dependencies=[CSRF])
+async def consents_apply(request: Request, db: DB, info: Admin) -> Response:
+    """Authorize the chosen rows of the list; each one only if it is still as it was shown."""
+    chosen = [v for v in (await request.form()).getlist("item") if isinstance(v, str)]
+    done: list[int] = []
+    stale = 0
+    for value in chosen[:500]:
+        parts = value.split(":")
+        if (
+            len(parts) != 3
+            or not parts[0].isdecimal()
+            or parts[1] not in (consent.TELNET, consent.SAFE)
+        ):
+            raise HTTPException(400, "Selección inválida.")
+        node = await db.get(Node, int(parts[0]), with_for_update=True)
+        if node is None or not await _apply_consent(request, db, info, node, parts[1], parts[2]):
+            stale += 1
+        else:
+            done.append(node.id)
+    await ssh_hostkeys.retry_identity_pending(db, get_state(request).modules.pipeline_stages, done)
+    await db.commit()
+    return RedirectResponse(
+        f"/m/cli/hostkeys?authorized={len(done)}&stale={stale}#autorizaciones", status_code=303
+    )
 
 
 @pages.get("/nodes/{node_id}")

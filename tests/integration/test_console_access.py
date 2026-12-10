@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.integration import cli_lab
 from tests.integration.test_console_safe import CISCO, HUAWEI, _spec, _world, fac  # noqa: F401
 from tests.integration.test_diagnosis import (
     MGMT_SSH_IP,
@@ -64,6 +65,7 @@ async def test_a_rejected_credential_ends_the_attempt_and_no_other_is_tried(
         db.add(wrong)
         await db.flush()
         node.console_credential_id = wrong.id
+        await cli_lab.authorize(db, node)
         await db.commit()
         nid, wrong_id = node.id, wrong.id
     try:

@@ -139,7 +139,7 @@ def test_a_client_gets_the_same_evidence_as_the_chat_and_the_alarm_and_the_call_
         assert facts["checks"]["uptime"]["text"].startswith("1 day")
         assert "Solo se comprobó el equipo por la consola serie" in facts["conclusion"]
         sent = [
-            ln.split(" cmd ")[1]
+            ln.split(" cmd ")[1].split(" session=")[0]
             for ln in _console_log()[len(before) :].splitlines()
             if " cmd " in ln
         ]

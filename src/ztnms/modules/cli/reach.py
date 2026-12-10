@@ -17,7 +17,6 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ztnms.core import ssh_hostkeys
 from ztnms.core.models import (
     CliCredential,
     CliCredentialLink,
@@ -26,7 +25,7 @@ from ztnms.core.models import (
     Site,
     SshHostKey,
 )
-from ztnms.modules.cli import access
+from ztnms.modules.cli import access, consent
 
 log = structlog.get_logger()
 
@@ -36,7 +35,7 @@ NOTE_TIMEOUT_S = 3  # the note is never worth delaying a run (and its audit) lon
 
 @dataclass(frozen=True, slots=True)
 class State:
-    code: str  # ready | untried | trust | changed | setup | none | nocmd
+    code: str  # ready | untried | trust | changed | setup | consent | none | nocmd
     label: str
     why: str
 
@@ -150,7 +149,7 @@ async def states(db: AsyncSession, nodes: Sequence[Node]) -> dict[int, State]:
             )
         ).scalars()
     }
-    transition = await ssh_hostkeys.transition(db)
+    authorized = await consent.telnet_grants(db, ids_wanted)
     endpoints: dict[tuple[int, str | None, int | None], tuple[str | None, int | None] | None] = {}
     out: dict[int, State] = {}
     for node in nodes:
@@ -184,6 +183,12 @@ async def states(db: AsyncSession, nodes: Sequence[Node]) -> dict[int, State]:
         if not ids:
             out[node.id] = State("setup", "Configurar", "Falta una credencial SSH/Telnet.")
             continue
+        if method == "telnet" and authorized.get(node.id) != consent.telnet_binding(
+            str(node.mgmt_ip), port
+        ):
+            why = "Telnet envía la contraseña en texto plano: falta autorizarlo."
+            out[node.id] = State("consent", "Autorizar Telnet", why)
+            continue
         note = notes.get(node.id)
         now = stamp(
             str(node.mgmt_ip), method, port, [(i, digests.get(i, "")) for i in ids],
@@ -191,7 +196,6 @@ async def states(db: AsyncSession, nodes: Sequence[Node]) -> dict[int, State]:
         )  # fmt: skip
         last = note.state if note is not None and note.stamp == now else None
         key = port_state(keys.get((node.id, port), set())) if method == "ssh" else None
-        reported = bool(transition and transition.active() and node.id <= transition.max_node_id)
         if key == "changed" or last == HOSTKEY:
             out[node.id] = State("changed", "Revisar clave", "La clave SSH cambió.")
         elif last == UNREACHABLE:
@@ -200,7 +204,7 @@ async def states(db: AsyncSession, nodes: Sequence[Node]) -> dict[int, State]:
             )
         elif last == AUTH:
             out[node.id] = State("setup", "Configurar", "El equipo rechazó la credencial.")
-        elif key in ("pending", "unregistered") and not reported:
+        elif key in ("pending", "unregistered"):
             out[node.id] = State("trust", "Aceptar clave", "Falta aceptar la clave SSH.")
         else:
             out[node.id] = READY if last == OK else UNTRIED

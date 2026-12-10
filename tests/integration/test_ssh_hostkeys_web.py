@@ -57,7 +57,6 @@ async def _wipe(settings: Settings) -> None:
             await cli_lab.clean(db)
             await db.execute(delete(Alert).where(Alert.dedup_key.like("ssh-hostkey:%")))
             await db.execute(delete(Event).where(Event.kind.like("ssh_key_%")))
-            await hk.disable_transition(db)
             await db.commit()
     finally:
         await engine.dispose()
@@ -172,54 +171,17 @@ def test_only_an_admin_can_approve_or_observe(
 ) -> None:
     node = run(_seed(settings, device.port))
     token = login(web, make_user(settings, UserRole.OPERATOR))
-    for path in (f"/m/cli/nodes/{node}/hostkeys/observe", "/m/cli/hostkeys/transition"):
+    for path in (
+        f"/m/cli/nodes/{node}/hostkeys/observe",
+        f"/m/cli/nodes/{node}/consent",
+        "/m/cli/consents",
+    ):
         assert web.post(path, data={"csrf_token": token}).status_code == 403
     assert web.get("/m/cli/hostkeys").status_code == 403
     # an operator can still see the state of the node, without the approve form
     page = web.get(f"/m/cli/nodes/{node}").text
     assert "CLI pendiente de verificar" in page
     assert "Leer la clave del equipo ahora" not in page
-
-
-def test_the_transition_page_and_the_notice_in_the_node_list(
-    web: TestClient, settings: Settings, device: Device
-) -> None:
-    from datetime import UTC, datetime, timedelta
-
-    token = login(web, make_user(settings, UserRole.ADMIN))
-    run(_seed(settings, device.port))
-    before = run(_transition_audits(settings))
-    page = web.get("/m/cli/hostkeys").text
-    assert "Sin transición" in page
-    until = (datetime.now(UTC) + timedelta(days=30)).date().isoformat()
-    bad = web.post("/m/cli/hostkeys/transition",
-                   data={"csrf_token": token, "action": "enable", "until": "2020-01-01"},
-                   follow_redirects=True)  # fmt: skip
-    assert "ya pasó" in bad.text
-    web.post("/m/cli/hostkeys/transition",
-             data={"csrf_token": token, "action": "enable", "until": until})  # fmt: skip
-    assert f"Transición activa hasta el {until}" in web.get("/m/cli/hostkeys").text
-    nodes = web.get("/inventory/nodes").text
-    assert f"Transición de claves SSH hasta el {until}" in nodes
-    assert "CLI pendiente de verificar" in nodes  # the badge is separate from the SNMP status
-    web.post("/m/cli/hostkeys/transition", data={"csrf_token": token, "action": "end"})
-    assert "Transición de claves SSH" not in web.get("/inventory/nodes").text
-    # enabling and ending are audited (the rejected attempt changed nothing: it is not)
-    assert run(_transition_audits(settings)) - before == 2
-
-
-async def _transition_audits(settings: Settings) -> int:
-    engine = create_engine(settings, pool_size=1)
-    try:
-        async with create_session_factory(engine)() as db:
-            rows = (
-                await db.execute(
-                    select(AuditLog).where(AuditLog.action == "ssh_hostkey.transition")
-                )
-            ).scalars()
-            return len(list(rows))
-    finally:
-        await engine.dispose()
 
 
 async def test_the_batch_counter_counts_nodes_waiting_for_identity(

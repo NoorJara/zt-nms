@@ -66,7 +66,11 @@ ok(
     and d2["node_state"] == "operational",
     "management down: line 2001 opened and the equipment answered",
 )
-cmds = [line.split(" cmd ")[1] for line in sim if line.startswith("2001 ") and " cmd " in line]
+cmds = [
+    line.split(" cmd ")[1].split(" session=")[0]
+    for line in sim
+    if line.startswith("2001 ") and " cmd " in line
+]
 ok(
     cmds
     == [

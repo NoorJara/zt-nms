@@ -145,7 +145,7 @@ async def test_management_down_and_safe_available_proves_identity_then_reads(
     lines = _new_lines(before)
     assert [ln for ln in lines if ln.startswith("2001 ssh wake")]
     cmds = [ln for ln in lines if " cmd " in ln]
-    assert [c.split(" cmd ")[1] for c in cmds] == [
+    assert [c.split(" cmd ")[1].split(" session=")[0] for c in cmds] == [
         "'screen-length 0 temporary'", "'display version'", "'display ip interface brief'", "'quit'",
     ]  # fmt: skip
     async with fac() as db:

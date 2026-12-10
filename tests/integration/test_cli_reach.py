@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from tests.integration import cli_lab
 from tests.integration.test_web_cli import (
     MODULES,
     _lab_clean,
@@ -47,6 +48,18 @@ async def _set(settings: Settings, node_id: int, **values: object) -> str:
                 setattr(node, key, value)
             await db.commit()
             return before
+    finally:
+        await engine.dispose()
+
+
+async def _authorize(settings: Settings, node_id: int) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            node = await db.get(Node, node_id)
+            assert node is not None
+            await cli_lab.authorize(db, node)
+            await db.commit()
     finally:
         await engine.dispose()
 
@@ -116,8 +129,12 @@ def test_the_list_follows_what_really_happens_on_connection(settings_clean: Sett
             # a note belongs to what it was obtained with: address, port, password
             old_ip = run(_set(settings, node))
             run(_set(settings, node, mgmt_ip="198.18.250.7"))
+            assert chip() == "Autorizar Telnet"  # the authorization was for the old address
+            run(_authorize(settings, node))
             assert chip() == "Sin probar"
             run(_set(settings, node, mgmt_ip=old_ip))
+            assert chip() == "Autorizar Telnet"
+            run(_authorize(settings, node))
             assert chip() == "Listo"
             good = run(_secret(settings, node))
             assert chip() == "Sin probar"
@@ -129,6 +146,7 @@ def test_the_list_follows_what_really_happens_on_connection(settings_clean: Sett
             assert chip() == "Listo"
 
             run(_set(settings, node, cli_port=1))  # nothing listens there
+            run(_authorize(settings, node))
             assert chip() == "Sin probar"  # not tried yet
             failed_run = run_version()
             assert "?configurar=1#acceso" in failed_run
@@ -140,6 +158,7 @@ def test_the_list_follows_what_really_happens_on_connection(settings_clean: Sett
             assert '<details class="advanced" id="consola" open>' in with_console
 
             run(_set(settings, node, cli_port=None))
+            run(_authorize(settings, node))
             assert chip() == "Sin probar"  # the last attempt was on the other port
             run_version()
             assert chip() == "Listo"

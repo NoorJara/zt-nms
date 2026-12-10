@@ -311,14 +311,6 @@ async def _sites_page(
     )
 
 
-async def _ssh_transition(db: DB) -> dict[str, Any] | None:
-    """The permanent notice while the dated SSH-identity transition is on (None otherwise)."""
-    trans = await ssh_hostkeys.transition(db)
-    if trans is None or not trans.active():
-        return None
-    return {"until": trans.until, "unverified": (await ssh_hostkeys.summary(db))["unverified"]}
-
-
 @router.get("/pops")
 async def sites(request: Request, db: DB, info: Viewer) -> Response:
     return await _sites_page(request, db, info)
@@ -513,7 +505,6 @@ async def nodes(
         ),
         hk_of=await ssh_hostkeys.states(db, ids),
         empty_sites=(await pops.list_pops(db, empty=True, per_page=1)).total,
-        ssh_transition=await _ssh_transition(db),
         rows=rows,
         site_types={t.code: t.label for t in await pops.type_codes(db)},
         sites=pop_options,

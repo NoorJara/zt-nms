@@ -923,6 +923,23 @@ class NodeCliReach(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when the attempt started
 
 
+class NodeCliConsent(Base):
+    """An admin's authorization to send a node's password over a route that cannot verify who gets
+    it (ADR-111): Telnet, or a SAFE serial line. ``binding`` is what was authorized; database
+    triggers delete the row when the node or its console server changes."""
+
+    __tablename__ = "node_cli_consent"
+
+    node_id: Mapped[int] = mapped_column(
+        ForeignKey("node.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)  # telnet | safe
+    binding: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    username: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class SshHostKey(Base):
     """A SSH host key of a node's CLI (audit #1, ADR-050): ``trusted`` = verified by a trustworthy
     route (never by the connection itself), ``pending`` = observed and not verified, ``revoked`` =

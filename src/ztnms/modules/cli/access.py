@@ -24,6 +24,16 @@ class CliNotConfiguredError(Exception):
     """The node has no usable CLI method or credential. The message says what to set."""
 
 
+class ClearTextNotAuthorizedError(CliNotConfiguredError):
+    """Telnet on a node where nobody authorized sending the password in clear text (ADR-111)."""
+
+
+TELNET_NOT_AUTHORIZED = (
+    "Telnet no está autorizado en este nodo: envía la contraseña en texto plano sin verificar al "
+    "equipo. Un administrador puede autorizarlo en la ficha CLI del nodo."
+)
+
+
 @dataclass(frozen=True, slots=True)
 class CliAccess:
     method: str  # ssh | telnet

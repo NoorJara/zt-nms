@@ -228,6 +228,10 @@ En una actualización `install.sh`:
   transporte, acceso) **solo si ningún POP los usa** y deja los de sitio (R/E, POP, NOC, data center); y permite tipos de fuente de datos distintos de `neo4j`.
   El menú «Alta masiva» pasa a «Importar»; los nodos sin POP ya no se importan a un sitio `SIN-POP` (la vista previa los marca como inválidos). Los POP que ya
   existen con ese sitio de reserva no se tocan.
+- **Telnet y consola SAFE piden autorización (ADR-111): migración 0047 (`make migrate`).** Tras actualizar, los nodos Telnet y
+  las líneas SAFE **dejan de leerse** hasta que un administrador los autorice («CLI › Identidad SSH», sección «Telnet y consola
+  SAFE por autorizar», en lote; o la ficha CLI del nodo). Si había una transición SSH activa, esos nodos pasan a «CLI pendiente
+  de verificar».
 - **Identidad SSH de los equipos (auditoría #1, ADR-050; simplificada por ADR-070): migración 0028 (`make migrate`; tabla `ssh_host_key`).** zt-nms **no envía credenciales a un equipo cuya
   clave SSH no haya aceptado una persona**. Desde ADR-070 la aceptación es la habitual de la primera conexión (**«Confiar y continuar»**), sin teclear huellas. Qué pasa al actualizar:
   1. El SNMP de todos los nodos sigue igual. El CLI (consola, ítems por comando, LLDP) de los nodos SSH **queda «CLI pendiente de verificar»** hasta que se acepte su clave;
@@ -235,9 +239,8 @@ En una actualización `install.sh`:
   2. **Acepte las claves:** «CLI › Identidad SSH» (o desde el lote importado) muestra, por nodo, nombre, IP, puerto y huella con **«Confiar y continuar»** o **«Cancelar»**; se pueden revisar y aceptar
      **varios equipos a la vez** y «Leer las claves» trae las de los nodos que todavía no presentaron ninguna (conexión sin autenticar). «CLI › Acceso y credenciales de los nodos» crea o elige
      la credencial SNMP y la CLI y las aplica a muchos nodos antes de ese paso. La aceptación guarda el usuario y la fecha.
-  3. Si necesita que los equipos existentes sigan operando mientras acepta sus claves, un **administrador** puede habilitar una **transición con fecha de término** (máx. 90 días, sección «Avanzado»):
-     los nodos que ya existían y aún no tienen clave aceptada se conectan como hasta ahora y sus claves quedan pendientes. Los nodos nuevos siempre necesitan su clave aceptada.
-     Las huellas de un inventario también pueden importarse en lote (CSV `ip_gestion,huella_sha256[,puerto]` o `known_hosts`).
+  3. No hay modo que envíe credenciales sin clave aceptada (la «transición» se retiró, ADR-111). Las huellas de un
+     inventario pueden importarse en lote (CSV `ip_gestion,huella_sha256[,puerto]` o `known_hosts`).
   4. Si la clave de un equipo **ya aceptado cambia**, la sesión se detiene **antes de autenticar** (no se envía ninguna contraseña), se registra un evento y se abre una alerta (una por nodo y destino SSH);
      la pantalla de identidad la muestra aparte («Claves que cambiaron») con la huella anterior y la nueva, y un administrador la acepta **nodo por nodo** tras revisarla (nunca en lote). Telnet no tiene identidad que aceptar.
 

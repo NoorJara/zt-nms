@@ -10,9 +10,8 @@ LLDP):
 
 * a node with a trusted key ALWAYS enforces it: a different key stops the session before the
   authentication (no credential is sent), raises an event and an alert, and waits for an admin;
-* a node without one is refused (``enforce``, the default for new installs and new nodes) or, during
-  an explicit, dated transition enabled by an admin for nodes that already existed, may connect
-  as before while its observed key is recorded as pending (``report``);
+* a node without one is refused: there is no mode in which a credential goes to an unverified key
+  (the dated transition of ADR-070 was removed, ADR-111);
 * the password fallback (next credential set) applies only after the identity was verified.
 """
 
@@ -20,7 +19,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, literal_column, select, text, update
@@ -28,11 +27,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core.events import emit
-from ztnms.core.models import AppSetting, Node, SshHostKey
+from ztnms.core.models import Node, SshHostKey
 
-SETTING_UNTIL = "ssh.hostkey_report_until"  # ISO date: the transition ends at that day's end
-SETTING_MAX_NODE = "ssh.hostkey_report_max_node"  # only nodes that existed then (id <= this)
-MAX_TRANSITION_DAYS = 90
 _B64 = re.compile(r"^[A-Za-z0-9+/]{43}$")
 
 
@@ -61,17 +57,15 @@ class HostKeyEvent:
     key_type: str = ""
     fingerprint: str = ""
     public_key: str = ""
-    connected: bool = False  # transition: the session went on although the key is not verified
 
 
 @dataclass(slots=True)
 class HostKeyCheck:
     """The database half of a verification, loaded in ``prepare`` so the network part holds no
-    connection: the node's trusted fingerprints per port, and whether it is in the transition."""
+    connection: the node's trusted fingerprints per port."""
 
     node_id: int
     trusted: dict[int, dict[str, str]] = field(default_factory=dict)  # port -> {fingerprint: type}
-    report: bool = False
     events: list[HostKeyEvent] = field(default_factory=list)
 
     def decide(self, port: int, fingerprint: str) -> str:
@@ -88,59 +82,6 @@ class HostKeyCheck:
         return sorted({t for t in self.trusted.get(port, {}).values() if t})
 
 
-# --- the transition (existing nodes only, with an end date) ------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class Transition:
-    until: date
-    max_node_id: int
-
-    def active(self, today: date | None = None) -> bool:
-        return (today or datetime.now(UTC).date()) <= self.until
-
-
-async def _setting(db: AsyncSession, key: str) -> Any:
-    row = await db.get(AppSetting, key)
-    return None if row is None else row.value
-
-
-async def transition(db: AsyncSession) -> Transition | None:
-    until, top = await _setting(db, SETTING_UNTIL), await _setting(db, SETTING_MAX_NODE)
-    if not until or top is None:
-        return None
-    try:
-        return Transition(date.fromisoformat(str(until)), int(top))
-    except ValueError:
-        return None
-
-
-async def enable_transition(db: AsyncSession, user_id: int | None, until: date) -> Transition:
-    """An admin lets the nodes that EXIST NOW connect without a verified key until ``until``."""
-    today = datetime.now(UTC).date()
-    if until < today:
-        raise HostKeyError("La fecha de término ya pasó.")
-    if until > today + timedelta(days=MAX_TRANSITION_DAYS):
-        raise HostKeyError(f"La transición admite como máximo {MAX_TRANSITION_DAYS} días.")
-    top = int((await db.execute(select(func.coalesce(func.max(Node.id), 0)))).scalar_one())
-    for key, value in ((SETTING_UNTIL, until.isoformat()), (SETTING_MAX_NODE, top)):
-        row = await db.get(AppSetting, key)
-        if row is None:
-            db.add(AppSetting(key=key, value=value, updated_by=user_id))
-        else:
-            row.value, row.updated_by = value, user_id
-    await db.flush()
-    return Transition(until, top)
-
-
-async def disable_transition(db: AsyncSession) -> None:
-    for key in (SETTING_UNTIL, SETTING_MAX_NODE):
-        row = await db.get(AppSetting, key)
-        if row is not None:
-            await db.delete(row)
-    await db.flush()
-
-
 async def load_check(db: AsyncSession, node: Node) -> HostKeyCheck:
     rows = (
         await db.execute(
@@ -152,9 +93,7 @@ async def load_check(db: AsyncSession, node: Node) -> HostKeyCheck:
     trusted: dict[int, dict[str, str]] = {}
     for port, fp, key_type in rows:
         trusted.setdefault(int(port), {})[fp] = key_type
-    trans = await transition(db)
-    report = bool(trans and trans.active() and node.id <= trans.max_node_id)
-    return HostKeyCheck(node.id, trusted, report)
+    return HostKeyCheck(node.id, trusted)
 
 
 # --- what a connection found -------------------------------------------------------------------
@@ -221,10 +160,9 @@ async def persist(
                 )  # fmt: skip
                 wanted.append(AlertRequest(node_id, target, what, ev.fingerprint))
             elif new_row:
-                note = " (la sesión continuó: transición)" if ev.connected else ""
                 await emit(
                     db, "ssh_key_pending",
-                    f"{label}: clave SSH de {target} pendiente de verificar{note}",
+                    f"{label}: clave SSH de {target} pendiente de verificar",
                     node_id=node_id, data={"target": target, "fingerprint": ev.fingerprint},
                 )  # fmt: skip
         await db.commit()
@@ -352,7 +290,7 @@ async def states(db: AsyncSession, node_ids: list[int]) -> dict[int, str]:
 
 
 async def summary(db: AsyncSession) -> dict[str, Any]:
-    """The numbers of the banner: SSH nodes, how many have no verified key, the transition."""
+    """The numbers of the banner: SSH nodes, how many have no verified key."""
     ssh_ids = [int(r) for (r,) in (await db.execute(text(_EFFECTIVE_SSH))).all()]
     trusted = {
         int(r)
@@ -373,12 +311,10 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
         ).all()
     }
     unverified = [i for i in ssh_ids if i not in trusted]
-    trans = await transition(db)
     return {
         "ssh_nodes": len(ssh_ids),
         "unverified": len(unverified),
         "changed": len(changed),
-        "transition": trans if trans and trans.active() else None,
     }
 
 
@@ -388,6 +324,7 @@ IDENTITY_PENDING = "identidad SSH pendiente de verificar"  # the reason the LLDP
 # what the LLDP stage is left with while a node still has no CLI access or its SSH identity is not accepted
 WAITING_FOR_ACCESS = (
     IDENTITY_PENDING,
+    "Telnet no está autorizado",
     "El nodo no tiene método CLI",
     "El nodo no tiene credenciales CLI",
 )

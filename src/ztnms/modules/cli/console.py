@@ -42,7 +42,7 @@ from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, ConsoleServer, Node
-from ztnms.modules.cli import hostkey_alerts, service
+from ztnms.modules.cli import consent, hostkey_alerts, service
 from ztnms.modules.cli.errors import (
     CliAuthError,
     CliError,
@@ -430,6 +430,12 @@ async def run_keys(
     missing = missing_setup(node)
     if safe is None or missing:
         raise ConsoleNotConfiguredError(" ".join(missing) or "Falta asignar credencial SAFE.")
+    binding = consent.safe_binding(node, server)
+    if await consent.granted(db, node.id, consent.SAFE, binding) is None:
+        raise ConsoleNotConfiguredError(
+            "La línea de consola no está confirmada: un administrador debe confirmar en la ficha "
+            "CLI que va a este nodo antes de enviarle la credencial."
+        )
     username, password = _secret(box, safe)
     hostkeys = await ssh_hostkeys.load_check(db, node)
     names = expected_names(node)

@@ -73,26 +73,26 @@
   </form>
 </section>
 {% endif %}
-<details class="adv"><summary>Avanzado: transición para nodos existentes e importación de huellas ya conocidas</summary>
+<section class="card" id="autorizaciones">
+  <h2>Telnet y consola SAFE por autorizar</h2>
+  {% if authorized %}<p class="alert ok" role="status">{{ authorized }} autorizados.{% if stale and stale != '0' %} {{ stale }} no, porque su configuración cambió: revíselos.{% endif %}</p>{% endif %}
+  <p class="small">Estas vías no permiten verificar al equipo antes de enviarle la contraseña: Telnet viaja en texto plano, y en una línea serie
+    el equipo solo se identifica después del login. No se envía ninguna credencial por ellas hasta que usted la autorice. Cambiar dirección,
+    puerto, línea o credencial anula la autorización.</p>
+  {% if to_consent %}
+  <form method="post" action="/m/cli/consents">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <table class="table compact"><thead><tr><th></th><th>Nodo</th><th>Vía</th><th>Destino de la contraseña</th></tr></thead>
+    <tbody>{% for p in to_consent %}<tr>
+      <td><input type="checkbox" name="item" value="{{ p.node.id }}:{{ p.kind }}:{{ p.token }}" aria-label="Autorizar {{ p.node.shown_name or p.node.mgmt_ip }}"></td>
+      <td><a href="/m/cli/nodes/{{ p.node.id }}">{{ p.node.shown_name or p.node.mgmt_ip }}</a></td>
+      <td>{{ 'Telnet' if p.kind == 'telnet' else 'Consola SAFE' }}</td><td class="small">{{ p.detail }}</td></tr>{% endfor %}</tbody></table>
+    <button type="submit" class="primary">Autorizar los marcados</button>
+  </form>
+  {% else %}<p class="muted">Nada pendiente.</p>{% endif %}
+</section>
+<details class="adv"><summary>Avanzado: importación de huellas ya conocidas</summary>
 <section class="card">
-  <h2>Transición para los nodos que ya existen</h2>
-  {% if summary.transition %}
-  <p class="alert warn" role="status"><strong>Transición activa hasta el {{ summary.transition.until }}.</strong> Los nodos que existían antes de habilitarla y todavía no tienen una clave aceptada pueden conectarse como hasta ahora
-    (sus credenciales se envían sin haber verificado al equipo) mientras se registran sus claves. Faltan <strong>{{ summary.unverified }}</strong>. Los nodos nuevos siempre necesitan su clave aceptada,
-    y un equipo con clave aceptada la exige aun durante la transición.</p>
-  <form method="post" action="/m/cli/hostkeys/transition">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="action" value="end">
-    <button type="submit" class="danger">Terminar la transición ahora</button>
-  </form>
-  {% else %}
-  <p class="small">Sin transición: todo nodo necesita una clave aceptada para recibir credenciales. Para que los equipos que ya estaban sigan operando mientras se aceptan sus claves, habilite una
-    transición con fecha de término (máximo {{ max_days }} días). Es una excepción temporal: se muestra un aviso permanente y queda en la auditoría.</p>
-  <form method="post" action="/m/cli/hostkeys/transition" class="row">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="action" value="enable">
-    <label>Hasta el <input type="date" name="until" required></label>
-    <button type="submit">Habilitar transición</button>
-  </form>
-  {% endif %}
   <p class="small"><a href="/m/cli/hostkeys/import">Importar en lote huellas que ya conoce (inventario)</a></p>
 </section>
 </details>
