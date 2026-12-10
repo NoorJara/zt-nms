@@ -2161,6 +2161,9 @@ de su columna sale «conflicto», nunca «sí».
 La pantalla del nodo pone primero el menú de comandos; el acceso (método, puerto, credencial), la identidad SSH y la consola
 SAFE quedan plegados y se abren solos cuando hacen falta. Una clave SSH por aceptar se muestra arriba (no se envían credenciales
 sin ella, ADR-070). La lista de la pestaña CLI dice «Listo», «Aceptar clave», «Revisar clave», «Configurar» o «Sin acceso».
-zt-nms no sondea puertos: se usa la configuración efectiva (la misma del discovery), la identidad SSH y el resultado del último
-intento real (`node.attrs.cli_reach`, ligado al método, puerto y lista de credenciales con que se obtuvo). La credencial SNMP
-no sirve como acceso SSH/Telnet. La auditoría de ejecuciones no cambia.
+zt-nms no sondea puertos: se usa la configuración efectiva (la misma del discovery), la identidad SSH **del puerto que se va
+a usar** y el resultado del último intento real (tabla `node_cli_reach`, no `node.attrs`, para que discovery o diagnóstico no
+lo pisen). El resultado se liga a dirección, método, puerto, credenciales (resumen de usuario y secreto cifrado) y claves
+aceptadas: si algo cambia deja de contar, y un intento anterior que termina tarde no reemplaza a uno posterior. «Listo» exige
+un intento correcto; sin él dice «Sin probar»; un perfil sin comandos de consola dice «Sin comandos». La credencial SNMP no
+sirve como acceso SSH/Telnet. La auditoría de ejecuciones no cambia.

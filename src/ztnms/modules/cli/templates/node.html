@@ -12,7 +12,7 @@
 {% if request.query_params.get('saved') %}<p class="alert ok">Acceso CLI guardado.</p>{% endif %}
 {% if needs_trust %}
 <section class="card" id="identidad">
-  <h2>Identidad SSH: confirmar antes de ejecutar</h2>
+  <h2>Identidad SSH: {{ 'confirmar antes de ejecutar' if reach.code in ('trust', 'changed') else 'hay una clave por revisar' }}</h2>
   {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
   {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">Clave aceptada: desde ahora la autenticación queda ligada a ella.{% if hk_state == 'verified' %} Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endif %}</p>{% endif %}
   {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">Clave leída: decida abajo.</p>{% endif %}
@@ -23,7 +23,7 @@
     <span class="muted small">El SNMP del nodo no depende de esto.</span></p>
   {% for k in hostkeys if k.state == 'pending' %}
   <div class="card" id="key-{{ k.id }}">
-    {% if hk_state == 'changed' %}<p class="alert error" role="alert"><strong>La clave SSH de este equipo cambió.</strong> La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.</p>
+    {% if k.port in changed_ports %}<p class="alert error" role="alert"><strong>La clave SSH de este equipo cambió.</strong> La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.</p>
     {% else %}<p><strong>Clave SSH nueva.</strong> Este equipo presentó la siguiente clave. Si es el equipo que espera, confíe en ella y continúe.</p>{% endif %}
     <dl class="small">
       <dt>Nodo</dt><dd>{{ node.shown_name or '(nombre pendiente)' }}</dd>
@@ -36,7 +36,7 @@
     {% if is_admin %}
     <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/{{ k.id }}/approve" class="row">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="fingerprint" value="{{ k.fingerprint }}">
-      <button type="submit" class="{{ 'danger' if hk_state == 'changed' else 'primary' }}">Confiar y continuar</button>
+      <button type="submit" class="{{ 'danger' if k.port in changed_ports else 'primary' }}">Confiar y continuar</button>
       <a class="button-link" href="/m/cli/nodes/{{ node.id }}">Cancelar</a>
     </form>{% endif %}
   </div>
@@ -119,7 +119,7 @@
   </table>
   {% elif not (hostkeys | selectattr('state', 'equalto', 'pending') | list) %}<p class="muted small">Todavía no hay claves registradas para este nodo.</p>{% endif %}
 </details>
-<details class="advanced" id="consola"{% if console_error or q.get('console_saved') %} open{% endif %}><summary>Si la gestión habitual no responde, usar consola física (Consola SAFE){% if node.console_server_id and not node.console_credential_id %} <span class="badge-err">falta la credencial SAFE</span>{% endif %}</summary>
+<details class="advanced" id="consola"{% if console_error or q.get('console_saved') or q.get('consola') %} open{% endif %}><summary>Si la gestión habitual no responde, usar consola física (Consola SAFE){% if node.console_server_id and not node.console_credential_id %} <span class="badge-err">falta la credencial SAFE</span>{% endif %}</summary>
   {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
   {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Línea de consola guardada.</p>{% endif %}
   {% set cs = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}

@@ -445,6 +445,14 @@ async def node_page(
     can_edit = UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"])
     spec = _spec(node)
     menu = []
+    # an SSH connection is judged by the keys of its own port, not of the whole node
+    by_port = await reach.key_states(db, [node.id])
+    changed_ports = [
+        p for (_n, p), kinds in by_port.items() if reach.port_state(kinds) == "changed"
+    ]
+    hk_state = (await ssh_hostkeys.states(db, [node.id])).get(node.id)
+    if effective is not None and effective["method"] == "ssh":
+        hk_state = reach.port_state(by_port.get((node.id, effective["port"]), set()))
     if spec is not None:
         interfaces = sorted(await service.interface_names(db, node.id))
         menu = [
@@ -471,7 +479,8 @@ async def node_page(
             (await db.execute(select(ConsoleServer).order_by(ConsoleServer.name))).scalars()
         ),
         hostkeys=await ssh_hostkeys.node_keys(db, node.id),
-        hk_state=(await ssh_hostkeys.states(db, [node.id])).get(node.id),
+        hk_state=hk_state,
+        changed_ports=changed_ports,
         is_admin=UserRole(info.user.role).at_least(state.permissions["cli.manage"]),
         status_code=status_code,
         **ctx,

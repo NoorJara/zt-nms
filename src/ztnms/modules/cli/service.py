@@ -12,6 +12,7 @@ import contextlib
 import time
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import structlog
 from sqlalchemy import select
@@ -22,7 +23,7 @@ from ztnms.core.audit import Actor, record
 from ztnms.core.cli_spec import CliRefusedError, CliSpec, build_command
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
-from ztnms.core.models import Node, NodeComponent
+from ztnms.core.models import CliCredential, Node, NodeComponent
 from ztnms.core.ssh_hostkeys import HostKeyCheck
 from ztnms.modules.cli import hostkey_alerts, reach
 from ztnms.modules.cli.access import CliAccess, CliNotConfiguredError, resolve_accesses
@@ -157,6 +158,8 @@ class Prepared:
     params: Mapping[str, Mapping[str, str]]
     accesses: list[CliAccess]
     hostkeys: HostKeyCheck
+    stamp: dict[str, object]  # what this attempt runs with (reach.stamp)
+    started: datetime
 
 
 async def prepare(
@@ -181,7 +184,22 @@ async def prepare(
         plan.append((key, build_command(spec, key, dict(params.get(key) or {}))))
     accesses = await resolve_accesses(db, SecretBox(settings.secret_key), node)
     hostkeys = await ssh_hostkeys.load_check(db, node)
-    return Prepared(node.id, str(node.mgmt_ip), spec, plan, params, accesses, hostkeys)
+    first = accesses[0]
+    wanted = [a.credential_id for a in accesses]
+    rows = await db.execute(
+        select(CliCredential.id, CliCredential.username, CliCredential.secret_enc).where(
+            CliCredential.id.in_([i for i in wanted if i is not None])
+        )
+    )
+    digests = {i: reach.credential_digest(u, s) for i, u, s in rows.all()}
+    used = reach.stamp(
+        str(node.mgmt_ip), first.method, first.port,
+        [(i, digests.get(i, "")) for i in wanted if i is not None],
+        hostkeys.trusted.get(first.port, {}),
+    )  # fmt: skip
+    return Prepared(
+        node.id, str(node.mgmt_ip), spec, plan, params, accesses, hostkeys, used, datetime.now(UTC)
+    )
 
 
 async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResult], CliAccess]:
@@ -261,6 +279,24 @@ async def finish(factory: async_sessionmaker[AsyncSession], prep: Prepared) -> N
     await hostkey_alerts.open_alerts(factory, wanted)
 
 
+async def note_outcome(
+    factory: async_sessionmaker[AsyncSession], prep: Prepared, results: Sequence[CommandResult]
+) -> None:
+    """Remember for the CLI list how this attempt to open a session went."""
+    if not results:
+        return
+    first = results[0]
+    if first.ok:
+        outcome = reach.OK
+    elif first.kind in (reach.AUTH, reach.UNREACHABLE):
+        outcome = first.kind
+    elif first.kind in ("hostkey_changed", "hostkey_unstable"):
+        outcome = reach.HOSTKEY
+    else:
+        return
+    await reach.remember(factory, prep.node_id, outcome, prep.stamp, prep.started)
+
+
 async def run_commands(
     db: AsyncSession,
     settings: Settings,
@@ -277,18 +313,9 @@ async def run_commands(
     why. Raises ``CliNotConfiguredError`` / ``CliRefusedError`` before touching the network."""
     prep = await prepare(db, settings, node, spec, keys, use=use, params=params)
     results, access = await execute(prep, settings)
-    if db.bind is not None:
-        factory = async_sessionmaker(db.bind, expire_on_commit=False)
-        if prep.hostkeys.events:
-            await finish(factory, prep)
-        if results:
-            first = results[0]
-            outcome = first.kind if first.kind in (reach.AUTH, reach.UNREACHABLE) else ""
-            if first.ok:
-                outcome = reach.OK
-            if outcome:
-                ids = [a.credential_id for a in prep.accesses]
-                await reach.remember(factory, node.id, outcome, prep.accesses[0], ids)
+    factory = None if db.bind is None else async_sessionmaker(db.bind, expire_on_commit=False)
+    if factory is not None and prep.hostkeys.events:
+        await finish(factory, prep)
     if audit:
         await record(
             db,
@@ -304,6 +331,8 @@ async def run_commands(
                 "credential_set": access.credential_name,
             },
         )
+    if factory is not None:
+        await note_outcome(factory, prep, results)  # after the audit entry, never instead of it
     log.info("cli_run", node_id=node.id, transport=access.method, commands=len(results))
     return results
 
@@ -317,6 +346,7 @@ __all__ = [
     "execute",
     "finish",
     "interface_names",
+    "note_outcome",
     "prepare",
     "reset_limits",
     "run_commands",

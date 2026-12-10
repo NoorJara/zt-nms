@@ -908,6 +908,21 @@ class Event(Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
+class NodeCliReach(Base):
+    """What the last real attempt to open a node's CLI found (ADR-110), with what it was obtained
+    with (``stamp``): it stops counting when any of that changes. Its own table, so that writing a
+    node's ``attrs`` can never erase it."""
+
+    __tablename__ = "node_cli_reach"
+
+    node_id: Mapped[int] = mapped_column(
+        ForeignKey("node.id", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[str] = mapped_column(String(12))  # ok | auth | unreachable | hostkey
+    stamp: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when the attempt started
+
+
 class SshHostKey(Base):
     """A SSH host key of a node's CLI (audit #1, ADR-050): ``trusted`` = verified by a trustworthy
     route (never by the connection itself), ``pending`` = observed and not verified, ``revoked`` =

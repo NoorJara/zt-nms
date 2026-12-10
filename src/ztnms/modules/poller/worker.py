@@ -120,6 +120,7 @@ class Poller:
                 return Reading(False, f"comando rechazado: {exc}"[:200])
         results, _access = await cli_service.execute(prep, self.settings)
         await cli_service.finish(self.factory, prep)  # host keys to verify, events, alerts
+        await cli_service.note_outcome(self.factory, prep, results)
         by_key = {r.key: r for r in results}
         if results and not any(r.ok for r in results) and len(by_key) == len(results):
             first = results[0].error or "sin respuesta"
