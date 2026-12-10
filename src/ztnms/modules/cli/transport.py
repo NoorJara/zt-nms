@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 import asyncssh
 
 from ztnms.core.ssh_hostkeys import HostKeyCheck, HostKeyEvent
-from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError
+from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError, CliWithdrawnError
 
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
 T_ECHO, T_SGA = 1, 3
@@ -88,19 +89,32 @@ class SshTransport:
         password: str,
         wait_s: float,
         check: HostKeyCheck,
+        before_password: Callable[[str], Awaitable[None]],
     ) -> SshTransport:
         """Verify WHO the device is, then log in. Two handshakes: the first one only reads the
         host key (no credential is sent); the second one is pinned to exactly that key, so a key
         that changes between them stops the session before the authentication as well."""
         pinned = await _verify_identity(host, port, wait_s, check)
         algorithm = pinned.algorithm.decode()
+        fingerprint = pinned.get_fingerprint("sha256")
+        withdrawn: list[CliWithdrawnError] = []
+
+        async def secret() -> str | None:
+            """asyncssh asks for it at the moment it is going to be sent."""
+            try:
+                await before_password(fingerprint)
+            except CliWithdrawnError as exc:
+                withdrawn.append(exc)
+                return None
+            return password
+
         try:
             conn = await asyncio.wait_for(
                 asyncssh.connect(
                     host,
                     port,
                     username=username,
-                    password=password,
+                    password=secret,
                     known_hosts=([pinned], [], []),
                     server_host_key_algs=[algorithm],
                     client_keys=None,
@@ -117,6 +131,8 @@ class SshTransport:
                 "unstable", "la clave SSH del equipo cambió durante la conexión", event
             ) from None
         except asyncssh.PermissionDenied:
+            if withdrawn:
+                raise withdrawn[0] from None
             raise CliAuthError("autenticación rechazada") from None
         try:
             proc = await conn.create_process(

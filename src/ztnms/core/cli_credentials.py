@@ -47,6 +47,8 @@ async def set_chain(
     for cid in ordered:
         if await db.get(CliCredential, cid) is None:
             raise CliCredentialsError("Una de las credenciales elegidas no existe.")
+    if ordered == await chain(db, scope, scope_id):
+        return ordered
     await db.execute(
         delete(CliCredentialLink).where(
             CliCredentialLink.scope == scope, CliCredentialLink.scope_id == scope_id

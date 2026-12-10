@@ -1,8 +1,10 @@
 # ruff: noqa: PT018
 """No credential over Telnet or a SAFE line without an admin's authorization (ADR-111)."""
 
+import asyncio
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tests.integration import cli_lab
@@ -16,12 +18,30 @@ from tests.integration.test_cli_reach import (
 )
 from tests.integration.test_console_safe import CISCO, _spec, _world, fac  # noqa: F401
 from tests.integration.test_diagnosis import _console_log, _new_lines
+from tests.integration.test_ssh_hostkeys import (  # noqa: F401
+    SPEC,
+    Device,
+    _node,
+    device,
+)
+from tests.integration.test_ssh_hostkeys import fac as hk_fac  # noqa: F401
 from tests.integration.webtools import client_for, login, make_user, run
+from ztnms.core import cli_credentials as pool
+from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
-from ztnms.core.models import AuditLog, ConsoleServer, Node
+from ztnms.core.crypto import SecretBox
+from ztnms.core.models import (
+    AppSetting,
+    AuditLog,
+    CliCredential,
+    ConsoleServer,
+    Node,
+    Site,
+    SshHostKey,
+)
 from ztnms.core.roles import UserRole
 from ztnms.modules.cli import consent, console, service
-from ztnms.modules.cli.access import ClearTextNotAuthorizedError
+from ztnms.modules.cli.access import ClearTextNotAuthorizedError, encrypt_secret
 from ztnms.modules.discovery.service import catalog
 
 
@@ -164,3 +184,229 @@ async def _audits(settings: Settings, node_id: int) -> list[str]:
             return list(rows.scalars())
     finally:
         await engine.dispose()
+
+
+# --- review of ca0d3c2 ----------------------------------------------------------------
+
+
+async def _telnet_node(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> tuple[int, int]:
+    """A lab Telnet node that INHERITS method and port from its site, with its authorization."""
+    ids = await cli_lab.lab_nodes(fac, settings, method="telnet")
+    nid = ids["zt-atn-sim"]
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        site = await db.get(Site, node.site_id)
+        assert site is not None
+        node.cli_method, site.cli_method = None, "telnet"
+        await db.flush()
+        await cli_lab.authorize(db, node)
+        await db.commit()
+        return nid, site.id
+
+
+async def _is_granted(db: AsyncSession, node_id: int) -> bool:
+    node = await db.get(Node, node_id, populate_existing=True)
+    assert node is not None
+    binding = await consent.current_binding(db, node, consent.TELNET)
+    return binding is not None and bool(await consent.granted(db, node_id, consent.TELNET, binding))
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["node_ip", "site_port", "site_method", "default_port", "node_chain", "default_chain"],
+)
+async def test_a_change_voids_the_authorization_even_if_it_is_undone(
+    change: str,
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, site_id = await _telnet_node(fac, settings)
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        site = await db.get(Site, site_id)
+        assert node is not None and site is not None
+        own = await pool.chain(db, "node", nid)
+        other = CliCredential(name=f"{cli_lab.SITE}-other", username="x", secret_enc=b"x")
+        db.add(other)
+        await db.flush()
+        if change == "default_chain":
+            before = await pool.chain(db, "default")
+            await pool.set_chain(db, "node", nid, [])
+            await pool.set_chain(db, "default", 0, own)
+            await db.flush()
+            await cli_lab.authorize(db, node)
+        await db.commit()
+        assert await _is_granted(db, nid)
+        # saving the same list again is not a change
+        await pool.set_chain(db, "node", nid, await pool.chain(db, "node", nid))
+        await db.commit()
+        assert await _is_granted(db, nid)
+        if change == "node_ip":
+            old, node.mgmt_ip = node.mgmt_ip, "198.18.250.9"
+            await db.flush()
+            node.mgmt_ip = old
+        elif change == "site_port":
+            site.cli_port = 2323
+            await db.flush()
+            site.cli_port = None
+        elif change == "site_method":
+            site.cli_method = "ssh"
+            await db.flush()
+            site.cli_method = "telnet"
+        elif change == "default_port":
+            db.add(AppSetting(key="cli.default_port_telnet", value=2323))
+            await db.flush()
+            row = await db.get(AppSetting, "cli.default_port_telnet")
+            await db.delete(row)
+        elif change == "node_chain":
+            await pool.set_chain(db, "node", nid, [other.id])
+            await pool.set_chain(db, "node", nid, own)
+        else:
+            await pool.set_chain(db, "default", 0, [other.id])
+            await pool.set_chain(db, "default", 0, own)
+        await db.commit()
+        assert not await _is_granted(db, nid)
+        if change == "default_chain":
+            await pool.set_chain(db, "default", 0, before)
+            await db.commit()
+
+
+async def test_a_change_after_the_screen_was_read_wins(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, site_id = await _telnet_node(fac, settings)
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        assert await consent.revoke(db, nid, consent.TELNET)
+        await db.commit()
+        seen = await consent.revision(db, nid, consent.TELNET)
+        binding = await consent.current_binding(db, node, consent.TELNET)
+        assert binding is not None
+        async with fac() as other:  # someone changes the site and puts it back meanwhile
+            site = await other.get(Site, site_id)
+            assert site is not None
+            site.cli_port = 2323
+            await other.flush()
+            site.cli_port = None
+            await other.commit()
+        assert not await consent.grant(db, nid, consent.TELNET, binding, None, "adm", seen=seen)
+        assert not await _is_granted(db, nid)
+
+
+@pytest.mark.parametrize("change", ["revoke", "address", "password"])
+async def test_a_telnet_session_that_was_waiting_does_not_send_the_password(
+    change: str,
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    spec = catalog().get("huawei-vrp").cli  # type: ignore[union-attr]
+    assert spec is not None
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        prep = await service.prepare(db, settings, node, spec, ["version"], use="console")
+        await db.commit()
+        # ... the session waits for its turn, and meanwhile:
+        if change == "revoke":
+            assert await consent.revoke(db, nid, consent.TELNET)
+        elif change == "address":
+            node.mgmt_ip = "198.18.250.9"
+        else:
+            cred = await db.get(CliCredential, prep.accesses[0].credential_id)
+            assert cred is not None
+            cred.secret_enc = encrypt_secret(SecretBox(settings.secret_key), "rotated", None)
+        await db.commit()
+    results, _access = await service.execute(prep, settings)
+    assert results[0].kind == "withdrawn" and "no se envió la contraseña" in results[0].error
+
+
+@pytest.mark.parametrize("change", ["untrust", "password"])
+async def test_an_ssh_session_that_was_waiting_does_not_authenticate(
+    change: str,
+    hk_fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+    device: Device,  # noqa: F811
+) -> None:
+    async with hk_fac() as db:
+        node = await _node(db, settings, device.port, creds=1)
+        await hk.trust(
+            db, node, device.port, device.fingerprint, user_id=None, source="lab",
+            key_type="ssh-ed25519",
+        )  # fmt: skip
+        await db.commit()
+        assert SPEC is not None
+        prep = await service.prepare(db, settings, node, SPEC, ["version"], use="console")
+        await db.commit()
+        if change == "untrust":
+            await db.execute(delete(SshHostKey).where(SshHostKey.node_id == node.id))
+        else:
+            cred = await db.get(CliCredential, prep.accesses[0].credential_id)
+            assert cred is not None
+            cred.secret_enc = encrypt_secret(SecretBox(settings.secret_key), "rotated", None)
+        await db.commit()
+    results, _access = await service.execute(prep, settings)
+    assert results[0].kind == "withdrawn", results[0].error
+    assert device.attempts == []  # the server never received a password
+
+
+async def test_a_console_session_waiting_for_the_line_does_not_send_the_password(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    async with fac() as db:
+        node = await _world(
+            db, settings, CISCO, 7002, "telnet", trusted=False, profile="cisco-iosxe"
+        )
+        server = await db.get(ConsoleServer, node.console_server_id)
+        assert server is not None
+        nid, host = node.id, server.host
+
+    async def read() -> console.ConsoleRun:
+        async with fac() as db:
+            node = await db.get(Node, nid)
+            assert node is not None
+            result = await console.run_keys(db, settings, node, _spec("cisco-iosxe"), ["cpu"])
+            await db.commit()
+            return result
+
+    async with fac() as holder, console.line_lease(holder, host, 7002, 5):  # the line is busy
+        waiting = asyncio.create_task(read())
+        await asyncio.sleep(1)
+        async with fac() as db:
+            assert await consent.revoke(db, nid, consent.SAFE)
+            await db.commit()
+    run_ = await waiting
+    assert run_.kind == "withdrawn" and not run_.credentials_sent
+
+
+def test_the_batch_list_only_authorizes_its_own_nodes(
+    settings_clean: Settings,  # noqa: F811
+) -> None:
+    settings = settings_clean
+    ids = run(_lab_node_ids(settings))
+    inside, outside = ids["zt-atn-sim"], ids["zt-xr-sim"]
+    for node in (inside, outside):
+        run(_set(settings, node, cli_port=2323))  # another destination: pending again
+    admin = make_user(settings, UserRole.ADMIN, tag="consent-batch")
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, admin)
+            foreign = _item(client.get(f"/m/cli/hostkeys?ids={outside}").text, outside)
+            scoped = client.get(f"/m/cli/hostkeys?ids={inside}").text
+            assert f'value="{inside}:telnet:' in scoped
+            assert f'value="{outside}:telnet:' not in scoped
+            assert "con «" in scoped  # which credential would be sent
+            refused = client.post(
+                "/m/cli/consents",
+                data={"csrf_token": csrf, "ids": str(inside), "item": foreign},
+            )
+            assert refused.status_code == 400
+    finally:
+        run(_lab_clean(settings))

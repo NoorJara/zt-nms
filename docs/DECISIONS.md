@@ -2183,14 +2183,25 @@ Decisión del usuario: cerrar las tres excepciones que Codex señaló (lote25, h
    que **esa línea va a ese nodo**. Sin confirmación la línea no se abre. La comprobación del prompt se mantiene.
 
 La autorización (`node_cli_consent`) guarda quién y cuándo, queda en auditoría (`cli.consent_grant` / `cli.consent_revoke`)
-y se liga a lo que se vio: Telnet a dirección y puerto; SAFE a servidor, dirección, método, línea y credencial. Cambiar eso
-la **borra** (disparadores en la base), también si después se vuelve al valor anterior; confirmar con una pantalla vieja se
-rechaza. No se liga a la contraseña: rotarla no pide autorizar de nuevo.
+y se liga a lo que se vio: Telnet a dirección, puerto y **qué listas de credenciales** se enviarán; SAFE a servidor,
+dirección, método, línea y credencial.
+
+Adenda tras la revisión de Codex de `ca0d3c2` (2026-12-10, migración 0048):
+
+- **Se vuelve a comprobar en el momento de enviar.** Justo antes de la contraseña (en SSH, cuando la autenticación la pide)
+  se releen destino, credencial, autorización o clave aceptada; si algo cambió mientras la conexión esperaba, no se envía.
+  Si no se puede comprobar, tampoco.
+- **Todo cambio de lo cubierto anula, también si se deshace:** nodo, servidor de consolas, sitio, valores por defecto y
+  listas de credenciales (disparadores). Cada anulación o retiro sube una **revisión** que nunca baja, así una pantalla
+  cargada antes no puede volver a conceder. Un operador de inventario que cambia las credenciales de un nodo Telnet obliga a
+  un administrador a autorizar otra vez. Guardar la misma lista no cuenta como cambio.
+- Rotar la contraseña **dentro** de una credencial (solo administradores) no pide autorizar de nuevo; una sesión que ya
+  estaba preparada con la anterior no la envía.
+- La lista para autorizar en lote respeta la importación o selección, muestra la credencial y dice cuántos quedan.
+- `tools/collect_cli.py` (herramienta suelta, fuera de la auditoría del producto): SSH solo a una clave que el operador
+  guardó tras verificarla; Telnet solo con `--accept-cleartext-telnet`.
 
 Límites: una autorización no verifica nada; un recableado o una suplantación en la ruta siguen pudiendo recibir la
-contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). **Corrección tras la revisión de Codex (sin
-resolver):** con método o puerto Telnet heredados del sitio o de los valores globales, la autorización no se borra: deja de
-valer mientras difiere y **reaparece** al volver al valor anterior. La frase «también si después se vuelve al valor anterior»
-solo vale para los campos propios del nodo y del servidor de consolas. Otros abiertos en HANDOFF. **Al actualizar**, los nodos Telnet y las líneas SAFE
-existentes dejan de leerse hasta autorizarlos.
-
+contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). Un cambio confirmado en el mismo instante en que
+la contraseña ya se está escribiendo no la detiene. Los disparadores no dejan evento de auditoría propio (queda el cambio
+que los causó). **Al actualizar**, los nodos Telnet y las líneas SAFE dejan de leerse hasta autorizarlos.

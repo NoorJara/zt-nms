@@ -9,6 +9,11 @@ class CliAuthError(CliError):
     """The device rejected the credentials: the only error that moves on to the next set."""
 
 
+class CliWithdrawnError(CliError):
+    """Between preparing a session and sending the password, what allowed it stopped holding
+    (authorization, destination, credential or verified key): nothing is sent."""
+
+
 class CliHostKeyError(CliError):
     """The device's SSH identity is not verified (unknown key) or is not the verified one (changed
     key). Raised BEFORE the authentication: no credential was sent. It is NOT an authentication

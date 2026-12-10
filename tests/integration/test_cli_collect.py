@@ -1,5 +1,6 @@
 """collect_cli.py and anonymize_cli.py (tools/) against the simulated devices of zt-lab-cli."""
 
+import asyncio
 from pathlib import Path
 
 import asyncssh
@@ -22,6 +23,17 @@ def _password() -> str:
     raise AssertionError("lab device missing from devices.conf")
 
 
+def _trust_lab_key(home: Path) -> None:
+    """The operator's «verified by a trustworthy route», for a simulator we have just started."""
+
+    async def read() -> str:
+        key = await asyncssh.get_server_host_key(HOST, 22)
+        assert key is not None
+        return key.export_public_key().decode().strip()
+
+    (home / collect.KNOWN_HOSTS).write_text(f"{HOST} {asyncio.run(read())}\n")
+
+
 @pytest.mark.parametrize("transport", ["ssh", "telnet"])
 def test_collect_matches_device_output_and_anonymizes(
     transport: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -29,11 +41,13 @@ def test_collect_matches_device_output_and_anonymizes(
     monkeypatch.setenv("ZTC_PASSWORD", _password())
     # The simulator makes a new host key on every start: never read the user's saved keys.
     monkeypatch.setenv("HOME", str(tmp_path))
+    _trust_lab_key(tmp_path)
     out = tmp_path / "raw"
     code = collect.main(
         [
             *("--vendor", "huawei", "--host", HOST, "--user", "ztlab", "--transport", transport),
             *("--out", str(out), "--only", "version,lldp_neighbor_brief", "--pause", "0"),
+            *(["--accept-cleartext-telnet"] if transport == "telnet" else []),
         ]
     )
     assert code == 0, "is the lab up? Run `make lab-up`"
@@ -70,9 +84,32 @@ def test_a_changed_host_key_is_refused_with_a_clear_message(
     )
     shown = capsys.readouterr().err
     assert code == 1
-    assert "SSH host key mismatch" in shown
+    assert "No password was sent" in shown
     assert collect.KNOWN_HOSTS in shown
     assert _password() not in shown
+
+
+@pytest.mark.parametrize("transport", ["ssh", "telnet"])
+def test_nothing_is_sent_to_an_unknown_key_or_in_clear_text_by_default(
+    transport: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("ZTC_PASSWORD", _password())
+    monkeypatch.setenv("HOME", str(tmp_path))  # no key saved
+    code = collect.main(
+        [
+            *("--vendor", "huawei", "--host", HOST, "--user", "ztlab", "--transport", transport),
+            *("--out", str(tmp_path / "raw"), "--only", "version", "--pause", "0"),
+        ]
+    )
+    shown = capsys.readouterr().err
+    assert code != 0
+    assert ("No password was sent" if transport == "ssh" else "clear text") in shown
+    assert not (tmp_path / "raw" / "version.txt").exists()
+    saved = tmp_path / collect.KNOWN_HOSTS
+    assert not saved.exists() or not saved.read_text()  # the unknown key was not accepted
 
 
 def test_collect_rejects_commands_outside_its_list() -> None:

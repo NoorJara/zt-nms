@@ -57,7 +57,9 @@ class FakeNetwork:
         self.sent: list[str] = []
         self.outputs = {"display lldp neighbor": LLDP_OUTPUT, "display version": "VRP version"}
 
-    async def open(self, access: Any, settings: Any, host: str, check: Any) -> FakeTransport:
+    async def open(
+        self, access: Any, settings: Any, host: str, check: Any, before_password: Any
+    ) -> FakeTransport:
         self.connections += 1
         return FakeTransport(self)
 

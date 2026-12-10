@@ -797,6 +797,7 @@ async def hostkeys_page(request: Request, db: DB, info: Admin) -> Response:
     batch = q.get("batch", "")
     ids = _ids(q.get("ids", "").split(",")) or None  # the nodes just given their access
     rows = await ssh_hostkeys.review_rows(db, batch=batch, node_ids=ids)
+    to_consent = await consent.pending(db, await _scope_nodes(db, batch, ids))
     return render(
         request, "cli/hostkeys.html", info,
         summary=await ssh_hostkeys.summary(db),
@@ -805,7 +806,8 @@ async def hostkeys_page(request: Request, db: DB, info: Admin) -> Response:
         unread=await ssh_hostkeys.nodes_without_key(db, batch=batch, node_ids=ids),
         batch=batch,
         ids=",".join(map(str, ids or [])),
-        to_consent=await consent.pending(db),
+        to_consent=to_consent[:CONSENT_PAGE],
+        to_consent_total=len(to_consent),
         saved=q.get("saved", ""),
         error=q.get("error", ""),
         flash={k: q.get(k, "") for k in ("accepted", "problems", "changed", "read", "failed")},
@@ -817,11 +819,15 @@ async def hostkeys_page(request: Request, db: DB, info: Admin) -> Response:
 async def _apply_consent(
     request: Request, db: Any, info: auth.SessionInfo, node: Node, kind: str, token: str
 ) -> bool:
-    """Grant what the admin saw (``token``); False when the node's configuration changed since."""
+    """Grant what the admin saw (``token``); False when anything it covers changed since."""
+    seen = await consent.revision(db, node.id, kind)  # before reading the configuration
     binding = await consent.current_binding(db, node, kind)
-    if binding is None or token != consent.token(binding):
+    if binding is None or token != consent.token(binding, seen):
         return False
-    await consent.grant(db, node.id, kind, binding, info.user.id, info.user.username)
+    if not await consent.grant(
+        db, node.id, kind, binding, info.user.id, info.user.username, seen=seen
+    ):
+        return False
     await audit_action(
         request, db, "cli.consent_grant", object_type="node", object_id=node.id,
         summary=f"Nodo {node.mgmt_ip}: autorizado enviar la credencial ({kind})",
@@ -830,9 +836,18 @@ async def _apply_consent(
     return True
 
 
+async def _locked_node(db: Any, node_id: int) -> Node | None:
+    """FOR NO KEY UPDATE: holds back edits of the node without blocking the triggers' foreign key
+    checks (a plain FOR UPDATE could deadlock with a change of its site)."""
+    node: Node | None = await db.get(
+        Node, node_id, with_for_update={"key_share": True}, populate_existing=True
+    )
+    return node
+
+
 @pages.post("/nodes/{node_id}/consent", dependencies=[CSRF])
 async def node_consent(request: Request, db: DB, info: Admin, node_id: int) -> Response:
-    node = await db.get(Node, node_id, with_for_update=True)
+    node = await _locked_node(db, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     form = await _form(request)
@@ -859,30 +874,60 @@ async def node_consent(request: Request, db: DB, info: Admin, node_id: int) -> R
     return RedirectResponse(f"/m/cli/nodes/{node.id}{shown}#{anchor}", status_code=303)
 
 
+CONSENT_PAGE = 500  # rows shown (and accepted) at once; the page says how many there are in all
+
+
+async def _scope_nodes(db: Any, batch: str, ids: list[int] | None) -> list[int] | None:
+    """The nodes the review screen is limited to (None: all of them)."""
+    if not batch and ids is None:
+        return None
+    stmt = select(Node.id)
+    if batch:
+        stmt = stmt.where(Node.attrs["import_batch"].astext == batch)
+    if ids is not None:
+        stmt = stmt.where(Node.id.in_(ids or [0]))
+    return [int(i) for i in (await db.execute(stmt)).scalars()]
+
+
 @pages.post("/consents", dependencies=[CSRF])
 async def consents_apply(request: Request, db: DB, info: Admin) -> Response:
-    """Authorize the chosen rows of the list; each one only if it is still as it was shown."""
-    chosen = [v for v in (await request.form()).getlist("item") if isinstance(v, str)]
-    done: list[int] = []
-    stale = 0
-    for value in chosen[:500]:
-        parts = value.split(":")
+    """Authorize the chosen rows of the list; each one only if it is still as it was shown, and
+    only nodes of the import or selection the list was limited to."""
+    data = await request.form()
+    chosen = [v for v in data.getlist("item") if isinstance(v, str)]
+    if len(chosen) > CONSENT_PAGE:
+        raise HTTPException(400, f"Máximo {CONSENT_PAGE} autorizaciones por envío.")
+    batch = str(data.get("batch") or "")
+    ids = _ids(str(data.get("ids") or "").split(",")) or None
+    scope = await _scope_nodes(db, batch, ids)
+    parsed = [value.split(":") for value in chosen]
+    for parts in parsed:
         if (
             len(parts) != 3
             or not parts[0].isdecimal()
             or parts[1] not in (consent.TELNET, consent.SAFE)
+            or (scope is not None and int(parts[0]) not in scope)
         ):
             raise HTTPException(400, "Selección inválida.")
-        node = await db.get(Node, int(parts[0]), with_for_update=True)
-        if node is None or not await _apply_consent(request, db, info, node, parts[1], parts[2]):
+    done: list[int] = []
+    stale = 0
+    for node_text, kind, token in sorted(parsed, key=lambda p: (int(p[0]), p[1])):
+        node = await _locked_node(db, int(node_text))
+        if node is None or not await _apply_consent(request, db, info, node, kind, token):
             stale += 1
         else:
             done.append(node.id)
     await ssh_hostkeys.retry_identity_pending(db, get_state(request).modules.pipeline_stages, done)
     await db.commit()
-    return RedirectResponse(
-        f"/m/cli/hostkeys?authorized={len(done)}&stale={stale}#autorizaciones", status_code=303
+    query = urlencode(
+        {
+            "authorized": len(done),
+            "stale": stale,
+            "batch": batch,
+            "ids": ",".join(map(str, ids or [])),
+        }
     )
+    return RedirectResponse(f"/m/cli/hostkeys?{query}#autorizaciones", status_code=303)
 
 
 @pages.get("/nodes/{node_id}")

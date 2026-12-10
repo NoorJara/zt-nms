@@ -8,7 +8,7 @@ client driven through a pseudo-terminal; Telnet is spoken directly.
     tools/collect_cli.py --list                                   # commands per vendor and why
     tools/collect_cli.py --vendor huawei --host 10.0.0.1 --user ops --out pe1-cli
     tools/collect_cli.py --vendor cisco-iosxr --host 10.0.0.2 --user ops --transport telnet \\
-                         --out p2-cli --only mpls_ldp_neighbor,bfd_session
+                         --accept-cleartext-telnet --out p2-cli --only mpls_ldp_neighbor,bfd_session
     tools/collect_cli.py --vendor huawei --host 10.0.0.1 --user ops --out pe1-cli \\
                          --param ifname=GigabitEthernet0/1/0      # for commands with {ifname}
 
@@ -18,6 +18,9 @@ Safety:
   that refuses anything else. There is no way to pass a free command.
 - If the prompt ever looks like a configuration mode, the session is closed at once.
 - One command at a time, with a timeout per command, a pause between commands and a size limit.
+- SSH only to a host key you saved yourself after checking it (~/.zt-nms-collect_known_hosts);
+  Telnet only with --accept-cleartext-telnet. This tool runs outside zt-nms: its sessions are not
+  in the product's audit log.
 - The password is read from ``ZTC_PASSWORD`` or asked without echo; it never appears on a command
   line (``ps``), in the output files or in the metadata.
 
@@ -188,6 +191,11 @@ class Transport:
 
 KNOWN_HOSTS = ".zt-nms-collect_known_hosts"  # in the home directory: public host keys only
 # what the OpenSSH client prints when it refuses a changed host key
+HOW_TO_TRUST = (
+    "Read the key with «ssh-keyscan -p PORT HOST > key», compare «ssh-keygen -lf key» with what the"
+    " device shows on its own console or in your inventory, and only then append that file. If a"
+    " saved key changed and the device was not reinstalled, do not connect."
+)
 HOST_KEY_MARKS = ("REMOTE HOST IDENTIFICATION HAS CHANGED", "Host key verification failed")
 
 
@@ -201,7 +209,8 @@ class SshTransport(Transport):
         argv = [
             ssh, "-tt", "-p", str(port), "-l", user,
             "-o", f"UserKnownHostsFile={known_hosts}",
-            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "StrictHostKeyChecking=yes",  # only a key the operator saved after checking it
+            "-o", "GlobalKnownHostsFile=/dev/null",
             "-o", "PreferredAuthentications=password,keyboard-interactive",
             "-o", "PubkeyAuthentication=no",
             "-o", "NumberOfPasswordPrompts=1",
@@ -317,9 +326,8 @@ class Session:
             except EOFError:
                 if any(mark in buf for mark in HOST_KEY_MARKS):
                     raise ConnectionError(
-                        "SSH host key mismatch: the device presents a key different from the one"
-                        f" saved in ~/{KNOWN_HOSTS}. No password was sent. If the device was really"
-                        " reinstalled, remove its entry from that file; otherwise do not connect."
+                        "SSH host key not verified: the device's key is not the one saved in"
+                        f" ~/{KNOWN_HOSTS}, or none is saved. No password was sent. {HOW_TO_TRUST}"
                     ) from None
                 raise ConnectionError("the device closed the connection") from None
             if chunk:
@@ -393,6 +401,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--user")
     ap.add_argument("--transport", choices=["ssh", "telnet"], default="ssh")
     ap.add_argument("--port", type=int)
+    ap.add_argument(
+        "--accept-cleartext-telnet",
+        action="store_true",
+        help="Telnet cannot verify the device and sends the password in clear text",
+    )
     ap.add_argument("--out", type=Path, help="output directory")
     ap.add_argument("--only", default="", help="comma-separated command keys (default: all)")
     ap.add_argument("--param", action="append", default=[], help="name=value for {name} commands")
@@ -412,6 +425,13 @@ def main(argv: list[str] | None = None) -> int:
         plan = [(key, build_command(vendor, key, params)) for key in keys]
     except RefusedError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.transport == "telnet" and not args.accept_cleartext_telnet:
+        print(
+            "error: Telnet cannot verify the device and sends the password in clear text. Add"
+            " --accept-cleartext-telnet if you decide to do it for this device.",
+            file=sys.stderr,
+        )
         return 2
     password = os.environ.get("ZTC_PASSWORD") or getpass.getpass("Password: ")
     args.out.mkdir(parents=True, exist_ok=True)

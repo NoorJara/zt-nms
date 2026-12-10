@@ -33,7 +33,7 @@ from ztnms.modules.cli.access import (
     CliNotConfiguredError,
     resolve_accesses,
 )
-from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError
+from ztnms.modules.cli.errors import CliAuthError, CliError, CliHostKeyError, CliWithdrawnError
 from ztnms.modules.cli.session import CliSession
 from ztnms.modules.cli.transport import SshTransport, TelnetTransport, Transport
 
@@ -130,11 +130,64 @@ def _failure(opened: bool, exc: Exception) -> str:
     return "" if opened else reach.UNREACHABLE
 
 
-async def _open(access: CliAccess, settings: Settings, host: str, check: HostKeyCheck) -> Transport:
+WITHDRAWN = (
+    "La autorización o la configuración cambió mientras la conexión esperaba: no se envió la "
+    "contraseña."
+)
+
+
+async def _still_allowed(
+    factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    node_id: int,
+    host: str,
+    used: CliAccess,
+    fingerprint: str | None,
+) -> None:
+    """Read again, right before the password leaves, everything that allowed this session."""
+    try:
+        async with asyncio.timeout(10), factory() as db:
+            node = await db.get(Node, node_id)
+            if node is None or str(node.mgmt_ip) != host:
+                raise CliWithdrawnError(WITHDRAWN)
+            current = await resolve_accesses(db, SecretBox(settings.secret_key), node)
+            if _identity(used) not in [_identity(a) for a in current]:
+                raise CliWithdrawnError(WITHDRAWN)
+            if used.method == "telnet":
+                binding = await consent.current_binding(db, node, consent.TELNET)
+                if binding is None or not await consent.granted(
+                    db, node.id, consent.TELNET, binding
+                ):
+                    raise CliWithdrawnError(WITHDRAWN)
+            else:
+                check = await ssh_hostkeys.load_check(db, node)
+                if fingerprint not in check.trusted.get(used.port, {}):
+                    raise CliWithdrawnError(WITHDRAWN)
+    except CliWithdrawnError:
+        raise
+    except Exception as exc:  # when in doubt, the password stays here
+        log.warning("cli_recheck_failed", node_id=node_id, error=type(exc).__name__)
+        raise CliWithdrawnError(
+            "No se pudo comprobar que el envío sigue autorizado: no se envió la contraseña."
+        ) from None
+
+
+def _identity(access: CliAccess) -> tuple[object, ...]:
+    return access.method, access.port, access.credential_id, access.username, access.digest
+
+
+async def _open(
+    access: CliAccess,
+    settings: Settings,
+    host: str,
+    check: HostKeyCheck,
+    before_password: Callable[[str], Awaitable[None]],
+) -> Transport:
     if access.method == "ssh":
         return await SshTransport.open(
             host, access.port, access.username, access.password, settings.cli_connect_timeout_s,
             check,
+            before_password,
         )  # fmt: skip
     return await TelnetTransport.open(host, access.port, settings.cli_connect_timeout_s)
 
@@ -171,6 +224,7 @@ class Prepared:
     hostkeys: HostKeyCheck
     stamp: dict[str, object]  # what this attempt runs with (reach.stamp)
     started: datetime
+    factory: async_sessionmaker[AsyncSession]  # for the check before the password
 
 
 async def prepare(
@@ -196,8 +250,13 @@ async def prepare(
     accesses = await resolve_accesses(db, SecretBox(settings.secret_key), node)
     hostkeys = await ssh_hostkeys.load_check(db, node)
     first = accesses[0]
+    if db.bind is None:
+        raise CliNotConfiguredError("Sin conexión a la base para comprobar la autorización.")
+    factory = async_sessionmaker(db.bind, expire_on_commit=False)
     if first.method == "telnet":
-        binding = consent.telnet_binding(str(node.mgmt_ip), first.port)
+        binding = consent.telnet_binding(
+            str(node.mgmt_ip), first.port, [a.credential_id for a in accesses]
+        )
         if await consent.granted(db, node.id, consent.TELNET, binding) is None:
             raise ClearTextNotAuthorizedError(TELNET_NOT_AUTHORIZED)
     used = reach.stamp(
@@ -206,7 +265,16 @@ async def prepare(
         hostkeys.trusted.get(first.port, {}),
     )  # fmt: skip
     return Prepared(
-        node.id, str(node.mgmt_ip), spec, plan, params, accesses, hostkeys, used, datetime.now(UTC)
+        node.id,
+        str(node.mgmt_ip),
+        spec,
+        plan,
+        params,
+        accesses,
+        hostkeys,
+        used,
+        datetime.now(UTC),
+        factory,
     )
 
 
@@ -223,8 +291,23 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
         opened = False  # the device showed its prompt, even if preparing the session then failed
         try:
             for candidate in accesses:
+                seen: list[str] = []  # the SSH key this attempt authenticated against
+
+                async def allowed(
+                    fingerprint: str | None = None,
+                    *,
+                    used: CliAccess = candidate,
+                    seen: list[str] = seen,
+                ) -> None:
+                    if fingerprint is not None:
+                        seen.append(fingerprint)
+                    await _still_allowed(
+                        prep.factory, settings, prep.node_id, host, used,
+                        seen[-1] if seen else None,
+                    )  # fmt: skip
+
                 try:
-                    transport = await _open(candidate, settings, host, prep.hostkeys)
+                    transport = await _open(candidate, settings, host, prep.hostkeys, allowed)
                     session = CliSession(
                         transport,
                         spec,
@@ -232,7 +315,10 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
                         login_timeout=settings.cli_connect_timeout_s,
                     )
                     await session.login(
-                        candidate.username, candidate.password, telnet=candidate.method == "telnet"
+                        candidate.username,
+                        candidate.password,
+                        telnet=candidate.method == "telnet",
+                        before_send=allowed,
                     )
                     access = candidate
                     break
@@ -260,6 +346,10 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
                     break  # the session state is unknown after a timeout
         except CliRefusedError as exc:
             results.append(CommandResult("", "", False, error=str(exc)))
+        except CliWithdrawnError as exc:
+            results = [
+                CommandResult(k, c, False, error=str(exc), kind="withdrawn") for k, c in plan
+            ]
         except CliHostKeyError as exc:
             # the identity is not verified: nothing was sent, and NO other credential is tried
             results = [

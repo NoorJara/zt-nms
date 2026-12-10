@@ -239,7 +239,7 @@ def test_a_password_rotated_while_preparing_is_not_credited_with_the_result(
             csrf = login(client, operator)
             monkeypatch.setattr(ssh_hostkeys, "load_check", rotate_then_load)
             r = client.post(f"/m/cli/nodes/{node}/run", data={"key": "version", "csrf_token": csrf})
-            assert r.status_code == 200  # the old password, already read, still opened it
+            assert "no se envió la contraseña" in r.text  # it was no longer the credential
             monkeypatch.setattr(ssh_hostkeys, "load_check", load_check)
             assert _chip(client.get("/m/cli/").text, node) == "Sin probar"  # the new one: untried
     finally:

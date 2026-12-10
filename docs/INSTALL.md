@@ -229,7 +229,8 @@ En una actualización `install.sh`:
   El menú «Alta masiva» pasa a «Importar»; los nodos sin POP ya no se importan a un sitio `SIN-POP` (la vista previa los marca como inválidos). Los POP que ya
   existen con ese sitio de reserva no se tocan.
 - **Telnet y consola SAFE piden autorización (ADR-111): migración 0047 (`make migrate`).** Tras actualizar, los nodos Telnet y
-  las líneas SAFE **dejan de leerse** hasta que un administrador los autorice («CLI › Identidad SSH», sección «Telnet y consola
+  las líneas SAFE **dejan de leerse** hasta que un administrador los autorice (0048 anula además las autorizaciones dadas con 0047; cambiar
+  después la dirección, el puerto, la línea o las credenciales vuelve a pedirla) («CLI › Identidad SSH», sección «Telnet y consola
   SAFE por autorizar», en lote; o la ficha CLI del nodo). Si había una transición SSH activa, esos nodos pasan a «CLI pendiente
   de verificar».
 - **Identidad SSH de los equipos (auditoría #1, ADR-050; simplificada por ADR-070): migración 0028 (`make migrate`; tabla `ssh_host_key`).** zt-nms **no envía credenciales a un equipo cuya

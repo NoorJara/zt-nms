@@ -926,7 +926,7 @@ class NodeCliReach(Base):
 class NodeCliConsent(Base):
     """An admin's authorization to send a node's password over a route that cannot verify who gets
     it (ADR-111): Telnet, or a SAFE serial line. ``binding`` is what was authorized; database
-    triggers delete the row when the node or its console server changes."""
+    triggers clear it and bump ``rev`` when anything it covers changes."""
 
     __tablename__ = "node_cli_consent"
 
@@ -934,10 +934,11 @@ class NodeCliConsent(Base):
         ForeignKey("node.id", ondelete="CASCADE"), primary_key=True
     )
     kind: Mapped[str] = mapped_column(String(8), primary_key=True)  # telnet | safe
-    binding: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    rev: Mapped[int] = mapped_column(Integer, default=0)  # only grows: see migration 0048
+    binding: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
-    username: Mapped[str] = mapped_column(String(64))
-    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    username: Mapped[str | None] = mapped_column(String(64))
+    at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class SshHostKey(Base):

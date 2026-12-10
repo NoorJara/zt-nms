@@ -8,18 +8,27 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core.models import ConsoleServer, Node, NodeCliConsent, Site
+from ztnms.core import cli_credentials as pool
+from ztnms.core.models import (
+    CliCredential,
+    CliCredentialLink,
+    ConsoleServer,
+    Node,
+    NodeCliConsent,
+    Site,
+)
 from ztnms.modules.cli import access
 
 TELNET, SAFE = "telnet", "safe"
 
 
-def telnet_binding(host: str, port: int) -> dict[str, Any]:
-    return {"host": host, "port": port}
+def telnet_binding(host: str, port: int, credential_ids: Sequence[int | None]) -> dict[str, Any]:
+    """Where the password goes and WHICH credential sets may be sent there, in order."""
+    return {"host": host, "port": port, "credentials": [i for i in credential_ids if i]}
 
 
 def safe_binding(node: Node, server: ConsoleServer) -> dict[str, Any]:
@@ -32,9 +41,19 @@ def safe_binding(node: Node, server: ConsoleServer) -> dict[str, Any]:
     }
 
 
-def token(binding: dict[str, Any]) -> str:
-    """What the admin saw, to be sure the same thing is authorized."""
-    return hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()[:16]
+def token(binding: dict[str, Any], rev: int) -> str:
+    """What the admin saw, to be sure the same thing is authorized: the content and the revision
+    (a change that was later undone leaves the content alike, not the revision)."""
+    seen = json.dumps([binding, rev], sort_keys=True)
+    return hashlib.sha256(seen.encode()).hexdigest()[:16]
+
+
+async def revision(db: AsyncSession, node_id: int, kind: str) -> int:
+    """Read it BEFORE reading the configuration that is about to be authorized."""
+    stmt = select(NodeCliConsent.rev).where(
+        NodeCliConsent.node_id == node_id, NodeCliConsent.kind == kind
+    )
+    return (await db.execute(stmt)).scalar_one_or_none() or 0
 
 
 async def granted(
@@ -45,32 +64,37 @@ async def granted(
 
 
 async def grant(
-    db: AsyncSession,
-    node_id: int,
-    kind: str,
-    binding: dict[str, Any],
-    user_id: int | None,
-    username: str,
-) -> None:
+    db: AsyncSession, node_id: int, kind: str, binding: dict[str, Any],
+    user_id: int | None, username: str, *, seen: int,
+) -> bool:  # fmt: skip
+    """Record it only if nothing it covers changed since revision ``seen``. The database decides:
+    a change that commits in between makes this write nothing."""
     stmt = insert(NodeCliConsent).values(
-        node_id=node_id, kind=kind, binding=binding, user_id=user_id, username=username[:64]
+        node_id=node_id, kind=kind, rev=seen, binding=binding, user_id=user_id,
+        username=username[:64], at=func.now(),
+    )  # fmt: skip
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["node_id", "kind"],
+        set_={
+            "binding": stmt.excluded.binding,
+            "user_id": stmt.excluded.user_id,
+            "username": stmt.excluded.username,
+            "at": func.now(),
+        },
+        where=NodeCliConsent.rev == seen,
     )
-    await db.execute(
-        stmt.on_conflict_do_update(
-            index_elements=["node_id", "kind"],
-            set_={
-                "binding": stmt.excluded.binding,
-                "user_id": stmt.excluded.user_id,
-                "username": stmt.excluded.username,
-                "at": func.now(),
-            },
-        )
-    )
+    return (await db.execute(stmt.returning(NodeCliConsent.node_id))).first() is not None
 
 
 async def revoke(db: AsyncSession, node_id: int, kind: str) -> bool:
     result = await db.execute(
-        delete(NodeCliConsent).where(NodeCliConsent.node_id == node_id, NodeCliConsent.kind == kind)
+        update(NodeCliConsent)
+        .where(
+            NodeCliConsent.node_id == node_id,
+            NodeCliConsent.kind == kind,
+            NodeCliConsent.binding.is_not(None),
+        )
+        .values(rev=NodeCliConsent.rev + 1, binding=None, user_id=None, username=None, at=None)
     )
     return bool(getattr(result, "rowcount", 0))
 
@@ -81,7 +105,7 @@ async def telnet_grants(db: AsyncSession, node_ids: Sequence[int]) -> dict[int, 
             NodeCliConsent.node_id.in_(node_ids), NodeCliConsent.kind == TELNET
         )
     )
-    return {row.node_id: row.binding for row in rows}
+    return {row.node_id: row.binding for row in rows if row.binding is not None}
 
 
 async def _telnet_port(db: AsyncSession, site: Site | None, node: Node) -> int | None:
@@ -104,18 +128,30 @@ async def current_binding(db: AsyncSession, node: Node, kind: str) -> dict[str, 
     """What would be authorized now; None when the node does not use that route."""
     if kind == TELNET:
         port = await _telnet_port(db, await db.get(Site, node.site_id), node)
-        return None if port is None else telnet_binding(str(node.mgmt_ip), port)
+        if port is None:
+            return None
+        creds, _ = await pool.effective_chain(db, node.id, node.site_id)
+        if not creds:
+            return None
+        return telnet_binding(str(node.mgmt_ip), port, [c.id for c in creds])
     if node.console_server_id is None:
         return None
-    server = await db.get(ConsoleServer, node.console_server_id)
+    server = await db.get(ConsoleServer, node.console_server_id, populate_existing=True)
     found = None if server is None else _line_server(node, {server.id: server})
     return None if found is None else safe_binding(node, found)
 
 
-def _detail(kind: str, binding: dict[str, Any]) -> str:
+def _detail(kind: str, binding: dict[str, Any], names: dict[int, str]) -> str:
     if kind == TELNET:
-        return f"{binding['host']}, puerto {binding['port']}"
-    return f"la línea {binding['line']} de {binding['host']} ({binding['method']})"
+        sets = ", ".join(f"«{names.get(i, '?')}»" for i in binding["credentials"])
+        return f"{binding['host']}, puerto {binding['port']}, con {sets}"
+    name = names.get(binding["credential_id"], "?")
+    return f"la línea {binding['line']} de {binding['host']} ({binding['method']}), con «{name}»"
+
+
+async def _credential_names(db: AsyncSession) -> dict[int, str]:
+    rows = await db.execute(select(CliCredential.id, CliCredential.name))
+    return {row.id: row.name for row in rows}
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,8 +164,10 @@ class Item:
 
 
 async def of_node(db: AsyncSession, node: Node) -> dict[str, Item | None]:
+    names = await _credential_names(db)
     out: dict[str, Item | None] = {}
     for kind in (TELNET, SAFE):
+        seen = await revision(db, node.id, kind)
         binding = await current_binding(db, node, kind)
         out[kind] = (
             None
@@ -137,40 +175,54 @@ async def of_node(db: AsyncSession, node: Node) -> dict[str, Item | None]:
             else Item(
                 node,
                 kind,
-                token(binding),
-                _detail(kind, binding),
+                token(binding, seen),
+                _detail(kind, binding, names),
                 await granted(db, node.id, kind, binding),
             )
         )
     return out
 
 
-async def pending(db: AsyncSession, limit: int = 500) -> list[Item]:
-    """Nodes that use Telnet or have a complete SAFE line and are not authorized. Loaded in bulk:
-    the access method is resolved once per distinct (site, method, port)."""
-    nodes = (
-        await db.execute(select(Node).where(Node.origin != "internal").order_by(Node.mgmt_ip))
+async def pending(db: AsyncSession, node_ids: Sequence[int] | None = None) -> list[Item]:
+    """Nodes (all, or ``node_ids``) that use Telnet or have a complete SAFE line and are not
+    authorized. Loaded in bulk: the access method is resolved once per (site, method, port).
+    The revisions are read first, for the same reason as in ``revision``."""
+    rows = (
+        await db.execute(select(NodeCliConsent).execution_options(populate_existing=True))
     ).scalars()
+    done = {(r.node_id, r.kind): (r.rev, r.binding) for r in rows}
+    stmt = select(Node).where(Node.origin != "internal").order_by(Node.mgmt_ip)
+    if node_ids is not None:
+        stmt = stmt.where(Node.id.in_(list(node_ids) or [0]))
+    nodes = (await db.execute(stmt.execution_options(populate_existing=True))).scalars().all()
     sites = {s.id: s for s in (await db.execute(select(Site))).scalars()}
     servers = {s.id: s for s in (await db.execute(select(ConsoleServer))).scalars()}
-    granted_rows = (await db.execute(select(NodeCliConsent))).scalars()
-    done = {(row.node_id, row.kind): row.binding for row in granted_rows}
+    names = await _credential_names(db)
+    chains: dict[tuple[str, int], list[int]] = {}
+    links = await db.execute(
+        select(CliCredentialLink).order_by(CliCredentialLink.position, CliCredentialLink.id)
+    )
+    for link in links.scalars():
+        chains.setdefault((link.scope, link.scope_id), []).append(link.credential_id)
     ports: dict[tuple[int, str | None, int | None], int | None] = {}
     out: list[Item] = []
-    for node in nodes.all():
+    for node in nodes:
         where = (node.site_id, node.cli_method, node.cli_port)
         if where not in ports:
             ports[where] = await _telnet_port(db, sites.get(node.site_id), node)
         found: list[tuple[str, dict[str, Any]]] = []
-        if (port := ports[where]) is not None:
-            found.append((TELNET, telnet_binding(str(node.mgmt_ip), port)))
+        chain = (
+            chains.get(("node", node.id))
+            or chains.get(("site", node.site_id))
+            or chains.get(("default", 0))
+        )
+        if (port := ports[where]) is not None and chain:
+            found.append((TELNET, telnet_binding(str(node.mgmt_ip), port, chain)))
         if (server := _line_server(node, servers)) is not None:
             found.append((SAFE, safe_binding(node, server)))
-        out += [
-            Item(node, kind, token(binding), _detail(kind, binding))
-            for kind, binding in found
-            if done.get((node.id, kind)) != binding
-        ]
-        if len(out) >= limit:
-            break
-    return out[:limit]
+        for kind, binding in found:
+            seen, current = done.get((node.id, kind), (0, None))
+            if current != binding:
+                detail = _detail(kind, binding, names)
+                out.append(Item(node, kind, token(binding, seen), detail))
+    return out

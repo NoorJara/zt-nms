@@ -58,6 +58,10 @@ async def test_fallback_uses_the_next_set_only_when_authentication_fails(
         wrong = await _set(db, settings, "wrong", dev.user, "not-the-password")
         right = await _set(db, settings, "right", dev.user, dev.password)
         await pool.set_chain(db, "node", node_id, [wrong, right])
+        if method == "telnet":  # other credentials: authorized again (ADR-111)
+            target = await db.get(Node, node_id)
+            assert target is not None
+            await cli_lab.authorize(db, target)
         await db.commit()
         node = await db.get(Node, node_id)
         assert node is not None
@@ -79,6 +83,8 @@ async def test_fallback_uses_the_next_set_only_when_authentication_fails(
         assert "not-the-password" not in str(entry.after)
         # every set wrong: a clean error that names the sets, not the passwords
         await pool.set_chain(db, "node", node_id, [wrong])
+        if method == "telnet":
+            await cli_lab.authorize(db, node)
         res = await service.run_commands(
             db, settings, node, spec, ["version"], use="console", audit=False
         )

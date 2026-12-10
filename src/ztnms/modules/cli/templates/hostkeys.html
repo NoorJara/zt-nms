@@ -79,9 +79,12 @@
   <p class="small">Estas vías no permiten verificar al equipo antes de enviarle la contraseña: Telnet viaja en texto plano, y en una línea serie
     el equipo solo se identifica después del login. No se envía ninguna credencial por ellas hasta que usted la autorice. Cambiar dirección,
     puerto, línea o credencial anula la autorización.</p>
+  {% if batch or ids %}<p class="small">Solo los nodos de esta importación o selección. <a href="/m/cli/hostkeys#autorizaciones">Ver todos</a></p>{% endif %}
+  {% if to_consent_total > to_consent|length %}<p class="alert warn">Se muestran {{ to_consent|length }} de {{ to_consent_total }} pendientes; al autorizarlos aparecen los siguientes.</p>{% endif %}
   {% if to_consent %}
   <form method="post" action="/m/cli/consents">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <input type="hidden" name="batch" value="{{ batch }}"><input type="hidden" name="ids" value="{{ ids }}">
     <table class="table compact"><thead><tr><th></th><th>Nodo</th><th>Vía</th><th>Destino de la contraseña</th></tr></thead>
     <tbody>{% for p in to_consent %}<tr>
       <td><input type="checkbox" name="item" value="{{ p.node.id }}:{{ p.kind }}:{{ p.token }}" aria-label="Autorizar {{ p.node.shown_name or p.node.mgmt_ip }}"></td>

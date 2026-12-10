@@ -100,9 +100,10 @@ async def authorize(db: AsyncSession, node: Node) -> None:
     """The admin's authorization (ADR-111) for the routes the node uses now."""
     await db.flush()
     for kind in (consent.TELNET, consent.SAFE):
+        seen = await consent.revision(db, node.id, kind)
         binding = await consent.current_binding(db, node, kind)
         if binding is not None:
-            await consent.grant(db, node.id, kind, binding, None, "lab")
+            assert await consent.grant(db, node.id, kind, binding, None, "lab", seen=seen)
 
 
 async def trust_lab_key(db: AsyncSession, node: Node, ip: str, port: int = 22) -> None:

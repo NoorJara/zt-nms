@@ -184,7 +184,7 @@ async def states(db: AsyncSession, nodes: Sequence[Node]) -> dict[int, State]:
             out[node.id] = State("setup", "Configurar", "Falta una credencial SSH/Telnet.")
             continue
         if method == "telnet" and authorized.get(node.id) != consent.telnet_binding(
-            str(node.mgmt_ip), port
+            str(node.mgmt_ip), port, ids
         ):
             why = "Telnet envía la contraseña en texto plano: falta autorizarlo."
             out[node.id] = State("consent", "Autorizar Telnet", why)

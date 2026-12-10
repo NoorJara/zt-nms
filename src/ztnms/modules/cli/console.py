@@ -26,7 +26,7 @@ import re
 import secrets
 import time
 import unicodedata
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -43,10 +43,12 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, ConsoleServer, Node
 from ztnms.modules.cli import consent, hostkey_alerts, service
+from ztnms.modules.cli.access import credential_digest
 from ztnms.modules.cli.errors import (
     CliAuthError,
     CliError,
     CliHostKeyError,
+    CliWithdrawnError,
     ConsoleIdentityError,
     classify,
 )
@@ -380,6 +382,58 @@ async def _record_cancel(
     log.info("console_cancelled", node_id=node.id, line=port, line_reserved=held)
 
 
+def _line_gate(
+    factory: async_sessionmaker[AsyncSession],
+    node: Node,
+    server: ConsoleServer,
+    safe: CliCredential,
+    server_cred: CliCredential | None,
+) -> Callable[..., Awaitable[None]]:
+    """Reads again, right before a password goes down the line, what allowed this session."""
+    node_id, server_id, port = node.id, server.id, int(node.console_port or 0)
+    binding = consent.safe_binding(node, server)
+    credentials = [
+        (c.id, credential_digest(c.username, c.secret_enc))
+        for c in (safe, server_cred)
+        if c is not None
+    ]
+    server_cred_id = server.credential_id
+    seen: list[str] = []  # the console server's SSH key this session authenticated against
+
+    async def allowed(fingerprint: str | None = None) -> None:
+        if fingerprint is not None:
+            seen.append(fingerprint)
+        try:
+            async with asyncio.timeout(10), factory() as db:
+                now_node = await db.get(Node, node_id)
+                now_server = await db.get(ConsoleServer, server_id)
+                if (
+                    now_node is None
+                    or now_server is None
+                    or consent.safe_binding(now_node, now_server) != binding
+                    or now_server.credential_id != server_cred_id
+                    or not await consent.granted(db, node_id, consent.SAFE, binding)
+                ):
+                    raise CliWithdrawnError(service.WITHDRAWN)
+                for cred_id, digest in credentials:
+                    cred = await db.get(CliCredential, cred_id)
+                    if cred is None or digest != credential_digest(cred.username, cred.secret_enc):
+                        raise CliWithdrawnError(service.WITHDRAWN)
+                if seen:
+                    check = await ssh_hostkeys.load_check(db, now_node)
+                    if seen[-1] not in check.trusted.get(port, {}):
+                        raise CliWithdrawnError(service.WITHDRAWN)
+        except CliWithdrawnError:
+            raise
+        except Exception as exc:  # when in doubt, the password stays here
+            log.warning("console_recheck_failed", node_id=node_id, error=type(exc).__name__)
+            raise CliWithdrawnError(
+                "No se pudo comprobar que el envío sigue autorizado: no se envió la contraseña."
+            ) from None
+
+    return allowed
+
+
 async def run_keys(
     db: AsyncSession,
     settings: Settings,
@@ -438,6 +492,12 @@ async def run_keys(
         )
     username, password = _secret(box, safe)
     hostkeys = await ssh_hostkeys.load_check(db, node)
+    if db.bind is None:
+        raise ConsoleNotConfiguredError("Sin conexión a la base para comprobar la autorización.")
+    allowed = _line_gate(
+        async_sessionmaker(db.bind, expire_on_commit=False), node, server, safe,
+        await db.get(CliCredential, server.credential_id) if server.method == "ssh" else None,
+    )  # fmt: skip
     names = expected_names(node)
     proven: list[str] = []
     prove = identity_check(names)
@@ -457,6 +517,7 @@ async def run_keys(
             return await SshTransport.open(
                 host, port, server_login[0], server_login[1], settings.cli_connect_timeout_s,
                 hostkeys,
+                allowed,
             )  # fmt: skip
         return await TelnetTransport.open(host, port, settings.cli_connect_timeout_s)
 
@@ -480,7 +541,14 @@ async def run_keys(
             rejected = False
             try:
                 try:
-                    await session.login(username, password, telnet=True, wake=True, on_prompt=check)
+                    await session.login(
+                        username,
+                        password,
+                        telnet=True,
+                        wake=True,
+                        on_prompt=check,
+                        before_send=allowed,
+                    )
                 except CliAuthError:
                     rejected = True
                     kind = "auth_rejected"
@@ -489,7 +557,7 @@ async def run_keys(
                         "no se prueba ninguna otra"
                     )
                     return
-                except ConsoleIdentityError:
+                except (ConsoleIdentityError, CliWithdrawnError):
                     raise
                 except CliError:
                     # A device of another family never matches this profile's prompt: the login only
@@ -530,6 +598,8 @@ async def run_keys(
         expected = " o ".join(sorted(names))
         error = mismatch_words(observed, expected, port)
         why = why_different(expected, exc.raw)
+    except CliWithdrawnError as exc:
+        kind, error = "withdrawn", str(exc)
     except CliHostKeyError as exc:
         kind, error = f"hostkey_{exc.kind}", str(exc)
     except Exception as exc:  # asyncssh errors etc.: never leak a stack trace
