@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
 import asyncssh
@@ -89,7 +90,7 @@ class SshTransport:
         password: str,
         wait_s: float,
         check: HostKeyCheck,
-        before_password: Callable[[str], Awaitable[None]],
+        before_password: Callable[[str], AbstractAsyncContextManager[None]],
     ) -> SshTransport:
         """Verify WHO the device is, then log in. Two handshakes: the first one only reads the
         host key (no credential is sent); the second one is pinned to exactly that key, so a key
@@ -98,14 +99,18 @@ class SshTransport:
         algorithm = pinned.algorithm.decode()
         fingerprint = pinned.get_fingerprint("sha256")
         withdrawn: list[CliWithdrawnError] = []
+        releases: list[asyncio.Task[bool | None]] = []
 
         async def secret() -> str | None:
-            """asyncssh asks for it at the moment it is going to be sent."""
+            """asyncssh asks for it and writes it without giving up the loop in between, so a
+            release scheduled here runs after the password left (test_cli_consent checks it)."""
+            held = before_password(fingerprint)
             try:
-                await before_password(fingerprint)
+                await held.__aenter__()
             except CliWithdrawnError as exc:
                 withdrawn.append(exc)
                 return None
+            releases.append(asyncio.ensure_future(held.__aexit__(None, None, None)))
             return password
 
         try:
@@ -134,6 +139,9 @@ class SshTransport:
             if withdrawn:
                 raise withdrawn[0] from None
             raise CliAuthError("autenticación rechazada") from None
+        finally:
+            for release in releases:
+                await release
         try:
             proc = await conn.create_process(
                 term_type="vt100", term_size=(200, 50), encoding="utf-8"

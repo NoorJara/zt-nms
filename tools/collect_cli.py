@@ -199,6 +199,28 @@ HOW_TO_TRUST = (
 HOST_KEY_MARKS = ("REMOTE HOST IDENTIFICATION HAS CHANGED", "Host key verification failed")
 
 
+def ssh_argv(
+    ssh: str, host: str, port: int, user: str, known_hosts: Path, timeout: float
+) -> list[str]:
+    """``-F /dev/null``: nothing of the local ssh configuration (KnownHostsCommand, DNS records,
+    proxies) takes part; the only trusted key is one saved in ``known_hosts``."""
+    return [
+        ssh, "-F", os.devnull, "-tt", "-p", str(port), "-l", user,
+        "-o", f"UserKnownHostsFile={known_hosts}",
+        "-o", "GlobalKnownHostsFile=/dev/null",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "VerifyHostKeyDNS=no",
+        "-o", "UpdateHostKeys=no",
+        "-o", "PreferredAuthentications=password,keyboard-interactive",
+        "-o", "PubkeyAuthentication=no",
+        "-o", "NumberOfPasswordPrompts=1",
+        "-o", f"ConnectTimeout={int(timeout)}",
+        "-o", "LogLevel=ERROR",
+        "-e", "none",
+        host,
+    ]  # fmt: skip
+
+
 class SshTransport(Transport):
     """System ``ssh`` under a pty (stdlib has no SSH). The password is typed at its prompt."""
 
@@ -206,19 +228,7 @@ class SshTransport(Transport):
         ssh = shutil.which("ssh")
         if ssh is None:
             raise SystemExit("the OpenSSH client (ssh) is not installed on this server")
-        argv = [
-            ssh, "-tt", "-p", str(port), "-l", user,
-            "-o", f"UserKnownHostsFile={known_hosts}",
-            "-o", "StrictHostKeyChecking=yes",  # only a key the operator saved after checking it
-            "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", "PreferredAuthentications=password,keyboard-interactive",
-            "-o", "PubkeyAuthentication=no",
-            "-o", "NumberOfPasswordPrompts=1",
-            "-o", f"ConnectTimeout={int(timeout)}",
-            "-o", "LogLevel=ERROR",
-            "-e", "none",
-            host,
-        ]  # fmt: skip
+        argv = ssh_argv(ssh, host, port, user, known_hosts, timeout)
         self.pid, self.fd = pty.fork()
         if self.pid == 0:  # child
             os.execv(ssh, argv)  # noqa: S606 - fixed argv, no shell

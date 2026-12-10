@@ -836,18 +836,9 @@ async def _apply_consent(
     return True
 
 
-async def _locked_node(db: Any, node_id: int) -> Node | None:
-    """FOR NO KEY UPDATE: holds back edits of the node without blocking the triggers' foreign key
-    checks (a plain FOR UPDATE could deadlock with a change of its site)."""
-    node: Node | None = await db.get(
-        Node, node_id, with_for_update={"key_share": True}, populate_existing=True
-    )
-    return node
-
-
 @pages.post("/nodes/{node_id}/consent", dependencies=[CSRF])
 async def node_consent(request: Request, db: DB, info: Admin, node_id: int) -> Response:
-    node = await _locked_node(db, node_id)
+    node = await db.get(Node, node_id)
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     form = await _form(request)
@@ -865,6 +856,7 @@ async def node_consent(request: Request, db: DB, info: Admin, node_id: int) -> R
         error = "La configuración cambió desde que abrió la pantalla: revísela y confirme otra vez."
         return await node_page(request, db, info, node, error=error, status_code=409)
     else:
+        await db.commit()  # the authorization stands before anything else is touched
         await ssh_hostkeys.retry_identity_pending(
             db, get_state(request).modules.pipeline_stages, [node.id]
         )
@@ -912,11 +904,14 @@ async def consents_apply(request: Request, db: DB, info: Admin) -> Response:
     done: list[int] = []
     stale = 0
     for node_text, kind, token in sorted(parsed, key=lambda p: (int(p[0]), p[1])):
-        node = await _locked_node(db, int(node_text))
+        # one transaction per row: never holding one node's authorization while waiting for
+        # another's, which a change of the defaults could be holding the other way round
+        node = await db.get(Node, int(node_text), populate_existing=True)
         if node is None or not await _apply_consent(request, db, info, node, kind, token):
             stale += 1
         else:
             done.append(node.id)
+        await db.commit()
     await ssh_hostkeys.retry_identity_pending(db, get_state(request).modules.pipeline_stages, done)
     await db.commit()
     query = urlencode(
@@ -943,7 +938,7 @@ async def node_access_save(request: Request, db: DB, info: Operator, node_id: in
     state = get_state(request)
     if not UserRole(info.user.role).at_least(state.permissions["core.inventory.edit"]):
         raise HTTPException(403, "Sin permiso para editar el inventario.")
-    node = await db.get(Node, node_id, with_for_update=True)
+    node = await db.get(Node, node_id, with_for_update={"key_share": True})
     if node is None:
         raise HTTPException(404, "Nodo no encontrado.")
     form = await _form(request)

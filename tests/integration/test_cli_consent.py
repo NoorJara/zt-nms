@@ -2,7 +2,12 @@
 """No credential over Telnet or a SAFE line without an admin's authorization (ADR-111)."""
 
 import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager
+from typing import Any
 
+import asyncssh
 import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -30,18 +35,22 @@ from ztnms.core import cli_credentials as pool
 from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
+from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import (
     AppSetting,
     AuditLog,
     CliCredential,
     ConsoleServer,
     Node,
+    NodeCliConsent,
     Site,
     SshHostKey,
 )
 from ztnms.core.roles import UserRole
-from ztnms.modules.cli import consent, console, service
+from ztnms.modules.cli import access, consent, console, service
 from ztnms.modules.cli.access import ClearTextNotAuthorizedError, encrypt_secret
+from ztnms.modules.cli.errors import CliAuthError, CliWithdrawnError
+from ztnms.modules.cli.transport import SshTransport
 from ztnms.modules.discovery.service import catalog
 
 
@@ -171,8 +180,6 @@ def _item(html: str, node_id: int) -> str:
 
 
 async def _audits(settings: Settings, node_id: int) -> list[str]:
-    from ztnms.core.db import create_engine, create_session_factory
-
     engine = create_engine(settings, pool_size=1)
     try:
         async with create_session_factory(engine)() as db:
@@ -410,3 +417,143 @@ def test_the_batch_list_only_authorizes_its_own_nodes(
             assert refused.status_code == 400
     finally:
         run(_lab_clean(settings))
+
+
+# --- review of 66ae9fe ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("change", ["revoke", "password", "address"])
+async def test_nothing_that_allows_the_send_can_change_while_the_password_is_written(
+    change: str,
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    spec = catalog().get("huawei-vrp").cli  # type: ignore[union-attr]
+    assert spec is not None
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        prep = await service.prepare(db, settings, node, spec, ["version"], use="console")
+        await db.commit()
+
+    async def writer() -> None:
+        async with fac() as db:
+            if change == "revoke":
+                await consent.revoke(db, nid, consent.TELNET)
+            elif change == "password":
+                cred = await db.get(CliCredential, prep.accesses[0].credential_id)
+                assert cred is not None
+                cred.secret_enc = encrypt_secret(SecretBox(settings.secret_key), "new", None)
+            else:
+                node = await db.get(Node, nid)
+                assert node is not None
+                node.mgmt_ip = "198.18.250.9"
+            await db.commit()
+
+    async with service._still_allowed(fac, settings, nid, prep.host, prep.accesses[0], None):
+        changing = asyncio.create_task(writer())
+        done, _pending = await asyncio.wait({changing}, timeout=1.0)
+        assert not done  # the change waits until the password has left
+    await asyncio.wait_for(changing, 5)
+
+
+async def test_a_row_being_written_means_no_password_and_no_waiting_with_locks(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        used = (await access.resolve_accesses(db, SecretBox(settings.secret_key), node))[0]
+        host = str(node.mgmt_ip)
+
+    def gate_() -> AbstractAsyncContextManager[None]:
+        return service._still_allowed(fac, settings, nid, host, used, None)
+
+    async with fac() as holder:
+        await holder.get(Node, nid, with_for_update=True)  # somebody is editing the node
+        with pytest.raises(CliWithdrawnError, match="No se pudo comprobar"):
+            async with gate_():
+                pytest.fail("sent while the node was being edited")
+        entered = asyncio.create_task(gate_().__aenter__())
+        await asyncio.sleep(0.5)
+        assert not entered.done()
+    # the editor is gone: the retry goes on
+    await asyncio.wait_for(entered, 5)
+
+
+async def test_over_ssh_the_lock_is_released_only_after_the_password_is_written(
+    monkeypatch: pytest.MonkeyPatch,
+    device: Device,  # noqa: F811
+) -> None:
+    order: list[str] = []
+    real = asyncssh.SSHClientConnection.send_userauth_packet
+
+    def spy(self: Any, pkttype: int, *args: bytes, **kwargs: Any) -> None:
+        if any(b"pw-of-the-test" in a for a in args):
+            order.append("sent")
+        real(self, pkttype, *args, **kwargs)
+
+    monkeypatch.setattr(asyncssh.SSHClientConnection, "send_userauth_packet", spy)
+
+    @contextlib.asynccontextmanager
+    async def held(_fingerprint: str) -> AsyncIterator[None]:
+        order.append("locked")
+        try:
+            yield
+        finally:
+            order.append("released")
+
+    trusted = {device.port: {device.fingerprint: "ssh-ed25519"}}
+    with pytest.raises(CliAuthError):
+        await SshTransport.open(
+            "127.0.0.1", device.port, "u", "pw-of-the-test", 5,
+            hk.HostKeyCheck(1, trusted), held,
+        )  # fmt: skip
+    assert order[:3] == ["locked", "sent", "released"], order
+
+
+async def test_each_authorization_of_a_batch_is_confirmed_on_its_own(
+    settings_clean: Settings,  # noqa: F811
+) -> None:
+    settings = settings_clean
+    ids = await _lab_node_ids(settings)
+    first, second = sorted([ids["zt-atn-sim"], ids["zt-xr-sim"]])
+    engine = create_engine(settings, pool_size=3)
+    fac = create_session_factory(engine)  # noqa: F811
+    try:
+        async with fac() as db:
+            for nid in (first, second):
+                node = await db.get(Node, nid)
+                assert node is not None
+                node.cli_port = 2323
+            await db.commit()
+            wanted = {i.node.id: i for i in await consent.pending(db, [first, second])}
+        values = [f"{n}:telnet:{wanted[n].token}" for n in (first, second)]
+
+        def post() -> None:
+            admin = make_user(settings, UserRole.ADMIN, tag="consent-lock")
+            with client_for(settings, MODULES) as client:
+                csrf = login(client, admin)
+                client.post("/m/cli/consents", data={"csrf_token": csrf, "item": values})
+
+        async with fac() as holder:  # a change of the defaults holds the second node's row
+            await holder.execute(
+                select(NodeCliConsent).where(NodeCliConsent.node_id == second).with_for_update()
+            )
+            posting = asyncio.create_task(asyncio.to_thread(post))
+            granted = False
+            for _ in range(60):
+                await asyncio.sleep(0.25)
+                async with fac() as db:
+                    row = await db.get(NodeCliConsent, (first, consent.TELNET))
+                    granted = row is not None and row.binding is not None
+                if granted:
+                    break
+            assert granted and not posting.done()  # the first is committed, nothing is held
+        await asyncio.wait_for(posting, 15)
+    finally:
+        await engine.dispose()
+        await _lab_clean(settings)

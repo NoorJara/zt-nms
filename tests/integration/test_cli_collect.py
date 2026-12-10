@@ -1,6 +1,8 @@
 """collect_cli.py and anonymize_cli.py (tools/) against the simulated devices of zt-lab-cli."""
 
 import asyncio
+import shutil
+import subprocess
 from pathlib import Path
 
 import asyncssh
@@ -110,6 +112,24 @@ def test_nothing_is_sent_to_an_unknown_key_or_in_clear_text_by_default(
     assert not (tmp_path / "raw" / "version.txt").exists()
     saved = tmp_path / collect.KNOWN_HOSTS
     assert not saved.exists() or not saved.read_text()  # the unknown key was not accepted
+
+
+def test_ssh_takes_nothing_from_the_local_configuration(tmp_path: Path) -> None:
+    """``ssh -G`` prints what would apply: only the tool's saved keys can make a key trusted."""
+    ssh = shutil.which("ssh")
+    assert ssh
+    known = tmp_path / collect.KNOWN_HOSTS
+    argv = collect.ssh_argv(ssh, HOST, 22, "ztlab", known, 5)
+    assert argv[1:3] == ["-F", "/dev/null"]
+    shown = subprocess.run(  # noqa: S603 - the same fixed argv, only printed
+        [argv[0], "-G", *argv[1:]], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    settings = dict(line.split(" ", 1) for line in shown if " " in line)
+    assert settings["stricthostkeychecking"] in ("true", "yes")
+    assert settings["verifyhostkeydns"] in ("false", "no")
+    assert settings["userknownhostsfile"] == str(known)
+    assert settings["globalknownhostsfile"] == "/dev/null"
+    assert settings.get("knownhostscommand", "none") == "none"
 
 
 def test_collect_rejects_commands_outside_its_list() -> None:

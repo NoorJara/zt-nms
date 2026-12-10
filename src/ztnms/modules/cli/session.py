@@ -6,10 +6,12 @@ shows a configuration prompt the session is aborted (``CliRefusedError``): zt-nm
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 
 from ztnms.core.cli_spec import CliRefusedError, CliSpec, build_command, guard_line
 from ztnms.modules.cli.errors import CliAuthError, CliError
@@ -89,14 +91,14 @@ class CliSession:
         telnet: bool,
         wake: bool = False,
         on_prompt: Callable[[str], None] | None = None,
-        before_send: Callable[[], Awaitable[None]] | None = None,
+        before_send: Callable[[], AbstractAsyncContextManager[None]] | None = None,
     ) -> None:
         """Wait for the exec prompt. SSH is already authenticated; Telnet asks user and password.
 
         A serial line (SAFE console, ADR-094) says nothing until someone presses Enter: ``wake``
         sends one. ``on_prompt`` sees the text up to the exec prompt BEFORE anything else is sent
-        (it may raise to stop the session). ``before_send`` runs right before the user name or the
-        password is typed and raises to keep it here."""
+        (it may raise to stop the session). The user name and the password are typed INSIDE
+        ``before_send()``, which raises to keep them here."""
         sent_password = False
         if wake:
             await self.t.write(self.t.eol)
@@ -112,15 +114,16 @@ class CliSession:
             # asked again for either after the password went out: rejected, never sent twice
             if which == 3 or (which in (1, 2) and sent_password):
                 raise CliAuthError("autenticación rechazada")
-            if before_send is not None and (which == 1 or (which == 2 and telnet)):
-                await before_send()
-            if which == 2 and telnet:
-                self.sent_credentials = True
-                await self.t.write(username + self.t.eol)
-            elif which == 1:
-                self.sent_credentials = True
-                await self.t.write(password + self.t.eol)  # the only place the password is used
-                sent_password = True
+            if which == 1 or (which == 2 and telnet):
+                held = before_send() if before_send else contextlib.nullcontext()
+                # what authorizes it cannot change while held; 5 s bounds a stalled line
+                async with held, asyncio.timeout(5):
+                    self.sent_credentials = True
+                    if which == 2:
+                        await self.t.write(username + self.t.eol)
+                    else:
+                        await self.t.write(password + self.t.eol)  # the only use of it
+                        sent_password = True
         else:
             raise CliError("could not log in")
         for line in self.spec.session_setup:

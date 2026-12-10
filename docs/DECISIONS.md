@@ -2188,9 +2188,15 @@ dirección, método, línea y credencial.
 
 Adenda tras la revisión de Codex de `ca0d3c2` (2026-12-10, migración 0048):
 
-- **Se vuelve a comprobar en el momento de enviar.** Justo antes de la contraseña (en SSH, cuando la autenticación la pide)
-  se releen destino, credencial, autorización o clave aceptada; si algo cambió mientras la conexión esperaba, no se envía.
-  Si no se puede comprobar, tampoco.
+- **Se vuelve a comprobar en el momento de enviar, y no puede cambiar mientras sale.** Justo antes de la contraseña (en
+  SSH, cuando la autenticación la pide) se bloquean (`FOR SHARE NOWAIT`) las filas que la permiten —nodo, credencial y su
+  lista, clave aceptada o autorización, servidor de consolas—, se releen y el bloqueo se suelta apenas se escribe. Un cambio
+  confirmado antes se ve; uno posterior espera. No se espera ningún bloqueo teniendo otro tomado (sin interbloqueos): si
+  una fila se está escribiendo se reintenta unos 2 s y, si sigue, no se envía (`modules/cli/gate.py`). En SSH el bloqueo se
+  suelta después del envío porque `asyncssh` no cede el control entre pedir la contraseña y escribirla (hay una prueba que
+  lo verifica; revisarlo al subir de versión).
+- Cada autorización de un envío en lote se confirma en su propia transacción y sin bloquear el nodo, para no cruzarse con
+  un cambio de valores globales.
 - **Todo cambio de lo cubierto anula, también si se deshace:** nodo, servidor de consolas, sitio, valores por defecto y
   listas de credenciales (disparadores). Cada anulación o retiro sube una **revisión** que nunca baja, así una pantalla
   cargada antes no puede volver a conceder. Un operador de inventario que cambia las credenciales de un nodo Telnet obliga a
@@ -2199,9 +2205,9 @@ Adenda tras la revisión de Codex de `ca0d3c2` (2026-12-10, migración 0048):
   estaba preparada con la anterior no la envía.
 - La lista para autorizar en lote respeta la importación o selección, muestra la credencial y dice cuántos quedan.
 - `tools/collect_cli.py` (herramienta suelta, fuera de la auditoría del producto): SSH solo a una clave que el operador
-  guardó tras verificarla; Telnet solo con `--accept-cleartext-telnet`.
+  guardó tras verificarla, sin leer la configuración SSH local (`-F /dev/null`; un equipo antiguo que dependa de opciones
+  puestas allí dejará de conectar); Telnet solo con `--accept-cleartext-telnet`.
 
 Límites: una autorización no verifica nada; un recableado o una suplantación en la ruta siguen pudiendo recibir la
-contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). Un cambio confirmado en el mismo instante en que
-la contraseña ya se está escribiendo no la detiene. Los disparadores no dejan evento de auditoría propio (queda el cambio
+contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). Revocar no recupera una contraseña ya escrita. Los disparadores no dejan evento de auditoría propio (queda el cambio
 que los causó). **Al actualizar**, los nodos Telnet y las líneas SAFE dejan de leerse hasta autorizarlos.

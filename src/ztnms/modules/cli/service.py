@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
@@ -25,7 +26,7 @@ from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import Node, NodeComponent
 from ztnms.core.ssh_hostkeys import HostKeyCheck
-from ztnms.modules.cli import consent, hostkey_alerts, reach
+from ztnms.modules.cli import consent, gate, hostkey_alerts, reach
 from ztnms.modules.cli.access import (
     TELNET_NOT_AUTHORIZED,
     ClearTextNotAuthorizedError,
@@ -130,12 +131,7 @@ def _failure(opened: bool, exc: Exception) -> str:
     return "" if opened else reach.UNREACHABLE
 
 
-WITHDRAWN = (
-    "La autorización o la configuración cambió mientras la conexión esperaba: no se envió la "
-    "contraseña."
-)
-
-
+@contextlib.asynccontextmanager
 async def _still_allowed(
     factory: async_sessionmaker[AsyncSession],
     settings: Settings,
@@ -143,33 +139,35 @@ async def _still_allowed(
     host: str,
     used: CliAccess,
     fingerprint: str | None,
-) -> None:
-    """Read again, right before the password leaves, everything that allowed this session."""
-    try:
-        async with asyncio.timeout(10), factory() as db:
-            node = await db.get(Node, node_id)
-            if node is None or str(node.mgmt_ip) != host:
-                raise CliWithdrawnError(WITHDRAWN)
-            current = await resolve_accesses(db, SecretBox(settings.secret_key), node)
-            if _identity(used) not in [_identity(a) for a in current]:
-                raise CliWithdrawnError(WITHDRAWN)
-            if used.method == "telnet":
-                binding = await consent.current_binding(db, node, consent.TELNET)
-                if binding is None or not await consent.granted(
-                    db, node.id, consent.TELNET, binding
-                ):
-                    raise CliWithdrawnError(WITHDRAWN)
-            else:
-                check = await ssh_hostkeys.load_check(db, node)
-                if fingerprint not in check.trusted.get(used.port, {}):
-                    raise CliWithdrawnError(WITHDRAWN)
-    except CliWithdrawnError:
-        raise
-    except Exception as exc:  # when in doubt, the password stays here
-        log.warning("cli_recheck_failed", node_id=node_id, error=type(exc).__name__)
-        raise CliWithdrawnError(
-            "No se pudo comprobar que el envío sigue autorizado: no se envió la contraseña."
-        ) from None
+) -> AsyncIterator[None]:
+    """Right before the password leaves: read again everything that allowed this session, and keep
+    it from changing while the body writes."""
+
+    async def check(db: AsyncSession) -> None:
+        node = await db.get(Node, node_id)
+        if node is None or str(node.mgmt_ip) != host:
+            raise CliWithdrawnError(gate.WITHDRAWN)
+        current = await resolve_accesses(db, SecretBox(settings.secret_key), node)
+        if _identity(used) not in [_identity(a) for a in current]:
+            raise CliWithdrawnError(gate.WITHDRAWN)
+        if used.method == "telnet":
+            binding = await consent.current_binding(db, node, consent.TELNET)
+            if binding is None or not await consent.granted(db, node.id, consent.TELNET, binding):
+                raise CliWithdrawnError(gate.WITHDRAWN)
+        else:
+            trusted = (await ssh_hostkeys.load_check(db, node)).trusted.get(used.port, {})
+            if fingerprint not in trusted:
+                raise CliWithdrawnError(gate.WITHDRAWN)
+
+    async with gate.holding(
+        factory,
+        check,
+        node_id=node_id,
+        credential_ids=[i for i in (used.credential_id,) if i is not None],
+        consent_kind=consent.TELNET if used.method == "telnet" else None,
+        ssh_port=used.port if used.method == "ssh" else None,
+    ):
+        yield
 
 
 def _identity(access: CliAccess) -> tuple[object, ...]:
@@ -181,7 +179,7 @@ async def _open(
     settings: Settings,
     host: str,
     check: HostKeyCheck,
-    before_password: Callable[[str], Awaitable[None]],
+    before_password: Callable[[str], AbstractAsyncContextManager[None]],
 ) -> Transport:
     if access.method == "ssh":
         return await SshTransport.open(
@@ -293,15 +291,15 @@ async def execute(prep: Prepared, settings: Settings) -> tuple[list[CommandResul
             for candidate in accesses:
                 seen: list[str] = []  # the SSH key this attempt authenticated against
 
-                async def allowed(
+                def allowed(
                     fingerprint: str | None = None,
                     *,
                     used: CliAccess = candidate,
                     seen: list[str] = seen,
-                ) -> None:
+                ) -> AbstractAsyncContextManager[None]:
                     if fingerprint is not None:
                         seen.append(fingerprint)
-                    await _still_allowed(
+                    return _still_allowed(
                         prep.factory, settings, prep.node_id, host, used,
                         seen[-1] if seen else None,
                     )  # fmt: skip

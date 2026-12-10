@@ -26,7 +26,8 @@ import re
 import secrets
 import time
 import unicodedata
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -42,7 +43,7 @@ from ztnms.core.cli_spec import CliRefusedError, CliSpec
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.models import CliCredential, ConsoleServer, Node
-from ztnms.modules.cli import consent, hostkey_alerts, service
+from ztnms.modules.cli import consent, gate, hostkey_alerts, service
 from ztnms.modules.cli.access import credential_digest
 from ztnms.modules.cli.errors import (
     CliAuthError,
@@ -388,8 +389,9 @@ def _line_gate(
     server: ConsoleServer,
     safe: CliCredential,
     server_cred: CliCredential | None,
-) -> Callable[..., Awaitable[None]]:
-    """Reads again, right before a password goes down the line, what allowed this session."""
+) -> Callable[..., AbstractAsyncContextManager[None]]:
+    """Reads again, right before a password goes down the line, what allowed this session, and
+    keeps it from changing while it is written."""
     node_id, server_id, port = node.id, server.id, int(node.console_port or 0)
     binding = consent.safe_binding(node, server)
     credentials = [
@@ -400,36 +402,38 @@ def _line_gate(
     server_cred_id = server.credential_id
     seen: list[str] = []  # the console server's SSH key this session authenticated against
 
-    async def allowed(fingerprint: str | None = None) -> None:
+    async def check(db: AsyncSession) -> None:
+        now_node = await db.get(Node, node_id)
+        now_server = await db.get(ConsoleServer, server_id)
+        if (
+            now_node is None
+            or now_server is None
+            or consent.safe_binding(now_node, now_server) != binding
+            or now_server.credential_id != server_cred_id
+            or not await consent.granted(db, node_id, consent.SAFE, binding)
+        ):
+            raise CliWithdrawnError(gate.WITHDRAWN)
+        for cred_id, digest in credentials:
+            cred = await db.get(CliCredential, cred_id)
+            if cred is None or digest != credential_digest(cred.username, cred.secret_enc):
+                raise CliWithdrawnError(gate.WITHDRAWN)
+        if seen:
+            trusted = (await ssh_hostkeys.load_check(db, now_node)).trusted.get(port, {})
+            if seen[-1] not in trusted:
+                raise CliWithdrawnError(gate.WITHDRAWN)
+
+    def allowed(fingerprint: str | None = None) -> AbstractAsyncContextManager[None]:
         if fingerprint is not None:
             seen.append(fingerprint)
-        try:
-            async with asyncio.timeout(10), factory() as db:
-                now_node = await db.get(Node, node_id)
-                now_server = await db.get(ConsoleServer, server_id)
-                if (
-                    now_node is None
-                    or now_server is None
-                    or consent.safe_binding(now_node, now_server) != binding
-                    or now_server.credential_id != server_cred_id
-                    or not await consent.granted(db, node_id, consent.SAFE, binding)
-                ):
-                    raise CliWithdrawnError(service.WITHDRAWN)
-                for cred_id, digest in credentials:
-                    cred = await db.get(CliCredential, cred_id)
-                    if cred is None or digest != credential_digest(cred.username, cred.secret_enc):
-                        raise CliWithdrawnError(service.WITHDRAWN)
-                if seen:
-                    check = await ssh_hostkeys.load_check(db, now_node)
-                    if seen[-1] not in check.trusted.get(port, {}):
-                        raise CliWithdrawnError(service.WITHDRAWN)
-        except CliWithdrawnError:
-            raise
-        except Exception as exc:  # when in doubt, the password stays here
-            log.warning("console_recheck_failed", node_id=node_id, error=type(exc).__name__)
-            raise CliWithdrawnError(
-                "No se pudo comprobar que el envío sigue autorizado: no se envió la contraseña."
-            ) from None
+        return gate.holding(
+            factory,
+            check,
+            node_id=node_id,
+            credential_ids=[cred_id for cred_id, _ in credentials],
+            consent_kind=consent.SAFE,
+            server_id=server_id,
+            ssh_port=port if seen else None,
+        )
 
     return allowed
 
