@@ -69,6 +69,11 @@ async def grant(
 ) -> bool:  # fmt: skip
     """Record it only if nothing it covers changed since revision ``seen``. The database decides:
     a change that commits in between makes this write nothing."""
+    # The row's foreign key locks the node. Taking that first means waiting for an edit of the node
+    # while holding nothing it could need: the edit voids this same authorization (deadlock).
+    await db.execute(
+        select(Node.id).where(Node.id == node_id).with_for_update(read=True, key_share=True)
+    )
     stmt = insert(NodeCliConsent).values(
         node_id=node_id, kind=kind, rev=seen, binding=binding, user_id=user_id,
         username=username[:64], at=func.now(),

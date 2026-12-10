@@ -233,6 +233,7 @@ En una actualización `install.sh`:
   después la dirección, el puerto, la línea o las credenciales vuelve a pedirla) («CLI › Identidad SSH», sección «Telnet y consola
   SAFE por autorizar», en lote; o la ficha CLI del nodo). Si había una transición SSH activa, esos nodos pasan a «CLI pendiente
   de verificar».
+  La migración 0049 agrega la compuerta de envío (`cli_send_gate`, vacía); no cambia datos.
 - **Identidad SSH de los equipos (auditoría #1, ADR-050; simplificada por ADR-070): migración 0028 (`make migrate`; tabla `ssh_host_key`).** zt-nms **no envía credenciales a un equipo cuya
   clave SSH no haya aceptado una persona**. Desde ADR-070 la aceptación es la habitual de la primera conexión (**«Confiar y continuar»**), sin teclear huellas. Qué pasa al actualizar:
   1. El SNMP de todos los nodos sigue igual. El CLI (consola, ítems por comando, LLDP) de los nodos SSH **queda «CLI pendiente de verificar»** hasta que se acepte su clave;

@@ -923,6 +923,14 @@ class NodeCliReach(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when the attempt started
 
 
+class CliSendGate(Base):
+    """Always empty: a table lock on it orders password sends against configuration changes."""
+
+    __tablename__ = "cli_send_gate"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
 class NodeCliConsent(Base):
     """An admin's authorization to send a node's password over a route that cannot verify who gets
     it (ADR-111): Telnet, or a SAFE serial line. ``binding`` is what was authorized; database

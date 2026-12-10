@@ -2211,3 +2211,16 @@ Adenda tras la revisión de Codex de `ca0d3c2` (2026-12-10, migración 0048):
 Límites: una autorización no verifica nada; un recableado o una suplantación en la ruta siguen pudiendo recibir la
 contraseña (en SAFE no se envían comandos si el prompt es de otro equipo). Revocar no recupera una contraseña ya escrita. Los disparadores no dejan evento de auditoría propio (queda el cambio
 que los causó). **Al actualizar**, los nodos Telnet y las líneas SAFE dejan de leerse hasta autorizarlos.
+
+### Adenda (2026-12-10): lo que todavía no existe también espera (migración 0049)
+
+Codex (sobre `d939461`) mostró que un bloqueo de fila no frena un `INSERT`: un puerto global nuevo o una lista de
+credenciales de mayor precedencia podían cambiar el destino mientras salía la contraseña.
+
+- `cli_send_gate`: tabla siempre vacía usada solo como bloqueo. Las escrituras de `cli_credential_link` y de los ajustes
+  `cli.default*` la toman en `ROW EXCLUSIVE` (compatibles entre sí) mediante disparadores; el envío la toma en `SHARE
+  NOWAIT` mientras escribe la contraseña. Se descartó bloquear `app_setting` entera: la comparten latidos y contadores
+  (una importación de MIBs habría impedido conectar).
+- El envío bloquea además el sitio del nodo (método y puerto heredados).
+- Autorizar toma primero el bloqueo de clave del nodo: así espera a una edición en curso sin tener nada que esa edición
+  necesite (interbloqueo de la primera confirmación SAFE).

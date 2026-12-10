@@ -1,7 +1,9 @@
 """Keeps what allows a password to be sent from changing while it is being written (ADR-111).
 
 The rows that grant it are locked FOR SHARE, checked, and held only for the write: a change that
-committed before is seen, and one that comes after waits until the password has left. The locks are
+committed before is seen, and one that comes after waits until the password has left. A new row has
+nothing to lock, so writers of credential lists and of the default settings also pass through
+``cli_send_gate`` (migration 0049), which is held in SHARE here. The locks are
 taken with NOWAIT, so this side never waits holding anything and cannot be part of a deadlock."""
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ import contextlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,6 +23,7 @@ from ztnms.core.models import (
     ConsoleServer,
     Node,
     NodeCliConsent,
+    Site,
     SshHostKey,
 )
 from ztnms.modules.cli.errors import CliWithdrawnError
@@ -44,7 +47,10 @@ async def _lock(
     ssh_port: int | None,
 ) -> None:
     share = {"read": True, "nowait": True}
-    await db.get(Node, node_id, with_for_update=share)
+    await db.execute(text("LOCK TABLE cli_send_gate IN SHARE MODE NOWAIT"))
+    node = await db.get(Node, node_id, with_for_update=share)
+    if node is not None:  # the method and port it may inherit
+        await db.get(Site, node.site_id, with_for_update=share)
     if server_id is not None:
         await db.get(ConsoleServer, server_id, with_for_update=share)
     for cred_id in sorted(set(credential_ids)):
@@ -111,4 +117,4 @@ async def holding(
     try:
         yield
     finally:
-        await db.close()  # ends the transaction: the locks go
+        await asyncio.shield(db.close())  # ends the transaction: the locks go

@@ -477,11 +477,93 @@ async def test_a_row_being_written_means_no_password_and_no_waiting_with_locks(
         with pytest.raises(CliWithdrawnError, match="No se pudo comprobar"):
             async with gate_():
                 pytest.fail("sent while the node was being edited")
-        entered = asyncio.create_task(gate_().__aenter__())
+        attempt = gate_()
+        entered = asyncio.create_task(attempt.__aenter__())
         await asyncio.sleep(0.5)
         assert not entered.done()
     # the editor is gone: the retry goes on
     await asyncio.wait_for(entered, 5)
+    await attempt.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize("change", ["default_port", "higher_list", "site_port"])
+async def test_a_new_inherited_value_waits_until_the_password_has_left(
+    change: str,
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    """Review of d939461: what did not exist yet had no row to lock."""
+    nid, site_id = await _telnet_node(fac, settings)
+    async with fac() as db:
+        node = await db.get(Node, nid)
+        assert node is not None
+        own = await pool.chain(db, "node", nid)
+        before = await pool.chain(db, "default")
+        await pool.set_chain(db, "node", nid, [])
+        await pool.set_chain(db, "default", 0, own)
+        await db.flush()
+        await cli_lab.authorize(db, node)
+        used = (await access.resolve_accesses(db, SecretBox(settings.secret_key), node))[0]
+        host = str(node.mgmt_ip)
+        await db.commit()
+
+    async def writer() -> None:
+        async with fac() as db:
+            if change == "default_port":
+                db.add(AppSetting(key="cli.default_port_telnet", value=2323))
+            elif change == "higher_list":
+                await pool.set_chain(db, "node", nid, own)
+            else:
+                site = await db.get(Site, site_id)
+                assert site is not None
+                site.cli_port = 2323
+            await db.commit()
+
+    async def other_settings() -> None:  # heartbeats and counters never wait
+        async with fac() as db:
+            db.add(AppSetting(key="poller.load.gate-test", value=1))
+            await db.flush()
+            await db.rollback()
+
+    try:
+        async with service._still_allowed(fac, settings, nid, host, used, None):
+            changing = asyncio.create_task(writer())
+            done, _pending = await asyncio.wait({changing}, timeout=1.0)
+            assert not done
+            await asyncio.wait_for(other_settings(), 2)
+        await asyncio.wait_for(changing, 5)
+    finally:
+        async with fac() as db:
+            row = await db.get(AppSetting, "cli.default_port_telnet")
+            if row is not None:
+                await db.delete(row)
+            await pool.set_chain(db, "default", 0, before)
+            await db.commit()
+
+
+async def test_authorizing_while_the_node_is_edited_does_not_deadlock(
+    fac: async_sessionmaker[AsyncSession],  # noqa: F811
+    settings: Settings,
+) -> None:
+    nid, _ = await _telnet_node(fac, settings)
+    async with fac() as db:  # a node nobody ever authorized: no row yet
+        await db.execute(delete(NodeCliConsent).where(NodeCliConsent.node_id == nid))
+        await db.commit()
+
+    async def authorize() -> bool:
+        async with fac() as db:
+            ok = await consent.grant(db, nid, consent.TELNET, {"a": 1}, None, "adm", seen=0)
+            await db.commit()
+            return ok
+
+    async with fac() as editor:
+        node = await editor.get(Node, nid, with_for_update=True)
+        assert node is not None
+        granting = asyncio.create_task(authorize())
+        await asyncio.sleep(0.5)
+        node.cli_port = 2323  # voids the authorization, in the same table
+        await asyncio.wait_for(editor.commit(), 5)
+    assert await asyncio.wait_for(granting, 5) is False
 
 
 async def test_over_ssh_the_lock_is_released_only_after_the_password_is_written(
