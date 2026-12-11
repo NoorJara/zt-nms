@@ -47,27 +47,42 @@ Al terminar muestra la URL, por ejemplo `http://10.0.0.20:8480/`.
 > pueden descifrar las credenciales SNMP/CLI guardadas en la base.
 
 ## 3. Primer ingreso
-1. Abra `http://<servidor>:8480/` e ingrese con el administrador. Se pedirá cambiar la contraseña.
-2. **Usuarios** → cree usuarios con rol `admin`, `operador` o `lectura` (cada uno recibe una contraseña temporal).
-3. **Documentos** → suba manuales o runbooks (PDF, Word `.docx`, OpenDocument `.odt`, HTML, texto y ayuda
-   compilada `.chm`; máx. `ZTNMS_DOCS_MAX_MB`, 200 MB por defecto) indicando a qué equipo aplican (vendor,
-   familia, modelo, versión de software) y el tipo (configuración, alarmas, troubleshooting…). El texto se
-   extrae en segundo plano página por página; los PDF escaneados pasan por **OCR** (sin internet).
-   **Buscar en los documentos** devuelve documento y página, filtrando por esos datos; desde la ficha de un
-   nodo, *Manuales para este equipo* abre la búsqueda ya filtrada.
-4. **MIBs** → busque un OID o un nombre (`1.3.6.1.2.1.2.2.1.8.3`, `IF-MIB::ifOperStatus.3`). Las MIBs estándar
-   vienen incluidas; las de los fabricantes se cargan una vez por instalación (sección 3.1).
-5. **Credenciales SNMP** (admin) → cree un perfil v2c (comunidad) o v3 (usuario, nivel, SHA/SHA-2, AES) y
-   márquelo como **perfil por defecto**. Los secretos se guardan cifrados y no se vuelven a mostrar.
-6. **Sitios** → cree sitios; cada sitio puede tener su propio perfil SNMP (para migrar un sitio de v2c a v3
-   basta con cambiar su perfil y usar *Re-identificar* en sus nodos).
-7. **Agregar nodo** → IP, sitio, rol y (opcional) perfil propio; *Probar credenciales* antes de guardar. El nodo
-   se identifica al guardarlo (vendor, familia, modelo, versión). Si no responde se guarda igual con el motivo.
-8. **Auditoría** (admin) → quién hizo qué: ingresos, altas, cambios y bajas con el antes/después (sin
-   secretos); filtros y exportación CSV. Nadie puede editarla ni borrarla desde la web; se conservan
-   `ZTNMS_AUDIT_RETENTION_DAYS` días (365).
-9. **Respaldos** (admin) → estado del respaldo diario, últimas ejecuciones y *Respaldar ahora* (sección 6).
-10. **Acerca de** → versión, módulos activos, estado de migraciones e historial de versiones.
+Los nombres de abajo son los del menú lateral.
+
+1. Abra `http://<servidor>:8480/` (o la dirección HTTPS de su proxy) e ingrese con el administrador. Se pedirá cambiar
+   la contraseña.
+2. **Sistema → Usuarios** → cree usuarios con rol `admin`, `operador` o `lectura` (cada uno recibe una contraseña
+   temporal).
+3. **Inventario → Credenciales → SNMP** → cree un perfil v2c (comunidad) o v3 y elíjalo en *Perfil por defecto*. Los
+   secretos se guardan cifrados y no se vuelven a mostrar. *Probar credenciales* comprueba el perfil contra una IP.
+4. **Inventario → Agregar nodo** → IP de gestión, **sitio** y, si hace falta, rol, tipo de nodo y credencial propia.
+   - El sitio se escribe por su nemónico: si no existe, se crea con el nodo. No hay un alta de sitios aparte.
+   - En *Qué monitorear* deje **Descubrir y elegir después** para los primeros equipos: nada se consulta
+     periódicamente hasta que usted lo confirme.
+   - *Agregar e incorporar* identifica el equipo (vendor, familia, modelo, versión). Si no responde se guarda igual,
+     con el motivo.
+5. **Ficha del nodo** (*Inventario → Nodos* → el nodo) → compruebe la identificación; *↻ Re-descubrir* repite el
+   descubrimiento. En *Abrir catálogo* marque lo que quiere monitorear, pulse *Revisar selección* y confirme. Los datos
+   aparecen en *Ver datos recolectados*.
+6. **Varios nodos:** *Inventario → Importar* (CSV o Excel; la pantalla describe las columnas y ofrece la plantilla),
+   con vista previa antes de crear nada y la pantalla *Elegir qué monitorear* al terminar el descubrimiento.
+7. **SSH/Telnet** (necesario para la topología LLDP; la CLI es de solo lectura):
+   - Credenciales en *Inventario → Credenciales → SSH/Telnet*. El método y el puerto se configuran por sitio o nodo (ficha →
+     *Acceso CLI y consola de solo lectura*) o para muchos a la vez en *Credenciales → Asignar a nodos*.
+   - **SSH:** no se envían credenciales hasta aceptar la clave del equipo: en la página CLI del nodo, *Leer la clave del
+     equipo ahora* → *Confiar y continuar*; en lote, *Operación → CLI → Identidad SSH de los equipos*.
+   - **Telnet** viaja en texto plano: cada nodo requiere la autorización de un administrador (*Autorizar Telnet en este
+     nodo*, o en lote en la misma pantalla de identidad).
+8. **MIBs de los fabricantes** → sección 3.1. Las estándar vienen incluidas; en **Operación → MIBs** se busca un OID o un
+   nombre (`1.3.6.1.2.1.2.2.1.8.3`, `IF-MIB::ifOperStatus.3`).
+9. **Documentos** (*IA / ML → Documentos (RAG)*; sin el módulo `ai`, *Operación → Documentos*) → suba manuales o
+   runbooks (PDF, Word `.docx`, OpenDocument `.odt`, HTML, texto y ayuda compilada `.chm`; máx. `ZTNMS_DOCS_MAX_MB`,
+   200 MB por defecto) indicando a qué equipo aplican y su tipo. El texto se extrae en segundo plano; los PDF
+   escaneados pasan por **OCR**, sin internet. Desde la ficha de un nodo, *Manuales para este equipo* abre la búsqueda
+   ya filtrada.
+10. **Sistema → Respaldos** (estado del respaldo diario y *Respaldar ahora*, sección 6), **Sistema → Auditoría** (quién
+    hizo qué, sin secretos; se conserva `ZTNMS_AUDIT_RETENTION_DAYS` días, 365), **Sistema → Salud** y **Sistema →
+    Acerca de** (versión, módulos activos y estado de migraciones).
 11. Salud para monitoreo externo: `GET /health` (vivo) y `GET /health/ready` (BD y migraciones al día).
 
 ### 3.1 Cargar las MIBs de los fabricantes (una vez por instalación)
@@ -76,7 +91,7 @@ MPLS-*-STD, PW-STD, BRIDGE…). Las de cada fabricante (Huawei, Cisco, Raisecom,
 **no se distribuyen** con el producto (licencia): se importan en cada servidor.
 
 1. Consiga los paquetes de MIBs del fabricante (portal de soporte; suelen venir en un ZIP).
-2. Opción A — **subir en la web**: *MIBs* → *Importar MIBs* → elija el ZIP o varios archivos (máx.
+2. Opción A — **subir en la web**: *Operación → MIBs* → *Importar MIBs* → elija el ZIP o varios archivos (máx.
    `ZTNMS_MIBDB_MAX_UPLOAD_MB`, 200 MB).
    Opción B — **carpeta del servidor** (paquetes grandes): copie las MIBs en `/opt/zt-nms/mibs-import/<carpeta>/`
    (se ve como `/import` dentro de los contenedores, solo lectura; otra ruta con `ZTNMS_MIBS_IMPORT_DIR`) y
