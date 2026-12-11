@@ -7,6 +7,14 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## PENDIENTE PARA LA PRÓXIMA VERSIÓN (anotado el 2026-12-11)
+
+- **Pantalla «Agregar nodo»** (`modules/discovery/templates/new_node.html`, opción «Descubrir y elegir después»): dice
+  «Nada se consulta periódicamente hasta que usted lo confirme» y es falso. El estado del nodo se consulta por SNMP cada
+  `ZTNMS_STATUS_CHECK_S` (300 s, `modules/discovery/status.py`) y los vecinos LLDP pueden refrescarse
+  (`modules/topology/worker.py`). Hallado por Codex al revisar `INSTALL.md`; presente en `v0.19.0`. El usuario pidió
+  solo anotarlo. `docs/INSTALL.md` ya lo describe bien.
+
 ## VERSIÓN `v0.19.0` (2026-12-10, tag sobre `810ae60`; sin push, sin instalar en producción)
 
 Autorizada por el usuario. Respecto de `c3d4c90` (revisado por Codex) solo cambia el número de versión.

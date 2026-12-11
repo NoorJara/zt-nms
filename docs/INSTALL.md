@@ -47,39 +47,55 @@ Al terminar muestra la URL, por ejemplo `http://10.0.0.20:8480/`.
 > pueden descifrar las credenciales SNMP/CLI guardadas en la base.
 
 ## 3. Primer ingreso
-Los nombres de abajo son los del menú lateral.
+Los nombres de abajo son los del menú lateral. *Credenciales*, *Usuarios*, *Auditoría* y *Respaldos* solo los ve un
+`admin`; agregar e importar nodos pide al menos `operador`.
 
-1. Abra `http://<servidor>:8480/` (o la dirección HTTPS de su proxy) e ingrese con el administrador. Se pedirá cambiar
-   la contraseña.
-2. **Sistema → Usuarios** → cree usuarios con rol `admin`, `operador` o `lectura` (cada uno recibe una contraseña
-   temporal).
+**Antes de ingresar y de cargar datos reales:**
+
+- La web de fábrica habla **HTTP sin cifrar** y escucha en todas las interfaces: la contraseña viaja en claro. Configure
+  antes el proxy HTTPS o la interfaz de gestión (sección «Acceso web»).
+- El mapa de fábrica pide las imágenes a OpenStreetMap, que ve qué zona mira el operador. En `.env`, deje
+  `ZTNMS_MAP_TILE_URL=` vacío (o apunte a un servidor propio) y aplique con `docker compose -p zt-nms up -d`.
+
+1. Abra la dirección que mostró el instalador (`http://<servidor>:<puerto>/`, 8480 de fábrica, o la dirección HTTPS de
+   su proxy) e ingrese con el administrador. Se pedirá cambiar la contraseña.
+2. **Sistema → Usuarios** → cree usuarios con rol `admin`, `operador` o `lectura`. La contraseña temporal se muestra
+   **una sola vez**: entréguela por un canal seguro; el usuario la cambia al ingresar.
 3. **Inventario → Credenciales → SNMP** → cree un perfil v2c (comunidad) o v3 y elíjalo en *Perfil por defecto*. Los
    secretos se guardan cifrados y no se vuelven a mostrar. *Probar credenciales* comprueba el perfil contra una IP.
 4. **Inventario → Agregar nodo** → IP de gestión, **sitio** y, si hace falta, rol, tipo de nodo y credencial propia.
    - El sitio se escribe por su nemónico: si no existe, se crea con el nodo. No hay un alta de sitios aparte.
-   - En *Qué monitorear* deje **Descubrir y elegir después** para los primeros equipos: nada se consulta
-     periódicamente hasta que usted lo confirme.
+   - En *Qué monitorear* deje **Descubrir y elegir después** para los primeros equipos: no se recolectan métricas hasta
+     que usted las confirme. **Eso no deja al equipo sin consultas:** zt-nms comprueba por SNMP que responda cada 5
+     minutos (`ZTNMS_STATUS_CHECK_S`) y, si hay acceso CLI y la política lo permite, repite la lectura de vecinos LLDP
+     (cada 12 horas de fábrica).
    - *Agregar e incorporar* identifica el equipo (vendor, familia, modelo, versión). Si no responde se guarda igual,
      con el motivo.
-5. **Ficha del nodo** (*Inventario → Nodos* → el nodo) → compruebe la identificación; *↻ Re-descubrir* repite el
-   descubrimiento. En *Abrir catálogo* marque lo que quiere monitorear, pulse *Revisar selección* y confirme. Los datos
-   aparecen en *Ver datos recolectados*.
+5. **Ficha del nodo** (*Inventario → Nodos* → el nodo; al agregarlo se llega al catálogo) → espere a que termine el
+   descubrimiento y compruebe la identificación; si una etapa falla, la ficha muestra el motivo y *↻ Re-descubrir* la
+   repite. En el catálogo (*Abrir catálogo*, cuando ya hay ítems) marque lo que quiere monitorear, pulse *Revisar
+   selección* y luego *Activar monitoreo de N ítems*. Las muestras aparecen en *Ver datos recolectados* cuando se
+   recolectan.
 6. **Varios nodos:** *Inventario → Importar* (CSV o Excel; la pantalla describe las columnas y ofrece la plantilla),
-   con vista previa antes de crear nada y la pantalla *Elegir qué monitorear* al terminar el descubrimiento.
+   con vista previa antes de crear nada. En la vista previa elija **Importar y descubrir**: la pantalla del avance
+   enlaza a *Elegir qué monitorear* (espere a que el lote termine). *Solo crear los nodos* no descubre ni ofrece esa
+   pantalla.
 7. **SSH/Telnet** (necesario para la topología LLDP; la CLI es de solo lectura):
    - Credenciales en *Inventario → Credenciales → SSH/Telnet*. El método y el puerto se configuran por sitio o nodo (ficha →
      *Acceso CLI y consola de solo lectura*) o para muchos a la vez en *Credenciales → Asignar a nodos*.
-   - **SSH:** no se envían credenciales hasta aceptar la clave del equipo: en la página CLI del nodo, *Leer la clave del
-     equipo ahora* → *Confiar y continuar*; en lote, *Operación → CLI → Identidad SSH de los equipos*.
-   - **Telnet** viaja en texto plano: cada nodo requiere la autorización de un administrador (*Autorizar Telnet en este
-     nodo*, o en lote en la misma pantalla de identidad).
+   - **SSH:** no se envían credenciales hasta que un **administrador** acepta la clave del equipo: en la página CLI del
+     nodo, *Leer la clave del equipo ahora* → *Confiar y continuar*; en lote, *Operación → CLI → Identidad SSH de los
+     equipos*. **Antes de aceptar, compare la huella SHA256 con una fuente independiente** (por ejemplo, la consola del
+     propio equipo o su inventario), también en lote.
+   - **Telnet** no cifra ni permite verificar al equipo: úselo solo en una red de gestión aislada. Cada nodo requiere la
+     autorización de un administrador (*Autorizar Telnet en este nodo*, o en lote en la misma pantalla de identidad).
 8. **MIBs de los fabricantes** → sección 3.1. Las estándar vienen incluidas; en **Operación → MIBs** se busca un OID o un
    nombre (`1.3.6.1.2.1.2.2.1.8.3`, `IF-MIB::ifOperStatus.3`).
 9. **Documentos** (*IA / ML → Documentos (RAG)*; sin el módulo `ai`, *Operación → Documentos*) → suba manuales o
    runbooks (PDF, Word `.docx`, OpenDocument `.odt`, HTML, texto y ayuda compilada `.chm`; máx. `ZTNMS_DOCS_MAX_MB`,
    200 MB por defecto) indicando a qué equipo aplican y su tipo. El texto se extrae en segundo plano; los PDF
    escaneados pasan por **OCR**, sin internet. Desde la ficha de un nodo, *Manuales para este equipo* abre la búsqueda
-   ya filtrada.
+   ya filtrada (el enlace aparece cuando el nodo tiene fabricante identificado).
 10. **Sistema → Respaldos** (estado del respaldo diario y *Respaldar ahora*, sección 6), **Sistema → Auditoría** (quién
     hizo qué, sin secretos; se conserva `ZTNMS_AUDIT_RETENTION_DAYS` días, 365), **Sistema → Salud** y **Sistema →
     Acerca de** (versión, módulos activos y estado de migraciones).
