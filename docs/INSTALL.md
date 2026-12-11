@@ -71,8 +71,9 @@ Los nombres de abajo son los del menú lateral. *Credenciales*, *Usuarios*, *Aud
      que usted las confirme. **Eso no deja al equipo sin consultas:**
      - si tiene un perfil SNMP aplicable y el recolector todavía no lo cubre, se comprueba que responda cada 5 minutos
        (`ZTNMS_STATUS_CHECK_S`);
-     - se **redescubre** completo cada 24 horas de fábrica (`ZTNMS_REDISCOVERY_INTERVAL_S`, `0` = solo a pedido; la
-       política puede fijar otro intervalo y la ventana horaria);
+     - se **redescubre** completo cada 24 horas de fábrica (`ZTNMS_REDISCOVERY_INTERVAL_S`). Una política que fije un
+       intervalo prevalece, también si esa variable es `0`; la política puede fijar además la ventana horaria. Si el
+       primer descubrimiento no llegó a registrarse no hay reintento automático: use *↻ Re-descubrir* en la ficha;
      - con acceso CLI y si la política lo permite, se vuelven a leer los vecinos LLDP (cada 12 horas de fábrica).
    - *Agregar e incorporar* identifica el equipo (vendor, familia, modelo, versión). Si no responde se guarda igual,
      con el motivo.

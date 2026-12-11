@@ -16,6 +16,13 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
   (`modules/topology/worker.py`). Hallado por Codex al revisar `INSTALL.md`; presente en `v0.19.0`. El usuario pidió
   solo anotarlo. `docs/INSTALL.md` ya lo describe bien.
 
+## DOCUMENTACIÓN posterior a `v0.19.0` (2026-12-11, solo texto)
+
+`docs/INSTALL.md`, «Primer ingreso»: reescrito y corregido tras tres revisiones de Codex (`0b7f62b`, `dff2422`,
+`034b07c`). Las dos últimas frases sobre el redescubrimiento (política frente a `0`; sin reintento si el primero no quedó
+registrado) se añadieron después, **sin revisión de Codex**, por decisión del usuario. El paquete `0.19.0` conserva el
+texto anterior.
+
 ## VERSIÓN `v0.19.0` (2026-12-10, tag sobre `810ae60`; sin push, sin instalar en producción)
 
 Autorizada por el usuario. Respecto de `c3d4c90` (revisado por Codex) solo cambia el número de versión.
