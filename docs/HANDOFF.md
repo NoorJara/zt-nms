@@ -11,7 +11,8 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 
 - **Pantalla «Agregar nodo»** (`modules/discovery/templates/new_node.html`, opción «Descubrir y elegir después»): dice
   «Nada se consulta periódicamente hasta que usted lo confirme» y es falso. El estado del nodo se consulta por SNMP cada
-  `ZTNMS_STATUS_CHECK_S` (300 s, `modules/discovery/status.py`) y los vecinos LLDP pueden refrescarse
+  `ZTNMS_STATUS_CHECK_S` (300 s, `modules/discovery/status.py`, si tiene perfil y el recolector no lo cubre), el nodo se
+  redescubre cada 24 h de fábrica (`core/pipeline.py`) y los vecinos LLDP pueden refrescarse
   (`modules/topology/worker.py`). Hallado por Codex al revisar `INSTALL.md`; presente en `v0.19.0`. El usuario pidió
   solo anotarlo. `docs/INSTALL.md` ya lo describe bien.
 
