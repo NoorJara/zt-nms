@@ -7,6 +7,25 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## RONDA EXTRA: `c3d4c90` (2026-12-10, base `a861587`, sin migración nueva)
+
+Autorizada por el usuario para que las conexiones SSH no lean configuración local. Sin tag, push ni versión oficial.
+
+- `make test`: 1863 pasadas, 0 fallidas, 9 omitidas. Instalación limpia, actualización desde 0.18.0 y desde rc.2, proxy
+  y bind: PASS (`dist/proofs/ux/lote40/`). Las tres pruebas nuevas fallan sin la corrección.
+- `:8480` y `:8501` en `c3d4c90`, sanos. Respaldo previo: `backups/pre-c3d4c90-20261210.dump`.
+
+**Codex (estático): el hallazgo de la contraseña SSH queda CERRADO, sin bloqueantes de código; laboratorio sí;
+producción y equipos reales sí en el alcance revisado, a condición de registrar la evidencia de ejecución sobre la
+versión exacta** (la de arriba, posterior a su informe). Equipos reales: con SSH directo desde zt-nms al equipo.
+
+- Garantía comprobada: la contraseña llega hasta el socket con el bloqueo tomado; el sistema operativo puede
+  transmitirla o retransmitirla después.
+- Mejoras abiertas: POP obsoleto en una importación que esperó la cola (afecta también solo SNMP); mensaje y
+  `sent_credentials` inexactos tras un envío parcial (afecta además la reserva de línea de consola).
+
+Pendiente del usuario: autorizar el tag `v0.19.0` y la versión oficial.
+
 ## RONDA CORTA: `a861587` (2026-12-10, base `0407d9e`, sin migración nueva)
 
 Autorizada por el usuario solo para los dos bloqueantes de `0407d9e`. Sin tag, push ni versión oficial.
