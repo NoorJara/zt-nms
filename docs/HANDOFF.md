@@ -16,6 +16,17 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
   (`modules/topology/worker.py`). Hallado por Codex al revisar `INSTALL.md`; presente en `v0.19.0`. El usuario pidió
   solo anotarlo. `docs/INSTALL.md` ya lo describe bien.
 
+- **No hay forma de marcar un perfil SNMP «para traps» desde la web** (`use_for_traps` existe en el modelo y en
+  `core/inventory.py`, pero ningún formulario lo expone; `modules/alerting/trapd.py` rechaza el resto). En `v0.19.0` los
+  traps quedan rechazados salvo que se cambie el dato en la base. Hallado el 2026-12-11 al armar el escenario de
+  demostración; `INSTALL.md` y la pantalla de traps lo mencionan como si existiera.
+
+## ESCENARIO DE DEMOSTRACIÓN `zt-showcase` (2026-12-11, solo laboratorio)
+
+Compose y guiones en `dist/showcase/` (fuera de git; acceso en `acceso.txt`), web `http://192.168.0.222:8502`, imagen
+`zt-nms:0.19.0`, equipos simulados y grafo ficticio. Usa `ollama-general` (solo consultas) por pedido del usuario. Marca
+de traps puesta directamente en la base. Bajar: `docker compose -p zt-showcase down` (sin `-v` para conservar datos).
+
 ## DOCUMENTACIÓN posterior a `v0.19.0` (2026-12-11, solo texto)
 
 `docs/INSTALL.md`, «Primer ingreso»: reescrito y corregido tras tres revisiones de Codex (`0b7f62b`, `dff2422`,
