@@ -138,6 +138,8 @@ def _credential_fields(form: dict[str, str]) -> dict[str, Any]:
         "priv_protocol": _opt_enum(inv.PrivProtocol, form.get("priv_protocol")),
         "priv_key": form.get("priv_key") or None,
         "context_name": form.get("context_name", ""),
+        # checkbox: absent means unmarked, so the form must always show the stored value
+        "use_for_traps": form.get("use_for_traps") == "1",
     }
 
 

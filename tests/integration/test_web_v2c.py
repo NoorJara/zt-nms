@@ -139,3 +139,46 @@ def test_add_node_with_a_profile_created_in_the_credential_dialog(settings: Sett
                 await engine.dispose()
 
         run(drop())
+
+
+def test_the_trap_mark_is_set_kept_and_removed_from_the_profile_form(settings: Settings) -> None:
+    admin = make_user(settings, UserRole.ADMIN, tag="v2ctrap")
+    name = "v2c-172.31.10.252-trap"
+    run(_pre_clean(settings))
+
+    async def stored() -> tuple[int, bool]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                cred = (
+                    await db.execute(select(SnmpCredential).where(SnmpCredential.name == name))
+                ).scalar_one()
+                return cred.id, cred.use_for_traps
+        finally:
+            await engine.dispose()
+
+    try:
+        with client_for(settings, MODULES) as client:
+            csrf = login(client, admin)
+            data = {"name": name, "version": "v2c", "community": "zt-trap-form", "csrf_token": csrf}
+            r = client.post("/inventory/credentials", data={**data, "use_for_traps": "1"})
+            assert r.status_code == 303, r.text
+            cred_id, marked = run(stored())
+            assert marked
+            page = client.get(f"/inventory/credentials/{cred_id}").text
+            assert 'name="use_for_traps" value="1" checked' in page
+            assert "para traps</span>" in page
+            # editing resends the checked box: the mark and the stored community survive
+            edit = {**data, "id": str(cred_id), "community": ""}
+            r = client.post("/inventory/credentials", data={**edit, "use_for_traps": "1"})
+            assert r.status_code == 303
+            assert run(stored())[1]
+            r = client.post("/inventory/credentials", data=edit)
+            assert r.status_code == 303
+            assert not run(stored())[1]
+            page = client.get(f"/inventory/credentials/{cred_id}").text
+            assert 'name="use_for_traps" value="1" checked' not in page
+            assert "para traps</span>" not in page
+    finally:
+        run(_pre_clean(settings))
+        cleanup(settings)
