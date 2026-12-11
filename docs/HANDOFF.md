@@ -7,6 +7,20 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## VERSIÓN `v0.19.0` (2026-12-10, tag sobre `810ae60`; sin push, sin instalar en producción)
+
+Autorizada por el usuario. Respecto de `c3d4c90` (revisado por Codex) solo cambia el número de versión.
+
+- `make test`: 1863 pasadas, 0 fallidas, 9 omitidas.
+- Con el paquete oficial: instalación limpia (con respaldo y restauración), actualización desde 0.18.0 y desde
+  0.19.0-rc.2, proxy HTTPS y bind: PASS (`dist/proofs/ux/lote41/`).
+- Paquetes: `dist/zt-nms-0.19.0-offline.tar.gz` y `dist/zt-nms-fuente-0.19.0.tar.gz`, cada uno con su `.sha256`.
+- El `.sha256` del paquete offline nombra `dist/...` (igual que en versiones anteriores): `sha256sum -c` se ejecuta desde
+  el directorio que contiene `dist/`; en un servidor con los dos archivos juntos falla. Sin corregir.
+- Sin probar en equipos reales. Migraciones nuevas desde 0.18.0: aplican con `install.sh` (probado en la actualización).
+- Abiertas (mejoras según Codex): POP obsoleto en una importación que esperó la cola; mensaje y `sent_credentials`
+  inexactos tras un envío parcial.
+
 ## RONDA EXTRA: `c3d4c90` (2026-12-10, base `a861587`, sin migración nueva)
 
 Autorizada por el usuario para que las conexiones SSH no lean configuración local. Sin tag, push ni versión oficial.
