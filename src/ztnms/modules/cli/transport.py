@@ -44,7 +44,9 @@ async def _verify_identity(
     wanted = check.key_types(port)
     try:
         key = await asyncio.wait_for(
-            asyncssh.get_server_host_key(host, port, server_host_key_algs=wanted or ()),
+            asyncssh.get_server_host_key(
+                host, port, server_host_key_algs=wanted or (), config=None
+            ),
             wait_s + 2,
         )
     except asyncssh.KeyExchangeFailed:
@@ -187,6 +189,9 @@ class SshTransport:
                     password=secret,
                     known_hosts=([pinned], [], []),
                     server_host_key_algs=[algorithm],
+                    # no local ssh_config: a ProxyJump/ProxyCommand would put a second queue
+                    # between the password and the device, out of sight of _login_unsent
+                    config=None,
                     client_keys=None,
                     agent_path=None,
                     client_factory=Client,

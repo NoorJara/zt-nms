@@ -528,7 +528,9 @@ async def _read_keys(targets: list[tuple[Node, int]]) -> dict[int, Any]:
     async def one(node: Node, port: int) -> tuple[int, Any]:
         async with gate:
             try:
-                return node.id, await asyncssh.get_server_host_key(str(node.mgmt_ip), port)
+                return node.id, await asyncssh.get_server_host_key(
+                    str(node.mgmt_ip), port, config=None
+                )
             except (asyncssh.Error, OSError, TimeoutError):
                 return node.id, None
 

@@ -2264,3 +2264,9 @@ Sobre la revisión de `0407d9e`:
   bloqueo, si queda algo sin salir del proceso se corta la conexión. Probado con el socket realmente atascado.
 - El borrado de nodos toma primero sus filas (`FOR NO KEY UPDATE`, que no frena las inserciones del recolector). El
   interbloqueo con guardar el acceso CLI se reprodujo antes de corregirlo.
+
+### Adenda (2026-12-10): zt-nms no lee configuración SSH local
+
+Sobre la revisión de `a861587`: las conexiones SSH del producto (lectura de la clave y sesión) usan `config=None`. Un
+`ProxyJump` o `ProxyCommand` en `~/.ssh/config` ponía una segunda cola entre la contraseña y el equipo, fuera del alcance
+de la comprobación. Consecuencia: ningún ajuste de un archivo `ssh_config` afecta a zt-nms (la imagen no trae ninguno).

@@ -1,10 +1,12 @@
 # ruff: noqa: PT018
 """No credential over Telnet or a SAFE line without an admin's authorization (ADR-111)."""
 
+import ast
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
+from pathlib import Path
 from typing import Any
 
 import asyncssh
@@ -1076,3 +1078,61 @@ async def test_deleting_a_node_does_not_deadlock_with_saving_its_access(
             await pool.set_chain(editor, "node", nid, [])
         await editor.rollback()
     await asyncio.wait_for(deleting, 5)
+
+
+@pytest.mark.parametrize("directive", ["ProxyCommand false", "ProxyJump nobody@192.0.2.1"])
+async def test_a_local_ssh_config_never_diverts_a_connection(
+    directive: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of a861587: through a jump the password could wait out of sight of the check."""
+    (tmp_path / ".ssh").mkdir()
+    (tmp_path / ".ssh" / "config").write_text(f"Host *\n  {directive}\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    received: list[str] = []
+
+    class Srv(asyncssh.SSHServer):
+        def begin_auth(self, username: str) -> bool:
+            return True
+
+        def password_auth_supported(self) -> bool:
+            return True
+
+        def validate_password(self, username: str, password: str) -> bool:
+            received.append(password)
+            return False
+
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    server = await asyncssh.create_server(Srv, "127.0.0.1", 0, server_host_keys=[key])
+    port = server.sockets[0].getsockname()[1]
+    fingerprint = key.get_fingerprint("sha256")
+
+    @contextlib.asynccontextmanager
+    async def held(_fingerprint: str) -> AsyncIterator[None]:
+        yield
+
+    try:
+        with pytest.raises(CliAuthError):  # it reached the device itself
+            await SshTransport.open(
+                "127.0.0.1", port, "u", "pw-of-the-test", 5,
+                hk.HostKeyCheck(1, {port: {fingerprint: "ssh-ed25519"}}), held,
+            )  # fmt: skip
+    finally:
+        server.close()
+    assert received and set(received) == {"pw-of-the-test"}
+
+
+def test_every_ssh_connection_of_the_product_ignores_local_ssh_config() -> None:
+    calls = []
+    for path in Path("src/ztnms").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "asyncssh"
+                and node.func.attr in ("connect", "get_server_host_key")
+            ):
+                config = [k.value for k in node.keywords if k.arg == "config"]
+                ignored = bool(config) and ast.unparse(config[0]) == "None"
+                calls.append((str(path), node.lineno, ignored))
+    assert len(calls) == 3 and all(ignored for *_, ignored in calls), calls
