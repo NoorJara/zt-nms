@@ -148,7 +148,7 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
         .mappings()
         .all()
     )
-    # the same resolution the receiver uses to accept a trap
+    # the same resolution the receiver uses to accept a trap; its socket is IPv4 only
     expected = (
         await db.execute(
             select(func.count())
@@ -158,6 +158,7 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
                 SnmpCredential.use_for_traps.is_(True),
                 SnmpCredential.version == "v2c",
                 Node.origin != "internal",
+                func.family(Node.mgmt_ip) == 4,
             )
         )
     ).scalar_one()

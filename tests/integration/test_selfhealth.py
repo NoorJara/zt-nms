@@ -10,7 +10,9 @@ from sqlalchemy import delete, select, text
 
 from tests.integration.webtools import cleanup, client_for, login, make_user, run
 from ztnms.core import dashboard, export, pops, selfnode
+from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
+from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_engine, create_session_factory
 from ztnms.core.models import CatalogItem, MonitoredItem, Node, PollerCycle, Site
 from ztnms.core.modules import load_modules
@@ -698,3 +700,43 @@ def test_notices_are_events_written_once_per_change(settings: Settings) -> None:
         ("system.trapd.silent", "warn", "active", node_id),
     ]
     run(_wipe(settings))
+
+
+def test_only_nodes_the_receiver_can_hear_are_expected_to_send_traps(settings: Settings) -> None:
+    """The receiver's socket is IPv4: an IPv6 node must not raise the "silent" expectation."""
+
+    async def go() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+
+                async def expected() -> float | None:
+                    found = await metrics.gather_trapd(db, settings)
+                    return found["system.trapd.expected_sources"][0]
+
+                before = await expected()
+                assert before is not None
+                cred = await inv.save_credential(
+                    db,
+                    SecretBox(settings.secret_key),
+                    credential=None,
+                    name="tt-expected-traps",
+                    version=inv.SnmpVersion.V2C,
+                    community="zt-expected",
+                    use_for_traps=True,
+                )
+                site = await inv.save_site(db, site=None, name="tt-expected-traps")
+                for ip, total in (("198.18.77.1", before + 1), ("2001:db8::77", before + 1)):
+                    await inv.create_node(
+                        db,
+                        mgmt_ip=ip,
+                        site_id=site.id,
+                        role=inv.NodeRole.PE,
+                        snmp_credential_id=cred.id,
+                    )
+                    assert await expected() == total, ip
+                await db.rollback()  # nothing is kept
+        finally:
+            await engine.dispose()
+
+    run(go())
