@@ -146,14 +146,15 @@ def test_the_trap_mark_is_set_kept_and_removed_from_the_profile_form(settings: S
     name = "v2c-172.31.10.252-trap"
     run(_pre_clean(settings))
 
-    async def stored() -> tuple[int, bool]:
+    async def stored() -> tuple[int, bool, str | None, str]:
         engine = create_engine(settings, pool_size=1)
         try:
             async with create_session_factory(engine)() as db:
                 cred = (
                     await db.execute(select(SnmpCredential).where(SnmpCredential.name == name))
                 ).scalar_one()
-                return cred.id, cred.use_for_traps
+                prof = inv.decrypt_profile(SecretBox(settings.secret_key), cred)
+                return cred.id, cred.use_for_traps, prof.community, cred.version
         finally:
             await engine.dispose()
 
@@ -163,8 +164,9 @@ def test_the_trap_mark_is_set_kept_and_removed_from_the_profile_form(settings: S
             data = {"name": name, "version": "v2c", "community": "zt-trap-form", "csrf_token": csrf}
             r = client.post("/inventory/credentials", data={**data, "use_for_traps": "1"})
             assert r.status_code == 303, r.text
-            cred_id, marked = run(stored())
+            cred_id, marked, community, _ = run(stored())
             assert marked
+            assert community == "zt-trap-form"
             page = client.get(f"/inventory/credentials/{cred_id}").text
             assert 'name="use_for_traps" value="1" checked' in page
             assert "para traps</span>" in page
@@ -172,13 +174,25 @@ def test_the_trap_mark_is_set_kept_and_removed_from_the_profile_form(settings: S
             edit = {**data, "id": str(cred_id), "community": ""}
             r = client.post("/inventory/credentials", data={**edit, "use_for_traps": "1"})
             assert r.status_code == 303
-            assert run(stored())[1]
+            assert run(stored())[1:3] == (True, "zt-trap-form")
             r = client.post("/inventory/credentials", data=edit)
             assert r.status_code == 303
-            assert not run(stored())[1]
+            assert run(stored())[1:3] == (False, "zt-trap-form")
             page = client.get(f"/inventory/credentials/{cred_id}").text
             assert 'name="use_for_traps" value="1" checked' not in page
             assert "para traps</span>" not in page
+            # a v3 profile cannot carry the mark: the receiver only takes v2c
+            v3 = {
+                **edit,
+                "version": "v3",
+                "username": "trap-user",
+                "security_level": "noAuthNoPriv",
+                "use_for_traps": "1",
+            }
+            r = client.post("/inventory/credentials", data=v3)
+            assert r.status_code == 400
+            assert "solo sirve en perfiles v2c" in r.text
+            assert run(stored())[1:] == (False, "zt-trap-form", "v2c")
     finally:
         run(_pre_clean(settings))
         cleanup(settings)

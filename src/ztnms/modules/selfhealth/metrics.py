@@ -150,7 +150,7 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
         await db.execute(
             text(
                 "SELECT count(*) FROM node n JOIN snmp_credential c ON c.id = n.snmp_credential_id "
-                "WHERE c.use_for_traps AND n.origin <> 'internal'"
+                "WHERE c.use_for_traps AND c.version = 'v2c' AND n.origin <> 'internal'"
             )
         )
     ).scalar_one()

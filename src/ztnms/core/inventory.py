@@ -248,6 +248,8 @@ async def save_credential(
 ) -> SnmpCredential:
     """Create or update a profile. On update, empty secret fields keep the stored secret."""
     name = name.strip()
+    if use_for_traps and version != SnmpVersion.V2C:
+        raise InventoryError("«Para traps» solo sirve en perfiles v2c: desmarque la casilla.")
     if credential is not None:
         old = decrypt_profile(box, credential)
         community = community or old.community
