@@ -9,6 +9,7 @@ and ``system_stat`` for the trap receiver.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -131,6 +132,11 @@ async def gather_db(db: AsyncSession, settings: Settings) -> Metrics:
     }
 
 
+TRAPD_STALE_S = 60.0  # zt-trapd writes every 15 s: four missed beats
+STARTUP_GRACE_S = 90.0  # after this process starts, a missing beat may just be the stack starting
+_STARTED = time.monotonic()
+
+
 async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
     """Trap receiver: per-minute rates from its own counter snapshots (``system_stat``), how long
     it has been silent, and how many nodes could send it traps (a trap-enabled SNMP profile)."""
@@ -141,12 +147,15 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
                     "SELECT data, EXTRACT(EPOCH FROM (now() - at)) AS age_s, "
                     "EXTRACT(EPOCH FROM now()) AS now_s FROM system_stat "
                     "WHERE source = 'trapd' AND at > now() - interval '15 minutes' "
-                    "ORDER BY at DESC LIMIT 6"
+                    "ORDER BY at DESC LIMIT 21"  # five minutes of beats
                 )
             )
         )
         .mappings()
         .all()
+    )
+    starting = time.monotonic() - _STARTED < STARTUP_GRACE_S and (
+        not rows or float(rows[0]["age_s"]) > TRAPD_STALE_S
     )
     # the same resolution the receiver uses to accept a trap; its socket is IPv4 only
     expected = (
@@ -167,7 +176,11 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
         out.update(
             {
                 "system.trapd.stats_age_s": (9999.0, "s"),
-                "system.trapd.listening": (0.0, None),
+                "system.trapd.listening": (-1.0, None),  # -1: not known
+                "system.trapd.stalled_s": (0.0, "s"),
+                "system.trapd.failing": (0.0, None),
+                "system.trapd.dropped_per_min": (0.0, "1/min"),
+                "system.trapd.starting": (float(starting), None),
                 "system.trapd.received_per_min": (0.0, "1/min"),
                 "system.trapd.uncorrelated_per_min": (0.0, "1/min"),
                 "system.trapd.deduplicated_per_min": (0.0, "1/min"),
@@ -190,7 +203,11 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
     out.update(
         {
             "system.trapd.stats_age_s": (round(float(rows[0]["age_s"]), 1), "s"),
-            "system.trapd.listening": (float(bool(latest.get("listening", True))), None),
+            "system.trapd.listening": (float(latest.get("listening", -1)), None),
+            "system.trapd.stalled_s": (float(latest.get("stalled_s", 0)), "s"),
+            "system.trapd.failing": (float(latest.get("failing", 0)), None),
+            "system.trapd.dropped_per_min": (rate("queue_dropped"), "1/min"),
+            "system.trapd.starting": (float(starting), None),
             "system.trapd.received_per_min": (rate("received"), "1/min"),
             "system.trapd.uncorrelated_per_min": (rate("unknown_source"), "1/min"),
             "system.trapd.deduplicated_per_min": (rate("duplicates"), "1/min"),

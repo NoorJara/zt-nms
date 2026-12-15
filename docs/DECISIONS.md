@@ -2289,10 +2289,13 @@ por nodo). Una consulta más por datagrama.
 **Contexto:** la tarjeta Traps quedaba «Degradado» tanto con el receptor caído como tras 5 min sin traps, y con ningún nodo
 configurado para enviar un receptor caído se veía «Sano».
 
-**Decisión:** degradado solo si el receptor no reporta (sin señal de vida hace 180 s) o dice no estar escuchando, haya o no
+**Decisión:** degradado solo si el receptor no reporta (señal cada 15 s; sin ella 60 s), dice no estar escuchando, lleva 60 s
+atascado, pierde 3 traps seguidos por fallo o descarta por cola llena; haya o no
 nodos que envíen. La falta de traps es «Sano, sin traps recientes», sin aviso ni alarma. `zt-trapd` escribe su señal al
 arrancar (no al minuto) e informa `listening`. El evento `system.trapd.silent` conserva su clave y ahora significa
 «receptor caído». Sin el módulo `alerting` la tarjeta dice «sin datos: sin receptor».
 
-**Consecuencias:** un equipo que deje de enviar traps ya no se detecta por el silencio. Al instalar, el colector puede leer
-antes de que `zt-trapd` arranque y anotar un aviso que se cierra solo.
+**Consecuencias:** un equipo que deje de enviar traps ya no se detecta por el silencio. La página y la API leen la señal en
+vivo; 90 s de margen al arrancar («sin datos»). Sin información no se abre ni se cierra ningún aviso; el aviso antiguo por
+silencio se cierra diciendo que ya no aplica. No se detecta: puerto o dirección mal publicados, cortafuegos ni pérdidas del
+sistema operativo antes del socket.

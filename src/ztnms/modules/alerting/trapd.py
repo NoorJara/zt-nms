@@ -41,6 +41,8 @@ from ztnms.modules.alerting.evaluator import item_key
 
 log = get_logger("ztnms.trapd")
 FLUSH_S = 5.0
+HEARTBEAT_S = 15.0  # sign of life for the self-health (ADR-113)
+FAILURE_MEMORY_S = 900.0  # a processing failure is told this long if nothing succeeds after it
 BATCH = 500
 RCVBUF = 8 * 1024 * 1024
 MAX_DEDUP = 24000
@@ -135,6 +137,10 @@ class TrapPipeline:
         self._undo: list[Callable[[], None]] = []
         self.stats = Stats()
         self.started = clock()
+        # datagrams lost in a row because processing or storing them failed
+        self.failing = 0
+        self.failed_at = 0.0
+        self._not_stored = 0
         self.loss_at = self.started
         self.reported_drops = 0
 
@@ -190,6 +196,23 @@ class TrapPipeline:
         out = BatchOutput()
         if not batch:
             return out
+        lost, events = self._not_stored, self.stats.events
+        try:
+            await self._process(batch, out)
+        except Exception:
+            self._failed(len(batch))
+            raise
+        if self.stats.events > events:  # something was stored: processing works
+            self.failing = 0
+        elif self._not_stored > lost:
+            self._failed(self._not_stored - lost)
+        return out
+
+    def _failed(self, count: int) -> None:
+        self.failing += count
+        self.failed_at = self.clock()
+
+    async def _process(self, batch: list[Datagram], out: BatchOutput) -> None:
         index = await self._mib_index()
         async with self.factory() as db:
             try:
@@ -209,7 +232,6 @@ class TrapPipeline:
                 self.loss_at = self.clock()
                 self._take_back(stored)
                 raise
-        return out
 
     async def _isolated(
         self, db: AsyncSession, dg: Datagram, index: Any, out: BatchOutput
@@ -233,6 +255,7 @@ class TrapPipeline:
                     setattr(self.stats, name, value)
                 if attempt == 2:
                     self.loss_at = self.clock()
+                    self._not_stored += 1
                     log.warning("trap_failed", error=type(exc).__name__)
         return []
 
@@ -602,7 +625,7 @@ class TrapPipeline:
 
     # --- periodic --------------------------------------------------------------------------
 
-    async def write_stats(self, *, listening: bool = True) -> None:
+    async def write_stats(self, *, listening: bool = True, stalled_s: float = 0.0) -> None:
         """One row of counters per minute for the self-health collector (another process): the
         receiver's sign of life, whether or not any trap arrived."""
         s = self.stats
@@ -621,6 +644,10 @@ class TrapPipeline:
                         "ingress_dropped": s.ingress_dropped,
                         "last_trap_at": s.last_at or None,
                         "listening": listening,
+                        "stalled_s": round(stalled_s, 1),
+                        "failing": (
+                            self.failing if self.clock() - self.failed_at < FAILURE_MEMORY_S else 0
+                        ),
                     },
                 )
             )
@@ -730,6 +757,7 @@ class Server:
         self.tasks: list[asyncio.Task[None]] = []
         self.bound_port = 0
         self.busy = 0  # batches being processed right now
+        self.busy_since = 0.0  # when the current batch was taken (monotonic)
 
     async def start(self, bind: str | None = None) -> None:
         loop = asyncio.get_running_loop()
@@ -750,6 +778,7 @@ class Server:
             while len(batch) < BATCH and not self.queue.empty():
                 batch.append(self.queue.get_nowait())
             self.busy += 1
+            self.busy_since = time.monotonic()
             try:
                 out = await self.pipeline.process(batch)
                 if self.transport is not None:
@@ -771,14 +800,24 @@ class Server:
             and not self.tasks[0].done()
         )
 
+    @property
+    def stalled_s(self) -> float:
+        """How long the batch in hand has been there: a consumer that no longer advances."""
+        return time.monotonic() - self.busy_since if self.busy else 0.0
+
     async def _ticker(self) -> None:
         last_stats: float | None = None  # the first one goes out at once: "I am up"
+        last_log = time.monotonic()
         while True:
             try:
                 await self.pipeline.flush()
-                if last_stats is None or time.monotonic() - last_stats >= 60:
+                if last_stats is None or time.monotonic() - last_stats >= HEARTBEAT_S:
                     last_stats = time.monotonic()
-                    await self.pipeline.write_stats(listening=self.listening)
+                    await self.pipeline.write_stats(
+                        listening=self.listening, stalled_s=self.stalled_s
+                    )
+                if time.monotonic() - last_log >= 60:
+                    last_log = time.monotonic()
                     s = self.pipeline.stats
                     log.info(
                         "trapd_stats",

@@ -347,6 +347,28 @@ async def test_an_inherited_profile_applies_and_the_query_agrees_with_the_resolv
             await db.commit()
 
 
+async def test_a_receiver_that_cannot_process_says_so_until_something_is_stored(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _node(fac, settings)
+    pipe = TrapPipeline(fac, settings)
+
+    async def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("cannot store")
+
+    with monkeypatch.context() as m:
+        m.setattr(pipe, "_one", broken)
+        await pipe.process([dgram(ifindex=1), dgram(ifindex=2)])
+        await pipe.process([dgram(ifindex=3)])
+    assert pipe.failing == 3
+    await pipe.process([dgram(ifindex=4)])
+    assert pipe.failing == 0
+    server = Server(fac, settings, port=0)
+    assert server.stalled_s == 0
+    server.busy, server.busy_since = 1, time.monotonic() - 120
+    assert server.stalled_s >= 120
+
+
 async def test_overlap_with_the_poller_alert_is_not_double_alerted(
     fac: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:

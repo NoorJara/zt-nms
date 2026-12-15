@@ -43,7 +43,7 @@ async def collect_once(
         watched = {
             k: v
             for k, (v, _u) in values.items()
-            # without the alerting module there is no receiver to report as down
+            # without the alerting module there is no receiver: nothing to open or to close
             if "alerting" in settings.module_names or not k.startswith("system.trapd.")
         }
         await notices.evaluate(db, node.id, watched)

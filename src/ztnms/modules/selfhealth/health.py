@@ -14,12 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import coverage
 from ztnms.core.config import Settings
-from ztnms.modules.selfhealth import work
+from ztnms.modules.selfhealth import metrics, work
 
 UNREACHABLE_SPIKE = 10  # nodes unreachable at once
 POOL_PCT = 80.0  # database connections over this % of max_connections
 TRAPD_SILENT_S = 300.0  # no trap for this long: said as such, never an alarm (ADR-113)
-STALE_S = 180.0  # a source that has not reported for this long is not alive
+TRAPD_STALLED_S = 60.0  # one batch of traps in hand for this long
+TRAPD_FAILING = 3  # datagrams lost in a row
 COLLECTOR_STALE_S = 300.0
 
 # "warning" (amber) is half way to the degraded limits: the operator sees it coming
@@ -63,24 +64,38 @@ def _group(values: dict[str, float]) -> dict[str, dict[str, float]]:
 def receiver_problem(m: dict[str, float]) -> str | None:
     """What is wrong with the trap receiver itself, if anything (keys without ``system.trapd.``).
     Receiving no traps is not a problem of the receiver."""
+    if m.get("starting"):
+        return None  # not known yet
     age = m.get("stats_age_s", 0)
-    if age > STALE_S:
-        since = f"hace {age / 60:.0f} min" if age < 9999 else "en los últimos 15 min"
+    if age > metrics.TRAPD_STALE_S:
+        since = f"hace {age:.0f} s" if age < 9999 else "en los últimos 15 min"
         return (
             f"el receptor de traps no reporta {since}: el proceso zt-trapd está caído o no pudo "
             "abrir su puerto"
         )
     if m.get("listening", 1) == 0:
         return "el receptor de traps está en marcha pero no está escuchando"
+    stalled = m.get("stalled_s", 0)
+    if stalled > TRAPD_STALLED_S:
+        return f"el receptor de traps recibe pero no avanza: lleva {stalled:.0f} s atascado"
+    if m.get("failing", 0) >= TRAPD_FAILING:
+        return (
+            f"el receptor de traps no puede procesar ni guardar lo que recibe: "
+            f"{int(m['failing'])} traps perdidos seguidos"
+        )
+    if m.get("dropped_per_min", 0) > 0:
+        return "el receptor de traps está descartando traps: su cola de entrada está llena"
     return None
 
 
 def quiet_receiver(m: dict[str, float]) -> str | None:
     """The note of a healthy receiver that has had no traps for a while."""
     silent = m.get("silent_s", 0)
-    if receiver_problem(m) or not m or silent <= TRAPD_SILENT_S:
+    if receiver_problem(m) or not m or m.get("starting") or silent <= TRAPD_SILENT_S:
         return None
-    said = f"El receptor está escuchando. Sin traps hace {silent / 60:.0f} min."
+    # a receiver of an older version does not say whether it listens: not claimed
+    up = "está escuchando" if m.get("listening", -1) == 1 else "reporta"
+    said = f"El receptor {up}. Sin traps hace {silent / 60:.0f} min."
     if m.get("expected_sources", 0) == 0:
         said += " Ningún nodo tiene un perfil SNMP marcado «para traps»."
     return said
@@ -90,6 +105,8 @@ def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
     """(status, reasons) of one subsystem from its metrics: ok, warning, degraded or unknown."""
     if not m:
         return "unknown", ["sin datos todavía"]
+    if subsystem == "trapd" and m.get("starting"):
+        return "unknown", ["esperando la primera señal del receptor"]
     bad: list[str] = []  # degraded
     soon: list[str] = []  # warning
     if subsystem == "poller":
@@ -157,6 +174,9 @@ async def report(db: AsyncSession, settings: Settings) -> dict[str, Any]:
     now = datetime.now(UTC)
     age = (now - newest).total_seconds() if newest else None
     grouped = _group(values)
+    if grouped["trapd"]:  # read the receiver's beat now, not the collector's last minute
+        live = await metrics.gather_trapd(db, settings)
+        grouped["trapd"] = {k.removeprefix("system.trapd."): v for k, (v, _u) in live.items()}
     subsystems: dict[str, Any] = {}
     for name in SUBSYSTEMS:
         status, reasons = judge(name, grouped[name])

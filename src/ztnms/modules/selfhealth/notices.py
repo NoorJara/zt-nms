@@ -19,12 +19,23 @@ def _trapd(values: dict[str, float]) -> dict[str, float]:
     return {k.removeprefix("system.trapd."): v for k, v in values.items() if "trapd." in k}
 
 
+def _receiver_down(values: dict[str, float]) -> bool | None:
+    m = _trapd(values)
+    if not m or m.get("starting"):
+        return None
+    return health.receiver_problem(m) is not None
+
+
 @dataclass(frozen=True, slots=True)
 class Notice:
     kind: str  # the event kind (what the feed and the tests look for)
-    active: Callable[[dict[str, float]], bool]
+    active: Callable[[dict[str, float]], bool | None]  # None: cannot tell, leave it as it is
     on: Callable[[dict[str, float]], str]
     off: str
+    # set when what the kind means changed: a notice opened with another meaning is closed
+    # saying so, never as a recovery nobody observed
+    meaning: str = ""
+    superseded: str = ""
 
 
 NOTICES = (
@@ -42,14 +53,16 @@ NOTICES = (
     ),
     Notice(
         "system.trapd.silent",  # the kind keeps its old name; it means "receiver down" (ADR-113)
-        lambda v: health.receiver_problem(_trapd(v)) is not None,
+        _receiver_down,
         lambda v: health.receiver_problem(_trapd(v)) or "",
         "El receptor de traps volvió a funcionar",
+        meaning="receiver_down",
+        superseded="Aviso anterior cerrado: la falta de traps ya no se considera un problema",
     ),
 )
 
 
-async def _is_on(db: AsyncSession, kind: str) -> bool:
+async def _open(db: AsyncSession, kind: str) -> Event | None:
     last = (
         await db.execute(
             select(Event)
@@ -58,24 +71,27 @@ async def _is_on(db: AsyncSession, kind: str) -> bool:
             .limit(1)
         )
     ).scalar_one_or_none()
-    return bool(last and last.data.get("state") == "active")
+    return last if last and last.data.get("state") == "active" else None
 
 
 async def evaluate(db: AsyncSession, node_id: int, values: dict[str, float]) -> list[str]:
     """Write the notices whose state changed; returns their kinds (activations and recoveries)."""
     written: list[str] = []
+
+    async def write(n: Notice, message: str, severity: str, state: str) -> None:
+        data = {"state": state, **({"meaning": n.meaning} if n.meaning else {})}
+        await emit(db, n.kind, f"Sistema: {message}", node_id=node_id, severity=severity, data=data)
+        written.append(n.kind)
+
     for n in NOTICES:
-        cond, on = n.active(values), await _is_on(db, n.kind)
-        if cond and not on:
-            await emit(
-                db, n.kind, f"Sistema: {n.on(values)}", node_id=node_id, severity="warn",
-                data={"state": "active"},
-            )  # fmt: skip
-            written.append(n.kind)
-        elif on and not cond:
-            await emit(
-                db, n.kind, f"Sistema: {n.off}", node_id=node_id, severity="info",
-                data={"state": "recovered"},
-            )  # fmt: skip
-            written.append(n.kind)
+        cond, last = n.active(values), await _open(db, n.kind)
+        if cond is None:
+            continue
+        if last is not None and n.meaning and last.data.get("meaning") != n.meaning:
+            await write(n, n.superseded, "info", "recovered")
+            last = None
+        if cond and last is None:
+            await write(n, n.on(values), "warn", "active")
+        elif last is not None and not cond:
+            await write(n, n.off, "info", "recovered")
     return written

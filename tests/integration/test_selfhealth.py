@@ -7,6 +7,7 @@ topology or searches, and nothing ever polls it by SNMP.
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import delete, select, text
 
 from tests.integration.webtools import cleanup, client_for, login, make_user, run
@@ -15,6 +16,7 @@ from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.events import emit
 from ztnms.core.models import CatalogItem, MonitoredItem, Node, PollerCycle, Site
 from ztnms.core.modules import load_modules
 from ztnms.core.roles import UserRole
@@ -448,18 +450,27 @@ def test_discovery_metrics(settings: Settings) -> None:
     run(go())
 
 
-def _receiver_up(settings: Settings) -> None:
-    """The sign of life a running zt-trapd writes: listening, no traps lately."""
+def _beat(settings: Settings, *, age_s: float = 0, quiet_s: float = 0, **data: object) -> None:
+    """Replace the receiver's sign of life with one of ``age_s``, without traps for ``quiet_s``."""
     from ztnms.core.models import SystemStat
 
     async def go() -> None:
         engine = create_engine(settings, pool_size=1)
         try:
             async with create_session_factory(engine)() as db:
+                await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+                now = datetime.now(UTC)
                 db.add(
                     SystemStat(
                         source="trapd",
-                        data={"started_at": 0, "received": 0, "listening": True},
+                        at=now - timedelta(seconds=age_s),
+                        data={
+                            "started_at": 1,
+                            "received": 0,
+                            "listening": True,
+                            "last_trap_at": now.timestamp() - quiet_s,
+                            **data,
+                        },
                     )
                 )
                 await db.commit()
@@ -469,8 +480,9 @@ def _receiver_up(settings: Settings) -> None:
     run(go())
 
 
-def test_health_api_status_codes(settings: Settings) -> None:
-    _receiver_up(settings)
+def test_health_api_status_codes(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(metrics, "_STARTED", -1e9)  # long after the startup grace
+    _beat(settings)
     run(_wipe(settings))
     viewer = make_user(settings, UserRole.VIEWER, tag="hapi")
 
@@ -541,10 +553,7 @@ def test_health_api_status_codes(settings: Settings) -> None:
             assert db_bad.json()["subsystems"]["db"]["status"] == "degraded"
             run(set_value("system.db.connections_pct", 10.0))
             # no traps for a while, receiver up: healthy, and it says so
-            run(set_value("system.trapd.expected_sources", 2.0))
-            run(set_value("system.trapd.silent_s", 900.0))
-            run(set_value("system.trapd.stats_age_s", 10.0))
-            run(set_value("system.trapd.listening", 1.0))
+            _beat(settings, quiet_s=900)
             quiet = c.get("/api/v1/system/health")
             assert quiet.status_code == 200
             trapd = quiet.json()["subsystems"]["trapd"]
@@ -552,14 +561,15 @@ def test_health_api_status_codes(settings: Settings) -> None:
             page = c.get("/m/selfhealth/").text
             assert "Sano, sin traps recientes" in page
             assert "El receptor está escuchando. Sin traps hace 15 min." in page
-            # the receiver itself stops reporting: degraded
-            run(set_value("system.trapd.stats_age_s", 600.0))
+            # the receiver itself stops reporting: degraded at once, not at the next collection
+            _beat(settings, age_s=600)
             tr = c.get("/api/v1/system/health")
             assert tr.status_code == 503
             assert "no reporta" in tr.json()["subsystems"]["trapd"]["reasons"][0]
             assert "label" not in tr.json()["subsystems"]["trapd"]
-            run(set_value("system.trapd.stats_age_s", 10.0))
-            run(set_value("system.trapd.silent_s", 10.0))
+            _beat(settings, failing=5)
+            assert c.get("/api/v1/system/health").status_code == 503
+            _beat(settings)
             assert c.get("/api/v1/system/health").status_code == 200  # recovered
             # the collector itself stopped
             run(set_value("*", None, age_s=900.0))
@@ -572,7 +582,7 @@ def test_health_api_status_codes(settings: Settings) -> None:
 
 
 def test_system_tab(settings: Settings) -> None:
-    _receiver_up(settings)
+    _beat(settings)
     run(_wipe(settings))
     viewer = make_user(settings, UserRole.VIEWER, tag="stab")
 
@@ -696,6 +706,11 @@ def test_notices_are_events_written_once_per_change(settings: Settings) -> None:
             )  # the limit itself is fine
             assert await tick(**{"system.db.connections_pct": 85.0}) == ["system.db.pool_pressure"]
             assert await tick() == ["system.db.pool_pressure"]  # back to normal: one recovery line
+            # without the receiver's values (module off, starting) nothing opens or closes
+            async with factory() as db:
+                blind = {k: v for k, v in calm.items() if ".trapd." not in k}
+                assert await notices.evaluate(db, node.id, blind) == []
+                await db.commit()
             # silence alone is never a notice; a receiver that is down or deaf is
             assert await tick(**{"system.trapd.silent_s": 9999}) == []
             assert await tick(**{"system.trapd.listening": 0}) == ["system.trapd.silent"]
@@ -815,6 +830,40 @@ def test_the_receiver_reports_at_once_and_says_when_it_stops_listening(
                 await server.stop()
         finally:
             await wipe()
+            await engine.dispose()
+
+    run(go())
+
+
+def test_a_notice_about_silence_is_closed_without_claiming_a_recovery(settings: Settings) -> None:
+    from ztnms.core.models import Event
+    from ztnms.modules.selfhealth import notices
+
+    async def go() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                await db.execute(text("DELETE FROM event WHERE kind = 'system.trapd.silent'"))
+                node = await selfnode.ensure_self_node(db)
+                await emit(  # as written before ADR-113: no meaning
+                    db, "system.trapd.silent", "Sistema: sin recibir traps", node_id=node.id,
+                    severity="warn", data={"state": "active"},
+                )  # fmt: skip
+                up = {"system.trapd.stats_age_s": 5.0, "system.trapd.listening": 1.0}
+                assert await notices.evaluate(db, node.id, up) == ["system.trapd.silent"]
+                assert await notices.evaluate(db, node.id, up) == []
+                last = (
+                    await db.execute(
+                        select(Event)
+                        .where(Event.kind == "system.trapd.silent")
+                        .order_by(Event.id.desc())
+                        .limit(1)
+                    )
+                ).scalar_one()
+                assert "ya no se considera un problema" in last.message
+                assert "volvió" not in last.message
+                await db.rollback()
+        finally:
             await engine.dispose()
 
     run(go())

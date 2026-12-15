@@ -45,7 +45,10 @@ def test_silence_is_not_a_fault_and_a_dead_receiver_is() -> None:
     # down or deaf: degraded, whether or not some node could send traps
     for sources in (3, 0):
         for broken, said in (
-            ({"stats_age_s": 400}, "no reporta hace 7 min"),
+            ({"stats_age_s": 61}, "no reporta hace 61 s"),
+            ({"stalled_s": 90}, "atascado"),
+            ({"failing": 3}, "no puede procesar"),
+            ({"dropped_per_min": 2}, "cola de entrada"),
             ({"stats_age_s": 9999, "listening": 0}, "en los últimos 15 min"),
             ({"listening": 0}, "no está escuchando"),
         ):
@@ -54,3 +57,13 @@ def test_silence_is_not_a_fault_and_a_dead_receiver_is() -> None:
             assert status == "degraded"
             assert said in why[0]
             assert h.quiet_receiver(m) is None
+
+
+def test_what_is_not_known_yet_is_neither_healthy_nor_broken() -> None:
+    starting = {"stats_age_s": 9999, "starting": 1, "silent_s": 9999, "expected_sources": 2}
+    assert h.judge("trapd", starting)[0] == "unknown"
+    assert h.quiet_receiver(starting) is None
+    old = {"stats_age_s": 10, "listening": -1, "silent_s": 900}
+    assert h.judge("trapd", old)[0] == "ok"
+    assert "reporta" in (h.quiet_receiver(old) or "")  # an older receiver: not "listening"
+    assert h.judge("trapd", {**old, "failing": 2, "stalled_s": 30})[0] == "ok"
