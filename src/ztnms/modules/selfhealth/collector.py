@@ -40,7 +40,13 @@ async def collect_once(
             last.append((mon_id, value, None, None))
         await series.write_samples(db, at, samples)
         await series.update_last(db, at, last)
-        await notices.evaluate(db, node.id, {k: v for k, (v, _u) in values.items()})
+        watched = {
+            k: v
+            for k, (v, _u) in values.items()
+            # without the alerting module there is no receiver to report as down
+            if "alerting" in settings.module_names or not k.startswith("system.trapd.")
+        }
+        await notices.evaluate(db, node.id, watched)
         if "poller" in settings.module_names:
             await work.publish(db, settings, node.id)
         await notify(db, "poller_round", str(node.id))  # wakes the alert evaluator on commit

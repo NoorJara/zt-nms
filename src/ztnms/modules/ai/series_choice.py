@@ -48,6 +48,7 @@ NAMES = {
     "system.db.notify_queue_pct": "Cola de avisos de la base (%)",
     "system.trapd.expected_sources": "Orígenes de traps esperados",
     "system.trapd.stats_age_s": "Antigüedad de los contadores de traps",
+    "system.trapd.listening": "Receptor de traps escuchando (1 = sí)",
     "system.trapd.received_per_min": "Traps recibidos por minuto",
     "system.trapd.uncorrelated_per_min": "Traps sin nodo por minuto",
     "system.trapd.deduplicated_per_min": "Traps repetidos por minuto",

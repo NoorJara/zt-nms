@@ -167,6 +167,7 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
         out.update(
             {
                 "system.trapd.stats_age_s": (9999.0, "s"),
+                "system.trapd.listening": (0.0, None),
                 "system.trapd.received_per_min": (0.0, "1/min"),
                 "system.trapd.uncorrelated_per_min": (0.0, "1/min"),
                 "system.trapd.deduplicated_per_min": (0.0, "1/min"),
@@ -189,6 +190,7 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
     out.update(
         {
             "system.trapd.stats_age_s": (round(float(rows[0]["age_s"]), 1), "s"),
+            "system.trapd.listening": (float(bool(latest.get("listening", True))), None),
             "system.trapd.received_per_min": (rate("received"), "1/min"),
             "system.trapd.uncorrelated_per_min": (rate("unknown_source"), "1/min"),
             "system.trapd.deduplicated_per_min": (rate("duplicates"), "1/min"),

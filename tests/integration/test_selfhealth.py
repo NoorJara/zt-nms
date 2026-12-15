@@ -4,6 +4,7 @@ The internal node is NOT a network node: it never shows in node lists, counts, e
 topology or searches, and nothing ever polls it by SNMP.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select, text
@@ -447,7 +448,29 @@ def test_discovery_metrics(settings: Settings) -> None:
     run(go())
 
 
+def _receiver_up(settings: Settings) -> None:
+    """The sign of life a running zt-trapd writes: listening, no traps lately."""
+    from ztnms.core.models import SystemStat
+
+    async def go() -> None:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                db.add(
+                    SystemStat(
+                        source="trapd",
+                        data={"started_at": 0, "received": 0, "listening": True},
+                    )
+                )
+                await db.commit()
+        finally:
+            await engine.dispose()
+
+    run(go())
+
+
 def test_health_api_status_codes(settings: Settings) -> None:
+    _receiver_up(settings)
     run(_wipe(settings))
     viewer = make_user(settings, UserRole.VIEWER, tag="hapi")
 
@@ -517,13 +540,25 @@ def test_health_api_status_codes(settings: Settings) -> None:
             assert db_bad.status_code == 503
             assert db_bad.json()["subsystems"]["db"]["status"] == "degraded"
             run(set_value("system.db.connections_pct", 10.0))
-            # the trap receiver silent while nodes could send traps
+            # no traps for a while, receiver up: healthy, and it says so
             run(set_value("system.trapd.expected_sources", 2.0))
             run(set_value("system.trapd.silent_s", 900.0))
             run(set_value("system.trapd.stats_age_s", 10.0))
+            run(set_value("system.trapd.listening", 1.0))
+            quiet = c.get("/api/v1/system/health")
+            assert quiet.status_code == 200
+            trapd = quiet.json()["subsystems"]["trapd"]
+            assert (trapd["status"], trapd["label"]) == ("ok", "Sano, sin traps recientes")
+            page = c.get("/m/selfhealth/").text
+            assert "Sano, sin traps recientes" in page
+            assert "El receptor está escuchando. Sin traps hace 15 min." in page
+            # the receiver itself stops reporting: degraded
+            run(set_value("system.trapd.stats_age_s", 600.0))
             tr = c.get("/api/v1/system/health")
             assert tr.status_code == 503
-            assert "min" in tr.json()["subsystems"]["trapd"]["reasons"][0]
+            assert "no reporta" in tr.json()["subsystems"]["trapd"]["reasons"][0]
+            assert "label" not in tr.json()["subsystems"]["trapd"]
+            run(set_value("system.trapd.stats_age_s", 10.0))
             run(set_value("system.trapd.silent_s", 10.0))
             assert c.get("/api/v1/system/health").status_code == 200  # recovered
             # the collector itself stopped
@@ -537,6 +572,7 @@ def test_health_api_status_codes(settings: Settings) -> None:
 
 
 def test_system_tab(settings: Settings) -> None:
+    _receiver_up(settings)
     run(_wipe(settings))
     viewer = make_user(settings, UserRole.VIEWER, tag="stab")
 
@@ -660,13 +696,10 @@ def test_notices_are_events_written_once_per_change(settings: Settings) -> None:
             )  # the limit itself is fine
             assert await tick(**{"system.db.connections_pct": 85.0}) == ["system.db.pool_pressure"]
             assert await tick() == ["system.db.pool_pressure"]  # back to normal: one recovery line
-            # silent receiver, only while nodes could send traps
-            assert await tick(**{"system.trapd.silent_s": 301}) == ["system.trapd.silent"]
-            assert await tick(**{"system.trapd.silent_s": 20}) == ["system.trapd.silent"]
-            assert (
-                await tick(**{"system.trapd.expected_sources": 0, "system.trapd.silent_s": 9999})
-                == []
-            )
+            # silence alone is never a notice; a receiver that is down or deaf is
+            assert await tick(**{"system.trapd.silent_s": 9999}) == []
+            assert await tick(**{"system.trapd.listening": 0}) == ["system.trapd.silent"]
+            assert await tick() == ["system.trapd.silent"]
             assert await tick(**{"system.trapd.stats_age_s": 400}) == [
                 "system.trapd.silent"
             ]  # not reporting
@@ -737,6 +770,51 @@ def test_only_nodes_the_receiver_can_hear_are_expected_to_send_traps(settings: S
                     assert await expected() == total, ip
                 await db.rollback()  # nothing is kept
         finally:
+            await engine.dispose()
+
+    run(go())
+
+
+def test_the_receiver_reports_at_once_and_says_when_it_stops_listening(
+    settings: Settings,
+) -> None:
+    from ztnms.modules.alerting.trapd import Server
+
+    async def go() -> None:
+        engine = create_engine(settings, pool_size=2)
+        factory = create_session_factory(engine)
+
+        async def beats() -> list[dict[str, object]]:
+            async with factory() as db:
+                rows = await db.execute(
+                    text("SELECT data FROM system_stat WHERE source = 'trapd' ORDER BY at")
+                )
+                return [dict(r) for r in rows.scalars()]
+
+        async def wipe() -> None:
+            async with factory() as db:
+                await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+                await db.commit()
+
+        try:
+            await wipe()
+            server = Server(factory, settings, port=0)
+            await server.start("127.0.0.1")
+            try:
+                for _ in range(100):
+                    if await beats():
+                        break
+                    await asyncio.sleep(0.05)
+                (first,) = await beats()  # without waiting a minute, and without any trap
+                assert (first["listening"], first["received"]) == (True, 0)
+                assert server.listening
+                assert server.transport is not None
+                server.transport.close()
+                assert not server.listening
+            finally:
+                await server.stop()
+        finally:
+            await wipe()
             await engine.dispose()
 
     run(go())

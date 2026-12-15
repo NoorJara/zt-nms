@@ -15,6 +15,10 @@ from ztnms.core.models import Event
 from ztnms.modules.selfhealth import health
 
 
+def _trapd(values: dict[str, float]) -> dict[str, float]:
+    return {k.removeprefix("system.trapd."): v for k, v in values.items() if "trapd." in k}
+
+
 @dataclass(frozen=True, slots=True)
 class Notice:
     kind: str  # the event kind (what the feed and the tests look for)
@@ -37,21 +41,10 @@ NOTICES = (
         "Las conexiones a la base volvieron a un nivel normal",
     ),
     Notice(
-        "system.trapd.silent",
-        lambda v: (
-            v.get("system.trapd.expected_sources", 0) > 0
-            and (
-                v.get("system.trapd.stats_age_s", 0) > health.STALE_S
-                or v.get("system.trapd.silent_s", 0) > health.TRAPD_SILENT_S
-            )
-        ),
-        lambda v: (
-            "el receptor de traps no reporta"
-            if v.get("system.trapd.stats_age_s", 0) > health.STALE_S
-            else f"sin recibir traps hace {v['system.trapd.silent_s'] / 60:.0f} min "
-            "con nodos que pueden enviarlos"
-        ),
-        "El receptor de traps volvió a recibir",
+        "system.trapd.silent",  # the kind keeps its old name; it means "receiver down" (ADR-113)
+        lambda v: health.receiver_problem(_trapd(v)) is not None,
+        lambda v: health.receiver_problem(_trapd(v)) or "",
+        "El receptor de traps volvió a funcionar",
     ),
 )
 

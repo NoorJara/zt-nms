@@ -602,8 +602,9 @@ class TrapPipeline:
 
     # --- periodic --------------------------------------------------------------------------
 
-    async def write_stats(self) -> None:
-        """One row of counters per minute for the self-health collector (another process)."""
+    async def write_stats(self, *, listening: bool = True) -> None:
+        """One row of counters per minute for the self-health collector (another process): the
+        receiver's sign of life, whether or not any trap arrived."""
         s = self.stats
         async with self.factory() as db:
             db.add(
@@ -619,6 +620,7 @@ class TrapPipeline:
                         "queue_dropped": s.queue_dropped,
                         "ingress_dropped": s.ingress_dropped,
                         "last_trap_at": s.last_at or None,
+                        "listening": listening,
                     },
                 )
             )
@@ -759,15 +761,24 @@ class Server:
             finally:
                 self.busy -= 1
 
+    @property
+    def listening(self) -> bool:
+        """The socket is open and something is still taking datagrams off the queue."""
+        return (
+            self.transport is not None
+            and not self.transport.is_closing()
+            and bool(self.tasks)
+            and not self.tasks[0].done()
+        )
+
     async def _ticker(self) -> None:
-        last_stats = time.monotonic()
+        last_stats: float | None = None  # the first one goes out at once: "I am up"
         while True:
-            await asyncio.sleep(FLUSH_S)
             try:
                 await self.pipeline.flush()
-                if time.monotonic() - last_stats >= 60:
+                if last_stats is None or time.monotonic() - last_stats >= 60:
                     last_stats = time.monotonic()
-                    await self.pipeline.write_stats()
+                    await self.pipeline.write_stats(listening=self.listening)
                     s = self.pipeline.stats
                     log.info(
                         "trapd_stats",
@@ -780,6 +791,7 @@ class Server:
                     )
             except Exception as exc:
                 log.warning("trap_tick_failed", error=type(exc).__name__)
+            await asyncio.sleep(FLUSH_S)
 
     async def drain(self, timeout_s: float = 30.0) -> None:
         """Wait until everything received so far was processed (tests)."""

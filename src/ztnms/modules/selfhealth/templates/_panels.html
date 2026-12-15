@@ -1,7 +1,7 @@
-{% macro light(status) -%}
+{% macro light(status, label=none) -%}
 <span class="light light-{{ {'ok': 'ok', 'warning': 'warn', 'degraded': 'down', 'unknown': 'na'}[status] }}" role="img"
-  aria-label="{{ {'ok': 'sano', 'warning': 'atención', 'degraded': 'degradado', 'unknown': 'sin datos'}[status] }}"></span>
-{{ {'ok': 'Sano', 'warning': 'Atención', 'degraded': 'Degradado', 'unknown': 'Sin datos'}[status] }}
+  aria-label="{{ label or {'ok': 'sano', 'warning': 'atención', 'degraded': 'degradado', 'unknown': 'sin datos'}[status] }}"></span>
+{{ label or {'ok': 'Sano', 'warning': 'Atención', 'degraded': 'Degradado', 'unknown': 'Sin datos'}[status] }}
 {%- endmacro %}
 {% macro kv(label, value, unit='') -%}
 <tr><th>{{ label }}</th><td>{% if value is none %}<span class="muted">—</span>{% else %}{{ value }}{{ unit }}{% endif %}</td></tr>
@@ -120,7 +120,8 @@
 <div class="grid-2">
 {% set t = subs.trapd.metrics %}
 <section class="card" id="card-trapd">
-  <h2>Traps <span class="light-label">{{ light(subs.trapd.status) }}</span></h2>
+  <h2>Traps <span class="light-label">{{ light(subs.trapd.status, subs.trapd.label) }}</span></h2>
+  {% if subs.trapd.note %}<p class="small muted">{{ subs.trapd.note }}</p>{% endif %}
   {% for r in subs.trapd.reasons %}<p class="small reason">{{ r }}</p>{% endfor %}
   <div class="spark-row">{{ sparks.trapd }} <span class="muted small">traps por minuto, 30 min</span></div>
   <table class="table compact"><tbody>

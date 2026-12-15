@@ -2283,3 +2283,16 @@ la misma expresión. La credencial de respaldo del nodo no cuenta.
 
 **Consecuencias:** una community dedicada solo a traps, distinta de la de consulta, deja de aceptarse (no hay campo aparte
 por nodo). Una consulta más por datagrama.
+
+## ADR-113 — «Degradado» en Traps es un problema del receptor, no la falta de traps (2026-12-15, sin migración)
+
+**Contexto:** la tarjeta Traps quedaba «Degradado» tanto con el receptor caído como tras 5 min sin traps, y con ningún nodo
+configurado para enviar un receptor caído se veía «Sano».
+
+**Decisión:** degradado solo si el receptor no reporta (sin señal de vida hace 180 s) o dice no estar escuchando, haya o no
+nodos que envíen. La falta de traps es «Sano, sin traps recientes», sin aviso ni alarma. `zt-trapd` escribe su señal al
+arrancar (no al minuto) e informa `listening`. El evento `system.trapd.silent` conserva su clave y ahora significa
+«receptor caído». Sin el módulo `alerting` la tarjeta dice «sin datos: sin receptor».
+
+**Consecuencias:** un equipo que deje de enviar traps ya no se detecta por el silencio. Al instalar, el colector puede leer
+antes de que `zt-trapd` arranque y anotar un aviso que se cierra solo.

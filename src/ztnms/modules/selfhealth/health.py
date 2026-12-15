@@ -18,7 +18,7 @@ from ztnms.modules.selfhealth import work
 
 UNREACHABLE_SPIKE = 10  # nodes unreachable at once
 POOL_PCT = 80.0  # database connections over this % of max_connections
-TRAPD_SILENT_S = 300.0  # no trap for this long while nodes could send traps
+TRAPD_SILENT_S = 300.0  # no trap for this long: said as such, never an alarm (ADR-113)
 STALE_S = 180.0  # a source that has not reported for this long is not alive
 COLLECTOR_STALE_S = 300.0
 
@@ -28,7 +28,6 @@ WARN_POOL_PCT = 60.0
 NOTIFY_QUEUE_PCT = 20.0  # a healthy queue is ~0 %: a listener that stopped reading fills it
 WARN_NOTIFY_QUEUE_PCT = 5.0
 WARN_SLOW_QUERIES = 3
-WARN_TRAPD_SILENT_S = 150.0
 
 SUBSYSTEMS = ("poller", "db", "trapd", "discovery")
 RANK = {"unknown": 0, "ok": 1, "warning": 2, "degraded": 3}
@@ -61,6 +60,32 @@ def _group(values: dict[str, float]) -> dict[str, dict[str, float]]:
     return out
 
 
+def receiver_problem(m: dict[str, float]) -> str | None:
+    """What is wrong with the trap receiver itself, if anything (keys without ``system.trapd.``).
+    Receiving no traps is not a problem of the receiver."""
+    age = m.get("stats_age_s", 0)
+    if age > STALE_S:
+        since = f"hace {age / 60:.0f} min" if age < 9999 else "en los últimos 15 min"
+        return (
+            f"el receptor de traps no reporta {since}: el proceso zt-trapd está caído o no pudo "
+            "abrir su puerto"
+        )
+    if m.get("listening", 1) == 0:
+        return "el receptor de traps está en marcha pero no está escuchando"
+    return None
+
+
+def quiet_receiver(m: dict[str, float]) -> str | None:
+    """The note of a healthy receiver that has had no traps for a while."""
+    silent = m.get("silent_s", 0)
+    if receiver_problem(m) or not m or silent <= TRAPD_SILENT_S:
+        return None
+    said = f"El receptor está escuchando. Sin traps hace {silent / 60:.0f} min."
+    if m.get("expected_sources", 0) == 0:
+        said += " Ningún nodo tiene un perfil SNMP marcado «para traps»."
+    return said
+
+
 def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
     """(status, reasons) of one subsystem from its metrics: ok, warning, degraded or unknown."""
     if not m:
@@ -88,14 +113,8 @@ def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
             soon.append(f"cola NOTIFY al {queue:.0f} %")
         if m.get("slow_queries", 0) >= WARN_SLOW_QUERIES:
             soon.append(f"{int(m['slow_queries'])} consultas lentas (más de 1 s)")
-    elif subsystem == "trapd" and m.get("expected_sources", 0) > 0:
-        silent = m.get("silent_s", 0)
-        if m.get("stats_age_s", 0) > STALE_S:
-            bad.append("el receptor de traps no reporta")
-        elif silent > TRAPD_SILENT_S:
-            bad.append(f"sin recibir traps hace {silent / 60:.0f} min")
-        elif silent > WARN_TRAPD_SILENT_S:
-            soon.append(f"sin recibir traps hace {silent / 60:.0f} min")
+    elif subsystem == "trapd" and (problem := receiver_problem(m)):
+        bad.append(problem)
     if bad:
         return "degraded", bad + soon
     return ("warning", soon) if soon else ("ok", [])
@@ -142,6 +161,11 @@ async def report(db: AsyncSession, settings: Settings) -> dict[str, Any]:
     for name in SUBSYSTEMS:
         status, reasons = judge(name, grouped[name])
         subsystems[name] = {"status": status, "reasons": reasons, "metrics": grouped[name]}
+    trapd = subsystems["trapd"]
+    if "alerting" not in settings.module_names:  # the receiver comes with that module
+        trapd.update(status="unknown", reasons=["módulo de alertas desactivado: sin receptor"])
+    elif trapd["status"] == "ok" and (note := quiet_receiver(grouped["trapd"])):
+        trapd.update(label="Sano, sin traps recientes", note=note)
     cov = await coverage.summary(db, settings.poller_shards_total)
     decided = await work.current(db, settings) if "poller" in settings.module_names else None
     _collection(subsystems, cov, decided)
