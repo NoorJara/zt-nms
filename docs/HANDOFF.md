@@ -7,6 +7,21 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## TRAPS POR NODO: `bce6820` (2026-12-14, base `d0c2f87`, sin migración, ADR-112; sin push)
+
+La community de un trap solo se acepta si es la del perfil que aplica al nodo de origen, sin caché. `make test`: 1869
+pasadas, 9 omitidas, 0 fallidas; lint limpio. **Codex (solo lectura): con observaciones**; la media anterior queda cerrada,
+sin críticos ni altos. Abiertos, sin corregir (todos de Codex):
+
+- **C112-01, media:** `modules/selfhealth/metrics.py:151-163` cuenta orígenes IPv6 y `trapd` solo escucha IPv4
+  (`trapd.py:702-709`): posible aviso falso de silencio.
+- **C112-02, baja:** `core/inventory.py:376-401` compara como texto los ids de perfil de rol/por defecto; un valor no
+  canónico puesto a mano en la base se resolvería distinto que en `effective_credential`.
+- **C112-03, baja:** `trapd.py:118-119,177-178`: `labels` y `sites` ya no se vacían al borrar nodos.
+- **C112-04, baja:** faltan pruebas de precedencia con los cuatro niveles a la vez, perfil superior sin marca y
+  revocación dentro de un mismo lote (`tests/integration/test_trapd.py`).
+- Sin medir: latencia en ráfagas con la consulta extra por datagrama (las pruebas de 1.000 y 2.000 traps pasan).
+
 ## PENDIENTE PARA LA PRÓXIMA VERSIÓN (anotado el 2026-12-11)
 
 - **Pantalla «Agregar nodo»** (`modules/discovery/templates/new_node.html`, opción «Descubrir y elegir después»): dice
