@@ -80,8 +80,8 @@ def receiver_problem(m: dict[str, float]) -> str | None:
         return f"el receptor de traps recibe pero no avanza: lleva {stalled:.0f} s atascado"
     if m.get("failing", 0) >= TRAPD_FAILING:
         return (
-            f"el receptor de traps no puede procesar ni guardar lo que recibe: "
-            f"{int(m['failing'])} traps perdidos seguidos"
+            f"el receptor de traps perdió {int(m['failing'])} traps porque no pudo procesarlos "
+            "o guardarlos"
         )
     if m.get("dropped_per_min", 0) > 0:
         return "el receptor de traps está descartando traps: su cola de entrada está llena"

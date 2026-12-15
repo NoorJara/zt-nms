@@ -862,6 +862,7 @@ def test_a_notice_about_silence_is_closed_without_claiming_a_recovery(settings: 
                 ).scalar_one()
                 assert "ya no se considera un problema" in last.message
                 assert "volvió" not in last.message
+                assert last.data["state"] == "closed"
                 await db.rollback()
         finally:
             await engine.dispose()

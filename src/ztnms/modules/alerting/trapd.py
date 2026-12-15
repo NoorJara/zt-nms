@@ -13,6 +13,7 @@ import contextlib
 import ipaddress
 import socket
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -42,7 +43,7 @@ from ztnms.modules.alerting.evaluator import item_key
 log = get_logger("ztnms.trapd")
 FLUSH_S = 5.0
 HEARTBEAT_S = 15.0  # sign of life for the self-health (ADR-113)
-FAILURE_MEMORY_S = 900.0  # a processing failure is told this long if nothing succeeds after it
+FAILURE_MEMORY_S = 300.0  # datagrams lost to a failure keep being told at least this long
 BATCH = 500
 RCVBUF = 8 * 1024 * 1024
 MAX_DEDUP = 24000
@@ -90,6 +91,7 @@ class DedupEntry:
 class Stats:
     received: int = 0
     queue_dropped: int = 0
+    oversized: int = 0  # not a trap we accept: says nothing about the queue
     trusted: int = 0
     rejected: int = 0
     duplicates: int = 0
@@ -137,9 +139,10 @@ class TrapPipeline:
         self._undo: list[Callable[[], None]] = []
         self.stats = Stats()
         self.started = clock()
-        # datagrams lost in a row because processing or storing them failed
-        self.failing = 0
-        self.failed_at = 0.0
+        # datagrams lost because processing or storing them failed: those not yet followed by a
+        # batch stored whole, and (when, how many) of the last FAILURE_MEMORY_S
+        self.unrecovered = 0
+        self.losses: deque[tuple[float, int]] = deque()
         self._not_stored = 0
         self.loss_at = self.started
         self.reported_drops = 0
@@ -202,15 +205,24 @@ class TrapPipeline:
         except Exception:
             self._failed(len(batch))
             raise
-        if self.stats.events > events:  # something was stored: processing works
-            self.failing = 0
-        elif self._not_stored > lost:
+        if self._not_stored > lost:  # whatever else the batch stored does not make up for it
             self._failed(self._not_stored - lost)
+        elif self.stats.events > events:  # a batch stored whole: processing works again
+            self.unrecovered = 0
         return out
 
     def _failed(self, count: int) -> None:
-        self.failing += count
-        self.failed_at = self.clock()
+        self.unrecovered += count
+        self.losses.append((self.clock(), count))
+
+    @property
+    def failing(self) -> int:
+        """Datagrams lost to failures that are still worth telling: recent ones, and any that
+        nothing stored afterwards shows to be over (silence proves nothing)."""
+        limit = self.clock() - FAILURE_MEMORY_S
+        while self.losses and self.losses[0][0] < limit:
+            self.losses.popleft()
+        return max(self.unrecovered, sum(count for _, count in self.losses))
 
     async def _process(self, batch: list[Datagram], out: BatchOutput) -> None:
         index = await self._mib_index()
@@ -645,9 +657,7 @@ class TrapPipeline:
                         "last_trap_at": s.last_at or None,
                         "listening": listening,
                         "stalled_s": round(stalled_s, 1),
-                        "failing": (
-                            self.failing if self.clock() - self.failed_at < FAILURE_MEMORY_S else 0
-                        ),
+                        "failing": self.failing,
                     },
                 )
             )
@@ -720,7 +730,8 @@ class TrapProtocol(asyncio.DatagramProtocol):
         if not self.pipeline.admit(addr[0]):
             return
         if len(data) > traps.MAX_DATAGRAM:
-            self.pipeline.stats.queue_dropped += 1
+            self.pipeline.stats.oversized += 1
+            self.pipeline.loss_at = self.pipeline.clock()
             return
         try:
             self.queue.put_nowait(Datagram(data, addr[0], addr[1], time.time(), admitted=True))

@@ -79,6 +79,7 @@ async def evaluate(db: AsyncSession, node_id: int, values: dict[str, float]) -> 
     written: list[str] = []
 
     async def write(n: Notice, message: str, severity: str, state: str) -> None:
+        # "closed": the notice no longer applies; nobody observed a recovery
         data = {"state": state, **({"meaning": n.meaning} if n.meaning else {})}
         await emit(db, n.kind, f"Sistema: {message}", node_id=node_id, severity=severity, data=data)
         written.append(n.kind)
@@ -88,7 +89,7 @@ async def evaluate(db: AsyncSession, node_id: int, values: dict[str, float]) -> 
         if cond is None:
             continue
         if last is not None and n.meaning and last.data.get("meaning") != n.meaning:
-            await write(n, n.superseded, "info", "recovered")
+            await write(n, n.superseded, "info", "closed")
             last = None
         if cond and last is None:
             await write(n, n.on(values), "warn", "active")

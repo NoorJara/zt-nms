@@ -50,7 +50,7 @@ NAMES = {
     "system.trapd.stats_age_s": "Antigüedad de los contadores de traps",
     "system.trapd.listening": "Receptor de traps escuchando (1 = sí)",
     "system.trapd.stalled_s": "Tiempo del receptor de traps atascado",
-    "system.trapd.failing": "Traps perdidos seguidos por fallo",
+    "system.trapd.failing": "Traps perdidos por fallo del receptor",
     "system.trapd.dropped_per_min": "Traps descartados por cola llena por minuto",
     "system.trapd.starting": "Receptor de traps arrancando (1 = sí)",
     "system.trapd.received_per_min": "Traps recibidos por minuto",

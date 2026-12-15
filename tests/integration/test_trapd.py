@@ -9,6 +9,7 @@ import json
 import socket
 import time
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,7 @@ from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_session_factory
 from ztnms.core.models import Alert, LldpNeighbor, Node, NodeComponent, Policy, Site
 from ztnms.modules.alerting import loop_signals, service
-from ztnms.modules.alerting.trapd import Datagram, Server, TrapPipeline
+from ztnms.modules.alerting.trapd import Datagram, Server, TrapPipeline, TrapProtocol
 
 _spec = importlib.util.spec_from_file_location(
     "trapgen", Path(__file__).parents[2] / "lab" / "traps" / "trapgen.py"
@@ -347,26 +348,48 @@ async def test_an_inherited_profile_applies_and_the_query_agrees_with_the_resolv
             await db.commit()
 
 
-async def test_a_receiver_that_cannot_process_says_so_until_something_is_stored(
+async def test_lost_traps_are_told_until_a_later_batch_shows_they_are_over(
     fac: async_sessionmaker[AsyncSession], settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await _node(fac, settings)
-    pipe = TrapPipeline(fac, settings)
+    clock = [time.time()]
+    pipe = TrapPipeline(fac, settings, clock=lambda: clock[0])
+    real = pipe._one
 
-    async def broken(*args: object, **kwargs: object) -> None:
-        raise RuntimeError("cannot store")
+    async def half(db: AsyncSession, dg: Datagram, *args: object, **kwargs: object) -> None:
+        if dg.port == 1:
+            raise RuntimeError("cannot store")
+        await real(db, dg, *args, **kwargs)  # type: ignore[arg-type]
+
+    def bad(ifindex: int) -> Datagram:
+        return replace(dgram(ifindex=ifindex), port=1)
 
     with monkeypatch.context() as m:
-        m.setattr(pipe, "_one", broken)
-        await pipe.process([dgram(ifindex=1), dgram(ifindex=2)])
-        await pipe.process([dgram(ifindex=3)])
+        m.setattr(pipe, "_one", half)
+        # each batch stores one trap and loses one: the stored one does not hide the lost
+        for i in (1, 3, 5):
+            await pipe.process([dgram(ifindex=i), bad(i + 1)])
+    assert len(await _events(fac, "trap")) == 3
     assert pipe.failing == 3
-    await pipe.process([dgram(ifindex=4)])
+    clock[0] += 3600  # silence proves nothing: still told
+    assert pipe.failing == 3
+    await pipe.process([dgram(ifindex=7)])  # a batch stored whole, long after the losses
+    assert pipe.failing == 0
+    with monkeypatch.context() as m:
+        m.setattr(pipe, "_one", half)
+        await pipe.process([bad(8), bad(9), bad(10)])
+    await pipe.process([dgram(ifindex=11)])
+    assert pipe.failing == 3  # stored again, but the losses are recent
+    clock[0] += 301
     assert pipe.failing == 0
     server = Server(fac, settings, port=0)
     assert server.stalled_s == 0
     server.busy, server.busy_since = 1, time.monotonic() - 120
     assert server.stalled_s >= 120
+    big = TrapProtocol(server.queue, server.pipeline)
+    big.datagram_received(b"x" * 70000, (NODE_IP, 40000))
+    stats = server.pipeline.stats
+    assert (stats.oversized, stats.queue_dropped) == (1, 0)  # not a full queue
 
 
 async def test_overlap_with_the_poller_alert_is_not_double_alerted(

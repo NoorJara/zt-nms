@@ -47,7 +47,7 @@ def test_silence_is_not_a_fault_and_a_dead_receiver_is() -> None:
         for broken, said in (
             ({"stats_age_s": 61}, "no reporta hace 61 s"),
             ({"stalled_s": 90}, "atascado"),
-            ({"failing": 3}, "no puede procesar"),
+            ({"failing": 3}, "no pudo procesarlos"),
             ({"dropped_per_min": 2}, "cola de entrada"),
             ({"stats_age_s": 9999, "listening": 0}, "en los últimos 15 min"),
             ({"listening": 0}, "no está escuchando"),
