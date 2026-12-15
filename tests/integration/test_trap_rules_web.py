@@ -64,13 +64,17 @@ def _nodes(settings: Settings) -> list[int]:
     async def go() -> None:
         async with session(settings) as db:
             site = await inv.save_site(db, site=None, name=SITE)
-            await inv.save_credential(
+            cred = await inv.save_credential(
                 db, SecretBox(settings.secret_key), credential=None, name="tw-trap-synth",
                 version=inv.SnmpVersion.V2C, community=COMMUNITY, use_for_traps=True,
             )  # fmt: skip
             for i, ip in enumerate(IPS, 1):
                 node = await inv.create_node(
-                    db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE, snmp_credential_id=None
+                    db,
+                    mgmt_ip=ip,
+                    site_id=site.id,
+                    role=inv.NodeRole.PE,
+                    snmp_credential_id=cred.id,
                 )
                 node.display_name = f"SINTETICO-SW-{i}"
                 out.append(node.id)

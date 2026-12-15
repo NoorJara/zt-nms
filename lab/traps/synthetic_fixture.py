@@ -99,17 +99,20 @@ async def main(args: argparse.Namespace) -> None:
                 if site is None:
                     site = await inv.save_site(db, site=None, name=SITE)
                 if credential is None:
-                    await inv.save_credential(
+                    credential = await inv.save_credential(
                         db, box, credential=None, name=CREDENTIAL, version=inv.SnmpVersion.V2C,
                         community=secrets.token_urlsafe(18), use_for_traps=True,
                     )  # fmt: skip
                 for number, ip in NODES.items():
-                    if await db.scalar(select(Node.id).where(Node.mgmt_ip == ip)) is None:
+                    node = await db.scalar(select(Node).where(Node.mgmt_ip == ip))
+                    if node is None:
                         node = await inv.create_node(
                             db, mgmt_ip=ip, site_id=site.id, role=inv.NodeRole.PE,
-                            snmp_credential_id=None,
+                            snmp_credential_id=credential.id,
                         )  # fmt: skip
                         node.display_name = f"SINTETICO-SW-{number}"
+                    elif node.site_id == site.id:  # the receiver only takes a node's own profile
+                        node.snmp_credential_id = credential.id
                 await db.commit()
                 print("fixture listo:", SITE)
                 return
@@ -117,13 +120,13 @@ async def main(args: argparse.Namespace) -> None:
                 if site is None:
                     site = await inv.save_site(db, site=None, name=SITE)
                 if credential is None:
-                    await inv.save_credential(
+                    credential = await inv.save_credential(
                         db, box, credential=None, name=CREDENTIAL, version=inv.SnmpVersion.V2C,
                         community=args.community, use_for_traps=True,
                     )  # fmt: skip
                 node = await inv.create_node(
                     db, mgmt_ip=args.ip, site_id=site.id, role=inv.NodeRole.PE,
-                    snmp_credential_id=None,
+                    snmp_credential_id=credential.id,
                 )  # fmt: skip
                 node.display_name = "SINTETICO-SW-1"
                 await db.commit()

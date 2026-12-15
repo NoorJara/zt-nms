@@ -389,6 +389,8 @@ usa los enlaces LLDP activos (`core/impact.py`).
 - UDP 162 (en el laboratorio 1162). v2c y v3 (usuarios v3 configurados en BD).
 - Decodifica `snmpTrapOID` y varbinds con `mibdb` → nombre legible + valores con enums.
 - Vincula al nodo por IP origen o por `snmpTrapAddress`. Trap de nodo desconocido → evento `unknown_source`.
+- Autorización por nodo (ADR-112): la community debe ser la del perfil que aplica a ese nodo (nodo → rol → sitio → por
+  defecto) y el perfil estar marcado «para traps»; se lee en cada trap, sin caché.
 - Deduplicación por `dedup_key` en ventana corta (tormentas de traps).
 - Traps conocidos (`linkDown/linkUp`, BGP `backwardTransition`, alarmas Huawei/Cisco) actualizan estado
   del componente además de generar evento.

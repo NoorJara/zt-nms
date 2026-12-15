@@ -756,10 +756,11 @@ async def test_down_recovered_down_again_within_the_window_and_repeats_grouped(
     node_id, ids = await _setup(fac)
     await _port(fac, node_id, ids, "3", "GigabitEthernet0/0/3")
     async with fac() as db:
-        await inv.save_credential(
+        cred = await inv.save_credential(
             db, SecretBox(settings.secret_key), credential=None, name="tp-trap",
             version=inv.SnmpVersion.V2C, community="zt-trap-lab", use_for_traps=True,
         )  # fmt: skip
+        await db.execute(update(Node).where(Node.id == node_id).values(snmp_credential_id=cred.id))
         await db.commit()
     pipe = TrapPipeline(fac, settings)
     run = Run(fac, settings)
@@ -774,7 +775,6 @@ async def test_down_recovered_down_again_within_the_window_and_repeats_grouped(
     try:
         assert settings.trap_dedup_s == 30
         started = time.monotonic()
-        await pipe.refresh(force=True)
         first_fall = dgram(ip=HOST)
         await pipe.process([first_fall])
         assert [a.state for a in await alarms()] == ["active"]
@@ -800,6 +800,12 @@ async def test_down_recovered_down_again_within_the_window_and_repeats_grouped(
         assert time.monotonic() - started < settings.trap_dedup_s
     finally:
         async with fac() as db:
+            await db.execute(
+                text(
+                    "UPDATE node SET snmp_credential_id = NULL WHERE snmp_credential_id IN "
+                    "(SELECT id FROM snmp_credential WHERE name = 'tp-trap')"
+                )
+            )
             await db.execute(text("DELETE FROM snmp_credential WHERE name = 'tp-trap'"))
             await db.commit()
 
@@ -886,13 +892,13 @@ async def _two_ports(fac: Factory, settings: Settings) -> tuple[int, TrapPipelin
         db.add(item)
         await db.flush()
         db.add(MonitoredItem(catalog_item_id=item.id, interval_s=60, enabled=True, origin="auto"))
-        await inv.save_credential(
+        cred = await inv.save_credential(
             db, SecretBox(settings.secret_key), credential=None, name="tp-trap",
             version=inv.SnmpVersion.V2C, community="zt-trap-lab", use_for_traps=True,
         )  # fmt: skip
+        await db.execute(update(Node).where(Node.id == node_id).values(snmp_credential_id=cred.id))
         await db.commit()
     pipe = TrapPipeline(fac, settings)
-    await pipe.refresh(force=True)
     return node_id, pipe, Run(fac, settings)
 
 
@@ -918,6 +924,12 @@ async def _link_alarms(fac: Factory, node_id: int) -> list[tuple[str, str]]:
 
 async def _drop_credential(fac: Factory) -> None:
     async with fac() as db:
+        await db.execute(
+            text(
+                "UPDATE node SET snmp_credential_id = NULL WHERE snmp_credential_id IN "
+                "(SELECT id FROM snmp_credential WHERE name = 'tp-trap')"
+            )
+        )
         await db.execute(text("DELETE FROM snmp_credential WHERE name = 'tp-trap'"))
         await db.commit()
 

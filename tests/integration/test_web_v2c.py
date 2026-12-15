@@ -180,7 +180,7 @@ def test_the_trap_mark_is_set_kept_and_removed_from_the_profile_form(settings: S
             assert run(stored())[1:3] == (False, "zt-trap-form")
             page = client.get(f"/inventory/credentials/{cred_id}").text
             assert 'name="use_for_traps" value="1" checked' not in page
-            assert "para traps</span>" not in page
+            assert f'{name} <span class="badge-ok">para traps' not in page
             # a v3 profile cannot carry the mark: the receiver only takes v2c
             v3 = {
                 **edit,

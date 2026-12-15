@@ -216,7 +216,9 @@ En una actualización `install.sh`:
     propias globales, por nodo o por ítem). Se evalúan solas tras cada ronda del poller; se cierran solas al recuperarse (histéresis).
     Calibre los umbrales con su red real: los de fábrica salen de simulaciones.
   - **Traps v2c:** los equipos deben enviar al servidor, puerto UDP `ZTNMS_TRAP_HOST_PORT` (1162 por defecto; **162 en producción**).
-    Solo se aceptan communities de un **perfil SNMP marcado «para traps»** y desde la IP de un nodo registrado; el resto queda como evento
+    De la IP de un nodo registrado solo se acepta la community del **perfil SNMP que aplica a ese nodo** (propio, de su rol, de su sitio
+    o por defecto) y solo si ese perfil está **marcado «para traps»** (hasta `v0.19.0` valía la de cualquier perfil marcado; si sus
+    equipos envían traps con otra community que la de consulta, con esta regla quedan rechazados). El resto queda como evento
     «rechazado» (con límite por minuto). Para ráfagas grandes suba el buffer UDP del servidor: `sysctl -w net.core.rmem_max=8388608`.
   - **ntfy (opcional):** defina `ZTNMS_NTFY_URL` y `ZTNMS_NTFY_TOPIC` (y `ZTNMS_NTFY_TOKEN` si su servidor lo pide) en `.env`; envía solo el
     conteo de alertas por severidad, sin nombres. Con datos reales use **solo un servidor ntfy dentro de su red**: uno externo, como

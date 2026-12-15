@@ -16,7 +16,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import bulk_lock
@@ -371,6 +371,34 @@ async def effective_credential(
         if cred is not None:
             return cred, "default"
     return None
+
+
+def applied_credential_id() -> ColumnElement[int | None]:
+    """SQL form of ``effective_credential`` (node -> role policy -> site -> default) for queries
+    over ``Node``: one statement, so it reads what is stored now."""
+    by_role = (
+        select(SnmpCredential.id)
+        .join(
+            Policy,
+            Policy.settings["snmp_credential_id"].astext == cast(SnmpCredential.id, String),
+        )
+        .where(Policy.scope == "role", Policy.role == Node.role)
+        .correlate(Node)
+        .scalar_subquery()
+    )
+    by_site = (
+        select(Site.snmp_credential_id)
+        .where(Site.id == Node.site_id)
+        .correlate(Node)
+        .scalar_subquery()
+    )
+    by_default = (
+        select(SnmpCredential.id)
+        .join(AppSetting, cast(AppSetting.value, String) == cast(SnmpCredential.id, String))
+        .where(AppSetting.key == DEFAULT_CREDENTIAL_KEY)
+        .scalar_subquery()
+    )
+    return func.coalesce(Node.snmp_credential_id, by_role, by_site, by_default)
 
 
 async def effective_profile(

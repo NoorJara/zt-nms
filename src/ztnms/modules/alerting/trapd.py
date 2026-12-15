@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import socket
 import time
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ztnms.core import alert_closure
@@ -39,7 +40,6 @@ from ztnms.modules.alerting import trap_rules as operator_rules
 from ztnms.modules.alerting.evaluator import item_key
 
 log = get_logger("ztnms.trapd")
-REFRESH_S = 30.0
 FLUSH_S = 5.0
 BATCH = 500
 RCVBUF = 8 * 1024 * 1024
@@ -115,8 +115,6 @@ class TrapPipeline:
         self.factory = factory
         self.settings = settings
         self.clock = clock
-        self.communities: set[str] = set()
-        self.nodes: dict[str, int] = {}  # source IP -> node id
         self.labels: dict[int, str] = {}
         self.sites: dict[int, int] = {}
         self.dedup: dict[tuple[int, str], DedupEntry] = {}
@@ -139,47 +137,52 @@ class TrapPipeline:
         self.started = clock()
         self.loss_at = self.started
         self.reported_drops = 0
-        self._refreshed = 0.0
 
-    # --- caches --------------------------------------------------------------------------------
+    # --- sender --------------------------------------------------------------------------------
 
-    async def refresh(self, force: bool = False) -> None:
-        now = self.clock()
-        if not force and now - self._refreshed < REFRESH_S:
-            return
-        self._refreshed = now
-        box = SecretBox(self.settings.secret_key)
-        async with self.factory() as db:
-            creds = (
-                await db.execute(
-                    select(SnmpCredential).where(
-                        SnmpCredential.use_for_traps.is_(True), SnmpCredential.version == "v2c"
-                    )
+    async def _sender(self, db: AsyncSession, ip: str) -> tuple[int | None, str | None]:
+        """The node behind ``ip`` and the only community it may use right now: the one of the
+        SNMP profile that applies to that node, if marked "for traps". Read for every datagram, so
+        a change to the node or to the profile counts from the next trap on."""
+        try:
+            ipaddress.ip_address(ip.split("%")[0])
+        except ValueError:
+            return None, None
+        if "%" in ip:  # a link-local address with a zone is never a management address
+            return None, None
+        row = (
+            await db.execute(
+                select(
+                    Node.id,
+                    # the operator's name first, then the discovered one (ADR-068)
+                    func.coalesce(Node.display_name, Node.sys_name),
+                    Node.site_id,
+                    SnmpCredential,
                 )
-            ).scalars()
-            communities: set[str] = set()
-            for cred in creds:
-                try:
-                    community = inv.decrypt_profile(box, cred).community
-                except CryptoError:
-                    continue
-                if community:
-                    communities.add(community)
-            rows = (
-                await db.execute(
-                    select(
-                        Node.id,
-                        Node.mgmt_ip,
-                        # the operator's name first, then the discovered one (ADR-068)
-                        func.coalesce(Node.display_name, Node.sys_name),
-                        Node.site_id,
-                    ).where(Node.origin != "internal")
+                .outerjoin(
+                    SnmpCredential,
+                    and_(
+                        SnmpCredential.id == inv.applied_credential_id(),
+                        SnmpCredential.use_for_traps.is_(True),
+                        SnmpCredential.version == "v2c",
+                    ),
                 )
-            ).all()
-        self.communities = communities
-        self.nodes = {str(ip): nid for nid, ip, _, _ in rows}
-        self.labels = {nid: (name or str(ip)) for nid, ip, name, _ in rows}
-        self.sites = {nid: site for nid, _, _, site in rows}
+                .where(Node.mgmt_ip == ip, Node.origin != "internal")
+                .execution_options(populate_existing=True)
+            )
+        ).first()
+        if row is None:
+            return None, None
+        node_id, name, site, cred = row
+        self.labels[node_id] = name or ip
+        self.sites[node_id] = site
+        if cred is None:
+            return node_id, None
+        try:
+            box = SecretBox(self.settings.secret_key)
+            return node_id, inv.decrypt_profile(box, cred).community
+        except CryptoError:
+            return node_id, None
 
     # --- one batch -------------------------------------------------------------------------------
 
@@ -187,7 +190,6 @@ class TrapPipeline:
         out = BatchOutput()
         if not batch:
             return out
-        await self.refresh()
         index = await self._mib_index()
         async with self.factory() as db:
             try:
@@ -349,7 +351,7 @@ class TrapPipeline:
         acks = len(out.responses)
         if not dg.admitted and not self.admit(dg.ip):
             return
-        node_id = self.nodes.get(dg.ip)
+        node_id, community = await self._sender(db, dg.ip)
         try:
             d = traps.decode(dg.data)
         except traps.TrapError as exc:
@@ -358,7 +360,7 @@ class TrapPipeline:
         if node_id is None:
             await self._reject(db, dg, "unknown_source", None)
             return
-        if d.community not in self.communities:
+        if community is None or d.community != community:
             await self._reject(db, dg, "invalid_community", node_id)
             return
         self.stats.trusted += 1
@@ -729,7 +731,6 @@ class Server:
 
     async def start(self, bind: str | None = None) -> None:
         loop = asyncio.get_running_loop()
-        await self.pipeline.refresh(force=True)
         sock = make_socket(bind or self.settings.trap_bind, self.port)
         self.bound_port = sock.getsockname()[1]
         self.transport, self.protocol = await loop.create_datagram_endpoint(
@@ -764,7 +765,6 @@ class Server:
             await asyncio.sleep(FLUSH_S)
             try:
                 await self.pipeline.flush()
-                await self.pipeline.refresh()
                 if time.monotonic() - last_stats >= 60:
                     last_stats = time.monotonic()
                     await self.pipeline.write_stats()

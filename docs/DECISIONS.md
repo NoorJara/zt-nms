@@ -2270,3 +2270,16 @@ Sobre la revisión de `0407d9e`:
 Sobre la revisión de `a861587`: las conexiones SSH del producto (lectura de la clave y sesión) usan `config=None`. Un
 `ProxyJump` o `ProxyCommand` en `~/.ssh/config` ponía una segunda cola entre la contraseña y el equipo, fuera del alcance
 de la comprobación. Consecuencia: ningún ajuste de un archivo `ssh_config` afecta a zt-nms (la imagen no trae ninguno).
+
+## ADR-112 — La community de un trap solo vale para los nodos que usan ese perfil (2026-12-14, sin migración)
+
+**Contexto:** `trapd` aceptaba desde cualquier nodo conocido la community de cualquier perfil marcado «para traps», con una
+caché de 30 s. Pedido del usuario: validar por nodo, como Zabbix.
+
+**Decisión:** por cada datagrama, una consulta resuelve el nodo por la IP de origen y el perfil que le aplica (misma
+precedencia que el sondeo: nodo → política del rol → sitio → por defecto; `inventory.applied_credential_id`). Se acepta
+solo si ese perfil es v2c, está marcado y su community coincide. Sin caché. El conteo «nodos que pueden enviar traps» usa
+la misma expresión. La credencial de respaldo del nodo no cuenta.
+
+**Consecuencias:** una community dedicada solo a traps, distinta de la de consulta, deja de aceptarse (no hay campo aparte
+por nodo). Una consulta más por datagrama.

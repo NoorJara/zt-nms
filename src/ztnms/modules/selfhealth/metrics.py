@@ -11,10 +11,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
+from ztnms.core.models import Node, SnmpCredential
 
 Metrics = dict[str, tuple[float, str | None]]
 CYCLE_S = 60.0  # one poller scheduling cycle: lag is measured in these
@@ -146,11 +148,16 @@ async def gather_trapd(db: AsyncSession, settings: Settings) -> Metrics:
         .mappings()
         .all()
     )
+    # the same resolution the receiver uses to accept a trap
     expected = (
         await db.execute(
-            text(
-                "SELECT count(*) FROM node n JOIN snmp_credential c ON c.id = n.snmp_credential_id "
-                "WHERE c.use_for_traps AND c.version = 'v2c' AND n.origin <> 'internal'"
+            select(func.count())
+            .select_from(Node)
+            .join(SnmpCredential, SnmpCredential.id == inv.applied_credential_id())
+            .where(
+                SnmpCredential.use_for_traps.is_(True),
+                SnmpCredential.version == "v2c",
+                Node.origin != "internal",
             )
         )
     ).scalar_one()

@@ -20,7 +20,7 @@ from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.crypto import SecretBox
 from ztnms.core.db import create_session_factory
-from ztnms.core.models import Alert, LldpNeighbor, Node, NodeComponent, Site
+from ztnms.core.models import Alert, LldpNeighbor, Node, NodeComponent, Policy, Site
 from ztnms.modules.alerting import loop_signals, service
 from ztnms.modules.alerting.trapd import Datagram, Server, TrapPipeline
 
@@ -70,13 +70,18 @@ async def _node(
 ) -> int:
     async with fac() as db:
         site = await inv.save_site(db, site=None, name=SITE)
+        cred = None
         if trap_credential:
-            await inv.save_credential(
+            cred = await inv.save_credential(
                 db, SecretBox(settings.secret_key), credential=None, name="tt-trap",
                 version=inv.SnmpVersion.V2C, community=COMMUNITY, use_for_traps=True,
             )  # fmt: skip
         node = await inv.create_node(
-            db, mgmt_ip=NODE_IP, site_id=site.id, role=inv.NodeRole.PE, snmp_credential_id=None
+            db,
+            mgmt_ip=NODE_IP,
+            site_id=site.id,
+            role=inv.NodeRole.PE,
+            snmp_credential_id=cred.id if cred else None,
         )
         node.sys_name = "pe-trap"
         db.add(
@@ -213,6 +218,133 @@ async def test_without_a_trap_credential_everything_is_invalid_community(
     pipe = TrapPipeline(fac, settings)
     await pipe.process([dgram()])
     assert [e["reason"] for e in await _events(fac, "trap_rejected")] == ["invalid_community"]
+
+
+OTHER_IP = "127.0.0.2"
+
+
+async def _profile(db: AsyncSession, settings: Settings, name: str, community: str) -> int:
+    cred = await inv.save_credential(
+        db,
+        SecretBox(settings.secret_key),
+        credential=None,
+        name=name,
+        version=inv.SnmpVersion.V2C,
+        community=community,
+        use_for_traps=True,
+    )
+    return cred.id
+
+
+async def _reasons(fac: async_sessionmaker[AsyncSession]) -> list[tuple[str, str]]:
+    return sorted((e["source"], e["reason"]) for e in await _events(fac, "trap_rejected"))
+
+
+async def test_a_community_only_counts_from_the_node_that_owns_it(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)  # NODE_IP, profile "tt-trap" with COMMUNITY
+    async with fac() as db:
+        site = await inv.save_site(db, site=None, name="tt-other")
+        await inv.create_node(
+            db,
+            mgmt_ip=OTHER_IP,
+            site_id=site.id,
+            role=inv.NodeRole.PE,
+            snmp_credential_id=await _profile(db, settings, "tt-trap-other", "zt-other"),
+        )
+        await db.commit()
+    pipe = TrapPipeline(fac, settings)
+    await pipe.process([dgram(ip=OTHER_IP), dgram(community="zt-other")])  # swapped
+    assert await _reasons(fac) == [
+        (NODE_IP, "invalid_community"),
+        (OTHER_IP, "invalid_community"),
+    ]
+    assert not await _events(fac, "trap")
+    await pipe.process([dgram(), dgram(community="zt-other", ip=OTHER_IP)])  # each its own
+    assert sorted(e["source"] for e in await _events(fac, "trap")) == [NODE_IP, OTHER_IP]
+
+
+async def test_unmarking_or_reassigning_the_profile_counts_from_the_next_trap(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    node_id = await _node(fac, settings)
+    pipe = TrapPipeline(fac, settings)  # the same receiver all along: nothing is reloaded
+    await pipe.process([dgram(ifindex=1)])
+    assert pipe.stats.trusted == 1
+
+    async def change(sql: str, **params: object) -> None:
+        async with fac() as db:
+            await db.execute(text(sql), params)
+            await db.commit()
+
+    await change("UPDATE snmp_credential SET use_for_traps = false WHERE name = 'tt-trap'")
+    await pipe.process([dgram(ifindex=2)])
+    assert (pipe.stats.trusted, pipe.stats.rejected) == (1, 1)
+    await change("UPDATE snmp_credential SET use_for_traps = true WHERE name = 'tt-trap'")
+    await pipe.process([dgram(ifindex=3)])
+    assert pipe.stats.trusted == 2
+    await change("UPDATE node SET snmp_credential_id = NULL WHERE id = :n", n=node_id)
+    async with fac() as db:
+        default = await inv.get_default_credential_id(db)
+    if default is None:  # no default profile in this database: nothing applies to the node
+        await pipe.process([dgram(ifindex=4)])
+        assert (pipe.stats.trusted, pipe.stats.rejected) == (2, 2)
+
+
+@pytest.mark.parametrize("level", ["role", "site", "default"])
+async def test_an_inherited_profile_applies_and_the_query_agrees_with_the_resolver(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, level: str
+) -> None:
+    node_id = await _node(fac, settings, trap_credential=False)
+    async with fac() as db:
+        cred_id = await _profile(db, settings, "tt-inherited", COMMUNITY)
+        node = await db.get(Node, node_id)
+        assert node
+        before_default = await inv.get_default_credential_id(db)
+        role_policy = None
+        if level == "role":
+            role_policy = (
+                await db.execute(
+                    select(Policy).where(Policy.scope == "role", Policy.role == node.role)
+                )
+            ).scalar_one_or_none()
+            if role_policy:
+                pytest.skip("this database already has a policy for the role")
+            db.add(Policy(scope="role", role=node.role, settings={"snmp_credential_id": cred_id}))
+        elif level == "site":
+            site = await db.get(Site, node.site_id)
+            assert site
+            site.snmp_credential_id = cred_id
+        else:
+            await inv.set_default_credential(db, cred_id, user_id=None)
+        await db.commit()
+    try:
+        async with fac() as db:
+            node = await db.get(Node, node_id)
+            assert node
+            found = await inv.effective_credential(
+                db, node_cred_id=None, site_id=node.site_id, role=node.role
+            )
+            assert found
+            applied = await db.scalar(select(inv.applied_credential_id()).where(Node.id == node_id))
+            assert (applied, found[1]) == (found[0].id, level)
+            assert applied == cred_id
+        pipe = TrapPipeline(fac, settings)
+        await pipe.process([dgram()])
+        assert pipe.stats.trusted == 1
+    finally:
+        async with fac() as db:
+            await db.execute(
+                text("DELETE FROM policy WHERE settings->>'snmp_credential_id' = :c"),
+                {"c": str(cred_id)},
+            )
+            await db.execute(
+                text("UPDATE site SET snmp_credential_id = NULL WHERE snmp_credential_id = :c"),
+                {"c": cred_id},
+            )
+            await inv.set_default_credential(db, before_default, user_id=None)
+            await db.commit()
 
 
 async def test_overlap_with_the_poller_alert_is_not_double_alerted(
@@ -385,8 +517,18 @@ async def test_loop_scope_flood_and_partial_evidence(
         await db.flush()
         db.add_all(
             [
-                Node(mgmt_ip="127.0.0.2", site_id=first.site_id, role="otro"),
-                Node(mgmt_ip="127.0.0.3", site_id=different.id, role="otro"),
+                Node(
+                    mgmt_ip="127.0.0.2",
+                    site_id=first.site_id,
+                    role="otro",
+                    snmp_credential_id=first.snmp_credential_id,
+                ),
+                Node(
+                    mgmt_ip="127.0.0.3",
+                    site_id=different.id,
+                    role="otro",
+                    snmp_credential_id=first.snmp_credential_id,
+                ),
             ]
         )
         await db.commit()
@@ -579,7 +721,12 @@ async def test_loop_correlates_saved_lldp_ports_but_separates_unrelated_ports(
     async with fac() as db:
         first = await db.get(Node, root)
         assert first
-        second = Node(mgmt_ip="127.0.0.2", site_id=first.site_id, role="otro")
+        second = Node(
+            mgmt_ip="127.0.0.2",
+            site_id=first.site_id,
+            role="otro",
+            snmp_credential_id=first.snmp_credential_id,
+        )
         db.add(second)
         await db.flush()
         db.add(

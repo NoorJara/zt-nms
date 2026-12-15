@@ -16,10 +16,9 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
   (`modules/topology/worker.py`). Hallado por Codex al revisar `INSTALL.md`; presente en `v0.19.0`. El usuario pidió
   solo anotarlo. `docs/INSTALL.md` ya lo describe bien.
 
-- **No hay forma de marcar un perfil SNMP «para traps» desde la web** (`use_for_traps` existe en el modelo y en
-  `core/inventory.py`, pero ningún formulario lo expone; `modules/alerting/trapd.py` rechaza el resto). En `v0.19.0` los
-  traps quedan rechazados salvo que se cambie el dato en la base. Hallado el 2026-12-11 al armar el escenario de
-  demostración; `INSTALL.md` y la pantalla de traps lo mencionan como si existiera.
+- **Traps (resuelto en `main`, no en `v0.19.0`):** la web de `v0.19.0` no permite marcar un perfil «para traps» (los traps
+  quedan rechazados salvo cambio en la base) y editar un perfil le quitaba la marca. Corregido en `f2eff9b`/`d0c2f87`;
+  además la community se valida solo para los nodos que usan el perfil (ADR-112).
 
 ## ESCENARIO DE DEMOSTRACIÓN `zt-showcase` (2026-12-11, solo laboratorio)
 
