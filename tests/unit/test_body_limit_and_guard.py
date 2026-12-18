@@ -38,3 +38,12 @@ def test_every_service_rotates_its_logs() -> None:
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     for name, service in compose["services"].items():
         assert service["logging"]["options"]["max-size"], name
+
+
+def test_a_good_sign_in_leaves_nothing_counted_against_the_source() -> None:
+    guard = LoginGuard(clock=lambda: 1000.0)
+    for _ in range(SOURCE_MAX * 2):
+        assert not guard.blocked("ana", "10.0.0.1")
+        guard.failed("ana", "10.0.0.1")  # counted before the check
+        guard.succeeded("ana", "10.0.0.1")
+    assert guard.unsuspected("10.0.0.1")

@@ -44,6 +44,16 @@ def get_state(request: Request) -> WebState:
     return state
 
 
+def client_ip(request: Request) -> str | None:
+    """Who is calling. Behind the HTTPS proxy it is the LAST forwarded address, the one the proxy
+    wrote: the earlier ones are whatever the client chose to send."""
+    if get_state(request).settings.web_https:
+        forwarded = ",".join(request.headers.getlist("x-forwarded-for"))
+        if last := forwarded.rsplit(",", 1)[-1].strip():
+            return last[:64]
+    return request.client.host if request.client else None
+
+
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
     async with get_state(request).session_factory() as session:
         try:

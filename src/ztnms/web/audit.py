@@ -14,12 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import audit
 from ztnms.core.models import AppUser, Document, Node, Site, SnmpCredential
+from ztnms.web.deps import client_ip
 
 
 def actor(request: Request, *, username: str | None = None) -> audit.Actor:
     """Who is acting: the logged-in viewer, or ``username`` for unauthenticated attempts."""
     viewer = getattr(request.state, "viewer", None)
-    ip = _valid_ip(request.client.host if request.client else None)
+    ip = _valid_ip(client_ip(request))
     if viewer is not None:
         return audit.Actor(viewer.user_id, viewer.username, ip)
     return audit.Actor(None, (username or "")[:64] or None, ip)

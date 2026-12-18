@@ -875,7 +875,7 @@ class Server:
             return
         try:
             await self.pipeline.write_stats(listening=self.listening, stalled_s=self.stalled_s)
-            self._told = told
+            self._told = told  # read before the write: a later loss is told again
         except Exception as exc:
             log.warning("trap_beat_failed", error=type(exc).__name__)
 
@@ -906,10 +906,11 @@ class Server:
                     last_stats is None or time.monotonic() - last_stats >= HEARTBEAT_S
                 ):
                     last_stats = time.monotonic()
+                    told = (self.pipeline.failing, self.pipeline.unrecovered)
                     await self.pipeline.write_stats(
                         listening=self.listening, stalled_s=self.stalled_s
                     )
-                    self._told = (self.pipeline.failing, self.pipeline.unrecovered)
+                    self._told = told
                 if time.monotonic() - last_log >= 60:
                     last_log = time.monotonic()
                     s = self.pipeline.stats

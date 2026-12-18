@@ -45,13 +45,21 @@ class LoginGuard:
         return self._recent((source, "")) == 0
 
     def failed(self, username: str, source: str) -> None:
+        """Counted BEFORE checking the password (``succeeded`` takes it back): otherwise many
+        parallel attempts would all pass the check before any of them counted."""
         for key in self._keys(username, source):
             if key not in self.failures and len(self.failures) >= MAX_KEYS:
                 self.failures.pop(next(iter(self.failures)))  # the oldest key goes
             self.failures.setdefault(key, deque(maxlen=SOURCE_MAX)).append(self.clock())
 
     def succeeded(self, username: str, source: str) -> None:
-        self.failures.pop(self._keys(username, source)[0], None)
+        """Take back the attempt counted by ``failed`` before the password was checked."""
+        pair, anyone = self._keys(username, source)
+        self.failures.pop(pair, None)
+        if times := self.failures.get(anyone):
+            times.pop()
+            if not times:
+                del self.failures[anyone]
 
     def may_audit(self) -> bool:
         limit = self.clock() - 60

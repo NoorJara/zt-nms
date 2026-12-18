@@ -17,7 +17,15 @@ from ztnms.core.models import Alert, Node, Site
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
-from ztnms.web.deps import CSRF, DB, SESSION_COOKIE, CurrentSession, get_state, optional_session
+from ztnms.web.deps import (
+    CSRF,
+    DB,
+    SESSION_COOKIE,
+    CurrentSession,
+    client_ip,
+    get_state,
+    optional_session,
+)
 
 router = APIRouter()
 log = get_logger("ztnms.auth")
@@ -58,15 +66,14 @@ async def login_submit(
     cookie = request.cookies.get(LOGIN_CSRF_COOKIE, "")
     if not cookie or not secrets.compare_digest(cookie, login_csrf):
         return _login_error(request, "La sesión del formulario expiró. Intente de nuevo.", next)
-    guard, source = get_state(request).logins, _client_ip(request) or ""
+    guard, source = get_state(request).logins, client_ip(request) or ""
     if guard.blocked(username, source):  # no hashing, no audit entry: it only has to wait
         return _login_error(request, TOO_MANY, next, status_code=429)
+    unsuspected = guard.unsuspected(source)
+    guard.failed(username, source)
     try:
-        user = await auth.authenticate(
-            db, username, password, unsuspected=guard.unsuspected(source)
-        )
+        user = await auth.authenticate(db, username, password, unsuspected=unsuspected)
     except auth.AuthError as exc:
-        guard.failed(username, source)
         if guard.may_audit():
             await audit_action(
                 request,
@@ -81,18 +88,18 @@ async def login_submit(
                 )[:200],
             )
         await db.commit()  # persist failed-attempt counter / lockout and the audit entry
-        log.info("login_failed", username=username[:64], ip=_client_ip(request))
+        log.info("login_failed", username=username[:64], ip=client_ip(request))
         # the same words for a locked account and a wrong password: no list of valid users
         return _login_error(request, WRONG, next)
     guard.succeeded(username, source)
     token, _ = await auth.create_session(
-        db, user, ip=_client_ip(request), user_agent=request.headers.get("user-agent")
+        db, user, ip=client_ip(request), user_agent=request.headers.get("user-agent")
     )
     await audit_action(
         request, db, "auth.login", username=user.username, object_type="user", object_id=user.id
     )
     await db.commit()
-    log.info("login_ok", user_id=user.id, ip=_client_ip(request))
+    log.info("login_ok", user_id=user.id, ip=client_ip(request))
     target = "/account/password" if user.must_change_password else _safe_next(next)
     state = get_state(request)
     if (
@@ -260,26 +267,30 @@ async def password_submit(
 ) -> Response:
     user = await db.merge(info.user)
     error = None
-    guard, source = get_state(request).logins, _client_ip(request) or ""
+    guard, source = get_state(request).logins, client_ip(request) or ""
     if guard.blocked(user.username, source):
         error = TOO_MANY
-    elif not await auth.verify_password_async(user.password_hash, current_password):
-        guard.failed(user.username, source)
-        error = "La contraseña actual no es correcta."
-    elif new_password != confirm_password:
-        error = "Las contraseñas nuevas no coinciden."
-    elif new_password == current_password:
-        error = "La contraseña nueva debe ser distinta de la actual."
     else:
-        try:
-            await auth.set_password(db, user, new_password)
-        except auth.AuthError as exc:
-            error = str(exc)
+        guard.failed(user.username, source)
+        if await auth.verify_password_async(user.password_hash, current_password):
+            guard.succeeded(user.username, source)
+        else:
+            error = "La contraseña actual no es correcta."
+    if error is None:
+        if new_password != confirm_password:
+            error = "Las contraseñas nuevas no coinciden."
+        elif new_password == current_password:
+            error = "La contraseña nueva debe ser distinta de la actual."
+        else:
+            try:
+                await auth.set_password(db, user, new_password)
+            except auth.AuthError as exc:
+                error = str(exc)
     if error:
         return render(request, "account_password.html", info, error=error, status_code=400)
     # set_password revoked every session: open a fresh one for this browser.
     token, _ = await auth.create_session(
-        db, user, ip=_client_ip(request), user_agent=request.headers.get("user-agent")
+        db, user, ip=client_ip(request), user_agent=request.headers.get("user-agent")
     )
     await audit_action(
         request,
@@ -323,7 +334,3 @@ def _set_cookie(
         secure=get_state(request).settings.web_https,
         path="/",
     )
-
-
-def _client_ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
