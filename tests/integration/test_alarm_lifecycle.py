@@ -1434,3 +1434,30 @@ async def test_a_rule_applied_late_does_not_open_what_was_already_recovered(
             assert await _rule_alarms(fac, node_id) == 0
     finally:
         await _drop_credential(fac)
+
+
+# --- one failing write must not lose the pass (audit 2026-12-18) -------------------------------
+
+
+async def test_a_failed_write_is_evaluated_again_and_the_rest_is_stored(
+    fac: Factory, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    node_id, _ = await _setup(fac)
+    run = Run(fac, settings)
+    await run.read(**rx(-24))
+    real = service.open_alert
+    broken = [True]
+
+    async def fails_once(db: AsyncSession, **kwargs: Any) -> Alert | None:
+        if broken and kwargs["rule_key"] and "rx_power" in kwargs["dedup_key"]:
+            broken.pop()
+            await db.execute(text("SELECT 1/0"))  # the statement aborts the transaction
+        return await real(db, **kwargs)
+
+    monkeypatch.setattr(service, "open_alert", fails_once)
+    await run.read(**rx(-24))
+    assert not broken
+    assert list(await _alerts(fac, node_id)) == []
+    run.clock.t += 1
+    await run.ev.run_once()  # the same reading, not skipped as «already evaluated»
+    assert list(await _alerts(fac, node_id)) == ["optic.rx_power:active"]

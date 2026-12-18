@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import HTTPException
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -25,6 +26,7 @@ from ztnms.core.logging import get_logger
 from ztnms.core.models import ModuleState
 from ztnms.core.modules import LoadedModules, load_modules
 from ztnms.core.roles import UserRole
+from ztnms.web.body_limit import BodyLimit
 from ztnms.web.deps import (
     CSRF_FIELD,
     LoginRequiredError,
@@ -323,10 +325,19 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         title="zt-nms",
         version=app_version(),
         lifespan=lifespan,
-        docs_url="/api/docs",
+        docs_url=None,  # served below, behind the session
         redoc_url=None,
-        openapi_url="/api/openapi.json",
+        openapi_url=None,
     )
+    app.add_middleware(BodyLimit)  # first added: innermost, next to the routes
+
+    @app.get("/api/openapi.json", include_in_schema=False, dependencies=[Depends(current_session)])
+    async def openapi_json() -> JSONResponse:
+        return JSONResponse(app.openapi())
+
+    @app.get("/api/docs", include_in_schema=False, dependencies=[Depends(current_session)])
+    async def api_docs() -> Response:
+        return get_swagger_ui_html(openapi_url="/api/openapi.json", title="zt-nms")
 
     @app.middleware("http")
     async def headers_mw(

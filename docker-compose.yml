@@ -4,7 +4,16 @@
 # Never `docker compose down -v` without confirmation: it deletes the database volume.
 name: ${ZTNMS_PROJECT:-zt-nms}
 
+# Container logs are rotated: without it they grow until the disk is full.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "${ZTNMS_LOG_MAX_SIZE:-20m}"
+    max-file: "${ZTNMS_LOG_MAX_FILES:-5}"
+
 x-app: &app
+  logging: *logging
+  pids_limit: 512
   image: zt-nms:${ZTNMS_VERSION:-dev}
   pull_policy: never
   env_file: .env
@@ -37,6 +46,7 @@ services:
     image: timescale/timescaledb-ha:pg16.15-ts2.31.0
     pull_policy: never
     container_name: zt-db
+    logging: *logging
     restart: unless-stopped
     command: ["postgres", "-c", "timescaledb.telemetry_level=off"]
     environment:
@@ -72,6 +82,7 @@ services:
   zt-api:
     <<: *app
     container_name: zt-api
+    mem_limit: ${ZTNMS_API_MEM:-2g}
     volumes: &mib-import
       # Server folder with vendor MIBs to import (web: MIBs > Importar). Read-only.
       - ${ZTNMS_MIBS_IMPORT_DIR:-./mibs-import}:/import:ro
@@ -98,6 +109,7 @@ services:
     # Background tasks: document text extraction/OCR, MIB compilation, audit retention (ARCHITECTURE §2).
     <<: *app
     container_name: zt-worker
+    mem_limit: ${ZTNMS_WORKER_MEM:-3g}
     volumes: *mib-import
     command: ["run"]
     environment:
@@ -105,6 +117,7 @@ services:
       ZTNMS_ROLE: worker
     restart: unless-stopped
     tmpfs: ["/tmp:size=1g"]  # OCR page images and MIB compilation scratch
+    cpu_shares: 512  # yields the CPU to collection and the web when the server is busy
     depends_on:
       zt-migrate:
         condition: service_completed_successfully
@@ -120,6 +133,7 @@ services:
     # more copies and ZTNMS_POLLER_SHARD=<index>/<total> (nodes are split by node_id % total).
     <<: *app
     container_name: zt-poller
+    mem_limit: ${ZTNMS_POLLER_MEM:-2g}
     command: ["run"]
     environment:
       <<: [*app-env, *no-ntfy]
@@ -140,6 +154,7 @@ services:
     # user); ZTNMS_TRAP_HOST_PORT is the port devices send to (production: 162, laboratory: 1162).
     <<: *app
     container_name: zt-trapd
+    mem_limit: ${ZTNMS_TRAPD_MEM:-1g}
     command: ["run"]
     ports:
       - "${ZTNMS_TRAP_HOST_PORT:-1162}:1162/udp"
@@ -165,6 +180,7 @@ services:
     image: timescale/timescaledb-ha:pg16.15-ts2.31.0
     pull_policy: never
     container_name: zt-backup
+    logging: *logging
     restart: unless-stopped
     entrypoint: ["/bin/bash", "/opt/zt-nms/zt-backup.sh"]
     environment:

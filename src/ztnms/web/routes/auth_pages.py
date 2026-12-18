@@ -22,6 +22,8 @@ from ztnms.web.deps import CSRF, DB, SESSION_COOKIE, CurrentSession, get_state, 
 router = APIRouter()
 log = get_logger("ztnms.auth")
 LOGIN_CSRF_COOKIE = "ztnms_login_csrf"
+WRONG = "Usuario o contraseña incorrectos."
+TOO_MANY = "Demasiados intentos fallidos. Espere unos minutos e intente de nuevo."
 
 
 def _safe_next(target: str | None) -> str:
@@ -56,20 +58,33 @@ async def login_submit(
     cookie = request.cookies.get(LOGIN_CSRF_COOKIE, "")
     if not cookie or not secrets.compare_digest(cookie, login_csrf):
         return _login_error(request, "La sesión del formulario expiró. Intente de nuevo.", next)
+    guard, source = get_state(request).logins, _client_ip(request) or ""
+    if guard.blocked(username, source):  # no hashing, no audit entry: it only has to wait
+        return _login_error(request, TOO_MANY, next, status_code=429)
     try:
-        user = await auth.authenticate(db, username, password)
-    except auth.AuthError as exc:
-        await audit_action(
-            request,
-            db,
-            "auth.login_failed",
-            username=username,
-            object_type="user",
-            summary=str(exc)[:200],
+        user = await auth.authenticate(
+            db, username, password, unsuspected=guard.unsuspected(source)
         )
+    except auth.AuthError as exc:
+        guard.failed(username, source)
+        if guard.may_audit():
+            await audit_action(
+                request,
+                db,
+                "auth.login_failed",
+                username=username,
+                object_type="user",
+                summary=(
+                    f"{exc} (origen bloqueado por unos minutos)"
+                    if guard.blocked(username, source)
+                    else str(exc)
+                )[:200],
+            )
         await db.commit()  # persist failed-attempt counter / lockout and the audit entry
         log.info("login_failed", username=username[:64], ip=_client_ip(request))
-        return _login_error(request, str(exc), next)
+        # the same words for a locked account and a wrong password: no list of valid users
+        return _login_error(request, WRONG, next)
+    guard.succeeded(username, source)
     token, _ = await auth.create_session(
         db, user, ip=_client_ip(request), user_agent=request.headers.get("user-agent")
     )
@@ -245,7 +260,11 @@ async def password_submit(
 ) -> Response:
     user = await db.merge(info.user)
     error = None
-    if not auth.verify_password(user.password_hash, current_password):
+    guard, source = get_state(request).logins, _client_ip(request) or ""
+    if guard.blocked(user.username, source):
+        error = TOO_MANY
+    elif not await auth.verify_password_async(user.password_hash, current_password):
+        guard.failed(user.username, source)
         error = "La contraseña actual no es correcta."
     elif new_password != confirm_password:
         error = "Las contraseñas nuevas no coinciden."
@@ -277,7 +296,7 @@ async def password_submit(
     return response
 
 
-def _login_error(request: Request, message: str, next_: str) -> Response:
+def _login_error(request: Request, message: str, next_: str, *, status_code: int = 400) -> Response:
     token = secrets.token_urlsafe(24)
     response = render(
         request,
@@ -286,7 +305,7 @@ def _login_error(request: Request, message: str, next_: str) -> Response:
         error=message,
         next=_safe_next(next_),
         login_csrf=token,
-        status_code=400,
+        status_code=status_code,
     )
     _set_cookie(request, response, LOGIN_CSRF_COOKIE, token, max_age=3600)
     return response

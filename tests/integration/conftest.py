@@ -17,7 +17,7 @@ from ztnms.core.db import create_engine
 from ztnms.core.migrations import upgrade
 from ztnms.core.modules import MODULES_DIR, load_modules
 
-TEST_DB = "ztnms_test"
+TEST_DB = os.environ.get("ZTNMS_TEST_DB", "ztnms_test")
 # Environment variables win over .env, so every Settings() in the test session uses the test DB.
 os.environ["ZTNMS_DB_NAME"] = TEST_DB
 

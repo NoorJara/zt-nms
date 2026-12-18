@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from ztnms.core.config import Settings
 from ztnms.core.modules import LoadedModules
 from ztnms.core.roles import UserRole
+from ztnms.web.login_guard import LoginGuard
 
 # Permissions defined by the core itself (modules add theirs through their manifest).
 CORE_PERMISSIONS: dict[str, UserRole] = {
@@ -37,3 +38,4 @@ class WebState:
     templates: Jinja2Templates
     version: str
     permissions: dict[str, UserRole] = field(default_factory=dict)
+    logins: LoginGuard = field(default_factory=LoginGuard)

@@ -6,8 +6,10 @@ token that forms must echo back.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -29,6 +31,11 @@ _hasher = PasswordHasher()  # argon2id with library defaults (RFC 9106 low-memor
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(16))
 
 
+# argon2 takes tens of milliseconds and much memory on purpose: off the event loop, and only a
+# few at once, so a burst of sign-ins cannot freeze the web
+_HASH_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="argon2")
+
+
 class AuthError(Exception):
     """User-facing authentication/authorization error (message is safe to show)."""
 
@@ -46,6 +53,15 @@ def verify_password(password_hash: str, password: str) -> bool:
         return _hasher.verify(password_hash, password)
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
+
+
+async def verify_password_async(password_hash: str, password: str) -> bool:
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_HASH_POOL, verify_password, password_hash, password)
+
+
+async def hash_password_async(password: str) -> str:
+    return await asyncio.get_running_loop().run_in_executor(_HASH_POOL, hash_password, password)
 
 
 def check_password_policy(password: str, *, username: str | None = None) -> None:
@@ -96,7 +112,7 @@ async def create_user(
         raise AuthError(f"El usuario {username!r} ya existe.")
     user = AppUser(
         username=username,
-        password_hash=hash_password(password),
+        password_hash=await hash_password_async(password),
         role=role.value,
         must_change_password=must_change_password,
     )
@@ -109,7 +125,7 @@ async def set_password(
     db: AsyncSession, user: AppUser, password: str, *, must_change: bool = False
 ) -> None:
     check_password_policy(password, username=user.username)
-    user.password_hash = hash_password(password)
+    user.password_hash = await hash_password_async(password)
     user.must_change_password = must_change
     user.failed_logins = 0
     user.locked_until = None
@@ -133,17 +149,22 @@ async def update_user(
             await db.execute(delete(UserSession).where(UserSession.user_id == user.id))
 
 
-async def authenticate(db: AsyncSession, username: str, password: str) -> AppUser:
-    """Return the user or raise :class:`AuthError` with a generic message."""
+async def authenticate(
+    db: AsyncSession, username: str, password: str, *, unsuspected: bool = False
+) -> AppUser:
+    """Return the user or raise :class:`AuthError` with a generic message.
+
+    ``unsuspected``: the caller knows this source has not failed lately. The account lock does not
+    apply to it, so failures from elsewhere cannot keep the owner out."""
     generic = AuthError("Usuario o contraseña incorrectos.")
     user = await get_user_by_username(db, username)
     if user is None:
-        verify_password(_DUMMY_HASH, password)
+        await verify_password_async(_DUMMY_HASH, password)
         raise generic
     current = now()
-    if user.locked_until is not None and user.locked_until > current:
+    if not unsuspected and user.locked_until is not None and user.locked_until > current:
         raise AuthError("Cuenta bloqueada temporalmente por intentos fallidos. Intente más tarde.")
-    if not verify_password(user.password_hash, password):
+    if not await verify_password_async(user.password_hash, password):
         user.failed_logins += 1
         if user.failed_logins >= MAX_FAILED_LOGINS:
             user.locked_until = current + LOCKOUT
@@ -152,7 +173,7 @@ async def authenticate(db: AsyncSession, username: str, password: str) -> AppUse
     if not user.active:
         raise generic
     if _hasher.check_needs_rehash(user.password_hash):
-        user.password_hash = hash_password(password)
+        user.password_hash = await hash_password_async(password)
     user.failed_logins = 0
     user.locked_until = None
     user.last_login_at = current

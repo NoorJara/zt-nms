@@ -14,7 +14,8 @@ that action as the reason, never as a recovery."""
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -218,6 +219,59 @@ class Evaluator:
     # --- one pass --------------------------------------------------------------------------------
 
     async def run_once(self) -> PassStats:
+        # what was «already evaluated» only holds if the pass is committed
+        kept = dict(self.seen), dict(self.pending), dict(self.first_breach)
+        try:
+            return await self._pass()
+        except BaseException:
+            self.seen, self.pending, self.first_breach = kept
+            raise
+
+    @asynccontextmanager
+    async def _guard(
+        self,
+        db: AsyncSession,
+        key: str,
+        stats: PassStats,
+        open_alerts: dict[str, Alert],
+    ) -> AsyncIterator[None]:
+        """A savepoint around what one key writes: if it fails, only that is undone."""
+        before = open_alerts.get(key)
+        pending, first = self.pending.get(key), self.first_breach.get(key)
+        counted = stats.opened, stats.resolved, stats.changed, len(stats.keys)
+        try:
+            async with db.begin_nested():
+                yield
+        except Exception:
+            self._forget(key)
+            if pending is not None:
+                self.pending[key] = pending
+            if first is not None:
+                self.first_breach[key] = first
+            stats.opened, stats.resolved, stats.changed = counted[:3]
+            del stats.keys[counted[3] :]
+            if before is None:
+                open_alerts.pop(key, None)
+            else:
+                await db.refresh(before)  # the rollback expired it
+                open_alerts[key] = before
+            raise
+
+    def _writing(
+        self,
+        db: AsyncSession,
+        key: str,
+        stats: PassStats,
+        open_alerts: dict[str, Alert],
+        decision: Decision,
+        current_alert: Alert | None,
+    ) -> AbstractAsyncContextManager[None]:
+        """The savepoint costs two round trips: only for decisions that write."""
+        if current_alert is None and decision.action in ("none", "pending"):
+            return nullcontext()
+        return self._guard(db, key, stats, open_alerts)
+
+    async def _pass(self) -> PassStats:
         stats = PassStats()
         profiles = self.profiles()
         async with self.factory() as db:
@@ -253,10 +307,12 @@ class Evaluator:
             for mon, item, node in rows:
                 key = item_key(item.id, item.metric_key)
                 live_keys.add(key)
+                mon_item_id = item.id
                 try:
                     await self._item(db, stats, key, mon, item, node, profiles, operator,
                                      open_alerts, now)  # fmt: skip
                 except Exception as exc:  # one bad item must never stop the pass
+                    self.seen.pop(mon_item_id, None)  # not evaluated: again next pass
                     stats.errors += 1
                     log.warning("alert_item_failed", item_id=item.id, error=type(exc).__name__)
             await self._nodes(db, stats, operator, open_alerts, now)
@@ -265,10 +321,15 @@ class Evaluator:
             # items no longer monitored (deactivated, gone from the device): close their alerts
             for key, alert in list(open_alerts.items()):
                 if key.startswith("item:") and key not in live_keys:
-                    reason = await self._why_not_monitored(db, alert)
-                    await service.resolve(db, alert, by="auto", reason=reason)
-                    stats.resolved += 1
-                    open_alerts.pop(key, None)
+                    try:
+                        async with self._guard(db, key, stats, open_alerts):
+                            reason = await self._why_not_monitored(db, alert)
+                            await service.resolve(db, alert, by="auto", reason=reason)
+                            stats.resolved += 1
+                            open_alerts.pop(key, None)
+                    except Exception as exc:
+                        stats.errors += 1
+                        log.warning("alert_close_failed", key=key, error=type(exc).__name__)
             links = sorted(
                 a.id for a in open_alerts.values() if link_port.trap_index(a) is not None
             )
@@ -302,9 +363,10 @@ class Evaluator:
         # with no rule left there is nothing to wait a reading for
         rules = in_force() if current_alert is not None else None
         if current_alert is not None and not rules:
-            await self._close(db, stats, key, current_alert, open_alerts, [], item.metric_key,
-                              mon.last_value, mon.last_text,
-                              unreadable(mon, now) is None)  # fmt: skip
+            async with self._guard(db, key, stats, open_alerts):
+                await self._close(db, stats, key, current_alert, open_alerts, [], item.metric_key,
+                                  mon.last_value, mon.last_text,
+                                  unreadable(mon, now) is None)  # fmt: skip
             return
         why_not = unreadable(mon, now)
         if why_not is not None:
@@ -334,8 +396,9 @@ class Evaluator:
         )
         decision = self._confirmed(key, decision, mon.last_at)
         label = node.label
-        await self._apply(db, stats, key, decision, current_alert, open_alerts, node, item,
-                          mon.last_value, mon.last_text, label, rules)  # fmt: skip
+        async with self._writing(db, key, stats, open_alerts, decision, current_alert):
+            await self._apply(db, stats, key, decision, current_alert, open_alerts, node, item,
+                              mon.last_value, mon.last_text, label, rules)  # fmt: skip
 
     async def _why_not_monitored(self, db: AsyncSession, alert: Alert) -> str:
         """Which action took the item of this alert out of the monitoring."""
@@ -553,6 +616,7 @@ class Evaluator:
     ) -> None:
         """Repeated SNMP silence still alerts without labelling the node as physically down."""
         for node in (await db.execute(select(Node))).scalars():
+            node_id = node.id
             if node.mon_status == "unmonitored":
                 continue  # no reading: neither open nor close
             rules = self.rules_for("node.status", {}, [], operator, node.id, 0, batch_of(node))
@@ -561,8 +625,15 @@ class Evaluator:
                 orphan = open_alerts.get(key)
                 if orphan is not None:
                     answered = answered_since(node, orphan.opened_at)
-                    await self._close(db, stats, key, orphan, open_alerts, [], "node.status", None,
-                                      "up" if answered else "snmp_silent", True)  # fmt: skip
+                    try:
+                        async with self._guard(db, key, stats, open_alerts):
+                            await self._close(
+                                db, stats, key, orphan, open_alerts, [], "node.status", None,
+                                "up" if answered else "snmp_silent", True,
+                            )  # fmt: skip
+                    except Exception as exc:
+                        stats.errors += 1
+                        log.warning("alert_node_failed", node_id=node_id, error=type(exc).__name__)
                 continue
             state = node.mon_status
             if state == "warning" and node.mon_fail_count >= WARN_AFTER_FAILURES:
@@ -580,10 +651,15 @@ class Evaluator:
                 self.pending.get(key), now,
             )  # fmt: skip
             label = node.label
-            await self._apply(
-                db, stats, key, decision, current_alert, open_alerts, node,
-                _VirtualItem(), None, state, label, rules,
-            )  # fmt: skip
+            try:
+                async with self._writing(db, key, stats, open_alerts, decision, current_alert):
+                    await self._apply(
+                        db, stats, key, decision, current_alert, open_alerts, node,
+                        _VirtualItem(), None, state, label, rules,
+                    )  # fmt: skip
+            except Exception as exc:  # one bad node must never stop the pass
+                stats.errors += 1
+                log.warning("alert_node_failed", node_id=node_id, error=type(exc).__name__)
 
 
 class _VirtualItem:
