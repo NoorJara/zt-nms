@@ -232,6 +232,7 @@ async def _rotate_key(settings: Settings, new_key: str) -> int:
     from ztnms.core.crypto import CryptoError, SecretBox
     from ztnms.core.db import create_engine, create_session_factory
     from ztnms.core.key_rotation import rotate
+    from ztnms.modules.datasources.service import reseal
 
     engine = create_engine(settings, pool_size=1)
     try:
@@ -244,7 +245,7 @@ async def _rotate_key(settings: Settings, new_key: str) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            count = await rotate(db, old, new)
+            count = await rotate(db, old, new, reseal)
             if await _others_connected(db, settings):  # one came back while we worked
                 await db.rollback()
                 print("No se cambió nada: un servicio se volvió a conectar.", file=sys.stderr)

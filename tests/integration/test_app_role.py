@@ -115,7 +115,7 @@ async def test_the_key_can_be_changed_all_or_nothing(settings: Settings) -> None
         moved = datasources.reseal(old, new, sealed)
         assert new.decrypt(moved).startswith("zt-bound-v2:")
         with pytest.raises(CryptoError):
-            await rotate(db, SecretBox(_key()), new)  # the wrong old key: stop
+            await rotate(db, SecretBox(_key()), new, datasources.reseal)  # the wrong old key: stop
         await db.rollback()
     await engine.dispose()
 

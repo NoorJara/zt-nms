@@ -6,6 +6,7 @@ database never ends up with secrets of two keys.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import select, text
@@ -13,10 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.models import AiBackendConfig, CliCredential, DataSource, SnmpCredential
-from ztnms.modules.datasources.service import reseal
+
+# (old box, new box, token) -> token: how the module that owns the data sources re-seals one
+Reseal = Callable[[SecretBox, SecretBox, bytes], bytes]
 
 
-async def rotate(db: AsyncSession, old: SecretBox, new: SecretBox) -> int:
+async def rotate(db: AsyncSession, old: SecretBox, new: SecretBox, reseal: Reseal) -> int:
     """Number of secrets re-encrypted. Raises :class:`CryptoError` and the caller rolls back."""
     await db.execute(
         text(
