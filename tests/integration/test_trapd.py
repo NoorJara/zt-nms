@@ -401,26 +401,80 @@ async def test_losses_survive_a_restart_and_a_rejected_batch_does_not_settle_the
         await db.commit()
     try:
         before = TrapPipeline(fac, settings)
-        before._failed(2)
+        before._failed(3)
+        before.unrecovered = 0  # settled since, but the losses are still recent
         await before.write_stats()  # the last sign of life of the receiver that is about to go
         server = Server(fac, settings, port=0)  # the new process
         await server.start("127.0.0.1")
         try:
-            assert server.pipeline.unrecovered == 2
-            assert server.pipeline.failing == 2
+            assert server.inherited
+            assert server.pipeline.unrecovered == 3
+            assert server.pipeline.failing == 3
             pipe = server.pipeline
             # what any receiver stores, even a broken one: rejections prove nothing
             await pipe.process([dgram(community="wrong"), dgram(ip="10.99.99.99")])
             assert pipe.stats.rejected == 2
-            assert pipe.failing == 2
+            assert pipe.failing == 3
             await pipe.process([dgram(ifindex=5)])  # a trap from a node, stored
-            assert pipe.failing == 0
+            assert pipe.unrecovered == 0
         finally:
             await server.stop()
     finally:
         async with fac() as db:
             await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
             await db.commit()
+
+
+async def test_losses_are_told_at_once_and_no_beat_goes_out_unread(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    async with fac() as db:
+        await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+        await db.commit()
+
+    async def beat() -> dict[str, int]:
+        async with fac() as db:
+            row = await db.execute(
+                text("SELECT data FROM system_stat WHERE source = 'trapd' ORDER BY at DESC LIMIT 1")
+            )
+            return dict(row.scalar_one())
+
+    server = Server(fac, settings, port=0)
+    await server.start("127.0.0.1")
+    try:
+        for _ in range(100):  # the first sign of life goes out as soon as the receiver is up
+            async with fac() as db:
+                if (
+                    await db.execute(text("SELECT 1 FROM system_stat WHERE source = 'trapd'"))
+                ).first():
+                    break
+            await asyncio.sleep(0.05)
+        assert (await beat())["failing"] == 0
+
+        async def broken(*args: object, **kwargs: object) -> None:
+            raise RuntimeError("cannot store")
+
+        server.pipeline._one = broken  # type: ignore[method-assign]
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.sendto(dgram().data, ("127.0.0.1", server.bound_port))
+        sock.close()
+        await server.drain()
+        data = await beat()  # without waiting for the next beat (15 s)
+        assert (data["failing"], data["unrecovered"]) == (1, 1)
+    finally:
+        await server.stop()
+        async with fac() as db:
+            await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+            await db.commit()
+
+    def down() -> None:
+        raise RuntimeError("database down")
+
+    blind = Server(fac, settings, port=0)
+    blind.pipeline.factory = down  # type: ignore[assignment]
+    assert await blind._inherit_losses() is False
+    assert not blind.inherited
 
 
 async def test_overlap_with_the_poller_alert_is_not_double_alerted(

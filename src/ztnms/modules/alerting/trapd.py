@@ -772,10 +772,13 @@ class Server:
         self.bound_port = 0
         self.busy = 0  # batches being processed right now
         self.busy_since = 0.0  # when the current batch was taken (monotonic)
+        self.inherited = False  # the last receiver's losses were read
+        self._beat_failing = 0  # the losses the last sign of life carried
 
-    async def _inherit_losses(self) -> None:
+    async def _inherit_losses(self) -> bool:
         """A restart is no proof that traps stopped being lost: take over what the last receiver
-        left unsettled (its latest sign of life), until a trap is stored whole."""
+        told it still counted (unsettled or within the last minutes), until a trap is stored
+        whole. False: it could not be read, and no sign of life goes out until it can."""
         try:
             async with self.pipeline.factory() as db:
                 data = (
@@ -786,15 +789,17 @@ class Server:
                         )
                     )
                 ).scalar_one_or_none()
-        except Exception as exc:  # the beat that follows says the rest
+        except Exception as exc:
             log.warning("trap_losses_unread", error=type(exc).__name__)
-            return
+            return False
         if data:
-            self.pipeline.unrecovered = max(int(data.get("unrecovered", 0) or 0), 0)
+            kept = max(int(data.get("unrecovered", 0) or 0), int(data.get("failing", 0) or 0))
+            self.pipeline.unrecovered = max(kept, 0)
+        return True
 
     async def start(self, bind: str | None = None) -> None:
         loop = asyncio.get_running_loop()
-        await self._inherit_losses()
+        self.inherited = await self._inherit_losses()
         sock = make_socket(bind or self.settings.trap_bind, self.port)
         self.bound_port = sock.getsockname()[1]
         self.transport, self.protocol = await loop.create_datagram_endpoint(
@@ -823,6 +828,19 @@ class Server:
                 log.warning("trap_batch_failed", error=type(exc).__name__)
             finally:
                 self.busy -= 1
+            await self._beat_if_losing()
+
+    async def _beat_if_losing(self) -> None:
+        """Losses are told at once, not at the next sign of life: a restart in between must not
+        take them away."""
+        failing = self.pipeline.failing
+        if failing == self._beat_failing or not self.inherited:
+            return
+        try:
+            await self.pipeline.write_stats(listening=self.listening, stalled_s=self.stalled_s)
+            self._beat_failing = failing
+        except Exception as exc:
+            log.warning("trap_beat_failed", error=type(exc).__name__)
 
     @property
     def listening(self) -> bool:
@@ -845,11 +863,16 @@ class Server:
         while True:
             try:
                 await self.pipeline.flush()
-                if last_stats is None or time.monotonic() - last_stats >= HEARTBEAT_S:
+                if not self.inherited:  # no sign of life until the losses could be read
+                    self.inherited = await self._inherit_losses()
+                if self.inherited and (
+                    last_stats is None or time.monotonic() - last_stats >= HEARTBEAT_S
+                ):
                     last_stats = time.monotonic()
                     await self.pipeline.write_stats(
                         listening=self.listening, stalled_s=self.stalled_s
                     )
+                    self._beat_failing = self.pipeline.failing
                 if time.monotonic() - last_log >= 60:
                     last_log = time.monotonic()
                     s = self.pipeline.stats
