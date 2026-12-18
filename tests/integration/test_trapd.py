@@ -408,15 +408,18 @@ async def test_losses_survive_a_restart_and_a_rejected_batch_does_not_settle_the
         await server.start("127.0.0.1")
         try:
             assert server.inherited
-            assert server.pipeline.unrecovered == 3
-            assert server.pipeline.failing == 3
+            assert server.pipeline.unrecovered == 0  # settled before: stays settled
+            assert server.pipeline.failing == 3  # but still recent
             pipe = server.pipeline
             # what any receiver stores, even a broken one: rejections prove nothing
             await pipe.process([dgram(community="wrong"), dgram(ip="10.99.99.99")])
             assert pipe.stats.rejected == 2
             assert pipe.failing == 3
-            await pipe.process([dgram(ifindex=5)])  # a trap from a node, stored
-            assert pipe.unrecovered == 0
+            await pipe.process([dgram(ifindex=5)])  # a good batch does not erase the window
+            assert pipe.failing == 3
+            later = time.time() + 301
+            pipe.clock = lambda: later
+            assert pipe.failing == 0  # and it ends by itself, traps or no traps
         finally:
             await server.stop()
     finally:
@@ -475,6 +478,40 @@ async def test_losses_are_told_at_once_and_no_beat_goes_out_unread(
     blind.pipeline.factory = down  # type: ignore[assignment]
     assert await blind._inherit_losses() is False
     assert not blind.inherited
+
+
+async def test_a_late_read_adds_to_what_was_lost_meanwhile(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    now = time.time()
+    row = {"unrecovered": 2, "recent": [[now - 20, 2]]}
+    pipe = TrapPipeline(fac, settings)
+    pipe._failed(4)  # lost while the row could not be read
+    pipe.inherit(row)
+    assert (pipe.unrecovered, pipe.failing) == (6, 6)
+    pipe = TrapPipeline(fac, settings)
+    pipe.proved = True  # it has already stored a whole batch
+    pipe.inherit(row)
+    assert (pipe.unrecovered, pipe.failing) == (0, 2)
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        None,
+        "x",
+        [1],
+        {"unrecovered": "many", "recent": "no"},
+        {"unrecovered": float("inf"), "recent": [[1], ["a", 2], [None, None], 7]},
+        {"unrecovered": -3, "recent": [[float("inf"), 3], [time.time() + 9999, 3]]},
+    ],
+)
+async def test_a_damaged_row_counts_as_nothing(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, row: object
+) -> None:
+    pipe = TrapPipeline(fac, settings)
+    pipe.inherit(row)
+    assert pipe.failing == 0
 
 
 async def test_overlap_with_the_poller_alert_is_not_double_alerted(

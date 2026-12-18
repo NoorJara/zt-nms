@@ -47,6 +47,7 @@ FAILURE_MEMORY_S = 300.0  # datagrams lost to a failure keep being told at least
 BATCH = 500
 RCVBUF = 8 * 1024 * 1024
 MAX_DEDUP = 24000
+LOSS_BUCKET_S = 30  # recent losses are told grouped by this many seconds
 # the counters one datagram moves, restored when its attempt is not stored
 ATTEMPT_COUNTERS = (
     "trusted", "rejected", "unknown_source", "duplicates", "events", "stored",
@@ -109,6 +110,11 @@ class BatchOutput:
     responses: list[tuple[tuple[str, int], bytes]] = field(default_factory=list)
 
 
+def _count(value: object) -> int:
+    """A counter read back from the database: a plain positive integer, bounded, or nothing."""
+    return min(value, 10**9) if type(value) is int and value > 0 else 0
+
+
 class TrapPipeline:
     def __init__(
         self,
@@ -144,6 +150,7 @@ class TrapPipeline:
         # batch stored whole, and (when, how many) of the last FAILURE_MEMORY_S
         self.unrecovered = 0
         self.losses: deque[tuple[float, int]] = deque()
+        self.proved = False  # this process stored a whole batch with a trap in it
         self._not_stored = 0
         self.loss_at = self.started
         self.reported_drops = 0
@@ -210,11 +217,42 @@ class TrapPipeline:
             self._failed(self._not_stored - lost)
         elif self.stats.stored > stored:  # a trap was stored and none lost: it works again
             self.unrecovered = 0
+            self.proved = True
         return out
 
     def _failed(self, count: int) -> None:
         self.unrecovered += count
         self.losses.append((self.clock(), count))
+
+    def recent_losses(self) -> list[list[float]]:
+        """The losses of the last minutes, as few (when, how many) pairs, for the sign of life."""
+        limit = self.clock() - FAILURE_MEMORY_S
+        buckets: dict[int, tuple[float, int]] = {}
+        for at, count in self.losses:
+            if at >= limit:
+                key = int(at // LOSS_BUCKET_S)
+                last, total = buckets.get(key, (at, 0))
+                buckets[key] = (max(last, at), total + count)
+        return [[round(at, 1), count] for at, count in buckets.values()]
+
+    def inherit(self, data: object) -> None:
+        """Take over what the last receiver's sign of life left counted, on top of what this one
+        has lost meanwhile. What was settled stays settled: only its recent losses come back, and
+        they age as they would have. Anything unreadable in the row counts as nothing."""
+        if not isinstance(data, dict):
+            return
+        if not self.proved:  # a whole batch stored here already settles the old ones
+            self.unrecovered += _count(data.get("unrecovered"))
+        now = self.clock()
+        recent = data.get("recent")
+        old: list[tuple[float, int]] = []
+        for pair in recent[:64] if isinstance(recent, list) else []:
+            if not (isinstance(pair, list) and len(pair) == 2):
+                continue
+            at, count = pair[0], _count(pair[1])
+            if type(at) in (int, float) and now - FAILURE_MEMORY_S <= at <= now + 60 and count:
+                old.append((min(float(at), now), count))
+        self.losses = deque(sorted([*old, *self.losses]))
 
     @property
     def failing(self) -> int:
@@ -661,6 +699,7 @@ class TrapPipeline:
                         "stalled_s": round(stalled_s, 1),
                         "failing": self.failing,
                         "unrecovered": self.unrecovered,
+                        "recent": self.recent_losses(),
                     },
                 )
             )
@@ -777,8 +816,8 @@ class Server:
 
     async def _inherit_losses(self) -> bool:
         """A restart is no proof that traps stopped being lost: take over what the last receiver
-        told it still counted (unsettled or within the last minutes), until a trap is stored
-        whole. False: it could not be read, and no sign of life goes out until it can."""
+        told it still counted. False: it could not be read, and no sign of life goes out until it
+        can."""
         try:
             async with self.pipeline.factory() as db:
                 data = (
@@ -792,9 +831,7 @@ class Server:
         except Exception as exc:
             log.warning("trap_losses_unread", error=type(exc).__name__)
             return False
-        if data:
-            kept = max(int(data.get("unrecovered", 0) or 0), int(data.get("failing", 0) or 0))
-            self.pipeline.unrecovered = max(kept, 0)
+        self.pipeline.inherit(data)
         return True
 
     async def start(self, bind: str | None = None) -> None:
