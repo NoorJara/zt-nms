@@ -7,6 +7,18 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## SALUD DE TRAPS Y `:8480` (2026-12-18, `68c1c52` + `71ebf59`, sin migración, ADR-113; sin push)
+
+`make test` sobre `68c1c52`: 1875 pasadas, 9 omitidas, 0 fallidas; lint limpio. **`:8480` reconstruida y redesplegada** con
+este código (imagen `zt-nms:dev` del 2026-12-18; copia previa de la base en el scratchpad de la sesión). Incluye la casilla
+«para traps», el alcance por nodo (ADR-112), el conteo IPv4 y la tarjeta Traps (ADR-113). Verificado en vivo: sin la marca el
+trap de `zt-atn-sim` se rechaza, con la marca llega, al desmarcar se rechaza otra vez. Usuario de prueba `prueba-traps`
+(admin) creado en `:8480`; acceso en `dist/acceso-8480.txt` (fuera de git). `lab/scripts/send_test_trap.sh` manda el trap
+(sin revisión de Codex). **Codex, tercera ronda: con observaciones**; abiertos, sin corregir: (1) al reiniciar `zt-trapd` se
+borra la memoria de traps perdidos y su primera señal puede dar «Sano» (`trapd.py:144-145`, `metrics.py:208`); (2) un lote
+solo de rechazados cuenta como «algo guardado» y puede borrar pérdidas pendientes (`trapd.py:210-211,329`). Siguen los bajos
+C112-02 a 04 de ADR-112.
+
 ## TRAPS POR NODO: `bce6820` (2026-12-14, base `d0c2f87`, sin migración, ADR-112; sin push)
 
 La community de un trap solo se acepta si es la del perfil que aplica al nodo de origen, sin caché. `make test`: 1869
