@@ -7,6 +7,17 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## TRAPS: PÉRDIDAS Y REINICIO (2026-12-18, `b532f23`, sin migración, ADR-113; sin push; `:8480` sigue en `68c1c52`)
+
+`make test` sobre `b532f23`: ver el resultado en la conversación (1875+ pasadas). Corrige los dos casos límite de la ronda
+anterior: las pérdidas se anotan en la señal de vida al instante, el receptor nuevo hereda lo no resuelto y las de los
+últimos 5 min, y no manda señal hasta poder leerlo; solo un trap de un nodo guardado cierra las pérdidas (un lote de
+rechazados no). **Codex, quinta ronda: con observaciones**; abiertos, sin corregir (todos rebuscados): (1) si la lectura
+inicial falla y luego funciona, lo heredado puede pisar lo acumulado (`trapd.py:796-797,866-867`); (2) la ventana heredada
+se vuelve «pendiente»: un lote correcto la borra antes de 5 min y, sin tráfico, puede dejar «Degradado» sin salida
+(`trapd.py:212,226,796-797`); (3) un contador heredado no convertible aborta el arranque (`trapd.py:796-802`). Decisión del
+usuario pendiente: seguir o dar por cerrado.
+
 ## SALUD DE TRAPS Y `:8480` (2026-12-18, `68c1c52` + `71ebf59`, sin migración, ADR-113; sin push)
 
 `make test` sobre `68c1c52`: 1875 pasadas, 9 omitidas, 0 fallidas; lint limpio. **`:8480` reconstruida y redesplegada** con
