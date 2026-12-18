@@ -63,6 +63,9 @@ run_backup() {  # run_backup <id> <kind>
   file="zt-backup-$stamp-$id-$kind.dump"
   err="$(mktemp)"
   log info backup_started "id=$id kind=$kind file=$file"
+  # keep beating while a large database is dumped, or the web would call the service dead
+  ( while sleep 30; do heartbeat true; done ) >/dev/null 2>&1 &
+  local beat=$!
   if pg_dump -Fc --no-password -f "$DIR/.$file.partial" 2>"$err" && mv "$DIR/.$file.partial" "$DIR/$file"; then
     size="$(stat -c %s "$DIR/$file")"
     sql -v id="$id" -v f="$file" -v s="$size" <<'SQL' >/dev/null
@@ -78,6 +81,8 @@ UPDATE backup_run SET status = 'error', finished_at = now(), error = :'e' WHERE 
 SQL
     log error backup_failed "id=$id $msg"
   fi
+  kill "$beat" 2>/dev/null || true
+  wait "$beat" 2>/dev/null || true
   rm -f "$err"
 }
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import shutil
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -282,17 +282,7 @@ async def gather_storage(db: AsyncSession, settings: Settings) -> Metrics:
     age = -1.0
     if state.last_ok is not None and state.last_ok.finished_at is not None:
         age = (datetime.now(UTC) - state.last_ok.finished_at).total_seconds() / 3600
-    running = (  # the service does not beat while it dumps a large database
-        await db.execute(
-            select(BackupRun.id)
-            .where(
-                BackupRun.status == "running",
-                BackupRun.started_at > datetime.now(UTC) - timedelta(hours=6),
-            )
-            .limit(1)
-        )
-    ).first() is not None
-    alive = -1.0 if state.heartbeat_at is None else float(state.service_alive or running)
+    alive = -1.0 if state.heartbeat_at is None else float(state.service_alive)
     first_user = (await db.execute(select(func.min(AppUser.created_at)))).scalar_one_or_none()
     installed = (
         (datetime.now(UTC) - first_user).total_seconds() / 3600 if first_user is not None else 0.0

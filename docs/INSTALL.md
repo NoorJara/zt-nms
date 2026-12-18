@@ -384,6 +384,38 @@ cd /opt/zt-nms && sudo ./packaging/zt-restore.sh /ruta/al/respaldo.dump
 ```
 (Esto es lo que verifica `make test-install`: borra el servidor de prueba por completo, reinstala y restaura.)
 
+### Rol de la base para los servicios
+
+Desde esta versión `api`, `worker`, `poller` y `trapd` se conectan con un rol **sin superusuario** (`ZTNMS_DB_APP_USER`,
+`ZTNMS_DB_APP_PASSWORD`); `zt-migrate` lo crea y le da permisos en cada arranque, y aplica la retención (cambiarla exige
+`docker compose up -d`). `install.sh` completa las dos variables solo, también al actualizar. Sin ellas los servicios siguen
+usando el dueño de la base, como antes. Ese rol no puede cambiar el esquema, ni borrar o editar la auditoría (la purga
+conserva siempre 30 días), ni tocar el registro de respaldos. Volver a una versión anterior no exige nada: el rol queda sin usarse.
+
+### Cambiar `ZTNMS_SECRET_KEY`
+
+```bash
+cd /opt/zt-nms
+docker compose -p zt-nms stop zt-api zt-worker zt-poller zt-trapd     # obligatorio
+NEW=$(docker compose -p zt-nms run --rm --no-deps --entrypoint python zt-migrate -c \
+  'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')
+OLD=$(sed -n 's/^ZTNMS_SECRET_KEY=//p' .env)
+docker compose -p zt-nms run --rm --no-deps -e ZTNMS_SECRET_KEY="$OLD" -e ZTNMS_NEW_SECRET_KEY="$NEW" zt-migrate rotate-key
+sed -i "s|^ZTNMS_SECRET_KEY=.*|ZTNMS_SECRET_KEY=$NEW|" .env         # solo si el comando terminó bien
+docker compose -p zt-nms up -d
+```
+
+Cambia todos los secretos o ninguno. No arranque ningún servicio entre el cambio y la edición de `.env`. **Guarde la clave
+anterior**: los respaldos hechos antes solo se leen con ella.
+
+### Límites y avisos del servidor
+
+Los registros de los contenedores rotan (`ZTNMS_LOG_MAX_SIZE`, `ZTNMS_LOG_MAX_FILES`) y la aplicación tiene tope de memoria
+(`ZTNMS_API_MEM`, `ZTNMS_WORKER_MEM`, `ZTNMS_POLLER_MEM`, `ZTNMS_TRAPD_MEM`; la base no). «Salud» avisa con menos de 10 %
+de disco libre y si el respaldo falla, no responde o tiene más de 26 h. Se mide el disco de Docker y el de la carpeta de
+respaldos; un volumen de la base en otro disco no se mide. Detrás del proxy HTTPS, el freno de accesos usa la última
+dirección de `X-Forwarded-For`: el proxy debe añadirla y el puerto de la web no debe quedar expuesto sin el proxy.
+
 ## 7. Desinstalación
 - Detener y quitar contenedores **conservando los datos**: `docker compose -p zt-nms down`.
 - Borrar también los datos (irreversible): `docker compose -p zt-nms down -v` y luego `rm -rf /opt/zt-nms`.

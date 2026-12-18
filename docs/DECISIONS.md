@@ -2300,3 +2300,15 @@ arrancar (no al minuto) e informa `listening`. El evento `system.trapd.silent` c
 vivo; 90 s de margen al arrancar («sin datos»). Sin información no se abre ni se cierra ningún aviso; el aviso antiguo por
 silencio se cierra diciendo que ya no aplica. No se detecta: puerto o dirección mal publicados, cortafuegos ni pérdidas del
 sistema operativo antes del socket.
+
+## ADR-114 — Endurecimiento tras la revisión general (2026-12-18, sin migración)
+
+**Decisiones:** (1) los servicios usan un rol sin superusuario que crea `ztnms migrate`, no una revisión de Alembic, para
+que volver atrás siga siendo posible; la purga de auditoría pasa por una función `SECURITY DEFINER` que conserva 30 días.
+(2) El freno de accesos es por origen y en memoria (la web es un proceso); el bloqueo de cuenta no afecta a un origen sin
+fallos recientes. (3) Sin sesión el cuerpo de una petición no pasa de 64 KiB. (4) El evaluador escribe cada alarma bajo un
+punto de retorno. (5) «Salud» avisa de disco y respaldos.
+
+**Consecuencias y límites:** quien controle un servicio puede seguir leyendo y escribiendo datos (incluidas filas nuevas de
+auditoría), pero no cambiar el esquema ni borrar lo reciente. Con muchas direcciones distintas, un ataque de contraseñas
+tiene un intento por dirección mientras la cuenta está bloqueada. El cambio de clave exige los servicios detenidos.

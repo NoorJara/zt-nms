@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 from collections.abc import AsyncIterator
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
@@ -22,7 +23,7 @@ pytestmark = pytest.mark.skipif(
     bool(os.environ.get("ZTNMS_TEST_AS_APP")), reason="needs the owner to create the role"
 )
 
-ROLE = "ztnms_test_role"
+ROLE = f"ztnms_test_{uuid4().hex[:10]}"  # never one that was already there
 
 
 @pytest.fixture
@@ -62,7 +63,7 @@ async def test_the_services_role_writes_rows_and_nothing_else(app_engine: AsyncE
         "ALTER TABLE audit_log DISABLE TRIGGER ALL",
         "DROP TABLE node",
         "CREATE TABLE intruder (a int)",
-        "SELECT ztnms_audit_purge(now())",
+        "SELECT ztnms_audit_purge(29)",
         "COPY node TO PROGRAM 'true'",
         "UPDATE backup_run SET status = 'ok'",
         "DELETE FROM backup_run",
@@ -86,15 +87,15 @@ async def test_the_services_role_writes_rows_and_nothing_else(app_engine: AsyncE
 
 async def test_a_role_that_already_exists_is_not_taken_over(settings: Settings) -> None:
     owner = create_engine(settings, pool_size=1)
+    foreign = f"{ROLE}_foreign"
     async with owner.begin() as conn:
-        await conn.exec_driver_sql("DROP ROLE IF EXISTS ztnms_test_foreign")
-        await conn.exec_driver_sql("CREATE ROLE ztnms_test_foreign")
+        await conn.exec_driver_sql(f"CREATE ROLE {foreign}")
     try:
         with pytest.raises(db_roles.RoleError):
-            await db_roles.ensure_app_role(owner, "ztnms_test_foreign", "a-password-123")
+            await db_roles.ensure_app_role(owner, foreign, "a-password-123")
     finally:
         async with owner.begin() as conn:
-            await conn.exec_driver_sql("DROP ROLE ztnms_test_foreign")
+            await conn.exec_driver_sql(f"DROP ROLE {foreign}")
         await owner.dispose()
 
 

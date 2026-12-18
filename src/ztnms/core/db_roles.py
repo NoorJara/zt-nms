@@ -15,8 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 _NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 
-# what marks a role as made by us: an existing role without it is never taken over
-MARKER = "zt-nms services"
+# what marks a role as made by us FOR THIS DATABASE: an existing role without it is never taken
+# over, so two installations in one server cannot change each other's password
+MARKER = "zt-nms services of database {}"
 
 # The services may only ASK for a backup: the rows of backup_run decide which files are pruned.
 BACKUP_GUARD = """
@@ -34,14 +35,14 @@ END $$
 """
 
 PURGE_FUNCTION = """
-CREATE OR REPLACE FUNCTION public.ztnms_audit_purge(cutoff timestamptz) RETURNS bigint
+CREATE OR REPLACE FUNCTION public.ztnms_audit_purge(keep_days integer) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-DECLARE deleted bigint;
+DECLARE deleted bigint; cutoff timestamptz;
 BEGIN
-  -- an hour of slack: the caller computes its cutoff with its own clock
-  IF cutoff IS NULL OR cutoff > now() - interval '30 days' + interval '1 hour' THEN
+  IF keep_days IS NULL OR keep_days < 30 THEN
     RAISE EXCEPTION 'audit entries of the last 30 days are kept';
   END IF;
+  cutoff := now() - make_interval(days => keep_days);  -- the server's clock, not the caller's
   PERFORM set_config('ztnms.audit_purge', 'on', true);
   DELETE FROM public.audit_log WHERE at < cutoff;
   GET DIAGNOSTICS deleted = ROW_COUNT;
@@ -70,7 +71,7 @@ async def _statement(conn: AsyncConnection, template: str, *values: str) -> None
     await conn.exec_driver_sql(built)
 
 
-async def _create_or_check(conn: AsyncConnection, name: str) -> None:
+async def _create_or_check(conn: AsyncConnection, name: str, database: str) -> None:
     """Create the role, or make sure the existing one is ours and has nothing else: NOSUPERUSER
     does not take away memberships or ownership."""
     found = (
@@ -84,12 +85,13 @@ async def _create_or_check(conn: AsyncConnection, name: str) -> None:
             {"n": name},
         )
     ).first()
+    ours = MARKER.format(database)
     if found is None:
         await _statement(conn, "CREATE ROLE %I", name)
-        await _statement(conn, "COMMENT ON ROLE %I IS %L", name, MARKER)
+        await _statement(conn, "COMMENT ON ROLE %I IS %L", name, ours)
         return
     marker, member, owns_something = found
-    if marker != MARKER or member or owns_something:
+    if marker != ours or member or owns_something:
         raise RoleError(
             f"el rol «{name}» ya existe y no es el de los servicios de zt-nms (o tiene otros "
             "permisos): use otro nombre en ZTNMS_DB_APP_USER"
@@ -106,7 +108,7 @@ async def ensure_app_role(engine: AsyncEngine, name: str, password: str) -> None
         ).one()
         if name == owner:
             raise RoleError("ZTNMS_DB_APP_USER debe ser distinto de ZTNMS_DB_USER")
-        await _create_or_check(conn, name)
+        await _create_or_check(conn, name, database)
         await _statement(
             conn,
             "ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
@@ -138,10 +140,10 @@ async def ensure_app_role(engine: AsyncEngine, name: str, password: str) -> None
         )
         await conn.exec_driver_sql(PURGE_FUNCTION)
         await conn.exec_driver_sql(
-            "REVOKE ALL ON FUNCTION public.ztnms_audit_purge(timestamptz) FROM PUBLIC"
+            "REVOKE ALL ON FUNCTION public.ztnms_audit_purge(integer) FROM PUBLIC"
         )
         await _statement(
-            conn, "GRANT EXECUTE ON FUNCTION public.ztnms_audit_purge(timestamptz) TO %I", name
+            conn, "GRANT EXECUTE ON FUNCTION public.ztnms_audit_purge(integer) TO %I", name
         )
 
 

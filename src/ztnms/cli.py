@@ -245,6 +245,10 @@ async def _rotate_key(settings: Settings, new_key: str) -> int:
                 )
                 return 1
             count = await rotate(db, old, new)
+            if await _others_connected(db, settings):  # one came back while we worked
+                await db.rollback()
+                print("No se cambió nada: un servicio se volvió a conectar.", file=sys.stderr)
+                return 1
             await db.commit()
     except CryptoError as exc:
         print(f"No se cambió nada: {exc}", file=sys.stderr)
