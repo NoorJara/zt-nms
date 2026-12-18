@@ -7,6 +7,14 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## TRAPS: TRES CASOS DE LA QUINTA RONDA (2026-12-18, `2277a60`, sin migración; sin push; `:8480` sigue en `b532f23`)
+
+Las pérdidas heredadas se suman a lo perdido entretanto, las recientes viajan con su hora y vencen solas, y una fila dañada
+no impide arrancar. **Codex, sexta ronda: con observaciones** (cierra 1 y 3; 2 en parte). Abiertos, sin corregir: (1) un lote
+correcto baja `unrecovered` sin cambiar `failing`, no se anota al momento y un reinicio puede dejar «Degradado» hasta el
+siguiente trap (`trapd.py:873-878`, media); (2) una señal escrita por `b532f23` pierde la ventana reciente al actualizar
+(ningún paquete publicado usa ese formato). Revisión general del proyecto: `dist/auditoria-2026-12-18.md` (fuera de git).
+
 ## TRAPS: PÉRDIDAS Y REINICIO (2026-12-18, `b532f23`, sin migración, ADR-113; sin push; `:8480` sigue en `68c1c52`)
 
 `make test` sobre `b532f23`: ver el resultado en la conversación (1875+ pasadas). Corrige los dos casos límite de la ronda
