@@ -392,6 +392,37 @@ async def test_lost_traps_are_told_until_a_later_batch_shows_they_are_over(
     assert (stats.oversized, stats.queue_dropped) == (1, 0)  # not a full queue
 
 
+async def test_losses_survive_a_restart_and_a_rejected_batch_does_not_settle_them(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    async with fac() as db:
+        await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+        await db.commit()
+    try:
+        before = TrapPipeline(fac, settings)
+        before._failed(2)
+        await before.write_stats()  # the last sign of life of the receiver that is about to go
+        server = Server(fac, settings, port=0)  # the new process
+        await server.start("127.0.0.1")
+        try:
+            assert server.pipeline.unrecovered == 2
+            assert server.pipeline.failing == 2
+            pipe = server.pipeline
+            # what any receiver stores, even a broken one: rejections prove nothing
+            await pipe.process([dgram(community="wrong"), dgram(ip="10.99.99.99")])
+            assert pipe.stats.rejected == 2
+            assert pipe.failing == 2
+            await pipe.process([dgram(ifindex=5)])  # a trap from a node, stored
+            assert pipe.failing == 0
+        finally:
+            await server.stop()
+    finally:
+        async with fac() as db:
+            await db.execute(text("DELETE FROM system_stat WHERE source = 'trapd'"))
+            await db.commit()
+
+
 async def test_overlap_with_the_poller_alert_is_not_double_alerted(
     fac: async_sessionmaker[AsyncSession], settings: Settings
 ) -> None:

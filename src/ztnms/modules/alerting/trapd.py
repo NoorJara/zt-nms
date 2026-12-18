@@ -49,8 +49,8 @@ RCVBUF = 8 * 1024 * 1024
 MAX_DEDUP = 24000
 # the counters one datagram moves, restored when its attempt is not stored
 ATTEMPT_COUNTERS = (
-    "trusted", "rejected", "unknown_source", "duplicates", "events", "alerts_opened",
-    "alerts_resolved",
+    "trusted", "rejected", "unknown_source", "duplicates", "events", "stored",
+    "alerts_opened", "alerts_resolved",
 )  # fmt: skip
 
 
@@ -99,6 +99,7 @@ class Stats:
     alerts_opened: int = 0
     alerts_resolved: int = 0
     events: int = 0
+    stored: int = 0  # traps from a node we accept whose event is in the database
     unknown_source: int = 0  # traps from an address that is not a node: not correlated
     last_at: float = 0.0  # when the last datagram arrived (epoch seconds)
 
@@ -199,7 +200,7 @@ class TrapPipeline:
         out = BatchOutput()
         if not batch:
             return out
-        lost, events = self._not_stored, self.stats.events
+        lost, stored = self._not_stored, self.stats.stored
         try:
             await self._process(batch, out)
         except Exception:
@@ -207,7 +208,7 @@ class TrapPipeline:
             raise
         if self._not_stored > lost:  # whatever else the batch stored does not make up for it
             self._failed(self._not_stored - lost)
-        elif self.stats.events > events:  # a batch stored whole: processing works again
+        elif self.stats.stored > stored:  # a trap was stored and none lost: it works again
             self.unrecovered = 0
         return out
 
@@ -510,6 +511,7 @@ class TrapPipeline:
             at=at,
         )
         self.stats.events += 1
+        self.stats.stored += 1  # not a rejection, which is stored by any receiver in any state
         todo = Followup(
             event_id,
             at,
@@ -658,6 +660,7 @@ class TrapPipeline:
                         "listening": listening,
                         "stalled_s": round(stalled_s, 1),
                         "failing": self.failing,
+                        "unrecovered": self.unrecovered,
                     },
                 )
             )
@@ -770,8 +773,28 @@ class Server:
         self.busy = 0  # batches being processed right now
         self.busy_since = 0.0  # when the current batch was taken (monotonic)
 
+    async def _inherit_losses(self) -> None:
+        """A restart is no proof that traps stopped being lost: take over what the last receiver
+        left unsettled (its latest sign of life), until a trap is stored whole."""
+        try:
+            async with self.pipeline.factory() as db:
+                data = (
+                    await db.execute(
+                        text(
+                            "SELECT data FROM system_stat WHERE source = 'trapd' "
+                            "ORDER BY at DESC LIMIT 1"
+                        )
+                    )
+                ).scalar_one_or_none()
+        except Exception as exc:  # the beat that follows says the rest
+            log.warning("trap_losses_unread", error=type(exc).__name__)
+            return
+        if data:
+            self.pipeline.unrecovered = max(int(data.get("unrecovered", 0) or 0), 0)
+
     async def start(self, bind: str | None = None) -> None:
         loop = asyncio.get_running_loop()
+        await self._inherit_losses()
         sock = make_socket(bind or self.settings.trap_bind, self.port)
         self.bound_port = sock.getsockname()[1]
         self.transport, self.protocol = await loop.create_datagram_endpoint(
