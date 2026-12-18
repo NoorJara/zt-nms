@@ -270,6 +270,8 @@ async def _others_connected(db: AsyncSession, settings: Settings) -> bool:
         "AND pid <> pg_backend_pid() AND backend_type = 'client backend' AND usename = :u"
     )
     services = settings.db_app_user or settings.db_user
+    # the view is frozen for the length of a transaction: the second look must be a new one
+    await db.execute(text("SELECT pg_stat_clear_snapshot()"))
     return bool((await db.execute(query, {"u": services})).scalar_one())
 
 
