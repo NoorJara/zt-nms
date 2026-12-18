@@ -144,3 +144,15 @@
   </tbody></table>
 </section>
 </div>
+{% set st = subs.storage.metrics %}
+<div class="grid-2">
+<section class="card" id="card-storage">
+  <h2>Disco y respaldos <span class="light-label">{{ light(subs.storage.status) }}</span></h2>
+  {% for r in subs.storage.reasons %}<p class="small reason">{{ r }}</p>{% endfor %}
+  <table class="table compact"><tbody>
+    <tr><th>Disco libre</th><td>{{ human(st.get('disk_free_bytes')) }} ({{ n(st, 'disk_free_pct', 0) }} %)</td></tr>
+    <tr><th>Último respaldo correcto</th><td>{% if st.get('backup_age_h') is none or st.backup_age_h < 0 %}<span class="muted">sin respaldo correcto todavía</span>{% else %}hace {{ '%.0f' | format(st.backup_age_h) }} h{% endif %}</td></tr>
+  </tbody></table>
+  <p class="muted small">Se mide el disco donde corre la aplicación (el de Docker). Un volumen o una carpeta de respaldos en otro disco no se mide. Los respaldos quedan en este servidor: copie una parte fuera.</p>
+</section>
+</div>

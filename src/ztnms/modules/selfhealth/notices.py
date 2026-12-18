@@ -26,6 +26,10 @@ def _receiver_down(values: dict[str, float]) -> bool | None:
     return health.receiver_problem(m) is not None
 
 
+def _storage(values: dict[str, float]) -> dict[str, float]:
+    return {k.removeprefix("system.storage."): v for k, v in values.items() if "storage." in k}
+
+
 @dataclass(frozen=True, slots=True)
 class Notice:
     kind: str  # the event kind (what the feed and the tests look for)
@@ -50,6 +54,18 @@ NOTICES = (
         lambda v: v.get("system.db.connections_pct", 0) > health.POOL_PCT,
         lambda v: f"conexiones a la base al {v['system.db.connections_pct']:.0f} % del máximo",
         "Las conexiones a la base volvieron a un nivel normal",
+    ),
+    Notice(
+        "system.storage.disk_low",
+        lambda v: (health.disk_problem(_storage(v)) is not None) if _storage(v) else None,
+        lambda v: health.disk_problem(_storage(v)) or "",
+        "El espacio libre en disco volvió a un nivel normal",
+    ),
+    Notice(
+        "system.storage.backup",
+        lambda v: (health.backup_problem(_storage(v)) is not None) if _storage(v) else None,
+        lambda v: health.backup_problem(_storage(v)) or "",
+        "Los respaldos volvieron a funcionar",
     ),
     Notice(
         "system.trapd.silent",  # the kind keeps its old name; it means "receiver down" (ADR-113)

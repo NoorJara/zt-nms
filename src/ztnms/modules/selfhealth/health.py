@@ -30,7 +30,10 @@ NOTIFY_QUEUE_PCT = 20.0  # a healthy queue is ~0 %: a listener that stopped read
 WARN_NOTIFY_QUEUE_PCT = 5.0
 WARN_SLOW_QUERIES = 3
 
-SUBSYSTEMS = ("poller", "db", "trapd", "discovery")
+DISK_LOW_PCT = 10.0  # degraded below this free space
+DISK_WARN_PCT = 20.0
+BACKUP_OLD_H = 26.0  # one daily run missed
+SUBSYSTEMS = ("poller", "db", "trapd", "discovery", "storage")
 RANK = {"unknown": 0, "ok": 1, "warning": 2, "degraded": 3}
 
 
@@ -88,6 +91,31 @@ def receiver_problem(m: dict[str, float]) -> str | None:
     return None
 
 
+def disk_problem(m: dict[str, float]) -> str | None:
+    """Keys without ``system.storage.``."""
+    pct = m.get("disk_free_pct")
+    if pct is None or pct >= DISK_LOW_PCT:
+        return None
+    free = m.get("disk_free_bytes", 0) / 1024**3
+    return f"queda {pct:.0f} % de disco libre ({free:.1f} GB): la base puede detenerse"
+
+
+def backup_problem(m: dict[str, float]) -> str | None:
+    service = m.get("backup_service", -1)
+    if service < 0:
+        return None  # no backup service ever reported here
+    if service == 0:
+        return "el servicio de respaldo no responde"
+    if m.get("backup_unwritable"):
+        return "el servicio de respaldo no puede escribir en su carpeta"
+    if m.get("backup_failed"):
+        return "el último respaldo falló"
+    age = m.get("backup_age_h", -1)
+    if age > BACKUP_OLD_H:
+        return f"el último respaldo correcto tiene {age:.0f} h"
+    return None
+
+
 def quiet_receiver(m: dict[str, float]) -> str | None:
     """The note of a healthy receiver that has had no traps for a while."""
     silent = m.get("silent_s", 0)
@@ -132,6 +160,11 @@ def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
             soon.append(f"{int(m['slow_queries'])} consultas lentas (más de 1 s)")
     elif subsystem == "trapd" and (problem := receiver_problem(m)):
         bad.append(problem)
+    elif subsystem == "storage":
+        bad += [p for p in (disk_problem(m), backup_problem(m)) if p]
+        pct = m.get("disk_free_pct", 100)
+        if DISK_LOW_PCT <= pct < DISK_WARN_PCT:
+            soon.append(f"queda {pct:.0f} % de disco libre")
     if bad:
         return "degraded", bad + soon
     return ("warning", soon) if soon else ("ok", [])

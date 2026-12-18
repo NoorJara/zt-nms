@@ -527,7 +527,7 @@ def test_health_api_status_codes(settings: Settings, monkeypatch: pytest.MonkeyP
             assert ok.status_code == 200, ok.text
             body = ok.json()
             assert body["status"] == "ok"
-            assert set(body["subsystems"]) == {"poller", "db", "trapd", "discovery"}
+            assert set(body["subsystems"]) == {"poller", "db", "trapd", "discovery", "storage"}
             poller = body["subsystems"]["poller"]
             assert poller["status"] == "ok"
             assert (
@@ -669,6 +669,8 @@ def test_notices_are_events_written_once_per_change(settings: Settings) -> None:
     assert kinds == [
         "system.poller.unreachable_spike",
         "system.db.pool_pressure",
+        "system.storage.disk_low",
+        "system.storage.backup",
         "system.trapd.silent",
     ]
 
@@ -868,3 +870,23 @@ def test_a_notice_about_silence_is_closed_without_claiming_a_recovery(settings: 
             await engine.dispose()
 
     run(go())
+
+
+async def test_the_backup_state_is_read_from_the_runs(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    async with create_session_factory(
+        engine
+    )() as db:  # everything is rolled back: nothing of the backups stays
+        await db.execute(text("DELETE FROM backup_run"))
+        await db.execute(
+            text(
+                "INSERT INTO backup_run (kind, status, finished_at) VALUES "
+                "('manual', 'ok', now() - interval '30 hours'), ('manual', 'error', now())"
+            )
+        )
+        got = {k: v for k, (v, _u) in (await metrics.gather_storage(db, settings)).items()}
+        assert got["system.storage.backup_failed"] == 1.0
+        assert 29.0 < got["system.storage.backup_age_h"] < 31.0
+        assert 0.0 < got["system.storage.disk_free_pct"] <= 100.0
+        await db.rollback()
+    await engine.dispose()

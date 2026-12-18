@@ -9,15 +9,18 @@ and ``system_stat`` for the trap receiver.
 
 from __future__ import annotations
 
+import shutil
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import backups
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
-from ztnms.core.models import Node, SnmpCredential
+from ztnms.core.models import BackupRun, Node, SnmpCredential
 
 Metrics = dict[str, tuple[float, str | None]]
 CYCLE_S = 60.0  # one poller scheduling cycle: lag is measured in these
@@ -252,7 +255,46 @@ async def gather_discovery(db: AsyncSession, settings: Settings) -> Metrics:
     }
 
 
-GATHERERS = (gather_poller, gather_db, gather_trapd, gather_discovery)
+def disk_usage() -> tuple[int, int]:
+    """(total, free) bytes of the filesystem this process runs on. In a container that is the disk
+    of Docker's data directory, where the database volume normally lives too."""
+    usage = shutil.disk_usage("/")
+    return usage.total, usage.free
+
+
+async def gather_storage(db: AsyncSession, settings: Settings) -> Metrics:
+    """Free disk and the state of the backups. ``backup_service``: -1 it never reported (no
+    backup service here), 0 it stopped reporting, 1 alive. ``backup_age_h``: -1 no good one yet."""
+    total, free = disk_usage()
+    out: Metrics = {
+        "system.storage.disk_free_pct": (round(100.0 * free / max(total, 1), 1), "%"),
+        "system.storage.disk_free_bytes": (float(free), "bytes"),
+    }
+    state = await backups.status(db)
+    last = (
+        await db.execute(
+            select(BackupRun.status)
+            .where(BackupRun.status.in_(("ok", "error")))
+            .order_by(BackupRun.finished_at.desc().nulls_last(), BackupRun.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    age = -1.0
+    if state.last_ok is not None and state.last_ok.finished_at is not None:
+        age = (datetime.now(UTC) - state.last_ok.finished_at).total_seconds() / 3600
+    alive = -1.0 if state.heartbeat_at is None else float(state.service_alive)
+    out.update(
+        {
+            "system.storage.backup_service": (alive, None),
+            "system.storage.backup_age_h": (round(age, 1), "h"),
+            "system.storage.backup_failed": (float(last == "error"), None),
+            "system.storage.backup_unwritable": (float(state.writable is False), None),
+        }
+    )
+    return out
+
+
+GATHERERS = (gather_poller, gather_db, gather_trapd, gather_discovery, gather_storage)
 
 
 async def gather_all(db: AsyncSession, settings: Settings) -> Metrics:
