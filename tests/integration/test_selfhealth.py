@@ -5,6 +5,7 @@ topology or searches, and nothing ever polls it by SNMP.
 """
 
 import asyncio
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -872,6 +873,7 @@ def test_a_notice_about_silence_is_closed_without_claiming_a_recovery(settings: 
     run(go())
 
 
+@pytest.mark.skipif(bool(os.environ.get("ZTNMS_TEST_AS_APP")), reason="writes as the owner")
 async def test_the_backup_state_is_read_from_the_runs(settings: Settings) -> None:
     engine = create_engine(settings, pool_size=1)
     async with create_session_factory(

@@ -43,12 +43,14 @@ writable() {
 }
 
 heartbeat() {
-  local ok="$1"
-  sql -v t="$TIME" -v k="$KEEP" -v z="${TZ:-UTC}" -v w="$ok" <<'SQL' >/dev/null || true
+  local ok="$1" free
+  # free space of the backup folder, which may live on another disk than the application's
+  free="$(df -P "$DIR" 2>/dev/null | awk 'NR==2 && $2>0 {printf "%.1f", 100*$4/$2}')" || free=""
+  sql -v t="$TIME" -v k="$KEEP" -v z="${TZ:-UTC}" -v w="$ok" -v f="${free:-100}" <<'SQL' >/dev/null || true
 INSERT INTO app_setting (key, value, description, updated_at)
 VALUES ('backup.heartbeat',
         jsonb_build_object('at', now(), 'time', :'t', 'keep', (:'k')::int, 'tz', :'z',
-                           'writable', (:'w')::boolean),
+                           'writable', (:'w')::boolean, 'free_pct', (:'f')::float),
         'Estado del servicio zt-backup (lo escribe el servicio)', now())
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
 SQL

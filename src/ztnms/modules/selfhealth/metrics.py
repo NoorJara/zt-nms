@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import shutil
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ztnms.core import backups
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
-from ztnms.core.models import BackupRun, Node, SnmpCredential
+from ztnms.core.models import AppUser, BackupRun, Node, SnmpCredential
 
 Metrics = dict[str, tuple[float, str | None]]
 CYCLE_S = 60.0  # one poller scheduling cycle: lag is measured in these
@@ -282,13 +282,33 @@ async def gather_storage(db: AsyncSession, settings: Settings) -> Metrics:
     age = -1.0
     if state.last_ok is not None and state.last_ok.finished_at is not None:
         age = (datetime.now(UTC) - state.last_ok.finished_at).total_seconds() / 3600
-    alive = -1.0 if state.heartbeat_at is None else float(state.service_alive)
+    running = (  # the service does not beat while it dumps a large database
+        await db.execute(
+            select(BackupRun.id)
+            .where(
+                BackupRun.status == "running",
+                BackupRun.started_at > datetime.now(UTC) - timedelta(hours=6),
+            )
+            .limit(1)
+        )
+    ).first() is not None
+    alive = -1.0 if state.heartbeat_at is None else float(state.service_alive or running)
+    first_user = (await db.execute(select(func.min(AppUser.created_at)))).scalar_one_or_none()
+    installed = (
+        (datetime.now(UTC) - first_user).total_seconds() / 3600 if first_user is not None else 0.0
+    )
     out.update(
         {
             "system.storage.backup_service": (alive, None),
             "system.storage.backup_age_h": (round(age, 1), "h"),
             "system.storage.backup_failed": (float(last == "error"), None),
             "system.storage.backup_unwritable": (float(state.writable is False), None),
+            "system.storage.backup_disk_free_pct": (
+                float(state.free_pct) if state.free_pct is not None else 100.0,
+                "%",
+            ),
+            "system.storage.installed_h": (round(installed, 1), "h"),
+            "system.storage.backup_required": (float(settings.env == "prod"), None),
         }
     )
     return out

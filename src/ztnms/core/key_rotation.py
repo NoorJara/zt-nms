@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.crypto import CryptoError, SecretBox
@@ -18,6 +18,12 @@ from ztnms.modules.datasources.service import reseal
 
 async def rotate(db: AsyncSession, old: SecretBox, new: SecretBox) -> int:
     """Number of secrets re-encrypted. Raises :class:`CryptoError` and the caller rolls back."""
+    await db.execute(
+        text(
+            "LOCK TABLE snmp_credential, cli_credential, ai_backend_config, data_source "
+            "IN EXCLUSIVE MODE"
+        )
+    )
     done = 0
     models: tuple[type[Any], ...] = (SnmpCredential, CliCredential, AiBackendConfig, DataSource)
     for model in models:

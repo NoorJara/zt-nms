@@ -28,6 +28,9 @@ def test_a_healthy_server_is_ok() -> None:
         ({"backup_unwritable": 1.0}, "degraded"),
         ({"backup_age_h": 50.0}, "degraded"),
         ({"backup_age_h": -1.0}, "ok"),  # a new installation, before its first night
+        ({"backup_age_h": -1.0, "installed_h": 48.0}, "degraded"),
+        ({"backup_service": -1.0, "installed_h": 48.0, "backup_required": 1.0}, "degraded"),
+        ({"backup_disk_free_pct": 3.0}, "degraded"),
         ({"backup_service": -1.0, "backup_age_h": -1.0}, "ok"),  # no backup service here
     ],
 )

@@ -105,7 +105,7 @@ async def purge(db: AsyncSession, retention_days: int) -> int:
         await db.execute(text("SET LOCAL ztnms.audit_purge = 'off'"))
         deleted = int(getattr(result, "rowcount", 0) or 0)
     else:  # the services' role: only through the function, which keeps the last 30 days
-        deleted = int(
+        return int(  # the function records the purge itself
             (
                 await db.execute(text("SELECT ztnms_audit_purge(:cutoff)"), {"cutoff": cutoff})
             ).scalar_one()

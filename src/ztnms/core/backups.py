@@ -32,6 +32,7 @@ class BackupStatus:
     schedule: dict[str, Any]
     last_ok: BackupRun | None
     pending: bool
+    free_pct: float | None = None  # free space of the backup folder, as the service measured it
 
     @property
     def last_ok_stale(self) -> bool:
@@ -70,6 +71,7 @@ async def status(db: AsyncSession) -> BackupStatus:
         schedule={k: value.get(k) for k in ("time", "keep", "tz")},
         last_ok=last_ok,
         pending=pending,
+        free_pct=value.get("free_pct"),
     )
 
 

@@ -15,6 +15,10 @@ import asyncio
 import os
 import sys
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.config import Role, Settings, get_settings
 from ztnms.core.logging import configure_logging, get_logger
@@ -233,6 +237,13 @@ async def _rotate_key(settings: Settings, new_key: str) -> int:
     try:
         old, new = SecretBox(settings.secret_key), SecretBox(new_key)
         async with create_session_factory(engine)() as db:
+            if await _others_connected(db, settings):
+                print(
+                    "No se cambió nada: hay servicios conectados a la base. Deténgalos "
+                    "(api, worker, poller, trapd) y repita.",
+                    file=sys.stderr,
+                )
+                return 1
             count = await rotate(db, old, new)
             await db.commit()
     except CryptoError as exc:
@@ -242,6 +253,19 @@ async def _rotate_key(settings: Settings, new_key: str) -> int:
         await engine.dispose()
     print(f"{count} secreto(s) cifrados con la clave nueva. Ponga ZTNMS_SECRET_KEY nueva en .env.")
     return 0
+
+
+async def _others_connected(db: AsyncSession, settings: Settings) -> bool:
+    """Is an application service (or the web) still connected? A service left running would keep
+    writing secrets under the old key."""
+    from sqlalchemy import text
+
+    query = text(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+        "AND pid <> pg_backend_pid() AND backend_type = 'client backend' AND usename = :u"
+    )
+    services = settings.db_app_user or settings.db_user
+    return bool((await db.execute(query, {"u": services})).scalar_one())
 
 
 def cmd_rotate_key(settings: Settings, _modules: LoadedModules, _args: argparse.Namespace) -> int:

@@ -15,18 +15,42 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 _NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 
+# what marks a role as made by us: an existing role without it is never taken over
+MARKER = "zt-nms services"
+
+# The services may only ASK for a backup: the rows of backup_run decide which files are pruned.
+BACKUP_GUARD = """
+CREATE OR REPLACE FUNCTION public.ztnms_backup_request_only() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF NOT pg_has_role(current_user,
+                     (SELECT relowner FROM pg_class WHERE oid = TG_RELID), 'USAGE')
+     AND (NEW.status <> 'requested' OR NEW.kind <> 'manual' OR NEW.filename IS NOT NULL
+          OR NEW.scheduled_for IS NOT NULL OR NEW.finished_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'the services can only request a backup';
+  END IF;
+  RETURN NEW;
+END $$
+"""
+
 PURGE_FUNCTION = """
 CREATE OR REPLACE FUNCTION public.ztnms_audit_purge(cutoff timestamptz) RETURNS bigint
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE deleted bigint;
 BEGIN
-  IF cutoff IS NULL OR cutoff > now() - interval '29 days' THEN
+  -- an hour of slack: the caller computes its cutoff with its own clock
+  IF cutoff IS NULL OR cutoff > now() - interval '30 days' + interval '1 hour' THEN
     RAISE EXCEPTION 'audit entries of the last 30 days are kept';
   END IF;
   PERFORM set_config('ztnms.audit_purge', 'on', true);
   DELETE FROM public.audit_log WHERE at < cutoff;
   GET DIAGNOSTICS deleted = ROW_COUNT;
   PERFORM set_config('ztnms.audit_purge', 'off', true);
+  IF deleted > 0 THEN  -- recorded here: a direct call cannot purge without leaving a trace
+    INSERT INTO public.audit_log (username, action, summary)
+    VALUES ('sistema', 'audit.purge', deleted || ' entradas anteriores al '
+            || to_char(cutoff, 'YYYY-MM-DD') || ' eliminadas por retención');
+  END IF;
   RETURN deleted;
 END $$
 """
@@ -46,6 +70,32 @@ async def _statement(conn: AsyncConnection, template: str, *values: str) -> None
     await conn.exec_driver_sql(built)
 
 
+async def _create_or_check(conn: AsyncConnection, name: str) -> None:
+    """Create the role, or make sure the existing one is ours and has nothing else: NOSUPERUSER
+    does not take away memberships or ownership."""
+    found = (
+        await conn.execute(
+            text(
+                "SELECT shobj_description(oid, 'pg_authid'), "
+                "EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid), "
+                "EXISTS (SELECT 1 FROM pg_class c WHERE c.relowner = r.oid) "
+                "FROM pg_roles r WHERE rolname = :n"
+            ),
+            {"n": name},
+        )
+    ).first()
+    if found is None:
+        await _statement(conn, "CREATE ROLE %I", name)
+        await _statement(conn, "COMMENT ON ROLE %I IS %L", name, MARKER)
+        return
+    marker, member, owns_something = found
+    if marker != MARKER or member or owns_something:
+        raise RoleError(
+            f"el rol «{name}» ya existe y no es el de los servicios de zt-nms (o tiene otros "
+            "permisos): use otro nombre en ZTNMS_DB_APP_USER"
+        )
+
+
 async def ensure_app_role(engine: AsyncEngine, name: str, password: str) -> None:
     """Idempotent; also sets the password, so changing it in ``.env`` is enough."""
     if not _NAME.fullmatch(name) or not password:
@@ -56,11 +106,7 @@ async def ensure_app_role(engine: AsyncEngine, name: str, password: str) -> None
         ).one()
         if name == owner:
             raise RoleError("ZTNMS_DB_APP_USER debe ser distinto de ZTNMS_DB_USER")
-        exists = (
-            await conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": name})
-        ).first()
-        if not exists:
-            await _statement(conn, "CREATE ROLE %I", name)
+        await _create_or_check(conn, name)
         await _statement(
             conn,
             "ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
@@ -79,8 +125,17 @@ async def ensure_app_role(engine: AsyncEngine, name: str, password: str) -> None
             "ON SEQUENCES TO %I",
             "REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_log FROM %I",
             "REVOKE INSERT, UPDATE, DELETE ON public.alembic_version FROM %I",
+            "REVOKE UPDATE, DELETE, TRUNCATE ON public.backup_run FROM %I",
         ):
             await _statement(conn, template, name)
+        await conn.exec_driver_sql(BACKUP_GUARD)
+        await conn.exec_driver_sql(
+            "DROP TRIGGER IF EXISTS ztnms_backup_request_only ON public.backup_run"
+        )
+        await conn.exec_driver_sql(
+            "CREATE TRIGGER ztnms_backup_request_only BEFORE INSERT ON public.backup_run "
+            "FOR EACH ROW EXECUTE FUNCTION public.ztnms_backup_request_only()"
+        )
         await conn.exec_driver_sql(PURGE_FUNCTION)
         await conn.exec_driver_sql(
             "REVOKE ALL ON FUNCTION public.ztnms_audit_purge(timestamptz) FROM PUBLIC"

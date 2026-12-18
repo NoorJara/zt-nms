@@ -102,8 +102,13 @@ def disk_problem(m: dict[str, float]) -> str | None:
 
 def backup_problem(m: dict[str, float]) -> str | None:
     service = m.get("backup_service", -1)
+    old_enough = m.get("installed_h", 0) > BACKUP_OLD_H
+    if m.get("backup_disk_free_pct", 100) < DISK_LOW_PCT:
+        return f"queda {m['backup_disk_free_pct']:.0f} % libre en el disco de los respaldos"
     if service < 0:
-        return None  # no backup service ever reported here
+        if m.get("backup_required") and old_enough:
+            return "el servicio de respaldo nunca ha informado"
+        return None  # no backup service here (development)
     if service == 0:
         return "el servicio de respaldo no responde"
     if m.get("backup_unwritable"):
@@ -111,6 +116,8 @@ def backup_problem(m: dict[str, float]) -> str | None:
     if m.get("backup_failed"):
         return "el último respaldo falló"
     age = m.get("backup_age_h", -1)
+    if age < 0 and old_enough:
+        return "todavía no hay ningún respaldo correcto"
     if age > BACKUP_OLD_H:
         return f"el último respaldo correcto tiene {age:.0f} h"
     return None

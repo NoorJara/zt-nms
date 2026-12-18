@@ -64,13 +64,38 @@ async def test_the_services_role_writes_rows_and_nothing_else(app_engine: AsyncE
         "CREATE TABLE intruder (a int)",
         "SELECT ztnms_audit_purge(now())",
         "COPY node TO PROGRAM 'true'",
+        "UPDATE backup_run SET status = 'ok'",
+        "DELETE FROM backup_run",
+        "INSERT INTO backup_run (kind, status, filename) VALUES ('manual', 'ok', 'x.dump')",
     ):
         async with factory() as db:
             with pytest.raises(DBAPIError):
                 await db.execute(text(sql))
+    async with factory() as db:  # asking for a backup is allowed
+        await db.execute(
+            text("INSERT INTO backup_run (kind, status) VALUES ('manual', 'requested')")
+        )
+        await db.rollback()
+    async with factory() as db:
+        assert await audit.purge(db, 30) >= 0  # the shortest retention is accepted
+        await db.rollback()
     async with factory() as db:
         assert await audit.purge(db, 36500) == 0  # through the function
         await db.commit()
+
+
+async def test_a_role_that_already_exists_is_not_taken_over(settings: Settings) -> None:
+    owner = create_engine(settings, pool_size=1)
+    async with owner.begin() as conn:
+        await conn.exec_driver_sql("DROP ROLE IF EXISTS ztnms_test_foreign")
+        await conn.exec_driver_sql("CREATE ROLE ztnms_test_foreign")
+    try:
+        with pytest.raises(db_roles.RoleError):
+            await db_roles.ensure_app_role(owner, "ztnms_test_foreign", "a-password-123")
+    finally:
+        async with owner.begin() as conn:
+            await conn.exec_driver_sql("DROP ROLE ztnms_test_foreign")
+        await owner.dispose()
 
 
 async def test_the_key_can_be_changed_all_or_nothing(settings: Settings) -> None:
