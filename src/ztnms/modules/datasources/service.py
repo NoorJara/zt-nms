@@ -205,6 +205,22 @@ def _unseal(box: SecretBox, source: DataSource) -> tuple[str | None, str | None]
     return uri, secret
 
 
+def reseal(old: SecretBox, new: SecretBox, token: bytes) -> bytes:
+    """The stored secret under another key: a bound one gets its tag remade, an unbound or
+    tampered one stays as unusable as it was."""
+    plain = old.decrypt(token)
+    if plain.startswith(_BOUND):
+        try:
+            body = json.loads(plain[len(_BOUND) :])
+            uri, secret, tag = body["u"], body["s"], body["t"]
+            expected = old.tag("datasource", uri, secret)
+            if hmac.compare_digest(tag.encode("ascii"), expected.encode("ascii")):
+                return _seal(new, uri, secret)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return new.encrypt(plain)
+
+
 def secret_is_bound(box: SecretBox, source: DataSource) -> bool:
     """True when the stored password is usable for the source's current address."""
     return _unseal(box, source)[0] == source.uri

@@ -51,7 +51,7 @@ psql_admin -d "$DB" -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT t
 echo "==> Restaurando"
 # --exit-on-error is not used: the dump re-creates extensions that already exist (harmless notices).
 restore_rc=0
-compose exec -T zt-db env LC_ALL=C pg_restore -U "$USER_" -d "$DB" --no-owner \
+compose exec -T zt-db env LC_ALL=C pg_restore -U "$USER_" -d "$DB" --no-owner --no-privileges \
   < "$DUMP" 2> restore.log || restore_rc=$?
 # A completed pg_restore reports a final warning with the total ignored errors.
 # Do not treat an interrupted or truncated restore as success, even with an empty log.

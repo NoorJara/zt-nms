@@ -63,6 +63,10 @@ class Settings(BaseSettings):
 
     secret_key: SecretStr = SecretStr("")
 
+    # role without superuser that ``ztnms migrate`` creates for the services (both or neither)
+    db_app_user: str = ""
+    db_app_password: SecretStr = SecretStr("")
+
     web_port: Port = 8480
 
     poller_max_inflight: int = Field(default=500, ge=1)

@@ -94,10 +94,22 @@ def changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> tuple[dict[s
 async def purge(db: AsyncSession, retention_days: int) -> int:
     """Delete entries older than the retention (the only deletion the trigger allows)."""
     cutoff = datetime.now(UTC) - timedelta(days=retention_days)
-    await db.execute(text("SET LOCAL ztnms.audit_purge = 'on'"))
-    result = await db.execute(text("DELETE FROM audit_log WHERE at < :cutoff"), {"cutoff": cutoff})
-    await db.execute(text("SET LOCAL ztnms.audit_purge = 'off'"))
-    deleted = int(getattr(result, "rowcount", 0) or 0)
+    direct = (
+        await db.execute(text("SELECT has_table_privilege('audit_log', 'DELETE')"))
+    ).scalar_one()
+    if direct:
+        await db.execute(text("SET LOCAL ztnms.audit_purge = 'on'"))
+        result = await db.execute(
+            text("DELETE FROM audit_log WHERE at < :cutoff"), {"cutoff": cutoff}
+        )
+        await db.execute(text("SET LOCAL ztnms.audit_purge = 'off'"))
+        deleted = int(getattr(result, "rowcount", 0) or 0)
+    else:  # the services' role: only through the function, which keeps the last 30 days
+        deleted = int(
+            (
+                await db.execute(text("SELECT ztnms_audit_purge(:cutoff)"), {"cutoff": cutoff})
+            ).scalar_one()
+        )
     if deleted:
         await record(
             db,

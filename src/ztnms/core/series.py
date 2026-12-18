@@ -10,6 +10,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.core import db_roles
+
 RAW_MAX_RANGE = timedelta(hours=26)  # longer ranges read the hourly aggregate
 POINTS = 240  # a chart never needs more
 
@@ -178,7 +180,10 @@ async def read_status(
 
 
 async def apply_policies(db: AsyncSession, raw_days: int, hourly_days: int) -> None:
-    """Idempotent: re-applying with the same values changes nothing; new values replace the old."""
+    """Idempotent: re-applying with the same values changes nothing; new values replace the old.
+    Only the owner of the tables may: with the services' own role ``ztnms migrate`` does it."""
+    if not await db_roles.owns(db, "sample"):
+        return
     statements: tuple[tuple[str, dict[str, timedelta]], ...] = (
         ("SELECT remove_retention_policy('sample', if_exists => true)", {}),
         (

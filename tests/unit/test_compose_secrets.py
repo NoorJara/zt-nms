@@ -18,7 +18,7 @@ NEEDS = {
     "zt-worker": {"ZTNMS_DB_PASSWORD", "ZTNMS_SECRET_KEY", "ZTNMS_NTFY_TOKEN"},
     "zt-poller": {"ZTNMS_DB_PASSWORD", "ZTNMS_SECRET_KEY"},
     "zt-trapd": {"ZTNMS_DB_PASSWORD", "ZTNMS_SECRET_KEY"},
-    "zt-migrate": {"ZTNMS_DB_PASSWORD"},
+    "zt-migrate": {"ZTNMS_DB_PASSWORD", "ZTNMS_DB_APP_PASSWORD"},
 }
 
 
@@ -44,6 +44,16 @@ def test_each_service_is_delivered_empty_what_it_does_not_need() -> None:
         assert blanked == secrets - needs, service
         for k in needs:
             assert env.get(k, None) != "", f"{service} must receive {k}"  # kept from .env
+
+
+def test_the_services_connect_without_the_owner_and_migrate_as_the_owner() -> None:
+    for service in set(NEEDS) - {"zt-migrate"}:
+        env = COMPOSE["services"][service]["environment"]
+        assert env["ZTNMS_DB_USER"].startswith("${ZTNMS_DB_APP_USER:-"), service
+        assert env["ZTNMS_DB_PASSWORD"].startswith("${ZTNMS_DB_APP_PASSWORD:-"), service
+    owner = COMPOSE["services"]["zt-migrate"]["environment"]
+    assert owner["ZTNMS_DB_USER"] == "${ZTNMS_DB_USER}"
+    assert owner["ZTNMS_DB_PASSWORD"] == "${ZTNMS_DB_PASSWORD}"
 
 
 def test_the_app_services_still_read_the_env_file_and_the_backup_gets_only_the_database() -> None:

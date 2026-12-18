@@ -22,6 +22,11 @@ x-app: &app
     # (.env keeps the host-side view used by developer tools).
     ZTNMS_DB_HOST: zt-db
     ZTNMS_DB_PORT: "5432"
+    # The services connect with their own role, without superuser (created by zt-migrate). An
+    # installation without those two variables keeps using the owner, as before.
+    ZTNMS_DB_USER: "${ZTNMS_DB_APP_USER:-${ZTNMS_DB_USER}}"
+    ZTNMS_DB_PASSWORD: "${ZTNMS_DB_APP_PASSWORD:-${ZTNMS_DB_PASSWORD}}"
+    ZTNMS_DB_APP_PASSWORD: ""
   networks: [zt-nms]
   read_only: true
   tmpfs: [/tmp]
@@ -74,6 +79,10 @@ services:
     environment:
       <<: [*app-env, *no-key, *no-ntfy]
       ZTNMS_ROLE: migrate
+      # the owner of the database, plus the role it has to create for the others
+      ZTNMS_DB_USER: ${ZTNMS_DB_USER}
+      ZTNMS_DB_PASSWORD: ${ZTNMS_DB_PASSWORD}
+      ZTNMS_DB_APP_PASSWORD: ${ZTNMS_DB_APP_PASSWORD:-}
     restart: "no"
     depends_on:
       zt-db:

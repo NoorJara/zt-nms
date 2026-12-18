@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from collections.abc import Sequence
 
@@ -34,7 +35,42 @@ def cmd_migrate(settings: Settings, modules: LoadedModules, _args: argparse.Name
 
     branches = upgrade(settings, modules)
     log.info("migrations_applied", branches=branches)
-    return asyncio.run(_post_migrate(settings, modules))
+    return asyncio.run(_after_upgrade(settings, modules))
+
+
+async def _after_upgrade(settings: Settings, modules: LoadedModules) -> int:
+    code = await _post_migrate(settings, modules)
+    return code or await _owner_tasks(settings, modules)
+
+
+async def _owner_tasks(settings: Settings, modules: LoadedModules) -> int:
+    """What only the owner of the database can do: retention policies and the services' role."""
+    from ztnms.core import db_roles, series
+    from ztnms.core.db import create_engine, create_session_factory
+    from ztnms.core.modules import WorkerContext
+
+    name, password = settings.db_app_user, settings.db_app_password.get_secret_value()
+    engine = create_engine(settings, pool_size=1)
+    factory = create_session_factory(engine)
+    try:
+        async with factory() as db:
+            await series.apply_policies(db, settings.retention_raw_days, settings.retention_1h_days)
+            await db.commit()
+        if "alerting" in modules.names:
+            from ztnms.modules.alerting.worker import apply_retention
+
+            await apply_retention(WorkerContext("alerting", settings, db=factory))
+        if name or password:
+            await db_roles.ensure_app_role(engine, name, password)
+            log.info("app_role_ready", role=name)
+        else:
+            log.warning("app_role_not_configured", hint="the services use the database owner")
+    except db_roles.RoleError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    finally:
+        await engine.dispose()
+    return 0
 
 
 async def _post_migrate(settings: Settings, modules: LoadedModules) -> int:
@@ -188,6 +224,34 @@ def cmd_check_secrets(settings: Settings, _modules: LoadedModules, args: argpars
     return asyncio.run(_check_secrets(settings, expect))
 
 
+async def _rotate_key(settings: Settings, new_key: str) -> int:
+    from ztnms.core.crypto import CryptoError, SecretBox
+    from ztnms.core.db import create_engine, create_session_factory
+    from ztnms.core.key_rotation import rotate
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        old, new = SecretBox(settings.secret_key), SecretBox(new_key)
+        async with create_session_factory(engine)() as db:
+            count = await rotate(db, old, new)
+            await db.commit()
+    except CryptoError as exc:
+        print(f"No se cambió nada: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await engine.dispose()
+    print(f"{count} secreto(s) cifrados con la clave nueva. Ponga ZTNMS_SECRET_KEY nueva en .env.")
+    return 0
+
+
+def cmd_rotate_key(settings: Settings, _modules: LoadedModules, _args: argparse.Namespace) -> int:
+    new_key = os.environ.get("ZTNMS_NEW_SECRET_KEY", "")
+    if not new_key:
+        print("Falta ZTNMS_NEW_SECRET_KEY (la clave nueva).", file=sys.stderr)
+        return 3
+    return asyncio.run(_rotate_key(settings, new_key))
+
+
 def cmd_create_admin(settings: Settings, _modules: LoadedModules, args: argparse.Namespace) -> int:
     password = sys.stdin.readline().rstrip("\n") if args.password_stdin else None
     return asyncio.run(_create_admin(settings, args.username, password, args.if_none))
@@ -262,6 +326,12 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument("--expect-snmp", action="append", metavar="NAME=COMMUNITY")
     chk.add_argument("--expect-cli", action="append", metavar="NAME=PASSWORD")
     chk.set_defaults(func=cmd_check_secrets)
+
+    sub.add_parser(
+        "rotate-key",
+        help="re-encrypt stored secrets from ZTNMS_SECRET_KEY to ZTNMS_NEW_SECRET_KEY "
+        "(stop the services first)",
+    ).set_defaults(func=cmd_rotate_key)
 
     sub.add_parser("check-ready", help="exit 0 if DB is reachable and migrated").set_defaults(
         func=cmd_check_ready

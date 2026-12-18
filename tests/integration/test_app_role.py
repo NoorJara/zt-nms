@@ -1,0 +1,100 @@
+"""The services' database role (audit 2026-12-18, M4) and the change of the secret key (B5)."""
+
+from __future__ import annotations
+
+import os
+import secrets
+from collections.abc import AsyncIterator
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from ztnms.core import audit, db_roles, series
+from ztnms.core.config import Settings
+from ztnms.core.crypto import CryptoError, SecretBox
+from ztnms.core.db import create_engine, create_session_factory
+from ztnms.core.key_rotation import rotate
+from ztnms.modules.datasources import service as datasources
+
+pytestmark = pytest.mark.skipif(
+    bool(os.environ.get("ZTNMS_TEST_AS_APP")), reason="needs the owner to create the role"
+)
+
+ROLE = "ztnms_test_role"
+
+
+@pytest.fixture
+async def app_engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
+    owner = create_engine(settings, pool_size=1)
+    password = secrets.token_urlsafe(24) + "'%\"\\"  # quoting is the server's work
+    await db_roles.ensure_app_role(owner, ROLE, password)
+    await db_roles.ensure_app_role(owner, ROLE, password)  # idempotent
+    engine = create_engine(
+        settings.model_copy(
+            update={"db_user": ROLE, "db_password": type(settings.db_password)(password)}
+        ),
+        pool_size=1,
+    )
+    yield engine
+    await engine.dispose()
+    async with owner.begin() as conn:
+        await conn.exec_driver_sql(f"DROP OWNED BY {ROLE}")
+        await conn.exec_driver_sql(f"DROP ROLE {ROLE}")
+    await owner.dispose()
+
+
+async def test_the_services_role_writes_rows_and_nothing_else(app_engine: AsyncEngine) -> None:
+    factory = create_session_factory(app_engine)
+    async with factory() as db:
+        assert not (
+            await db.execute(text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user"))
+        ).scalar_one()
+        await audit.record(db, audit.SYSTEM, "test.role", summary="written by the services")
+        assert not await db_roles.owns(db, "sample")
+        await series.apply_policies(db, 30, 365)  # not the owner: skipped, not an error
+        await db.commit()
+    for sql in (
+        "DELETE FROM audit_log",
+        "UPDATE audit_log SET summary = 'x'",
+        "SET ztnms.audit_purge = 'on'; DELETE FROM audit_log",
+        "ALTER TABLE audit_log DISABLE TRIGGER ALL",
+        "DROP TABLE node",
+        "CREATE TABLE intruder (a int)",
+        "SELECT ztnms_audit_purge(now())",
+        "COPY node TO PROGRAM 'true'",
+    ):
+        async with factory() as db:
+            with pytest.raises(DBAPIError):
+                await db.execute(text(sql))
+    async with factory() as db:
+        assert await audit.purge(db, 36500) == 0  # through the function
+        await db.commit()
+
+
+async def test_the_key_can_be_changed_all_or_nothing(settings: Settings) -> None:
+    engine = create_engine(settings, pool_size=1)
+    old, new = SecretBox(settings.secret_key), SecretBox(_key())
+    async with create_session_factory(engine)() as db:  # rolled back: nothing changes
+        await db.execute(text("DELETE FROM snmp_credential WHERE name = 'rotate-me'"))
+        await db.execute(
+            text(
+                "INSERT INTO snmp_credential (name, version, secret_enc) "
+                "VALUES ('rotate-me', 'v2c', :s)"
+            ),
+            {"s": old.encrypt('{"community": "x"}')},
+        )
+        sealed = datasources._seal(old, "bolt://h:7687", "pw")
+        moved = datasources.reseal(old, new, sealed)
+        assert new.decrypt(moved).startswith("zt-bound-v2:")
+        with pytest.raises(CryptoError):
+            await rotate(db, SecretBox(_key()), new)  # the wrong old key: stop
+        await db.rollback()
+    await engine.dispose()
+
+
+def _key() -> str:
+    from ztnms.core.crypto import generate_key
+
+    return generate_key()

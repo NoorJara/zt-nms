@@ -63,7 +63,29 @@ def test_database() -> Iterator[None]:
         )
     # The test database has the tables of EVERY installed module, whatever the dev .env enables.
     upgrade(settings, load_modules(installed_modules()))
+    if os.environ.get("ZTNMS_TEST_AS_APP"):  # the whole suite as the role of the services
+        _use_app_role(settings)
     yield
+    config.get_settings.cache_clear()
+
+
+def _use_app_role(owner: Settings) -> None:
+    import secrets
+
+    from ztnms.core import db_roles
+
+    name, password = "ztnms_test_app", secrets.token_urlsafe(24)
+
+    async def create() -> None:
+        engine = create_engine(owner, pool_size=1)
+        try:
+            await db_roles.ensure_app_role(engine, name, password)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(create())
+    os.environ["ZTNMS_DB_USER"] = name
+    os.environ["ZTNMS_DB_PASSWORD"] = password
     config.get_settings.cache_clear()
 
 

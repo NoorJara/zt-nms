@@ -149,6 +149,13 @@ else
       fi ;;
   esac
 fi
+# The services use a database role without superuser: give it a name and a random password.
+if [[ -z "$(env_get ZTNMS_DB_APP_PASSWORD)" ]]; then
+  grep -q '^ZTNMS_DB_APP_USER=' "$TARGET/.env" || echo "ZTNMS_DB_APP_USER=" >> "$TARGET/.env"
+  grep -q '^ZTNMS_DB_APP_PASSWORD=' "$TARGET/.env" || echo "ZTNMS_DB_APP_PASSWORD=" >> "$TARGET/.env"
+  sed -i -e "s|^ZTNMS_DB_APP_USER=.*|ZTNMS_DB_APP_USER=ztnms_app|" \
+         -e "s|^ZTNMS_DB_APP_PASSWORD=.*|ZTNMS_DB_APP_PASSWORD=$(random_string 32)|" "$TARGET/.env"
+fi
 chmod 600 "$TARGET/.env"
 
 # --- 3. images ---------------------------------------------------------------------------------
