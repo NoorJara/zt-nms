@@ -31,7 +31,10 @@ def test_the_kit_names_the_image_to_pull(tmp_path: Path) -> None:
 
 
 def test_the_build_context_never_lists_the_environment_file() -> None:
-    allowed = [x for x in (ROOT / ".dockerignore").read_text().split() if x.startswith("!")]
+    lines = (ROOT / ".dockerignore").read_text().splitlines()
+    rules = [x for x in lines if x and not x.startswith("#")]
+    assert rules[0] == "*"  # everything is left out unless listed
+    allowed = [x for x in rules if x.startswith("!")]
     assert set(allowed) == {  # anything new in the context must be added here on purpose
         "!pyproject.toml", "!uv.lock", "!src/", "!profiles/", "!validations/", "!alerts/",
         "!mibs/ietf/", "!docker-compose.yml", "!.env.example", "!docs/INSTALL.md",

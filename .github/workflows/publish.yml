@@ -6,6 +6,8 @@ on:
 permissions:
   contents: read
   packages: write
+concurrency:  # one publication of a tag at a time
+  group: publish-${{ github.ref }}
 jobs:
   image:
     runs-on: ubuntu-24.04
@@ -38,7 +40,9 @@ jobs:
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # a published version is never replaced (and there is no "latest" to move)
-          if docker manifest inspect "$REPO:$VERSION" >/dev/null 2>&1; then
+          # publish only when the registry says it does not exist; any other answer stops
+          if answer="$(docker manifest inspect "$REPO:$VERSION" 2>&1)"; then
             echo "$REPO:$VERSION is already published"; exit 1
           fi
+          grep -qiE "manifest unknown|no such manifest" <<<"$answer" || { echo "cannot check: $answer"; exit 1; }
           docker push "$REPO:$VERSION"
