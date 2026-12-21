@@ -7,7 +7,11 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
-## AUDITORÍA GENERAL: CORRECCIONES (2026-12-21, sin migración; sin push; `:8480` sigue en `b532f23`)
+## AUDITORÍA GENERAL: CORRECCIONES (2026-12-21, sin migración; sin push; `:8480` en `be5f503`)
+
+Redesplegado `:8480` con autorización: servicios sanos bajo `ztnms_app` (sin superusuario, sin errores de permisos),
+datos conservados, muestras nuevas. Respaldo previo `dist/respaldo-dev-20261221-0409.dump`; retorno `zt-nms:dev-b532f23`
+(y quitar `ZTNMS_DB_APP_USER`/`ZTNMS_DB_APP_PASSWORD` del `.env` si se quiere volver al superusuario).
 
 Corregidos G1–G4, M1–M5, M7, B1, B2, B4, B5; M6 medido. Detalle, veredictos de Codex y pendientes:
 [`INFORME-2026-12-21.md`](INFORME-2026-12-21.md). Suite bajo el rol sin superusuario: 1879 pasadas, 0 fallidas, 40 omitidas.
