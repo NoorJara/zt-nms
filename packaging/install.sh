@@ -96,6 +96,18 @@ port_in_use() {
   if command -v ss >/dev/null; then ss -ltnH "sport = :$port" 2>/dev/null | grep -q .; else return 1; fi
 }
 
+# Download before writing anything: a failed download leaves no half installation behind.
+if [[ -f "$BUNDLE/images/APP_IMAGE" ]]; then
+  say "Descargando imágenes del registro"
+  docker pull "$APP_IMAGE" || die "No se pudo descargar $APP_IMAGE (¿hizo 'sudo docker login ghcr.io'?)."
+  docker image inspect "$DB_IMAGE" >/dev/null 2>&1 || docker pull "$DB_IMAGE" \
+    || die "No se pudo descargar la imagen de la base ($DB_IMAGE)."
+  # these files and the image must come from the same build
+  docker run --rm --network none --entrypoint cat "$APP_IMAGE" /opt/ztnms/kit.tar \
+    | tar -xO "zt-nms-$VERSION/SHA256SUMS" | cmp -s - "$BUNDLE/SHA256SUMS" \
+    || die "El instalador no corresponde a la imagen descargada: extráigalo de nuevo desde $APP_IMAGE."
+fi
+
 # --- 2. configuration --------------------------------------------------------------------------
 mkdir -p "$TARGET/backups" "$TARGET/packaging" "$TARGET/mibs-import"
 # zt-backup runs as uid 1000 (postgres in the database image) and writes here.
@@ -162,12 +174,7 @@ fi
 chmod 600 "$TARGET/.env"
 
 # --- 3. images ---------------------------------------------------------------------------------
-if [[ -f "$BUNDLE/images/APP_IMAGE" ]]; then
-  say "Descargando imágenes del registro"
-  docker pull "$APP_IMAGE" || die "No se pudo descargar $APP_IMAGE (¿hizo 'sudo docker login ghcr.io'?)."
-  docker image inspect "$DB_IMAGE" >/dev/null 2>&1 || docker pull "$DB_IMAGE" \
-    || die "No se pudo descargar la imagen de la base ($DB_IMAGE)."
-else
+if [[ ! -f "$BUNDLE/images/APP_IMAGE" ]]; then
   say "Cargando imágenes (sin internet)"
   gunzip -c "$BUNDLE/images/zt-db.tar.gz" | docker load
   gunzip -c "$BUNDLE/images/zt-nms.tar.gz" | docker load

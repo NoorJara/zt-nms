@@ -11,6 +11,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Only reviewed commits of main
+        run: git merge-base --is-ancestor HEAD origin/main || { echo "the tag is not on main"; exit 1; }
       - name: Version and image name
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -33,8 +37,8 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # a published version is never replaced (and there is no "latest" to move)
+          if docker manifest inspect "$REPO:$VERSION" >/dev/null 2>&1; then
+            echo "$REPO:$VERSION is already published"; exit 1
+          fi
           docker push "$REPO:$VERSION"
-          case "$VERSION" in
-            *-*) ;;  # candidates do not move "latest"
-            *) docker tag "$REPO:$VERSION" "$REPO:latest" && docker push "$REPO:latest" ;;
-          esac

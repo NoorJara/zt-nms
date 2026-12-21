@@ -52,8 +52,8 @@ La imagen es privada (`ghcr.io/noorjara/zt-nms`) y trae su propio instalador. En
 único permiso `read:packages`; es la contraseña del servidor para descargar.
 
 ```bash
-sudo docker login ghcr.io -u noorjara          # pega el token; queda guardado solo para root
-sudo docker run --rm --entrypoint cat ghcr.io/noorjara/zt-nms:X.Y.Z /opt/ztnms/kit.tar | tar x
+sudo docker login ghcr.io -u <usuario-del-token>   # pega el token; queda guardado solo para root
+sudo docker run --rm --pull always --entrypoint cat ghcr.io/noorjara/zt-nms:X.Y.Z /opt/ztnms/kit.tar | tar x
 cd zt-nms-X.Y.Z && sudo ./install.sh
 ```
 

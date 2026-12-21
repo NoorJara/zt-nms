@@ -32,5 +32,9 @@ def test_the_kit_names_the_image_to_pull(tmp_path: Path) -> None:
 
 def test_the_build_context_never_lists_the_environment_file() -> None:
     allowed = [x for x in (ROOT / ".dockerignore").read_text().split() if x.startswith("!")]
-    assert "!.env" not in allowed
-    assert "!lab/" not in allowed
+    assert set(allowed) == {  # anything new in the context must be added here on purpose
+        "!pyproject.toml", "!uv.lock", "!src/", "!profiles/", "!validations/", "!alerts/",
+        "!mibs/ietf/", "!docker-compose.yml", "!.env.example", "!docs/INSTALL.md",
+        "!packaging/make-kit.sh", "!packaging/install.sh", "!packaging/zt-backup.sh",
+        "!packaging/zt-restore.sh",
+    }  # fmt: skip
