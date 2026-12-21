@@ -2,6 +2,7 @@
 and nobody can edit or delete them (append-only trigger; only the retention purge deletes)."""
 
 import json
+import os
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -248,9 +249,10 @@ async def _clear_backup_requests(settings: Settings) -> None:
     engine = create_engine(settings, pool_size=1)
     try:
         async with create_session_factory(engine)() as db:
-            await db.execute(
-                text("DELETE FROM backup_run WHERE status IN ('requested', 'running')")
-            )
+            if not os.environ.get("ZTNMS_TEST_AS_APP"):  # only the owner may empty it
+                await db.execute(
+                    text("DELETE FROM backup_run WHERE status IN ('requested', 'running')")
+                )
             await db.commit()
     finally:
         await engine.dispose()

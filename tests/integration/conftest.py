@@ -30,6 +30,8 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if "/integration/" in str(item.path):
             item.add_marker(pytest.mark.integration)
+        if os.environ.get("ZTNMS_TEST_AS_APP") and any(p in item.nodeid for p in NEEDS_OWNER):
+            item.add_marker(pytest.mark.skip(reason="needs the owner of the schema"))
 
 
 async def _ensure_database(settings: Settings) -> None:
@@ -74,7 +76,8 @@ def _use_app_role(owner: Settings) -> None:
 
     from ztnms.core import db_roles
 
-    name, password = "ztnms_test_app", secrets.token_urlsafe(24)
+    # one role per database: a role is marked as belonging to the database it was made for
+    name, password = f"{owner.db_name}_app", secrets.token_urlsafe(24)
 
     async def create() -> None:
         engine = create_engine(owner, pool_size=1)
@@ -87,6 +90,27 @@ def _use_app_role(owner: Settings) -> None:
     os.environ["ZTNMS_DB_USER"] = name
     os.environ["ZTNMS_DB_PASSWORD"] = password
     config.get_settings.cache_clear()
+
+
+# These set up or check things only the owner of the schema may do (create databases, run
+# migrations, TRUNCATE, disable triggers, empty backup_run, retention policies). Under
+# ZTNMS_TEST_AS_APP they are skipped; they run in the normal suite.
+NEEDS_OWNER = (
+    "test_alert_schema.py::",
+    "test_audit.py::test_entries_cannot_be_edited_or_deleted",
+    "test_backups.py::",
+    "test_cli_consent.py::test_truncating_voids_the_authorizations",
+    "test_cli_pool.py::test_migration_0011",
+    "test_console_three_flows.py::test_an_existing_conflict_is_shown",
+    "test_db.py::test_timescale_hypertable",
+    "test_migration_00",
+    "test_node_fields.py::test_the_node_types_are_seeded",
+    "test_pop_rules.py::test_migration_0015",
+    "test_pop_schema.py::test_pop_schema_is_additive",
+    "test_series_schema.py::",
+    "test_series_store.py::test_long_ranges_read",
+    "test_series_store.py::test_policies_are_idempotent",
+)
 
 
 @pytest.fixture
