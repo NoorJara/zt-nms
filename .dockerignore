@@ -9,3 +9,11 @@
 !mibs/ietf/
 src/**/__pycache__
 src/**/*.pyc
+# installer carried by a published image (no secrets: .env is never listed)
+!docker-compose.yml
+!.env.example
+!docs/INSTALL.md
+!packaging/make-kit.sh
+!packaging/install.sh
+!packaging/zt-backup.sh
+!packaging/zt-restore.sh

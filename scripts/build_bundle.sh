@@ -39,7 +39,7 @@ STAGE="$WORK/$NAME"
 SOURCE="$WORK/source"
 mkdir "$SOURCE"
 git archive "$COMMIT" -- Dockerfile .dockerignore pyproject.toml uv.lock src profiles validations alerts \
-    mibs/ietf docker-compose.yml .env.example packaging/install.sh packaging/zt-backup.sh \
+    mibs/ietf docker-compose.yml .env.example packaging/install.sh packaging/make-kit.sh packaging/zt-backup.sh \
     packaging/zt-restore.sh docs/INSTALL.md |
     tar -x --same-permissions --no-same-owner -C "$SOURCE"
 

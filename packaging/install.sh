@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# zt-nms offline installer / updater. Run from the extracted bundle directory:
+# zt-nms installer / updater. Run from the extracted bundle or registry-installer directory:
 #
 #   sudo ./install.sh                         # interactive install or update in /opt/zt-nms
 #   sudo ./install.sh --non-interactive       # no prompts; a one-time admin password is printed
@@ -11,7 +11,8 @@
 # Fresh install: checks requirements, generates .env (random DB password and ZTNMS_SECRET_KEY),
 # loads images, starts the stack and creates the first admin (must change the password).
 # Update: keeps .env and the data volume, adds new .env keys, backs up the database (pg_dump)
-# before migrating, loads the new images and restarts. Nothing is downloaded.
+# before migrating, loads the new images and restarts. The offline bundle downloads nothing; the
+# installer carried by a published image (INSTALL.md, «Desde el registro») pulls them.
 set -euo pipefail
 
 BUNDLE="$(cd "$(dirname "$0")" && pwd)"
@@ -51,6 +52,8 @@ done
 
 VERSION="$(cat "$BUNDLE/VERSION")"
 DB_IMAGE="$(cat "$BUNDLE/images/DB_IMAGE")"
+# A registry installer names the image to download; the offline bundle carries the images.
+APP_IMAGE="$(cat "$BUNDLE/images/APP_IMAGE" 2>/dev/null || echo "zt-nms:$VERSION")"
 compose() { docker compose -p "$PROJECT" --project-directory "$TARGET" -f "$TARGET/docker-compose.yml" "$@"; }
 env_get() { sed -n "s/^$1=\([^#]*\).*/\1/p" "$TARGET/.env" | tail -1 | tr -d ' "'"'"; }
 random_string() { tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$1" || true; }
@@ -159,12 +162,19 @@ fi
 chmod 600 "$TARGET/.env"
 
 # --- 3. images ---------------------------------------------------------------------------------
-say "Cargando imágenes (sin internet)"
-gunzip -c "$BUNDLE/images/zt-db.tar.gz" | docker load
-gunzip -c "$BUNDLE/images/zt-nms.tar.gz" | docker load
+if [[ -f "$BUNDLE/images/APP_IMAGE" ]]; then
+  say "Descargando imágenes del registro"
+  docker pull "$APP_IMAGE" || die "No se pudo descargar $APP_IMAGE (¿hizo 'sudo docker login ghcr.io'?)."
+  docker image inspect "$DB_IMAGE" >/dev/null 2>&1 || docker pull "$DB_IMAGE" \
+    || die "No se pudo descargar la imagen de la base ($DB_IMAGE)."
+else
+  say "Cargando imágenes (sin internet)"
+  gunzip -c "$BUNDLE/images/zt-db.tar.gz" | docker load
+  gunzip -c "$BUNDLE/images/zt-nms.tar.gz" | docker load
+fi
 
 if [[ -z "$(env_get ZTNMS_SECRET_KEY)" ]]; then
-  key="$(docker run --rm --network none --entrypoint python "zt-nms:$VERSION" \
+  key="$(docker run --rm --network none --entrypoint python "$APP_IMAGE" \
     -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
   sed -i "s|^ZTNMS_SECRET_KEY=.*|ZTNMS_SECRET_KEY=$key|" "$TARGET/.env"
   echo "   ZTNMS_SECRET_KEY generada (guárdela en un lugar seguro junto a los respaldos)."

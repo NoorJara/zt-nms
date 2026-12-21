@@ -46,6 +46,21 @@ Al terminar muestra la URL, por ejemplo `http://10.0.0.20:8480/`.
 > **Guarde `/opt/zt-nms/.env`** (contiene `ZTNMS_SECRET_KEY`) junto con los respaldos. Sin esa clave no se
 > pueden descifrar las credenciales SNMP/CLI guardadas en la base.
 
+### Desde el registro (servidor con internet)
+
+La imagen es privada (`ghcr.io/noorjara/zt-nms`) y trae su propio instalador. En GitHub cree un token **clásico** con el
+único permiso `read:packages`; es la contraseña del servidor para descargar.
+
+```bash
+sudo docker login ghcr.io -u noorjara          # pega el token; queda guardado solo para root
+sudo docker run --rm --entrypoint cat ghcr.io/noorjara/zt-nms:X.Y.Z /opt/ztnms/kit.tar | tar x
+cd zt-nms-X.Y.Z && sudo ./install.sh
+```
+
+Actualizar es repetir lo mismo con la versión nueva (respalda la base y conserva datos y `.env`). El servidor descarga la
+imagen de la aplicación de `ghcr.io` y la de la base de Docker Hub. Para volver a una versión anterior, repita con ella
+solo si no agregó migraciones (ver `HANDOFF.md`). Un servidor sin internet usa el paquete sin conexión, como arriba.
+
 ## 3. Primer ingreso
 Los nombres de abajo son los del menú lateral. *Credenciales*, *Usuarios*, *Auditoría* y *Respaldos* solo los ve un
 `admin`; agregar e importar nodos pide al menos `operador`.

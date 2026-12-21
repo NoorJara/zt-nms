@@ -20,6 +20,17 @@ COPY mibs/ietf /opt/ztnms/mibs/ietf
 RUN /opt/venv/bin/python -m ztnms.modules.mibdb.store build /opt/ztnms/mibs/ietf \
         /opt/ztnms/mibs/ietf-compiled.json
 
+# The installer of a published image (empty for local and offline-bundle builds, where the bundle
+# is the installer). ZTNMS_IMAGE_REF is the reference a server pulls, e.g. ghcr.io/owner/zt-nms:1.0.0
+FROM build AS kit
+ARG ZTNMS_VERSION=dev
+ARG ZTNMS_IMAGE_REF=""
+COPY docker-compose.yml .env.example /kit-src/
+COPY docs/INSTALL.md /kit-src/docs/
+COPY packaging/make-kit.sh packaging/install.sh packaging/zt-backup.sh packaging/zt-restore.sh /kit-src/packaging/
+RUN mkdir -p /kit && if [ -n "$ZTNMS_IMAGE_REF" ]; then \
+        sh /kit-src/packaging/make-kit.sh /kit-src "$ZTNMS_VERSION" "$ZTNMS_IMAGE_REF" /kit/kit.tar; fi
+
 FROM python:3.12.15-slim-trixie AS runtime
 ARG ZTNMS_VERSION=dev
 LABEL org.opencontainers.image.title="zt-nms" \
@@ -41,6 +52,7 @@ COPY validations /opt/ztnms/validations
 COPY alerts /opt/ztnms/alerts
 # Shipped MIB sources (dependencies of imported vendor MIBs) and their compiled snapshot.
 COPY --from=build /opt/ztnms/mibs /opt/ztnms/mibs
+COPY --from=kit /kit /opt/ztnms
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
