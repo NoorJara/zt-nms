@@ -7,6 +7,15 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## AUDITORÍA GENERAL: CORRECCIONES (2026-12-21, sin migración; sin push; `:8480` sigue en `b532f23`)
+
+Corregidos G1–G4, M1–M5, M7, B1, B2, B4, B5; M6 medido. Detalle, veredictos de Codex y pendientes:
+[`INFORME-2026-12-21.md`](INFORME-2026-12-21.md). Suite bajo el rol sin superusuario: 1879 pasadas, 0 fallidas, 40 omitidas.
+Suite normal: 1907 pasadas, 3 fallidas: dos de Salud por aislamiento entre pruebas (corregidas; respaldo + salud 19/19) y
+`test_alert_rule_index.py::test_timing_with_many_batches...` (compara velocidades, falló por carga, sola pasa 3/3, sin
+tocar). No se repitió la suite completa tras ese ajuste de pruebas. Instalación anterior → paquete `0.19.1-dev.1`: PASS,
+con servicios bajo `ztnms_app`, respaldo, restauración, cambio de clave y vuelta a 0.19.0.
+
 ## TRAPS: TRES CASOS DE LA QUINTA RONDA (2026-12-18, `2277a60`, sin migración; sin push; `:8480` sigue en `b532f23`)
 
 Las pérdidas heredadas se suman a lo perdido entretanto, las recientes viajan con su hora y vencen solas, y una fila dañada

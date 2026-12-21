@@ -40,6 +40,10 @@ async def _wipe(settings: Settings) -> None:
             # what a collector pass keeps about the collection (ADR-093)
             await db.execute(text("DELETE FROM alert WHERE dedup_key = 'system:poller'"))
             await db.execute(text("DELETE FROM app_setting WHERE key LIKE 'selfhealth.%'"))
+            # the backup tests leave a service that stopped beating: not part of these scenarios
+            await db.execute(text("DELETE FROM app_setting WHERE key = 'backup.heartbeat'"))
+            if not os.environ.get("ZTNMS_TEST_AS_APP"):  # only the owner may empty it
+                await db.execute(text("DELETE FROM backup_run"))
             await db.commit()
     finally:
         await engine.dispose()
