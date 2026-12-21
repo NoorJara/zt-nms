@@ -7,6 +7,14 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## PUBLICACIÓN DE 0.19.1 (2026-12-21)
+
+Tag `v0.19.1` (local `431084c`; publicado `b15e586`, historial filtrado) enviado a `NoorJara/zt-nms` con autorización. El
+flujo `publish-image` construye `ghcr.io/noorjara/zt-nms:0.19.1`; **pendiente de confirmar en GitHub** que terminó bien y
+que el paquete es privado, y de probar una instalación desde `ghcr.io`. Instalación: `INSTALL.md`, «Desde el registro».
+Ensayo local: `scripts/test_registry.sh` (actualización desde 0.19.0: PASS). El último arreglo de `publish.yml` no tuvo
+nueva revisión de Codex.
+
 ## AUDITORÍA GENERAL: CORRECCIONES (2026-12-21, sin migración; sin push; `:8480` en `be5f503`)
 
 Redesplegado `:8480` con autorización: servicios sanos bajo `ztnms_app` (sin superusuario, sin errores de permisos),
