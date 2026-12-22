@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from sqlalchemy import text
 
-from ztnms.core import db_roles
+from ztnms.core import db_roles, series
 from ztnms.core.logging import get_logger
 from ztnms.core.modules import WorkerContext
 from ztnms.modules.alerting.evaluator import Evaluator
@@ -33,6 +33,7 @@ async def apply_retention(ctx: WorkerContext) -> None:
             text("SELECT add_retention_policy('alert_event', CAST(:d AS interval))"),
             {"d": timedelta(days=days)},
         )
+        await series.mark_policies_applied(db)
         await db.commit()
 
 

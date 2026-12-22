@@ -106,6 +106,7 @@ NEEDS_OWNER = (
     "test_migration_00",
     "test_node_fields.py::test_the_node_types_are_seeded",
     "test_pop_rules.py::test_migration_0015",
+    "test_retention_watch.py::test_the_purge",
     "test_pop_schema.py::test_pop_schema_is_additive",
     "test_series_schema.py::",
     "test_series_store.py::test_long_ranges_read",

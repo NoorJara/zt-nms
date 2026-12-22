@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core import backups
+from ztnms.core import backups, series
 from ztnms.core import inventory as inv
 from ztnms.core.config import Settings
 from ztnms.core.models import AppUser, BackupRun, Node, SnmpCredential
@@ -262,6 +262,64 @@ def disk_usage() -> tuple[int, int]:
     return usage.total, usage.free
 
 
+# The retention jobs of the series (core.series.apply_policies) and of the event log.
+POLICY_JOBS = ("policy_retention", "policy_compression", "policy_refresh_continuous_aggregate")
+
+
+async def gather_retention(db: AsyncSession, settings: Settings) -> Metrics:
+    """Is the automatic purge working? Two readings, both from TimescaleDB's own catalog:
+    ``retention_lag_d``: days past its retention that the oldest expired chunk has been kept
+    (a healthy daily purge leaves at most one); ``policy_idle_h``: hours since the policy job
+    that has gone longest without finishing a run (a job that never ran counts from the moment the
+    policies were created). Nothing is reported when the catalog cannot be read."""
+    try:
+        async with db.begin_nested():
+            lag = (
+                await db.execute(
+                    text(
+                        "WITH targets(sch, name, days) AS ("
+                        " SELECT current_schema(), 'sample', CAST(:raw AS int)"
+                        " UNION ALL SELECT current_schema(), 'sample_status', CAST(:raw AS int)"
+                        " UNION ALL SELECT current_schema(), 'alert_event', CAST(:alert AS int)"
+                        " UNION ALL SELECT materialization_hypertable_schema, "
+                        "   materialization_hypertable_name, CAST(:hourly AS int)"
+                        "   FROM timescaledb_information.continuous_aggregates"
+                        "   WHERE view_name = 'sample_1h') "
+                        "SELECT coalesce(max(greatest(extract(epoch FROM now() - "
+                        " (c.range_end + t.days * interval '1 day')) / 86400, 0)), 0) "
+                        "FROM timescaledb_information.chunks c JOIN targets t "
+                        " ON c.hypertable_schema = t.sch AND c.hypertable_name = t.name"
+                    ),
+                    {
+                        "raw": settings.retention_raw_days,
+                        "alert": settings.alert_retention_days,
+                        "hourly": settings.retention_1h_days,
+                    },
+                )
+            ).scalar_one()
+            idle = (
+                await db.execute(
+                    text(
+                        "SELECT max(extract(epoch FROM now() - coalesce(s.last_successful_finish, "
+                        " CAST((SELECT value #>> '{}' FROM app_setting WHERE key = :k) "
+                        "      AS timestamptz)))) / 3600 "
+                        "FROM timescaledb_information.jobs j "
+                        "LEFT JOIN timescaledb_information.job_stats s ON s.job_id = j.job_id "
+                        "WHERE j.proc_name = ANY(CAST(:procs AS text[])) "
+                        " AND j.hypertable_name IN "
+                        "('sample', 'sample_status', 'sample_1h', 'alert_event')"
+                    ),
+                    {"k": series.POLICIES_APPLIED_KEY, "procs": list(POLICY_JOBS)},
+                )
+            ).scalar_one()
+    except Exception:
+        return {}
+    out: Metrics = {"system.storage.retention_lag_d": (round(_f(lag), 2), "d")}
+    if idle is not None:
+        out["system.storage.policy_idle_h"] = (round(max(_f(idle), 0.0), 1), "h")
+    return out
+
+
 async def gather_storage(db: AsyncSession, settings: Settings) -> Metrics:
     """Free disk and the state of the backups. ``backup_service``: -1 it never reported (no
     backup service here), 0 it stopped reporting, 1 alive. ``backup_age_h``: -1 no good one yet."""
@@ -301,6 +359,7 @@ async def gather_storage(db: AsyncSession, settings: Settings) -> Metrics:
             "system.storage.backup_required": (float(settings.env == "prod"), None),
         }
     )
+    out.update(await gather_retention(db, settings))
     return out
 
 

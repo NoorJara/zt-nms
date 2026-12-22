@@ -46,6 +46,8 @@ NAMES = {
     "system.storage.backup_failed": "Último respaldo fallido",
     "system.storage.backup_unwritable": "Carpeta de respaldos sin escritura",
     "system.storage.backup_disk_free_pct": "Disco libre de los respaldos (%)",
+    "system.storage.retention_lag_d": "Días de datos vencidos sin purgar",
+    "system.storage.policy_idle_h": "Horas sin ejecutarse un trabajo de retención",
     "system.storage.installed_h": "Antigüedad de la instalación",
     "system.storage.backup_required": "Respaldo exigido",
     "system.db.samples_per_min": "Muestras guardadas por minuto",

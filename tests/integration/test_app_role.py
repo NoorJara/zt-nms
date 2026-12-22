@@ -124,3 +124,15 @@ def _key() -> str:
     from ztnms.core.crypto import generate_key
 
     return generate_key()
+
+
+async def test_the_services_role_can_read_the_state_of_the_purge(
+    settings: Settings, app_engine: AsyncEngine
+) -> None:
+    """Self-health runs as the services' role: it must see the retention jobs, or it would say
+    nothing when the purge stops."""
+    from ztnms.modules.selfhealth import metrics
+
+    async with create_session_factory(app_engine)() as db:
+        read = await metrics.gather_retention(db, settings)
+    assert "system.storage.retention_lag_d" in read

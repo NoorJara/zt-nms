@@ -222,7 +222,7 @@ En una actualización `install.sh`:
   módulo nuevo `poller` + servicio `zt-poller` (si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.6.0 el instalador agrega `poller`;
   si lo personalizó, agréguelo a mano). **El catálogo pasa a modo «automático» por defecto:** al terminar un discovery (y en cada
   re-discovery) se activan solos los ítems recomendados; lo que usted haya desactivado a mano no se reactiva. Los datos se ven en
-  «Ver datos recolectados» de cada nodo. Retención por `ZTNMS_RETENTION_RAW_DAYS` (30) y `ZTNMS_RETENTION_1H_DAYS` (365); varios pollers con
+  «Ver datos recolectados» de cada nodo. Retención por `ZTNMS_RETENTION_RAW_DAYS` (30) y `ZTNMS_RETENTION_1H_DAYS` (365) (la purga la hace TimescaleDB; **Sistema → Salud** avisa si hay datos vencidos sin borrar desde hace más de 2 días o si un trabajo de retención o compresión lleva más de 2 días sin ejecutarse; en una base con muchas bases de datos de prueba los trabajos pueden quedarse sin procesos de fondo, límite `timescaledb.max_background_workers`, 16); varios pollers con
   `ZTNMS_POLLER_SHARD=<índice>/<total>` y, en el `.env` común, `ZTNMS_POLLER_SHARDS_TOTAL=<total>` para que el sistema espere un shard que aún no reportó.
 
 - desde 0.8.0: migración 0013 (reglas, alertas, etiquetas y registro de eventos de solo anexado) y módulo nuevo `alerting` + servicio

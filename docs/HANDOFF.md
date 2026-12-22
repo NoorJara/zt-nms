@@ -7,6 +7,16 @@ del laboratorio son fixtures que viven en archivos del repo; `ZTNMS_SECRET_KEY` 
 > íntegro en [`history/HANDOFF-hasta-2026-11-26.md`](history/HANDOFF-hasta-2026-11-26.md). Si algo de aquí contradice a esa
 > copia, manda este archivo; si contradice al código, manda el código.
 
+## PURGA VIGILADA Y TRES BAJOS DE ADR-112 (2026-12-22, ADR-115, sin migración)
+
+Pedido del usuario. (1) Se borraron las 22 bases de prueba antiguas del PostgreSQL de desarrollo (quedan `ztnms` y `ztnms_test`);
+con eso los trabajos de TimescaleDB volvieron a correr (307.253 muestras vencidas → 3.640 dentro del último fragmento). (2) Prueba en
+una base nueva (`test_retention_watch.py`): la purga borra el fragmento viejo y deja el reciente. (3) «Salud» avisa de datos vencidos
+y de trabajos detenidos más de 2 días (ADR-115). (4) C112-02 (id «007» leído igual por SQL y Python; antes un valor inválido hacía
+fallar al resolvedor), C112-03 (trapd olvida los nodos borrados) y C112-04 (cuatro niveles, perfil superior sin marca, revocación
+dentro de un lote). **Sin revisión de Codex ni versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
+en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
+
 ## PUBLICACIÓN DE 0.19.1 (2026-12-21)
 
 Tag `v0.19.1` (local `431084c`; publicado `b15e586`, historial filtrado) enviado a `NoorJara/zt-nms` con autorización. El

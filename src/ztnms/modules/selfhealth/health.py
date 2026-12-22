@@ -33,6 +33,8 @@ WARN_SLOW_QUERIES = 3
 DISK_LOW_PCT = 10.0  # degraded below this free space
 DISK_WARN_PCT = 20.0
 BACKUP_OLD_H = 26.0  # one daily run missed
+RETENTION_LAG_D = 2.0  # expired data kept this many days: the daily purge is not running
+POLICY_IDLE_H = 48.0  # a retention/compression job without a finished run for this long
 SUBSYSTEMS = ("poller", "db", "trapd", "discovery", "storage")
 RANK = {"unknown": 0, "ok": 1, "warning": 2, "degraded": 3}
 
@@ -98,6 +100,24 @@ def disk_problem(m: dict[str, float]) -> str | None:
         return None
     free = m.get("disk_free_bytes", 0) / 1024**3
     return f"queda {pct:.0f} % de disco libre ({free:.1f} GB): la base puede detenerse"
+
+
+def retention_problem(m: dict[str, float]) -> str | None:
+    """The automatic purge (and compression) of the series is not running, so the database would
+    grow without limit (keys without ``system.storage.``)."""
+    lag = m.get("retention_lag_d", 0)
+    if lag > RETENTION_LAG_D:
+        return (
+            f"hay datos vencidos sin borrar desde hace {lag:.0f} días: la purga automática "
+            "de métricas no está funcionando y la base crecerá sin límite"
+        )
+    idle = m.get("policy_idle_h", 0)
+    if idle > POLICY_IDLE_H:
+        return (
+            f"un trabajo de retención o compresión de la base lleva {idle / 24:.0f} días "
+            "sin ejecutarse"
+        )
+    return None
 
 
 def backup_problem(m: dict[str, float]) -> str | None:
@@ -168,7 +188,7 @@ def judge(subsystem: str, m: dict[str, float]) -> tuple[str, list[str]]:
     elif subsystem == "trapd" and (problem := receiver_problem(m)):
         bad.append(problem)
     elif subsystem == "storage":
-        bad += [p for p in (disk_problem(m), backup_problem(m)) if p]
+        bad += [p for p in (disk_problem(m), backup_problem(m), retention_problem(m)) if p]
         pct = m.get("disk_free_pct", 100)
         if DISK_LOW_PCT <= pct < DISK_WARN_PCT:
             soon.append(f"queda {pct:.0f} % de disco libre")

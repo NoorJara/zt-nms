@@ -2312,3 +2312,22 @@ punto de retorno. (5) «Salud» avisa de disco y respaldos.
 **Consecuencias y límites:** quien controle un servicio puede seguir leyendo y escribiendo datos (incluidas filas nuevas de
 auditoría), pero no cambiar el esquema ni borrar lo reciente. Con muchas direcciones distintas, un ataque de contraseñas
 tiene un intento por dirección mientras la cuenta está bloqueada. El cambio de clave exige los servicios detenidos.
+
+## ADR-115 — Salud vigila la purga automática de métricas (2026-12-22, sin migración)
+
+**Contexto:** en desarrollo la retención llevaba semanas sin ejecutarse (307.000 muestras vencidas) y nadie se enteró: la base
+tenía 24 bases de datos y TimescaleDB solo reparte 16 procesos de fondo («out of background workers»). Al borrar las bases de
+prueba, los trabajos corrieron solos.
+
+**Decisión:** «Salud» (subsistema Almacenamiento) mide dos cosas del catálogo de TimescaleDB: `retention_lag_d` (días que lleva
+vencido el fragmento más viejo de `sample`, `sample_status`, `sample_1h` y `alert_event` respecto de su retención) y
+`policy_idle_h` (horas desde la última ejecución correcta del trabajo de retención, compresión o refresco más atrasado; un trabajo
+que nunca corrió se mide desde que se crearon las políticas, anotado en `app_setting` `series.policies_applied_at`). Más de 2 días
+en cualquiera de las dos deja el subsistema en «Degradado» y abre un aviso (`system.storage.retention`) que se cierra solo.
+Si el catálogo no se puede leer no se informa nada (no se inventa un problema). Los tres hallazgos bajos de ADR-112 (C112-02 a
+04) se cierran en el mismo cambio: el id de perfil se lee igual en SQL y en Python, trapd olvida los nodos borrados cada 10 min
+y hay pruebas de precedencia con los cuatro niveles.
+
+**Límites:** el umbral es fijo (48 h) y no distingue un trabajo pausado a propósito; un fragmento vacío que nadie borró también
+cuenta. No sustituye vigilar el disco (ya avisa por separado).
+

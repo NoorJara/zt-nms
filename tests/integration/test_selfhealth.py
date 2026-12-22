@@ -44,6 +44,16 @@ async def _wipe(settings: Settings) -> None:
             await db.execute(text("DELETE FROM app_setting WHERE key = 'backup.heartbeat'"))
             if not os.environ.get("ZTNMS_TEST_AS_APP"):  # only the owner may empty it
                 await db.execute(text("DELETE FROM backup_run"))
+                # other tests write old rows (a clock in 1970, events a year back): an expired chunk
+                # nobody purged would be (rightly) told by the retention check
+                for table in ("sample", "sample_status", "alert_event"):
+                    await db.execute(
+                        text(
+                            "SELECT drop_chunks(CAST(:t AS regclass), "
+                            "older_than => now() - interval '29 days')"
+                        ),
+                        {"t": table},
+                    )
             await db.commit()
     finally:
         await engine.dispose()
@@ -676,6 +686,7 @@ def test_notices_are_events_written_once_per_change(settings: Settings) -> None:
         "system.db.pool_pressure",
         "system.storage.disk_low",
         "system.storage.backup",
+        "system.storage.retention",
         "system.trapd.silent",
     ]
 

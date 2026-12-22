@@ -68,6 +68,12 @@ NOTICES = (
         "Los respaldos volvieron a funcionar",
     ),
     Notice(
+        "system.storage.retention",
+        lambda v: (health.retention_problem(_storage(v)) is not None) if _storage(v) else None,
+        lambda v: health.retention_problem(_storage(v)) or "",
+        "La purga automática de métricas volvió a funcionar",
+    ),
+    Notice(
         "system.trapd.silent",  # the kind keeps its old name; it means "receiver down" (ADR-113)
         _receiver_down,
         lambda v: health.receiver_problem(_trapd(v)) or "",
