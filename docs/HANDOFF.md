@@ -33,6 +33,12 @@ conocidos), y de paso C115-05 (esquema y módulo `alerting`) y C115-07 (3 decima
 (referencia «primera vez visto» en el futuro oculta un trabajo detenido), R2-04 (recrear políticas iguales reiniciaba su plazo y
 podía cerrar el aviso sin evidencia), R2-05 (pruebas con carrera contra el planificador), R2-07 (redondeo); bajos R2-06 y R2-08.
 **Corregidos R2-01 a R2-05 y R2-07 (2026-12-22, a la espera de la tercera revisión);** R2-06 y R2-08 quedan anotados.
+**Tercera ronda de Codex (sobre `a61df8f`): laboratorio con observaciones; producción NO; ninguna alta nueva.** Suite completa
+sobre `a61df8f`: 1940 pasadas, 0 fallidas, 9 omitidas. R2-01, R2-02, R2-07 cerrados; R2-03, R2-05 parciales. Abiertos, sin corregir:
+R3-01 (media: `1 month` = `30 days` al comparar intervalos), R3-02 (media: quien escribe en `app_setting` puede reiniciar
+`job_first_seen` una y otra vez), R3-03 (media: una política pausada o alterada se conserva), R3-04 (media: la prueba del rol reactiva
+trabajos que no pausó), R3-05 a R3-08 (bajas: esquema/`regclass`, relojes distintos, `job_ids` por diccionario, módulos supuestos).
+Falta evidencia de `ztnms migrate` real y de actualización con cambio de retención. Informe: `codex-purga3/codex-informe.md`.
 **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 
