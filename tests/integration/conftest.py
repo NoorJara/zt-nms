@@ -71,8 +71,14 @@ def test_database() -> Iterator[None]:
     config.get_settings.cache_clear()
 
 
+OWNER_SETTINGS: Settings | None = None  # the owner's settings when the suite runs as the app role
+
+
 def _use_app_role(owner: Settings) -> None:
     import secrets
+
+    global OWNER_SETTINGS
+    OWNER_SETTINGS = owner.model_copy()
 
     from ztnms.core import db_roles
 

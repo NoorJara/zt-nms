@@ -103,8 +103,20 @@ def disk_problem(m: dict[str, float]) -> str | None:
 
 
 def retention_problem(m: dict[str, float]) -> str | None:
-    """The automatic purge (and compression) of the series is not running, so the database would
-    grow without limit (keys without ``system.storage.``)."""
+    """The automatic purge (and compression) of the series is not running, or cannot be checked,
+    so the database would grow without limit (keys without ``system.storage.``). A reading that
+    failed is a problem too: it must never pass for "all is well"."""
+    if m.get("retention_readable", 1) == 0:
+        return (
+            "no se pudo leer el estado de la purga automática de métricas: no se puede "
+            "asegurar que funcione (vea el registro de zt-worker)"
+        )
+    missing = int(m.get("policy_missing", 0))
+    if missing > 0:
+        return (
+            f"faltan {missing} trabajo(s) de retención, compresión o refresco de la base: "
+            "ejecute «ztnms migrate» para recrearlos"
+        )
     lag = m.get("retention_lag_d", 0)
     if lag > RETENTION_LAG_D:
         return (

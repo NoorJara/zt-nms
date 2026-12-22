@@ -205,20 +205,3 @@ async def apply_policies(db: AsyncSession, raw_days: int, hourly_days: int) -> N
     )
     for sql, params in statements:
         await db.execute(text(sql), params)
-    await mark_policies_applied(db)
-
-
-POLICIES_APPLIED_KEY = "series.policies_applied_at"
-
-
-async def mark_policies_applied(db: AsyncSession) -> None:
-    """Note when the policies were last (re)created: a policy that has never run since then is
-    measured from this moment by the self-health check (a new job has no last run to count from)."""
-    await db.execute(
-        text(
-            "INSERT INTO app_setting (key, value, description) "
-            "VALUES (:k, to_jsonb(now()::text), 'Políticas de retención aplicadas') "
-            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"
-        ),
-        {"k": POLICIES_APPLIED_KEY},
-    )

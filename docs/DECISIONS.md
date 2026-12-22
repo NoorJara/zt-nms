@@ -2319,15 +2319,18 @@ tiene un intento por dirección mientras la cuenta está bloqueada. El cambio de
 tenía 24 bases de datos y TimescaleDB solo reparte 16 procesos de fondo («out of background workers»). Al borrar las bases de
 prueba, los trabajos corrieron solos.
 
-**Decisión:** «Salud» (subsistema Almacenamiento) mide dos cosas del catálogo de TimescaleDB: `retention_lag_d` (días que lleva
-vencido el fragmento más viejo de `sample`, `sample_status`, `sample_1h` y `alert_event` respecto de su retención) y
-`policy_idle_h` (horas desde la última ejecución correcta del trabajo de retención, compresión o refresco más atrasado; un trabajo
-que nunca corrió se mide desde que se crearon las políticas, anotado en `app_setting` `series.policies_applied_at`). Más de 2 días
-en cualquiera de las dos deja el subsistema en «Degradado» y abre un aviso (`system.storage.retention`) que se cierra solo.
-Si el catálogo no se puede leer no se informa nada (no se inventa un problema). Los tres hallazgos bajos de ADR-112 (C112-02 a
-04) se cierran en el mismo cambio: el id de perfil se lee igual en SQL y en Python, trapd olvida los nodos borrados cada 10 min
-y hay pruebas de precedencia con los cuatro niveles.
+**Decisión:** «Salud» (subsistema Almacenamiento) mide, con el catálogo de TimescaleDB y por separado: `retention_lag_d` (días que
+lleva vencido el fragmento más viejo de `sample`, `sample_status`, `sample_1h` y, con el módulo `alerting`, `alert_event`),
+`policy_idle_h` (horas desde la última ejecución correcta del trabajo más atrasado) y `policy_missing` (trabajos esperados que no
+existen: retención de las cuatro tablas, compresión de `sample` y refresco de `sample_1h`). Un trabajo que empezó y nunca terminó
+(`last_successful_finish = -infinity`) o que nunca corrió se mide desde la primera vez que Salud lo vio, con referencia propia por
+trabajo (`app_setting` `selfhealth.job_first_seen`): recrear una política no da plazo nuevo a las demás. `retention_readable`
+vale 1 solo si ambas lecturas funcionaron; una lectura que falla se registra (sin datos sensibles), cuenta como problema y **nunca
+cierra un aviso abierto**: sin la métrica (recolector antiguo) el estado es «desconocido» y el aviso se queda como está. Más de 2
+días de atraso, más de 48 h sin ejecutarse, un trabajo ausente o una lectura fallida dejan el subsistema en «Degradado» y abren
+`system.storage.retention`, que se cierra solo con evidencia. Se compara con la precisión completa (3 decimales). Los tres bajos
+de ADR-112 (C112-02 a 04) se cierran en el mismo cambio.
 
 **Límites:** el umbral es fijo (48 h) y no distingue un trabajo pausado a propósito; un fragmento vacío que nadie borró también
-cuenta. No sustituye vigilar el disco (ya avisa por separado).
-
+cuenta; el costo de consultar los fragmentos cada minuto no se midió en una base con muchísimos fragmentos. Revisión de Codex:
+HANDOFF (ronda 1: producción no; ronda 2 pendiente de dictamen).

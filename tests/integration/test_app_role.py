@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -129,10 +130,42 @@ def _key() -> str:
 async def test_the_services_role_can_read_the_state_of_the_purge(
     settings: Settings, app_engine: AsyncEngine
 ) -> None:
-    """Self-health runs as the services' role: it must see the retention jobs, or it would say
-    nothing when the purge stops."""
+    """Self-health runs as the services' role: it must see the retention jobs and chunks (known
+    ones here), or it would say nothing when the purge stops."""
     from ztnms.modules.selfhealth import metrics
 
-    async with create_session_factory(app_engine)() as db:
-        read = await metrics.gather_retention(db, settings)
-    assert "system.storage.retention_lag_d" in read
+    owner = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(owner)() as db:
+            await series.apply_policies(db, settings.retention_raw_days, settings.retention_1h_days)
+            await db.execute(
+                text(
+                    "SELECT add_retention_policy('alert_event', "
+                    "CAST(:d AS interval), if_not_exists => true)"
+                ),
+                {"d": timedelta(days=settings.alert_retention_days)},
+            )
+            await db.execute(
+                text(
+                    "INSERT INTO sample (time, item_id, value) "
+                    "VALUES (now() - interval '200 days', 1, 1)"
+                )
+            )
+            await db.commit()
+        async with create_session_factory(app_engine)() as db:
+            read = await metrics.gather_retention(db, settings)
+            await db.commit()
+    finally:
+        async with create_session_factory(owner)() as db:
+            await db.execute(
+                text("DELETE FROM app_setting WHERE key = :k"), {"k": metrics.JOB_SEEN_KEY}
+            )
+            await db.execute(
+                text("SELECT drop_chunks('sample', older_than => now() - interval '29 days')")
+            )
+            await db.commit()
+        await owner.dispose()
+    assert read["system.storage.retention_readable"][0] == 1
+    assert read["system.storage.retention_lag_d"][0] > 100  # the chunk it was given
+    assert read["system.storage.policy_missing"][0] == 0  # it sees every expected job
+    assert "system.storage.policy_idle_h" in read

@@ -69,7 +69,12 @@ NOTICES = (
     ),
     Notice(
         "system.storage.retention",
-        lambda v: (health.retention_problem(_storage(v)) is not None) if _storage(v) else None,
+        # not reported at all (an older collector): unknown, so an open notice stays as it is
+        lambda v: (
+            health.retention_problem(_storage(v)) is not None
+            if "retention_readable" in _storage(v)
+            else None
+        ),
         lambda v: health.retention_problem(_storage(v)) or "",
         "La purga automática de métricas volvió a funcionar",
     ),

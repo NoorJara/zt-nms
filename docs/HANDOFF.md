@@ -22,7 +22,13 @@ C115-04 (media: la marca `policies_applied_at` es global y se reinicia entre ser
 esquemas no delimitados), C115-06 (media: la pérdida de visibilidad es silenciosa y la prueba del rol no usa datos conocidos),
 C115-07 (baja: el redondeo retrasa el umbral); de ADR-112: C112-02 (baja: id ≥ 10^9 lo acepta Python y no SQL), C112-03 (baja: la
 poda falla con más de 32.767 nodos en caché), C112-04 (baja: el caso `None` no prueba JSON nulo). Informe completo:
-`codex-purga/codex-informe.md` del área temporal. **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
+`codex-purga/codex-informe.md` del área temporal.
+**Corregidos (2026-12-22, a la espera de la segunda revisión de Codex):** C115-01 (fechas infinitas → «nunca»; cada lectura
+aparte), C115-02 (`policy_missing`: trabajos esperados que no existen, incluidos compresión y refresco), C115-03 (una lectura
+fallida cuenta como problema y no cierra el aviso; sin la métrica el estado es «desconocido»), C115-04 (referencia propia por
+trabajo en `selfhealth.job_first_seen`; se retiró la marca global), C115-06 (la falla se registra y se ve; prueba del rol con datos
+conocidos), y de paso C115-05 (esquema y módulo `alerting`) y C115-07 (3 decimales). Quedan los bajos de ADR-112.
+**Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 
 ## PUBLICACIÓN DE 0.19.1 (2026-12-21)

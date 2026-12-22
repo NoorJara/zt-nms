@@ -44,16 +44,40 @@ async def _wipe(settings: Settings) -> None:
             await db.execute(text("DELETE FROM app_setting WHERE key = 'backup.heartbeat'"))
             if not os.environ.get("ZTNMS_TEST_AS_APP"):  # only the owner may empty it
                 await db.execute(text("DELETE FROM backup_run"))
-                # other tests write old rows (a clock in 1970, events a year back): an expired chunk
-                # nobody purged would be (rightly) told by the retention check
-                for table in ("sample", "sample_status", "alert_event"):
-                    await db.execute(
-                        text(
-                            "SELECT drop_chunks(CAST(:t AS regclass), "
-                            "older_than => now() - interval '29 days')"
-                        ),
-                        {"t": table},
-                    )
+            await db.commit()
+    finally:
+        await engine.dispose()
+    await _owner_housekeeping(settings)
+
+
+async def _owner_housekeeping(settings: Settings) -> None:
+    """What only the owner may do, also when the suite runs as the services' role: the policy jobs
+    self-health expects to find (a test database may have none) and the removal of expired chunks
+    that other tests leave (a clock in 1970, events a year back), which the retention check would
+    rightly tell."""
+    from tests.integration import conftest as suite
+    from ztnms.core import series
+
+    owner = suite.OWNER_SETTINGS or settings
+    engine = create_engine(owner, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            await series.apply_policies(db, owner.retention_raw_days, owner.retention_1h_days)
+            await db.execute(
+                text(
+                    "SELECT add_retention_policy('alert_event', CAST(:d AS interval), "
+                    "if_not_exists => true)"
+                ),
+                {"d": timedelta(days=owner.alert_retention_days)},
+            )
+            for table in ("sample", "sample_status", "alert_event"):
+                await db.execute(
+                    text(
+                        "SELECT drop_chunks(CAST(:t AS regclass), "
+                        "older_than => now() - interval '29 days')"
+                    ),
+                    {"t": table},
+                )
             await db.commit()
     finally:
         await engine.dispose()
