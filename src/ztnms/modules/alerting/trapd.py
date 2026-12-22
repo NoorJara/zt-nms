@@ -47,6 +47,7 @@ FAILURE_MEMORY_S = 300.0  # datagrams lost to a failure keep being told at least
 BATCH = 500
 RCVBUF = 8 * 1024 * 1024
 MAX_DEDUP = 24000
+PRUNE_KNOWN_S = 600.0  # how often the names and sites of deleted nodes are dropped
 LOSS_BUCKET_S = 30  # recent losses are told grouped by this many seconds
 # the counters one datagram moves, restored when its attempt is not stored
 ATTEMPT_COUNTERS = (
@@ -128,6 +129,7 @@ class TrapPipeline:
         self.clock = clock
         self.labels: dict[int, str] = {}
         self.sites: dict[int, int] = {}
+        self.known_pruned_at = clock()
         self.dedup: dict[tuple[int, str], DedupEntry] = {}
         self.link_state: dict[tuple[int, int], tuple[str, float]] = {}
         self.limiter = traps.Limiter(
@@ -193,6 +195,7 @@ class TrapPipeline:
         node_id, name, site, cred = row
         self.labels[node_id] = name or ip
         self.sites[node_id] = site
+        await self._forget_deleted_nodes(db)
         if cred is None:
             return node_id, None
         try:
@@ -340,6 +343,21 @@ class TrapPipeline:
             return str(index.resolve(oid).label)
         except Exception:
             return None
+
+    async def _forget_deleted_nodes(self, db: AsyncSession) -> None:
+        """Names and sites are kept per node that sent a trap. Every ``PRUNE_KNOWN_S`` the ones of
+        nodes that no longer exist are dropped, so deleting nodes cannot grow them for ever."""
+        now = self.clock()
+        if now - self.known_pruned_at < PRUNE_KNOWN_S:
+            return
+        self.known_pruned_at = now
+        ids = list(self.labels.keys() | self.sites.keys())
+        if not ids:
+            return
+        alive = set((await db.execute(select(Node.id).where(Node.id.in_(ids)))).scalars())
+        for node_id in set(ids) - alive:
+            self.labels.pop(node_id, None)
+            self.sites.pop(node_id, None)
 
     async def _reject(
         self, db: AsyncSession, dg: Datagram, reason: str, node_id: int | None, detail: str = ""

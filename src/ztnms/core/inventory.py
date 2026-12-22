@@ -16,7 +16,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, cast, func, select
+from sqlalchemy import ColumnElement, Integer, String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import bulk_lock
@@ -320,11 +320,28 @@ async def delete_credential(db: AsyncSession, cred: SnmpCredential) -> None:
     await db.delete(cred)
 
 
+_ID_TEXT = re.compile(r"[0-9]{1,9}")
+
+
+def credential_id_of(value: object) -> int | None:
+    """A profile id as stored in a JSON setting: a whole number, or digits in a string (``"007"``
+    is 7). Anything else names no profile. ``applied_credential_id`` reads it the same way in SQL,
+    so the two forms of the precedence rule cannot disagree about a hand-edited value."""
+    if type(value) is int:
+        return value if value >= 0 else None
+    if isinstance(value, str) and _ID_TEXT.fullmatch(value):
+        return int(value)
+    return None
+
+
+def _id_in_sql(text_value: ColumnElement[str]) -> ColumnElement[int | None]:
+    """SQL twin of ``credential_id_of`` for a value already read as text."""
+    return case((text_value.op("~")(r"^[0-9]{1,9}$"), cast(text_value, Integer)), else_=None)
+
+
 async def get_default_credential_id(db: AsyncSession) -> int | None:
     setting = await db.get(AppSetting, DEFAULT_CREDENTIAL_KEY)
-    if setting is None or setting.value is None:
-        return None
-    return int(setting.value)
+    return None if setting is None else credential_id_of(setting.value)
 
 
 async def set_default_credential(
@@ -354,9 +371,11 @@ async def effective_credential(
         pol = (
             await db.execute(select(Policy).where(Policy.scope == "role", Policy.role == role))
         ).scalar_one_or_none()
-        role_cred = (pol.settings or {}).get("snmp_credential_id") if pol else None
+        role_cred = (
+            credential_id_of((pol.settings or {}).get("snmp_credential_id")) if pol else None
+        )
         if role_cred is not None:
-            cred = await db.get(SnmpCredential, int(role_cred))
+            cred = await db.get(SnmpCredential, role_cred)
             if cred is not None:
                 return cred, "role"
     if site_id is not None:
@@ -380,7 +399,7 @@ def applied_credential_id() -> ColumnElement[int | None]:
         select(SnmpCredential.id)
         .join(
             Policy,
-            Policy.settings["snmp_credential_id"].astext == cast(SnmpCredential.id, String),
+            _id_in_sql(Policy.settings["snmp_credential_id"].astext) == SnmpCredential.id,
         )
         .where(Policy.scope == "role", Policy.role == Node.role)
         .correlate(Node)
@@ -394,7 +413,10 @@ def applied_credential_id() -> ColumnElement[int | None]:
     )
     by_default = (
         select(SnmpCredential.id)
-        .join(AppSetting, cast(AppSetting.value, String) == cast(SnmpCredential.id, String))
+        .join(
+            AppSetting,
+            _id_in_sql(func.trim(cast(AppSetting.value, String), '"')) == SnmpCredential.id,
+        )
         .where(AppSetting.key == DEFAULT_CREDENTIAL_KEY)
         .scalar_subquery()
     )

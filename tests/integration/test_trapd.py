@@ -925,3 +925,201 @@ async def test_loop_correlates_saved_lldp_ports_but_separates_unrelated_ports(
     assert len(incidents) == 2
     assert {incident.detail["loop_state"] for incident in incidents} == {"confirmed"}
     assert sorted(len({s["node"] for s in row.detail["signals"]}) for row in incidents) == [1, 2]
+
+
+# --- scoping of the community: the corners the reviews asked to cover (C112-02..04) ---------------
+
+
+_ROLE_STASH: list[dict[str, object]] = []  # a role policy the database already had
+
+
+async def _role_policy(db: AsyncSession, node_id: int, value: object) -> None:
+    """Set the role policy of the node's role, putting aside the one the database already has."""
+    node = await db.get(Node, node_id)
+    assert node
+    taken = (
+        await db.execute(select(Policy).where(Policy.scope == "role", Policy.role == node.role))
+    ).scalar_one_or_none()
+    if taken:
+        _ROLE_STASH.append({"role": taken.role, "settings": dict(taken.settings)})
+        await db.delete(taken)
+        await db.flush()
+    db.add(Policy(scope="role", role=node.role, settings={"snmp_credential_id": value}))
+
+
+async def _drop_inherited(
+    fac: async_sessionmaker[AsyncSession], before_default: int | None
+) -> None:
+    async with fac() as db:
+        await db.execute(text("DELETE FROM policy WHERE scope = 'role' AND role = 'PE'"))
+        for kept in _ROLE_STASH:
+            db.add(Policy(scope="role", role=kept["role"], settings=kept["settings"]))
+        _ROLE_STASH.clear()
+        await db.execute(text("UPDATE site SET snmp_credential_id = NULL WHERE name LIKE 'tt-%'"))
+        await inv.set_default_credential(db, before_default, user_id=None)
+        await db.commit()
+
+
+@pytest.mark.parametrize(
+    ("stored", "applies"),
+    [(None, True), ("7", True), ("007", True), (" 7", False), ("7x", False), ("abc", False),
+     (True, False), (-1, False), (7.5, False), ("", False)],
+)  # fmt: skip
+async def test_a_hand_written_profile_id_is_read_the_same_by_the_resolver_and_the_query(
+    fac: async_sessionmaker[AsyncSession], settings: Settings, stored: object, applies: bool
+) -> None:
+    node_id = await _node(fac, settings, trap_credential=False)
+    async with fac() as db:
+        cred_id = await _profile(db, settings, "tt-text-id", COMMUNITY)
+        before_default = await inv.get_default_credential_id(db)
+        # the id written as the case asks: "007" stands for the real id with leading zeros
+        value = {None: cred_id, "7": str(cred_id), "007": f"00{cred_id}"}.get(stored, stored)  # type: ignore[arg-type]
+        await _role_policy(db, node_id, value)
+        await inv.set_default_credential(db, None, user_id=None)
+        await db.commit()
+    try:
+        async with fac() as db:
+            node = await db.get(Node, node_id)
+            assert node
+            found = await inv.effective_credential(
+                db, node_cred_id=None, site_id=node.site_id, role=node.role
+            )
+            applied = await db.scalar(select(inv.applied_credential_id()).where(Node.id == node_id))
+            assert (found[0].id if found else None) == applied  # the two forms never disagree
+            assert (applied == cred_id) is applies
+        pipe = TrapPipeline(fac, settings)
+        await pipe.process([dgram()])
+        assert (pipe.stats.trusted == 1) is applies
+    finally:
+        await _drop_inherited(fac, before_default)
+
+
+async def test_precedence_with_the_four_levels_at_once(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """node > role > site > default: while the stronger level is set, only its community counts."""
+    node_id = await _node(fac, settings, trap_credential=False)
+    async with fac() as db:
+        ids = {
+            level: await _profile(db, settings, f"tt-{level}", f"zt-{level}")
+            for level in ("node", "role", "site", "default")
+        }
+        before_default = await inv.get_default_credential_id(db)
+        node = await db.get(Node, node_id)
+        assert node
+        site = await db.get(Site, node.site_id)
+        assert site
+        await _role_policy(db, node_id, ids["role"])
+        site.snmp_credential_id = ids["site"]
+        await inv.set_default_credential(db, ids["default"], user_id=None)
+        node.snmp_credential_id = ids["node"]
+        await db.commit()
+    pipe = TrapPipeline(fac, settings)
+    port = 0
+    try:
+        for strongest in ("node", "role", "site", "default"):
+            for level in ("node", "role", "site", "default"):
+                port += 1
+                trusted = pipe.stats.trusted
+                await pipe.process([dgram(community=f"zt-{level}", ifindex=port)])
+                assert (pipe.stats.trusted - trusted == 1) is (level == strongest), (
+                    strongest,
+                    level,
+                )
+            async with fac() as db:  # take the strongest level away: the next one takes over
+                if strongest == "node":
+                    await db.execute(
+                        text("UPDATE node SET snmp_credential_id = NULL WHERE id = :n"),
+                        {"n": node_id},
+                    )
+                elif strongest == "role":
+                    await db.execute(
+                        text("DELETE FROM policy WHERE scope = 'role' AND role = 'PE'")
+                    )
+                elif strongest == "site":
+                    await db.execute(
+                        text("UPDATE site SET snmp_credential_id = NULL WHERE name LIKE 'tt-%'")
+                    )
+                await db.commit()
+    finally:
+        await _drop_inherited(fac, before_default)
+
+
+async def test_a_stronger_profile_that_is_not_marked_for_traps_shuts_out_the_weaker_one(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    """The profile that applies to the node is the one that counts, even if it is not for traps:
+    a marked profile further down the chain must not be used instead."""
+    node_id = await _node(fac, settings, trap_credential=False)
+    async with fac() as db:
+        marked = await _profile(db, settings, "tt-marked", "zt-marked")
+        unmarked = await _profile(db, settings, "tt-unmarked", "zt-unmarked")
+        await db.execute(
+            text("UPDATE snmp_credential SET use_for_traps = false WHERE id = :i"), {"i": unmarked}
+        )
+        node = await db.get(Node, node_id)
+        assert node
+        site = await db.get(Site, node.site_id)
+        assert site
+        site.snmp_credential_id = marked
+        node.snmp_credential_id = unmarked
+        await db.commit()
+    pipe = TrapPipeline(fac, settings)
+    await pipe.process(
+        [dgram(community="zt-marked", ifindex=1), dgram(community="zt-unmarked", ifindex=2)]
+    )
+    assert (pipe.stats.trusted, pipe.stats.rejected) == (0, 2)
+
+
+async def test_a_revocation_inside_one_batch_counts_from_the_next_datagram(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    await _node(fac, settings)
+    pipe = TrapPipeline(fac, settings)
+    real = pipe._sender
+    calls = 0
+
+    async def revoking(db: AsyncSession, ip: str) -> tuple[int | None, str | None]:
+        nonlocal calls
+        result = await real(db, ip)
+        calls += 1
+        if calls == 1:  # the operator unmarks the profile while the batch is being read
+            async with fac() as other:
+                await other.execute(
+                    text("UPDATE snmp_credential SET use_for_traps = false WHERE name = 'tt-trap'")
+                )
+                await other.commit()
+        return result
+
+    pipe._sender = revoking  # type: ignore[method-assign]
+    await pipe.process([dgram(ifindex=1), dgram(ifindex=2), dgram(ifindex=3)])
+    assert (pipe.stats.trusted, pipe.stats.rejected) == (1, 2)
+
+
+async def test_the_names_and_sites_of_deleted_nodes_are_dropped(
+    fac: async_sessionmaker[AsyncSession], settings: Settings
+) -> None:
+    gone = await _node(fac, settings)
+    async with fac() as db:
+        site = await inv.save_site(db, site=None, name="tt-other")
+        kept = await inv.create_node(
+            db, mgmt_ip=OTHER_IP, site_id=site.id, role=inv.NodeRole.PE,
+            snmp_credential_id=await _profile(db, settings, "tt-trap-other", "zt-other"),
+        )  # fmt: skip
+        await db.commit()
+    now = [time.time()]
+    pipe = TrapPipeline(fac, settings, clock=lambda: now[0])
+    await pipe.process([dgram(), dgram(community="zt-other", ip=OTHER_IP)])
+    assert {gone, kept.id} <= set(pipe.labels)
+    assert {gone, kept.id} <= set(pipe.sites)
+    async with fac() as db:
+        await db.execute(text("DELETE FROM node WHERE id = :n"), {"n": gone})
+        await db.commit()
+    await pipe.process([dgram(community="zt-other", ip=OTHER_IP, ifindex=2)])
+    assert gone in pipe.labels  # not yet: it is looked at every few minutes, not every datagram
+    now[0] += 700
+    await pipe.process([dgram(community="zt-other", ip=OTHER_IP, ifindex=3)])
+    assert gone not in pipe.labels
+    assert gone not in pipe.sites
+    assert kept.id in pipe.labels
+    assert kept.id in pipe.sites
