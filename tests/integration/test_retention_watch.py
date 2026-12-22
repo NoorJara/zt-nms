@@ -126,7 +126,10 @@ async def _scenario(clean: Settings) -> None:
 
         # 3. jobs that never finished a run are counted from the first time they were seen,
         #    each on its own: recreating one policy does not give the others a fresh start
-        assert health.retention_problem(_short(after)) is None
+        # the test keeps every job paused, and that is told, but nothing else is wrong
+        assert after["system.storage.policy_altered"][0] == 6
+        assert "pausados" in (health.retention_problem(_short(after)) or "")
+        assert health.retention_problem({**_short(after), "policy_altered": 0.0}) is None
         await sql(
             "UPDATE app_setting SET value = (SELECT jsonb_object_agg(k, to_jsonb((now() - "
             "interval '5 days')::text)) FROM jsonb_object_keys(value) k) WHERE key = :k",
@@ -259,6 +262,31 @@ async def _scenario(clean: Settings) -> None:
         problem = health.retention_problem(_short(unreadable))
         assert problem is not None
         assert "no se pudo leer" in problem
+
+        # 6b. R3-03 (option B): a paused job, or a refresh with another window, is told and
+        #     left as the operator has it; zt-nms does not change it
+        await sql(
+            "SELECT alter_job(job_id, scheduled => true) FROM timescaledb_information.jobs "
+            "WHERE proc_name LIKE 'policy_%' AND hypertable_name IS NOT NULL"
+        )
+        assert (await read())["system.storage.policy_altered"][0] == 0
+        refresh = ids[("policy_refresh_continuous_aggregate", "sample_1h")]
+        await sql(
+            "SELECT alter_job(CAST(:j AS int), config => "
+            "jsonb_set(config, '{start_offset}', '\"10 days\"')) "
+            "FROM timescaledb_information.jobs WHERE job_id = :j",
+            j=refresh,
+        )
+        assert (await read())["system.storage.policy_altered"][0] == 1
+        async with factory() as db:
+            assert not await series.ensure_policy(db, "retention", "sample", timedelta(days=30))
+            await series.ensure_refresh_policy(db)
+            await db.commit()
+        assert (await read())["system.storage.policy_altered"][0] == 1  # still as it was left
+        await sql(
+            "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs "
+            "WHERE proc_name LIKE 'policy_%' AND hypertable_name IS NOT NULL"
+        )
 
         # 7. R3-01: a policy written in months is not the same as one in days, though PostgreSQL
         #    says ``1 month = 30 days``: it is replaced, then left alone

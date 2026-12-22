@@ -129,6 +129,13 @@ def retention_problem(m: dict[str, float]) -> str | None:
             f"un trabajo de retención o compresión de la base lleva {idle / 24:.0f} días "
             "sin ejecutarse"
         )
+    altered = int(m.get("policy_altered", 0))
+    if altered > 0:
+        return (
+            f"{altered} trabajo(s) de retención, compresión o refresco de la base están "
+            "pausados o con otra ventana que la original; si no es deliberado, reactívelos "
+            "en la base (zt-nms no los cambia)"
+        )
     return None
 
 

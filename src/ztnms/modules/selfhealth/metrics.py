@@ -321,18 +321,25 @@ def _first_seen(value: object, now: datetime) -> datetime | None:
     return when if when.tzinfo is not None and when <= now else None
 
 
-async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int]:
+async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int, int]:
     """(hours since the policy job that has gone longest without a finished run, number of the
-    expected jobs that do not exist). A job that has never finished a run is counted from the
-    first time this check saw it: every job has its own reference, so recreating one policy does
-    not give another a fresh start."""
+    expected jobs that do not exist, number of them paused or, for the refresh, with another
+    window than migration 0012 gave it: the operator's choice is respected, only told). A job
+    that has never finished a run is counted from the first time this check saw it: every job
+    has its own reference, so recreating one policy does not give another a fresh start."""
     names = sorted({name for _proc, name, _alerting in EXPECTED_JOBS})
     rows = (
         await db.execute(
             text(
                 "SELECT j.job_id, j.proc_name, j.hypertable_name, "
                 # a job that started but never finished has -infinity: that is "never"
-                " CASE WHEN isfinite(s.last_successful_finish) THEN s.last_successful_finish END "
+                " CASE WHEN isfinite(s.last_successful_finish) THEN s.last_successful_finish END, "
+                # paused, or a refresh that no longer covers the window the migration gave it
+                " (NOT j.scheduled OR (j.proc_name = 'policy_refresh_continuous_aggregate' AND "
+                "  (CAST(CAST(j.config ->> 'start_offset' AS interval) AS text) IS DISTINCT FROM "
+                "   CAST(INTERVAL '3 days' AS text) OR "
+                "   CAST(CAST(j.config ->> 'end_offset' AS interval) AS text) IS DISTINCT FROM "
+                "   CAST(INTERVAL '1 hour' AS text)))) "
                 "FROM timescaledb_information.jobs j "
                 "LEFT JOIN timescaledb_information.job_stats s ON s.job_id = j.job_id "
                 "WHERE j.proc_name = ANY(CAST(:procs AS text[])) AND j.hypertable_schema = "
@@ -349,14 +356,15 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
     }
     # a job of a module that is switched off (left over from before) is nobody's business
     rows = [r for r in rows if (r[1], r[2]) in expected]
-    present = {(proc, name) for _id, proc, name, _ok in rows}
+    present = {(proc, name) for _id, proc, name, _ok, _alt in rows}
     missing = len(expected - present)
+    altered = sum(1 for r in rows if r[4])
     now = datetime.now(UTC)
     stored = (
         await db.execute(select(AppSetting.value).where(AppSetting.key == JOB_SEEN_KEY))
     ).scalar_one_or_none()
     seen: dict[str, str] = dict(stored) if isinstance(stored, dict) else {}
-    ids = {str(job_id) for job_id, *_rest in rows}
+    ids = {str(r[0]) for r in rows}
     updated = {k: v for k, v in seen.items() if k in ids}  # forget the jobs that are gone
     for key in list(updated):
         if _first_seen(updated[key], now) is None:
@@ -365,7 +373,7 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
             # treated as old enough to be a problem; a finished run (real evidence) clears it.
             updated[key] = (now - SUSPECT_REF_AGE).isoformat()
     idle = 0.0
-    for job_id, _proc, _name, finished in rows:
+    for job_id, _proc, _name, finished, _alt in rows:
         key = str(job_id)
         if finished is not None:
             since = finished
@@ -383,7 +391,7 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
             ),
             {"k": JOB_SEEN_KEY, "v": json.dumps(updated)},
         )
-    return max(idle, 0.0), missing
+    return max(idle, 0.0), missing, altered
 
 
 async def gather_retention(db: AsyncSession, settings: Settings) -> Metrics:
@@ -406,9 +414,10 @@ async def gather_retention(db: AsyncSession, settings: Settings) -> Metrics:
         log.warning("retention_lag_unreadable", error=type(exc).__name__)
     try:
         async with db.begin_nested():
-            idle, missing = await _policy_jobs(db, settings)
+            idle, missing, altered = await _policy_jobs(db, settings)
         out["system.storage.policy_idle_h"] = (round(idle, 6), "h")
         out["system.storage.policy_missing"] = (float(missing), None)
+        out["system.storage.policy_altered"] = (float(altered), None)
     except Exception as exc:
         readable = False
         log.warning("retention_jobs_unreadable", error=type(exc).__name__)
