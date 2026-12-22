@@ -185,23 +185,25 @@ _POLICY_KEYS = {"retention": ("policy_retention", "drop_after"),
 
 async def ensure_policy(db: AsyncSession, kind: str, table: str, after: timedelta) -> bool:
     """Make sure ``table`` has a retention or compression policy of exactly ``after``. A policy
-    that already is so is left alone (compared as written, not with interval ``=``, which
-    takes a month for 30 days) (its job keeps its identity and its history); a different
-    or missing one is replaced. Returns whether anything changed. Only the owner may call it."""
+    that already is so is left alone (compared as written, not with interval ``=``, which takes a
+    month for 30 days; its job keeps its identity and history); a different or missing one is
+    replaced, staying paused if it was. Returns whether anything changed. Owner only."""
     proc, key = _POLICY_KEYS[kind]
-    same = (
+    found = (
         await db.execute(
             text(
-                "SELECT count(*) FROM timescaledb_information.jobs "
+                "SELECT scheduled, CAST(CAST(config ->> :key AS interval) AS text) = "
+                "CAST(CAST(:d AS interval) AS text) FROM timescaledb_information.jobs "
                 "WHERE proc_name = :proc AND hypertable_schema = current_schema() "
-                "AND hypertable_name = :t AND CAST(CAST(config ->> :key AS interval) AS text) = "
-                "CAST(CAST(:d AS interval) AS text)"
+                "AND hypertable_name = :t"
             ),
             {"proc": proc, "t": table, "key": key, "d": after},
         )
-    ).scalar_one()
-    if same:
+    ).all()
+    if any(same for _scheduled, same in found):
         return False
+    # a policy somebody paused on purpose stays paused: a new term is not a reason to resume it
+    paused = any(not scheduled for scheduled, _same in found)
     await db.execute(
         text(f"SELECT remove_{kind}_policy(CAST(:t AS regclass), if_exists => true)"), {"t": table}
     )
@@ -209,6 +211,15 @@ async def ensure_policy(db: AsyncSession, kind: str, table: str, after: timedelt
         text(f"SELECT add_{kind}_policy(CAST(:t AS regclass), CAST(:d AS interval))"),
         {"t": table, "d": after},
     )
+    if paused:
+        await db.execute(
+            text(
+                "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs "
+                "WHERE proc_name = :proc AND hypertable_schema = current_schema() "
+                "AND hypertable_name = :t"
+            ),
+            {"proc": proc, "t": table},
+        )
     return True
 
 

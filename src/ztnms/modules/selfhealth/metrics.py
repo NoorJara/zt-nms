@@ -321,6 +321,35 @@ def _first_seen(value: object, now: datetime) -> datetime | None:
     return when if when.tzinfo is not None and when <= now else None
 
 
+REFRESH_PROC = "policy_refresh_continuous_aggregate"
+
+
+async def _refresh_windows_altered(db: AsyncSession, job_ids: list[int]) -> int:
+    """How many of the refresh jobs no longer cover the window migration 0012 gave them (3 days
+    back, 1 hour short of now). Apart from the rest of the reading: a setting that cannot even be
+    read as an interval counts as altered, and does not take the other numbers with it."""
+    altered = 0
+    for job_id in job_ids:
+        try:
+            async with db.begin_nested():
+                same = (
+                    await db.execute(
+                        text(
+                            "SELECT CAST(CAST(config ->> 'start_offset' AS interval) AS text) = "
+                            "CAST(INTERVAL '3 days' AS text) AND "
+                            "CAST(CAST(config ->> 'end_offset' AS interval) AS text) = "
+                            "CAST(INTERVAL '1 hour' AS text) FROM timescaledb_information.jobs "
+                            "WHERE job_id = :j"
+                        ),
+                        {"j": job_id},
+                    )
+                ).scalar_one_or_none()
+        except Exception:
+            same = False
+        altered += 0 if same else 1
+    return altered
+
+
 async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int, int]:
     """(hours since the policy job that has gone longest without a finished run, number of the
     expected jobs that do not exist, number of them paused or, for the refresh, with another
@@ -334,12 +363,7 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
                 "SELECT j.job_id, j.proc_name, j.hypertable_name, "
                 # a job that started but never finished has -infinity: that is "never"
                 " CASE WHEN isfinite(s.last_successful_finish) THEN s.last_successful_finish END, "
-                # paused, or a refresh that no longer covers the window the migration gave it
-                " (NOT j.scheduled OR (j.proc_name = 'policy_refresh_continuous_aggregate' AND "
-                "  (CAST(CAST(j.config ->> 'start_offset' AS interval) AS text) IS DISTINCT FROM "
-                "   CAST(INTERVAL '3 days' AS text) OR "
-                "   CAST(CAST(j.config ->> 'end_offset' AS interval) AS text) IS DISTINCT FROM "
-                "   CAST(INTERVAL '1 hour' AS text)))) "
+                " NOT j.scheduled "
                 "FROM timescaledb_information.jobs j "
                 "LEFT JOIN timescaledb_information.job_stats s ON s.job_id = j.job_id "
                 "WHERE j.proc_name = ANY(CAST(:procs AS text[])) AND j.hypertable_schema = "
@@ -359,6 +383,9 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
     present = {(proc, name) for _id, proc, name, _ok, _alt in rows}
     missing = len(expected - present)
     altered = sum(1 for r in rows if r[4])
+    altered += await _refresh_windows_altered(
+        db, [r[0] for r in rows if r[1] == REFRESH_PROC and not r[4]]
+    )
     now = datetime.now(UTC)
     stored = (
         await db.execute(select(AppSetting.value).where(AppSetting.key == JOB_SEEN_KEY))

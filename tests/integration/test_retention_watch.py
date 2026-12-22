@@ -150,7 +150,7 @@ async def _scenario(clean: Settings) -> None:
             await db.commit()
         stale = await read()
         assert stale["system.storage.policy_idle_h"][0] > 100
-        problem = health.retention_problem(_short(stale))
+        problem = health.retention_problem({**_short(stale), "policy_altered": 0.0})
         assert problem is not None
         assert "sin ejecutarse" in problem
         assert health.judge("storage", _short(stale))[0] == "degraded"
@@ -241,7 +241,9 @@ async def _scenario(clean: Settings) -> None:
             await age(compression, timedelta(days=-30))
             suspect = await read()
             assert suspect["system.storage.policy_idle_h"][0] > health.POLICY_IDLE_H
-        assert "sin ejecutarse" in (health.retention_problem(_short(suspect)) or "")
+        assert "sin ejecutarse" in (
+            health.retention_problem({**_short(suspect), "policy_altered": 0.0}) or ""
+        )
         await age(compression, timedelta(days=5))
         assert (await read())["system.storage.policy_idle_h"][0] > 100
 
@@ -288,6 +290,86 @@ async def _scenario(clean: Settings) -> None:
             "WHERE proc_name LIKE 'policy_%' AND hypertable_name IS NOT NULL"
         )
 
+        # 6c. R5-04: more ways to be altered, and what stays as it was left (all jobs paused here)
+        def altered_of(got: metrics.Metrics) -> float:
+            return got["system.storage.policy_altered"][0]
+
+        async def refresh_job() -> tuple[object, ...]:
+            async with factory() as db:
+                row = await db.execute(
+                    text(
+                        "SELECT job_id, scheduled, config FROM timescaledb_information.jobs "
+                        "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
+                    )
+                )
+                return tuple(row.one())
+
+        async def set_refresh(**offsets: str) -> None:
+            for key, value in offsets.items():
+                await sql(
+                    "SELECT alter_job(job_id, config => jsonb_set(config, ARRAY[CAST(:k AS text)], "
+                    "to_jsonb(CAST(:v AS text)))) FROM timescaledb_information.jobs "
+                    "WHERE proc_name = 'policy_refresh_continuous_aggregate'",
+                    k=key,
+                    v=value,
+                )
+
+        await set_refresh(start_offset="3 days", end_offset="1 hour")
+        every = altered_of(await read())  # all of them paused, the refresh among them
+        await set_refresh(end_offset="2 hours")  # only the end moved, and it is paused too
+        assert altered_of(await read()) == every  # counted once, not twice
+        await sql(
+            "SELECT alter_job(job_id, scheduled => true) FROM timescaledb_information.jobs "
+            "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
+        )
+        assert altered_of(await read()) == every - 1 + 1  # live, but its end is not the original
+        await sql(
+            "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs "
+            "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
+        )
+        before = await refresh_job()
+        async with factory() as db:
+            await series.ensure_refresh_policy(db)
+            await db.commit()
+        assert await refresh_job() == before  # id, pause and both offsets as left
+        async with factory() as db:  # alerting off: the events job is nobody's business
+            off = await metrics.gather_retention(db, no_alerting)
+            await db.commit()
+        assert altered_of(off) == every - 1
+        # a window that cannot be read as an interval is altered, and the rest is still read
+        # (alter_job refuses such a value, so it is written in the catalog table itself)
+        await sql(
+            "UPDATE _timescaledb_config.bgw_job SET config = jsonb_set(config, '{start_offset}', "
+            "'\"not an interval\"') WHERE proc_name = 'policy_refresh_continuous_aggregate'"
+        )
+        broken_window = await read()
+        assert broken_window["system.storage.retention_readable"][0] == 1
+        assert "system.storage.policy_idle_h" in broken_window
+        assert altered_of(broken_window) == every
+        await set_refresh(start_offset="3 days", end_offset="1 hour")
+
+        # a new term does not resume a policy that was paused (R5-01), in either direction
+        before_id = (await job_ids())[("policy_retention", "sample")]
+        for days in (60, 30):
+            async with factory() as db:
+                assert await series.ensure_policy(db, "retention", "sample", timedelta(days=days))
+                await db.commit()
+            async with factory() as db:
+                got = (
+                    await db.execute(
+                        text(
+                            "SELECT job_id, scheduled, config ->> 'drop_after' "
+                            "FROM timescaledb_information.jobs WHERE proc_name = "
+                            "'policy_retention' AND hypertable_name = 'sample'"
+                        )
+                    )
+                ).one()
+            assert got[1] is False
+            assert got[2] == f"{days} days"
+            assert got[0] != before_id
+            before_id = got[0]
+        ids = await job_ids()  # the identities moved
+
         # 7. R3-01: a policy written in months is not the same as one in days, though PostgreSQL
         #    says ``1 month = 30 days``: it is replaced, then left alone
         await sql("SELECT remove_retention_policy('sample_status', if_exists => true)")
@@ -300,6 +382,13 @@ async def _scenario(clean: Settings) -> None:
             await db.commit()
     finally:
         await engine.dispose()
+
+
+def test_a_pause_is_told_even_when_the_job_has_been_idle_for_days() -> None:
+    problem = health.retention_problem({"policy_idle_h": 100.0, "policy_altered": 1.0})
+    assert problem is not None
+    assert "pausados" in problem
+    assert "sin ejecutarse" in (health.retention_problem({"policy_idle_h": 100.0}) or "")
 
 
 def test_a_failed_reading_never_closes_an_open_notice() -> None:
