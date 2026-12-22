@@ -44,6 +44,9 @@ puede borrar la referencia o poner una hora reciente; límite aceptado). Suite 1
 (`73dc14a`): Salud avisa de trabajos pausados o con otra ventana (`policy_altered`) y no los cambia. Evidencia de `ztnms migrate`
 y del cambio de retención: `docs/bench/purga-adr115.md` (laboratorio; actualización desde un paquete instalado no hecha).
 Sin revisión de Codex sobre `73dc14a`.
+**Quinta ronda de Codex (sobre `e650f58`): lab con observaciones; producción pendiente.** R5-01 a R5-04 corregidos en `ae3384c`
+(la pausa se conserva al cambiar el plazo, por decisión del usuario). Paso 8 de la evidencia: reproducido en una campaña; causa
+**deadlock (40P01) entre trabajos recién creados**, reintento a los ~5 min (`docs/bench/purga-adr115.md`). Sexta revisión no pedida.
 **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 

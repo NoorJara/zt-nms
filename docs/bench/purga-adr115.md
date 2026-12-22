@@ -51,3 +51,23 @@ recoge: no se midió cuánto tarda en una base recién creada.
    before: 2 rows, 69.748752 d expired
    after: 1 rows (5 s) {'retention_lag_d': 0.0, 'policy_idle_h': 0.004931, 'policy_missing': 0.0, 'policy_altered': 0.0, 'retention_readable': 1.0}
 ```
+
+## Campaña instrumentada del paso 8 (2026-12-22)
+
+Bases desechables `ztnms_camp_*`; valores efectivos: `timescaledb.max_background_workers` 16, `max_worker_processes` 51,
+`timescaledb.bgw_launcher_poll_time` 60000 ms. Se registró cada 5 s el estado del trabajo, los procesos de TimescaleDB y los errores.
+
+- **A, base nueva, purga debida desde el inicio:** 2 de 3 purgaron en 0,1 s; una **no purgó en 300 s** (el episodio original,
+  reproducido). En el caso atascado el planificador estaba vivo y el trabajo sí arrancó: terminó como `Failed`, con un
+  error en `job_errors`.
+- **B, misma base, tres purgas más tras una ejecución buena:** 5,2 s las tres.
+- **C, 8 bases nuevas a la vez:** las 8 purgaron entre 6,7 y 12,8 s. No es falta de trabajadores.
+- **Repetición solo de A (15 intentos como máximo):** el tercer intento se atascó y quedó capturado:
+  `40P01 deadlock detected` del trabajo `policy_retention`, un segundo después de empezar; el otro proceso del bloqueo
+  mutuo era otro trabajo de la misma base. Tras un fallo el trabajo se reintenta pasados unos 5 minutos
+  (`next_start` quedó ~5 min después del fallo), lo que explica los 240 s sin purga.
+
+**Lectura:** al crearse, los trabajos de una base nueva arrancan casi a la vez y dos de ellos pueden chocar por los mismos
+fragmentos (el otro trabajo no quedó identificado en el registro). El perdedor falla y se reintenta solo. No es un fallo de
+arranque del planificador ni de trabajadores. Pendiente de medir: si con trabajos ya viejos (ejecución diaria) el choque vuelve
+a ocurrir y cuántos reintentos hacen falta; Salud lo vería como inactividad (> 48 h) o datos vencidos (> 2 días).
