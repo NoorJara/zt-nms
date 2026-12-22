@@ -1,0 +1,53 @@
+# Evidencia de la purga automática (ADR-115, 2026-12-22)
+
+Base desechable en el PostgreSQL de desarrollo (TimescaleDB 2.31, PG16), con el `cmd_migrate` real de `ztnms` (el mismo código de
+`ztnms migrate`; sin rol de servicios). Es laboratorio: no es una actualización desde un paquete instalado ni datos de producción.
+Pasos: 1 migración nueva · 2 repetir (mismos trabajos) · 3 y 4 cambio de retención 30/365 → 60/730 → 30/365 · 5 plazo «1 mes» ·
+6 trabajos borrados y reparados · 7 trabajo pausado · 8 el planificador purga solo.
+
+Resultado: pasos 1 a 7 como se esperaba. **Paso 8:** en una primera corrida el planificador no purgó en 240 s (causa no
+aclarada); en dos corridas posteriores purgó en 5 s y en menos de 15 s. Un trabajo nuevo no se ejecuta hasta que TimescaleDB lo
+recoge: no se midió cuánto tarda en una base recién creada.
+
+```
+1. ztnms migrate on a new database
+-- jobs
+   policy_compression sample                               id=1003 7|days
+   policy_refresh_continuous_aggregate sample_1h           id=1000 3|days
+   policy_retention alert_event                            id=1005 365|days
+   policy_retention sample                                 id=1001 30|days
+   policy_retention sample_1h                              id=1004 365|days
+   policy_retention sample_status                          id=1002 30|days
+   Salud: {'retention_lag_d': 0.0, 'policy_idle_h': 0.001368, 'policy_missing': 0.0, 'policy_altered': 0.0, 'retention_readable': 1.0}
+2. migrate again, same values: no job changes identity
+   same ids: True
+3. retention 30/365 -> 60/730
+-- jobs
+   policy_compression sample                               id=1003 7|days
+   policy_refresh_continuous_aggregate sample_1h           id=1000 3|days
+   policy_retention alert_event                            id=1005 365|days
+   policy_retention sample                                 id=1006 60|days
+   policy_retention sample_1h                              id=1008 730|days
+   policy_retention sample_status                          id=1007 60|days
+   replaced: ['policy_retention sample', 'policy_retention sample_1h', 'policy_retention sample_status']
+   kept: ['policy_compression sample', 'policy_refresh_continuous_aggregate sample_1h', 'policy_retention alert_event']
+4. back to 30/365
+-- jobs
+   policy_compression sample                               id=1003 7|days
+   policy_refresh_continuous_aggregate sample_1h           id=1000 3|days
+   policy_retention alert_event                            id=1005 365|days
+   policy_retention sample                                 id=1009 30|days
+   policy_retention sample_1h                              id=1011 365|days
+   policy_retention sample_status                          id=1010 30|days
+5. one month written by hand -> migrate replaces it by 30 days
+   sample_status: ['1013', 'true', '30', 'days']
+6. compression and refresh deleted -> Salud says 2 missing -> migrate repairs
+   Salud: {'retention_lag_d': 0.0, 'policy_idle_h': 0.002969, 'policy_missing': 2.0, 'policy_altered': 0.0, 'retention_readable': 1.0}
+   Salud after: {'retention_lag_d': 0.0, 'policy_idle_h': 0.003728, 'policy_missing': 0.0, 'policy_altered': 0.0, 'retention_readable': 1.0}
+7. a paused job is told and left alone
+   Salud: {'retention_lag_d': 0.0, 'policy_idle_h': 0.004469, 'policy_missing': 0.0, 'policy_altered': 1.0, 'retention_readable': 1.0} | 1 trabajo(s) de retención, compresión o refresco de la base están pausados o con otra ventana que la original; si no es deliberado, reactívelos en la base (zt-nms no los cambia)
+   still paused: false
+8. the scheduler purges by itself
+   before: 2 rows, 69.748752 d expired
+   after: 1 rows (5 s) {'retention_lag_d': 0.0, 'policy_idle_h': 0.004931, 'policy_missing': 0.0, 'policy_altered': 0.0, 'retention_readable': 1.0}
+```

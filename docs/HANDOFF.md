@@ -39,6 +39,11 @@ R3-01 (media: `1 month` = `30 days` al comparar intervalos), R3-02 (media: quien
 `job_first_seen` una y otra vez), R3-03 (media: una política pausada o alterada se conserva), R3-04 (media: la prueba del rol reactiva
 trabajos que no pausó), R3-05 a R3-08 (bajas: esquema/`regclass`, relojes distintos, `job_ids` por diccionario, módulos supuestos).
 Falta evidencia de `ztnms migrate` real y de actualización con cambio de retención. Informe: `codex-purga3/codex-informe.md`.
+**Cuarta ronda (sobre `d8fb82e`): lab con observaciones.** R3-01 y R3-04 cerrados; R3-02 parcial (R4-01: quien escriba en `app_setting`
+puede borrar la referencia o poner una hora reciente; límite aceptado). Suite 1940/0. R3-03 por decisión del usuario, opción B
+(`73dc14a`): Salud avisa de trabajos pausados o con otra ventana (`policy_altered`) y no los cambia. Evidencia de `ztnms migrate`
+y del cambio de retención: `docs/bench/purga-adr115.md` (laboratorio; actualización desde un paquete instalado no hecha).
+Sin revisión de Codex sobre `73dc14a`.
 **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 
