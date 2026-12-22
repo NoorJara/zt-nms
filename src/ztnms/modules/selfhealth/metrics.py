@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -274,6 +274,8 @@ EXPECTED_JOBS = (
     ("policy_refresh_continuous_aggregate", "sample_1h", False),
     ("policy_retention", "alert_event", True),
 )
+# just past health.POLICY_IDLE_H (48 h): what a reference that cannot be right is worth
+SUSPECT_REF_AGE = timedelta(hours=49)
 JOB_SEEN_KEY = "selfhealth.job_first_seen"  # {job id: when this check first saw it}
 
 
@@ -357,8 +359,11 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
     ids = {str(job_id) for job_id, *_rest in rows}
     updated = {k: v for k, v in seen.items() if k in ids}  # forget the jobs that are gone
     for key in list(updated):
-        if _first_seen(updated[key], now) is None:  # unreadable or in the future: start again
-            del updated[key]
+        if _first_seen(updated[key], now) is None:
+            # unreadable or in the future: somebody (or a clock) touched it. Starting again from
+            # now would let repeated rewrites keep a stopped job at zero hours forever, so it is
+            # treated as old enough to be a problem; a finished run (real evidence) clears it.
+            updated[key] = (now - SUSPECT_REF_AGE).isoformat()
     idle = 0.0
     for job_id, _proc, _name, finished in rows:
         key = str(job_id)

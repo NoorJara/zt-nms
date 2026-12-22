@@ -232,6 +232,13 @@ async def _scenario(clean: Settings) -> None:
                 )
             ).scalar_one()
         assert datetime.fromisoformat(stored) <= datetime.now(UTC)
+        # R3-02: it is not a fresh start (rewriting it again and again would keep a stopped job
+        # at zero hours forever): it counts as a problem until a finished run says otherwise
+        for _ in range(3):
+            await age(compression, timedelta(days=-30))
+            suspect = await read()
+            assert suspect["system.storage.policy_idle_h"][0] > health.POLICY_IDLE_H
+        assert "sin ejecutarse" in (health.retention_problem(_short(suspect)) or "")
         await age(compression, timedelta(days=5))
         assert (await read())["system.storage.policy_idle_h"][0] > 100
 
@@ -252,6 +259,17 @@ async def _scenario(clean: Settings) -> None:
         problem = health.retention_problem(_short(unreadable))
         assert problem is not None
         assert "no se pudo leer" in problem
+
+        # 7. R3-01: a policy written in months is not the same as one in days, though PostgreSQL
+        #    says ``1 month = 30 days``: it is replaced, then left alone
+        await sql("SELECT remove_retention_policy('sample_status', if_exists => true)")
+        await sql("SELECT add_retention_policy('sample_status', INTERVAL '1 month')")
+        async with factory() as db:
+            assert await series.ensure_policy(db, "retention", "sample_status", timedelta(days=30))
+            assert not await series.ensure_policy(
+                db, "retention", "sample_status", timedelta(days=30)
+            )
+            await db.commit()
     finally:
         await engine.dispose()
 

@@ -2339,3 +2339,9 @@ de ADR-112 (C112-02 a 04) se cierran en el mismo cambio.
 cuenta; el costo de consultar los fragmentos cada minuto no se midió en una base con muchísimos fragmentos. Revisión de Codex:
 HANDOFF (rondas 1 y 2: producción no; ronda 3 pendiente de dictamen). Anotados sin corregir: R2-06 (dos recolectores podrían pisar
 `job_first_seen`) y R2-08 (la prueba de «menos infinito» no aísla el trabajo afectado).
+
+**Adenda ADR-115 (ronda 3, 2026-12-22):** los plazos de las políticas se comparan como texto de intervalo (PostgreSQL
+considera `1 month = 30 days`); una referencia «primera vez visto» ilegible o futura se trata como de 49 h (problema hasta que
+un trabajo termine bien) en vez de reiniciarse a «ahora»; la prueba del rol reactiva solo los trabajos que ella pausó. Límite
+conocido: quien borre la referencia entera o la reescriba con una hora válida reciente sigue pudiendo ocultar un trabajo sin
+ejecuciones; no es escalada de privilegios. R3-03 (trabajos pausados o alterados) espera decisión del usuario.

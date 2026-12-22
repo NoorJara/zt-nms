@@ -185,7 +185,8 @@ _POLICY_KEYS = {"retention": ("policy_retention", "drop_after"),
 
 async def ensure_policy(db: AsyncSession, kind: str, table: str, after: timedelta) -> bool:
     """Make sure ``table`` has a retention or compression policy of exactly ``after``. A policy
-    that already is so is left alone (its job keeps its identity and its history); a different
+    that already is so is left alone (compared as written, not with interval ``=``, which
+    takes a month for 30 days) (its job keeps its identity and its history); a different
     or missing one is replaced. Returns whether anything changed. Only the owner may call it."""
     proc, key = _POLICY_KEYS[kind]
     same = (
@@ -193,8 +194,8 @@ async def ensure_policy(db: AsyncSession, kind: str, table: str, after: timedelt
             text(
                 "SELECT count(*) FROM timescaledb_information.jobs "
                 "WHERE proc_name = :proc AND hypertable_schema = current_schema() "
-                "AND hypertable_name = :t AND CAST(config ->> :key AS interval) = "
-                "CAST(:d AS interval)"
+                "AND hypertable_name = :t AND CAST(CAST(config ->> :key AS interval) AS text) = "
+                "CAST(CAST(:d AS interval) AS text)"
             ),
             {"proc": proc, "t": table, "key": key, "d": after},
         )

@@ -135,6 +135,7 @@ async def test_the_services_role_can_read_the_state_of_the_purge(
     from ztnms.modules.selfhealth import metrics
 
     owner = create_engine(settings, pool_size=1)
+    paused: list[int] = []
     try:
         async with create_session_factory(owner)() as db:
             await series.apply_policies(db, settings.retention_raw_days, settings.retention_1h_days)
@@ -145,13 +146,21 @@ async def test_the_services_role_can_read_the_state_of_the_purge(
                 ),
                 {"d": timedelta(days=settings.alert_retention_days)},
             )
-            # the scheduler must not purge the old row before the services' role reads it
-            await db.execute(
-                text(
-                    "SELECT alter_job(job_id, scheduled => false) "
-                    "FROM timescaledb_information.jobs "
-                    "WHERE proc_name = 'policy_retention' AND hypertable_name = 'sample'"
+            # the scheduler must not purge the old row before the services' role reads it; only
+            # the jobs this test itself switches off are switched on again afterwards
+            paused = [
+                row[0]
+                for row in await db.execute(
+                    text(
+                        "SELECT job_id FROM timescaledb_information.jobs "
+                        "WHERE proc_name = 'policy_retention' AND hypertable_name = 'sample' "
+                        "AND hypertable_schema = current_schema() AND scheduled"
+                    )
                 )
+            ]
+            await db.execute(
+                text("SELECT alter_job(j, scheduled => false) FROM unnest(CAST(:ids AS int[])) j"),
+                {"ids": paused},
             )
             await db.execute(
                 text(
@@ -172,11 +181,8 @@ async def test_the_services_role_can_read_the_state_of_the_purge(
                 text("SELECT drop_chunks('sample', older_than => now() - interval '29 days')")
             )
             await db.execute(
-                text(
-                    "SELECT alter_job(job_id, scheduled => true) "
-                    "FROM timescaledb_information.jobs "
-                    "WHERE proc_name = 'policy_retention' AND hypertable_name = 'sample'"
-                )
+                text("SELECT alter_job(j, scheduled => true) FROM unnest(CAST(:ids AS int[])) j"),
+                {"ids": paused},
             )
             await db.commit()
         await owner.dispose()
