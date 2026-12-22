@@ -14,7 +14,15 @@ con eso los trabajos de TimescaleDB volvieron a correr (307.253 muestras vencida
 una base nueva (`test_retention_watch.py`): la purga borra el fragmento viejo y deja el reciente. (3) «Salud» avisa de datos vencidos
 y de trabajos detenidos más de 2 días (ADR-115). (4) C112-02 (id «007» leído igual por SQL y Python; antes un valor inválido hacía
 fallar al resolvedor), C112-03 (trapd olvida los nodos borrados) y C112-04 (cuatro niveles, perfil superior sin marca, revocación
-dentro de un lote). **Sin revisión de Codex ni versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
+dentro de un lote). **Codex (estático, sobre `e3f274b`, base `115a64e`): laboratorio con observaciones; producción NO.** Abiertos, sin corregir:
+C115-01 (alta: un trabajo iniciado sin éxito tiene `last_successful_finish = -infinity` y la resta falla; el `except` descarta
+también el atraso de fragmentos), C115-02 (alta: un trabajo borrado o ausente no se detecta; compresión y refresco quedan
+invisibles), C115-03 (alta: si falla la lectura y el disco sigue leyéndose, el aviso se cierra como «recuperado» sin evidencia),
+C115-04 (media: la marca `policies_applied_at` es global y se reinicia entre series y eventos), C115-05 (media: `alert_event` y
+esquemas no delimitados), C115-06 (media: la pérdida de visibilidad es silenciosa y la prueba del rol no usa datos conocidos),
+C115-07 (baja: el redondeo retrasa el umbral); de ADR-112: C112-02 (baja: id ≥ 10^9 lo acepta Python y no SQL), C112-03 (baja: la
+poda falla con más de 32.767 nodos en caché), C112-04 (baja: el caso `None` no prueba JSON nulo). Informe completo:
+`codex-purga/codex-informe.md` del área temporal. **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 
 ## PUBLICACIÓN DE 0.19.1 (2026-12-21)
