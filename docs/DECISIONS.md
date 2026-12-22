@@ -2328,9 +2328,14 @@ trabajo (`app_setting` `selfhealth.job_first_seen`): recrear una política no da
 vale 1 solo si ambas lecturas funcionaron; una lectura que falla se registra (sin datos sensibles), cuenta como problema y **nunca
 cierra un aviso abierto**: sin la métrica (recolector antiguo) el estado es «desconocido» y el aviso se queda como está. Más de 2
 días de atraso, más de 48 h sin ejecutarse, un trabajo ausente o una lectura fallida dejan el subsistema en «Degradado» y abren
-`system.storage.retention`, que se cierra solo con evidencia. Se compara con la precisión completa (3 decimales). Los tres bajos
+`system.storage.retention`, que se cierra solo con evidencia. Se compara con 6 decimales (sin redondeo grueso). Solo cuentan los
+trabajos de los módulos activos. Una referencia «primera vez visto» ilegible, sin zona o en el futuro (el rol de los servicios puede
+escribirla) se descarta y el trabajo empieza a contar desde ese momento. `apply_policies` y `apply_retention` ya no recrean una
+política igual a la existente (el trabajo conserva su identidad e historial) y `apply_policies` recrea el refresco de `sample_1h`
+si falta, así que «ztnms migrate» repara cualquier trabajo ausente. Los tres bajos
 de ADR-112 (C112-02 a 04) se cierran en el mismo cambio.
 
 **Límites:** el umbral es fijo (48 h) y no distingue un trabajo pausado a propósito; un fragmento vacío que nadie borró también
 cuenta; el costo de consultar los fragmentos cada minuto no se midió en una base con muchísimos fragmentos. Revisión de Codex:
-HANDOFF (ronda 1: producción no; ronda 2 pendiente de dictamen).
+HANDOFF (rondas 1 y 2: producción no; ronda 3 pendiente de dictamen). Anotados sin corregir: R2-06 (dos recolectores podrían pisar
+`job_first_seen`) y R2-08 (la prueba de «menos infinito» no aísla el trabajo afectado).

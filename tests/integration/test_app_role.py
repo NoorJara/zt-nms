@@ -145,6 +145,14 @@ async def test_the_services_role_can_read_the_state_of_the_purge(
                 ),
                 {"d": timedelta(days=settings.alert_retention_days)},
             )
+            # the scheduler must not purge the old row before the services' role reads it
+            await db.execute(
+                text(
+                    "SELECT alter_job(job_id, scheduled => false) "
+                    "FROM timescaledb_information.jobs "
+                    "WHERE proc_name = 'policy_retention' AND hypertable_name = 'sample'"
+                )
+            )
             await db.execute(
                 text(
                     "INSERT INTO sample (time, item_id, value) "
@@ -162,6 +170,13 @@ async def test_the_services_role_can_read_the_state_of_the_purge(
             )
             await db.execute(
                 text("SELECT drop_chunks('sample', older_than => now() - interval '29 days')")
+            )
+            await db.execute(
+                text(
+                    "SELECT alter_job(job_id, scheduled => true) "
+                    "FROM timescaledb_information.jobs "
+                    "WHERE proc_name = 'policy_retention' AND hypertable_name = 'sample'"
+                )
             )
             await db.commit()
         await owner.dispose()

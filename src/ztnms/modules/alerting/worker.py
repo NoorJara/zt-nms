@@ -6,9 +6,7 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 
-from sqlalchemy import text
-
-from ztnms.core import db_roles
+from ztnms.core import db_roles, series
 from ztnms.core.logging import get_logger
 from ztnms.core.modules import WorkerContext
 from ztnms.modules.alerting.evaluator import Evaluator
@@ -28,11 +26,7 @@ async def apply_retention(ctx: WorkerContext) -> None:
     async with ctx.db() as db:
         if not await db_roles.owns(db, "alert_event"):
             return  # ``ztnms migrate`` applies it, as the owner of the table
-        await db.execute(text("SELECT remove_retention_policy('alert_event', if_exists => true)"))
-        await db.execute(
-            text("SELECT add_retention_policy('alert_event', CAST(:d AS interval))"),
-            {"d": timedelta(days=days)},
-        )
+        await series.ensure_policy(db, "retention", "alert_event", timedelta(days=days))
         await db.commit()
 
 

@@ -28,6 +28,11 @@ aparte), C115-02 (`policy_missing`: trabajos esperados que no existen, incluidos
 fallida cuenta como problema y no cierra el aviso; sin la métrica el estado es «desconocido»), C115-04 (referencia propia por
 trabajo en `selfhealth.job_first_seen`; se retiró la marca global), C115-06 (la falla se registra y se ve; prueba del rol con datos
 conocidos), y de paso C115-05 (esquema y módulo `alerting`) y C115-07 (3 decimales). Quedan los bajos de ADR-112.
+**Segunda ronda de Codex (sobre `541f77d`): laboratorio con observaciones; producción NO; ninguna alta abierta.** Nuevos: R2-01
+(trabajo de eventos contado con `alerting` apagado), R2-02 (`ztnms migrate` no recreaba el refresco de `sample_1h`), R2-03
+(referencia «primera vez visto» en el futuro oculta un trabajo detenido), R2-04 (recrear políticas iguales reiniciaba su plazo y
+podía cerrar el aviso sin evidencia), R2-05 (pruebas con carrera contra el planificador), R2-07 (redondeo); bajos R2-06 y R2-08.
+**Corregidos R2-01 a R2-05 y R2-07 (2026-12-22, a la espera de la tercera revisión);** R2-06 y R2-08 quedan anotados.
 **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 

@@ -179,29 +179,73 @@ async def read_status(
 # --- retention and compression (applied by the poller from ZTNMS_RETENTION_*) -----------------
 
 
+_POLICY_KEYS = {"retention": ("policy_retention", "drop_after"),
+                "compression": ("policy_compression", "compress_after")}  # fmt: skip
+
+
+async def ensure_policy(db: AsyncSession, kind: str, table: str, after: timedelta) -> bool:
+    """Make sure ``table`` has a retention or compression policy of exactly ``after``. A policy
+    that already is so is left alone (its job keeps its identity and its history); a different
+    or missing one is replaced. Returns whether anything changed. Only the owner may call it."""
+    proc, key = _POLICY_KEYS[kind]
+    same = (
+        await db.execute(
+            text(
+                "SELECT count(*) FROM timescaledb_information.jobs "
+                "WHERE proc_name = :proc AND hypertable_schema = current_schema() "
+                "AND hypertable_name = :t AND CAST(config ->> :key AS interval) = "
+                "CAST(:d AS interval)"
+            ),
+            {"proc": proc, "t": table, "key": key, "d": after},
+        )
+    ).scalar_one()
+    if same:
+        return False
+    await db.execute(
+        text(f"SELECT remove_{kind}_policy(CAST(:t AS regclass), if_exists => true)"), {"t": table}
+    )
+    await db.execute(
+        text(f"SELECT add_{kind}_policy(CAST(:t AS regclass), CAST(:d AS interval))"),
+        {"t": table, "d": after},
+    )
+    return True
+
+
+async def ensure_refresh_policy(db: AsyncSession) -> bool:
+    """The refresh of the hourly aggregate, made by migration 0012: recreated here if it is gone,
+    so ``ztnms migrate`` can repair it (a migration that already ran does not run again)."""
+    exists = (
+        await db.execute(
+            text(
+                "SELECT (SELECT count(*) FROM timescaledb_information.continuous_aggregates "
+                " WHERE view_schema = current_schema() AND view_name = 'sample_1h'), "
+                "(SELECT count(*) FROM timescaledb_information.jobs "
+                " WHERE proc_name = 'policy_refresh_continuous_aggregate' "
+                " AND hypertable_schema = current_schema() AND hypertable_name = 'sample_1h')"
+            )
+        )
+    ).one()
+    if not exists[0] or exists[1]:
+        return False
+    await db.execute(
+        text(
+            "SELECT add_continuous_aggregate_policy('sample_1h', "
+            "start_offset => INTERVAL '3 days', end_offset => INTERVAL '1 hour', "
+            "schedule_interval => INTERVAL '30 minutes')"
+        )
+    )
+    return True
+
+
 async def apply_policies(db: AsyncSession, raw_days: int, hourly_days: int) -> None:
-    """Idempotent: re-applying with the same values changes nothing; new values replace the old.
-    Only the owner of the tables may: with the services' own role ``ztnms migrate`` does it."""
+    """Idempotent: re-applying with the same values changes nothing (the jobs are kept); new
+    values replace the old. Only the owner of the tables may: with the services' own role
+    ``ztnms migrate`` does it."""
     if not await db_roles.owns(db, "sample"):
         return
-    statements: tuple[tuple[str, dict[str, timedelta]], ...] = (
-        ("SELECT remove_retention_policy('sample', if_exists => true)", {}),
-        (
-            "SELECT add_retention_policy('sample', CAST(:d AS interval))",
-            {"d": timedelta(days=raw_days)},
-        ),
-        ("SELECT remove_retention_policy('sample_status', if_exists => true)", {}),
-        (
-            "SELECT add_retention_policy('sample_status', CAST(:d AS interval))",
-            {"d": timedelta(days=raw_days)},
-        ),
-        ("SELECT remove_compression_policy('sample', if_exists => true)", {}),
-        ("SELECT add_compression_policy('sample', INTERVAL '7 days')", {}),
-        ("SELECT remove_retention_policy('sample_1h', if_exists => true)", {}),
-        (
-            "SELECT add_retention_policy('sample_1h', CAST(:d AS interval))",
-            {"d": timedelta(days=hourly_days)},
-        ),
-    )
-    for sql, params in statements:
-        await db.execute(text(sql), params)
+    raw, hourly = timedelta(days=raw_days), timedelta(days=hourly_days)
+    await ensure_policy(db, "retention", "sample", raw)
+    await ensure_policy(db, "retention", "sample_status", raw)
+    await ensure_policy(db, "compression", "sample", timedelta(days=7))
+    await ensure_policy(db, "retention", "sample_1h", hourly)
+    await ensure_refresh_policy(db)

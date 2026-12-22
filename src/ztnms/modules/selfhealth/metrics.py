@@ -308,6 +308,17 @@ async def _retention_lag_d(db: AsyncSession, settings: Settings) -> float:
     return _f(rows)
 
 
+def _first_seen(value: object, now: datetime) -> datetime | None:
+    """A stored first-seen time, or None if it cannot be right: not a date, no zone, or later than
+    now (the role of the services can write it, and a date in the future would hide a stopped
+    job)."""
+    try:
+        when = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return when if when.tzinfo is not None and when <= now else None
+
+
 async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int]:
     """(hours since the policy job that has gone longest without a finished run, number of the
     expected jobs that do not exist). A job that has never finished a run is counted from the
@@ -329,12 +340,15 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
         )
     ).all()
     alerting = "alerting" in settings.module_names
-    present = {(proc, name) for _id, proc, name, _ok in rows}
-    missing = sum(
-        1
+    expected = {
+        (proc, name)
         for proc, name, needs_alerting in EXPECTED_JOBS
-        if (alerting or not needs_alerting) and (proc, name) not in present
-    )
+        if alerting or not needs_alerting
+    }
+    # a job of a module that is switched off (left over from before) is nobody's business
+    rows = [r for r in rows if (r[1], r[2]) in expected]
+    present = {(proc, name) for _id, proc, name, _ok in rows}
+    missing = len(expected - present)
     now = datetime.now(UTC)
     stored = (
         await db.execute(select(AppSetting.value).where(AppSetting.key == JOB_SEEN_KEY))
@@ -342,6 +356,9 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
     seen: dict[str, str] = dict(stored) if isinstance(stored, dict) else {}
     ids = {str(job_id) for job_id, *_rest in rows}
     updated = {k: v for k, v in seen.items() if k in ids}  # forget the jobs that are gone
+    for key in list(updated):
+        if _first_seen(updated[key], now) is None:  # unreadable or in the future: start again
+            del updated[key]
     idle = 0.0
     for job_id, _proc, _name, finished in rows:
         key = str(job_id)
@@ -350,7 +367,7 @@ async def _policy_jobs(db: AsyncSession, settings: Settings) -> tuple[float, int
         else:
             if key not in updated:
                 updated[key] = now.isoformat()
-            since = datetime.fromisoformat(updated[key])
+            since = _first_seen(updated[key], now) or now
         idle = max(idle, (now - since).total_seconds() / 3600)
     if updated != seen:
         await db.execute(
@@ -376,7 +393,7 @@ async def gather_retention(db: AsyncSession, settings: Settings) -> Metrics:
     try:
         async with db.begin_nested():
             out["system.storage.retention_lag_d"] = (
-                round(await _retention_lag_d(db, settings), 3),
+                round(await _retention_lag_d(db, settings), 6),
                 "d",
             )
     except Exception as exc:
@@ -385,7 +402,7 @@ async def gather_retention(db: AsyncSession, settings: Settings) -> Metrics:
     try:
         async with db.begin_nested():
             idle, missing = await _policy_jobs(db, settings)
-        out["system.storage.policy_idle_h"] = (round(idle, 3), "h")
+        out["system.storage.policy_idle_h"] = (round(idle, 6), "h")
         out["system.storage.policy_missing"] = (float(missing), None)
     except Exception as exc:
         readable = False

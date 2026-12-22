@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 import subprocess
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -55,20 +56,48 @@ async def _scenario(clean: Settings) -> None:
             await db.execute(text(statement), params)
             await db.commit()
 
+    async def pause_policies(*, apply: bool = False) -> None:
+        """(Re)apply the policies and pause every policy job in the same transaction: the
+        scheduler never sees a live job, so nothing is purged unless the test runs it."""
+        async with factory() as db:
+            if apply:
+                await series.ensure_policy(db, "retention", "alert_event", timedelta(days=365))
+                await series.apply_policies(db, 30, 365)
+            await db.execute(
+                text(
+                    "SELECT alter_job(job_id, scheduled => false) "
+                    "FROM timescaledb_information.jobs "
+                    "WHERE proc_name LIKE 'policy_%' AND hypertable_name IS NOT NULL"
+                )
+            )
+            await db.commit()
+
+    async def job_ids() -> dict[tuple[str, str], int]:
+        async with factory() as db:
+            rows = await db.execute(
+                text(
+                    "SELECT proc_name, hypertable_name, job_id FROM timescaledb_information.jobs "
+                    "WHERE proc_name LIKE 'policy_%' AND hypertable_name IS NOT NULL"
+                )
+            )
+            return {(p, n): j for p, n, j in rows.all()}
+
+    async def age(job: int, interval: timedelta) -> None:
+        """Set when the check first saw a job (a negative interval: in the future)."""
+        await sql(
+            "UPDATE app_setting SET value = jsonb_set(value, ARRAY[CAST(:j AS text)], "
+            "to_jsonb((now() - CAST(:i AS interval))::text)) WHERE key = :k",
+            j=str(job),
+            i=interval,
+            k=metrics.JOB_SEEN_KEY,
+        )
+
     try:
         await sql(
             "INSERT INTO sample (time, item_id, value) VALUES "
             "(now() - interval '100 days', 1, 1), (now(), 1, 2)"
         )
-        await sql(
-            "SELECT add_retention_policy('alert_event', INTERVAL '365 days', if_not_exists => true)"
-        )
-        async with factory() as db:
-            await series.apply_policies(db, 30, 365)
-            await db.commit()
-        # no scheduler in this scenario: nothing runs unless the test runs it
-        await sql("SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs "
-                  "WHERE proc_name LIKE 'policy_%' AND hypertable_name IS NOT NULL")  # fmt: skip
+        await pause_policies(apply=True)
 
         # 1. expired data is there and nothing has purged it yet; every expected job exists
         before = await read()
@@ -103,8 +132,19 @@ async def _scenario(clean: Settings) -> None:
             "interval '5 days')::text)) FROM jsonb_object_keys(value) k) WHERE key = :k",
             k=metrics.JOB_SEEN_KEY,
         )
-        await sql("SELECT remove_retention_policy('alert_event')")
-        await sql("SELECT add_retention_policy('alert_event', INTERVAL '365 days')")
+        async with factory() as db:  # the events policy replaced, paused before it can run
+            await db.execute(text("SELECT remove_retention_policy('alert_event')"))
+            await db.execute(
+                text("SELECT add_retention_policy('alert_event', INTERVAL '365 days')")
+            )
+            await db.execute(
+                text(
+                    "SELECT alter_job(job_id, scheduled => false) "
+                    "FROM timescaledb_information.jobs "
+                    "WHERE proc_name = 'policy_retention' AND hypertable_name = 'alert_event'"
+                )
+            )
+            await db.commit()
         stale = await read()
         assert stale["system.storage.policy_idle_h"][0] > 100
         problem = health.retention_problem(_short(stale))
@@ -144,16 +184,56 @@ async def _scenario(clean: Settings) -> None:
         assert infinite["system.storage.retention_lag_d"][0] == 0
         assert infinite["system.storage.policy_idle_h"][0] > 0
 
-        # 5. a job that is gone is told, also compression and refresh
+        # 5. jobs that are gone are told (compression and refresh too), and `ztnms migrate`
+        #    (apply_policies) brings them back; applying again changes nothing
         await sql(
-            "SELECT delete_job(job_id) FROM timescaledb_information.jobs "
-            "WHERE proc_name = 'policy_compression'"
+            "SELECT delete_job(job_id) FROM timescaledb_information.jobs WHERE proc_name IN "
+            "('policy_compression', 'policy_refresh_continuous_aggregate')"
         )
         gone = await read()
-        assert gone["system.storage.policy_missing"][0] == 1
+        assert gone["system.storage.policy_missing"][0] == 2
         problem = health.retention_problem(_short(gone))
         assert problem is not None
-        assert "faltan 1" in problem
+        assert "faltan 2" in problem
+        await pause_policies(apply=True)
+        repaired = await read()
+        assert repaired["system.storage.policy_missing"][0] == 0
+        ids = await job_ids()
+        await pause_policies(apply=True)  # idempotent: the same jobs, none replaced
+        assert await job_ids() == ids
+
+        # 5b. a job of a module that is switched off does not count, even stopped for long
+        await read()  # every job has its reference now
+        await sql(  # all of them from now (step 3 aged them)
+            "UPDATE app_setting SET value = (SELECT jsonb_object_agg(k, to_jsonb(now()::text)) "
+            "FROM jsonb_object_keys(value) k) WHERE key = :k",
+            k=metrics.JOB_SEEN_KEY,
+        )
+        await age(ids[("policy_retention", "alert_event")], timedelta(days=5))
+        assert (await read())["system.storage.policy_idle_h"][0] > 100
+        no_alerting = clean.model_copy(update={"modules": "about,poller"})
+        async with factory() as db:
+            quiet = await metrics.gather_retention(db, no_alerting)
+            await db.commit()
+        assert quiet["system.storage.policy_idle_h"][0] < 1
+        assert quiet["system.storage.policy_missing"][0] == 0
+
+        # 5c. a first-seen date in the future (the services' role can write it) hides nothing:
+        #     it is replaced by now, and from then on the job ages normally
+        compression = ids[("policy_compression", "sample")]
+        await age(compression, timedelta(days=-30))
+        await age(ids[("policy_retention", "alert_event")], timedelta())
+        await read()
+        async with factory() as db:
+            stored = (
+                await db.execute(
+                    text("SELECT value ->> CAST(:j AS text) FROM app_setting WHERE key = :k"),
+                    {"j": str(compression), "k": metrics.JOB_SEEN_KEY},
+                )
+            ).scalar_one()
+        assert datetime.fromisoformat(stored) <= datetime.now(UTC)
+        await age(compression, timedelta(days=5))
+        assert (await read())["system.storage.policy_idle_h"][0] > 100
 
         # 6. a reading that fails is told and does not take the other one with it
         original = metrics._retention_lag_d
