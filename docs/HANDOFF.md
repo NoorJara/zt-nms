@@ -47,6 +47,13 @@ Sin revisión de Codex sobre `73dc14a`.
 **Quinta ronda de Codex (sobre `e650f58`): lab con observaciones; producción pendiente.** R5-01 a R5-04 corregidos en `ae3384c`
 (la pausa se conserva al cambiar el plazo, por decisión del usuario). Paso 8 de la evidencia: reproducido en una campaña; causa
 **deadlock (40P01) entre trabajos recién creados**, reintento a los ~5 min (`docs/bench/purga-adr115.md`). Sexta revisión no pedida.
+**Sexta ronda de Codex (sobre `cd39d74`, suite 1941/0): laboratorio con observaciones; producción pendiente.** R5-01..R5-03
+cerrados; R5-04 parcial. Nuevos: R6-01 (media: la prueba de la ventana ilegible usa un refresco pausado y no ejercita el
+aislamiento), R6-02 (baja: el `except` de la ventana atribuye cualquier error a «ventana alterada»), R6-03 (baja: la evidencia no
+muestra que el trabajo reintentado purgó). Deadlock del paso 8: explicación suficiente para laboratorio; segundo participante
+sospechado: compresión de `sample` (no demostrado); no escalonar la primera ejecución por ahora. Pendientes obligatorios para
+producción: actualización desde un paquete instalado, recuperación del 40P01 observada, ciclos con políticas ya existentes y
+compresión atrasada, R6-01.
 **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 
