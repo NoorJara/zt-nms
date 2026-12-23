@@ -71,8 +71,10 @@ services:
       timeout: 5s
       # The very first start initialises the cluster, installs the extensions, runs timescaledb_tune
       # and restarts Postgres; on a small VM that took longer than the old 20 s + 20 x 5 s (2 min).
-      retries: 60
-      start_period: 120s
+      # The extra margin lives in start_period (failures there do not count, and the first passing
+      # check ends it early); retries stays small so a real outage later is flagged in ~100 s.
+      retries: 20
+      start_period: 300s
 
   zt-migrate:
     <<: *app
