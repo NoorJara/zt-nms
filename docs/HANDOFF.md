@@ -2418,3 +2418,19 @@ docker ps --format '{{.Names}} {{.Status}}' | grep -E '^(zt-|demo-)'
 - Los límites declarados (copia pre-downgrade sin restaurar, sample_status solo con G25, Salud por funciones directas, `XX000` sin frecuencia) no bloquean por sí solos.
 
 Sin cambios de código. Decisión pendiente del usuario.
+
+## Décima revisión de Codex (ADR-115, 2026-12-23, `0531fe0`, base `4c10012`)
+
+**Dictamen: laboratorio aprobado; producción pendiente de correcciones acotadas.** Solo lectura. Con el adjunto correcto verificó P1, P2, P3 y P5 desde la salida cruda: ocho ciclos con atraso real y solape recalculado (seis con solape, N2 y N3 sin él), retorno 30→14→30, restauración real e instalación limpia. **Cerrados:** R8-01..R8-04, R8-06, R9-01..R9-03, R9-06; R9-05 cerrado en su conclusión operativa. **No exige** repetir ciclos, retorno ni restauración, ni reproducir los 117 s de AlmaLinux para aceptar P5. Sin cambios de código tras este dictamen.
+
+Abiertos:
+- **R10-01 (media):** los guiones aún tienen rutas de fallo silencioso (recuentos con `echo` que ocultan errores SQL, `probe()` que sigue tras un fallo, esperas que se agotan sin abortar, hilos de ingesta o muestreo muertos sin invalidar la corrida, `settle()` sin exigir éxito de ambos trabajos). R8-05 sigue parcial: moderar «cada operación fallida aborta» o endurecerlos.
+- **R10-02 (media, producto):** `install.sh` crea la copia previa a la actualización (`ztnms-<ver>-<fecha>.dump`, línea ~199) con permisos `0644` (sin `umask 077`), y la copia manual del ensayo igual; el servicio `zt-backup` sí usa `umask 077`. El directorio `backups` es `0750`, pero el archivo contiene hashes y secretos cifrados.
+- **R10-03 (media):** las 239 observaciones de bloqueo no se pueden atribuir todas a la carga masiva; solo se conservaron 40 (todas de esa sentencia). Limitar la afirmación a esas 40.
+- **R10-04 (baja):** S2b solo consultó políticas (los recuentos son de S2 y S2c); el agregado horario conserva el id 1000 y solo cambia su retención; tras restaurar hay seis contenedores sanos contando `zt-db`; «0 errores» es 0 coincidencias de `traceback`; la sonda no registra `current_user`.
+- **R10-05 (baja):** N1 se programó explícitamente 45 s después; solo N2 y N3 son recurrencias autónomas; el intervalo de 2 min lo fijó el ensayo; el margen de 75 s no se probó en las tres.
+- **R10-06 (baja):** HANDOFF aún presenta la intervención del guion en el `XX000` como probada (es hipótesis); falta el registro del primer intento descartado.
+- **R10-07 (baja):** no se muestran los siete contenedores individualmente (`zt-migrate` termina con código 0) ni hay manifiesto que ligue el paquete ensayado con `55eb5b7`.
+- **Trazabilidad:** la copia de Codex no trae `.git` y `cambio.diff` solo tenía el test nuevo; adjuntar hash y diferencial completo o un manifiesto.
+
+Recomendación de Codex (no obligatoria): repetir la instalación en la VM de AlmaLinux antes de afirmar que su incidente está resuelto.
