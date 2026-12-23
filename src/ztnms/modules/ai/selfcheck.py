@@ -36,6 +36,6 @@ async def check(ctx: Context) -> Report:
         failure=(row.last_test_error or "") if row else "",
         limits=(
             "No comprueba la calidad de una respuesta",
-            "Corpus real y API externa sin validar (BLOQUEOS)",
+            "Corpus real y API externa sin validar",
         ),
     )

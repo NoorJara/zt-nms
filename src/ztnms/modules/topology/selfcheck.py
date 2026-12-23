@@ -16,5 +16,5 @@ async def check(ctx: Context) -> Report:
         smoke=Check("enlaces guardados", OK if count else UNKNOWN, f"{count} enlaces"),
         activity="enlace visto",
         last_ok=last,
-        limits=("LLDP solo por CLI (ADR-033)", "OSPF/MPLS reales pendientes (BLOQUEOS, M13)"),
+        limits=("LLDP solo por CLI (ADR-033)", "OSPF/MPLS reales pendientes (M13)"),
     )

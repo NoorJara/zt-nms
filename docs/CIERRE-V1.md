@@ -15,7 +15,7 @@ Leyenda: ✅ implementado **y verificado en el laboratorio** · 🟨 implementad
 | Discovery completo, parcial (presupuesto agotado) y por timeout; re-discovery con diff; repetirlo no duplica | ✅ | `test_family_flow`, M10; el nodo que no responde queda «falló» sin identidad |
 | Catálogo por capacidades, políticas, selección masiva, interfaces por UP y descripción, ítems por OID y por comando CLI | ✅ | ADR-043/047/051/065/066, Chromium |
 | Poller: continuidad, contadores (wrap/reinicio), carriles SNMP/CLI, shards | ✅ | `test_poller*`, `scripts/lab_resilience.py` 20/20 en el stack vivo: tras reiniciar el poller la primera muestra llega en **46 s** y tras reiniciar PostgreSQL en **51 s**, sin duplicados ni silencios mayores a un intervalo (ítems de 300 s); `docs/bench/resilience-lab.md` |
-| Benchmark del poller: 50 nodos a 60 s durante **1 h** | 🟨 | [Ensayo completo](bench/poller-m6.md): 31.760/43.200 muestras y atraso registrado de 20,9 s. Queda corregir la cadencia y perfilar el tiempo por nodo con telemetría fiable. |
+| Benchmark del poller: 50 nodos a 60 s durante **1 h** | 🟨 | Ensayo completo: 31.760/43.200 muestras y atraso registrado de 20,9 s. Queda corregir la cadencia y perfilar el tiempo por nodo con telemetría fiable. |
 | Alertas (reglas globales/lote/nodo/ítem, histéresis, caída y recuperación), eventos, historial | ✅ | `test_family_flow` (la caída abre y la recuperación cierra), resiliencia en vivo (caída del simulador: alertas abiertas y resueltas solas, historial conservado) |
 | **Detección de nodo caído** | 🟨 decisión de operación | con `ZTNMS_STATUS_CHECK_S=300` y 2 fallos seguidos tarda **5–10 min** en marcar «sin respuesta» y ≈ 5 min en volver a UP; si la operación necesita menos, se baja el valor (mín. 30 s) |
 | Traps v2c (≥ 99 % de 1.000 en 10 s) y su correlación con el nodo | ✅ lab · 🟨 real | falta **un trap UDP real** contra el `zt-trapd` del stack vivo (equipo real o generador fuera del host) |
@@ -112,7 +112,7 @@ por falta del entorno histórico y su clave, y el rollback de versión.
 El restaurador del árbol posterior superó una interrupción SIGTERM de
 `pg_restore` y el reintento completo en un motor aislado con el RC.2
 como base. El tar y su manifiesto conservan su contenido original.
-[Detalle y evidencia del piloto](HANDOFF.md#m7b--candidato-instalable-local-0130-rc2).
+Detalle y evidencia del piloto.
 
 ### Procedimiento de rollback pendiente de ensayo
 
@@ -152,7 +152,7 @@ notificación adicionales a ntfy, las ventanas de mantenimiento, el reporte de d
 | Suite completa (`pytest tests`, sin `test_import_volume` ni `cli_collect`/`counter_wrap`) sobre el árbol con la actualización masiva y los nodos simulados | **975 pasados, 2 saltados, 11 deseleccionados, código 0** |
 | Actualización masiva de nodos existentes (ADR-067) | commit `9996362`; 4 pruebas de integración, escenario de auditoría y 38 comprobaciones en Chromium + 1 de base de datos |
 | Nodos simulados de varias familias, de extremo a extremo (discovery completo/parcial/timeout, interfaces por UP, activación repetida, muestras, OID ausente, caída y recuperación) | commit `70706bb`; `tests/integration/test_family_flow.py` |
-| Resiliencia en el stack vivo con el laboratorio | commit `6abf61f`; 20/20, código 0 (sección 3 de `docs/bench/resilience-lab.md`) |
+| Resiliencia en el stack vivo con el laboratorio | commit `6abf61f`; 20/20, código 0 |
 | Bundle, instalación limpia y actualización | ver el informe final de la sesión (hashes y códigos) |
 
 **Límites de las pruebas simuladas:** el simulador es estático (las muestras de contadores avanzan, pero un enlace no «cae» solo): la caída de interfaz se inyecta donde el poller convierte la

@@ -59,7 +59,7 @@ cd zt-nms-X.Y.Z && sudo ./install.sh
 
 Actualizar es repetir lo mismo con la versión nueva (respalda la base y conserva datos y `.env`). El servidor descarga la
 imagen de la aplicación de `ghcr.io` y la de la base de Docker Hub. Para volver a una versión anterior, repita con ella
-solo si no agregó migraciones (ver `HANDOFF.md`). Un servidor sin internet usa el paquete sin conexión, como arriba.
+solo si no agregó migraciones. Un servidor sin internet usa el paquete sin conexión, como arriba.
 
 ## 3. Primer ingreso
 Los nombres de abajo son los del menú lateral. *Credenciales*, *Usuarios*, *Auditoría* y *Respaldos* solo los ve un
@@ -249,7 +249,7 @@ En una actualización `install.sh`:
   - **Importar desde Excel (.xlsx):** «Alta masiva» → suba el archivo (no se guarda) → asigne columnas (no existe «community»: las credenciales
     SNMP se eligen aparte) → vista previa obligatoria (POPs nuevos, nodos nuevos, ya existentes, conflictos) → confirmar. Corre en segundo
     plano con avance; «lanzar el discovery» es opcional y va escalonado (`ZTNMS_IMPORT_DISCOVERY_CONCURRENCY` a la vez). Las reglas que
-    sacan el nemónico del hostname son datos editables en «POPs → Reglas de nemónico». Medición con 10.000 filas: `docs/bench/import-m8.md`.
+    sacan el nemónico del hostname son datos editables en «POPs → Reglas de nemónico».
   - **Nodos sin LLDP:** si la descripción de una interfaz nombra el nemónico de un POP conocido, se dibuja un enlace «inferido» (violeta,
     confianza menor que LLDP); desaparece en cuanto el nodo aprende vecinos LLDP.
   - `make check-env` (desarrollo) compara `ZTNMS_MODULES` con la lista de fábrica sin tocar el `.env`.

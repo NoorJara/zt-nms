@@ -114,7 +114,7 @@ cifradas con Fernet. La CLI es solo lectura: lista permitida de comandos por fam
 perfiles, nunca modo configuración. Timeouts, reintentos y límites de sesiones por nodo y globales.
 Telnet se permite con advertencia en la UI. La librería (Netmiko/Scrapli) se elige con ADR en M5.
 **Consecuencias:** el laboratorio necesita contenedores `zt-lab` con una CLI de prueba (SSH y Telnet).
-Durante el desarrollo, SSH/Telnet solo hacia contenedores `zt-lab` (regla 3 de CLAUDE.md). El permiso
+Durante el desarrollo, SSH/Telnet solo hacia contenedores `zt-lab` (regla 3 de las instrucciones internas del proyecto). El permiso
 `deny` de `ssh`/`telnet` en `.claude/settings.json` se mantiene: las pruebas usan la librería desde pytest.
 
 ## ADR-012 · 2026-11-11 · aceptada · Topología física por LLDP con varias fuentes y precedencia
@@ -307,7 +307,7 @@ equipo) que hay que mantener a mano.
 amplia de Zabbix. **Perfiles** = cómo entender un equipo; **catálogo** = lo que el equipo realmente tiene;
 **políticas** = solo cómo y cuándo recolectar. Ninguna política ni configuración puede contener listas de OIDs
 o métricas por tipo de equipo. Principio general: núcleo estructurado y todo lo demás como módulos que se
-agregan sin rehacer lo existente. Queda en CLAUDE.md y ARCHITECTURE §0.
+agregan sin rehacer lo existente. Queda en las instrucciones internas del proyecto y ARCHITECTURE §0.
 **Consecuencias:** `tests/unit/test_zero_template.py` falla si un artefacto de configuración (env, compose,
 empaquetado, políticas, validaciones) contiene OIDs, si la configuración por entorno tiene campos de
 OIDs/métricas o no escalares, y —desde M4— si el esquema de políticas admite OIDs o métricas.
@@ -804,7 +804,7 @@ repo; si la MIB no está o no compila, la familia no se implementa), no se copia
   descripción de la interfaz (ADR-041). Los índices de la tabla de terminales (`entLogicalIndex`) no son los `ifIndex` de los puertos de radio, así que
   no se puede enlazar con certeza.
 **Consecuencias:** migración 0022; `ZTNMS_MODULES` no cambia (sin módulo nuevo); nodo ficticio `.23` en el lab (hay que reiniciar `zt-lab-snmpsim` para
-cargarlo); `HUAWEI-ENTITY-EXTENT-MIB` **sí compila** con el parche de símbolos duplicados del importador (la nota de CLAUDE.md que decía lo contrario
+cargarlo); `HUAWEI-ENTITY-EXTENT-MIB` **sí compila** con el parche de símbolos duplicados del importador (la nota de las instrucciones internas del proyecto que decía lo contrario
 estaba desactualizada). El criterio de «terminado» de 11.x se cumple **a medias**: potencia en el TN real y modulación solo en el nodo ficticio; **BER no**.
 La capa de transporte no se vio en un navegador (sin navegador en la VM); se verificó en el JSON del grafo, el HTML y los tests.
 
@@ -993,7 +993,7 @@ Mismo criterio que ATN: solo rellena un tipo vacío, marcado `auto`, y nunca pis
 - **D3 (hecha):** `core/impact.py` + pantalla «Impacto si cae» (`/m/topology/impact/{id}`, enlace desde la ficha del nodo) y `/api/v1/topology/impact/{id}`; solo lectura, sin migración ni dependencia nueva (recorrido por anchura propio, sin `networkx`). Usa **solo los enlaces LLDP activos** entre nodos de zt-nms (los inferidos por descripción, los de transporte y el grafo externo quedan fuera; un enlace «perdido» no cuenta como ruta alterna). **Aislado** = tenía camino a la referencia y sin el nodo ya no. Referencia = los nodos PE con enlaces (rol o tipo PE); sin PE usables, el grupo conectado más grande, y la pantalla lo dice; sin enlaces conocidos no se calcula nada. Lista los nodos aislados agrupados por POP, los que pierden un vecino pero siguen conectados, cuántos nodos no se pueden juzgar (sin enlaces) y cuántos ya estaban sin camino. **Límite:** un enlace que LLDP no descubrió no existe para el cálculo, así que puede exagerar el impacto. El impacto de un enlace de transporte espera datos reales del grafo.
 
 ## ADR-049 · 2026-11-16 · aceptada · Auditoría de arquitectura: lecturas parciales, carriles CLI/SNMP y cobertura real
-Origen: `docs/zt-nms-auditoria-para-claude.zip` (commit auditado `2c4771d`). Se verificó cada hallazgo contra el código; aquí lo aplicado. Todo sigue siendo zero-template: nada de esto añade listas de OIDs ni métricas por modelo.
+Origen: una auditoría externa (commit auditado `2c4771d`). Se verificó cada hallazgo contra el código; aquí lo aplicado. Todo sigue siendo zero-template: nada de esto añade listas de OIDs ni métricas por modelo.
 - **#7 Resultados parciales SNMP:** `snmp_reader` lee por PDU y ya no descarta lo leído si una posterior falla. Se separa la **evidencia de que el nodo respondió** (alguna PDU contestada: `Reading.ok`) del **error de cada ítem** (`item_errors`: «lectura interrumpida: …» o el error del equipo). Un `error-status`/respuesta mal formada solo pierde su PDU y se sigue; un timeout o rechazo detiene la ronda. Sin ninguna PDU contestada sigue siendo «sin respuesta».
 - **#3 Carriles CLI y SNMP:** un trabajo CLI ya no toma el semáforo compartido `poller_max_inflight` (solo el carril SNMP lo usa); espera su cupo CLI un máximo de `ZTNMS_POLLER_CLI_WAIT_S` (60 s) y, si no lo logra, queda como **error propio del ítem** («cola CLI llena»). La cola CLI por tick se acota a 2 × `ZTNMS_POLLER_CLI_SESSIONS`. `cli.service.run_commands` se divide en `prepare` (BD: valida claves y parámetros, resuelve credenciales) y `execute` (red, sin BD); el poller cierra su sesión de PostgreSQL antes de contactar al equipo. **Pendiente explícito:** las expresiones regulares configurables siguen acotadas solo por forma (largo ≤ 200, sin repeticiones anidadas ni referencias) y por el tamaño de la salida (≤ 200 000 caracteres); **el tiempo de evaluación NO está acotado** (el motor `re` no se puede interrumpir ni sacar del bucle sin un subproceso o la librería `regex`; decisión pendiente).
 - **#5 Cobertura real (`core/coverage.py`):** el layout esperado de shards sale de los propios ciclos (`poller_cycle.shard`, mayor `total` del último día) y un shard está vivo si reportó en los últimos 5 min; el nodo pertenece al shard `id % total`. Un shard sano **ya no oculta** a uno caído (antes bastaba cualquier ciclo reciente) y un nodo con **solo ítems CLI no cuenta** como cubierto por el poller SNMP: el chequeo alternativo sigue cubriendo ambos. La interfaz distingue **recolector caído**, **sin respuesta** (equipo), **lectura vencida** (más de 3 intervalos desde la última lectura válida, mínimo 10 min), **sin lectura válida aún** (no se pudo verificar) y **solo ítems CLI**; se ve en la lista de nodos, en el estado actual del nodo y en `/api/v1/system/health` (`coverage`; 503 si un shard no reporta). Sin migración.
@@ -1561,7 +1561,7 @@ alguna adyacencia es multiárea. Reglas de OSPF: una ruta **intra-área gana sie
 más barata; una interárea va área de origen → backbone (0.0.0.0) → área de destino y solo cruza áreas en un ABR (Dijkstra
 por capas). Trazado de LSP: biblioteca (`topology/lsp.py`) sobre una captura de LFIB, con las causas de corte
 (entrada ausente, bucle, salto desconocido). **Sin pantalla ni API:** no hay datos reales con los que validar su uso;
-queda como biblioteca probada. **BGP y VRF: no construidos** (ver `BLOQUEOS.md`).
+queda como biblioteca probada. **BGP y VRF: no construidos**.
 
 **M14.** Sin decidir el origen se construyó lo común: (1) lectura **por API** de Zabbix (`host.get`, `item.get`, token de
 API, Zabbix 6.4+) y PRTG (`table.json`, apitoken) que devuelve la forma del export guardado y pasa por el mismo `parse`;
@@ -1775,7 +1775,7 @@ Inicio y el chat usan `alerting/condition.py`, con las mismas reglas, frescura y
 **condición técnica** (sigue baja, empeoró, mejoró pero sigue baja, se recuperó, no se puede saber desde…), **tendencia** (frente a la
 lectura anterior y a la apertura) y **atención** del operador. Una alarma cerrada por otro motivo se dice que **no consta** recuperada.
 
-> La revisión (`REVISION-ADR-090.md`) halló casos que incumplían esta decisión; ADR-091 los corrige y la precisa.
+> La revisión halló casos que incumplían esta decisión; ADR-091 los corrige y la precisa.
 
 Quedan abiertas **por diseño** (se dice en pantalla cuando corresponde): ítem sin ninguna regla vigente; nodo sin monitorear; regla de
 trap sin trap de recuperación, desactivada o borrada; incidente de loop «insuficiente» (hubo pérdida de traps); clave SSH cambiada
@@ -1783,7 +1783,7 @@ hasta que se acepte; alarmas que el evaluador no abrió (clave distinta de la de
 
 ## ADR-091 · 2026-11-29 · en desarrollo · Motivo de cierre efectivo, orden e identidad del linkDown y texto de la óptica
 
-Corrige los hallazgos 1 a 7 de `REVISION-ADR-090.md` y precisa ADR-090. Sin migración.
+Corrige los hallazgos 1 a 7 del informe de revisión y precisa ADR-090. Sin migración.
 
 1. **«Recuperación confirmada por sondeo»** es el único motivo que afirma una recuperación: una lectura válida (o la respuesta del
    nodo) que cumple el criterio **que sostenía la alarma**. Ese criterio (reglas del mismo sentido y sus límites) se guarda en la
@@ -2096,7 +2096,7 @@ las reglas de una política ya asociada, el autor de la asociación no cambia: l
 
 Cada módulo declara `selfcheck` en su manifiesto (`modules/<nombre>/selfcheck.py`) y reporta: prueba propia y barata,
 dependencias, último éxito y última falla de lo que **ya registra**, y límites conocidos (texto corto con referencia a
-`docs/BLOQUEOS.md`, que no viaja en la imagen). Se consulta en Sistema → «Estado por módulo» y en
+la lista de pendientes de datos reales, que no viaja en la imagen). Se consulta en Sistema → «Estado por módulo» y en
 `GET /api/v1/system/health/modules` (503 si alguno falla).
 
 - La consulta normal **no abre conexiones**. «Probar ahora» (`POST`, con CSRF, permiso `selfhealth.probe`: operador) pregunta a
@@ -2337,7 +2337,7 @@ de ADR-112 (C112-02 a 04) se cierran en el mismo cambio.
 
 **Límites:** el umbral es fijo (48 h) y no distingue un trabajo pausado a propósito; un fragmento vacío que nadie borró también
 cuenta; el costo de consultar los fragmentos cada minuto no se midió en una base con muchísimos fragmentos. Revisión de Codex:
-HANDOFF (rondas 1 y 2: producción no; ronda 3 pendiente de dictamen). Anotados sin corregir: R2-06 (dos recolectores podrían pisar
+Revisión externa (rondas 1 y 2: producción no; ronda 3 pendiente de dictamen). Anotados sin corregir: R2-06 (dos recolectores podrían pisar
 `job_first_seen`) y R2-08 (la prueba de «menos infinito» no aísla el trabajo afectado).
 
 **Adenda ADR-115 (ronda 3, 2026-12-22):** los plazos de las políticas se comparan como texto de intervalo (PostgreSQL

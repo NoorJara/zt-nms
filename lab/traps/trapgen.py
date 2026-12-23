@@ -45,7 +45,7 @@ ALLOWED_NETS = (
 
 
 def check_target(host: str) -> str:
-    """Refuse anything that is not the laboratory (CLAUDE.md network rule)."""
+    """Refuse anything that is not the laboratory (laboratory-only network rule)."""
     ip = ipaddress.ip_address(socket.gethostbyname(host))
     if not any(ip in net for net in ALLOWED_NETS):
         raise SystemExit(f"refused: {ip} is not a laboratory address")

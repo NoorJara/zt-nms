@@ -1,19 +1,19 @@
 # Estado de los hitos de zt-nms (M0–M18)
 
-Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `HANDOFF.md`, `DECISIONS.md` (ADR-042, 043,
-081, 082 y sus adendas) y `BLOQUEOS.md`. Si algo difiere, mandan esos documentos.
+Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, el registro interno de desarrollo, `DECISIONS.md` (ADR-042, 043,
+081, 082 y sus adendas) y la lista de pendientes de datos reales. Si algo difiere, mandan esos documentos.
 
 **Porcentajes vigentes (2026-12-08): `ROADMAP.md`, «Estado vigente».**
 
 ## Resumen general
 
-- **En desarrollo, para revisión (2026-11-30, `82bbc27`):** corregidos A a D de `REVISION-ADR-091.md`; `make test` 1449 pasadas y recorrido en verde; sin versión.
-- **Antes (2026-11-29, ADR-091, `54b580b`):** corregidos los hallazgos 1 a 7 de `REVISION-ADR-090.md`.
-- **Antes (2026-11-28, ADR-090, `9caf10a`):** M5/M15, ciclo de apertura, reevaluación y recuperación de alarmas; `make test` y recorrido aislado en verde; sin versión (`HANDOFF.md`).
+- **En desarrollo, para revisión (2026-11-30, `82bbc27`):** corregidos A a D del informe de revisión; `make test` 1449 pasadas y recorrido en verde; sin versión.
+- **Antes (2026-11-29, ADR-091, `54b580b`):** corregidos los hallazgos 1 a 7 del informe de revisión.
+- **Antes (2026-11-28, ADR-090, `9caf10a`):** M5/M15, ciclo de apertura, reevaluación y recuperación de alarmas; `make test` y recorrido aislado en verde; sin versión.
 - **Certificada (2026-11-28):** `v0.18.0` (`4549364`), traps con MIB, «por qué se abrió» y «Revisa primero» (ADR-086/087); bundle SHA-256 `b97e8a66…fe76`; suite, instalación limpia, actualización desde 0.17.0 y retorno, proxy, dirección de gestión y caso MAC flapping desde Inicio en verde; **candidato para revisión, sin desplegar**.
-- **Antes (2026-11-27, ADR-086), ahora incluido en `v0.18.0`:** traps explicados con las MIB cargadas, regla desde el trap, «por qué se abrió» y diagnóstico de la alarma de trap con sus fuentes; verificado en laboratorio, **sin versión** (`HANDOFF.md`).
+- **Antes (2026-11-27, ADR-086), ahora incluido en `v0.18.0`:** traps explicados con las MIB cargadas, regla desde el trap, «por qué se abrió» y diagnóstico de la alarma de trap con sus fuentes; verificado en laboratorio, **sin versión**.
 - **Certificada (2026-11-27):** `v0.17.0` (`c302507`), con el diagnóstico de la alerta con documentación citada en el chat de Inicio (ADR-085, M15), aceptado por el usuario en dev; bundle SHA-256 `765280f7…1c0a`; instalación limpia, actualización desde 0.16.0 y desde 0.15.4 con sus retornos, y diagnóstico en la instalación del bundle en verde; **sin desplegar**; sin documentos reales probados.
-- **Certificada (2026-11-27):** `v0.16.0` (`ba8f3ca`), bundle SHA-256 `b125385d…47c9`; instalación limpia, actualización desde 0.15.4 y retorno a 0.15.4 en verde; **sin desplegar**, se conserva como referencia. Detalle en `HANDOFF.md`.
+- **Certificada (2026-11-27):** `v0.16.0` (`ba8f3ca`), bundle SHA-256 `b125385d…47c9`; instalación limpia, actualización desde 0.15.4 y retorno a 0.15.4 en verde; **sin desplegar**, se conserva como referencia. Detalle en el registro interno de desarrollo.
 - **Aceptación (2026-11-27):** el usuario aceptó la demo **ronda4** (`zt-nms:ronda4-472e247`, sin tag ni bundle).
 - **Aceptación (2026-11-26):** el usuario aceptó `v0.15.4` para la POC tras revisar la demo. Fuera de la POC: PRTG; Zabbix opcional; M11 en pausa.
 - **Versión vigente:** `v0.15.4` (clave del asistente por destino efectivo y log de ntfy con código HTTP; PRTG queda fuera de la POC y su hallazgo pendiente; ADR-082, adenda final). Bundle `v0.15.4`: SHA-256 `86939e58c8d5f3b013a8f439b5e13bdd65edb1530d0ab49901167bcf30652947`; instalación limpia y actualización desde 0.15.3 PASS; desplegada en dev y demo con la imagen del propio bundle. Antes: `v0.15.3` (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y fija la conexión a ella; hallazgo alto de la revisión de Antigravity). Bundle `v0.15.3`: SHA-256 `4d9de853713419b1656167fc1bfb269b5646aca4d52a21e18c125227ec79920c`; instalación limpia y actualización desde 0.15.2 y 0.14.0 PASS; dev y demo ejecutan la imagen del propio bundle. Antes: `v0.15.2` (las llamadas salientes con credencial —Zabbix/PRTG, motor del asistente y ntfy— no siguen redirecciones; ADR-082, adendas finales). `v0.15.0` y `v0.15.1` (certificadas) conservan el defecto en lo que no corrigieron. Bundle `v0.15.1`: SHA-256 `d7e216fb…2b27dc`. Bundle `v0.15.2`: SHA-256 `24c21b9f42c42438e3d659551bf376b33efdfe73deb26acb9e16046e1cb9ca80`; instalación limpia y actualización desde 0.15.1 y 0.14.0 PASS; dev y demo desplegados con ella. `v0.14.0` queda intacto sobre `730c19e` (su bundle tiene
@@ -25,7 +25,7 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, `
   interrupción abrupta durante la restauración.
 - **Entornos:** dev (:8480) y demo (:8496) con lo más reciente.
 - **Lo que depende de datos tuyos** (M12, M13, M14, M17, M18, validación de M15 con datos reales (dentro de tu red), alcance de M7b): ver
-  [BLOQUEOS.md](BLOQUEOS.md).
+  la lista de pendientes de datos reales.
 
 | Hito | Estado |
 |---|---|
@@ -71,7 +71,7 @@ Chat de alarmas filtrado por tipo, alcance, estado y ventana (cero verificado, d
 panel único; reglas de traps del operador con vista previa, activación auditada, alarma con evidencia, recuperación y preguntas desde el
 chat. Amplía M5 (alertas y traps), M15 (asistente) y deja M17 dentro de «Eventos y reglas de traps». Probado con fixtures sintéticos y,
 en solo lectura, contra los datos de la demo (LLDP). **No probado con equipos ni traps reales** (faltan OID Huawei con capturas
-autorizadas). Migración 0038. Sin versión ni bundle. **Desplegada en la demo el 2026-11-27 con sus datos conservados** (detalle y vuelta atrás en HANDOFF). La demo no tiene traps: la
+autorizadas). Migración 0038. Sin versión ni bundle. **Desplegada en la demo el 2026-11-27 con sus datos conservados**. La demo no tiene traps: la
 validación con traps reales sigue pendiente.
 `make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
 

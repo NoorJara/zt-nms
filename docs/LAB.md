@@ -46,7 +46,7 @@ Las pruebas del proyecto usan datos sintéticos con la misma forma. Donde otro d
 
 ## Walks de equipos reales (solo dentro de la red del operador)
 > **No compartir.** El walk y todo lo que sale de él, **también anonimizado**, se queda en la red del operador. El
-> anonimizador deja pasar nombres de clientes y circuitos, vecinos, datos LLDP e IPv6, aunque termine en 0 (HANDOFF).
+> anonimizador deja pasar nombres de clientes y circuitos, vecinos, datos LLDP e IPv6, aunque termine en 0.
 > Lo único pensado para salir es el **resumen sin valores** (`tools/summarize_walk.py`), y el operador lo lee antes.
 
 Herramientas en `tools/` (prioridad Huawei ATN/CX, que no tienen grabación pública). `collect_walk.sh` solo necesita
@@ -295,7 +295,7 @@ Cisco Catalyst 8000v / XRd / CML requieren licencia o registro. Fuera del alcanc
 `tesseract-ocr`, `tesseract-ocr-eng`, `tesseract-ocr-spa` (OCR) y `p7zip-full` (solo para evaluar `.chm` a
 mano; la imagen usa el paquete `7zip` de Debian). Sin Tesseract los tests de OCR se saltan con el motivo.
 
-**MIBs de la referencia LibreNMS** (MIBs de fabricantes/IETF, no código de LibreNMS; CLAUDE.md): cuando existe
+**MIBs de la referencia LibreNMS** (MIBs de fabricantes/IETF, no código de LibreNMS): cuando existe
 `lab/reference/librenms/mibs`, `make up` agrega `docker-compose.mibref.yml`, que la ofrece como carpeta de
 importación `librenms-reference/` en *MIBs → Importar MIBs → Desde una carpeta del servidor*. Prioridad para
 la instancia de desarrollo: `huawei`, luego estándar, `cisco`, `raisecom`, `ericsson`; `LLDP-MIB` está en la
@@ -464,7 +464,7 @@ No use el puerto 8480 para cargar datos de este ejercicio.
 
 | Escenario | Esperado | Evidencia | Pendiente |
 |---|---|---|---|
-| M1/M6 · Alta, SNMP y acceso CLI | Alta manual, perfil guardado o nuevo, clave SSH pendiente, rechazo con perfil incorrecto | Chromium anterior, [alta manual](HANDOFF.md#alta-manual-con-acceso-sshtelnet) y [matriz NOC](HANDOFF.md#bloque-visual-noc-y-recorrido-integrado) | Para SNMP silencioso, usar `172.31.10.118` o un perfil v2c con comunidad incorrecta. Para identidad cambiada, usar el escenario aislado `ssh`. |
+| M1/M6 · Alta, SNMP y acceso CLI | Alta manual, perfil guardado o nuevo, clave SSH pendiente, rechazo con perfil incorrecto | Chromium anterior, alta manual y matriz NOC | Para SNMP silencioso, usar `172.31.10.118` o un perfil v2c con comunidad incorrecta. Para identidad cambiada, usar el escenario aislado `ssh`. |
 | M8 · Importación y actualización | Repetir Excel/CSV por IP sin duplicar. Actualizar solo los campos seleccionados y conservar identidad. | Matriz NOC y ADR-073 | Ejecutar el recorrido manual en el nuevo puerto. |
 | M3/M10 · Discovery y selección | Completo, parcial, fallido y primera muestra posterior a activación. Reintento sin nuevos ítems. | Recorridos anteriores `diagnostics`, `workflow` y topología | El parcial reproducible usa el límite de 12 PDUs en la base temporal del verificador. |
 | M4/M5/M7 · Grafo, alertas y recuperación | 7 enlaces, 5 recíprocos y 2 unilaterales, 1 nodo aislado. L2 DOWN/UP actualiza muestras, alertas y vecinos sin duplicarlos. | Recorrido L2 anterior, con muestras y alertas del simulador | Ensayar solo con el simulador reservado. Registrar aparte un trap UDP de equipo real. |

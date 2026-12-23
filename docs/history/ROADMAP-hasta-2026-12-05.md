@@ -7,7 +7,7 @@ Historia; manda [ROADMAP.md](../ROADMAP.md).
 | Estado | Qué |
 |---|---|
 | Demostrado con simuladores | Alta «descubrir y elegir después», nombre manual, resultado en el catálogo, confirmación, primera muestra, política elegida, lote mixto, conservación al redescubrir |
-| **No aprobado** | Codex no aprueba; Antigravity con observaciones en laboratorio (HANDOFF) |
+| **No aprobado** | Codex no aprueba; Antigravity con observaciones en laboratorio |
 | **Pendiente** | Catálogos grandes (límite de 1000 campos), políticas heredadas junto a la elegida, activaciones de un paso en la ficha, caminos del lote; selector de episodio; hostname/FQDN |
 | En espera | Revisión visual del usuario; decisión sobre qué corregir; sin candidata nueva |
 
@@ -16,14 +16,14 @@ Historia; manda [ROADMAP.md](../ROADMAP.md).
 | Estado | Qué |
 |---|---|
 | Comprobado desde el paquete, con simuladores | Instalación, actualización desde 0.18.0, alta por IP → primera muestra, confirmación en el chat |
-| Aceptado por el usuario para la PoC | Limitaciones de las consultas históricas ([guía](../POC-0.19.0-rc.2.md)); Codex no cerró, Antigravity sí |
+| Aceptado por el usuario para la PoC | Limitaciones de las consultas históricas (guía); Codex no cerró, Antigravity sí |
 | En curso | Revisión web del usuario |
 | **Pendiente** | **Selector explícito de episodio** en las consultas históricas; alta por hostname/FQDN; salto anterior por LLDP o descripción |
 | Sin validar en terreno | Equipos y servidores de consola reales (no aprobada) |
 
 ## Preguntas históricas del chat (2026-12-04, `3c7e426`)
 
-Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance de solo lectura (HANDOFF); Codex no cierra:
+Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance de solo lectura; Codex no cierra:
 **0.19.0-rc.2 sin generar**, a la espera de la decisión del usuario.
 
 ## Confirmación explícita desde el chat (2026-12-04, `2b995ec`, ADR-105)
@@ -40,7 +40,7 @@ Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance d
 | Estado | Qué |
 |---|---|
 | Comprobado con simuladores | A seleccionado y «Diagnostica B ahora»: cambio, confirmación y solo la línea de B; consultas históricas sin sesiones |
-| **Abierto** | Codex no cierra el defecto (HANDOFF); **0.19.0-rc.2 no generada**; falta la decisión sobre confirmar siempre con un clic |
+| **Abierto** | Codex no cierra el defecto; **0.19.0-rc.2 no generada**; falta la decisión sobre confirmar siempre con un clic |
 | Sin validar en terreno | Todo lo anterior: no hay equipos ni servidores de consola reales |
 | Pendiente funcional | Alta por hostname/FQDN; diagnóstico por vías alternativas, con revisión del puerto vecino por LLDP o descripción (salto anterior) |
 | Motor | «Reglas» sigue por defecto en la PoC; los resultados de OTel quedan como experimento |
@@ -54,12 +54,12 @@ Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance d
 | Pendiente con equipos reales (**no aprobada**) | Hallazgo del chat que diagnostica el nodo del contexto, credencial SAFE antes de verificar, fabricantes, consola y traps reales |
 | Pendiente funcional | **Alta por hostname/FQDN** (hoy solo IP) |
 
-Detalle: [POC-0.19.0-rc.1.md](../POC-0.19.0-rc.1.md).
+Detalle: guía de la candidata rc.1 (no publicada).
 
 ## Estado vigente (2026-12-03)
 
 **Último cierre (`d1f97d7`):** suite 1627 pasadas, 0 fallidas; Codex y Antigravity aprueban con observaciones los cuatro
-pendientes de `a08c0ab` ([HANDOFF](../HANDOFF.md)). **Primer enlace de la revisión visual:**
+pendientes de `a08c0ab`. **Primer enlace de la revisión visual:**
 `http://192.168.1.10:8497/m/discovery/nodes/new`.
 
 Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
@@ -103,7 +103,7 @@ Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
    antepone a la pregunta; detección por patrones. Cierre: prueba por cada camino con una instrucción sintética.
 9. **Permisos y pruebas (bajas):** `core.inventory.view` en seguimiento del chat y `topology_neighbors`; `mibdb.view` en
    `mib_lookup`; A105-03 y AG104-03 sin prueba propia. Los cuatro pendientes de `a08c0ab` quedaron cerrados en `d1f97d7`.
-Lo que depende de datos reales sigue en [BLOQUEOS.md](../BLOQUEOS.md). Las ideas futuras permanecen en el backlog de este
+Lo que depende de datos reales sigue en la lista de pendientes de datos reales. Las ideas futuras permanecen en el backlog de este
 documento (M13 evolución, M12 SQL, M18, navegación).
 
 ## Siguiente hito: revisión web

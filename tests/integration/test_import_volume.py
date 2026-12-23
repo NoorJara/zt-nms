@@ -1,6 +1,6 @@
 """M8/D4: volume. 500, 1,000 and 10,000 synthetic rows through the whole import (read, stage, map
 and preview, create) with time and memory measured; the figures are printed (``pytest -s``) and
-recorded in docs/bench/import-m8.md. Synthetic data only (198.18.0.0/16 and made-up mnemonics)."""
+recorded in the benchmark notes. Synthetic data only (198.18.0.0/16 and made-up mnemonics)."""
 
 import asyncio
 import io

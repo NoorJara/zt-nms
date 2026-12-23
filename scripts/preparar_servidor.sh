@@ -111,5 +111,5 @@ cat <<'EOF'
 Listo. Siguientes pasos:
   1. Cierra sesión y vuelve a entrar (para nofile=65535 y el PATH de ~/.local/bin)
   2. cd ~/zt-nms && git init && git add -A && git commit -m "kit de arranque"
-  3. claude      # dentro del repo; lee CLAUDE.md y parte por el hito M0 de docs/ROADMAP.md
+  3. claude      # dentro del repo; lee las instrucciones del proyecto y parte por el hito M0 de docs/ROADMAP.md
 EOF

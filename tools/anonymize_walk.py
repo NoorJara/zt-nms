@@ -3,7 +3,7 @@
 
 WARNING: the output is NOT safe to send outside the operator's network, not even with exit code 0:
 customer and circuit names, neighbours, LLDP data, IPv6 and other data can survive (see
-docs/HANDOFF.md). To share the structure of the Huawei tables use tools/summarize_walk.py.
+the internal notes). To share the structure of the Huawei tables use tools/summarize_walk.py.
 
 Python 3 standard library only (runs on a server without internet).
 

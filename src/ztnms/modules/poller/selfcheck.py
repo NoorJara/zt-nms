@@ -39,5 +39,5 @@ async def check(ctx: Context) -> Report:
         last_ok=last_ok,
         last_failure=bad,
         failure=f"{failing} ítems con error de lectura" if failing else "",
-        limits=("Benchmark de 1 h con 50 nodos pendiente (docs/bench/poller-m6.md)",),
+        limits=("Benchmark de 1 h con 50 nodos pendiente",),
     )

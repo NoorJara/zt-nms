@@ -87,26 +87,25 @@ Las secciones siguientes son historia; si difieren de esta, manda esta.
 `:8501` sirve `e1009ff`; suite **1734 pasadas, 0 fallidas**. ADR-107 (quién autorizó cada política) y ADR-108 (Sistema → «Estado
 por módulo») implementados. **Codex sobre `eedc3d8`: laboratorio con observaciones; equipos reales no aprobada.** Abiertos los
 más graves: reglas de una carga «elegir después» que se aplican sin autor al redescubrir; política preasociada que se activa al
-elegir otra; secreto de Neo4j hacia un destino cambiado desde «Probar ahora» (detalle en HANDOFF).
+elegir otra; secreto de Neo4j hacia un destino cambiado desde «Probar ahora».
 
 ### Propiedad solo de la carga (2026-12-07, `41e5f6f`, sin migración)
 
 Decisión del usuario: la propiedad cubre la carga y su revisión; el inventario es compartido. `:8501` sirve `41e5f6f`; suite
 **1728 pasadas, 0 fallidas**. **Codex: laboratorio con observaciones; equipos reales no aprobada**: quedan casos que exigen datos
-anómalos o anteriores al cambio (0 encontrados en dev y `:8501`; detalle en HANDOFF). Sigue abierta la auditoría de quién
+anómalos o anteriores al cambio (0 encontrados en dev y `:8501`). Sigue abierta la auditoría de quién
 autorizó la política.
 
 ### Propiedad de los lotes (2026-12-07, `c5af199`, sin migración)
 
 `:8501` sirve `c5af199`. Suite **1727 pasadas, 0 fallidas**. **Codex: laboratorio con observaciones; equipos reales no aprobada.**
 La propiedad quedó cerrada en las rutas de revisión, OID y alcance «lote», pero no en: lotes sin dueño, alcance «lote» vacío,
-nodos ajenos en la prueba OID e importaciones heredadas. Queda por decidir si la propiedad se extiende a nodos y políticas
-(detalle en HANDOFF). Sigue abierta la auditoría de quién autorizó la política.
+nodos ajenos en la prueba OID e importaciones heredadas. Queda por decidir si la propiedad se extiende a nodos y políticas. Sigue abierta la auditoría de quién autorizó la política.
 
 ### Regla de revisión y seguridad de `a514177` (2026-12-07)
 
 **Desde hoy revisan solo Claude Code (implementa y prueba) y Codex (funcionalidad y seguridad); Antigravity está retirado**
-(ADR-106, `CLAUDE.md`, `AGENTS.md`; script `scripts/revision_codex.sh`). **Seguridad de `a514177` por Codex: laboratorio con
+(ADR-106; script `scripts/revision_codex.sh`). **Seguridad de `a514177` por Codex: laboratorio con
 observaciones; equipos reales no aprobada** (`dist/proofs/ux/lote2/seguridad/codex-informe.md`). Suite 1726/0 y dictamen funcional
 sin cambios. Hallazgos, sin corregir:
 
@@ -199,7 +198,7 @@ redescubrir, política elegida y lote mixto.
 
 - Para aceptar la pantalla: solo tu revisión visual.
 - Para generar otra candidata: la regresión del lote (H-01) y el resto del grupo A; el límite de campos ya está corregido (grupo B, con tres observaciones).
-- Para equipos reales: grupos A–D, autorización tuya y datos de terreno ([BLOQUEOS.md](BLOQUEOS.md)).
+- Para equipos reales: grupos A–D, autorización tuya y datos de terreno (la lista de pendientes de datos reales).
 
 **Orden de los próximos hitos** (propuesta; cada uno espera tu aprobación)
 
@@ -252,7 +251,7 @@ desde el reinicio de la VM del 2026-12-05: lo comprobado allí no se puede abrir
 | Descubrimiento y catálogo | Identificar y ver instancias, completo o parcial | `:8501/inventory/nodes/8/catalog` | Selección entre 100 interfaces sin demostrar (se vio 64 ítems de interfaz); sin paginación | Prueba por fabricante y con un equipo grande dentro de la red del operador (sin entregar walks) |
 | Selección y primeras muestras | Elegir, confirmar y ver valor y hora | El mismo enlace | Grupos A, B y E; «error de lectura» solo con prueba unitaria; ficha con activación de un paso | Aceptación tuya y prueba por cada camino |
 | Alarmas y traps | Reglas, estados, recuperación por evidencia, reglas de traps | `:8480` (código `88d7c87`) | ADR-090 8–10, E, F, G5–G8; canales, mantenimiento y traps v1/v3 diferidos | Prueba por hallazgo y traps reales |
-| Consola SAFE | Líneas por tres flujos, identidad antes de comandos, diagnóstico con confirmación | `:8498` (rc.2, [guía](POC-0.19.0-rc.2.md)) | Grupos C y D; SSH de consola sin ensayar | Equipo y servidor de consola reales |
+| Consola SAFE | Líneas por tres flujos, identidad antes de comandos, diagnóstico con confirmación | `:8498` (rc.2, guía) | Grupos C y D; SSH de consola sin ensayar | Equipo y servidor de consola reales |
 | Topología | LLDP por CLI, impacto de nodo, mapa de sitios | `:8480`; no recorrido en esta ronda | Parsers Raisecom sin validar y Ericsson inexistente | Vecinos reales contrastados |
 | Correlación (Neo4j, OSPF) | «Tramo probable» o «causa no determinada» | Hoy en ninguna web verificada (`:8497` detenido) | Grafo, OSPF y MPLS reales; nota de recuperación sin tramo (AG106-04) | Pares de sitios y caminos conocidos |
 | IA (asistente) | Preguntas con evidencia; diagnóstico solo tras confirmar | `:8498`; `:8480` con modelo local, código anterior | Alcance de preguntas históricas (selector de episodio); texto externo hacia el modelo | Incidente real y revisión del alcance |
@@ -262,7 +261,7 @@ desde el reinicio de la VM del 2026-12-05: lo comprobado allí no se puede abrir
 
 ### Problemas abiertos, agrupados
 
-Estáticos salvo donde se indica; detalle en [HANDOFF](HANDOFF.md). Cx = Codex, Ag = Antigravity.
+Estáticos salvo donde se indica.  Cx = Codex, Ag = Antigravity.
 
 | Grupo | Qué | Fuente |
 |---|---|---|
@@ -290,27 +289,27 @@ Estáticos salvo donde se indica; detalle en [HANDOFF](HANDOFF.md). Cx = Codex, 
 El estado funcional se refiere a los criterios del hito. Las verificaciones
 de entrega corresponden a una versión y se registran en
 [CIERRE-V1](CIERRE-V1.md). La última regresión recuperada tiene exclusiones,
-detalladas en el [HANDOFF](HANDOFF.md#4-pruebas-históricas-de-claude-code-probado-en-sesión-anterior).
+detalladas en el registro interno de desarrollo.
 
 | Hito y objetivo | Estado real | Implementado y evidencia | Qué falta para aceptar | Datos o decisión |
 |---|---|---|---|---|
 | M0 · Esqueleto y laboratorio mínimo | Terminado | Paquete, configuración, Compose, migraciones, herramientas y simuladores. Base y migraciones verificadas por readiness de desarrollo. | Cumplido en desarrollo. | Ninguna para el hito. |
-| M1 · SNMP e identificación | Terminado | Cliente async, credenciales v2c/v3, identificación por perfil y validador. Regresión y simuladores SNMP del HANDOFF. | Cumplido en laboratorio. | `sysObjectID`, modelo y versión; las variantes se validan dentro de la red del operador, sin entregar muestras. |
-| M2 · Base de MIB compilada | Terminado | Compilación, búsqueda, resolución y carga vía módulo mibdb; migración de módulo reportada en HANDOFF. | La cobertura de MIB privadas se amplía con los perfiles que las requieren. | MIB autorizadas de cada versión y sus dependencias. |
+| M1 · SNMP e identificación | Terminado | Cliente async, credenciales v2c/v3, identificación por perfil y validador. Regresión y simuladores SNMP del registro interno de desarrollo. | Cumplido en laboratorio. | `sysObjectID`, modelo y versión; las variantes se validan dentro de la red del operador, sin entregar muestras. |
+| M2 · Base de MIB compilada | Terminado | Compilación, búsqueda, resolución y carga vía módulo mibdb; migración de módulo reportada en el registro interno de desarrollo. | La cobertura de MIB privadas se amplía con los perfiles que las requieren. | MIB autorizadas de cada versión y sus dependencias. |
 | M3 · Discovery dirigido y catálogo | Terminado | Sondeo, walks presupuestados y catálogo persistente. Flujo multifamilia, timeout y discovery parcial en `70706bb`. | Cumplido en laboratorio para las tablas soportadas. | Prueba de cobertura dentro de la red del operador (las grabaciones no se entregan). |
 | M4 · Poller y series temporales | Terminado | Planificador, reservas, contadores, COPY e hypertables. Resiliencia 20/20 en `6abf61f`. | Cadencia bajo carga y escala se siguen en M16. | Ventanas de recolección y presupuesto operativo para dimensionar. |
 | M5 · Alertas y traps | Terminado | Reglas, estados, eventos, receptor v2c y decodificación. La caída y recuperación del simulador abrieron y resolvieron alertas en `6abf61f`. | La recepción de un trap de equipo real sigue pendiente para V1. | Confirmar versiones emitidas, canales y alcance M7b. |
-| M6 · UI de operación | Terminado | Alta, catálogo, alertas, eventos, login y validación SNMP. Recorridos Chromium en HANDOFF. | Quedan mejoras de legibilidad y lotes. El ensayo de cadencia de una hora quedó por debajo del objetivo. | Tamaño representativo de lotes y criterio de capacidad de V1. |
+| M6 · UI de operación | Terminado | Alta, catálogo, alertas, eventos, login y validación SNMP. Recorridos Chromium en el registro interno de desarrollo. | Quedan mejoras de legibilidad y lotes. El ensayo de cadencia de una hora quedó por debajo del objetivo. | Tamaño representativo de lotes y criterio de capacidad de V1. |
 | M7 · Topología, laboratorio y bundle | Terminado | LLDP por CLI y topología. Laboratorio interconectado `da7e521`; instalación y actualización histórica del bundle 0.12.0. | RC.2 aceptado como base limpia del piloto. Faltan candidato operativo y certificación histórica. | Alcance, destino y origen de actualización. |
-| M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en `2781eb9` y mejoras en `9996362`. [Volumen histórico](bench/import-m8.md) de 1.000 y 10.000 filas sin discovery. | Importación y asignación a escala de 500 verificadas. La última regresión completa recuperada excluyó el test de volumen. | Reglas de formación de nombres y sitios, con ejemplos inventados; los reales se prueban dentro de la red. |
+| M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en `2781eb9` y mejoras en `9996362`. Volumen histórico de 1.000 y 10.000 filas sin discovery. | Importación y asignación a escala de 500 verificadas. La última regresión completa recuperada excluyó el test de volumen. | Reglas de formación de nombres y sitios, con ejemplos inventados; los reales se prueban dentro de la red. |
 | M9 · Salud del NMS | Parcial | Nodo interno, métricas y alerta de atraso `939a43c`. v0.10.0 se cerró con excepciones. | Volcado concurrente corregido en `68dcf10`. Recursos por contenedor y profundidad de NOTIFY quedaron fuera. | Excepciones cerradas el 2026-11-25 (ADR-042, adenda): cola NOTIFY medida; recursos por contenedor, excepción permanente. Nada pendiente de tu parte salvo objetar la decisión. |
 | M10 · Discovery por perfil y selección masiva | Parcial (alcance V1 reducido, ADR-043) | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB de Huawei y resumen sin valores (el walk no se entrega); confirmar alcance original o reducido. | **2026-11-25:** recomendación por flota hecha; ARP/MAC, QoS y LSDB fuera de la V1; las 7 tablas Huawei se resuelven desde el texto de la MIB (`make profiles-check`); falta verificarlas con un equipo real.
 | M11 · Perfiles de transporte | En pausa por decisión de alcance | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB de transporte y forma de las tablas sin valores (sin walks ni muestras del equipo); decidir familias de la primera entrega. |
 | M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
-| M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. OSPF dirigido con caminos alternativos e impacto por una adyacencia, más dependencias Neo4j por tramo, verificado con fixtures. | Verificar OSPF con datos reales, agregar soporte interárea y validar LSP, impacto de servicio combinado y redundancia. | Contraste de MPLS y del grafo TX con rutas conocidas dentro de la red (sin entregar datos); depende de M12. | **2026-11-25:** OSPF interárea y trazado de LSP hechos contra fixtures (ADR-082); BGP/VRF no construidos; ver `BLOQUEOS.md`.
-| M14 · Migración Zabbix/PRTG | Parcial | Importadores offline con vista previa, conflictos y resultados por fila. | Activación equivalente de monitoreo y paridad con 100 hosts. | Prueba de importación dentro de la red (la exportación no se entrega) y reglas de equivalencia de ítems, unidades y condiciones. | **2026-11-25:** lectura por API de Zabbix y PRTG, tablas `legacy_*`, equivalencia por OID y activación (ADR-082); falta la prueba con 100 hosts reales y la elección del origen; ver `BLOQUEOS.md`.
+| M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. OSPF dirigido con caminos alternativos e impacto por una adyacencia, más dependencias Neo4j por tramo, verificado con fixtures. | Verificar OSPF con datos reales, agregar soporte interárea y validar LSP, impacto de servicio combinado y redundancia. | Contraste de MPLS y del grafo TX con rutas conocidas dentro de la red (sin entregar datos); depende de M12. | **2026-11-25:** OSPF interárea y trazado de LSP hechos contra fixtures (ADR-082); BGP/VRF no construidos; ver la lista de pendientes de datos reales.
+| M14 · Migración Zabbix/PRTG | Parcial | Importadores offline con vista previa, conflictos y resultados por fila. | Activación equivalente de monitoreo y paridad con 100 hosts. | Prueba de importación dentro de la red (la exportación no se entrega) y reglas de equivalencia de ítems, unidades y condiciones. | **2026-11-25:** lectura por API de Zabbix y PRTG, tablas `legacy_*`, equivalencia por OID y activación (ADR-082); falta la prueba con 100 hosts reales y la elección del origen; ver la lista de pendientes de datos reales.
 | M15 · Anomalías, RAG y agente | Local implementado y desplegado (dev y demo); agente con modelo real (Ollama `llama3.1:8b`) en ambos | Anomalías explicables, recuperación con citas y asistente operacional de solo lectura con herramientas cerradas, evidencia verificada, permisos, auditoría y vista en Chromium (ADR-079); agente con modelo sobre un servidor MCP de solo lectura, selector de motor, guard de afirmaciones contra la evidencia y hilos configurables (ADR-081); motor elegido desde la web (Ollama o API de Anthropic, clave cifrada, reglas si falla; adenda ADR-081, migración 0036, desplegado en dev y demo). | Evaluación con corpus y eventos reales, dentro de la red y con modelo local; herramienta de documentos en MCP; MPLS sin datos; API de Anthropic sin probar contra el servicio real; el módulo `ai` no está en el `ZTNMS_MODULES` de fábrica y no se probó dentro del bundle. Tag `v0.14.0`: instalación limpia y actualización desde `0.13.0-rc.2` certificadas (2026-11-25), sin certificar desde 0.12.0. | Evaluación con corpus y eventos dentro de la red (no se entregan), backend y presupuesto. | **2026-11-25:** herramientas MCP de documentos, MIB y eventos, detectores adicionales de anomalías, resumen proactivo de inicio, `ai` en la lista de fábrica y motor configurable desde la web (ADR-081, adendas); falta validación con corpus real y probar la API de Anthropic en vivo.
-| M16 · Escala de 1.000 nodos | **Cerrado a 50 destinos / 60 min (2026-11-24).** Escala de 1.000 y la prueba de 24 h pendientes | Pool, COPY, compresión/retención, sharding, corrección del acumulador y medición separada de espera, lectura y persistencia. [Ensayo escalonado de 8/25/50](bench/poller-m6.md#ensayo-escalonado-m16). La [repetición con vencimientos persistidos](bench/poller-m6.md#repetición-de-50-a-60-s-con-vencimientos-persistidos) recuperó el 100 % de las muestras esperadas a 50 durante 1 h, con 60,14 s p50 y 73,27 s p95. El [reparto determinista](bench/poller-m6.md#hora-comparable-con-arranques-repartidos) mantuvo el 100 % y redujo el p95 a 61,92 s. La [caché v2c](bench/poller-m6.md#reutilización-segura-snmpv2c-y-observabilidad) sostuvo 44.160 muestras y bajó la CPU media del poller a 8,54 % de un núcleo en la hora comparable. | Validar reutilización de sesiones v3 y capacidad de caché a escala. El backoff de «sin respuesta SNMP persistente» (ADR-080) redujo a 11 los 60 trabajos por destino mudo y dejó la cadencia en 60,86 / 61,06 / 61,18 s con 100 % de cobertura en la hora comparable. Sin sonda independiente no se declara caída. Quedan la prueba de 1.000 nodos a 60 s durante 24 h y la guía de dimensionamiento. | Carga, hardware y objetivos operativos representativos. Excepciones de la suite en «Pendientes transversales». |
+| M16 · Escala de 1.000 nodos | **Cerrado a 50 destinos / 60 min (2026-11-24).** Escala de 1.000 y la prueba de 24 h pendientes | Pool, COPY, compresión/retención, sharding, corrección del acumulador y medición separada de espera, lectura y persistencia. Ensayo escalonado de 8/25/50. La repetición con vencimientos persistidos recuperó el 100 % de las muestras esperadas a 50 durante 1 h, con 60,14 s p50 y 73,27 s p95. El reparto determinista mantuvo el 100 % y redujo el p95 a 61,92 s. La caché v2c sostuvo 44.160 muestras y bajó la CPU media del poller a 8,54 % de un núcleo en la hora comparable. | Validar reutilización de sesiones v3 y capacidad de caché a escala. El backoff de «sin respuesta SNMP persistente» (ADR-080) redujo a 11 los 60 trabajos por destino mudo y dejó la cadencia en 60,86 / 61,06 / 61,18 s con 100 % de cobertura en la hora comparable. Sin sonda independiente no se declara caída. Quedan la prueba de 1.000 nodos a 60 s durante 24 h y la guía de dimensionamiento. | Carga, hardware y objetivos operativos representativos. Excepciones de la suite en «Pendientes transversales». |
 
 M17 y M18 se mantienen descritos al final. El cierre de la entrega V1
 tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
@@ -348,7 +347,7 @@ El bloque se verificó de punta a punta con datos aislados en el laboratorio
 interconectado de M7. Interfaz `fbee502` y pruebas de laboratorio `f257252`.
 Chromium comprobó los recorridos y la regresión final pasó 992 casos.
 Desarrollo sirve la revisión verificada. El candidato offline queda
-pendiente. [Matriz y evidencia](HANDOFF.md#bloque-visual-noc-y-recorrido-integrado).
+pendiente. Matriz y evidencia.
 
 - **M6 · Interfaz compartida.** Jerarquía de Inicio, acciones de inventario,
   formularios, estados y foco. Conservar menú por mouse, clic, teclado y toque.
@@ -357,12 +356,12 @@ pendiente. [Matriz y evidencia](HANDOFF.md#bloque-visual-noc-y-recorrido-integra
   tablas con puertos completos. Vecindades por par de puertos y
   observaciones por extremo se cuentan por separado. Validado en
   Chromium con datos vivos de demo y reproducción de presentación en
-  desarrollo. [Evidencia](HANDOFF.md#topología--distribución-y-observaciones-lldp).
+  desarrollo. Evidencia.
 - **M7 · Laboratorio y topología.** Conservar los ocho nodos, validar puertos
   y dirección LLDP, abrir detalles por teclado y probar caída y recuperación.
 - **M1, M3–M5, M8 y M10 · Recorrido integral.** Alta manual, accesos,
   importación, estados del discovery, selección, primera muestra y alertas.
-  Registrar escenario por escenario en el [HANDOFF](HANDOFF.md).
+  Registrar escenario por escenario en el registro interno de desarrollo.
 - El bundle del otro servidor sigue pendiente de alcance y validación.
   M11–M16 conservan sus criterios y los límites de evidencia de datos reales.
 
@@ -473,7 +472,7 @@ La actualización desde 0.12.0 sigue sin certificar por falta del
 entorno histórico y su clave. Quedan pendientes el rollback de versión
 y el ensayo de interrupción abrupta durante la restauración.
 Las decisiones de alcance M7b para V1 operativa siguen en CIERRE-V1.
-[Artefacto, evidencia y bloqueo](HANDOFF.md#m7b--candidato-instalable-local-0130-rc2).
+Artefacto, evidencia y bloqueo.
 
 ## M8 — Modelo POP/Sitio + importación masiva Excel ✅
 > **v0.9.0** · Cerrado 2026-11-13 (ADR-037, ADR-040, ADR-041 en `docs/DECISIONS.md`)
@@ -522,7 +521,7 @@ hypertables (el NMS se monitorea a sí mismo con su propia infraestructura).
 asignación masiva. El vínculo conserva los horarios heredados y las excepciones del nodo.
 La vigencia de una muestra se distingue de la activación del ítem. Los intervalos ya guardados se
 conservan y editar la política no deshabilita monitoreo existente. La validación del recorrido y
-sus códigos de salida quedan en [HANDOFF](HANDOFF.md).
+sus códigos de salida quedan en el registro interno de desarrollo.
 
 ### 10.1 Discovery exhaustivo por profile
 - El vendor profile define TODAS las tablas conocidas para ese vendor/familia (no solo las básicas).
@@ -837,7 +836,7 @@ Referencias de formato. [Zabbix](https://www.zabbix.com/documentation/current/en
 ## M15 — IA/ML (anomalías, RAG, agente) ◐ local implementado y desplegado
 
 **Despliegue 2026-11-23:** `ai` activo en :8480 y :8496 con verificación en
-Chromium sobre las instancias reales (ver HANDOFF). **Proveedor por defecto:
+Chromium sobre las instancias reales. **Proveedor por defecto:
 reglas deterministas; el agente con modelo local (Ollama) es opcional y
 está integrado desde 2026-11-24 (ADR-081).** **Límites conocidos:** sin evaluación con corpus ni eventos
 reales (dentro de la red del operador, con modelo local); OSPF solo sobre captura guardada sin pantalla
@@ -924,7 +923,7 @@ confirma otra ventana de estadísticas. La prueba de PostgreSQL cubre
 confirmación demorada y fallo previo a confirmar. La corrección permite
 medir las ventanas posteriores. La cadencia, el ensayo sostenido y la
 guía de dimensionamiento siguen pendientes.
-[Resultados históricos y límites](bench/poller-m6.md).
+Resultados históricos y límites.
 
 - Connection pooling avanzado, bulk inserts optimizados, compression policies agresivas.
 - Sharding del poller por partición de nodos.

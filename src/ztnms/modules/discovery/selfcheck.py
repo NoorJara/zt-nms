@@ -32,5 +32,5 @@ async def check(ctx: Context) -> Report:
         last_ok=last_ok,
         last_failure=bad[0] if bad else None,
         failure=f"{bad[1]}: {bad[2] or ''}" if bad else "",
-        limits=("Familias sin dato real sin validar (docs/BLOQUEOS.md, «Otros»)",),
+        limits=("Familias sin dato real sin validar (sin dato real del fabricante)",),
     )

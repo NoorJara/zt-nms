@@ -63,6 +63,6 @@ async def check(ctx: Context) -> Report:
         failure=bad.summary if bad else "",
         limits=(
             "Se comprueba el puerto, no el inicio de sesión",
-            "Parsers de Raisecom sintéticos y Ericsson sin parser (CLAUDE.md)",
+            "Parsers de Raisecom sintéticos y Ericsson sin parser",
         ),
     )

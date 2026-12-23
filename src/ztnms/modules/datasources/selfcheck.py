@@ -41,6 +41,6 @@ async def check(ctx: Context) -> Report:
         failure=(worst.last_error or "") if worst else "",
         limits=(
             "«Probar ahora» comprueba el puerto, no el inicio de sesión (ver Fuentes de datos)",
-            "Solo probado con un grafo ficticio (BLOQUEOS, M12)",
+            "Solo probado con un grafo ficticio (M12)",
         ),
     )

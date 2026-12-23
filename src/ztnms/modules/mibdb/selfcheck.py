@@ -22,5 +22,5 @@ async def check(ctx: Context) -> Report:
         smoke = Check("resolver sysUpTime", FAIL, type(exc).__name__)
     return Report(
         smoke=smoke,
-        limits=("Dos MIB de Huawei RTN no compilan (CLAUDE.md, pendientes fuera de hito)",),
+        limits=("Dos MIB de Huawei RTN no compilan (pendiente fuera de hito)",),
     )

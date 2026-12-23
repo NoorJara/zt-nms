@@ -2,7 +2,7 @@
 
 Complementa los 7 cambios ya aplicados (ADR-007 a ADR-013). Aplicar estos 4 cambios en orden,
 **un commit por cambio, solo documentación**, con su ADR. Actualizar `docs/ARCHITECTURE.md`,
-`docs/ROADMAP.md`, `docs/DECISIONS.md` y `CLAUDE.md` donde corresponda. Al terminar, versionar este archivo
+`docs/ROADMAP.md`, `docs/DECISIONS.md` y las instrucciones internas del proyecto donde corresponda. Al terminar, versionar este archivo
 en `docs/history/` (no borrarlo) y mostrar el diff resumido.
 
 ---

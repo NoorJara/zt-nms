@@ -365,8 +365,7 @@ GET /api/v1/datasources/health           # 503 solo si una fuente activa no resp
 Vistas: «Transporte (grafo externo)» en la ficha del POP y «En el grafo externo» en el detalle del nodo (cargan por HTMX).
 
 ### 7.6 Estado
-Verificado **solo contra el grafo ficticio** `zt-lab-neo4j`. El grafo real está bloqueado por datos del usuario
-(`BLOQUEOS.md`, §M12). El impacto combinado IP + transporte (M13) sigue pendiente de datos reales; hoy el impacto de un nodo
+Verificado **solo contra el grafo ficticio** `zt-lab-neo4j`. El grafo real está bloqueado por datos del usuario. El impacto combinado IP + transporte (M13) sigue pendiente de datos reales; hoy el impacto de un nodo
 usa los enlaces LLDP activos (`core/impact.py`).
 
 ## 8. Poller
@@ -413,7 +412,7 @@ usa los enlaces LLDP activos (`core/impact.py`).
 - Autenticación local (usuarios + roles admin/operador/lectura). LDAP como mejora futura.
 
 ## 11. Correlación de ruta end-to-end (M13, parcial)
-> Hecho contra fixtures: OSPF de área única e interárea y trazado de LSP desde una captura de LFIB (`topology/ospf.py`, `topology/lsp.py`, ADR-082). BGP/VRF y el cruce con transporte real **no están construidos** (bloqueados por datos; `BLOQUEOS.md`). Lo de abajo es el objetivo.
+> Hecho contra fixtures: OSPF de área única e interárea y trazado de LSP desde una captura de LFIB (`topology/ospf.py`, `topology/lsp.py`, ADR-082). BGP/VRF y el cruce con transporte real **no están construidos** (bloqueados por datos; la lista de pendientes de datos reales). Lo de abajo es el objetivo.
 Combina dos fuentes:
 - **MPLS-LSR-MIB (local):** trazar LSP hop-by-hop (in-label → out-label → next-hop) para la ruta IP.
 - **Neo4j (externo):** ruta de transporte entre los sitios que participan del LSP.
@@ -422,7 +421,7 @@ Combina dos fuentes:
   determinar sitios aislados considerando redundancia en ambas capas.
 
 ## 12. Importadores Zabbix/PRTG (M14, implementado sin prueba real)
-No existe un módulo `importers/`: vive en `modules/discovery/legacy_*` (ADR-082). Lee por API en vivo Zabbix (`host.get`, `item.get`, token Bearer) y PRTG (`table.json`, `apitoken`), normaliza en tablas `legacy_*` (migración 0037), propone equivalencia por OID y activa con auditoría («modo migración», `/m/discovery/legacy`, solo admin). El token no se guarda. Los triggers de Zabbix se muestran como referencia, no se traducen. Falta la prueba con ~100 hosts reales (`BLOQUEOS.md`).
+No existe un módulo `importers/`: vive en `modules/discovery/legacy_*` (ADR-082). Lee por API en vivo Zabbix (`host.get`, `item.get`, token Bearer) y PRTG (`table.json`, `apitoken`), normaliza en tablas `legacy_*` (migración 0037), propone equivalencia por OID y activa con auditoría («modo migración», `/m/discovery/legacy`, solo admin). El token no se guarda. Los triggers de Zabbix se muestran como referencia, no se traducen. Falta la prueba con ~100 hosts reales (la lista de pendientes de datos reales).
 
 ## 13. Despliegue
 

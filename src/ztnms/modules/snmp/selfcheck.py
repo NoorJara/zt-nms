@@ -66,5 +66,5 @@ async def check(ctx: Context) -> Report:
         last_ok=last_ok,
         last_failure=bad[0] if bad else None,
         failure=(bad[1] or "") if bad else "",
-        limits=("Muestra de 3 equipos, no la red completa", "Probado con simuladores (BLOQUEOS)"),
+        limits=("Muestra de 3 equipos, no la red completa", "Probado con simuladores"),
     )
