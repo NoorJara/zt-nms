@@ -100,3 +100,12 @@ Paquete `zt-nms-0.19.2-dev.1` (construido del código de `4c10012`; no oficial),
    - Salud, leída con el rol de servicio dentro de `zt-api`: `retention_lag_d` 0, `policy_missing` 0, `policy_altered` 0, `retention_readable` 1, sin problema. `job_errors`: 0.
    - Los trabajos 1006 y 1007 terminaron con éxito 57 s después de la actualización.
 3. Límites: no se distingue qué trabajo borró cada trozo (el de 40 d pudo caer por el plazo viejo); no se ensayó el retorno (restaurar la copia de 0.18.0) ni ciclos con compresión atrasada.
+
+## Ciclos con políticas existentes y compresión atrasada (2026-12-23)
+
+Base desechable (`ztnms_camp_*`, ya borrada), script fuera del repo. Políticas creadas con retención de 30 días; compresión y retención en pausa; 60 días de muestras sin comprimir (61 trozos, 46 ya vencidos para 14 días, 7 comprimibles). Luego `migrate` con 14 días (las pausas se conservan, R5-01) y reactivación de ambos trabajos a la vez.
+
+- Fase 1: en 11 s quedaron 15 trozos, 7 comprimidos, 0 vencidos, 0 pendientes de comprimir.
+- Cuatro ciclos más, cada uno con muestras añadidas que eran a la vez comprimibles (8–13 días) y vencidas (15–20 días), ambos trabajos disparados a la vez: cada ciclo se estabilizó en 11 s, siempre al mismo estado (15|7|0|0). Sin acumulación.
+- `job_errors`: vacío. Interbloqueos (`deadlock detected`) en el registro del servidor: 0.
+- Límite: el choque del paso 8 (trabajos recién creados) no se reprodujo aquí; con trabajos ya existentes y plazos distintos no apareció. La carga es pequeña (≈170 mil filas por tanda), sin carga concurrente del poller.
