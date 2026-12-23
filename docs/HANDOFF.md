@@ -2448,3 +2448,5 @@ Recomendación de Codex (no obligatoria): repetir la instalación en la VM de Al
 - Pendiente recomendado: repetir la instalación limpia en la VM de AlmaLinux.
 
 **Estado de ADR-115:** cerrado para laboratorio con observaciones. Siguiente (sin iniciar): redesplegar `:8480` con este lote y decidir si se publica como 0.19.2.
+
+**Confirmación en la VM real (2026-12-23, informada por el usuario, sin registro adjunto):** instalación limpia de 0.19.2 en la VM de AlmaLinux (3,57 GB, 4 CPU): `zt-db` sano a los 192,2 s sin caerse (con 0.19.1 fallaba `unhealthy` a los 117 s), siete servicios sanos o terminados con código 0, `/health/ready` correcto y administrador creado. Cierra el último pendiente de 0.19.2 (el fix del healthcheck, `55eb5b7`). Sigue vigente que en una **actualización** la espera previa a la copia usa el healthcheck del compose ya instalado. El flujo `publish-image` corrió con éxito para `v0.19.1` y `v0.19.2` (confirmado por el usuario en Actions).
