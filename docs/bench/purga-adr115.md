@@ -88,3 +88,15 @@ Muestreo cada 0,2 s en una base nueva; se repitió con bases desechables hasta c
   fragmento de 100 días cumple a la vez la compresión (7 días) y la retención (30 días).
 - **No medido:** si el choque se repite con trabajos viejos de ejecución diaria y compresión atrasada (pendiente, junto con la
   actualización desde un paquete instalado).
+
+## Actualización desde un paquete instalado (2026-12-23)
+
+Paquete `zt-nms-0.19.2-dev.1` (construido del código de `4c10012`; no oficial), instalado sobre 0.18.0 en el servidor aislado `zt-test-dind` (sin internet).
+
+1. `make test-upgrade` desde 0.18.0: PASS (datos, credenciales cifradas por servicio, copia previa a la migración).
+2. Ensayo con cambio de retención (30 → 14 días en el `.env` instalado) y muestras de 40, 20 y 2 días:
+   - Políticas antes: `sample` 30 d, `sample_status` 30 d. Después: trabajos nuevos 1006 y 1007 con 14 d, activos. Refresco (3 d), compresión (7 d) y retención de `sample_1h` (365 d) sin cambios. Migración 0050.
+   - Actualización: 62 s. Filas con más de 15 días tras la actualización: 0; las de 2 días se conservan.
+   - Salud, leída con el rol de servicio dentro de `zt-api`: `retention_lag_d` 0, `policy_missing` 0, `policy_altered` 0, `retention_readable` 1, sin problema. `job_errors`: 0.
+   - Los trabajos 1006 y 1007 terminaron con éxito 57 s después de la actualización.
+3. Límites: no se distingue qué trabajo borró cada trozo (el de 40 d pudo caer por el plazo viejo); no se ensayó el retorno (restaurar la copia de 0.18.0) ni ciclos con compresión atrasada.
