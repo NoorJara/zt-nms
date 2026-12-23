@@ -1,0 +1,31 @@
+"""The pre-update dump written by install.sh holds password hashes and encrypted secrets, so it must
+be created 0600 (R10-02), as zt-backup.sh does with ``umask 077``."""
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+INSTALL = (ROOT / "packaging" / "install.sh").read_text(encoding="utf-8")
+
+
+def test_pre_update_dump_is_created_under_a_restrictive_umask() -> None:
+    m = re.search(r"^\s*\(\s*umask 077;.*pg_dump.*> \"\$dump\"\s*\)", INSTALL, re.M)
+    assert m, "the pg_dump redirect must run inside a (umask 077; ...) subshell"
+
+
+def test_the_subshell_pattern_creates_a_0600_file(tmp_path: Path) -> None:
+    out = tmp_path / "x.dump"
+    script = f'umask 022; ( umask 077; echo data > "{out}" ); echo -n $?'
+    r = subprocess.run(  # noqa: S603 - fixed local script
+        ["/bin/bash", "-c", script], capture_output=True, text=True, check=True
+    )
+    assert r.stdout == "0"
+    assert (os.stat(out).st_mode & 0o777) == 0o600
+
+
+def test_install_script_still_parses() -> None:
+    subprocess.run(  # noqa: S603 - fixed local script
+        ["/bin/bash", "-n", str(ROOT / "packaging" / "install.sh")], check=True
+    )

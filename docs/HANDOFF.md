@@ -2434,3 +2434,17 @@ Abiertos:
 - **Trazabilidad:** la copia de Codex no trae `.git` y `cambio.diff` solo tenía el test nuevo; adjuntar hash y diferencial completo o un manifiesto.
 
 Recomendación de Codex (no obligatoria): repetir la instalación en la VM de AlmaLinux antes de afirmar que su incidente está resuelto.
+
+**Decisión del usuario tras la décima revisión (2026-12-23):** se corrige solo R10-02 y no se pide una undécima revisión por ahora. **R10-02 corregido** en `packaging/install.sh`: la copia previa a la actualización se crea dentro de `( umask 077; … )`, es decir, con permisos `0600`; prueba en `tests/unit/test_install_dump_mode.py` (estática, sintaxis y creación de un archivo `0600`). Sin ensayo con paquete: falta comprobar el modo real de la copia en `make test-upgrade`.
+
+**Deuda documentada (sin corregir, de redacción y guiones de prueba, no del producto):**
+- R10-01: endurecer los guiones (recuentos con `echo` que ocultan errores SQL, `probe()` que sigue tras un fallo, esperas que se agotan sin abortar, hilos de ingesta o muestreo muertos sin invalidar la corrida, `settle()` sin exigir éxito de ambos trabajos) o dejar de afirmar que cada operación fallida aborta; R8-05 sigue parcial.
+- R10-03: atribuir al bloqueador solo las 40 observaciones conservadas de las 239.
+- R10-04: S2b solo consultó políticas; el agregado horario conserva el id 1000; seis contenedores sanos contando `zt-db`; «0 errores» = 0 coincidencias de `traceback`; la sonda no registra `current_user`.
+- R10-05: N1 se programó explícitamente a 45 s; solo N2 y N3 son recurrencias autónomas; el intervalo de 2 min lo fijó el ensayo.
+- R10-06: presentar la intervención del guion en el `XX000` como hipótesis también en HANDOFF; falta el registro del primer intento descartado.
+- R10-07: manifiesto que ligue el paquete ensayado con `55eb5b7` y evidencia de los siete contenedores individuales.
+- Trazabilidad para Codex: hash revisado y diferencial completo.
+- Pendiente recomendado: repetir la instalación limpia en la VM de AlmaLinux.
+
+**Estado de ADR-115:** cerrado para laboratorio con observaciones. Siguiente (sin iniciar): redesplegar `:8480` con este lote y decidir si se publica como 0.19.2.

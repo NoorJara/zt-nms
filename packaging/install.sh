@@ -196,7 +196,8 @@ elif [[ $UPDATE -eq 1 ]]; then
   compose up -d --wait zt-db
   stamp="$(date +%Y%m%d-%H%M%S)"
   dump="$TARGET/backups/ztnms-$OLD_VERSION-$stamp.dump"
-  compose exec -T zt-db pg_dump -U "$(env_get ZTNMS_DB_USER)" -d "$(env_get ZTNMS_DB_NAME)" -Fc > "$dump" \
+  # The dump holds password hashes and encrypted secrets: create it 0600, like zt-backup does.
+  ( umask 077; compose exec -T zt-db pg_dump -U "$(env_get ZTNMS_DB_USER)" -d "$(env_get ZTNMS_DB_NAME)" -Fc > "$dump" ) \
     || die "Falló el respaldo; no se continuó con la actualización."
   [[ -s "$dump" ]] || die "El respaldo quedó vacío; no se continuó."
   echo "   Respaldo: $dump ($(du -h "$dump" | cut -f1))"
