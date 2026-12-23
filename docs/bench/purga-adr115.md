@@ -89,32 +89,38 @@ Muestreo cada 0,2 s en una base nueva; se repitió con bases desechables hasta c
 - **No medido:** si el choque se repite con trabajos viejos de ejecución diaria y compresión atrasada (pendiente, junto con la
   actualización desde un paquete instalado).
 
-## Actualización desde un paquete instalado (2026-12-23)
+## Evidencia de producción (2026-12-23, rehecha tras la octava revisión)
 
-Paquete `zt-nms-0.19.2-dev.1` (construido del código de `4c10012`; no oficial), instalado sobre 0.18.0 en el servidor aislado `zt-test-dind` (sin internet).
+Las tres secciones anteriores de esta fecha (commits 50df9af, c1a349b, 51ce649) tenían cifras y afirmaciones que la salida no sostenía (R8-01 a R8-06): la carga de los ciclos posteriores era unas 9.640 filas y no 170 mil, el retorno tras cambiar la retención no se había probado, los recuentos globales no probaban conservación de grupos concretos, y la copia atribuida al retorno se hizo después de bajar el esquema. Se reemplazan por las siguientes. Los guiones están fuera del repositorio y validan cada operación (una operación fallida o un trabajo sin converger aborta la corrida; la base de prueba se borra al final).
 
-1. `make test-upgrade` desde 0.18.0: PASS (datos, credenciales cifradas por servicio, copia previa a la migración).
-2. Ensayo con cambio de retención (30 → 14 días en el `.env` instalado) y muestras de 40, 20 y 2 días:
-   - Políticas antes: `sample` 30 d, `sample_status` 30 d. Después: trabajos nuevos 1006 y 1007 con 14 d, activos. Refresco (3 d), compresión (7 d) y retención de `sample_1h` (365 d) sin cambios. Migración 0050.
-   - Actualización: 62 s. Filas con más de 15 días tras la actualización: 0; las de 2 días se conservan.
-   - Salud, leída con el rol de servicio dentro de `zt-api`: `retention_lag_d` 0, `policy_missing` 0, `policy_altered` 0, `retention_readable` 1, sin problema. `job_errors`: 0.
-   - Los trabajos 1006 y 1007 terminaron con éxito 57 s después de la actualización.
-3. Límites: no se distingue qué trabajo borró cada trozo (el de 40 d pudo caer por el plazo viejo); no se ensayó el retorno (restaurar la copia de 0.18.0) ni ciclos con compresión atrasada.
+### A. Actualización 30 → 14 días, retorno y restauración (P2 y P3)
 
-## Ciclos con políticas existentes y compresión atrasada (2026-12-23)
+Paquete `0.19.2-dev.1` (construido del código de `4c10012`, no oficial) y paquete 0.18.0, en el servidor aislado `zt-test-dind` (sin internet). Grupos identificables, con una cantidad conocida de filas: en `sample`, `item_id` 9025 (hace 25 días), 9010 (10 días), 9002 (2 días), 100 filas cada uno; en `sample_status`, los textos `G25`, `G10`, `G2`, 50 filas cada uno; tras actualizar, `9100`/`POST` (10 filas, hace 1 hora). Credenciales SNMP y CLI sintéticas del ensayo de aceptación (`check-secrets`).
 
-Base desechable (`ztnms_camp_*`, ya borrada), script fuera del repo. Políticas creadas con retención de 30 días; compresión y retención en pausa; 60 días de muestras sin comprimir (61 trozos, 46 ya vencidos para 14 días, 7 comprimibles). Luego `migrate` con 14 días (las pausas se conservan, R5-01) y reactivación de ambos trabajos a la vez.
+| Paso | `sample` | `sample_status` | Políticas de retención |
+|---|---|---|---|
+| S0 en 0.18.0, `.env` en 30 (y 20 s después) | 9025=100, 9010=100, 9002=100 | G25=50, G10=50, G2=50 | 30 d |
+| S1 tras actualizar con `.env` en 14 (migración 0050) | 9025 purgado; 9010=100, 9002=100 | G25 purgado; G10=50, G2=50 | trabajos nuevos 1006 y 1007, 14 d |
+| Escritura posterior | + 9100=10 | + POST=10 | |
+| Copia previa al retorno | `pg_dump -Fc` del estado 0050 hecho **antes** de bajar el esquema (`pre-downgrade-0050.dump`, 558 KB) | | |
+| S2 tras bajar a 0038 y reinstalar 0.18.0, `.env` aún en 14 | 9010, 9002, 9100 intactos; 9025 no vuelve | G10, G2, POST intactos; G25 no vuelve | **14 d** (0.18.0 recreó los trabajos al arrancar) |
+| S2b 150 s después | igual | igual | 14 d |
+| S2c con `.env` de nuevo en 30 y `docker compose up -d` | 9010, 9002, 9100 | G10, G2, POST | **30 d** (trabajos nuevos otra vez) |
+| S3 `zt-restore.sh --yes` con la copia previa a la actualización (`ztnms-0.18.0-*.dump`, hecha por el instalador) | 9025=100, 9010=100, 9002=100; 9100 ausente | G25=50, G10=50, G2=50; POST ausente | 30 d |
 
-- Fase 1: en 11 s quedaron 15 trozos, 7 comprimidos, 0 vencidos, 0 pendientes de comprimir.
-- Cuatro ciclos más, cada uno con muestras añadidas que eran a la vez comprimibles (8–13 días) y vencidas (15–20 días), ambos trabajos disparados a la vez: cada ciclo se estabilizó en 11 s, siempre al mismo estado (15|7|0|0). Sin acumulación.
-- `job_errors`: vacío. Interbloqueos (`deadlock detected`) en el registro del servidor: 0.
-- Límite: el choque del paso 8 (trabajos recién creados) no se reprodujo aquí; con trabajos ya existentes y plazos distintos no apareció. La carga es pequeña (≈170 mil filas por tanda), sin carga concurrente del poller.
+- Actualización: el grupo de 25 días estaba intacto con la política de 30 días y desapareció con la de 14 (ya ausente en la primera lectura tras actualizar; no se midió el momento exacto). Los de 10 y 2 días se conservaron. Salud, leída con el rol de servicio dentro de `zt-api`: `retention_lag_d` 0, `policy_missing` 0, `policy_altered` 0, `retention_readable` 1, sin problema; `job_errors` 0; `check-secrets` correcto.
+- Retorno: **bajar el esquema no devuelve la retención.** Con el `.env` en 14, 0.18.0 vuelve a crear las políticas en 14 días; hay que devolver el `.env` a 30 y aplicar con `docker compose -p zt-nms up -d`. Los días purgados (grupo de 25) **no** vuelven con el retorno; solo con una copia que los contenga. Las escrituras posteriores a la actualización (POST, 9100) sí se conservan en el retorno. Tras el retorno 0.18.0 recrea todas las políticas de series (también `alert_event` y la agregación horaria): los identificadores de trabajo cambian.
+- Restauración: con `zt-restore.sh` la base vuelve al estado de la copia (esquema 0038, grupos 25/10/2 días presentes, escrituras posteriores ausentes como se esperaba), `check-secrets` correcto, los cinco servicios sanos, `/health/ready` ok, 0 errores en los registros tras 60 s.
+- Límites: no se restauró `pre-downgrade-0050.dump` (solo se comprobó que existe y no está vacío); no se probó la purga de `sample_status` más allá del grupo G25; la sonda de Salud llama directamente a `gather_retention` y `retention_problem`, no recorre la interfaz ni el ciclo de una alerta.
 
-## Retorno a 0.18.0 (2026-12-23)
+### B. Ciclos representativos de retención y compresión (P1)
 
-Mismo servidor aislado y paquete `0.19.2-dev.1`. Procedimiento de INSTALL.md: detener api, worker, poller, trapd y backup; bajar las migraciones con `alembic downgrade` (de 0050 a 0038, la cabeza de 0.18.0) usando la imagen nueva; ejecutar el instalador del paquete 0.18.0.
+Base desechable en la instancia de desarrollo (política de 14 días de retención y 7 de compresión; trabajos con historial: 2 ejecuciones exitosas de cada uno antes de empezar, 0 fallos). Carga: 2.000 ítems cada 5 minutos (≈576 mil filas por día, escala de una red de unos 2.000 ítems), no la de un despliegue concreto. Ingesta concurrente durante toda la campaña: 2.000 filas cada 2 s (≈1.000 filas/s, mucho más que la ingesta equivalente de 6,7 filas/s). Antes de cada ciclo el guion comprueba que el atraso existe (trozos vencidos y trozos comprimibles sin comprimir).
 
-- Antes: 0.18.0 con 127 muestras. Tras actualizar y escribir 10 más: 183 (migración 0050).
-- Retorno: `alembic` en 0038, los cinco servicios `zt-nms:0.18.0` sanos, `/health/ready` ok con versión 0.18.0, 210 muestras (los datos escritos tras la actualización se conservan; el poller siguió añadiendo), 1 nodo, política de `sample` en 30 días, 0 errores en los registros de api, poller y worker tras 90 s.
-- El instalador hizo su copia previa al retorno (`ztnms-0.19.2-dev.1-*.dump`) además de la de la actualización (`ztnms-0.18.0-*.dump`).
-- Límites: este ensayo no cambió la retención (30 d); no se probó la restauración de la copia con `zt-restore.sh`; los trabajos con 14 días que creó una actualización con retención cambiada los vuelve a fijar el poller de 0.18.0 según el `.env`.
+- C0: atraso inicial de 14,98 millones de filas (26 trozos, 12 vencidos, 7 comprimibles pendientes). C1 a C4: antes de cada ciclo se borran los trozos de 8 a 13 días y se cargan de nuevo 5,76 millones de filas (5 días comprimibles y 5 vencidos), con 6 trozos vencidos y 5 comprimibles sin comprimir verificados; trabajos disparados con `alter_job`.
+- Tres ciclos con la programación ordinaria (cada 2 minutos, sin disparar; N1 a N3), con el atraso cargado cuando faltaban más de 75 s para el siguiente arranque.
+- Resultado: los 8 ciclos terminaron en el estado esperado (15 trozos, 7 comprimidos, 0 vencidos, 0 comprimibles pendientes) en 4 a 8 s (disparados) y 48 a 96 s (programación ordinaria, limitada por el intervalo de 2 minutos). Cada trabajo: 10 ejecuciones exitosas, 0 fallos; `job_errors` vacío; 0 interbloqueos en el registro del servidor. La retención dura 0,09 a 0,18 s y la compresión 2,7 a 3,4 s.
+- Simultaneidad: con `alter_job` ambos trabajos arrancan en el mismo segundo y se solapan (la retención, de ≤0,18 s, queda dentro de la ventana de la compresión); el muestreo cada 0,3 s de `pg_stat_activity` vio actividad de ambos a la vez una sola vez (C3), sin esperas de bloqueo. En la programación ordinaria los arranques quedaron separados unos segundos (p. ej. 06:23:10 y 06:23:13).
+- Ingesta: 297 inserciones, 0 fallos, mediana 21 ms, p99 88 ms. **Una sola inserción tardó 72,5 s:** ocurrió durante la carga masiva inicial de 15 millones de filas y la bloqueaba la propia carga del guion (el bloqueador registrado es esa sentencia); en las cargas posteriores de 5,76 millones no hubo ninguna inserción de más de 1 s. No se debió a la retención ni a la compresión.
+- Campañas descartadas (se conservan como hallazgos): (1) un error de mi guion (contador sin valor) la detuvo antes de empezar; (2) en otra corrida, un trabajo de compresión falló con `XX000` («relkind for chunk (null)… Assertion 'chunk->relkind > 0' failed») porque el guion borraba con `drop_chunks` trozos que el trabajo ya había elegido mientras ambos trabajos estaban programados; TimescaleDB lo reintentó a los 9,5 minutos (06:01:51 → 06:11:19), el atraso de compresión persistió hasta entonces y todo convergió. Fue una carrera provocada por el guion, no por las políticas; el mismo mecanismo (un trozo borrado mientras otro trabajo lo comprime) es posible entre los trabajos reales y **no se reprodujo con ellos en 13 ciclos**. Quedó sin caracterizar con qué frecuencia podría darse en producción.
+- Límites: una sola base y un solo tamaño de trozo; la carga es sintética y mayor en ingesta que la real; no se probaron semanas de funcionamiento natural.
