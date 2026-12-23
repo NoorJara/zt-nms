@@ -185,7 +185,7 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 
 | | |
 |---|---|
-| Código en revisión | `e51ebda` en `http://192.168.0.222:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Código en revisión | `e51ebda` en `http://192.168.1.10:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
 | Suite sobre `a514177` | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
 | Codex (`a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
 | Seguridad (Codex, `a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: propiedad de lotes, auditoría de la decisión, CSRF grande. Antigravity retirado (2026-12-07) |
@@ -211,7 +211,7 @@ redescubrir, política elegida y lote mixto.
 6. **Terreno de solo lectura** (autorización tuya): primero un equipo SNMP, luego CLI, consola SAFE y traps.
 7. **Evolución según datos:** alarmas, topología y correlación, asistente, escala.
 
-**Empezar la revisión:** `http://192.168.0.222:8501/inventory/nodes/8/catalog` (usuario `operador`; contraseña en
+**Empezar la revisión:** `http://192.168.1.10:8501/inventory/nodes/8/catalog` (usuario `operador`; contraseña en
 `dist/proofs/ux/env/accesos.json`).
 
 ### Criterio central: Zero-Template
@@ -467,7 +467,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 ### M7b · Candidato instalable actualizado
 
 `0.13.0-rc.2` es la primera línea base instalable aceptada del piloto,
-con instalación offline limpia y restauración verificadas en ia-rag.
+con instalación offline limpia y restauración verificadas en servidor-lab.
 `rc.1` queda rechazado por el defecto de permisos en la imagen.
 La actualización desde 0.12.0 sigue sin certificar por falta del
 entorno histórico y su clave. Quedan pendientes el rollback de versión

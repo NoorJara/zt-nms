@@ -278,7 +278,7 @@ equipo real; el perfil de credencial permite elegir la variante).
 ## Opcional — imágenes de vendor reales
 Cisco Catalyst 8000v / XRd / CML requieren licencia o registro. Fuera del alcance inicial.
 
-## Recursos estimados en `ia-rag`
+## Recursos estimados en `servidor-lab`
 | Componente | RAM |
 |---|---|
 | snmpsim (50 nodos) | < 1 GB |

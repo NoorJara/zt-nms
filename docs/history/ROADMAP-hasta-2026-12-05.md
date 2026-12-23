@@ -60,7 +60,7 @@ Detalle: [POC-0.19.0-rc.1.md](../POC-0.19.0-rc.1.md).
 
 **Último cierre (`d1f97d7`):** suite 1627 pasadas, 0 fallidas; Codex y Antigravity aprueban con observaciones los cuatro
 pendientes de `a08c0ab` ([HANDOFF](../HANDOFF.md)). **Primer enlace de la revisión visual:**
-`http://192.168.0.222:8497/m/discovery/nodes/new`.
+`http://192.168.1.10:8497/m/discovery/nodes/new`.
 
 Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
 
@@ -111,9 +111,9 @@ documento (M13 evolución, M12 SQL, M18, navegación).
 Objetivo: recorrer las pantallas antes de decidir cambios visuales. **Hito cerrado** cuando cada recorrido tenga anotado
 «aprobado», «con observaciones» o «bloqueado», en escritorio (1440 px) y móvil (390 px).
 
-**Bases:** `A` = `http://192.168.0.222:8497` (código `d1f97d7`, datos sintéticos, usuario `revisor`/admin; archivo de acceso
+**Bases:** `A` = `http://192.168.1.10:8497` (código `d1f97d7`, datos sintéticos, usuario `revisor`/admin; archivo de acceso
 `dist/proofs/correlacion-aislada/acceso-revision.txt`; también existe `lector`, rol lectura, cuya contraseña no está en ese
-archivo: un admin la restablece en `A/admin/users`). `D` = `http://192.168.0.222:8480` (desarrollo, código `88d7c87`, **anterior**
+archivo: un admin la restablece en `A/admin/users`). `D` = `http://192.168.1.10:8480` (desarrollo, código `88d7c87`, **anterior**
 a ADR-097–103, con recolector). En `D` los recorridos que guardan datos modifican la base de desarrollo.
 
 Los enlaces de `D` no se comprobaron con sesión iniciada. Las comprobaciones del 2026-12-03 sobre `A` fueron peticiones GET con sesión de administrador (responden 200); **no** hubo una

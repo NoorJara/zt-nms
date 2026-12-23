@@ -19,11 +19,10 @@ make lint && make test
 `make help` lista todos los comandos.
 
 ## Documentación
-- [CLAUDE.md](CLAUDE.md) — reglas para Claude Code (incluye reglas de seguridad)
+- [MANUAL-USUARIO-WEB.md](MANUAL-USUARIO-WEB.md) — manual de usuario de la web, con capturas
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura y modelo de datos
 - [docs/ROADMAP.md](docs/ROADMAP.md) — hitos y criterios de terminado
 - [docs/LAB.md](docs/LAB.md) — laboratorio simulado
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decisiones (ADR)
 - [docs/ESTADO-HITOS.md](docs/ESTADO-HITOS.md) — estado de cada hito · [docs/BLOQUEOS.md](docs/BLOQUEOS.md) — lo que espera datos del usuario
-- [docs/HANDOFF.md](docs/HANDOFF.md) — traspaso: entornos, política de colaboración · [docs/REVISION-v0.15.0.md](docs/REVISION-v0.15.0.md) — puertas de revisión
 - [docs/INSTALL.md](docs/INSTALL.md) — instalación, actualización, respaldo

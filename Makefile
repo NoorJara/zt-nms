@@ -1,4 +1,4 @@
-# zt-nms — developer commands. See CLAUDE.md.
+# zt-nms — developer commands.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 

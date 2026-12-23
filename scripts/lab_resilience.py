@@ -364,7 +364,7 @@ def main() -> int:
     if args.report:
         with open(args.report, "w", encoding="utf-8") as fh:
             fh.write(
-                f"# Resiliencia en el laboratorio\n\nGenerado {started:%Y-%m-%d %H:%M} UTC en `ia-rag` (stack de desarrollo + laboratorio simulado, no producción).\n\n"
+                f"# Resiliencia en el laboratorio\n\nGenerado {started:%Y-%m-%d %H:%M} UTC en `servidor-lab` (stack de desarrollo + laboratorio simulado, no producción).\n\n"
             )
             for ok_, w in RESULTS:
                 fh.write(f"- {'✅' if ok_ else '❌'} {w}\n")
