@@ -109,3 +109,12 @@ Base desechable (`ztnms_camp_*`, ya borrada), script fuera del repo. Políticas 
 - Cuatro ciclos más, cada uno con muestras añadidas que eran a la vez comprimibles (8–13 días) y vencidas (15–20 días), ambos trabajos disparados a la vez: cada ciclo se estabilizó en 11 s, siempre al mismo estado (15|7|0|0). Sin acumulación.
 - `job_errors`: vacío. Interbloqueos (`deadlock detected`) en el registro del servidor: 0.
 - Límite: el choque del paso 8 (trabajos recién creados) no se reprodujo aquí; con trabajos ya existentes y plazos distintos no apareció. La carga es pequeña (≈170 mil filas por tanda), sin carga concurrente del poller.
+
+## Retorno a 0.18.0 (2026-12-23)
+
+Mismo servidor aislado y paquete `0.19.2-dev.1`. Procedimiento de INSTALL.md: detener api, worker, poller, trapd y backup; bajar las migraciones con `alembic downgrade` (de 0050 a 0038, la cabeza de 0.18.0) usando la imagen nueva; ejecutar el instalador del paquete 0.18.0.
+
+- Antes: 0.18.0 con 127 muestras. Tras actualizar y escribir 10 más: 183 (migración 0050).
+- Retorno: `alembic` en 0038, los cinco servicios `zt-nms:0.18.0` sanos, `/health/ready` ok con versión 0.18.0, 210 muestras (los datos escritos tras la actualización se conservan; el poller siguió añadiendo), 1 nodo, política de `sample` en 30 días, 0 errores en los registros de api, poller y worker tras 90 s.
+- El instalador hizo su copia previa al retorno (`ztnms-0.19.2-dev.1-*.dump`) además de la de la actualización (`ztnms-0.18.0-*.dump`).
+- Límites: este ensayo no cambió la retención (30 d); no se probó la restauración de la copia con `zt-restore.sh`; los trabajos con 14 días que creó una actualización con retención cambiada los vuelve a fijar el poller de 0.18.0 según el `.env`.
