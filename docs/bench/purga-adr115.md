@@ -71,3 +71,20 @@ Bases desechables `ztnms_camp_*`; valores efectivos: `timescaledb.max_background
 fragmentos (el otro trabajo no quedó identificado en el registro). El perdedor falla y se reintenta solo. No es un fallo de
 arranque del planificador ni de trabajadores. Pendiente de medir: si con trabajos ya viejos (ejecución diaria) el choque vuelve
 a ocurrir y cuántos reintentos hacen falta; Salud lo vería como inactividad (> 48 h) o datos vencidos (> 2 días).
+
+## Captura completa del deadlock y de su recuperación (2026-12-22, tercera campaña)
+
+Muestreo cada 0,2 s en una base nueva; se repitió con bases desechables hasta capturarlo (tercer intento).
+
+- **Quién chocó:** el registro de PostgreSQL lo dice sin ambigüedad: proceso 533915 `CALL _timescaledb_functions.policy_retention()`
+  (trabajo 1001, retención de `sample`) contra proceso 533912 `CALL _timescaledb_functions.policy_compression()` (trabajo 1003,
+  compresión de `sample`, aplicación «Columnstore Policy [1003]»). El 533915 esperaba un `ExclusiveLock` sobre una relación
+  que tenía el 533912; el 533912 esperaba un `ShareLock` sobre la transacción del 533915. PostgreSQL abortó el 533915
+  (`40P01`) un segundo después (`deadlock_timeout` = 1000 ms). Confirma la sospecha de Codex: compresión contra retención.
+- **Recuperación sin intervención:** el trabajo 1001 quedó `Failed` (1 fallo) y se reintentó solo: a los 00:46:07 terminó
+  `Success` (total 2 ejecuciones, 1 éxito, 1 fallo; los demás trabajos, 1 ejecución y 1 éxito). El fragmento vencido se purgó
+  **261,9 s** después de provocar la purga (unos 4 min 30 s tras el fallo), con una sola fila restante.
+- **Ventana del choque:** los dos trabajos corren a la vez porque la base es nueva y los dos están debidos desde el inicio, y el
+  fragmento de 100 días cumple a la vez la compresión (7 días) y la retención (30 días).
+- **No medido:** si el choque se repite con trabajos viejos de ejecución diaria y compresión atrasada (pendiente, junto con la
+  actualización desde un paquete instalado).
