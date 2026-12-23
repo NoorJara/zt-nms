@@ -56,6 +56,9 @@ producción: actualización desde un paquete instalado, recuperación del 40P01 
 compresión atrasada, R6-01.
 **R6-01 y R6-02 corregidos (`9a0ef54`); R6-03 cerrado con la captura del deadlock:** retención de `sample` (trabajo 1001) contra
 compresión de `sample` (trabajo 1003), 40P01, reintento solo a los ~4,5 min y purga a los 261,9 s (`docs/bench/purga-adr115.md`).
+**Séptima ronda de Codex (sobre `8769f7e`): R6-01..R6-03 cerrados, sin hallazgos nuevos; laboratorio aprobado, producción pendiente.**
+Suite completa sobre esos cambios: 1942 pasadas, 0 fallidas, 9 omitidas. Pendientes para producción: actualización desde un paquete
+instalado y ciclos con políticas ya existentes y compresión atrasada (siguiente paso, por decisión del usuario).
 **Sin versión nueva; `:8480` sin redesplegar.** Las pruebas de otros módulos que usan reloj
 en 1970 dejan fragmentos vencidos: la limpieza de `test_selfhealth.py` los borra.
 
