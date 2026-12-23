@@ -2404,3 +2404,17 @@ docker ps --format '{{.Names}} {{.Status}}' | grep -E '^(zt-|demo-)'
 - **Límites conocidos del asistente:** la cita se verifica, la redacción no (el guard de afirmaciones rechaza pero no reescribe);
   ninguna llamada a la API real de Anthropic se ha hecho (transporte simulado en los tests).
 - Otros pendientes históricos (benchmark de 1 h, trap UDP real, ntfy real, M16 a 1.000 nodos y 24 h) siguen en `ROADMAP.md`.
+
+## Novena revisión de Codex (ADR-115, 2026-12-23, `f1d7980`, base `4c10012`)
+
+**Dictamen: laboratorio aprobado con observaciones; producción pendiente.** Solo lectura, sin ejecutar nada.
+
+- **R9-01 a R9-03 (altas) — error mío al preparar la revisión:** adjunté `recorrido8.md` (guiones de la octava ronda) en vez de los de P1, P2 y P3. Codex no pudo ver la evidencia nueva y no certifica lo que no ve; **no dice que falle**. Los guiones y salidas existen fuera del repositorio (`upgrade_purga.sh`, `ret_restore.sh`, `campana5.py`, `campana5.jsonl`) y hay que adjuntarlos.
+- **R9-04 (media):** «arrancan en el mismo segundo» no prueba solapamiento; hace falta inicio y fin con precisión. La causa del `XX000` y el bloqueo de 72,5 s de la ingesta piden registro temporal.
+- **R9-05 (media):** atribuir al poller de 0.18.0 la recreación de políticas no está demostrado (cambian los ids, pero no se identificó el proceso). Recomendación operativa vigente: tras el retorno, fijar la retención y comprobar las políticas efectivas.
+- **R9-06 (media, `docker-compose.yml`):** `retries: 60` también retrasa la detección de una caída en operación normal (~300 s frente a ~100 s). Sugiere `start_period: 300s` con `retries: 20`. El healthcheck sí actúa sobre `up --wait`, y las dependencias están bien. **Límite:** en una actualización, la espera previa a la copia usa el compose viejo instalado, que conserva el healthcheck antiguo.
+- **R8-05:** Codex ve que el guion antiguo no valida la convergencia; los guiones nuevos deben acompañar la evidencia.
+- **Falta para producción:** P1, P2 y P3 con guiones y salidas crudas adjuntos; moderar solapamiento, causa y atribución al poller; P5, una instalación limpia con el healthcheck nuevo (idealmente en la VM de AlmaLinux) con duración medida.
+- Los límites declarados (copia pre-downgrade sin restaurar, sample_status solo con G25, Salud por funciones directas, `XX000` sin frecuencia) no bloquean por sí solos.
+
+Sin cambios de código. Decisión pendiente del usuario.
