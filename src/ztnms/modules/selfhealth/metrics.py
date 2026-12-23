@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import backups
@@ -344,7 +345,11 @@ async def _refresh_windows_altered(db: AsyncSession, job_ids: list[int]) -> int:
                         {"j": job_id},
                     )
                 ).scalar_one_or_none()
-        except Exception:
+        except DBAPIError as exc:
+            # only "this is not an interval" (class 22) says the window is altered; any other
+            # failure (permissions, a cancelled query...) is a reading that failed: it goes up
+            if str(getattr(exc.orig, "sqlstate", "") or "")[:2] != "22":
+                raise
             same = False
         altered += 0 if same else 1
     return altered

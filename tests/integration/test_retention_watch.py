@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from ztnms.core import series
 from ztnms.core.config import Settings
@@ -337,6 +338,13 @@ async def _scenario(clean: Settings) -> None:
             await db.commit()
         assert altered_of(off) == every - 1
         # a window that cannot be read as an interval is altered, and the rest is still read
+        # R6-01: the job must be live, or it is not even looked at; its next run is put a day
+        # away so the scheduler does not run the broken configuration during the test
+        await sql(
+            "SELECT alter_job(job_id, scheduled => true, next_start => now() + interval '1 day') "
+            "FROM timescaledb_information.jobs "
+            "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
+        )
         # (alter_job refuses such a value, so it is written in the catalog table itself)
         await sql(
             "UPDATE _timescaledb_config.bgw_job SET config = jsonb_set(config, '{start_offset}', "
@@ -345,8 +353,14 @@ async def _scenario(clean: Settings) -> None:
         broken_window = await read()
         assert broken_window["system.storage.retention_readable"][0] == 1
         assert "system.storage.policy_idle_h" in broken_window
-        assert altered_of(broken_window) == every
+        assert altered_of(broken_window) == every - 1 + 1  # live, and not what it should be
+        assert broken_window["system.storage.policy_missing"][0] == 0
+        assert broken_window["system.storage.retention_lag_d"][0] >= 0
         await set_refresh(start_offset="3 days", end_offset="1 hour")
+        await sql(
+            "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs "
+            "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
+        )
 
         # a new term does not resume a policy that was paused (R5-01), in either direction
         before_id = (await job_ids())[("policy_retention", "sample")]
@@ -382,6 +396,39 @@ async def _scenario(clean: Settings) -> None:
             await db.commit()
     finally:
         await engine.dispose()
+
+
+async def test_a_failure_that_is_not_a_bad_interval_is_not_taken_for_an_altered_window() -> None:
+    """R6-02: a reading that failed for another reason goes up (the caller tells it), it is not
+    counted as the operator's change; a value that is not an interval (class 22) is."""
+
+    class Nested:
+        async def __aenter__(self) -> None:
+            return None
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+    class Orig(Exception):  # noqa: N818
+        def __init__(self, sqlstate: str) -> None:
+            super().__init__(sqlstate)
+            self.sqlstate = sqlstate
+
+    class Broken:
+        def __init__(self, sqlstate: str) -> None:
+            self.sqlstate = sqlstate
+
+        def begin_nested(self) -> Nested:
+            return Nested()
+
+        async def execute(self, *_a: object, **_k: object) -> None:
+            raise DBAPIError("SELECT 1", None, Orig(self.sqlstate))
+
+    with pytest.raises(DBAPIError):  # insufficient_privilege
+        await metrics._refresh_windows_altered(Broken("42501"), [7])  # type: ignore[arg-type]
+    with pytest.raises(DBAPIError):  # query_canceled
+        await metrics._refresh_windows_altered(Broken("57014"), [7])  # type: ignore[arg-type]
+    assert await metrics._refresh_windows_altered(Broken("22007"), [7]) == 1  # type: ignore[arg-type]
 
 
 def test_a_pause_is_told_even_when_the_job_has_been_idle_for_days() -> None:
