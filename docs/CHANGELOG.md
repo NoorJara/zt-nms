@@ -162,3 +162,10 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
   - **Volver a 0.19.2:** la columna nueva es opcional y 0.19.2 la ignora; no hace falta bajar la migración. Instale el bundle 0.19.2
     encima (respalda la base antes de levantar).
 
+- **0.20.1 (corrección):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. Se actualiza desde 0.20.0
+  como siempre (`install.sh` respalda la base antes de migrar).
+  - **Sesión vencida con la pestaña abierta:** al volver a ingresar ya no se llega a una página sin estilos con solo enlaces de texto.
+    Antes, los paneles de fondo de Inicio (y otras tablas que se refrescan solas) pedían su contenido con la sesión vencida y el
+    servidor mandaba a ingresar «de vuelta» a ese fragmento de HTML (`/ui/home/panels`). Ahora se vuelve a la página que hizo la
+    petición, con sus filtros, y nunca a una ruta de fragmentos, archivos estáticos o API.
+  - **Volver a 0.20.0:** no hay migración que bajar; ejecute el instalador del bundle 0.20.0 encima.

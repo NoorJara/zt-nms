@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 02:23-0300\n"
+"POT-Creation-Date: 2026-12-24 12:51-0300\n"
 "PO-Revision-Date: 2026-12-23 21:44-0300\n"
 "Last-Translator: \n"
 "Language: en\n"
@@ -21206,7 +21206,7 @@ msgid "Operación"
 msgstr "Operations"
 
 #. runtime
-#: src/ztnms/web/app.py:417
+#: src/ztnms/web/app.py:437
 msgid "Debe cambiar su contraseña."
 msgstr "You must change your password."
 

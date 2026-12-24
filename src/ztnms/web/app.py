@@ -306,6 +306,26 @@ def _security_headers(response: Response, csp: str) -> None:
     response.headers.setdefault("Content-Security-Policy", csp)
 
 
+def login_return_path(request: Request) -> str:
+    """Where to come back to after logging in again.
+
+    A background (HTMX) request asks for a *fragment* (a table, a panel) that is not a page: sending
+    the user back to it left them on bare HTML without styles. The page that issued the request
+    (``HX-Current-URL``) is the one to return to. Plain requests return to their own path and query.
+    """
+    from urllib.parse import urlsplit
+
+    if request.headers.get("HX-Request"):
+        current = urlsplit(request.headers.get("HX-Current-URL", ""))
+        path = current.path if current.path.startswith("/") else "/"
+        query = current.query
+    else:
+        path, query = request.url.path, request.url.query
+    if path.startswith(("/ui/", "/static/", "/api/")):
+        return "/"
+    return path + (f"?{query}" if query else "")
+
+
 def create_app(settings: Settings | None = None, modules: LoadedModules | None = None) -> FastAPI:
     settings = settings or get_settings()
     modules = modules if modules is not None else load_modules(settings.module_names)
@@ -406,7 +426,7 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     async def login_required(request: Request, _exc: LoginRequiredError) -> Response:
         if request.url.path.startswith("/api/"):
             return JSONResponse({"detail": "No autenticado."}, status_code=401)
-        target = quote(request.url.path, safe="/")
+        target = quote(login_return_path(request), safe="/")
         if request.headers.get("HX-Request"):
             return Response(status_code=401, headers={"HX-Redirect": f"/login?next={target}"})
         return RedirectResponse(f"/login?next={target}", status_code=303)
