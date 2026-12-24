@@ -6,7 +6,7 @@ esperado, errores frecuentes y enlaces**.
 
 > **Estado de este manual (borrador `manual-v2`).** Los 20 capítulos tienen la estructura nueva. El
 > [manual anterior](../../../MANUAL-USUARIO-WEB.md) (con su [edición en inglés](../../../MANUAL-USUARIO-WEB.en.md)) se conserva hasta
-> que este lo reemplace; falta la captura de Respaldos. **English edition:** [../en/index.md](../en/index.md).
+> que este lo reemplace; **English edition:** [../en/index.md](../en/index.md).
 >
 > **Sobre las capturas.** Casi todas son de zt-nms **0.19.0 sobre el laboratorio sintético** (equipos `172.31.10.x`, sitios
 > ficticios) y están en español; la interfaz de 0.20.x puede diferir en detalles y también está disponible en inglés. Ningún dato

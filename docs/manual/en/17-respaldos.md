@@ -23,7 +23,9 @@ allows **Back up now**.
 Apply changes with `docker compose -p zt-nms up -d`. The backups that `install.sh` makes before each upgrade
 (`ztnms-<version>-<date>.dump`) are never deleted automatically.
 
-> **This screen has no screenshot in the manual yet.** It will be added in the next revision.
+![System → Backups](../../capturas/demo-presentacion/respaldos-en.png)
+*Figure 1. System → Backups: schedule, last successful backup, **Back up now** and the latest runs with their status. This
+screenshot is from 0.20.0 with the English interface; some values (run type and status) still appear in Spanish.*
 
 ## Restore
 

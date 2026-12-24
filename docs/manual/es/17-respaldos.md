@@ -23,7 +23,9 @@ permite **Respaldar ahora**.
 Aplique los cambios con `docker compose -p zt-nms up -d`. Los respaldos que hace `install.sh` antes de cada actualización
 (`ztnms-<versión>-<fecha>.dump`) nunca se borran solos.
 
-> **Esta pantalla aún no tiene captura en el manual.** Se agregará en la próxima revisión del manual.
+![Sistema → Respaldos](../../capturas/demo-presentacion/respaldos-es.png)
+*Figura 1. Sistema → Respaldos: horario, último respaldo correcto, **Respaldar ahora** y las últimas ejecuciones con su estado
+(«correcto» o eliminado por retención).*
 
 ## Restaurar
 
