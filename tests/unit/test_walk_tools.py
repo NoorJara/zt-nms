@@ -234,7 +234,7 @@ def test_collector_walks_every_column_the_huawei_profile_reads() -> None:
 
 
 def test_huawei_descriptions_targets_and_zoned_peers_do_not_survive(tmp_path: Path) -> None:
-    """The four leaks Codex reported on 7322804 (invented data)."""
+    """The four leaks the independent review reported (invented data)."""
     base = "1.3.6.1.4.1.2011.5.25"
     zoned = bytes([10, 9, 9, 2, 0, 0, 0, 7])
     v6z = bytes.fromhex("26001f180000000000000000000000bb00000009")

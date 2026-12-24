@@ -180,7 +180,7 @@ def test_load_confirmation_and_its_nodes_name_who_confirmed(
 def test_choose_later_applies_nothing_that_was_not_chosen(
     web: TestClient, settings: Settings, policies: None
 ) -> None:
-    """Codex A1/A2: the load's rules and preselected policy never come back on their own."""
+    """Review A1/A2: the load's rules and preselected policy never come back on their own."""
     from ztnms.core import candidates
 
     node_id, _w, _t = _add(web, settings)

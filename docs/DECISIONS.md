@@ -2068,7 +2068,7 @@ desde el chat. Reemplaza en ADR-104 todo lo que ejecutaba desde la frase y el ca
 (si el resultado hace lo que dice y la evidencia lo justifica) y una de seguridad y riesgos operacionales (permisos, credenciales,
 propiedad de los datos, auditoría). La revisión es de solo lectura y se hace sobre una copia limpia de la versión fijada, sin
 secretos. Si la revisión no está disponible, la entrega queda pendiente de ella; las pruebas del desarrollo no la sustituyen.
-Tras el informe se detiene el trabajo y quien decide el alcance elige qué corregir.
+Tras el informe se detiene el trabajo y quien decide el alcance elige qué corregir. Guion de apoyo: `scripts/revision_independiente.sh`.
 
 ## ADR-107 — Quién autorizó cada política de monitoreo (2026-12-07, migración 0044)
 

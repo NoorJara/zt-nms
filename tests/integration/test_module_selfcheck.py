@@ -88,7 +88,7 @@ def test_a_check_that_crashes_does_not_hide_the_others(settings: Settings) -> No
 
 
 def test_datasource_check_never_sends_the_stored_secret(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """Codex B1: «Probar ahora» only opens the port of a data source."""
+    """Review B1: «Probar ahora» only opens the port of a data source."""
     import asyncio
     from types import SimpleNamespace
 
