@@ -1,65 +1,134 @@
 # Instalación y actualización — zt-nms
 
-zt-nms se instala desde un **bundle offline** (`zt-nms-<versión>-offline.tar.gz`) que trae todo lo necesario:
-imágenes Docker, `docker-compose.yml`, `install.sh` y esta guía. El servidor **no necesita internet**.
+zt-nms se instala con **Docker Compose**. Hay dos formas de obtener el instalador, con el mismo resultado:
+
+- **Desde la imagen publicada** (servidor con internet): se extrae el instalador de `ghcr.io/noorjara/zt-nms` (sección 2.2).
+- **Desde el paquete sin conexión** (`zt-nms-<versión>-offline.tar.gz`, que trae las imágenes Docker, `docker-compose.yml`,
+  `install.sh` y esta guía): el servidor **no necesita internet** (sección 2.3).
 
 ## 1. Requisitos del servidor
 
-| Recurso | Mínimo (≤ 500 nodos) | Notas |
+| Recurso | Requisito | Notas |
 |---|---|---|
-| SO | Linux x86_64 (Debian 12/13, Ubuntu 22.04/24.04, Rocky/Alma 9) | con systemd |
-| CPU / RAM | 4 vCPU / 8 GB | ver dimensionamiento en `ARCHITECTURE.md` §11.3 |
+| Arquitectura | **x86_64 (amd64) únicamente** | La imagen solo se publica para amd64: **arm64 (Raspberry Pi, servidores ARM, Apple Silicon) no está soportado.** `install.sh` se detiene con un aviso en otra arquitectura. |
+| CPU / RAM | **Probar:** 4 vCPU / 4 GB (tamaño verificado, ver nota) · **Producción (≤ 500 nodos):** 4 vCPU / 8 GB | La instalación limpia se verificó en una VM de 4 vCPU y 3,57 GB de RAM (todos los servicios sanos). Con poca memoria la base tarda más en iniciar la primera vez; no se midió la carga con nodos reales en ese tamaño. Dimensionamiento: `ARCHITECTURE.md` §11.3 |
 | Disco | 40 GB libres para empezar (imágenes ≈ 6 GB) | el volumen `zt-nms_pgdata` crece con el historial y los documentos; reserve espacio para los respaldos (`backups/`) |
 | Docker | Docker Engine ≥ 24 con el plugin **docker compose v2** | `docker compose version` debe responder |
 | Puertos | `8480/tcp` (web, configurable) · `127.0.0.1:5433` (PostgreSQL, solo local) | más adelante: `162/udp` (traps) |
+| Red (método 3.A) | salida a `ghcr.io` (imagen de zt-nms) y a Docker Hub (imagen de la base) | el método 3.B no necesita internet |
+| Privilegios | `sudo` (o `root`) | `install.sh` crea `/opt/zt-nms`, y usa Docker |
 
-Docker se instala con los paquetes oficiales de su distribución o de docker.com. En un servidor sin internet,
-instálelo desde paquetes `.deb`/`.rpm` descargados previamente (fuera del alcance de zt-nms).
+**Sistemas operativos**
+
+| Sistema | Estado |
+|---|---|
+| AlmaLinux 9 | **Probado:** instalación limpia de la versión 0.19.2 en una VM real; todos los servicios sanos y administrador creado |
+| Debian 13 y Ubuntu 24.04 | Procedimiento documentado (secciones 2.1 y 9); no se ha ejecutado una instalación completa en una VM de esas distribuciones |
+| Rocky Linux 9, RHEL 9, Debian 12, Ubuntu 22.04 | Compatibles en principio (Docker Engine y compose v2 oficiales); sin probar |
+| Otros Linux x86_64 con systemd | Sin probar; el requisito es Docker ≥ 24 con compose v2 |
 
 ## 2. Instalación nueva
 
+### 2.1 Preparar el servidor (Docker y puerto)
+
+Salte este paso si Docker ya está instalado (`docker --version` y `docker compose version` responden).
+
+#### AlmaLinux / Rocky / RHEL (dnf)
+
+Según la [guía oficial de Docker para AlmaLinux](https://docs.docker.com/engine/install/almalinux/) (en Rocky o RHEL, use
+`https://download.docker.com/linux/rhel/docker-ce.repo` como repositorio):
+
+```bash
+sudo dnf install -y dnf-plugins-core
+sudo dnf config-manager --add-repo https://download.docker.com/linux/alma/docker-ce.repo
+sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker          # en esta familia el servicio no arranca solo
+docker --version && docker compose version  # debe responder (use sudo si su usuario no está en el grupo docker)
+```
+
+Si el sistema trae paquetes de `podman` o `runc` que choquen con Docker, la guía oficial indica quitarlos antes.
+
+Abra el puerto de la web en el firewall del servidor (zt-nms no toca el firewall; ver «Acceso web»):
+
+```bash
+sudo firewall-cmd --permanent --add-port=8480/tcp
+sudo firewall-cmd --reload
+```
+
+#### Debian / Ubuntu (apt)
+
+```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2   # Debian 13 / Ubuntu 24.04
+sudo systemctl enable --now docker
+docker compose version
+sudo ufw allow 8480/tcp        # solo si usa ufw
+```
+
+En versiones cuyos paquetes `docker.io` sean anteriores a Docker 24, use el repositorio oficial de docker.com
+(`docker-ce` y `docker-compose-plugin`, como en la rama anterior).
+
+> **Acceso desde la red:** con estas reglas la web (HTTP sin cifrar) queda abierta a todo lo que llegue al puerto 8480.
+> Antes de cargar datos reales lea «Acceso web: red de gestión o proxy HTTPS» más abajo.
+
+### 2.2 Desde la imagen publicada (servidor con internet)
+
+```bash
+VERSION=0.19.2        # la versión que quiera instalar (ver las etiquetas publicadas)
+sudo docker run --rm --pull always --entrypoint cat ghcr.io/noorjara/zt-nms:$VERSION /opt/ztnms/kit.tar | tar x
+cd zt-nms-$VERSION
+sudo ./install.sh --non-interactive --web-port 8480 --admin-user admin
+```
+
+`--non-interactive` no pregunta nada: crea el administrador `admin` con una **contraseña temporal que se muestra una sola
+vez** en pantalla (anótela; se exige cambiarla en el primer ingreso). Sin esa opción el instalador pide el nombre y la
+contraseña.
+
+El servidor descarga la imagen de la aplicación de `ghcr.io` y la de la base de Docker Hub. Si el comando de `docker run`
+responde `denied` o `unauthorized`, esa imagen no es pública (por ejemplo, un espejo propio): inicie sesión con
+`sudo docker login ghcr.io -u <usuario>` usando un token con el permiso `read:packages` y repita.
+
+**Actualizar** es repetir los mismos comandos con la versión nueva (respalda la base y conserva datos y `.env`). Para volver
+a una versión anterior, repita con ella solo si no agregó migraciones.
+
+### 2.3 Desde el paquete sin conexión
+
 ```bash
 # 1) copiar el bundle al servidor (scp, USB...) y verificarlo
-sha256sum -c zt-nms-0.4.0-offline.tar.gz.sha256
-tar xzf zt-nms-0.4.0-offline.tar.gz
-cd zt-nms-0.4.0
+sha256sum -c zt-nms-X.Y.Z-offline.tar.gz.sha256
+tar xzf zt-nms-X.Y.Z-offline.tar.gz
+cd zt-nms-X.Y.Z
 
 # 2) instalar (por defecto en /opt/zt-nms)
 sudo ./install.sh
 ```
 
-`install.sh`:
-1. comprueba Docker, Compose, la integridad del bundle (`SHA256SUMS`) y que los puertos estén libres;
+### 2.4 Qué hace `install.sh` (ambos métodos)
+1. comprueba la arquitectura (x86_64), Docker, Compose, la integridad del instalador (`SHA256SUMS`) y que los puertos estén libres;
 2. crea `/opt/zt-nms/.env` con una contraseña de BD y una `ZTNMS_SECRET_KEY` **aleatorias** (permisos 600),
    y los directorios `backups/` (escribible por el uid 1000 del servicio de respaldos) y `mibs-import/`;
-3. carga las imágenes (`docker load`), sin descargar nada;
+3. carga las imágenes (`docker load`; con el paquete sin conexión no descarga nada);
 4. levanta `zt-db` → `zt-migrate` (aplica migraciones, carga las MIBs estándar incluidas y termina) →
    `zt-api` (web), `zt-worker` (extracción de texto/OCR de documentos, compilación de MIBs, tareas
    periódicas) y `zt-backup` (respaldos programados), y espera a que estén sanos;
 5. crea el **primer administrador**: pide nombre y contraseña, o genera una contraseña temporal y la muestra
    **una sola vez** (modo `--non-interactive`). En el primer ingreso se exige cambiarla.
 
-Opciones: `--dir /ruta` · `--web-port 8480` · `--admin-user admin` · `--non-interactive`.
+**La primera vez puede tardar varios minutos:** la base inicializa su almacenamiento y en una VM pequeña `zt-db` tardó
+unos 3 minutos (192 s) en quedar sana. El instalador espera; no lo interrumpa.
 
-Al terminar muestra la URL, por ejemplo `http://10.0.0.20:8480/`.
+Opciones: `--dir /ruta` · `--web-port 8480` · `--web-bind <IP>` · `--https-proxy` · `--admin-user admin` · `--non-interactive`.
+
+### 2.5 Comprobar la instalación
+
+```bash
+curl -fsS http://localhost:8480/health/ready          # debe responder {"status":"ok",...}
+cd /opt/zt-nms && sudo docker compose -p zt-nms ps    # los servicios «healthy»; zt-migrate termina (Exited 0)
+```
+
+Al terminar, el instalador muestra la URL, por ejemplo `http://10.0.0.20:8480/`.
 
 > **Guarde `/opt/zt-nms/.env`** (contiene `ZTNMS_SECRET_KEY`) junto con los respaldos. Sin esa clave no se
 > pueden descifrar las credenciales SNMP/CLI guardadas en la base.
-
-### Desde el registro (servidor con internet)
-
-La imagen es privada (`ghcr.io/noorjara/zt-nms`) y trae su propio instalador. En GitHub cree un token **clásico** con el
-único permiso `read:packages`; es la contraseña del servidor para descargar.
-
-```bash
-sudo docker login ghcr.io -u <usuario-del-token>   # pega el token; queda guardado solo para root
-sudo docker run --rm --pull always --entrypoint cat ghcr.io/noorjara/zt-nms:X.Y.Z /opt/ztnms/kit.tar | tar x
-cd zt-nms-X.Y.Z && sudo ./install.sh
-```
-
-Actualizar es repetir lo mismo con la versión nueva (respalda la base y conserva datos y `.env`). El servidor descarga la
-imagen de la aplicación de `ghcr.io` y la de la base de Docker Hub. Para volver a una versión anterior, repita con ella
-solo si no agregó migraciones. Un servidor sin internet usa el paquete sin conexión, como arriba.
 
 ## 3. Primer ingreso
 Los nombres de abajo son los del menú lateral. *Credenciales*, *Usuarios*, *Auditoría* y *Respaldos* solo los ve un
@@ -194,7 +263,7 @@ Cierre el puerto 8480 del servidor al resto de la red (si el proxy está en el m
 ## 4. Actualización
 Copie el bundle nuevo, extráigalo y ejecute **el mismo comando**:
 ```bash
-tar xzf zt-nms-0.4.0-offline.tar.gz && cd zt-nms-0.4.0
+tar xzf zt-nms-X.Y.Z-offline.tar.gz && cd zt-nms-X.Y.Z
 sudo ./install.sh
 ```
 En una actualización `install.sh`:
@@ -249,7 +318,7 @@ En una actualización `install.sh`:
   - **Importar desde Excel (.xlsx):** «Alta masiva» → suba el archivo (no se guarda) → asigne columnas (no existe «community»: las credenciales
     SNMP se eligen aparte) → vista previa obligatoria (POPs nuevos, nodos nuevos, ya existentes, conflictos) → confirmar. Corre en segundo
     plano con avance; «lanzar el discovery» es opcional y va escalonado (`ZTNMS_IMPORT_DISCOVERY_CONCURRENCY` a la vez). Las reglas que
-    sacan el nemónico del hostname son datos editables en «POPs → Reglas de nemónico».
+    sacan el nemónico del hostname son datos editables en «POPs → Reglas de nemónico». Medición con 10.000 filas: `docs/bench/import-m8.md`.
   - **Nodos sin LLDP:** si la descripción de una interfaz nombra el nemónico de un POP conocido, se dibuja un enlace «inferido» (violeta,
     confianza menor que LLDP); desaparece en cuanto el nodo aprende vecinos LLDP.
   - `make check-env` (desarrollo) compara `ZTNMS_MODULES` con la lista de fábrica sin tocar el `.env`.
@@ -394,7 +463,7 @@ respaldo es de una versión anterior, las migraciones lo actualizan solas. Requi
 y:
 ```bash
 sudo mkdir -p /opt/zt-nms && sudo cp .env /opt/zt-nms/.env      # el .env del servidor original
-tar xzf zt-nms-0.4.0-offline.tar.gz && cd zt-nms-0.4.0 && sudo ./install.sh   # conserva ese .env
+tar xzf zt-nms-X.Y.Z-offline.tar.gz && cd zt-nms-X.Y.Z && sudo ./install.sh   # conserva ese .env
 cd /opt/zt-nms && sudo ./packaging/zt-restore.sh /ruta/al/respaldo.dump
 ```
 (Esto es lo que verifica `make test-install`: borra el servidor de prueba por completo, reinstala y restaura.)
@@ -463,8 +532,8 @@ Procedimiento para validar un bundle en un entorno real **sin internet**:
 4. **Cortar internet** de la VM: en Proxmox → *Firewall* de la VM, activar con política de salida `DROP` y permitir
    solo su subred de gestión; o quitar la puerta de enlace (`sudo ip route del default`). Verifique:
    `curl -m 5 https://example.com` debe fallar.
-5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-0.4.0-offline.tar.gz* usuario@<ip-vm>:~`.
-6. **Instalar**: pasos de la sección 2. Anote la contraseña temporal si usó `--non-interactive`.
+5. **Copiar el bundle** desde su equipo: `scp dist/zt-nms-X.Y.Z-offline.tar.gz* usuario@<ip-vm>:~`.
+6. **Instalar**: sección 2.3 (paquete sin conexión). Anote la contraseña temporal si usó `--non-interactive`.
 7. **Verificar** desde su navegador: `http://<ip-vm>:8480/` → ingreso y cambio de contraseña; crear un usuario
    de cada rol y entrar con cada uno (lectura no ve *Usuarios* ni puede subir documentos); subir un manual PDF
    (y uno escaneado) y buscar una palabra de una página concreta; importar un ZIP de MIBs del fabricante;

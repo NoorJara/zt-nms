@@ -76,6 +76,11 @@ web_access_env() { # $1 = the new .env file; reads WEB_BIND and HTTPS_PROXY
 
 # --- 1. requirements ---------------------------------------------------------------------------
 say "zt-nms $VERSION — comprobando requisitos"
+# The published image is built for x86_64 (amd64) only: on another architecture the containers would not start.
+case "$(uname -m)" in
+  x86_64|amd64) ;;
+  *) die "Arquitectura no soportada: $(uname -m). zt-nms se publica solo para x86_64 (amd64) (ver INSTALL.md, 'Requisitos')." ;;
+esac
 command -v docker >/dev/null || die "Docker no está instalado (ver INSTALL.md, 'Requisitos')."
 docker info >/dev/null 2>&1 || die "No se puede usar Docker (¿servicio detenido o falta sudo / grupo docker?)."
 docker compose version >/dev/null 2>&1 || die "Falta el plugin 'docker compose' v2."
