@@ -2,15 +2,15 @@
 
 Four complete scenarios, with the real interface steps. Device and site names come from the synthetic lab.
 
-## Case 1 · Onboard a new device (for example, an access Huawei) and monitor what matters
+## Case 1 · Onboard a Huawei ATN (access device) and monitor what matters
 
-**Goal.** Get a device identified, with interfaces and sensors in view, and alerts.
+**Goal.** Get a Huawei ATN identified, with interfaces, optics and sensors in view, and alerts.
 
 1. **Inventory → Credentials → SNMP**: create or confirm the device's credential and check it with **Test credentials**.
-2. **Inventory → Add node**: management IP, site, SNMP credential and, if you want LLDP neighbors, CLI access with its credential.
+2. **Inventory → Add node**: management IP, site, **Node type: ATN** (gives the default access role), SNMP credential and, if you want LLDP neighbors, CLI access with its credential.
    Leave **Discover and choose later**. **Add and onboard**.
 3. If you used SSH, accept the device's identity in **Operations → CLI → Device SSH identity**.
-4. Open the device page: check vendor, family, model and operating system. If something failed, read the reason and use
+4. Open the device page: check that the vendor is Huawei and review family, model and operating system (zt-nms deduces them from `sysObjectID` and `sysDescr`; the vendor hint in the creation form is only verified against that). If something failed, read the reason and use
    **Re-discover**.
 5. **Open catalog**: check the recommended (★) items under **System** and **Interfaces**, and **Optics** if the device has them;
    **Review selection → Confirm and activate**.

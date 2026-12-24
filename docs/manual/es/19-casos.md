@@ -2,15 +2,15 @@
 
 Cuatro escenarios completos, con los pasos reales de la interfaz. Los nombres de equipos y sitios son del laboratorio sintético.
 
-## Caso 1 · Incorporar un equipo nuevo (por ejemplo, un Huawei de acceso) y monitorear lo importante
+## Caso 1 · Incorporar un Huawei ATN (equipo de acceso) y monitorear lo importante
 
-**Meta.** Dejar un equipo identificado, con interfaces y sensores a la vista, y alertas.
+**Meta.** Dejar un equipo Huawei ATN identificado, con interfaces, ópticas y sensores a la vista, y alertas.
 
 1. **Inventario → Credenciales → SNMP**: cree o confirme la credencial del equipo y compruébela con **Probar credenciales**.
-2. **Inventario → Agregar nodo**: IP de gestión, sitio, credencial SNMP y, si quiere vecinos LLDP, acceso CLI con su credencial.
+2. **Inventario → Agregar nodo**: IP de gestión, sitio, **Tipo de nodo: ATN** (da el rol de acceso por defecto), credencial SNMP y, si quiere vecinos LLDP, acceso CLI con su credencial.
    Deje **Descubrir y elegir después**. **Agregar e incorporar**.
 3. Si usó SSH, acepte la identidad del equipo en **Operación → CLI → Identidad SSH de los equipos**.
-4. Abra la ficha: compruebe vendor, familia, modelo y sistema operativo. Si algo falló, lea el motivo y use **Re-descubrir**.
+4. Abra la ficha: compruebe que el vendor sea Huawei y revise familia, modelo y sistema operativo (zt-nms lo deduce de `sysObjectID` y `sysDescr`; la pista de vendor del alta solo se verifica contra eso). Si algo falló, lea el motivo y use **Re-descubrir**.
 5. **Abrir catálogo**: marque los ítems recomendados (★) de **Sistema** e **Interfaces** y los de **Ópticas** si el equipo los tiene;
    **Revisar selección → Confirmar y activar**.
 6. Pasados unos minutos, **Datos** muestra los gráficos; las reglas de métricas ya vigilan lo activado.

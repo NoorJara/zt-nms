@@ -35,8 +35,16 @@ fechas. Cada evento muestra el nombre del equipo **como era en ese momento**. **
 
 ## Operación → MIBs
 
-Catálogo de las MIB cargadas, para importar las de cada fabricante. Una MIB que «falta dependencia» pide importar primero el módulo
-indicado; las que lo esperaban se recompilan solas.
+**Base de MIBs**: busca un OID o un nombre y lo resuelve (OID, nombre y tipo, con **Ver detalle**), muestra cuántos módulos
+estándar vienen incluidos y cuántos importó usted, y permite **Importar MIBs** (archivos `.mib`, `.my`, `.txt` o un `.zip`) con
+**Ver módulos** para revisar el estado de cada una. Una MIB que «falta dependencia» pide importar primero el módulo indicado; las
+que lo esperaban se recompilan solas.
+
+![Base de MIBs: resolver un OID o nombre](../../capturas/demo-presentacion/mibs-busqueda.png)
+*Figura 4. Operación → MIBs: `IF-MIB::ifDescr` resuelto a su OID.*
+
+![Módulos MIB](../../capturas/demo-presentacion/mibs-modulos.png)
+*Figura 5. Módulos MIB: incluidos con zt-nms e importados, con su estado («completo» o «parcial»).*
 
 ## Resultado esperado
 

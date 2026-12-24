@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnerabilidad de seguridad
+    url: https://github.com/NoorJara/zt-nms/security/advisories/new
+    about: No abra una incidencia pública; use el reporte privado (ver SECURITY.md).
+  - name: Manual y guía de instalación
+    url: https://github.com/NoorJara/zt-nms/blob/main/docs/manual/es/index.md
+    about: Revise el manual (español e inglés) y la sección de resolución de problemas antes de reportar.

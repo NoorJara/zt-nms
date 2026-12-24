@@ -1,7 +1,42 @@
 # zt-nms
 
+**Zero-Template Network Monitoring System — Discover. Select. Monitor.**
+
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.20.0-blue)
+![Licencia](https://img.shields.io/badge/licencia-MIT-green)
+![Imagen](https://img.shields.io/badge/imagen-ghcr.io%2Fnoorjara%2Fzt--nms-informational)
+![Idiomas](https://img.shields.io/badge/interfaz-espa%C3%B1ol%20%7C%20English-lightgrey)
+
 Plataforma de monitoreo de red **sin templates rígidos** para entornos multi-vendor. Se agrega un equipo y el sistema
 lo identifica, descubre lo que expone y le muestra al operador un catálogo de lo detectado para que elija qué monitorear.
+
+| Estado de la red | Topología automática | Catálogo del equipo |
+|---|---|---|
+| ![Estado de la red](docs/capturas/demo-presentacion/inicio.png) | ![Topología](docs/capturas/demo-presentacion/topologia.png) | ![Catálogo](docs/capturas/demo-presentacion/catalogo.png) |
+
+*Capturas de zt-nms 0.19.0 sobre un laboratorio sintético (sin datos de una red real). Más en el [manual](docs/manual/es/index.md).*
+
+## Probarlo en 15 minutos
+
+Para evaluar el producto no hace falta clonar el repositorio ni instalar herramientas de desarrollo: se instala desde la imagen
+publicada. Necesita un servidor **Linux x86_64** con **Docker ≥ 24 y docker compose v2** (4 vCPU, 4 GB de RAM, 40 GB de disco) y
+salida a internet.
+
+```bash
+VERSION=0.20.0
+sudo docker run --rm --pull always --entrypoint cat ghcr.io/noorjara/zt-nms:$VERSION /opt/ztnms/kit.tar | tar x
+cd zt-nms-$VERSION
+sudo ./install.sh --non-interactive --web-port 8480 --admin-user admin
+```
+
+El instalador muestra **una sola vez** la contraseña temporal del administrador. Abra `http://<servidor>:8480`, cámbiela y siga el
+[Inicio rápido](docs/manual/es/02-inicio-rapido.md): credencial SNMP, alta de un equipo, catálogo y primeros gráficos.
+
+- **Sin internet en el servidor:** paquete sin conexión, [docs/INSTALL.md](docs/INSTALL.md), sección 2.3.
+- **Sin equipos a mano:** el laboratorio simulado (`docs/LAB.md`) trae equipos SNMP de mentira para ver el flujo completo.
+- **Antes de cargar datos reales,** lea en INSTALL.md «Acceso web: red de gestión o proxy HTTPS»: sin HTTPS las contraseñas
+  viajan en claro.
+- **Estado honesto:** todo está probado en laboratorio; la validación con equipos de una red real de producción está pendiente.
 
 ## Qué es y para qué sirve
 
@@ -40,7 +75,7 @@ asistente solo lee datos que el sistema ya guardó y nunca escribe en un equipo.
 
 Estado: versión **v0.20.0** (laboratorio aprobado; lo que depende de datos de una red real sigue pendiente). Hitos y su estado: [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
 
-## Empezar (VM de desarrollo)
+## Para desarrolladores: empezar (VM de desarrollo)
 ```bash
 bash scripts/preparar_servidor.sh   # una vez; luego cerrar sesión y volver a entrar
 cp .env.example .env                # completar ZTNMS_DB_PASSWORD y ZTNMS_SECRET_KEY
@@ -53,7 +88,7 @@ make lint && make test
 `make help` lista todos los comandos.
 
 ## Documentación
-- [MANUAL-USUARIO-WEB.md](MANUAL-USUARIO-WEB.md) — manual de usuario de la web, con capturas
+- [Manual de usuario](docs/manual/es/index.md) — 20 capítulos con capturas ([English edition](docs/manual/en/index.md)); el [manual anterior](MANUAL-USUARIO-WEB.md) sigue disponible
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura y modelo de datos
 - [docs/ROADMAP.md](docs/ROADMAP.md) — hitos, qué significa completo y estado
 - [docs/LAB.md](docs/LAB.md) — laboratorio simulado
@@ -69,6 +104,11 @@ textos. El texto de las plantillas se marca con `{% trans %}` / `_()`; los texto
 (`scripts/i18n_extract.py`) y se traducen al mostrarlos, así que ningún texto del código pasa por `_()` salvo los de plantillas.
 `scripts/i18n_crawl.py --lang en` recorre la interfaz y lista lo que sigue en español. Manual en inglés:
 [MANUAL-USUARIO-WEB.en.md](MANUAL-USUARIO-WEB.en.md).
+
+## Contribuir y seguridad
+- [CONTRIBUTING.md](CONTRIBUTING.md) — cómo proponer cambios.
+- [SECURITY.md](SECURITY.md) — cómo reportar una vulnerabilidad (no use una incidencia pública).
+- Errores y funciones nuevas: [incidencias](../../issues/new/choose).
 
 ## Licencia
 MIT. Ver [LICENSE](LICENSE). © 2026 Marcel Jara C.

@@ -1,6 +1,6 @@
 # Arquitectura — zt-nms
 
-Versión 0.4 · 2026-11-26 · Estado: v0.15.0 certificada (M0–M10, M12–M15 con las salvedades de `ROADMAP.md`); §7 y §11–12 alineadas con ADR-045/082
+Versión 0.5 · 2026-12-24 · Estado: v0.20.0 (laboratorio aprobado; lo que depende de datos de una red real sigue pendiente, ver `ROADMAP.md`). El documento se redactó en M0–M15 y se actualizó por secciones; las funciones posteriores (consola SAFE, interfaz bilingüe, importación desde otros sistemas, asistente operacional) están descritas en `DECISIONS.md` y en el manual.
 
 ## 1. Objetivo y alcance
 

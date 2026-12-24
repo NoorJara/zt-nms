@@ -35,8 +35,16 @@ dates. Each event shows the device name **as it was at that moment**. **It is no
 
 ## Operations → MIBs
 
-Catalog of loaded MIBs, to import each vendor's. A MIB that is «missing a dependency» asks you to import the indicated module first;
-those that were waiting for it recompile by themselves.
+**MIB database**: search an OID or a name and it resolves it (OID, name and type, with **View detail**), shows how many standard
+modules ship with zt-nms and how many you imported, and lets you **Import MIBs** (`.mib`, `.my`, `.txt` files or a `.zip`), with
+**View modules** to check the status of each one. A MIB that is «missing a dependency» asks you to import the indicated module
+first; those that were waiting for it recompile by themselves.
+
+![MIB database: resolving an OID or name](../../capturas/demo-presentacion/mibs-busqueda.png)
+*Figure 4. Operations → MIBs: `IF-MIB::ifDescr` resolved to its OID.*
+
+![MIB modules](../../capturas/demo-presentacion/mibs-modulos.png)
+*Figure 5. MIB modules: shipped with zt-nms and imported, with their status ("complete" or "partial").*
 
 ## Expected result
 
