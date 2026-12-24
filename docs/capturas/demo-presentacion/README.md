@@ -1,4 +1,13 @@
-# Capturas del recorrido de demostración
+# Capturas del manual y de la demostración
+
+**Actualización 2026-12-24 (zt-nms 0.20.2):** todas las capturas del manual se volvieron a tomar con la versión 0.20.2 sobre el
+mismo laboratorio sintético (nodos `172.31.10.x`, sitios `TXL01..06` y `ZL001..`, credenciales y grafo Neo4j ficticios; las
+direcciones de administración de la auditoría se sustituyeron por `198.18.0.x`). Cada pantalla tiene dos archivos: `nombre.png`
+(interfaz en español, usado por `docs/manual/es`) y `nombre-en.png` (interfaz en inglés, usado por `docs/manual/en`); Respaldos usa
+`respaldos-es.png` y `respaldos-en.png`. Lo guardado en la base de datos (nombres de alertas, textos de auditoría, respuestas del
+asistente) aparece en el idioma en que se registró. `demo-agregar-nodo-en.gif` es el recorrido de alta de un nodo.
+
+Lo que sigue describe la tanda original (0.19.0), de la que viene la correspondencia de pantallas.
 
 Hay dos tandas del mismo laboratorio sintético (zt-nms 0.19.0): las 17 del **2026-12-11** (recorrido de la demostración) y 13 más del **2026-12-23** (pantallas que el manual `MANUAL-USUARIO-WEB.md` necesitaba), tomadas con Chromium sobre la misma pila aislada, solo con lecturas. Las del 12-23 están al final de la tabla.
 

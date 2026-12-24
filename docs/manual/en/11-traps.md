@@ -9,7 +9,7 @@ server (UDP port of the `zt-trapd` service) and a credential marked **"use for t
 `zt-trapd` receives **SNMP v2c** traps and explains them with the loaded MIBs. **Alerts → Trap events and rules** has three
 sub-tabs: **Received traps**, **Trap rules** and **L2 loop correlation**.
 
-![Received traps](../../capturas/demo-presentacion/traps.png)
+![Received traps](../../capturas/demo-presentacion/traps-en.png)
 *Figure 1. Received traps, with filters by type, OID, node or source and last hours.*
 
 | State | What it means |

@@ -16,7 +16,7 @@ Four complete scenarios, with the real interface steps. Device and site names co
    **Review selection → Activate monitoring of N items**.
 6. After a few minutes, **Data** shows the charts; the metric rules already watch what was activated.
 
-![Device page of an access device](../../capturas/demo-presentacion/ficha-atn.png)
+![Device page of an access device](../../capturas/demo-presentacion/ficha-atn-en.png)
 
 **Result.** Device identified, metrics active and alerts watching.
 
@@ -32,7 +32,7 @@ Four complete scenarios, with the real interface steps. Device and site names co
 5. If you need help, **Ask about this alarm** opens the assistant scoped to that alert.
 6. **Acknowledge** the alert. It will close by itself when a later poll shows the interface "up".
 
-![An alert opened by a trap](../../capturas/demo-presentacion/alerta-trap.png)
+![An alert opened by a trap](../../capturas/demo-presentacion/alerta-trap-en.png)
 
 **Result.** Cause and scope known, alert acknowledged and closure with evidence.
 
@@ -63,7 +63,7 @@ Four complete scenarios, with the real interface steps. Device and site names co
    button that names the device: typing does not connect.
 4. Finish with the **Shift handover** to leave the summary for the next shift.
 
-![The assistant with a device](../../capturas/demo-presentacion/ia-nodo.png)
+![The assistant with a device](../../capturas/demo-presentacion/ia-nodo-en.png)
 
 **Result.** A checklist with evidence and what remains to be established, with no automatic actions on the network.
 

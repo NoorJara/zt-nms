@@ -8,7 +8,7 @@
 Shows the status of each component (poller, trap receiver, worker, database) with its recent reading and the **overdue work**: not
 only whether the service is up, but whether it **did useful work** on time.
 
-![System health](../../capturas/demo-presentacion/salud.png)
+![System health](../../capturas/demo-presentacion/salud-en.png)
 *Figure 1. System → Health.*
 
 - **Poller**: last useful job and next expected poll. "Degraded" is declared from overdue work and the collector's signal, not from
@@ -22,7 +22,7 @@ only whether the service is up, but whether it **did useful work** on time.
 
 **System → About** shows the installed version and the status of each module.
 
-![About](../../capturas/demo-presentacion/acerca-de.png)
+![About](../../capturas/demo-presentacion/acerca-de-en.png)
 *Figure 2. System → About.*
 
 The version is also in the footer of every page. If you see an old version, that installation was not updated.

@@ -9,7 +9,7 @@ zt-nms is a network management system (NMS) for multi-vendor transport networks:
 microwave transport, MPLS. You add a device with its IP address and an SNMP profile (v2c or v3): the system **identifies it by
 itself**, **discovers what it exposes** and shows the operator a **catalog** to choose what to monitor.
 
-![Network status: the first thing you see on login](../../capturas/demo-presentacion/inicio.png)
+![Network status: the first thing you see on login](../../capturas/demo-presentacion/inicio-en.png)
 *Figure 1. Home («Network status»): node availability, alerts, interfaces and the health of the system itself.*
 
 ## "No templates"

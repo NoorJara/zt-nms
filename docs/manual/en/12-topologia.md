@@ -13,7 +13,7 @@ neighbors are read over the CLI).
 - There is a search box, zoom and filters; **Compare OSPF routes** is at the top right.
 - Choosing a site, node or link shows its evidence below the graph.
 
-![Topology](../../capturas/demo-presentacion/topologia.png)
+![Topology](../../capturas/demo-presentacion/topologia-en.png)
 *Figure 1. Network graph with sites and links.*
 
 ## Impact of a node
@@ -28,7 +28,7 @@ for real data).
 on the edge of the point. The base map is downloaded by the browser (OpenStreetMap tiles); if the administrator left
 `ZTNMS_MAP_TILE_URL` empty, only points and links are shown. An operator's coordinates are **not overwritten** on synchronization.
 
-![Site map](../../capturas/demo-presentacion/mapa.png)
+![Site map](../../capturas/demo-presentacion/mapa-en.png)
 *Figure 2. Map of sites and links.*
 
 ## Site status
@@ -42,10 +42,10 @@ Actions: **Test connection**, **Sync now**, **Edit** and **Add source**. If the 
 working. What comes from the graph appears on the site and node pages («Transport (external graph)» and «In the external graph»),
 and what is imported enters as **unverified**: it never overwrites what was discovered.
 
-![Data sources](../../capturas/demo-presentacion/fuentes.png)
+![Data sources](../../capturas/demo-presentacion/fuentes-en.png)
 *Figure 3. Data sources.*
 
-![The external graph on a site page](../../capturas/demo-presentacion/neo4j-agg.png)
+![The external graph on a site page](../../capturas/demo-presentacion/neo4j-agg-en.png)
 *Figure 4. «Transport (external graph)» on a site page.*
 
 > **Validation.** Only tested against a fictitious lab graph. Coverage with the graph and MPLS/OSPF data of a real network is pending.

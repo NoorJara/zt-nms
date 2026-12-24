@@ -24,7 +24,7 @@ Besides on demand, each node is **rediscovered periodically** (every 24 hours by
 diff: new things appear, and what disappeared is marked «Not observed after completing discovery» instead of being deleted. A
 policy can set another interval and a time window (**Monitoring → How to collect**).
 
-![Catalog resulting from discovery](../../capturas/demo-presentacion/catalogo.png)
+![Catalog resulting from discovery](../../capturas/demo-presentacion/catalogo-en.png)
 *Figure 1. The catalog is the result of discovery: only what the device really has.*
 
 ## Loading vendor MIBs

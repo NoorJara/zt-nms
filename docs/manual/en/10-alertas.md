@@ -7,7 +7,7 @@
 
 **Monitoring → Alerts** has: **Active**, **History**, **Trap events and rules** and **Metric rules**.
 
-![Active alerts](../../capturas/demo-presentacion/alertas.png)
+![Active alerts](../../capturas/demo-presentacion/alertas-en.png)
 *Figure 1. Active alerts: counters by severity and filters.*
 
 **Active** shows counters by severity (critical, warnings, informational, acknowledged) and filters by **Status**, **Severity**,
@@ -22,7 +22,7 @@
 3. **Acknowledge** means you took note; it **does not close it**.
 4. **Ask about this alarm** opens the assistant already scoped to that alert ([14 · Artificial intelligence](14-ia.md)).
 
-![Detail of an alert opened by a trap](../../capturas/demo-presentacion/alerta-trap.png)
+![Detail of an alert opened by a trap](../../capturas/demo-presentacion/alerta-trap-en.png)
 *Figure 2. Alert detail: origin, evidence and timeline.*
 
 ## When an alert closes

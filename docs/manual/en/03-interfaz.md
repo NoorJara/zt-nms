@@ -8,7 +8,7 @@
 On the left there is an icon bar that expands with the menu button (☰). Top right, a clock with the browser's local time. At the
 bottom, the installed version and the language selector.
 
-![Sidebar and Home](../../capturas/demo-presentacion/inicio.png)
+![Sidebar and Home](../../capturas/demo-presentacion/inicio-en.png)
 *Figure 1. Icon sidebar, header with shortcuts and Home cards.*
 
 ## The menu

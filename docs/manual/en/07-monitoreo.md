@@ -26,7 +26,7 @@ check and rediscovery do run: see «What traffic zt-nms generates» in chapter 0
 5. Press **Review selection**: it opens the «Confirm monitoring of…» page listing what will be activated and what was already active.
 6. Press **Activate monitoring of N items** (for example «Activate monitoring of 10 items»). Only then does collection start; **Back without changes** cancels it.
 
-![Node catalog with a selection](../../capturas/demo-presentacion/catalogo.png)
+![Node catalog with a selection](../../capturas/demo-presentacion/catalogo-en.png)
 *Figure 1. Catalog: checkboxes, ★ for recommended, current reading, interval (300 s) and the «Found · chosen · to activate» bar with
 **Review selection**.*
 
@@ -36,7 +36,7 @@ check and rediscovery do run: see «What traffic zt-nms generates» in chapter 0
 such as "only UP interfaces". A policy **never** contains lists of OIDs or metrics per device type; it applies to what each device
 really exposes. It can be applied to a node, a selection, a vendor, a site or a role, **and also to what is discovered later**.
 
-![Monitoring policies](../../capturas/demo-presentacion/que-monitorear.png)
+![Monitoring policies](../../capturas/demo-presentacion/que-monitorear-en.png)
 *Figure 2. Monitoring → What to monitor.*
 
 ## When and how often it is collected
@@ -44,7 +44,7 @@ really exposes. It can be applied to a node, a selection, a vendor, a site or a 
 **Monitoring → How to collect** (administrator) sets the weekly **windows** for monitoring and rediscovery, the intervals and the
 discovery budget. Values are inherited in this order: **global → site → role → node**; the most specific wins.
 
-![How to collect](../../capturas/demo-presentacion/como-recolectar.png)
+![How to collect](../../capturas/demo-presentacion/como-recolectar-en.png)
 *Figure 3. Monitoring → How to collect.*
 
 ## Expected result
@@ -52,7 +52,7 @@ discovery budget. Values are inherited in this order: **global → site → role
 The confirmed items become active. After the first samples, **Data** on the node shows its charts with a **Period** selector; at the
 top it says how many items are active and the time of the last reading.
 
-![A node's data](../../capturas/demo-presentacion/datos.png)
+![A node's data](../../capturas/demo-presentacion/datos-en.png)
 *Figure 4. Data: time series of what is monitored.*
 
 ## Common errors

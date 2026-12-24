@@ -13,7 +13,7 @@ never carries keys: only the name of an already saved credential.
 Inheritance is **node → site → default profile**: the node uses its own credential; if it has none, the site's; if neither, the
 default profile.
 
-![Credentials](../../capturas/demo-presentacion/credenciales.png)
+![Credentials](../../capturas/demo-presentacion/credenciales-en.png)
 *Figure 1. Inventory → Credentials, with its tabs.*
 
 ## The tabs

@@ -10,7 +10,7 @@
 Discover**, **3. Choose what to monitor** and **4. Verify samples**. In step 1 you choose between **Import new nodes** and **Update
 existing nodes**.
 
-![Import nodes](../../capturas/demo-presentacion/importar.png)
+![Import nodes](../../capturas/demo-presentacion/importar-en.png)
 *Figure 1. Step 1, with the template's column table.*
 
 ## Procedure: import new nodes
@@ -67,7 +67,7 @@ review, confirmation with revalidation and retry of the failed ones.
 
 The nodes appear in **Inventory → Nodes**, discovered or queued for discovery, and the batch review shows coverage.
 
-![Resulting list](../../capturas/demo-presentacion/nodos.png)
+![Resulting list](../../capturas/demo-presentacion/nodos-en.png)
 *Figure 2. The node list after the import.*
 
 > **Validation.** Import was tested with synthetic spreadsheets of up to 10,000 rows in the lab. Testing with 100 real production

@@ -31,7 +31,7 @@
 (the default), **Automatically apply what is inherited** and **Automatically apply a saved policy**. Then **Add and onboard** creates
 the node and launches its discovery.
 
-![Node creation](../../capturas/demo-presentacion/agregar-nodo.png)
+![Node creation](../../capturas/demo-presentacion/agregar-nodo-en.png)
 *Figure 1. Creation form.*
 
 ![Creation with the SAFE console section](../../capturas/consola-safe/agregar-nodo.png)
@@ -48,7 +48,7 @@ the node and launches its discovery.
 - **Actions on the selected**: **Delete selected** (asks for confirmation and shows what is lost), **Change site**, **Apply policy to
   selected** and **Activate/deactivate an item**.
 
-![Node list](../../capturas/demo-presentacion/nodos.png)
+![Node list](../../capturas/demo-presentacion/nodos-en.png)
 *Figure 3. Inventory → Nodes.*
 
 ## A node's device page
@@ -60,7 +60,7 @@ access and console**, **LLDP neighbors**, **Impact if it goes down**) and the SA
 From the page: **Edit name**, **Re-discover** (repeats the whole discovery) and **Ask about this device** (opens the assistant with
 that context).
 
-![A node's device page](../../capturas/demo-presentacion/ficha-atn.png)
+![A node's device page](../../capturas/demo-presentacion/ficha-atn-en.png)
 *Figure 4. Device page of an already discovered node.*
 
 | With a console line | Without a console |
@@ -74,7 +74,7 @@ that context).
 **Inventory → Sites** (advanced) lists sites with type, status, coordinates and number of nodes. It helps clean up empty sites and
 edit their data; a site's status comes from its nodes.
 
-![Sites](../../capturas/demo-presentacion/sitio.png)
+![Sites](../../capturas/demo-presentacion/sitio-en.png)
 *Figure 6. Site list.*
 
 ## Expected result

@@ -10,7 +10,7 @@
 3. At the top it says how many items are active and the time of the last reading.
 4. Links: **Back to node** and **Catalog (what to monitor)**.
 
-![A node's data](../../capturas/demo-presentacion/datos.png)
+![A node's data](../../capturas/demo-presentacion/datos-en.png)
 *Figure 1. Charts of what is being monitored: sensor temperature, CPU, memory, traffic…*
 
 ## How to read a chart

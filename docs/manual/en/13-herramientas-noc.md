@@ -10,7 +10,7 @@ Lists nodes with their site, IP, vendor and an **access status**: **Ready**, **A
 key**, **Configure** or **No access**. **Open console** shows a **menu** of `display`/`show` commands from the allowed list in the
 device profile: **there is no free text and no configuration mode**, and every execution is **audited** with who, what and when.
 
-![Read-only CLI](../../capturas/demo-presentacion/cli.png)
+![Read-only CLI](../../capturas/demo-presentacion/cli-en.png)
 *Figure 1. Operations → CLI: nodes and access status.*
 
 Also, **Device SSH identity** gathers the devices' keys: they are accepted with «Trust and continue», one by one or in bulk. An
@@ -21,7 +21,7 @@ accepted key that changes blocks access until reviewed.
 Reads **live** the interfaces, errors and power levels of a node or site. It is the direct read of the device, unlike **Home**, which
 shows the collector's last stored readings.
 
-![Validator](../../capturas/demo-presentacion/validador.png)
+![Validator](../../capturas/demo-presentacion/validador-en.png)
 *Figure 2. Validator: live reading.*
 
 ## Operations → Events
@@ -30,7 +30,7 @@ Record of what happened on the network or at onboarding: node added, discoveries
 dates. Each event shows the device name **as it was at that moment**. **It is not the audit** (who did what; see
 [15 · Administration](15-administracion.md)).
 
-![Events](../../capturas/demo-presentacion/eventos.png)
+![Events](../../capturas/demo-presentacion/eventos-en.png)
 *Figure 3. Operations → Events.*
 
 ## Operations → MIBs
@@ -40,10 +40,10 @@ modules ship with zt-nms and how many you imported, and lets you **Import MIBs**
 **View modules** to check the status of each one. A MIB that is «missing a dependency» asks you to import the indicated module
 first; those that were waiting for it recompile by themselves.
 
-![MIB database: resolving an OID or name](../../capturas/demo-presentacion/mibs-busqueda.png)
+![MIB database: resolving an OID or name](../../capturas/demo-presentacion/mibs-busqueda-en.png)
 *Figure 4. Operations → MIBs: `IF-MIB::ifDescr` resolved to its OID.*
 
-![MIB modules](../../capturas/demo-presentacion/mibs-modulos.png)
+![MIB modules](../../capturas/demo-presentacion/mibs-modulos-en.png)
 *Figure 5. MIB modules: shipped with zt-nms and imported, with their status ("complete" or "partial").*
 
 ## Expected result

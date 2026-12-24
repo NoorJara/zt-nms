@@ -14,7 +14,7 @@
 | **Operator** | Add and import nodes, choose what to monitor, use the read-only CLI and acknowledge alerts |
 | **Administrator** | All of the above plus credentials, users, audit, backups, data sources and the AI engine |
 
-![Users](../../capturas/demo-presentacion/usuarios.png)
+![Users](../../capturas/demo-presentacion/usuarios-en.png)
 *Figure 1. System → Users.*
 
 ### Procedure: create a user
@@ -32,7 +32,7 @@ Each user also chooses their **language** (**Password → Interface language**).
 configuration changes. It can be filtered by user, action and dates. It is an append-only record: the application cannot edit or
 delete it, and the purge always keeps 30 days.
 
-![Audit](../../capturas/demo-presentacion/auditoria.png)
+![Audit](../../capturas/demo-presentacion/auditoria-en.png)
 *Figure 2. System → Audit.*
 
 ## Account security

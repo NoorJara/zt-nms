@@ -13,13 +13,13 @@ community (or v3 user); network access from the zt-nms server to that device.
 Open `http://<server>:8480` (the port is chosen by the installation). The installer showed a *temporary password* for the `admin`
 administrator **only once**.
 
-![Login screen](../../capturas/demo-presentacion/ingreso.png)
+![Login screen](../../capturas/demo-presentacion/ingreso-en.png)
 *Figure 1. Login screen.*
 
 The first time, zt-nms asks you to change it before continuing: **Current password**, **New password** and **Repeat new password**
 (at least 10 characters and different from the user name).
 
-![Password change](../../capturas/demo-presentacion/cambiar-contrasena.png)
+![Password change](../../capturas/demo-presentacion/cambiar-contrasena-en.png)
 *Figure 2. Mandatory password change on first login.*
 
 ## Step 2. Create an SNMP credential
@@ -28,7 +28,7 @@ The first time, zt-nms asks you to change it before continuing: **Current passwo
 if you want every node to use it. Secrets are stored encrypted and never shown again. **Test credentials** checks the profile
 against an IP before you use it.
 
-![Credentials](../../capturas/demo-presentacion/credenciales.png)
+![Credentials](../../capturas/demo-presentacion/credenciales-en.png)
 *Figure 3. Inventory → Credentials.*
 
 ## Step 3. Add the node
@@ -42,7 +42,7 @@ against an IP before you use it.
 4. Under **What to monitor**, leave **Discover and choose later** for the first devices.
 5. **Test credentials** (optional but recommended), then **Add and onboard**.
 
-![Node creation form](../../capturas/demo-presentacion/agregar-nodo.png)
+![Node creation form](../../capturas/demo-presentacion/agregar-nodo-en.png)
 *Figure 4. Creation form. Advanced fields (prompt, backup credential, vendor hints) are collapsed.*
 
 On saving, zt-nms identifies the device and discovers its interfaces, neighbors and the catalog of what it exposes. If the device
@@ -53,14 +53,14 @@ does not answer, the node is saved anyway and its page states the reason.
 **Inventory → Nodes →** the node. The **device page** shows the name, vendor, family, model, operating system and the credential
 used. If a discovery stage failed, it states the reason; **Re-discover** repeats the whole discovery.
 
-![A node's device page](../../capturas/demo-presentacion/ficha-atn.png)
+![A node's device page](../../capturas/demo-presentacion/ficha-atn-en.png)
 *Figure 5. Device page of an already discovered node.*
 
 ## Step 5. Choose what to monitor
 
 From the device page, **Open catalog**. Check what you want to collect, press **Review selection** and confirm with **Activate monitoring of N items**. Details in [07 · Monitoring](07-monitoreo.md).
 
-![Node catalog](../../capturas/demo-presentacion/catalogo.png)
+![Node catalog](../../capturas/demo-presentacion/catalogo-en.png)
 *Figure 6. Catalog with the recommended items checked (★).*
 
 ## Step 6. See the first data
@@ -68,7 +68,7 @@ From the device page, **Open catalog**. Check what you want to collect, press **
 After the first collection round (from a few seconds to a few minutes, depending on the interval), **Data** on the node shows the
 charts of what you activated, with a **Period** selector.
 
-![A node's time series](../../capturas/demo-presentacion/datos.png)
+![A node's time series](../../capturas/demo-presentacion/datos-en.png)
 *Figure 7. Charts of what is being monitored.*
 
 ![Demo: the whole flow, from Inventory → Nodes to activated monitoring](../../capturas/demo-presentacion/demo-agregar-nodo-en.gif)
