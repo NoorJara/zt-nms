@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ target.username }}{% endblock %}
+{% block content %}
+<p><a href="/admin/users">← {% trans trimmed %}Usuarios{% endtrans %}</a></p>
+<h1>{{ target.username }}{% if target.full_name %} <span class="muted small">{{ target.full_name }}</span>{% endif %}</h1>
+{% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+{% if message %}<p class="alert ok">{{ message }}</p>{% endif %}
+<section class="card">
+  <h2>{% trans trimmed %}Datos{% endtrans %}</h2>
+  <p class="small muted">
+    {% trans trimmed %}Rol{% endtrans %}: {{ target.role }} · {% if target.active %}{% trans trimmed %}activo{% endtrans %}{% else %}{% trans trimmed %}inactivo{% endtrans %}{% endif %}
+    {% if locked %} · <strong>{% trans trimmed %}cuenta bloqueada hasta{% endtrans %} {{ target.locked_until.strftime('%H:%M:%S') }} UTC</strong>{% endif %}
+    · {% trans trimmed %}último ingreso{% endtrans %}: {{ target.last_login_at.strftime('%Y-%m-%d %H:%M') if target.last_login_at else '—' }}
+  </p>
+  <form method="post" action="/admin/users/{{ target.id }}/profile" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label>{% trans trimmed %}Nombre completo (opcional){% endtrans %} <input name="full_name" maxlength="120" value="{{ target.full_name or '' }}"></label>
+    <label>{% trans trimmed %}Correo (opcional){% endtrans %} <input name="email" type="email" maxlength="254" value="{{ target.email or '' }}"></label>
+    <button type="submit" class="primary">{% trans trimmed %}Guardar{% endtrans %}</button>
+  </form>
+</section>
+{% if locked %}
+<section class="card">
+  <h2>{% trans trimmed %}Cuenta bloqueada{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}Se bloqueó por intentos fallidos de ingreso. Puede desbloquearla ahora.{% endtrans %}</p>
+  <form method="post" action="/admin/users/{{ target.id }}/unlock">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button type="submit">{% trans trimmed %}Desbloquear cuenta{% endtrans %}</button>
+  </form>
+</section>
+{% endif %}
+<section class="card table-wrap">
+  <h2>{% trans trimmed %}Sesiones activas{% endtrans %}</h2>
+  {% if sessions %}
+  <table class="table">
+    <thead><tr><th>{% trans trimmed %}Inicio{% endtrans %}</th><th>{% trans trimmed %}Última actividad{% endtrans %}</th><th>IP</th><th>{% trans trimmed %}Navegador{% endtrans %}</th></tr></thead>
+    <tbody>
+    {% for s in sessions %}
+    <tr{% if s.id == current_session_id %} class="current"{% endif %}>
+      <td class="small">{{ s.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td class="small">{{ s.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td class="small">{{ s.ip or '—' }}</td>
+      <td class="small muted">{{ (s.user_agent or '—')[:80] }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form method="post" action="/admin/users/{{ target.id }}/sessions/revoke">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button type="submit">{% trans trimmed %}Cerrar todas las sesiones{% endtrans %}</button>
+    {% if is_self %}<span class="muted small">{% trans trimmed %}Incluye la suya: tendrá que ingresar de nuevo.{% endtrans %}</span>{% endif %}
+  </form>
+  {% else %}
+  <p class="muted">{% trans trimmed %}Sin sesiones activas.{% endtrans %}</p>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>{% trans trimmed %}Eliminar usuario{% endtrans %}</h2>
+  {% if is_self %}
+  <p class="muted small">{% trans trimmed %}No puede eliminarse a sí mismo.{% endtrans %}</p>
+  {% elif can_delete %}
+  <p class="muted small">{% trans trimmed %}Este usuario nunca ingresó ni dejó registros, así que puede eliminarse. No se puede deshacer.{% endtrans %}</p>
+  <form method="post" action="/admin/users/{{ target.id }}/delete" class="row">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label><input type="checkbox" name="confirm" value="true"> {% trans trimmed %}Confirmo que quiero eliminarlo{% endtrans %}</label>
+    <button type="submit">{% trans trimmed %}Eliminar{% endtrans %}</button>
+  </form>
+  {% else %}
+  <p class="muted small">{% trans trimmed %}Este usuario tiene historial (ingresos o registros de auditoría), así que no se elimina: desactívelo desde la lista de usuarios para conservar la auditoría.{% endtrans %}</p>
+  {% endif %}
+</section>
+{% endblock %}

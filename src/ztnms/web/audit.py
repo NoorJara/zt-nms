@@ -50,7 +50,7 @@ def _pick(obj: object, fields: tuple[str, ...]) -> dict[str, Any]:
 
 
 def snap_user(user: AppUser) -> dict[str, Any]:
-    return _pick(user, ("username", "role", "active", "must_change_password"))
+    return _pick(user, ("username", "full_name", "email", "role", "active", "must_change_password"))
 
 
 def snap_document(doc: Document) -> dict[str, Any]:

@@ -14,26 +14,50 @@
   <form method="post" action="/admin/users" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <label>{% trans trimmed %}Usuario{% endtrans %} <input name="username" required maxlength="64" pattern="[A-Za-z0-9._\-]+"></label>
+    <label>{% trans trimmed %}Nombre completo (opcional){% endtrans %} <input name="full_name" maxlength="120"></label>
+    <label>{% trans trimmed %}Correo (opcional){% endtrans %} <input name="email" type="email" maxlength="254"></label>
     <label>{% trans trimmed %}Rol{% endtrans %}
       <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == 'viewer' %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
     </label>
     <button type="submit" class="primary">{% trans trimmed %}Crear{% endtrans %}</button>
   </form>
   <p class="muted small">{% trans trimmed %}Se genera una contraseña temporal. Roles: <strong>admin</strong> (usuarios y configuración), <strong>operador</strong> (nodos, documentos), <strong>lectura</strong> (solo ver).{% endtrans %}</p>
+  <p class="muted small">{% trans trimmed %}Política de contraseñas: el usuario debe elegir una de al menos {{ min_password }} caracteres, distinta de su nombre de usuario. Tras {{ max_failed }} intentos fallidos la cuenta se bloquea {{ lockout_minutes }} minutos.{% endtrans %}</p>
+</section>
+<section class="card">
+  <form method="get" action="/admin/users" class="row">
+    <label>{% trans trimmed %}Buscar{% endtrans %} <input name="q" value="{{ filter_q }}" placeholder="{{ _("usuario, nombre o correo") }}"></label>
+    <label>{% trans trimmed %}Rol{% endtrans %}
+      <select name="role"><option value="">{% trans trimmed %}Todos{% endtrans %}</option>{% for r in roles %}<option value="{{ r.value }}"{% if r.value == filter_role %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
+    </label>
+    <label>{% trans trimmed %}Estado{% endtrans %}
+      <select name="state">
+        <option value="">{% trans trimmed %}Todos{% endtrans %}</option>
+        <option value="active"{% if filter_state == 'active' %} selected{% endif %}>{% trans trimmed %}Activos{% endtrans %}</option>
+        <option value="inactive"{% if filter_state == 'inactive' %} selected{% endif %}>{% trans trimmed %}Inactivos{% endtrans %}</option>
+        <option value="locked"{% if filter_state == 'locked' %} selected{% endif %}>{% trans trimmed %}Bloqueados{% endtrans %}</option>
+      </select>
+    </label>
+    <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
+    {% if filter_q or filter_role or filter_state %}<a href="/admin/users">{% trans trimmed %}Quitar filtros{% endtrans %}</a>{% endif %}
+  </form>
 </section>
 <section class="card table-wrap">
   <table class="table">
-    <thead><tr><th>{% trans trimmed %}Usuario{% endtrans %}</th><th>{% trans trimmed %}Rol{% endtrans %}</th><th>{% trans trimmed %}Activo{% endtrans %}</th><th>{% trans trimmed %}Último ingreso{% endtrans %}</th><th></th><th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Usuario{% endtrans %}</th><th>{% trans trimmed %}Nombre{% endtrans %}</th><th>{% trans trimmed %}Rol{% endtrans %}</th><th>{% trans trimmed %}Activo{% endtrans %}</th><th>{% trans trimmed %}Último ingreso{% endtrans %}</th><th></th><th></th></tr></thead>
     <tbody>
     {% for u in users %}
     <tr>
       <td>{{ u.username }}{% if u.must_change_password %} {% trans trimmed %}<span class="muted small">(debe cambiar contraseña)</span>{% endtrans %}{% endif %}
+        {% if u.locked_until and u.locked_until > now %}<span class="badge warn">{% trans trimmed %}bloqueada{% endtrans %}</span>{% endif %}
         <form method="post" action="/admin/users/{{ u.id }}" id="f{{ u.id }}" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"></form></td>
+      <td class="small">{{ u.full_name or '—' }}{% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
       <td><select name="role" form="f{{ u.id }}">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == u.role %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></td>
       <td><input type="checkbox" name="active" value="true" form="f{{ u.id }}"{% if u.active %} checked{% endif %} aria-label="{{ _("activo") }}"></td>
       <td class="muted small">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else '—' }}</td>
       <td><button type="submit" form="f{{ u.id }}">{% trans trimmed %}Guardar{% endtrans %}</button></td>
       <td>
+        <a href="/admin/users/{{ u.id }}">{% trans trimmed %}Detalle{% endtrans %}</a>
         <form method="post" action="/admin/users/{{ u.id }}/reset-password" class="inline">
           <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
           <button type="submit">{% trans trimmed %}Restablecer contraseña{% endtrans %}</button>
@@ -41,7 +65,21 @@
       </td>
     </tr>
     {% endfor %}
+    {% if not users %}<tr><td colspan="7" class="muted">{% trans trimmed %}Ningún usuario coincide con el filtro.{% endtrans %}</td></tr>{% endif %}
     </tbody>
   </table>
+</section>
+<section class="card table-wrap">
+  <h2>{% trans trimmed %}Qué puede hacer cada rol{% endtrans %}</h2>
+  <table class="table">
+    <thead><tr><th>{% trans trimmed %}Permiso{% endtrans %}</th>{% for r in roles %}<th>{{ r.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for p in permission_rows %}
+    <tr><td>{% if p.text %}{{ _(p.text) }}<br><code class="small muted">{{ p.key }}</code>{% else %}<code>{{ p.key }}</code>{% endif %}</td>
+      {% for r in roles %}<td>{{ '✓' if p.roles[r.value] else '—' }}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">{% trans trimmed %}Cada rol incluye lo del anterior: admin ⊃ operador ⊃ lectura.{% endtrans %}</p>
 </section>
 {% endblock %}

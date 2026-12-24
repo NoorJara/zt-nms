@@ -183,3 +183,11 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     «Alcance», «Cómo se obtuvo esta respuesta») y los períodos del selector de «Datos» («1 hora», «24 horas»…) salen en inglés.
     Lo que ya estaba guardado en la base de datos (alertas, auditoría) sigue en el idioma en que se registró.
   - **Volver a 0.20.2:** no hay migración que bajar; ejecute el instalador del bundle 0.20.2 encima.
+- **0.21.0 (gestión de usuarios y roles):** migración **0052** (columnas opcionales `full_name` y `email` en `app_user`; el instalador migra
+  solo). Sin módulos ni variables nuevas; el instalador conserva el `.env`. Se actualiza desde 0.20.3 como siempre (`install.sh` respalda la
+  base antes de migrar).
+  - **Usuarios:** nombre y correo opcionales, buscador y filtros por rol y estado, detalle con sesiones activas y «Cerrar todas las
+    sesiones», «Desbloquear cuenta», eliminar solo usuarios sin historial (si no, se desactivan), tabla «Qué puede hacer cada rol» y la
+    política de contraseñas a la vista. Todo queda en la auditoría (`user.unlock`, `user.sessions_revoked`, `user.delete`).
+  - **Volver a 0.20.3:** las columnas nuevas son opcionales y 0.20.3 las ignora; no hace falta bajar la migración. Ejecute el
+    instalador del bundle 0.20.3 encima.

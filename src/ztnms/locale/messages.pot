@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 15:34-0300\n"
+"POT-Creation-Date: 2026-12-24 19:02-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -329,17 +329,32 @@ msgid "El usuario %(username)s ya existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:143
+#: src/ztnms/core/auth.py:143 src/ztnms/core/auth.py:211
 msgid "Debe quedar al menos un administrador activo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:159 src/ztnms/web/routes/auth_pages.py:33
-msgid "Usuario o contraseña incorrectos."
+#: src/ztnms/core/auth.py:157
+msgid "El nombre es demasiado largo (máximo 120 caracteres)."
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/auth.py:166
+msgid "El correo no es válido."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/auth.py:209
+msgid "El usuario tiene historial: desactívelo en lugar de eliminarlo."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/auth.py:222 src/ztnms/web/routes/auth_pages.py:33
+msgid "Usuario o contraseña incorrectos."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/auth.py:229
 msgid "Cuenta bloqueada temporalmente por intentos fallidos. Intente más tarde."
 msgstr ""
 
@@ -2142,26 +2157,26 @@ msgid "El perfil SNMP de respaldo debe ser distinto del principal."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:471
+#: src/ztnms/core/models.py:473
 msgid "nombre del nodo en inventario"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:491
+#: src/ztnms/core/models.py:493
 msgid ""
 "El nombre exacto configurado no puede ser el de un prompt (espacios, caracteres invisibles, <, >,"
 " # o menos de 3): la línea queda pendiente. Corríjalo en Avanzado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:498
+#: src/ztnms/core/models.py:500
 msgid ""
 "No hay identidad de referencia para la consola SAFE: la línea queda pendiente de verificación y "
 "no se abre."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:503
+#: src/ztnms/core/models.py:505
 #, python-format
 msgid ""
 "El nombre «%(name)s» (%(source)s) no puede usarse para verificar el prompt (espacios, <, >, #, "
@@ -2170,7 +2185,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:511
+#: src/ztnms/core/models.py:513
 #, python-format
 msgid ""
 "La consola esperará «%(name)s», un nombre heredado de una importación anterior, no el sysName "
@@ -6745,6 +6760,7 @@ msgstr ""
 
 #: src/ztnms/modules/ai/templates/briefing.html:6
 #: src/ztnms/modules/topology/templates/_panel_node.html:74 src/ztnms/web/templates/home.html:2
+#: src/ztnms/web/templates/user_detail.html:36
 msgid "Inicio"
 msgstr ""
 
@@ -7346,7 +7362,8 @@ msgstr ""
 #: src/ztnms/modules/cli/templates/node.html:172 src/ztnms/modules/datasources/templates/form.html:32
 #: src/ztnms/web/templates/account_password.html:14 src/ztnms/web/templates/account_password.html:25
 #: src/ztnms/web/templates/document.html:29 src/ztnms/web/templates/inventory/_node_name.html:6
-#: src/ztnms/web/templates/inventory/credentials.html:21 src/ztnms/web/templates/users.html:35
+#: src/ztnms/web/templates/inventory/credentials.html:21 src/ztnms/web/templates/user_detail.html:19
+#: src/ztnms/web/templates/users.html:58
 msgid "Guardar"
 msgstr ""
 
@@ -9257,6 +9274,7 @@ msgstr ""
 #: src/ztnms/web/templates/inventory/data_instance.html:45
 #: src/ztnms/web/templates/inventory/nodes.html:60 src/ztnms/web/templates/inventory/nodes.html:71
 #: src/ztnms/web/templates/inventory/pop_map.html:15 src/ztnms/web/templates/inventory/sites.html:35
+#: src/ztnms/web/templates/users.html:33
 msgid "Estado"
 msgstr ""
 
@@ -9353,7 +9371,7 @@ msgstr ""
 #: src/ztnms/modules/discovery/templates/bulk_results.html:34 src/ztnms/web/templates/backups.html:32
 #: src/ztnms/web/templates/events/detail.html:33 src/ztnms/web/templates/events/detail.html:67
 #: src/ztnms/web/templates/inventory/_pipeline.html:6
-#: src/ztnms/web/templates/inventory/credentials.html:28
+#: src/ztnms/web/templates/inventory/credentials.html:28 src/ztnms/web/templates/users.html:60
 msgid "Detalle"
 msgstr ""
 
@@ -9701,6 +9719,7 @@ msgstr ""
 #: src/ztnms/web/templates/_home_failures.html:20 src/ztnms/web/templates/audit.html:20
 #: src/ztnms/web/templates/events/list.html:13 src/ztnms/web/templates/inventory/catalog.html:62
 #: src/ztnms/web/templates/inventory/nodes.html:27 src/ztnms/web/templates/inventory/sites.html:17
+#: src/ztnms/web/templates/users.html:41
 msgid "Filtrar"
 msgstr ""
 
@@ -9909,6 +9928,7 @@ msgstr ""
 #: src/ztnms/web/templates/inventory/credentials.html:28
 #: src/ztnms/web/templates/inventory/pop_rules.html:53 src/ztnms/web/templates/inventory/sites.html:35
 #: src/ztnms/web/templates/inventory/sites.html:74 src/ztnms/web/templates/monpolicies.html:13
+#: src/ztnms/web/templates/users.html:47
 msgid "Nombre"
 msgstr ""
 
@@ -11700,7 +11720,7 @@ msgstr ""
 #: src/ztnms/modules/datasources/templates/form.html:19 src/ztnms/web/templates/audit.html:8
 #: src/ztnms/web/templates/audit.html:27 src/ztnms/web/templates/inventory/_credential_form.html:18
 #: src/ztnms/web/templates/login.html:11 src/ztnms/web/templates/users.html:16
-#: src/ztnms/web/templates/users.html:26
+#: src/ztnms/web/templates/users.html:47
 msgid "Usuario"
 msgstr ""
 
@@ -11791,6 +11811,7 @@ msgstr ""
 #: src/ztnms/modules/mibdb/templates/index.html:11 src/ztnms/web/templates/documents.html:7
 #: src/ztnms/web/templates/documents_search.html:8 src/ztnms/web/templates/documents_search.html:16
 #: src/ztnms/web/templates/inventory/nodes.html:9 src/ztnms/web/templates/inventory/sites.html:14
+#: src/ztnms/web/templates/users.html:29
 msgid "Buscar"
 msgstr ""
 
@@ -16196,8 +16217,9 @@ msgstr ""
 #: src/ztnms/web/templates/events/detail.html:49 src/ztnms/web/templates/inventory/_node_edit.html:17
 #: src/ztnms/web/templates/inventory/_pop_nodes.html:3 src/ztnms/web/templates/inventory/node.html:21
 #: src/ztnms/web/templates/inventory/nodes.html:18 src/ztnms/web/templates/inventory/pop_rules.html:15
-#: src/ztnms/web/templates/inventory/pop_rules.html:28 src/ztnms/web/templates/users.html:17
-#: src/ztnms/web/templates/users.html:26
+#: src/ztnms/web/templates/inventory/pop_rules.html:28 src/ztnms/web/templates/user_detail.html:11
+#: src/ztnms/web/templates/users.html:19 src/ztnms/web/templates/users.html:30
+#: src/ztnms/web/templates/users.html:47
 msgid "Rol"
 msgstr ""
 
@@ -16281,7 +16303,7 @@ msgid "No hay ítems activos con estos filtros."
 msgstr ""
 
 #: src/ztnms/modules/discovery/templates/bulk_results.html:11
-#: src/ztnms/web/templates/inventory/catalog.html:63
+#: src/ztnms/web/templates/inventory/catalog.html:63 src/ztnms/web/templates/users.html:42
 msgid "Quitar filtros"
 msgstr ""
 
@@ -18706,11 +18728,11 @@ msgid "Cupos"
 msgstr ""
 
 #: src/ztnms/modules/selfhealth/templates/_panels.html:92
-msgid "Activos"
+msgid "En espera admitidos"
 msgstr ""
 
-#: src/ztnms/modules/selfhealth/templates/_panels.html:92
-msgid "En espera admitidos"
+#: src/ztnms/modules/selfhealth/templates/_panels.html:92 src/ztnms/web/templates/users.html:36
+msgid "Activos"
 msgstr ""
 
 #: src/ztnms/modules/selfhealth/templates/_panels.html:93
@@ -19602,6 +19624,7 @@ msgid "Filtrar nodos"
 msgstr ""
 
 #: src/ztnms/modules/topology/templates/_map.html:19 src/ztnms/modules/topology/templates/_map.html:20
+#: src/ztnms/web/templates/users.html:31 src/ztnms/web/templates/users.html:35
 msgid "Todos"
 msgstr ""
 
@@ -20287,7 +20310,7 @@ msgid "perdido"
 msgstr ""
 
 #: src/ztnms/modules/topology/templates/neighbours.html:35 src/ztnms/web/templates/_home_panels.html:49
-#: src/ztnms/web/templates/users.html:33
+#: src/ztnms/web/templates/user_detail.html:11 src/ztnms/web/templates/users.html:56
 msgid "activo"
 msgstr ""
 
@@ -21150,20 +21173,112 @@ msgid "Tipo %(code)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:78
+#: src/ztnms/web/routes/users.py:29
+msgid "Administrar usuarios y roles"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:30
+msgid "Ver y buscar documentos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:31
+msgid "Subir documentos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:32
+msgid "Borrar documentos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:33
+msgid "Ver nodos, sitios y topología"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:34
+msgid "Agregar, importar y editar nodos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:35
+msgid "Administrar credenciales SNMP"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:36
+msgid "Administrar políticas de recolección"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:37
+msgid "Elegir qué monitorear del catálogo"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:38
+msgid "Administrar políticas de monitoreo"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:39
+msgid "Ver la auditoría"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:40
+msgid "Administrar respaldos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:170
 #, python-format
 msgid "Usuario %(username)s creado con rol %(value)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:101
+#: src/ztnms/web/routes/users.py:193
 msgid "No puede quitarse su propio rol de admin ni desactivarse."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:137
+#: src/ztnms/web/routes/users.py:216
+#, python-format
+msgid "Usuario %(name)s actualizado."
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:231
 #, python-format
 msgid "Contraseña temporal generada para %(username)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:271
+msgid "Datos guardados."
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:287
+msgid "Cuenta desbloqueada."
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:306
+msgid "Sesiones cerradas."
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:324
+msgid "Marque la confirmación para eliminar."
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/users.py:343
+#, python-format
+msgid "Usuario %(name)s eliminado."
 msgstr ""
 
 #. js
@@ -25740,7 +25855,7 @@ msgstr ""
 msgid "Quitar la asociación"
 msgstr ""
 
-#: src/ztnms/web/templates/monpolicies.html:23
+#: src/ztnms/web/templates/monpolicies.html:23 src/ztnms/web/templates/user_detail.html:66
 msgid "Eliminar"
 msgstr ""
 
@@ -25931,8 +26046,91 @@ msgstr ""
 msgid "El perfil SNMP y el método CLI de un nodo se editan en su ficha."
 msgstr ""
 
-#: src/ztnms/web/templates/users.html:2 src/ztnms/web/templates/users.html:4
+#: src/ztnms/web/templates/user_detail.html:4 src/ztnms/web/templates/users.html:2
+#: src/ztnms/web/templates/users.html:4
 msgid "Usuarios"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:9
+msgid "Datos"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:11
+msgid "inactivo"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:12
+msgid "cuenta bloqueada hasta"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:13
+msgid "último ingreso"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:17 src/ztnms/web/templates/users.html:17
+msgid "Nombre completo (opcional)"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:18 src/ztnms/web/templates/users.html:18
+msgid "Correo (opcional)"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:24
+msgid "Cuenta bloqueada"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:25
+msgid "Se bloqueó por intentos fallidos de ingreso. Puede desbloquearla ahora."
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:28
+msgid "Desbloquear cuenta"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:33
+msgid "Sesiones activas"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:36
+msgid "Última actividad"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:36
+msgid "Navegador"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:50
+msgid "Cerrar todas las sesiones"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:51
+msgid "Incluye la suya: tendrá que ingresar de nuevo."
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:54
+msgid "Sin sesiones activas."
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:58
+msgid "Eliminar usuario"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:60
+msgid "No puede eliminarse a sí mismo."
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:62
+msgid "Este usuario nunca ingresó ni dejó registros, así que puede eliminarse. No se puede deshacer."
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:65
+msgid "Confirmo que quiero eliminarlo"
+msgstr ""
+
+#: src/ztnms/web/templates/user_detail.html:69
+msgid ""
+"Este usuario tiene historial (ingresos o registros de auditoría), así que no se elimina: "
+"desactívelo desde la lista de usuarios para conservar la auditoría."
 msgstr ""
 
 #: src/ztnms/web/templates/users.html:9
@@ -25947,29 +26145,69 @@ msgstr ""
 msgid "Nuevo usuario"
 msgstr ""
 
-#: src/ztnms/web/templates/users.html:20
+#: src/ztnms/web/templates/users.html:22
 msgid "Crear"
 msgstr ""
 
-#: src/ztnms/web/templates/users.html:22
+#: src/ztnms/web/templates/users.html:24
 msgid ""
 "Se genera una contraseña temporal. Roles: <strong>admin</strong> (usuarios y configuración), "
 "<strong>operador</strong> (nodos, documentos), <strong>lectura</strong> (solo ver)."
 msgstr ""
 
-#: src/ztnms/web/templates/users.html:26
+#: src/ztnms/web/templates/users.html:25
+#, python-format
+msgid ""
+"Política de contraseñas: el usuario debe elegir una de al menos %(min_password)s caracteres, "
+"distinta de su nombre de usuario. Tras %(max_failed)s intentos fallidos la cuenta se bloquea "
+"%(lockout_minutes)s minutos."
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:29
+msgid "usuario, nombre o correo"
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:37
+msgid "Inactivos"
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:38
+msgid "Bloqueados"
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:47
 msgid "Activo"
 msgstr ""
 
-#: src/ztnms/web/templates/users.html:26
+#: src/ztnms/web/templates/users.html:47
 msgid "Último ingreso"
 msgstr ""
 
-#: src/ztnms/web/templates/users.html:30
+#: src/ztnms/web/templates/users.html:51
 msgid "<span class=\"muted small\">(debe cambiar contraseña)</span>"
 msgstr ""
 
-#: src/ztnms/web/templates/users.html:39
+#: src/ztnms/web/templates/users.html:52
+msgid "bloqueada"
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:63
 msgid "Restablecer contraseña"
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:68
+msgid "Ningún usuario coincide con el filtro."
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:73
+msgid "Qué puede hacer cada rol"
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:75
+msgid "Permiso"
+msgstr ""
+
+#: src/ztnms/web/templates/users.html:83
+msgid "Cada rol incluye lo del anterior: admin ⊃ operador ⊃ lectura."
 msgstr ""
 

@@ -1309,3 +1309,12 @@ si falta, así que «ztnms migrate» repara cualquier trabajo ausente.
 
 **Límites:** el umbral es fijo (48 h) y no distingue un trabajo pausado a propósito; un fragmento vacío que nadie borró también
 cuenta; el costo de consultar los fragmentos cada minuto no se midió en una base con muchísimos fragmentos.
+## ADR-116 — Gestión de usuarios: perfil opcional, sesiones, desbloqueo y baja segura (2026-12-24, migración 0052)
+
+Se completa la administración de usuarios sin cambiar el modelo de roles (lectura, operador, admin; ADR de roles vigente).
+Decisiones: (1) nombre y correo son opcionales y solo informativos (no se usan para ingresar ni enviar mensajes); (2) el administrador ve
+las sesiones activas de un usuario y puede cerrarlas todas; (3) puede desbloquear una cuenta bloqueada por intentos fallidos; (4) un
+usuario solo se elimina si nunca ingresó ni aparece en la auditoría, porque la auditoría es de solo anexado y debe seguir identificando
+a quien actuó; con historial solo se desactiva; nunca se elimina a uno mismo ni al último administrador activo; (5) la tabla de permisos
+por rol se genera de `state.permissions`, así que no puede desalinearse del código. Quedan fuera: roles personalizados, LDAP/SSO y doble
+factor (cada uno es un trabajo aparte).

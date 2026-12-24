@@ -60,6 +60,10 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/admin/users"): "user.create",
     ("POST", "/admin/users/{user_id}"): "user.update",
     ("POST", "/admin/users/{user_id}/reset-password"): "user.reset_password",
+    ("POST", "/admin/users/{user_id}/profile"): "user.update",
+    ("POST", "/admin/users/{user_id}/unlock"): "user.unlock",
+    ("POST", "/admin/users/{user_id}/sessions/revoke"): "user.sessions_revoked",
+    ("POST", "/admin/users/{user_id}/delete"): "user.delete",
     ("POST", "/documents"): "document.upload",
     ("POST", "/documents/{doc_id}/delete"): "document.delete",
     ("POST", "/documents/{doc_id}/metadata"): "document.update",
@@ -293,6 +297,9 @@ def test_every_write_action_is_audited_without_secrets(
         data={"csrf_token": token, "role": "operator", "active": "true"},
     )
     web.post(f"/admin/users/{user_id}/reset-password", data={"csrf_token": token})
+    web.post(f"/admin/users/{user_id}/unlock", data={"csrf_token": token})
+    web.post(f"/admin/users/{user_id}/sessions/revoke", data={"csrf_token": token})
+    web.post(f"/admin/users/{user_id}/delete", data={"csrf_token": token, "confirm": "true"})
 
     # documents
     title = f"{PREFIX}auditoria-doc"

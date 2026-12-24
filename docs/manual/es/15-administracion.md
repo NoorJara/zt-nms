@@ -23,6 +23,10 @@
 2. Entregue la contraseña por un canal seguro. En su primer ingreso, el usuario debe cambiarla.
 3. Si olvida su contraseña, un administrador usa **Restablecer contraseña**. Si no queda ningún administrador:
    `docker compose -p zt-nms run --rm --no-deps -T zt-migrate create-admin --username admin2` en el servidor.
+4. **Datos opcionales:** nombre completo y correo (al crear o en el detalle). Sobre la lista hay un buscador (usuario, nombre o correo) y filtros por rol y estado (activos, inactivos, bloqueados).
+5. **Detalle** (enlace «Detalle»): edite nombre y correo; vea las **Sesiones activas** (inicio, última actividad, IP y navegador) y use **Cerrar todas las sesiones**; use **Desbloquear cuenta** si se bloqueó por 5 intentos fallidos (el bloqueo dura 5 minutos).
+6. **Eliminar usuario:** solo si nunca ingresó ni dejó registros de auditoría, con casilla de confirmación. Si tiene historial se desactiva, para conservar la auditoría. No puede eliminarse a sí mismo ni al último administrador activo.
+7. Al final de la página, la tabla **Qué puede hacer cada rol** muestra cada permiso y los roles que lo tienen (admin ⊃ operador ⊃ lectura). Todo cambio de usuarios queda en la auditoría.
 
 Cada usuario elige además su **idioma** (**Contraseña → Idioma de la interfaz**).
 

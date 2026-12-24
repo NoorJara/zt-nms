@@ -18,7 +18,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ztnms.core.models import AppUser, UserSession
+from ztnms.core.models import AppUser, AuditLog, UserSession
 from ztnms.core.roles import UserRole
 
 MIN_PASSWORD_LENGTH = 10
@@ -147,6 +147,69 @@ async def update_user(
         user.active = active
         if not active:
             await db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+
+
+def clean_profile(full_name: str | None, email: str | None) -> tuple[str | None, str | None]:
+    """Normalise the optional profile fields; raise :class:`AuthError` on an invalid value."""
+    name = " ".join((full_name or "").split()) or None
+    mail = (email or "").strip().lower() or None
+    if name is not None and len(name) > 120:
+        raise AuthError("El nombre es demasiado largo (máximo 120 caracteres).")
+    if mail is not None and (
+        len(mail) > 254
+        or any(c.isspace() for c in mail)
+        or mail.count("@") != 1
+        or "." not in mail.split("@")[1]
+        or mail.startswith("@")
+        or mail.endswith(".")
+    ):
+        raise AuthError("El correo no es válido.")
+    return name, mail
+
+
+def set_profile(user: AppUser, full_name: str | None, email: str | None) -> None:
+    user.full_name, user.email = clean_profile(full_name, email)
+
+
+def is_locked(user: AppUser) -> bool:
+    return user.locked_until is not None and user.locked_until > now()
+
+
+def unlock(user: AppUser) -> None:
+    user.failed_logins = 0
+    user.locked_until = None
+
+
+async def revoke_user_sessions(db: AsyncSession, user: AppUser) -> int:
+    result = await db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def user_sessions(db: AsyncSession, user: AppUser) -> list[UserSession]:
+    current = now()
+    stmt = (
+        select(UserSession)
+        .where(UserSession.user_id == user.id, UserSession.expires_at > current)
+        .order_by(UserSession.last_seen_at.desc())
+    )
+    return list((await db.execute(stmt)).scalars())
+
+
+async def has_history(db: AsyncSession, user: AppUser) -> bool:
+    """True if the user ever logged in or is in the audit log (then it is only disabled)."""
+    if user.last_login_at is not None:
+        return True
+    stmt = select(func.count()).select_from(AuditLog).where(AuditLog.user_id == user.id)
+    return int((await db.execute(stmt)).scalar_one()) > 0
+
+
+async def delete_user(db: AsyncSession, user: AppUser) -> None:
+    """Delete a user that never acted; refuse when it has history or is the last admin."""
+    if await has_history(db, user):
+        raise AuthError("El usuario tiene historial: desactívelo en lugar de eliminarlo.")
+    if user.role == UserRole.ADMIN.value and user.active and await count_active_admins(db) <= 1:
+        raise AuthError("Debe quedar al menos un administrador activo.")
+    await db.delete(user)
 
 
 async def authenticate(

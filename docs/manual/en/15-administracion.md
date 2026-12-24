@@ -23,6 +23,10 @@
 2. Hand over the password through a secure channel. On first login the user must change it.
 3. If a user forgets their password, an administrator uses **Reset password**. If no administrator is left, run on the server:
    `docker compose -p zt-nms run --rm --no-deps -T zt-migrate create-admin --username admin2`.
+4. **Optional details:** full name and e-mail (when creating or on the detail page). Above the list there is a search box (username, name or e-mail) and filters by role and state (active, inactive, locked).
+5. **Detail** («Detalle» link): edit name and e-mail; see the **Active sessions** (start, last activity, IP and browser) and use **Close all sessions**; use **Unlock account** if it was locked after 5 failed attempts (the lock lasts 5 minutes).
+6. **Delete user:** only if it never logged in nor left audit records, with a confirmation checkbox. A user with history is deactivated instead, to keep the audit trail. You cannot delete yourself or the last active administrator.
+7. At the bottom of the page, the **What each role can do** table lists every permission and the roles that hold it (admin ⊃ operator ⊃ viewer). Every user change is recorded in the audit log.
 
 Each user also chooses their **language** (**Password → Interface language**).
 
