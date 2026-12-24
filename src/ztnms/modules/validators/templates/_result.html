@@ -1,63 +1,60 @@
 {% macro badge(level) -%}
 <span class="lv lv-{{ {'OK': 'ok', 'DEGRADADO': 'warn', 'DOWN': 'down', 'UP': 'ok', 'WARNING': 'warn'}.get(level, 'na') }}">{{ level }}</span>
 {%- endmacro %}
-{% macro dbm(v) %}{% if v is none or v is undefined %}—{% else %}{{ '%.1f' | format(v) }} dBm{% endif %}{% endmacro %}
+{% macro dbm(v) %}{% if v is none or v is undefined %}—{% else %}{% trans trimmed f='%.1f' | format(v) %}{{ f }} dBm{% endtrans %}{% endif %}{% endmacro %}
 {% macro side(e) -%}
-  {% if not e.monitored %}<span class="muted">{{ e.interface }} (no monitoreado)</span>
+  {% if not e.monitored %}<span class="muted">{% trans trimmed interface=e.interface %}{{ interface }} (no monitoreado){% endtrans %}</span>
   {% else %}{{ e.node }} <code>{{ e.interface }}</code>{% endif %}
 {%- endmacro %}
 
 {% if kind == 'empty' %}
 {% elif kind == 'none' %}
-<p class="alert warn">Nada coincide con «{{ q }}». Pruebe con el nombre de un POP, el nombre de un nodo o su IP.</p>
+<p class="alert warn">{% trans trimmed %}Nada coincide con «{{ q }}». Pruebe con el nombre de un POP, el nombre de un nodo o su IP.{% endtrans %}</p>
 {% elif kind == 'choices' %}
 <section class="card">
-  <h2>¿Cuál de estos?</h2>
+  <h2>{% trans trimmed %}¿Cuál de estos?{% endtrans %}</h2>
   <ul>
     {% for s in found.sites %}<li>POP <a href="/m/validators/?site={{ s | urlencode }}">{{ s }}</a></li>{% endfor %}
-    {% for id, name, ip in found.nodes %}<li>Nodo <a href="/m/validators/?node_id={{ id }}">{{ name }}</a> <span class="muted small">{{ ip }}</span></li>{% endfor %}
+    {% for id, name, ip in found.nodes %}<li>{% trans trimmed %}Nodo{% endtrans %} <a href="/m/validators/?node_id={{ id }}">{{ name }}</a> <span class="muted small">{{ ip }}</span></li>{% endfor %}
   </ul>
 </section>
 {% else %}
 <section class="card validation">
-  <h2>{% if data.scope == 'site' %}POP {{ data.site.name }}{% else %}NODO {{ data.nodes[0].name }}{% endif %} — Estado: {{ badge(data.status) }}</h2>
-  <p class="muted small">{{ data.source }} · {{ data.generated_at[:19] | replace('T', ' ') }} UTC</p>
+  <h2>{% if data.scope == 'site' %}POP {{ data.site.name }}{% else %}NODO {{ data.nodes[0].name }}{% endif %} {% trans trimmed status=badge(data.status) %}— Estado: {{ status }}{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed source=data.source, generated_at=data.generated_at[:19] | replace('T', ' ') %}{{ source }} · {{ generated_at }} UTC{% endtrans %}</p>
   <ul class="tree">
   {% for n in data.nodes %}
     <li>
       <strong>{{ n.name }}</strong>
       <span class="muted">({{ n.vendor or '?' }}{% if n.model %} {{ n.model }}{% endif %})</span> — {{ badge(n.status) }}
-      {% if n.reachable %}, CPU {{ '%.0f%%' | format(n.cpu_percent) if n.cpu_percent is not none else 'n/d' }},
-        RAM {{ '%.0f%%' | format(n.ram_percent) if n.ram_percent is not none else 'n/d' }},
-        uptime {{ (n.uptime_s // 86400) ~ ' d ' ~ ((n.uptime_s % 86400) // 3600) ~ ' h' if n.uptime_s is not none else 'n/d' }}
+      {% if n.reachable %}{% trans trimmed f='%.0f%%' | format(n.cpu_percent) if n.cpu_percent is not none else 'n/d', f2='%.0f%%' | format(n.ram_percent) if n.ram_percent is not none else 'n/d', d=(n.uptime_s // 86400) ~ ' d ' ~ ((n.uptime_s % 86400) // 3600) ~ ' h' if n.uptime_s is not none else 'n/d' %}, CPU {{ f }}, RAM {{ f2 }}, uptime {{ d }}{% endtrans %}
       {% else %}<span class="muted">({{ n.error }})</span>{% endif %}
       {% if n.reasons %}<div class="small muted">{{ n.reasons | join(' · ') }}</div>{% endif %}
       <ul>
       {% for l in n.links %}
         <li>
-          <code>{{ l.local.interface }}</code> ↔ {{ side(l.remote) }} <span class="muted small">(LLDP{% if l.lldp_state == 'stale' %}, perdido{% endif %})</span>
-          — {{ l.local.oper or '?' }}/{{ l.remote.oper or '?' }} (admin {{ l.local.admin or '?' }}/{{ l.remote.admin or '?' }}) {{ badge(l.level) }}
+          <code>{{ l.local.interface }}</code> ↔ {{ side(l.remote) }} <span class="muted small">(LLDP{% if l.lldp_state == 'stale' %}{% trans trimmed %}, perdido{% endtrans %}{% endif %})</span>
+          {% trans trimmed or=l.local.oper or '?', or2=l.remote.oper or '?', or3=l.local.admin or '?', or4=l.remote.admin or '?', level=badge(l.level) %}— {{ or }}/{{ or2 }} (admin {{ or3 }}/{{ or4 }}) {{ level }}{% endtrans %}
           <ul>
-            <li>Local: Tx {{ dbm(l.local.tx_dbm) }} / Rx {{ dbm(l.local.rx_dbm) }}
+            <li>{% trans trimmed tx_dbm=dbm(l.local.tx_dbm), rx_dbm=dbm(l.local.rx_dbm) %}Local: Tx {{ tx_dbm }} / Rx {{ rx_dbm }}{% endtrans %}
               {% if l.local.rx_level %}{{ badge(l.local.rx_level) }}{% endif %}
               {% for note in l.local.notes %}<span class="small muted"> · {{ note }}</span>{% endfor %}</li>
-            <li>Remoto: Tx {{ dbm(l.remote.tx_dbm) }} / Rx {{ dbm(l.remote.rx_dbm) }}
+            <li>{% trans trimmed tx_dbm=dbm(l.remote.tx_dbm), rx_dbm=dbm(l.remote.rx_dbm) %}Remoto: Tx {{ tx_dbm }} / Rx {{ rx_dbm }}{% endtrans %}
               {% if l.remote.rx_level %}{{ badge(l.remote.rx_level) }}{% endif %}
               {% for note in l.remote.notes %}<span class="small muted"> · {{ note }}</span>{% endfor %}</li>
-            <li class="small">Errores locales {{ l.local.errors.get('if.in_errors', 'n/d') }} in / {{ l.local.errors.get('if.out_errors', 'n/d') }} out,
-              descartes {{ l.local.errors.get('if.in_discards', 'n/d') }} / {{ l.local.errors.get('if.out_discards', 'n/d') }}
-              {% if l.local.errors_growing %}<span class="lv lv-warn">en aumento</span>{% endif %}
-              · remotos {{ l.remote.errors.get('if.in_errors', 'n/d') if l.remote.errors else 'n/d' }} in / {{ l.remote.errors.get('if.out_errors', 'n/d') if l.remote.errors else 'n/d' }} out
-              {% if l.remote.errors_growing %}<span class="lv lv-warn">en aumento</span>{% endif %}</li>
+            <li class="small">{% trans trimmed d=l.local.errors.get('if.in_errors', 'n/d'), d2=l.local.errors.get('if.out_errors', 'n/d'), d3=l.local.errors.get('if.in_discards', 'n/d'), d4=l.local.errors.get('if.out_discards', 'n/d') %}Errores locales {{ d }} in / {{ d2 }} out, descartes {{ d3 }} / {{ d4 }}{% endtrans %}
+              {% if l.local.errors_growing %}<span class="lv lv-warn">{% trans trimmed %}en aumento{% endtrans %}</span>{% endif %}
+              {% trans trimmed d=l.remote.errors.get('if.in_errors', 'n/d') if l.remote.errors else 'n/d', d2=l.remote.errors.get('if.out_errors', 'n/d') if l.remote.errors else 'n/d' %}· remotos {{ d }} in / {{ d2 }} out{% endtrans %}
+              {% if l.remote.errors_growing %}<span class="lv lv-warn">{% trans trimmed %}en aumento{% endtrans %}</span>{% endif %}</li>
           </ul>
         </li>
       {% else %}
-        <li class="muted">Sin vecinos LLDP conocidos (el nodo necesita CLI configurada: <a href="/m/cli/nodes/{{ n.id }}">acceso CLI</a>).</li>
+        <li class="muted">{% trans trimmed %}Sin vecinos LLDP conocidos (el nodo necesita CLI configurada:{% endtrans %} <a href="/m/cli/nodes/{{ n.id }}">{% trans trimmed %}acceso CLI{% endtrans %}</a>).</li>
       {% endfor %}
       {% if n.mpls.discovered %}
-        <li>MPLS: {% for k, label in (('ldp_sessions', 'sesiones LDP'), ('tunnels', 'túneles'), ('pseudowires', 'pseudowires')) %}{% set g = n.mpls[k] %}{% if g %}{{ label }} {{ g.up }} activos, {{ g.down }} caídos{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}
+        <li>MPLS: {% for k, label in (('ldp_sessions', 'sesiones LDP'), ('tunnels', 'túneles'), ('pseudowires', 'pseudowires')) %}{% set g = n.mpls[k] %}{% if g %}{% trans trimmed up=g.up, down=g.down %}{{ label }} {{ up }} activos, {{ down }} caídos{% endtrans %}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}
           {{ badge('OK' if n.mpls.down_total == 0 else 'DEGRADADO') }}</li>
-      {% else %}<li class="muted">MPLS: sin datos descubiertos.</li>{% endif %}
+      {% else %}<li class="muted">{% trans trimmed %}MPLS: sin datos descubiertos.{% endtrans %}</li>{% endif %}
       </ul>
     </li>
   {% endfor %}

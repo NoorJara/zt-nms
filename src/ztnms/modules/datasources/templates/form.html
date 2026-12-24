@@ -8,35 +8,35 @@
   <form method="post" action="{{ '/m/datasources/' ~ source.id if source else '/m/datasources/' }}" class="stack">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
-      <label>Conector
+      <label>{% trans trimmed %}Conector{% endtrans %}
         <select name="type"{% if source %} disabled{% endif %}>{% for key, t in types.items() %}<option value="{{ key }}">{{ t.label }}</option>{% endfor %}</select>
       </label>
       {% if source %}<input type="hidden" name="type" value="{{ source.type }}">{% endif %}
-      <label>Nombre <input name="name" maxlength="80" required value="{{ v.get('name', source.name if source else '') }}"></label>
+      <label>{% trans trimmed %}Nombre{% endtrans %} <input name="name" maxlength="80" required value="{{ v.get('name', source.name if source else '') }}"></label>
       <label>URI <input name="uri" required placeholder="bolt://host:7687" value="{{ v.get('uri', source.uri if source else '') }}"></label>
     </div>
     <div class="row">
-      <label>Usuario <input name="username" maxlength="80" autocomplete="off" value="{{ v.get('username', source.username if source else '') or '' }}"></label>
-      <label>Contraseña <input name="secret" type="password" autocomplete="new-password" placeholder="{{ ('(sin cambios)' if secret_bound else '(guardada sin ligar a este servidor: vuelva a escribirla)') if source and source.secret_enc else '' }}"></label>
-      <label>TTL de caché (s) <input name="cache_ttl_s" type="number" min="0" max="86400" value="{{ v.get('cache_ttl_s', source.cache_ttl_s if source else 300) }}"></label>
-      <label>Sincronizar cada (s) <input name="sync_interval_s" type="number" min="60" max="604800" value="{{ v.get('sync_interval_s', source.sync_interval_s if source else 21600) }}"></label>
-      <label><input type="checkbox" name="active" value="1"{% if (v.get('active') if v else (source.active if source else True)) %} checked{% endif %}> Activa</label>
+      <label>{% trans trimmed %}Usuario{% endtrans %} <input name="username" maxlength="80" autocomplete="off" value="{{ v.get('username', source.username if source else '') or '' }}"></label>
+      <label>{% trans trimmed %}Contraseña{% endtrans %} <input name="secret" type="password" autocomplete="new-password" placeholder="{{ ('(sin cambios)' if secret_bound else '(guardada sin ligar a este servidor: vuelva a escribirla)') if source and source.secret_enc else '' }}"></label>
+      <label>{% trans trimmed %}TTL de caché (s){% endtrans %} <input name="cache_ttl_s" type="number" min="0" max="86400" value="{{ v.get('cache_ttl_s', source.cache_ttl_s if source else 300) }}"></label>
+      <label>{% trans trimmed %}Sincronizar cada (s){% endtrans %} <input name="sync_interval_s" type="number" min="60" max="604800" value="{{ v.get('sync_interval_s', source.sync_interval_s if source else 21600) }}"></label>
+      <label><input type="checkbox" name="active" value="1"{% if (v.get('active') if v else (source.active if source else True)) %} checked{% endif %}> {% trans trimmed %}Activa{% endtrans %}</label>
     </div>
-    <label>Mapa de esquema (JSON; solo lo que difiere del grafo por defecto)
-      <textarea name="schema_map" rows="10" spellcheck="false" placeholder='{"labels": {"site": "Site"}}'>{{ v.get('schema_map', schema_text) }}</textarea>
+    <label>{% trans trimmed %}Mapa de esquema (JSON; solo lo que difiere del grafo por defecto){% endtrans %}
+      <textarea name="schema_map" rows="10" spellcheck="false" placeholder='{{ _('{"labels": {"site": "Site"}}') }}'>{{ v.get('schema_map', schema_text) }}</textarea>
     </label>
-    <details><summary class="small">Ver el mapa por defecto completo</summary>
+    <details><summary class="small">{% trans trimmed %}Ver el mapa por defecto completo{% endtrans %}</summary>
       <pre class="small">{{ schema_example | tojson(indent=2) }}</pre>
     </details>
-    <p class="muted small">zt-nms solo lee de la fuente: las sesiones son de lectura y no se envía ninguna sentencia de escritura. La contraseña se guarda cifrada y no se vuelve a mostrar.</p>
-    <div class="row"><button type="submit" class="primary">Guardar</button><a href="/m/datasources/">Cancelar</a></div>
+    <p class="muted small">{% trans trimmed %}zt-nms solo lee de la fuente: las sesiones son de lectura y no se envía ninguna sentencia de escritura. La contraseña se guarda cifrada y no se vuelve a mostrar.{% endtrans %}</p>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Guardar{% endtrans %}</button><a href="/m/datasources/">{% trans trimmed %}Cancelar{% endtrans %}</a></div>
   </form>
   {% if source %}
   <details>
-    <summary class="small">Borrar esta fuente</summary>
-    <p class="muted small">Se borran también su caché y su snapshot. No se toca el sistema externo (solo se lee).</p>
+    <summary class="small">{% trans trimmed %}Borrar esta fuente{% endtrans %}</summary>
+    <p class="muted small">{% trans trimmed %}Se borran también su caché y su snapshot. No se toca el sistema externo (solo se lee).{% endtrans %}</p>
     <form method="post" action="/m/datasources/{{ source.id }}/delete" class="inline">
-      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Sí, borrar la fuente</button>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">{% trans trimmed %}Sí, borrar la fuente{% endtrans %}</button>
     </form>
   </details>
   {% endif %}

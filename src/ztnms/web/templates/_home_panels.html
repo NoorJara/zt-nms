@@ -10,7 +10,7 @@
 {%- endmacro %}
 <div class="home-grid">
 <section class="card overview-panel home-health">
-  <h2>{{ icon("topology") }} Disponibilidad de nodos</h2>
+  <h2>{% trans trimmed topology=icon("topology") %}{{ topology }} Disponibilidad de nodos{% endtrans %}</h2>
   <div class="tiles">
     {{ tile('Total', nodes.total, '/inventory/nodes') }}
     {{ tile('UP', nodes.up, '/inventory/nodes?status=up', 'tile-ok') }}
@@ -18,15 +18,15 @@
     {{ tile('WARNING', nodes.warning, '/inventory/nodes?status=warning', 'tile-warn') }}
     {{ tile('Sin monitorear', nodes.unmonitored, '/inventory/nodes?status=unmonitored', 'tile-na') }}
   </div>
-  <p class="muted small">UP, DOWN y WARNING reflejan el último chequeo de disponibilidad SNMP.</p>
+  <p class="muted small">{% trans trimmed %}UP, DOWN y WARNING reflejan el último chequeo de disponibilidad SNMP.{% endtrans %}</p>
 </section>
 <section class="card overview-panel home-sites">
-  <h2>{{ icon("site") }} Sitios afectados</h2>
+  <h2>{% trans trimmed site=icon("site") %}{{ site }} Sitios afectados{% endtrans %}</h2>
   <strong class="home-metric">{{ sites.down + sites.partial }}</strong>
-  <p class="muted small">Sitios con al menos un nodo caído según el último estado guardado.</p>
+  <p class="muted small">{% trans trimmed %}Sitios con al menos un nodo caído según el último estado guardado.{% endtrans %}</p>
 </section>
 <section class="card overview-panel home-alerts">
-  <h2>{{ icon("alerts") }} Alertas activas</h2>
+  <h2>{% trans trimmed alerts=icon("alerts") %}{{ alerts }} Alertas activas{% endtrans %}</h2>
   {% if alerting_active %}
   <div class="tiles">
     {{ tile('Críticas', alerts.critical, '/m/alerting/?severity=critical', 'tile-down' if alerts.critical else 'tile-ok') }}
@@ -34,41 +34,41 @@
     {{ tile('Informativas', alerts.info, '/m/alerting/?severity=info', 'tile-na') }}
     {{ tile('Reconocidas', alerts.acknowledged, '/m/alerting/', 'tile-na') }}
   </div>
-  <p class="muted small">Sin reconocer, por severidad. <a href="/m/alerting/">Ver alertas</a> · <a href="/m/alerting/traps">traps recibidos</a></p>
-  {% else %}<p class="muted">El módulo de alertas está desactivado.</p>{% endif %}
+  <p class="muted small">{% trans trimmed %}Sin reconocer, por severidad. <a href="/m/alerting/">Ver alertas</a> · <a href="/m/alerting/traps">traps recibidos</a>{% endtrans %}</p>
+  {% else %}<p class="muted">{% trans trimmed %}El módulo de alertas está desactivado.{% endtrans %}</p>{% endif %}
 </section>
 <section class="card overview-panel home-interfaces">
-  <h2>{{ icon("interfaces") }} Interfaces</h2>
+  <h2>{% trans trimmed interfaces=icon("interfaces") %}{{ interfaces }} Interfaces{% endtrans %}</h2>
   {% set oob = False %}{% include "_if_tiles.html" %}
-  <p class="muted small">«Activas»: operativas en el último discovery. Errores y potencias salen de las últimas lecturas del poller; «sin datos» = todavía no hay ítems activos de ese tipo. El <a href="/m/validators/">Validador</a> las lee en vivo.</p>
-  <div id="home-if-table" hx-preserve aria-live="polite" role="region" aria-label="Detalle de interfaces" tabindex="0"></div>
+  <p class="muted small">{% trans trimmed %}«Activas»: operativas en el último discovery. Errores y potencias salen de las últimas lecturas del poller; «sin datos» = todavía no hay ítems activos de ese tipo. El <a href="/m/validators/">Validador</a> las lee en vivo.{% endtrans %}</p>
+  <div id="home-if-table" hx-preserve aria-live="polite" role="region" aria-label="{{ _("Detalle de interfaces") }}" tabindex="0"></div>
 </section>
 <section class="card overview-panel home-poller">
-  <h2>{{ icon("monitor") }} Poller</h2>
+  <h2>{% trans trimmed monitor=icon("monitor") %}{{ monitor }} Poller{% endtrans %}</h2>
   {% if poller and poller.reporting %}
-  <p class="small"><span class="lv lv-ok">{{ "activo" if poller.jobs else "ocioso" }}</span>
-    {% if poller.jobs %}{{ poller.jobs }} trabajos activos o en espera.{% else %}En servicio, sin trabajos activos ni en espera.{% endif %}
+  <p class="small"><span class="lv lv-ok">{{ _("activo") if poller.jobs else _("ocioso") }}</span>
+    {% if poller.jobs %}{% trans trimmed jobs=poller.jobs %}{{ jobs }} trabajos activos o en espera.{% endtrans %}{% else %}{% trans trimmed %}En servicio, sin trabajos activos ni en espera.{% endtrans %}{% endif %}
   </p>
   {% elif poller %}
-  <p class="small"><span class="lv lv-warn">sin señal reciente</span> Revise el servicio <code>zt-poller</code>.</p>
+  <p class="small"><span class="lv lv-warn">{% trans trimmed %}sin señal reciente{% endtrans %}</span> {% trans trimmed %}Revise el servicio <code>zt-poller</code>.{% endtrans %}</p>
   {% else %}
-  <p class="small muted">Aún no hay confirmación de actividad del poller.</p>
+  <p class="small muted">{% trans trimmed %}Aún no hay confirmación de actividad del poller.{% endtrans %}</p>
   {% endif %}
   {% if poller and poller.cycle %}
   {% set cycle = poller.cycle %}
-  <p class="small muted">Última ronda con trabajo hace {% if cycle.age_s >= 3600 %}{{ (cycle.age_s // 3600) | int }} h{% elif cycle.age_s >= 60 %}{{ (cycle.age_s // 60) | int }} min{% else %}{{ cycle.age_s | int }} s{% endif %} · {{ cycle.nodes }} nodos, {{ cycle["items"] }} ítems, {{ cycle.samples }} muestras · atraso máx. {{ '%.0f' | format(cycle.lag_s) }} s{% if cycle.errors %} · {{ cycle.errors }} errores de lectura{% endif %}.</p>
+  <p class="small muted">{% trans trimmed %}Última ronda con trabajo hace{% endtrans %} {% if cycle.age_s >= 3600 %}{{ (cycle.age_s // 3600) | int }} h{% elif cycle.age_s >= 60 %}{% trans trimmed age_s=(cycle.age_s // 60) | int %}{{ age_s }} min{% endtrans %}{% else %}{{ cycle.age_s | int }} s{% endif %} {% trans trimmed nodes=cycle.nodes, items=cycle["items"], samples=cycle.samples, f='%.0f' | format(cycle.lag_s) %}· {{ nodes }} nodos, {{ items }} ítems, {{ samples }} muestras · atraso máx. {{ f }} s{% endtrans %}{% if cycle.errors %} {% trans trimmed errors=cycle.errors %}· {{ errors }} errores de lectura{% endtrans %}{% endif %}.</p>
   {% endif %}
 </section>
 <section class="card overview-panel home-server">
-  <h2>{{ icon("server") }} Servidor zt-nms</h2>
+  <h2>{% trans trimmed server=icon("server") %}{{ server }} Servidor zt-nms{% endtrans %}</h2>
   <table class="table compact overview-stats"><tbody>
-    <tr><th scope="row">CPU</th><td>{{ meter(server.cpu_percent) }} <span class="muted small">({{ server.cpus }} núcleos)</span></td></tr>
-    <tr><th scope="row">RAM</th><td>{{ meter(server.ram_percent) }} <span class="muted small">{% if server.ram_total_mb %}{{ server.ram_used_mb }} / {{ server.ram_total_mb }} MB{% endif %}</span></td></tr>
-    <tr><th scope="row">Disco</th><td>{{ meter(server.disk_percent) }} <span class="muted small">{% if server.disk_free_gb is not none %}{{ server.disk_free_gb }} GB libres{% endif %}</span></td></tr>
-    <tr><th scope="row">Uptime</th><td>{% if server.uptime_s is not none %}{{ server.uptime_s // 86400 }} d {{ (server.uptime_s % 86400) // 3600 }} h{% else %}n/d{% endif %}
-      <span class="muted small">· aplicación {{ server.app_uptime_s // 3600 }} h {{ (server.app_uptime_s % 3600) // 60 }} min</span></td></tr>
+    <tr><th scope="row">CPU</th><td>{% trans trimmed cpu_percent=meter(server.cpu_percent), cpus=server.cpus %}{{ cpu_percent }} <span class="muted small">({{ cpus }} núcleos)</span>{% endtrans %}</td></tr>
+    <tr><th scope="row">RAM</th><td>{{ meter(server.ram_percent) }} <span class="muted small">{% if server.ram_total_mb %}{% trans trimmed ram_used_mb=server.ram_used_mb, ram_total_mb=server.ram_total_mb %}{{ ram_used_mb }} / {{ ram_total_mb }} MB{% endtrans %}{% endif %}</span></td></tr>
+    <tr><th scope="row">{% trans trimmed %}Disco{% endtrans %}</th><td>{{ meter(server.disk_percent) }} <span class="muted small">{% if server.disk_free_gb is not none %}{% trans trimmed disk_free_gb=server.disk_free_gb %}{{ disk_free_gb }} GB libres{% endtrans %}{% endif %}</span></td></tr>
+    <tr><th scope="row">{% trans trimmed %}Uptime{% endtrans %}</th><td>{% if server.uptime_s is not none %}{{ server.uptime_s // 86400 }} d {{ (server.uptime_s % 86400) // 3600 }} h{% else %}n/d{% endif %}
+      {% trans trimmed app_uptime_s=server.app_uptime_s // 3600, app_uptime_s2=(server.app_uptime_s % 3600) // 60 %}<span class="muted small">· aplicación {{ app_uptime_s }} h {{ app_uptime_s2 }} min</span>{% endtrans %}</td></tr>
   </tbody></table>
-  <p class="muted small">Visto desde el {{ server.scope }} donde corre la web.</p>
+  <p class="muted small">{% trans trimmed scope=server.scope %}Visto desde el {{ scope }} donde corre la web.{% endtrans %}</p>
 </section>
 </div>
-<p class="muted small">Actualizado {{ now.strftime('%H:%M:%S') }} UTC</p>
+<p class="muted small">{% trans trimmed s=now.strftime('%H:%M:%S') %}Actualizado {{ s }} UTC{% endtrans %}</p>

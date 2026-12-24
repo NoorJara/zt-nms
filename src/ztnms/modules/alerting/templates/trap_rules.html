@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Reglas de traps{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed %}Reglas de traps{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Alertas</h1>
+<h1>{% trans trimmed %}Alertas{% endtrans %}</h1>
 {% set section = 'trap-rules' %}{% include "alerting/_tabs.html" %}
-<p class="muted">Cada regla dice qué traps abren una falla y bajo qué condiciones. Definir una regla no fabrica traps ni alarmas.</p>
-{% if can_edit %}<p><a class="button-link primary" id="rule-new" href="/m/alerting/trap-rules/new">Nueva regla manual</a> · <a href="/m/alerting/traps">Crear una desde un trap recibido</a></p>{% endif %}
+<p class="muted">{% trans trimmed %}Cada regla dice qué traps abren una falla y bajo qué condiciones. Definir una regla no fabrica traps ni alarmas.{% endtrans %}</p>
+{% if can_edit %}<p><a class="button-link primary" id="rule-new" href="/m/alerting/trap-rules/new">{% trans trimmed %}Nueva regla manual{% endtrans %}</a> {% trans trimmed %}· <a href="/m/alerting/traps">Crear una desde un trap recibido</a>{% endtrans %}</p>{% endif %}
 {% for item in items %}
 <section class="card" data-trap-rule="{{ item.rule.id }}">
   <h2><a href="/m/alerting/trap-rules/{{ item.rule.id }}">{{ item.rule.name }}</a>
     <span class="lv {{ 'lv-ok' if item.rule.enabled else 'lv-na' }}">{{ 'activa' if item.rule.enabled else 'inactiva' }}</span></h2>
-  <p class="small muted">{% if item.rule.family %}Tipo: {{ item.rule.family }} · {% endif %}Alarmas abiertas: {{ item.open }}</p>
+  <p class="small muted">{% if item.rule.family %}{% trans trimmed family=item.rule.family %}Tipo: {{ family }} ·{% endtrans %} {% endif %}{% trans trimmed open=item.open %}Alarmas abiertas: {{ open }}{% endtrans %}</p>
   <ul>{% for line in item.words %}<li>{{ line }}</li>{% endfor %}</ul>
 </section>
-{% else %}<section class="card"><p class="muted">Todavía no hay reglas de traps.</p></section>{% endfor %}
+{% else %}<section class="card"><p class="muted">{% trans trimmed %}Todavía no hay reglas de traps.{% endtrans %}</p></section>{% endfor %}
 {% endblock %}

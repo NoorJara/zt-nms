@@ -1,44 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Usuarios{% endblock %}
+{% block title %}{% trans trimmed %}Usuarios{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Usuarios</h1>
+<h1>{% trans trimmed %}Usuarios{% endtrans %}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if message %}<p class="alert ok">{{ message }}</p>{% endif %}
 {% if temp_password %}
 <div class="alert warn" role="status">
-  Contraseña temporal de <strong>{{ temp_user }}</strong>: <code class="secret">{{ temp_password }}</code><br>
-  Se muestra <strong>una sola vez</strong>. El usuario deberá cambiarla en su primer ingreso.
+  {% trans trimmed %}Contraseña temporal de <strong>{{ temp_user }}</strong>: <code class="secret">{{ temp_password }}</code><br> Se muestra <strong>una sola vez</strong>. El usuario deberá cambiarla en su primer ingreso.{% endtrans %}
 </div>
 {% endif %}
 <section class="card">
-  <h2>Nuevo usuario</h2>
+  <h2>{% trans trimmed %}Nuevo usuario{% endtrans %}</h2>
   <form method="post" action="/admin/users" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Usuario <input name="username" required maxlength="64" pattern="[A-Za-z0-9._\-]+"></label>
-    <label>Rol
+    <label>{% trans trimmed %}Usuario{% endtrans %} <input name="username" required maxlength="64" pattern="[A-Za-z0-9._\-]+"></label>
+    <label>{% trans trimmed %}Rol{% endtrans %}
       <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == 'viewer' %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
     </label>
-    <button type="submit" class="primary">Crear</button>
+    <button type="submit" class="primary">{% trans trimmed %}Crear{% endtrans %}</button>
   </form>
-  <p class="muted small">Se genera una contraseña temporal. Roles: <strong>admin</strong> (usuarios y configuración),
-    <strong>operador</strong> (nodos, documentos), <strong>lectura</strong> (solo ver).</p>
+  <p class="muted small">{% trans trimmed %}Se genera una contraseña temporal. Roles: <strong>admin</strong> (usuarios y configuración), <strong>operador</strong> (nodos, documentos), <strong>lectura</strong> (solo ver).{% endtrans %}</p>
 </section>
 <section class="card table-wrap">
   <table class="table">
-    <thead><tr><th>Usuario</th><th>Rol</th><th>Activo</th><th>Último ingreso</th><th></th><th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Usuario{% endtrans %}</th><th>{% trans trimmed %}Rol{% endtrans %}</th><th>{% trans trimmed %}Activo{% endtrans %}</th><th>{% trans trimmed %}Último ingreso{% endtrans %}</th><th></th><th></th></tr></thead>
     <tbody>
     {% for u in users %}
     <tr>
-      <td>{{ u.username }}{% if u.must_change_password %} <span class="muted small">(debe cambiar contraseña)</span>{% endif %}
+      <td>{{ u.username }}{% if u.must_change_password %} {% trans trimmed %}<span class="muted small">(debe cambiar contraseña)</span>{% endtrans %}{% endif %}
         <form method="post" action="/admin/users/{{ u.id }}" id="f{{ u.id }}" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"></form></td>
       <td><select name="role" form="f{{ u.id }}">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == u.role %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></td>
-      <td><input type="checkbox" name="active" value="true" form="f{{ u.id }}"{% if u.active %} checked{% endif %} aria-label="activo"></td>
+      <td><input type="checkbox" name="active" value="true" form="f{{ u.id }}"{% if u.active %} checked{% endif %} aria-label="{{ _("activo") }}"></td>
       <td class="muted small">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else '—' }}</td>
-      <td><button type="submit" form="f{{ u.id }}">Guardar</button></td>
+      <td><button type="submit" form="f{{ u.id }}">{% trans trimmed %}Guardar{% endtrans %}</button></td>
       <td>
         <form method="post" action="/admin/users/{{ u.id }}/reset-password" class="inline">
           <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-          <button type="submit">Restablecer contraseña</button>
+          <button type="submit">{% trans trimmed %}Restablecer contraseña{% endtrans %}</button>
         </form>
       </td>
     </tr>

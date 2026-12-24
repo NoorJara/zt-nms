@@ -1,50 +1,50 @@
 {% extends "base.html" %}
 {% from "_cli_chain.html" import chain_selects with context %}
-{% block title %}CLI · {{ node.label }}{% endblock %}
+{% block title %}{% trans trimmed label=node.label %}CLI · {{ label }}{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/cli_console.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
-<h1>CLI de {{ node.label }}</h1>
-<p><a href="/inventory/nodes/{{ node.id }}">← Volver al nodo</a></p>
+<h1>{% trans trimmed label=node.label %}CLI de {{ label }}{% endtrans %}</h1>
+<p><a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}← Volver al nodo{% endtrans %}</a></p>
 {% set q = request.query_params %}
 {% set pending_keys = hostkeys | selectattr('state', 'equalto', 'pending') | list %}
 {% set needs_trust = reach.code in ('trust', 'changed') or pending_keys %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if request.query_params.get('saved') %}<p class="alert ok">Acceso CLI guardado.</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">{% trans trimmed %}Acceso CLI guardado.{% endtrans %}</p>{% endif %}
 {% if needs_trust %}
 <section class="card" id="identidad">
-  <h2>Identidad SSH: {{ 'confirmar antes de ejecutar' if reach.code in ('trust', 'changed') else 'hay una clave por revisar' }}</h2>
+  <h2>{% trans trimmed revisar='confirmar antes de ejecutar' if reach.code in ('trust', 'changed') else 'hay una clave por revisar' %}Identidad SSH: {{ revisar }}{% endtrans %}</h2>
   {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
-  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">Clave aceptada: desde ahora la autenticación queda ligada a ella.{% if hk_state == 'verified' %} Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endif %}</p>{% endif %}
-  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">Clave leída: decida abajo.</p>{% endif %}
-  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">clave aceptada</span>
-    {% elif hk_state == 'changed' %}<span class="lv lv-down">la clave cambió: CLI bloqueado, revíselo</span>
-    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">CLI pendiente de verificar: clave por aceptar (no se envían contraseñas todavía)</span>
-    {% else %}<span class="muted">este nodo no usa SSH</span>{% endif %}
-    <span class="muted small">El SNMP del nodo no depende de esto.</span></p>
+  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">{% trans trimmed %}Clave aceptada: desde ahora la autenticación queda ligada a ella.{% endtrans %}{% if hk_state == 'verified' %} {% trans trimmed %}Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endtrans %}{% endif %}</p>{% endif %}
+  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">{% trans trimmed %}Clave leída: decida abajo.{% endtrans %}</p>{% endif %}
+  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">{% trans trimmed %}clave aceptada{% endtrans %}</span>
+    {% elif hk_state == 'changed' %}<span class="lv lv-down">{% trans trimmed %}la clave cambió: CLI bloqueado, revíselo{% endtrans %}</span>
+    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">{% trans trimmed %}CLI pendiente de verificar: clave por aceptar (no se envían contraseñas todavía){% endtrans %}</span>
+    {% else %}<span class="muted">{% trans trimmed %}este nodo no usa SSH{% endtrans %}</span>{% endif %}
+    {% trans trimmed %}<span class="muted small">El SNMP del nodo no depende de esto.</span>{% endtrans %}</p>
   {% for k in hostkeys if k.state == 'pending' %}
   <div class="card" id="key-{{ k.id }}">
-    {% if k.port in changed_ports %}<p class="alert error" role="alert"><strong>La clave SSH de este equipo cambió.</strong> La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.</p>
-    {% else %}<p><strong>Clave SSH nueva.</strong> Este equipo presentó la siguiente clave. Si es el equipo que espera, confíe en ella y continúe.</p>{% endif %}
+    {% if k.port in changed_ports %}<p class="alert error" role="alert"><strong>{% trans trimmed %}La clave SSH de este equipo cambió.{% endtrans %}</strong> {% trans trimmed %}La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.{% endtrans %}</p>
+    {% else %}<p><strong>{% trans trimmed %}Clave SSH nueva.{% endtrans %}</strong> {% trans trimmed %}Este equipo presentó la siguiente clave. Si es el equipo que espera, confíe en ella y continúe.{% endtrans %}</p>{% endif %}
     <dl class="small">
-      <dt>Nodo</dt><dd>{{ node.shown_name or '(nombre pendiente)' }}</dd>
+      <dt>{% trans trimmed %}Nodo{% endtrans %}</dt><dd>{{ node.shown_name or '(nombre pendiente)' }}</dd>
       {% if node.console_port and k.port == node.console_port %}{% set cs2 = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
-      <dt>Línea de consola SAFE</dt><dd>servidor {{ cs2.name if cs2 else '?' }} ({{ cs2.host if cs2 else '?' }}), puerto {{ k.port }}: la clave es la del servidor de consolas para esta línea</dd>
-      {% else %}<dt>IP</dt><dd>{{ node.mgmt_ip }}</dd><dt>Puerto</dt><dd>{{ k.port }}</dd>{% endif %}
-      <dt>Tipo de clave</dt><dd>{{ k.key_type or '—' }}</dd>
-      <dt>Huella SHA256</dt><dd><code>{{ k.fingerprint }}</code></dd>
+      <dt>{% trans trimmed %}Línea de consola SAFE{% endtrans %}</dt><dd>{% trans trimmed else=cs2.name if cs2 else '?', else2=cs2.host if cs2 else '?', port=k.port %}servidor {{ else }} ({{ else2 }}), puerto {{ port }}: la clave es la del servidor de consolas para esta línea{% endtrans %}</dd>
+      {% else %}<dt>IP</dt><dd>{{ node.mgmt_ip }}</dd><dt>{% trans trimmed %}Puerto{% endtrans %}</dt><dd>{{ k.port }}</dd>{% endif %}
+      <dt>{% trans trimmed %}Tipo de clave{% endtrans %}</dt><dd>{{ k.key_type or '—' }}</dd>
+      <dt>{% trans trimmed %}Huella SHA256{% endtrans %}</dt><dd><code>{{ k.fingerprint }}</code></dd>
     </dl>
     {% if is_admin %}
     <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/{{ k.id }}/approve" class="row">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="fingerprint" value="{{ k.fingerprint }}">
-      <button type="submit" class="{{ 'danger' if k.port in changed_ports else 'primary' }}">Confiar y continuar</button>
-      <a class="button-link" href="/m/cli/nodes/{{ node.id }}">Cancelar</a>
+      <button type="submit" class="{{ 'danger' if k.port in changed_ports else 'primary' }}">{% trans trimmed %}Confiar y continuar{% endtrans %}</button>
+      <a class="button-link" href="/m/cli/nodes/{{ node.id }}">{% trans trimmed %}Cancelar{% endtrans %}</a>
     </form>{% endif %}
   </div>
   {% endfor %}
   {% if is_admin and effective and effective.method == 'ssh' %}
   <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/observe" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit" class="linkbtn" title="Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan) y la muestra para decidir.">Leer la clave del equipo ahora</button>
+    <button type="submit" class="linkbtn" title="{{ _("Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan) y la muestra para decidir.") }}">{% trans trimmed %}Leer la clave del equipo ahora{% endtrans %}</button>
   </form>{% endif %}
 </section>
 {% endif %}
@@ -52,129 +52,127 @@
 {% if tn %}
 <section class="card" id="autorizacion">
   {% if tn.granted %}
-  <p class="small">Telnet autorizado por <strong>{{ tn.granted.username }}</strong> el {{ tn.granted.at.strftime('%Y-%m-%d %H:%M') }} UTC (la contraseña viaja en texto plano).
-    {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="telnet"><input type="hidden" name="action" value="revoke"><button type="submit" class="linkbtn">Retirar</button></form>{% endif %}</p>
+  <p class="small">{% trans trimmed username=tn.granted.username, m=tn.granted.at.strftime('%Y-%m-%d %H:%M') %}Telnet autorizado por <strong>{{ username }}</strong> el {{ m }} UTC (la contraseña viaja en texto plano).{% endtrans %}
+    {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="telnet"><input type="hidden" name="action" value="revoke"><button type="submit" class="linkbtn">{% trans trimmed %}Retirar{% endtrans %}</button></form>{% endif %}</p>
   {% else %}
-  <h2>Telnet: falta autorizar</h2>
-  <p class="alert warn">Telnet envía la contraseña en texto plano y no permite verificar al equipo. No se envía hasta que un administrador lo autorice para {{ tn.detail }}.</p>
-  {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="telnet"><input type="hidden" name="token" value="{{ tn.token }}"><button type="submit" class="primary">Autorizar Telnet en este nodo</button></form>{% endif %}
+  <h2>{% trans trimmed %}Telnet: falta autorizar{% endtrans %}</h2>
+  <p class="alert warn">{% trans trimmed detail=tn.detail %}Telnet envía la contraseña en texto plano y no permite verificar al equipo. No se envía hasta que un administrador lo autorice para {{ detail }}.{% endtrans %}</p>
+  {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="telnet"><input type="hidden" name="token" value="{{ tn.token }}"><button type="submit" class="primary">{% trans trimmed %}Autorizar Telnet en este nodo{% endtrans %}</button></form>{% endif %}
   {% endif %}
 </section>
 {% endif %}
 <section class="card">
-  <h2>Consola de solo lectura</h2>
-  {% if effective %}<p class="small">{{ effective.method }}:{{ effective.port }} · credencial <code>{{ effective.sets[0].name }}</code>{% if reach.code != 'ready' %} · <span class="lv lv-warn">{{ reach.why }}</span>{% endif %}</p>
-  {% else %}<p class="alert warn">{{ problem }} Configúrelo abajo.</p>{% endif %}
-  <p class="muted small">Solo comandos <code>display</code>/<code>show</code> de la lista permitida del perfil del equipo, elegidos de este menú
-    (no hay texto libre). Cada ejecución queda en la auditoría con quién, cuándo, nodo y comando.</p>
-  {% if effective and effective.method == 'telnet' %}<p class="alert warn">Este nodo usa <strong>Telnet</strong>: la sesión viaja en texto plano.</p>{% endif %}
+  <h2>{% trans trimmed %}Consola de solo lectura{% endtrans %}</h2>
+  {% if effective %}<p class="small">{% trans trimmed method=effective.method, port=effective.port, name=effective.sets[0].name %}{{ method }}:{{ port }} · credencial <code>{{ name }}</code>{% endtrans %}{% if reach.code != 'ready' %} · <span class="lv lv-warn">{{ reach.why }}</span>{% endif %}</p>
+  {% else %}<p class="alert warn">{% trans trimmed %}{{ problem }} Configúrelo abajo.{% endtrans %}</p>{% endif %}
+  <p class="muted small">{% trans trimmed %}Solo comandos <code>display</code>/<code>show</code> de la lista permitida del perfil del equipo, elegidos de este menú (no hay texto libre). Cada ejecución queda en la auditoría con quién, cuándo, nodo y comando.{% endtrans %}</p>
+  {% if effective and effective.method == 'telnet' %}<p class="alert warn">{% trans trimmed %}Este nodo usa <strong>Telnet</strong>: la sesión viaja en texto plano.{% endtrans %}</p>{% endif %}
   {% if not effective %}
   {% elif has_spec and menu %}
   <form hx-post="/m/cli/nodes/{{ node.id }}/run" hx-target="#console-out" hx-indicator="#console-busy" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Comando
+    <label>{% trans trimmed %}Comando{% endtrans %}
       <select name="key">
         {% for m in menu %}<option value="{{ m.key }}">{{ m.command }}{% if m.why %} — {{ m.why }}{% endif %}</option>{% endfor %}
       </select></label>
-    <label>Interfaz <span class="muted small">(solo para comandos con {ifname})</span>
+    <label>{% trans trimmed %}Interfaz <span class="muted small">(solo para comandos con {ifname})</span>{% endtrans %}
       <select name="p_ifname"><option value="">—</option>{% for i in interfaces %}<option>{{ i }}</option>{% endfor %}</select></label>
-    <button type="submit" class="primary">Ejecutar</button>
-    <span id="console-busy" class="htmx-indicator muted small">ejecutando…</span>
+    <button type="submit" class="primary">{% trans trimmed %}Ejecutar{% endtrans %}</button>
+    {% trans trimmed %}<span id="console-busy" class="htmx-indicator muted small">ejecutando…</span>{% endtrans %}
   </form>
   <div id="console-out" aria-live="polite"></div>
-  {% elif has_spec %}<p class="muted">Sin comandos para consola.</p>
-  {% else %}<p class="muted">El perfil de este equipo no define comandos CLI (por ejemplo Ericsson, hasta tener una muestra real).</p>{% endif %}
+  {% elif has_spec %}<p class="muted">{% trans trimmed %}Sin comandos para consola.{% endtrans %}</p>
+  {% else %}<p class="muted">{% trans trimmed %}El perfil de este equipo no define comandos CLI (por ejemplo Ericsson, hasta tener una muestra real).{% endtrans %}</p>{% endif %}
 </section>
 {% set setup_open = reach.code in ('setup', 'none') or error or q.get('saved') or q.get('configurar') %}
-<details class="advanced" id="acceso"{% if setup_open %} open{% endif %}><summary>Acceso CLI: método, puerto y credencial{% if not setup_open %} (configurar a mano){% endif %}</summary>
+<details class="advanced" id="acceso"{% if setup_open %} open{% endif %}><summary>{% trans trimmed %}Acceso CLI: método, puerto y credencial{% endtrans %}{% if not setup_open %} {% trans trimmed %}(configurar a mano){% endtrans %}{% endif %}</summary>
   {% if effective %}
-  <p>Efectivo: <strong>{{ effective.method }}</strong>:{{ effective.port }} · credenciales, en orden:
+  <p>{% trans trimmed method=effective.method, port=effective.port %}Efectivo: <strong>{{ method }}</strong>:{{ port }} · credenciales, en orden:{% endtrans %}
     {% for s in effective.sets %}<code>{{ s.name }}</code> <span class="muted small">({{ s.username }})</span>{% if not loop.last %} → {% endif %}{% endfor %}
-    <span class="muted small">(lista {{ {'node': 'propia del nodo', 'site': 'heredada del sitio', 'default': 'por defecto'}[effective.source] }}; la siguiente se prueba solo si el equipo rechaza la anterior)</span>
-    {% if effective.method == 'telnet' %}<span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}</p>
+    {% trans trimmed source={'node': 'propia del nodo', 'site': 'heredada del sitio', 'default': 'por defecto'}[effective.source] %}<span class="muted small">(lista {{ source }}; la siguiente se prueba solo si el equipo rechaza la anterior)</span>{% endtrans %}
+    {% if effective.method == 'telnet' %}<span class="badge-err" title="{{ _("Telnet viaja en texto plano") }}">{% trans trimmed %}Telnet: texto plano{% endtrans %}</span>{% endif %}</p>
   {% else %}<p class="alert warn">{{ problem }}</p>{% endif %}
   {% if can_edit %}
   <form method="post" action="/m/cli/nodes/{{ node.id }}/access" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Método
-      <select name="cli_method"><option value="">(heredar)</option>
+    <label>{% trans trimmed %}Método{% endtrans %}
+      <select name="cli_method"><option value="">{% trans trimmed %}(heredar){% endtrans %}</option>
         {% for m in ('ssh', 'telnet', 'none') %}<option value="{{ m }}"{% if node.cli_method == m %} selected{% endif %}>{{ m }}</option>{% endfor %}
       </select></label>
-    <label>Puerto <input name="cli_port" type="number" min="1" max="65535" value="{{ node.cli_port or '' }}"></label>
+    <label>{% trans trimmed %}Puerto{% endtrans %} <input name="cli_port" type="number" min="1" max="65535" value="{{ node.cli_port or '' }}"></label>
     {{ chain_selects(credentials, chain_ids, '(heredar del sitio / por defecto)') }}
-    <button type="submit">Guardar</button>
+    <button type="submit">{% trans trimmed %}Guardar{% endtrans %}</button>
   </form>
   {% endif %}
 </details>
-<details class="advanced"{% if not needs_trust %} id="identidad"{% endif %}{% if not needs_trust and (q.get('hk_error') or q.get('hk_approved') or q.get('hk_observed') or q.get('hk_state')) %} open{% endif %}><summary>Identidad SSH (claves del equipo)</summary>
+<details class="advanced"{% if not needs_trust %} id="identidad"{% endif %}{% if not needs_trust and (q.get('hk_error') or q.get('hk_approved') or q.get('hk_observed') or q.get('hk_state')) %} open{% endif %}><summary>{% trans trimmed %}Identidad SSH (claves del equipo){% endtrans %}</summary>
 {% if not needs_trust %}
   {% if request.query_params.get('hk_error') %}<p class="alert error" role="alert">{{ request.query_params.get('hk_error') }}</p>{% endif %}
-  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">Clave aceptada: desde ahora la autenticación queda ligada a ella.{% if hk_state == 'verified' %} Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endif %}</p>{% endif %}
-  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">Clave leída: decida abajo.</p>{% endif %}
-  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">clave aceptada</span>
-    {% elif hk_state == 'changed' %}<span class="lv lv-down">la clave cambió: CLI bloqueado, revíselo</span>
-    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">CLI pendiente de verificar: clave por aceptar (no se envían contraseñas todavía)</span>
-    {% else %}<span class="muted">este nodo no usa SSH</span>{% endif %}
-    <span class="muted small">El SNMP del nodo no depende de esto.</span></p>
+  {% if request.query_params.get('hk_approved') %}<p class="alert ok" role="status">{% trans trimmed %}Clave aceptada: desde ahora la autenticación queda ligada a ella.{% endtrans %}{% if hk_state == 'verified' %} {% trans trimmed %}Si LLDP había quedado esperando la identidad, se vuelve a intentar sin repetir el discovery SNMP.{% endtrans %}{% endif %}</p>{% endif %}
+  {% if request.query_params.get('hk_observed') %}<p class="alert ok" role="status">{% trans trimmed %}Clave leída: decida abajo.{% endtrans %}</p>{% endif %}
+  <p>{% if hk_state == 'verified' %}<span class="lv lv-ok">{% trans trimmed %}clave aceptada{% endtrans %}</span>
+    {% elif hk_state == 'changed' %}<span class="lv lv-down">{% trans trimmed %}la clave cambió: CLI bloqueado, revíselo{% endtrans %}</span>
+    {% elif hk_state in ('pending', 'unregistered') %}<span class="lv lv-warn">{% trans trimmed %}CLI pendiente de verificar: clave por aceptar (no se envían contraseñas todavía){% endtrans %}</span>
+    {% else %}<span class="muted">{% trans trimmed %}este nodo no usa SSH{% endtrans %}</span>{% endif %}
+    {% trans trimmed %}<span class="muted small">El SNMP del nodo no depende de esto.</span>{% endtrans %}</p>
   {% if is_admin and effective and effective.method == 'ssh' %}
   <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/observe" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit" class="linkbtn" title="Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan) y la muestra para decidir.">Leer la clave del equipo ahora</button>
+    <button type="submit" class="linkbtn" title="{{ _("Lee la clave que presenta el equipo sin enviar credenciales (como ssh-keyscan) y la muestra para decidir.") }}">{% trans trimmed %}Leer la clave del equipo ahora{% endtrans %}</button>
   </form>{% endif %}
 {% endif %}
   {% set trusted_keys = hostkeys | selectattr('state', 'equalto', 'trusted') | list %}
   {% if trusted_keys %}
   <table class="table compact">
-    <thead><tr><th>Puerto</th><th>Tipo</th><th>Huella SHA256 aceptada</th><th>Origen</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Puerto{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Huella SHA256 aceptada{% endtrans %}</th><th>{% trans trimmed %}Origen{% endtrans %}</th></tr></thead>
     <tbody>{% for k in trusted_keys %}<tr>
       <td>{{ k.port }}</td><td>{{ k.key_type or '—' }}</td><td><code>{{ k.fingerprint }}</code></td>
-      <td class="small">{{ {'accepted': 'aceptada al conectar', 'approved': 'aceptada', 'import': 'inventario importado', 'lab': 'laboratorio', 'observed': 'observada'}.get(k.source, k.source) }}{% if k.verified_at %} · {{ k.verified_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% if k.verified_by %} · usuario #{{ k.verified_by }}{% endif %}{% if k.note %} · {{ k.note }}{% endif %}</td></tr>{% endfor %}</tbody>
+      <td class="small">{{ {'accepted': 'aceptada al conectar', 'approved': 'aceptada', 'import': 'inventario importado', 'lab': 'laboratorio', 'observed': 'observada'}.get(k.source, k.source) }}{% if k.verified_at %} {% trans trimmed m=k.verified_at.strftime('%Y-%m-%d %H:%M') %}· {{ m }} UTC{% endtrans %}{% endif %}{% if k.verified_by %} {% trans trimmed verified_by=k.verified_by %}· usuario #{{ verified_by }}{% endtrans %}{% endif %}{% if k.note %} · {{ k.note }}{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
-  {% elif not (hostkeys | selectattr('state', 'equalto', 'pending') | list) %}<p class="muted small">Todavía no hay claves registradas para este nodo.</p>{% endif %}
+  {% elif not (hostkeys | selectattr('state', 'equalto', 'pending') | list) %}<p class="muted small">{% trans trimmed %}Todavía no hay claves registradas para este nodo.{% endtrans %}</p>{% endif %}
 </details>
-<details class="advanced" id="consola"{% if console_error or q.get('console_saved') or q.get('consola') %} open{% endif %}><summary>Si la gestión habitual no responde, usar consola física (Consola SAFE){% if node.console_server_id and not node.console_credential_id %} <span class="badge-err">falta la credencial SAFE</span>{% endif %}</summary>
+<details class="advanced" id="consola"{% if console_error or q.get('console_saved') or q.get('consola') %} open{% endif %}><summary>{% trans trimmed %}Si la gestión habitual no responde, usar consola física (Consola SAFE){% endtrans %}{% if node.console_server_id and not node.console_credential_id %} {% trans trimmed %}<span class="badge-err">falta la credencial SAFE</span>{% endtrans %}{% endif %}</summary>
   {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
-  {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Línea de consola guardada.</p>{% endif %}
+  {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">{% trans trimmed %}Línea de consola guardada.{% endtrans %}</p>{% endif %}
   {% set cs = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
-  {% if cs %}<p>Línea <strong>{{ node.console_port }}</strong> de <strong>{{ cs.name }}</strong> <span class="muted small">({{ cs.host }}, {{ cs.method }})</span>.
-    Si la gestión habitual no responde, el chat puede leer un valor por esta línea tras comprobar que el prompt es el de este nodo.</p>
-  {% else %}<p class="muted">Sin línea asignada: si la gestión habitual no responde, no hay lectura por consola.</p>{% endif %}
+  {% if cs %}<p>{% trans trimmed console_port=node.console_port, name=cs.name, host=cs.host, method=cs.method %}Línea <strong>{{ console_port }}</strong> de <strong>{{ name }}</strong> <span class="muted small">({{ host }}, {{ method }})</span>. Si la gestión habitual no responde, el chat puede leer un valor por esta línea tras comprobar que el prompt es el de este nodo.{% endtrans %}</p>
+  {% else %}<p class="muted">{% trans trimmed %}Sin línea asignada: si la gestión habitual no responde, no hay lectura por consola.{% endtrans %}</p>{% endif %}
   {% set expected, source, usable = node.console_reference %}
-  <p id="consola-identidad">Equipo esperado en esta línea: {% if expected and usable %}<strong>{{ expected }}</strong> <span class="muted small">({{ source }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">Pendiente de verificación</span> <span class="muted small">{% if expected %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% else %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endif %}; la asociación se conserva y la línea no se abre</span>{% endif %}</p>
-  {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">Falta asignar credencial SAFE</p>{% endif %}
+  <p id="consola-identidad">{% trans trimmed %}Equipo esperado en esta línea:{% endtrans %} {% if expected and usable %}<strong>{{ expected }}</strong> {% trans trimmed %}<span class="muted small">({{ source }}; coincidencia exacta)</span>{% endtrans %}{% else %}<span class="lv lv-warn">{% trans trimmed %}Pendiente de verificación{% endtrans %}</span> <span class="muted small">{% if expected %}{% trans trimmed %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% endtrans %}{% else %}{% trans trimmed %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endtrans %}{% endif %}{% trans trimmed %}; la asociación se conserva y la línea no se abre{% endtrans %}</span>{% endif %}</p>
+  {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">{% trans trimmed %}Falta asignar credencial SAFE{% endtrans %}</p>{% endif %}
   {% set sf = consents.safe %}
   {% if sf and sf.granted %}
-  <p class="small" id="consola-autorizada">Línea confirmada por <strong>{{ sf.granted.username }}</strong> el {{ sf.granted.at.strftime('%Y-%m-%d %H:%M') }} UTC.
-    {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="safe"><input type="hidden" name="action" value="revoke"><button type="submit" class="linkbtn">Retirar</button></form>{% endif %}</p>
+  <p class="small" id="consola-autorizada">{% trans trimmed username=sf.granted.username, m=sf.granted.at.strftime('%Y-%m-%d %H:%M') %}Línea confirmada por <strong>{{ username }}</strong> el {{ m }} UTC.{% endtrans %}
+    {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="safe"><input type="hidden" name="action" value="revoke"><button type="submit" class="linkbtn">{% trans trimmed %}Retirar{% endtrans %}</button></form>{% endif %}</p>
   {% elif sf %}
-  <p class="alert warn" id="consola-sin-confirmar">Falta confirmar la línea: no se envía la credencial SAFE hasta que un administrador confirme que {{ sf.detail }} está conectada a este nodo.</p>
-  {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="safe"><input type="hidden" name="token" value="{{ sf.token }}"><button type="submit" class="primary">Confirmar que la línea va a este nodo</button></form>{% endif %}
+  <p class="alert warn" id="consola-sin-confirmar">{% trans trimmed detail=sf.detail %}Falta confirmar la línea: no se envía la credencial SAFE hasta que un administrador confirme que {{ detail }} está conectada a este nodo.{% endtrans %}</p>
+  {% if is_admin %}<form method="post" action="/m/cli/nodes/{{ node.id }}/consent"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="kind" value="safe"><input type="hidden" name="token" value="{{ sf.token }}"><button type="submit" class="primary">{% trans trimmed %}Confirmar que la línea va a este nodo{% endtrans %}</button></form>{% endif %}
   {% endif %}
   {% if is_admin %}
-  <details class="advanced"{% if node.console_expected_name %} open{% endif %}><summary>Avanzado: nombre exacto del prompt</summary>
+  <details class="advanced"{% if node.console_expected_name %} open{% endif %}><summary>{% trans trimmed %}Avanzado: nombre exacto del prompt{% endtrans %}</summary>
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console-name" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Nombre exacto del prompt (vacío = nombre del nodo; si falta, sysName) <input name="console_expected_name" maxlength="128" value="{{ node.console_expected_name or '' }}"></label>
-    <button type="submit">Guardar nombre</button>
+    <label>{% trans trimmed %}Nombre exacto del prompt (vacío = nombre del nodo; si falta, sysName){% endtrans %} <input name="console_expected_name" maxlength="128" value="{{ node.console_expected_name or '' }}"></label>
+    <button type="submit">{% trans trimmed %}Guardar nombre{% endtrans %}</button>
   </form>
   </details>
   {% endif %}
   {% if can_edit %}
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Servidor de consolas
-      <select name="console_server_id"><option value="">(ninguno)</option>
+    <label>{% trans trimmed %}Servidor de consolas{% endtrans %}
+      <select name="console_server_id"><option value="">{% trans trimmed %}(ninguno){% endtrans %}</option>
         {% for s in console_servers %}<option value="{{ s.id }}"{% if node.console_server_id == s.id %} selected{% endif %}>{{ s.name }} ({{ s.host }})</option>{% endfor %}
       </select></label>
-    <label>Puerto TCP de la línea <input name="console_port" type="number" min="1" max="65535" value="{{ node.console_port or '' }}"></label>
-    <label>Credencial SAFE
-      <select name="console_credential_id"><option value="">(sin asignar: no se lee por consola)</option>
+    <label>{% trans trimmed %}Puerto TCP de la línea{% endtrans %} <input name="console_port" type="number" min="1" max="65535" value="{{ node.console_port or '' }}"></label>
+    <label>{% trans trimmed %}Credencial SAFE{% endtrans %}
+      <select name="console_credential_id"><option value="">{% trans trimmed %}(sin asignar: no se lee por consola){% endtrans %}</option>
         {% for c in credentials %}<option value="{{ c.id }}"{% if node.console_credential_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
       </select></label>
-    <button type="submit">Guardar</button>
+    <button type="submit">{% trans trimmed %}Guardar{% endtrans %}</button>
   </form>
-  <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es exactamente el del nombre esperado.</p>
-  {% if not console_servers %}<p class="muted small">Primero registre un servidor en Credenciales → Consolas SAFE.</p>{% endif %}
+  <p class="alert warn">{% trans trimmed %}El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es exactamente el del nombre esperado.{% endtrans %}</p>
+  {% if not console_servers %}<p class="muted small">{% trans trimmed %}Primero registre un servidor en Credenciales → Consolas SAFE.{% endtrans %}</p>{% endif %}
   {% endif %}
 </details>
 {% endblock %}

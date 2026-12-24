@@ -1,38 +1,38 @@
 {% if policy %}
 <section class="card">
-  <h2>Nodos vinculados ({{ linked_nodes | length }})</h2>
+  <h2>{% trans trimmed linked_nodes=linked_nodes | length %}Nodos vinculados ({{ linked_nodes }}){% endtrans %}</h2>
   {% if linked_nodes %}
   <ul>{% for node in linked_nodes %}<li><a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></li>{% endfor %}</ul>
-  {% else %}<p>Esta política todavía no tiene nodos vinculados.</p>{% endif %}
+  {% else %}<p>{% trans trimmed %}Esta política todavía no tiene nodos vinculados.{% endtrans %}</p>{% endif %}
 </section>
 {% endif %}
 <form method="post" action="{{ ('/policies/' ~ policy.id if policy else '/policies') ~ ('?picker=1' if picker else '') }}" class="form">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <label>Nombre <input name="name" maxlength="80" required value="{{ values.name if values else (policy.name if policy else '') }}"></label>
-  <label>Descripción <input name="description" value="{{ values.description if values else (policy.description if policy else '') }}"></label>
-  <h2>Qué monitorear</h2>
+  <label>{% trans trimmed %}Nombre{% endtrans %} <input name="name" maxlength="80" required value="{{ values.name if values else (policy.name if policy else '') }}"></label>
+  <label>{% trans trimmed %}Descripción{% endtrans %} <input name="description" value="{{ values.description if values else (policy.description if policy else '') }}"></label>
+  <h2>{% trans trimmed %}Qué monitorear{% endtrans %}</h2>
   {% include "_monpolicy_rules_table.html" %}
   <fieldset>
-    <legend>Cómo recolectar</legend>
-    <p class="muted small">Días 1 a 7, de lunes a domingo. Ejemplo: 1,2,3,4,5 22:00-06:00 America/Santiago. «siempre» anula un horario heredado. Las excepciones del nodo prevalecen.</p>
+    <legend>{% trans trimmed %}Cómo recolectar{% endtrans %}</legend>
+    <p class="muted small">{% trans trimmed %}Días 1 a 7, de lunes a domingo. Ejemplo: 1,2,3,4,5 22:00-06:00 America/Santiago. «siempre» anula un horario heredado. Las excepciones del nodo prevalecen.{% endtrans %}</p>
     {% set windows = values.collection if values else (policy.collection if policy else {}) %}
-    <label>Ventana de monitoreo <input name="poll_window" value="{{ windows.get('poll_window', '') }}" maxlength="120" placeholder="heredar"></label>
-    <label>Ventana de redescubrimiento <input name="rediscovery_window" value="{{ windows.get('rediscovery_window', '') }}" maxlength="120" placeholder="heredar"></label>
+    <label>{% trans trimmed %}Ventana de monitoreo{% endtrans %} <input name="poll_window" value="{{ windows.get('poll_window', '') }}" maxlength="120" placeholder="{{ _("heredar") }}"></label>
+    <label>{% trans trimmed %}Ventana de redescubrimiento{% endtrans %} <input name="rediscovery_window" value="{{ windows.get('rediscovery_window', '') }}" maxlength="120" placeholder="{{ _("heredar") }}"></label>
   </fieldset>
   {% if impact %}
-  <section aria-label="Vista previa de cambios">
-    <h2>Vista previa de cambios</h2>
-    <p>{{ impact.to_activate }} ítems disponibles quedarían elegibles al volver a aplicar la política. 0 desactivaciones. Se conservan todos los intervalos guardados y las excepciones.</p>
+  <section aria-label="{{ _("Vista previa de cambios") }}">
+    <h2>{% trans trimmed %}Vista previa de cambios{% endtrans %}</h2>
+    <p>{% trans trimmed to_activate=impact.to_activate %}{{ to_activate }} ítems disponibles quedarían elegibles al volver a aplicar la política. 0 desactivaciones. Se conservan todos los intervalos guardados y las excepciones.{% endtrans %}</p>
     {% for field, label in [('poll_window', 'Monitoreo'), ('rediscovery_window', 'Redescubrimiento')] %}
     <p>{{ label }} · {{ before.get(field, 'Heredar') }} → {{ windows.get(field, 'Heredar') }}</p>
     {% endfor %}
-    <p>{{ impact.excluded }} exclusiones o ítems desactivados a mano se conservan.</p>
-    <p>Guardar cambia las ventanas de los nodos vinculados que las heredan. Para activar ítems ya descubiertos, use «Aplicar política» y confirme.</p>
+    <p>{% trans trimmed excluded=impact.excluded %}{{ excluded }} exclusiones o ítems desactivados a mano se conservan.{% endtrans %}</p>
+    <p>{% trans trimmed %}Guardar cambia las ventanas de los nodos vinculados que las heredan. Para activar ítems ya descubiertos, use «Aplicar política» y confirme.{% endtrans %}</p>
   </section>
   {% endif %}
   <div class="row">
-    {% if policy and not impact %}<button type="submit" name="preview" value="1" class="primary">Revisar cambios</button>
+    {% if policy and not impact %}<button type="submit" name="preview" value="1" class="primary">{% trans trimmed %}Revisar cambios{% endtrans %}</button>
     {% else %}<button type="submit" class="primary">{{ 'Guardar política reutilizable' if picker else 'Guardar' }}</button>{% endif %}
-    {% if not picker %}<a href="/policies">Cancelar</a>{% endif %}
+    {% if not picker %}<a href="/policies">{% trans trimmed %}Cancelar{% endtrans %}</a>{% endif %}
   </div>
 </form>

@@ -1,31 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Auditoría{% endblock %}
+{% block title %}{% trans trimmed %}Auditoría{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Auditoría</h1>
-<p class="muted">Registro de solo lectura de quién hizo qué. Nadie puede editarlo ni borrarlo desde la web;
-  las entradas más antiguas que la retención se eliminan solas.</p>
+<h1>{% trans trimmed %}Auditoría{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Registro de solo lectura de quién hizo qué. Nadie puede editarlo ni borrarlo desde la web; las entradas más antiguas que la retención se eliminan solas.{% endtrans %}</p>
 <section class="card">
   <form method="get" action="/admin/audit" class="row">
-    <label>Usuario
-      <select name="username"><option value="">(todos)</option>
+    <label>{% trans trimmed %}Usuario{% endtrans %}
+      <select name="username"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>
         {% for u in choices.usernames %}<option{% if u == params.username %} selected{% endif %}>{{ u }}</option>{% endfor %}
       </select></label>
-    <label>Acción (prefijo) <input name="action" value="{{ params.action }}" maxlength="64" placeholder="node., auth.login"></label>
-    <label>Objeto
-      <select name="object_type"><option value="">(todos)</option>
+    <label>{% trans trimmed %}Acción (prefijo){% endtrans %} <input name="action" value="{{ params.action }}" maxlength="64" placeholder="{{ _("node., auth.login") }}"></label>
+    <label>{% trans trimmed %}Objeto{% endtrans %}
+      <select name="object_type"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>
         {% for t in choices.object_types %}<option{% if t == params.object_type %} selected{% endif %}>{{ t }}</option>{% endfor %}
       </select></label>
-    <label>Texto <input name="q" value="{{ params.q }}" maxlength="100"></label>
-    <label>Desde <input type="date" name="since" value="{{ params.since }}"></label>
-    <label>Hasta <input type="date" name="until" value="{{ params.until }}"></label>
-    <button type="submit" class="primary">Filtrar</button>
-    <a class="button-link" href="/admin/audit.csv{% if query %}?{{ query }}{% endif %}">Exportar CSV</a>
+    <label>{% trans trimmed %}Texto{% endtrans %} <input name="q" value="{{ params.q }}" maxlength="100"></label>
+    <label>{% trans trimmed %}Desde{% endtrans %} <input type="date" name="since" value="{{ params.since }}"></label>
+    <label>{% trans trimmed %}Hasta{% endtrans %} <input type="date" name="until" value="{{ params.until }}"></label>
+    <button type="submit" class="primary">{% trans trimmed %}Filtrar{% endtrans %}</button>
+    <a class="button-link" href="/admin/audit.csv{% if query %}?{{ query }}{% endif %}">{% trans trimmed %}Exportar CSV{% endtrans %}</a>
   </form>
 </section>
-<p class="muted small">{{ total }} entradas · página {{ page }} de {{ pages }} · horas en UTC</p>
+<p class="muted small">{% trans trimmed %}{{ total }} entradas · página {{ page }} de {{ pages }} · horas en UTC{% endtrans %}</p>
 <section class="card table-wrap">
   <table class="table">
-    <thead><tr><th>Fecha</th><th>Usuario</th><th>IP</th><th>Acción</th><th>Objeto</th><th>Resumen</th><th>Cambios</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Fecha{% endtrans %}</th><th>{% trans trimmed %}Usuario{% endtrans %}</th><th>IP</th><th>{% trans trimmed %}Acción{% endtrans %}</th><th>{% trans trimmed %}Objeto{% endtrans %}</th><th>{% trans trimmed %}Resumen{% endtrans %}</th><th>{% trans trimmed %}Cambios{% endtrans %}</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
@@ -37,23 +36,23 @@
       <td>{{ r.summary }}</td>
       <td class="small">
         {% if r.before is not none or r.after is not none %}
-        <details><summary>ver</summary>
-          {% if r.before is not none %}<div><strong>antes</strong> <code>{{ r.before | tojson }}</code></div>{% endif %}
-          {% if r.after is not none %}<div><strong>después</strong> <code>{{ r.after | tojson }}</code></div>{% endif %}
+        <details><summary>{% trans trimmed %}ver{% endtrans %}</summary>
+          {% if r.before is not none %}<div><strong>{% trans trimmed %}antes{% endtrans %}</strong> <code>{{ r.before | tojson }}</code></div>{% endif %}
+          {% if r.after is not none %}<div><strong>{% trans trimmed %}después{% endtrans %}</strong> <code>{{ r.after | tojson }}</code></div>{% endif %}
         </details>
         {% endif %}
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="7" class="muted">Sin entradas.</td></tr>
+    <tr><td colspan="7" class="muted">{% trans trimmed %}Sin entradas.{% endtrans %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </section>
 {% if pages > 1 %}
 <nav class="row">
-  {% if page > 1 %}<a class="button-link" href="/admin/audit?page={{ page - 1 }}{% if query %}&{{ query }}{% endif %}">← Anterior</a>{% endif %}
-  {% if page < pages %}<a class="button-link" href="/admin/audit?page={{ page + 1 }}{% if query %}&{{ query }}{% endif %}">Siguiente →</a>{% endif %}
+  {% if page > 1 %}<a class="button-link" href="/admin/audit?page={{ page - 1 }}{% if query %}&{{ query }}{% endif %}">{% trans trimmed %}← Anterior{% endtrans %}</a>{% endif %}
+  {% if page < pages %}<a class="button-link" href="/admin/audit?page={{ page + 1 }}{% if query %}&{{ query }}{% endif %}">{% trans trimmed %}Siguiente →{% endtrans %}</a>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

@@ -1,12 +1,12 @@
 {#- Applicability metadata fields (upload and edit). Expects doc_types, languages, suggest and
     optionally `doc` with current values. -#}
-<label>Vendor <input name="vendor" maxlength="64" list="dl-vendor" value="{{ doc.vendor or '' if doc else '' }}" placeholder="Huawei"></label>
-<label>Familia <input name="family" maxlength="64" list="dl-family" value="{{ doc.family or '' if doc else '' }}" placeholder="NE40E"></label>
-<label>Modelo <input name="model" maxlength="128" list="dl-model" value="{{ doc.model or '' if doc else '' }}"></label>
-<label>Versión de software <input name="sw_version" maxlength="64" list="dl-sw" value="{{ doc.sw_version or '' if doc else '' }}" placeholder="V800R022C00"></label>
-<label>Tipo
+<label>{% trans trimmed %}Vendor{% endtrans %} <input name="vendor" maxlength="64" list="dl-vendor" value="{{ doc.vendor or '' if doc else '' }}" placeholder="{{ _("Huawei") }}"></label>
+<label>{% trans trimmed %}Familia{% endtrans %} <input name="family" maxlength="64" list="dl-family" value="{{ doc.family or '' if doc else '' }}" placeholder="NE40E"></label>
+<label>{% trans trimmed %}Modelo{% endtrans %} <input name="model" maxlength="128" list="dl-model" value="{{ doc.model or '' if doc else '' }}"></label>
+<label>{% trans trimmed %}Versión de software{% endtrans %} <input name="sw_version" maxlength="64" list="dl-sw" value="{{ doc.sw_version or '' if doc else '' }}" placeholder="V800R022C00"></label>
+<label>{% trans trimmed %}Tipo{% endtrans %}
   <select name="doc_type">{% for k, v in doc_types.items() %}<option value="{{ k }}"{% if doc and doc.doc_type == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
-<label>Idioma
+<label>{% trans trimmed %}Idioma{% endtrans %}
   <select name="language">{% for k, v in languages.items() %}<option value="{{ k }}"{% if doc and doc.language == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
 <datalist id="dl-vendor">{% for v in suggest.vendor %}<option value="{{ v }}">{% endfor %}</datalist>
 <datalist id="dl-family">{% for v in suggest.family %}<option value="{{ v }}">{% endfor %}</datalist>

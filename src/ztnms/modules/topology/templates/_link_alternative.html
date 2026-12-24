@@ -1,17 +1,17 @@
 {% if not available %}
-<p>La comprobación requiere un enlace LLDP registrado con ambos nodos y puertos identificados.</p>
+<p>{% trans trimmed %}La comprobación requiere un enlace LLDP registrado con ambos nodos y puertos identificados.{% endtrans %}</p>
 {% else %}
-<p class="muted small">Usa las vecindades LLDP activas registradas. El resultado indica adyacencias observadas. El reenvío, las muestras de puerto y la ruta del servicio se comprueban por separado.</p>
+<p class="muted small">{% trans trimmed %}Usa las vecindades LLDP activas registradas. El resultado indica adyacencias observadas. El reenvío, las muestras de puerto y la ruta del servicio se comprueban por separado.{% endtrans %}</p>
 {% if path %}
-<p><strong>{% if path | length == 1 %}Enlace paralelo observado{% else %}Camino observado de {{ path | length }} saltos{% endif %}</strong></p>
+<p><strong>{% if path | length == 1 %}{% trans trimmed %}Enlace paralelo observado{% endtrans %}{% else %}{% trans trimmed path=path | length %}Camino observado de {{ path }} saltos{% endtrans %}{% endif %}</strong></p>
 <ol class="small">
   {% for hop in path %}
   <li>{{ labels[hop.source] }} <code>{{ hop.source_port }}</code> ↔
       {{ labels[hop.target] }} <code>{{ hop.target_port }}</code>
-      {% if not hop.reciprocal %}<span class="muted">(visto desde un extremo)</span>{% endif %}</li>
+      {% if not hop.reciprocal %}<span class="muted">{% trans trimmed %}(visto desde un extremo){% endtrans %}</span>{% endif %}</li>
   {% endfor %}
 </ol>
 {% else %}
-<p>Sin otro camino en el grafo LLDP registrado.</p>
+<p>{% trans trimmed %}Sin otro camino en el grafo LLDP registrado.{% endtrans %}</p>
 {% endif %}
 {% endif %}

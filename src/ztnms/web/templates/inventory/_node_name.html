@@ -2,15 +2,15 @@
 {% if editing_name %}
 <form class="inline" hx-post="/inventory/nodes/{{ node.id }}/name" hx-target="#node-name" hx-swap="innerHTML" method="post" action="/inventory/nodes/{{ node.id }}/name">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <input name="display_name" maxlength="255" value="{{ node.display_name or '' }}" placeholder="{{ node.sys_name or node.mgmt_ip }}" aria-label="Nombre del nodo" autofocus>
-  <button type="submit" class="primary">Guardar</button>
-  <button type="button" hx-get="/inventory/nodes/{{ node.id }}/name" hx-target="#node-name" hx-swap="innerHTML">Cancelar</button>
+  <input name="display_name" maxlength="255" value="{{ node.display_name or '' }}" placeholder="{{ node.sys_name or node.mgmt_ip }}" aria-label="{{ _("Nombre del nodo") }}" autofocus>
+  <button type="submit" class="primary">{% trans trimmed %}Guardar{% endtrans %}</button>
+  <button type="button" hx-get="/inventory/nodes/{{ node.id }}/name" hx-target="#node-name" hx-swap="innerHTML">{% trans trimmed %}Cancelar{% endtrans %}</button>
   {% if name_error %}<span class="alert error" role="alert">{{ name_error }}</span>{% endif %}
-  <span class="muted small">Vacío = quitar el nombre propio: se muestra{% if node.attrs and node.attrs.get('given_name') %} el nombre heredado de la importación («{{ node.attrs.get('given_name') }}») o{% endif %} el sysName del equipo{% if node.sys_name %} («{{ node.sys_name }}»){% endif %}.</span>
+  <span class="muted small">{% trans trimmed %}Vacío = quitar el nombre propio: se muestra{% endtrans %}{% if node.attrs and node.attrs.get('given_name') %} {% trans trimmed given_name=node.attrs.get('given_name') %}el nombre heredado de la importación («{{ given_name }}») o{% endtrans %}{% endif %} {% trans trimmed %}el sysName del equipo{% endtrans %}{% if node.sys_name %} («{{ node.sys_name }}»){% endif %}.</span>
 </form>
 {% else %}
 <span id="node-label">{{ node.label }}</span>
-{% if can_edit %}<button type="button" class="small" title="Cambiar el nombre de inventario" hx-get="/inventory/nodes/{{ node.id }}/name/edit" hx-target="#node-name" hx-swap="innerHTML">Editar nombre</button>{% endif %}
+{% if can_edit %}<button type="button" class="small" title="{{ _("Cambiar el nombre de inventario") }}" hx-get="/inventory/nodes/{{ node.id }}/name/edit" hx-target="#node-name" hx-swap="innerHTML">{% trans trimmed %}Editar nombre{% endtrans %}</button>{% endif %}
 <span class="status status-{{ node.status }}">{{ node.status }}</span>
 {% if node.console_warning %}<span class="alert warn" role="alert" id="node-name-console">{{ node.console_warning }}</span>{% endif %}
 {% endif %}

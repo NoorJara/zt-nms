@@ -1,41 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Impacto de {{ node.label }}{% endblock %}
+{% block title %}{% trans trimmed label=node.label %}Impacto de {{ label }}{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Impacto si cae «{{ node.label }}»</h1>
-<p class="muted small">Calculado con los <strong>enlaces LLDP activos</strong> entre nodos de zt-nms. Un enlace que LLDP no descubrió no cuenta, así que el resultado puede exagerar el impacto. No consulta la red ni el grafo externo.
-  <a href="/inventory/nodes/{{ node.id }}">Volver al nodo</a></p>
+<h1>{% trans trimmed label=node.label %}Impacto si cae «{{ label }}»{% endtrans %}</h1>
+<p class="muted small">{% trans trimmed %}Calculado con los <strong>enlaces LLDP activos</strong> entre nodos de zt-nms. Un enlace que LLDP no descubrió no cuenta, así que el resultado puede exagerar el impacto. No consulta la red ni el grafo externo.{% endtrans %}
+  <a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}Volver al nodo{% endtrans %}</a></p>
 {% if not res.node_has_links %}
-<p class="alert warn" role="status">Este nodo no tiene ningún enlace LLDP activo conocido: no se puede calcular su impacto.</p>
+<p class="alert warn" role="status">{% trans trimmed %}Este nodo no tiene ningún enlace LLDP activo conocido: no se puede calcular su impacto.{% endtrans %}</p>
 {% elif res.anchor_kind == 'none' %}
-<p class="alert warn" role="status">No hay otros nodos con enlaces conocidos: nada que evaluar.</p>
+<p class="alert warn" role="status">{% trans trimmed %}No hay otros nodos con enlaces conocidos: nada que evaluar.{% endtrans %}</p>
 {% else %}
 <p class="small">
-  {% if res.anchor_kind == 'pe' %}Referencia: los nodos PE con enlaces ({{ anchors | length }}){% if res.failed_is_anchor %}; este nodo es uno de ellos{% endif %}.
-  {% else %}<strong>No hay nodos PE con enlaces conocidos:</strong> la referencia es el grupo de nodos conectados más grande de la red.{% endif %}
-  Un nodo queda <em>aislado</em> si tenía camino hacia la referencia y sin este nodo ya no lo tiene.</p>
+  {% if res.anchor_kind == 'pe' %}{% trans trimmed anchors=anchors | length %}Referencia: los nodos PE con enlaces ({{ anchors }}){% endtrans %}{% if res.failed_is_anchor %}{% trans trimmed %}; este nodo es uno de ellos{% endtrans %}{% endif %}.
+  {% else %}<strong>{% trans trimmed %}No hay nodos PE con enlaces conocidos:{% endtrans %}</strong> {% trans trimmed %}la referencia es el grupo de nodos conectados más grande de la red.{% endtrans %}{% endif %}
+  {% trans trimmed %}Un nodo queda <em>aislado</em> si tenía camino hacia la referencia y sin este nodo ya no lo tiene.{% endtrans %}</p>
 <section class="card">
-  <h2>Aislados ({{ isolated | length }})</h2>
+  <h2>{% trans trimmed isolated=isolated | length %}Aislados ({{ isolated }}){% endtrans %}</h2>
   {% if isolated %}
   <table class="table compact">
-    <thead><tr><th>Sitio</th><th>Nodo</th><th>IP</th><th>Estado</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>IP</th><th>{% trans trimmed %}Estado{% endtrans %}</th></tr></thead>
     <tbody>
     {% for g in pops %}{% for n in g.nodes %}
-    <tr><td>{{ g.name }}{% if g.own %} <span class="muted small">(el sitio de este nodo)</span>{% endif %}</td>
+    <tr><td>{{ g.name }}{% if g.own %} {% trans trimmed %}<span class="muted small">(el sitio de este nodo)</span>{% endtrans %}{% endif %}</td>
       <td><a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a></td><td><code>{{ n.mgmt_ip }}</code></td>
       <td><span class="lv lv-{{ {'up': 'ok', 'warning': 'warn', 'down': 'down'}.get(n.mon_status, 'na') }}">{{ {'up': 'UP', 'down': 'DOWN', 'warning': 'WARNING', 'unmonitored': 'sin monitorear'}.get(n.mon_status, n.mon_status) }}</span></td></tr>
     {% endfor %}{% endfor %}
     </tbody>
   </table>
   <p class="small">{{ pops | length }} {{ 'sitio con nodos aislados' if pops | length == 1 else 'sitios con nodos aislados' }}.</p>
-  {% else %}<p class="muted small">Ningún nodo queda aislado: todos conservan un camino.</p>{% endif %}
+  {% else %}<p class="muted small">{% trans trimmed %}Ningún nodo queda aislado: todos conservan un camino.{% endtrans %}</p>{% endif %}
 </section>
 <section class="card">
-  <h2>Pierden un vecino pero siguen conectados ({{ degraded | length }})</h2>
+  <h2>{% trans trimmed degraded=degraded | length %}Pierden un vecino pero siguen conectados ({{ degraded }}){% endtrans %}</h2>
   {% if degraded %}
-  <p class="muted small">Tienen una ruta alterna según los enlaces conocidos.</p>
+  <p class="muted small">{% trans trimmed %}Tienen una ruta alterna según los enlaces conocidos.{% endtrans %}</p>
   <ul class="small">{% for n in degraded %}<li><a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a> <code>{{ n.mgmt_ip }}</code></li>{% endfor %}</ul>
   {% else %}<p class="muted small">Ninguno.</p>{% endif %}
 </section>
-<p class="muted small">No se pueden juzgar {{ res.unlinked }} de {{ total }} nodos por no tener ningún enlace LLDP conocido{% if res.no_path_before %}; otros {{ res.no_path_before }} ya no tenían camino a la referencia antes de esta falla{% endif %}.</p>
+<p class="muted small">{% trans trimmed unlinked=res.unlinked %}No se pueden juzgar {{ unlinked }} de {{ total }} nodos por no tener ningún enlace LLDP conocido{% endtrans %}{% if res.no_path_before %}{% trans trimmed no_path_before=res.no_path_before %}; otros {{ no_path_before }} ya no tenían camino a la referencia antes de esta falla{% endtrans %}{% endif %}.</p>
 {% endif %}
 {% endblock %}

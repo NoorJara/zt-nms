@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Cómo recolectar · {{ title }}{% endblock %}
+{% block title %}{% trans trimmed %}Cómo recolectar · {{ title }}{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Cómo recolectar · {{ title }}</h1>
+<h1>{% trans trimmed %}Cómo recolectar · {{ title }}{% endtrans %}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-<p class="muted">Vacío / «heredar» = toma el valor del alcance menos específico.
-{% if scope.value in ('site', 'node') %}El perfil SNMP y el método CLI de un {{ scope.label }} se editan en su ficha.{% endif %}</p>
+<p class="muted">{% trans trimmed %}Vacío / «heredar» = toma el valor del alcance menos específico.{% endtrans %}
+{% if scope.value in ('site', 'node') %}{% trans trimmed label=scope.label %}El perfil SNMP y el método CLI de un {{ label }} se editan en su ficha.{% endtrans %}{% endif %}</p>
 <form method="post" action="/inventory/policies/{{ scope.value }}/{{ key }}" class="form">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   {% for group, fields in groups.items() %}
@@ -16,48 +16,46 @@
       <label>{{ label }}{% if help %} <span class="muted small">({{ help }})</span>{% endif %}
       {% if name.startswith('discover_') %}
         <select name="{{ name }}">
-          <option value="inherit">(heredar)</option>
-          <option value="on"{% if v == true or v == 'on' %} selected{% endif %}>sí</option>
+          <option value="inherit">{% trans trimmed %}(heredar){% endtrans %}</option>
+          <option value="on"{% if v == true or v == 'on' %} selected{% endif %}>{% trans trimmed %}sí{% endtrans %}</option>
           <option value="off"{% if v == false or v == 'off' %} selected{% endif %}>no</option>
         </select>
       {% elif name == 'catalog_mode' %}
         <select name="{{ name }}">
-          <option value="">(heredar)</option>
+          <option value="">{% trans trimmed %}(heredar){% endtrans %}</option>
           {% for m in modes %}<option value="{{ m.value }}"{% if v == m.value %} selected{% endif %}>{{ {'ask': 'preguntar', 'auto': 'activar recomendados automáticamente'}[m.value] }}</option>{% endfor %}
         </select>
       {% elif name == 'snmp_credential_id' %}
         <select name="{{ name }}">
-          <option value="">(heredar)</option>
+          <option value="">{% trans trimmed %}(heredar){% endtrans %}</option>
           {% for c in credentials %}<option value="{{ c.id }}"{% if v == c.id or v == c.id|string %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
         </select>
       {% elif name == 'cli_method' %}
         <select name="{{ name }}">
-          <option value="">(heredar)</option>
+          <option value="">{% trans trimmed %}(heredar){% endtrans %}</option>
           {% for m in ('ssh', 'telnet', 'none') %}<option value="{{ m }}"{% if v == m %} selected{% endif %}>{{ m }}</option>{% endfor %}
         </select>
       {% elif name in ('poll_window', 'rediscovery_window') %}
-        <input name="{{ name }}" value="{{ v or '' }}" size="42" placeholder="heredar">
+        <input name="{{ name }}" value="{{ v or '' }}" size="42" placeholder="{{ _("heredar") }}">
       {% else %}
-        <input name="{{ name }}" inputmode="decimal" value="{{ v if v is not none else '' }}" placeholder="{% if ceilings.get(name) %}máx. {{ ceilings[name] }}{% else %}heredar{% endif %}">
+        <input name="{{ name }}" inputmode="decimal" value="{{ v if v is not none else '' }}" placeholder="{% if ceilings.get(name) %}{{ _('máx. %(n)s', n=ceilings[name]) }}{% else %}heredar{% endif %}">
       {% endif %}
       </label>
     {% endfor %}
     </div>
     {% if group == 'Horarios' %}
-    <p class="muted">Días 1 a 7, de lunes a domingo. «siempre» mantiene esa tarea sin ventana incluso si se heredaría un horario. El redescubrimiento manual y la incorporación de nodos siguen disponibles.</p>
+    <p class="muted">{% trans trimmed %}Días 1 a 7, de lunes a domingo. «siempre» mantiene esa tarea sin ventana incluso si se heredaría un horario. El redescubrimiento manual y la incorporación de nodos siguen disponibles.{% endtrans %}</p>
     {% endif %}
-    {% if group == 'Presupuesto' %}<p class="muted small">Primer discovery contra una red real, sugerido: PDUs {{ conservative.discovery_max_pdus }},
-      segundos {{ conservative.discovery_max_seconds }}, nodos en paralelo {{ conservative.discovery_parallel }},
-      max-repetitions {{ conservative.snmp_max_repetitions }}, timeout {{ conservative.snmp_timeout_s }} s.</p>{% endif %}
+    {% if group == 'Presupuesto' %}<p class="muted small">{% trans trimmed discovery_max_pdus=conservative.discovery_max_pdus, discovery_max_seconds=conservative.discovery_max_seconds, discovery_parallel=conservative.discovery_parallel, snmp_max_repetitions=conservative.snmp_max_repetitions, snmp_timeout_s=conservative.snmp_timeout_s %}Primer discovery contra una red real, sugerido: PDUs {{ discovery_max_pdus }}, segundos {{ discovery_max_seconds }}, nodos en paralelo {{ discovery_parallel }}, max-repetitions {{ snmp_max_repetitions }}, timeout {{ snmp_timeout_s }} s.{% endtrans %}</p>{% endif %}
   </section>
   {% endfor %}
   {% if preview %}{% include "_collection_preview.html" %}{% endif %}
-  <div class="row"><button type="submit" class="primary" name="preview" value="1">Revisar cambios</button>
-    {% if preview %}<button type="submit">Confirmar política</button>{% endif %}<a href="/inventory/policies">Volver a Cómo recolectar</a></div>
+  <div class="row"><button type="submit" class="primary" name="preview" value="1">{% trans trimmed %}Revisar cambios{% endtrans %}</button>
+    {% if preview %}<button type="submit">{% trans trimmed %}Confirmar política{% endtrans %}</button>{% endif %}<a href="/inventory/policies">{% trans trimmed %}Volver a Cómo recolectar{% endtrans %}</a></div>
 </form>
 {% if scope.value != 'global' %}
 <form method="post" action="/inventory/policies/{{ scope.value }}/{{ key }}/delete" class="inline">
-  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar política (heredar todo)</button>
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">{% trans trimmed %}Borrar política (heredar todo){% endtrans %}</button>
 </form>
 {% endif %}
 {% endblock %}

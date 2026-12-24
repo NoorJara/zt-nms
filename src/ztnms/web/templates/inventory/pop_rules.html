@@ -1,36 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Reglas de nemónico{% endblock %}
+{% block title %}{% trans trimmed %}Reglas de nemónico{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Reglas de extracción del nemónico</h1>
-<p class="muted">Cómo se obtiene el POP (nemónico) de un equipo cuando el archivo importado no lo trae: según su vendor y rol se lee
-un segmento del hostname, se aplica un patrón, o se exige la columna POP del archivo. El valor de la columna siempre gana.
-Todo candidato se valida contra la «forma de nemónico» de la regla (por defecto letras + dígitos, p. ej. <code>ZZ901</code>):
-<code>PCS</code> en <code>…-PCS-ZZ901</code> no es un POP.
-<a href="/inventory/pops">← POPs</a></p>
+<h1>{% trans trimmed %}Reglas de extracción del nemónico{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Cómo se obtiene el POP (nemónico) de un equipo cuando el archivo importado no lo trae: según su vendor y rol se lee un segmento del hostname, se aplica un patrón, o se exige la columna POP del archivo. El valor de la columna siempre gana. Todo candidato se valida contra la «forma de nemónico» de la regla (por defecto letras + dígitos, p. ej. <code>ZZ901</code>): <code>PCS</code> en <code>…-PCS-ZZ901</code> no es un POP. <a href="/inventory/pops">← POPs</a>{% endtrans %}</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if request.query_params.get('saved') %}<p class="alert ok">Regla guardada.</p>{% endif %}
-{% if request.query_params.get('deleted') %}<p class="alert ok">Regla borrada.</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">{% trans trimmed %}Regla guardada.{% endtrans %}</p>{% endif %}
+{% if request.query_params.get('deleted') %}<p class="alert ok">{% trans trimmed %}Regla borrada.{% endtrans %}</p>{% endif %}
 
 <section class="card">
-  <h2>Vista previa</h2>
+  <h2>{% trans trimmed %}Vista previa{% endtrans %}</h2>
   <form method="get" action="/inventory/pops/rules" class="row">
-    <label>Hostname <input name="hostname" value="{{ request.query_params.get('hostname', '') }}" placeholder="CSG-0000-XX-LUGAR-PCS-ZZ901"></label>
-    <label>Vendor <input name="vendor" value="{{ request.query_params.get('vendor', '') }}" placeholder="Ericsson"></label>
-    <label>Rol <input name="role" value="{{ request.query_params.get('role', '') }}" placeholder="acceso"></label>
-    <label>Columna POP <input name="column" value="{{ request.query_params.get('column', '') }}" placeholder="(opcional)"></label>
-    <button type="submit">Probar</button>
+    <label>{% trans trimmed %}Hostname{% endtrans %} <input name="hostname" value="{{ request.query_params.get('hostname', '') }}" placeholder="CSG-0000-XX-LUGAR-PCS-ZZ901"></label>
+    <label>{% trans trimmed %}Vendor{% endtrans %} <input name="vendor" value="{{ request.query_params.get('vendor', '') }}" placeholder="{{ _("Ericsson") }}"></label>
+    <label>{% trans trimmed %}Rol{% endtrans %} <input name="role" value="{{ request.query_params.get('role', '') }}" placeholder="{{ _("acceso") }}"></label>
+    <label>{% trans trimmed %}Columna POP{% endtrans %} <input name="column" value="{{ request.query_params.get('column', '') }}" placeholder="{{ _("(opcional)") }}"></label>
+    <button type="submit">{% trans trimmed %}Probar{% endtrans %}</button>
   </form>
   {% if preview %}
-  <p>{% if preview.status == 'ok' %}<span class="lv lv-ok">OK</span> Nemónico <strong>{{ preview.nemonico }}</strong>
-     <span class="muted small">({{ 'columna' if preview.source == 'columna' else 'regla «' ~ preview.rule ~ '»' }})</span>
-     {% elif preview.status == 'invalid' %}<span class="lv lv-warn">NO VÁLIDO</span> {{ preview.reason }}
-     {% else %}<span class="lv lv-na">SIN NEMÓNICO</span> {{ preview.reason }}{% endif %}</p>
+  <p>{% if preview.status == 'ok' %}<span class="lv lv-ok">OK</span> {% trans trimmed nemonico=preview.nemonico, rule='columna' if preview.source == 'columna' else 'regla «' ~ preview.rule ~ '»' %}Nemónico <strong>{{ nemonico }}</strong> <span class="muted small">({{ rule }})</span>{% endtrans %}
+     {% elif preview.status == 'invalid' %}<span class="lv lv-warn">{% trans trimmed %}NO VÁLIDO{% endtrans %}</span> {{ preview.reason }}
+     {% else %}<span class="lv lv-na">{% trans trimmed %}SIN NEMÓNICO{% endtrans %}</span> {{ preview.reason }}{% endif %}</p>
   {% endif %}
 </section>
 
 <section class="card table-wrap">
   <table class="table">
-    <thead><tr><th>Orden</th><th>Regla</th><th>Vendor</th><th>Rol</th><th>Estrategia</th><th>Activa</th><th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Orden{% endtrans %}</th><th>{% trans trimmed %}Regla{% endtrans %}</th><th>{% trans trimmed %}Vendor{% endtrans %}</th><th>{% trans trimmed %}Rol{% endtrans %}</th><th>{% trans trimmed %}Estrategia{% endtrans %}</th><th>{% trans trimmed %}Activa{% endtrans %}</th><th></th></tr></thead>
     <tbody>
     {% for r in rules %}
     <tr>
@@ -40,9 +35,9 @@ Todo candidato se valida contra la «forma de nemónico» de la regla (por defec
       <td>{{ r.match_role or 'cualquiera' }}</td>
       <td class="small">{{ {'last_segment': 'segmento -' ~ r.segment_from_end ~ ' (sep. «' ~ r.separator ~ '»)', 'regex': 'patrón ' ~ (r.pattern or ''), 'column_only': 'solo columna'}[r.strategy] }}</td>
       <td>{{ 'sí' if r.enabled else 'no' }}</td>
-      <td>{% if can_edit %}<a href="/inventory/pops/rules/{{ r.id }}">Editar</a>{% endif %}</td>
+      <td>{% if can_edit %}<a href="/inventory/pops/rules/{{ r.id }}">{% trans trimmed %}Editar{% endtrans %}</a>{% endif %}</td>
     </tr>
-    {% else %}<tr><td colspan="7" class="muted">No hay reglas: ningún nemónico se extrae del hostname.</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">{% trans trimmed %}No hay reglas: ningún nemónico se extrae del hostname.{% endtrans %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -50,39 +45,39 @@ Todo candidato se valida contra la «forma de nemónico» de la regla (por defec
 
 {% if can_edit %}
 <section class="card">
-  <h2>{% if editing %}Editar «{{ editing.name }}»{% else %}Nueva regla{% endif %}</h2>
+  <h2>{% if editing %}{% trans trimmed name=editing.name %}Editar «{{ name }}»{% endtrans %}{% else %}{% trans trimmed %}Nueva regla{% endtrans %}{% endif %}</h2>
   <form method="post" action="/inventory/pops/rules" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
     <div class="row">
-      <label>Nombre <input name="name" required maxlength="120" value="{{ editing.name if editing else '' }}"></label>
-      <label>Orden <input name="position" type="number" min="1" value="{{ editing.position if editing else 100 }}"></label>
-      <label class="check"><input type="checkbox" name="enabled" value="1"{% if not editing or editing.enabled %} checked{% endif %}> activa</label>
+      <label>{% trans trimmed %}Nombre{% endtrans %} <input name="name" required maxlength="120" value="{{ editing.name if editing else '' }}"></label>
+      <label>{% trans trimmed %}Orden{% endtrans %} <input name="position" type="number" min="1" value="{{ editing.position if editing else 100 }}"></label>
+      <label class="check"><input type="checkbox" name="enabled" value="1"{% if not editing or editing.enabled %} checked{% endif %}> {% trans trimmed %}activa{% endtrans %}</label>
     </div>
     <div class="row">
-      <label>Vendor contiene <input name="match_vendor" maxlength="64" value="{{ editing.match_vendor or '' if editing else '' }}" placeholder="(cualquiera)"></label>
-      <label>Rol contiene <input name="match_role" maxlength="32" value="{{ editing.match_role or '' if editing else '' }}" placeholder="(cualquiera)"></label>
+      <label>{% trans trimmed %}Vendor contiene{% endtrans %} <input name="match_vendor" maxlength="64" value="{{ editing.match_vendor or '' if editing else '' }}" placeholder="{{ _("(cualquiera)") }}"></label>
+      <label>{% trans trimmed %}Rol contiene{% endtrans %} <input name="match_role" maxlength="32" value="{{ editing.match_role or '' if editing else '' }}" placeholder="{{ _("(cualquiera)") }}"></label>
     </div>
     <div class="row">
-      <label>Estrategia
+      <label>{% trans trimmed %}Estrategia{% endtrans %}
         <select name="strategy">{% for s in strategies %}<option value="{{ s }}"{% if editing and editing.strategy == s %} selected{% endif %}>{{ {'last_segment': 'segmento del hostname', 'regex': 'patrón (regex)', 'column_only': 'solo la columna POP'}[s] }}</option>{% endfor %}</select>
       </label>
-      <label>Separador <input name="separator" maxlength="4" size="3" value="{{ editing.separator if editing else '-' }}"></label>
-      <label>Segmento desde el final <input name="segment_from_end" type="number" min="1" max="20" value="{{ editing.segment_from_end if editing else 1 }}"></label>
+      <label>{% trans trimmed %}Separador{% endtrans %} <input name="separator" maxlength="4" size="3" value="{{ editing.separator if editing else '-' }}"></label>
+      <label>{% trans trimmed %}Segmento desde el final{% endtrans %} <input name="segment_from_end" type="number" min="1" max="20" value="{{ editing.segment_from_end if editing else 1 }}"></label>
     </div>
     <div class="row">
-      <label>Patrón <span class="muted small">(regex con grupo <code>(?P&lt;pop&gt;…)</code>; solo estrategia «patrón»)</span>
+      <label>{% trans trimmed %}Patrón <span class="muted small">(regex con grupo <code>(?P&lt;pop&gt;…)</code>; solo estrategia «patrón»)</span>{% endtrans %}
         <input name="pattern" maxlength="200" value="{{ editing.pattern or '' if editing else '' }}"></label>
-      <label>Forma válida de nemónico <span class="muted small">(regex)</span>
+      <label>{% trans trimmed %}Forma válida de nemónico <span class="muted small">(regex)</span>{% endtrans %}
         <input name="validate_pattern" maxlength="200" required value="{{ editing.validate_pattern if editing else '^[A-Z]{1,6}[0-9]{1,5}$' }}"></label>
     </div>
-    <label>Notas <input name="notes" maxlength="300" value="{{ editing.notes or '' if editing else '' }}"></label>
-    <div class="row"><button type="submit" class="primary">Guardar regla</button>{% if editing %}<a href="/inventory/pops/rules">Cancelar</a>{% endif %}</div>
+    <label>{% trans trimmed %}Notas{% endtrans %} <input name="notes" maxlength="300" value="{{ editing.notes or '' if editing else '' }}"></label>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Guardar regla{% endtrans %}</button>{% if editing %}<a href="/inventory/pops/rules">{% trans trimmed %}Cancelar{% endtrans %}</a>{% endif %}</div>
   </form>
   {% if editing %}
   <form method="post" action="/inventory/pops/rules/{{ editing.id }}/delete" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit">Borrar esta regla</button>
+    <button type="submit">{% trans trimmed %}Borrar esta regla{% endtrans %}</button>
   </form>
   {% endif %}
 </section>

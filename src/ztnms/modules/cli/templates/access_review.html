@@ -1,43 +1,43 @@
 {% extends "base.html" %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Asignación de credenciales{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed %}Asignación de credenciales{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Credenciales</h1>
+<h1>{% trans trimmed %}Credenciales{% endtrans %}</h1>
 {% set credential_tab = "assign" %}
 {% include "_credential_tabs.html" %}
 <h2>{{ 'Vista previa de asignación' if token else 'Resultados de asignación' }}</h2>
 <p>
-  {% if scope == 'all' %}Todos los resultados del filtro
-  {% elif scope == 'retry' %}Reintento de nodos fallidos
-  {% else %}Selección de la página
-  {% endif %} · {{ rows | length }} nodo(s)
+  {% if scope == 'all' %}{% trans trimmed %}Todos los resultados del filtro{% endtrans %}
+  {% elif scope == 'retry' %}{% trans trimmed %}Reintento de nodos fallidos{% endtrans %}
+  {% else %}{% trans trimmed %}Selección de la página{% endtrans %}
+  {% endif %} {% trans trimmed rows=rows | length %}· {{ rows }} nodo(s){% endtrans %}
 </p>
 {% if flt.batch or flt.site or flt.q or flt.ids %}<p class="small muted">
-  {% if flt.batch %}Lote {{ flt.batch }} · {% endif %}
-  {% if flt.site %}Sitio {{ flt.site }} · {% endif %}
-  {% if flt.q %}Búsqueda «{{ flt.q }}» · {% endif %}
-  {% if flt.ids %}Lista de nodos preseleccionados{% endif %}
+  {% if flt.batch %}{% trans trimmed batch=flt.batch %}Lote {{ batch }} ·{% endtrans %} {% endif %}
+  {% if flt.site %}{% trans trimmed site=flt.site %}Sitio {{ site }} ·{% endtrans %} {% endif %}
+  {% if flt.q %}{% trans trimmed q=flt.q %}Búsqueda «{{ q }}» ·{% endtrans %} {% endif %}
+  {% if flt.ids %}{% trans trimmed %}Lista de nodos preseleccionados{% endtrans %}{% endif %}
 </p>{% endif %}
-{% if unavailable %}<p class="alert warn">Fuera del reintento: {{ unavailable }} nodo(s) ya no existen o dejaron de coincidir con el filtro.</p>{% endif %}
+{% if unavailable %}<p class="alert warn">{% trans trimmed %}Fuera del reintento: {{ unavailable }} nodo(s) ya no existen o dejaron de coincidir con el filtro.{% endtrans %}</p>{% endif %}
 {% if not token %}
-<p role="status">{{ applied }} aplicados · {{ successful | length - applied }} sin cambios · {{ failed | length }} fallidos</p>
+<p role="status">{% trans trimmed successful=successful | length - applied, failed=failed | length %}{{ applied }} aplicados · {{ successful }} sin cambios · {{ failed }} fallidos{% endtrans %}</p>
 {% endif %}
 <section class="card table-wrap fit">
   <table class="table fit" id="access-review-table">
-    <thead><tr><th>Nodo</th><th>Cambios (actual → nuevo)</th>{% if not token %}<th>Resultado</th>{% endif %}</tr></thead>
+    <thead><tr><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Cambios (actual → nuevo){% endtrans %}</th>{% if not token %}<th>{% trans trimmed %}Resultado{% endtrans %}</th>{% endif %}</tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
-      <td data-label="Nodo">{{ node_ident(r.id, r.name, r.ip) }}</td>
-      <td data-label="Cambios">
+      <td data-label="{{ _("Nodo") }}">{{ node_ident(r.id, r.name, r.ip) }}</td>
+      <td data-label="{{ _("Cambios") }}">
         {% if r.changes %}
         <ul>
           {% for label, before, after in r.changes %}<li><strong>{{ label }}</strong> · {{ before }} → {{ after }}</li>{% endfor %}
         </ul>
-        {% else %}Sin cambios{% endif %}
+        {% else %}{% trans trimmed %}Sin cambios{% endtrans %}{% endif %}
       </td>
-      {% if not token %}<td data-label="Resultado">{{ r.status }}{% if r.error %} · {{ r.error }}{% endif %}</td>{% endif %}
+      {% if not token %}<td data-label="{{ _("Resultado") }}">{{ r.status }}{% if r.error %} · {{ r.error }}{% endif %}</td>{% endif %}
     </tr>
     {% endfor %}
     </tbody>
@@ -47,17 +47,17 @@
 <form class="row" method="post" action="/m/cli/access/apply">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   <input type="hidden" name="token" value="{{ token }}">
-  <button type="submit" class="primary" name="intent" value="confirm">Confirmar asignación</button>
-  <button type="submit" name="intent" value="cancel">Cancelar</button>
+  <button type="submit" class="primary" name="intent" value="{{ _("confirm") }}">{% trans trimmed %}Confirmar asignación{% endtrans %}</button>
+  <button type="submit" name="intent" value="{{ _("cancel") }}">{% trans trimmed %}Cancelar{% endtrans %}</button>
 </form>
 {% else %}
 <div class="row">
-  <a href="{{ retry_url }}">Volver a la selección</a>
+  <a href="{{ retry_url }}">{% trans trimmed %}Volver a la selección{% endtrans %}</a>
   {% if retry %}
   <form method="post" action="/m/cli/access/retry">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="token" value="{{ retry }}">
-    <button type="submit">Reintentar fallidos ({{ failed | length }})</button>
+    <button type="submit">{% trans trimmed failed=failed | length %}Reintentar fallidos ({{ failed }}){% endtrans %}</button>
   </form>
   {% endif %}
   {% if successful %}
@@ -65,7 +65,7 @@
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="batch" value="{{ flt.batch }}">
     {% for id in successful %}<input type="hidden" name="node_ids" value="{{ id }}">{% endfor %}
-    <button type="submit">Leer y revisar claves SSH</button>
+    <button type="submit">{% trans trimmed %}Leer y revisar claves SSH{% endtrans %}</button>
   </form>
   {% endif %}
 </div>

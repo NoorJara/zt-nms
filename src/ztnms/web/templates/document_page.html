@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}{{ doc.title }} · página {{ page.page_no }}{% endblock %}
+{% block title %}{% trans trimmed title=doc.title, page_no=page.page_no %}{{ title }} · página {{ page_no }}{% endtrans %}{% endblock %}
 {% block content %}
-<p class="small"><a href="/documents">Documentos</a> › <a href="/documents/{{ doc.id }}">{{ doc.title }}</a>
-  {% if q %} › <a href="/documents/search?q={{ q | urlencode }}">búsqueda «{{ q }}»</a>{% endif %}</p>
+<p class="small"><a href="/documents">{% trans trimmed %}Documentos{% endtrans %}</a> › <a href="/documents/{{ doc.id }}">{{ doc.title }}</a>
+  {% if q %} › <a href="/documents/search?q={{ q | urlencode }}">{% trans trimmed %}búsqueda «{{ q }}»{% endtrans %}</a>{% endif %}</p>
 {% if back %}<p class="doc-back"><a class="button-link" id="doc-back" href="{{ back.href }}">← {{ back.label }}</a></p>{% endif %}
 <h1>{{ doc.title }} — {{ 'página' if doc.filename.lower().endswith(('.pdf', '.docx', '.odt')) else 'sección' }} {{ page.page_no }}{% if page.label %} ({{ page.label }}){% endif %}</h1>
 <p class="small">
-  {% if page.page_no > 1 %}<a href="/documents/{{ doc.id }}/pages/{{ page.page_no - 1 }}{% if q %}?q={{ q | urlencode }}{% endif %}">← anterior</a> · {% endif %}
-  {% if doc.pages and page.page_no < doc.pages %}<a href="/documents/{{ doc.id }}/pages/{{ page.page_no + 1 }}{% if q %}?q={{ q | urlencode }}{% endif %}">siguiente →</a> · {% endif %}
-  <a href="/documents/{{ doc.id }}/download">descargar el original</a>
-  {% if page.ocr %} · <span class="status">texto obtenido con OCR</span>{% endif %}</p>
+  {% if page.page_no > 1 %}<a href="/documents/{{ doc.id }}/pages/{{ page.page_no - 1 }}{% if q %}?q={{ q | urlencode }}{% endif %}">{% trans trimmed %}← anterior{% endtrans %}</a> · {% endif %}
+  {% if doc.pages and page.page_no < doc.pages %}<a href="/documents/{{ doc.id }}/pages/{{ page.page_no + 1 }}{% if q %}?q={{ q | urlencode }}{% endif %}">{% trans trimmed %}siguiente →{% endtrans %}</a> · {% endif %}
+  <a href="/documents/{{ doc.id }}/download">{% trans trimmed %}descargar el original{% endtrans %}</a>
+  {% if page.ocr %} {% trans trimmed %}· <span class="status">texto obtenido con OCR</span>{% endtrans %}{% endif %}</p>
 {% if page.title %}<p><strong>{{ page.title }}</strong></p>{% endif %}
-{% if doc.filename.lower().endswith('.pdf') %}<p class="small"><a href="/documents/{{ doc.id }}/view#page={{ page.page_no }}" target="_blank" rel="noopener">Abrir el PDF en esta página</a></p>{% endif %}
+{% if doc.filename.lower().endswith('.pdf') %}<p class="small"><a href="/documents/{{ doc.id }}/view#page={{ page.page_no }}" target="_blank" rel="noopener">{% trans trimmed %}Abrir el PDF en esta página{% endtrans %}</a></p>{% endif %}
 <section class="card"><pre class="desc">{% if marked %}{% set segs = marked %}{% include "_segments.html" %}{% else %}{{ page.text }}{% endif %}</pre></section>
 {% endblock %}

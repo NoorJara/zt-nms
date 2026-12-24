@@ -6,6 +6,8 @@ Cómo usar zt-nms desde el navegador una vez instalado: entrar, dar de alta equi
 
 Todas las rutas de imagen son relativas a la raíz del repositorio (`docs/capturas/...`).
 
+> English edition: [MANUAL-USUARIO-WEB.en.md](MANUAL-USUARIO-WEB.en.md).
+
 ## Índice
 
 1. [Entrar y cambiar la contraseña](#1-entrar-y-cambiar-la-contraseña)

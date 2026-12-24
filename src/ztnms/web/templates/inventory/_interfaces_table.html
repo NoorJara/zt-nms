@@ -1,6 +1,6 @@
 {% if if_rows %}
 <table class="table compact">
-  <thead><tr><th>Interfaz</th><th>Alias / descripción</th><th>Admin / oper</th><th>Velocidad</th><th>Errores</th><th>Rx / Tx</th></tr></thead>
+  <thead><tr><th>{% trans trimmed %}Interfaz{% endtrans %}</th><th>{% trans trimmed %}Alias / descripción{% endtrans %}</th><th>{% trans trimmed %}Admin / oper{% endtrans %}</th><th>{% trans trimmed %}Velocidad{% endtrans %}</th><th>{% trans trimmed %}Errores{% endtrans %}</th><th>{% trans trimmed %}Rx / Tx{% endtrans %}</th></tr></thead>
   <tbody>
   {% for r in if_rows %}
   <tr>
@@ -8,13 +8,13 @@
     <td class="small">{{ r.alias or r.descr or '—' }}</td>
     <td>{% if r.orphan %}<span class="muted">—</span>{% else %}{{ {1: 'up', 2: 'down'}.get(r.admin, '?') }} / <span class="lv lv-{{ 'ok' if r.oper == 1 else ('down' if r.oper == 2 else 'na') }}">{{ {1: 'up', 2: 'down', 5: 'dormant', 7: 'lowerLayerDown'}.get(r.oper, '?') }}</span>{% endif %}</td>
     <td class="small">{% if r.speed_mbps %}{{ r.speed_mbps }} Mb/s{% else %}—{% endif %}</td>
-    <td>{% if r.errors is none %}<span class="muted">—</span>{% elif r.errors %}<span class="lv lv-warn">sí</span>{% else %}<span class="lv lv-ok">no</span>{% endif %}</td>
-    <td class="small">{% if r.rx is not none or r.tx is not none %}<span class="{{ 'lv lv-warn' if r.degraded_power else '' }}">{{ '%.1f' | format(r.rx) if r.rx is not none else '—' }} / {{ '%.1f' | format(r.tx) if r.tx is not none else '—' }} dBm</span>{% else %}—{% endif %}</td>
+    <td>{% if r.errors is none %}<span class="muted">—</span>{% elif r.errors %}<span class="lv lv-warn">{% trans trimmed %}sí{% endtrans %}</span>{% else %}<span class="lv lv-ok">no</span>{% endif %}</td>
+    <td class="small">{% if r.rx is not none or r.tx is not none %}<span class="{{ 'lv lv-warn' if r.degraded_power else '' }}">{% trans trimmed f='%.1f' | format(r.rx) if r.rx is not none else '—', f2='%.1f' | format(r.tx) if r.tx is not none else '—' %}{{ f }} / {{ f2 }} dBm{% endtrans %}</span>{% else %}—{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
-<p class="muted small">{{ if_rows | length }} de {{ if_counts['all'] }} interfaces{% if if_filter != 'all' %} (filtro: {{ {'active': 'activas', 'errors': 'con errores', 'degraded_power': 'potencias degradadas'}[if_filter] }}){% endif %}.</p>
-{% elif if_counts['all'] == 0 %}<p class="muted">Este nodo no tiene interfaces descubiertas.</p>
-{% elif if_filter in ('errors', 'degraded_power') and if_counts[if_filter] is none %}<p class="muted">Sin datos: todavía no se monitorean ítems de este tipo en el nodo (actívelos en el catálogo).</p>
-{% else %}<p class="muted">Ninguna interfaz cumple el filtro.</p>{% endif %}
+<p class="muted small">{% trans trimmed if_rows=if_rows | length, all=if_counts['all'] %}{{ if_rows }} de {{ all }} interfaces{% endtrans %}{% if if_filter != 'all' %} {% trans trimmed if_filter={'active': 'activas', 'errors': 'con errores', 'degraded_power': 'potencias degradadas'}[if_filter] %}(filtro: {{ if_filter }}){% endtrans %}{% endif %}.</p>
+{% elif if_counts['all'] == 0 %}<p class="muted">{% trans trimmed %}Este nodo no tiene interfaces descubiertas.{% endtrans %}</p>
+{% elif if_filter in ('errors', 'degraded_power') and if_counts[if_filter] is none %}<p class="muted">{% trans trimmed %}Sin datos: todavía no se monitorean ítems de este tipo en el nodo (actívelos en el catálogo).{% endtrans %}</p>
+{% else %}<p class="muted">{% trans trimmed %}Ninguna interfaz cumple el filtro.{% endtrans %}</p>{% endif %}

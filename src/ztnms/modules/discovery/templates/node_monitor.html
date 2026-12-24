@@ -1,35 +1,35 @@
 <section class="card" id="monitor-section">
-  <h2>Qué monitorear</h2>
-  <p class="small">Los mismos selectores que una política de monitoreo y que la importación. Guardar activa de inmediato lo que elija; el discovery no se reduce: esto solo elige qué se monitorea de lo descubierto.</p>
+  <h2>{% trans trimmed %}Qué monitorear{% endtrans %}</h2>
+  <p class="small">{% trans trimmed %}Los mismos selectores que una política de monitoreo y que la importación. Guardar activa de inmediato lo que elija; el discovery no se reduce: esto solo elige qué se monitorea de lo descubierto.{% endtrans %}</p>
   {% if error %}<p class="alert warn" role="alert">{{ error }}</p>{% endif %}
   {% if saved %}<p class="alert ok" role="status">Guardado. {{ saved }}</p>{% endif %}
   <form method="post" action="/m/discovery/nodes/{{ node.id }}/monitor" hx-post="/m/discovery/nodes/{{ node.id }}/monitor" hx-target="#monitor-section" hx-swap="outerHTML">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% include "_monpolicy_rules_table.html" %}
-    <button type="submit" class="primary">Guardar y activar</button>
+    <button type="submit" class="primary">{% trans trimmed %}Guardar y activar{% endtrans %}</button>
   </form>
-  <h3>Ítem por ítem</h3>
-  <p class="small">Lo que el descubrimiento encontró en este nodo, por categoría. Las casillas parten de la regla <strong>guardada</strong> arriba; marcar o desmarcar uno actúa al instante y queda como excepción de este nodo (no cambia la regla).</p>
+  <h3>{% trans trimmed %}Ítem por ítem{% endtrans %}</h3>
+  <p class="small">{% trans trimmed %}Lo que el descubrimiento encontró en este nodo, por categoría. Las casillas parten de la regla <strong>guardada</strong> arriba; marcar o desmarcar uno actúa al instante y queda como excepción de este nodo (no cambia la regla).{% endtrans %}</p>
   {% for c in categories %}
   <details class="item-cat" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor/items?category={{ c.value }}" hx-trigger="toggle once" hx-target="find .items-body" hx-swap="innerHTML"><summary>{{ c.label }}</summary>
-    <div class="items-body"><p class="muted small">Cargando…</p></div>
+    <div class="items-body"><p class="muted small">{% trans trimmed %}Cargando…{% endtrans %}</p></div>
   </details>
   {% endfor %}
-  <h3>Qué se puede monitorear en este nodo</h3>
-  <p class="small">Lo que el catálogo del nodo realmente tiene. Lo que falte se puede cubrir con un ítem por OID.</p>
+  <h3>{% trans trimmed %}Qué se puede monitorear en este nodo{% endtrans %}</h3>
+  <p class="small">{% trans trimmed %}Lo que el catálogo del nodo realmente tiene. Lo que falte se puede cubrir con un ítem por OID.{% endtrans %}</p>
   {% set gap_url = '/inventory/nodes/' ~ node.id ~ '?gap=' %}{% set gap_hx = '/m/discovery/fragments/node/' ~ node.id ~ '/monitor?gap=' %}
   {% include "discovery/_coverage_table.html" %}
   {% if item_error %}<p class="alert warn" role="alert">{{ item_error }}</p>{% endif %}
   {% if item_saved %}<p class="alert ok" role="status">{{ item_saved }}</p>{% endif %}
   {% if customs %}
-  <h3>Ítems por OID de este nodo</h3>
+  <h3>{% trans trimmed %}Ítems por OID de este nodo{% endtrans %}</h3>
   <ul>{% for attrs, oid, key in customs %}<li><code>{{ attrs.get('label') or key }}</code> · {{ oid }}</li>{% endfor %}
   </ul>
-  <p class="small"><a href="/inventory/nodes/{{ node.id }}/catalog?category=custom">Ver en el catálogo</a></p>
+  <p class="small"><a href="/inventory/nodes/{{ node.id }}/catalog?category=custom">{% trans trimmed %}Ver en el catálogo{% endtrans %}</a></p>
   {% endif %}
   <details class="advanced" id="avanzado-items"{% if item_saved or item_error %} open{% endif %}>
-    <summary><strong>Avanzado: agregar un ítem por OID o por comando CLI</strong></summary>
-    <p class="small">Para lo que el descubrimiento no encontró. <strong>«Agregar ítem» crea el ítem y lo pone en monitoreo en el mismo envío</strong>, sin paso de revisión; «Probar lectura» no guarda nada.</p>
+    <summary><strong>{% trans trimmed %}Avanzado: agregar un ítem por OID o por comando CLI{% endtrans %}</strong></summary>
+    <p class="small">{% trans trimmed %}Para lo que el descubrimiento no encontró. <strong>«Agregar ítem» crea el ítem y lo pone en monitoreo en el mismo envío</strong>, sin paso de revisión; «Probar lectura» no guarda nada.{% endtrans %}</p>
   {% set item_action = '/m/discovery/nodes/' ~ node.id ~ '/items' %}{% set test_action = item_action ~ '/test' %}{% set save_label = 'Agregar ítem a este nodo' %}{% set hx_target = '#monitor-section' %}
   {% include "discovery/_oid_item_form.html" %}
   {% include "discovery/_cli_item_form.html" %}

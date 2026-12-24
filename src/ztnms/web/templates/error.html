@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Error {{ status }}{% endblock %}
+{% block title %}{% trans trimmed %}Error {{ status }}{% endtrans %}{% endblock %}
 {% block content %}
 <section class="card narrow-card">
-  <h1>{% if status == 403 %}Acceso denegado{% elif status == 404 %}No encontrado{% else %}Error {{ status }}{% endif %}</h1>
+  <h1>{% if status == 403 %}{% trans trimmed %}Acceso denegado{% endtrans %}{% elif status == 404 %}{% trans trimmed %}No encontrado{% endtrans %}{% else %}{% trans trimmed %}Error {{ status }}{% endtrans %}{% endif %}</h1>
   <p>{{ detail }}</p>
-  <p><a href="/">Volver al inicio</a></p>
+  <p><a href="/">{% trans trimmed %}Volver al inicio{% endtrans %}</a></p>
 </section>
 {% endblock %}

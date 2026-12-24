@@ -1,48 +1,48 @@
 {% extends "base.html" %}
 {% from "_credential_picker.html" import credential_picker with context %}
-{% block title %}Agregar nodo{% endblock %}
+{% block title %}{% trans trimmed %}Agregar nodo{% endtrans %}{% endblock %}
 {% from "_monitoring_picker.html" import monitoring_picker with context %}
 {% block content %}
-<h1>Agregar nodo</h1>
-<p class="muted small">Lo mínimo: la <strong>IP</strong>, el <strong>sitio</strong> (su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El acceso SSH o Telnet se configura después de la credencial SNMP.</p>
+<h1>{% trans trimmed %}Agregar nodo{% endtrans %}</h1>
+<p class="muted small">{% trans trimmed %}Lo mínimo: la <strong>IP</strong>, el <strong>sitio</strong> (su nemónico; si no existe, se crea) y cómo consultarlo por SNMP. El acceso SSH o Telnet se configura después de la credencial SNMP.{% endtrans %}</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <section class="card narrow-card wide">
   <form method="post" action="/m/discovery/nodes/new" class="form" id="node-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
-      <label>IP de gestión <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
-      <label>IP safe <span class="muted small">(opcional; red de administración)</span> <input name="safe_ip" value="{{ form.get('safe_ip', '') }}" placeholder="10.1.0.1"></label>
-      <label>Sitio <span class="muted small">(nemónico; escriba para buscar)</span>
+      <label>{% trans trimmed %}IP de gestión{% endtrans %} <input name="mgmt_ip" required value="{{ form.get('mgmt_ip', '') }}" placeholder="10.0.0.1"></label>
+      <label>{% trans trimmed %}IP safe <span class="muted small">(opcional; red de administración)</span>{% endtrans %} <input name="safe_ip" value="{{ form.get('safe_ip', '') }}" placeholder="10.1.0.1"></label>
+      <label>{% trans trimmed %}Sitio <span class="muted small">(nemónico; escriba para buscar)</span>{% endtrans %}
         <input id="new-node-site" name="pop" list="pop-list" maxlength="20" autocomplete="off" value="{{ form.get('pop', '') }}" placeholder="ZZ901">
         <datalist id="pop-list">{% for s in sites %}{% if s.nemonico %}<option value="{{ s.nemonico }}">{{ s.name }}{% if s.comuna %} · {{ s.comuna }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
       </label>
-      <label>Nombre del nodo <span class="muted small">(opcional)</span>
-        <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="vacío: sysName del equipo">
+      <label>{% trans trimmed %}Nombre del nodo <span class="muted small">(opcional)</span>{% endtrans %}
+        <input name="display_name" maxlength="255" value="{{ form.get('display_name', '') }}" placeholder="{{ _("vacío: sysName del equipo") }}">
       </label>
-      <label>Tipo de nodo
-        <select name="tipo_nodo"><option value="">(sin tipo)</option>{% for t in node_types %}<option value="{{ t.code }}"{% if form.get('tipo_nodo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select>
+      <label>{% trans trimmed %}Tipo de nodo{% endtrans %}
+        <select name="tipo_nodo"><option value="">{% trans trimmed %}(sin tipo){% endtrans %}</option>{% for t in node_types %}<option value="{{ t.code }}"{% if form.get('tipo_nodo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select>
       </label>
-      <label>Rol <span class="muted small">(vacío: según el tipo)</span>
-        <select name="role"><option value="">(según el tipo)</option>{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
+      <label>{% trans trimmed %}Rol <span class="muted small">(vacío: según el tipo)</span>{% endtrans %}
+        <select name="role"><option value="">{% trans trimmed %}(según el tipo){% endtrans %}</option>{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
     </div>
     <details class="advanced"{% if form.get('pop_name') or form.get('pop_tipo') or form.get('pop_lat') or form.get('pop_lon') %} open{% endif %}>
-      <summary>Datos del sitio si es nuevo (se crea solo con ese nemónico)</summary>
+      <summary>{% trans trimmed %}Datos del sitio si es nuevo (se crea solo con ese nemónico){% endtrans %}</summary>
       <div class="row">
-        <label>Nombre del sitio <input name="pop_name" maxlength="120" value="{{ form.get('pop_name', '') }}" placeholder="(por defecto, el nemónico)"></label>
-        <label>Tipo <select name="pop_tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if form.get('pop_tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
-        <label>Latitud <input name="pop_lat" inputmode="decimal" value="{{ form.get('pop_lat', '') }}" placeholder="-33.4489"></label>
-        <label>Longitud <input name="pop_lon" inputmode="decimal" value="{{ form.get('pop_lon', '') }}" placeholder="-70.6693"></label>
+        <label>{% trans trimmed %}Nombre del sitio{% endtrans %} <input name="pop_name" maxlength="120" value="{{ form.get('pop_name', '') }}" placeholder="{{ _("(por defecto, el nemónico)") }}"></label>
+        <label>{% trans trimmed %}Tipo{% endtrans %} <select name="pop_tipo"><option value="">{% trans trimmed %}(sin tipo){% endtrans %}</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if form.get('pop_tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+        <label>{% trans trimmed %}Latitud{% endtrans %} <input name="pop_lat" inputmode="decimal" value="{{ form.get('pop_lat', '') }}" placeholder="-33.4489"></label>
+        <label>{% trans trimmed %}Longitud{% endtrans %} <input name="pop_lon" inputmode="decimal" value="{{ form.get('pop_lon', '') }}" placeholder="-70.6693"></label>
       </div>
-      <p class="muted small">Si el sitio ya existe, estos datos no se usan. Las coordenadas también pueden llegar después desde una fuente de datos.</p>
+      <p class="muted small">{% trans trimmed %}Si el sitio ya existe, estos datos no se usan. Las coordenadas también pueden llegar después desde una fuente de datos.{% endtrans %}</p>
     </details>
     <div class="row">
       {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, form.get('snmp_credential_id'), '(heredar del sitio / por defecto' ~ (': ' ~ default.name if default else '') ~ ')') }}
     </div>
     {% if cli_active %}
     <fieldset class="new-node-cli">
-      <legend>Acceso SSH/Telnet</legend>
-      <label>Método de acceso
+      <legend>{% trans trimmed %}Acceso SSH/Telnet{% endtrans %}</legend>
+      <label>{% trans trimmed %}Método de acceso{% endtrans %}
         <select id="new-node-cli-method" name="cli_method">
           {% for value, label in (('', 'Heredar'), ('none', 'Sin CLI'), ('ssh', 'SSH'), ('telnet', 'Telnet')) %}
           <option value="{{ value }}"{% if form.get('cli_method', '') == value %} selected{% endif %}>{{ label }}</option>
@@ -53,18 +53,18 @@
            hx-get="/m/discovery/nodes/new/cli-preview"
            hx-trigger="load, change from:#new-node-site, change from:#new-node-cli-method, change from:#new-node-cli-port, change from:#new-node-cli-first, change from:#new-node-cli-second, change from:#new-node-cli-third"
            hx-include="#new-node-site, #new-node-cli-method, #new-node-cli-port, #new-node-cli-first, #new-node-cli-second, #new-node-cli-third" hx-sync="this:replace">
-        La CLI permite consultar el equipo en modo de solo lectura y descubrir vecinos LLDP cuando el perfil lo admite.
+        {% trans trimmed %}La CLI permite consultar el equipo en modo de solo lectura y descubrir vecinos LLDP cuando el perfil lo admite.{% endtrans %}
       </div>
       <div class="form new-node-cli-options">
         <div class="row">
           {{ credential_picker('cli', 'cred_1', 'Credencial SSH/Telnet', cli_options, form.get('cred_1'), '(heredar credenciales)', picker_id='new-node-cli-first', create_label='+ Crear credencial') }}
-          <label>Puerto CLI <input id="new-node-cli-port" name="cli_port" type="number" min="1" max="65535"
-            value="{{ form.get('cli_port', '') }}" placeholder="Usar el puerto predeterminado"></label>
+          <label>{% trans trimmed %}Puerto CLI{% endtrans %} <input id="new-node-cli-port" name="cli_port" type="number" min="1" max="65535"
+            value="{{ form.get('cli_port', '') }}" placeholder="{{ _("Usar el puerto predeterminado") }}"></label>
         </div>
-        <p class="muted small">SSH requiere aceptar la identidad del equipo antes de autenticar. Telnet transmite las credenciales en texto plano; úselo solo en una red de gestión aislada.</p>
+        <p class="muted small">{% trans trimmed %}SSH requiere aceptar la identidad del equipo antes de autenticar. Telnet transmite las credenciales en texto plano; úselo solo en una red de gestión aislada.{% endtrans %}</p>
         <details class="advanced"{% if form.get('cred_2') or form.get('cred_3') %} open{% endif %}>
-          <summary>Credenciales de respaldo</summary>
-          <p class="muted small">Se prueban en orden si la autenticación es rechazada. Una lista propia sustituye la lista heredada.</p>
+          <summary>{% trans trimmed %}Credenciales de respaldo{% endtrans %}</summary>
+          <p class="muted small">{% trans trimmed %}Se prueban en orden si la autenticación es rechazada. Una lista propia sustituye la lista heredada.{% endtrans %}</p>
           <div class="row">
             {{ credential_picker('cli', 'cred_2', 'Primer respaldo', cli_options, form.get('cred_2'), '(ninguno)', picker_id='new-node-cli-second', create_label='+ Crear credencial') }}
             {{ credential_picker('cli', 'cred_3', 'Segundo respaldo', cli_options, form.get('cred_3'), '(ninguno)', picker_id='new-node-cli-third', create_label='+ Crear credencial') }}
@@ -75,78 +75,77 @@
     {% endif %}
     {% if can_console %}
     <details class="advanced" id="new-node-console"{% if form.get('console_server') or form.get('console_port') or form.get('console_expected_name') %} open{% endif %}>
-      <summary>Consola SAFE <span class="muted small">(opcional)</span></summary>
-      <p class="muted small">Respaldo por el puerto serie. El <strong>servidor de consolas</strong> es el equipo al que zt-nms se conecta para llegar a la línea; es distinto de la «IP safe» de arriba, que solo es informativa. Guardar no abre ninguna conexión.</p>
+      <summary>{% trans trimmed %}Consola SAFE <span class="muted small">(opcional)</span>{% endtrans %}</summary>
+      <p class="muted small">{% trans trimmed %}Respaldo por el puerto serie. El <strong>servidor de consolas</strong> es el equipo al que zt-nms se conecta para llegar a la línea; es distinto de la «IP safe» de arriba, que solo es informativa. Guardar no abre ninguna conexión.{% endtrans %}</p>
       <div class="row">
-        <label>Servidor de consolas <span class="muted small">(IP o nombre{% if can_console_name %}; puede ser uno nuevo{% endif %})</span>
+        <label>{% trans trimmed %}Servidor de consolas{% endtrans %} <span class="muted small">{% trans trimmed %}(IP o nombre{% endtrans %}{% if can_console_name %}{% trans trimmed %}; puede ser uno nuevo{% endtrans %}{% endif %})</span>
           <input id="new-node-console-server" name="console_server" list="console-server-list" maxlength="253" autocomplete="off" value="{{ form.get('console_server', '') }}"
                  hx-get="/m/discovery/nodes/new/console-preview" hx-trigger="load, input changed delay:300ms, change" hx-target="#new-node-console-preview" hx-include="#new-node-console-protocol">
           <datalist id="console-server-list">{% for s in console_servers %}<option value="{{ s.name }}">{{ s.host }} · {{ s.method }}</option>{% endfor %}</datalist>
         </label>
-        <label>Protocolo
+        <label>{% trans trimmed %}Protocolo{% endtrans %}
           <select id="new-node-console-protocol" name="console_protocol" hx-get="/m/discovery/nodes/new/console-preview" hx-trigger="change" hx-target="#new-node-console-preview" hx-include="#new-node-console-server">
-            <option value="">automático (nuevo: Telnet)</option>
+            <option value="">{% trans trimmed %}automático (nuevo: Telnet){% endtrans %}</option>
             {% for m in ('telnet', 'ssh') %}<option value="{{ m }}"{% if form.get('console_protocol') == m %} selected{% endif %}>{{ m }}</option>{% endfor %}
           </select></label>
-        <label>Puerto TCP de la línea <input name="console_port" type="number" min="1" max="65535" value="{{ form.get('console_port', '') }}" placeholder="2001"></label>
-        <label>Credencial SAFE
-          <select name="console_credential_id"><option value="">(pendiente)</option>
+        <label>{% trans trimmed %}Puerto TCP de la línea{% endtrans %} <input name="console_port" type="number" min="1" max="65535" value="{{ form.get('console_port', '') }}" placeholder="2001"></label>
+        <label>{% trans trimmed %}Credencial SAFE{% endtrans %}
+          <select name="console_credential_id"><option value="">{% trans trimmed %}(pendiente){% endtrans %}</option>
             {% for c in cli_options %}<option value="{{ c.id }}"{% if form.get('console_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
           </select></label>
       </div>
       <div id="new-node-console-preview" class="muted small" role="status"></div>
       {% if can_console_name %}
-      <details class="adv"{% if form.get('console_server_name') or form.get('console_server_credential_id') or form.get('console_protocol') == 'ssh' %} open{% endif %}><summary class="small">Datos de un servidor nuevo (nombre; credencial si es SSH)</summary>
+      <details class="adv"{% if form.get('console_server_name') or form.get('console_server_credential_id') or form.get('console_protocol') == 'ssh' %} open{% endif %}><summary class="small">{% trans trimmed %}Datos de un servidor nuevo (nombre; credencial si es SSH){% endtrans %}</summary>
         <div class="row">
-          <label>Nombre del servidor nuevo <span class="muted small">(vacío = lo escrito arriba)</span> <input name="console_server_name" maxlength="80" value="{{ form.get('console_server_name', '') }}"></label>
-          <label>Credencial del servidor (solo SSH)
-            <select name="console_server_credential_id"><option value="">(ninguna)</option>
+          <label>{% trans trimmed %}Nombre del servidor nuevo <span class="muted small">(vacío = lo escrito arriba)</span>{% endtrans %} <input name="console_server_name" maxlength="80" value="{{ form.get('console_server_name', '') }}"></label>
+          <label>{% trans trimmed %}Credencial del servidor (solo SSH){% endtrans %}
+            <select name="console_server_credential_id"><option value="">{% trans trimmed %}(ninguna){% endtrans %}</option>
               {% for c in cli_options %}<option value="{{ c.id }}"{% if form.get('console_server_credential_id') == c.id|string %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
             </select></label>
         </div>
       </details>
       {% endif %}
-      <p class="muted small">Equipo esperado en esta línea: el nombre del nodo (en «Avanzado» de abajo) y, si falta, el sysName que se descubra. Sin ninguno, la asociación queda pendiente de verificación.</p>
+      <p class="muted small">{% trans trimmed %}Equipo esperado en esta línea: el nombre del nodo (en «Avanzado» de abajo) y, si falta, el sysName que se descubra. Sin ninguno, la asociación queda pendiente de verificación.{% endtrans %}</p>
       {% if can_console_name %}
-      <details class="adv"{% if form.get('console_expected_name') %} open{% endif %}><summary class="small">Avanzado: nombre exacto del prompt</summary>
-      <label>Nombre exacto del prompt <span class="muted small">(solo si difiere del nombre del nodo)</span>
+      <details class="adv"{% if form.get('console_expected_name') %} open{% endif %}><summary class="small">{% trans trimmed %}Avanzado: nombre exacto del prompt{% endtrans %}</summary>
+      <label>{% trans trimmed %}Nombre exacto del prompt <span class="muted small">(solo si difiere del nombre del nodo)</span>{% endtrans %}
         <input name="console_expected_name" maxlength="128" value="{{ form.get('console_expected_name', '') }}"></label></details>
       {% endif %}
-      <p class="alert warn">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe la credencial SAFE (en claro si la línea es Telnet). Sin credencial la línea queda «Pendiente de credencial SAFE» y no se abre.{% if not can_console_name %} Solo un administrador registra servidores nuevos.{% endif %}</p>
+      <p class="alert warn">{% trans trimmed %}El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe la credencial SAFE (en claro si la línea es Telnet). Sin credencial la línea queda «Pendiente de credencial SAFE» y no se abre.{% endtrans %}{% if not can_console_name %} {% trans trimmed %}Solo un administrador registra servidores nuevos.{% endtrans %}{% endif %}</p>
     </details>
     {% endif %}
     <details class="advanced"{% if form.get('snmp_credential_alt_id') or form.get('hint_vendor') or form.get('hint_model') %} open{% endif %}>
-      <summary>Avanzado: credencial SNMP de respaldo y pistas de fabricante/modelo</summary>
+      <summary>{% trans trimmed %}Avanzado: credencial SNMP de respaldo y pistas de fabricante/modelo{% endtrans %}</summary>
       <div class="row">
         {{ credential_picker('snmp', 'snmp_credential_alt_id', 'Credencial SNMP de respaldo', credentials, form.get('snmp_credential_alt_id'), '(ninguna)') }}
       </div>
     <div class="row">
-      <label>Pista de vendor <span class="muted small">(opcional)</span>
-        <input name="hint_vendor" list="vendor-list" maxlength="64" value="{{ form.get('hint_vendor', '') }}" placeholder="Huawei">
+      <label>{% trans trimmed %}Pista de vendor <span class="muted small">(opcional)</span>{% endtrans %}
+        <input name="hint_vendor" list="vendor-list" maxlength="64" value="{{ form.get('hint_vendor', '') }}" placeholder="{{ _("Huawei") }}">
         <datalist id="vendor-list">{% for v in vendors %}<option value="{{ v }}">{% endfor %}</datalist>
       </label>
-      <label>Pista de modelo <span class="muted small">(opcional)</span>
-        <input name="hint_model" maxlength="128" value="{{ form.get('hint_model', '') }}" placeholder="ATN 910C">
+      <label>{% trans trimmed %}Pista de modelo <span class="muted small">(opcional)</span>{% endtrans %}
+        <input name="hint_model" maxlength="128" value="{{ form.get('hint_model', '') }}" placeholder="{{ _("ATN 910C") }}">
       </label>
     </div>
-    <p class="muted small">La pista se verifica contra lo que dice el equipo: si no coincide se avisa y gana lo detectado;
-      mientras el equipo no responda, se muestra la pista.</p>
+    <p class="muted small">{% trans trimmed %}La pista se verifica contra lo que dice el equipo: si no coincide se avisa y gana lo detectado; mientras el equipo no responda, se muestra la pista.{% endtrans %}</p>
     </details>
     <div class="row">
-      <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">Probar credenciales</button>
-      <span id="test-busy" class="htmx-indicator muted small">probando…</span>
+      <button type="button" hx-post="/m/snmp/test" hx-include="#node-form" hx-target="#test-result" hx-indicator="#test-busy">{% trans trimmed %}Probar credenciales{% endtrans %}</button>
+      {% trans trimmed %}<span id="test-busy" class="htmx-indicator muted small">probando…</span>{% endtrans %}
       <fieldset id="que-monitorear">
-        <legend>Qué monitorear</legend>
+        <legend>{% trans trimmed %}Qué monitorear{% endtrans %}</legend>
         {% set choice = form.get('monitoring') or ('policy' if form.get('apply_policy') == '1' else 'later') %}
-        <label class="check"><input type="radio" name="monitoring" value="later"{% if choice == 'later' %} checked{% endif %}> <strong>Descubrir y elegir después</strong></label>
-        <p class="muted small">Identifica y descubre el equipo y lo lleva a su catálogo. Nada se consulta periódicamente hasta que usted lo confirme.</p>
-        <label class="check"><input type="radio" name="monitoring" value="inherited"{% if choice == 'inherited' %} checked{% endif %}> Aplicar automáticamente lo heredado</label>
-        <p class="muted small">Modo de catálogo global: <strong>{{ 'activar recomendados' if inherited.mode == 'auto' else 'preguntar (no activa recomendados)' }}</strong> (origen: {{ inherited.origin }}); un sitio o rol puede cambiarlo.
-          {% if inherited.bindings %}Además, según sitio, rol o vendor: {% for name, scope, value in inherited.bindings %}«{{ name }}» ({{ scope }} {{ value }}){{ ', ' if not loop.last }}{% endfor %}.{% else %}No hay políticas asociadas a sitios, roles ni vendors.{% endif %}</p>
-        <label class="check"><input type="radio" name="monitoring" value="policy"{% if choice == 'policy' %} checked{% endif %}> Aplicar automáticamente una política guardada</label>
+        <label class="check"><input type="radio" name="monitoring" value="later"{% if choice == 'later' %} checked{% endif %}> {% trans trimmed %}<strong>Descubrir y elegir después</strong>{% endtrans %}</label>
+        <p class="muted small">{% trans trimmed %}Identifica y descubre el equipo y lo lleva a su catálogo. Nada se consulta periódicamente hasta que usted lo confirme.{% endtrans %}</p>
+        <label class="check"><input type="radio" name="monitoring" value="inherited"{% if choice == 'inherited' %} checked{% endif %}> {% trans trimmed %}Aplicar automáticamente lo heredado{% endtrans %}</label>
+        <p class="muted small">{% trans trimmed recomendados='activar recomendados' if inherited.mode == 'auto' else 'preguntar (no activa recomendados)', origin=inherited.origin %}Modo de catálogo global: <strong>{{ recomendados }}</strong> (origen: {{ origin }}); un sitio o rol puede cambiarlo.{% endtrans %}
+          {% if inherited.bindings %}{% trans trimmed %}Además, según sitio, rol o vendor:{% endtrans %} {% for name, scope, value in inherited.bindings %}«{{ name }}» ({{ scope }} {{ value }}){{ ', ' if not loop.last }}{% endfor %}.{% else %}{% trans trimmed %}No hay políticas asociadas a sitios, roles ni vendors.{% endtrans %}{% endif %}</p>
+        <label class="check"><input type="radio" name="monitoring" value="policy"{% if choice == 'policy' %} checked{% endif %}> {% trans trimmed %}Aplicar automáticamente una política guardada{% endtrans %}</label>
         {{ monitoring_picker(policies, form.get("policy_id") if form is defined else none) }}
       </fieldset>
-      <button type="submit" class="primary">Agregar e incorporar</button>
+      <button type="submit" class="primary">{% trans trimmed %}Agregar e incorporar{% endtrans %}</button>
     </div>
     <div id="test-result"></div>
   </form>

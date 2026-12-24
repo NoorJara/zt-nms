@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Interfaces{% endblock %}
+{% block title %}{% trans trimmed %}Interfaces{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Interfaces de todos los nodos</h1>
+<h1>{% trans trimmed %}Interfaces de todos los nodos{% endtrans %}</h1>
 <section class="card">
   {% set oob = False %}{% include "_if_tiles.html" %}
   <div id="home-if-table" aria-live="polite">{% include "_if_global_table.html" %}</div>
-  <p class="muted small">Un clic en un contador filtra la tabla; otro clic en el mismo (o en «Total») quita el filtro. Los números no cambian al filtrar.</p>
+  <p class="muted small">{% trans trimmed %}Un clic en un contador filtra la tabla; otro clic en el mismo (o en «Total») quita el filtro. Los números no cambian al filtrar.{% endtrans %}</p>
 </section>
 {% endblock %}

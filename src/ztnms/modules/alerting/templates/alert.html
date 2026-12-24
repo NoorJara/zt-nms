@@ -1,61 +1,61 @@
 {% extends "base.html" %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Alerta #{{ alert.id }}{% endblock %}
+{% block title %}{% trans trimmed id=alert.id %}Alerta #{{ id }}{% endtrans %}{% endblock %}
 {% block content %}
 <h1>{{ alert.title }}</h1>
-<p><a href="/m/alerting/">← Alertas</a></p>
-{% if 'ai' in modules %}<p><a class="button-link" id="alert-ask" href="/m/ai/assistant?alerta={{ alert.id }}">Preguntar por esta alarma: qué se midió y qué revisar</a></p>{% endif %}
+<p><a href="/m/alerting/">{% trans trimmed %}← Alertas{% endtrans %}</a></p>
+{% if 'ai' in modules %}<p><a class="button-link" id="alert-ask" href="/m/ai/assistant?alerta={{ alert.id }}">{% trans trimmed %}Preguntar por esta alarma: qué se midió y qué revisar{% endtrans %}</a></p>{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 <section class="card">
   <p>
     <span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(alert.severity, 'na') }}">{{ alert.severity | upper }}</span>
-    {% if alert.state == 'resolved' %}<span class="lv lv-ok">resuelta</span>{% elif alert.state == 'acknowledged' %}<span class="lv lv-ok">reconocida por {{ alert.acked_by }}</span>{% else %}<span class="lv lv-warn">activa</span>{% endif %}
+    {% if alert.state == 'resolved' %}<span class="lv lv-ok">{% trans trimmed %}resuelta{% endtrans %}</span>{% elif alert.state == 'acknowledged' %}<span class="lv lv-ok">{% trans trimmed acked_by=alert.acked_by %}reconocida por {{ acked_by }}{% endtrans %}</span>{% else %}<span class="lv lv-warn">{% trans trimmed %}activa{% endtrans %}</span>{% endif %}
   </p>
   <dl class="kv">
-    <dt>Nodo</dt><dd>{% if node %}{{ node_ident(node.id, node.shown_name, node.mgmt_ip) }}{% else %}—{% endif %}</dd>
-    <dt>Origen</dt><dd>{{ 'umbral (regla ' ~ (alert.rule_key or '?') ~ ')' if alert.source == 'rule' else 'trap SNMP' }}</dd>
-    <dt>Abierta</dt><dd>{{ alert.opened_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
-    {% if alert.value is not none %}<dt>Último valor</dt><dd>{{ alert.value }} {{ alert.detail.get('unit') or '' }}</dd>{% endif %}
-    {% if alert.detail.get('state') %}<dt>Estado</dt><dd>{{ alert.detail.state }}</dd>{% endif %}
-    {% if alert.detail.get('trigger') is not none and alert.detail.get('trigger') is defined %}<dt>Umbral al abrir</dt><dd>la regla que la abrió abre en {{ alert.detail.trigger }} y se suelta en {{ alert.detail.recover }}</dd>{% endif %}
-    {% if alert.root_cause %}<dt>Causa raíz</dt><dd>{{ alert.root_cause }}</dd>{% endif %}
-    {% if alert.resolved_at %}<dt>Resuelta</dt><dd>{{ alert.resolved_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC por {{ alert.resolved_by }}</dd>{% endif %}
-    {% if closing %}<dt>Motivo del cierre</dt><dd id="alert-closing">{{ closing.now }}</dd>{% endif %}
+    <dt>{% trans trimmed %}Nodo{% endtrans %}</dt><dd>{% if node %}{{ node_ident(node.id, node.shown_name, node.mgmt_ip) }}{% else %}—{% endif %}</dd>
+    <dt>{% trans trimmed %}Origen{% endtrans %}</dt><dd>{{ 'umbral (regla ' ~ (alert.rule_key or '?') ~ ')' if alert.source == 'rule' else 'trap SNMP' }}</dd>
+    <dt>{% trans trimmed %}Abierta{% endtrans %}</dt><dd>{{ alert.opened_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
+    {% if alert.value is not none %}<dt>{% trans trimmed %}Último valor{% endtrans %}</dt><dd>{{ alert.value }} {{ alert.detail.get('unit') or '' }}</dd>{% endif %}
+    {% if alert.detail.get('state') %}<dt>{% trans trimmed %}Estado{% endtrans %}</dt><dd>{{ alert.detail.state }}</dd>{% endif %}
+    {% if alert.detail.get('trigger') is not none and alert.detail.get('trigger') is defined %}<dt>{% trans trimmed %}Umbral al abrir{% endtrans %}</dt><dd>{% trans trimmed trigger=alert.detail.trigger, recover=alert.detail.recover %}la regla que la abrió abre en {{ trigger }} y se suelta en {{ recover }}{% endtrans %}</dd>{% endif %}
+    {% if alert.root_cause %}<dt>{% trans trimmed %}Causa raíz{% endtrans %}</dt><dd>{{ alert.root_cause }}</dd>{% endif %}
+    {% if alert.resolved_at %}<dt>{% trans trimmed %}Resuelta{% endtrans %}</dt><dd>{% trans trimmed s=alert.resolved_at.strftime('%Y-%m-%d %H:%M:%S'), resolved_by=alert.resolved_by %}{{ s }} UTC por {{ resolved_by }}{% endtrans %}</dd>{% endif %}
+    {% if closing %}<dt>{% trans trimmed %}Motivo del cierre{% endtrans %}</dt><dd id="alert-closing">{{ closing.now }}</dd>{% endif %}
   </dl>
-  {% if alert.detail.get('metric') and node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}/data">Ver los datos del nodo</a> · <a href="/m/validators/?node_id={{ node.id }}">Validar el nodo</a></p>{% endif %}
+  {% if alert.detail.get('metric') and node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}/data">{% trans trimmed %}Ver los datos del nodo{% endtrans %}</a> · <a href="/m/validators/?node_id={{ node.id }}">{% trans trimmed %}Validar el nodo{% endtrans %}</a></p>{% endif %}
 </section>
 {% if correlation %}{% include "alerting/_correlation.html" %}{% endif %}
 {% if diagnosis %}
-<section class="card" id="diagnostico" aria-label="Diagnóstico automático">
-  <h2>Diagnóstico automático</h2>
-  {% if diagnosis.status in ('pending', 'running') %}<p class="muted">{{ 'En curso' if diagnosis.status == 'running' else 'En cola' }}: lo ejecuta el servicio en segundo plano, con o sin la web abierta.</p>
+<section class="card" id="diagnostico" aria-label="{{ _("Diagnóstico automático") }}">
+  <h2>{% trans trimmed %}Diagnóstico automático{% endtrans %}</h2>
+  {% if diagnosis.status in ('pending', 'running') %}<p class="muted">{% trans trimmed cola='En curso' if diagnosis.status == 'running' else 'En cola' %}{{ cola }}: lo ejecuta el servicio en segundo plano, con o sin la web abierta.{% endtrans %}</p>
   {% else %}
   <p id="diagnostico-conclusion">{{ diagnosis.conclusion }}</p>
   <p class="small"><span class="lv lv-{{ 'ok' if diagnosis.node_state == 'operational' else 'warn' }}">{{ 'el equipo responde' if diagnosis.node_state == 'operational' else 'estado actual desconocido' }}</span>
-    · origen de la alarma: <strong>{{ (diagnosis.trigger or '?') | upper }}</strong>{% if diagnosis.trigger_detail %} <span class="muted">({{ diagnosis.trigger_detail }})</span>{% endif %}
-    · ejecutado {{ diagnosis.finished_at.strftime('%Y-%m-%d %H:%M:%S') if diagnosis.finished_at else '—' }} UTC</p>
+    {% trans trimmed or=(diagnosis.trigger or '?') | upper %}· origen de la alarma: <strong>{{ or }}</strong>{% endtrans %}{% if diagnosis.trigger_detail %} <span class="muted">({{ diagnosis.trigger_detail }})</span>{% endif %}
+    {% trans trimmed else=diagnosis.finished_at.strftime('%Y-%m-%d %H:%M:%S') if diagnosis.finished_at else '—' %}· ejecutado {{ else }} UTC{% endtrans %}</p>
   <table class="table" id="diagnostico-intentos">
-    <thead><tr><th>Hora (UTC)</th><th>Vía</th><th>Resultado</th><th>Detalle</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Hora (UTC){% endtrans %}</th><th>{% trans trimmed %}Vía{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th></tr></thead>
     <tbody>{% for a in diagnosis.attempts %}<tr>
-      <td data-label="Hora">{{ a.at[11:19] }}</td>
-      <td data-label="Vía">{{ {'icmp': 'ICMP', 'snmp': 'SNMP', 'ssh': 'SSH en la IP de gestión', 'telnet': 'Telnet en la IP de gestión', 'safe': 'consola SAFE'}.get(a.route, a.route) }}{% if a.via and a.route == 'safe' and a.via != 'consola SAFE' %}<br><span class="muted small">{{ a.via }}</span>{% endif %}</td>
-      <td data-label="Resultado"><code>{{ a.outcome }}</code></td>
-      <td data-label="Detalle">{{ a.detail }}{% set x = a.get('identity') %}{% if x %}<br><span class="small muted">esperado <strong>{{ x.expected }}</strong> · observado <strong>{{ x.observed }}</strong> · servidor «{{ x.server }}» ({{ x.host }}) · puerto {{ x.port }} · {{ x.at[:19] | replace('T', ' ') }} UTC</span>{% endif %}</td></tr>{% endfor %}</tbody>
+      <td data-label="{{ _("Hora") }}">{{ a.at[11:19] }}</td>
+      <td data-label="{{ _("Vía") }}">{{ {'icmp': 'ICMP', 'snmp': 'SNMP', 'ssh': 'SSH en la IP de gestión', 'telnet': 'Telnet en la IP de gestión', 'safe': 'consola SAFE'}.get(a.route, a.route) }}{% if a.via and a.route == 'safe' and a.via != 'consola SAFE' %}<br><span class="muted small">{{ a.via }}</span>{% endif %}</td>
+      <td data-label="{{ _("Resultado") }}"><code>{{ a.outcome }}</code></td>
+      <td data-label="{{ _("Detalle") }}">{{ a.detail }}{% set x = a.get('identity') %}{% if x %}<br><span class="small muted">{% trans trimmed expected=x.expected, observed=x.observed, server=x.server, host=x.host, port=x.port, at=x.at[:19] | replace('T', ' ') %}esperado <strong>{{ expected }}</strong> · observado <strong>{{ observed }}</strong> · servidor «{{ server }}» ({{ host }}) · puerto {{ port }} · {{ at }} UTC{% endtrans %}</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
-  <p class="muted small">El diagnóstico solo lee. No cierra esta alarma: se cierra cuando el monitoreo confirma la recuperación.</p>
+  <p class="muted small">{% trans trimmed %}El diagnóstico solo lee. No cierra esta alarma: se cierra cuando el monitoreo confirma la recuperación.{% endtrans %}</p>
   {% endif %}
 </section>
 {% endif %}
 {% if alert.rule_key and alert.rule_key.startswith('traprule:') %}
-<section class="card" id="trap-alarm" aria-label="Alarma de una regla de trap">
-  <h2>Regla de trap: <a href="/m/alerting/trap-rules/{{ alert.detail.trap_rule_id }}">{{ alert.detail.rule_name }}</a></h2>
-  <p>Incidencia: {% if node %}equipo {{ node.shown_name or node.mgmt_ip }}{% endif %}{% for k, v in alert.detail.group.items() %} · {{ k }} = <strong>{{ v }}</strong>{% endfor %}</p>
-  <p>Ocurrencias: <strong id="trap-count">{{ alert.detail.count }}</strong> · primera {{ alert.detail.first_at[:19] | replace('T', ' ') }} UTC · última {{ alert.detail.last_at[:19] | replace('T', ' ') }} UTC</p>
-  {% if why %}<h3>Por qué se abrió</h3>
+<section class="card" id="trap-alarm" aria-label="{{ _("Alarma de una regla de trap") }}">
+  <h2>{% trans trimmed %}Regla de trap:{% endtrans %} <a href="/m/alerting/trap-rules/{{ alert.detail.trap_rule_id }}">{{ alert.detail.rule_name }}</a></h2>
+  <p>Incidencia: {% if node %}{% trans trimmed mgmt_ip=node.shown_name or node.mgmt_ip %}equipo {{ mgmt_ip }}{% endtrans %}{% endif %}{% for k, v in alert.detail.group.items() %} · {{ k }} = <strong>{{ v }}</strong>{% endfor %}</p>
+  <p>{% trans trimmed detail_count=alert.detail.count, first_at=alert.detail.first_at[:19] | replace('T', ' '), last_at=alert.detail.last_at[:19] | replace('T', ' ') %}Ocurrencias: <strong id="trap-count">{{ detail_count }}</strong> · primera {{ first_at }} UTC · última {{ last_at }} UTC{% endtrans %}</p>
+  {% if why %}<h3>{% trans trimmed %}Por qué se abrió{% endtrans %}</h3>
   <p id="trap-why">{{ why.words }}</p>
   {% if why.note %}<p class="ai-warn small">{{ why.note }}</p>{% endif %}{% endif %}
-  <p class="small"><strong>Traps originales</strong></p>
-  <ul id="trap-evidence">{% for t in trap_proof %}<li><a href="/m/alerting/traps/event?id={{ t.id }}&amp;at={{ t.time.isoformat() | urlencode }}">{{ t.time.strftime('%m-%d %H:%M:%S') }} · {{ t.said }}</a> <span class="lv {{ 'lv-warn' if t.opened_it else 'lv-na' }}">{% if t.id == alert.detail.get('recovery_event') %}recuperación{% elif t.opened_it %}contó para abrirla{% else %}posterior{% endif %}</span></li>{% else %}<li class="muted">Los traps originales ya no están en la retención.</li>{% endfor %}</ul>
+  <p class="small"><strong>{% trans trimmed %}Traps originales{% endtrans %}</strong></p>
+  <ul id="trap-evidence">{% for t in trap_proof %}<li><a href="/m/alerting/traps/event?id={{ t.id }}&amp;at={{ t.time.isoformat() | urlencode }}">{{ t.time.strftime('%m-%d %H:%M:%S') }} · {{ t.said }}</a> <span class="lv {{ 'lv-warn' if t.opened_it else 'lv-na' }}">{% if t.id == alert.detail.get('recovery_event') %}{% trans trimmed %}recuperación{% endtrans %}{% elif t.opened_it %}{% trans trimmed %}contó para abrirla{% endtrans %}{% else %}{% trans trimmed %}posterior{% endtrans %}{% endif %}</span></li>{% else %}<li class="muted">{% trans trimmed %}Los traps originales ya no están en la retención.{% endtrans %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% if alert.detail.get('loop_state') %}
@@ -63,32 +63,32 @@
 <section class="card">
   <h2>{{ loop_labels[d.loop_state] }}</h2>
   <dl class="kv">
-    <dt>Sitio</dt><dd>{% if loop_site %}{{ loop_site.name }}{% else %}Sitio #{{ d.site_id }}{% endif %}</dd>
+    <dt>{% trans trimmed %}Sitio{% endtrans %}</dt><dd>{% if loop_site %}{{ loop_site.name }}{% else %}{% trans trimmed site_id=d.site_id %}Sitio #{{ site_id }}{% endtrans %}{% endif %}</dd>
     <dt>VLAN</dt><dd>{{ d.vlan or 'Sin datos' }}</dd>
-    <dt>Regla y confianza</dt><dd>{{ d.rule }} · {{ d.confidence }} · {{ d.reason }}</dd>
-    <dt>Primera observación</dt><dd><time datetime="{{ d.first_observed }}">{{ d.first_observed[:19] | replace('T', ' ') }} UTC</time></dd>
-    <dt>Última observación</dt><dd><time datetime="{{ d.last_observed }}">{{ d.last_observed[:19] | replace('T', ' ') }} UTC</time></dd>
-    <dt>Señales relacionadas</dt><dd>{{ d.count }}</dd>
-    {% if d.recovery %}<dt>Recuperación</dt><dd>{{ d.recovery }}{% if d.recovered_at %} · {{ d.recovered_at[:19] | replace('T', ' ') }} UTC{% endif %}</dd>{% endif %}
+    <dt>{% trans trimmed %}Regla y confianza{% endtrans %}</dt><dd>{{ d.rule }} · {{ d.confidence }} · {{ d.reason }}</dd>
+    <dt>{% trans trimmed %}Primera observación{% endtrans %}</dt><dd><time datetime="{{ d.first_observed }}">{{ d.first_observed[:19] | replace('T', ' ') }} UTC</time></dd>
+    <dt>{% trans trimmed %}Última observación{% endtrans %}</dt><dd><time datetime="{{ d.last_observed }}">{{ d.last_observed[:19] | replace('T', ' ') }} UTC</time></dd>
+    <dt>{% trans trimmed %}Señales relacionadas{% endtrans %}</dt><dd>{{ d.count }}</dd>
+    {% if d.recovery %}<dt>{% trans trimmed %}Recuperación{% endtrans %}</dt><dd>{{ d.recovery }}{% if d.recovered_at %} {% trans trimmed recovered_at=d.recovered_at[:19] | replace('T', ' ') %}· {{ recovered_at }} UTC{% endtrans %}{% endif %}</dd>{% endif %}
   </dl>
   {% if d.recovery_event %}
-  <p><a href="/m/alerting/traps?event={{ d.recovery_event }}&amp;at={{ d.recovering_at | urlencode }}">Trap de recuperación</a></p>
+  <p><a href="/m/alerting/traps?event={{ d.recovery_event }}&amp;at={{ d.recovering_at | urlencode }}">{% trans trimmed %}Trap de recuperación{% endtrans %}</a></p>
   {% endif %}
   {% if d.links %}
-  <p>Vecindades LLDP observadas:
+  <p>{% trans trimmed %}Vecindades LLDP observadas:{% endtrans %}
   {% for link in d.links %}
-    <a href="/m/topology/neighbours?node_id={{ link.a }}">#{{ link.a }} / {{ link.a_port }} → #{{ link.b }} / {{ link.b_port }}</a> · {{ link.at[:19] | replace('T', ' ') }} UTC{{ ' · ' if not loop.last }}
+    <a href="/m/topology/neighbours?node_id={{ link.a }}">#{{ link.a }} / {{ link.a_port }} → #{{ link.b }} / {{ link.b_port }}</a> {% trans trimmed at=link.at[:19] | replace('T', ' '), last=' · ' if not loop.last %}· {{ at }} UTC{{ last }}{% endtrans %}
   {% endfor %}</p>
   {% endif %}
-  <h3>Evidencia y cronología guardada</h3>
+  <h3>{% trans trimmed %}Evidencia y cronología guardada{% endtrans %}</h3>
   <ul>
     {% for s in d.signals | sort(attribute='at') %}
     <li><time datetime="{{ s.at }}">{{ s.at[:19] | replace('T', ' ') }} UTC</time> · <a href="/inventory/nodes/{{ s.node }}">{{ s.node_label or s.node }}</a>
       · {{ signal_labels[s.kind] }} · {{ s.provenance }}
-      {% if s.ports %}· ifIndex {{ s.ports | join(', ') }}{% endif %}
-      {% if s.mac %}· MAC {{ s.mac }}{% endif %}
-      {% if s.id in d.evidence %}· <strong>Evidencia de la regla</strong>{% endif %}
-      · <a href="/m/alerting/traps?event={{ s.id }}&amp;at={{ s.at | urlencode }}">Trap original</a>
+      {% if s.ports %}{% trans trimmed ports=s.ports | join(', ') %}· ifIndex {{ ports }}{% endtrans %}{% endif %}
+      {% if s.mac %}{% trans trimmed mac=s.mac %}· MAC {{ mac }}{% endtrans %}{% endif %}
+      {% if s.id in d.evidence %}{% trans trimmed %}· <strong>Evidencia de la regla</strong>{% endtrans %}{% endif %}
+      · <a href="/m/alerting/traps?event={{ s.id }}&amp;at={{ s.at | urlencode }}">{% trans trimmed %}Trap original{% endtrans %}</a>
     </li>
     {% endfor %}
   </ul>
@@ -96,30 +96,30 @@
 {% endif %}
 {% if can_ack and alert.state != 'resolved' %}
 <section class="card">
-  <h2>Acciones</h2>
+  <h2>{% trans trimmed %}Acciones{% endtrans %}</h2>
   <div class="row">
     {% if alert.state == 'active' %}
     <form method="post" action="/m/alerting/alert/{{ alert.id }}/ack" class="row">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-      <label>Nota (opcional) <input name="note" maxlength="200"></label><button type="submit" class="primary">Reconocer</button></form>
+      <label>{% trans trimmed %}Nota (opcional){% endtrans %} <input name="note" maxlength="200"></label><button type="submit" class="primary">{% trans trimmed %}Reconocer{% endtrans %}</button></form>
     {% endif %}
     <form method="post" action="/m/alerting/alert/{{ alert.id }}/label" class="row">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-      <label>Etiqueta <select name="kind">{% for k, l in label_kinds.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
-      <label>Texto <input name="value" maxlength="300"></label><button type="submit">Agregar</button></form>
+      <label>{% trans trimmed %}Etiqueta{% endtrans %} <select name="kind">{% for k, l in label_kinds.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Texto{% endtrans %} <input name="value" maxlength="300"></label><button type="submit">{% trans trimmed %}Agregar{% endtrans %}</button></form>
     <form method="post" action="/m/alerting/alert/{{ alert.id }}/resolve" class="inline">
-      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger" title="Cierra la alerta sin esperar a que el valor se recupere">Marcar como resuelta</button></form>
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger" title="{{ _("Cierra la alerta sin esperar a que el valor se recupere") }}">{% trans trimmed %}Marcar como resuelta{% endtrans %}</button></form>
   </div>
 </section>
 {% endif %}
 <section class="card table-wrap">
-  <h2>Línea de tiempo</h2>
-  <table class="table compact"><thead><tr><th>Hora (UTC)</th><th>Evento</th><th>Detalle</th><th>Quién</th></tr></thead><tbody>
+  <h2>{% trans trimmed %}Línea de tiempo{% endtrans %}</h2>
+  <table class="table compact"><thead><tr><th>{% trans trimmed %}Hora (UTC){% endtrans %}</th><th>{% trans trimmed %}Evento{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th><th>{% trans trimmed %}Quién{% endtrans %}</th></tr></thead><tbody>
   {% for e in events %}<tr><td class="small nowrap">{{ e.time.strftime('%m-%d %H:%M:%S') }}</td><td><code>{{ e.kind }}</code></td><td>{{ e.message }}</td><td class="small">{{ e.author or 'sistema' }}</td></tr>{% endfor %}
   </tbody></table>
-  <p class="muted small">Registro de solo anexado: nada se edita ni se borra.</p>
+  <p class="muted small">{% trans trimmed %}Registro de solo anexado: nada se edita ni se borra.{% endtrans %}</p>
 </section>
 {% if labels %}
-<section class="card"><h2>Etiquetas</h2><ul>{% for l in labels %}<li><strong>{{ label_kinds.get(l.kind, 'Reconocimiento' if l.kind == 'ack' else l.kind) }}</strong>: {{ l.value or '—' }} <span class="muted small">({{ l.author }}, {{ l.created_at.strftime('%m-%d %H:%M') }})</span></li>{% endfor %}</ul></section>
+<section class="card"><h2>{% trans trimmed %}Etiquetas{% endtrans %}</h2><ul>{% for l in labels %}<li><strong>{{ label_kinds.get(l.kind, 'Reconocimiento' if l.kind == 'ack' else l.kind) }}</strong>: {{ l.value or '—' }} <span class="muted small">({{ l.author }}, {{ l.created_at.strftime('%m-%d %H:%M') }})</span></li>{% endfor %}</ul></section>
 {% endif %}
 {% endblock %}

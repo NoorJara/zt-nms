@@ -1,57 +1,57 @@
 {% extends "base.html" %}
-{% block title %}Importar desde Zabbix{% endblock %}
+{% block title %}{% trans trimmed %}Importar desde Zabbix{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Importar desde Zabbix</h1>
-<p><a href="/m/discovery/bulk">Volver a Importar nodos</a></p>
+<h1>{% trans trimmed %}Importar desde Zabbix{% endtrans %}</h1>
+<p><a href="/m/discovery/bulk">{% trans trimmed %}Volver a Importar nodos{% endtrans %}</a></p>
 <form class="card form" method="post" enctype="multipart/form-data">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <h2>Desde un archivo exportado</h2>
-  <p class="muted small" id="zabbix-format">Exportación de hosts de Zabbix en <strong>JSON</strong> (<code>.json</code>, hasta 512 KiB): un objeto con <code>zabbix_export.hosts</code>, hasta 500 hosts y 5.000 ítems. XML y YAML no se admiten. Cada host necesita una IP literal en sus interfaces; los nombres DNS no se resuelven.</p>
+  <h2>{% trans trimmed %}Desde un archivo exportado{% endtrans %}</h2>
+  <p class="muted small" id="zabbix-format">{% trans trimmed %}Exportación de hosts de Zabbix en <strong>JSON</strong> (<code>.json</code>, hasta 512 KiB): un objeto con <code>zabbix_export.hosts</code>, hasta 500 hosts y 5.000 ítems. XML y YAML no se admiten. Cada host necesita una IP literal en sus interfaces; los nombres DNS no se resuelven.{% endtrans %}</p>
   <input type="hidden" name="source" value="zabbix">
-  <label>Nemónico de un sitio existente <input name="site" value="{{ site or '' }}" maxlength="20" required></label>
-  <label>Archivo de exportación <input name="file" type="file" accept=".json,application/json" required></label>
+  <label>{% trans trimmed %}Nemónico de un sitio existente{% endtrans %} <input name="site" value="{{ site or '' }}" maxlength="20" required></label>
+  <label>{% trans trimmed %}Archivo de exportación{% endtrans %} <input name="file" type="file" accept=".json,application/json" required></label>
   <div class="row">
-    <button class="primary" type="submit">Revisar el archivo</button>
-    <button type="submit" formaction="/m/discovery/legacy/save" title="Guarda lo que monitoreaba el origen para activar el monitoreo equivalente">Guardar para migrar el monitoreo</button>
+    <button class="primary" type="submit">{% trans trimmed %}Revisar el archivo{% endtrans %}</button>
+    <button type="submit" formaction="/m/discovery/legacy/save" title="{{ _("Guarda lo que monitoreaba el origen para activar el monitoreo equivalente") }}">{% trans trimmed %}Guardar para migrar el monitoreo{% endtrans %}</button>
   </div>
 </form>
 {% if can_fetch %}
 <form class="card form" method="post" action="/api/v1/discovery/legacy-fetch" id="legacy-fetch">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <h2>Conexión a la API de Zabbix (solo administradores)</h2>
-  <p class="muted small">zt-nms se conecta al servidor y hace solo lecturas (<code>host.get</code> e <code>item.get</code>) con un token de API. El token se usa en esta petición y no se guarda ni se registra. Lo leído queda guardado como una importación.</p>
+  <h2>{% trans trimmed %}Conexión a la API de Zabbix (solo administradores){% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}zt-nms se conecta al servidor y hace solo lecturas (<code>host.get</code> e <code>item.get</code>) con un token de API. El token se usa en esta petición y no se guarda ni se registra. Lo leído queda guardado como una importación.{% endtrans %}</p>
   <input type="hidden" name="source" value="zabbix">
   <div class="row">
-    <label>Dirección del servidor <input name="url" maxlength="300" placeholder="https://zabbix.ejemplo.local" required></label>
+    <label>{% trans trimmed %}Dirección del servidor{% endtrans %} <input name="url" maxlength="300" placeholder="https://zabbix.ejemplo.local" required></label>
   </div>
   <div class="row">
-    <label>Nemónico de un sitio existente <input name="site" maxlength="20" required></label>
-    <label>Token de API <input name="token" type="password" autocomplete="new-password" maxlength="400" required></label>
+    <label>{% trans trimmed %}Nemónico de un sitio existente{% endtrans %} <input name="site" maxlength="20" required></label>
+    <label>{% trans trimmed %}Token de API{% endtrans %} <input name="token" type="password" autocomplete="new-password" maxlength="400" required></label>
   </div>
-  <div><button type="submit">Conectar, leer y guardar</button></div>
+  <div><button type="submit">{% trans trimmed %}Conectar, leer y guardar{% endtrans %}</button></div>
 </form>
 {% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if result %}
 <section class="card table-wrap fit" id="legacy-preview">
-  <h2>Vista previa · {{ result.site }}</h2>
+  <h2>{% trans trimmed site=result.site %}Vista previa · {{ site }}{% endtrans %}</h2>
   {% for message in result.messages %}<p>{{ message }}</p>{% endfor %}
-  {% if not result.rows %}<p>El archivo no contiene dispositivos.</p>{% else %}
+  {% if not result.rows %}<p>{% trans trimmed %}El archivo no contiene dispositivos.{% endtrans %}</p>{% else %}
   {% set labels = {'ready': 'Por importar', 'duplicate': 'Ya existe', 'conflict': 'Conflicto', 'rejected': 'Rechazada'} %}
   <table class="table compact fit sample-results">
-    <thead><tr><th>Fila</th><th>Equipo</th><th>Resultado</th><th>Monitoreo de origen</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Fila{% endtrans %}</th><th>{% trans trimmed %}Equipo{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th><th>{% trans trimmed %}Monitoreo de origen{% endtrans %}</th></tr></thead>
     <tbody>{% for row in result.rows %}<tr>
-      <td data-label="Fila">{{ row.line }}</td>
-      <td data-label="Equipo"><span>{{ row.name or '—' }}<br>{{ row.ip or 'IP desconocida' }}</span></td>
-      <td data-label="Resultado"><span><strong>{{ labels[row.status] }}</strong>{% if row.reason %}<br>{{ row.reason }}{% endif %}</span></td>
-      <td data-label="Monitoreo de origen">
-        {% if row['items'] %}<details><summary>{{ row['items'] | length }} ítems</summary>
+      <td data-label="{{ _("Fila") }}">{{ row.line }}</td>
+      <td data-label="{{ _("Equipo") }}"><span>{{ row.name or '—' }}<br>{{ row.ip or 'IP desconocida' }}</span></td>
+      <td data-label="{{ _("Resultado") }}"><span><strong>{{ labels[row.status] }}</strong>{% if row.reason %}<br>{{ row.reason }}{% endif %}</span></td>
+      <td data-label="{{ _("Monitoreo de origen") }}">
+        {% if row['items'] %}<details><summary>{% trans trimmed items=row['items'] | length %}{{ items }} ítems{% endtrans %}</summary>
         <ul>{% for item in row['items'] %}<li>{{ item.name }} · {{ item.kind or 'tipo desconocido' }}{% if item.oid %} · <code>{{ item.oid }}</code>{% endif %}
           {% if item.interval_s %} · {{ item.interval_s }} s{% endif %}
           {% if item.thresholds %} · {{ item.thresholds | join(', ') }}{% endif %}
-          {% if item.unsupported_thresholds %} · {{ item.unsupported_thresholds }} condiciones requieren revisión{% endif %}
+          {% if item.unsupported_thresholds %} {% trans trimmed unsupported_thresholds=item.unsupported_thresholds %}· {{ unsupported_thresholds }} condiciones requieren revisión{% endtrans %}{% endif %}
         </li>{% endfor %}</ul></details>
-        {% else %}Sin ítems disponibles{% endif %}
+        {% else %}{% trans trimmed %}Sin ítems disponibles{% endtrans %}{% endif %}
       </td>
     </tr>{% endfor %}</tbody>
   </table>
@@ -62,8 +62,8 @@
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   <input type="hidden" name="extract" value="0">
   <textarea hidden name="list">{{ result.csv }}</textarea>
-  <p>Solo se envían las filas «Por importar». Los ítems, los umbrales y las credenciales quedan fuera de esta carga.</p>
-  <button type="submit" class="primary">Continuar a la vista previa de inventario</button>
+  <p>{% trans trimmed %}Solo se envían las filas «Por importar». Los ítems, los umbrales y las credenciales quedan fuera de esta carga.{% endtrans %}</p>
+  <button type="submit" class="primary">{% trans trimmed %}Continuar a la vista previa de inventario{% endtrans %}</button>
 </form>
 {% endif %}
 {% endif %}

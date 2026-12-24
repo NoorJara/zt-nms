@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block page_class %} topology-page{% endblock %}
-{% block title %}Topología{% endblock %}
+{% block page_class %} {% trans trimmed %}topology-page{% endtrans %}{% endblock %}
+{% block title %}{% trans trimmed %}Topología{% endtrans %}{% endblock %}
 {% block head %}{% include "topology/_assets.html" %}{% endblock %}
 {% block content %}
 {% include "topology/_map.html" %}

@@ -1,96 +1,96 @@
 {% extends "base.html" %}
-{% block title %}Consulta detallada{% endblock %}
+{% block title %}{% trans trimmed %}Consulta detallada{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/ai_wait.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
-<h1>Consulta detallada</h1>
-<p class="muted">Toda la evidencia guardada de un equipo, una serie o una ruta OSPF. <a href="/m/ai/assistant">Volver al asistente</a></p>
-<section class="card" id="ai-advanced" aria-label="Consulta">
+<h1>{% trans trimmed %}Consulta detallada{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Toda la evidencia guardada de un equipo, una serie o una ruta OSPF. <a href="/m/ai/assistant">Volver al asistente</a>{% endtrans %}</p>
+<section class="card" id="ai-advanced" aria-label="{{ _("Consulta") }}">
   <form method="post" action="/m/ai/assistant/detalle" class="ai-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Nodo
+    <label>{% trans trimmed %}Nodo{% endtrans %}
       <select name="node_id">
-        <option value="">Sin nodo (solo documentación)</option>
+        <option value="">{% trans trimmed %}Sin nodo (solo documentación){% endtrans %}</option>
         {% for n in nodes %}<option value="{{ n.id }}"{% if form.node_id == n.id %} selected{% endif %}>{{ n.shown_name or 'nombre pendiente' }} · {{ n.mgmt_ip }}</option>{% endfor %}
       </select>
     </label>
-    <label>Términos para la documentación
+    <label>{% trans trimmed %}Términos para la documentación{% endtrans %}
       <input type="search" name="question" maxlength="300" value="{{ form.question or '' }}" autocomplete="off">
     </label>
-    <label>Serie a revisar (opcional)
+    <label>{% trans trimmed %}Serie a revisar (opcional){% endtrans %}
       <select name="item_id">
-        <option value="">Ninguna serie</option>
+        <option value="">{% trans trimmed %}Ninguna serie{% endtrans %}</option>
         {% for name, rows in series | groupby('node') %}<optgroup label="{{ name }}">
           {% for row in rows %}<option value="{{ row.item_id }}"{% if form.item_id == row.item_id %} selected{% endif %}>{{ row.name }}</option>{% endfor %}
         </optgroup>{% endfor %}
       </select>
     </label>
-    <label>Motor
+    <label>{% trans trimmed %}Motor{% endtrans %}
       <select name="mode" id="ai-mode">
-        <option value="rules"{% if form.mode != 'agent' %} selected{% endif %}>Reglas (sin modelo)</option>
-        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>Con modelo{% if llm %} ({{ llm }}){% else %} (no configurado){% endif %}</option>
+        <option value="rules"{% if form.mode != 'agent' %} selected{% endif %}>{% trans trimmed %}Reglas (sin modelo){% endtrans %}</option>
+        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>{% trans trimmed %}Con modelo{% endtrans %}{% if llm %} ({{ llm }}){% else %} {% trans trimmed %}(no configurado){% endtrans %}{% endif %}</option>
       </select>
     </label>
     <fieldset id="ai-ospf" class="ai-ospf">
-      <legend>Ruta OSPF (solo con nodo; usa la captura guardada)</legend>
-      <label>Router OSPF de origen
+      <legend>{% trans trimmed %}Ruta OSPF (solo con nodo; usa la captura guardada){% endtrans %}</legend>
+      <label>{% trans trimmed %}Router OSPF de origen{% endtrans %}
         <input type="text" name="ospf_origin" maxlength="15" inputmode="decimal" value="{{ form.ospf_origin or '' }}" placeholder="10.0.0.1">
       </label>
-      <label>Router OSPF de destino
+      <label>{% trans trimmed %}Router OSPF de destino{% endtrans %}
         <input type="text" name="ospf_target" maxlength="15" inputmode="decimal" value="{{ form.ospf_target or '' }}" placeholder="10.0.0.9">
       </label>
     </fieldset>
-    {% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">Configurar el motor del modelo</a></p>{% endif %}
-    <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">Analizar con la evidencia</button>
-    <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% else %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endif %}</p>
+    {% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">{% trans trimmed %}Configurar el motor del modelo{% endtrans %}</a></p>{% endif %}
+    <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">{% trans trimmed %}Analizar con la evidencia{% endtrans %}</button>
+    <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}{% trans trimmed %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% endtrans %}{% else %}{% trans trimmed %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endtrans %}{% endif %}</p>
   </form>
 </section>
-{% if report %} open{% endif %}>
-  <summary>Consulta detallada: toda la evidencia de un equipo, una serie o una ruta OSPF</summary>
+{% if report %} {% trans trimmed %}open{% endtrans %}{% endif %}>
+  <summary>{% trans trimmed %}Consulta detallada: toda la evidencia de un equipo, una serie o una ruta OSPF{% endtrans %}</summary>
   <form method="post" action="/m/ai/assistant" class="ai-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Nodo
+    <label>{% trans trimmed %}Nodo{% endtrans %}
       <select name="node_id">
-        <option value="">Sin nodo (solo documentación)</option>
+        <option value="">{% trans trimmed %}Sin nodo (solo documentación){% endtrans %}</option>
         {% for n in nodes %}<option value="{{ n.id }}"{% if form.node_id == n.id %} selected{% endif %}>{{ n.shown_name or 'nombre pendiente' }} · {{ n.mgmt_ip }}</option>{% endfor %}
       </select>
     </label>
-    <label>Términos para la documentación
+    <label>{% trans trimmed %}Términos para la documentación{% endtrans %}
       <input type="search" name="question" maxlength="300" value="{{ form.question or '' }}" autocomplete="off">
     </label>
-    <label>Serie a revisar (opcional)
+    <label>{% trans trimmed %}Serie a revisar (opcional){% endtrans %}
       <select name="item_id">
-        <option value="">Ninguna serie</option>
+        <option value="">{% trans trimmed %}Ninguna serie{% endtrans %}</option>
         {% for name, rows in series | groupby('node') %}<optgroup label="{{ name }}">
           {% for row in rows %}<option value="{{ row.item_id }}"{% if form.item_id == row.item_id %} selected{% endif %}>{{ row.name }}</option>{% endfor %}
         </optgroup>{% endfor %}
       </select>
     </label>
-    <label>Motor
+    <label>{% trans trimmed %}Motor{% endtrans %}
       <select name="mode" id="ai-mode">
-        <option value="rules"{% if form.mode != 'agent' %} selected{% endif %}>Reglas (sin modelo)</option>
-        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>Con modelo{% if llm %} ({{ llm }}){% else %} (no configurado){% endif %}</option>
+        <option value="rules"{% if form.mode != 'agent' %} selected{% endif %}>{% trans trimmed %}Reglas (sin modelo){% endtrans %}</option>
+        <option value="agent"{% if form.mode == 'agent' %} selected{% endif %}{% if not llm %} disabled{% endif %}>{% trans trimmed %}Con modelo{% endtrans %}{% if llm %} ({{ llm }}){% else %} {% trans trimmed %}(no configurado){% endtrans %}{% endif %}</option>
       </select>
     </label>
     <fieldset id="ai-ospf" class="ai-ospf">
-      <legend>Ruta OSPF (solo con nodo; usa la captura guardada)</legend>
-      <label>Router OSPF de origen
+      <legend>{% trans trimmed %}Ruta OSPF (solo con nodo; usa la captura guardada){% endtrans %}</legend>
+      <label>{% trans trimmed %}Router OSPF de origen{% endtrans %}
         <input type="text" name="ospf_origin" maxlength="15" inputmode="decimal" value="{{ form.ospf_origin or '' }}" placeholder="10.0.0.1">
       </label>
-      <label>Router OSPF de destino
+      <label>{% trans trimmed %}Router OSPF de destino{% endtrans %}
         <input type="text" name="ospf_target" maxlength="15" inputmode="decimal" value="{{ form.ospf_target or '' }}" placeholder="10.0.0.9">
       </label>
     </fieldset>
-    {% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">Configurar el motor del modelo</a></p>{% endif %}
-    <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">Analizar con la evidencia</button>
-    <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% else %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endif %}</p>
+    {% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">{% trans trimmed %}Configurar el motor del modelo{% endtrans %}</a></p>{% endif %}
+    <button type="submit" id="ai-submit" data-busy="Consultando al modelo…">{% trans trimmed %}Analizar con la evidencia{% endtrans %}</button>
+    <p class="muted small ai-mode-hint" id="ai-mode-hint">{% if llm %}{% trans trimmed %}Con modelo: el agente consulta las herramientas de lectura y puede tardar hasta un minuto o más. Cada afirmación sigue citando su evidencia y nunca se marca «confirmada».{% endtrans %}{% else %}{% trans trimmed %}El modelo no está configurado en esta instalación: el asistente responde con reglas.{% endtrans %}{% endif %}</p>
   </form>
 </details>
 {% if report %}
 <section class="card" id="resumen" aria-labelledby="h-resumen">
-  <h2 id="h-resumen">Resumen</h2>
+  <h2 id="h-resumen">{% trans trimmed %}Resumen{% endtrans %}</h2>
   <p>{{ report.summary }}</p>
   <p class="ai-conf" id="confianza">Confianza: {{ report.confidence_label }}</p>
-  <p class="muted small">Motor: {{ report.provider }} · herramientas de lectura usadas: {{ report.tools | join(', ') or 'ninguna' }}.</p>
+  <p class="muted small">{% trans trimmed provider=report.provider, tools=report.tools | join(', ') or 'ninguna' %}Motor: {{ provider }} · herramientas de lectura usadas: {{ tools }}.{% endtrans %}</p>
 </section>
 {% macro claims(section, title, empty) %}
   <section class="card" aria-label="{{ title }}">
@@ -107,27 +107,27 @@
 {% endmacro %}
 {{ claims('what', 'Evidencia', 'No hay hallazgos con respaldo.') }}
 {{ claims('impact', 'Impacto', 'Sin impacto evaluable con los datos disponibles.') }}
-<section class="card" aria-label="Evidencia faltante">
-  <h2>Evidencia faltante</h2>
-  {% if report.missing %}<ul>{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">No se detectaron faltantes en las fuentes consultadas.</p>{% endif %}
-  {% if report.rejected %}<p class="ai-warn">Se descartaron {{ report.rejected | length }} afirmación(es) sin cita válida o que la evidencia citada no respalda.</p>{% endif %}
+<section class="card" aria-label="{{ _("Evidencia faltante") }}">
+  <h2>{% trans trimmed %}Evidencia faltante{% endtrans %}</h2>
+  {% if report.missing %}<ul>{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="muted">{% trans trimmed %}No se detectaron faltantes en las fuentes consultadas.{% endtrans %}</p>{% endif %}
+  {% if report.rejected %}<p class="ai-warn">{% trans trimmed rejected=report.rejected | length %}Se descartaron {{ rejected }} afirmación(es) sin cita válida o que la evidencia citada no respalda.{% endtrans %}</p>{% endif %}
 </section>
-<section class="card" aria-label="Fuentes y citas">
-  <h2>Fuentes y citas</h2>
+<section class="card" aria-label="{{ _("Fuentes y citas") }}">
+  <h2>{% trans trimmed %}Fuentes y citas{% endtrans %}</h2>
   {% if report.evidence %}<ol class="ai-src">
   {% for e in report.evidence %}
     <li id="ev-{{ e.id }}"><strong>{{ e.id }}</strong> <span class="ai-tag">{{ e.kind_label }}</span>
-      {% if e.suspicious %}<span class="ai-tag">No usada como evidencia</span>{% endif %}
+      {% if e.suspicious %}<span class="ai-tag">{% trans trimmed %}No usada como evidencia{% endtrans %}</span>{% endif %}
       {% if e.tool == 'docs' %}<div class="ai-quote">{{ e.text }}</div>{% else %}{{ e.text }}{% endif %}
-      <div class="muted small">Fuente: {{ e.source }} · {{ e.age if e.age_s is not none else 'sin fecha' }}{% if e.at %} ({{ e.at[:19] | replace('T', ' ') }} UTC){% endif %}{% if e.age_s is not none and not e.fresh %} · <strong>antigua</strong>{% endif %}
-        {% if e.href %} · <a href="{{ e.href }}">Abrir</a>{% endif %}</div>
+      <div class="muted small">{% trans trimmed source=e.source, fecha=e.age if e.age_s is not none else 'sin fecha' %}Fuente: {{ source }} · {{ fecha }}{% endtrans %}{% if e.at %} {% trans trimmed at=e.at[:19] | replace('T', ' ') %}({{ at }} UTC){% endtrans %}{% endif %}{% if e.age_s is not none and not e.fresh %} {% trans trimmed %}· <strong>antigua</strong>{% endtrans %}{% endif %}
+        {% if e.href %} · <a href="{{ e.href }}">{% trans trimmed %}Abrir{% endtrans %}</a>{% endif %}</div>
     </li>{% endfor %}</ol>
-  {% else %}<p class="muted">Ninguna fuente aportó evidencia.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Ninguna fuente aportó evidencia.{% endtrans %}</p>{% endif %}
 </section>
-<section class="card" aria-label="Acciones de comprobación">
-  <h2>Comprobaciones seguras</h2>
-  <p class="muted small">Pantallas de solo lectura de zt-nms; el asistente no ejecuta nada por usted.</p>
-  <ul>{% for c in report.checks %}<li><a href="{{ c.href }}">{{ c.label }}</a></li>{% else %}<li class="muted">Sin comprobaciones sugeridas.</li>{% endfor %}</ul>
+<section class="card" aria-label="{{ _("Acciones de comprobación") }}">
+  <h2>{% trans trimmed %}Comprobaciones seguras{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}Pantallas de solo lectura de zt-nms; el asistente no ejecuta nada por usted.{% endtrans %}</p>
+  <ul>{% for c in report.checks %}<li><a href="{{ c.href }}">{{ c.label }}</a></li>{% else %}<li class="muted">{% trans trimmed %}Sin comprobaciones sugeridas.{% endtrans %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% endblock %}

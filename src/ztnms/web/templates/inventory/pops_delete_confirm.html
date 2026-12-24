@@ -1,25 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Borrar sitios{% endblock %}
+{% block title %}{% trans trimmed %}Borrar sitios{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Borrar {{ reviews | length }} sitio(s)</h1>
+<h1>{% trans trimmed reviews=reviews | length %}Borrar {{ reviews }} sitio(s){% endtrans %}</h1>
 <section class="card">
-  <p><strong>Esto no se puede deshacer.</strong> Se borra el sitio de verdad (no se oculta). Se borrarán <strong>{{ free | length }}</strong>;
-    <strong>{{ held | length }}</strong> requieren revisión y <strong>no se tocan</strong>. Al confirmar se vuelve a comprobar cada POP.</p>
+  <p><strong>{% trans trimmed %}Esto no se puede deshacer.{% endtrans %}</strong> {% trans trimmed free=free | length, held=held | length %}Se borra el sitio de verdad (no se oculta). Se borrarán <strong>{{ free }}</strong>; <strong>{{ held }}</strong> requieren revisión y <strong>no se tocan</strong>. Al confirmar se vuelve a comprobar cada POP.{% endtrans %}</p>
   <table class="table compact">
-    <thead><tr><th>Sitio</th><th>Nodos</th><th>Se eliminarían con él</th><th>Impedimentos</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Nodos{% endtrans %}</th><th>{% trans trimmed %}Se eliminarían con él{% endtrans %}</th><th>{% trans trimmed %}Impedimentos{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th></tr></thead>
     <tbody>{% for r in reviews %}<tr>
       <td><strong>{{ r.label }}</strong>{% if r.name and r.name != r.label %}<br><span class="muted small">{{ r.name }}</span>{% endif %}</td>
-      <td>{% if r.nodes %}{{ r.nodes }}<br><span class="muted small">{{ r.sample_nodes | join(', ') }}{% if r.nodes > r.sample_nodes | length %}…{% endif %}</span>{% else %}<span class="muted">ninguno</span>{% endif %}</td>
-      <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{{ r.links_in }} enlace(s) de otros nodos que apuntan a este sitio<br>{% endif %}{% if r.policies %}{{ r.policies }} política(s) / vínculo(s) de credencial CLI del sitio{% endif %}{% else %}<span class="muted">nada</span>{% endif %}</td>
-      <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">ninguno</span>{% endfor %}</td>
-      <td>{% if r.deletable %}<span class="lv lv-ok">se borrará</span>{% else %}<span class="lv lv-warn">requiere revisión</span>{% endif %}</td>
+      <td>{% if r.nodes %}{{ r.nodes }}<br><span class="muted small">{{ r.sample_nodes | join(', ') }}{% if r.nodes > r.sample_nodes | length %}…{% endif %}</span>{% else %}<span class="muted">{% trans trimmed %}ninguno{% endtrans %}</span>{% endif %}</td>
+      <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{% trans trimmed links_in=r.links_in %}{{ links_in }} enlace(s) de otros nodos que apuntan a este sitio{% endtrans %}<br>{% endif %}{% if r.policies %}{% trans trimmed policies=r.policies %}{{ policies }} política(s) / vínculo(s) de credencial CLI del sitio{% endtrans %}{% endif %}{% else %}<span class="muted">{% trans trimmed %}nada{% endtrans %}</span>{% endif %}</td>
+      <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">{% trans trimmed %}ninguno{% endtrans %}</span>{% endfor %}</td>
+      <td>{% if r.deletable %}<span class="lv lv-ok">{% trans trimmed %}se borrará{% endtrans %}</span>{% else %}<span class="lv lv-warn">{% trans trimmed %}requiere revisión{% endtrans %}</span>{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table>
-  {% if held %}<p class="muted small">Un sitio con nodos se borra desde su <a href="/inventory/pops">fila</a> («Borrar»): ahí se eligen mover o borrar sus nodos. El transporte del grafo externo no se borra: es una fuente de solo lectura.</p>{% endif %}
+  {% if held %}<p class="muted small">{% trans trimmed %}Un sitio con nodos se borra desde su <a href="/inventory/pops">fila</a> («Borrar»): ahí se eligen mover o borrar sus nodos. El transporte del grafo externo no se borra: es una fuente de solo lectura.{% endtrans %}</p>{% endif %}
   <form method="post" action="/inventory/pops/delete" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% for i in ids %}<input type="hidden" name="site_ids" value="{{ i }}">{% endfor %}
-    <button type="submit" class="danger"{% if not free %} disabled{% endif %}>Borrar {{ free | length }} sitio(s)</button> <a href="{{ back }}">Cancelar</a>
+    <button type="submit" class="danger"{% if not free %} disabled{% endif %}>{% trans trimmed free=free | length %}Borrar {{ free }} sitio(s){% endtrans %}</button> <a href="{{ back }}">{% trans trimmed %}Cancelar{% endtrans %}</a>
   </form>
 </section>
 {% endblock %}

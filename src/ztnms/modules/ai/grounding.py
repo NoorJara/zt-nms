@@ -24,13 +24,17 @@ from ztnms.modules.ai.model import Claim, Evidence
 
 _NUMBER = re.compile(r"(?<![\w/.])\d+(?:[.,]\d+)?(?![\w])")
 _EVIDENCE_ID = re.compile(r"\bE\d+\b")
-_SUBJECT = r"(?:nodo|equipo|dispositivo|router|switch)"
-_PART = re.compile(r"interfaz|interfaces|puerto|enlace|alerta|vecino|ítem|item|sensor|transceptor")
+_SUBJECT = r"(?:nodo|equipo|dispositivo|router|switch|node|device)"
+_PART = re.compile(
+    r"interfaz|interfaces|puerto|enlace|alerta|vecino|ítem|item|sensor|transceptor"
+    r"|interface|port|link|alert|neighbou?r|transceiver"
+)
 _DOWN = (
     r"(?:ca[ií]d[oa]s?|down|inaccesible|inalcanzable|no responde|sin respuesta"
-    r"|fuera de servicio|apagad[oa])"
+    r"|fuera de servicio|apagad[oa]|unreachable|offline|not responding|unresponsive"
+    r"|out of service|powered off|shut down)"
 )
-_UP = r"(?:up|arriba|alcanzable|operativ[oa]|en l[ií]nea)"
+_UP = r"(?:up|arriba|alcanzable|operativ[oa]|en l[ií]nea|reachable|operational|online)"
 _NODE_DOWN = re.compile(rf"\b{_SUBJECT}\b(?P<gap>[^.;:]{{0,50}})\b{_DOWN}\b", re.I)
 _NODE_UP = re.compile(rf"\b{_SUBJECT}\b(?P<gap>[^.;:]{{0,50}})\b{_UP}\b", re.I)
 _REACH = re.compile(r"alcanzabilidad:\s*(\w+)", re.I)

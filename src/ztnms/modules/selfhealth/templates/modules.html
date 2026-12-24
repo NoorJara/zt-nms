@@ -1,15 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Estado por módulo{% endblock %}
+{% block title %}{% trans trimmed %}Estado por módulo{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Estado por módulo</h1>
-<p class="muted small"><a href="/m/selfhealth/">← Sistema</a> · Revisado {{ checked_at.strftime("%Y-%m-%d %H:%M:%S") }} UTC ·
-  {% if live %}<strong>con pruebas de conexión hechas ahora</strong>{% else %}según lo ya registrado, sin abrir conexiones{% endif %} ·
-  <a href="/api/v1/system/health/modules">JSON de la API</a></p>
+<h1>{% trans trimmed %}Estado por módulo{% endtrans %}</h1>
+<p class="muted small"><a href="/m/selfhealth/">{% trans trimmed %}← Sistema{% endtrans %}</a> {% trans trimmed s=checked_at.strftime("%Y-%m-%d %H:%M:%S") %}· Revisado {{ s }} UTC ·{% endtrans %}
+  {% if live %}<strong>{% trans trimmed %}con pruebas de conexión hechas ahora{% endtrans %}</strong>{% else %}{% trans trimmed %}según lo ya registrado, sin abrir conexiones{% endtrans %}{% endif %} {% trans trimmed %}· <a href="/api/v1/system/health/modules">JSON de la API</a>{% endtrans %}</p>
 {% if can_probe %}
 <form method="post" action="/m/selfhealth/modules">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <button type="submit">Probar ahora</button>
-  <span class="muted small">Pregunta a las dependencias y a una muestra de hasta 3 equipos por SNMP y puerto CLI, sin iniciar sesión en ellos.</span>
+  <button type="submit">{% trans trimmed %}Probar ahora{% endtrans %}</button>
+  {% trans trimmed %}<span class="muted small">Pregunta a las dependencias y a una muestra de hasta 3 equipos por SNMP y puerto CLI, sin iniciar sesión en ellos.</span>{% endtrans %}
 </form>
 {% endif %}
 {% set words = {"ok": "Funciona", "fail": "Falla", "unknown": "Sin evidencia", "off": "Sin configurar"} %}
@@ -23,10 +22,9 @@
     {% endfor %}
   </ul>
   {% if r.activity %}
-  <p class="small">Último éxito ({{ r.activity }}): {{ r.last_ok[:19] | replace("T", " ") if r.last_ok else "sin registro" }} ·
-    última falla: {{ r.last_failure[:19] | replace("T", " ") if r.last_failure else "sin registro" }}{% if r.failure %} — {{ r.failure }}{% endif %}</p>
+  <p class="small">{% trans trimmed activity=r.activity, last_ok=r.last_ok[:19] | replace("T", " ") if r.last_ok else "sin registro", last_failure=r.last_failure[:19] | replace("T", " ") if r.last_failure else "sin registro" %}Último éxito ({{ activity }}): {{ last_ok }} · última falla: {{ last_failure }}{% endtrans %}{% if r.failure %} — {{ r.failure }}{% endif %}</p>
   {% endif %}
-  {% if r.limits %}<p class="muted small">Límites conocidos: {{ r.limits | join(" · ") }}</p>{% endif %}
+  {% if r.limits %}<p class="muted small">{% trans trimmed limits=r.limits | join(" · ") %}Límites conocidos: {{ limits }}{% endtrans %}</p>{% endif %}
 </section>
 {% endfor %}
 {% endblock %}

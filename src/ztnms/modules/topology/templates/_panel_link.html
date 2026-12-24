@@ -1,26 +1,25 @@
 {% from "topology/_live_action.html" import action with context %}
 <section data-context="Resumen">
 <h3><code>{{ row.local_if }}</code> ↔ <code>{{ row.remote_if }}</code></h3>
-<p class="small muted">{{ node.label if node else '?' }} ↔ {{ (remote.label) if remote else (row.remote_sys_name or row.remote_chassis_id) }}
-  · LLDP guardado al abrir {{ 'activo' if row.state == 'active' else 'perdido' }} · visto {{ row.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
+<p class="small muted">{% trans trimmed else=node.label if node else '?', remote_chassis_id=(remote.label) if remote else (row.remote_sys_name or row.remote_chassis_id), perdido='activo' if row.state == 'active' else 'perdido', m=row.last_seen_at.strftime('%Y-%m-%d %H:%M') %}{{ else }} ↔ {{ remote_chassis_id }} · LLDP guardado al abrir {{ perdido }} · visto {{ m }} UTC{% endtrans %}</p>
 <p class="link-state"><span class="lv lv-{{ {'down': 'down', 'degraded': 'degraded', 'ok': 'ok', 'warn': 'warn', 'unknown': 'na'}[verdict.state] }}">{{ verdict.headline }}</span>
   {% if verdict.reason %}<span class="small">{{ verdict.reason }}</span>{% endif %}
-  <span class="muted small">(datos guardados: operStatus y Rx de los dos extremos, estado de los nodos y LLDP)</span></p>
+  {% trans trimmed %}<span class="muted small">(datos guardados: operStatus y Rx de los dos extremos, estado de los nodos y LLDP)</span>{% endtrans %}</p>
 {% if can_check_alternative %}
 <button type="button" class="btn secondary"
         hx-get="/m/topology/panel/link/{{ row.id }}/alternative"
-        hx-target="next .link-alternative" hx-disabled-elt="this">Buscar otro camino LLDP</button>
+        hx-target="next .link-alternative" hx-disabled-elt="this">{% trans trimmed %}Buscar otro camino LLDP{% endtrans %}</button>
 <div class="link-alternative" role="status"></div>
 {% endif %}
 </section>
 <section data-context="LLDP">
-<h3>Vecindad LLDP</h3>
-<p class="small muted">Guardada {{ 'activa' if row.state == 'active' else 'perdida' }} · {{ row.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
+<h3>{% trans trimmed %}Vecindad LLDP{% endtrans %}</h3>
+<p class="small muted">{% trans trimmed perdida='activa' if row.state == 'active' else 'perdida', m=row.last_seen_at.strftime('%Y-%m-%d %H:%M') %}Guardada {{ perdida }} · {{ m }} UTC{% endtrans %}</p>
 {{ action("/m/topology/panel/link/" ~ row.id ~ "/lldp", "Actualizar vecinos LLDP", "Consultando LLDP por CLI…", can_refresh) }}
 </section>
 {% if validators %}
 <section data-context="Interfaces">
-<h3>Estado de puertos por SNMP</h3>
+<h3>{% trans trimmed %}Estado de puertos por SNMP{% endtrans %}</h3>
 {{ action("/m/topology/panel/link/" ~ row.id ~ "/ports", "Leer estado de puertos en vivo", "Consultando puertos por SNMP…", validators) }}
 </section>
 {% endif %}

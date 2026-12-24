@@ -66,9 +66,36 @@ async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
 DB = Annotated[AsyncSession, Depends(get_db)]
 
 
+def _apply_user_language(info: auth.SessionInfo) -> None:
+    """A signed-in user's saved language wins over the cookie and the browser's preference."""
+    from ztnms import i18n
+
+    language = getattr(info.user, "language", None)
+    if language in i18n.available_languages():
+        i18n.set_language(language)
+
+
+async def save_user_language(request: Request, language: str) -> None:
+    """Remember the language in the signed-in user's account (no session: nothing to remember)."""
+    if not request.cookies.get(SESSION_COOKIE):
+        return
+    st = get_state(request)
+    async with st.session_factory() as db:
+        info = await auth.resolve_session(
+            db,
+            request.cookies.get(SESSION_COOKIE),
+            idle_timeout=timedelta(minutes=st.settings.session_idle_min),
+        )
+        if info is not None:
+            user = await db.merge(info.user)
+            user.language = language
+            await db.commit()
+
+
 async def optional_session(request: Request, db: DB) -> auth.SessionInfo | None:
     cached: auth.SessionInfo | None = getattr(request.state, "session_info", None)
     if cached is not None:
+        _apply_user_language(cached)
         return cached
     st = get_state(request)
     info = await auth.resolve_session(
@@ -89,6 +116,8 @@ async def optional_session(request: Request, db: DB) -> auth.SessionInfo | None:
         if info
         else None
     )
+    if info:
+        _apply_user_language(info)
     return info
 
 

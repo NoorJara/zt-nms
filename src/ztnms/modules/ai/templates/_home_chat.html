@@ -1,37 +1,37 @@
 {% macro context_line() %}
     <p class="chat-scope" id="chat-context">{{ 'Preguntando por' if alert_id else 'Alcance de la pregunta' }}: <strong id="chat-scope">{{ scope }}</strong>
-      {% if alert_id %}<a href="{{ unpick }}" id="chat-unpick">Quitar la selección</a>{% endif %}
-      {% if alert_id or site_id or node_id %}<a href="{{ whole }}" id="chat-whole">Toda la red</a>{% endif %}</p>
+      {% if alert_id %}<a href="{{ unpick }}" id="chat-unpick">{% trans trimmed %}Quitar la selección{% endtrans %}</a>{% endif %}
+      {% if alert_id or site_id or node_id %}<a href="{{ whole }}" id="chat-whole">{% trans trimmed %}Toda la red{% endtrans %}</a>{% endif %}</p>
 {% endmacro %}
 <div class="home-sub home-chat" data-user="{{ user.username }}" data-csrf="{{ csrf_token }}"
      data-site-id="{{ site_id or '' }}" data-alert-id="{{ alert_id or '' }}" data-node-id="{{ node_id or '' }}"{% if assistant_view %} data-view="asistente"{% endif %}>
 {% macro heading() %}
   <div class="home-block-head">
-    <h3 id="h-chat">Pregúntale a la IA sobre tu red</h3>
-    <p class="muted small">Lee datos que zt-nms ya guardó. Escribir no se conecta a equipos: un diagnóstico en vivo exige confirmar el botón que nombra el equipo.</p>
+    <h3 id="h-chat">{% trans trimmed %}Pregúntale a la IA sobre tu red{% endtrans %}</h3>
+    <p class="muted small">{% trans trimmed %}Lee datos que zt-nms ya guardó. Escribir no se conecta a equipos: un diagnóstico en vivo exige confirmar el botón que nombra el equipo.{% endtrans %}</p>
   </div>
 {% endmacro %}
 {% macro summary() %}
   {% if brief %}
   {% if not assistant_view %}{{ context_line() }}{% endif %}
   <section class="chat-brief" id="chat-brief" data-alert="{{ brief.alert_id }}" aria-labelledby="h-brief">
-    <h4 id="h-brief">Resumen con datos guardados</h4>
+    <h4 id="h-brief">{% trans trimmed %}Resumen con datos guardados{% endtrans %}</h4>
     <dl>
       {% for line in brief.lines %}<div data-line="{{ line.key }}"><dt>{{ line.label }}</dt><dd>{{ line.text }}</dd></div>
       {% endfor %}
     </dl>
-    <p class="muted small">Sin modelo · calculado a las {{ brief.at.strftime('%H:%M:%S') }} UTC</p>
+    <p class="muted small">{% trans trimmed s=brief.at.strftime('%H:%M:%S') %}Sin modelo · calculado a las {{ s }} UTC{% endtrans %}</p>
     <details class="chat-proof">
-      <summary>Evidencia ({{ brief.evidence | length }})</summary>
+      <summary>{% trans trimmed evidence=brief.evidence | length %}Evidencia ({{ evidence }}){% endtrans %}</summary>
       <ul>
         {% for source in brief.evidence %}<li>{{ source.text }}{% if source.href %} <a class="chat-ref" href="{{ source.href }}">{{ source.link }}</a>{% endif %}</li>
         {% endfor %}
       </ul>
     </details>
     <div class="chat-analyze-row">
-      {% if llm %}<button type="button" class="primary" id="chat-analyze">Analizar con IA</button>
-      <span class="muted small">{{ llm }} · solo datos guardados</span>
-      {% else %}<span class="muted small" id="chat-no-model">No hay un modelo configurado: queda el resumen.</span>{% endif %}
+      {% if llm %}<button type="button" class="primary" id="chat-analyze">{% trans trimmed %}Analizar con IA{% endtrans %}</button>
+      {% trans trimmed %}<span class="muted small">{{ llm }} · solo datos guardados</span>{% endtrans %}
+      {% else %}<span class="muted small" id="chat-no-model">{% trans trimmed %}No hay un modelo configurado: queda el resumen.{% endtrans %}</span>{% endif %}
     </div>
     <p class="small" id="chat-analyze-status" role="status"></p>
     <div id="chat-analysis" data-key="{{ brief.data_key }}" aria-live="polite"></div>
@@ -45,18 +45,18 @@
 {% macro question_form() %}
   <form id="chat-form" class="chat-form">
     {% if not brief and not assistant_view %}{{ context_line() }}{% endif %}
-    <label class="chat-question">Pregunta
+    <label class="chat-question">{% trans trimmed %}Pregunta{% endtrans %}
       <textarea id="chat-question" name="question" rows="1" maxlength="300" required placeholder="{{ '¿Qué reviso primero y por qué?' if alert_id else '¿Qué fallas hay ahora?' }}"></textarea>
     </label>
     <div class="chat-actions">
-      <label>Motor del chat
+      <label>{% trans trimmed %}Motor del chat{% endtrans %}
         <select id="chat-mode">
-          {% if llm %}<option value="agent">Con modelo ({{ llm }})</option>{% endif %}
-          <option value="rules">Reglas (sin modelo)</option>
+          {% if llm %}<option value="agent">{% trans trimmed %}Con modelo ({{ llm }}){% endtrans %}</option>{% endif %}
+          <option value="rules">{% trans trimmed %}Reglas (sin modelo){% endtrans %}</option>
         </select>
       </label>
-      <button type="submit" class="primary" id="chat-send">Preguntar</button>
-      <button type="button" class="linkbtn" id="chat-reset">Borrar conversación</button>
+      <button type="submit" class="primary" id="chat-send">{% trans trimmed %}Preguntar{% endtrans %}</button>
+      <button type="button" class="linkbtn" id="chat-reset">{% trans trimmed %}Borrar conversación{% endtrans %}</button>
     </div>
     <p class="muted small" id="chat-status" role="status"></p>
   </form>

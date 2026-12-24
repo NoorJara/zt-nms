@@ -2,7 +2,7 @@
    `categories` and `rules` (category -> rule, may be empty). Shared by the policy page and the import. #}
   <section class="card table-wrap">
     <table class="table compact">
-      <thead><tr><th>Categoría</th><th title="Las opciones de cada categoría, siempre las mismas; ★ = marcadas por defecto">Qué activar</th><th>Selectores</th><th>Intervalo (s)</th></tr></thead>
+      <thead><tr><th>{% trans trimmed %}Categoría{% endtrans %}</th><th title="{{ _("Las opciones de cada categoría, siempre las mismas; ★ = marcadas por defecto") }}">{% trans trimmed %}Qué activar{% endtrans %}</th><th>{% trans trimmed %}Selectores{% endtrans %}</th><th>{% trans trimmed %}Intervalo (s){% endtrans %}</th></tr></thead>
       <tbody>
       {% for c in categories %}{% set r = rules.get(c.value) %}
       <tr>
@@ -13,28 +13,28 @@
           <ul class="options">
           {% for cap in caps %}{% set st = states.get((c.value, cap.key)) if states else none %}
             <li class="opt{% if st %} opt-{{ st.state }}{% endif %}"><label class="check"><input type="checkbox" name="pick_{{ c.value }}_{{ cap.key }}" value="1"{% if (r and r.match.only is not none and cap.key in r.match.only) or (not r and cap.star) or (r and r.match.only is none and (cap.star or r.match.select == 'all')) %} checked{% endif %}> {{ cap.label }}{% if cap.star %} ★{% endif %}</label>
-              <span class="muted small">— {{ cap.help }}{% if st %}{% if st.state == 'found' %} · <strong>lo tiene</strong> ({{ st.text }}){% elif st.state == 'missing' %} · <em>{{ st.text }}</em>{% if node is defined %} — <a href="#item-form">agregar ítem por OID</a> o <a href="#cli-item-form">por comando CLI</a>{% endif %}{% else %} · {{ st.text }}{% endif %}{% endif %}</span></li>
+              <span class="muted small">— {{ cap.help }}{% if st %}{% if st.state == 'found' %} {% trans trimmed text=st.text %}· <strong>lo tiene</strong> ({{ text }}){% endtrans %}{% elif st.state == 'missing' %} · <em>{{ st.text }}</em>{% if node is defined %} {% trans trimmed %}— <a href="#item-form">agregar ítem por OID</a> o <a href="#cli-item-form">por comando CLI</a>{% endtrans %}{% endif %}{% else %} · {{ st.text }}{% endif %}{% endif %}</span></li>
           {% endfor %}
           </ul>
-          <label class="check"><input type="checkbox" name="select_{{ c.value }}" value="all"{% if r and r.match.select == 'all' %} checked{% endif %}> otros de esta categoría <span class="muted small">(lo que no está en la lista)</span></label>
-          {% else %}<label class="check"><input type="checkbox" name="select_{{ c.value }}" value="all"{% if r and r.match.select == 'all' %} checked{% endif %}> todos</label>{% endif %}
+          <label class="check"><input type="checkbox" name="select_{{ c.value }}" value="all"{% if r and r.match.select == 'all' %} checked{% endif %}> {% trans trimmed %}otros de esta categoría <span class="muted small">(lo que no está en la lista)</span>{% endtrans %}</label>
+          {% else %}<label class="check"><input type="checkbox" name="select_{{ c.value }}" value="all"{% if r and r.match.select == 'all' %} checked{% endif %}> {% trans trimmed %}todos{% endtrans %}</label>{% endif %}
         </td>
         <td class="small">
           {% if c.value == 'interfaces' %}
-          <label class="check"><input type="checkbox" name="only_up_{{ c.value }}" value="1"{% if r and r.match.only_up %} checked{% endif %}> solo UP</label>
-          <label class="check"><input type="checkbox" name="only_traffic_{{ c.value }}" value="1"{% if r and r.match.only_traffic %} checked{% endif %}> con tráfico</label>
-          <label class="check"><input type="checkbox" name="only_physical_{{ c.value }}" value="1"{% if r and r.match.only_physical %} checked{% endif %}> físicas</label>
-          <details class="adv"{% if r and (r.match.alias_include or r.match.alias_exclude or r.match.alias_empty != 'auto') %} open{% endif %}><summary>por descripción (ifAlias)</summary>
-            <label>Incluir <span class="muted small">(una por línea)</span> <textarea name="alias_include_{{ c.value }}" rows="2" cols="22">{{ (r.match.alias_include if r else []) | join('\n') }}</textarea></label>
-            <label>Coincidir con <select name="alias_mode_{{ c.value }}"><option value="any"{% if not r or r.match.alias_mode != 'all' %} selected{% endif %}>cualquiera</option><option value="all"{% if r and r.match.alias_mode == 'all' %} selected{% endif %}>todos</option></select></label>
-            <label>Excluir <textarea name="alias_exclude_{{ c.value }}" rows="2" cols="22">{{ (r.match.alias_exclude if r else []) | join('\n') }}</textarea></label>
-            <label>Sin descripción <select name="alias_empty_{{ c.value }}"><option value="auto"{% if not r or r.match.alias_empty == 'auto' %} selected{% endif %}>según los criterios</option><option value="include"{% if r and r.match.alias_empty == 'include' %} selected{% endif %}>incluir</option><option value="exclude"{% if r and r.match.alias_empty == 'exclude' %} selected{% endif %}>excluir</option></select></label>
+          <label class="check"><input type="checkbox" name="only_up_{{ c.value }}" value="1"{% if r and r.match.only_up %} checked{% endif %}> {% trans trimmed %}solo UP{% endtrans %}</label>
+          <label class="check"><input type="checkbox" name="only_traffic_{{ c.value }}" value="1"{% if r and r.match.only_traffic %} checked{% endif %}> {% trans trimmed %}con tráfico{% endtrans %}</label>
+          <label class="check"><input type="checkbox" name="only_physical_{{ c.value }}" value="1"{% if r and r.match.only_physical %} checked{% endif %}> {% trans trimmed %}físicas{% endtrans %}</label>
+          <details class="adv"{% if r and (r.match.alias_include or r.match.alias_exclude or r.match.alias_empty != 'auto') %} open{% endif %}><summary>{% trans trimmed %}por descripción (ifAlias){% endtrans %}</summary>
+            <label>{% trans trimmed %}Incluir <span class="muted small">(una por línea)</span>{% endtrans %} <textarea name="alias_include_{{ c.value }}" rows="2" cols="22">{{ (r.match.alias_include if r else []) | join('\n') }}</textarea></label>
+            <label>{% trans trimmed %}Coincidir con{% endtrans %} <select name="alias_mode_{{ c.value }}"><option value="any"{% if not r or r.match.alias_mode != 'all' %} selected{% endif %}>{% trans trimmed %}cualquiera{% endtrans %}</option><option value="all"{% if r and r.match.alias_mode == 'all' %} selected{% endif %}>{% trans trimmed %}todos{% endtrans %}</option></select></label>
+            <label>{% trans trimmed %}Excluir{% endtrans %} <textarea name="alias_exclude_{{ c.value }}" rows="2" cols="22">{{ (r.match.alias_exclude if r else []) | join('\n') }}</textarea></label>
+            <label>{% trans trimmed %}Sin descripción{% endtrans %} <select name="alias_empty_{{ c.value }}"><option value="auto"{% if not r or r.match.alias_empty == 'auto' %} selected{% endif %}>{% trans trimmed %}según los criterios{% endtrans %}</option><option value="include"{% if r and r.match.alias_empty == 'include' %} selected{% endif %}>{% trans trimmed %}incluir{% endtrans %}</option><option value="exclude"{% if r and r.match.alias_empty == 'exclude' %} selected{% endif %}>{% trans trimmed %}excluir{% endtrans %}</option></select></label>
           </details>
           {% elif c.value == 'optics' %}
-          <label class="check"><input type="checkbox" name="only_values_{{ c.value }}" value="1"{% if r and r.match.only_values %} checked{% endif %}> solo con valores</label>
+          <label class="check"><input type="checkbox" name="only_values_{{ c.value }}" value="1"{% if r and r.match.only_values %} checked{% endif %}> {% trans trimmed %}solo con valores{% endtrans %}</label>
           {% else %}<span class="muted">—</span>{% endif %}
         </td>
-        <td><input name="interval_{{ c.value }}" inputmode="numeric" size="6" value="{{ r.interval_s if r and r.interval_s else '' }}" placeholder="por defecto"></td>
+        <td><input name="interval_{{ c.value }}" inputmode="numeric" size="6" value="{{ r.interval_s if r and r.interval_s else '' }}" placeholder="{{ _("por defecto") }}"></td>
       </tr>
       {% endfor %}
       </tbody>

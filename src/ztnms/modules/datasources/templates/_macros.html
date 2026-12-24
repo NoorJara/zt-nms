@@ -1,15 +1,15 @@
 {% macro age_text(s) -%}
-{%- if s is none -%}—{%- elif s < 60 -%}hace {{ s }} s{%- elif s < 3600 -%}hace {{ s // 60 }} min{%- elif s < 86400 -%}hace {{ s // 3600 }} h{%- else -%}hace {{ s // 86400 }} d{%- endif -%}
+{%- if s is none -%}—{%- elif s < 60 -%}{% trans trimmed %}hace {{ s }} s{% endtrans %}{%- elif s < 3600 -%}{% trans trimmed s=s // 60 %}hace {{ s }} min{% endtrans %}{%- elif s < 86400 -%}{% trans trimmed s=s // 3600 %}hace {{ s }} h{% endtrans %}{%- else -%}{% trans trimmed s=s // 86400 %}hace {{ s }} d{% endtrans %}{%- endif -%}
 {%- endmacro %}
 
 {# Where the data comes from and how old it is: never hide that a source is not answering. #}
 {% macro freshness(ans, source) -%}
 <p class="small {{ 'alert warn' if ans.state in ('stale', 'unavailable') else 'muted' }}" {% if ans.state in ('stale', 'unavailable') %}role="status"{% endif %}>
-  Fuente <strong>{{ source.name }}</strong>:
-  {% if ans.state == 'live' %}consultada ahora.
-  {% elif ans.state == 'cache' %}caché, {{ age_text(ans.age_s) }}.
-  {% elif ans.state == 'stale' %}<strong>la fuente no responde</strong>: se muestra el último dato guardado ({{ 'snapshot' if ans.origin == 'snapshot' else 'consulta' }}, {{ age_text(ans.age_s) }}).
-  {% else %}<strong>sin respuesta y sin datos guardados.</strong>{% endif %}
+  {% trans trimmed name=source.name %}Fuente <strong>{{ name }}</strong>:{% endtrans %}
+  {% if ans.state == 'live' %}{% trans trimmed %}consultada ahora.{% endtrans %}
+  {% elif ans.state == 'cache' %}{% trans trimmed age_s=age_text(ans.age_s) %}caché, {{ age_s }}.{% endtrans %}
+  {% elif ans.state == 'stale' %}<strong>{% trans trimmed %}la fuente no responde{% endtrans %}</strong>{% trans trimmed consulta='snapshot' if ans.origin == 'snapshot' else 'consulta', age_s=age_text(ans.age_s) %}: se muestra el último dato guardado ({{ consulta }}, {{ age_s }}).{% endtrans %}
+  {% else %}<strong>{% trans trimmed %}sin respuesta y sin datos guardados.{% endtrans %}</strong>{% endif %}
   {% if ans.error and ans.state in ('stale', 'unavailable') %}<span class="muted">({{ ans.error }})</span>{% endif %}
 </p>
 {%- endmacro %}
@@ -33,6 +33,6 @@
 {%- set st = states.get(h.name or '') if states else none -%}
 {%- if st -%}
 <span class="lv lv-{{ st.level }}" title="{{ 'Nodo de zt-nms (coincide por ' ~ st.by ~ ')' if st.known else 'Ningún nodo de zt-nms tiene esta IP ni este nombre: no se sabe su estado' }}">{{ st.label }}</span>
-{%- if st.known %} <a class="small" href="/inventory/nodes/{{ st.node_id }}">ver nodo</a>{% if st.alerts %} <span class="muted small">· {{ st.alerts }} alerta(s)</span>{% endif %}{% endif -%}
+{%- if st.known %} <a class="small" href="/inventory/nodes/{{ st.node_id }}">{% trans trimmed %}ver nodo{% endtrans %}</a>{% if st.alerts %} {% trans trimmed alerts=st.alerts %}<span class="muted small">· {{ alerts }} alerta(s)</span>{% endtrans %}{% endif %}{% endif -%}
 {%- endif -%}
 {%- endmacro %}

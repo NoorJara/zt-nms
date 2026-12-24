@@ -1,16 +1,14 @@
 {% extends "base.html" %}
 {% from "discovery/_bulk_steps.html" import bulk_steps %}
-{% block title %}Importar nodos — columnas{% endblock %}
+{% block title %}{% trans trimmed %}Importar nodos — columnas{% endtrans %}{% endblock %}
 {% block content %}
-<h1>{% if mode == 'update' %}Actualizar nodos existentes: columnas y campos{% else %}Importar nodos: asignar columnas{% endif %}</h1>
+<h1>{% if mode == 'update' %}{% trans trimmed %}Actualizar nodos existentes: columnas y campos{% endtrans %}{% else %}{% trans trimmed %}Importar nodos: asignar columnas{% endtrans %}{% endif %}</h1>
 {% if mode == 'nodes' %}{{ bulk_steps(1) }}{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-<p class="muted">Hoja «{{ up.sheet }}»: {{ up.row_count }} filas, {{ up.columns | length }} columnas. El archivo no se guardó: solo se
-  conservan estas celdas hasta la vista previa. Asigne cada dato a su columna; lo que no asigne se ignora. {% if mode == 'update' %}Nada cambia hasta confirmar la vista previa.{% else %}Nada se crea hasta confirmar la vista previa.{% endif %}</p>
-{% if secret_columns %}<p class="alert warn">Las columnas {{ secret_columns | join(', ') }} parecen contener credenciales: <strong>se ignoran</strong>
-  (las credenciales SNMP se eligen aparte, nunca desde un archivo).</p>{% endif %}
+<p class="muted">{% trans trimmed sheet=up.sheet, row_count=up.row_count, columns=up.columns | length %}Hoja «{{ sheet }}»: {{ row_count }} filas, {{ columns }} columnas. El archivo no se guardó: solo se conservan estas celdas hasta la vista previa. Asigne cada dato a su columna; lo que no asigne se ignora.{% endtrans %} {% if mode == 'update' %}{% trans trimmed %}Nada cambia hasta confirmar la vista previa.{% endtrans %}{% else %}{% trans trimmed %}Nada se crea hasta confirmar la vista previa.{% endtrans %}{% endif %}</p>
+{% if secret_columns %}<p class="alert warn">{% trans trimmed secret_columns=secret_columns | join(', ') %}Las columnas {{ secret_columns }} parecen contener credenciales: <strong>se ignoran</strong> (las credenciales SNMP se eligen aparte, nunca desde un archivo).{% endtrans %}</p>{% endif %}
 <section class="card table-wrap">
-  <h2>Primeras filas</h2>
+  <h2>{% trans trimmed %}Primeras filas{% endtrans %}</h2>
   <table class="table compact">
     <thead><tr>{% for c in up.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
     <tbody>{% for r in sample %}<tr>{% for cell in r %}<td class="small">{{ cell[:60] }}</td>{% endfor %}</tr>{% endfor %}</tbody>
@@ -21,44 +19,44 @@
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   <input type="hidden" name="mode" value="update">
   <section class="card">
-    <h2>1. Cómo se identifica cada nodo</h2>
-    <label>Identificar por
+    <h2>{% trans trimmed %}1. Cómo se identifica cada nodo{% endtrans %}</h2>
+    <label>{% trans trimmed %}Identificar por{% endtrans %}
       <select name="identifier">{% for k, l in identifiers.items() %}<option value="{{ k }}"{% if carried.get('identifier', 'ip') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     </label>
     <div class="row">
       {% for key in ident_targets %}
       <label>{{ targets[key].label }}
-        <select name="map_{{ key }}"><option value="">(no usar)</option>
+        <select name="map_{{ key }}"><option value="">{% trans trimmed %}(no usar){% endtrans %}</option>
           {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
         </select>
       </label>
       {% endfor %}
     </div>
-    <p class="muted small">Se usa la columna del identificador elegido. Para renombrar o cambiar la IP, la columna del valor <strong>nuevo</strong> es otra (más abajo): nunca la misma.</p>
+    <p class="muted small">{% trans trimmed %}Se usa la columna del identificador elegido. Para renombrar o cambiar la IP, la columna del valor <strong>nuevo</strong> es otra (más abajo): nunca la misma.{% endtrans %}</p>
   </section>
   <section class="card">
-    <h2>2. Campos a actualizar</h2>
-    <p class="muted small">Marque lo que quiere cambiar y asigne su columna. <strong>Una columna sin asignar queda fuera</strong>; <strong>una celda vacía conserva</strong> el valor actual; <code>[borrar]</code> en una celda borra un valor opcional.</p>
+    <h2>{% trans trimmed %}2. Campos a actualizar{% endtrans %}</h2>
+    <p class="muted small">{% trans trimmed %}Marque lo que quiere cambiar y asigne su columna. <strong>Una columna sin asignar queda fuera</strong>; <strong>una celda vacía conserva</strong> el valor actual; <code>[borrar]</code> en una celda borra un valor opcional.{% endtrans %}</p>
     {% for title, keys in (('Datos del nodo', ('name', 'ip', 'safe_ip', 'site', 'role', 'tipo', 'hint_vendor', 'hint_model')), ('Acceso y credenciales (nombres de credenciales ya guardadas)', ('snmp', 'snmp_alt', 'cli', 'cli_alt', 'protocol', 'cli_port')), ('Datos del sitio — los comparten todos los nodos del sitio', ('coords', 'region', 'comuna', 'direccion', 'site_tipo'))) + ((('Consola SAFE', ('console', 'console_credential', 'console_name')),) if console_on else ()) %}
     <h3>{{ title }}</h3>
-    {% if title.startswith('Consola') %}<p class="muted small">El «servidor de consolas» (nombre o IP) es distinto de la «IP safe», que solo es informativa. Aplicar no abre ninguna conexión.</p>{% endif %}
+    {% if title.startswith('Consola') %}<p class="muted small">{% trans trimmed %}El «servidor de consolas» (nombre o IP) es distinto de la «IP safe», que solo es informativa. Aplicar no abre ninguna conexión.{% endtrans %}</p>{% endif %}
     {% for key in keys if key != 'console_name' or can_console_name %}{% set f = update_fields[key] %}
     <div class="row update-field" id="field-{{ key }}">
       <label class="check"><input type="checkbox" name="field_{{ key }}" value="1"{% if key in ticked %} checked{% endif %}> <strong>{{ f.label }}</strong></label>
       {% for col in f.columns %}
       <label>{{ targets[col].label }}
-        <select name="map_{{ col }}"><option value="">(no usar)</option>
+        <select name="map_{{ col }}"><option value="">{% trans trimmed %}(no usar){% endtrans %}</option>
           {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(col) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
         </select>
       </label>
       {% endfor %}
       {% if f.note %}<span class="muted small">{{ f.note }}</span>{% endif %}
-      {% if f.effect == 'identify' %}<span class="lv lv-warn" title="Al confirmar se puede solicitar un redescubrimiento">redescubrimiento opcional</span>{% elif f.effect == 'access' %}<span class="lv lv-warn" title="La identidad SSH se verifica en la primera conexión">cambia el acceso</span>{% endif %}
+      {% if f.effect == 'identify' %}<span class="lv lv-warn" title="{{ _("Al confirmar se puede solicitar un redescubrimiento") }}">{% trans trimmed %}redescubrimiento opcional{% endtrans %}</span>{% elif f.effect == 'access' %}<span class="lv lv-warn" title="{{ _("La identidad SSH se verifica en la primera conexión") }}">{% trans trimmed %}cambia el acceso{% endtrans %}</span>{% endif %}
     </div>
     {% endfor %}
     {% endfor %}
-    <p class="muted small">¿Falta un dato? Los campos personalizados no existen todavía en el modelo del inventario: agregarlos exige definir el campo (nombre, tipo, alcance) y guardarlo en el nodo; mientras tanto, una columna que no esté en esta lista se ignora al no asignarla.</p>
-    <div class="row"><button type="submit" class="primary">Vista previa de los cambios</button> <a href="/m/discovery/bulk?mode=update">Cancelar</a></div>
+    <p class="muted small">{% trans trimmed %}¿Falta un dato? Los campos personalizados no existen todavía en el modelo del inventario: agregarlos exige definir el campo (nombre, tipo, alcance) y guardarlo en el nodo; mientras tanto, una columna que no esté en esta lista se ignora al no asignarla.{% endtrans %}</p>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Vista previa de los cambios{% endtrans %}</button> {% trans trimmed %}<a href="/m/discovery/bulk?mode=update">Cancelar</a>{% endtrans %}</div>
   </section>
 </form>
 {% else %}
@@ -67,23 +65,23 @@
   {% if carried.get('no_discovery') %}<input type="hidden" name="no_discovery" value="{{ carried['no_discovery'] }}">{% endif %}
   <section class="card">
     <input type="hidden" name="mode" value="nodes">
-    <h2>Columnas</h2>
+    <h2>{% trans trimmed %}Columnas{% endtrans %}</h2>
     {% set main = ('ip', 'nombre', 'pop', 'modelo', 'region', 'vendor', 'tipo_nodo', 'ip_safe') %}
-    <p class="muted small">Ya se propuso una asignación según los encabezados; corríjala si hace falta. Lo que deje en «(no importar)» se ignora.</p>
+    <p class="muted small">{% trans trimmed %}Ya se propuso una asignación según los encabezados; corríjala si hace falta. Lo que deje en «(no importar)» se ignora.{% endtrans %}</p>
     <div class="row">
       {% for key in main if key in targets %}{% set label = targets[key] %}
       <label>{{ label }}
-        <select name="map_{{ key }}"><option value="">(no importar)</option>
+        <select name="map_{{ key }}"><option value="">{% trans trimmed %}(no importar){% endtrans %}</option>
           {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
         </select>
       </label>
       {% endfor %}
     </div>
-    <details class="adv"><summary>Más columnas (coordenadas, credenciales por nombre, protocolo, consola SAFE…)</summary>
+    <details class="adv"><summary>{% trans trimmed %}Más columnas (coordenadas, credenciales por nombre, protocolo, consola SAFE…){% endtrans %}</summary>
     <div class="row">
       {% for key, label in targets.items() if key not in main %}
       <label>{{ label }}
-        <select name="map_{{ key }}"><option value="">(no importar)</option>
+        <select name="map_{{ key }}"><option value="">{% trans trimmed %}(no importar){% endtrans %}</option>
           {% for c in up.columns %}{% if not (secret_columns and c in secret_columns) %}<option value="{{ loop.index0 }}"{% if guess.get(key) == loop.index0 %} selected{% endif %}>{{ c }}</option>{% endif %}{% endfor %}
         </select>
       </label>
@@ -92,27 +90,26 @@
     </details>
   </section>
   <section class="card">
-    <h2>Lo que se aplica a este lote</h2>
+    <h2>{% trans trimmed %}Lo que se aplica a este lote{% endtrans %}</h2>
     {% set form = carried %}{% set with_pop = true %}
     {% include "discovery/_bulk_defaults.html" %}
   </section>
   <section class="card">
-    <h2>Opciones</h2>
+    <h2>{% trans trimmed %}Opciones{% endtrans %}</h2>
     <div class="row">
-      <label class="check"><input type="checkbox" name="extract" value="1" checked> si el sitio de la fila está vacío, obtenerlo del nombre del nodo con las
-        <a href="/inventory/pops/rules">reglas de nomenclatura</a> (el resultado se muestra en la vista previa y se puede corregir)</label>
+      <label class="check"><input type="checkbox" name="extract" value="1" checked> {% trans trimmed %}si el sitio de la fila está vacío, obtenerlo del nombre del nodo con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (el resultado se muestra en la vista previa y se puede corregir){% endtrans %}</label>
     </div>
     <div class="row">
-      <label>Si el nodo ya existe
-        <select name="on_existing"><option value="skip">saltarlo (no tocar nada)</option><option value="update"{% if carried.get('on_existing') == 'update' %} selected{% endif %}>actualizarlo (mover de sitio / completar datos vacíos)</option></select>
+      <label>{% trans trimmed %}Si el nodo ya existe{% endtrans %}
+        <select name="on_existing"><option value="skip">{% trans trimmed %}saltarlo (no tocar nada){% endtrans %}</option><option value="update"{% if carried.get('on_existing') == 'update' %} selected{% endif %}>{% trans trimmed %}actualizarlo (mover de sitio / completar datos vacíos){% endtrans %}</option></select>
       </label>
-      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if carried.get('overwrite_coords') %} checked{% endif %}> <strong>sobrescribir las coordenadas</strong> de los sitios que ya las tienen</label>
-      <label>Rol por defecto
+      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if carried.get('overwrite_coords') %} checked{% endif %}> {% trans trimmed %}<strong>sobrescribir las coordenadas</strong> de los sitios que ya las tienen{% endtrans %}</label>
+      <label>{% trans trimmed %}Rol por defecto{% endtrans %}
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if r.value == carried.get('role', 'otro') %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
     </div>
-    <p class="muted small">Con «sobrescribir las coordenadas», la vista previa muestra la coordenada actual → la nueva; las que vinieron de la fuente de datos se reemplazan siempre.</p>
-    <div class="row"><button type="submit" class="primary">Vista previa</button> <a href="/m/discovery/bulk">Cancelar</a></div>
+    <p class="muted small">{% trans trimmed %}Con «sobrescribir las coordenadas», la vista previa muestra la coordenada actual → la nueva; las que vinieron de la fuente de datos se reemplazan siempre.{% endtrans %}</p>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Vista previa{% endtrans %}</button> {% trans trimmed %}<a href="/m/discovery/bulk">Cancelar</a>{% endtrans %}</div>
   </section>
 </form>
 {% endif %}

@@ -25,17 +25,17 @@
     });
     layer.on("tileload", function () { failed = 0; byId("map-notice").hidden = true; });
   } else {
-    byId("map-notice").textContent = "Mapa base desactivado (ZTNMS_MAP_TILE_URL vacío): se muestran solo los puntos y enlaces.";
+    byId("map-notice").textContent = ztT("Mapa base desactivado (ZTNMS_MAP_TILE_URL vacío): se muestran solo los puntos y enlaces.");
     byId("map-notice").hidden = false;
   }
 
   // How each kind of link is drawn. Colour says the technology, the dash says it is not a cable.
   var STYLE = {
-    FO:      { color: "#1e7a3c", weight: 4, dashArray: null,  label: "Fibra óptica" },
+    FO:      { color: "#1e7a3c", weight: 4, dashArray: null,  label: ztT("Fibra óptica") },
     MMOO:    { color: "#1f5fae", weight: 3, dashArray: "8 6", label: "Microondas" },
     MMOO_BE: { color: "#8a2be2", weight: 3, dashArray: "2 6", label: "Microondas banda E" },
-    OTHER:   { color: "#6b7280", weight: 2, dashArray: "8 6", label: "Otro medio físico" },
-    LOGICAL: { color: "#9aa3ad", weight: 1.5, dashArray: "1 5", label: "Enlace lógico (servicio/VLAN)" }
+    OTHER:   { color: "#6b7280", weight: 2, dashArray: "8 6", label: ztT("Otro medio físico") },
+    LOGICAL: { color: "#9aa3ad", weight: 1.5, dashArray: "1 5", label: ztT("Enlace lógico (servicio/VLAN)") }
   };
   function styleFor(link) {
     if (link.kind === "logical") { return "LOGICAL"; }
@@ -62,26 +62,26 @@
   function placePopup(m) {
     var box = document.createElement("div");
     var title = document.createElement("strong");
-    title.textContent = m.nemo || "(sin nemónico)";
+    title.textContent = m.nemo || ztT("(sin nemónico)");
     box.appendChild(title);
     line(box, "", m.name || "");
     if (m.comuna) { line(box, "", m.comuna); }
     if (m.tipo_label) { line(box, "Tipo: ", m.tipo_label); }
     if (m.status) {
       line(box, "Estado: ", m.status.label + " (" + m.status.nodes + " nodo(s)" +
-        (m.status.down ? ", " + m.status.down + " caído(s)" : "") +
+        (m.status.down ? ", " + m.status.down + ztT(" caído(s)") : "") +
         (m.status.alerts ? ", " + m.status.alerts + " alerta(s)" : "") + ")");
     }
     var small = document.createElement("small");
-    small.textContent = !m.local ? "solo en el grafo externo («" + m.from + "»)" :
-      (m.from ? "coordenadas de «" + m.from + "»" : "coordenadas cargadas por un operador");
+    small.textContent = !m.local ? ztT("solo en el grafo externo («") + m.from + ztT("»)") :
+      (m.from ? ztT("coordenadas de «") + m.from + ztT("»") : ztT("coordenadas cargadas por un operador"));
     box.appendChild(small);
     var hosts = m.hosts || [];
     var head = document.createElement("div");
     head.className = "popmap-h";
-    head.textContent = "Equipos de transporte (" + hosts.length + ")";
+    head.textContent = ztT("Equipos de transporte (") + hosts.length + ")";
     box.appendChild(head);
-    if (!hosts.length) { line(box, "", "Sin equipos en el grafo."); }
+    if (!hosts.length) { line(box, "", ztT("Sin equipos en el grafo.")); }
     var ul = document.createElement("ul");
     ul.className = "popmap-hosts";
     hosts.slice(0, 12).forEach(function (h) {
@@ -92,11 +92,11 @@
       ul.appendChild(li);
     });
     box.appendChild(ul);
-    if (hosts.length > 12) { line(box, "", "…y " + (hosts.length - 12) + " más."); }
+    if (hosts.length > 12) { line(box, "", "…y " + (hosts.length - 12) + ztT(" más.")); }
     if (m.id) {
       var link = document.createElement("a");
       link.href = "/inventory/pops/" + encodeURIComponent(m.id);
-      link.textContent = "Abrir el POP";
+      link.textContent = ztT("Abrir el POP");
       box.appendChild(link);
     }
     return box;
@@ -107,13 +107,13 @@
     var title = document.createElement("strong");
     title.textContent = l.a + " ↔ " + l.b;
     box.appendChild(title);
-    line(box, "", STYLE[key].label + " · " + (l.kind === "physical" ? "físico" : l.kind === "logical" ? "lógico" : "sin clasificar") +
+    line(box, "", STYLE[key].label + " · " + (l.kind === "physical" ? ztT("físico") : l.kind === "logical" ? ztT("lógico") : ztT("sin clasificar")) +
       (l.link_types && l.link_types.length ? " (" + l.link_types.join(", ") + ")" : ""));
     (l.links || []).slice(0, 8).forEach(function (x) {
       var ports = (x.ports_from.length || x.ports_to.length) ? " [" + (x.ports_from.join(",") || "?") + " → " + (x.ports_to.join(",") || "?") + "]" : "";
       line(box, "", x.from + " ↔ " + x.to + ports + (x.lines > 1 ? " ×" + x.lines : ""));
     });
-    if ((l.links || []).length > 8) { line(box, "", "…y " + (l.links.length - 8) + " más."); }
+    if ((l.links || []).length > 8) { line(box, "", "…y " + (l.links.length - 8) + ztT(" más.")); }
     return box;
   }
 
@@ -209,21 +209,21 @@
 
       var local = data.markers.filter(function (m) { return m.local; }).length;
       var ext = data.markers.length - local;
-      var text = local + " POP(s) en el mapa" + (ext ? " + " + ext + " lugar(es) solo del grafo externo" : "") +
-        "; " + data.links.length + " enlace(s) de transporte" +
-        (data.links_undrawn ? " (" + data.links_undrawn + " sin dibujar: un extremo sin coordenadas)" : "") +
-        "; " + data.missing_total + " POP(s) sin coordenadas.";
+      var text = local + ztT(" POP(s) en el mapa") + (ext ? " + " + ext + ztT(" lugar(es) solo del grafo externo") : "") +
+        "; " + data.links.length + ztT(" enlace(s) de transporte") +
+        (data.links_undrawn ? " (" + data.links_undrawn + ztT(" sin dibujar: un extremo sin coordenadas)") : "") +
+        "; " + data.missing_total + ztT(" POP(s) sin coordenadas.");
       byId("map-summary").textContent = text;
       var g = data.graph || { sources: [] };
       if (g.notice) { byId("map-graph").textContent = g.notice; byId("map-graph").hidden = false; }
       else if (!g.sources.length) {
-        byId("map-graph").textContent = "No hay una fuente de datos activa: solo se muestran los POP. Configure el grafo de transporte en «Fuentes de datos».";
+        byId("map-graph").textContent = ztT("No hay una fuente de datos activa: solo se muestran los POP. Configure el grafo de transporte en «Fuentes de datos».");
         byId("map-graph").hidden = false;
       } else {
         var stale = g.sources.filter(function (s) { return s.state === "stale" || s.state === "unavailable"; });
         if (stale.length) {
-          byId("map-graph").textContent = "La fuente «" + stale[0].source + "» no responde" +
-            (stale[0].age_s != null ? ": se muestra el último dato guardado (hace " + Math.round(stale[0].age_s / 60) + " min)." : " y no hay datos guardados.");
+          byId("map-graph").textContent = ztT("La fuente «") + stale[0].source + ztT("» no responde") +
+            (stale[0].age_s != null ? ztT(": se muestra el último dato guardado (hace ") + Math.round(stale[0].age_s / 60) + " min)." : ztT(" y no hay datos guardados."));
           byId("map-graph").hidden = false;
         }
       }
@@ -241,12 +241,12 @@
         });
         if (data.missing_total > data.missing.length) {
           var more = byId("missing-more");
-          more.textContent = "…y " + (data.missing_total - data.missing.length) + " más (use la lista de POPs para verlos todos).";
+          more.textContent = "…y " + (data.missing_total - data.missing.length) + ztT(" más (use la lista de POPs para verlos todos).");
           more.hidden = false;
         }
       }
     })
     .catch(function (err) {
-      byId("map-summary").textContent = "No se pudieron cargar los datos del mapa: " + err.message;
+      byId("map-summary").textContent = ztT("No se pudieron cargar los datos del mapa: ") + err.message;
     });
 })();

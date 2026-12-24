@@ -21,6 +21,7 @@ from urllib.parse import urlencode
 
 from sqlalchemy import select, text
 
+from ztnms import i18n
 from ztnms.core import alert_query, doc_search
 from ztnms.core.models import (
     Alert,
@@ -829,7 +830,7 @@ async def _order(
     listed = "\n".join(f"{c.id}: {c.text}" for c in candidates)
     reply = await backend.chat(
         [
-            {"role": "system", "content": _SYSTEM},
+            {"role": "system", "content": _SYSTEM + i18n.model_language_directive()},
             {
                 "role": "user",
                 "content": "Datos:\n"

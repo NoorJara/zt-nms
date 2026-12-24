@@ -17,7 +17,7 @@ document.addEventListener("click", async (event) => {
     }
     const url = editing ? `/policies/${picker.value}/edit?picker=1` : button.dataset.newCredential;
     const dialog = document.createElement("dialog");
-    dialog.setAttribute("aria-label", kind === "policy" ? "Nueva política" : (kind === "snmp" ? "Nueva credencial SNMP" : "Nueva credencial SSH/Telnet"));
+    dialog.setAttribute("aria-label", kind === "policy" ? ztT("Nueva política") : (kind === "snmp" ? "Nueva credencial SNMP" : "Nueva credencial SSH/Telnet"));
     dialog.className = "card";
     const content = document.createElement("div");
     const status = document.createElement("p");
@@ -25,7 +25,7 @@ document.addEventListener("click", async (event) => {
     status.textContent = "Cargando formulario…";
     const cancel = document.createElement("button");
     cancel.type = "button";
-    cancel.textContent = "Cancelar";
+    cancel.textContent = ztT("Cancelar");
     cancel.addEventListener("click", () => dialog.close());
     dialog.append(status, content, cancel);
     dialog.addEventListener("close", () => {
@@ -61,7 +61,7 @@ document.addEventListener("click", async (event) => {
                 }
                 const saved = await result.json();
                 if (!result.ok) {
-                    status.textContent = saved.error || "No se pudo guardar la credencial.";
+                    status.textContent = saved.error || ztT("No se pudo guardar la credencial.");
                     return;
                 }
                 for (const select of document.querySelectorAll(`select[data-credential-kind="${kind}"]`)) {
@@ -73,7 +73,7 @@ document.addEventListener("click", async (event) => {
                 picker.dispatchEvent(new Event("change", { bubbles: true }));
                 dialog.close();
             } catch {
-                status.textContent = "No se pudo guardar la credencial.";
+                status.textContent = ztT("No se pudo guardar la credencial.");
             } finally {
                 submit.disabled = false;
                 cancel.disabled = false;
@@ -83,6 +83,6 @@ document.addEventListener("click", async (event) => {
             if (cancel.disabled) cancelEvent.preventDefault();
         });
     } catch {
-        status.textContent = "No se pudo cargar el formulario.";
+        status.textContent = ztT("No se pudo cargar el formulario.");
     }
 });

@@ -1,51 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Cómo recolectar{% endblock %}
+{% block title %}{% trans trimmed %}Cómo recolectar{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Cómo recolectar</h1>
-{% if request.query_params.get('saved') %}<p class="alert ok">Política guardada. Las ventanas se usan al programar nuevas tareas. Los intervalos guardados en ítems activos se conservan.</p>{% endif %}
-{% if request.query_params.get('deleted') %}<p class="alert ok">Política borrada: ese alcance vuelve a heredar.</p>{% endif %}
-<p class="muted">Configura las ventanas semanales de monitoreo y redescubrimiento, los intervalos y el presupuesto de discovery. Los valores se heredan
-  en orden global → sitio → rol → nodo. Para cada campo se usa el valor más específico.</p>
+<h1>{% trans trimmed %}Cómo recolectar{% endtrans %}</h1>
+{% if request.query_params.get('saved') %}<p class="alert ok">{% trans trimmed %}Política guardada. Las ventanas se usan al programar nuevas tareas. Los intervalos guardados en ítems activos se conservan.{% endtrans %}</p>{% endif %}
+{% if request.query_params.get('deleted') %}<p class="alert ok">{% trans trimmed %}Política borrada: ese alcance vuelve a heredar.{% endtrans %}</p>{% endif %}
+<p class="muted">{% trans trimmed %}Configura las ventanas semanales de monitoreo y redescubrimiento, los intervalos y el presupuesto de discovery. Los valores se heredan en orden global → sitio → rol → nodo. Para cada campo se usa el valor más específico.{% endtrans %}</p>
 <section class="card table-wrap">
   <table class="table">
-    <thead><tr><th>Alcance</th><th>Destino</th><th>Valores propios</th><th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Alcance{% endtrans %}</th><th>{% trans trimmed %}Destino{% endtrans %}</th><th>{% trans trimmed %}Valores propios{% endtrans %}</th><th></th></tr></thead>
     <tbody>
     {% for p in rows %}
     <tr>
       <td>{{ {'global': 'global', 'site': 'sitio', 'role': 'rol', 'node': 'nodo'}[p.scope] }}</td>
-      <td>{% if p.scope == 'site' %}{{ sites.get(p.site_id) }}{% elif p.scope == 'role' %}{{ p.role }}{% elif p.scope == 'node' %}<a href="/inventory/nodes/{{ p.node_id }}">{{ nodes.get(p.node_id) }}</a>{% else %}todos los nodos{% endif %}</td>
-      <td class="small">{% for k, v in p.settings.items() %}{{ labels[k][1] }} = <code>{{ v }}</code>{% if not loop.last %} · {% endif %}{% else %}<span class="muted">(ninguno)</span>{% endfor %}</td>
-      <td><a href="/inventory/policies/{{ p.scope }}/{{ p.site_id or p.role or p.node_id or 'all' }}">Editar</a></td>
+      <td>{% if p.scope == 'site' %}{{ sites.get(p.site_id) }}{% elif p.scope == 'role' %}{{ p.role }}{% elif p.scope == 'node' %}<a href="/inventory/nodes/{{ p.node_id }}">{{ nodes.get(p.node_id) }}</a>{% else %}{% trans trimmed %}todos los nodos{% endtrans %}{% endif %}</td>
+      <td class="small">{% for k, v in p.settings.items() %}{{ labels[k][1] }} = <code>{{ v }}</code>{% if not loop.last %} · {% endif %}{% else %}<span class="muted">{% trans trimmed %}(ninguno){% endtrans %}</span>{% endfor %}</td>
+      <td><a href="/inventory/policies/{{ p.scope }}/{{ p.site_id or p.role or p.node_id or 'all' }}">{% trans trimmed %}Editar{% endtrans %}</a></td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="muted">No hay políticas guardadas: rigen los valores de fábrica.</td></tr>
+    <tr><td colspan="4" class="muted">{% trans trimmed %}No hay políticas guardadas: rigen los valores de fábrica.{% endtrans %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </section>
 <section class="card">
-  <h2>Editar</h2>
+  <h2>{% trans trimmed %}Editar{% endtrans %}</h2>
   <div class="row">
-    <a class="button" href="/inventory/policies/global/all">Política global</a>
-    <a href="/inventory/policies/global/all#horarios">Horarios globales</a>
-    <a href="/inventory/policies/global/all#intervalos">Intervalos globales</a>
-    {% for r in roles %}<a href="/inventory/policies/role/{{ r.value }}">Rol {{ r.value }}</a>{% endfor %}
+    {% trans trimmed %}<a class="button" href="/inventory/policies/global/all">Política global</a> <a href="/inventory/policies/global/all#horarios">Horarios globales</a> <a href="/inventory/policies/global/all#intervalos">Intervalos globales</a>{% endtrans %}
+    {% for r in roles %}<a href="/inventory/policies/role/{{ r.value }}">{% trans trimmed value=r.value %}Rol {{ value }}{% endtrans %}</a>{% endfor %}
   </div>
   <form method="get" class="row" action="/inventory/policies/site/0" id="site-pick">
-    <span class="muted small">Sitio</span>
+    {% trans trimmed %}<span class="muted small">Sitio</span>{% endtrans %}
     {% for sid, name in sites.items() %}<a href="/inventory/policies/site/{{ sid }}">{{ name }}</a>{% endfor %}
   </form>
-  <p class="muted small">Para una excepción, abre <a href="/inventory/nodes">Nodos</a> y elige «Editar horarios e intervalos» en la ficha.</p>
+  <p class="muted small">{% trans trimmed %}Para una excepción, abre <a href="/inventory/nodes">Nodos</a> y elige «Editar horarios e intervalos» en la ficha.{% endtrans %}</p>
 </section>
 <section class="card">
-  <h2>Presupuesto de discovery</h2>
-  <p class="small">Techos de este servidor (variables <code>ZTNMS_DISCOVERY_*</code>; las políticas solo pueden bajarlos):
-    PDUs {{ ceilings.discovery_max_pdus }} · segundos {{ ceilings.discovery_max_seconds }} ·
-    nodos en paralelo {{ ceilings.discovery_parallel }} · max-repetitions {{ ceilings.snmp_max_repetitions }}.</p>
-  <p class="small">Sugerido para el <strong>primer discovery contra una red real</strong> (política global):
-    PDUs {{ conservative.discovery_max_pdus }} · segundos {{ conservative.discovery_max_seconds }} ·
-    nodos en paralelo {{ conservative.discovery_parallel }} · max-repetitions {{ conservative.snmp_max_repetitions }} ·
-    timeout {{ conservative.snmp_timeout_s }} s · reintentos {{ conservative.snmp_retries }}.
-    Un discovery que agota su presupuesto queda «incompleto» y lo indica; se sube de a poco.</p>
+  <h2>{% trans trimmed %}Presupuesto de discovery{% endtrans %}</h2>
+  <p class="small">{% trans trimmed discovery_max_pdus=ceilings.discovery_max_pdus, discovery_max_seconds=ceilings.discovery_max_seconds, discovery_parallel=ceilings.discovery_parallel, snmp_max_repetitions=ceilings.snmp_max_repetitions %}Techos de este servidor (variables <code>ZTNMS_DISCOVERY_*</code>; las políticas solo pueden bajarlos): PDUs {{ discovery_max_pdus }} · segundos {{ discovery_max_seconds }} · nodos en paralelo {{ discovery_parallel }} · max-repetitions {{ snmp_max_repetitions }}.{% endtrans %}</p>
+  <p class="small">{% trans trimmed discovery_max_pdus=conservative.discovery_max_pdus, discovery_max_seconds=conservative.discovery_max_seconds, discovery_parallel=conservative.discovery_parallel, snmp_max_repetitions=conservative.snmp_max_repetitions, snmp_timeout_s=conservative.snmp_timeout_s, snmp_retries=conservative.snmp_retries %}Sugerido para el <strong>primer discovery contra una red real</strong> (política global): PDUs {{ discovery_max_pdus }} · segundos {{ discovery_max_seconds }} · nodos en paralelo {{ discovery_parallel }} · max-repetitions {{ snmp_max_repetitions }} · timeout {{ snmp_timeout_s }} s · reintentos {{ snmp_retries }}. Un discovery que agota su presupuesto queda «incompleto» y lo indica; se sube de a poco.{% endtrans %}</p>
 </section>
 {% endblock %}

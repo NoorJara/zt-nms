@@ -16,6 +16,7 @@ from itertools import pairwise
 from markupsafe import Markup
 
 from ztnms.core.series import Point, StatusPoint
+from ztnms.i18n import translate_text as _t
 
 W, H = 640, 170
 ML, MR, MT, MB = 56, 12, 10, 24  # margins (left has room for the y labels)
@@ -313,16 +314,19 @@ def state_history(
         items.append(
             f'<li><i class="swatch {"sw-ok" if ok else "sw-bad"}"></i>'
             f"<strong>{escape(state.capitalize())}</strong> "
-            f'<span class="muted">{"estado esperado" if ok else "estado no esperado"}</span></li>'
+            '<span class="muted">'
+            + _t("estado esperado" if ok else "estado no esperado")
+            + "</span></li>"
         )
     items.append(
-        '<li><i class="swatch sw-gap"></i><strong>Sin muestras</strong> '
-        '<span class="muted">no hubo lectura (antes de activar o sin respuesta); '
-        "no es un estado</span></li>"
+        f'<li><i class="swatch sw-gap"></i><strong>{_t("Sin muestras")}</strong> '
+        '<span class="muted">'
+        + _t("no hubo lectura (antes de activar o sin respuesta); no es un estado")
+        + "</span></li>"
     )
     items.append(
-        '<li><i class="swatch sw-dot"></i><strong>Punto</strong> '
-        '<span class="muted">una sola lectura en ese momento</span></li>'
+        f'<li><i class="swatch sw-dot"></i><strong>{_t("Punto")}</strong> '
+        f'<span class="muted">{_t("una sola lectura en ese momento")}</span></li>'
     )
     legend_html = f'<ul class="state-legend">{"".join(items)}</ul>'
     return Markup("".join(parts)), Markup(legend_html)  # noqa: S704 - escaped above

@@ -2,10 +2,10 @@
   <td>
     <form hx-post="/m/discovery/nodes/{{ node.id }}/monitor/item" hx-trigger="change" hx-target="#item-{{ r.id }}" hx-swap="outerHTML">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="item_id" value="{{ r.id }}">
-      <label class="check"><input type="checkbox" name="on" value="1"{% if r.on %} checked{% endif %} aria-label="Monitorear {{ r.metric }} {{ r.name }}"> {{ r.metric }}</label>
+      <label class="check"><input type="checkbox" name="on" value="1"{% if r.on %} checked{% endif %} aria-label="{{ _("Monitorear %(metric)s %(name)s", metric=r.metric, name=r.name) }}"> {{ r.metric }}</label>
     </form>
   </td>
   <td>{{ r.name or '—' }}</td>
   <td>{% if r.star %}★{% endif %}</td>
-  <td class="small muted">{% if r.changed %}a mano{% elif r.default %}por la regla{% else %}—{% endif %}</td>
+  <td class="small muted">{% if r.changed %}{% trans trimmed %}a mano{% endtrans %}{% elif r.default %}{% trans trimmed %}por la regla{% endtrans %}{% else %}—{% endif %}</td>
 </tr>

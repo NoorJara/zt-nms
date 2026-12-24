@@ -1,15 +1,14 @@
-<h4>Resultado LLDP por extremo</h4>
+<h4>{% trans trimmed %}Resultado LLDP por extremo{% endtrans %}</h4>
 <ul>
   {% for end in ends %}
   <li>
-    <strong>{{ end.node }}</strong> · {{ end.source }} ·
-    {{ end.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC · {{ end.status }}
+    {% trans trimmed node=end.node, source=end.source, s=end.at.strftime('%Y-%m-%d %H:%M:%S'), status=end.status %}<strong>{{ node }}</strong> · {{ source }} · {{ s }} UTC · {{ status }}{% endtrans %}
     {% if end.observation %} · {{ end.observation }}{% endif %}
     {% if end.summary %}
-    · {{ end.summary.seen }} vecinos leídos, {{ end.summary.new }} nuevos, {{ end.summary.gone }} pasaron a perdidos.
+    {% trans trimmed seen=end.summary.seen, new=end.summary.new, gone=end.summary.gone %}· {{ seen }} vecinos leídos, {{ new }} nuevos, {{ gone }} pasaron a perdidos.{% endtrans %}
     {% else %}
     {% if end.note %}<br>{{ end.note }}{% endif %}
-    <br>Se conserva la información guardada de este extremo.
+    {% trans trimmed %}<br>Se conserva la información guardada de este extremo.{% endtrans %}
     {% endif %}
   </li>
   {% endfor %}

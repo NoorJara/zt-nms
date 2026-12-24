@@ -1,92 +1,89 @@
 {% extends "base.html" %}
 {% from "discovery/_bulk_steps.html" import bulk_steps %}
-{% block title %}Importar nodos{% endblock %}
+{% block title %}{% trans trimmed %}Importar nodos{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Importar nodos</h1>
+<h1>{% trans trimmed %}Importar nodos{% endtrans %}</h1>
 {% if mode == 'nodes' %}{{ bulk_steps(1) }}{% endif %}
-<nav class="tabs" id="import-mode" aria-label="Qué desea hacer">
-  {% if mode == 'update' %}<a href="/m/discovery/bulk">Importar nodos nuevos</a> · <strong>Actualizar nodos existentes</strong>
-  {% else %}<strong>Importar nodos nuevos</strong> · <a href="/m/discovery/bulk?mode=update">Actualizar nodos existentes</a>{% endif %}
+<nav class="tabs" id="import-mode" aria-label="{{ _("Qué desea hacer") }}">
+  {% if mode == 'update' %}<a href="/m/discovery/bulk">{% trans trimmed %}Importar nodos nuevos{% endtrans %}</a> {% trans trimmed %}· <strong>Actualizar nodos existentes</strong>{% endtrans %}
+  {% else %}<strong>{% trans trimmed %}Importar nodos nuevos{% endtrans %}</strong> {% trans trimmed %}· <a href="/m/discovery/bulk?mode=update">Actualizar nodos existentes</a>{% endtrans %}{% endif %}
 </nav>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if request.query_params.get('discarded') %}<p class="alert ok">Carga descartada: no se cambió nada.</p>{% endif %}
+{% if request.query_params.get('discarded') %}<p class="alert ok">{% trans trimmed %}Carga descartada: no se cambió nada.{% endtrans %}</p>{% endif %}
 {% if mode == 'update' %}
-<p class="muted">Corrija en bloque datos de nodos que <strong>ya existen</strong>: nombre, IP, IP safe, sitio, rol, tipo, credenciales guardadas, acceso CLI, pistas de vendor y modelo, y los datos del
-  sitio (coordenadas, región, comuna, dirección, tipo). No crea nodos ni lanza discovery. Pegue una lista o suba un CSV / Excel; en el paso siguiente asigna las columnas y <strong>elige qué campos se actualizan</strong>.
-  Nada cambia hasta confirmar la vista previa.</p>
+<p class="muted">{% trans trimmed %}Corrija en bloque datos de nodos que <strong>ya existen</strong>: nombre, IP, IP safe, sitio, rol, tipo, credenciales guardadas, acceso CLI, pistas de vendor y modelo, y los datos del sitio (coordenadas, región, comuna, dirección, tipo). No crea nodos ni lanza discovery. Pegue una lista o suba un CSV / Excel; en el paso siguiente asigna las columnas y <strong>elige qué campos se actualizan</strong>. Nada cambia hasta confirmar la vista previa.{% endtrans %}</p>
 <ul class="muted small">
-  <li><strong>Obligatorio:</strong> una columna que identifique cada nodo —su <strong>IP de gestión actual</strong> (<code>ip_gestion</code>) o su <strong>nombre actual</strong> (<code>nodo</code>)— y <strong>al menos una columna</strong> de un campo a cambiar.</li>
-  <li>Para <strong>renombrar</strong> use dos columnas distintas: <code>nodo</code> (nombre actual) y <code>nodo_nuevo</code> (nombre nuevo). Para <strong>cambiar la IP</strong>: <code>ip_gestion</code> (IP actual) e <code>ip_nueva</code> (IP nueva).</li>
-  <li>Una columna que no asigne <strong>queda fuera</strong> de la actualización. Una <strong>celda vacía conserva</strong> el valor que el nodo ya tiene. Para <strong>borrar</strong> un valor opcional escriba <code>[borrar]</code> en la celda.</li>
-  <li><strong>Consolas SAFE:</strong> <code>servidor_consola</code> (nombre o IP del servidor de consolas) y <code>puerto_linea</code>; <code>credencial_safe</code> es opcional (sin ella queda «Pendiente de credencial SAFE»). Importar no abre ninguna conexión.</li>
-  <li>Los datos del sitio (coordenadas, región, comuna, dirección, tipo de sitio) <strong>los comparten todos los nodos del sitio</strong>: la vista previa lista cuáles se afectan.</li>
-  <li>Las credenciales se piden por el <strong>nombre de una ya guardada</strong>; un archivo nunca trae claves. Vendor y modelo son las <em>pistas</em> del operador (el equipo las verifica); lo que el equipo reporta no se edita.</li>
+  <li><strong>Obligatorio:</strong> {% trans trimmed %}una columna que identifique cada nodo —su <strong>IP de gestión actual</strong> (<code>ip_gestion</code>) o su <strong>nombre actual</strong> (<code>nodo</code>)— y <strong>al menos una columna</strong> de un campo a cambiar.{% endtrans %}</li>
+  <li>{% trans trimmed %}Para <strong>renombrar</strong> use dos columnas distintas: <code>nodo</code> (nombre actual) y <code>nodo_nuevo</code> (nombre nuevo). Para <strong>cambiar la IP</strong>: <code>ip_gestion</code> (IP actual) e <code>ip_nueva</code> (IP nueva).{% endtrans %}</li>
+  <li>{% trans trimmed %}Una columna que no asigne <strong>queda fuera</strong> de la actualización. Una <strong>celda vacía conserva</strong> el valor que el nodo ya tiene. Para <strong>borrar</strong> un valor opcional escriba <code>[borrar]</code> en la celda.{% endtrans %}</li>
+  <li><strong>{% trans trimmed %}Consolas SAFE:{% endtrans %}</strong> {% trans trimmed %}<code>servidor_consola</code> (nombre o IP del servidor de consolas) y <code>puerto_linea</code>; <code>credencial_safe</code> es opcional (sin ella queda «Pendiente de credencial SAFE»). Importar no abre ninguna conexión.{% endtrans %}</li>
+  <li>{% trans trimmed %}Los datos del sitio (coordenadas, región, comuna, dirección, tipo de sitio) <strong>los comparten todos los nodos del sitio</strong>: la vista previa lista cuáles se afectan.{% endtrans %}</li>
+  <li>{% trans trimmed %}Las credenciales se piden por el <strong>nombre de una ya guardada</strong>; un archivo nunca trae claves. Vendor y modelo son las <em>pistas</em> del operador (el equipo las verifica); lo que el equipo reporta no se edita.{% endtrans %}</li>
 </ul>
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="mode" value="update">
-    <label>Lista
+    <label>{% trans trimmed %}Lista{% endtrans %}
       <textarea name="list" rows="8" placeholder="ip_gestion,nodo_nuevo,latitud,longitud&#10;10.0.0.1,CSG-NUEVO-TXI01,-33.45,-70.66">{{ form.get('list', '') }}</textarea>
     </label>
-    <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(el archivo no se guarda)</span>
+    <label>{% trans trimmed %}…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(el archivo no se guarda)</span>{% endtrans %}
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-    <label>Cada nodo se identifica por
-      <select name="identifier"><option value="ip"{% if form.get('identifier', 'ip') == 'ip' %} selected{% endif %}>su IP de gestión actual</option><option value="name"{% if form.get('identifier') == 'name' %} selected{% endif %}>su nombre actual</option><option value="auto"{% if form.get('identifier') == 'auto' %} selected{% endif %}>su IP o, si falta, su nombre exacto</option></select>
+    <label>{% trans trimmed %}Cada nodo se identifica por{% endtrans %}
+      <select name="identifier"><option value="ip"{% if form.get('identifier', 'ip') == 'ip' %} selected{% endif %}>{% trans trimmed %}su IP de gestión actual{% endtrans %}</option><option value="name"{% if form.get('identifier') == 'name' %} selected{% endif %}>{% trans trimmed %}su nombre actual{% endtrans %}</option><option value="auto"{% if form.get('identifier') == 'auto' %} selected{% endif %}>{% trans trimmed %}su IP o, si falta, su nombre exacto{% endtrans %}</option></select>
     </label>
-    <div class="row"><button type="submit" class="primary">Siguiente: asignar columnas y elegir campos</button> <a class="button-link" href="/m/discovery/bulk/template-update.csv" download>Descargar plantilla de actualización</a> <a class="button-link" href="/m/discovery/bulk/template-console.csv" download>Plantilla de consolas SAFE</a></div>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Siguiente: asignar columnas y elegir campos{% endtrans %}</button> {% trans trimmed %}<a class="button-link" href="/m/discovery/bulk/template-update.csv" download>Descargar plantilla de actualización</a> <a class="button-link" href="/m/discovery/bulk/template-console.csv" download>Plantilla de consolas SAFE</a>{% endtrans %}</div>
   </form>
 </section>
 <section class="card">
-  <h2>Columnas de la plantilla de actualización</h2>
+  <h2>{% trans trimmed %}Columnas de la plantilla de actualización{% endtrans %}</h2>
   <div class="table-wrap"><table class="table compact">
-    <thead><tr><th>Columna</th><th>Qué es</th><th>Dueño del dato</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Columna{% endtrans %}</th><th>{% trans trimmed %}Qué es{% endtrans %}</th><th>{% trans trimmed %}Dueño del dato{% endtrans %}</th></tr></thead>
     <tbody>{% for col, label, owner in update_columns %}<tr><td><code>{{ col }}</code></td><td class="small">{{ label }}</td><td class="small">{{ owner }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% else %}
-<p>Suba un CSV o Excel, o pegue una lista. La vista previa muestra qué se agregará y permite corregir el sitio antes de confirmar. Después del discovery podrá elegir qué monitorear.</p>
-<p><a href="/m/discovery/legacy" id="import-zabbix">Importar desde Zabbix: archivo JSON exportado (<code>zabbix_export.hosts</code>) o conexión a su API (solo administradores)</a></p>
-<p class="muted small" id="import-other-sources">Desde Neo4j o desde bases SQL no se dan de alta nodos: para cargar ese inventario, expórtelo a CSV o Excel. Neo4j se usa aparte, en «Fuentes de datos», para consultar la topología de transporte.</p>
-<details class="advanced"><summary>Formato y reglas de sitio</summary>
-<p class="muted small">Cada fila requiere una IP de gestión. El sitio puede venir en el archivo o derivarse con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (por ejemplo <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>). Si el sitio indicado no existe, se crea al confirmar.</p>
+<p>{% trans trimmed %}Suba un CSV o Excel, o pegue una lista. La vista previa muestra qué se agregará y permite corregir el sitio antes de confirmar. Después del discovery podrá elegir qué monitorear.{% endtrans %}</p>
+<p><a href="/m/discovery/legacy" id="import-zabbix">{% trans trimmed %}Importar desde Zabbix: archivo JSON exportado (<code>zabbix_export.hosts</code>) o conexión a su API (solo administradores){% endtrans %}</a></p>
+<p class="muted small" id="import-other-sources">{% trans trimmed %}Desde Neo4j o desde bases SQL no se dan de alta nodos: para cargar ese inventario, expórtelo a CSV o Excel. Neo4j se usa aparte, en «Fuentes de datos», para consultar la topología de transporte.{% endtrans %}</p>
+<details class="advanced"><summary>{% trans trimmed %}Formato y reglas de sitio{% endtrans %}</summary>
+<p class="muted small">{% trans trimmed %}Cada fila requiere una IP de gestión. El sitio puede venir en el archivo o derivarse con las <a href="/inventory/pops/rules">reglas de nomenclatura</a> (por ejemplo <code>CSG-NOMBRE-ZL508</code> → <code>ZL508</code>). Si el sitio indicado no existe, se crea al confirmar.{% endtrans %}</p>
 <ul class="muted small">
-  <li>Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen y los nodos traen su sitio, va directo a la vista previa; si no, le deja asignarlas.</li>
-  <li><strong>Consola SAFE (opcional):</strong> <code>servidor_consola</code>, <code>puerto_linea</code>, <code>protocolo_consola</code>, <code>credencial_safe</code>. Una misma planilla puede mezclar nodos con y sin consola; se crea al confirmar y no abre ninguna sesión.</li>
-  <li>Sin encabezado, el orden es: <code>{{ columns | join(', ') }}</code> (<code>sitio</code> es el nemónico; también se acepta el nombre).</li>
+  <li>{% trans trimmed %}Con encabezado, el sistema reconoce las columnas por nombre (ip_gestion, ip_safe, sitio, nodo, tipo_nodo, latitud, longitud, …). Si todas se reconocen y los nodos traen su sitio, va directo a la vista previa; si no, le deja asignarlas.{% endtrans %}</li>
+  <li><strong>{% trans trimmed %}Consola SAFE (opcional):{% endtrans %}</strong> {% trans trimmed %}<code>servidor_consola</code>, <code>puerto_linea</code>, <code>protocolo_consola</code>, <code>credencial_safe</code>. Una misma planilla puede mezclar nodos con y sin consola; se crea al confirmar y no abre ninguna sesión.{% endtrans %}</li>
+  <li>{% trans trimmed columns=columns | join(', ') %}Sin encabezado, el orden es: <code>{{ columns }}</code> (<code>sitio</code> es el nemónico; también se acepta el nombre).{% endtrans %}</li>
 </ul>
 </details>
 <section class="card">
   <form method="post" action="/m/discovery/bulk" class="form" enctype="multipart/form-data">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
 <input type="hidden" name="mode" value="nodes">
-    <label>Lista
+    <label>{% trans trimmed %}Lista{% endtrans %}
       <textarea name="list" rows="10" placeholder="ip,pop,rol,lat,lon&#10;10.0.0.1,ZZ902,PE,-33.45,-70.66&#10;10.0.0.2,ZZ903,acceso">{{ form.get('list', '') }}</textarea>
     </label>
-    <label>…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(con un Excel se asignan las columnas en el paso siguiente; el archivo no se guarda)</span>
+    <label>{% trans trimmed %}…o archivo CSV / <strong>Excel (.xlsx)</strong> <span class="muted small">(con un Excel se asignan las columnas en el paso siguiente; el archivo no se guarda)</span>{% endtrans %}
       <input type="file" name="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-    <details class="adv"><summary>Avanzado</summary>
-      <label>Sitio por defecto
-        <select name="site_id"><option value="">(ninguno: cada fila trae su sitio)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+    <details class="adv"><summary>{% trans trimmed %}Avanzado{% endtrans %}</summary>
+      <label>{% trans trimmed %}Sitio por defecto{% endtrans %}
+        <select name="site_id"><option value="">{% trans trimmed %}(ninguno: cada fila trae su sitio){% endtrans %}</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
       </label>
     </details>
     <div class="row">
-      <label>Rol por defecto
+      <label>{% trans trimmed %}Rol por defecto{% endtrans %}
         <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if form.get('role', 'otro') == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
       </label>
-      <label class="check"><input type="checkbox" name="no_discovery" value="1"{% if form.get('no_discovery') %} checked{% endif %}> solo crear los nodos, sin lanzar el discovery <span class="muted small">(no recomendado)</span></label>
-      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if form.get('overwrite_coords') %} checked{% endif %}> sobrescribir las coordenadas de los sitios que ya las tienen</label>
+      <label class="check"><input type="checkbox" name="no_discovery" value="1"{% if form.get('no_discovery') %} checked{% endif %}> {% trans trimmed %}solo crear los nodos, sin lanzar el discovery <span class="muted small">(no recomendado)</span>{% endtrans %}</label>
+      <label class="check"><input type="checkbox" name="overwrite_coords" value="1"{% if form.get('overwrite_coords') %} checked{% endif %}> {% trans trimmed %}sobrescribir las coordenadas de los sitios que ya las tienen{% endtrans %}</label>
     </div>
     {% include "discovery/_bulk_defaults.html" %}
-    <div class="row"><button type="submit" class="primary">Vista previa</button> <a class="button-link" href="/m/discovery/bulk/template.csv" download>Descargar plantilla</a></div>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Vista previa{% endtrans %}</button> {% trans trimmed %}<a class="button-link" href="/m/discovery/bulk/template.csv" download>Descargar plantilla</a>{% endtrans %}</div>
   </form>
 </section>
 <section class="card">
-  <h2>Columnas de la plantilla</h2>
-  <p class="muted small">La plantilla CSV trae estas columnas en este orden (solo <code>ip_gestion</code> y <code>sitio</code> son obligatorias). Las credenciales se eligen por
-    <strong>nombre de una ya guardada</strong>, nunca con texto libre ni claves en el archivo.</p>
+  <h2>{% trans trimmed %}Columnas de la plantilla{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}La plantilla CSV trae estas columnas en este orden (solo <code>ip_gestion</code> y <code>sitio</code> son obligatorias). Las credenciales se eligen por <strong>nombre de una ya guardada</strong>, nunca con texto libre ni claves en el archivo.{% endtrans %}</p>
   <div class="table-wrap"><table class="table compact">
-    <thead><tr><th>Columna</th><th>¿Obligatoria?</th><th>Qué es</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Columna{% endtrans %}</th><th>{% trans trimmed %}¿Obligatoria?{% endtrans %}</th><th>{% trans trimmed %}Qué es{% endtrans %}</th></tr></thead>
     <tbody>{% for col, req, doc in template_columns %}<tr><td><code>{{ col }}</code></td><td>{{ req }}</td><td class="small">{{ doc }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>

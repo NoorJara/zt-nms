@@ -2,35 +2,35 @@
 {% macro seen(items, empty) %}
 <ul>{% for o in items %}<li><time class="muted small">{{ (o.at or '')[:19] | replace('T', ' ') }} UTC</time> · {{ o.text }} <span class="muted small">[{{ o.source }}]{% if o.proves %} — {{ o.proves }}{% endif %}</span></li>{% else %}<li class="muted">{{ empty }}</li>{% endfor %}</ul>
 {% endmacro %}
-<section class="card" id="correlacion" aria-label="Correlación de transporte">
-  <h2>Informe: transporte y evidencia</h2>
+<section class="card" id="correlacion" aria-label="{{ _("Correlación de transporte") }}">
+  <h2>{% trans trimmed %}Informe: transporte y evidencia{% endtrans %}</h2>
   <p id="correlacion-titular"><span class="lv lv-{{ 'warn' if c.verdict == 'probable_segment' else 'na' }}">{{ 'tramo probable' if c.verdict == 'probable_segment' else 'causa no determinada' }}</span> <strong>{{ c.headline }}</strong></p>
-  {% if c.basis %}<h3>Qué permite señalar el tramo</h3><ul id="correlacion-base">{% for s in c.basis %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
-  {% if c.blockers %}<h3>Qué impide localizar la falla</h3><ul id="correlacion-impide">{% for s in c.blockers %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
-  <h3>Qué pasó</h3>{{ seen(c.what, 'Sin datos') }}
-  {% if c.readings %}<h3>Lecturas obtenidas</h3>{{ seen(c.readings, '') }}{% endif %}
-  <h3>Causa probable</h3><p id="correlacion-causa">{{ c.cause }}</p>
-  <h3>Revisar primero</h3>
-  <ol>{% for s in c.checks_first %}<li>{{ s }}</li>{% else %}<li class="muted">Falta ubicar el nodo en el mapa para proponer una comprobación.</li>{% endfor %}</ol>
-  <h3>Evidencia a favor (observada)</h3>
+  {% if c.basis %}<h3>{% trans trimmed %}Qué permite señalar el tramo{% endtrans %}</h3><ul id="correlacion-base">{% for s in c.basis %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+  {% if c.blockers %}<h3>{% trans trimmed %}Qué impide localizar la falla{% endtrans %}</h3><ul id="correlacion-impide">{% for s in c.blockers %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+  <h3>{% trans trimmed %}Qué pasó{% endtrans %}</h3>{{ seen(c.what, 'Sin datos') }}
+  {% if c.readings %}<h3>{% trans trimmed %}Lecturas obtenidas{% endtrans %}</h3>{{ seen(c.readings, '') }}{% endif %}
+  <h3>{% trans trimmed %}Causa probable{% endtrans %}</h3><p id="correlacion-causa">{{ c.cause }}</p>
+  <h3>{% trans trimmed %}Revisar primero{% endtrans %}</h3>
+  <ol>{% for s in c.checks_first %}<li>{{ s }}</li>{% else %}<li class="muted">{% trans trimmed %}Falta ubicar el nodo en el mapa para proponer una comprobación.{% endtrans %}</li>{% endfor %}</ol>
+  <h3>{% trans trimmed %}Evidencia a favor (observada){% endtrans %}</h3>
   {% set grouped = c.pro | selectattr('incident', 'defined') | list %}
   {% for incident in grouped | map(attribute='incident') | unique %}
   {% set records = grouped | selectattr('incident', 'equalto', incident) | list %}
-  <div class="correlacion-incidente"><p><strong>Un mismo episodio: puerto {{ incident }}</strong> <span class="muted small">{{ records | length }} registro(s) de la misma caída; no son confirmaciones independientes.</span></p>{{ seen(records, '') }}</div>
+  <div class="correlacion-incidente"><p><strong>{% trans trimmed %}Un mismo episodio: puerto {{ incident }}{% endtrans %}</strong> {% trans trimmed records=records | length %}<span class="muted small">{{ records }} registro(s) de la misma caída; no son confirmaciones independientes.</span>{% endtrans %}</p>{{ seen(records, '') }}</div>
   {% endfor %}
   {% set single = c.pro | rejectattr('incident', 'defined') | list %}
   {% if single or not grouped %}{{ seen(single, 'No hay una observación que apunte a un tramo.') }}{% endif %}
-  {% if c.inconclusive %}<h3>Estado más reciente del puerto: no permite concluir</h3><div id="correlacion-sin-conclusion">{{ seen(c.inconclusive, '') }}</div>{% endif %}
-  {% if c.earlier %}<h3>Episodios y registros anteriores del puerto (no sustentan la falla actual)</h3>
-  <div id="correlacion-anteriores">{% for incident in c.earlier | selectattr('incident', 'defined') | map(attribute='incident') | unique %}<div class="correlacion-incidente"><p><strong>Episodio: puerto {{ incident }}</strong></p>{{ seen(c.earlier | selectattr('incident', 'defined') | selectattr('incident', 'equalto', incident) | list, '') }}</div>{% endfor %}{% set loose = c.earlier | rejectattr('incident', 'defined') | list %}{% if loose %}{{ seen(loose, '') }}{% endif %}</div>{% endif %}
-  <h3>Evidencia en contra (observada)</h3>{{ seen(c.con, 'No se observó nada que la contradiga.') }}
-  {% if c.context %}<h3>Otras alarmas de los equipos implicados (no cuentan como evidencia del tramo)</h3>{{ seen(c.context, '') }}{% endif %}
-  <h3>Dependencia registrada en el mapa (no es una falla observada)</h3>{{ seen(c.dependency, 'El mapa no registra un tramo único para este nodo.') }}
+  {% if c.inconclusive %}<h3>{% trans trimmed %}Estado más reciente del puerto: no permite concluir{% endtrans %}</h3><div id="correlacion-sin-conclusion">{{ seen(c.inconclusive, '') }}</div>{% endif %}
+  {% if c.earlier %}<h3>{% trans trimmed %}Episodios y registros anteriores del puerto (no sustentan la falla actual){% endtrans %}</h3>
+  <div id="correlacion-anteriores">{% for incident in c.earlier | selectattr('incident', 'defined') | map(attribute='incident') | unique %}<div class="correlacion-incidente"><p><strong>{% trans trimmed %}Episodio: puerto {{ incident }}{% endtrans %}</strong></p>{{ seen(c.earlier | selectattr('incident', 'defined') | selectattr('incident', 'equalto', incident) | list, '') }}</div>{% endfor %}{% set loose = c.earlier | rejectattr('incident', 'defined') | list %}{% if loose %}{{ seen(loose, '') }}{% endif %}</div>{% endif %}
+  <h3>{% trans trimmed %}Evidencia en contra (observada){% endtrans %}</h3>{{ seen(c.con, 'No se observó nada que la contradiga.') }}
+  {% if c.context %}<h3>{% trans trimmed %}Otras alarmas de los equipos implicados (no cuentan como evidencia del tramo){% endtrans %}</h3>{{ seen(c.context, '') }}{% endif %}
+  <h3>{% trans trimmed %}Dependencia registrada en el mapa (no es una falla observada){% endtrans %}</h3>{{ seen(c.dependency, 'El mapa no registra un tramo único para este nodo.') }}
   {% if c.safe_route %}<p>{{ c.safe_route }}</p>{% endif %}
-  <h3>Datos que faltan</h3><ul id="correlacion-faltan">{% for m in c.missing %}<li>{{ m }}</li>{% endfor %}</ul>
-  <h3>Guía</h3>
-  {% if c.guide %}<blockquote id="correlacion-guia">«{{ c.guide.quote }}»</blockquote><p class="small"><a href="{{ c.guide.href }}">{{ c.guide.title }}, sección {{ c.guide.page }}</a>{% if c.guide.limit %} · {{ c.guide.limit }}{% endif %}</p>
-  {% else %}<p class="muted">No se encontró un pasaje aplicable.</p>{% endif %}
-  {% if c.audits is defined %}<h3>Auditorías de las últimas 24 h</h3>{{ seen(c.audits, 'No hay registros sobre estos equipos.') }}{% endif %}
-  <p class="muted small">Ventana {{ (c.window[0] or '')[:19] | replace('T', ' ') }} – {{ (c.window[1] or '')[:19] | replace('T', ' ') }} UTC · actualizado {{ (c.written_at or '')[:19] | replace('T', ' ') }} UTC · redactado por {{ c.written_by }}.</p>
+  <h3>{% trans trimmed %}Datos que faltan{% endtrans %}</h3><ul id="correlacion-faltan">{% for m in c.missing %}<li>{{ m }}</li>{% endfor %}</ul>
+  <h3>{% trans trimmed %}Guía{% endtrans %}</h3>
+  {% if c.guide %}<blockquote id="correlacion-guia">«{{ c.guide.quote }}»</blockquote><p class="small"><a href="{{ c.guide.href }}">{% trans trimmed title=c.guide.title, page=c.guide.page %}{{ title }}, sección {{ page }}{% endtrans %}</a>{% if c.guide.limit %} · {{ c.guide.limit }}{% endif %}</p>
+  {% else %}<p class="muted">{% trans trimmed %}No se encontró un pasaje aplicable.{% endtrans %}</p>{% endif %}
+  {% if c.audits is defined %}<h3>{% trans trimmed %}Auditorías de las últimas 24 h{% endtrans %}</h3>{{ seen(c.audits, 'No hay registros sobre estos equipos.') }}{% endif %}
+  <p class="muted small">{% trans trimmed or=(c.window[0] or '')[:19] | replace('T', ' '), or2=(c.window[1] or '')[:19] | replace('T', ' '), or3=(c.written_at or '')[:19] | replace('T', ' '), written_by=c.written_by %}Ventana {{ or }} – {{ or2 }} UTC · actualizado {{ or3 }} UTC · redactado por {{ written_by }}.{% endtrans %}</p>
 </section>

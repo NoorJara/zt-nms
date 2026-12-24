@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Confirmar la activación{% endblock %}
+{% block title %}{% trans trimmed %}Confirmar la activación{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Confirmar la activación del OID <code>{{ probe.oid }}</code></h1>
+<h1>{% trans trimmed oid=probe.oid %}Confirmar la activación del OID <code>{{ oid }}</code>{% endtrans %}</h1>
 <section class="card">
-  <p>Métrica <strong>{{ probe.name }}</strong> (<code>custom.{{ probe.name | lower | replace(' ', '_') }}</code>) · tipo {{ type_label }} · unidad {{ probe.unit or '(no indicada)' }} · cada <strong>{{ probe.interval_s }} s</strong>.</p>
-  <p class="alert ok" role="status">En <strong>{{ plan.nodes }}</strong> nodo(s): <strong>{{ plan.new }}</strong> ítem(s) nuevo(s) · <strong>{{ plan.already }}</strong> ya activo(s) (no se tocan) · <strong>{{ plan.excepted }}</strong> excepción(es) que se respetan.</p>
+  <p>{% trans trimmed name=probe.name, name2=probe.name | lower | replace(' ', '_'), indicada=probe.unit or '(no indicada)', interval_s=probe.interval_s %}Métrica <strong>{{ name }}</strong> (<code>custom.{{ name2 }}</code>) · tipo {{ type_label }} · unidad {{ indicada }} · cada <strong>{{ interval_s }} s</strong>.{% endtrans %}</p>
+  <p class="alert ok" role="status">{% trans trimmed nodes=plan.nodes, new=plan.new, already=plan.already, excepted=plan.excepted %}En <strong>{{ nodes }}</strong> nodo(s): <strong>{{ new }}</strong> ítem(s) nuevo(s) · <strong>{{ already }}</strong> ya activo(s) (no se tocan) · <strong>{{ excepted }}</strong> excepción(es) que se respetan.{% endtrans %}</p>
   <div class="table-wrap"><table class="table compact">
-    <thead><tr><th>Sitio · Nodo</th><th>Instancia</th><th>OID</th><th>Qué pasará</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio · Nodo{% endtrans %}</th><th>{% trans trimmed %}Instancia{% endtrans %}</th><th>OID</th><th>{% trans trimmed %}Qué pasará{% endtrans %}</th></tr></thead>
     <tbody>{% for r in plan.rows %}<tr><td>{{ r.site }} · {{ r.node }}</td><td>{{ r.index or '—' }}{% if r.name %} <span class="muted small">{{ r.name }}</span>{% endif %}</td><td class="small"><code>{{ r.oid }}</code></td>
-      <td>{% if r.state == 'new' %}<span class="lv lv-ok">se activará</span>{% elif r.state == 'already' %}<span class="lv lv-na">ya activo</span>{% else %}<span class="lv lv-warn">se respeta</span> <span class="small muted">{{ r.why }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+      <td>{% if r.state == 'new' %}<span class="lv lv-ok">{% trans trimmed %}se activará{% endtrans %}</span>{% elif r.state == 'already' %}<span class="lv lv-na">{% trans trimmed %}ya activo{% endtrans %}</span>{% else %}<span class="lv lv-warn">{% trans trimmed %}se respeta{% endtrans %}</span> <span class="small muted">{{ r.why }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}/apply" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="expect" value="{{ plan.token }}">
     {% for p in picks %}<input type="hidden" name="pick" value="{{ p }}">{% endfor %}
-    <button type="submit" class="primary"{% if not plan.new %} disabled{% endif %}>Confirmar y activar {{ plan.new }} ítem(s)</button>
-    <a href="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}">Volver a los resultados</a>
+    <button type="submit" class="primary"{% if not plan.new %} disabled{% endif %}>{% trans trimmed new=plan.new %}Confirmar y activar {{ new }} ítem(s){% endtrans %}</button>
+    <a href="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}">{% trans trimmed %}Volver a los resultados{% endtrans %}</a>
   </form>
-  <p class="muted small">Se aplica sobre los resultados guardados de la prueba. Si algo cambió (un nodo eliminado, otra selección), se le pide revisar de nuevo. Repetir la activación no duplica nada.</p>
+  <p class="muted small">{% trans trimmed %}Se aplica sobre los resultados guardados de la prueba. Si algo cambió (un nodo eliminado, otra selección), se le pide revisar de nuevo. Repetir la activación no duplica nada.{% endtrans %}</p>
 </section>
 {% endblock %}

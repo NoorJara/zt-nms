@@ -2,13 +2,13 @@
 {% from "_credential_picker.html" import credential_picker with context %}
 {# The batch defaults of the import screens (paste/CSV and the Excel column mapping): saved credentials, CLI access and the default POP (what to monitor is chosen after the scan). Needs `form` (values to preselect), `snmp_creds`, `cli_creds`, `policies`, `categories`, `rules`; `with_pop` + `sites` add the default POP. #}
     <fieldset class="batch-defaults">
-      <legend>Lo que se aplica a este lote <span class="muted small">(vale para las filas que no lo traen en el archivo)</span></legend>
+      <legend>{% trans trimmed %}Lo que se aplica a este lote <span class="muted small">(vale para las filas que no lo traen en el archivo)</span>{% endtrans %}</legend>
 {% if with_pop %}
       <div class="row">
-        <label>Sitio por defecto
-          <select name="site_id"><option value="">(ninguno: cada fila trae su sitio)</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+        <label>{% trans trimmed %}Sitio por defecto{% endtrans %}
+          <select name="site_id"><option value="">{% trans trimmed %}(ninguno: cada fila trae su sitio){% endtrans %}</option>{% for s in sites %}<option value="{{ s.id }}"{% if form.get('site_id') == s.id|string %} selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
         </label>
-        <span class="muted small">Se usa en las filas cuyo sitio no viene en el archivo o no se reconoce.</span>
+        {% trans trimmed %}<span class="muted small">Se usa en las filas cuyo sitio no viene en el archivo o no se reconoce.</span>{% endtrans %}
       </div>
       {% endif %}
       <div class="row">
@@ -16,9 +16,9 @@
         {{ credential_picker('snmp', 'snmp2', 'Credencial SNMP de respaldo', snmp_creds, form.get('snmp2'), '(ninguna)') }}
         {{ credential_picker('cli', 'cli1', 'Credencial SSH/Telnet primaria', cli_creds, form.get('cli1'), '(heredar)') }}
         {{ credential_picker('cli', 'cli2', 'Credencial SSH/Telnet de respaldo', cli_creds, form.get('cli2'), '(ninguna)') }}
-        <label>Acceso CLI
-          <select name="protocolo"><option value="">(heredar)</option>{% for k, l in (('ssh', 'SSH'), ('telnet', 'Telnet'), ('none', 'Ninguno')) %}<option value="{{ k }}"{% if form.get('protocolo') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+        <label>{% trans trimmed %}Acceso CLI{% endtrans %}
+          <select name="protocolo"><option value="">{% trans trimmed %}(heredar){% endtrans %}</option>{% for k, l in (('ssh', 'SSH'), ('telnet', 'Telnet'), ('none', 'Ninguno')) %}<option value="{{ k }}"{% if form.get('protocolo') == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
       </div>
       {{ monitoring_picker(policies, form.get("policy_id")) }}
-      <p class="muted small">Al importar podrá revisar el catálogo o confirmar la aplicación automática de la política seleccionada. Crear una política con nombre la guarda para otros lotes.</p>
+      <p class="muted small">{% trans trimmed %}Al importar podrá revisar el catálogo o confirmar la aplicación automática de la política seleccionada. Crear una política con nombre la guarda para otros lotes.{% endtrans %}</p>
     </fieldset>

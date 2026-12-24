@@ -5,100 +5,99 @@
 {% block content %}
 <h1 id="node-name">{% include "inventory/_node_name.html" %}</h1>
 {% include "inventory/_rediscover.html" %}
-{% if 'ai' in modules and node.origin != 'internal' %}<p><a class="button-link" id="node-ask" href="/m/ai/assistant?nodo={{ node.id }}">Preguntar por este equipo</a></p>{% endif %}
-{% if request.query_params.get('added') %}<p class="alert ok">Nodo agregado: la incorporación corre en segundo plano.</p>{% endif %}
-{% if request.query_params.get('identified') or request.query_params.get('queued') %}<p class="alert ok">En cola: el progreso se ve en «Incorporación».</p>{% endif %}
+{% if 'ai' in modules and node.origin != 'internal' %}<p><a class="button-link" id="node-ask" href="/m/ai/assistant?nodo={{ node.id }}">{% trans trimmed %}Preguntar por este equipo{% endtrans %}</a></p>{% endif %}
+{% if request.query_params.get('added') %}<p class="alert ok">{% trans trimmed %}Nodo agregado: la incorporación corre en segundo plano.{% endtrans %}</p>{% endif %}
+{% if request.query_params.get('identified') or request.query_params.get('queued') %}<p class="alert ok">{% trans trimmed %}En cola: el progreso se ve en «Incorporación».{% endtrans %}</p>{% endif %}
 {% set hint = (node.attrs or {}).get('hint') %}
-{% if hint and hint.get('mismatch') %}<p class="alert warn" role="alert">La pista no coincide con el equipo: {{ hint.mismatch }}. Se usa lo detectado.</p>{% endif %}
-{% if hint and hint.get('used') %}<p class="alert warn">El equipo no respondió: vendor/modelo mostrados son la pista del operador, sin verificar.</p>{% endif %}
+{% if hint and hint.get('mismatch') %}<p class="alert warn" role="alert">{% trans trimmed mismatch=hint.mismatch %}La pista no coincide con el equipo: {{ mismatch }}. Se usa lo detectado.{% endtrans %}</p>{% endif %}
+{% if hint and hint.get('used') %}<p class="alert warn">{% trans trimmed %}El equipo no respondió: vendor/modelo mostrados son la pista del operador, sin verificar.{% endtrans %}</p>{% endif %}
 {% if node.last_error %}<p class="alert error" role="alert">{{ node.last_error }}</p>{% endif %}
 <section class="card">
   <dl class="kv">
-    <dt>Nombre de inventario</dt><dd class="long-name" id="nombre-inventario">{{ node.display_name or '— (sin nombre propio)' }}</dd>
-    <dt>sysName observado (SNMP)</dt><dd class="long-name" id="nombre-sysname">{{ node.sys_name or '— (aún no observado)' }}</dd>
-    <dt>IP de gestión</dt><dd>{{ node.mgmt_ip }}</dd>
-    <dt>Sitio</dt><dd><a href="/inventory/nodes?site={{ site.id }}">{{ site.name }}</a></dd>
-    <dt>Rol</dt><dd>{{ node.role }}</dd>
-    <dt>Vendor</dt><dd>{{ node.vendor or '—' }}</dd>
-    <dt>Familia</dt><dd>{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} <span class="muted small">(regla por convención de nombres, sin validar con grabación)</span>{% endif %}</dd>
-    <dt>Modelo</dt><dd>{{ node.model or '—' }}</dd>
-    <dt>Sistema operativo</dt><dd>{{ node.os or '—' }} {{ node.os_version or '' }}</dd>
-    <dt>Release</dt><dd>{{ fp.get('os_release') or '—' }}</dd>
-    <dt>Plataforma</dt><dd>{{ fp.get('platform') or '—' }}</dd>
-    <dt>Perfil de identificación</dt><dd><code>{{ node.profile_id or '—' }}</code></dd>
-    <dt>sysObjectID</dt><dd><code>{{ node.sys_object_id or '—' }}</code></dd>
-    <dt>sysDescr</dt><dd class="small pre">{{ fp.get('sys_descr') or '—' }}</dd>
-    <dt>Credencial SNMP</dt><dd>{% if effective %}«{{ effective.name }}» ({{ effective.version }}, {{ {'node': 'propia del nodo', 'role': 'política del rol', 'site': 'heredada del sitio', 'default': 'perfil por defecto'}[effective.source] }}){% else %}<span class="muted">ninguna aplicable</span>{% endif %}
-      {% if snmp %}<br><span class="muted small">Última consulta: {{ snmp.get('version') }} con «{{ snmp.get('profile') }}» · {{ (snmp.get('checked_at') or '')[:19] | replace('T', ' ') }}</span>{% endif %}</dd>
-    <dt>Manuales</dt><dd>{% if manuals %}<a href="/documents/search?{{ manuals.query }}">Manuales para este equipo ({{ manuals.count }})</a>{% else %}<span class="muted">sin vendor identificado</span>{% endif %}</dd>
-    <dt>CLI</dt><dd>{{ node.cli_method or 'hereda' }}{% if node.cli_port %}:{{ node.cli_port }}{% endif %}{% if node.cli_method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endif %}
-      {% if hk_state and hk_state != 'verified' %} <span class="lv lv-{{ 'down' if hk_state == 'changed' else 'warn' }}" title="La identidad SSH del equipo no está verificada: no se le envían credenciales. Su SNMP no cambia.">{{ 'CLI bloqueado: clave SSH cambiada' if hk_state == 'changed' else 'CLI pendiente de verificar' }}</span>{% endif %}
-      {% if modules_active.get('cli') %}<br><a href="/m/cli/nodes/{{ node.id }}">Acceso CLI y consola de solo lectura</a>{% endif %}
-      {% if modules_active.get('topology') %} · <a href="/m/topology/neighbours?node_id={{ node.id }}">Vecinos LLDP</a> · <a href="/m/topology/impact/{{ node.id }}">Impacto si cae</a>{% endif %}</dd>
+    <dt>{% trans trimmed %}Nombre de inventario{% endtrans %}</dt><dd class="long-name" id="nombre-inventario">{{ node.display_name or '— (sin nombre propio)' }}</dd>
+    <dt>{% trans trimmed %}sysName observado (SNMP){% endtrans %}</dt><dd class="long-name" id="nombre-sysname">{{ node.sys_name or '— (aún no observado)' }}</dd>
+    <dt>{% trans trimmed %}IP de gestión{% endtrans %}</dt><dd>{{ node.mgmt_ip }}</dd>
+    <dt>{% trans trimmed %}Sitio{% endtrans %}</dt><dd><a href="/inventory/nodes?site={{ site.id }}">{{ site.name }}</a></dd>
+    <dt>{% trans trimmed %}Rol{% endtrans %}</dt><dd>{{ node.role }}</dd>
+    <dt>{% trans trimmed %}Vendor{% endtrans %}</dt><dd>{{ node.vendor or '—' }}</dd>
+    <dt>{% trans trimmed %}Familia{% endtrans %}</dt><dd>{{ fp.get('family_label') or '—' }}{% if fp.get('family_validated') == false %} {% trans trimmed %}<span class="muted small">(regla por convención de nombres, sin validar con grabación)</span>{% endtrans %}{% endif %}</dd>
+    <dt>{% trans trimmed %}Modelo{% endtrans %}</dt><dd>{{ node.model or '—' }}</dd>
+    <dt>{% trans trimmed %}Sistema operativo{% endtrans %}</dt><dd>{{ node.os or '—' }} {{ node.os_version or '' }}</dd>
+    <dt>{% trans trimmed %}Release{% endtrans %}</dt><dd>{{ fp.get('os_release') or '—' }}</dd>
+    <dt>{% trans trimmed %}Plataforma{% endtrans %}</dt><dd>{{ fp.get('platform') or '—' }}</dd>
+    <dt>{% trans trimmed %}Perfil de identificación{% endtrans %}</dt><dd><code>{{ node.profile_id or '—' }}</code></dd>
+    <dt>{% trans trimmed %}sysObjectID{% endtrans %}</dt><dd><code>{{ node.sys_object_id or '—' }}</code></dd>
+    <dt>{% trans trimmed %}sysDescr{% endtrans %}</dt><dd class="small pre">{{ fp.get('sys_descr') or '—' }}</dd>
+    <dt>{% trans trimmed %}Credencial SNMP{% endtrans %}</dt><dd>{% if effective %}«{{ effective.name }}» ({{ effective.version }}, {{ {'node': 'propia del nodo', 'role': 'política del rol', 'site': 'heredada del sitio', 'default': 'perfil por defecto'}[effective.source] }}){% else %}<span class="muted">{% trans trimmed %}ninguna aplicable{% endtrans %}</span>{% endif %}
+      {% if snmp %}<br><span class="muted small">{% trans trimmed version=snmp.get('version'), profile=snmp.get('profile'), or=(snmp.get('checked_at') or '')[:19] | replace('T', ' ') %}Última consulta: {{ version }} con «{{ profile }}» · {{ or }}{% endtrans %}</span>{% endif %}</dd>
+    <dt>{% trans trimmed %}Manuales{% endtrans %}</dt><dd>{% if manuals %}<a href="/documents/search?{{ manuals.query }}">{% trans trimmed manuals_count=manuals.count %}Manuales para este equipo ({{ manuals_count }}){% endtrans %}</a>{% else %}<span class="muted">{% trans trimmed %}sin vendor identificado{% endtrans %}</span>{% endif %}</dd>
+    <dt>CLI</dt><dd>{{ node.cli_method or 'hereda' }}{% if node.cli_port %}:{{ node.cli_port }}{% endif %}{% if node.cli_method == 'telnet' %} {% trans trimmed %}<span class="badge-err" title="Telnet viaja en texto plano">Telnet: texto plano</span>{% endtrans %}{% endif %}
+      {% if hk_state and hk_state != 'verified' %} <span class="lv lv-{{ 'down' if hk_state == 'changed' else 'warn' }}" title="{{ _("La identidad SSH del equipo no está verificada: no se le envían credenciales. Su SNMP no cambia.") }}">{{ 'CLI bloqueado: clave SSH cambiada' if hk_state == 'changed' else 'CLI pendiente de verificar' }}</span>{% endif %}
+      {% if modules_active.get('cli') %}<br><a href="/m/cli/nodes/{{ node.id }}">{% trans trimmed %}Acceso CLI y consola de solo lectura{% endtrans %}</a>{% endif %}
+      {% if modules_active.get('topology') %} · <a href="/m/topology/neighbours?node_id={{ node.id }}">{% trans trimmed %}Vecinos LLDP{% endtrans %}</a> · <a href="/m/topology/impact/{{ node.id }}">{% trans trimmed %}Impacto si cae{% endtrans %}</a>{% endif %}</dd>
   </dl>
 </section>
 {% if console is not none and console is defined %}
 <section class="card" id="consola">
-  <h2>Gestión y consola SAFE</h2>
+  <h2>{% trans trimmed %}Gestión y consola SAFE{% endtrans %}</h2>
   {% if console_error %}<p class="alert error" role="alert">{{ console_error }}</p>{% endif %}
-  {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">Consola guardada.</p>{% endif %}
+  {% if request.query_params.get('console_saved') %}<p class="alert ok" role="status">{% trans trimmed %}Consola guardada.{% endtrans %}</p>{% endif %}
   {% if console.mismatch %}{% set x = console.mismatch %}
   <div class="alert error long-name" role="alert" id="consola-otro-equipo">
-    <p><strong>La consola respondió como {{ x.observed }}. Se esperaba {{ x.expected }}. Revise la asignación o el cableado de la línea {{ x.port }}.</strong></p>
-    <p class="small">Diagnóstico del {{ x.at[:19] | replace('T', ' ') }} UTC · servidor «{{ x.server }}» ({{ x.host }}) · puerto {{ x.port }} · no se envió ningún comando de diagnóstico · estado del nodo: desconocido.</p>
+    <p><strong>{% trans trimmed observed=x.observed, expected=x.expected, port=x.port %}La consola respondió como {{ observed }}. Se esperaba {{ expected }}. Revise la asignación o el cableado de la línea {{ port }}.{% endtrans %}</strong></p>
+    <p class="small">{% trans trimmed at=x.at[:19] | replace('T', ' '), server=x.server, host=x.host, port=x.port %}Diagnóstico del {{ at }} UTC · servidor «{{ server }}» ({{ host }}) · puerto {{ port }} · no se envió ningún comando de diagnóstico · estado del nodo: desconocido.{% endtrans %}</p>
     {% if x.why %}<p class="small" id="consola-por-que">{{ x.why }}</p>{% endif %}
   </div>
   {% endif %}
   {% if console.shared %}
   <div class="alert error" role="alert" id="consola-conflicto">
-    <p><strong>Conflicto de línea:</strong> {{ console.current.host }}:{{ console.port }} también está asignada a
-      {% for n, s in console.shared %}<a href="/inventory/nodes/{{ n.id }}#consola">{{ n.shown_name or n.mgmt_ip }}</a> (servidor «{{ s.name }}»){{ ', ' if not loop.last }}{% endfor %}.
-      Una línea sirve a un solo nodo: no se abre hasta que quite la asignación a quien no corresponda.</p>
+    <p><strong>{% trans trimmed %}Conflicto de línea:{% endtrans %}</strong> {% trans trimmed host=console.current.host, port=console.port %}{{ host }}:{{ port }} también está asignada a{% endtrans %}
+      {% for n, s in console.shared %}<a href="/inventory/nodes/{{ n.id }}#consola">{{ n.shown_name or n.mgmt_ip }}</a> {% trans trimmed name=s.name, last=', ' if not loop.last %}(servidor «{{ name }}»){{ last }}{% endtrans %}{% endfor %}{% trans trimmed %}. Una línea sirve a un solo nodo: no se abre hasta que quite la asignación a quien no corresponda.{% endtrans %}</p>
     {% if can_edit %}<form method="post" action="/m/cli/nodes/{{ node.id }}/console">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="next" value="inventory">
       <input type="hidden" name="console_server_id" value=""><input type="hidden" name="console_port" value="">
-      <button type="submit" class="danger">Quitar la línea de este nodo</button></form>{% endif %}
+      <button type="submit" class="danger">{% trans trimmed %}Quitar la línea de este nodo{% endtrans %}</button></form>{% endif %}
   </div>
   {% endif %}
   <dl class="kv">
-    <dt>IP de gestión</dt><dd>{{ node.mgmt_ip }}{% if can_edit %} <span class="muted small">(se cambia en «Editar nodo», más abajo)</span>{% endif %}</dd>
-    <dt>Consola SAFE</dt><dd>{% if console.current %}<strong>{{ console.current.host }}:{{ console.port }}</strong> · servidor «{{ console.current.name }}» · protocolo <strong>{{ console.current.method }}</strong>{% if console.current.method == 'telnet' %} <span class="badge-err" title="Telnet viaja en texto plano">texto plano</span>{% endif %}{% else %}<span class="muted">sin línea asignada: si la gestión habitual no responde, no hay respaldo por consola</span>{% endif %}</dd>
+    <dt>{% trans trimmed %}IP de gestión{% endtrans %}</dt><dd>{{ node.mgmt_ip }}{% if can_edit %} {% trans trimmed %}<span class="muted small">(se cambia en «Editar nodo», más abajo)</span>{% endtrans %}{% endif %}</dd>
+    <dt>{% trans trimmed %}Consola SAFE{% endtrans %}</dt><dd>{% if console.current %}<strong>{{ console.current.host }}:{{ console.port }}</strong> {% trans trimmed name=console.current.name, method=console.current.method %}· servidor «{{ name }}» · protocolo <strong>{{ method }}</strong>{% endtrans %}{% if console.current.method == 'telnet' %} {% trans trimmed %}<span class="badge-err" title="Telnet viaja en texto plano">texto plano</span>{% endtrans %}{% endif %}{% else %}<span class="muted">{% trans trimmed %}sin línea asignada: si la gestión habitual no responde, no hay respaldo por consola{% endtrans %}</span>{% endif %}</dd>
     {% if console.current %}
-    <dt>Credencial SAFE</dt><dd>{% set cred = console.credentials | selectattr('id', 'equalto', node.console_credential_id) | list | first %}{% if cred %}{{ cred.name }} <span class="muted small">(solo esta se envía por la línea; las de gestión van aparte)</span>{% else %}<span class="lv lv-warn">Pendiente de credencial SAFE</span> <span class="muted small">Falta asignar credencial SAFE: no se lee por consola hasta elegir una</span>{% endif %}</dd>
-    <dt>Identidad de la línea</dt><dd>{% if console.seen %}el prompt de la línea fue el de este nodo el <strong>{{ console.seen.at[:19] | replace('T', ' ') }} UTC</strong> <span class="muted small">(«{{ console.seen.prompt }}»)</span>{% else %}<span class="lv lv-warn" id="consola-pendiente">pendiente de verificación</span> <span class="muted small">no consta una verificación del equipo conectado a esta línea</span>{% if console.past %}<br><span class="muted small" id="consola-historica">Verificación anterior (histórica, no vale para la línea actual): «{{ console.past.prompt }}» el {{ console.past.at[:19] | replace('T', ' ') }} UTC en {{ console.past.host or console.past.server }}:{{ console.past.line }}.</span>{% endif %}{% endif %}
-      {% if console.current.method == 'ssh' %}<br>{% if console.key %}<span class="muted small">Huella SSH del servidor aceptada el {{ console.key.verified_at.strftime('%Y-%m-%d %H:%M:%S') if console.key.verified_at else '—' }} UTC.</span>{% else %}<span class="lv lv-warn">huella SSH de esta línea sin aceptar</span> <span class="muted small">(se acepta en «CLI» del nodo)</span>{% endif %}{% else %}<br><span class="muted small">Telnet no ofrece identidad del servidor; solo cuenta el prompt.</span>{% endif %}</dd>
+    <dt>{% trans trimmed %}Credencial SAFE{% endtrans %}</dt><dd>{% set cred = console.credentials | selectattr('id', 'equalto', node.console_credential_id) | list | first %}{% if cred %}{% trans trimmed name=cred.name %}{{ name }} <span class="muted small">(solo esta se envía por la línea; las de gestión van aparte)</span>{% endtrans %}{% else %}<span class="lv lv-warn">{% trans trimmed %}Pendiente de credencial SAFE{% endtrans %}</span> {% trans trimmed %}<span class="muted small">Falta asignar credencial SAFE: no se lee por consola hasta elegir una</span>{% endtrans %}{% endif %}</dd>
+    <dt>{% trans trimmed %}Identidad de la línea{% endtrans %}</dt><dd>{% if console.seen %}{% trans trimmed at=console.seen.at[:19] | replace('T', ' '), prompt=console.seen.prompt %}el prompt de la línea fue el de este nodo el <strong>{{ at }} UTC</strong> <span class="muted small">(«{{ prompt }}»)</span>{% endtrans %}{% else %}<span class="lv lv-warn" id="consola-pendiente">{% trans trimmed %}pendiente de verificación{% endtrans %}</span> {% trans trimmed %}<span class="muted small">no consta una verificación del equipo conectado a esta línea</span>{% endtrans %}{% if console.past %}<br><span class="muted small" id="consola-historica">{% trans trimmed prompt=console.past.prompt, at=console.past.at[:19] | replace('T', ' '), server=console.past.host or console.past.server, line=console.past.line %}Verificación anterior (histórica, no vale para la línea actual): «{{ prompt }}» el {{ at }} UTC en {{ server }}:{{ line }}.{% endtrans %}</span>{% endif %}{% endif %}
+      {% if console.current.method == 'ssh' %}<br>{% if console.key %}<span class="muted small">{% trans trimmed else=console.key.verified_at.strftime('%Y-%m-%d %H:%M:%S') if console.key.verified_at else '—' %}Huella SSH del servidor aceptada el {{ else }} UTC.{% endtrans %}</span>{% else %}<span class="lv lv-warn">{% trans trimmed %}huella SSH de esta línea sin aceptar{% endtrans %}</span> {% trans trimmed %}<span class="muted small">(se acepta en «CLI» del nodo)</span>{% endtrans %}{% endif %}{% else %}<br><span class="muted small">{% trans trimmed %}Telnet no ofrece identidad del servidor; solo cuenta el prompt.{% endtrans %}</span>{% endif %}</dd>
     {% endif %}
   </dl>
   {% set expected, source, usable = node.console_reference %}
-  <p id="consola-identidad" class="long-name">Equipo esperado en esta línea: {% if expected and usable %}<strong>{{ expected }}</strong> <span class="muted small">({{ source }}; coincidencia exacta)</span>{% else %}<span class="lv lv-warn">Pendiente de verificación</span> <span class="muted small">{% if expected %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% else %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endif %}; la asociación se conserva y la línea no se abre</span>{% endif %}</p>
+  <p id="consola-identidad" class="long-name">{% trans trimmed %}Equipo esperado en esta línea:{% endtrans %} {% if expected and usable %}<strong>{{ expected }}</strong> {% trans trimmed %}<span class="muted small">({{ source }}; coincidencia exacta)</span>{% endtrans %}{% else %}<span class="lv lv-warn">{% trans trimmed %}Pendiente de verificación{% endtrans %}</span> <span class="muted small">{% if expected %}{% trans trimmed %}«{{ expected }}» ({{ source }}) no puede ser el nombre de un prompt: configure el nombre exacto en Avanzado{% endtrans %}{% else %}{% trans trimmed %}no hay nombre del nodo en inventario, sysName ni nombre exacto{% endtrans %}{% endif %}{% trans trimmed %}; la asociación se conserva y la línea no se abre{% endtrans %}</span>{% endif %}</p>
   {% if node.console_warning %}<p class="alert warn long-name" id="consola-aviso-nombre">{{ node.console_warning }}</p>{% endif %}
-  {% if node.console_server_id and not node.console_expected_name %}<p class="muted small" id="consola-renombrar">Al renombrar este nodo cambia el equipo que la línea debe responder.</p>{% endif %}
-  {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">Falta asignar credencial SAFE</p>{% endif %}
+  {% if node.console_server_id and not node.console_expected_name %}<p class="muted small" id="consola-renombrar">{% trans trimmed %}Al renombrar este nodo cambia el equipo que la línea debe responder.{% endtrans %}</p>{% endif %}
+  {% if node.console_server_id and not node.console_credential_id %}<p class="alert error" id="consola-sin-credencial">{% trans trimmed %}Falta asignar credencial SAFE{% endtrans %}</p>{% endif %}
   {% if is_admin %}
-  <details class="advanced"{% if node.console_expected_name %} open{% endif %}><summary>Avanzado: nombre exacto del prompt</summary>
+  <details class="advanced"{% if node.console_expected_name %} open{% endif %}><summary>{% trans trimmed %}Avanzado: nombre exacto del prompt{% endtrans %}</summary>
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console-name" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="next" value="inventory">
-    <label>Nombre exacto del prompt (vacío = nombre del nodo; si falta, sysName) <input name="console_expected_name" maxlength="128" value="{{ node.console_expected_name or '' }}"></label>
-    <button type="submit">Guardar nombre</button>
+    <label>{% trans trimmed %}Nombre exacto del prompt (vacío = nombre del nodo; si falta, sysName){% endtrans %} <input name="console_expected_name" maxlength="128" value="{{ node.console_expected_name or '' }}"></label>
+    <button type="submit">{% trans trimmed %}Guardar nombre{% endtrans %}</button>
   </form>
   </details>
   {% endif %}
   {% if can_edit %}
   <form method="post" action="/m/cli/nodes/{{ node.id }}/console" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="next" value="inventory">
-    <label>Servidor de consolas
-      <select name="console_server_id"><option value="">(ninguno)</option>
+    <label>{% trans trimmed %}Servidor de consolas{% endtrans %}
+      <select name="console_server_id"><option value="">{% trans trimmed %}(ninguno){% endtrans %}</option>
         {% for s in console.servers %}<option value="{{ s.id }}"{% if node.console_server_id == s.id %} selected{% endif %}>{{ s.name }} · {{ s.host }} · {{ s.method }}</option>{% endfor %}
       </select></label>
-    <label>Puerto TCP de la línea <input name="console_port" type="number" min="1" max="65535" value="{{ node.console_port or '' }}"></label>
-    <label>Credencial SAFE
-      <select name="console_credential_id"><option value="">(sin asignar: no se lee por consola)</option>
+    <label>{% trans trimmed %}Puerto TCP de la línea{% endtrans %} <input name="console_port" type="number" min="1" max="65535" value="{{ node.console_port or '' }}"></label>
+    <label>{% trans trimmed %}Credencial SAFE{% endtrans %}
+      <select name="console_credential_id"><option value="">{% trans trimmed %}(sin asignar: no se lee por consola){% endtrans %}</option>
         {% for c in console.credentials %}<option value="{{ c.id }}"{% if node.console_credential_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
       </select></label>
-    <button type="submit">Guardar consola</button>
+    <button type="submit">{% trans trimmed %}Guardar consola{% endtrans %}</button>
   </form>
-  <p class="alert warn" id="consola-limite">El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es exactamente el del nombre esperado.</p>
-  <p class="muted small">El protocolo es el del servidor elegido. Los servidores y sus credenciales se administran en <a href="/m/cli/consoles">Credenciales → Consolas SAFE</a>.</p>
+  <p class="alert warn" id="consola-limite">{% trans trimmed %}El nombre del equipo solo se ve después del login: si la línea está conectada a otro equipo, ese equipo recibe esta credencial (en claro si la línea es Telnet). No se envía ningún comando antes de verificar que el prompt es exactamente el del nombre esperado.{% endtrans %}</p>
+  <p class="muted small">{% trans trimmed %}El protocolo es el del servidor elegido. Los servidores y sus credenciales se administran en <a href="/m/cli/consoles">Credenciales → Consolas SAFE</a>.{% endtrans %}</p>
   {% endif %}
 </section>
 {% endif %}
@@ -107,47 +106,47 @@
 {% if can_edit %}
 <section class="card" id="node-edit-card">
   <details>
-    <summary><strong>Editar nodo</strong> <span class="muted small">(IP, sitio, rol, credencial SNMP, acceso CLI)</span></summary>
+    <summary><strong>{% trans trimmed %}Editar nodo{% endtrans %}</strong> {% trans trimmed %}<span class="muted small">(IP, sitio, rol, credencial SNMP, acceso CLI)</span>{% endtrans %}</summary>
     <div id="node-edit">{% include "inventory/_node_edit.html" %}</div>
   </details>
 </section>
 {% endif %}
 <section class="card" id="interfaces">
-  <h2>Interfaces</h2>
+  <h2>{% trans trimmed %}Interfaces{% endtrans %}</h2>
   {% set oob = False %}{% include "inventory/_interfaces_counters.html" %}
   <div id="if-table" aria-live="polite">{% include "inventory/_interfaces_table.html" %}</div>
-  <p class="muted small">Haga clic en un contador para filtrar la tabla; otro clic en el mismo (o en «Total») quita el filtro. Los números no cambian al filtrar.</p>
+  <p class="muted small">{% trans trimmed %}Haga clic en un contador para filtrar la tabla; otro clic en el mismo (o en «Total») quita el filtro. Los números no cambian al filtrar.{% endtrans %}</p>
 </section>
 <section class="card">
-  <h2>Catálogo y datos</h2>
-  <p><a class="button-link" href="/inventory/nodes/{{ node.id }}/data">Ver datos recolectados</a>
-    · <a href="#politica-efectiva">Consultar horarios e intervalos</a>
-    {% if role == 'admin' %} · <a href="/inventory/policies/node/{{ node.id }}#horarios">Editar horarios e intervalos</a>{% endif %}</p>
+  <h2>{% trans trimmed %}Catálogo y datos{% endtrans %}</h2>
+  <p><a class="button-link" href="/inventory/nodes/{{ node.id }}/data">{% trans trimmed %}Ver datos recolectados{% endtrans %}</a>
+    {% trans trimmed %}· <a href="#politica-efectiva">Consultar horarios e intervalos</a>{% endtrans %}
+    {% if role == 'admin' %} · <a href="/inventory/policies/node/{{ node.id }}#horarios">{% trans trimmed %}Editar horarios e intervalos{% endtrans %}</a>{% endif %}</p>
   {% if bgp_peers %}{% set np = bgp_peers | length %}{% set nm = bgp_peers | selectattr('state', 'ne', 'unselected') | list | length %}
   <div class="bgp-action">
     <a class="button-link primary" href="/inventory/nodes/{{ node.id }}/catalog?category={{ bgp_peers[0].category }}#cat-{{ bgp_peers[0].category }}">{{ 'Ver y elegir' if can_choose else 'Ver' }} {{ 'el vecino BGP' if np == 1 else 'los ' ~ np ~ ' vecinos BGP' }}</a>
-    <span class="muted small">{{ nm }} de {{ np }} en monitoreo · {{ np - nm }} sin seleccionar</span>
+    {% trans trimmed nm2=np - nm %}<span class="muted small">{{ nm }} de {{ np }} en monitoreo · {{ nm2 }} sin seleccionar</span>{% endtrans %}
   </div>
   <ul class="bgp-peers">{% for b in bgp_peers %}
-    <li><strong>{{ b.ip }}</strong>{% if b.remote_as %} · AS remoto {{ b.remote_as }}{% endif %} · {{ b.label }}{% if b.value %} ({{ b.value }}){% endif %}
-      {% if b.state != 'unselected' %} · <a href="/inventory/nodes/{{ node.id }}/data/instance?category={{ b.category }}&amp;instance={{ b.ip | urlencode }}&amp;range=24h">Ver detalle</a>{% endif %}</li>{% endfor %}
+    <li><strong>{{ b.ip }}</strong>{% if b.remote_as %} {% trans trimmed remote_as=b.remote_as %}· AS remoto {{ remote_as }}{% endtrans %}{% endif %} · {{ b.label }}{% if b.value %} ({{ b.value }}){% endif %}
+      {% if b.state != 'unselected' %} · <a href="/inventory/nodes/{{ node.id }}/data/instance?category={{ b.category }}&amp;instance={{ b.ip | urlencode }}&amp;range=24h">{% trans trimmed %}Ver detalle{% endtrans %}</a>{% endif %}</li>{% endfor %}
   </ul>
   {% endif %}
   {% if catalog_counts %}
-  <p>{% for c in categories %}{% set n = catalog_counts.get(c.value) %}{% if n and n.total %}<a href="/inventory/nodes/{{ node.id }}/catalog?category={{ c.value }}">{{ c.label }}</a> {{ n.total }} <span class="muted small">(rec. {{ n.recommended }}, activos {{ n.monitored }})</span>{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p>
-  <a href="/inventory/nodes/{{ node.id }}/catalog">Abrir catálogo</a>
-  {% else %}<p class="muted">Sin catálogo todavía.</p>{% endif %}
+  <p>{% for c in categories %}{% set n = catalog_counts.get(c.value) %}{% if n and n.total %}<a href="/inventory/nodes/{{ node.id }}/catalog?category={{ c.value }}">{{ c.label }}</a> {% trans trimmed total=n.total, recommended=n.recommended, monitored=n.monitored %}{{ total }} <span class="muted small">(rec. {{ recommended }}, activos {{ monitored }})</span>{% endtrans %}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p>
+  <a href="/inventory/nodes/{{ node.id }}/catalog">{% trans trimmed %}Abrir catálogo{% endtrans %}</a>
+  {% else %}<p class="muted">{% trans trimmed %}Sin catálogo todavía.{% endtrans %}</p>{% endif %}
 </section>
 {% if "discovery" in modules and role in ('operator', 'admin') %}
 <div id="monitor-section" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor" hx-trigger="load" hx-swap="outerHTML">
-  <p class="muted small" aria-live="polite">Cargando qué monitorear…</p>
+  <p class="muted small" aria-live="polite">{% trans trimmed %}Cargando qué monitorear…{% endtrans %}</p>
 </div>
 {% endif %}
 {% set rd = (node.attrs or {}).get('rediscovery') %}
 <section class="card" id="rediscovery">
-  <h2>Último re-discovery</h2>
+  <h2>{% trans trimmed %}Último re-discovery{% endtrans %}</h2>
   {% if rd %}{% set d = rd.diff %}
-  <p class="small muted">{{ rd.at[:19] | replace('T', ' ') }} UTC · {% if d.changed %}hubo cambios{% else %}sin cambios respecto del anterior{% endif %}{% if d.activated %} · {{ d.activated }} ítem(s) activados por política{% endif %}</p>
+  <p class="small muted">{% trans trimmed at=rd.at[:19] | replace('T', ' ') %}{{ at }} UTC ·{% endtrans %} {% if d.changed %}{% trans trimmed %}hubo cambios{% endtrans %}{% else %}{% trans trimmed %}sin cambios respecto del anterior{% endtrans %}{% endif %}{% if d.activated %} {% trans trimmed activated=d.activated %}· {{ activated }} ítem(s) activados por política{% endtrans %}{% endif %}</p>
   {% if d.changed %}
   <table class="table compact"><tbody>
     {% for label, items in (
@@ -158,67 +157,67 @@
       ('Peers BGP nuevos', d.bgp_peers.new), ('Peers BGP ausentes', d.bgp_peers.gone)) %}
     {% if items %}<tr><th class="nowrap">{{ label }}</th><td>{% for i in items %}<code>{{ i }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
     {% endfor %}
-    {% if d.other.new or d.other.gone %}<tr><th>Otros componentes</th><td>+{{ d.other.new }} / −{{ d.other.gone }}</td></tr>{% endif %}
+    {% if d.other.new or d.other.gone %}<tr><th>{% trans trimmed %}Otros componentes{% endtrans %}</th><td>+{{ d.other.new }} / −{{ d.other.gone }}</td></tr>{% endif %}
   </tbody></table>
   {% endif %}
-  {% else %}<p class="muted">Todavía no hubo un segundo discovery: el primero no tiene con qué compararse. Se repite cada {{ rediscovery_text }}.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Todavía no hubo un segundo discovery: el primero no tiene con qué compararse. Se repite cada {{ rediscovery_text }}.{% endtrans %}</p>{% endif %}
 </section>
 {% set dtables = ((node.attrs or {}).get('discovery') or {}).get('tables') or {} %}
 {% if dtables %}
 <section class="card">
-  <h2>Diagnóstico del discovery</h2>
-  <p class="muted small">Qué tablas SNMP respondió este equipo y cuáles no (útil en la primera prueba contra un equipo real: una tabla «no la expone» no es un error).</p>
+  <h2>{% trans trimmed %}Diagnóstico del discovery{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}Qué tablas SNMP respondió este equipo y cuáles no (útil en la primera prueba contra un equipo real: una tabla «no la expone» no es un error).{% endtrans %}</p>
   <table class="table compact"><tbody>
   {% for tid, st in dtables.items() | sort %}
     <tr><td><code>{{ tid }}</code></td>
-      <td>{% if st == 'found' %}<span class="lv lv-ok">respondió</span>{% elif st == 'absent' %}<span class="lv lv-na">el equipo no la expone</span>{% elif st == 'skipped' %}<span class="lv lv-na">omitida por política</span>{% elif st == 'partial' or st == 'not_reached' %}<span class="lv lv-warn">{{ 'incompleta (presupuesto)' if st == 'partial' else 'no se llegó (presupuesto)' }}</span>{% else %}<span class="lv lv-down">{{ st }}</span>{% endif %}</td></tr>
+      <td>{% if st == 'found' %}<span class="lv lv-ok">{% trans trimmed %}respondió{% endtrans %}</span>{% elif st == 'absent' %}<span class="lv lv-na">{% trans trimmed %}el equipo no la expone{% endtrans %}</span>{% elif st == 'skipped' %}<span class="lv lv-na">{% trans trimmed %}omitida por política{% endtrans %}</span>{% elif st == 'partial' or st == 'not_reached' %}<span class="lv lv-warn">{{ 'incompleta (presupuesto)' if st == 'partial' else 'no se llegó (presupuesto)' }}</span>{% else %}<span class="lv lv-down">{{ st }}</span>{% endif %}</td></tr>
   {% endfor %}
   </tbody></table>
 </section>
 {% endif %}
 {% if site %}
 <section class="card" id="site-card">
-  <h2>Sitio {{ site.nemonico or site.name }}</h2>
-  {% if request.query_params.get('site_saved') %}<p class="alert ok" role="status">Datos del sitio guardados.</p>{% endif %}
+  <h2>{% trans trimmed name=site.nemonico or site.name %}Sitio {{ name }}{% endtrans %}</h2>
+  {% if request.query_params.get('site_saved') %}<p class="alert ok" role="status">{% trans trimmed %}Datos del sitio guardados.{% endtrans %}</p>{% endif %}
   {% if request.query_params.get('site_error') %}<p class="alert error" role="alert">{{ request.query_params.get('site_error') }}</p>{% endif %}
-  <p class="muted small">El sitio es la ubicación; sus datos valen para todos los nodos que hay en él. Con coordenadas aparece en el <a href="/inventory/pops/map">mapa</a>.
-    <a href="/inventory/nodes?site={{ site.id }}">Ver los nodos de este sitio</a> · el sitio de un nodo se cambia al editar el nodo o con «Cambiar de sitio los seleccionados» en la lista de nodos.</p>
+  <p class="muted small">{% trans trimmed %}El sitio es la ubicación; sus datos valen para todos los nodos que hay en él. Con coordenadas aparece en el <a href="/inventory/pops/map">mapa</a>.{% endtrans %}
+    <a href="/inventory/nodes?site={{ site.id }}">{% trans trimmed %}Ver los nodos de este sitio{% endtrans %}</a> {% trans trimmed %}· el sitio de un nodo se cambia al editar el nodo o con «Cambiar de sitio los seleccionados» en la lista de nodos.{% endtrans %}</p>
   {% if can_edit %}
   <form method="post" action="/inventory/nodes/{{ node.id }}/site" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
-      <label>Nombre del sitio <input name="pop_name" maxlength="120" value="{{ site.name }}"></label>
-      <label>Tipo <select name="tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if site.tipo == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
-      <label>Latitud <input name="lat" inputmode="decimal" value="{{ site.lat if site.lat is not none else '' }}" placeholder="-33.4489"></label>
-      <label>Longitud <input name="lon" inputmode="decimal" value="{{ site.lon if site.lon is not none else '' }}" placeholder="-70.6693"></label>
-      <button type="submit">Guardar datos del sitio</button>
+      <label>{% trans trimmed %}Nombre del sitio{% endtrans %} <input name="pop_name" maxlength="120" value="{{ site.name }}"></label>
+      <label>{% trans trimmed %}Tipo{% endtrans %} <select name="tipo"><option value="">{% trans trimmed %}(sin tipo){% endtrans %}</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if site.tipo == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Latitud{% endtrans %} <input name="lat" inputmode="decimal" value="{{ site.lat if site.lat is not none else '' }}" placeholder="-33.4489"></label>
+      <label>{% trans trimmed %}Longitud{% endtrans %} <input name="lon" inputmode="decimal" value="{{ site.lon if site.lon is not none else '' }}" placeholder="-70.6693"></label>
+      <button type="submit">{% trans trimmed %}Guardar datos del sitio{% endtrans %}</button>
     </div>
     <details class="adv"{% if site.snmp_credential_id or site.cli_method or site.cli_port or site_chain %} open{% endif %}>
-      <summary>Acceso y credenciales del sitio <span class="muted small">(los heredan sus nodos que no tienen propios)</span></summary>
+      <summary>{% trans trimmed %}Acceso y credenciales del sitio <span class="muted small">(los heredan sus nodos que no tienen propios)</span>{% endtrans %}</summary>
       <input type="hidden" name="access" value="1">
       <div class="row">
         {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP del sitio', site_credentials, site.snmp_credential_id, '(heredar el perfil por defecto)') }}
-        <label>Método CLI por defecto
-          <select name="cli_method"><option value="">(heredar global)</option>{% for m in site_cli_methods %}<option value="{{ m.value }}"{% if site.cli_method == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select></label>
-        <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ site.cli_port or '' }}"></label>
+        <label>{% trans trimmed %}Método CLI por defecto{% endtrans %}
+          <select name="cli_method"><option value="">{% trans trimmed %}(heredar global){% endtrans %}</option>{% for m in site_cli_methods %}<option value="{{ m.value }}"{% if site.cli_method == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select></label>
+        <label>{% trans trimmed %}Puerto CLI{% endtrans %} <input name="cli_port" type="number" min="1" max="65535" value="{{ site.cli_port or '' }}"></label>
         {{ chain_selects(site_cli_credentials, site_chain, '(heredar la lista por defecto)') }}
       </div>
-      <p class="muted small">Cambiar el perfil del sitio cambia cómo se consultan todos sus nodos sin perfil propio (por ejemplo, migrar de v2c a v3).</p>
+      <p class="muted small">{% trans trimmed %}Cambiar el perfil del sitio cambia cómo se consultan todos sus nodos sin perfil propio (por ejemplo, migrar de v2c a v3).{% endtrans %}</p>
     </details>
   </form>
   {% else %}
-  <p class="small">Tipo: {{ site.tipo or '—' }} · Coordenadas: {% if site.lat is not none and site.lon is not none %}{{ '%.5f' | format(site.lat) }}, {{ '%.5f' | format(site.lon) }}{% else %}—{% endif %}</p>
+  <p class="small">{% trans trimmed or=site.tipo or '—' %}Tipo: {{ or }} · Coordenadas:{% endtrans %} {% if site.lat is not none and site.lon is not none %}{{ '%.5f' | format(site.lat) }}, {{ '%.5f' | format(site.lon) }}{% else %}—{% endif %}</p>
   {% endif %}
 </section>
 {% endif %}
 <section class="card" id="politica-efectiva">
-  <h2>Política efectiva</h2>
-  <p class="muted small">Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → sitio → rol → nodo).
-    {% if role == 'admin' %}<a href="/inventory/policies/node/{{ node.id }}">Editar la política de este nodo</a>{% endif %}</p>
+  <h2>{% trans trimmed %}Política efectiva{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}Cómo y cuándo se recolecta este nodo, con el origen de cada valor (global → sitio → rol → nodo).{% endtrans %}
+    {% if role == 'admin' %}<a href="/inventory/policies/node/{{ node.id }}">{% trans trimmed %}Editar la política de este nodo{% endtrans %}</a>{% endif %}</p>
   <div class="table-wrap"><table class="table compact">
     <tbody>
     {% for name, (group, label, help) in policy_fields.items() %}{% set v = policy.values.get(name) %}{% if v and name != 'snmp_credential_id' %}
-    <tr><td class="small">{{ group }}</td><td>{{ label }}</td><td><code>{{ {True: 'sí', False: 'no'}.get(v.value, v.value) if v.value is sameas true or v.value is sameas false else v.value }}</code>{% if v.clamped %} <span class="muted small">(limitado por el techo del servidor)</span>{% endif %}</td>
+    <tr><td class="small">{{ group }}</td><td>{{ label }}</td><td><code>{{ {True: 'sí', False: 'no'}.get(v.value, v.value) if v.value is sameas true or v.value is sameas false else v.value }}</code>{% if v.clamped %} {% trans trimmed %}<span class="muted small">(limitado por el techo del servidor)</span>{% endtrans %}{% endif %}</td>
       <td class="muted small">{{ {'builtin': 'de fábrica', 'env': 'techo del servidor', 'global': 'global', 'site': 'sitio', 'role': 'rol', 'node': 'nodo', 'named': 'política guardada vinculada', 'default': 'por defecto'}[v.origin] }}</td></tr>
     {% endif %}{% endfor %}
     </tbody>
@@ -226,13 +225,13 @@
 </section>
 {% if "datasources" in modules %}
 <div id="graph-section" hx-get="/m/datasources/fragments/node/{{ node.id }}" hx-trigger="load" hx-swap="outerHTML">
-  <p class="muted small" aria-live="polite">Cargando datos del grafo externo…</p>
+  <p class="muted small" aria-live="polite">{% trans trimmed %}Cargando datos del grafo externo…{% endtrans %}</p>
 </div>
 {% endif %}
 <div class="row">
   {% if can_edit %}
-  <a class="button-link danger" href="/inventory/nodes/{{ node.id }}/delete">Borrar nodo…</a>
+  <a class="button-link danger" href="/inventory/nodes/{{ node.id }}/delete">{% trans trimmed %}Borrar nodo…{% endtrans %}</a>
   {% endif %}
-  <a href="/inventory/nodes">Volver a nodos</a>
+  {% trans trimmed %}<a href="/inventory/nodes">Volver a nodos</a>{% endtrans %}
 </div>
 {% endblock %}

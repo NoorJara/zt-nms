@@ -1,44 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Importación {{ imp.id }} · MIBs{% endblock %}
+{% block title %}{% trans trimmed id=imp.id %}Importación {{ id }} · MIBs{% endtrans %}{% endblock %}
 {% block content %}
-<p class="small"><a href="/m/mibdb/">MIBs</a> › <a href="/m/mibdb/imports">Importaciones</a></p>
-<h1>Importación #{{ imp.id }}</h1>
+<p class="small"><a href="/m/mibdb/">{% trans trimmed %}MIBs{% endtrans %}</a> {% trans trimmed %}› <a href="/m/mibdb/imports">Importaciones</a>{% endtrans %}</p>
+<h1>{% trans trimmed id=imp.id %}Importación #{{ id }}{% endtrans %}</h1>
 <section class="card">
   <dl class="kv">
-    <dt>Origen</dt><dd>{{ imp.kind }}: {{ imp.label }}</dd>
-    <dt>Estado</dt><dd>{{ {'pending': 'en cola', 'running': 'compilando…', 'done': 'terminada', 'error': 'error'}.get(imp.status, imp.status) }}
-      {% if imp.status in ('pending', 'running') %}<span class="muted small">(recargue la página para ver el avance)</span>{% endif %}</dd>
-    {% if imp.error %}<dt>Error</dt><dd>{{ imp.error }}</dd>{% endif %}
+    <dt>{% trans trimmed %}Origen{% endtrans %}</dt><dd>{{ imp.kind }}: {{ imp.label }}</dd>
+    <dt>{% trans trimmed %}Estado{% endtrans %}</dt><dd>{{ {'pending': 'en cola', 'running': 'compilando…', 'done': 'terminada', 'error': 'error'}.get(imp.status, imp.status) }}
+      {% if imp.status in ('pending', 'running') %}<span class="muted small">{% trans trimmed %}(recargue la página para ver el avance){% endtrans %}</span>{% endif %}</dd>
+    {% if imp.error %}<dt>{% trans trimmed %}Error{% endtrans %}</dt><dd>{{ imp.error }}</dd>{% endif %}
     {% set s = imp.summary %}
     {% if s %}
-    <dt>Archivos leídos</dt><dd>{{ s.files }} ({{ s.modules }} módulos)</dd>
-    <dt>Resultado</dt><dd>{{ s.compiled }} compilados · {{ s.partial }} parciales · {{ s.failed }} fallidos ·
-      {{ s.missing }} sin dependencias · {{ s.unchanged }} sin cambios</dd>
+    <dt>{% trans trimmed %}Archivos leídos{% endtrans %}</dt><dd>{% trans trimmed files=s.files, modules=s.modules %}{{ files }} ({{ modules }} módulos){% endtrans %}</dd>
+    <dt>{% trans trimmed %}Resultado{% endtrans %}</dt><dd>{% trans trimmed compiled=s.compiled, partial=s.partial, failed=s.failed, missing=s.missing, unchanged=s.unchanged %}{{ compiled }} compilados · {{ partial }} parciales · {{ failed }} fallidos · {{ missing }} sin dependencias · {{ unchanged }} sin cambios{% endtrans %}</dd>
     {% endif %}
   </dl>
 </section>
 {% if s and s.problems %}
 <section class="card table-wrap">
-  <h2>Módulos con problemas</h2>
+  <h2>{% trans trimmed %}Módulos con problemas{% endtrans %}</h2>
   <table class="table">
-    <thead><tr><th>Módulo</th><th>Estado</th><th>Motivo</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Módulo{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th><th>{% trans trimmed %}Motivo{% endtrans %}</th></tr></thead>
     <tbody>{% for p in s.problems %}
       <tr><td>{{ p.module }}</td><td class="small">{{ {'failed': 'falló', 'missing': 'falta dependencia', 'partial': 'parcial'}.get(p.status, p.status) }}</td>
-        <td class="small">{% if p.missing %}falta: {{ p.missing | join(', ') }}. {% endif %}{% if p.status != 'missing' %}{{ p.error }}{% endif %}</td></tr>
+        <td class="small">{% if p.missing %}{% trans trimmed missing=p.missing | join(', ') %}falta: {{ missing }}.{% endtrans %} {% endif %}{% if p.status != 'missing' %}{{ p.error }}{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table>
 </section>
 {% endif %}
 {% if s and s.skipped %}
 <section class="card table-wrap">
-  <h2>Archivos ignorados ({{ s.skipped | length }})</h2>
+  <h2>{% trans trimmed skipped=s.skipped | length %}Archivos ignorados ({{ skipped }}){% endtrans %}</h2>
   <table class="table"><tbody>{% for k in s.skipped %}<tr><td class="small"><code>{{ k.file }}</code></td><td class="small">{{ k.reason }}</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endif %}
 {% if s and s.duplicates %}
 <section class="card table-wrap">
-  <h2>Módulos repetidos con distinto contenido</h2>
-  <table class="table"><tbody>{% for d in s.duplicates %}<tr><td>{{ d.module }}</td><td class="small">se usó <code>{{ d.kept }}</code>, se ignoró <code>{{ d.ignored }}</code></td></tr>{% endfor %}</tbody></table>
+  <h2>{% trans trimmed %}Módulos repetidos con distinto contenido{% endtrans %}</h2>
+  <table class="table"><tbody>{% for d in s.duplicates %}<tr><td>{{ d.module }}</td><td class="small">{% trans trimmed kept=d.kept, ignored=d.ignored %}se usó <code>{{ kept }}</code>, se ignoró <code>{{ ignored }}</code>{% endtrans %}</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endif %}
 {% endblock %}

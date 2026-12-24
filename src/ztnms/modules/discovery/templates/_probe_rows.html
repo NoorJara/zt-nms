@@ -1,14 +1,14 @@
 <div id="probe-box">
-  <p class="small">Muestra de {{ sample|length }} nodo(s), uno por vendor y tipo. Es una lectura rápida; el discovery completo dice lo que cada uno tiene.</p>
+  <p class="small">{% trans trimmed sample=sample|length %}Muestra de {{ sample }} nodo(s), uno por vendor y tipo. Es una lectura rápida; el discovery completo dice lo que cada uno tiene.{% endtrans %}</p>
   <table class="table compact">
-    <thead><tr><th>Nodo</th><th>Vendor / tipo</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Vendor / tipo{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th></tr></thead>
     <tbody>
     {% for r in sample %}
     <tr hx-post="/m/discovery/bulk/{{ batch }}/probe/{{ r.id }}" hx-trigger="load" hx-swap="outerHTML" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
       <td>{{ r.mgmt_ip }}</td><td class="small">{{ r.data.get('hint_vendor') or '—' }} / {{ r.data.get('tipo_nodo') or '—' }}</td>
-      <td class="muted small">consultando…</td></tr>
+      <td class="muted small">{% trans trimmed %}consultando…{% endtrans %}</td></tr>
     {% else %}
-    <tr><td colspan="3" class="muted">No hay nodos pendientes para muestrear.</td></tr>
+    <tr><td colspan="3" class="muted">{% trans trimmed %}No hay nodos pendientes para muestrear.{% endtrans %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

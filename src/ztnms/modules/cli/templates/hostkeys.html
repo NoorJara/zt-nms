@@ -1,102 +1,97 @@
 {% extends "base.html" %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Identidad SSH{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed %}Identidad SSH{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
-<h1>Identidad SSH de los equipos</h1>
+<h1>{% trans trimmed %}Identidad SSH de los equipos{% endtrans %}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if saved == 'enabled' %}<p class="alert ok" role="status">Transición habilitada.</p>{% elif saved == 'ended' %}<p class="alert ok" role="status">Transición terminada: ahora todo equipo nuevo necesita su clave aceptada.</p>{% endif %}
-{% if flash.accepted %}<p class="alert ok" role="status" id="flash">Se aceptó la clave de <strong>{{ flash.accepted }}</strong> equipos{% if flash.changed and flash.changed != '0' %}; <strong>{{ flash.changed }}</strong> con la clave cambiada no se aceptaron en lote (revíselas una por una abajo){% endif %}{% if flash.problems and flash.problems != '0' %}; {{ flash.problems }} con problemas (el equipo presentó otra clave: vuelva a decidir){% endif %}. El CLI y LLDP que esperaban la identidad se reintentan.</p>{% endif %}
-{% if flash.read %}<p class="alert ok" role="status" id="flash">Se leyó la clave de <strong>{{ flash.read }}</strong> equipos{% if flash.failed and flash.failed != '0' %}; {{ flash.failed }} no respondieron{% endif %}. Decida abajo.</p>{% endif %}
-<p class="muted">La primera vez que un equipo presenta su clave SSH, zt-nms <strong>no le envía ninguna contraseña</strong>: le muestra aquí su nombre, IP, puerto y huella.
-  <strong>«Confiar y continuar»</strong> guarda esa clave —y quién la aceptó y cuándo— y desde entonces la autenticación queda ligada a esa misma clave. Si la clave de un equipo ya aceptado cambia, la sesión se detiene antes de autenticar y
-  aparece un aviso para revisarla. Telnet no tiene identidad que confiar.</p>
+{% if saved == 'enabled' %}<p class="alert ok" role="status">{% trans trimmed %}Transición habilitada.{% endtrans %}</p>{% elif saved == 'ended' %}<p class="alert ok" role="status">{% trans trimmed %}Transición terminada: ahora todo equipo nuevo necesita su clave aceptada.{% endtrans %}</p>{% endif %}
+{% if flash.accepted %}<p class="alert ok" role="status" id="flash">{% trans trimmed accepted=flash.accepted %}Se aceptó la clave de <strong>{{ accepted }}</strong> equipos{% endtrans %}{% if flash.changed and flash.changed != '0' %}{% trans trimmed changed=flash.changed %}; <strong>{{ changed }}</strong> con la clave cambiada no se aceptaron en lote (revíselas una por una abajo){% endtrans %}{% endif %}{% if flash.problems and flash.problems != '0' %}{% trans trimmed problems=flash.problems %}; {{ problems }} con problemas (el equipo presentó otra clave: vuelva a decidir){% endtrans %}{% endif %}{% trans trimmed %}. El CLI y LLDP que esperaban la identidad se reintentan.{% endtrans %}</p>{% endif %}
+{% if flash.read %}<p class="alert ok" role="status" id="flash">{% trans trimmed read=flash.read %}Se leyó la clave de <strong>{{ read }}</strong> equipos{% endtrans %}{% if flash.failed and flash.failed != '0' %}{% trans trimmed failed=flash.failed %}; {{ failed }} no respondieron{% endtrans %}{% endif %}{% trans trimmed %}. Decida abajo.{% endtrans %}</p>{% endif %}
+<p class="muted">{% trans trimmed %}La primera vez que un equipo presenta su clave SSH, zt-nms <strong>no le envía ninguna contraseña</strong>: le muestra aquí su nombre, IP, puerto y huella. <strong>«Confiar y continuar»</strong> guarda esa clave —y quién la aceptó y cuándo— y desde entonces la autenticación queda ligada a esa misma clave. Si la clave de un equipo ya aceptado cambia, la sesión se detiene antes de autenticar y aparece un aviso para revisarla. Telnet no tiene identidad que confiar.{% endtrans %}</p>
 <section class="card">
-  <h2>Estado{% if batch %} <span class="muted small">(lote {{ batch[:8] }}…)</span>{% endif %}</h2>
-  <p><strong>{{ summary.ssh_nodes }}</strong> nodos usan SSH · <strong>{{ new | length }}</strong> claves nuevas por aceptar · <strong>{{ unread | length }}</strong> sin clave leída
-    {% if changed %}· <strong class="badge-err">{{ changed | length }}</strong> con la clave cambiada{% endif %}.
-    <a href="/m/cli/access{% if batch %}?batch={{ batch }}{% endif %}">Acceso y credenciales de los nodos</a></p>
+  <h2>{% trans trimmed %}Estado{% endtrans %}{% if batch %} {% trans trimmed batch=batch[:8] %}<span class="muted small">(lote {{ batch }}…)</span>{% endtrans %}{% endif %}</h2>
+  <p><strong>{{ summary.ssh_nodes }}</strong> {% trans trimmed new=new | length, unread=unread | length %}nodos usan SSH · <strong>{{ new }}</strong> claves nuevas por aceptar · <strong>{{ unread }}</strong> sin clave leída{% endtrans %}
+    {% if changed %}{% trans trimmed changed=changed | length %}· <strong class="badge-err">{{ changed }}</strong> con la clave cambiada{% endtrans %}{% endif %}.
+    <a href="/m/cli/access{% if batch %}?batch={{ batch }}{% endif %}">{% trans trimmed %}Acceso y credenciales de los nodos{% endtrans %}</a></p>
 </section>
 {% if changed %}
 <section class="card" id="changed">
-  <h2 class="badge-err">Claves que cambiaron: revíselas</h2>
-  <p class="alert error" role="alert"><strong>Atención:</strong> estos equipos presentaron una clave SSH distinta de la que se aceptó. La autenticación está <strong>bloqueada</strong> y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado,
-    o alguien haciéndose pasar por él: confirme antes de aceptar. Una clave cambiada nunca se acepta en lote.</p>
+  <h2 class="badge-err">{% trans trimmed %}Claves que cambiaron: revíselas{% endtrans %}</h2>
+  <p class="alert error" role="alert"><strong>{% trans trimmed %}Atención:{% endtrans %}</strong> {% trans trimmed %}estos equipos presentaron una clave SSH distinta de la que se aceptó. La autenticación está <strong>bloqueada</strong> y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar. Una clave cambiada nunca se acepta en lote.{% endtrans %}</p>
   {% for r in changed %}
   <div class="card" id="changed-{{ r.node.id }}">
-    <p>{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }} · puerto {{ r.key.port }}</p>
+    <p>{% trans trimmed mgmt_ip=node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip), port=r.key.port %}{{ mgmt_ip }} · puerto {{ port }}{% endtrans %}</p>
     <table class="table compact">
-      <thead><tr><th></th><th>Huella SHA256</th><th>Tipo</th><th>Detalle</th></tr></thead>
+      <thead><tr><th></th><th>{% trans trimmed %}Huella SHA256{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th></tr></thead>
       <tbody>
-        <tr><td>Aceptada antes</td><td><code>{{ r.previous.fingerprint }}</code></td><td>{{ r.previous.key_type or '—' }}</td><td class="small">{% if r.previous.verified_at %}{{ r.previous.verified_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% if r.previous_by %} · aceptada por {{ r.previous_by }}{% endif %}</td></tr>
-        <tr><td><strong>Presentada ahora</strong></td><td><code>{{ r.key.fingerprint }}</code></td><td>{{ r.key.key_type or '—' }}</td><td class="small">vista {{ r.key.last_seen_at.strftime('%Y-%m-%d %H:%M') }} UTC</td></tr>
+        <tr><td>{% trans trimmed %}Aceptada antes{% endtrans %}</td><td><code>{{ r.previous.fingerprint }}</code></td><td>{{ r.previous.key_type or '—' }}</td><td class="small">{% if r.previous.verified_at %}{{ r.previous.verified_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% if r.previous_by %} {% trans trimmed previous_by=r.previous_by %}· aceptada por {{ previous_by }}{% endtrans %}{% endif %}</td></tr>
+        <tr><td><strong>{% trans trimmed %}Presentada ahora{% endtrans %}</strong></td><td><code>{{ r.key.fingerprint }}</code></td><td>{{ r.key.key_type or '—' }}</td><td class="small">{% trans trimmed m=r.key.last_seen_at.strftime('%Y-%m-%d %H:%M') %}vista {{ m }} UTC{% endtrans %}</td></tr>
       </tbody>
     </table>
     <form method="post" action="/m/cli/nodes/{{ r.node.id }}/hostkeys/{{ r.key.id }}/approve" class="row">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="fingerprint" value="{{ r.key.fingerprint }}"><input type="hidden" name="back" value="review">
-      <button type="submit" class="danger">Confiar en la clave nueva y continuar</button>
-      <a class="button-link" href="/m/cli/hostkeys{% if batch %}?batch={{ batch }}{% endif %}">Cancelar</a>
+      <button type="submit" class="danger">{% trans trimmed %}Confiar en la clave nueva y continuar{% endtrans %}</button>
+      <a class="button-link" href="/m/cli/hostkeys{% if batch %}?batch={{ batch }}{% endif %}">{% trans trimmed %}Cancelar{% endtrans %}</a>
     </form>
   </div>
   {% endfor %}
 </section>
 {% endif %}
 <section class="card table-wrap fit" id="new-keys">
-  <h2>Claves nuevas por aceptar ({{ new | length }})</h2>
+  <h2>{% trans trimmed new=new | length %}Claves nuevas por aceptar ({{ new }}){% endtrans %}</h2>
   {% if new %}
   <form method="post" action="/m/cli/hostkeys/accept">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="batch" value="{{ batch }}">
     <table class="table fit" id="new-keys-table">
-      <thead><tr><th class="pick"><input type="checkbox" id="key-pick-all" data-pick-all=".key-pick" aria-label="Seleccionar todos" title="Seleccionar todos"></th><th>Nodo</th><th>Puerto</th><th>Tipo de clave</th><th>Huella SHA256 presentada</th><th>Vista</th></tr></thead>
+      <thead><tr><th class="pick"><input type="checkbox" id="key-pick-all" data-pick-all=".key-pick" aria-label="{{ _("Seleccionar todos") }}" title="{{ _("Seleccionar todos") }}"></th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Puerto{% endtrans %}</th><th>{% trans trimmed %}Tipo de clave{% endtrans %}</th><th>{% trans trimmed %}Huella SHA256 presentada{% endtrans %}</th><th>{% trans trimmed %}Vista{% endtrans %}</th></tr></thead>
       <tbody>{% for r in new %}<tr>
-        <td class="pick" data-label="Seleccionar"><input type="checkbox" class="key-pick" name="key_{{ r.key.id }}" value="{{ r.key.fingerprint }}" aria-label="Aceptar la clave de {{ r.node.shown_name or r.node.mgmt_ip }}"></td>
-        <td data-label="Nodo">{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }}</td>
-        <td data-label="Puerto" class="nb">{{ r.key.port }}</td><td data-label="Tipo de clave" class="nb">{{ r.key.key_type or '—' }}</td>
-        <td data-label="Huella"><code>{{ r.key.fingerprint }}</code></td><td data-label="Vista" class="small">{{ r.key.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% endfor %}</tbody>
+        <td class="pick" data-label="{{ _("Seleccionar") }}"><input type="checkbox" class="key-pick" name="key_{{ r.key.id }}" value="{{ r.key.fingerprint }}" aria-label="{{ _("Aceptar la clave de %(mgmt_ip)s", mgmt_ip=r.node.shown_name or r.node.mgmt_ip) }}"></td>
+        <td data-label="{{ _("Nodo") }}">{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }}</td>
+        <td data-label="{{ _("Puerto") }}" class="nb">{{ r.key.port }}</td><td data-label="{{ _("Tipo de clave") }}" class="nb">{{ r.key.key_type or '—' }}</td>
+        <td data-label="{{ _("Huella") }}"><code>{{ r.key.fingerprint }}</code></td><td data-label="{{ _("Vista") }}" class="small">{{ r.key.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% endfor %}</tbody>
     </table>
-    <p class="row"><button type="submit" class="primary">Confiar y continuar con los seleccionados</button>
-      <a class="button-link" href="/m/cli/hostkeys{% if batch %}?batch={{ batch }}{% endif %}">Cancelar</a>
-      <span class="muted small">Se acepta cada clave tal como se muestra aquí. Lo que no marque queda sin aceptar y su CLI sigue sin enviar contraseñas.</span></p>
+    <p class="row"><button type="submit" class="primary">{% trans trimmed %}Confiar y continuar con los seleccionados{% endtrans %}</button>
+      <a class="button-link" href="/m/cli/hostkeys{% if batch %}?batch={{ batch }}{% endif %}">{% trans trimmed %}Cancelar{% endtrans %}</a>
+      {% trans trimmed %}<span class="muted small">Se acepta cada clave tal como se muestra aquí. Lo que no marque queda sin aceptar y su CLI sigue sin enviar contraseñas.</span>{% endtrans %}</p>
   </form>
-  {% else %}<p class="muted small">No hay claves nuevas por aceptar.</p>{% endif %}
+  {% else %}<p class="muted small">{% trans trimmed %}No hay claves nuevas por aceptar.{% endtrans %}</p>{% endif %}
 </section>
 {% if unread %}
 <section class="card table-wrap fit" id="unread">
-  <h2>Nodos SSH cuya clave todavía no se leyó ({{ unread | length }})</h2>
-  <p class="muted small">La clave se lee conectando <strong>sin autenticar</strong> (como <code>ssh-keyscan</code>) y aparece arriba para decidir.</p>
+  <h2>{% trans trimmed unread=unread | length %}Nodos SSH cuya clave todavía no se leyó ({{ unread }}){% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}La clave se lee conectando <strong>sin autenticar</strong> (como <code>ssh-keyscan</code>) y aparece arriba para decidir.{% endtrans %}</p>
   <form method="post" action="/m/cli/hostkeys/observe">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="batch" value="{{ batch }}">
     {% for n in unread %}<input type="hidden" name="node_ids" value="{{ n.id }}">{% endfor %}
-    <p>{% for n in unread[:12] %}{{ n.shown_name or n.mgmt_ip }}{{ ', ' if not loop.last }}{% endfor %}{% if unread | length > 12 %} … y {{ unread | length - 12 }} más{% endif %}</p>
-    <button type="submit" class="primary">Leer las claves de estos {{ unread | length }} nodos</button>
+    <p>{% for n in unread[:12] %}{{ n.shown_name or n.mgmt_ip }}{{ ', ' if not loop.last }}{% endfor %}{% if unread | length > 12 %} {% trans trimmed unread=unread | length - 12 %}… y {{ unread }} más{% endtrans %}{% endif %}</p>
+    <button type="submit" class="primary">{% trans trimmed unread=unread | length %}Leer las claves de estos {{ unread }} nodos{% endtrans %}</button>
   </form>
 </section>
 {% endif %}
 <section class="card" id="autorizaciones">
-  <h2>Telnet y consola SAFE por autorizar</h2>
-  {% if authorized %}<p class="alert ok" role="status">{{ authorized }} autorizados.{% if stale and stale != '0' %} {{ stale }} no, porque su configuración cambió: revíselos.{% endif %}</p>{% endif %}
-  <p class="small">Estas vías no permiten verificar al equipo antes de enviarle la contraseña: Telnet viaja en texto plano, y en una línea serie
-    el equipo solo se identifica después del login. No se envía ninguna credencial por ellas hasta que usted la autorice. Cambiar dirección,
-    puerto, línea o credencial anula la autorización.</p>
-  {% if batch or ids %}<p class="small">Solo los nodos de esta importación o selección. <a href="/m/cli/hostkeys#autorizaciones">Ver todos</a></p>{% endif %}
-  {% if to_consent_total > to_consent|length %}<p class="alert warn">Se muestran {{ to_consent|length }} de {{ to_consent_total }} pendientes; al autorizarlos aparecen los siguientes.</p>{% endif %}
+  <h2>{% trans trimmed %}Telnet y consola SAFE por autorizar{% endtrans %}</h2>
+  {% if authorized %}<p class="alert ok" role="status">{{ authorized }} autorizados.{% if stale and stale != '0' %} {% trans trimmed %}{{ stale }} no, porque su configuración cambió: revíselos.{% endtrans %}{% endif %}</p>{% endif %}
+  <p class="small">{% trans trimmed %}Estas vías no permiten verificar al equipo antes de enviarle la contraseña: Telnet viaja en texto plano, y en una línea serie el equipo solo se identifica después del login. No se envía ninguna credencial por ellas hasta que usted la autorice. Cambiar dirección, puerto, línea o credencial anula la autorización.{% endtrans %}</p>
+  {% if batch or ids %}<p class="small">{% trans trimmed %}Solo los nodos de esta importación o selección. <a href="/m/cli/hostkeys#autorizaciones">Ver todos</a>{% endtrans %}</p>{% endif %}
+  {% if to_consent_total > to_consent|length %}<p class="alert warn">{% trans trimmed to_consent=to_consent|length %}Se muestran {{ to_consent }} de {{ to_consent_total }} pendientes; al autorizarlos aparecen los siguientes.{% endtrans %}</p>{% endif %}
   {% if to_consent %}
   <form method="post" action="/m/cli/consents">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="batch" value="{{ batch }}"><input type="hidden" name="ids" value="{{ ids }}">
-    <table class="table compact"><thead><tr><th></th><th>Nodo</th><th>Vía</th><th>Destino de la contraseña</th></tr></thead>
+    <table class="table compact"><thead><tr><th></th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Vía{% endtrans %}</th><th>{% trans trimmed %}Destino de la contraseña{% endtrans %}</th></tr></thead>
     <tbody>{% for p in to_consent %}<tr>
-      <td><input type="checkbox" name="item" value="{{ p.node.id }}:{{ p.kind }}:{{ p.token }}" aria-label="Autorizar {{ p.node.shown_name or p.node.mgmt_ip }}"></td>
+      <td><input type="checkbox" name="item" value="{{ p.node.id }}:{{ p.kind }}:{{ p.token }}" aria-label="{{ _("Autorizar %(mgmt_ip)s", mgmt_ip=p.node.shown_name or p.node.mgmt_ip) }}"></td>
       <td><a href="/m/cli/nodes/{{ p.node.id }}">{{ p.node.shown_name or p.node.mgmt_ip }}</a></td>
       <td>{{ 'Telnet' if p.kind == 'telnet' else 'Consola SAFE' }}</td><td class="small">{{ p.detail }}</td></tr>{% endfor %}</tbody></table>
-    <button type="submit" class="primary">Autorizar los marcados</button>
+    <button type="submit" class="primary">{% trans trimmed %}Autorizar los marcados{% endtrans %}</button>
   </form>
-  {% else %}<p class="muted">Nada pendiente.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Nada pendiente.{% endtrans %}</p>{% endif %}
 </section>
-<details class="adv"><summary>Avanzado: importación de huellas ya conocidas</summary>
+<details class="adv"><summary>{% trans trimmed %}Avanzado: importación de huellas ya conocidas{% endtrans %}</summary>
 <section class="card">
-  <p class="small"><a href="/m/cli/hostkeys/import">Importar en lote huellas que ya conoce (inventario)</a></p>
+  <p class="small"><a href="/m/cli/hostkeys/import">{% trans trimmed %}Importar en lote huellas que ya conoce (inventario){% endtrans %}</a></p>
 </section>
 </details>
 {% endblock %}

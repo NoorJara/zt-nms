@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-.PHONY: lab-seed-neo4j help setup check-env test test-volume test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-seed lab-vrp-up lab-vrp-down
+.PHONY: i18n-extract i18n-new lab-seed-neo4j help setup check-env test test-volume test-unit bench-snmp bench-poller profiles-check lint fmt image bundle test-install test-upgrade up down logs migrate create-admin lab-fetch lab-requirements lab-up lab-down lab-seed lab-vrp-up lab-vrp-down
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -112,3 +112,9 @@ lab-vrp-down: ## Destroy ONLY the zt-lab-vrp lab and its management network
 
 lab-down: ## Stop and remove ONLY the zt-lab compose project
 	$(LAB_COMPOSE) down
+
+# --- interface languages (Spanish is the source language; see src/ztnms/i18n.py) ---
+i18n-extract: ## extract the marked texts into src/ztnms/locale/messages.pot and merge them into every language
+	uv run python scripts/i18n_extract.py
+i18n-new: ## new language: make i18n-new LANG=pt  (creates src/ztnms/locale/pt/LC_MESSAGES/messages.po)
+	uv run pybabel init -i src/ztnms/locale/messages.pot -d src/ztnms/locale -l $(LANG) --no-wrap

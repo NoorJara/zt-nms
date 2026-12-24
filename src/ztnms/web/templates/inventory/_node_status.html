@@ -1,18 +1,18 @@
 <section class="card" id="node-status" hx-get="/inventory/nodes/{{ node_id }}/status" hx-trigger="every 30s" hx-swap="outerHTML">
-  <h2>Estado actual</h2>
-  <p class="small">Disponibilidad SNMP · {{ {'up': 'responde', 'warning': 'advertencia', 'down': 'sin respuesta registrada', 'unmonitored': 'sin comprobar'}.get(node.mon_status, node.mon_status) }}{% if node.mon_detail %} · {{ node.mon_detail }}{% endif %}.
-    {% if node.mon_status_at %} Última comprobación {{ node.mon_status_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC.{% endif %}
+  <h2>{% trans trimmed %}Estado actual{% endtrans %}</h2>
+  <p class="small">{% trans trimmed mon_status={'up': 'responde', 'warning': 'advertencia', 'down': 'sin respuesta registrada', 'unmonitored': 'sin comprobar'}.get(node.mon_status, node.mon_status) %}Disponibilidad SNMP · {{ mon_status }}{% endtrans %}{% if node.mon_detail %} · {{ node.mon_detail }}{% endif %}.
+    {% if node.mon_status_at %} {% trans trimmed s=node.mon_status_at.strftime('%Y-%m-%d %H:%M:%S') %}Última comprobación {{ s }} UTC.{% endtrans %}{% endif %}
   </p>
-  {% if next_snmp %}<p class="small">Próxima recolección SNMP elegible según política: {{ next_snmp.strftime('%Y-%m-%d %H:%M:%S') }} UTC. El inicio depende del recolector y sus cupos.</p>{% endif %}
-  <p class="muted small">Si el poller no cubre el nodo, la sonda de respaldo consulta sysUpTime cada {{ availability_interval }} s.</p>
+  {% if next_snmp %}<p class="small">{% trans trimmed s=next_snmp.strftime('%Y-%m-%d %H:%M:%S') %}Próxima recolección SNMP elegible según política: {{ s }} UTC. El inicio depende del recolector y sus cupos.{% endtrans %}</p>{% endif %}
+  <p class="muted small">{% trans trimmed %}Si el poller no cubre el nodo, la sonda de respaldo consulta sysUpTime cada {{ availability_interval }} s.{% endtrans %}</p>
   <div class="tiles">
     {% for t in tiles if t.state != 'na' %}
-    <span class="tile tile-{{ t.state }}" title="{{ t.detail or ('Sin lectura reciente: el dato no existe en este nodo, no está en monitoreo o el poller no lo leyó en los últimos 15 min') }}"{% if t.state == 'na' %} aria-label="{{ t.label }}: no disponible"{% endif %}>
+    <span class="tile tile-{{ t.state }}" title="{{ t.detail or ('Sin lectura reciente: el dato no existe en este nodo, no está en monitoreo o el poller no lo leyó en los últimos 15 min') }}"{% if t.state == 'na' %} aria-label="{{ _("%(label)s: no disponible", label=t.label) }}"{% endif %}>
       <span class="tile-n">{{ t.text }}</span><span class="tile-l">{{ t.label }}</span></span>
     {% endfor %}
   </div>
-  {% if tiles and not (tiles | rejectattr('state', 'equalto', 'na') | list) %}<p class="muted small">Sin indicadores de CPU, RAM, temperatura o tiempo en servicio con lecturas recientes en este nodo.</p>{% endif %}
+  {% if tiles and not (tiles | rejectattr('state', 'equalto', 'na') | list) %}<p class="muted small">{% trans trimmed %}Sin indicadores de CPU, RAM, temperatura o tiempo en servicio con lecturas recientes en este nodo.{% endtrans %}</p>{% endif %}
   {% if cov %}<p class="small">Cobertura: <span class="lv lv-{{ cov.level }}">{{ cov.label }}</span> <span class="muted">{{ cov.detail }}</span></p>{% endif %}
-  <p class="muted small">Últimas lecturas del poller (se actualizan solas cada 30 s). Solo se muestran los indicadores con lectura;
-    <a href="/inventory/nodes/{{ node_id }}/catalog">actívelo en el catálogo</a>. Colores: verde normal, amarillo aviso, rojo crítico.</p>
+  <p class="muted small">{% trans trimmed %}Últimas lecturas del poller (se actualizan solas cada 30 s). Solo se muestran los indicadores con lectura;{% endtrans %}
+    <a href="/inventory/nodes/{{ node_id }}/catalog">{% trans trimmed %}actívelo en el catálogo{% endtrans %}</a>{% trans trimmed %}. Colores: verde normal, amarillo aviso, rojo crítico.{% endtrans %}</p>
 </section>

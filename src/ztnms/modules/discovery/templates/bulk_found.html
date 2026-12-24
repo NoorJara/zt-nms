@@ -1,18 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Capacidad encontrada{% endblock %}
+{% block title %}{% trans trimmed %}Capacidad encontrada{% endtrans %}{% endblock %}
 {% block content %}
-<h1>{{ label }}: encontrada</h1>
-<p><a href="/m/discovery/bulk/{{ batch }}/review?{{ flt.query() | urlencode }}">← Elegir qué monitorear</a></p>
+<h1>{% trans trimmed %}{{ label }}: encontrada{% endtrans %}</h1>
+<p><a href="/m/discovery/bulk/{{ batch }}/review?{{ flt.query() | urlencode }}">{% trans trimmed %}← Elegir qué monitorear{% endtrans %}</a></p>
 <section class="card table-wrap">
-  <h2>{{ total }} nodos</h2>
+  <h2>{% trans trimmed %}{{ total }} nodos{% endtrans %}</h2>
   <table class="table compact">
-    <thead><tr><th>Sitio</th><th>Nodo</th><th>Familia</th><th>Ítems en su catálogo</th><th>Ya activos</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Familia{% endtrans %}</th><th>{% trans trimmed %}Ítems en su catálogo{% endtrans %}</th><th>{% trans trimmed %}Ya activos{% endtrans %}</th></tr></thead>
     <tbody>{% for r in rows %}<tr>
       <td>{{ r.node.site }}</td><td><a href="/inventory/nodes/{{ r.node.id }}/catalog">{{ r.node.label }}</a><br><span class="muted small">{{ r.node.ip }}</span></td><td>{{ r.node.family }}</td>
       <td>{{ r.items }}</td><td>{{ r.active }}</td></tr>{% endfor %}</tbody>
   </table>
-  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
-    {% if page > 1 %}· <a href="?{{ ({'category': category, 'cap': cap, 'metric': metric, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">anterior</a>{% endif %}
-    {% if page < pages %}· <a href="?{{ ({'category': category, 'cap': cap, 'metric': metric, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">siguiente</a>{% endif %}</p>{% endif %}
+  {% if pages > 1 %}<p class="small">{% trans trimmed %}Página {{ page }} de {{ pages }}{% endtrans %}
+    {% if page > 1 %}· <a href="?{{ ({'category': category, 'cap': cap, 'metric': metric, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed %}anterior{% endtrans %}</a>{% endif %}
+    {% if page < pages %}· <a href="?{{ ({'category': category, 'cap': cap, 'metric': metric, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed %}siguiente{% endtrans %}</a>{% endif %}</p>{% endif %}
 </section>
 {% endblock %}

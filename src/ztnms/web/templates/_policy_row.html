@@ -13,24 +13,24 @@
         {% for key, text in {'ask': 'preguntar', 'auto': 'activar recomendados automáticamente'}.items() %}<option value="{{ key }}"{% if r.value == key %} selected{% endif %}>{{ text }}</option>{% endfor %}
       </select></label>
     {% elif r.kind == 'window' %}
-    <label>{{ r.label }} <input name="value" value="{{ r.value or '' }}" size="38" placeholder="heredar"></label>
+    <label>{{ r.label }} <input name="value" value="{{ r.value or '' }}" size="38" placeholder="{{ _("heredar") }}"></label>
     {% else %}
     <label>{{ r.label }}
       <input name="value" inputmode="decimal" value="{{ r.value if r.value is not none else '' }}" class="input-narrow"
              placeholder="{{ 'sin valor' if r.value is none else '' }}" aria-describedby="help-{{ r.name }}"></label>
     {% endif %}
     {% if reviewed %}
-    <button type="submit" name="preview" value="1">Revisar cambio</button>
-    {% if preview %}<button type="submit">Confirmar cambio</button>{% endif %}
+    <button type="submit" name="preview" value="1">{% trans trimmed %}Revisar cambio{% endtrans %}</button>
+    {% if preview %}<button type="submit">{% trans trimmed %}Confirmar cambio{% endtrans %}</button>{% endif %}
     {% endif %}
   </form>
   {% if preview %}{% include "_collection_preview.html" %}{% endif %}
   <span class="muted small" id="help-{{ r.name }}">
-    {% if r.overridden %}propio de este nodo ·
+    {% if r.overridden %}{% trans trimmed %}propio de este nodo ·{% endtrans %}
       <button type="button" class="linkbtn" hx-post="{{ url }}/reset" hx-target="#row-{{ r.name }}" hx-swap="outerHTML">{{ 'Volver a heredar' if r.kind != 'number' and r.kind != 'select' else 'Usar el de la política' }}</button>
-    {% else %}heredado de: {{ r.origin_text }}{% endif %}
+    {% else %}{% trans trimmed origin_text=r.origin_text %}heredado de: {{ origin_text }}{% endtrans %}{% endif %}
     {% if r.help %}· {{ r.help }}{% endif %}
-    {% if r.clamped %}· limitado por el techo del servidor{% endif %}
+    {% if r.clamped %}{% trans trimmed %}· limitado por el techo del servidor{% endtrans %}{% endif %}
   </span>
   {% if r.error %}<span class="alert error small" role="alert">{{ r.error }}</span>{% endif %}
 </div>

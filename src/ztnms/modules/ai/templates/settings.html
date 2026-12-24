@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Motor del asistente{% endblock %}
+{% block title %}{% trans trimmed %}Motor del asistente{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/ai_settings.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
-<h1>Motor del asistente</h1>
-<p class="muted">Elija qué modelo responde cuando el operador usa «Con modelo» en el <a href="/m/ai/assistant">asistente operacional</a>. Solo hay un motor activo a la vez; si no responde, el asistente contesta con reglas y lo indica.</p>
+<h1>{% trans trimmed %}Motor del asistente{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Elija qué modelo responde cuando el operador usa «Con modelo» en el <a href="/m/ai/assistant">asistente operacional</a>. Solo hay un motor activo a la vez; si no responde, el asistente contesta con reglas y lo indica.{% endtrans %}</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if saved %}<p class="alert ok" role="status">Configuración guardada.</p>{% endif %}
+{% if saved %}<p class="alert ok" role="status">{% trans trimmed %}Configuración guardada.{% endtrans %}</p>{% endif %}
 {% if test %}<p class="alert {{ 'ok' if test.ok else 'error' }}" role="status" id="ai-test-result">{{ test.message }}</p>{% endif %}
-<p class="muted small" id="ai-origin">Origen actual: {{ 'configuración de la web' if row else 'variables de entorno (ZTNMS_AI_*)' }}{% if row and row.last_test_at %} · última prueba: {{ 'correcta' if row.last_test_ok else 'fallida' }} ({{ row.last_test_at.strftime('%Y-%m-%d %H:%M') }} UTC){% endif %}.</p>
+<p class="muted small" id="ai-origin">{% trans trimmed ztnms_ai_='configuración de la web' if row else 'variables de entorno (ZTNMS_AI_*)' %}Origen actual: {{ ztnms_ai_ }}{% endtrans %}{% if row and row.last_test_at %} {% trans trimmed fallida='correcta' if row.last_test_ok else 'fallida', m=row.last_test_at.strftime('%Y-%m-%d %H:%M') %}· última prueba: {{ fallida }} ({{ m }} UTC){% endtrans %}{% endif %}.</p>
 <section class="card">
   <form method="post" action="/m/ai/settings" class="form" autocomplete="off">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row">
-      <label>Motor
+      <label>{% trans trimmed %}Motor{% endtrans %}
         <select name="backend" id="ai-backend">
           {% for key, label in choices.items() %}<option value="{{ key }}"{% if v.backend == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
       </label>
-      <label>Modelo <input name="model" maxlength="100" placeholder="llama3.1:8b · modelo de la API" value="{{ v.model }}"></label>
+      <label>{% trans trimmed %}Modelo{% endtrans %} <input name="model" maxlength="100" placeholder="{{ _("llama3.1:8b · modelo de la API") }}" value="{{ v.model }}"></label>
     </div>
     <div class="row">
-      <label>Dirección del servidor <input name="base_url" maxlength="300" placeholder="http://host:11434 · https://api.anthropic.com" value="{{ v.base_url }}"></label>
-      <label>Credencial de la API (solo servicio externo)
+      <label>{% trans trimmed %}Dirección del servidor{% endtrans %} <input name="base_url" maxlength="300" placeholder="{{ _("http://host:11434 · https://api.anthropic.com") }}" value="{{ v.base_url }}"></label>
+      <label>{% trans trimmed %}Credencial de la API (solo servicio externo){% endtrans %}
         <input name="api_key" type="password" autocomplete="new-password" maxlength="400" placeholder="{{ '(sin cambios)' if row and row.secret_enc else '' }}">
       </label>
     </div>
-    <label class="check"><input type="checkbox" name="ack_external"{% if v.ack %} checked{% endif %}> Entiendo que, con un servicio externo, el texto de la evidencia consultada (nombres de nodos, IP, estados, métricas) sale de esta instalación hacia ese servicio.</label>
-    <p class="muted small">La credencial se guarda cifrada y no se vuelve a mostrar; con otro servidor hay que escribirla de nuevo. Guardar no contacta a nadie: use «Probar» para comprobarla.</p>
-    <div class="row"><button type="submit" class="primary" id="ai-save">Guardar</button><a href="/m/ai/assistant">Volver al asistente</a></div>
+    <label class="check"><input type="checkbox" name="ack_external"{% if v.ack %} checked{% endif %}> {% trans trimmed %}Entiendo que, con un servicio externo, el texto de la evidencia consultada (nombres de nodos, IP, estados, métricas) sale de esta instalación hacia ese servicio.{% endtrans %}</label>
+    <p class="muted small">{% trans trimmed %}La credencial se guarda cifrada y no se vuelve a mostrar; con otro servidor hay que escribirla de nuevo. Guardar no contacta a nadie: use «Probar» para comprobarla.{% endtrans %}</p>
+    <div class="row"><button type="submit" class="primary" id="ai-save">{% trans trimmed %}Guardar{% endtrans %}</button><a href="/m/ai/assistant">{% trans trimmed %}Volver al asistente{% endtrans %}</a></div>
   </form>
   {% if row and row.backend != 'none' %}
   <form method="post" action="/m/ai/settings/test" class="inline ai-test-form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit" id="ai-test">Probar el motor guardado</button>
+    <button type="submit" id="ai-test">{% trans trimmed %}Probar el motor guardado{% endtrans %}</button>
   </form>
   {% endif %}
 </section>

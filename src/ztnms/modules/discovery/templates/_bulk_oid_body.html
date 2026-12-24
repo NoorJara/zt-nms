@@ -1,17 +1,17 @@
 <section class="card">
-  <p class="small">Métrica propuesta: <strong>{{ probe.name }}</strong> · tipo {{ type_label }} · unidad {{ probe.unit or '(no indicada)' }} · cada {{ probe.interval_s }} s{% if probe.name_oid %} · instancias nombradas por <code>{{ probe.name_oid }}</code>{% endif %}</p>
-  {% if running %}<p><progress max="{{ probe.total }}" value="{{ probe.done }}" aria-label="avance"></progress> {{ probe.done }} de {{ probe.total }} nodos consultados…</p>
-  {% else %}<p class="small">{{ probe.done }} de {{ probe.total }} nodos consultados.
+  <p class="small">{% trans trimmed name=probe.name, indicada=probe.unit or '(no indicada)', interval_s=probe.interval_s %}Métrica propuesta: <strong>{{ name }}</strong> · tipo {{ type_label }} · unidad {{ indicada }} · cada {{ interval_s }} s{% endtrans %}{% if probe.name_oid %} {% trans trimmed name_oid=probe.name_oid %}· instancias nombradas por <code>{{ name_oid }}</code>{% endtrans %}{% endif %}</p>
+  {% if running %}<p><progress max="{{ probe.total }}" value="{{ probe.done }}" aria-label="{{ _("avance") }}"></progress> {% trans trimmed done=probe.done, total=probe.total %}{{ done }} de {{ total }} nodos consultados…{% endtrans %}</p>
+  {% else %}<p class="small">{% trans trimmed done=probe.done, total=probe.total %}{{ done }} de {{ total }} nodos consultados.{% endtrans %}
     {% for k, n in counts.items() %}<span class="lv lv-{{ {'valid': 'ok', 'absent': 'na', 'timeout': 'down', 'auth': 'down', 'no_credential': 'warn', 'needs_info': 'warn', 'error': 'down'}.get(k, 'na') }}">{{ labels[k] }}: {{ n }}</span> {% endfor %}</p>{% endif %}
   {% if stale %}<p class="alert warn" role="alert">{{ stale }}</p>{% endif %}
   {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-  {% if probe.status == 'failed' %}<p class="alert error" role="alert">La prueba falló: {{ probe.message }}</p>{% endif %}
+  {% if probe.status == 'failed' %}<p class="alert error" role="alert">{% trans trimmed message=probe.message %}La prueba falló: {{ message }}{% endtrans %}</p>{% endif %}
 </section>
 <form method="post" action="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}/review" id="oidpicks">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   <section class="card table-wrap">
     <table class="table compact">
-      <thead><tr><th>Sitio · Nodo</th><th>OID consultado</th><th>Resultado</th><th>Valor</th><th>Tipo</th><th>Unidad</th><th>Hora (UTC)</th></tr></thead>
+      <thead><tr><th>{% trans trimmed %}Sitio · Nodo{% endtrans %}</th><th>{% trans trimmed %}OID consultado{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th><th>{% trans trimmed %}Valor{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Unidad{% endtrans %}</th><th>{% trans trimmed %}Hora (UTC){% endtrans %}</th></tr></thead>
       <tbody>{% for r, n, site in rows %}
         <tr>
           <td>{{ site }} · <a href="/inventory/nodes/{{ n.id }}">{{ n.label }}</a><br><span class="muted small">{{ n.mgmt_ip }}</span></td>
@@ -21,21 +21,21 @@
           {% set inst = r.instances[0] %}
           <td class="small"><label><input type="checkbox" class="oid-inst" name="pick" value="{{ n.id }}|{{ inst.oid }}" checked> {{ inst.value }}</label></td>
           {% elif r.status == 'valid' %}
-          <td class="small">{{ r.instances | length }} instancia(s)</td>
+          <td class="small">{% trans trimmed instances=r.instances | length %}{{ instances }} instancia(s){% endtrans %}</td>
           {% else %}<td class="muted">—</td>{% endif %}
           <td class="small">{{ r.detected_type or '—' }}</td>
           <td class="small">{{ probe.unit or ('(no indicada)' if r.status == 'valid' else '—') }}</td>
           <td class="small">{{ r.at.strftime('%H:%M:%S') if r.at else '—' }}</td>
         </tr>
         {% if r.status == 'valid' and r.is_table %}
-        <tr><td></td><td colspan="6"><details open><summary class="small">Instancias de este nodo (elija las que quiere monitorear)</summary>
-          <table class="table compact"><thead><tr><th><input type="checkbox" data-pick-all='input.oid-inst[data-node="{{ n.id }}"]' aria-label="Todas las instancias de {{ n.label }}"></th><th>Índice</th><th>Nombre</th><th>OID</th><th>Valor</th></tr></thead>
+        <tr><td></td><td colspan="6"><details open><summary class="small">{% trans trimmed %}Instancias de este nodo (elija las que quiere monitorear){% endtrans %}</summary>
+          <table class="table compact"><thead><tr><th><input type="checkbox" data-pick-all='input.oid-inst[data-node="{{ n.id }}"]' aria-label="{{ _("Todas las instancias de %(label)s", label=n.label) }}"></th><th>{% trans trimmed %}Índice{% endtrans %}</th><th>{% trans trimmed %}Nombre{% endtrans %}</th><th>OID</th><th>{% trans trimmed %}Valor{% endtrans %}</th></tr></thead>
           <tbody>{% for inst in r.instances %}<tr><td><input type="checkbox" class="oid-inst" data-node="{{ n.id }}" name="pick" value="{{ n.id }}|{{ inst.oid }}"></td><td>{{ inst.index }}</td><td>{{ inst.name or '—' }}</td><td class="small"><code>{{ inst.oid }}</code></td><td class="small">{{ inst.value }}</td></tr>{% endfor %}</tbody></table></details></td></tr>
         {% endif %}
       {% endfor %}</tbody>
     </table>
   </section>
   {% if not running and counts.get('valid') %}
-  <p><button type="submit" class="primary">Revisar la activación…</button> <span class="muted small">Muestra nodos, instancias, métrica, tipo, unidad, intervalo y cuántos ítems son nuevos o ya estaban activos. No activa nada.</span></p>
-  {% elif not running %}<p class="muted">Ningún nodo tuvo una lectura válida: no hay nada que activar. Revise el OID o la credencial de los nodos con error.</p>{% endif %}
+  <p><button type="submit" class="primary">{% trans trimmed %}Revisar la activación…{% endtrans %}</button> {% trans trimmed %}<span class="muted small">Muestra nodos, instancias, métrica, tipo, unidad, intervalo y cuántos ítems son nuevos o ya estaban activos. No activa nada.</span>{% endtrans %}</p>
+  {% elif not running %}<p class="muted">{% trans trimmed %}Ningún nodo tuvo una lectura válida: no hay nada que activar. Revise el OID o la credencial de los nodos con error.{% endtrans %}</p>{% endif %}
 </form>

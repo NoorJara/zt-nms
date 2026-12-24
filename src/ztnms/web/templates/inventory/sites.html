@@ -1,119 +1,117 @@
 {% extends "base.html" %}
 {% from "_cli_chain.html" import chain_selects with context %}
-{% block title %}Sitios{% endblock %}
+{% block title %}{% trans trimmed %}Sitios{% endtrans %}{% endblock %}
 {% block head %}{% if is_admin %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
-<h1>Sitios <span class="muted small">(avanzado)</span></h1>
-<p class="alert warn small" role="note">Los sitios se administran <strong>desde los nodos</strong>: el sitio es un dato del nodo (se importa con él, se cambia con «Cambiar de sitio los seleccionados» y se quita solo al quedar vacío). Esta pantalla queda para <strong>limpiar sitios que quedaron sin nodos</strong> de antes y para editar los datos de uno. <a href="/inventory/nodes">Ir a Nodos</a></p>
-{% if request.query_params.get('deleted') %}<p class="alert ok" role="status">POP borrado.</p>{% endif %}
-<p class="muted small">Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZZ901</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br><strong>Estado</strong>: «Caído» si todos los nodos monitoreados del POP están caídos, «Parcial» si alguno lo está, «Con alertas» si hay un nodo en warning o una alerta abierta; los nodos sin monitorear no cuentan.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.</p>
+<h1>{% trans trimmed %}Sitios <span class="muted small">(avanzado)</span>{% endtrans %}</h1>
+<p class="alert warn small" role="note">{% trans trimmed %}Los sitios se administran <strong>desde los nodos</strong>: el sitio es un dato del nodo (se importa con él, se cambia con «Cambiar de sitio los seleccionados» y se quita solo al quedar vacío). Esta pantalla queda para <strong>limpiar sitios que quedaron sin nodos</strong> de antes y para editar los datos de uno. <a href="/inventory/nodes">Ir a Nodos</a>{% endtrans %}</p>
+{% if request.query_params.get('deleted') %}<p class="alert ok" role="status">{% trans trimmed %}POP borrado.{% endtrans %}</p>{% endif %}
+<p class="muted small">{% trans trimmed %}Los POP se crean solos al agregar o importar nodos (con su nemónico); esta lista los agrupa y deja ver los nodos de cada uno. Un POP es un sitio físico con un nemónico único (p. ej. <code>ZZ901</code>). Los servicios lógicos (MPLS, VPN) no pertenecen a un POP.<br><strong>Estado</strong>: «Caído» si todos los nodos monitoreados del POP están caídos, «Parcial» si alguno lo está, «Con alertas» si hay un nodo en warning o una alerta abierta; los nodos sin monitorear no cuentan.<br>El número de <strong>Nodos</strong> lleva a los nodos del POP; <strong>Editar</strong> abre su formulario y su transporte.{% endtrans %}</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if request.query_params.get('saved') %}<p class="alert ok">POP guardado.</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">{% trans trimmed %}POP guardado.{% endtrans %}</p>{% endif %}
 <div id="modal"></div>
 <form method="get" action="/inventory/pops" class="row">
-  <label>Buscar <input name="q" value="{{ request.query_params.get('q', '') }}" placeholder="nemónico, nombre, comuna o dirección"></label>
-  <label>Tipo <select name="tipo"><option value="">(todos)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if request.query_params.get('tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
-  <label class="check"><input type="checkbox" name="empty" value="1"{% if empty_filter %} checked{% endif %}> solo sitios vacíos (sin nodos)</label>
-  <button type="submit">Filtrar</button>
-  <span class="muted small">{{ pop_page.total }} sitios</span>
+  <label>{% trans trimmed %}Buscar{% endtrans %} <input name="q" value="{{ request.query_params.get('q', '') }}" placeholder="{{ _("nemónico, nombre, comuna o dirección") }}"></label>
+  <label>{% trans trimmed %}Tipo{% endtrans %} <select name="tipo"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if request.query_params.get('tipo') == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="empty" value="1"{% if empty_filter %} checked{% endif %}> {% trans trimmed %}solo sitios vacíos (sin nodos){% endtrans %}</label>
+  <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
+  {% trans trimmed total=pop_page.total %}<span class="muted small">{{ total }} sitios</span>{% endtrans %}
   {% if full %}<input type="hidden" name="cols" value="all">{% endif %}
   <a href="/inventory/pops?cols={{ '' if full else 'all' }}&amp;q={{ request.query_params.get('q', '') | urlencode }}&amp;tipo={{ request.query_params.get('tipo', '') | urlencode }}">{{ 'Ocultar región, comuna, dirección y herencia' if full else 'Ver región, comuna, dirección y herencia SNMP/CLI' }}</a>
-  <a href="/inventory/pops/rules">Reglas de nemónico</a>
+  {% trans trimmed %}<a href="/inventory/pops/rules">Reglas de nemónico</a>{% endtrans %}
 </form>
 {% if is_admin and sites %}
 <form id="popdel" method="post" action="/inventory/pops/delete/preview" class="small">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <button type="submit" id="pop-del-btn" class="danger" disabled>Borrar los sitios seleccionados…</button>
-  <span id="pop-pick-count" class="muted" aria-live="polite">0 seleccionados</span>
-  <span class="muted">Muestra los nodos y las dependencias antes de confirmar; los sitios con nodos o transporte quedan para revisar.</span>
-  {% if empty_total %}<button type="submit" name="scope" value="all_empty" class="danger" formaction="/inventory/pops/delete/preview" title="Todos los sitios vacíos que coinciden con el filtro actual, de todas las páginas">Borrar los {{ empty_total }} sitios vacíos de este filtro…</button>
+  <button type="submit" id="pop-del-btn" class="danger" disabled>{% trans trimmed %}Borrar los sitios seleccionados…{% endtrans %}</button>
+  {% trans trimmed %}<span id="pop-pick-count" class="muted" aria-live="polite">0 seleccionados</span> <span class="muted">Muestra los nodos y las dependencias antes de confirmar; los sitios con nodos o transporte quedan para revisar.</span>{% endtrans %}
+  {% if empty_total %}<button type="submit" name="scope" value="all_empty" class="danger" formaction="/inventory/pops/delete/preview" title="{{ _("Todos los sitios vacíos que coinciden con el filtro actual, de todas las páginas") }}">{% trans trimmed %}Borrar los {{ empty_total }} sitios vacíos de este filtro…{% endtrans %}</button>
   <input type="hidden" name="q" value="{{ request.query_params.get('q', '') }}"><input type="hidden" name="tipo" value="{{ request.query_params.get('tipo', '') }}">{% endif %}
 </form>
 {% endif %}
 <section class="card table-wrap">
   {% if sites %}
   <table class="table">
-    <thead><tr>{% if is_admin %}<th><input type="checkbox" id="pop-pick-all" data-pick-all=".pop-pick" data-pick-count="#pop-pick-count" data-pick-button="#pop-del-btn" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th>{% endif %}<th>Nemónico</th><th>Nombre</th><th>Tipo</th><th>Estado</th>{% if full %}<th>Región</th><th>Comuna</th><th>Dirección</th>{% endif %}<th>Coordenadas</th>{% if full %}<th>Perfil SNMP</th><th>CLI</th>{% endif %}<th>Nodos</th><th></th></tr></thead>
+    <thead><tr>{% if is_admin %}<th><input type="checkbox" id="pop-pick-all" data-pick-all=".pop-pick" data-pick-count="#pop-pick-count" data-pick-button="#pop-del-btn" aria-label="{{ _("Seleccionar todos los de esta página") }}" title="{{ _("Seleccionar todos los de esta página") }}"></th>{% endif %}<th>{% trans trimmed %}Nemónico{% endtrans %}</th><th>{% trans trimmed %}Nombre{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th>{% if full %}<th>{% trans trimmed %}Región{% endtrans %}</th><th>{% trans trimmed %}Comuna{% endtrans %}</th><th>{% trans trimmed %}Dirección{% endtrans %}</th>{% endif %}<th>{% trans trimmed %}Coordenadas{% endtrans %}</th>{% if full %}<th>{% trans trimmed %}Perfil SNMP{% endtrans %}</th><th>CLI</th>{% endif %}<th>{% trans trimmed %}Nodos{% endtrans %}</th><th></th></tr></thead>
     <tbody>
     {% for s in sites %}
     <tr>
-      {% if is_admin %}<td><input type="checkbox" class="pop-pick" name="site_ids" form="popdel" value="{{ s.id }}" aria-label="Seleccionar {{ s.nemonico or s.name }}"></td>{% endif %}
-      <td>{% if s.nemonico %}<strong>{{ s.nemonico }}</strong>{% if (s.attrs or {}).get('nemonico_provisional') %} <span class="muted small" title="generado a partir del nombre: confírmelo o corríjalo">(provisional)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      {% if is_admin %}<td><input type="checkbox" class="pop-pick" name="site_ids" form="popdel" value="{{ s.id }}" aria-label="{{ _("Seleccionar %(name)s", name=s.nemonico or s.name) }}"></td>{% endif %}
+      <td>{% if s.nemonico %}<strong>{{ s.nemonico }}</strong>{% if (s.attrs or {}).get('nemonico_provisional') %} {% trans trimmed %}<span class="muted small" title="generado a partir del nombre: confírmelo o corríjalo">(provisional)</span>{% endtrans %}{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{{ s.name }}</td>
       <td>{{ s.tipo or '—' }}</td>
       {% set st = site_states.get(s.id) %}<td>{% if st %}<span class="lv lv-{{ st.level }}" title="{{ st.detail }}">{{ st.label }}</span>{% endif %}</td>
       {% if full %}<td>{{ s.region or '—' }}</td>
       <td>{{ s.comuna or '—' }}</td>
       <td class="small">{{ s.direccion or '—' }}</td>{% endif %}
-      <td class="small">{% if s.lat is not none and s.lon is not none %}{{ '%.5f' | format(s.lat) }}, {{ '%.5f' | format(s.lon) }}{% if (s.attrs or {}).get('coords_source') %} <span class="muted" title="Coordenadas copiadas de la fuente de datos ({{ s.attrs.get('coords_source') | replace('datasource:', '') }}); si las edita, pasan a ser suyas">· grafo</span>{% endif %}{% else %}<span class="muted" title="Sin coordenadas: no aparece en el mapa">—</span>{% endif %}</td>
-      {% if full %}<td>{% if s.snmp_credential_id %}{{ cred_names.get(s.snmp_credential_id) }}{% else %}<span class="muted">hereda por defecto{% if default_id %} ({{ cred_names.get(default_id) }}){% endif %}</span>{% endif %}</td>
+      <td class="small">{% if s.lat is not none and s.lon is not none %}{{ '%.5f' | format(s.lat) }}, {{ '%.5f' | format(s.lon) }}{% if (s.attrs or {}).get('coords_source') %} <span class="muted" title="{{ _("Coordenadas copiadas de la fuente de datos (%(coords_source)s); si las edita, pasan a ser suyas", coords_source=s.attrs.get('coords_source') | replace('datasource:', '')) }}">{% trans trimmed %}· grafo{% endtrans %}</span>{% endif %}{% else %}<span class="muted" title="{{ _("Sin coordenadas: no aparece en el mapa") }}">—</span>{% endif %}</td>
+      {% if full %}<td>{% if s.snmp_credential_id %}{{ cred_names.get(s.snmp_credential_id) }}{% else %}<span class="muted">{% trans trimmed %}hereda por defecto{% endtrans %}{% if default_id %} ({{ cred_names.get(default_id) }}){% endif %}</span>{% endif %}</td>
       <td class="small">{{ s.cli_method or 'hereda' }}{% if s.cli_port %}:{{ s.cli_port }}{% endif %}</td>{% endif %}
-      <td>{% set n = counts.get(s.id, 0) %}{% if n %}<a href="/inventory/nodes?site={{ s.id }}" title="Ver los {{ n }} nodo(s) de este POP" aria-label="Ver los {{ n }} nodo(s) del POP {{ s.name }}">{{ n }}</a>
-        <details class="row-nodes" hx-get="/inventory/pops/{{ s.id }}/nodes" hx-trigger="toggle once" hx-target="find .nodes-body" hx-swap="innerHTML"><summary class="small">ver</summary><div class="nodes-body muted small">Cargando…</div></details>{% else %}0{% endif %}</td>
-      <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}" title="Editar los datos del POP y ver su transporte (grafo externo)">Editar</a> · <button type="button" class="linkbtn" hx-get="/policies/apply?scope_type=pop&amp;scope_value={{ s.id }}&amp;back=/inventory/pops" hx-target="#modal">Aplicar política</button>{% if is_admin %} · <a href="/inventory/pops/{{ s.id }}/delete">Borrar…</a>{% endif %}{% endif %}</td>
+      <td>{% set n = counts.get(s.id, 0) %}{% if n %}<a href="/inventory/nodes?site={{ s.id }}" title="{{ _("Ver los %(n)s nodo(s) de este POP", n=n) }}" aria-label="{{ _("Ver los %(n)s nodo(s) del POP %(name)s", n=n, name=s.name) }}">{{ n }}</a>
+        <details class="row-nodes" hx-get="/inventory/pops/{{ s.id }}/nodes" hx-trigger="toggle once" hx-target="find .nodes-body" hx-swap="innerHTML"><summary class="small">{% trans trimmed %}ver{% endtrans %}</summary><div class="nodes-body muted small">{% trans trimmed %}Cargando…{% endtrans %}</div></details>{% else %}0{% endif %}</td>
+      <td>{% if can_edit %}<a href="/inventory/pops/{{ s.id }}" title="{{ _("Editar los datos del POP y ver su transporte (grafo externo)") }}">{% trans trimmed %}Editar{% endtrans %}</a> · <button type="button" class="linkbtn" hx-get="/policies/apply?scope_type=pop&amp;scope_value={{ s.id }}&amp;back=/inventory/pops" hx-target="#modal">{% trans trimmed %}Aplicar política{% endtrans %}</button>{% if is_admin %} · <a href="/inventory/pops/{{ s.id }}/delete">{% trans trimmed %}Borrar…{% endtrans %}</a>{% endif %}{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
   {% if pop_page.total > pop_page.per_page %}
-  <p class="small">Página {{ pop_page.page }} de {{ ((pop_page.total - 1) // pop_page.per_page) + 1 }}
+  <p class="small">{% trans trimmed page=pop_page.page, per_page=((pop_page.total - 1) // pop_page.per_page) + 1 %}Página {{ page }} de {{ per_page }}{% endtrans %}
     {% set base = 'q=' ~ (request.query_params.get('q', '') | urlencode) ~ '&tipo=' ~ (request.query_params.get('tipo', '') | urlencode) ~ ('&empty=1' if empty_filter else '') ~ ('&cols=all' if full else '') %}
-    {% if pop_page.page > 1 %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page - 1 }}">anterior</a>{% endif %}
-    {% if pop_page.page * pop_page.per_page < pop_page.total %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page + 1 }}">siguiente</a>{% endif %}</p>
+    {% if pop_page.page > 1 %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page - 1 }}">{% trans trimmed %}anterior{% endtrans %}</a>{% endif %}
+    {% if pop_page.page * pop_page.per_page < pop_page.total %}· <a href="/inventory/pops?{{ base }}&amp;page={{ pop_page.page + 1 }}">{% trans trimmed %}siguiente{% endtrans %}</a>{% endif %}</p>
   {% endif %}
-  {% else %}<p class="muted">No hay sitios todavía.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}No hay sitios todavía.{% endtrans %}</p>{% endif %}
 </section>
 {% if can_edit %}
 {% if editing %}
 <section class="card">
-  <h2>Editar el sitio «{{ editing.nemonico or editing.name }}»</h2>
+  <h2>{% trans trimmed name=editing.nemonico or editing.name %}Editar el sitio «{{ name }}»{% endtrans %}</h2>
   <form method="post" action="/inventory/pops" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
     <div class="row">
-      <label>Nemónico <span class="muted small">(único; A-Z 0-9 - _)</span> <input name="nemonico" maxlength="20" pattern="[A-Za-z0-9_\-]{1,20}"{% if not editing %} required{% endif %} value="{{ editing.nemonico or '' if editing else form.get('nemonico', '') if form else '' }}" placeholder="ZZ901"></label>
-      <label>Nombre <input name="name" maxlength="120" value="{{ editing.name if editing else '' }}" placeholder="(por defecto, el nemónico)"></label>
-      <label>Tipo <select name="tipo"><option value="">(sin tipo)</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if editing and editing.tipo == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Nemónico <span class="muted small">(único; A-Z 0-9 - _)</span>{% endtrans %} <input name="nemonico" maxlength="20" pattern="[A-Za-z0-9_\-]{1,20}"{% if not editing %} required{% endif %} value="{{ editing.nemonico or '' if editing else form.get('nemonico', '') if form else '' }}" placeholder="ZZ901"></label>
+      <label>{% trans trimmed %}Nombre{% endtrans %} <input name="name" maxlength="120" value="{{ editing.name if editing else '' }}" placeholder="{{ _("(por defecto, el nemónico)") }}"></label>
+      <label>{% trans trimmed %}Tipo{% endtrans %} <select name="tipo"><option value="">{% trans trimmed %}(sin tipo){% endtrans %}</option>{% for t in pop_types %}<option value="{{ t.code }}"{% if editing and editing.tipo == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
     </div>
     <div class="row">
-      <label>Latitud <input name="lat" inputmode="decimal" value="{{ editing.lat if editing and editing.lat is not none else '' }}" placeholder="-33.4489"></label>
-      <label>Longitud <input name="lon" inputmode="decimal" value="{{ editing.lon if editing and editing.lon is not none else '' }}" placeholder="-70.6693"></label>
-      <span class="muted small">Con coordenadas el POP aparece en el mapa. Si las deja vacías y hay una fuente de datos con ese nemónico, se completan al sincronizar.</span>
+      <label>{% trans trimmed %}Latitud{% endtrans %} <input name="lat" inputmode="decimal" value="{{ editing.lat if editing and editing.lat is not none else '' }}" placeholder="-33.4489"></label>
+      <label>{% trans trimmed %}Longitud{% endtrans %} <input name="lon" inputmode="decimal" value="{{ editing.lon if editing and editing.lon is not none else '' }}" placeholder="-70.6693"></label>
+      {% trans trimmed %}<span class="muted small">Con coordenadas el POP aparece en el mapa. Si las deja vacías y hay una fuente de datos con ese nemónico, se completan al sincronizar.</span>{% endtrans %}
     </div>
     <details class="advanced"{% if editing and (editing.region or editing.comuna or editing.direccion or editing.snmp_credential_id or editing.cli_method or editing.cli_port) %} open{% endif %}>
-      <summary>Avanzado: región, comuna, dirección, perfil SNMP y CLI</summary>
+      <summary>{% trans trimmed %}Avanzado: región, comuna, dirección, perfil SNMP y CLI{% endtrans %}</summary>
     <div class="row">
-      <label>Región <input name="region" maxlength="120" value="{{ editing.region or '' if editing else '' }}"></label>
-      <label>Comuna <input name="comuna" maxlength="100" value="{{ editing.comuna or '' if editing else '' }}"></label>
-      <label>Dirección <input name="direccion" maxlength="300" value="{{ editing.direccion or '' if editing else '' }}"></label>
+      <label>{% trans trimmed %}Región{% endtrans %} <input name="region" maxlength="120" value="{{ editing.region or '' if editing else '' }}"></label>
+      <label>{% trans trimmed %}Comuna{% endtrans %} <input name="comuna" maxlength="100" value="{{ editing.comuna or '' if editing else '' }}"></label>
+      <label>{% trans trimmed %}Dirección{% endtrans %} <input name="direccion" maxlength="300" value="{{ editing.direccion or '' if editing else '' }}"></label>
     </div>
     <div class="row">
-      <label>Perfil SNMP del POP
+      <label>{% trans trimmed %}Perfil SNMP del POP{% endtrans %}
         <select name="snmp_credential_id">
-          <option value="">(heredar el perfil por defecto)</option>
+          <option value="">{% trans trimmed %}(heredar el perfil por defecto){% endtrans %}</option>
           {% for c in credentials %}<option value="{{ c.id }}"{% if editing and editing.snmp_credential_id == c.id %} selected{% endif %}>{{ c.name }} ({{ c.version }})</option>{% endfor %}
         </select>
       </label>
-      <label>Método CLI por defecto
-        <select name="cli_method"><option value="">(heredar global)</option>{% for m in enums.cli %}<option value="{{ m.value }}"{% if editing and editing.cli_method == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select>
+      <label>{% trans trimmed %}Método CLI por defecto{% endtrans %}
+        <select name="cli_method"><option value="">{% trans trimmed %}(heredar global){% endtrans %}</option>{% for m in enums.cli %}<option value="{{ m.value }}"{% if editing and editing.cli_method == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}</select>
       </label>
-      <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ editing.cli_port or '' if editing else '' }}"></label>
+      <label>{% trans trimmed %}Puerto CLI{% endtrans %} <input name="cli_port" type="number" min="1" max="65535" value="{{ editing.cli_port or '' if editing else '' }}"></label>
       {{ chain_selects(cli_credentials, site_chains.get(editing.id, []) if editing else [], '(heredar la lista por defecto)') }}
     </div>
-    <p class="muted small">Cambiar el perfil SNMP del POP cambia cómo se consultan todos sus nodos sin perfil propio
-      (por ejemplo, migrar de v2c a v3). Use "Re-identificar" en cada nodo para verificarlo.</p>
+    <p class="muted small">{% trans trimmed %}Cambiar el perfil SNMP del POP cambia cómo se consultan todos sus nodos sin perfil propio (por ejemplo, migrar de v2c a v3). Use "Re-identificar" en cada nodo para verificarlo.{% endtrans %}</p>
     </details>
-    <div class="row"><button type="submit" class="primary">Guardar POP</button>{% if editing %}<a href="/inventory/pops">Cancelar</a>{% endif %}</div>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Guardar POP{% endtrans %}</button>{% if editing %}<a href="/inventory/pops">{% trans trimmed %}Cancelar{% endtrans %}</a>{% endif %}</div>
   </form>
 </section>
 {% endif %}
 {% if editing and "datasources" in modules %}
 {% if editing.nemonico %}
 <div id="transport-section" hx-get="/m/datasources/fragments/pop/{{ editing.nemonico }}" hx-trigger="load" hx-swap="outerHTML">
-  <p class="muted small" aria-live="polite">Cargando transporte (grafo externo)…</p>
+  <p class="muted small" aria-live="polite">{% trans trimmed %}Cargando transporte (grafo externo)…{% endtrans %}</p>
 </div>
 {% else %}
-<section class="card"><h2>Transporte (grafo externo)</h2><p class="muted small">El POP no tiene nemónico: es la clave para cruzarlo con el grafo.</p></section>
+<section class="card"><h2>{% trans trimmed %}Transporte (grafo externo){% endtrans %}</h2><p class="muted small">{% trans trimmed %}El POP no tiene nemónico: es la clave para cruzarlo con el grafo.{% endtrans %}</p></section>
 {% endif %}
 {% endif %}
 {% endif %}

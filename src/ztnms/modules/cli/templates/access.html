@@ -1,71 +1,71 @@
 {% extends "base.html" %}
 {% from "_credential_picker.html" import credential_picker with context %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Acceso y credenciales{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed %}Acceso y credenciales{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
-<h1>Credenciales</h1>
+<h1>{% trans trimmed %}Credenciales{% endtrans %}</h1>
 {% set credential_tab = "assign" %}
 {% include "_credential_tabs.html" %}
-<h2>Asignar a nodos</h2>
+<h2>{% trans trimmed %}Asignar a nodos{% endtrans %}</h2>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-<p class="muted">Elija el alcance y los campos que quiere cambiar. Revise los cambios por nodo antes de confirmar.</p>
+<p class="muted">{% trans trimmed %}Elija el alcance y los campos que quiere cambiar. Revise los cambios por nodo antes de confirmar.{% endtrans %}</p>
 <form method="get" action="/m/cli/access" class="row">
   {% if flt.ids %}<input type="hidden" name="ids" value="{{ flt.ids }}">{% endif %}
-  <label>Lote <input name="batch" value="{{ flt.batch }}" placeholder="id del lote de importación"></label>
-  <label>Sitio <input name="site" value="{{ flt.site }}" maxlength="20" placeholder="nemónico"></label>
-  <label>Buscar <input name="q" value="{{ flt.q }}" placeholder="IP o nombre"></label>
-  <button type="submit">Filtrar</button>
+  <label>{% trans trimmed %}Lote{% endtrans %} <input name="batch" value="{{ flt.batch }}" placeholder="{{ _("id del lote de importación") }}"></label>
+  <label>{% trans trimmed %}Sitio{% endtrans %} <input name="site" value="{{ flt.site }}" maxlength="20" placeholder="{{ _("nemónico") }}"></label>
+  <label>{% trans trimmed %}Buscar{% endtrans %} <input name="q" value="{{ flt.q }}" placeholder="{{ _("IP o nombre") }}"></label>
+  <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
 </form>
 <form method="post" action="/m/cli/access/preview" id="access-form">
 <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
 {% for key, value in flt.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
 <input type="hidden" name="page" value="{{ page }}">
 <section class="card">
-  <h2>Campos que se pueden cambiar</h2>
+  <h2>{% trans trimmed %}Campos que se pueden cambiar{% endtrans %}</h2>
   <div class="row">
-    <fieldset class="adv"><legend>Credencial SNMP</legend>
+    <fieldset class="adv"><legend>{% trans trimmed %}Credencial SNMP{% endtrans %}</legend>
       {{ credential_picker('snmp', 'snmp_choice', 'Credencial SNMP', snmp_credentials, form.get('snmp_choice'), '(sin cambio)', pairs=true, picker_id='snmp-choice') }}
     </fieldset>
-    <fieldset class="adv"><legend>Acceso CLI (SSH o Telnet)</legend>
-      <label>Método <select name="cli_method"><option value="">(sin cambio)</option>
+    <fieldset class="adv"><legend>{% trans trimmed %}Acceso CLI (SSH o Telnet){% endtrans %}</legend>
+      <label>{% trans trimmed %}Método{% endtrans %} <select name="cli_method"><option value="">{% trans trimmed %}(sin cambio){% endtrans %}</option>
         {% for value, label in (('ssh', 'SSH'), ('telnet', 'Telnet'), ('none', 'Sin acceso')) %}
         <option value="{{ value }}"{% if form.get('cli_method') == value %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select></label>
-      <label>Puerto <input name="cli_port" type="number" min="1" max="65535" value="{{ form.get('cli_port', '') }}" placeholder="(sin cambio)"></label>
+      <label>{% trans trimmed %}Puerto{% endtrans %} <input name="cli_port" type="number" min="1" max="65535" value="{{ form.get('cli_port', '') }}" placeholder="{{ _("(sin cambio)") }}"></label>
       {{ credential_picker('cli', 'cli_choice', 'Credencial SSH/Telnet', cli_credentials, form.get('cli_choice'), '(sin cambio)', pairs=true, picker_id='cli-choice') }}
     </fieldset>
   </div>
-  <fieldset><legend>Alcance</legend>
-    <label class="check"><input type="radio" name="scope" value="selected"{% if form.get('scope') != 'all' %} checked{% endif %}> Selección de esta página · <span id="access-selected" aria-live="polite">{{ selected | length }} seleccionados</span></label>
-    <label class="check"><input type="radio" name="scope" value="all"{% if form.get('scope') == 'all' %} checked{% endif %}> Todos los resultados del filtro ({{ total }})</label>
+  <fieldset><legend>{% trans trimmed %}Alcance{% endtrans %}</legend>
+    <label class="check"><input type="radio" name="scope" value="selected"{% if form.get('scope') != 'all' %} checked{% endif %}> {% trans trimmed selected=selected | length %}Selección de esta página · <span id="access-selected" aria-live="polite">{{ selected }} seleccionados</span>{% endtrans %}</label>
+    <label class="check"><input type="radio" name="scope" value="all"{% if form.get('scope') == 'all' %} checked{% endif %}> {% trans trimmed %}Todos los resultados del filtro ({{ total }}){% endtrans %}</label>
   </fieldset>
-  <button type="submit" class="primary">Vista previa</button>
+  <button type="submit" class="primary">{% trans trimmed %}Vista previa{% endtrans %}</button>
 </section>
 <section class="card table-wrap fit">
-  <h2>Nodos <span class="muted small">({{ total }} resultados · página {{ page }} de {{ pages_count }})</span></h2>
+  <h2>{% trans trimmed %}Nodos <span class="muted small">({{ total }} resultados · página {{ page }} de {{ pages_count }})</span>{% endtrans %}</h2>
   {% if rows %}
   <table class="table fit" id="access-table">
-    <thead><tr><th class="pick"><input type="checkbox" id="access-pick-all" data-pick-all=".access-pick" data-pick-count="#access-selected" aria-label="Seleccionar esta página" title="Seleccionar esta página"></th><th>Nodo</th><th>Sitio</th><th>SNMP</th><th>Acceso CLI</th><th>Credencial CLI</th><th>Identidad SSH</th></tr></thead>
+    <thead><tr><th class="pick"><input type="checkbox" id="access-pick-all" data-pick-all=".access-pick" data-pick-count="#access-selected" aria-label="{{ _("Seleccionar esta página") }}" title="{{ _("Seleccionar esta página") }}"></th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>SNMP</th><th>{% trans trimmed %}Acceso CLI{% endtrans %}</th><th>{% trans trimmed %}Credencial CLI{% endtrans %}</th><th>{% trans trimmed %}Identidad SSH{% endtrans %}</th></tr></thead>
     <tbody>{% for r in rows %}<tr>
-      <td class="pick" data-label="Seleccionar"><input type="checkbox" class="access-pick" name="node_ids" value="{{ r.node.id }}"{% if r.node.id in selected %} checked{% endif %} aria-label="Seleccionar {{ r.node.shown_name or r.node.mgmt_ip }}"></td>
-      <td data-label="Nodo">{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }}</td>
-      <td data-label="Sitio">{{ r.site.nemonico or r.site.name }}</td>
+      <td class="pick" data-label="{{ _("Seleccionar") }}"><input type="checkbox" class="access-pick" name="node_ids" value="{{ r.node.id }}"{% if r.node.id in selected %} checked{% endif %} aria-label="{{ _("Seleccionar %(mgmt_ip)s", mgmt_ip=r.node.shown_name or r.node.mgmt_ip) }}"></td>
+      <td data-label="{{ _("Nodo") }}">{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }}</td>
+      <td data-label="{{ _("Sitio") }}">{{ r.site.nemonico or r.site.name }}</td>
       <td data-label="SNMP">{{ r.snmp or '(hereda)' }}</td>
-      <td data-label="Acceso CLI" class="nb">{{ r.method or '(hereda)' }}{% if r.port %}:{{ r.port }}{% endif %}</td>
-      <td data-label="Credencial CLI">{{ r.cli | join(', ') or '—' }}</td>
-      <td data-label="Identidad SSH">{% set s = r.ssh %}{% if s == 'verified' %}<span class="lv lv-ok">clave aceptada</span>{% elif s == 'changed' %}<span class="lv lv-down">clave cambiada</span>{% elif s == 'pending' %}<span class="lv lv-warn">por aceptar</span>{% elif s == 'unregistered' %}<span class="lv lv-warn">clave sin leer</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody>
+      <td data-label="{{ _("Acceso CLI") }}" class="nb">{{ r.method or '(hereda)' }}{% if r.port %}:{{ r.port }}{% endif %}</td>
+      <td data-label="{{ _("Credencial CLI") }}">{{ r.cli | join(', ') or '—' }}</td>
+      <td data-label="{{ _("Identidad SSH") }}">{% set s = r.ssh %}{% if s == 'verified' %}<span class="lv lv-ok">{% trans trimmed %}clave aceptada{% endtrans %}</span>{% elif s == 'changed' %}<span class="lv lv-down">{% trans trimmed %}clave cambiada{% endtrans %}</span>{% elif s == 'pending' %}<span class="lv lv-warn">{% trans trimmed %}por aceptar{% endtrans %}</span>{% elif s == 'unregistered' %}<span class="lv lv-warn">{% trans trimmed %}clave sin leer{% endtrans %}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
-  {% else %}<p class="muted">No hay nodos con estos filtros.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}No hay nodos con estos filtros.{% endtrans %}</p>{% endif %}
 </section>
 </form>
 {% if pages_count > 1 %}
-<nav class="tabs" aria-label="Páginas de nodos">
-  {% if page > 1 %}<a href="{{ prev_url }}">Anterior</a>{% endif %}
-  <span>Página {{ page }} de {{ pages_count }}</span>
-  {% if page < pages_count %}<a href="{{ next_url }}">Siguiente</a>{% endif %}
+<nav class="tabs" aria-label="{{ _("Páginas de nodos") }}">
+  {% if page > 1 %}<a href="{{ prev_url }}">{% trans trimmed %}Anterior{% endtrans %}</a>{% endif %}
+  {% trans trimmed %}<span>Página {{ page }} de {{ pages_count }}</span>{% endtrans %}
+  {% if page < pages_count %}<a href="{{ next_url }}">{% trans trimmed %}Siguiente{% endtrans %}</a>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

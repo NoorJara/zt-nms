@@ -1,8 +1,8 @@
 {% from "_monitoring_picker.html" import monitoring_picker with context %}
 <div class="modal-backdrop">
-  <div class="modal card" role="dialog" aria-modal="true" aria-label="Aplicar política">
-    <h2>Aplicar política</h2>
-    <p class="small muted">Se aplica a {{ scope_label }}{% if scope_value %} <strong>{{ scope_value }}</strong>{% endif %}: {{ nodes_in_scope }} nodo(s). Solo se activa lo que el catálogo de cada equipo ya tiene; lo que ya se monitorea o se apagó a mano no se toca.</p>
+  <div class="modal card" role="dialog" aria-modal="true" aria-label="{{ _("Aplicar política") }}">
+    <h2>{% trans trimmed %}Aplicar política{% endtrans %}</h2>
+    <p class="small muted">{% trans trimmed %}Se aplica a {{ scope_label }}{% endtrans %}{% if scope_value %} <strong>{{ scope_value }}</strong>{% endif %}{% trans trimmed %}: {{ nodes_in_scope }} nodo(s). Solo se activa lo que el catálogo de cada equipo ya tiene; lo que ya se monitorea o se apagó a mano no se toca.{% endtrans %}</p>
     <form method="post" action="/policies/apply" class="form" id="apply-form">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
       <input type="hidden" name="scope_type" value="{{ scope_type }}">
@@ -10,10 +10,10 @@
       <input type="hidden" name="back" value="{{ back }}">
       {% for nid in node_ids %}<input type="hidden" name="node_ids" value="{{ nid }}">{% endfor %}
       {{ monitoring_picker(policies, preview=true) }}
-      <button type="button" hx-get="/policies/preview" hx-include="#apply-form" hx-params="policy_id,scope_type,scope_value,node_ids,save_binding" hx-target="#apply-preview">Revisar aplicación</button>
-      <div id="apply-preview" class="small muted" aria-live="polite">Elija una política para ver cuántos ítems se activarían.</div>
-      {% if can_bind %}<label class="check"><input type="checkbox" name="save_binding" value="1" checked> Vincular: heredar ventanas y aplicar a lo descubierto después. Si se desmarca, solo se activa una vez sin heredar ventanas.</label>{% endif %}
-      <div class="row"><button type="submit" class="primary">Confirmar y activar</button> <button type="button" data-close-policy-apply>Cancelar</button></div>
+      <button type="button" hx-get="/policies/preview" hx-include="#apply-form" hx-params="policy_id,scope_type,scope_value,node_ids,save_binding" hx-target="#apply-preview">{% trans trimmed %}Revisar aplicación{% endtrans %}</button>
+      <div id="apply-preview" class="small muted" aria-live="polite">{% trans trimmed %}Elija una política para ver cuántos ítems se activarían.{% endtrans %}</div>
+      {% if can_bind %}<label class="check"><input type="checkbox" name="save_binding" value="1" checked> {% trans trimmed %}Vincular: heredar ventanas y aplicar a lo descubierto después. Si se desmarca, solo se activa una vez sin heredar ventanas.{% endtrans %}</label>{% endif %}
+      <div class="row"><button type="submit" class="primary">{% trans trimmed %}Confirmar y activar{% endtrans %}</button> <button type="button" data-close-policy-apply>{% trans trimmed %}Cancelar{% endtrans %}</button></div>
     </form>
   </div>
 </div>

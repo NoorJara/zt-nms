@@ -1,5 +1,5 @@
-{% if not wanted %}Sin consola SAFE: el nodo se crea sin respaldo por consola.
+{% if not wanted %}{% trans trimmed %}Sin consola SAFE: el nodo se crea sin respaldo por consola.{% endtrans %}
 {% elif problem %}<span class="lv lv-warn">{{ problem }}</span>
-{% elif plan.create %}<span class="lv lv-warn">Servidor nuevo</span> se registrará «<strong>{{ plan.name }}</strong>» (o el nombre que indique) · dirección {{ plan.host }} · protocolo <strong>{{ plan.method }}</strong>{% if plan.method == 'telnet' %} <span class="badge-err">texto plano</span>{% endif %}
-{% else %}Servidor registrado «<strong>{{ plan.name }}</strong>», se reutiliza · dirección {{ plan.host }} · protocolo <strong>{{ plan.method }}</strong>{% if plan.method == 'telnet' %} <span class="badge-err">texto plano</span>{% endif %}
+{% elif plan.create %}<span class="lv lv-warn">{% trans trimmed %}Servidor nuevo{% endtrans %}</span> {% trans trimmed name=plan.name, host=plan.host, method=plan.method %}se registrará «<strong>{{ name }}</strong>» (o el nombre que indique) · dirección {{ host }} · protocolo <strong>{{ method }}</strong>{% endtrans %}{% if plan.method == 'telnet' %} {% trans trimmed %}<span class="badge-err">texto plano</span>{% endtrans %}{% endif %}
+{% else %}{% trans trimmed name=plan.name, host=plan.host, method=plan.method %}Servidor registrado «<strong>{{ name }}</strong>», se reutiliza · dirección {{ host }} · protocolo <strong>{{ method }}</strong>{% endtrans %}{% if plan.method == 'telnet' %} {% trans trimmed %}<span class="badge-err">texto plano</span>{% endtrans %}{% endif %}
 {% endif %}

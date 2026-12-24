@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Cambiar de sitio{% endblock %}
+{% block title %}{% trans trimmed %}Cambiar de sitio{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Cambiar de sitio {{ count }} nodo(s)</h1>
+<h1>{% trans trimmed %}Cambiar de sitio {{ count }} nodo(s){% endtrans %}</h1>
 <section class="card">
-  <p>Los nodos seleccionados pasan al sitio <strong>{{ nemonico }}</strong>{% if target %}{% if target.name != target.nemonico %} (existe: {{ target.name }}){% else %} (ya existe){% endif %}{% else %} (<strong>no existe: se crea</strong>){% endif %}.</p>
+  <p>{% trans trimmed %}Los nodos seleccionados pasan al sitio <strong>{{ nemonico }}</strong>{% endtrans %}{% if target %}{% if target.name != target.nemonico %} {% trans trimmed name=target.name %}(existe: {{ name }}){% endtrans %}{% else %} {% trans trimmed %}(ya existe){% endtrans %}{% endif %}{% else %} {% trans trimmed %}(<strong>no existe: se crea</strong>){% endtrans %}{% endif %}.</p>
   {% if reviews %}
-  <h2>Sitios que quedarían sin nodos ({{ reviews | length }})</h2>
+  <h2>{% trans trimmed reviews=reviews | length %}Sitios que quedarían sin nodos ({{ reviews }}){% endtrans %}</h2>
   <table class="table compact">
-    <thead><tr><th>Sitio</th><th>Se eliminarían con él</th><th>Impedimentos</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Se eliminarían con él{% endtrans %}</th><th>{% trans trimmed %}Impedimentos{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th></tr></thead>
     <tbody>{% for r in reviews %}<tr>
       <td><strong>{{ r.label }}</strong>{% if r.name and r.name != r.label %}<br><span class="muted small">{{ r.name }}</span>{% endif %}</td>
-      <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{{ r.links_in }} enlace(s) de otros nodos que apuntan a él<br>{% endif %}{% if r.policies %}{{ r.policies }} política(s) / vínculo(s) de credencial CLI{% endif %}{% else %}<span class="muted">nada</span>{% endif %}</td>
-      <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">ninguno</span>{% endfor %}</td>
-      <td>{% if r.deletable %}<span class="lv lv-ok">se quitará</span>{% else %}<span class="lv lv-warn">se queda (revisar)</span>{% endif %}</td>
+      <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{% trans trimmed links_in=r.links_in %}{{ links_in }} enlace(s) de otros nodos que apuntan a él{% endtrans %}<br>{% endif %}{% if r.policies %}{% trans trimmed policies=r.policies %}{{ policies }} política(s) / vínculo(s) de credencial CLI{% endtrans %}{% endif %}{% else %}<span class="muted">{% trans trimmed %}nada{% endtrans %}</span>{% endif %}</td>
+      <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">{% trans trimmed %}ninguno{% endtrans %}</span>{% endfor %}</td>
+      <td>{% if r.deletable %}<span class="lv lv-ok">{% trans trimmed %}se quitará{% endtrans %}</span>{% else %}<span class="lv lv-warn">{% trans trimmed %}se queda (revisar){% endtrans %}</span>{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table>
-  <p class="muted small">Un sitio que se queda vacío se quita solo; al confirmar se vuelve a comprobar cada uno.</p>
+  <p class="muted small">{% trans trimmed %}Un sitio que se queda vacío se quita solo; al confirmar se vuelve a comprobar cada uno.{% endtrans %}</p>
   {% endif %}
   <form method="post" action="/inventory/nodes/move" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="nemonico" value="{{ nemonico }}">
     {% for i in ids %}<input type="hidden" name="node_ids" value="{{ i }}">{% endfor %}
-    <button type="submit" class="primary">Cambiar de sitio</button> <a href="/inventory/nodes">Cancelar</a>
+    <button type="submit" class="primary">{% trans trimmed %}Cambiar de sitio{% endtrans %}</button> {% trans trimmed %}<a href="/inventory/nodes">Cancelar</a>{% endtrans %}
   </form>
 </section>
 {% endblock %}

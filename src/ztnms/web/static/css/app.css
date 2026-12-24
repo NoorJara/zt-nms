@@ -749,3 +749,5 @@ section.card form.row label { min-width: 0; max-width: 100%; }
 .peer-head dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .bgp-action { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: .4rem 0 .8rem; }
 .bgp-peers { margin: .2rem 0 0; padding-left: 1.1rem; }
+
+.lang-switch { display: inline-block; margin-left: 1rem; }

@@ -282,6 +282,14 @@ cambios de comportamiento. Los dos que más se notan al actualizar desde version
   **Operación → CLI → Identidad SSH de los equipos**;
 - los traps de un nodo registrado solo se aceptan con la community del perfil SNMP que le aplica, marcado «para traps».
 
+### Idioma de la interfaz (desde 0.20.0)
+La interfaz viene en español e inglés. Cada usuario elige su idioma en **Cuenta → Cambiar contraseña → Idioma de la interfaz**
+(se guarda en su usuario y vale en cualquier navegador) o con el selector del pie de página; sin una elección guardada se usa el
+idioma del navegador y, si no hay, español. Un idioma nuevo es solo un archivo `src/ztnms/locale/<código>/LC_MESSAGES/messages.po`
+(ver «Idiomas» en el README). La actualización desde una versión anterior aplica la migración **0051** (columna del idioma por
+usuario) sola; no hay variables ni módulos nuevos. El texto guardado en la base de datos (alertas ya abiertas, eventos, auditoría)
+queda en el idioma en que se escribió. Manual en inglés: [MANUAL-USUARIO-WEB.en.md](../MANUAL-USUARIO-WEB.en.md).
+
 ## 5. Operación
 ```bash
 cd /opt/zt-nms

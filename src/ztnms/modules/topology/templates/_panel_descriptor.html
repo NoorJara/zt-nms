@@ -1,11 +1,8 @@
 <h3>{{ link.local_if }} ≈ {{ site.nemonico if site else link.matched }}</h3>
-<p class="small">{% if link.kind == 'transport' %}<span class="lv lv-degraded">TRANSPORTE</span> {% endif %}<span class="lv lv-warn">INFERIDO</span> confianza {{ '%.0f' | format(link.confidence * 100) }}% (LLDP = 100%)</p>
-<p class="small">Nodo <a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a>:
-  la {{ 'descripción (ifAlias)' if link.source_field == 'alias' else 'etiqueta (ifDescr)' }} de la interfaz <code>{{ link.local_if }}</code>
-  nombra al sitio <strong>{{ site.nemonico if site else link.matched }}</strong>{% if site and site.name != site.nemonico %} ({{ site.name }}){% endif %}.</p>
-{% if link.kind == 'transport' %}<p class="small">La interfaz <code>{{ link.local_if }}</code> es un puerto de <strong>radio</strong> (el equipo expone potencia, modulación o estado de radioenlace para ella): el enlace se dibuja en la capa de transporte.</p>{% endif %}
-<p class="small muted">Texto de la interfaz: «<code>{{ link.evidence }}</code>»</p>
-{% if remote %}<p class="small">Extremo: <a href="/inventory/nodes/{{ remote.id }}">{{ remote.label }}</a> (el único nodo del sitio).</p>
-{% else %}<p class="small muted">El sitio tiene varios nodos o ninguno: el enlace se dibuja hasta el sitio, no hasta un equipo concreto.</p>{% endif %}
-<p class="small muted">Se infiere del texto que escribió el operador en la interfaz, no de un protocolo: puede estar desactualizado.
-  Si el equipo aprende vecinos LLDP, este enlace desaparece.</p>
+<p class="small">{% if link.kind == 'transport' %}<span class="lv lv-degraded">TRANSPORTE</span> {% endif %}<span class="lv lv-warn">INFERIDO</span> {% trans trimmed f='%.0f' | format(link.confidence * 100) %}confianza {{ f }}% (LLDP = 100%){% endtrans %}</p>
+<p class="small">{% trans trimmed %}Nodo{% endtrans %} <a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a>{% trans trimmed ifdescr='descripción (ifAlias)' if link.source_field == 'alias' else 'etiqueta (ifDescr)', local_if=link.local_if, matched=site.nemonico if site else link.matched %}: la {{ ifdescr }} de la interfaz <code>{{ local_if }}</code> nombra al sitio <strong>{{ matched }}</strong>{% endtrans %}{% if site and site.name != site.nemonico %} ({{ site.name }}){% endif %}.</p>
+{% if link.kind == 'transport' %}<p class="small">{% trans trimmed local_if=link.local_if %}La interfaz <code>{{ local_if }}</code> es un puerto de <strong>radio</strong> (el equipo expone potencia, modulación o estado de radioenlace para ella): el enlace se dibuja en la capa de transporte.{% endtrans %}</p>{% endif %}
+<p class="small muted">{% trans trimmed evidence=link.evidence %}Texto de la interfaz: «<code>{{ evidence }}</code>»{% endtrans %}</p>
+{% if remote %}<p class="small">Extremo: <a href="/inventory/nodes/{{ remote.id }}">{{ remote.label }}</a> {% trans trimmed %}(el único nodo del sitio).{% endtrans %}</p>
+{% else %}<p class="small muted">{% trans trimmed %}El sitio tiene varios nodos o ninguno: el enlace se dibuja hasta el sitio, no hasta un equipo concreto.{% endtrans %}</p>{% endif %}
+<p class="small muted">{% trans trimmed %}Se infiere del texto que escribió el operador en la interfaz, no de un protocolo: puede estar desactualizado. Si el equipo aprende vecinos LLDP, este enlace desaparece.{% endtrans %}</p>

@@ -1,26 +1,23 @@
 {% extends "base.html" %}
-{% block title %}Mapa de transporte{% endblock %}
+{% block title %}{% trans trimmed %}Mapa de transporte{% endtrans %}{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="/static/vendor/leaflet-1.9.4.css">
   <script src="/static/vendor/leaflet-1.9.4.min.js" defer></script>
   <script src="/static/js/pop_map.js?v={{ asset_v }}" defer></script>
 {% endblock %}
 {% block content %}
-<h1>Mapa de transporte</h1>
-<p class="muted small">Los POP sobre el mapa y, desde el grafo externo de transporte, <strong>los enlaces entre sitios</strong> (fibra, microondas, banda E) y los
-  equipos de cada uno: haga clic en un punto o en una línea. Los círculos azules son POP con coordenadas de un operador, los ámbar con coordenadas del grafo
-  (se copian al sincronizar y nunca reemplazan las de un operador) y los grises son lugares que solo existen en el grafo.
-  <a href="/inventory/pops">Volver a la lista</a></p>
-<p class="alert warn" id="map-notice" role="status" hidden>No se pudo cargar el mapa base (¿el navegador no tiene internet?). Se muestran solo los puntos y enlaces.</p>
+<h1>{% trans trimmed %}Mapa de transporte{% endtrans %}</h1>
+<p class="muted small">{% trans trimmed %}Los POP sobre el mapa y, desde el grafo externo de transporte, <strong>los enlaces entre sitios</strong> (fibra, microondas, banda E) y los equipos de cada uno: haga clic en un punto o en una línea. Los círculos azules son POP con coordenadas de un operador, los ámbar con coordenadas del grafo (se copian al sincronizar y nunca reemplazan las de un operador) y los grises son lugares que solo existen en el grafo. <a href="/inventory/pops">Volver a la lista</a>{% endtrans %}</p>
+<p class="alert warn" id="map-notice" role="status" hidden>{% trans trimmed %}No se pudo cargar el mapa base (¿el navegador no tiene internet?). Se muestran solo los puntos y enlaces.{% endtrans %}</p>
 <p class="alert warn" id="map-graph" role="status" hidden></p>
-<p class="muted small" id="map-summary" aria-live="polite">Cargando…</p>
-<fieldset class="popmap-legend" id="map-legend"><legend class="small">Enlaces</legend></fieldset>
-<fieldset class="popmap-legend"><legend class="small">Estado</legend><label class="small"><input type="checkbox" id="map-by-state"> Colorear por estado (verde OK · ámbar con alertas · naranja parcial · rojo caído · gris sin datos)</label></fieldset>
-<fieldset class="popmap-legend" id="map-types"><legend class="small">Tipo de sitio (borde del punto)</legend></fieldset>
-<div id="pop-map" class="popmap" data-src="/inventory/pops/map.json" data-tiles="{{ tile_url }}" role="application" aria-label="Mapa de transporte"></div>
+<p class="muted small" id="map-summary" aria-live="polite">{% trans trimmed %}Cargando…{% endtrans %}</p>
+<fieldset class="popmap-legend" id="map-legend"><legend class="small">{% trans trimmed %}Enlaces{% endtrans %}</legend></fieldset>
+<fieldset class="popmap-legend"><legend class="small">{% trans trimmed %}Estado{% endtrans %}</legend><label class="small"><input type="checkbox" id="map-by-state"> {% trans trimmed %}Colorear por estado (verde OK · ámbar con alertas · naranja parcial · rojo caído · gris sin datos){% endtrans %}</label></fieldset>
+<fieldset class="popmap-legend" id="map-types"><legend class="small">{% trans trimmed %}Tipo de sitio (borde del punto){% endtrans %}</legend></fieldset>
+<div id="pop-map" class="popmap" data-src="/inventory/pops/map.json" data-tiles="{{ tile_url }}" role="application" aria-label="{{ _("Mapa de transporte") }}"></div>
 <details class="card" id="map-missing" hidden>
-  <summary>POPs sin coordenadas (<span id="missing-count">0</span>)</summary>
-  <p class="muted small">No aparecen en el mapa. Cargue sus coordenadas en «Editar», o sincronice la fuente de datos si el grafo externo las tiene.</p>
+  <summary>{% trans trimmed %}POPs sin coordenadas (<span id="missing-count">0</span>){% endtrans %}</summary>
+  <p class="muted small">{% trans trimmed %}No aparecen en el mapa. Cargue sus coordenadas en «Editar», o sincronice la fuente de datos si el grafo externo las tiene.{% endtrans %}</p>
   <ul id="missing-list" class="small"></ul>
   <p class="muted small" id="missing-more" hidden></p>
 </details>

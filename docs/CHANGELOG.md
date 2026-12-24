@@ -149,3 +149,16 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     ```bash
     cd /ruta/a/zt-nms-0.17.0 && sudo ./install.sh
     ```
+
+- **0.20.0 (interfaz en inglés):** migración **0051** (columna `app_user.language`); no hay módulos ni variables nuevas y el
+  instalador conserva el `.env`. Se actualiza desde 0.19.2 como siempre (`install.sh` respalda la base antes de migrar).
+  - **Idiomas:** español (fuente) e inglés. Cada usuario elige el suyo en **Cuenta → Cambiar contraseña** y se guarda en su
+    usuario; sin elección, cookie `ztnms_lang`, luego `Accept-Language`, luego español. Un idioma nuevo es solo un archivo
+    `messages.po`. Texto de pantalla, mensajes de error de la API (`detail`) y textos de JavaScript se traducen; los datos que ya
+    están en la base de datos (títulos de alertas abiertas, eventos, auditoría) y los datos de usuario **no** se traducen.
+  - **Asistente de IA:** con un modelo configurado se le pide responder en el idioma de la interfaz y las comprobaciones que
+    vigilan sus frases (cifras, causas, pasos fuera de la guía, afirmaciones sobre el presente) entienden inglés y español.
+    Entender la *pregunta* en inglés es más limitado: los atajos que reconocen preguntas frecuentes están escritos para español.
+  - **Volver a 0.19.2:** la columna nueva es opcional y 0.19.2 la ignora; no hace falta bajar la migración. Instale el bundle 0.19.2
+    encima (respalda la base antes de levantar).
+

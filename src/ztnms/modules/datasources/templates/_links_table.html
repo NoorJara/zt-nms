@@ -1,6 +1,6 @@
 {% from "datasources/_macros.html" import kind_badge, techs %}
 <table class="table compact">
-  <thead><tr><th>Equipo</th><th></th><th>Equipo remoto</th><th>Sitio</th><th>Tecnología</th><th>Tipo</th><th>Puertos</th></tr></thead>
+  <thead><tr><th>{% trans trimmed %}Equipo{% endtrans %}</th><th></th><th>{% trans trimmed %}Equipo remoto{% endtrans %}</th><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Tecnología{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Puertos{% endtrans %}</th></tr></thead>
   <tbody>
   {% for ln in links %}
   <tr>

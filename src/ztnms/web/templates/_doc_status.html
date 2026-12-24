@@ -1,6 +1,6 @@
 {%- set st = d.extract_status -%}
-{%- if st == 'done' -%}<span class="status status-ok">{{ d.pages or 0 }} págs.</span>
-{%- elif st == 'ocr' -%}<span class="status status-ok">{{ d.pages }} págs. ({{ d.ocr_pages }} con OCR)</span>
-{%- elif st in ('pending', 'processing') -%}<span class="status">extrayendo…</span>
-{%- elif st == 'unsupported' -%}<span class="muted">sin texto (formato)</span>
-{%- else -%}<span class="status status-error" title="{{ d.extract_error or '' }}">error</span>{%- endif -%}
+{%- if st == 'done' -%}<span class="status status-ok">{% trans trimmed or=d.pages or 0 %}{{ or }} págs.{% endtrans %}</span>
+{%- elif st == 'ocr' -%}<span class="status status-ok">{% trans trimmed pages=d.pages, ocr_pages=d.ocr_pages %}{{ pages }} págs. ({{ ocr_pages }} con OCR){% endtrans %}</span>
+{%- elif st in ('pending', 'processing') -%}<span class="status">{% trans trimmed %}extrayendo…{% endtrans %}</span>
+{%- elif st == 'unsupported' -%}<span class="muted">{% trans trimmed %}sin texto (formato){% endtrans %}</span>
+{%- else -%}<span class="status status-error" title="{{ d.extract_error or '' }}">{% trans trimmed %}error{% endtrans %}</span>{%- endif -%}

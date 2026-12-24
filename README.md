@@ -61,5 +61,14 @@ make lint && make test
 - [docs/INSTALL.md](docs/INSTALL.md) — instalación, actualización, respaldo
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — notas de actualización por versión
 
+## Idiomas
+La interfaz viene en español (idioma fuente) e inglés; cada usuario elige el suyo (**Cuenta → Cambiar contraseña**) y, con un modelo configurado, el asistente
+de IA responde en ese idioma. Un idioma nuevo es solo un archivo `src/ztnms/locale/<código>/LC_MESSAGES/messages.po`:
+`make i18n-new LANG=pt` lo crea con todos los textos, se traduce y se vuelve a ejecutar `make i18n-extract` cuando cambian los
+textos. El texto de las plantillas se marca con `{% trans %}` / `_()`; los textos que arma el código se recogen solos
+(`scripts/i18n_extract.py`) y se traducen al mostrarlos, así que ningún texto del código pasa por `_()` salvo los de plantillas.
+`scripts/i18n_crawl.py --lang en` recorre la interfaz y lista lo que sigue en español. Manual en inglés:
+[MANUAL-USUARIO-WEB.en.md](MANUAL-USUARIO-WEB.en.md).
+
 ## Licencia
 MIT. Ver [LICENSE](LICENSE). © 2026 Marcel Jara C.

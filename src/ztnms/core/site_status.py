@@ -22,6 +22,8 @@ from typing import Final
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.i18n import translate_text as _t
+
 LABELS: Final = {
     "down": "Caído",
     "partial": "Parcial",
@@ -69,8 +71,8 @@ class SiteState:
     def detail(self) -> str:
         """One line for a tooltip: how the state came out."""
         if not self.nodes:
-            return "El POP no tiene nodos."
-        parts = [f"{self.nodes} nodo(s)"]
+            return _t("El POP no tiene nodos.")
+        parts = [f"{self.nodes} {_t('nodo(s)')}"]
         for n, name in (
             (self.down, "caídos"),
             (self.warning, "en warning"),
@@ -78,9 +80,9 @@ class SiteState:
             (self.unmonitored, "sin monitorear"),
         ):
             if n:
-                parts.append(f"{n} {name}")
+                parts.append(f"{n} {_t(name)}")
         if self.alerts:
-            parts.append(f"{self.alerts} alerta(s) abierta(s)")
+            parts.append(f"{self.alerts} {_t('alerta(s) abierta(s)')}")
         return ", ".join(parts)
 
     def as_dict(self) -> dict[str, int | str]:

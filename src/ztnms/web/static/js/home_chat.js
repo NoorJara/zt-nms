@@ -62,10 +62,10 @@
     checks.forEach(function (check) {
       if (!check.guide || seen[check.guide]) { return; }
       seen[check.guide] = true;
-      var line = el("p", "chat-guide", "Guía usada: ");
+      var line = el("p", "chat-guide", ztT("Guía usada: "));
       line.appendChild(openLink(check.guide, check.guide_href, "chat-guide-name"));
       line.appendChild(el("span", "small chat-guide-applies", " · " + (check.applies ||
-        "Coincide con el modelo o la familia que zt-nms registra para el equipo.")));
+        ztT("Coincide con el modelo o la familia que zt-nms registra para el equipo."))));
       part.appendChild(line);
     });
   }
@@ -73,7 +73,7 @@
     var cite = el("div", "muted small", "Fuente: ");
     cite.appendChild(openLink(check.cite, withReturn(check.href), "chat-cite"));
     if (check.changes) {
-      cite.appendChild(document.createTextNode(" · implica intervenir; zt-nms no lo ejecuta"));
+      cite.appendChild(document.createTextNode(ztT(" · implica intervenir; zt-nms no lo ejecuta")));
     }
     return cite;
   }
@@ -85,11 +85,11 @@
     top.appendChild(el("p", "chat-first-label", "Revisa primero"));
     top.appendChild(el("p", "chat-first-action", first.action));
     top.appendChild(el("p", "chat-first-reason",
-      first.reason ? "Motivo (de la guía): " + first.reason : found.first_note));
+      first.reason ? ztT("Motivo (de la guía): ") + first.reason : found.first_note));
     if (found.model_note) {
-      top.appendChild(el("p", "small chat-model-note", "Explicación del modelo (no es texto " +
-        "de la guía): " + found.model_note.text + " Se apoya en la " + found.model_note.from +
-        ": «" + found.model_note.support + "»"));
+      top.appendChild(el("p", "small chat-model-note", ztT("Explicación del modelo (no es texto ") +
+        ztT("de la guía): ") + found.model_note.text + ztT(" Se apoya en la ") + found.model_note.from +
+        ztT(": «") + found.model_note.support + ztT("»")));
     }
     top.appendChild(citeLine(first));
     if (found.order_by) { top.appendChild(el("p", "small chat-order", found.order_by)); }
@@ -98,8 +98,8 @@
     if (!others.length) { return; }
     var more = el("details", "chat-others");
     more.open = Boolean(found.expanded);
-    more.appendChild(el("summary", null, others.length === 1 ? "Ver la otra comprobación" :
-      "Ver las otras " + others.length + " comprobaciones"));
+    more.appendChild(el("summary", null, others.length === 1 ? ztT("Ver la otra comprobación") :
+      ztT("Ver las otras ") + others.length + " comprobaciones"));
     var steps = el("ol", "chat-checks");
     steps.start = 2;
     others.forEach(function (check) {
@@ -115,18 +115,18 @@
   // documented checks (each with its page) and what is unverified
   function paintDiagnosis(parent, found) {
     var parts = {};
-    var seen = parts.observed = block(parent, "Qué se observó");
-    seen.appendChild(el("p", "chat-origin", "Telemetría y registros guardados por zt-nms"));
+    var seen = parts.observed = block(parent, ztT("Qué se observó"));
+    seen.appendChild(el("p", "chat-origin", ztT("Telemetría y registros guardados por zt-nms")));
     factList(seen, "chat-observed", found.observed);
     if (found.meaning.length) {
-      parts.meaning = block(parent, "Qué significa según la MIB");
+      parts.meaning = block(parent, ztT("Qué significa según la MIB"));
       factList(parts.meaning, "chat-meaning", found.meaning);
     }
     if (found.why) {
-      parts.why = block(parent, "Por qué se abrió");
+      parts.why = block(parent, ztT("Por qué se abrió"));
       factList(parts.why, "chat-why", [found.why]);
       if (found.why.events.length) {
-        var from = el("p", "small chat-why-events", "Recepciones que contaron: ");
+        var from = el("p", "small chat-why-events", ztT("Recepciones que contaron: "));
         found.why.events.forEach(function (event, i) {
           if (i) { from.appendChild(document.createTextNode(" · ")); }
           from.appendChild(openLink(event.text, event.href, "chat-ref"));
@@ -134,8 +134,8 @@
         parts.why.appendChild(from);
       }
     }
-    var told = block(parent, "Qué recomienda la documentación");
-    told.appendChild(el("p", "chat-origin", "Texto de guías cargadas: no es una medición"));
+    var told = block(parent, ztT("Qué recomienda la documentación"));
+    told.appendChild(el("p", "chat-origin", ztT("Texto de guías cargadas: no es una medición")));
     paintGuides(told, found.checks);
     if (found.checks.length) { paintChecks(told, found); }
     if (found.docs_note) { told.appendChild(el("p", "chat-docs-note", found.docs_note)); }
@@ -147,7 +147,7 @@
     told.appendChild(el("p", "muted small",
       [found.checks.length ? "" : found.order_by, found.searched].filter(Boolean).join(" ")));
     parts.told = told;
-    var open = parts.open = block(parent, "Qué falta verificar");
+    var open = parts.open = block(parent, ztT("Qué falta verificar"));
     var gaps = el("ul", "chat-pending");
     found.pending.forEach(function (text) { gaps.appendChild(el("li", null, text)); });
     open.appendChild(gaps);
@@ -162,7 +162,7 @@
       }
       if (!rest) {
         rest = el("details", "chat-proof chat-rest");
-        rest.appendChild(el("summary", null, "Todo lo observado y lo que falta verificar"));
+        rest.appendChild(el("summary", null, ztT("Todo lo observado y lo que falta verificar")));
         parent.appendChild(rest);
       }
       rest.appendChild(parts[name]);
@@ -170,7 +170,7 @@
   }
 
   function when(iso) {
-    return iso ? iso.slice(0, 19).replace("T", " ") + " UTC" : "sin fecha";
+    return iso ? iso.slice(0, 19).replace("T", " ") + " UTC" : ztT("sin fecha");
   }
   // a sentence of the model with the evidence it cites, each one openable
   function said(part, title, entries, index, empty, quiet) {
@@ -197,47 +197,47 @@
     var part = el("div", "chat-ai");
     var index = {};
     found.evidence.forEach(function (e) { index[e.id] = e; });
-    part.appendChild(el("h4", null, "Análisis con IA"));
+    part.appendChild(el("h4", null, ztT("Análisis con IA")));
     part.appendChild(el("p", "muted small chat-ai-meta", "Motor: " + found.engine +
       " · analizado " + when(found.at) + " (" + found.seconds + " s) · datos utilizados: " +
       (found.data_from ? "del " + when(found.data_from) + " al " + when(found.data_to) :
-        "sin fecha")));
-    said(part, "Qué muestra la evidencia", found.shows, index,
-      "El modelo no dejó ninguna frase respaldada por la evidencia: lea el resumen y la lista.");
-    said(part, "Qué sigue incierto", found.uncertain, index,
-      "El modelo no aportó frases verificables aquí.", found.limits.length > 0);
+        ztT("sin fecha"))));
+    said(part, ztT("Qué muestra la evidencia"), found.shows, index,
+      ztT("El modelo no dejó ninguna frase respaldada por la evidencia: lea el resumen y la lista."));
+    said(part, ztT("Qué sigue incierto"), found.uncertain, index,
+      ztT("El modelo no aportó frases verificables aquí."), found.limits.length > 0);
     if (found.limits.length) {
-      part.appendChild(el("p", "chat-system-label", "Límites que añade zt-nms (no el modelo)"));
+      part.appendChild(el("p", "chat-system-label", ztT("Límites que añade zt-nms (no el modelo)")));
       var limits = el("ul", "chat-pending");
       found.limits.forEach(function (text) { limits.appendChild(el("li", null, text)); });
       part.appendChild(limits);
     }
-    part.appendChild(el("p", "muted small chat-ai-check", "Cada frase del modelo se contrasta " +
-      "con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté " +
-      "bien redactada o completa: abra la cita."));
-    part.appendChild(el("h5", null, "Qué revisaría primero"));
+    part.appendChild(el("p", "muted small chat-ai-check", ztT("Cada frase del modelo se contrasta ") +
+      ztT("con la evidencia que cita (cifras, horas, estados y causas). Eso no garantiza que esté ") +
+      ztT("bien redactada o completa: abra la cita.")));
+    part.appendChild(el("h5", null, ztT("Qué revisaría primero")));
     paintGuides(part, found.checks);
     if (found.checks.length) {
       paintChecks(part, {checks: found.checks, order_by: found.order_by, expanded: false,
-        first_note: "La guía no da un motivo para priorizar este paso.", model_note: null});
+        first_note: ztT("La guía no da un motivo para priorizar este paso."), model_note: null});
     } else {
       part.appendChild(el("p", "chat-docs-note", found.guide_note));
     }
     found.notes.forEach(function (text) { part.appendChild(el("p", "small chat-limit", text)); });
     var used = el("details", "chat-proof chat-used");
-    used.appendChild(el("summary", null, "Evidencia entregada al modelo (" +
+    used.appendChild(el("summary", null, ztT("Evidencia entregada al modelo (") +
       found.evidence.length + ")"));
     var rows = el("ul");
     found.evidence.forEach(function (e) {
       var item = el("li", null, e.id + " · " + e.text + " ");
-      item.appendChild(openLink("Abrir", e.href, "chat-ref"));
+      item.appendChild(openLink(ztT("Abrir"), e.href, "chat-ref"));
       rows.appendChild(item);
     });
     used.appendChild(rows);
     part.appendChild(used);
     if (found.dropped_count) {
-      part.appendChild(el("p", "muted small chat-dropped", "Se descartaron " +
-        found.dropped_count + " frase(s) del modelo: " + found.dropped.join("; ") + "."));
+      part.appendChild(el("p", "muted small chat-dropped", ztT("Se descartaron ") +
+        found.dropped_count + ztT(" frase(s) del modelo: ") + found.dropped.join("; ") + "."));
     }
     parent.appendChild(part);
   }
@@ -249,11 +249,11 @@
     var found = state.analyses[box.getAttribute("data-alert-id")];
     var button = byId("chat-analyze");
     area.replaceChildren();
-    if (button) { button.textContent = found ? "Volver a analizar" : "Analizar con IA"; }
+    if (button) { button.textContent = found ? "Volver a analizar" : ztT("Analizar con IA"); }
     if (!found) { return; }
     if (found.data_key !== area.getAttribute("data-key")) {
-      area.appendChild(el("p", "chat-stale", "Desde este análisis se registraron datos " +
-        "nuevos (por ejemplo, otro sondeo): el resumen está al día; puede volver a analizar."));
+      area.appendChild(el("p", "chat-stale", ztT("Desde este análisis se registraron datos ") +
+        ztT("nuevos (por ejemplo, otro sondeo): el resumen está al día; puede volver a analizar.")));
     }
     paintAnalysis(area, found);
     paintHow(area, found.how);
@@ -263,7 +263,7 @@
     var alarm = current.getAttribute("data-alert-id");
     var started = Date.now();
     function progress() {
-      status.textContent = "Analizando la alerta #" + alarm + " con el modelo… " +
+      status.textContent = ztT("Analizando la alerta #") + alarm + ztT(" con el modelo… ") +
         Math.round((Date.now() - started) / 1000) + " s (puede tardar varios minutos)";
     }
     button.disabled = true;
@@ -274,9 +274,9 @@
       window.clearInterval(tick);
       button.disabled = false;
       status.className = error ? "small chat-failed" : "small";
-      status.textContent = error ? "No se pudo analizar: " + error +
-        ". El resumen sigue disponible." : "";
-      if (error) { button.textContent = "Reintentar el análisis"; }
+      status.textContent = error ? ztT("No se pudo analizar: ") + error +
+        ztT(". El resumen sigue disponible.") : "";
+      if (error) { button.textContent = ztT("Reintentar el análisis"); }
     }
     window.fetch("/api/v1/ai/analyze", {
       method: "POST",
@@ -286,7 +286,7 @@
     }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (data) {
         if (!response.ok || !data.status) {
-          throw new Error("el servidor respondió " + response.status);
+          throw new Error(ztT("el servidor respondió ") + response.status);
         }
         return data;
       });
@@ -305,50 +305,50 @@
   function paintHow(parent, how) {
     if (!how || !explained()) { return; }
     var panel = el("details", "chat-proof chat-how");
-    panel.appendChild(el("summary", null, "Cómo se obtuvo esta respuesta"));
-    panel.appendChild(el("h5", null, "Dato de red"));
+    panel.appendChild(el("summary", null, ztT("Cómo se obtuvo esta respuesta")));
+    panel.appendChild(el("h5", null, ztT("Dato de red")));
     if (how.data.length) {
       var rows = el("ul", "chat-how-data");
       how.data.forEach(function (fact) {
         var item = el("li", null, fact.text + " ");
         item.appendChild(el("span", "muted small chat-how-time",
-          fact.at ? "Hora del dato: " + when(fact.at) + " " : "Sin hora guardada "));
+          fact.at ? ztT("Hora del dato: ") + when(fact.at) + " " : ztT("Sin hora guardada ")));
         if (fact.href) { item.appendChild(openLink(fact.link, fact.href, "chat-ref")); }
         rows.appendChild(item);
       });
       panel.appendChild(rows);
       if (how.data_total > how.data.length) {
-        panel.appendChild(el("p", "muted small", "Se muestran " + how.data.length + " de " +
+        panel.appendChild(el("p", "muted small", ztT("Se muestran ") + how.data.length + " de " +
           how.data_total + " datos."));
       }
     } else {
-      panel.appendChild(el("p", "small", "No hay un dato de red guardado detrás."));
+      panel.appendChild(el("p", "small", ztT("No hay un dato de red guardado detrás.")));
     }
     panel.appendChild(el("h5", null, "Pasaje citado"));
     if (how.passage) {
       panel.appendChild(el("blockquote", "chat-how-quote", how.passage.text));
       var source = el("p", "small");
-      source.appendChild(openLink("Abrir el pasaje: " + how.passage.cite,
+      source.appendChild(openLink(ztT("Abrir el pasaje: ") + how.passage.cite,
         withReturn(how.passage.href), "chat-how-cite"));
       panel.appendChild(source);
-      panel.appendChild(el("h5", null, "Aplicabilidad de la guía"));
+      panel.appendChild(el("h5", null, ztT("Aplicabilidad de la guía")));
       panel.appendChild(el("p", "small chat-how-applies", how.passage.applies));
     } else {
       panel.appendChild(el("p", "small chat-how-none", how.passage_note));
     }
     if (how.selection.length) {
-      panel.appendChild(el("h5", null, how.passage ? "Por qué se eligió" : "Qué se buscó"));
+      panel.appendChild(el("h5", null, how.passage ? ztT("Por qué se eligió") : ztT("Qué se buscó")));
       var why = el("ul", "chat-how-why");
       how.selection.forEach(function (text) { why.appendChild(el("li", null, text)); });
       panel.appendChild(why);
     }
     if (how.others.length) {
-      panel.appendChild(el("h5", null, "Otras páginas que coincidieron"));
+      panel.appendChild(el("h5", null, ztT("Otras páginas que coincidieron")));
       var others = el("ul", "chat-how-others");
       how.others.forEach(function (text) { others.appendChild(el("li", null, text)); });
       panel.appendChild(others);
     }
-    panel.appendChild(el("h5", null, "Motor que respondió"));
+    panel.appendChild(el("h5", null, ztT("Motor que respondió")));
     panel.appendChild(el("p", "small chat-how-engine", how.engine.name +
       (how.engine.role ? ". " + how.engine.role : "")));
     parent.appendChild(panel);
@@ -374,16 +374,16 @@
     } else if ((data.filter || data.alert_id) && told.length) {
       var facts = el("ul", "chat-facts");
       told.filter(function (c) {
-        return c.text.indexOf("Alerta #") !== 0 && c.text.indexOf("Trap de ") !== 0;
+        return c.text.indexOf("Alerta #") !== 0 && c.text.indexOf(ztT("Trap de ")) !== 0;
       }).slice(0, 12)
         .forEach(function (c) { facts.appendChild(el("li", null, c.text)); });
       if (facts.children.length) { parent.appendChild(facts); }
     }
     var seeAll = safeHref(data.link);
     if (seeAll) {
-      var all = el("a", "chat-all", data.alert_id ? "Abrir el registro de la alerta #" +
+      var all = el("a", "chat-all", data.alert_id ? ztT("Abrir el registro de la alerta #") +
         data.alert_id : data.filter && data.filter.traps ?
-        "Ver los traps recibidos" : "Ver alertas con este filtro");
+        ztT("Ver los traps recibidos") : ztT("Ver alertas con este filtro"));
       all.href = seeAll;
       parent.appendChild(all);
     }
@@ -405,7 +405,7 @@
         (source.at ? " · " + source.at.slice(0, 19).replace("T", " ") + " UTC" : "") + " ");
       var href = safeHref(source.href);
       if (href) {
-        var link = el("a", "chat-ref", "Abrir " + source.id);
+        var link = el("a", "chat-ref", ztT("Abrir ") + source.id);
         link.href = href;
         ref.appendChild(link);
       }
@@ -417,7 +417,7 @@
     if (claims.length) {  // below the evidence and folded: they must not hide what backs the answer
       var remarks = el("details", "chat-remarks");
       remarks.appendChild(el("summary", null, (report.provider.indexOf("llm:") === 0 ?
-        "Observaciones del modelo" : "Otros hallazgos") + " (" + claims.length + ")"));
+        ztT("Observaciones del modelo") : "Otros hallazgos") + " (" + claims.length + ")"));
       var found = el("ul", "chat-claims");
       claims.forEach(function (claim) {
         var item = el("li", null, claim.text + " ");
@@ -497,7 +497,7 @@
   // token names this button, so clicking twice cannot run twice.
   function confirmButton(area, device, goal, question, forget) {
     var token = newToken();
-    var button = actionButton(area, "Confirmar diagnóstico de " + withIp(device),
+    var button = actionButton(area, ztT("Confirmar diagnóstico de ") + withIp(device),
       "primary chat-confirm", function () {
         if (button.disabled) { return; }
         button.disabled = true;
@@ -508,7 +508,7 @@
   }
   function notYet(area, goal) {
     area.appendChild(el("p", "small chat-goal", goal === "cpu" ?
-      "Se pide leer la CPU actual (solo lectura)." : "Se pide un diagnóstico (solo lectura)."));
+      ztT("Se pide leer la CPU actual (solo lectura).") : ztT("Se pide un diagnóstico (solo lectura).")));
   }
   // a live diagnosis was asked for: nothing ran. One device: its button. Several or another one:
   // choose it first.
@@ -516,22 +516,22 @@
     var found = data.proposal;
     var area = byId("chat-needs");
     var selected = found.selected;
-    area.replaceChildren(el("p", "chat-conflict-title", "Todavía no se abrió ninguna conexión."));
+    area.replaceChildren(el("p", "chat-conflict-title", ztT("Todavía no se abrió ninguna conexión.")));
     notYet(area, found.goal);
     var same = found.candidates.length === 1 && !found.unknown.length &&
       (!selected || selected.id === found.candidates[0].id);
     if (!same) {
       area.appendChild(el("p", "chat-conflict-selected", "Seleccionado: " + (selected ?
         deviceWords(selected) : found.selected_context ?
-        found.selected_context + " (sin equipo)" : "ningún equipo") +
+        found.selected_context + ztT(" (sin equipo)") : ztT("ningún equipo")) +
         (selected && found.selected_context ? " (" + found.selected_context + ")" : "")));
       var asked = found.candidates.map(deviceWords).concat(found.unknown.map(function (word) {
-        return "«" + word + "» (no se reconoce como un equipo de su inventario)";
+        return ztT("«") + word + ztT("» (no se reconoce como un equipo de su inventario)");
       }));
       area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
     }
     if (found.denied) {
-      area.appendChild(el("p", "chat-denied", "No puede ejecutarlo: " + found.denied));
+      area.appendChild(el("p", "chat-denied", ztT("No puede ejecutarlo: ") + found.denied));
       actionButton(area, "Cerrar", "linkbtn chat-conflict-cancel", hideNeeds);
       area.hidden = false;
       return;
@@ -540,10 +540,10 @@
       // another device than the one on screen: the context changes first, then it is confirmed
       if (selected && selected.id === device.id) {
         area.replaceChildren(el("p", "chat-conflict-title",
-          "Todavía no se abrió ninguna conexión."));
+          ztT("Todavía no se abrió ninguna conexión.")));
         notYet(area, found.goal);
         confirmButton(area, device, found.goal, body.question);
-        actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", hideNeeds);
+        actionButton(area, ztT("Cancelar"), "linkbtn chat-conflict-cancel", hideNeeds);
         return;
       }
       state.pending = {node_id: device.id, name: device.name, ip: device.ip, goal: found.goal,
@@ -558,11 +558,11 @@
       var offered = found.candidates.length ? found.candidates : selected ? [selected] : [];
       offered.forEach(function (device) {
         actionButton(area, (selected && selected.id === device.id ? "Elegir " :
-          "Cambiar el contexto a ") + withIp(device), "chat-conflict-change",
+          ztT("Cambiar el contexto a ")) + withIp(device), "chat-conflict-change",
           function () { choose(device); });
       });
     }
-    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", hideNeeds);
+    actionButton(area, ztT("Cancelar"), "linkbtn chat-conflict-cancel", hideNeeds);
     area.hidden = false;
   }
   // a question whose device or alarm is unclear: nothing ran, the operator writes it again
@@ -570,22 +570,22 @@
     var found = data.conflict;
     var area = byId("chat-needs");
     area.replaceChildren(el("p", "chat-conflict-title", (found.kind === "history" ?
-      "No está claro sobre qué equipo o alarma pregunta." :
-      "El equipo escrito no es el seleccionado o no es único.") +
-      " No se abrió ninguna conexión."));
+      ztT("No está claro sobre qué equipo o alarma pregunta.") :
+      ztT("El equipo escrito no es el seleccionado o no es único.")) +
+      ztT(" No se abrió ninguna conexión.")));
     area.appendChild(el("p", "chat-conflict-selected", "Seleccionado: " + (found.selected ?
       deviceWords(found.selected) : found.selected_context ?
-      found.selected_context + " (sin equipo)" : "ningún equipo")));
+      found.selected_context + ztT(" (sin equipo)") : ztT("ningún equipo"))));
     var asked = found.requested.map(deviceWords).concat(found.unknown.map(function (word) {
-      return word.indexOf("alarma #") === 0 ? word + " (no existe)" :
-        "«" + word + "» (no se reconoce)";
+      return word.indexOf("alarma #") === 0 ? word + ztT(" (no existe)") :
+        ztT("«") + word + ztT("» (no se reconoce)");
     }));
     if (asked.length) {
       area.appendChild(el("p", "chat-conflict-requested", "Pedido: " + asked.join("; ")));
     }
     if (found.why) { area.appendChild(el("p", "chat-conflict-why", found.why)); }
-    area.appendChild(el("p", "small chat-conflict-precise", "Precise la pregunta: nombre " +
-      "completo o IP de cada equipo, o el número de una alarma con #."));
+    area.appendChild(el("p", "small chat-conflict-precise", ztT("Precise la pregunta: nombre ") +
+      ztT("completo o IP de cada equipo, o el número de una alarma con #.")));
     actionButton(area, "Cerrar", "linkbtn chat-conflict-cancel", hideNeeds);
     area.hidden = false;
   }
@@ -594,28 +594,28 @@
     if (!pending || String(pending.node_id) !== box.getAttribute("data-node-id")) { return; }
     var area = byId("chat-needs");
     area.replaceChildren(el("p", "chat-conflict-title", "Contexto cambiado a " +
-      deviceWords(pending) + ". Todavía no se abrió ninguna conexión."));
+      deviceWords(pending) + ztT(". Todavía no se abrió ninguna conexión.")));
     notYet(area, pending.goal);
-    area.appendChild(el("p", "small", "Usted escribió: «" + pending.question + "»."));
+    area.appendChild(el("p", "small", ztT("Usted escribió: «") + pending.question + ztT("».")));
     function forget() { delete state.pending; state.draft = ""; byId("chat-question").value = "";
       save(); }
     confirmButton(area, {id: pending.node_id, name: pending.name, ip: pending.ip}, pending.goal,
       pending.question, forget);
-    actionButton(area, "Cancelar", "linkbtn chat-conflict-cancel", function () {
+    actionButton(area, ztT("Cancelar"), "linkbtn chat-conflict-cancel", function () {
       forget(); hideNeeds(); });
     area.hidden = false;
   }
 
   function paintNeeds(body, data) {
     var area = byId("chat-needs");
-    area.replaceChildren(el("p", "small", "Para responder falta un dato:"));
+    area.replaceChildren(el("p", "small", ztT("Para responder falta un dato:")));
     var inputs = [];
     var search = document.getElementById("node-search");
     // a long list of devices is searched, not scrolled: the question stays written
     if (explained() && search && data.needs.length === 1 && data.needs[0].field === "node_id" &&
         data.needs[0].options.length > 10) {
       area.appendChild(el("p", "small", data.needs[0].why));
-      var find = el("button", "primary", "Buscar el equipo");
+      var find = el("button", "primary", ztT("Buscar el equipo"));
       find.type = "button";
       find.addEventListener("click", function () { search.focus(); });
       area.appendChild(find);
@@ -630,7 +630,7 @@
           var input = el("input");
           input.type = "text";
           input.maxLength = 15;
-          input.placeholder = name === "ospf_origin" ? "Origen" : "Destino";
+          input.placeholder = name === "ospf_origin" ? ztT("Origen") : ztT("Destino");
           input.setAttribute("aria-label", input.placeholder + " OSPF");
           label.appendChild(input);
           inputs.push([name, input]);
@@ -638,7 +638,7 @@
       } else {
         var select = el("select");
         select.id = "chat-need-" + need.field;
-        select.appendChild(el("option", null, "Elija…"));
+        select.appendChild(el("option", null, ztT("Elija…")));
         select.firstChild.value = "";
         need.options.forEach(function (option) {
           var entry = el("option", null, option.label);
@@ -650,7 +650,7 @@
       }
       area.appendChild(label);
     });
-    var go = el("button", "primary", "Responder con este dato");
+    var go = el("button", "primary", ztT("Responder con este dato"));
     go.type = "button";
     go.addEventListener("click", function () {
       var next = Object.assign({}, body);
@@ -674,7 +674,7 @@
   function send(body, url, asked) {
     var current = box;
     busy(true, url ? "Diagnosticando; puede tardar…" :
-      body.mode === "agent" ? "Consultando al modelo; puede tardar…" : "Consultando…");
+      body.mode === "agent" ? ztT("Consultando al modelo; puede tardar…") : "Consultando…");
     window.fetch(url || "/api/v1/ai/chat", {
       method: "POST",
       credentials: "same-origin",
@@ -684,7 +684,7 @@
       return response.json().catch(function () { return {}; }).then(function (data) {
         if (!response.ok || !data.status) {
           throw new Error(typeof data.detail === "string" ? data.detail :
-            "No se pudo responder (" + response.status + "). Recargue e intente de nuevo.");
+            ztT("No se pudo responder (") + response.status + ztT("). Recargue e intente de nuevo."));
         }
         return data;
       });

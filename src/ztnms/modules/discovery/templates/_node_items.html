@@ -1,16 +1,16 @@
 <div class="node-items" id="items-{{ category }}">
   <form class="small" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor/items" hx-target="#items-{{ category }}" hx-swap="outerHTML" hx-trigger="submit">
     <input type="hidden" name="category" value="{{ category }}">
-    <label>Filtrar <input name="q" value="{{ q }}" placeholder="métrica o nombre"></label> <button type="submit">Filtrar</button>
-    <span class="muted">{{ total }} ítems · la casilla activa o desactiva al instante; ★ = recomendado.</span>
+    <label>{% trans trimmed %}Filtrar{% endtrans %} <input name="q" value="{{ q }}" placeholder="{{ _("métrica o nombre") }}"></label> <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
+    {% trans trimmed %}<span class="muted">{{ total }} ítems · la casilla activa o desactiva al instante; ★ = recomendado.</span>{% endtrans %}
   </form>
   {% if rows %}
   <table class="table compact">
-    <thead><tr><th>Ítem</th><th>Nombre</th><th>★</th><th>Origen</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Ítem{% endtrans %}</th><th>{% trans trimmed %}Nombre{% endtrans %}</th><th>★</th><th>{% trans trimmed %}Origen{% endtrans %}</th></tr></thead>
     <tbody>{% for r in rows %}{% include "discovery/_node_item_row.html" %}{% endfor %}</tbody>
   </table>
-  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
-    {% if page > 1 %}<a href="#" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor/items?category={{ category }}&amp;q={{ q | urlencode }}&amp;page={{ page - 1 }}" hx-target="#items-{{ category }}" hx-swap="outerHTML">anterior</a>{% endif %}
-    {% if page < pages %}<a href="#" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor/items?category={{ category }}&amp;q={{ q | urlencode }}&amp;page={{ page + 1 }}" hx-target="#items-{{ category }}" hx-swap="outerHTML">siguiente</a>{% endif %}</p>{% endif %}
-  {% else %}<p class="muted small">Este nodo no tiene ítems en esta categoría.</p>{% endif %}
+  {% if pages > 1 %}<p class="small">{% trans trimmed %}Página {{ page }} de {{ pages }}{% endtrans %}
+    {% if page > 1 %}<a href="#" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor/items?category={{ category }}&amp;q={{ q | urlencode }}&amp;page={{ page - 1 }}" hx-target="#items-{{ category }}" hx-swap="outerHTML">{% trans trimmed %}anterior{% endtrans %}</a>{% endif %}
+    {% if page < pages %}<a href="#" hx-get="/m/discovery/fragments/node/{{ node.id }}/monitor/items?category={{ category }}&amp;q={{ q | urlencode }}&amp;page={{ page + 1 }}" hx-target="#items-{{ category }}" hx-swap="outerHTML">{% trans trimmed %}siguiente{% endtrans %}</a>{% endif %}</p>{% endif %}
+  {% else %}<p class="muted small">{% trans trimmed %}Este nodo no tiene ítems en esta categoría.{% endtrans %}</p>{% endif %}
 </div>

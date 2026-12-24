@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Ingresar{% endblock %}
+{% block title %}{% trans trimmed %}Ingresar{% endtrans %}{% endblock %}
 {% block content %}
 <section class="card login">
   <h1>zt-nms</h1>
-  <p class="muted">Ingrese con su usuario local.</p>
+  <p class="muted">{% trans trimmed %}Ingrese con su usuario local.{% endtrans %}</p>
   {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="/login" class="form">
     <input type="hidden" name="login_csrf" value="{{ login_csrf }}">
     <input type="hidden" name="next" value="{{ next }}">
-    <label>Usuario <input name="username" autocomplete="username" required autofocus maxlength="64"></label>
-    <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
-    <button type="submit" class="primary">Ingresar</button>
+    <label>{% trans trimmed %}Usuario{% endtrans %} <input name="username" autocomplete="username" required autofocus maxlength="64"></label>
+    <label>{% trans trimmed %}Contraseña{% endtrans %} <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="primary">{% trans trimmed %}Ingresar{% endtrans %}</button>
   </form>
 </section>
 {% endblock %}

@@ -14,6 +14,7 @@ import json
 from datetime import datetime
 from typing import Any, Protocol
 
+from ztnms import i18n
 from ztnms.modules.ai import engine, grounding, safety, tools
 from ztnms.modules.ai.inference import Backend, InferenceError
 from ztnms.modules.ai.mcp import McpServer
@@ -48,8 +49,9 @@ SYSTEM = (
 )
 FINAL = (
     "Redacta ahora la respuesta final como JSON con el esquema indicado. 'claims': afirmaciones "
-    "breves en español, cada una con kind (observed si viene de una lectura guardada de zt-nms, "
-    "inferred si la deduces de varias, unknown si no hay dato), confidence y los ids de evidencia "
+    "breves en español (o en el idioma que se indique al final), cada una con kind (observed si "
+    "viene de una lectura guardada de zt-nms, inferred si la deduces de varias, unknown si no hay "
+    "dato), confidence y los ids de evidencia "
     "que la respaldan en 'refs'. 'missing': lo que no pudiste establecer. Si no hay evidencia, "
     "devuelve claims vacío y explica en 'missing'."
 )
@@ -184,7 +186,7 @@ async def run_agent(
     if node_id:
         user += f"\n(El operador seleccionó el nodo con id {node_id}.)"
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM},
+        {"role": "system", "content": SYSTEM + i18n.model_language_directive()},
         {"role": "user", "content": user},
     ]
     evidence: dict[str, Evidence] = {}
@@ -235,7 +237,7 @@ async def run_agent(
             messages.append(
                 {"role": "tool", "tool_name": call.name, "content": _for_model(payload)}
             )
-    messages.append({"role": "user", "content": FINAL})
+    messages.append({"role": "user", "content": FINAL + i18n.model_language_directive()})
     final = await backend.chat(messages, schema=ANSWER_SCHEMA, max_tokens=ANSWER_TOKENS)
     try:
         answer = json.loads(final.content)

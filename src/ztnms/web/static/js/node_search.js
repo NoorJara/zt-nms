@@ -40,11 +40,11 @@
       list.appendChild(option);
     });
     if (!data.nodes.length) {
-      status.textContent = "Ningún equipo coincide con «" + input.value.trim() + "».";
+      status.textContent = ztT("Ningún equipo coincide con «") + input.value.trim() + ztT("».");
       return;
     }
     status.textContent = data.total > data.nodes.length ?
-      "Se muestran " + data.nodes.length + " de " + data.total + ": escriba más para acotar." :
+      ztT("Se muestran ") + data.nodes.length + " de " + data.total + ztT(": escriba más para acotar.") :
       data.total + (data.total === 1 ? " equipo coincide." : " equipos coinciden.");
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
@@ -61,7 +61,7 @@
       .catch(function (error) {
         if (turn !== asked) { return; }
         close();
-        status.textContent = "No se pudo buscar (" + error.message + "). Recargue la página.";
+        status.textContent = ztT("No se pudo buscar (") + error.message + ztT("). Recargue la página.");
       });
   }
   input.addEventListener("input", function () {

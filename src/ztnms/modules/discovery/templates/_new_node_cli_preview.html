@@ -1,15 +1,14 @@
 {% set origins = {'node': 'selección del nodo', 'site': 'sitio', 'default': 'configuración predeterminada', 'protocol': 'predeterminado del protocolo'} %}
 {% if not method %}
-No hay un método CLI heredado. Seleccione SSH o Telnet para configurar acceso.
+{% trans trimmed %}No hay un método CLI heredado. Seleccione SSH o Telnet para configurar acceso.{% endtrans %}
 {% elif method == 'none' %}
-Sin acceso CLI ({{ origins[method_source] }}). El discovery por SNMP continúa.
+{% trans trimmed method_source=origins[method_source] %}Sin acceso CLI ({{ method_source }}). El discovery por SNMP continúa.{% endtrans %}
 {% else %}
-Método: <strong>{{ method | upper }}</strong> ({{ origins[method_source] }}).
-Puerto efectivo: <strong>{{ port }}</strong> ({{ origins[port_source] }}).
+{% trans trimmed method=method | upper, method_source=origins[method_source], port_source=origins[port_source] %}Método: <strong>{{ method }}</strong> ({{ method_source }}). Puerto efectivo: <strong>{{ port }}</strong> ({{ port_source }}).{% endtrans %}
 {% if credentials %}
-Credenciales efectivas ({{ origins[credential_source] }}):
+{% trans trimmed credential_source=origins[credential_source] %}Credenciales efectivas ({{ credential_source }}):{% endtrans %}
 {% for credential in credentials %}{{ credential.name }}{{ ' → ' if not loop.last }}{% endfor %}.
 {% else %}
-No hay credenciales disponibles. Elija o cree una credencial para autenticar.
+{% trans trimmed %}No hay credenciales disponibles. Elija o cree una credencial para autenticar.{% endtrans %}
 {% endif %}
 {% endif %}

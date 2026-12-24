@@ -33,6 +33,7 @@ from ztnms.web.deps import (
     PasswordChangeRequiredError,
     Viewer,
     current_session,
+    save_user_language,
 )
 from ztnms.web.state import CORE_PERMISSIONS, WebState
 
@@ -93,9 +94,19 @@ def build_templates(modules: LoadedModules) -> Jinja2Templates:
 def _jinja_env(loader: Any) -> Any:
     from jinja2 import Environment, select_autoescape
 
+    from ztnms import i18n
+
     env = Environment(
-        loader=loader, autoescape=select_autoescape(["html", "xml"]), auto_reload=False
+        loader=loader,
+        autoescape=select_autoescape(["html", "xml"]),
+        auto_reload=False,
+        extensions=["jinja2.ext.i18n"],
+        finalize=i18n.finalize,
     )
+    env.install_gettext_callables(i18n.gettext, i18n.ngettext, newstyle=True)  # type: ignore[attr-defined]
+    i18n.install_jinja(env)
+    env.globals["current_language"] = i18n.current_language
+    env.globals["language_choices"] = i18n.language_choices
     env.globals["asset_v"] = _asset_version()
     from ztnms.core import expected
 
@@ -340,6 +351,50 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
         return get_swagger_ui_html(openapi_url="/api/openapi.json", title="zt-nms")
 
     @app.middleware("http")
+    async def language_mw(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        from ztnms import i18n
+
+        token = i18n.set_language(
+            i18n.negotiate(
+                request.cookies.get(i18n.LANGUAGE_COOKIE), request.headers.get("accept-language")
+            )
+        )
+        try:
+            return await call_next(request)
+        finally:
+            i18n.reset_language(token)
+
+    @app.get("/ui/i18n.js", include_in_schema=False)
+    async def script_catalog() -> Response:
+        import json
+
+        from ztnms import i18n
+
+        body = (
+            "window.ztI18n=" + json.dumps(i18n.js_catalog(), ensure_ascii=False) + ";"
+            "window.ztT=function(s){return window.ztI18n[s]||s;};"
+        )
+        return Response(
+            body.replace("</", "<\\/"),
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache", "Vary": "Cookie, Accept-Language"},
+        )
+
+    @app.get("/ui/language", include_in_schema=False)
+    async def choose_language(request: Request, lang: str = "", next: str = "/") -> Response:
+        from ztnms import i18n
+
+        response = RedirectResponse(i18n.safe_next(next), status_code=303)
+        if lang in i18n.available_languages():
+            response.set_cookie(
+                i18n.LANGUAGE_COOKIE, lang, max_age=365 * 24 * 3600, samesite="lax", path="/"
+            )
+            await save_user_language(request, lang)  # a signed-in user keeps it in every browser
+        return response
+
+    @app.middleware("http")
     async def headers_mw(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
@@ -365,8 +420,11 @@ def create_app(settings: Settings | None = None, modules: LoadedModules | None =
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> Response:
         if request.url.path.startswith("/api/") or request.headers.get("HX-Request"):
+            from ztnms import i18n
+
+            detail = i18n.translate_text(exc.detail) if isinstance(exc.detail, str) else exc.detail
             return JSONResponse(
-                {"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers
+                {"detail": detail}, status_code=exc.status_code, headers=exc.headers
             )
         info = getattr(request.state, "session_info", None)
         return render(

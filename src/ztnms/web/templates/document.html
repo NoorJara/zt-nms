@@ -1,43 +1,43 @@
 {% extends "base.html" %}
-{% block title %}{{ doc.title }} · Documentos{% endblock %}
+{% block title %}{% trans trimmed title=doc.title %}{{ title }} · Documentos{% endtrans %}{% endblock %}
 {% block content %}
-<p class="small"><a href="/documents">Documentos</a></p>
+<p class="small"><a href="/documents">{% trans trimmed %}Documentos{% endtrans %}</a></p>
 <h1>{{ doc.title }}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if request.query_params.get('saved') %}<p class="alert ok">Metadatos guardados.</p>{% endif %}
+{% if request.query_params.get('saved') %}<p class="alert ok">{% trans trimmed %}Metadatos guardados.{% endtrans %}</p>{% endif %}
 <section class="card">
   <dl class="kv">
-    <dt>Archivo</dt><dd>{{ doc.filename }} · {{ (doc.size_bytes / 1024) | round(1) }} KB · <a href="/documents/{{ doc.id }}/download">Descargar</a>{% if doc.content_type == 'application/pdf' %} · <a href="/documents/{{ doc.id }}/view" target="_blank" rel="noopener">Ver PDF</a>{% endif %}</dd>
-    <dt>Texto</dt><dd>{% set d = doc %}{% include "_doc_status.html" %}{% if doc.extract_error %} <span class="small">{{ doc.extract_error }}</span>{% endif %}
-      {% if doc.extracted_at %}<span class="muted small"> · extraído {{ doc.extracted_at.strftime('%Y-%m-%d %H:%M') }} UTC · idioma {{ languages.get(doc.language, doc.language) }}</span>{% endif %}</dd>
+    <dt>{% trans trimmed %}Archivo{% endtrans %}</dt><dd>{% trans trimmed filename=doc.filename, size_bytes=(doc.size_bytes / 1024) | round(1) %}{{ filename }} · {{ size_bytes }} KB ·{% endtrans %} <a href="/documents/{{ doc.id }}/download">{% trans trimmed %}Descargar{% endtrans %}</a>{% if doc.content_type == 'application/pdf' %} · <a href="/documents/{{ doc.id }}/view" target="_blank" rel="noopener">{% trans trimmed %}Ver PDF{% endtrans %}</a>{% endif %}</dd>
+    <dt>{% trans trimmed %}Texto{% endtrans %}</dt><dd>{% set d = doc %}{% include "_doc_status.html" %}{% if doc.extract_error %} <span class="small">{{ doc.extract_error }}</span>{% endif %}
+      {% if doc.extracted_at %}<span class="muted small"> {% trans trimmed m=doc.extracted_at.strftime('%Y-%m-%d %H:%M'), language=languages.get(doc.language, doc.language) %}· extraído {{ m }} UTC · idioma {{ language }}{% endtrans %}</span>{% endif %}</dd>
   </dl>
   {% if can_edit %}
   <form method="post" action="/documents/{{ doc.id }}/reprocess" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit">Volver a extraer el texto</button>
+    <button type="submit">{% trans trimmed %}Volver a extraer el texto{% endtrans %}</button>
   </form>
   {% endif %}
 </section>
 {% if can_edit %}
 <section class="card">
-  <h2>Aplica a</h2>
+  <h2>{% trans trimmed %}Aplica a{% endtrans %}</h2>
   <form method="post" action="/documents/{{ doc.id }}/metadata" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Título <input name="title" maxlength="200" value="{{ doc.title }}"></label>
-    <label>Etiquetas <input name="tags" maxlength="400" value="{{ doc.tags | join(', ') }}"></label>
+    <label>{% trans trimmed %}Título{% endtrans %} <input name="title" maxlength="200" value="{{ doc.title }}"></label>
+    <label>{% trans trimmed %}Etiquetas{% endtrans %} <input name="tags" maxlength="400" value="{{ doc.tags | join(', ') }}"></label>
     {% include "_doc_meta_fields.html" %}
-    <button type="submit" class="primary">Guardar</button>
+    <button type="submit" class="primary">{% trans trimmed %}Guardar{% endtrans %}</button>
   </form>
 </section>
 {% else %}
 <section class="card"><dl class="kv">
-  <dt>Aplica a</dt><dd>{{ [doc.vendor, doc.family, doc.model, doc.sw_version] | select | join(' · ') or '—' }}</dd>
-  <dt>Tipo</dt><dd>{{ doc_types.get(doc.doc_type, doc.doc_type) }}</dd>
+  <dt>{% trans trimmed %}Aplica a{% endtrans %}</dt><dd>{{ [doc.vendor, doc.family, doc.model, doc.sw_version] | select | join(' · ') or '—' }}</dd>
+  <dt>{% trans trimmed %}Tipo{% endtrans %}</dt><dd>{{ doc_types.get(doc.doc_type, doc.doc_type) }}</dd>
 </dl></section>
 {% endif %}
 {% if pages %}
 <section class="card table-wrap">
-  <h2>Páginas ({{ pages | length }})</h2>
+  <h2>{% trans trimmed pages=pages | length %}Páginas ({{ pages }}){% endtrans %}</h2>
   <table class="table"><tbody>{% for p in pages %}
     <tr><td class="nowrap"><a href="/documents/{{ doc.id }}/pages/{{ p[0] }}">{{ 'Pág.' if doc.filename.lower().endswith(('.pdf', '.docx', '.odt')) else 'Sección' }} {{ p[0] }}</a>{% if p[1] %} <span class="muted small">({{ p[1] }})</span>{% endif %}{% if p[2] %} <span class="status small">OCR</span>{% endif %}</td>
       <td class="small">{% if p[4] %}<strong>{{ p[4] }}</strong><br>{% endif %}<span class="muted">{{ p[3] }}…</span></td></tr>

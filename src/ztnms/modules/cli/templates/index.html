@@ -1,17 +1,16 @@
 {% extends "base.html" %}
 {% block title %}CLI{% endblock %}
 {% block content %}
-<h1>CLI de solo lectura</h1>
-<p class="muted">Elija un nodo para abrir su consola: solo comandos <code>display</code>/<code>show</code> de la lista permitida de su perfil, cada
-ejecución auditada. {% if can_manage %}<a href="/m/cli/credentials">Credenciales</a> · <a href="/m/cli/hostkeys">Identidad SSH de los equipos</a>{% endif %}</p>
+<h1>{% trans trimmed %}CLI de solo lectura{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Elija un nodo para abrir su consola: solo comandos <code>display</code>/<code>show</code> de la lista permitida de su perfil, cada ejecución auditada.{% endtrans %} {% if can_manage %}<a href="/m/cli/credentials">{% trans trimmed %}Credenciales{% endtrans %}</a> {% trans trimmed %}· <a href="/m/cli/hostkeys">Identidad SSH de los equipos</a>{% endtrans %}{% endif %}</p>
 <form method="get" class="row">
-  <label>Buscar <input name="q" value="{{ q }}" placeholder="nodo, IP o sitio"></label>
-  <button type="submit">Filtrar</button>
+  <label>{% trans trimmed %}Buscar{% endtrans %} <input name="q" value="{{ q }}" placeholder="{{ _("nodo, IP o sitio") }}"></label>
+  <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
 </form>
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>Sitio</th><th>Nodo</th><th>IP</th><th>Vendor</th><th>CLI</th><th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>IP</th><th>{% trans trimmed %}Vendor{% endtrans %}</th><th>CLI</th><th></th></tr></thead>
     <tbody>
     {% for n, site in rows %}
     <tr>
@@ -20,12 +19,12 @@ ejecución auditada. {% if can_manage %}<a href="/m/cli/credentials">Credenciale
       <td>{{ n.mgmt_ip }}</td>
       <td>{{ n.vendor or '—' }}</td>
       {% set s = states[n.id] %}
-      <td class="nb"><a href="/m/cli/nodes/{{ n.id }}" title="{{ s.why }}"><span class="lv {{ {'ready': 'lv-ok', 'changed': 'lv-down', 'none': 'lv-down', 'untried': 'lv-na', 'nocmd': 'lv-na', 'consent': 'lv-warn'}.get(s.code, 'lv-warn') }}">{{ s.label }}</span></a>{% if n.cli_method == 'telnet' %} <span class="badge-err">texto plano</span>{% endif %}</td>
-      <td><a href="/m/cli/nodes/{{ n.id }}">Abrir consola</a></td>
+      <td class="nb"><a href="/m/cli/nodes/{{ n.id }}" title="{{ s.why }}"><span class="lv {{ {'ready': 'lv-ok', 'changed': 'lv-down', 'none': 'lv-down', 'untried': 'lv-na', 'nocmd': 'lv-na', 'consent': 'lv-warn'}.get(s.code, 'lv-warn') }}">{{ s.label }}</span></a>{% if n.cli_method == 'telnet' %} {% trans trimmed %}<span class="badge-err">texto plano</span>{% endtrans %}{% endif %}</td>
+      <td><a href="/m/cli/nodes/{{ n.id }}">{% trans trimmed %}Abrir consola{% endtrans %}</a></td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="muted">Ningún nodo coincide.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Ningún nodo coincide.{% endtrans %}</p>{% endif %}
 </section>
 {% endblock %}

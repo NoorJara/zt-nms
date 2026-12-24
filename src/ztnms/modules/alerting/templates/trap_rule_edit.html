@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Regla de trap{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed %}Regla de trap{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/trap_rule.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>{{ 'Regla de trap' if rule else 'Nueva regla de trap' }}</h1>
@@ -8,7 +8,7 @@
 {% if saved %}<p class="alert ok">Guardado.</p>{% endif %}
 {% if rule %}
 <p>Estado: <span class="lv {{ 'lv-ok' if rule.enabled else 'lv-na' }}" id="rule-state">{{ 'activa' if rule.enabled else 'inactiva' }}</span>
-  {% if rule.enabled %}<span class="small muted">activada por {{ rule.activated_by }} el {{ rule.activated_at.strftime('%Y-%m-%d %H:%M') }} UTC</span>{% endif %}</p>
+  {% if rule.enabled %}<span class="small muted">{% trans trimmed activated_by=rule.activated_by, m=rule.activated_at.strftime('%Y-%m-%d %H:%M') %}activada por {{ activated_by }} el {{ m }} UTC{% endtrans %}</span>{% endif %}</p>
 {% if can_edit %}
 <div class="rule-actions">
   <form method="post" action="/m/alerting/trap-rules/{{ rule.id }}/{{ 'deactivate' if rule.enabled else 'activate' }}" class="inline">
@@ -16,85 +16,85 @@
     <button type="submit" class="{{ '' if rule.enabled else 'primary' }}" id="rule-switch">{{ 'Desactivar' if rule.enabled else 'Activar la regla' }}</button>
   </form>
   {% if not rule.enabled %}<form method="post" action="/m/alerting/trap-rules/{{ rule.id }}/delete" class="inline">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Borrar</button></form>{% endif %}
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">{% trans trimmed %}Borrar{% endtrans %}</button></form>{% endif %}
 </div>
 {% endif %}
 {% endif %}
-{% if errors %}<div class="alert err" role="alert"><strong>Revise la regla:</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
-{% if words %}<section class="card" id="rule-words"><h2>Qué disparará</h2><ul>{% for line in words %}<li>{{ line }}</li>{% endfor %}</ul></section>{% endif %}
+{% if errors %}<div class="alert err" role="alert"><strong>{% trans trimmed %}Revise la regla:{% endtrans %}</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if words %}<section class="card" id="rule-words"><h2>{% trans trimmed %}Qué disparará{% endtrans %}</h2><ul>{% for line in words %}<li>{{ line }}</li>{% endfor %}</ul></section>{% endif %}
 {% if preview %}
 {% set r = preview.result %}
 <section class="card" id="rule-preview" aria-live="polite">
-  <h2>Vista previa sobre los traps guardados ({{ preview.days }} días)</h2>
+  <h2>{% trans trimmed days=preview.days %}Vista previa sobre los traps guardados ({{ days }} días){% endtrans %}</h2>
   <p class="rule-verdict"><strong>{{ r.verdict }}</strong></p>
-  <p class="small">Traps de ese tipo revisados: {{ r.considered }} · coincidencias que cuentan: <strong>{{ r.matched }}</strong> · alarmas que se habrían generado: <strong>{{ r.alarms }}</strong>{% if r.recovered %} · recuperaciones: {{ r.recovered }}{% endif %}{% if r.below %} · bajo el umbral numérico: {{ r.below }}{% endif %}{% if r.incomplete %} · incompletos: {{ r.incomplete | length }}{% endif %}</p>
-  {% if preview.missing_fields %}<p class="ai-warn">Faltan campos requeridos en algunos traps: {{ preview.missing_fields | join(', ') }}. Esos traps no cuentan.</p>{% endif %}
-  {% if preview.summarised %}<p class="muted small">Hubo {{ preview.summarised }} repeticiones idénticas que el receptor resumió antes de que una regla las vigilara: la vista previa no puede contarlas una por una.</p>{% endif %}
+  <p class="small">{% trans trimmed considered=r.considered, matched=r.matched, alarms=r.alarms %}Traps de ese tipo revisados: {{ considered }} · coincidencias que cuentan: <strong>{{ matched }}</strong> · alarmas que se habrían generado: <strong>{{ alarms }}</strong>{% endtrans %}{% if r.recovered %} {% trans trimmed recovered=r.recovered %}· recuperaciones: {{ recovered }}{% endtrans %}{% endif %}{% if r.below %} {% trans trimmed below=r.below %}· bajo el umbral numérico: {{ below }}{% endtrans %}{% endif %}{% if r.incomplete %} {% trans trimmed incomplete=r.incomplete | length %}· incompletos: {{ incomplete }}{% endtrans %}{% endif %}</p>
+  {% if preview.missing_fields %}<p class="ai-warn">{% trans trimmed missing_fields=preview.missing_fields | join(', ') %}Faltan campos requeridos en algunos traps: {{ missing_fields }}. Esos traps no cuentan.{% endtrans %}</p>{% endif %}
+  {% if preview.summarised %}<p class="muted small">{% trans trimmed summarised=preview.summarised %}Hubo {{ summarised }} repeticiones idénticas que el receptor resumió antes de que una regla las vigilara: la vista previa no puede contarlas una por una.{% endtrans %}</p>{% endif %}
   {% if preview.groups %}
   <div class="table-wrap fit"><table class="table fit" id="preview-groups">
-    <thead><tr><th>Equipo</th><th>Incidencia</th><th>Coincidencias</th><th>Máximo en la ventana</th><th>Alarmas</th></tr></thead>
-    <tbody>{% for g in preview.groups %}<tr><td data-label="Equipo">{{ g.label }}</td><td data-label="Incidencia">{% for k, v in g.values.items() %}{{ k }} = {{ v }}{% if not loop.last %} · {% endif %}{% else %}por equipo{% endfor %}</td><td data-label="Coincidencias">{{ g.matches }}</td><td data-label="Máximo en la ventana">{{ g.best_in_window }}</td><td data-label="Alarmas">{{ g.alarms }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th>{% trans trimmed %}Equipo{% endtrans %}</th><th>{% trans trimmed %}Incidencia{% endtrans %}</th><th>{% trans trimmed %}Coincidencias{% endtrans %}</th><th>{% trans trimmed %}Máximo en la ventana{% endtrans %}</th><th>{% trans trimmed %}Alarmas{% endtrans %}</th></tr></thead>
+    <tbody>{% for g in preview.groups %}<tr><td data-label="{{ _("Equipo") }}">{{ g.label }}</td><td data-label="{{ _("Incidencia") }}">{% for k, v in g.values.items() %}{{ k }} = {{ v }}{% if not loop.last %} · {% endif %}{% else %}{% trans trimmed %}por equipo{% endtrans %}{% endfor %}</td><td data-label="{{ _("Coincidencias") }}">{{ g.matches }}</td><td data-label="{{ _("Máximo en la ventana") }}">{{ g.best_in_window }}</td><td data-label="{{ _("Alarmas") }}">{{ g.alarms }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <p class="small"><strong>Ejemplos:</strong></p>
   <ul class="small">{% for e in preview.examples %}<li><a href="/m/alerting/traps/event?id={{ e.id }}&amp;at={{ e.at.isoformat() | urlencode }}">{{ e.at.strftime('%m-%d %H:%M:%S') }} · {{ e.label }}</a></li>{% endfor %}</ul>
   {% endif %}
-  <p class="muted small">La vista previa no crea fallas ni envía avisos.</p>
+  <p class="muted small">{% trans trimmed %}La vista previa no crea fallas ni envía avisos.{% endtrans %}</p>
 </section>
 {% endif %}
 <form method="post" action="{{ '/m/alerting/trap-rules/%d' % rule.id if rule else '/m/alerting/trap-rules' }}" id="trap-rule-form" class="trap-rule-form">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   {% if rule %}<input type="hidden" name="rule_id" value="{{ rule.id }}">{% endif %}
-  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>La falla</legend>
+  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>{% trans trimmed %}La falla{% endtrans %}</legend>
     <div class="rule-grid">
-      <label>Nombre de la falla <input name="name" maxlength="120" required value="{{ f.name }}"></label>
-      <label>Tipo (para preguntar por él, p. ej. MAC flapping) <input name="family" maxlength="60" value="{{ f.family }}"></label>
-      <label>Severidad <select name="severity">{% for key in ['critical', 'warning', 'info'] %}<option value="{{ key }}"{% if f.severity == key %} selected{% endif %}>{{ {'critical': 'crítica', 'warning': 'aviso', 'info': 'informativa'}[key] }}</option>{% endfor %}</select></label>
-      <label>OID de la notificación <input name="trap_oid" maxlength="255" required inputmode="decimal" value="{{ f.trap_oid }}" placeholder="1.3.6.1…">{% if meaning.symbol %}<span class="muted small" id="rule-trap-symbol">{{ meaning.symbol }}</span>{% endif %}</label>
-      <label>Alcance <select name="scope_kind" id="scope-kind"><option value="global"{% if f.scope_kind == 'global' %} selected{% endif %}>Cualquier equipo</option><option value="site"{% if f.scope_kind == 'site' %} selected{% endif %}>Un sitio</option><option value="node"{% if f.scope_kind == 'node' %} selected{% endif %}>Un equipo</option></select></label>
-      <label data-scope="site">Sitio <select name="scope_site"><option value="">Elija…</option>{% for id, name in sites %}<option value="{{ id }}"{% if f.scope_site == id | string %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-      <label data-scope="node">Equipo <select name="scope_node"><option value="">Elija…</option>{% for id, name in nodes %}<option value="{{ id }}"{% if f.scope_node == id | string %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Nombre de la falla{% endtrans %} <input name="name" maxlength="120" required value="{{ f.name }}"></label>
+      <label>{% trans trimmed %}Tipo (para preguntar por él, p. ej. MAC flapping){% endtrans %} <input name="family" maxlength="60" value="{{ f.family }}"></label>
+      <label>{% trans trimmed %}Severidad{% endtrans %} <select name="severity">{% for key in ['critical', 'warning', 'info'] %}<option value="{{ key }}"{% if f.severity == key %} selected{% endif %}>{{ {'critical': 'crítica', 'warning': 'aviso', 'info': 'informativa'}[key] }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}OID de la notificación{% endtrans %} <input name="trap_oid" maxlength="255" required inputmode="decimal" value="{{ f.trap_oid }}" placeholder="1.3.6.1…">{% if meaning.symbol %}<span class="muted small" id="rule-trap-symbol">{{ meaning.symbol }}</span>{% endif %}</label>
+      <label>{% trans trimmed %}Alcance{% endtrans %} <select name="scope_kind" id="scope-kind"><option value="global"{% if f.scope_kind == 'global' %} selected{% endif %}>{% trans trimmed %}Cualquier equipo{% endtrans %}</option><option value="site"{% if f.scope_kind == 'site' %} selected{% endif %}>{% trans trimmed %}Un sitio{% endtrans %}</option><option value="node"{% if f.scope_kind == 'node' %} selected{% endif %}>{% trans trimmed %}Un equipo{% endtrans %}</option></select></label>
+      <label data-scope="site">{% trans trimmed %}Sitio{% endtrans %} <select name="scope_site"><option value="">{% trans trimmed %}Elija…{% endtrans %}</option>{% for id, name in sites %}<option value="{{ id }}"{% if f.scope_site == id | string %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+      <label data-scope="node">{% trans trimmed %}Equipo{% endtrans %} <select name="scope_node"><option value="">{% trans trimmed %}Elija…{% endtrans %}</option>{% for id, name in nodes %}<option value="{{ id }}"{% if f.scope_node == id | string %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     </div>
   </fieldset>
-  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>Condiciones sobre las variables y campos que identifican la incidencia</legend>
-    <p class="muted small">Elija un operador para exigir una condición. Marque «Agrupar» en los campos que distinguen una incidencia de otra (además del equipo, que siempre distingue). El OID puede ser el de la columna: se compara también con sus instancias.</p>
+  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>{% trans trimmed %}Condiciones sobre las variables y campos que identifican la incidencia{% endtrans %}</legend>
+    <p class="muted small">{% trans trimmed %}Elija un operador para exigir una condición. Marque «Agrupar» en los campos que distinguen una incidencia de otra (además del equipo, que siempre distingue). El OID puede ser el de la columna: se compara también con sus instancias.{% endtrans %}</p>
     {% for i in range(rows) %}
     <div class="rule-row" data-row>
       <label>OID <input name="row_{{ i }}_oid" maxlength="255" inputmode="decimal" value="{{ f.get('row_%d_oid' % i, '') }}">{% if symbols.get(f.get('row_%d_oid' % i, '')) %}<span class="muted small">{{ symbols[f.get('row_%d_oid' % i, '')] }}</span>{% endif %}{% if f.get('row_%d_seen' % i) %}<span class="muted small">recibido: {{ f.get('row_%d_seen' % i) }}</span>{% endif %}</label>
-      <label>Tipo <select name="row_{{ i }}_kind" data-kind>{% for k, word in kinds.items() %}<option value="{{ k }}"{% if f.get('row_%d_kind' % i, 'text') == k %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></label>
-      <label>Condición <select name="row_{{ i }}_op" data-op><option value="">(sin condición)</option>{% for k, word in op_words.items() %}<option value="{{ k }}"{% if f.get('row_%d_op' % i) == k %} selected{% endif %} data-for="{% for kind, ops in operators.items() %}{% if k in ops %}{{ kind }} {% endif %}{% endfor %}">{{ word }}</option>{% endfor %}</select></label>
-      <label>Valor <input name="row_{{ i }}_value" maxlength="200" value="{{ f.get('row_%d_value' % i, '') }}"></label>
-      <label class="check"><input type="checkbox" name="row_{{ i }}_group" value="1"{% if f.get('row_%d_group' % i) %} checked{% endif %}> Agrupar</label>
-      <label>Nombre del campo <input name="row_{{ i }}_label" maxlength="40" value="{{ f.get('row_%d_label' % i, '') }}" placeholder="VLAN, MAC…"></label>
+      <label>{% trans trimmed %}Tipo{% endtrans %} <select name="row_{{ i }}_kind" data-kind>{% for k, word in kinds.items() %}<option value="{{ k }}"{% if f.get('row_%d_kind' % i, 'text') == k %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Condición{% endtrans %} <select name="row_{{ i }}_op" data-op><option value="">{% trans trimmed %}(sin condición){% endtrans %}</option>{% for k, word in op_words.items() %}<option value="{{ k }}"{% if f.get('row_%d_op' % i) == k %} selected{% endif %} data-for="{% for kind, ops in operators.items() %}{% if k in ops %}{{ kind }} {% endif %}{% endfor %}">{{ word }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Valor{% endtrans %} <input name="row_{{ i }}_value" maxlength="200" value="{{ f.get('row_%d_value' % i, '') }}"></label>
+      <label class="check"><input type="checkbox" name="row_{{ i }}_group" value="1"{% if f.get('row_%d_group' % i) %} checked{% endif %}> {% trans trimmed %}Agrupar{% endtrans %}</label>
+      <label>{% trans trimmed %}Nombre del campo{% endtrans %} <input name="row_{{ i }}_label" maxlength="40" value="{{ f.get('row_%d_label' % i, '') }}" placeholder="{{ _("VLAN, MAC…") }}"></label>
     </div>
     {% endfor %}
   </fieldset>
-  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>Umbral: cuándo se abre la falla</legend>
+  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>{% trans trimmed %}Umbral: cuándo se abre la falla{% endtrans %}</legend>
     <div class="rule-grid">
-      <label>Disparar <select name="mode" id="rule-mode"><option value="once"{% if f.mode == 'once' %} selected{% endif %}>Con una sola recepción</option><option value="count"{% if f.mode == 'count' %} selected{% endif %}>Con N ocurrencias en una ventana</option><option value="value"{% if f.mode == 'value' %} selected{% endif %}>Con un valor numérico sobre o bajo un umbral</option></select></label>
-      <label data-mode="count">Ocurrencias (N) <input name="count" type="number" min="2" max="1000" value="{{ f.count }}"></label>
-      <label data-mode="count">Ventana (minutos) <input name="window_min" inputmode="decimal" value="{{ f.window_min }}"></label>
-      <label data-mode="value">Campo numérico (OID) <input name="thr_oid" maxlength="255" value="{{ f.thr_oid }}"></label>
-      <label data-mode="value">Comparación <select name="thr_op">{% for k in ['gt', 'ge', 'lt', 'le'] %}<option value="{{ k }}"{% if f.thr_op == k %} selected{% endif %}>{{ op_words[k] }}</option>{% endfor %}</select></label>
-      <label data-mode="value">Umbral <input name="thr_value" inputmode="decimal" value="{{ f.thr_value }}"></label>
+      <label>{% trans trimmed %}Disparar{% endtrans %} <select name="mode" id="rule-mode"><option value="once"{% if f.mode == 'once' %} selected{% endif %}>{% trans trimmed %}Con una sola recepción{% endtrans %}</option><option value="count"{% if f.mode == 'count' %} selected{% endif %}>{% trans trimmed %}Con N ocurrencias en una ventana{% endtrans %}</option><option value="value"{% if f.mode == 'value' %} selected{% endif %}>{% trans trimmed %}Con un valor numérico sobre o bajo un umbral{% endtrans %}</option></select></label>
+      <label data-mode="count">{% trans trimmed %}Ocurrencias (N){% endtrans %} <input name="count" type="number" min="2" max="1000" value="{{ f.count }}"></label>
+      <label data-mode="count">{% trans trimmed %}Ventana (minutos){% endtrans %} <input name="window_min" inputmode="decimal" value="{{ f.window_min }}"></label>
+      <label data-mode="value">{% trans trimmed %}Campo numérico (OID){% endtrans %} <input name="thr_oid" maxlength="255" value="{{ f.thr_oid }}"></label>
+      <label data-mode="value">{% trans trimmed %}Comparación{% endtrans %} <select name="thr_op">{% for k in ['gt', 'ge', 'lt', 'le'] %}<option value="{{ k }}"{% if f.thr_op == k %} selected{% endif %}>{{ op_words[k] }}</option>{% endfor %}</select></label>
+      <label data-mode="value">{% trans trimmed %}Umbral{% endtrans %} <input name="thr_value" inputmode="decimal" value="{{ f.thr_value }}"></label>
     </div>
   </fieldset>
-  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>Recuperación (opcional)</legend>
-    <p class="muted small">Sin un trap de recuperación la falla se cierra a mano. El silencio no la cierra. El trap de recuperación debe traer los mismos campos de agrupación.</p>
-    <div class="rule-grid"><label>OID del trap de recuperación <input name="recovery_oid" maxlength="255" value="{{ f.recovery_oid }}"></label></div>
+  <fieldset class="card"{% if not can_edit %} disabled{% endif %}><legend>{% trans trimmed %}Recuperación (opcional){% endtrans %}</legend>
+    <p class="muted small">{% trans trimmed %}Sin un trap de recuperación la falla se cierra a mano. El silencio no la cierra. El trap de recuperación debe traer los mismos campos de agrupación.{% endtrans %}</p>
+    <div class="rule-grid"><label>{% trans trimmed %}OID del trap de recuperación{% endtrans %} <input name="recovery_oid" maxlength="255" value="{{ f.recovery_oid }}"></label></div>
     {% for i in range(rec_rows) %}
     <div class="rule-row" data-row>
       <label>OID <input name="rec_{{ i }}_oid" maxlength="255" value="{{ f.get('rec_%d_oid' % i, '') }}"></label>
-      <label>Tipo <select name="rec_{{ i }}_kind" data-kind>{% for k, word in kinds.items() %}<option value="{{ k }}"{% if f.get('rec_%d_kind' % i, 'text') == k %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></label>
-      <label>Condición <select name="rec_{{ i }}_op" data-op><option value="">(sin condición)</option>{% for k, word in op_words.items() %}<option value="{{ k }}"{% if f.get('rec_%d_op' % i) == k %} selected{% endif %} data-for="{% for kind, ops in operators.items() %}{% if k in ops %}{{ kind }} {% endif %}{% endfor %}">{{ word }}</option>{% endfor %}</select></label>
-      <label>Valor <input name="rec_{{ i }}_value" maxlength="200" value="{{ f.get('rec_%d_value' % i, '') }}"></label>
+      <label>{% trans trimmed %}Tipo{% endtrans %} <select name="rec_{{ i }}_kind" data-kind>{% for k, word in kinds.items() %}<option value="{{ k }}"{% if f.get('rec_%d_kind' % i, 'text') == k %} selected{% endif %}>{{ word }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Condición{% endtrans %} <select name="rec_{{ i }}_op" data-op><option value="">{% trans trimmed %}(sin condición){% endtrans %}</option>{% for k, word in op_words.items() %}<option value="{{ k }}"{% if f.get('rec_%d_op' % i) == k %} selected{% endif %} data-for="{% for kind, ops in operators.items() %}{% if k in ops %}{{ kind }} {% endif %}{% endfor %}">{{ word }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Valor{% endtrans %} <input name="rec_{{ i }}_value" maxlength="200" value="{{ f.get('rec_%d_value' % i, '') }}"></label>
     </div>
     {% endfor %}
   </fieldset>
   {% if can_edit %}
   <div class="rule-actions">
-    <label>Días de traps para la vista previa <input name="preview_days" type="number" min="1" max="30" value="{{ f.get('preview_days', 7) }}"></label>
-    <button type="submit" formaction="/m/alerting/trap-rules/preview" id="rule-preview-button">Probar con los traps guardados</button>
-    <button type="submit" class="primary" id="rule-save">Guardar (queda inactiva)</button>
+    <label>{% trans trimmed %}Días de traps para la vista previa{% endtrans %} <input name="preview_days" type="number" min="1" max="30" value="{{ f.get('preview_days', 7) }}"></label>
+    <button type="submit" formaction="/m/alerting/trap-rules/preview" id="rule-preview-button">{% trans trimmed %}Probar con los traps guardados{% endtrans %}</button>
+    <button type="submit" class="primary" id="rule-save">{% trans trimmed %}Guardar (queda inactiva){% endtrans %}</button>
   </div>
   {% endif %}
 </form>

@@ -1,33 +1,33 @@
 {% extends "base.html" %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Eventos{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed %}Eventos{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Eventos</h1>
-<p class="muted small">Lo que pasó en la red o en el onboarding (nodo agregado, discovery, cambios de estado…). No es el registro de auditoría (quién hizo qué).</p>
+<h1>{% trans trimmed %}Eventos{% endtrans %}</h1>
+<p class="muted small">{% trans trimmed %}Lo que pasó en la red o en el onboarding (nodo agregado, discovery, cambios de estado…). No es el registro de auditoría (quién hizo qué).{% endtrans %}</p>
 <form method="get" action="/events" class="row">
-  <label>Nodo <input name="node" value="{{ flt.node }}" placeholder="IP o nombre"></label>
-  <label>Tipo <select name="kind"><option value="">(todos)</option>{% for k in kinds %}<option value="{{ k }}"{% if flt.kind == k %} selected{% endif %}>{{ kind_labels.get(k, k) }}</option>{% endfor %}</select></label>
-  <label>Desde <input type="date" name="since" value="{{ flt.since }}"></label>
-  <label>Hasta <input type="date" name="until" value="{{ flt.until }}"></label>
-  <button type="submit">Filtrar</button>
-  <span class="muted small">{{ total }} eventos</span>
+  <label>{% trans trimmed %}Nodo{% endtrans %} <input name="node" value="{{ flt.node }}" placeholder="{{ _("IP o nombre") }}"></label>
+  <label>{% trans trimmed %}Tipo{% endtrans %} <select name="kind"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>{% for k in kinds %}<option value="{{ k }}"{% if flt.kind == k %} selected{% endif %}>{{ kind_labels.get(k, k) }}</option>{% endfor %}</select></label>
+  <label>{% trans trimmed %}Desde{% endtrans %} <input type="date" name="since" value="{{ flt.since }}"></label>
+  <label>{% trans trimmed %}Hasta{% endtrans %} <input type="date" name="until" value="{{ flt.until }}"></label>
+  <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
+  {% trans trimmed %}<span class="muted small">{{ total }} eventos</span>{% endtrans %}
 </form>
 <section class="card table-wrap fit">
   {% if rows %}
   <table class="table fit" id="events-table">
-    <thead><tr><th>Fecha (UTC)</th><th>Tipo</th><th>Nodo</th><th>Evento</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Fecha (UTC){% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Evento{% endtrans %}</th></tr></thead>
     <tbody>{% for e, ident, msg in rows %}<tr class="ev-{{ e.severity }}">
-      <td data-label="Fecha (UTC)" class="small">{{ e.at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-      <td data-label="Tipo">{{ kind_labels.get(e.kind, e.kind) }}</td>
-      <td data-label="Nodo">{% if ident.name or ident.ip %}{{ node_ident(ident.id, ident.name, ident.ip, link=ident.has_node, note=('nombre actual del nodo' if ident.name_is_current else None)) }}{% if ident.current_name %}<span class="node-note">hoy: {{ ident.current_name }}</span>{% endif %}{% if not ident.has_node %}<span class="muted small">(eliminado)</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td data-label="Evento"><a href="/events/{{ e.id }}">{{ msg }}</a></td>
+      <td data-label="{{ _("Fecha (UTC)") }}" class="small">{{ e.at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+      <td data-label="{{ _("Tipo") }}">{{ kind_labels.get(e.kind, e.kind) }}</td>
+      <td data-label="{{ _("Nodo") }}">{% if ident.name or ident.ip %}{{ node_ident(ident.id, ident.name, ident.ip, link=ident.has_node, note=('nombre actual del nodo' if ident.name_is_current else None)) }}{% if ident.current_name %}<span class="node-note">hoy: {{ ident.current_name }}</span>{% endif %}{% if not ident.has_node %}<span class="muted small">{% trans trimmed %}(eliminado){% endtrans %}</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td data-label="{{ _("Evento") }}"><a href="/events/{{ e.id }}">{{ msg }}</a></td>
     </tr>{% endfor %}</tbody>
   </table>
-  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
+  {% if pages > 1 %}<p class="small">{% trans trimmed %}Página {{ page }} de {{ pages }}{% endtrans %}
     {% set q = '&node=' ~ (flt.node | urlencode) ~ '&kind=' ~ (flt.kind | urlencode) ~ '&since=' ~ flt.since ~ '&until=' ~ flt.until %}
-    {% if page > 1 %}· <a href="/events?page={{ page - 1 }}{{ q }}">anterior</a>{% endif %}
-    {% if page < pages %}· <a href="/events?page={{ page + 1 }}{{ q }}">siguiente</a>{% endif %}</p>{% endif %}
-  {% else %}<p class="muted">No hay eventos con estos filtros.</p>{% endif %}
+    {% if page > 1 %}· <a href="/events?page={{ page - 1 }}{{ q }}">{% trans trimmed %}anterior{% endtrans %}</a>{% endif %}
+    {% if page < pages %}· <a href="/events?page={{ page + 1 }}{{ q }}">{% trans trimmed %}siguiente{% endtrans %}</a>{% endif %}</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}No hay eventos con estos filtros.{% endtrans %}</p>{% endif %}
 </section>
 {% endblock %}

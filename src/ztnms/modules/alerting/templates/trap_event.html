@@ -1,55 +1,55 @@
 {% extends "base.html" %}
-{% block title %}Trap #{{ trap.id }}{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed id=trap.id %}Trap #{{ id }}{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block content %}
 {% set m = trap.meaning %}
-<h1>Trap recibido</h1>
+<h1>{% trans trimmed %}Trap recibido{% endtrans %}</h1>
 {% set section = 'traps' %}{% include "alerting/_tabs.html" %}
 <section class="card" id="trap-detail">
   <p class="trap-what" id="trap-what"><strong>{{ m.what }}</strong></p>
   <dl class="trap-facts">
-    <dt>Equipo</dt><dd>{% if trap.node_id %}<a href="/inventory/nodes/{{ trap.node_id }}">{{ trap.node_name or trap.mgmt_ip }}</a> · {{ trap.mgmt_ip }}{% else %}No identificado{% endif %}</dd>
-    <dt>Sitio</dt><dd>{{ trap.site or 'No identificado' }}</dd>
-    <dt>Fecha</dt><dd>{{ trap.time.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
-    <dt>Origen</dt><dd>{{ trap.payload.get('source') or '—' }}</dd>
-    <dt>Notificación</dt><dd id="trap-symbol">{% if m.symbol %}{% if 'mibdb' in modules %}<a href="{{ m.href }}">{{ m.symbol }}</a>{% else %}{{ m.symbol }}{% endif %}{% else %}Sin definición{% endif %}</dd>
-    <dt>OID de la notificación</dt><dd><code>{{ trap.payload.get('trap_oid') }}</code></dd>
-    {% if m.description %}<dt>Descripción (MIB)</dt><dd id="trap-description">{{ m.description }}</dd>{% endif %}
+    <dt>{% trans trimmed %}Equipo{% endtrans %}</dt><dd>{% if trap.node_id %}<a href="/inventory/nodes/{{ trap.node_id }}">{{ trap.node_name or trap.mgmt_ip }}</a> · {{ trap.mgmt_ip }}{% else %}{% trans trimmed %}No identificado{% endtrans %}{% endif %}</dd>
+    <dt>{% trans trimmed %}Sitio{% endtrans %}</dt><dd>{{ trap.site or 'No identificado' }}</dd>
+    <dt>{% trans trimmed %}Fecha{% endtrans %}</dt><dd>{{ trap.time.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
+    <dt>{% trans trimmed %}Origen{% endtrans %}</dt><dd>{{ trap.payload.get('source') or '—' }}</dd>
+    <dt>{% trans trimmed %}Notificación{% endtrans %}</dt><dd id="trap-symbol">{% if m.symbol %}{% if 'mibdb' in modules %}<a href="{{ m.href }}">{{ m.symbol }}</a>{% else %}{{ m.symbol }}{% endif %}{% else %}{% trans trimmed %}Sin definición{% endtrans %}{% endif %}</dd>
+    <dt>{% trans trimmed %}OID de la notificación{% endtrans %}</dt><dd><code>{{ trap.payload.get('trap_oid') }}</code></dd>
+    {% if m.description %}<dt>{% trans trimmed %}Descripción (MIB){% endtrans %}</dt><dd id="trap-description">{{ m.description }}</dd>{% endif %}
   </dl>
   {% if m.limit %}<p class="ai-warn" id="trap-limit">{{ m.limit }}</p>{% endif %}
 </section>
 <section class="card table-wrap fit">
-  <h2>Qué dicen las variables</h2>
+  <h2>{% trans trimmed %}Qué dicen las variables{% endtrans %}</h2>
   <table class="table fit" id="trap-meaning">
-    <thead><tr><th>Variable</th><th>Valor interpretado</th><th>Significado según la MIB</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Variable{% endtrans %}</th><th>{% trans trimmed %}Valor interpretado{% endtrans %}</th><th>{% trans trimmed %}Significado según la MIB{% endtrans %}</th></tr></thead>
     <tbody>
     {% for v in m.variables if not v.plumbing %}
-    <tr><td data-label="Variable">{% if v.symbol %}{% if 'mibdb' in modules %}<a href="{{ v.href }}">{{ v.symbol }}</a>{% else %}{{ v.symbol }}{% endif %}{% else %}<code>{{ v.oid }}</code>{% endif %}</td>
-      <td data-label="Valor interpretado">{{ v.value }}</td>
-      <td data-label="Significado">{% if v.limit %}<span class="ai-warn">{{ v.limit }}</span>{% else %}{{ v.description or 'La MIB no trae descripción.' }}{% endif %}</td></tr>
-    {% else %}<tr><td colspan="3" class="muted">El trap no trajo variables propias.</td></tr>{% endfor %}
+    <tr><td data-label="{{ _("Variable") }}">{% if v.symbol %}{% if 'mibdb' in modules %}<a href="{{ v.href }}">{{ v.symbol }}</a>{% else %}{{ v.symbol }}{% endif %}{% else %}<code>{{ v.oid }}</code>{% endif %}</td>
+      <td data-label="{{ _("Valor interpretado") }}">{{ v.value }}</td>
+      <td data-label="{{ _("Significado") }}">{% if v.limit %}<span class="ai-warn">{{ v.limit }}</span>{% else %}{{ v.description or 'La MIB no trae descripción.' }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">{% trans trimmed %}El trap no trajo variables propias.{% endtrans %}</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>
 <section class="card table-wrap fit">
-  <h2>Como llegó (OID y valores originales)</h2>
+  <h2>{% trans trimmed %}Como llegó (OID y valores originales){% endtrans %}</h2>
   <table class="table fit" id="trap-varbinds">
-    <thead><tr><th>OID</th><th>Tipo</th><th>Valor</th></tr></thead>
+    <thead><tr><th>OID</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Valor{% endtrans %}</th></tr></thead>
     <tbody>
     {% for v in m.variables %}
     <tr><td data-label="OID"><code>{{ v.oid }}</code>{% if v.plumbing and v.symbol %} <span class="muted small">{{ v.symbol }}</span>{% endif %}</td>
-      <td data-label="Tipo">{{ v.type or 'tipo no registrado' }} <span class="muted small">({{ kinds[v.data_kind] }})</span></td>
-      <td data-label="Valor">{{ v.raw }}{% if v.hex %} <span class="muted small">hex {{ v.hex }}</span>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="3" class="muted">El trap no trajo variables.</td></tr>{% endfor %}
+      <td data-label="{{ _("Tipo") }}">{{ v.type or 'tipo no registrado' }} <span class="muted small">({{ kinds[v.data_kind] }})</span></td>
+      <td data-label="{{ _("Valor") }}">{{ v.raw }}{% if v.hex %} {% trans trimmed hex=v.hex %}<span class="muted small">hex {{ hex }}</span>{% endtrans %}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">{% trans trimmed %}El trap no trajo variables.{% endtrans %}</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>
 <section class="card" id="trap-rules-here">
-  <h2>Reglas para esta notificación</h2>
-  <ul>{% for r in rules %}<li><a class="open-rule" href="/m/alerting/trap-rules/{{ r.rule.id }}">Abrir la regla «{{ r.rule.name }}»</a> <span class="lv {{ 'lv-ok' if r.rule.enabled else 'lv-na' }}">{{ 'activa' if r.rule.enabled else 'inactiva' }}</span>{% if r.recovery %} · la usa como recuperación{% endif %}<br><span class="small muted">{{ r.words }}</span></li>{% else %}<li class="muted">Ninguna regla guardada vigila esta notificación.</li>{% endfor %}</ul>
+  <h2>{% trans trimmed %}Reglas para esta notificación{% endtrans %}</h2>
+  <ul>{% for r in rules %}<li><a class="open-rule" href="/m/alerting/trap-rules/{{ r.rule.id }}">{% trans trimmed name=r.rule.name %}Abrir la regla «{{ name }}»{% endtrans %}</a> <span class="lv {{ 'lv-ok' if r.rule.enabled else 'lv-na' }}">{{ 'activa' if r.rule.enabled else 'inactiva' }}</span>{% if r.recovery %} {% trans trimmed %}· la usa como recuperación{% endtrans %}{% endif %}<br><span class="small muted">{{ r.words }}</span></li>{% else %}<li class="muted">{% trans trimmed %}Ninguna regla guardada vigila esta notificación.{% endtrans %}</li>{% endfor %}</ul>
   {% if can_edit %}<p><a class="button-link{{ '' if rules else ' primary' }}" id="rule-from-trap" href="/m/alerting/trap-rules/new?event={{ trap.id }}&amp;at={{ trap.time.isoformat() | urlencode }}">{{ 'Crear otra regla desde este trap' if rules else 'Crear regla desde este trap' }}</a></p>{% endif %}
-  <h3>Qué hicieron con este trap</h3>
+  <h3>{% trans trimmed %}Qué hicieron con este trap{% endtrans %}</h3>
   {% set words = {'match': 'contó', 'recovery': 'lo tomó como recuperación', 'incomplete': 'le faltan campos', 'below': 'no cruza el umbral', 'closed': 'contó antes de una recuperación'} %}
-  <ul>{% for h in trap.used %}<li><a href="/m/alerting/trap-rules/{{ h.rule_id }}">{{ h.name }}</a>: {{ words.get(h.kind, h.kind) }}{% if h.alert_id %} · <a href="/m/alerting/alert/{{ h.alert_id }}">alarma #{{ h.alert_id }}</a>{% endif %}</li>{% else %}<li class="muted">Ninguna regla de trap activa lo consideró.</li>{% endfor %}</ul>
+  <ul>{% for h in trap.used %}<li><a href="/m/alerting/trap-rules/{{ h.rule_id }}">{{ h.name }}</a>: {{ words.get(h.kind, h.kind) }}{% if h.alert_id %} · <a href="/m/alerting/alert/{{ h.alert_id }}">{% trans trimmed alert_id=h.alert_id %}alarma #{{ alert_id }}{% endtrans %}</a>{% endif %}</li>{% else %}<li class="muted">{% trans trimmed %}Ninguna regla de trap activa lo consideró.{% endtrans %}</li>{% endfor %}</ul>
 </section>
 {% endblock %}

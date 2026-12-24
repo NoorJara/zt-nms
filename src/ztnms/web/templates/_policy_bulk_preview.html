@@ -1,19 +1,17 @@
-<div class="card" role="dialog" aria-label="Vista previa">
-  <h3>«{{ label }}»: {{ 'activar' if prev.value else 'desactivar' }} en los seleccionados</h3>
+<div class="card" role="dialog" aria-label="{{ _("Vista previa") }}">
+  <h3>{% trans trimmed desactivar='activar' if prev.value else 'desactivar' %}«{{ label }}»: {{ desactivar }} en los seleccionados{% endtrans %}</h3>
   {% if prev.nodes == 0 %}
-  <p class="muted">No hay nodos seleccionados. Marque los nodos de la lista y vuelva a intentarlo.</p>
+  <p class="muted">{% trans trimmed %}No hay nodos seleccionados. Marque los nodos de la lista y vuelva a intentarlo.{% endtrans %}</p>
   {% else %}
-  <p><strong>{{ prev.to_write }}</strong> de {{ prev.nodes }} nodo(s) cambiarán: en <strong>{{ prev.changes_value }}</strong> cambia el valor efectivo
-    y en {{ prev.inherited_same }} ya valía eso por herencia (se les fija la anulación de todos modos).
-    {{ prev.already_set }} ya tenían esa anulación y no se tocan. Ítem afectado: «{{ label }}».</p>
-  <p class="muted small">Es una anulación de cada nodo (la capa más específica); no se crea ni se modifica ninguna política del sitio, del rol, la global ni la de fábrica.</p>
+  <p><strong>{{ prev.to_write }}</strong> {% trans trimmed nodes=prev.nodes, changes_value=prev.changes_value, inherited_same=prev.inherited_same, already_set=prev.already_set %}de {{ nodes }} nodo(s) cambiarán: en <strong>{{ changes_value }}</strong> cambia el valor efectivo y en {{ inherited_same }} ya valía eso por herencia (se les fija la anulación de todos modos). {{ already_set }} ya tenían esa anulación y no se tocan. Ítem afectado: «{{ label }}».{% endtrans %}</p>
+  <p class="muted small">{% trans trimmed %}Es una anulación de cada nodo (la capa más específica); no se crea ni se modifica ninguna política del sitio, del rol, la global ni la de fábrica.{% endtrans %}</p>
   {% if prev.to_write %}
   <form method="post" action="/policies/node-item/apply" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="item" value="{{ prev.item }}">
     <input type="hidden" name="value" value="{{ 'on' if prev.value else 'off' }}">
     {% for nid in node_ids %}<input type="hidden" name="node_ids" value="{{ nid }}">{% endfor %}
-    <button type="submit" class="primary">Confirmar</button>
+    <button type="submit" class="primary">{% trans trimmed %}Confirmar{% endtrans %}</button>
   </form>
   {% endif %}
   {% endif %}

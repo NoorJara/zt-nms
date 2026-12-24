@@ -1,54 +1,54 @@
 {% extends "base.html" %}
-{% block title %}Actualizar nodos existentes — {{ "resultados" if done or flash else "vista previa" }}{% endblock %}
+{% block title %}{% trans trimmed previa="resultados" if done or flash else "vista previa" %}Actualizar nodos existentes — {{ previa }}{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Actualizar nodos existentes{% if done or flash %} · Resultados{% else %} · Vista previa de los cambios{% endif %}</h1>
+<h1>{% trans trimmed %}Actualizar nodos existentes{% endtrans %}{% if done or flash %} {% trans trimmed %}· Resultados{% endtrans %}{% else %} {% trans trimmed %}· Vista previa de los cambios{% endtrans %}{% endif %}</h1>
 {% if flash %}<p class="alert ok" role="status">{{ flash }}</p>{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if queued %}
-<p class="alert ok" role="status">Redescubrimiento en cola para {{ queued }} {{ 'nodo' if queued | int == 1 else 'nodos' }}. Puedes consultar el progreso en la ficha de cada nodo.</p>
+<p class="alert ok" role="status">{% trans trimmed queued2='nodo' if queued | int == 1 else 'nodos' %}Redescubrimiento en cola para {{ queued }} {{ queued2 }}. Puedes consultar el progreso en la ficha de cada nodo.{% endtrans %}</p>
 {% elif request.query_params.get('idn', '0') | int > 0 %}
-<p class="muted small" role="status">Inventario guardado. Redescubrimientos encolados por esta actualización: 0.</p>
+<p class="muted small" role="status">{% trans trimmed %}Inventario guardado. Redescubrimientos encolados por esta actualización: 0.{% endtrans %}</p>
 {% endif %}
-{% if request.query_params.get('access') and request.query_params.get('access') != '0' %}<p class="alert warn" role="status">El acceso CLI cambió en {{ request.query_params['access'] }} nodos: la <strong>identidad SSH</strong> se verifica en la primera conexión (si la clave guardada no coincide, no se envía ninguna credencial). Revísela en <a href="/m/cli/hostkeys">CLI › Identidad SSH</a>.</p>{% endif %}
-<p class="muted small">Cada nodo conserva su identidad e historial. La actualización de inventario conserva la selección de monitoreo. El redescubrimiento es opcional.</p>
+{% if request.query_params.get('access') and request.query_params.get('access') != '0' %}<p class="alert warn" role="status">{% trans trimmed access=request.query_params['access'] %}El acceso CLI cambió en {{ access }} nodos: la <strong>identidad SSH</strong> se verifica en la primera conexión (si la clave guardada no coincide, no se envía ninguna credencial). Revísela en <a href="/m/cli/hostkeys">CLI › Identidad SSH</a>.{% endtrans %}</p>{% endif %}
+<p class="muted small">{% trans trimmed %}Cada nodo conserva su identidad e historial. La actualización de inventario conserva la selección de monitoreo. El redescubrimiento es opcional.{% endtrans %}</p>
 <p>
   {% for k, l in labels.items() %}<strong>{{ counts[k] }}</strong> {{ l }}{{ ' · ' if not loop.last }}{% endfor %}
 </p>
 <p class="small">Ver:
-  {% if not result %}<strong>todas</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?mode=update">todas</a>{% endif %}
+  {% if not result %}<strong>{% trans trimmed %}todas{% endtrans %}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?mode=update">{% trans trimmed %}todas{% endtrans %}</a>{% endif %}
   {% for k, l in labels.items() %} · {% if result == k %}<strong>{{ l }}</strong>{% else %}<a href="/m/discovery/bulk/{{ batch }}?mode=update&amp;result={{ k }}">{{ l }}</a>{% endif %}{% endfor %}
 </p>
 {% if scope %}
 <section class="card table-wrap fit" id="update-scope">
-  <h2>Datos del sitio: alcance sobre todos sus nodos</h2>
-  <p class="small">Estos datos son del <strong>sitio</strong> y los comparten todos sus nodos: se aplican a todos, estén o no en el archivo.</p>
+  <h2>{% trans trimmed %}Datos del sitio: alcance sobre todos sus nodos{% endtrans %}</h2>
+  <p class="small">{% trans trimmed %}Estos datos son del <strong>sitio</strong> y los comparten todos sus nodos: se aplican a todos, estén o no en el archivo.{% endtrans %}</p>
   <table class="table compact fit sample-results">
-    <thead><tr><th>Sitio</th><th>Campo</th><th>Actual → nuevo</th><th>Nodos afectados</th><th>No mencionados en el archivo</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Campo{% endtrans %}</th><th>{% trans trimmed %}Actual → nuevo{% endtrans %}</th><th>{% trans trimmed %}Nodos afectados{% endtrans %}</th><th>{% trans trimmed %}No mencionados en el archivo{% endtrans %}</th></tr></thead>
     <tbody>{% for s in scope %}<tr>
-      <td data-label="Sitio"><code>{{ s.label }}</code></td><td data-label="Campo">{{ s.field_label }}</td><td data-label="Actual → nuevo"><span>{{ s.old }} → <strong>{{ s.new }}</strong></span></td>
-      <td data-label="Nodos afectados"><span>{{ s.nodes | length }}: {% for id, label, ip in s.nodes[:12] %}<a href="/inventory/nodes/{{ id }}">{{ label }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if s.nodes | length > 12 %} … y {{ s.nodes | length - 12 }} más{% endif %}</span></td>
-      <td data-label="Fuera del archivo">{% if s.others %}<span class="lv lv-warn">{{ s.others }}</span>{% else %}ninguno{% endif %}</td></tr>{% endfor %}</tbody>
+      <td data-label="{{ _("Sitio") }}"><code>{{ s.label }}</code></td><td data-label="{{ _("Campo") }}">{{ s.field_label }}</td><td data-label="{{ _("Actual → nuevo") }}"><span>{{ s.old }} → <strong>{{ s.new }}</strong></span></td>
+      <td data-label="{{ _("Nodos afectados") }}"><span>{{ s.nodes | length }}: {% for id, label, ip in s.nodes[:12] %}<a href="/inventory/nodes/{{ id }}">{{ label }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if s.nodes | length > 12 %} {% trans trimmed nodes=s.nodes | length - 12 %}… y {{ nodes }} más{% endtrans %}{% endif %}</span></td>
+      <td data-label="{{ _("Fuera del archivo") }}">{% if s.others %}<span class="lv lv-warn">{{ s.others }}</span>{% else %}{% trans trimmed %}ninguno{% endtrans %}{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
 </section>
 {% endif %}
 {% if console_rows %}
 <section class="card table-wrap fit" id="update-console">
-  <h2>Consola SAFE por fila</h2>
-  <p class="muted small">Aplicar solo guarda estos datos: no abre ninguna sesión de consola.</p>
+  <h2>{% trans trimmed %}Consola SAFE por fila{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}Aplicar solo guarda estos datos: no abre ninguna sesión de consola.{% endtrans %}</p>
   <table class="table compact fit">
-    <thead><tr><th>Línea</th><th>Nodo</th><th>Consola actual</th><th>Propuesta</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Línea{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Consola actual{% endtrans %}</th><th>{% trans trimmed %}Propuesta{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th></tr></thead>
     <tbody>{% for r in console_rows %}{% set d = r.data %}{% set c = d.get('console') %}{% set res = 'update' if r.status == 'added' else d.get('result') %}
       <tr class="res-{{ res }}">
-        <td data-label="Línea">{{ r.line_no }}</td>
-        <td data-label="Nodo"><span>{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a><br><span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</span></td>
-        <td data-label="Consola actual"><span>{{ c.current if c else '—' }}</span></td>
-        <td data-label="Propuesta"><span>{{ c.proposed if c else '—' }}</span></td>
-        <td data-label="Resultado"><div>
-          {% if r.status == 'added' %}<span class="lv lv-ok">Aplicada · {{ console_kinds[c.kind] }}</span>
-          {% elif res == 'unchanged' and c %}<span class="lv lv-na">Sin cambios</span>
+        <td data-label="{{ _("Línea") }}">{{ r.line_no }}</td>
+        <td data-label="{{ _("Nodo") }}"><span>{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a><br><span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</span></td>
+        <td data-label="{{ _("Consola actual") }}"><span>{{ c.current if c else '—' }}</span></td>
+        <td data-label="{{ _("Propuesta") }}"><span>{{ c.proposed if c else '—' }}</span></td>
+        <td data-label="{{ _("Resultado") }}"><div>
+          {% if r.status == 'added' %}<span class="lv lv-ok">{% trans trimmed kind=console_kinds[c.kind] %}Aplicada · {{ kind }}{% endtrans %}</span>
+          {% elif res == 'unchanged' and c %}<span class="lv lv-na">{% trans trimmed %}Sin cambios{% endtrans %}</span>
           {% elif res == 'update' and c %}<span class="lv lv-{{ 'na' if c.kind == 'same' else 'ok' }}">{{ console_kinds[c.kind] }}</span>
           {% else %}<span class="lv lv-warn">{{ labels.get(res, res) | capitalize }}</span> <span class="small">{{ r.problem }}</span>{% endif %}
-          {% if c and c.pending_credential and res in ('update', 'unchanged') %}<div class="small"><span class="lv lv-warn">Pendiente de credencial SAFE</span></div>{% endif %}
+          {% if c and c.pending_credential and res in ('update', 'unchanged') %}<div class="small"><span class="lv lv-warn">{% trans trimmed %}Pendiente de credencial SAFE{% endtrans %}</span></div>{% endif %}
         </div></td>
       </tr>{% endfor %}</tbody>
   </table>
@@ -56,53 +56,53 @@
 {% endif %}
 <section class="card table-wrap fit">
   <table class="table compact fit" id="update-rows">
-    <thead><tr><th>Línea</th><th>Nodo</th><th>Campo</th><th>Valor actual → nuevo</th><th>Resultado</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Línea{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Campo{% endtrans %}</th><th>{% trans trimmed %}Valor actual → nuevo{% endtrans %}</th><th>{% trans trimmed %}Resultado{% endtrans %}</th></tr></thead>
     {% for r in rows %}{% set d = r.data or {} %}{% set res = 'update' if r.status == 'added' else d.get('result') %}{% set chs = d.get('changes') or [] %}
       {% set n = (chs | length) if (chs and res in ('update', 'conflict', 'invalid', 'ambiguous')) else 1 %}
       <tbody class="update-file-row" id="fila-{{ r.line_no }}">
       <tr class="res-{{ res }}">
-        <td data-label="Línea" rowspan="{{ n }}"><a href="#fila-{{ r.line_no }}" aria-label="Resultado de la línea {{ r.line_no }}">{{ r.line_no }}</a></td>
-        <td data-label="Nodo" rowspan="{{ n }}"><span>{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a><br><span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</span></td>
+        <td data-label="{{ _("Línea") }}" rowspan="{{ n }}"><a href="#fila-{{ r.line_no }}" aria-label="{{ _("Resultado de la línea %(line_no)s", line_no=r.line_no) }}">{{ r.line_no }}</a></td>
+        <td data-label="{{ _("Nodo") }}" rowspan="{{ n }}"><span>{% if d.get('node_id') %}<a href="/inventory/nodes/{{ d['node_id'] }}">{{ d.get('node_label') }}</a><br><span class="muted small">{{ r.mgmt_ip }}</span>{% else %}<span class="muted">{{ d.get('identifier') or '—' }}</span>{% endif %}</span></td>
         {% if chs and res in ('update', 'conflict', 'invalid', 'ambiguous') %}
-          <td data-label="Campo" class="field"><span>{{ fields[chs[0].field].label }}{% if chs[0].site_id %} <span class="muted small">(sitio {{ d.get('site_label') }}, {{ d.get('site_nodes') }} nodos)</span>{% endif %}</span></td>
-          <td data-label="Actual → nuevo" class="change"><span>{{ chs[0].old_text }} → <strong>{{ chs[0].new_text }}</strong>{% if chs[0]['clear'] %} <span class="muted small">(borrar)</span>{% endif %}</span></td>
-        {% else %}<td data-label="Campo">—</td><td data-label="Actual → nuevo">—</td>{% endif %}
-        <td data-label="Resultado" rowspan="{{ n }}"><div>{% if r.status == 'added' %}<span class="lv lv-ok">actualizada</span>
+          <td data-label="{{ _("Campo") }}" class="field"><span>{{ fields[chs[0].field].label }}{% if chs[0].site_id %} {% trans trimmed site_label=d.get('site_label'), site_nodes=d.get('site_nodes') %}<span class="muted small">(sitio {{ site_label }}, {{ site_nodes }} nodos)</span>{% endtrans %}{% endif %}</span></td>
+          <td data-label="{{ _("Actual → nuevo") }}" class="change"><span>{{ chs[0].old_text }} → <strong>{{ chs[0].new_text }}</strong>{% if chs[0]['clear'] %} {% trans trimmed %}<span class="muted small">(borrar)</span>{% endtrans %}{% endif %}</span></td>
+        {% else %}<td data-label="{{ _("Campo") }}">—</td><td data-label="{{ _("Actual → nuevo") }}">—</td>{% endif %}
+        <td data-label="{{ _("Resultado") }}" rowspan="{{ n }}"><div>{% if r.status == 'added' %}<span class="lv lv-ok">{% trans trimmed %}actualizada{% endtrans %}</span>
           {% elif res == 'update' %}<span class="lv lv-ok">{{ labels['update'] }}</span>
           {% else %}<span class="lv lv-warn">{{ labels.get(res, res) }}</span> <span class="small">{{ r.problem }}</span>{% endif %}
           {% for note in d.get('notes') or [] %}<div class="small muted">{{ note }}</div>{% endfor %}</div></td>
       </tr>
       {% if chs and res in ('update', 'conflict', 'invalid', 'ambiguous') %}{% for c in chs[1:] %}
       <tr class="res-{{ res }}">
-        <td data-label="Campo" class="field"><span>{{ fields[c.field].label }}{% if c.site_id %} <span class="muted small">(sitio {{ d.get('site_label') }}, {{ d.get('site_nodes') }} nodos)</span>{% endif %}</span></td>
-        <td data-label="Actual → nuevo" class="change"><span>{{ c.old_text }} → <strong>{{ c.new_text }}</strong>{% if c['clear'] %} <span class="muted small">(borrar)</span>{% endif %}</span></td>
+        <td data-label="{{ _("Campo") }}" class="field"><span>{{ fields[c.field].label }}{% if c.site_id %} {% trans trimmed site_label=d.get('site_label'), site_nodes=d.get('site_nodes') %}<span class="muted small">(sitio {{ site_label }}, {{ site_nodes }} nodos)</span>{% endtrans %}{% endif %}</span></td>
+        <td data-label="{{ _("Actual → nuevo") }}" class="change"><span>{{ c.old_text }} → <strong>{{ c.new_text }}</strong>{% if c['clear'] %} {% trans trimmed %}<span class="muted small">(borrar)</span>{% endtrans %}{% endif %}</span></td>
       </tr>{% endfor %}{% endif %}
       </tbody>
-    {% else %}<tbody><tr><td colspan="5" class="muted">Sin filas en esta vista.</td></tr></tbody>{% endfor %}
+    {% else %}<tbody><tr><td colspan="5" class="muted">{% trans trimmed %}Sin filas en esta vista.{% endtrans %}</td></tr></tbody>{% endfor %}
   </table>
-  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
-    {% if page > 1 %}<a href="/m/discovery/bulk/{{ batch }}?mode=update&amp;result={{ result }}&amp;page={{ page - 1 }}">anterior</a>{% endif %}
-    {% if page < pages %}<a href="/m/discovery/bulk/{{ batch }}?mode=update&amp;result={{ result }}&amp;page={{ page + 1 }}">siguiente</a>{% endif %}</p>{% endif %}
+  {% if pages > 1 %}<p class="small">{% trans trimmed %}Página {{ page }} de {{ pages }}{% endtrans %}
+    {% if page > 1 %}<a href="/m/discovery/bulk/{{ batch }}?mode=update&amp;result={{ result }}&amp;page={{ page - 1 }}">{% trans trimmed %}anterior{% endtrans %}</a>{% endif %}
+    {% if page < pages %}<a href="/m/discovery/bulk/{{ batch }}?mode=update&amp;result={{ result }}&amp;page={{ page + 1 }}">{% trans trimmed %}siguiente{% endtrans %}</a>{% endif %}</p>{% endif %}
 </section>
 {% if pending %}
 <section class="card" id="update-confirm">
-  {% if stale %}<div class="alert warn" role="alert" id="update-stale"><p>Esta vista previa es de una versión anterior y no dice qué destino de consola se aprobó. Regénerela, revise el destino y confirme.</p>
-  <form method="post" action="/m/discovery/bulk/{{ batch }}/update/regenerate"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Regenerar vista previa</button></form></div>{% endif %}
+  {% if stale %}<div class="alert warn" role="alert" id="update-stale"><p>{% trans trimmed %}Esta vista previa es de una versión anterior y no dice qué destino de consola se aprobó. Regénerela, revise el destino y confirme.{% endtrans %}</p>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/update/regenerate"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">{% trans trimmed %}Regenerar vista previa{% endtrans %}</button></form></div>{% endif %}
   <form method="post" action="/m/discovery/bulk/{{ batch }}/update/confirm" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <p class="small">{{ change_count }} cambios en {{ pending }} nodos. Al confirmar se vuelve a comprobar cada valor: si alguien lo cambió desde esta vista previa, queda como conflicto y no se pisa.</p>
-    {% if others %}<label class="check"><input type="checkbox" name="ack_shared" value="1"> Entiendo que los datos del sitio se aplican al sitio completo: cambian también <strong>{{ others }}</strong> nodos que el archivo no menciona.</label>{% endif %}
-    {% if effects.identify %}<label class="check"><input type="checkbox" name="run_identify" value="1"> Solicitar redescubrimiento después de guardar si cambia la IP de gestión o la credencial SNMP primaria. Candidatos en esta vista previa: <strong>{{ effects.identify | length }}</strong>.</label>{% endif %}
-    {% if effects.access %}<p class="small alert warn">El acceso CLI (credenciales, método o puerto) cambia en {{ effects.access | length }} nodos: la identidad SSH se verifica en la primera conexión, no se envía ninguna credencial a un equipo cuya clave no coincide.</p>{% endif %}
-    <div class="row"><button type="submit" class="primary">Aplicar los {{ change_count }} cambios</button></div>
+    <p class="small">{% trans trimmed %}{{ change_count }} cambios en {{ pending }} nodos. Al confirmar se vuelve a comprobar cada valor: si alguien lo cambió desde esta vista previa, queda como conflicto y no se pisa.{% endtrans %}</p>
+    {% if others %}<label class="check"><input type="checkbox" name="ack_shared" value="1"> {% trans trimmed %}Entiendo que los datos del sitio se aplican al sitio completo: cambian también <strong>{{ others }}</strong> nodos que el archivo no menciona.{% endtrans %}</label>{% endif %}
+    {% if effects.identify %}<label class="check"><input type="checkbox" name="run_identify" value="1"> {% trans trimmed identify=effects.identify | length %}Solicitar redescubrimiento después de guardar si cambia la IP de gestión o la credencial SNMP primaria. Candidatos en esta vista previa: <strong>{{ identify }}</strong>.{% endtrans %}</label>{% endif %}
+    {% if effects.access %}<p class="small alert warn">{% trans trimmed access=effects.access | length %}El acceso CLI (credenciales, método o puerto) cambia en {{ access }} nodos: la identidad SSH se verifica en la primera conexión, no se envía ninguna credencial a un equipo cuya clave no coincide.{% endtrans %}</p>{% endif %}
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Aplicar los {{ change_count }} cambios{% endtrans %}</button></div>
   </form>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/update/discard" class="inline">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Cancelar y descartar</button>
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">{% trans trimmed %}Cancelar y descartar{% endtrans %}</button>
   </form>
 </section>
 {% elif done %}
-<p><a href="/inventory/nodes">Ver los nodos</a> · <a href="/m/discovery/bulk?mode=update">Otra actualización</a></p>
+<p><a href="/inventory/nodes">{% trans trimmed %}Ver los nodos{% endtrans %}</a> {% trans trimmed %}· <a href="/m/discovery/bulk?mode=update">Otra actualización</a>{% endtrans %}</p>
 {% else %}
-<p class="alert warn">No hay cambios por aplicar. <a href="/m/discovery/bulk?mode=update">Volver</a></p>
+<p class="alert warn">{% trans trimmed %}No hay cambios por aplicar. <a href="/m/discovery/bulk?mode=update">Volver</a>{% endtrans %}</p>
 {% endif %}
 {% endblock %}

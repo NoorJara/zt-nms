@@ -1,31 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Acerca de{% endblock %}
+{% block title %}{% trans trimmed %}Acerca de{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Acerca de zt-nms</h1>
+<h1>{% trans trimmed %}Acerca de zt-nms{% endtrans %}</h1>
 <section class="card">
   <table class="table">
     <tbody>
-      <tr><th>Versión</th><td>{{ about.version }}</td></tr>
-      <tr><th>Python</th><td>{{ about.python }}</td></tr>
-      <tr><th>PostgreSQL</th><td>{{ about.postgresql }}</td></tr>
-      <tr><th>Migraciones</th><td>{% if about.migrations.up_to_date %}<span class="status-on">al día</span>{% else %}pendientes: {{ about.migrations.pending | join(', ') }}{% endif %}</td></tr>
+      <tr><th>{% trans trimmed %}Versión{% endtrans %}</th><td>{{ about.version }}</td></tr>
+      <tr><th>{% trans trimmed %}Python{% endtrans %}</th><td>{{ about.python }}</td></tr>
+      <tr><th>{% trans trimmed %}PostgreSQL{% endtrans %}</th><td>{{ about.postgresql }}</td></tr>
+      <tr><th>{% trans trimmed %}Migraciones{% endtrans %}</th><td>{% if about.migrations.up_to_date %}<span class="status-on">{% trans trimmed %}al día{% endtrans %}</span>{% else %}pendientes: {{ about.migrations.pending | join(', ') }}{% endif %}</td></tr>
     </tbody>
   </table>
 </section>
 <section class="card">
-  <h2>Módulos activos</h2>
+  <h2>{% trans trimmed %}Módulos activos{% endtrans %}</h2>
   <table class="table">
-    <thead><tr><th>Módulo</th><th>Versión</th><th>Descripción</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Módulo{% endtrans %}</th><th>{% trans trimmed %}Versión{% endtrans %}</th><th>{% trans trimmed %}Descripción{% endtrans %}</th></tr></thead>
     <tbody>{% for m in about.modules %}<tr><td>{{ m.name }}</td><td>{{ m.version }}</td><td>{{ m.description }}</td></tr>{% endfor %}</tbody>
   </table>
 </section>
 <section class="card">
-  <h2>Historial de versiones</h2>
+  <h2>{% trans trimmed %}Historial de versiones{% endtrans %}</h2>
   <table class="table">
-    <thead><tr><th>Versión</th><th>Vista por primera vez</th><th>Última vez</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Versión{% endtrans %}</th><th>{% trans trimmed %}Vista por primera vez{% endtrans %}</th><th>{% trans trimmed %}Última vez{% endtrans %}</th></tr></thead>
     <tbody>{% for h in about.history %}<tr><td>{{ h.version }}</td><td>{{ h.first_seen_at[:19] | replace('T', ' ') }}</td><td>{{ h.last_seen_at[:19] | replace('T', ' ') }}</td></tr>{% endfor %}</tbody>
   </table>
-  <p class="muted small">Se conserva entre actualizaciones (prueba de que los datos sobreviven).</p>
+  <p class="muted small">{% trans trimmed %}Se conserva entre actualizaciones (prueba de que los datos sobreviven).{% endtrans %}</p>
 </section>
-<p class="muted small">API: <code>/api/v1/about/info</code> · Salud: <a href="/health/ready">/health/ready</a></p>
+<p class="muted small">{% trans trimmed %}API: <code>/api/v1/about/info</code> · Salud: <a href="/health/ready">/health/ready</a>{% endtrans %}</p>
 {% endblock %}

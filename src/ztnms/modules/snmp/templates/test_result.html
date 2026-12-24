@@ -1,16 +1,16 @@
 {# HTMX fragment: result of "Probar credenciales". Never shows secrets. #}
 <div class="test-result {% if result.ok %}ok{% else %}error{% endif %}" role="status">
   {% if result.ok %}
-    <strong>Credenciales OK</strong> · {{ result.version }} · perfil «{{ result.profile }}»
-    {% if result.source in ('site', 'default') %}(heredado: {{ 'sitio' if result.source == 'site' else 'por defecto' }}){% endif %}
-    · {{ result.elapsed_ms }} ms
+    {% trans trimmed version=result.version, profile=result.profile %}<strong>Credenciales OK</strong> · {{ version }} · perfil «{{ profile }}»{% endtrans %}
+    {% if result.source in ('site', 'default') %}{% trans trimmed defecto='sitio' if result.source == 'site' else 'por defecto' %}(heredado: {{ defecto }}){% endtrans %}{% endif %}
+    {% trans trimmed elapsed_ms=result.elapsed_ms %}· {{ elapsed_ms }} ms{% endtrans %}
     <dl class="kv">
-      <dt>sysName</dt><dd>{{ result.sys_name or '—' }}</dd>
-      <dt>sysObjectID</dt><dd><code>{{ result.sys_object_id }}</code></dd>
-      <dt>sysDescr</dt><dd class="small">{{ result.sys_descr }}</dd>
+      <dt>{% trans trimmed %}sysName{% endtrans %}</dt><dd>{{ result.sys_name or '—' }}</dd>
+      <dt>{% trans trimmed %}sysObjectID{% endtrans %}</dt><dd><code>{{ result.sys_object_id }}</code></dd>
+      <dt>{% trans trimmed %}sysDescr{% endtrans %}</dt><dd class="small">{{ result.sys_descr }}</dd>
     </dl>
   {% else %}
-    <strong>No se pudo consultar</strong>{% if result.kind %} <span class="badge-err">{{ result.kind }}</span>{% endif %}<br>
+    {% trans trimmed %}<strong>No se pudo consultar</strong>{% endtrans %}{% if result.kind %} <span class="badge-err">{{ result.kind }}</span>{% endif %}<br>
     {{ result.message }}
   {% endif %}
 </div>

@@ -1,35 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Inicio{% endblock %}
-{% block page_class %} home-page{% endblock %}
+{% block title %}{% trans trimmed %}Inicio{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}home-page{% endtrans %}{% endblock %}
 {% block head %}
 <script src="/static/js/view_refresh.js?v={{ asset_v }}" defer></script>
 {% if ai_home %}<script src="/static/js/home_chat.js?v={{ asset_v }}" defer></script>{% endif %}
 {% endblock %}
 {% block content %}
-{% if request.query_params.get('changed') %}<p class="alert ok">Contraseña actualizada.</p>{% endif %}
+{% if request.query_params.get('changed') %}<p class="alert ok">{% trans trimmed %}Contraseña actualizada.{% endtrans %}</p>{% endif %}
 <header class="overview-head">
-  <div><h1>Estado de la red</h1><p class="muted small">Actualización automática cada 30 s · <a href="#resumen-asistente">Resumen de red y asistente</a></p></div>
+  <div><h1>{% trans trimmed %}Estado de la red{% endtrans %}</h1><p class="muted small">{% trans trimmed %}Actualización automática cada 30 s · <a href="#resumen-asistente">Resumen de red y asistente</a>{% endtrans %}</p></div>
   <div class="overview-actions">
     {% if can_add %}
-    <a class="button-link primary" href="/m/discovery/bulk">Importar nodos</a>
-    <a class="button-link" href="/m/discovery/nodes/new">Agregar nodo</a>
+    {% trans trimmed %}<a class="button-link primary" href="/m/discovery/bulk">Importar nodos</a> <a class="button-link" href="/m/discovery/nodes/new">Agregar nodo</a>{% endtrans %}
     {% else %}
-    <a class="button-link primary" href="/inventory/nodes">Ver nodos</a>
+    {% trans trimmed %}<a class="button-link primary" href="/inventory/nodes">Ver nodos</a>{% endtrans %}
     {% endif %}
-    {% if can_view_topology %}<a class="button-link" href="/m/topology/">Ver topología</a>{% endif %}
+    {% if can_view_topology %}<a class="button-link" href="/m/topology/">{% trans trimmed %}Ver topología{% endtrans %}</a>{% endif %}
   </div>
 </header>
 <div id="home-panels" hx-get="/ui/home/panels" hx-trigger="every 30s" hx-swap="innerHTML" hx-include="#home-if-filter">
   {% include "_home_panels.html" %}
 </div>
 <section class="card home-assistant" id="resumen-asistente" aria-labelledby="h-assistant">
-  <h2 id="h-assistant">Resumen de red y asistente</h2>
+  <h2 id="h-assistant">{% trans trimmed %}Resumen de red y asistente{% endtrans %}</h2>
   <div id="home-failures" hx-get="/ui/home/failures?{{ home_query }}" hx-trigger="every 30s" hx-swap="innerHTML">
     {% include "_home_failures.html" %}
   </div>
   {% if ai_home %}
   <div id="home-chat" hx-get="/m/ai/home/chat?{{ chat_query }}&amp;ver={{ view_query }}" hx-trigger="load" hx-swap="innerHTML">
-    <p class="muted small">Cargando el asistente…</p>
+    <p class="muted small">{% trans trimmed %}Cargando el asistente…{% endtrans %}</p>
   </div>
   {% endif %}
 </section>

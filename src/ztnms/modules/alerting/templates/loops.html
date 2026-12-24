@@ -1,31 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Loops L2{% endblock %}
+{% block title %}{% trans trimmed %}Loops L2{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Loops L2</h1>
+<h1>{% trans trimmed %}Loops L2{% endtrans %}</h1>
 {% set section = 'loops' %}{% include "alerting/_tabs.html" %}
-<p>Se correlacionan señales guardadas de los últimos {{ window }} s.
-  La recuperación por silencio requiere dos períodos de {{ silence }} s sin pérdida de recepción.
-  Una recaída durante {{ cooldown }} s puede reabrir el incidente.</p>
+<p>{% trans trimmed %}Se correlacionan señales guardadas de los últimos {{ window }} s. La recuperación por silencio requiere dos períodos de {{ silence }} s sin pérdida de recepción. Una recaída durante {{ cooldown }} s puede reabrir el incidente.{% endtrans %}</p>
 <section class="card">
-  <h2>Incidentes recientes</h2>
+  <h2>{% trans trimmed %}Incidentes recientes{% endtrans %}</h2>
   {% if incidents %}<ul>
     {% for row in incidents %}
-    <li><a href="/m/alerting/alert/{{ row.id }}">Incidente #{{ row.id }} · {{ states[row.loop_state] }}</a>
-      · {{ row.site_name or ('Sitio #' ~ row.site_id) }}{% if row.vlan %} · VLAN {{ row.vlan }}{% endif %}
-      · {{ row.count }} señales · {{ row.last_observed[:19] | replace('T', ' ') }} UTC
-      {% if row.alert_state == 'resolved' and row.loop_state != 'recovered' %} · Cerrado por operador{% endif %}
+    <li><a href="/m/alerting/alert/{{ row.id }}">{% trans trimmed id=row.id, loop_state=states[row.loop_state] %}Incidente #{{ id }} · {{ loop_state }}{% endtrans %}</a>
+      · {{ row.site_name or ('Sitio #' ~ row.site_id) }}{% if row.vlan %} {% trans trimmed vlan=row.vlan %}· VLAN {{ vlan }}{% endtrans %}{% endif %}
+      {% trans trimmed row_count=row.count, last_observed=row.last_observed[:19] | replace('T', ' ') %}· {{ row_count }} señales · {{ last_observed }} UTC{% endtrans %}
+      {% if row.alert_state == 'resolved' and row.loop_state != 'recovered' %} {% trans trimmed %}· Cerrado por operador{% endtrans %}{% endif %}
     </li>
     {% endfor %}
-  </ul>{% else %}<p>Sin incidentes de loop L2. Un trap aislado queda en las señales recientes.</p>{% endif %}
+  </ul>{% else %}<p>{% trans trimmed %}Sin incidentes de loop L2. Un trap aislado queda en las señales recientes.{% endtrans %}</p>{% endif %}
 </section>
 <section class="card">
-  <h2>Señales recientes</h2>
+  <h2>{% trans trimmed %}Señales recientes{% endtrans %}</h2>
   {% if signals %}<ul>
     {% for row in signals %}{% set signal = row.payload.loop %}
     <li><a href="/m/alerting/traps?event={{ row.id }}&amp;at={{ row.time.isoformat() | urlencode }}">{{ kinds[signal.kind] }}</a>
       · {{ row.node or row.payload.source }} · {{ states[signal.state] }} · {{ signal.provenance }}
     </li>
     {% endfor %}
-  </ul>{% else %}<p>Sin señales de loop reconocidas en las últimas 24 horas. <a href="/m/alerting/traps">Consultar traps recibidos</a>.</p>{% endif %}
+  </ul>{% else %}<p>{% trans trimmed %}Sin señales de loop reconocidas en las últimas 24 horas. <a href="/m/alerting/traps">Consultar traps recibidos</a>.{% endtrans %}</p>{% endif %}
 </section>
 {% endblock %}

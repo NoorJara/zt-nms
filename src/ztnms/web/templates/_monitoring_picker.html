@@ -1,14 +1,14 @@
 {% macro monitoring_picker(choices, selected=none, preview=false) -%}
 <div data-credential-picker>
-  <label>Política guardada
+  <label>{% trans trimmed %}Política guardada{% endtrans %}
     <select name="policy_id" data-credential-kind="policy"{% if preview %} required{% endif %}>
-      <option value="">Heredar / elegir después</option>
+      <option value="">{% trans trimmed %}Heredar / elegir después{% endtrans %}</option>
       {% for p in choices %}<option value="{{ p.id }}"{% if selected|string == p.id|string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
     </select>
   </label>
   {% if role in ('admin', 'operator') %}
-  <button type="button" data-new-credential="/policies/new?picker=1">+ Nueva política reutilizable</button>
-  <button type="button" data-edit-policy>Editar política seleccionada</button>
+  <button type="button" data-new-credential="/policies/new?picker=1">{% trans trimmed %}+ Nueva política reutilizable{% endtrans %}</button>
+  <button type="button" data-edit-policy>{% trans trimmed %}Editar política seleccionada{% endtrans %}</button>
   {% endif %}
 </div>
 {%- endmacro %}

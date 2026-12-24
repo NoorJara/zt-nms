@@ -3,47 +3,47 @@
 {% block content %}
 <h1>{{ title }}</h1>
 <section class="card">
-  <p><strong>Esto no se puede deshacer.</strong> Se borra de verdad (no se oculta):</p>
+  <p><strong>{% trans trimmed %}Esto no se puede deshacer.{% endtrans %}</strong> {% trans trimmed %}Se borra de verdad (no se oculta):{% endtrans %}</p>
   <ul>
-    <li>{{ impact.nodes }} nodo(s){% if impact.sample_nodes %}: {{ impact.sample_nodes | join(', ') }}{% if impact.nodes > impact.sample_nodes | length %}…{% endif %}{% endif %}</li>
-    <li>{{ impact.items }} ítems de catálogo con su histórico de mediciones</li>
-    <li>{{ impact.components }} componentes, sus interfaces y vecinos LLDP</li>
-    <li>{{ impact.alerts }} alertas y los eventos del nodo</li>
-    <li>{{ impact.rules }} reglas de alerta propias de esos nodos o ítems</li>
+    <li>{% trans trimmed nodes=impact.nodes %}{{ nodes }} nodo(s){% endtrans %}{% if impact.sample_nodes %}: {{ impact.sample_nodes | join(', ') }}{% if impact.nodes > impact.sample_nodes | length %}…{% endif %}{% endif %}</li>
+    <li>{% trans trimmed items=impact.items %}{{ items }} ítems de catálogo con su histórico de mediciones{% endtrans %}</li>
+    <li>{% trans trimmed components=impact.components %}{{ components }} componentes, sus interfaces y vecinos LLDP{% endtrans %}</li>
+    <li>{% trans trimmed alerts=impact.alerts %}{{ alerts }} alertas y los eventos del nodo{% endtrans %}</li>
+    <li>{% trans trimmed rules=impact.rules %}{{ rules }} reglas de alerta propias de esos nodos o ítems{% endtrans %}</li>
   </ul>
-  <p class="muted small">Quedan el registro de auditoría y los demás nodos. Los enlaces de topología que llegan a estos nodos pierden ese extremo.</p>
+  <p class="muted small">{% trans trimmed %}Quedan el registro de auditoría y los demás nodos. Los enlaces de topología que llegan a estos nodos pierden ese extremo.{% endtrans %}</p>
   <form method="post" action="{{ action }}" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% for i in ids %}<input type="hidden" name="node_ids" value="{{ i }}">{% endfor %}
     {% if pop is defined %}
     <fieldset>
-      <legend>El POP {{ pop.nemonico or pop.name }}{% if impact.nodes %} tiene {{ impact.nodes }} nodo(s){% endif %}</legend>
+      <legend>{% trans trimmed name=pop.nemonico or pop.name %}El POP {{ name }}{% endtrans %}{% if impact.nodes %} {% trans trimmed nodes=impact.nodes %}tiene {{ nodes }} nodo(s){% endtrans %}{% endif %}</legend>
       {% if impact.nodes %}
-      <label class="check"><input type="radio" name="mode" value="move" checked> Moverlos a otro POP:</label>
+      <label class="check"><input type="radio" name="mode" value="move" checked> {% trans trimmed %}Moverlos a otro POP:{% endtrans %}</label>
       <select name="move_to">{% for o in other_pops %}<option value="{{ o.id }}">{{ o.nemonico or o.name }}{% if o.name and o.nemonico %} — {{ o.name }}{% endif %}</option>{% endfor %}</select><br>
-      <label class="check"><input type="radio" name="mode" value="delete"> Borrar también sus {{ impact.nodes }} nodos (se pierde todo lo de arriba)</label>
-      {% else %}<p class="muted">No tiene nodos.</p>{% endif %}
+      <label class="check"><input type="radio" name="mode" value="delete"> {% trans trimmed nodes=impact.nodes %}Borrar también sus {{ nodes }} nodos (se pierde todo lo de arriba){% endtrans %}</label>
+      {% else %}<p class="muted">{% trans trimmed %}No tiene nodos.{% endtrans %}</p>{% endif %}
     </fieldset>
     {% endif %}
     {% if empty_pops %}
     <fieldset>
-      <legend>Sitios que quedarían sin nodos ({{ empty_pops | length }})</legend>
+      <legend>{% trans trimmed empty_pops=empty_pops | length %}Sitios que quedarían sin nodos ({{ empty_pops }}){% endtrans %}</legend>
       <table class="table compact">
-        <thead><tr><th>Sitio</th><th>Se eliminarían con él</th><th>Impedimentos</th></tr></thead>
+        <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Se eliminarían con él{% endtrans %}</th><th>{% trans trimmed %}Impedimentos{% endtrans %}</th></tr></thead>
         <tbody>{% for r in empty_pops %}<tr>
           <td><strong>{{ r.label }}</strong>{% if r.name and r.name != r.label %}<br><span class="muted small">{{ r.name }}</span>{% endif %}</td>
-          <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{{ r.links_in }} enlace(s) de otros nodos que apuntan a él<br>{% endif %}{% if r.policies %}{{ r.policies }} política(s) / vínculo(s) de credencial CLI{% endif %}{% else %}<span class="muted">nada</span>{% endif %}</td>
-          <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">ninguno</span>{% endfor %}</td>
+          <td class="small">{% if r.links_in or r.policies %}{% if r.links_in %}{% trans trimmed links_in=r.links_in %}{{ links_in }} enlace(s) de otros nodos que apuntan a él{% endtrans %}<br>{% endif %}{% if r.policies %}{% trans trimmed policies=r.policies %}{{ policies }} política(s) / vínculo(s) de credencial CLI{% endtrans %}{% endif %}{% else %}<span class="muted">{% trans trimmed %}nada{% endtrans %}</span>{% endif %}</td>
+          <td class="small">{% for b in r.blockers %}{{ b }}{{ '; ' if not loop.last }}{% else %}<span class="muted">{% trans trimmed %}ninguno{% endtrans %}</span>{% endfor %}</td>
         </tr>{% endfor %}</tbody>
       </table>
-      <label class="check"><input type="checkbox" name="also_pops" value="1" checked> Eliminar también los sitios que queden vacíos <span class="muted small">(se vuelve a comprobar que cada uno siga vacío al confirmar; los que tengan impedimentos quedan para revisión)</span></label>
+      <label class="check"><input type="checkbox" name="also_pops" value="1" checked> {% trans trimmed %}Eliminar también los sitios que queden vacíos <span class="muted small">(se vuelve a comprobar que cada uno siga vacío al confirmar; los que tengan impedimentos quedan para revisión)</span>{% endtrans %}</label>
       {% for r in empty_pops %}<input type="hidden" name="pop_ids" value="{{ r.site_id }}">{% endfor %}
     </fieldset>
     {% endif %}
     {% if impact.needs_typing %}
-    <label>Escriba <strong>{{ impact.nodes }}</strong> para confirmar{% if pop is defined %} (solo si elige borrar los nodos){% endif %} <input name="confirm" inputmode="numeric" size="6" autocomplete="off"></label>
+    <label>{% trans trimmed nodes=impact.nodes %}Escriba <strong>{{ nodes }}</strong> para confirmar{% endtrans %}{% if pop is defined %} {% trans trimmed %}(solo si elige borrar los nodos){% endtrans %}{% endif %} <input name="confirm" inputmode="numeric" size="6" autocomplete="off"></label>
     {% endif %}
-    <button type="submit" class="danger">Borrar</button> <a href="{{ back }}">Cancelar</a>
+    <button type="submit" class="danger">{% trans trimmed %}Borrar{% endtrans %}</button> <a href="{{ back }}">{% trans trimmed %}Cancelar{% endtrans %}</a>
   </form>
 </section>
 {% endblock %}

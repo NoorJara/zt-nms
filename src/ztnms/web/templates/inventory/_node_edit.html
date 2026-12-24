@@ -4,17 +4,17 @@
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
   <div class="row">
-    <label>IP de gestión <input name="mgmt_ip" required value="{{ f.get('mgmt_ip', node.mgmt_ip) }}"></label>
-    <label>Sitio (nemónico) <span class="muted small">(vacío = no cambiar{% if node_site %}; hoy: {{ node_site.nemonico or node_site.name }}{% endif %})</span>
+    <label>{% trans trimmed %}IP de gestión{% endtrans %} <input name="mgmt_ip" required value="{{ f.get('mgmt_ip', node.mgmt_ip) }}"></label>
+    <label>{% trans trimmed %}Sitio (nemónico){% endtrans %} <span class="muted small">{% trans trimmed %}(vacío = no cambiar{% endtrans %}{% if node_site %}{% trans trimmed name=node_site.nemonico or node_site.name %}; hoy: {{ name }}{% endtrans %}{% endif %})</span>
       <input name="pop" list="edit-pop-list" maxlength="20" autocomplete="off" value="{{ f.get('pop', '') }}" placeholder="{{ node_site.nemonico if node_site and node_site.nemonico else '' }}">
       <datalist id="edit-pop-list">{% for s in pop_options %}<option value="{{ s.nemonico }}">{{ s.name }}</option>{% endfor %}</datalist>
     </label>
-    <label>IP safe <span class="muted small">(opcional)</span> <input name="safe_ip" value="{{ f.get('safe_ip', node.safe_ip or '') }}"></label>
-    <label>Tipo de nodo
-      <select name="tipo_nodo"><option value="">(sin tipo)</option>{% for t in node_types %}<option value="{{ t.code }}"{% if (f.get('tipo_nodo', node.tipo or '')) == t.code %} selected{% endif %}>{{ t.code }}</option>{% endfor %}</select>
-      {% if node.tipo and (node.attrs or {}).get('tipo_source') == 'auto' %}<span class="muted small">detectado por el perfil: puede cambiarlo</span>{% endif %}
+    <label>{% trans trimmed %}IP safe <span class="muted small">(opcional)</span>{% endtrans %} <input name="safe_ip" value="{{ f.get('safe_ip', node.safe_ip or '') }}"></label>
+    <label>{% trans trimmed %}Tipo de nodo{% endtrans %}
+      <select name="tipo_nodo"><option value="">{% trans trimmed %}(sin tipo){% endtrans %}</option>{% for t in node_types %}<option value="{{ t.code }}"{% if (f.get('tipo_nodo', node.tipo or '')) == t.code %} selected{% endif %}>{{ t.code }}</option>{% endfor %}</select>
+      {% if node.tipo and (node.attrs or {}).get('tipo_source') == 'auto' %}<span class="muted small">{% trans trimmed %}detectado por el perfil: puede cambiarlo{% endtrans %}</span>{% endif %}
     </label>
-    <label>Rol
+    <label>{% trans trimmed %}Rol{% endtrans %}
       <select name="role">{% for r in roles %}<option value="{{ r.value }}"{% if f.get('role', node.role) == r.value %} selected{% endif %}>{{ r.value }}</option>{% endfor %}</select>
     </label>
   </div>
@@ -22,19 +22,19 @@
     {{ credential_picker('snmp', 'snmp_credential_id', 'Credencial SNMP primaria', credentials, f.get('snmp_credential_id', node.snmp_credential_id), '(heredar del sitio / por defecto)') }}
   </div>
   <details class="advanced"{% if node.snmp_credential_alt_id or node.cli_method or node.cli_port or f.get('cli_method') or f.get('cli_port') %} open{% endif %}>
-    <summary>Avanzado: credencial SNMP de respaldo y acceso CLI</summary>
+    <summary>{% trans trimmed %}Avanzado: credencial SNMP de respaldo y acceso CLI{% endtrans %}</summary>
     <div class="row">
       {{ credential_picker('snmp', 'snmp_credential_alt_id', 'Credencial SNMP de respaldo', credentials, f.get('snmp_credential_alt_id', node.snmp_credential_alt_id), '(ninguna)') }}
     </div>
     <div class="row">
-    <label>Acceso CLI
-      <select name="cli_method"><option value="">(heredar)</option>
+    <label>{% trans trimmed %}Acceso CLI{% endtrans %}
+      <select name="cli_method"><option value="">{% trans trimmed %}(heredar){% endtrans %}</option>
         {% for m in cli_methods %}<option value="{{ m.value }}"{% if (f.get('cli_method', node.cli_method or '')) == m.value %} selected{% endif %}>{{ m.value }}</option>{% endfor %}
       </select>
     </label>
-    <label>Puerto CLI <input name="cli_port" type="number" min="1" max="65535" value="{{ f.get('cli_port', node.cli_port or '') }}" placeholder="22 / 23"></label>
+    <label>{% trans trimmed %}Puerto CLI{% endtrans %} <input name="cli_port" type="number" min="1" max="65535" value="{{ f.get('cli_port', node.cli_port or '') }}" placeholder="22 / 23"></label>
     </div>
   </details>
-  <p class="muted small">Si cambia la IP o el perfil SNMP, el nodo se vuelve a identificar solo (el fingerprint anterior puede no valer).</p>
-  <div class="row"><button type="submit" class="primary">Guardar cambios</button></div>
+  <p class="muted small">{% trans trimmed %}Si cambia la IP o el perfil SNMP, el nodo se vuelve a identificar solo (el fingerprint anterior puede no valer).{% endtrans %}</p>
+  <div class="row"><button type="submit" class="primary">{% trans trimmed %}Guardar cambios{% endtrans %}</button></div>
 </form>

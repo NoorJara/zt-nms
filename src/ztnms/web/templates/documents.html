@@ -1,33 +1,32 @@
 {% extends "base.html" %}
-{% block title %}Documentos{% endblock %}
+{% block title %}{% trans trimmed %}Documentos{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Documentos</h1>
+<h1>{% trans trimmed %}Documentos{% endtrans %}</h1>
 <form method="get" action="/documents/search" class="row">
-  <label>Buscar en los documentos <input name="q" maxlength="300" size="40" placeholder="mpls ldp, potencia óptica…"></label>
-  <button type="submit" class="primary">Buscar</button>
+  <label>{% trans trimmed %}Buscar en los documentos{% endtrans %} <input name="q" maxlength="300" size="40" placeholder="{{ _("mpls ldp, potencia óptica…") }}"></label>
+  <button type="submit" class="primary">{% trans trimmed %}Buscar{% endtrans %}</button>
 </form>
-<p class="muted">Manuales de vendor, runbooks y procedimientos. Se guardan en la base de datos y su texto se
-  extrae página por página (con OCR para PDF escaneados) para buscarlo. Indique a qué equipo y versión aplica cada uno.</p>
+<p class="muted">{% trans trimmed %}Manuales de vendor, runbooks y procedimientos. Se guardan en la base de datos y su texto se extrae página por página (con OCR para PDF escaneados) para buscarlo. Indique a qué equipo y versión aplica cada uno.{% endtrans %}</p>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if message %}<p class="alert ok">{{ message }}</p>{% endif %}
 {% if can_upload %}
 <section class="card">
-  <h2>Subir documento</h2>
+  <h2>{% trans trimmed %}Subir documento{% endtrans %}</h2>
   <form method="post" action="/documents" enctype="multipart/form-data" class="row">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label>Archivo <input type="file" name="file" required accept="{{ accept }}"></label>
-    <label>Título <input name="title" maxlength="200" placeholder="(nombre del archivo)"></label>
-    <label>Etiquetas <input name="tags" maxlength="400" placeholder="huawei, runbook"></label>
+    <label>{% trans trimmed %}Archivo{% endtrans %} <input type="file" name="file" required accept="{{ accept }}"></label>
+    <label>{% trans trimmed %}Título{% endtrans %} <input name="title" maxlength="200" placeholder="{{ _("(nombre del archivo)") }}"></label>
+    <label>{% trans trimmed %}Etiquetas{% endtrans %} <input name="tags" maxlength="400" placeholder="{{ _("huawei, runbook") }}"></label>
     {% include "_doc_meta_fields.html" %}
-    <button type="submit" class="primary">Subir</button>
+    <button type="submit" class="primary">{% trans trimmed %}Subir{% endtrans %}</button>
   </form>
-  <p class="muted small">Máximo {{ max_mb }} MB. PDF, texto, Markdown, CSV, HTML y Office/OpenDocument.</p>
+  <p class="muted small">{% trans trimmed %}Máximo {{ max_mb }} MB. PDF, texto, Markdown, CSV, HTML y Office/OpenDocument.{% endtrans %}</p>
 </section>
 {% endif %}
 <section class="card table-wrap">
   {% if documents %}
   <table class="table">
-    <thead><tr><th>Título</th><th>Aplica a</th><th>Tipo</th><th>Texto</th><th>Tamaño</th><th>Subido</th><th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Título{% endtrans %}</th><th>{% trans trimmed %}Aplica a{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Texto{% endtrans %}</th><th>{% trans trimmed %}Tamaño{% endtrans %}</th><th>{% trans trimmed %}Subido{% endtrans %}</th><th></th></tr></thead>
     <tbody>
     {% for d in documents %}
     <tr>
@@ -38,11 +37,11 @@
       <td class="small">{{ (d.size_bytes / 1024) | round(1) }} KB</td>
       <td class="small muted">{{ d.uploaded_at.strftime('%Y-%m-%d %H:%M') }}{% if d.uploaded_by in uploaders %} · {{ uploaders[d.uploaded_by] }}{% endif %}</td>
       <td>
-        <a href="/documents/{{ d.id }}/download">Descargar</a>
+        <a href="/documents/{{ d.id }}/download">{% trans trimmed %}Descargar{% endtrans %}</a>
         {% if can_delete %}
         <form method="post" action="/documents/{{ d.id }}/delete" class="inline">
           <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-          <button type="submit" class="danger">Borrar</button>
+          <button type="submit" class="danger">{% trans trimmed %}Borrar{% endtrans %}</button>
         </form>
         {% endif %}
       </td>
@@ -51,7 +50,7 @@
     </tbody>
   </table>
   {% else %}
-  <p class="muted">Todavía no hay documentos.</p>
+  <p class="muted">{% trans trimmed %}Todavía no hay documentos.{% endtrans %}</p>
   {% endif %}
 </section>
 {% endblock %}

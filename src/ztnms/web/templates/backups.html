@@ -1,38 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Respaldos{% endblock %}
+{% block title %}{% trans trimmed %}Respaldos{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Respaldos de la base de datos</h1>
+<h1>{% trans trimmed %}Respaldos de la base de datos{% endtrans %}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if queued %}<p class="alert ok">Respaldo solicitado: el servicio lo ejecuta en menos de un minuto. Recargue la página para ver el resultado.</p>{% endif %}
+{% if queued %}<p class="alert ok">{% trans trimmed %}Respaldo solicitado: el servicio lo ejecuta en menos de un minuto. Recargue la página para ver el resultado.{% endtrans %}</p>{% endif %}
 {% if not st.service_alive %}
-<p class="alert error" role="alert">El servicio <code>zt-backup</code> no está respondiendo
-  {%- if st.heartbeat_at %} (última señal {{ st.heartbeat_at.strftime('%Y-%m-%d %H:%M') }} UTC){% endif %}.
-  Revise <code>docker compose -p zt-nms ps zt-backup</code> y sus logs.</p>
+<p class="alert error" role="alert">{% trans trimmed %}El servicio <code>zt-backup</code> no está respondiendo{% endtrans %}
+  {%- if st.heartbeat_at %} {% trans trimmed m=st.heartbeat_at.strftime('%Y-%m-%d %H:%M') %}(última señal {{ m }} UTC){% endtrans %}{% endif %}{% trans trimmed %}. Revise <code>docker compose -p zt-nms ps zt-backup</code> y sus logs.{% endtrans %}</p>
 {% elif st.writable is false %}
-<p class="alert error" role="alert">El directorio de respaldos no es escribible por el servicio (uid 1000). Vea INSTALL.md, «Respaldos».</p>
+<p class="alert error" role="alert">{% trans trimmed %}El directorio de respaldos no es escribible por el servicio (uid 1000). Vea INSTALL.md, «Respaldos».{% endtrans %}</p>
 {% elif st.last_ok_stale %}
-<p class="alert warn" role="status">No hay un respaldo correcto en las últimas 26 horas.</p>
+<p class="alert warn" role="status">{% trans trimmed %}No hay un respaldo correcto en las últimas 26 horas.{% endtrans %}</p>
 {% endif %}
 <section class="card">
-  <h2>Programación</h2>
+  <h2>{% trans trimmed %}Programación{% endtrans %}</h2>
   <dl class="kv">
-    <dt>Respaldo diario</dt><dd>{{ config.time }} ({{ config.tz }})</dd>
-    <dt>Se conservan</dt><dd>{{ config.keep }} respaldos correctos</dd>
-    <dt>Directorio del servidor</dt><dd><code>{{ config.dir }}</code></dd>
-    <dt>Último correcto</dt><dd>{% if st.last_ok %}{{ st.last_ok.finished_at.strftime('%Y-%m-%d %H:%M') }} UTC · <code>{{ st.last_ok.filename }}</code>{% else %}—{% endif %}</dd>
+    <dt>{% trans trimmed %}Respaldo diario{% endtrans %}</dt><dd>{{ config.time }} ({{ config.tz }})</dd>
+    <dt>{% trans trimmed %}Se conservan{% endtrans %}</dt><dd>{% trans trimmed keep=config.keep %}{{ keep }} respaldos correctos{% endtrans %}</dd>
+    <dt>{% trans trimmed %}Directorio del servidor{% endtrans %}</dt><dd><code>{{ config.dir }}</code></dd>
+    <dt>{% trans trimmed %}Último correcto{% endtrans %}</dt><dd>{% if st.last_ok %}{% trans trimmed m=st.last_ok.finished_at.strftime('%Y-%m-%d %H:%M'), filename=st.last_ok.filename %}{{ m }} UTC · <code>{{ filename }}</code>{% endtrans %}{% else %}—{% endif %}</dd>
   </dl>
-  <p class="muted small">Se cambia en <code>.env</code> (<code>ZTNMS_BACKUP_TIME</code>, <code>ZTNMS_BACKUP_KEEP</code>,
-    <code>ZTNMS_BACKUP_DIR</code>, <code>ZTNMS_TZ</code>) y se aplica con <code>docker compose up -d</code>.
-    Restaurar: <code>./packaging/zt-restore.sh backups/&lt;archivo&gt;.dump</code> (INSTALL.md). Copie los respaldos fuera del servidor.</p>
+  <p class="muted small">{% trans trimmed %}Se cambia en <code>.env</code> (<code>ZTNMS_BACKUP_TIME</code>, <code>ZTNMS_BACKUP_KEEP</code>, <code>ZTNMS_BACKUP_DIR</code>, <code>ZTNMS_TZ</code>) y se aplica con <code>docker compose up -d</code>. Restaurar: <code>./packaging/zt-restore.sh backups/&lt;archivo&gt;.dump</code> (INSTALL.md). Copie los respaldos fuera del servidor.{% endtrans %}</p>
   <form method="post" action="/admin/backups/run" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit" class="primary"{% if st.pending %} disabled{% endif %}>Respaldar ahora</button>
+    <button type="submit" class="primary"{% if st.pending %} disabled{% endif %}>{% trans trimmed %}Respaldar ahora{% endtrans %}</button>
   </form>
 </section>
 <section class="card table-wrap">
-  <h2>Últimas ejecuciones</h2>
+  <h2>{% trans trimmed %}Últimas ejecuciones{% endtrans %}</h2>
   <table class="table">
-    <thead><tr><th>Solicitado</th><th>Tipo</th><th>Estado</th><th>Archivo</th><th>Tamaño</th><th>Detalle</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Solicitado{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th><th>{% trans trimmed %}Archivo{% endtrans %}</th><th>{% trans trimmed %}Tamaño{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th></tr></thead>
     <tbody>
     {% for r in runs %}
     <tr>
@@ -44,7 +41,7 @@
       <td class="small">{{ r.error or '' }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="6" class="muted">Todavía no hay respaldos.</td></tr>
+    <tr><td colspan="6" class="muted">{% trans trimmed %}Todavía no hay respaldos.{% endtrans %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

@@ -1,46 +1,46 @@
 {% extends "base.html" %}
 {% from "discovery/_bulk_steps.html" import bulk_steps %}
-{% block title %}Elegir qué monitorear{% endblock %}
+{% block title %}{% trans trimmed %}Elegir qué monitorear{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Elegir qué monitorear</h1>
+<h1>{% trans trimmed %}Elegir qué monitorear{% endtrans %}</h1>
 {{ bulk_steps(3) }}
-<p class="muted">{{ label }} · {{ total }} nodos. Esto trabaja sobre el <strong>catálogo que ya guardó el discovery</strong>: no vuelve a consultar los equipos, y repetir una activación no duplica nada ni cambia las excepciones de un nodo.
-  <a href="/m/discovery/bulk/{{ batch }}/results">Verificar muestras</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">Avance de la importación</a></p>
-{% if activated is not none %}<p class="alert ok" role="status">{{ activated }} ítems activados.</p>{% endif %}
-{% if closed is not none %}<p class="alert ok" role="status">Revisión cerrada: {{ closed }} nodos vuelven a seguir las políticas.</p>{% endif %}
-{% if retried is not none %}<p class="alert ok" role="status">Discovery reintentado en {{ retried }} nodos (no se activa nada por sí solo).</p>{% endif %}
-{% if stale %}<p class="alert warn" role="alert">La selección cambió desde que vio los números (otro operador, o el catálogo se actualizó): revise los nuevos y confirme otra vez.</p>{% endif %}
+<p class="muted">{% trans trimmed %}{{ label }} · {{ total }} nodos. Esto trabaja sobre el <strong>catálogo que ya guardó el discovery</strong>: no vuelve a consultar los equipos, y repetir una activación no duplica nada ni cambia las excepciones de un nodo.{% endtrans %}
+  <a href="/m/discovery/bulk/{{ batch }}/results">{% trans trimmed %}Verificar muestras{% endtrans %}</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">{% trans trimmed %}Avance de la importación{% endtrans %}</a></p>
+{% if activated is not none %}<p class="alert ok" role="status">{% trans trimmed %}{{ activated }} ítems activados.{% endtrans %}</p>{% endif %}
+{% if closed is not none %}<p class="alert ok" role="status">{% trans trimmed %}Revisión cerrada: {{ closed }} nodos vuelven a seguir las políticas.{% endtrans %}</p>{% endif %}
+{% if retried is not none %}<p class="alert ok" role="status">{% trans trimmed %}Discovery reintentado en {{ retried }} nodos (no se activa nada por sí solo).{% endtrans %}</p>{% endif %}
+{% if stale %}<p class="alert warn" role="alert">{% trans trimmed %}La selección cambió desde que vio los números (otro operador, o el catálogo se actualizó): revise los nuevos y confirme otra vez.{% endtrans %}</p>{% endif %}
 <section class="card">
-  <h2>Resultado del discovery</h2>
+  <h2>{% trans trimmed %}Resultado del discovery{% endtrans %}</h2>
   <p>{% for k, label_ in states.items() %}<a class="lv lv-{{ {'complete': 'ok', 'partial': 'warn', 'failed': 'down', 'pending': 'na'}[k] }}" href="?{{ {'state': k, 'site': flt.site, 'role': flt.role, 'family': flt.family} | urlencode }}">{{ label_ }}: {{ counts[k] }}</a> {% endfor %}
-    {% if flt.state or flt.site or flt.role or flt.family %}· <a href="?">quitar filtros</a>{% endif %}</p>
-  {% if ssh_pending or ssh_changed %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh_pending }} nodos{% if ssh_changed %} (y {{ ssh_changed }} con la clave SSH cambiada){% endif %}: su SNMP sigue y puede activar lo ya descubierto; LLDP queda pendiente por identidad{% if lldp_waiting %} ({{ lldp_waiting }} nodos){% endif %}. <a href="/m/cli/access?batch={{ batch }}">Credenciales y acceso del lote</a> · <a href="/m/cli/hostkeys?batch={{ batch }}">Revisar y aceptar las claves SSH</a></p>{% endif %}
+    {% if flt.state or flt.site or flt.role or flt.family %}{% trans trimmed %}· <a href="?">quitar filtros</a>{% endtrans %}{% endif %}</p>
+  {% if ssh_pending or ssh_changed %}<p class="small"><span class="lv lv-warn">{% trans trimmed %}CLI pendiente de verificar{% endtrans %}</span> {% trans trimmed %}{{ ssh_pending }} nodos{% endtrans %}{% if ssh_changed %} {% trans trimmed %}(y {{ ssh_changed }} con la clave SSH cambiada){% endtrans %}{% endif %}{% trans trimmed %}: su SNMP sigue y puede activar lo ya descubierto; LLDP queda pendiente por identidad{% endtrans %}{% if lldp_waiting %} {% trans trimmed %}({{ lldp_waiting }} nodos){% endtrans %}{% endif %}. <a href="/m/cli/access?batch={{ batch }}">{% trans trimmed %}Credenciales y acceso del lote{% endtrans %}</a> · <a href="/m/cli/hostkeys?batch={{ batch }}">{% trans trimmed %}Revisar y aceptar las claves SSH{% endtrans %}</a></p>{% endif %}
   <form method="get" class="row">
     {% for name, label_ in (('site', 'Sitio'), ('role', 'Rol'), ('family', 'Familia'), ('state', 'Resultado del discovery')) %}
-    <label>{{ label_ }} <select name="{{ name }}"><option value="">(todos)</option>
+    <label>{{ label_ }} <select name="{{ name }}"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>
       {% for v, l in facets[name] %}<option value="{{ v }}"{% if flt[name] == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     {% endfor %}
-    <button type="submit">Filtrar</button> <span class="muted small">{{ shown }} de {{ total }} nodos</span>
+    <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button> {% trans trimmed %}<span class="muted small">{{ shown }} de {{ total }} nodos</span>{% endtrans %}
   </form>
 </section>
 {% set q = flt.query() %}
 <section class="card">
   <form method="get" class="row">
     {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-    <label>Empezar desde una política guardada <select name="policy"><option value="">(ninguna)</option>{% for p in policies %}<option value="{{ p.id }}"{% if policy_id == p.id | string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
-    <button type="submit">Marcar como esa política</button>
+    <label>{% trans trimmed %}Empezar desde una política guardada{% endtrans %} <select name="policy"><option value="">{% trans trimmed %}(ninguna){% endtrans %}</option>{% for p in policies %}<option value="{{ p.id }}"{% if policy_id == p.id | string %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+    <button type="submit">{% trans trimmed %}Marcar como esa política{% endtrans %}</button>
   </form>
 </section>
 <form method="get" id="sel">
   {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <section class="card" id="excepciones">
     <details{% if skipped %} open{% endif %}>
-      <summary><strong>Excepciones por nodo</strong> <span class="muted small">{{ chosen }} de {{ shown }} nodos del filtro entran en la activación</span></summary>
-      <p class="small muted">Marque los nodos que quiere <strong>dejar fuera</strong>. Para elegir ítem por ítem en un nodo, abra su catálogo.</p>
-      {% for n in shown_nodes[:500] %}<p class="row small"><label class="check"><input type="checkbox" name="skip_{{ n.id }}" value="1"{% if n.id in skipped %} checked{% endif %}> dejar fuera <strong>{{ n.label }}</strong></label> <span class="muted">{{ n.ip }} · {{ n.site }} · {{ states[n.state] }}</span> <a href="/inventory/nodes/{{ n.id }}/catalog">catálogo del nodo</a></p>{% endfor %}
+      <summary><strong>{% trans trimmed %}Excepciones por nodo{% endtrans %}</strong> {% trans trimmed %}<span class="muted small">{{ chosen }} de {{ shown }} nodos del filtro entran en la activación</span>{% endtrans %}</summary>
+      <p class="small muted">{% trans trimmed %}Marque los nodos que quiere <strong>dejar fuera</strong>. Para elegir ítem por ítem en un nodo, abra su catálogo.{% endtrans %}</p>
+      {% for n in shown_nodes[:500] %}<p class="row small"><label class="check"><input type="checkbox" name="skip_{{ n.id }}" value="1"{% if n.id in skipped %} checked{% endif %}> {% trans trimmed label=n.label %}dejar fuera <strong>{{ label }}</strong>{% endtrans %}</label> <span class="muted">{{ n.ip }} · {{ n.site }} · {{ states[n.state] }}</span> <a href="/inventory/nodes/{{ n.id }}/catalog">{% trans trimmed %}catálogo del nodo{% endtrans %}</a></p>{% endfor %}
     </details>
   </section>
-  {% macro rowlink(kind, g, n) %}{% if n %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': kind} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ n }} nodo{{ '' if n == 1 else 's' }}</a>{% else %}—{% endif %}{% endmacro %}
+  {% macro rowlink(kind, g, n) %}{% if n %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': kind} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed s='' if n == 1 else 's' %}{{ n }} nodo{{ s }}{% endtrans %}</a>{% else %}—{% endif %}{% endmacro %}
   {% for key, section_label, _cats in sections %}
   {% set rows = by_section[key] %}
   {% if rows %}
@@ -48,42 +48,42 @@
     <h2>{{ section_label }}</h2>
     {% if key == 'interfaces' %}
     <fieldset class="if-panel" id="if-panel">
-      <legend>Qué interfaces <span class="muted small">(se combina con las capacidades que marque abajo: estado, tráfico, errores, descartes…)</span></legend>
-      <label class="check"><input type="radio" name="if_scope" value="all"{% if ticked.get('if_scope') != 'filter' %} checked{% endif %}> <strong>Todas las interfaces descubiertas</strong></label>
-      <label class="check"><input type="radio" name="if_scope" value="filter"{% if ticked.get('if_scope') == 'filter' %} checked{% endif %}> <strong>Filtrar interfaces</strong> <span class="muted small">(los criterios siguientes solo valen con esta opción)</span></label>
+      <legend>{% trans trimmed %}Qué interfaces <span class="muted small">(se combina con las capacidades que marque abajo: estado, tráfico, errores, descartes…)</span>{% endtrans %}</legend>
+      <label class="check"><input type="radio" name="if_scope" value="all"{% if ticked.get('if_scope') != 'filter' %} checked{% endif %}> {% trans trimmed %}<strong>Todas las interfaces descubiertas</strong>{% endtrans %}</label>
+      <label class="check"><input type="radio" name="if_scope" value="filter"{% if ticked.get('if_scope') == 'filter' %} checked{% endif %}> {% trans trimmed %}<strong>Filtrar interfaces</strong> <span class="muted small">(los criterios siguientes solo valen con esta opción)</span>{% endtrans %}</label>
       <div class="row">
-        <label class="check"><input type="checkbox" name="if_up" value="1"{% if ticked.get('if_up') %} checked{% endif %}> solo las que están <strong>UP</strong> al descubrirlas</label>
-        <label class="check"><input type="checkbox" name="if_physical" value="1"{% if ticked.get('if_physical') %} checked{% endif %}> físicas</label>
-        <label class="check"><input type="checkbox" name="if_traffic" value="1"{% if ticked.get('if_traffic') %} checked{% endif %}> con tráfico</label>
+        <label class="check"><input type="checkbox" name="if_up" value="1"{% if ticked.get('if_up') %} checked{% endif %}> {% trans trimmed %}solo las que están <strong>UP</strong> al descubrirlas{% endtrans %}</label>
+        <label class="check"><input type="checkbox" name="if_physical" value="1"{% if ticked.get('if_physical') %} checked{% endif %}> {% trans trimmed %}físicas{% endtrans %}</label>
+        <label class="check"><input type="checkbox" name="if_traffic" value="1"{% if ticked.get('if_traffic') %} checked{% endif %}> {% trans trimmed %}con tráfico{% endtrans %}</label>
       </div>
       <div class="row">
-        <label>Descripción (ifAlias) que <strong>incluya</strong> <span class="muted small">(una por línea)</span>
+        <label>{% trans trimmed %}Descripción (ifAlias) que <strong>incluya</strong> <span class="muted small">(una por línea)</span>{% endtrans %}
           <textarea name="if_include" rows="3" cols="26" placeholder="UPLINK&#10;TRONCAL">{{ ticked.get('if_include', '') }}</textarea></label>
-        <label>…y debe coincidir con
-          <select name="if_mode"><option value="any"{% if ticked.get('if_mode') != 'all' %} selected{% endif %}>cualquiera de los textos</option><option value="all"{% if ticked.get('if_mode') == 'all' %} selected{% endif %}>todos los textos</option></select></label>
-        <label>Descripción que <strong>excluya</strong> <span class="muted small">(una por línea)</span>
+        <label>{% trans trimmed %}…y debe coincidir con{% endtrans %}
+          <select name="if_mode"><option value="any"{% if ticked.get('if_mode') != 'all' %} selected{% endif %}>{% trans trimmed %}cualquiera de los textos{% endtrans %}</option><option value="all"{% if ticked.get('if_mode') == 'all' %} selected{% endif %}>{% trans trimmed %}todos los textos{% endtrans %}</option></select></label>
+        <label>{% trans trimmed %}Descripción que <strong>excluya</strong> <span class="muted small">(una por línea)</span>{% endtrans %}
           <textarea name="if_exclude" rows="3" cols="26" placeholder="RESERVA">{{ ticked.get('if_exclude', '') }}</textarea></label>
-        <label>Interfaces <strong>sin descripción</strong>
-          <select name="if_noalias"><option value="auto"{% if ticked.get('if_noalias') not in ('include', 'exclude') %} selected{% endif %}>según los criterios (no cumplen una inclusión)</option><option value="include"{% if ticked.get('if_noalias') == 'include' %} selected{% endif %}>incluirlas siempre</option><option value="exclude"{% if ticked.get('if_noalias') == 'exclude' %} selected{% endif %}>excluirlas siempre</option></select></label>
+        <label>{% trans trimmed %}Interfaces <strong>sin descripción</strong>{% endtrans %}
+          <select name="if_noalias"><option value="auto"{% if ticked.get('if_noalias') not in ('include', 'exclude') %} selected{% endif %}>{% trans trimmed %}según los criterios (no cumplen una inclusión){% endtrans %}</option><option value="include"{% if ticked.get('if_noalias') == 'include' %} selected{% endif %}>{% trans trimmed %}incluirlas siempre{% endtrans %}</option><option value="exclude"{% if ticked.get('if_noalias') == 'exclude' %} selected{% endif %}>{% trans trimmed %}excluirlas siempre{% endtrans %}</option></select></label>
       </div>
-      <p class="muted small">«UP» solo decide <strong>qué se activa ahora</strong>: una interfaz activada que después cae sigue monitoreándose (así se detecta y se registra la caída), y un re-discovery conserva lo ya activado y las excepciones del nodo. Los textos no distinguen mayúsculas.</p>
+      <p class="muted small">{% trans trimmed %}«UP» solo decide <strong>qué se activa ahora</strong>: una interfaz activada que después cae sigue monitoreándose (así se detecta y se registra la caída), y un re-discovery conserva lo ya activado y las excepciones del nodo. Los textos no distinguen mayúsculas.{% endtrans %}</p>
     </fieldset>
     {% endif %}
     <table class="table compact">
-      <thead><tr><th></th><th>Capacidad</th>
-        <th title="El catálogo del nodo tiene al menos un ítem de esta capacidad">Encontrada</th>
-        <th title="No está y el discovery del nodo se completó: se buscó y no la tiene">No observada</th>
-        <th title="No está, pero el discovery fue parcial, falló o no ha terminado: aún no se puede afirmar">Pendiente</th>
-        <th>Acción</th></tr></thead>
+      <thead><tr><th></th><th>{% trans trimmed %}Capacidad{% endtrans %}</th>
+        <th title="{{ _("El catálogo del nodo tiene al menos un ítem de esta capacidad") }}">{% trans trimmed %}Encontrada{% endtrans %}</th>
+        <th title="{{ _("No está y el discovery del nodo se completó: se buscó y no la tiene") }}">{% trans trimmed %}No observada{% endtrans %}</th>
+        <th title="{{ _("No está, pero el discovery fue parcial, falló o no ha terminado: aún no se puede afirmar") }}">{% trans trimmed %}Pendiente{% endtrans %}</th>
+        <th>{% trans trimmed %}Acción{% endtrans %}</th></tr></thead>
       <tbody>
       {% for g in rows %}
       <tr>
         <td><input type="checkbox" name="{{ g.field }}" value="1"{% if ticked.get(g.field) %} checked{% endif %} aria-label="{{ g.label }}"></td>
-        <td><strong>{{ g.label }}</strong>{% if g.star %} <span title="viene marcada por defecto">★</span>{% endif %}{% if g.help %}<br><span class="muted small">{{ g.help }}</span>{% endif %}</td>
-        <td>{% if g.found %}<a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': g.category, 'cap': g.key} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ g.found | length }} nodo{{ '' if g.found | length == 1 else 's' }}</a> · {{ g.items }} ítem{{ '' if g.items == 1 else 's' }}{% if g.active %} <span class="muted small">({{ g.active }} ya activos)</span>{% endif %}{% else %}—{% endif %}</td>
+        <td><strong>{{ g.label }}</strong>{% if g.star %} <span title="{{ _("viene marcada por defecto") }}">★</span>{% endif %}{% if g.help %}<br><span class="muted small">{{ g.help }}</span>{% endif %}</td>
+        <td>{% if g.found %}<a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': g.category, 'cap': g.key} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed found=g.found | length, found2='' if g.found | length == 1 else 's' %}{{ found }} nodo{{ found2 }}{% endtrans %}</a> {% trans trimmed items=g.items, s='' if g.items == 1 else 's' %}· {{ items }} ítem{{ s }}{% endtrans %}{% if g.active %} {% trans trimmed active=g.active %}<span class="muted small">({{ active }} ya activos)</span>{% endtrans %}{% endif %}{% else %}—{% endif %}</td>
         <td>{{ rowlink('absent', g, g.absent | length) }}</td>
         <td>{{ rowlink('pending', g, g.pending | length) }}</td>
-        <td class="small">{% if g.absent %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'absent'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">Ver brechas</a>{% elif g.pending %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'pending'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">Ver brechas</a>{% else %}<span class="muted">sin brechas</span>{% endif %}</td>
+        <td class="small">{% if g.absent %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'absent'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed %}Ver brechas{% endtrans %}</a>{% elif g.pending %}<a href="/m/discovery/bulk/{{ batch }}/gap?{{ ({'category': g.category, 'cap': g.key, 'kind': 'pending'} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed %}Ver brechas{% endtrans %}</a>{% else %}<span class="muted">{% trans trimmed %}sin brechas{% endtrans %}</span>{% endif %}</td>
       </tr>
       {% endfor %}
       </tbody>
@@ -93,18 +93,18 @@
   {% endfor %}
   {% if others %}
   <section class="card table-wrap" id="sec-otras">
-    <h2>Otras capacidades descubiertas</h2>
-    <p class="muted small">Lo que los equipos expusieron y el vocabulario de capacidades no nombra (propio del fabricante o de una tabla poco común). Es el catálogo real de cada nodo: se elige por métrica.</p>
+    <h2>{% trans trimmed %}Otras capacidades descubiertas{% endtrans %}</h2>
+    <p class="muted small">{% trans trimmed %}Lo que los equipos expusieron y el vocabulario de capacidades no nombra (propio del fabricante o de una tabla poco común). Es el catálogo real de cada nodo: se elige por métrica.{% endtrans %}</p>
     <table class="table compact">
-      <thead><tr><th></th><th>Métrica</th><th>Sección</th><th>Encontrada</th><th>Acción</th></tr></thead>
+      <thead><tr><th></th><th>{% trans trimmed %}Métrica{% endtrans %}</th><th>{% trans trimmed %}Sección{% endtrans %}</th><th>{% trans trimmed %}Encontrada{% endtrans %}</th><th>{% trans trimmed %}Acción{% endtrans %}</th></tr></thead>
       <tbody>
       {% for o in others %}
       <tr>
         <td><input type="checkbox" name="{{ o.field }}" value="1"{% if ticked.get(o.field) %} checked{% endif %} aria-label="{{ o.metric }}"></td>
         <td><code>{{ o.metric }}</code></td>
         <td class="small">{{ {'salud': 'Salud', 'interfaces': 'Interfaces', 'opticas': 'Ópticas', 'routing': 'Routing', 'mpls': 'MPLS', 'topologia': 'Topología', 'alarmas': 'Alarmas', 'transporte': 'Transporte'}.get(o.section, 'Otras') }}</td>
-        <td><a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': o.category, 'metric': o.metric} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{{ o.found | length }} nodo{{ '' if o.found | length == 1 else 's' }}</a> · {{ o.items }} ítem{{ '' if o.items == 1 else 's' }}{% if o.active %} <span class="muted small">({{ o.active }} ya activos)</span>{% endif %}</td>
-        <td class="small muted">sin brechas: es lo que se encontró</td>
+        <td><a href="/m/discovery/bulk/{{ batch }}/found?{{ ({'category': o.category, 'metric': o.metric} | urlencode) }}{% for k, v in q.items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed found=o.found | length, found2='' if o.found | length == 1 else 's' %}{{ found }} nodo{{ found2 }}{% endtrans %}</a> {% trans trimmed items=o.items, s='' if o.items == 1 else 's' %}· {{ items }} ítem{{ s }}{% endtrans %}{% if o.active %} {% trans trimmed active=o.active %}<span class="muted small">({{ active }} ya activos)</span>{% endtrans %}{% endif %}</td>
+        <td class="small muted">{% trans trimmed %}sin brechas: es lo que se encontró{% endtrans %}</td>
       </tr>
       {% endfor %}
       </tbody>
@@ -112,60 +112,59 @@
   </section>
   {% endif %}
   <section class="card">
-    <h2>Activar en bloque</h2>
+    <h2>{% trans trimmed %}Activar en bloque{% endtrans %}</h2>
     {% if plan %}
-    <p class="alert ok" role="status">Con esta selección se activarían <strong>{{ plan.items }}</strong> ítems en <strong>{{ plan.nodes }}</strong> nodos{% if plan.already %}; <strong>{{ plan.already }}</strong> ya estaban activos y no se tocan{% endif %}.
-      Intervalo: {% for sec, n in plan.intervals.items() | sort %}{{ n }} ítems cada {{ sec }} s{{ ', ' if not loop.last }}{% else %}—{% endfor %}.</p>
+    <p class="alert ok" role="status">{% trans trimmed items=plan.items, nodes=plan.nodes %}Con esta selección se activarían <strong>{{ items }}</strong> ítems en <strong>{{ nodes }}</strong> nodos{% endtrans %}{% if plan.already %}{% trans trimmed already=plan.already %}; <strong>{{ already }}</strong> ya estaban activos y no se tocan{% endtrans %}{% endif %}{% trans trimmed %}. Intervalo:{% endtrans %} {% for sec, n in plan.intervals.items() | sort %}{% trans trimmed last=', ' if not loop.last %}{{ n }} ítems cada {{ sec }} s{{ last }}{% endtrans %}{% else %}—{% endfor %}.</p>
     <table class="table compact">
-      <thead><tr><th>Sección</th><th>Capacidad</th><th>Nodos</th><th>Ítems a activar</th><th>Ya activos</th><th>Intervalo</th></tr></thead>
+      <thead><tr><th>{% trans trimmed %}Sección{% endtrans %}</th><th>{% trans trimmed %}Capacidad{% endtrans %}</th><th>{% trans trimmed %}Nodos{% endtrans %}</th><th>{% trans trimmed %}Ítems a activar{% endtrans %}</th><th>{% trans trimmed %}Ya activos{% endtrans %}</th><th>{% trans trimmed %}Intervalo{% endtrans %}</th></tr></thead>
       <tbody>{% for r in plan.rows %}<tr><td>{{ r.section }}</td><td>{{ r.label }}</td><td>{{ r.nodes }}</td><td>{{ r.items }}</td><td>{{ r.already }}</td>
         <td class="small">{% for sec, n in r.intervals.items() | sort %}{{ sec }} s{{ ', ' if not loop.last }}{% else %}—{% endfor %}</td></tr>{% endfor %}</tbody>
     </table>
     {% if plan.iface_items %}
-    <p class="alert ok" role="status">Interfaces: <strong>{{ plan.iface_nodes }}</strong> nodos · <strong>{{ plan.ifaces }}</strong> interfaces coinciden{% if plan.ifaces_already %} (<strong>{{ plan.ifaces_already }}</strong> con algún ítem ya activo){% endif %}.</p>
-    <details class="adv" open><summary>Interfaces que coinciden ({{ iface_total }}{% if iface_total > iface_rows | length %}, se muestran {{ iface_rows | length }}{% endif %}) — revíselas antes de confirmar</summary>
+    <p class="alert ok" role="status">{% trans trimmed iface_nodes=plan.iface_nodes, ifaces=plan.ifaces %}Interfaces: <strong>{{ iface_nodes }}</strong> nodos · <strong>{{ ifaces }}</strong> interfaces coinciden{% endtrans %}{% if plan.ifaces_already %} {% trans trimmed ifaces_already=plan.ifaces_already %}(<strong>{{ ifaces_already }}</strong> con algún ítem ya activo){% endtrans %}{% endif %}.</p>
+    <details class="adv" open><summary>{% trans trimmed %}Interfaces que coinciden ({{ iface_total }}{% endtrans %}{% if iface_total > iface_rows | length %}{% trans trimmed iface_rows=iface_rows | length %}, se muestran {{ iface_rows }}{% endtrans %}{% endif %}{% trans trimmed %}) — revíselas antes de confirmar{% endtrans %}</summary>
       <div class="table-wrap"><table class="table compact">
-        <thead><tr><th>Nodo</th><th>Interfaz</th><th>Descripción (ifAlias)</th><th>Estado</th><th>Ítems nuevos</th><th>Ya activos</th></tr></thead>
+        <thead><tr><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Interfaz{% endtrans %}</th><th>{% trans trimmed %}Descripción (ifAlias){% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th><th>{% trans trimmed %}Ítems nuevos{% endtrans %}</th><th>{% trans trimmed %}Ya activos{% endtrans %}</th></tr></thead>
         <tbody>{% for r in iface_rows %}<tr><td>{{ r.node }}</td><td>{{ r.name }}</td>
-          <td>{% if r.alias %}{{ r.alias }}{% else %}<span class="lv lv-na">sin descripción</span>{% endif %}</td>
+          <td>{% if r.alias %}{{ r.alias }}{% else %}<span class="lv lv-na">{% trans trimmed %}sin descripción{% endtrans %}</span>{% endif %}</td>
           <td><span class="lv lv-{{ 'ok' if r.state == 'UP' else 'down' if r.state == 'DOWN' else 'warn' }}">{{ r.state }}</span></td>
           <td>{{ r.new }}</td><td>{{ r.active }}</td></tr>{% endfor %}</tbody>
       </table></div>
     </details>
     {% endif %}
-    {% elif ticked %}<p class="muted small">Pulse «Ver qué se activaría» para ver los números antes de confirmar.</p>
-    {% else %}<p class="muted small">Marque una o varias capacidades. Se activan sobre {{ chosen }} nodos (filtro actual menos excepciones).</p>{% endif %}
+    {% elif ticked %}<p class="muted small">{% trans trimmed %}Pulse «Ver qué se activaría» para ver los números antes de confirmar.{% endtrans %}</p>
+    {% else %}<p class="muted small">{% trans trimmed %}Marque una o varias capacidades. Se activan sobre {{ chosen }} nodos (filtro actual menos excepciones).{% endtrans %}</p>{% endif %}
     <div class="row">
-      <button type="submit">Ver qué se activaría</button>
-      <button type="submit" class="primary" formmethod="post" formaction="/m/discovery/bulk/{{ batch }}/review/apply"{% if not plan or not plan.items and not plan.already %} disabled{% endif %}>{% if plan %}Activar monitoreo de {{ plan['items'] }} ítem{{ '' if plan['items'] == 1 else 's' }} en {{ plan.nodes }} nodo{{ '' if plan.nodes == 1 else 's' }}{% else %}Activar monitoreo{% endif %}</button>
+      <button type="submit">{% trans trimmed %}Ver qué se activaría{% endtrans %}</button>
+      <button type="submit" class="primary" formmethod="post" formaction="/m/discovery/bulk/{{ batch }}/review/apply"{% if not plan or not plan.items and not plan.already %} disabled{% endif %}>{% if plan %}{% trans trimmed items=plan['items'], s='' if plan['items'] == 1 else 's', nodes=plan.nodes, s2='' if plan.nodes == 1 else 's' %}Activar monitoreo de {{ items }} ítem{{ s }} en {{ nodes }} nodo{{ s2 }}{% endtrans %}{% else %}{% trans trimmed %}Activar monitoreo{% endtrans %}{% endif %}</button>
     </div>
     {% if plan %}<input type="hidden" name="expect_items" value="{{ plan.items }}"><input type="hidden" name="expect_nodes" value="{{ plan.nodes }}">{% endif %}
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <p class="muted small">Se activa por tandas sobre el catálogo guardado. Lo que quede «pendiente» se puede activar cuando termine su discovery: vuelva a aplicar la misma selección. El botón de confirmar solo funciona con los números que usted acaba de ver.</p>
+    <p class="muted small">{% trans trimmed %}Se activa por tandas sobre el catálogo guardado. Lo que quede «pendiente» se puede activar cuando termine su discovery: vuelva a aplicar la misma selección. El botón de confirmar solo funciona con los números que usted acaba de ver.{% endtrans %}</p>
   </section>
 </form>
-{% if if_saved %}<p class="alert ok" role="status">Política «{{ if_saved }}» guardada: ya se puede aplicar a futuros descubrimientos desde <a href="/policies">Qué monitorear</a>.</p>{% endif %}
+{% if if_saved %}<p class="alert ok" role="status">{% trans trimmed %}Política «{{ if_saved }}» guardada: ya se puede aplicar a futuros descubrimientos desde <a href="/policies">Qué monitorear</a>.{% endtrans %}</p>{% endif %}
 {% if if_error %}<p class="alert error" role="alert">{{ if_error }}</p>{% endif %}
 {% if plan %}
 <section class="card">
-  <h2>Guardar esta selección como política reutilizable</h2>
-  <p class="muted small">Guarda las capacidades y los criterios de interfaces (UP, descripción incluir/excluir…) para aplicarlos a futuros descubrimientos. Se aplican a lo que el discovery encuentre; las interfaces ya activadas no se tocan.</p>
+  <h2>{% trans trimmed %}Guardar esta selección como política reutilizable{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}Guarda las capacidades y los criterios de interfaces (UP, descripción incluir/excluir…) para aplicarlos a futuros descubrimientos. Se aplican a lo que el discovery encuentre; las interfaces ya activadas no se tocan.{% endtrans %}</p>
   <form method="post" action="/m/discovery/bulk/{{ batch }}/review/save-policy" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     {% for k, v in ticked.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <div class="row">
-      <label>Nombre de la política <input name="policy_name" maxlength="80" required placeholder="Uplinks UP"></label>
-      <label class="check"><input type="checkbox" name="bind" value="1"> aplicarla también a los redescubrimientos de los nodos de este lote</label>
-      <button type="submit">Guardar política</button>
+      <label>{% trans trimmed %}Nombre de la política{% endtrans %} <input name="policy_name" maxlength="80" required placeholder="{{ _("Uplinks UP") }}"></label>
+      <label class="check"><input type="checkbox" name="bind" value="1"> {% trans trimmed %}aplicarla también a los redescubrimientos de los nodos de este lote{% endtrans %}</label>
+      <button type="submit">{% trans trimmed %}Guardar política{% endtrans %}</button>
     </div>
   </form>
 </section>
 {% endif %}
 {% if held %}
 <section class="card">
-  <h2>Cerrar la revisión</h2>
-  <p class="small">{{ held }} nodos de este lote esperan su revisión. Cerrarla no activa nada: los nodos creados para que usted elija siguen sin activar recomendados ni políticas heredadas.</p>
-  <form method="post" action="/m/discovery/bulk/{{ batch }}/review/close" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">Cerrar la revisión del lote</button></form>
+  <h2>{% trans trimmed %}Cerrar la revisión{% endtrans %}</h2>
+  <p class="small">{% trans trimmed %}{{ held }} nodos de este lote esperan su revisión. Cerrarla no activa nada: los nodos creados para que usted elija siguen sin activar recomendados ni políticas heredadas.{% endtrans %}</p>
+  <form method="post" action="/m/discovery/bulk/{{ batch }}/review/close" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit">{% trans trimmed %}Cerrar la revisión del lote{% endtrans %}</button></form>
 </section>{% endif %}
 {% endblock %}

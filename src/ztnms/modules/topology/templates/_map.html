@@ -1,79 +1,79 @@
 {% from "_icon.html" import icon %}
 <section id="topo-shell" class="topo-shell" aria-labelledby="topo-title">
 <div class="topo-heading">
-<h1 id="topo-title">Topología de red</h1>
-<a href="/m/topology/ospf">Comparar rutas OSPF</a>
+<h1 id="topo-title">{% trans trimmed %}Topología de red{% endtrans %}</h1>
+{% trans trimmed %}<a href="/m/topology/ospf">Comparar rutas OSPF</a>{% endtrans %}
 </div>
 <div id="cy-tip" class="cy-tip" role="tooltip" hidden></div>
 <div id="topo-layout" class="topo-layout">
     <div class="topo-map-left" id="topo-toolbar" hidden>
       <label class="topo-search">
         {{ icon("search") }}
-        <input id="topo-search" type="search" aria-label="Buscar en el mapa" placeholder="Buscar nodo, IP, sitio o puerto">
+        <input id="topo-search" type="search" aria-label="{{ _("Buscar en el mapa") }}" placeholder="{{ _("Buscar nodo, IP, sitio o puerto") }}">
       </label>
 <form id="topo-filters" autocomplete="off">
 <details id="topo-controls" class="topo-popover">
-  <summary aria-label="Filtros y disposición" title="Filtros y disposición">{{ icon("filter") }}</summary>
+  <summary aria-label="{{ _("Filtros y disposición") }}" title="{{ _("Filtros y disposición") }}">{{ icon("filter") }}</summary>
   <div class="topo-tools topo-popover-body">
-  <fieldset class="topo-fields"><legend>Filtrar nodos</legend>
-  <label>Sitio <select name="site"><option value="">Todos</option></select></label>
-  <label>Fabricante <select name="vendor"><option value="">Todos</option></select></label>
-  <label>Estado
-    <select name="status"><option value="">(todos)</option>
-      <option value="up">UP</option><option value="warning">WARNING</option><option value="down">DOWN</option><option value="unmonitored">sin monitorear</option>
+  <fieldset class="topo-fields"><legend>{% trans trimmed %}Filtrar nodos{% endtrans %}</legend>
+  <label>{% trans trimmed %}Sitio{% endtrans %} <select name="site"><option value="">{% trans trimmed %}Todos{% endtrans %}</option></select></label>
+  <label>{% trans trimmed %}Fabricante{% endtrans %} <select name="vendor"><option value="">{% trans trimmed %}Todos{% endtrans %}</option></select></label>
+  <label>{% trans trimmed %}Estado{% endtrans %}
+    <select name="status"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>
+      <option value="up">UP</option><option value="warning">WARNING</option><option value="down">DOWN</option><option value="unmonitored">{% trans trimmed %}sin monitorear{% endtrans %}</option>
     </select></label>
   </fieldset>
-  <fieldset class="topo-fields"><legend>Mapa</legend>
-  <label>Disposición
-    <select name="layout"><option value="breadthfirst">Jerárquica</option><option value="cose">Automática (fuerzas)</option><option value="concentric">Concéntrica</option><option value="circle">Círculo</option><option value="grid">Cuadrícula</option></select></label>
-  <button type="button" class="topo-inline-action" data-topo-action="reset" title="Restaurar disposición">{{ icon("reset") }} Restaurar disposición</button>
+  <fieldset class="topo-fields"><legend>{% trans trimmed %}Mapa{% endtrans %}</legend>
+  <label>{% trans trimmed %}Disposición{% endtrans %}
+    <select name="layout"><option value="breadthfirst">{% trans trimmed %}Jerárquica{% endtrans %}</option><option value="cose">{% trans trimmed %}Automática (fuerzas){% endtrans %}</option><option value="concentric">{% trans trimmed %}Concéntrica{% endtrans %}</option><option value="circle">{% trans trimmed %}Círculo{% endtrans %}</option><option value="grid">{% trans trimmed %}Cuadrícula{% endtrans %}</option></select></label>
+  <button type="button" class="topo-inline-action" data-topo-action="reset" title="{{ _("Restaurar disposición") }}">{% trans trimmed reset=icon("reset") %}{{ reset }} Restaurar disposición{% endtrans %}</button>
   </fieldset>
   </div>
 </details>
 <details id="topo-layers" class="topo-popover">
-  <summary aria-label="Capas del mapa" title="Capas del mapa">{{ icon("layers") }}</summary>
+  <summary aria-label="{{ _("Capas del mapa") }}" title="{{ _("Capas del mapa") }}">{{ icon("layers") }}</summary>
   <div class="topo-tools topo-popover-body">
-  <fieldset class="topo-options"><legend>Visualización</legend>
-  <label class="check"><input type="checkbox" name="isolated" value="1" checked> Incluir nodos sin vecinos</label>
-  <label class="check"><input type="checkbox" name="hide_confirmed" value="1"> Ocultar LLDP confirmado</label>
-  <label class="check"><input type="checkbox" name="hide_oneway" value="1"> Ocultar LLDP unilateral</label>
-  <label class="check"><input type="checkbox" name="hide_stale" value="1"> Ocultar LLDP perdido</label>
-  <label class="check"><input type="checkbox" name="hide_inferred" value="1"> Ocultar enlaces inferidos</label>
-  <label class="check"><input type="checkbox" name="hide_transport" value="1"> Ocultar capa de transporte</label>
+  <fieldset class="topo-options"><legend>{% trans trimmed %}Visualización{% endtrans %}</legend>
+  <label class="check"><input type="checkbox" name="isolated" value="1" checked> {% trans trimmed %}Incluir nodos sin vecinos{% endtrans %}</label>
+  <label class="check"><input type="checkbox" name="hide_confirmed" value="1"> {% trans trimmed %}Ocultar LLDP confirmado{% endtrans %}</label>
+  <label class="check"><input type="checkbox" name="hide_oneway" value="1"> {% trans trimmed %}Ocultar LLDP unilateral{% endtrans %}</label>
+  <label class="check"><input type="checkbox" name="hide_stale" value="1"> {% trans trimmed %}Ocultar LLDP perdido{% endtrans %}</label>
+  <label class="check"><input type="checkbox" name="hide_inferred" value="1"> {% trans trimmed %}Ocultar enlaces inferidos{% endtrans %}</label>
+  <label class="check"><input type="checkbox" name="hide_transport" value="1"> {% trans trimmed %}Ocultar capa de transporte{% endtrans %}</label>
   </fieldset>
   <details class="topo-legend">
-    <summary>Leyenda de topología</summary>
+    <summary>{% trans trimmed %}Leyenda de topología{% endtrans %}</summary>
     <ul>
-    <li><span class="lv lv-ok">Operativo</span> <span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span></li>
-    <li>Icono y relleno: tipo registrado. Aro: disponibilidad. Insignia oscura: nodos del sitio. Insignia naranja: alertas abiertas.</li>
-    <li>Aro discontinuo: recolección fuera de horario.</li>
-    <li>Línea gruesa: puerto caído o sin luz. Naranja: potencia Rx degradada.</li>
-    <li>Línea continua: observación confirmada. Puntos: unilateral. Trazos grises: perdida. Trazos violetas: inferida.</li>
-    <li>Trazo tenue: agrupación de inventario. «Red» identifica el alcance visual.</li>
-    <li>Puntos gruesos: transporte. Icono de enlace: vecino externo.</li>
+    <li><span class="lv lv-ok">{% trans trimmed %}Operativo{% endtrans %}</span> {% trans trimmed %}<span class="lv lv-warn">Dudoso</span> <span class="lv lv-na">Sin datos</span>{% endtrans %}</li>
+    <li>{% trans trimmed %}Icono y relleno: tipo registrado. Aro: disponibilidad. Insignia oscura: nodos del sitio. Insignia naranja: alertas abiertas.{% endtrans %}</li>
+    <li>{% trans trimmed %}Aro discontinuo: recolección fuera de horario.{% endtrans %}</li>
+    <li>{% trans trimmed %}Línea gruesa: puerto caído o sin luz. Naranja: potencia Rx degradada.{% endtrans %}</li>
+    <li>{% trans trimmed %}Línea continua: observación confirmada. Puntos: unilateral. Trazos grises: perdida. Trazos violetas: inferida.{% endtrans %}</li>
+    <li>{% trans trimmed %}Trazo tenue: agrupación de inventario. «Red» identifica el alcance visual.{% endtrans %}</li>
+    <li>{% trans trimmed %}Puntos gruesos: transporte. Icono de enlace: vecino externo.{% endtrans %}</li>
   </ul>
   </details>
-  <a href="/m/topology/neighbours">Ver vecinos como lista</a>
+  {% trans trimmed %}<a href="/m/topology/neighbours">Ver vecinos como lista</a>{% endtrans %}
   </div>
 </details>
 </form>
-    <div class="topo-map-tools topo-camera" role="group" aria-label="Controles del mapa">
-      <button type="button" data-topo-action="zoom-in" aria-label="Acercar" title="Acercar">{{ icon("zoom-in") }}</button>
-      <button type="button" data-topo-action="zoom-out" aria-label="Alejar" title="Alejar">{{ icon("zoom-out") }}</button>
-      <button type="button" data-topo-action="fit" aria-label="Ajustar mapa" title="Ajustar mapa">{{ icon("fit") }}</button>
-      <button type="button" data-topo-action="center" aria-label="Centrar selección" title="Centrar selección">{{ icon("center") }}</button>
-      <button type="button" data-topo-action="full" aria-label="Pantalla completa" title="Pantalla completa" aria-pressed="false">{{ icon("full") }}</button>
+    <div class="topo-map-tools topo-camera" role="group" aria-label="{{ _("Controles del mapa") }}">
+      <button type="button" data-topo-action="zoom-in" aria-label="{{ _("Acercar") }}" title="{{ _("Acercar") }}">{{ icon("zoom-in") }}</button>
+      <button type="button" data-topo-action="zoom-out" aria-label="{{ _("Alejar") }}" title="{{ _("Alejar") }}">{{ icon("zoom-out") }}</button>
+      <button type="button" data-topo-action="fit" aria-label="{{ _("Ajustar mapa") }}" title="{{ _("Ajustar mapa") }}">{{ icon("fit") }}</button>
+      <button type="button" data-topo-action="center" aria-label="{{ _("Centrar selección") }}" title="{{ _("Centrar selección") }}">{{ icon("center") }}</button>
+      <button type="button" data-topo-action="full" aria-label="{{ _("Pantalla completa") }}" title="{{ _("Pantalla completa") }}" aria-pressed="false">{{ icon("full") }}</button>
     </div>
     <details id="topo-picker-menu" class="topo-popover topo-picker-menu">
-    <summary aria-label="Seleccionar elemento" title="Seleccionar elemento">{{ icon("select") }}</summary>
+    <summary aria-label="{{ _("Seleccionar elemento") }}" title="{{ _("Seleccionar elemento") }}">{{ icon("select") }}</summary>
     <form id="topo-detail-picker" class="topo-detail-picker topo-popover-body">
-  <label>Nodo, sitio o enlace <select id="topo-elements" disabled></select></label>
-  <button type="submit" id="topo-details-button" aria-controls="topo-panel" aria-expanded="false" disabled>Ver detalle</button>
+  <label>{% trans trimmed %}Nodo, sitio o enlace{% endtrans %} <select id="topo-elements" disabled></select></label>
+  <button type="submit" id="topo-details-button" aria-controls="topo-panel" aria-expanded="false" disabled>{% trans trimmed %}Ver detalle{% endtrans %}</button>
 </form>
     </details>
     </div>
   <div class="topo-map">
-    <div id="cy" class="topo-canvas" role="img" aria-label="Grafo de la red"></div>
+    <div id="cy" class="topo-canvas" role="img" aria-label="{{ _("Grafo de la red") }}"></div>
     <div id="topo-empty" class="topo-empty-state" hidden>
       <svg class="topo-empty-art" viewBox="0 0 160 82" aria-hidden="true" fill="none">
         <path d="M80 28v12m0 0c0 14-43 6-43 24m43-24c0 14 43 6 43 24" stroke="currentColor" stroke-width="2" stroke-dasharray="4 5"/>
@@ -82,39 +82,35 @@
         <circle cx="123" cy="65" r="13" fill="#dcf1f2"/>
         <path d="M74 17h12v8H74zm-41 45h8v6h-8zm86 0h8v6h-8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
       </svg>
-      <h2>Tu red empieza aquí</h2>
-      <p>Después de agregar equipos, consulta sus vecinos descubiertos aquí.</p>
+      <h2>{% trans trimmed %}Tu red empieza aquí{% endtrans %}</h2>
+      <p>{% trans trimmed %}Después de agregar equipos, consulta sus vecinos descubiertos aquí.{% endtrans %}</p>
       <div class="topo-empty-actions">
         {% if can_add %}
-        <a class="button-link primary" href="/m/discovery/nodes/new">Agregar nodo</a>
-        <a class="button-link" href="/m/discovery/bulk">Importar nodos</a>
+        {% trans trimmed %}<a class="button-link primary" href="/m/discovery/nodes/new">Agregar nodo</a> <a class="button-link" href="/m/discovery/bulk">Importar nodos</a>{% endtrans %}
         {% else %}
-        <a class="button-link" href="/inventory/nodes">Ver inventario</a>
+        {% trans trimmed %}<a class="button-link" href="/inventory/nodes">Ver inventario</a>{% endtrans %}
         {% endif %}
       </div>
     </div>
     <div id="topo-filter-empty" class="topo-empty-state" hidden>
-      <h2>No hay resultados para estos filtros</h2>
-      <button type="button" id="topo-clear-filters">Restablecer filtros</button>
+      <h2>{% trans trimmed %}No hay resultados para estos filtros{% endtrans %}</h2>
+      <button type="button" id="topo-clear-filters">{% trans trimmed %}Restablecer filtros{% endtrans %}</button>
     </div>
   </div>
 </div>
 <div class="topo-footer">
   <span id="topo-status" class="muted small" role="status"></span>
   <div id="topo-edge-keys" class="topo-edge-keys" hidden>
-    <span class="topo-edge-key"><span class="topo-group-key" aria-hidden="true"></span> Pertenencia al sitio</span>
-    <span class="topo-edge-key"><span class="topo-lldp-key" aria-hidden="true"></span> LLDP observado</span>
-    <span class="topo-edge-key"><span class="topo-inferred-key" aria-hidden="true"></span> Inferido</span>
-    <span class="topo-edge-key"><span class="topo-bundle-key" aria-hidden="true"></span> Enlaces resumidos</span>
+    {% trans trimmed %}<span class="topo-edge-key"><span class="topo-group-key" aria-hidden="true"></span> Pertenencia al sitio</span> <span class="topo-edge-key"><span class="topo-lldp-key" aria-hidden="true"></span> LLDP observado</span> <span class="topo-edge-key"><span class="topo-inferred-key" aria-hidden="true"></span> Inferido</span> <span class="topo-edge-key"><span class="topo-bundle-key" aria-hidden="true"></span> Enlaces resumidos</span>{% endtrans %}
   </div>
 </div>
-  <p id="topo-context-prompt" class="topo-context-prompt muted" hidden>Seleccione un sitio, nodo o enlace para consultar su evidencia.</p>
+  <p id="topo-context-prompt" class="topo-context-prompt muted" hidden>{% trans trimmed %}Seleccione un sitio, nodo o enlace para consultar su evidencia.{% endtrans %}</p>
   <aside id="topo-panel" class="card topo-detail" aria-labelledby="topo-detail-title" hidden>
-    <div id="topo-context-tabs" class="topo-context-tabs" role="tablist" aria-label="Detalle del elemento"></div>
+    <div id="topo-context-tabs" class="topo-context-tabs" role="tablist" aria-label="{{ _("Detalle del elemento") }}"></div>
     <div class="topo-panel-header">
-      <h2 id="topo-detail-title">Detalle de topología</h2>
-      <button id="topo-impact" type="button" aria-pressed="false">Enfocar impacto</button>
-      <button id="topo-close" type="button">Cerrar detalle</button>
+      <h2 id="topo-detail-title">{% trans trimmed %}Detalle de topología{% endtrans %}</h2>
+      <button id="topo-impact" type="button" aria-pressed="false">{% trans trimmed %}Enfocar impacto{% endtrans %}</button>
+      <button id="topo-close" type="button">{% trans trimmed %}Cerrar detalle{% endtrans %}</button>
     </div>
     <p id="topo-selection-evidence" class="small muted" hidden></p>
     <div id="detail" aria-live="polite"></div>

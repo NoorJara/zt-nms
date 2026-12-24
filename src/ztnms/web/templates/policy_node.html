@@ -1,12 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Política del nodo {{ node.label }}{% endblock %}
+{% block title %}{% trans trimmed label=node.label %}Política del nodo {{ label }}{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Política del nodo {{ node.label }}</h1>
+<h1>{% trans trimmed label=node.label %}Política del nodo {{ label }}{% endtrans %}</h1>
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
-{% if saved %}<p class="alert ok" role="status">Presupuesto guardado.</p>{% endif %}
-<p class="muted">Para cada ítem, la pregunta es una: ¿se monitorea o no? Lo que ve es el valor <strong>efectivo</strong> de este nodo.
-  Cada cambio se guarda al instante como una anulación <strong>solo de este nodo</strong>: no cambia la política del sitio, del rol, la global ni la de fábrica.
-  El orden de herencia (nodo → rol → sitio → global → fábrica) solo se muestra como detalle. · <a href="/inventory/nodes/{{ node.id }}">Volver al nodo</a></p>
+{% if saved %}<p class="alert ok" role="status">{% trans trimmed %}Presupuesto guardado.{% endtrans %}</p>{% endif %}
+<p class="muted">{% trans trimmed %}Para cada ítem, la pregunta es una: ¿se monitorea o no? Lo que ve es el valor <strong>efectivo</strong> de este nodo. Cada cambio se guarda al instante como una anulación <strong>solo de este nodo</strong>: no cambia la política del sitio, del rol, la global ni la de fábrica. El orden de herencia (nodo → rol → sitio → global → fábrica) solo se muestra como detalle. ·{% endtrans %} <a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}Volver al nodo{% endtrans %}</a></p>
 {% for group, intro, rows in sections %}
 <section class="card"{% if group == "Horarios" %} id="horarios"{% elif group == "Catálogo" %} id="intervalos"{% endif %}>
   <h2>{{ group }}</h2>
@@ -15,22 +13,20 @@
 </section>
 {% endfor %}
 <section class="card">
-  <h2>Presupuesto</h2>
-  <p class="muted small">Presupuesto: cuánto puede gastar un discovery de este nodo. Solo se puede bajar respecto del techo del servidor; vacío = hereda.</p>
+  <h2>{% trans trimmed %}Presupuesto{% endtrans %}</h2>
+  <p class="muted small">{% trans trimmed %}Presupuesto: cuánto puede gastar un discovery de este nodo. Solo se puede bajar respecto del techo del servidor; vacío = hereda.{% endtrans %}</p>
   <form method="post" action="/inventory/policies/node/{{ node.id }}/budget" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <div class="row wrap">
     {% for r in budget %}
       <label>{{ r.label }}{% if r.help %} <span class="muted small">({{ r.help }})</span>{% endif %}
         <input name="{{ r.name }}" inputmode="decimal" value="{{ r.value if r.overridden and r.value is not none else '' }}"
-               placeholder="{% if r.ceiling %}máx. {{ r.ceiling }}{% else %}heredar{% endif %}"></label>
+               placeholder="{% if r.ceiling %}{{ _('máx. %(n)s', n=r.ceiling) }}{% else %}{{ _('heredar') }}{% endif %}"></label>
     {% endfor %}
     </div>
-    <p class="muted small">Primer discovery contra una red real, sugerido: PDUs {{ conservative.discovery_max_pdus }},
-      segundos {{ conservative.discovery_max_seconds }}, nodos en paralelo {{ conservative.discovery_parallel }},
-      max-repetitions {{ conservative.snmp_max_repetitions }}, timeout {{ conservative.snmp_timeout_s }} s.</p>
-    <div class="row"><button type="submit" class="primary">Guardar presupuesto</button></div>
+    <p class="muted small">{% trans trimmed discovery_max_pdus=conservative.discovery_max_pdus, discovery_max_seconds=conservative.discovery_max_seconds, discovery_parallel=conservative.discovery_parallel, snmp_max_repetitions=conservative.snmp_max_repetitions, snmp_timeout_s=conservative.snmp_timeout_s %}Primer discovery contra una red real, sugerido: PDUs {{ discovery_max_pdus }}, segundos {{ discovery_max_seconds }}, nodos en paralelo {{ discovery_parallel }}, max-repetitions {{ snmp_max_repetitions }}, timeout {{ snmp_timeout_s }} s.{% endtrans %}</p>
+    <div class="row"><button type="submit" class="primary">{% trans trimmed %}Guardar presupuesto{% endtrans %}</button></div>
   </form>
 </section>
-<p class="muted small">El perfil SNMP y el método CLI de un nodo se editan en su ficha.</p>
+<p class="muted small">{% trans trimmed %}El perfil SNMP y el método CLI de un nodo se editan en su ficha.{% endtrans %}</p>
 {% endblock %}

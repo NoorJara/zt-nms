@@ -1,27 +1,27 @@
 {# An item read from the output of an allowed read-only command (piece C2). Needs `node`, `cli_keys`
    (key -> what it shows), `cli_modes`, `cli_min`. #}
-<h3>Ítem por comando CLI</h3>
+<h3>{% trans trimmed %}Ítem por comando CLI{% endtrans %}</h3>
 {% if not cli_keys %}
-<p class="muted small">Este equipo no tiene comandos CLI permitidos en su perfil (o todavía no está identificado), así que no se pueden definir ítems por comando.</p>
+<p class="muted small">{% trans trimmed %}Este equipo no tiene comandos CLI permitidos en su perfil (o todavía no está identificado), así que no se pueden definir ítems por comando.{% endtrans %}</p>
 {% else %}
-<p class="small">Para lo que SNMP no da: se corre un comando <strong>de solo lectura de la lista permitida del equipo</strong> (nunca texto libre) y una expresión regular saca el valor de la salida. Se lee como máximo cada {{ cli_min }} s y con una sesión por nodo.</p>
+<p class="small">{% trans trimmed %}Para lo que SNMP no da: se corre un comando <strong>de solo lectura de la lista permitida del equipo</strong> (nunca texto libre) y una expresión regular saca el valor de la salida. Se lee como máximo cada {{ cli_min }} s y con una sesión por nodo.{% endtrans %}</p>
 {% if cli_error %}<p class="alert warn" role="alert">{{ cli_error }}</p>{% endif %}
 {% if cli_saved %}<p class="alert ok" role="status">{{ cli_saved }}</p>{% endif %}
 <form id="cli-item-form" method="post" action="/m/discovery/nodes/{{ node.id }}/items/cli" hx-post="/m/discovery/nodes/{{ node.id }}/items/cli" hx-target="#monitor-section" hx-swap="outerHTML">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   <div class="row">
-    <label>Nombre <input name="name" required maxlength="80"></label>
-    <label>Comando <select name="cli_key">{% for k, why in cli_keys.items() %}<option value="{{ k }}">{{ why }}</option>{% endfor %}</select></label>
-    <label>Extraer <select name="mode">{% for k, l in cli_modes.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
-    <label>Tipo <select name="value_type"><option value="gauge">Número</option><option value="text">Texto</option></select></label>
-    <label>Unidad <input name="unit" maxlength="16"></label>
-    <label>Intervalo (s) <input name="interval_s" type="number" value="{{ cli_min }}" min="{{ cli_min }}"></label>
+    <label>{% trans trimmed %}Nombre{% endtrans %} <input name="name" required maxlength="80"></label>
+    <label>{% trans trimmed %}Comando{% endtrans %} <select name="cli_key">{% for k, why in cli_keys.items() %}<option value="{{ k }}">{{ why }}</option>{% endfor %}</select></label>
+    <label>{% trans trimmed %}Extraer{% endtrans %} <select name="mode">{% for k, l in cli_modes.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+    <label>{% trans trimmed %}Tipo{% endtrans %} <select name="value_type"><option value="gauge">{% trans trimmed %}Número{% endtrans %}</option><option value="text">{% trans trimmed %}Texto{% endtrans %}</option></select></label>
+    <label>{% trans trimmed %}Unidad{% endtrans %} <input name="unit" maxlength="16"></label>
+    <label>{% trans trimmed %}Intervalo (s){% endtrans %} <input name="interval_s" type="number" value="{{ cli_min }}" min="{{ cli_min }}"></label>
   </div>
-  <label>Expresión regular <input name="regex" required maxlength="200" size="50" placeholder="p. ej. TOTAL:\s+(\d+)\s+Session"></label>
-  <label>Salida de ejemplo (opcional: sin ella se corre el comando una vez en el equipo)
+  <label>{% trans trimmed %}Expresión regular{% endtrans %} <input name="regex" required maxlength="200" size="50" placeholder="{{ _("p. ej. TOTAL:\\s+(\\d+)\\s+Session") }}"></label>
+  <label>{% trans trimmed %}Salida de ejemplo (opcional: sin ella se corre el comando una vez en el equipo){% endtrans %}
     <textarea name="sample_output" rows="4" cols="70"></textarea></label>
-  <button type="button" hx-post="/m/discovery/nodes/{{ node.id }}/items/cli/test" hx-include="#cli-item-form" hx-target="#cli-item-test" hx-swap="innerHTML">Probar expresión</button>
+  <button type="button" hx-post="/m/discovery/nodes/{{ node.id }}/items/cli/test" hx-include="#cli-item-form" hx-target="#cli-item-test" hx-swap="innerHTML">{% trans trimmed %}Probar expresión{% endtrans %}</button>
   <div id="cli-item-test"></div>
-  <button type="submit">Agregar ítem por comando</button>
+  <button type="submit">{% trans trimmed %}Agregar ítem por comando{% endtrans %}</button>
 </form>
 {% endif %}

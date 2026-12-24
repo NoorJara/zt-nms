@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
+from ztnms import i18n
 from ztnms.core import alert_query
 from ztnms.core.models import Alert
 from ztnms.modules.ai import diagnosis, explain, grounding, priority, reach, safety, tools
@@ -87,30 +88,45 @@ SILENCE_ASK = (
 )
 _STEPS = re.compile(
     r"\b(revise|verifique|compruebe|reinicie|reemplace|configure|ejecute|conecte|apague|encienda|"
-    r"recomiend\w+|recomendable|deberia\w*|hay que|se sugiere)\b"
+    r"recomiend\w+|recomendable|deberia\w*|hay que|se sugiere|check|verify|restart|reboot|replace|"
+    r"configure|execute|run|connect|power off|power on|recommend\w*|should|need to|must|"
+    r"it is suggested|suggest that)\b"
 )
 _CAUSAL = re.compile(
     r"\b(porque|debido a|a causa de|causad\w+|provocad\w+|ocasionad\w+|por lo que|indica que|"
     r"sugiere|probablemente|seguramente|posiblemente|significa que|se debe\w* a|"
-    r"deriva\w* de|se origina|la causa es|el motivo es)\b"
+    r"deriva\w* de|se origina|la causa es|el motivo es|because|due to|caused|cause of|owing to|"
+    r"which means|this indicates|indicates that|suggests|probably|likely|possibly|means that|"
+    r"results from|stems from|originates|the cause is|the reason is)\b"
 )
 _CAUSES = re.compile(
     r"\b(apagad\w+|caid\w+|energia|corte|fibra|cable|firewall|cortafuegos|acl|bucle|averia\w*|"
-    r"mal configurad\w+|fuera de servicio)\b"
+    r"mal configurad\w+|fuera de servicio|power|outage|fib(?:er|re)|misconfigured|"
+    r"failure|powered off|out of service)\b"
 )
-_ANSWERED = re.compile(r"\b(respondio|contesto|responde|contesta|con exito|exitosamente)\b")
-_NEGATED = re.compile(r"\b(no|sin|ningun\w*|nunca|tampoco|ni)\b")
+_ANSWERED = re.compile(
+    r"\b(respondio|contesto|responde|contesta|con exito|exitosamente|responded|answered|replied|"
+    r"successfully|succeeded|successful)\b"
+)
+_NEGATED = re.compile(
+    r"\b(no|sin|ningun\w*|nunca|tampoco|ni|not|without|never|none|neither|nor|cannot|"
+    r"didn't|hasn't|isn't|wasn't|can't)\b"
+)
 _POLL = re.compile(
-    r"\b(lectura|sondeo|consulta|respuesta|respondi\w+|contest\w+|contact\w+|intent\w+)\b"
+    r"\b(lectura|sondeo|consulta|respuesta|respondi\w+|contest\w+|contact\w+|intent\w+|"
+    r"reading|poll\w*|quer(?:y|ies)|response|respond\w*|answer\w*|contacted|attempt\w*)\b"
 )
 _UNSURE = re.compile(
-    r"\b(no|sin|ningun\w*|nunca|puede\w*|podria\w*|posible\w*|desconoc\w+|inciert\w+|falta\w*)\b"
+    r"\b(no|sin|ningun\w*|nunca|puede\w*|podria\w*|posible\w*|desconoc\w+|inciert\w+|falta\w*|"
+    r"not|without|none|never|may|might|could|possibl\w+|unknown|uncertain|missing|unclear|"
+    r"cannot|can't|unable)\b"
 )
 _PRESENT = re.compile(
-    r"\b(ahora|actualmente|en este momento|sigue\w*|continua\w*|todavia)\b|\bultim[oa]s \d|"
-    r"\bhace \d"
+    r"\b(ahora|actualmente|en este momento|sigue\w*|continua\w*|todavia|now|currently|"
+    r"at the moment|still|remains?|continues?)\b|\bultim[oa]s \d|\bhace \d|\blast \d|"
+    r"\b\d+ \w+ ago\b"
 )
-_PORT = re.compile(r"\b(puertos?|interfaz|interfaces)\b[^.;,]{0,20}?\d")
+_PORT = re.compile(r"\b(puertos?|interfaz|interfaces|ports?|interface)\b[^.;,]{0,20}?\d")
 # written as one thing: a time, a date, an address; their digits do not back a loose figure
 _COMPOUND = re.compile(
     r"(?<![\w:.-])(?:(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|(?:\d{1,3}\.){3}\d{1,3}|"
@@ -192,7 +208,7 @@ def refusal(text: str, support: list[Evidence], *, shows: bool, port: bool = Fal
     if (
         _POLL.search(said)
         and all(e.source in ALARM_SOURCES for e in support)
-        and not ("actualiz" in said and _NEGATED.search(said))
+        and not (("actualiz" in said or "updat" in said) and _NEGATED.search(said))
     ):
         return "toma un dato de la alarma como una consulta al equipo"
     return None
@@ -273,7 +289,10 @@ async def analyze(ctx: tools.Ctx, backend: Backend, alert: Alert, question: str 
         user += f"\nPregunta del operador sobre esta alarma: {asked}"
     started = time.monotonic()
     reply = await backend.chat(
-        [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
+        [
+            {"role": "system", "content": SYSTEM + i18n.model_language_directive()},
+            {"role": "user", "content": user},
+        ],
         schema=schema([e.id for e in evidence], [c.id for c in candidates]),
         max_tokens=TOKENS,
     )

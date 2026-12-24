@@ -1,49 +1,48 @@
 {% extends "base.html" %}
-{% block title %}Vecinos LLDP{% endblock %}
+{% block title %}{% trans trimmed %}Vecinos LLDP{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Vecinos LLDP</h1>
-<p class="muted">Descubiertos por <strong>CLI</strong> (SSH/Telnet, solo lectura), nunca por SNMP. Se refrescan según la política
-(<code>topology_refresh_hours</code>, 12 h por defecto) o bajo demanda desde el nodo. Cada fila representa una observación desde el nodo de origen. Un vecino que deja de verse queda «perdido», no se borra.</p>
-{% if request.query_params.get('queued') %}<p class="alert ok">Refresco en cola: el resultado aparece en unos segundos.</p>{% endif %}
+<h1>{% trans trimmed %}Vecinos LLDP{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Descubiertos por <strong>CLI</strong> (SSH/Telnet, solo lectura), nunca por SNMP. Se refrescan según la política (<code>topology_refresh_hours</code>, 12 h por defecto) o bajo demanda desde el nodo. Cada fila representa una observación desde el nodo de origen. Un vecino que deja de verse queda «perdido», no se borra.{% endtrans %}</p>
+{% if request.query_params.get('queued') %}<p class="alert ok">{% trans trimmed %}Refresco en cola: el resultado aparece en unos segundos.{% endtrans %}</p>{% endif %}
 <form method="get" class="row">
-  <label>Sitio
-    <select name="site"><option value="">(todos)</option>
+  <label>{% trans trimmed %}Sitio{% endtrans %}
+    <select name="site"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>
       {% for s in sites %}<option value="{{ s }}"{% if s == site %} selected{% endif %}>{{ s }}</option>{% endfor %}
     </select></label>
-  <label>Estado
-    <select name="state"><option value="">(todos)</option>
-      <option value="active"{% if state == 'active' %} selected{% endif %}>activos</option>
-      <option value="stale"{% if state == 'stale' %} selected{% endif %}>perdidos</option>
+  <label>{% trans trimmed %}Estado{% endtrans %}
+    <select name="state"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>
+      <option value="active"{% if state == 'active' %} selected{% endif %}>{% trans trimmed %}activos{% endtrans %}</option>
+      <option value="stale"{% if state == 'stale' %} selected{% endif %}>{% trans trimmed %}perdidos{% endtrans %}</option>
     </select></label>
   {% if node_id %}<input type="hidden" name="node_id" value="{{ node_id }}">{% endif %}
-  <button type="submit">Filtrar</button>
+  <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
 </form>
 <section class="card table-wrap">
   {% if rows %}
   <table class="table">
-    <thead><tr><th>Sitio</th><th>Nodo</th><th>Interfaz local</th><th>Vecino</th><th>Interfaz remota</th><th>Chassis ID</th><th>IP gestión</th><th>Última vez</th><th>Estado</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Interfaz local{% endtrans %}</th><th>{% trans trimmed %}Vecino{% endtrans %}</th><th>{% trans trimmed %}Interfaz remota{% endtrans %}</th><th>{% trans trimmed %}Chassis ID{% endtrans %}</th><th>{% trans trimmed %}IP gestión{% endtrans %}</th><th>{% trans trimmed %}Última vez{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
       <td>{{ r.site }}</td>
       <td><a href="/inventory/nodes/{{ r.node_id }}">{{ r.node }}</a></td>
       <td><code>{{ r.local_if }}</code></td>
-      <td>{% if r.remote_node_id %}<a href="/inventory/nodes/{{ r.remote_node_id }}">{{ r.remote_node }}</a>{% else %}{{ r.remote_sys_name or '—' }} <span class="badge-warn" title="No está en zt-nms">desconocido</span>{% endif %}</td>
+      <td>{% if r.remote_node_id %}<a href="/inventory/nodes/{{ r.remote_node_id }}">{{ r.remote_node }}</a>{% else %}{% trans trimmed or=r.remote_sys_name or '—' %}{{ or }} <span class="badge-warn" title="No está en zt-nms">desconocido</span>{% endtrans %}{% endif %}</td>
       <td><code>{{ r.remote_if }}</code>{% if r.remote_port_desc and r.remote_port_desc != r.remote_if %}<br><span class="small muted">{{ r.remote_port_desc }}</span>{% endif %}</td>
       <td class="small"><code>{{ r.chassis_id }}</code></td>
       <td class="small">{{ r.remote_mgmt_ip or '—' }}</td>
       <td class="small">{{ r.last_seen_at[:19] | replace('T', ' ') }}</td>
-      <td>{% if r.state == 'active' %}<span class="status-on">activo</span>{% else %}<span class="badge-warn">perdido</span>{% endif %}</td>
+      <td>{% if r.state == 'active' %}<span class="status-on">{% trans trimmed %}activo{% endtrans %}</span>{% else %}<span class="badge-warn">{% trans trimmed %}perdido{% endtrans %}</span>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="muted">Sin vecinos LLDP todavía. Se descubren por CLI: el nodo necesita método y credencial CLI.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Sin vecinos LLDP todavía. Se descubren por CLI: el nodo necesita método y credencial CLI.{% endtrans %}</p>{% endif %}
 </section>
 {% if node_id %}
 <form method="post" action="/m/topology/nodes/{{ node_id }}/refresh">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-  <button type="submit">Refrescar LLDP de este nodo ahora</button>
+  <button type="submit">{% trans trimmed %}Refrescar LLDP de este nodo ahora{% endtrans %}</button>
 </form>
 {% endif %}
 {% endblock %}

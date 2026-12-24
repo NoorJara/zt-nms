@@ -70,3 +70,26 @@ def test_what_the_guard_cannot_check_passes() -> None:
     assert (
         check(claim("Hay recopilación de datos.", "E3"), [ev(3, "Recolección: 80 ítems")]) is None
     )
+
+
+def test_the_guards_also_read_english_claims() -> None:
+    """A model told to answer in English is held to the same rules (the words are known to them)."""
+    from ztnms import i18n
+    from ztnms.modules.ai import analysis
+
+    ev = [
+        Evidence("E1", "t", OBSERVED, "SNMP sin respuesta 2026-12-02 04:50:00 UTC", "poll.failed")
+    ]
+    claim = Claim("The node is down.", OBSERVED, PROBABLE, ("E1",))
+    assert check(claim, ev) is not None  # «down» needs reachability evidence that says so
+    said = lambda text: analysis.refusal(text, ev, shows=True)  # noqa: E731
+    assert said("You should restart the device.") is not None
+    assert said("The outage was caused by a fiber cut.") is not None
+    assert said("It is still unreachable now.") is not None  # a statement about the present
+    assert said("The poll at 2026-12-02 04:50:00 UTC had no response.") is None
+    token = i18n._current.set("en")
+    try:
+        assert "English" in i18n.model_language_directive()
+    finally:
+        i18n._current.reset(token)
+    assert i18n.model_language_directive() == ""

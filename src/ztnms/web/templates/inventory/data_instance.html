@@ -2,56 +2,56 @@
 {% block title %}{{ instance }} · {{ node.label }}{% endblock %}
 {% block content %}
 {% if collection_closed and category not in critical_categories %}
-<p class="alert" role="status">Fuera de horario · el historial conserva las últimas muestras.
+<p class="alert" role="status">{% trans trimmed %}Fuera de horario · el historial conserva las últimas muestras.{% endtrans %}
 {% for r in rows %}<span>{{ r.item.metric_key }} {{ sample_age(r.mon.last_at) }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
 {% endif %}
-{% if peer %}<h1>Vecino BGP {{ peer.ip }}</h1>{% else %}<h1>{{ instance or category }}</h1>{% endif %}
-<p><a href="/inventory/nodes/{{ node.id }}/data?range={{ range_key }}">← Datos de {{ node.label }}</a>
-  · <a href="/inventory/nodes/{{ node.id }}/catalog?category={{ category }}#cat-{{ category }}">Catálogo del nodo</a></p>
+{% if peer %}<h1>{% trans trimmed ip=peer.ip %}Vecino BGP {{ ip }}{% endtrans %}</h1>{% else %}<h1>{{ instance or category }}</h1>{% endif %}
+<p><a href="/inventory/nodes/{{ node.id }}/data?range={{ range_key }}">{% trans trimmed label=node.label %}← Datos de {{ label }}{% endtrans %}</a>
+  · <a href="/inventory/nodes/{{ node.id }}/catalog?category={{ category }}#cat-{{ category }}">{% trans trimmed %}Catálogo del nodo{% endtrans %}</a></p>
 {% if peer %}
 {% set m = peer.row.mon %}
-<section class="card" aria-label="Resumen del vecino">
+<section class="card" aria-label="{{ _("Resumen del vecino") }}">
   <dl class="peer-head">
-    <div><dt>Nodo</dt><dd><a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></dd></div>
-    <div><dt>IP del vecino</dt><dd>{{ peer.ip }}</dd></div>
-    <div><dt>AS remoto</dt><dd>{{ peer.remote_as if peer.remote_as else 'no informado por el equipo' }}</dd></div>
-    <div><dt>Último estado observado</dt><dd>
-      {% if m.last_error %}<span class="lv lv-warn" title="{{ m.last_error }}">error de lectura</span>
+    <div><dt>{% trans trimmed %}Nodo{% endtrans %}</dt><dd><a href="/inventory/nodes/{{ node.id }}">{{ node.label }}</a></dd></div>
+    <div><dt>{% trans trimmed %}IP del vecino{% endtrans %}</dt><dd>{{ peer.ip }}</dd></div>
+    <div><dt>{% trans trimmed %}AS remoto{% endtrans %}</dt><dd>{{ peer.remote_as if peer.remote_as else 'no informado por el equipo' }}</dd></div>
+    <div><dt>{% trans trimmed %}Último estado observado{% endtrans %}</dt><dd>
+      {% if m.last_error %}<span class="lv lv-warn" title="{{ m.last_error }}">{% trans trimmed %}error de lectura{% endtrans %}</span>
       {% else %}{% set h = health(peer.row) %}<span class="{{ 'state-ok-text' if h == 'ok' else ('state-bad-text' if h == 'bad' else '') }}">{{ (m.last_text or '—') | capitalize }}</span>{% endif %}</dd></div>
-    <div><dt>Fecha y hora de esa lectura</dt><dd>{{ utc(m.last_at) }}{% if m.last_at %}<br><span class="muted small">{{ sample_age(m.last_at) }}</span>{% endif %}</dd></div>
-    <div><dt>Intervalo de consulta</dt><dd>{{ every(m.interval_s) }}</dd></div>
+    <div><dt>{% trans trimmed %}Fecha y hora de esa lectura{% endtrans %}</dt><dd>{{ utc(m.last_at) }}{% if m.last_at %}<br><span class="muted small">{{ sample_age(m.last_at) }}</span>{% endif %}</dd></div>
+    <div><dt>{% trans trimmed %}Intervalo de consulta{% endtrans %}</dt><dd>{{ every(m.interval_s) }}</dd></div>
   </dl>
 </section>
 {% endif %}
 <form method="get" class="row">
   <input type="hidden" name="category" value="{{ category }}"><input type="hidden" name="instance" value="{{ instance }}">
-  <label>Período
+  <label>{% trans trimmed %}Período{% endtrans %}
     <select name="range">{% for k, r in ranges.items() %}<option value="{{ k }}"{% if k == range_key %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
   </label>
-  <button type="submit">Ver</button>
+  <button type="submit">{% trans trimmed %}Ver{% endtrans %}</button>
 </form>
 {% for hst in histories %}
 <section class="card">
-  <h2>{% if peer %}Historial de estados{% else %}{{ hst.row.item.metric_key }}{% endif %}</h2>
-  <p class="muted small">Horas en UTC. Solo se guarda cuándo cambia el estado: cada estado dura hasta la última lectura.</p>
+  <h2>{% if peer %}{% trans trimmed %}Historial de estados{% endtrans %}{% else %}{{ hst.row.item.metric_key }}{% endif %}</h2>
+  <p class="muted small">{% trans trimmed %}Horas en UTC. Solo se guarda cuándo cambia el estado: cada estado dura hasta la última lectura.{% endtrans %}</p>
   <figure class="chart-box"><figcaption class="muted small">{{ hst.row.item.metric_key }}</figcaption>{{ hst.svg }}</figure>
   {{ hst.legend }}
-  <h3>Muestras</h3>
+  <h3>{% trans trimmed %}Muestras{% endtrans %}</h3>
   {% if hst.table %}
   <div class="table-wrap"><table class="table compact">
-    <thead><tr><th>Fecha y hora</th><th>Estado</th><th>Qué es</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Fecha y hora{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th><th>{% trans trimmed %}Qué es{% endtrans %}</th></tr></thead>
     <tbody>{% for t in hst.table %}
-      <tr><td data-label="Fecha y hora">{{ utc(t.at) }}</td>
-        <td data-label="Estado"><strong class="{{ 'state-ok-text' if t.ok else 'state-bad-text' }}">{{ t.state | capitalize }}</strong></td>
-        <td data-label="Qué es">{{ t.note }}</td></tr>{% endfor %}
+      <tr><td data-label="{{ _("Fecha y hora") }}">{{ utc(t.at) }}</td>
+        <td data-label="{{ _("Estado") }}"><strong class="{{ 'state-ok-text' if t.ok else 'state-bad-text' }}">{{ t.state | capitalize }}</strong></td>
+        <td data-label="{{ _("Qué es") }}">{{ t.note }}</td></tr>{% endfor %}
     </tbody></table></div>
-  {% else %}<p class="muted">Sin muestras guardadas en este período. El ítem puede estar esperando su primera lectura.</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Sin muestras guardadas en este período. El ítem puede estar esperando su primera lectura.{% endtrans %}</p>{% endif %}
 </section>
 {% endfor %}
 {% if charts or not histories %}
 <section class="card">
   <p>{% for r in rows %}<span class="kv-inline"><span class="muted small">{{ r.item.metric_key }}</span>
-    {% if r.mon.last_error %}<span class="lv lv-warn" title="{{ r.mon.last_error }}">error</span>{% else %}<strong>{{ display_value(r) }}</strong>{% endif %}</span> {% endfor %}</p>
+    {% if r.mon.last_error %}<span class="lv lv-warn" title="{{ r.mon.last_error }}">{% trans trimmed %}error{% endtrans %}</span>{% else %}<strong>{{ display_value(r) }}</strong>{% endif %}</span> {% endfor %}</p>
   <div class="charts">
   {% for c in charts %}
     <figure class="chart-box"><figcaption>{{ c.title }}</figcaption>{{ c.svg }}{% if c.legend %}{{ c.legend }}{% endif %}</figure>

@@ -60,7 +60,7 @@
   var visibleNodes = 0;
   var visibleLinks = 0;
   var impact = document.getElementById("topo-impact");
-  var STATUS = { up: "Disponible", down: "Caído", warning: "Degradado", unmonitored: "Sin verificar" };
+  var STATUS = { up: "Disponible", down: ztT("Caído"), warning: ztT("Degradado"), unmonitored: ztT("Sin verificar") };
 
   function setDetailText(text, role) {
     detail.textContent = "";
@@ -130,9 +130,9 @@
       var warning = verified.some(function (d) { return d.status === "warning"; });
       var total = down && down === site.members.length;
       site.status = total ? "down" : down || warning ? "warning" : verified.length ? "up" : "unmonitored";
-      site.condition = total ? "Afectación total"
-        : down ? "Afectación parcial confirmada"
-          : (STATUS[site.status] || "Sin verificar");
+      site.condition = total ? ztT("Afectación total")
+        : down ? ztT("Afectación parcial confirmada")
+          : (STATUS[site.status] || ztT("Sin verificar"));
       site.verified = verified.length;
       site.alertCount = Object.values(site.alerts).reduce(function (total, count) { return total + count; }, 0);
       site.mapLabel = shortLabel(site.label, 18) + " · " + site.members.length;
@@ -141,7 +141,7 @@
   }
 
   function layerName(d) {
-    if (d.kind === "site") { return "Agrupación de inventario"; }
+    if (d.kind === "site") { return ztT("Agrupación de inventario"); }
     if (d.kind !== "lldp") { return d.kind === "transport" ? "Transporte" : "Inferido"; }
     if (!d.lldp_active) { return "LLDP perdido"; }
     return d.both_sides ? "LLDP confirmado" : "LLDP unilateral";
@@ -156,7 +156,7 @@
       if (expandedSites.has(key)) {
         membership.push({
           data: { id: "membership:" + item.data.id, source: key, target: item.data.id,
-            label: "Pertenece al sitio", kind: "site" },
+            label: ztT("Pertenece al sitio"), kind: "site" },
           classes: "membership"
         });
         return true;
@@ -191,14 +191,14 @@
     });
     if (nodes.length) {
       nodes.unshift({
-        data: { id: ROOT, label: "Red", kind: "visual-root" },
+        data: { id: ROOT, label: ztT("Red"), kind: "visual-root" },
         classes: "visual-root",
         selectable: false
       });
       siteCards.forEach(function (site) {
         membership.push({
           data: { id: "scope:" + site.id, source: ROOT, target: site.id,
-            label: "Sitio en la vista", kind: "site" },
+            label: ztT("Sitio en la vista"), kind: "site" },
           classes: "membership scope-branch",
           selectable: false
         });
@@ -225,30 +225,30 @@
   }
 
   function brief(d) {
-    if (d.id === ROOT) { return "Red · Agrupación visual de los sitios en esta vista"; }
+    if (d.id === ROOT) { return ztT("Red · Agrupación visual de los sitios en esta vista"); }
     if (d.id.startsWith("site:")) {
-      return [d.label, d.location_type, d.condition, d.members.length + " nodos", d.alertCount + " alertas abiertas",
-        d.verified + " con comprobación", dateLabel(d.checked_at)].join(" · ");
+      return [d.label, d.location_type, d.condition, d.members.length + ztT(" nodos"), d.alertCount + ztT(" alertas abiertas"),
+        d.verified + ztT(" con comprobación"), dateLabel(d.checked_at)].join(" · ");
     }
     return [d.label, d.mgmt_ip, d.functional_label,
-      "Ubicación: " + (d.location_name ? [d.location_name, d.location_type].filter(Boolean).join(" / ") : "Sin registrar"),
+      ztT("Ubicación: ") + (d.location_name ? [d.location_name, d.location_type].filter(Boolean).join(" / ") : ztT("Sin registrar")),
       d.role_source_label ? "Fuente: " + d.role_source_label : "", d.role_evidence,
       d.vendor, d.model, STATUS[d.status],
-      d.collection_closed ? "Fuera de horario de métricas programadas" : "",
-      d.node_id ? (d.sample_at ? "Última muestra: " + dateLabel(d.sample_at) : "Sin muestras") : "",
+      d.collection_closed ? ztT("Fuera de horario de métricas programadas") : "",
+      d.node_id ? (d.sample_at ? ztT("Última muestra: ") + dateLabel(d.sample_at) : ztT("Sin muestras")) : "",
       d.alerts && Object.entries(d.alerts).map(function ([severity, n]) { return severity + " " + n; }).join(", ")
     ].filter(Boolean).join(" · ");
   }
 
   function dateLabel(value) {
-    return value ? new Date(value).toLocaleString() : "Sin fecha registrada";
+    return value ? new Date(value).toLocaleString() : ztT("Sin fecha registrada");
   }
 
   function searchText(d) {
     return [d.label, d.mgmt_ip, d.site, d.vendor, d.model, d.family, d.tipo, d.role,
       d.status, STATUS[d.status], d.kind, d.state, d.source_if, d.target_if,
       d.source ? layerName(d) : "", d.alerts ? Object.keys(d.alerts).join(" ") : "",
-      d.collection_closed ? "fuera de horario" : ""].join(" ").toLowerCase();
+      d.collection_closed ? ztT("fuera de horario") : ""].join(" ").toLowerCase();
   }
 
   function highlight() {
@@ -268,9 +268,9 @@
         element.toggleClass("search-context", terms.length > 0 && !match);
       });
     });
-    status.textContent = visibleNodes + " nodos · " + visibleLinks + " enlaces guardados · "
-      + cy.edges().not(".membership").length + " enlaces visibles"
-      + (terms.length ? " · " + matches + " coincidencias" : "");
+    status.textContent = visibleNodes + ztT(" nodos · ") + visibleLinks + ztT(" enlaces guardados · ")
+      + cy.edges().not(".membership").length + ztT(" enlaces visibles")
+      + (terms.length ? " · " + matches + ztT(" coincidencias") : "");
   }
 
   function fillSelect(sel, values, current) {
@@ -486,9 +486,9 @@
     var nodes = new Map(projection.nodes.map(function (item) { return [item.data.id, item.data]; }));
     picker.replaceChildren(new Option("Seleccionar…", ""));
     [
-      { label: "Sitios", items: Array.from(siteCards.values()).map(function (data) { return { data: data }; }) },
-      { label: "Nodos", items: elements.nodes },
-      { label: "Enlaces", items: elements.edges },
+      { label: ztT("Sitios"), items: Array.from(siteCards.values()).map(function (data) { return { data: data }; }) },
+      { label: ztT("Nodos"), items: elements.nodes },
+      { label: ztT("Enlaces"), items: elements.edges },
       { label: "Enlaces resumidos", items: projection.edges.filter(function (item) { return item.data.members; }) }
     ].forEach(function (group) {
       if (!group.items.length) { return; }
@@ -544,7 +544,7 @@
         shell.classList.add("topo-ready");
       })
       .catch(function (e) {
-        status.textContent = "No se pudo actualizar la topología (" + e.message + "). Recargue la página para reintentar.";
+        status.textContent = ztT("No se pudo actualizar la topología (") + e.message + ztT("). Recargue la página para reintentar.");
       }).finally(function () { fetching = false; });
   }
 
@@ -552,7 +552,7 @@
     detail.textContent = "";
     var h = document.createElement("h3"); h.textContent = d.label; detail.appendChild(h);
     var p = document.createElement("p"); p.className = "muted";
-    p.textContent = "Vecino LLDP que no está en zt-nms. Elemento externo no administrado. Sin catálogo, alertas ni muestras propias. Chassis " + d.chassis_id + (d.mgmt_ip ? " · IP " + d.mgmt_ip : "") + ". Lo ven: " + (d.seen_by || []).join(", ") + ". " + brief(d);
+    p.textContent = ztT("Vecino LLDP que no está en zt-nms. Elemento externo no administrado. Sin catálogo, alertas ni muestras propias. Chassis ") + d.chassis_id + (d.mgmt_ip ? " · IP " + d.mgmt_ip : "") + ztT(". Lo ven: ") + (d.seen_by || []).join(", ") + ". " + brief(d);
     detail.appendChild(p);
   }
 
@@ -560,7 +560,7 @@
     detail.textContent = "";
     var h = document.createElement("h3"); h.textContent = "Sitio inferido: " + d.label; detail.appendChild(h);
     var p = document.createElement("p"); p.className = "muted";
-    p.textContent = "Punto de presencia con varios equipos (o ninguno monitoreado): lo nombran las interfaces de " + (d.seen_by || []).join(", ") + ". Enlaces inferidos por descripción, no por LLDP.";
+    p.textContent = ztT("Punto de presencia con varios equipos (o ninguno monitoreado): lo nombran las interfaces de ") + (d.seen_by || []).join(", ") + ztT(". Enlaces inferidos por descripción, no por LLDP.");
     detail.appendChild(p);
   }
 
@@ -579,10 +579,10 @@
       window.htmx.process(detail);
     }).catch(function (error) {
       if (version !== detailVersion) { return; }
-      setDetailText("No se pudo cargar el detalle (" + error.message + ").", "alert");
+      setDetailText(ztT("No se pudo cargar el detalle (") + error.message + ").", "alert");
       var retry = document.createElement("button");
       retry.type = "button";
-      retry.textContent = "Reintentar";
+      retry.textContent = ztT("Reintentar");
       retry.addEventListener("click", function () { ajax(url, label, ++detailVersion); });
       detail.append(retry);
       bindContext();
@@ -609,14 +609,14 @@
         case "reset": positions.clear(); layout(); break;
         case "full":
           if (document.fullscreenElement === shell) { document.exitFullscreen(); }
-          else { shell.requestFullscreen().catch(function () { status.textContent = "Pantalla completa no disponible."; }); }
+          else { shell.requestFullscreen().catch(function () { status.textContent = ztT("Pantalla completa no disponible."); }); }
           break;
       }
     });
     document.addEventListener("fullscreenchange", function () {
       var active = document.fullscreenElement === shell;
       full.setAttribute("aria-pressed", String(active));
-      var label = active ? "Salir de pantalla completa" : "Pantalla completa";
+      var label = active ? ztT("Salir de pantalla completa") : ztT("Pantalla completa");
       full.setAttribute("aria-label", label);
       full.title = label;
       full.disabled = !active && !visibleNodes;
@@ -648,15 +648,15 @@
     cy.elements().toggleClass("impact-context", subject.length > 0);
     related.removeClass("impact-context");
     impact.setAttribute("aria-pressed", String(subject.length > 0));
-    impact.textContent = subject.length ? "Quitar enfoque" : "Enfocar impacto";
+    impact.textContent = subject.length ? "Quitar enfoque" : ztT("Enfocar impacto");
     impact.disabled = !selectedId;
   }
 
   function inspectSite(d) {
     setDetailText(brief(d));
     var summary = document.createElement("p");
-    summary.textContent = "Disponibilidad guardada del chequeo del NMS · " +
-      (Object.entries(d.alerts).map(function ([severity, n]) { return severity + " " + n; }).join(", ") || "Sin alertas abiertas");
+    summary.textContent = ztT("Disponibilidad guardada del chequeo del NMS · ") +
+      (Object.entries(d.alerts).map(function ([severity, n]) { return severity + " " + n; }).join(", ") || ztT("Sin alertas abiertas"));
     var toggle = document.createElement("button");
     toggle.type = "button";
     toggle.textContent = expandedSites.has(d.id) ? "Contraer sitio" : "Expandir sitio";
@@ -671,7 +671,7 @@
   }
 
   function inspectBundle(d, opener) {
-    setDetailText(d.label + " · " + d.members.length + " enlaces guardados");
+    setDetailText(d.label + " · " + d.members.length + ztT(" enlaces guardados"));
     var list = document.createElement("ul");
     d.members.forEach(function (link) {
       var item = document.createElement("li");
@@ -690,14 +690,14 @@
     var sections = Array.from(detail.querySelectorAll("[data-context]"));
     if (!sections.length && detail.textContent.trim()) {
       var summary = document.createElement("section");
-      summary.dataset.context = "Resumen";
+      summary.dataset.context = ztT("Resumen");
       summary.append(...detail.childNodes);
       detail.append(summary);
       sections.push(summary);
     }
     contextTabs.hidden = sections.length === 0;
     if (!sections.length) { return; }
-    var contextOrder = ["Resumen", "Capacidades", "Interfaces", "Alertas", "LLDP", "Datos"];
+    var contextOrder = [ztT("Resumen"), "Capacidades", ztT("Interfaces"), ztT("Alertas"), "LLDP", "Datos"];
     sections.sort(function (a, b) {
       return contextOrder.indexOf(a.dataset.context) - contextOrder.indexOf(b.dataset.context);
     });
@@ -856,8 +856,8 @@
       if (alerts) {
         var x = spec.size - 6;
         var count = alerts === 100 ? "99+" : String(alerts);
-        svg += '<rect x="' + (x - 7) + '" y="-3" width="16" height="13" rx="6" fill="#9b4150" stroke="white"/>' +
-          '<text x="' + (x + 1) + '" y="6.4" fill="white" font-family="sans-serif" font-size="8" font-weight="700" text-anchor="middle">' +
+        svg += '<rect x="' + (x - 7) + ztT('" y="-3" width="16" height="13" rx="6" fill="#9b4150" stroke="white"/>') +
+          '<text x="' + (x + 1) + ztT('" y="6.4" fill="white" font-family="sans-serif" font-size="8" font-weight="700" text-anchor="middle">') +
           count + '</text>';
       }
       if (markerCache.size >= 256) { markerCache.delete(markerCache.keys().next().value); }
@@ -929,7 +929,7 @@
       var d = evt.target.data();
       var text = evt.target.isNode()
         ? brief(d)
-        : [d.tip || d.label, d.members ? d.members.length + " enlaces guardados" : layerName(d),
+        : [d.tip || d.label, d.members ? d.members.length + ztT(" enlaces guardados") : layerName(d),
           d.last_seen ? dateLabel(d.last_seen) : ""].filter(Boolean).join(" · ");
       if (!text) { return; }
       tip.textContent = text;
@@ -1008,7 +1008,7 @@
       document.body.addEventListener(name, function (event) {
         var request = event.detail.elt;
         if (request && request.matches(".topo-live-request")) {
-          request.nextElementSibling.textContent = "No se pudo completar la consulta. Reintente.";
+          request.nextElementSibling.textContent = ztT("No se pudo completar la consulta. Reintente.");
         }
       });
     });
@@ -1017,7 +1017,7 @@
 
   function start() {
     fetch("/static/vendor/tabler/icons.svg").then(function (response) {
-      if (!response.ok) { throw new Error("Iconos no disponibles"); }
+      if (!response.ok) { throw new Error(ztT("Iconos no disponibles")); }
       return response.text();
     }).then(function (svg) {
       new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("symbol").forEach(function (icon) {

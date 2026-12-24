@@ -1,36 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Asistente operacional{% endblock %}
+{% block title %}{% trans trimmed %}Asistente operacional{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/home_chat.js?v={{ asset_v }}" defer></script>
 <script src="/static/js/node_search.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
-<h1>Asistente operacional</h1>
-<p class="muted">Pregunte como en el turno. Responde con datos que zt-nms ya guardó y con las guías cargadas. Escribir no se conecta a ningún equipo: un diagnóstico en vivo (solo lectura) se ejecuta únicamente al confirmar el botón que nombra el equipo.</p>
-{% if missing_alert %}<p class="alert warn" role="alert">La alerta pedida no existe o no puede verla: se pregunta por toda la red.</p>{% endif %}
-<section class="card assistant-context" id="assistant-context" aria-label="Sobre qué pregunta">
-  <p class="chat-scope">Preguntando por:
-    <strong id="chat-scope">{% if picked %}{{ alert_label }}{% elif node %}Equipo {{ node.label }} · {{ node.mgmt_ip }}{% else %}Toda la red{% endif %}</strong>
-    {% if picked %}<a href="/m/alerting/alert/{{ picked.id }}" id="context-alert">Abrir la alerta</a>{% endif %}
+<h1>{% trans trimmed %}Asistente operacional{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Pregunte como en el turno. Responde con datos que zt-nms ya guardó y con las guías cargadas. Escribir no se conecta a ningún equipo: un diagnóstico en vivo (solo lectura) se ejecuta únicamente al confirmar el botón que nombra el equipo.{% endtrans %}</p>
+{% if missing_alert %}<p class="alert warn" role="alert">{% trans trimmed %}La alerta pedida no existe o no puede verla: se pregunta por toda la red.{% endtrans %}</p>{% endif %}
+<section class="card assistant-context" id="assistant-context" aria-label="{{ _("Sobre qué pregunta") }}">
+  <p class="chat-scope">{% trans trimmed %}Preguntando por:{% endtrans %}
+    <strong id="chat-scope">{% if picked %}{{ alert_label }}{% elif node %}{% trans trimmed label=node.label, mgmt_ip=node.mgmt_ip %}Equipo {{ label }} · {{ mgmt_ip }}{% endtrans %}{% else %}{% trans trimmed %}Toda la red{% endtrans %}{% endif %}</strong>
+    {% if picked %}<a href="/m/alerting/alert/{{ picked.id }}" id="context-alert">{% trans trimmed %}Abrir la alerta{% endtrans %}</a>{% endif %}
   </p>
-  {% if picked and picked_node %}<p class="chat-scope" id="context-node">Equipo de la alarma: <a href="/inventory/nodes/{{ picked_node.id }}">{{ picked_node.label }} · {{ picked_node.mgmt_ip }}</a>
-    <a href="/m/ai/assistant?nodo={{ picked_node.id }}" id="context-keep-node">Seguir solo con el equipo</a></p>{% endif %}
-  {% if node %}<p class="chat-scope" id="context-node"><a href="/inventory/nodes/{{ node.id }}">Ver el equipo</a></p>{% endif %}
-  {% if picked or node %}<p class="chat-scope"><a class="button-link" href="/m/ai/assistant" id="context-clear">Quitar el contexto</a></p>{% endif %}
+  {% if picked and picked_node %}<p class="chat-scope" id="context-node">{% trans trimmed %}Equipo de la alarma:{% endtrans %} <a href="/inventory/nodes/{{ picked_node.id }}">{{ picked_node.label }} · {{ picked_node.mgmt_ip }}</a>
+    <a href="/m/ai/assistant?nodo={{ picked_node.id }}" id="context-keep-node">{% trans trimmed %}Seguir solo con el equipo{% endtrans %}</a></p>{% endif %}
+  {% if node %}<p class="chat-scope" id="context-node"><a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}Ver el equipo{% endtrans %}</a></p>{% endif %}
+  {% if picked or node %}<p class="chat-scope"><a class="button-link" href="/m/ai/assistant" id="context-clear">{% trans trimmed %}Quitar el contexto{% endtrans %}</a></p>{% endif %}
   {% if can_search %}<div class="node-search">
-    <label for="node-search">{{ 'Cambiar de equipo' if picked or node else 'Elegir un equipo' }} (nombre o IP)</label>
+    <label for="node-search">{% trans trimmed equipo='Cambiar de equipo' if picked or node else 'Elegir un equipo' %}{{ equipo }} (nombre o IP){% endtrans %}</label>
     <input type="search" id="node-search" role="combobox" aria-expanded="false" aria-controls="node-results"
-           aria-autocomplete="list" autocomplete="off" maxlength="64" placeholder="Ej.: SW-1 o 198.18.99">
-    <ul id="node-results" role="listbox" aria-label="Equipos que coinciden" hidden></ul>
+           aria-autocomplete="list" autocomplete="off" maxlength="64" placeholder="{{ _("Ej.: SW-1 o 198.18.99") }}">
+    <ul id="node-results" role="listbox" aria-label="{{ _("Equipos que coinciden") }}" hidden></ul>
     <p class="muted small" id="node-search-status" role="status"></p>
   </div>{% endif %}
   {% if alerts %}<details class="chat-proof" id="alarm-picker">
-    <summary>Elegir una alarma ({{ alerts | length }})</summary>
-    <ul>{% for a in alerts %}<li><a href="/m/ai/assistant?alerta={{ a.id }}"{% if picked and picked.id == a.id %} aria-current="true"{% endif %}>#{{ a.id }} · {{ a.title }}{% if a.state == 'resolved' %} (resuelta){% endif %}</a></li>{% endfor %}</ul>
+    <summary>{% trans trimmed alerts=alerts | length %}Elegir una alarma ({{ alerts }}){% endtrans %}</summary>
+    <ul>{% for a in alerts %}<li><a href="/m/ai/assistant?alerta={{ a.id }}"{% if picked and picked.id == a.id %} aria-current="true"{% endif %}>#{{ a.id }} · {{ a.title }}{% if a.state == 'resolved' %} {% trans trimmed %}(resuelta){% endtrans %}{% endif %}</a></li>{% endfor %}</ul>
   </details>{% endif %}
 </section>
-<section class="card home-assistant assistant-chat" aria-label="Pregunta">
+<section class="card home-assistant assistant-chat" aria-label="{{ _("Pregunta") }}">
   <div id="home-chat" hx-get="/m/ai/home/chat?{{ chat_query }}" hx-trigger="load" hx-swap="innerHTML">
-    <p class="muted small">Cargando el asistente…</p>
+    <p class="muted small">{% trans trimmed %}Cargando el asistente…{% endtrans %}</p>
   </div>
 </section>
-{% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">Configurar el motor del modelo</a></p>{% endif %}
+{% if can_configure %}<p class="small"><a href="/m/ai/settings" id="ai-settings-link">{% trans trimmed %}Configurar el motor del modelo{% endtrans %}</a></p>{% endif %}
 {% endblock %}

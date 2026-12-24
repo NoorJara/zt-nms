@@ -19,7 +19,7 @@
   function setCollapsed(value, remember) {
     collapsed = value;
     sidebar.classList.toggle("sidebar-collapsed", value);
-    var label = value ? "Mostrar navegación" : "Contraer navegación";
+    var label = value ? ztT("Mostrar navegación") : ztT("Contraer navegación");
     toggle.setAttribute("aria-expanded", String(!value));
     toggle.setAttribute("aria-label", label);
     toggle.title = label;

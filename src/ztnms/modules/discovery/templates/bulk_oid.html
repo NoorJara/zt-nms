@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Prueba de OID{% endblock %}
+{% block title %}{% trans trimmed %}Prueba de OID{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
-<h1>Prueba del OID <code>{{ probe.oid }}</code></h1>
-<p><a href="/m/discovery/bulk/{{ batch }}/review">← Elegir qué monitorear</a></p>
+<h1>{% trans trimmed oid=probe.oid %}Prueba del OID <code>{{ oid }}</code>{% endtrans %}</h1>
+<p><a href="/m/discovery/bulk/{{ batch }}/review">{% trans trimmed %}← Elegir qué monitorear{% endtrans %}</a></p>
 <div id="oid-body"{% if running %} hx-get="/m/discovery/bulk/{{ batch }}/oid/{{ probe.id }}" hx-trigger="every 2s" hx-target="#oid-body" hx-swap="innerHTML"{% endif %}>
 {% include "discovery/_bulk_oid_body.html" %}
 </div>

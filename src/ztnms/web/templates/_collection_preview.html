@@ -1,7 +1,7 @@
-<section class="card" aria-label="Vista previa de recolección">
-  <h3>Vista previa</h3>
-  <p>{{ preview.changed }} de {{ preview.nodes }} equipos cambian en este alcance. El resto conserva su configuración efectiva.</p>
-  <p class="muted">Las horas muestran una apertura posible o un ejemplo del intervalo desde ahora. La ejecución depende del vencimiento y de los cupos. Los intervalos ya guardados en ítems activos se conservan.</p>
+<section class="card" aria-label="{{ _("Vista previa de recolección") }}">
+  <h3>{% trans trimmed %}Vista previa{% endtrans %}</h3>
+  <p>{% trans trimmed changed=preview.changed, nodes=preview.nodes %}{{ changed }} de {{ nodes }} equipos cambian en este alcance. El resto conserva su configuración efectiva.{% endtrans %}</p>
+  <p class="muted">{% trans trimmed %}Las horas muestran una apertura posible o un ejemplo del intervalo desde ahora. La ejecución depende del vencimiento y de los cupos. Los intervalos ya guardados en ítems activos se conservan.{% endtrans %}</p>
   {% for label, changes in preview.examples %}
     <h4>{{ label }}</h4>
     <ul>{% for task, old, old_origin, new, origin, next_time in changes %}

@@ -9,7 +9,7 @@
     <span class="node-ip">{{ ip or '' }}</span>
   {%- else -%}
     {%- if id and link -%}<a class="node-name" href="/inventory/nodes/{{ id }}">{{ ip or '—' }}</a>{%- else -%}<span class="node-name">{{ ip or '—' }}</span>{%- endif -%}
-    <span class="node-ip pending">nombre pendiente</span>
+    {% trans trimmed %}<span class="node-ip pending">nombre pendiente</span>{% endtrans %}
   {%- endif -%}
   {%- if note %}<span class="node-note">{{ note }}</span>{% endif -%}
 </span>
@@ -18,7 +18,7 @@
 {#- The site of a node: its mnemonic (or the name while it has none) and its type (R/E, POP, NOC…). -#}
 {% macro site_ident(nemonico, name, tipo, tipo_label, provisional=False) -%}
 <span class="site-ident">
-  {%- if nemonico and not provisional -%}<strong>{{ nemonico }}</strong>{%- else -%}<span class="muted" title="sin nemónico confirmado">{{ name or '—' }}</span>{%- endif -%}
+  {%- if nemonico and not provisional -%}<strong>{{ nemonico }}</strong>{%- else -%}<span class="muted" title="{{ _("sin nemónico confirmado") }}">{{ name or '—' }}</span>{%- endif -%}
   {%- if tipo %}<span class="site-type" title="{{ tipo_label or tipo }}">{{ 'R/E' if tipo == 'RE' else tipo }}</span>{% endif -%}
   {%- if nemonico and not provisional and name and name != nemonico %}<span class="site-name">{{ name }}</span>{% endif -%}
 </span>

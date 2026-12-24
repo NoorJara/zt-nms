@@ -1,42 +1,42 @@
 {% extends "base.html" %}
 {% from "discovery/_bulk_steps.html" import bulk_steps %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Verificar muestras{% endblock %}
+{% block title %}{% trans trimmed %}Verificar muestras{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Verificar muestras</h1>
+<h1>{% trans trimmed %}Verificar muestras{% endtrans %}</h1>
 {{ bulk_steps(4) }}
-<p class="muted">{{ label }} · {{ nodes_total }} nodos. Cuenta los ítems <strong>activos</strong> de estos nodos. Un ítem cuenta como <em>midiendo</em> cuando recibió una muestra válida <strong>posterior a su activación</strong>.
-  <a href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">Avance de la importación</a></p>
+<p class="muted">{% trans trimmed %}{{ label }} · {{ nodes_total }} nodos. Cuenta los ítems <strong>activos</strong> de estos nodos. Un ítem cuenta como <em>midiendo</em> cuando recibió una muestra válida <strong>posterior a su activación</strong>.{% endtrans %}
+  <a href="/m/discovery/bulk/{{ batch }}/review">{% trans trimmed %}Elegir qué monitorear{% endtrans %}</a> · <a href="/m/discovery/bulk/{{ batch }}/progress">{% trans trimmed %}Avance de la importación{% endtrans %}</a></p>
 {% if not (counts.waiting or counts.measuring or counts.error) %}
-<p class="muted">{% if flt.query() %}No hay ítems activos con estos filtros. <a href="/m/discovery/bulk/{{ batch }}/results">Quitar filtros</a>
-{% else %}Aún no hay ítems activos en este lote. Vuelve a «Elegir qué monitorear» para activar ítems del catálogo guardado.{% endif %}</p>
+<p class="muted">{% if flt.query() %}{% trans trimmed %}No hay ítems activos con estos filtros.{% endtrans %} <a href="/m/discovery/bulk/{{ batch }}/results">{% trans trimmed %}Quitar filtros{% endtrans %}</a>
+{% else %}{% trans trimmed %}Aún no hay ítems activos en este lote. Vuelve a «Elegir qué monitorear» para activar ítems del catálogo guardado.{% endtrans %}{% endif %}</p>
 {% endif %}
-{% if activated is not none %}<p class="alert ok" role="status">{{ activated }} ítems activados. Las primeras muestras llegan según el intervalo de cada ítem.</p>{% endif %}
+{% if activated is not none %}<p class="alert ok" role="status">{% trans trimmed %}{{ activated }} ítems activados. Las primeras muestras llegan según el intervalo de cada ítem.{% endtrans %}</p>{% endif %}
 <section class="card"{% if counts.waiting and not state %} hx-get="?{{ flt.query() | urlencode }}" hx-trigger="every 15s" hx-select="#counters" hx-target="#counters" hx-swap="outerHTML"{% endif %}>
   <div id="counters" class="tiles">
     {% for k in ('waiting', 'measuring', 'error') %}
-    <a class="tile tile-{{ {'waiting': 'na', 'measuring': 'ok', 'error': 'down'}[k] }}" href="?{{ ({'show': k} | urlencode) }}{% for fk, fv in flt.query().items() %}&amp;{{ fk }}={{ fv }}{% endfor %}" title="Ver la lista">
+    <a class="tile tile-{{ {'waiting': 'na', 'measuring': 'ok', 'error': 'down'}[k] }}" href="?{{ ({'show': k} | urlencode) }}{% for fk, fv in flt.query().items() %}&amp;{{ fk }}={{ fv }}{% endfor %}" title="{{ _("Ver la lista") }}">
       <span class="tile-n">{{ counts[k] }}</span><span class="tile-l">{{ labels[k] }}</span></a>
     {% endfor %}
   </div>
-  <p class="muted small">Descubrimiento de los nodos: {% for k, l in states.items() %}{{ l }} {{ node_states[k] }}{{ ' · ' if not loop.last }}{% endfor %}.</p>
+  <p class="muted small">{% trans trimmed %}Descubrimiento de los nodos:{% endtrans %} {% for k, l in states.items() %}{{ l }} {{ node_states[k] }}{{ ' · ' if not loop.last }}{% endfor %}.</p>
 </section>
 {% if state %}
 <section class="card table-wrap fit">
   <h2>{{ labels[state] | capitalize }} ({{ total }})</h2>
   <table class="table compact fit sample-results" role="table">
-    <thead><tr><th>Sitio</th><th>Nodo</th><th>Categoría</th><th>Ítem</th><th>Detalle</th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Categoría{% endtrans %}</th><th>{% trans trimmed %}Ítem{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th></tr></thead>
     <tbody>{% for r in listing %}<tr>
-      <td data-label="Sitio">{{ r.node.site }}</td>
-      <td data-label="Nodo">{{ node_ident(r.node.id, r.node.label if r.node.label != r.node.ip else none, r.node.ip) }}</td>
-      <td data-label="Categoría">{{ r.category }}</td>
-      <td data-label="Ítem"><span><code>{{ r.metric_key }}</code>{% if r.instance %} <span class="muted small">{{ r.instance }}</span>{% endif %}</span></td>
-      <td data-label="Detalle" class="small">{% if r.last_error %}{{ r.last_error }}{% elif state == 'measuring' %}última muestra válida {{ r.last_at.strftime('%Y-%m-%d %H:%M') }}{% else %}activado {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}, aún sin muestra válida{% endif %}</td></tr>{% endfor %}</tbody>
+      <td data-label="{{ _("Sitio") }}">{{ r.node.site }}</td>
+      <td data-label="{{ _("Nodo") }}">{{ node_ident(r.node.id, r.node.label if r.node.label != r.node.ip else none, r.node.ip) }}</td>
+      <td data-label="{{ _("Categoría") }}">{{ r.category }}</td>
+      <td data-label="{{ _("Ítem") }}"><span><code>{{ r.metric_key }}</code>{% if r.instance %} <span class="muted small">{{ r.instance }}</span>{% endif %}</span></td>
+      <td data-label="{{ _("Detalle") }}" class="small">{% if r.last_error %}{{ r.last_error }}{% elif state == 'measuring' %}{% trans trimmed m=r.last_at.strftime('%Y-%m-%d %H:%M') %}última muestra válida {{ m }}{% endtrans %}{% else %}{% trans trimmed m=r.created_at.strftime('%Y-%m-%d %H:%M') %}activado {{ m }}, aún sin muestra válida{% endtrans %}{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
-  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
-    {% if page > 1 %}· <a href="?show={{ state }}&amp;page={{ page - 1 }}{% for fk, fv in flt.query().items() %}&amp;{{ fk }}={{ fv }}{% endfor %}">anterior</a>{% endif %}
-    {% if page < pages %}· <a href="?show={{ state }}&amp;page={{ page + 1 }}{% for fk, fv in flt.query().items() %}&amp;{{ fk }}={{ fv }}{% endfor %}">siguiente</a>{% endif %}</p>{% endif %}
-  {% if state == 'error' %}<p class="muted small">Si una métrica no se puede leer por SNMP estándar, abra el nodo: ahí puede cubrirla con un ítem por OID, un comando CLI o un script.</p>{% endif %}
+  {% if pages > 1 %}<p class="small">{% trans trimmed %}Página {{ page }} de {{ pages }}{% endtrans %}
+    {% if page > 1 %}· <a href="?show={{ state }}&amp;page={{ page - 1 }}{% for fk, fv in flt.query().items() %}&amp;{{ fk }}={{ fv }}{% endfor %}">{% trans trimmed %}anterior{% endtrans %}</a>{% endif %}
+    {% if page < pages %}· <a href="?show={{ state }}&amp;page={{ page + 1 }}{% for fk, fv in flt.query().items() %}&amp;{{ fk }}={{ fv }}{% endfor %}">{% trans trimmed %}siguiente{% endtrans %}</a>{% endif %}</p>{% endif %}
+  {% if state == 'error' %}<p class="muted small">{% trans trimmed %}Si una métrica no se puede leer por SNMP estándar, abra el nodo: ahí puede cubrirla con un ítem por OID, un comando CLI o un script.{% endtrans %}</p>{% endif %}
 </section>
 {% endif %}
 {% endblock %}

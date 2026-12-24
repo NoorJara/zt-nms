@@ -1,6 +1,6 @@
 {% if nodes %}
 <table class="table compact">
-  <thead><tr><th>IP</th><th>Nodo</th><th>Tipo</th><th>Rol</th><th>Monitoreo</th></tr></thead>
+  <thead><tr><th>IP</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Rol{% endtrans %}</th><th>{% trans trimmed %}Monitoreo{% endtrans %}</th></tr></thead>
   <tbody>{% for n in nodes %}<tr>
     <td><a href="/inventory/nodes/{{ n.id }}">{{ n.mgmt_ip }}</a></td>
     <td>{{ n.shown_name or '—' }}</td>
@@ -9,4 +9,4 @@
     <td><span class="status status-{{ n.mon_status }}">{{ n.mon_status }}</span></td>
   </tr>{% endfor %}</tbody>
 </table>
-{% else %}<p class="muted small">Sin nodos.</p>{% endif %}
+{% else %}<p class="muted small">{% trans trimmed %}Sin nodos.{% endtrans %}</p>{% endif %}

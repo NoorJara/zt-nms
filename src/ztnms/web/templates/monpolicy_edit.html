@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Editar' if policy else 'Nueva' }} política de monitoreo{% endblock %}
+{% block title %}{% trans trimmed nueva='Editar' if policy else 'Nueva' %}{{ nueva }} política de monitoreo{% endtrans %}{% endblock %}
 {% block content %}
 <h1>{{ 'Editar política «' ~ policy.name ~ '»' if policy else 'Nueva política de monitoreo' }}</h1>
 {% if error %}<p class="alert error">{{ error }}</p>{% endif %}

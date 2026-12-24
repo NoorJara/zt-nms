@@ -1,57 +1,57 @@
 {% extends "base.html" %}
-{% block title %}Brechas{% endblock %}
+{% block title %}{% trans trimmed %}Brechas{% endtrans %}{% endblock %}
 {% block head %}<script src="/static/js/pick_all.js?v={{ asset_v }}" defer></script>{% endblock %}
 {% block content %}
 <h1>{{ section }} · {{ stat.label }}: {{ 'no observada' if kind == 'absent' else 'pendiente de verificar' }}</h1>
-<p><a href="/m/discovery/bulk/{{ batch }}/review?{{ flt.query() | urlencode }}">← Elegir qué monitorear</a></p>
-<p class="muted small">{% if kind == 'absent' %}El discovery de estos nodos se completó y esta capacidad no apareció en su catálogo.{% else %}El discovery de estos nodos fue parcial, falló, no terminó o depende de una identidad SSH sin verificar: todavía no se puede afirmar que no la tengan.{% endif %}
-  Cada fila dice el motivo conocido y qué se puede hacer.</p>
+<p><a href="/m/discovery/bulk/{{ batch }}/review?{{ flt.query() | urlencode }}">{% trans trimmed %}← Elegir qué monitorear{% endtrans %}</a></p>
+<p class="muted small">{% if kind == 'absent' %}{% trans trimmed %}El discovery de estos nodos se completó y esta capacidad no apareció en su catálogo.{% endtrans %}{% else %}{% trans trimmed %}El discovery de estos nodos fue parcial, falló, no terminó o depende de una identidad SSH sin verificar: todavía no se puede afirmar que no la tengan.{% endtrans %}{% endif %}
+  {% trans trimmed %}Cada fila dice el motivo conocido y qué se puede hacer.{% endtrans %}</p>
 {% if retryable %}
 <form method="post" action="/m/discovery/bulk/{{ batch }}/review/retry" class="inline">
   <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
   {% for k, v in flt.query().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-  <button type="submit">Reintentar el discovery de los nodos con discovery parcial, fallido o sin terminar ({{ retryable }})</button>
+  <button type="submit">{% trans trimmed %}Reintentar el discovery de los nodos con discovery parcial, fallido o sin terminar ({{ retryable }}){% endtrans %}</button>
 </form>{% endif %}
 <section class="card table-wrap">
-  <h2>{{ total }} nodos</h2>
+  <h2>{% trans trimmed %}{{ total }} nodos{% endtrans %}</h2>
   <table class="table compact">
-    <thead><tr><th><input type="checkbox" id="oid-pick-all" data-pick-all=".oid-pick" data-pick-count="#oid-pick-count" data-pick-button="#oid-probe-btn" aria-label="Seleccionar todos los de esta página" title="Seleccionar todos los de esta página"></th><th>Sitio</th><th>Nodo</th><th>Familia</th><th>Discovery</th><th>Motivo conocido</th><th>Qué hacer</th></tr></thead>
+    <thead><tr><th><input type="checkbox" id="oid-pick-all" data-pick-all=".oid-pick" data-pick-count="#oid-pick-count" data-pick-button="#oid-probe-btn" aria-label="{{ _("Seleccionar todos los de esta página") }}" title="{{ _("Seleccionar todos los de esta página") }}"></th><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Familia{% endtrans %}</th><th>{% trans trimmed %}Discovery{% endtrans %}</th><th>{% trans trimmed %}Motivo conocido{% endtrans %}</th><th>{% trans trimmed %}Qué hacer{% endtrans %}</th></tr></thead>
     <tbody>{% for r in rows %}<tr>
-      <td><input type="checkbox" class="oid-pick" name="node_ids" form="oidform" value="{{ r.node.id }}" aria-label="Seleccionar {{ r.node.label }}"></td>
+      <td><input type="checkbox" class="oid-pick" name="node_ids" form="oidform" value="{{ r.node.id }}" aria-label="{{ _("Seleccionar %(label)s", label=r.node.label) }}"></td>
       <td>{{ r.node.site }}</td><td><a href="/inventory/nodes/{{ r.node.id }}">{{ r.node.label }}</a><br><span class="muted small">{{ r.node.ip }}</span></td><td>{{ r.node.family }}</td>
       <td class="small">{{ states[r.node.state] }}</td>
       <td class="small">{{ r.reason }}</td>
       <td class="small">{% for a in r.actions %}
         {% if a.post %}<form method="post" action="/m/discovery/bulk/{{ batch }}/review/retry" class="inline"><input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="node_id" value="{{ r.node.id }}"><button type="submit" class="linkbtn">{{ a.label }}</button></form>
-        {% else %}<a href="{{ a.url }}">{{ a.label }}</a>{% endif %}{{ ' · ' if not loop.last }}{% else %}<span class="muted">sin acción: no hay evidencia para sugerir una</span>{% endfor %}</td></tr>{% endfor %}</tbody>
+        {% else %}<a href="{{ a.url }}">{{ a.label }}</a>{% endif %}{{ ' · ' if not loop.last }}{% else %}<span class="muted">{% trans trimmed %}sin acción: no hay evidencia para sugerir una{% endtrans %}</span>{% endfor %}</td></tr>{% endfor %}</tbody>
   </table>
-  {% if pages > 1 %}<p class="small">Página {{ page }} de {{ pages }}
-    {% if page > 1 %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">anterior</a>{% endif %}
-    {% if page < pages %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">siguiente</a>{% endif %}</p>{% endif %}
+  {% if pages > 1 %}<p class="small">{% trans trimmed %}Página {{ page }} de {{ pages }}{% endtrans %}
+    {% if page > 1 %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page - 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed %}anterior{% endtrans %}</a>{% endif %}
+    {% if page < pages %}· <a href="?{{ ({'category': category, 'cap': cap, 'kind': kind, 'page': page + 1} | urlencode) }}{% for k, v in flt.query().items() %}&amp;{{ k }}={{ v }}{% endfor %}">{% trans trimmed %}siguiente{% endtrans %}</a>{% endif %}</p>{% endif %}
 </section>
 <section class="card" id="oid-card">
-  <h2>Probar un OID en los seleccionados</h2>
+  <h2>{% trans trimmed %}Probar un OID en los seleccionados{% endtrans %}</h2>
   {% if oid_error %}<p class="alert error" role="alert">{{ oid_error }}</p>{% endif %}
-  <p class="muted small">Consulta el OID a cada nodo marcado con <strong>su credencial SNMP guardada</strong> (la del nodo, la de su sitio o la de por defecto, y la de respaldo si la primera no responde). Un OID de un valor (escalar) se lee directo; con el OID de una <strong>columna de tabla</strong> se listan las instancias de cada nodo (sus índices pueden ser distintos) y usted elige cuáles. No se activa nada hasta que revise los resultados y confirme.</p>
+  <p class="muted small">{% trans trimmed %}Consulta el OID a cada nodo marcado con <strong>su credencial SNMP guardada</strong> (la del nodo, la de su sitio o la de por defecto, y la de respaldo si la primera no responde). Un OID de un valor (escalar) se lee directo; con el OID de una <strong>columna de tabla</strong> se listan las instancias de cada nodo (sus índices pueden ser distintos) y usted elige cuáles. No se activa nada hasta que revise los resultados y confirme.{% endtrans %}</p>
   <form id="oidform" method="post" action="/m/discovery/bulk/{{ batch }}/oid/probe" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
     {% for i in all_ids %}<input type="hidden" name="all_ids" value="{{ i }}">{% endfor %}
     <div class="row">
       <label>OID <input name="oid" required placeholder="1.3.6.1.2.1.25.3.3.1.2" size="34"></label>
-      <label>Nombre de la métrica <input name="name" required maxlength="80" placeholder="Carga de CPU"></label>
-      <label>Tipo <select name="value_type">{% for k, l in value_types.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
-      <label>Unidad <input name="unit" maxlength="16" size="6" placeholder="%"></label>
-      <label>Intervalo (s) <input name="interval_s" type="number" min="10" value="300" size="6"></label>
+      <label>{% trans trimmed %}Nombre de la métrica{% endtrans %} <input name="name" required maxlength="80" placeholder="{{ _("Carga de CPU") }}"></label>
+      <label>{% trans trimmed %}Tipo{% endtrans %} <select name="value_type">{% for k, l in value_types.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label>
+      <label>{% trans trimmed %}Unidad{% endtrans %} <input name="unit" maxlength="16" size="6" placeholder="%"></label>
+      <label>{% trans trimmed %}Intervalo (s){% endtrans %} <input name="interval_s" type="number" min="10" value="300" size="6"></label>
     </div>
-    <details class="adv"><summary>Para una tabla: columna que da nombre a cada instancia (opcional)</summary>
-      <label>OID de la columna de nombre <input name="name_oid" placeholder="1.3.6.1.2.1.2.2.1.2 (ifDescr)" size="34"></label>
-      <p class="muted small">Sin ella, cada instancia se identifica por su índice.</p>
+    <details class="adv"><summary>{% trans trimmed %}Para una tabla: columna que da nombre a cada instancia (opcional){% endtrans %}</summary>
+      <label>{% trans trimmed %}OID de la columna de nombre{% endtrans %} <input name="name_oid" placeholder="{{ _("1.3.6.1.2.1.2.2.1.2 (ifDescr)") }}" size="34"></label>
+      <p class="muted small">{% trans trimmed %}Sin ella, cada instancia se identifica por su índice.{% endtrans %}</p>
     </details>
     <div class="row">
-      <button type="submit" id="oid-probe-btn" class="primary" disabled>Probar el OID en los seleccionados</button>
-      <span id="oid-pick-count" class="muted" aria-live="polite">0 seleccionados</span>
-      {% if total > 0 %}<button type="submit" name="scope" value="all" title="Todos los nodos de esta brecha con los filtros actuales, de todas las páginas">Probar en los {{ all_ids | length }} nodos de esta brecha</button>{% endif %}
+      <button type="submit" id="oid-probe-btn" class="primary" disabled>{% trans trimmed %}Probar el OID en los seleccionados{% endtrans %}</button>
+      {% trans trimmed %}<span id="oid-pick-count" class="muted" aria-live="polite">0 seleccionados</span>{% endtrans %}
+      {% if total > 0 %}<button type="submit" name="scope" value="{{ _("all") }}" title="{{ _("Todos los nodos de esta brecha con los filtros actuales, de todas las páginas") }}">{% trans trimmed all_ids=all_ids | length %}Probar en los {{ all_ids }} nodos de esta brecha{% endtrans %}</button>{% endif %}
     </div>
   </form>
 </section>

@@ -1,59 +1,58 @@
 {% extends "base.html" %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Alertas{% endblock %}
-{% block page_class %} wide{% endblock %}
+{% block title %}{% trans trimmed %}Alertas{% endtrans %}{% endblock %}
+{% block page_class %} {% trans trimmed %}wide{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Alertas</h1>
+<h1>{% trans trimmed %}Alertas{% endtrans %}</h1>
 {% set section = view %}{% include "alerting/_tabs.html" %}
 <p class="small">
-  <span class="lv lv-down">{{ counts.critical }} críticas</span> <span class="lv lv-warn">{{ counts.warning }} avisos</span>
-  <span class="lv lv-na">{{ counts.info }} informativas</span> · {{ counts.acknowledged }} reconocidas
+  {% trans trimmed critical=counts.critical, warning=counts.warning, info=counts.info, acknowledged=counts.acknowledged %}<span class="lv lv-down">{{ critical }} críticas</span> <span class="lv lv-warn">{{ warning }} avisos</span> <span class="lv lv-na">{{ info }} informativas</span> · {{ acknowledged }} reconocidas{% endtrans %}
 </p>
 <form method="get" class="row" id="alerts-form">
   <input type="hidden" name="view" value="{{ view }}">
-  <label>Estado
+  <label>{% trans trimmed %}Estado{% endtrans %}
     <select name="ventana">{% for key, label in state_views.items() %}<option value="{{ key }}"{% if key == state_view %} selected{% endif %}>{{ label }}</option>{% endfor %}{% if state_view not in state_views %}<option value="{{ state_view }}" selected>{{ 'Ventana del filtro' if state_view == 'ventana' else state_view }}</option>{% endif %}</select></label>
-  <label>Severidad
-    <select name="severity"><option value="">(todas)</option>{% for s in severities %}<option value="{{ s }}"{% if s == severity %} selected{% endif %}>{{ {'critical': 'crítica', 'warning': 'aviso', 'info': 'informativa'}[s] }}</option>{% endfor %}</select></label>
-  <label>Sitio
-    <select name="sitio_id"><option value="">(todos)</option>{% for id, name in sites %}<option value="{{ id }}"{% if id == site_id %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-  <label>Tipo
-    <select name="tipo"><option value="">(todos)</option>{% for key, label in filtered.types %}<option value="{{ key }}"{% if key == family %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>Nodo <input name="node" value="{{ node }}" placeholder="nombre o IP"></label>
-  <label>Abiertas desde <input type="date" name="desde" value="{{ desde }}"></label>
-  <label>hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
-  <button type="submit">Filtrar</button>
+  <label>{% trans trimmed %}Severidad{% endtrans %}
+    <select name="severity"><option value="">{% trans trimmed %}(todas){% endtrans %}</option>{% for s in severities %}<option value="{{ s }}"{% if s == severity %} selected{% endif %}>{{ {'critical': 'crítica', 'warning': 'aviso', 'info': 'informativa'}[s] }}</option>{% endfor %}</select></label>
+  <label>{% trans trimmed %}Sitio{% endtrans %}
+    <select name="sitio_id"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>{% for id, name in sites %}<option value="{{ id }}"{% if id == site_id %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>{% trans trimmed %}Tipo{% endtrans %}
+    <select name="tipo"><option value="">{% trans trimmed %}(todos){% endtrans %}</option>{% for key, label in filtered.types %}<option value="{{ key }}"{% if key == family %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>{% trans trimmed %}Nodo{% endtrans %} <input name="node" value="{{ node }}" placeholder="{{ _("nombre o IP") }}"></label>
+  <label>{% trans trimmed %}Abiertas desde{% endtrans %} <input type="date" name="desde" value="{{ desde }}"></label>
+  <label>{% trans trimmed %}hasta{% endtrans %} <input type="date" name="hasta" value="{{ hasta }}"></label>
+  <button type="submit">{% trans trimmed %}Filtrar{% endtrans %}</button>
 </form>
-<p class="alert-filtered" id="alerts-filter">Filtro aplicado: <strong>{{ filtered.description }}</strong> · <strong>{{ filtered.total }}</strong> alertas{% if filtered.pages > 1 %} (página {{ page }} de {{ filtered.pages }}){% endif %}{% if chosen %} · <a href="/m/alerting/">Quitar el filtro</a>{% endif %}</p>
+<p class="alert-filtered" id="alerts-filter">{% trans trimmed description=filtered.description, total=filtered.total %}Filtro aplicado: <strong>{{ description }}</strong> · <strong>{{ total }}</strong> alertas{% endtrans %}{% if filtered.pages > 1 %} {% trans trimmed pages=filtered.pages %}(página {{ page }} de {{ pages }}){% endtrans %}{% endif %}{% if chosen %} {% trans trimmed %}· <a href="/m/alerting/">Quitar el filtro</a>{% endtrans %}{% endif %}</p>
 <section class="card table-wrap fit">
   {% if rows %}
   <table class="table fit" id="alerts-table">
-    <thead><tr><th>Severidad</th><th>Alerta</th><th>Nodo</th><th>Sitio</th><th>Desde</th>{% if state_view == 'historial' %}<th>Resuelta</th>{% else %}<th>Estado</th>{% endif %}<th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Severidad{% endtrans %}</th><th>{% trans trimmed %}Alerta{% endtrans %}</th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Sitio{% endtrans %}</th><th>{% trans trimmed %}Desde{% endtrans %}</th>{% if state_view == 'historial' %}<th>{% trans trimmed %}Resuelta{% endtrans %}</th>{% else %}<th>{% trans trimmed %}Estado{% endtrans %}</th>{% endif %}<th></th></tr></thead>
     <tbody>
     {% for a in rows %}
     <tr>
-      <td data-label="Severidad"><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(a.severity, 'na') }}">{{ {'critical': 'CRÍTICA', 'warning': 'AVISO', 'info': 'INFO'}[a.severity] }}</span></td>
-      <td data-label="Alerta"><a href="/m/alerting/alert/{{ a.id }}">{{ a.title }}</a>{% if a.source == 'trap' %} <span class="muted small">(trap)</span>{% endif %}
+      <td data-label="{{ _("Severidad") }}"><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(a.severity, 'na') }}">{{ {'critical': 'CRÍTICA', 'warning': 'AVISO', 'info': 'INFO'}[a.severity] }}</span></td>
+      <td data-label="{{ _("Alerta") }}"><a href="/m/alerting/alert/{{ a.id }}">{{ a.title }}</a>{% if a.source == 'trap' %} {% trans trimmed %}<span class="muted small">(trap)</span>{% endtrans %}{% endif %}
         {% if a.root_cause %}<br><span class="muted small">Causa: {{ a.root_cause }}</span>{% endif %}</td>
-      <td data-label="Nodo">{% if a.node_id %}{{ node_ident(a.node_id, a.node_name, a.node_ip) }}{% else %}—{% endif %}</td>
-      <td data-label="Sitio">{{ a.site or '—' }}</td>
-      <td data-label="Desde" class="small nowrap">{{ a.opened_at.strftime('%Y-%m-%d %H:%M') }}</td>
-      {% if state_view == 'historial' %}<td data-label="Resuelta" class="small nowrap">{{ a.resolved_at.strftime('%Y-%m-%d %H:%M') if a.resolved_at else '—' }} · {{ a.resolved_by or '' }}</td>
-      {% else %}<td data-label="Estado">{% if a.state == 'resolved' %}<span class="lv lv-ok">resuelta</span> <span class="small muted">{{ a.resolved_by or '' }}</span>{% elif a.state == 'acknowledged' %}<span class="lv lv-ok">reconocida</span> <span class="small muted">{{ a.acked_by }}</span>{% else %}<span class="lv lv-warn">activa</span>{% endif %}</td>{% endif %}
-      <td data-label="Acción">{% if a.state == 'active' and can_ack %}
+      <td data-label="{{ _("Nodo") }}">{% if a.node_id %}{{ node_ident(a.node_id, a.node_name, a.node_ip) }}{% else %}—{% endif %}</td>
+      <td data-label="{{ _("Sitio") }}">{{ a.site or '—' }}</td>
+      <td data-label="{{ _("Desde") }}" class="small nowrap">{{ a.opened_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      {% if state_view == 'historial' %}<td data-label="{{ _("Resuelta") }}" class="small nowrap">{{ a.resolved_at.strftime('%Y-%m-%d %H:%M') if a.resolved_at else '—' }} · {{ a.resolved_by or '' }}</td>
+      {% else %}<td data-label="{{ _("Estado") }}">{% if a.state == 'resolved' %}<span class="lv lv-ok">{% trans trimmed %}resuelta{% endtrans %}</span> <span class="small muted">{{ a.resolved_by or '' }}</span>{% elif a.state == 'acknowledged' %}<span class="lv lv-ok">{% trans trimmed %}reconocida{% endtrans %}</span> <span class="small muted">{{ a.acked_by }}</span>{% else %}<span class="lv lv-warn">{% trans trimmed %}activa{% endtrans %}</span>{% endif %}</td>{% endif %}
+      <td data-label="{{ _("Acción") }}">{% if a.state == 'active' and can_ack %}
         <form method="post" action="/m/alerting/alert/{{ a.id }}/ack" class="inline">
           <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="back" value="/m/alerting/">
-          <button type="submit">Reconocer</button></form>{% endif %}</td>
+          <button type="submit">{% trans trimmed %}Reconocer{% endtrans %}</button></form>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}<p class="muted">{% if chosen %}Ninguna alerta cumple este filtro.{% elif view == 'history' %}Todavía no hay alertas resueltas.{% else %}Sin alertas activas. Todo en rango normal según las reglas.{% endif %}</p>{% endif %}
+  {% else %}<p class="muted">{% if chosen %}{% trans trimmed %}Ninguna alerta cumple este filtro.{% endtrans %}{% elif view == 'history' %}{% trans trimmed %}Todavía no hay alertas resueltas.{% endtrans %}{% else %}{% trans trimmed %}Sin alertas activas. Todo en rango normal según las reglas.{% endtrans %}{% endif %}</p>{% endif %}
   {% if filtered.pages > 1 %}
-  <nav class="pager small" aria-label="Páginas de alertas">
-    {% if page > 1 %}<a href="/m/alerting/?{{ page_query }}{{ '&' if page_query }}pagina={{ page - 1 }}">← Anterior</a>{% endif %}
-    <span>Página {{ page }} de {{ filtered.pages }}</span>
-    {% if page < filtered.pages %}<a href="/m/alerting/?{{ page_query }}{{ '&' if page_query }}pagina={{ page + 1 }}">Siguiente →</a>{% endif %}
+  <nav class="pager small" aria-label="{{ _("Páginas de alertas") }}">
+    {% if page > 1 %}<a href="/m/alerting/?{{ page_query }}{{ '&' if page_query }}pagina={{ page - 1 }}">{% trans trimmed %}← Anterior{% endtrans %}</a>{% endif %}
+    {% trans trimmed pages=filtered.pages %}<span>Página {{ page }} de {{ pages }}</span>{% endtrans %}
+    {% if page < filtered.pages %}<a href="/m/alerting/?{{ page_query }}{{ '&' if page_query }}pagina={{ page + 1 }}">{% trans trimmed %}Siguiente →{% endtrans %}</a>{% endif %}
   </nav>
   {% endif %}
 </section>

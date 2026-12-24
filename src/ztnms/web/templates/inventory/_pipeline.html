@@ -1,9 +1,9 @@
 <section class="card" id="pipeline"{% if pipeline_busy %} hx-get="/inventory/nodes/{{ node.id }}/pipeline" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
-  <h2>Incorporación {% if pipeline_busy %}<span class="muted small">(en curso…)</span>{% endif %}</h2>
-  <p class="muted small">El detalle de cada etapa es de su última ejecución. Lo monitoreado hoy está en <a href="/inventory/nodes/{{ node.id }}/catalog#monitoreo">el catálogo</a>.</p>
+  <h2>{% trans trimmed %}Incorporación{% endtrans %} {% if pipeline_busy %}<span class="muted small">{% trans trimmed %}(en curso…){% endtrans %}</span>{% endif %}</h2>
+  <p class="muted small">{% trans trimmed %}El detalle de cada etapa es de su última ejecución. Lo monitoreado hoy está en{% endtrans %} <a href="/inventory/nodes/{{ node.id }}/catalog#monitoreo">{% trans trimmed %}el catálogo{% endtrans %}</a>.</p>
   {% if stages %}
   <div class="table-wrap"><table class="table compact">
-    <thead><tr><th>Etapa</th><th>Estado</th><th>Detalle</th><th>Intentos</th><th>Duración</th><th>Terminó</th><th></th></tr></thead>
+    <thead><tr><th>{% trans trimmed %}Etapa{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th><th>{% trans trimmed %}Intentos{% endtrans %}</th><th>{% trans trimmed %}Duración{% endtrans %}</th><th>{% trans trimmed %}Terminó{% endtrans %}</th><th></th></tr></thead>
     <tbody>
     {% for st in stages %}{% set r = stage_rows.get(st.name) %}
     <tr>
@@ -16,7 +16,7 @@
       <td>{% if can_edit and r and r.status in ('failed', 'blocked', 'ok', 'skipped') %}
         <form method="post" action="/inventory/nodes/{{ node.id }}/pipeline/retry" class="inline">
           <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="stage" value="{{ st.name }}">
-          <button type="submit" class="small">{% if r.status in ('failed', 'blocked') %}Reintentar{% else %}Repetir{% endif %}</button>
+          <button type="submit" class="small">{% if r.status in ('failed', 'blocked') %}{% trans trimmed %}Reintentar{% endtrans %}{% else %}{% trans trimmed %}Repetir{% endtrans %}{% endif %}</button>
         </form>{% endif %}</td>
     </tr>
     {% endfor %}
@@ -25,8 +25,8 @@
   {% if can_edit %}
   <form method="post" action="/inventory/nodes/{{ node.id }}/pipeline/retry" class="inline">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="stage" value="all">
-    <button type="submit">Re-descubrir todo ahora</button>
+    <button type="submit">{% trans trimmed %}Re-descubrir todo ahora{% endtrans %}</button>
   </form>
   {% endif %}
-  {% else %}<p class="muted">No hay etapas: active el módulo «discovery».</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}No hay etapas: active el módulo «discovery».{% endtrans %}</p>{% endif %}
 </section>

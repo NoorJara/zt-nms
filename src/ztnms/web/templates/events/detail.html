@@ -1,74 +1,74 @@
 {% extends "base.html" %}
 {% from "_node_ident.html" import node_ident %}
-{% block title %}Evento{% endblock %}
+{% block title %}{% trans trimmed %}Evento{% endtrans %}{% endblock %}
 {% block content %}
 <h1>{{ kind_label }}</h1>
-<p><a href="/events">← Todos los eventos</a></p>
+<p><a href="/events">{% trans trimmed %}← Todos los eventos{% endtrans %}</a></p>
 <section class="card">
   <p class="ev-{{ event.severity }}"><strong>{{ message }}</strong></p>
   <dl class="small">
-    <dt>Fecha</dt><dd>{{ event.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
-    <dt>Gravedad</dt><dd>{{ {'info': 'informativo', 'warn': 'aviso', 'error': 'error'}.get(event.severity, event.severity) }}</dd>
-    <dt>Nodo</dt><dd>{% if ident.name or ident.ip %}{{ node_ident(ident.id, ident.name, ident.ip, link=ident.has_node, note=('nombre actual del nodo (el evento no guardó el nombre de ese momento)' if ident.name_is_current else 'nombre registrado en el momento del evento')) }}
-      {% if ident.current_name %}<span class="node-note">hoy el nodo se llama: {{ ident.current_name }}</span>{% endif %}
-      {% if node and site %}<span class="muted small">sitio {{ site.nemonico or site.name }}{% if site.tipo %} · {{ 'R/E' if site.tipo == 'RE' else site.tipo }}{% endif %}</span>{% endif %}
-      {% if not node %}<span class="lv lv-na">el nodo fue eliminado</span>{% if ref and ref.get('site') %} <span class="muted small">sitio al registrarse: {{ ref.get('site') }}</span>{% endif %}{% if not ref %} <span class="muted small">(detalle no registrado: solo se conserva el mensaje)</span>{% endif %}{% endif %}
-      {% else %}<span class="muted">sin nodo asociado</span>{% endif %}</dd>
+    <dt>{% trans trimmed %}Fecha{% endtrans %}</dt><dd>{{ event.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd>
+    <dt>{% trans trimmed %}Gravedad{% endtrans %}</dt><dd>{{ {'info': 'informativo', 'warn': 'aviso', 'error': 'error'}.get(event.severity, event.severity) }}</dd>
+    <dt>{% trans trimmed %}Nodo{% endtrans %}</dt><dd>{% if ident.name or ident.ip %}{{ node_ident(ident.id, ident.name, ident.ip, link=ident.has_node, note=('nombre actual del nodo (el evento no guardó el nombre de ese momento)' if ident.name_is_current else 'nombre registrado en el momento del evento')) }}
+      {% if ident.current_name %}<span class="node-note">{% trans trimmed current_name=ident.current_name %}hoy el nodo se llama: {{ current_name }}{% endtrans %}</span>{% endif %}
+      {% if node and site %}<span class="muted small">{% trans trimmed name=site.nemonico or site.name %}sitio {{ name }}{% endtrans %}{% if site.tipo %} · {{ 'R/E' if site.tipo == 'RE' else site.tipo }}{% endif %}</span>{% endif %}
+      {% if not node %}<span class="lv lv-na">{% trans trimmed %}el nodo fue eliminado{% endtrans %}</span>{% if ref and ref.get('site') %} {% trans trimmed site=ref.get('site') %}<span class="muted small">sitio al registrarse: {{ site }}</span>{% endtrans %}{% endif %}{% if not ref %} {% trans trimmed %}<span class="muted small">(detalle no registrado: solo se conserva el mensaje)</span>{% endtrans %}{% endif %}{% endif %}
+      {% else %}<span class="muted">{% trans trimmed %}sin nodo asociado{% endtrans %}</span>{% endif %}</dd>
   </dl>
 </section>
 
 {% if event.kind == 'discovery' %}
 <section class="card">
-  <h2>Discovery</h2>
+  <h2>{% trans trimmed %}Discovery{% endtrans %}</h2>
   {% if data.get('result') %}
   <dl class="small">
-    <dt>Resultado</dt><dd>{{ 'completo' if data.result == 'complete' else 'parcial (se agotó el presupuesto)' }}</dd>
-    <dt>Componentes</dt><dd>{{ data.get('components', 'detalle no registrado') }}{% if data.get('pdus') %} · {{ data.pdus }} PDUs{% endif %}</dd>
-    {% if data.get('held_for_review') %}<dt>Activación</dt><dd>guardó el catálogo sin activar nada nuevo (lote en revisión)</dd>{% endif %}
+    <dt>{% trans trimmed %}Resultado{% endtrans %}</dt><dd>{{ 'completo' if data.result == 'complete' else 'parcial (se agotó el presupuesto)' }}</dd>
+    <dt>{% trans trimmed %}Componentes{% endtrans %}</dt><dd>{{ data.get('components', 'detalle no registrado') }}{% if data.get('pdus') %} {% trans trimmed pdus=data.pdus %}· {{ pdus }} PDUs{% endtrans %}{% endif %}</dd>
+    {% if data.get('held_for_review') %}<dt>{% trans trimmed %}Activación{% endtrans %}</dt><dd>{% trans trimmed %}guardó el catálogo sin activar nada nuevo (lote en revisión){% endtrans %}</dd>{% endif %}
   </dl>
-  <h3>Capacidades encontradas (ítems por categoría)</h3>
+  <h3>{% trans trimmed %}Capacidades encontradas (ítems por categoría){% endtrans %}</h3>
   {% if data.get('counts') %}<table class="table compact"><tbody>{% for cat, n in data.counts.items() %}<tr><td>{{ cat }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
   {% else %}<p class="muted">Ninguna.</p>{% endif %}
-  <h3>Etapas</h3>
-  {% if data.get('stages') %}<table class="table compact"><thead><tr><th>Etapa</th><th>Estado</th><th>Detalle</th></tr></thead>
-    <tbody>{% for s in data.stages %}<tr><td>{{ s.stage }}</td><td>{{ s.status }}{% if s.status in ('pending', 'running', 'blocked') %} <span class="muted small">(pendiente)</span>{% endif %}</td><td class="small">{{ s.reason or '' }}</td></tr>{% endfor %}</tbody></table>
-  {% else %}<p class="muted">Detalle no registrado.</p>{% endif %}
-  <h3>Errores registrados</h3>
+  <h3>{% trans trimmed %}Etapas{% endtrans %}</h3>
+  {% if data.get('stages') %}<table class="table compact"><thead><tr><th>{% trans trimmed %}Etapa{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th></tr></thead>
+    <tbody>{% for s in data.stages %}<tr><td>{{ s.stage }}</td><td>{{ s.status }}{% if s.status in ('pending', 'running', 'blocked') %} {% trans trimmed %}<span class="muted small">(pendiente)</span>{% endtrans %}{% endif %}</td><td class="small">{{ s.reason or '' }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">{% trans trimmed %}Detalle no registrado.{% endtrans %}</p>{% endif %}
+  <h3>{% trans trimmed %}Errores registrados{% endtrans %}</h3>
   {% if data.get('errors') %}<ul>{% for t, s in data.errors.items() %}<li><code>{{ t }}</code>: {{ s }}</li>{% endfor %}</ul>
-  {% elif data.get('tables') is not none and data.get('tables') != {} %}<p class="muted">Ninguno: ninguna tabla dio error.</p>
-  {% else %}<p class="muted">Ninguno registrado.</p>{% endif %}
-  {% else %}<p class="muted">Detalle no registrado: este evento es anterior al registro del detalle del discovery; solo se conserva el mensaje.</p>{% endif %}
+  {% elif data.get('tables') is not none and data.get('tables') != {} %}<p class="muted">{% trans trimmed %}Ninguno: ninguna tabla dio error.{% endtrans %}</p>
+  {% else %}<p class="muted">{% trans trimmed %}Ninguno registrado.{% endtrans %}</p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Detalle no registrado: este evento es anterior al registro del detalle del discovery; solo se conserva el mensaje.{% endtrans %}</p>{% endif %}
   {% if node %}<p class="small">
-    <a href="/inventory/nodes/{{ node.id }}/catalog">Ver el catálogo del nodo</a> <span class="muted">(estado actual: puede haber cambiado desde este evento)</span>
-    {% if batch and discovery_on %} · <a href="/m/discovery/bulk/{{ batch }}/review">Ver el lote de importación</a> <span class="muted">(estado actual del lote)</span>{% endif %}</p>{% endif %}
+    <a href="/inventory/nodes/{{ node.id }}/catalog">{% trans trimmed %}Ver el catálogo del nodo{% endtrans %}</a> {% trans trimmed %}<span class="muted">(estado actual: puede haber cambiado desde este evento)</span>{% endtrans %}
+    {% if batch and discovery_on %} · <a href="/m/discovery/bulk/{{ batch }}/review">{% trans trimmed %}Ver el lote de importación{% endtrans %}</a> {% trans trimmed %}<span class="muted">(estado actual del lote)</span>{% endtrans %}{% endif %}</p>{% endif %}
 </section>
 {% elif event.kind == 'node_added' %}
 <section class="card">
-  <h2>Nodo agregado</h2>
-  {% if ref %}<dl class="small"><dt>IP de gestión</dt><dd>{{ ref.get('ip') or '—' }}</dd><dt>Sitio al agregarlo</dt><dd>{{ ref.get('site') or '—' }}</dd>
-    {% if data.get('role') %}<dt>Rol</dt><dd>{{ data.role }}{% if data.get('tipo') %} · tipo {{ data.tipo }}{% endif %}</dd>{% endif %}</dl>
-  {% else %}<p class="muted">Detalle no registrado: solo se conserva el mensaje.</p>{% endif %}
-  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">Abrir la ficha del nodo</a>
-    {% if batch and discovery_on %} · vino de un <a href="/m/discovery/bulk/{{ batch }}/progress">lote de importación</a> <span class="muted">(estado actual)</span>{% endif %}</p>{% endif %}
+  <h2>{% trans trimmed %}Nodo agregado{% endtrans %}</h2>
+  {% if ref %}<dl class="small"><dt>{% trans trimmed %}IP de gestión{% endtrans %}</dt><dd>{{ ref.get('ip') or '—' }}</dd><dt>{% trans trimmed %}Sitio al agregarlo{% endtrans %}</dt><dd>{{ ref.get('site') or '—' }}</dd>
+    {% if data.get('role') %}<dt>{% trans trimmed %}Rol{% endtrans %}</dt><dd>{{ data.role }}{% if data.get('tipo') %} {% trans trimmed tipo=data.tipo %}· tipo {{ tipo }}{% endtrans %}{% endif %}</dd>{% endif %}</dl>
+  {% else %}<p class="muted">{% trans trimmed %}Detalle no registrado: solo se conserva el mensaje.{% endtrans %}</p>{% endif %}
+  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}Abrir la ficha del nodo{% endtrans %}</a>
+    {% if batch and discovery_on %} {% trans trimmed %}· vino de un{% endtrans %} <a href="/m/discovery/bulk/{{ batch }}/progress">{% trans trimmed %}lote de importación{% endtrans %}</a> {% trans trimmed %}<span class="muted">(estado actual)</span>{% endtrans %}{% endif %}</p>{% endif %}
 </section>
 {% elif event.kind == 'status' %}
 <section class="card">
-  <h2>Cambio de estado</h2>
+  <h2>{% trans trimmed %}Cambio de estado{% endtrans %}</h2>
   {% if data.get('to') %}<dl class="small">
-    <dt>Estado anterior</dt><dd>{{ status_labels.get(data.get('from'), data.get('from') or '—') }}</dd>
-    <dt>Estado nuevo</dt><dd>{{ status_labels.get(data.to, data.to) }}</dd>
-    <dt>Motivo registrado</dt><dd>{{ data.get('reason') or 'sin motivo registrado' }}</dd>
-    <dt>Hora</dt><dd>{{ event.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd></dl>
-  {% else %}<p class="muted">Detalle no registrado: este evento es anterior al registro del estado anterior y del motivo; solo se conserva el mensaje.</p>{% endif %}
-  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">Abrir la ficha del nodo</a></p>{% endif %}
+    <dt>{% trans trimmed %}Estado anterior{% endtrans %}</dt><dd>{{ status_labels.get(data.get('from'), data.get('from') or '—') }}</dd>
+    <dt>{% trans trimmed %}Estado nuevo{% endtrans %}</dt><dd>{{ status_labels.get(data.to, data.to) }}</dd>
+    <dt>{% trans trimmed %}Motivo registrado{% endtrans %}</dt><dd>{{ data.get('reason') or 'sin motivo registrado' }}</dd>
+    <dt>{% trans trimmed %}Hora{% endtrans %}</dt><dd>{{ event.at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</dd></dl>
+  {% else %}<p class="muted">{% trans trimmed %}Detalle no registrado: este evento es anterior al registro del estado anterior y del motivo; solo se conserva el mensaje.{% endtrans %}</p>{% endif %}
+  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}Abrir la ficha del nodo{% endtrans %}</a></p>{% endif %}
 </section>
 {% else %}
 <section class="card">
-  <h2>Detalle</h2>
+  <h2>{% trans trimmed %}Detalle{% endtrans %}</h2>
   {% set shown = data | dictsort | rejectattr(0, 'equalto', 'node') | list %}
   {% if shown %}<table class="table compact"><tbody>{% for k, v in shown %}<tr><td>{{ k }}</td><td class="small">{{ v }}</td></tr>{% endfor %}</tbody></table>
-  {% else %}<p class="muted">Detalle no registrado: solo se conserva el mensaje.</p>{% endif %}
-  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">Abrir la ficha del nodo</a></p>{% endif %}
+  {% else %}<p class="muted">{% trans trimmed %}Detalle no registrado: solo se conserva el mensaje.{% endtrans %}</p>{% endif %}
+  {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}Abrir la ficha del nodo{% endtrans %}</a></p>{% endif %}
 </section>
 {% endif %}
 {% endblock %}

@@ -1,13 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Validador{% endblock %}
+{% block title %}{% trans trimmed %}Validador{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Validador de POP y nodo</h1>
-<p class="muted">Lee <strong>en vivo</strong> por SNMP (estado, potencias, errores, MPLS; no se guarda nada) y cruza con los vecinos
-<strong>LLDP descubiertos por CLI</strong>, mostrando ambos extremos de cada enlace.</p>
+<h1>{% trans trimmed %}Validador de POP y nodo{% endtrans %}</h1>
+<p class="muted">{% trans trimmed %}Lee <strong>en vivo</strong> por SNMP (estado, potencias, errores, MPLS; no se guarda nada) y cruza con los vecinos <strong>LLDP descubiertos por CLI</strong>, mostrando ambos extremos de cada enlace.{% endtrans %}</p>
 <form class="row" hx-get="/m/validators/result" hx-target="#validation" hx-indicator="#val-busy">
-  <label>POP o nodo <input name="q" value="{{ q }}" placeholder="ej. ZZ904, ATN-ZZ904 o 10.0.0.1" autofocus required></label>
-  <button type="submit" class="primary">Validar</button>
-  <span id="val-busy" class="htmx-indicator muted small">leyendo equipos…</span>
+  <label>{% trans trimmed %}POP o nodo{% endtrans %} <input name="q" value="{{ q }}" placeholder="{{ _("ej. ZZ904, ATN-ZZ904 o 10.0.0.1") }}" autofocus required></label>
+  <button type="submit" class="primary">{% trans trimmed %}Validar{% endtrans %}</button>
+  {% trans trimmed %}<span id="val-busy" class="htmx-indicator muted small">leyendo equipos…</span>{% endtrans %}
 </form>
 <div id="validation" aria-live="polite"
   {% if load %}hx-get="{{ load }}" hx-trigger="load"{% endif %}></div>

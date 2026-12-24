@@ -2,29 +2,28 @@
 {% set active = job.status in ('queued', 'running') %}
 {% if job.discover %}{{ bulk_steps(1 if job.phase == 'create' else 2) }}{% endif %}
 <section class="card"{% if active %} hx-get="/m/discovery/bulk/{{ batch }}/progress" hx-trigger="every 2s" hx-target="#import-progress" hx-swap="innerHTML"{% endif %}>
-  <h2>{{ {'queued': 'En cola', 'running': 'En curso', 'done': 'Terminada', 'failed': 'Falló', 'cancelled': 'Cancelada'}[job.status] }}
-    <span class="muted small">· fase: {{ 'creando sitios y nodos' if job.phase == 'create' else 'descubriendo nodos por tandas' }}</span></h2>
-  <progress max="100" value="{{ job.percent }}" aria-label="avance">{{ job.percent }}%</progress>
-  <p>{{ job.done }} de {{ job.total }} filas procesadas ({{ job.percent }}%) · <strong>{{ job.nodes_created }}</strong> nodos creados.</p>
-  {% if job.discover %}<p>Discovery: {{ job.queued_for_discovery }} de {{ job.to_discover }} nodos lanzados · {{ job.discovered }} incorporados.
+  <h2>{% trans trimmed status={'queued': 'En cola', 'running': 'En curso', 'done': 'Terminada', 'failed': 'Falló', 'cancelled': 'Cancelada'}[job.status], tandas='creando sitios y nodos' if job.phase == 'create' else 'descubriendo nodos por tandas' %}{{ status }} <span class="muted small">· fase: {{ tandas }}</span>{% endtrans %}</h2>
+  <progress max="100" value="{{ job.percent }}" aria-label="{{ _("avance") }}">{{ job.percent }}%</progress>
+  <p>{% trans trimmed done=job.done, total=job.total, percent=job.percent, nodes_created=job.nodes_created %}{{ done }} de {{ total }} filas procesadas ({{ percent }}%) · <strong>{{ nodes_created }}</strong> nodos creados.{% endtrans %}</p>
+  {% if job.discover %}<p>{% trans trimmed queued_for_discovery=job.queued_for_discovery, to_discover=job.to_discover, discovered=job.discovered %}Discovery: {{ queued_for_discovery }} de {{ to_discover }} nodos lanzados · {{ discovered }} incorporados.{% endtrans %}
     {% if disc_total %}<br><span class="small">Resultado: {% for k, l in disc_labels.items() %}{{ l }} <strong>{{ disc[k] }}</strong>{{ ' · ' if not loop.last }}{% endfor %}.</span>{% endif %}</p>{% endif %}
   {% if job.message %}<p class="muted">{{ job.message }}</p>{% endif %}
-  {% if ssh and (ssh.pending or ssh.changed) %}<p class="small"><span class="lv lv-warn">CLI pendiente de verificar</span> {{ ssh.pending }} nodos de este lote esperan que se acepte su clave SSH{% if ssh.changed %}; {{ ssh.changed }} con la clave cambiada{% endif %}. Su discovery SNMP sigue; LLDP queda pendiente por identidad. <a href="/m/cli/access?batch={{ batch }}">Credenciales y acceso del lote</a> · <a href="/m/cli/hostkeys?batch={{ batch }}">Revisar y aceptar las claves</a></p>{% endif %}
+  {% if ssh and (ssh.pending or ssh.changed) %}<p class="small"><span class="lv lv-warn">{% trans trimmed %}CLI pendiente de verificar{% endtrans %}</span> {% trans trimmed pending=ssh.pending %}{{ pending }} nodos de este lote esperan que se acepte su clave SSH{% endtrans %}{% if ssh.changed %}{% trans trimmed changed=ssh.changed %}; {{ changed }} con la clave cambiada{% endtrans %}{% endif %}{% trans trimmed %}. Su discovery SNMP sigue; LLDP queda pendiente por identidad.{% endtrans %} <a href="/m/cli/access?batch={{ batch }}">{% trans trimmed %}Credenciales y acceso del lote{% endtrans %}</a> · <a href="/m/cli/hostkeys?batch={{ batch }}">{% trans trimmed %}Revisar y aceptar las claves{% endtrans %}</a></p>{% endif %}
   {% if active %}
   <form method="post" action="/m/discovery/bulk/{{ batch }}/cancel" class="inline">
-    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">Cancelar (lo ya creado se conserva)</button>
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><button type="submit" class="danger">{% trans trimmed %}Cancelar (lo ya creado se conserva){% endtrans %}</button>
   </form>
     {% endif %}
   {% if job.discover and disc_total %}
-  <p><a class="button-link{% if not active %} primary{% endif %}" href="/m/discovery/bulk/{{ batch }}/review">Elegir qué monitorear</a>
-    <a href="/m/discovery/bulk/{{ batch }}/results">Verificar muestras</a></p>
-  <p class="muted small">{% if active %}Puedes revisar el catálogo a medida que se guarda. Los nodos pendientes se pueden revisar más adelante.
-    {% else %}Revisa el catálogo guardado y el estado de cada nodo antes de activar ítems.{% endif %} Estas pantallas no repiten el barrido.</p>
+  <p><a class="button-link{% if not active %} primary{% endif %}" href="/m/discovery/bulk/{{ batch }}/review">{% trans trimmed %}Elegir qué monitorear{% endtrans %}</a>
+    <a href="/m/discovery/bulk/{{ batch }}/results">{% trans trimmed %}Verificar muestras{% endtrans %}</a></p>
+  <p class="muted small">{% if active %}{% trans trimmed %}Puedes revisar el catálogo a medida que se guarda. Los nodos pendientes se pueden revisar más adelante.{% endtrans %}
+    {% else %}{% trans trimmed %}Revisa el catálogo guardado y el estado de cada nodo antes de activar ítems.{% endtrans %}{% endif %} {% trans trimmed %}Estas pantallas no repiten el barrido.{% endtrans %}</p>
   {% elif active and job.discover %}
-  <p class="muted small">Cuando se creen los nodos, podrás revisar el catálogo del lote.</p>
+  <p class="muted small">{% trans trimmed %}Cuando se creen los nodos, podrás revisar el catálogo del lote.{% endtrans %}</p>
   {% elif not job.discover %}
-  <p class="muted small">Este lote solo crea nodos. Puedes iniciar su descubrimiento desde Inventario → Nodos.</p>
+  <p class="muted small">{% trans trimmed %}Este lote solo crea nodos. Puedes iniciar su descubrimiento desde Inventario → Nodos.{% endtrans %}</p>
   {% endif %}
   {% if not active %}
-  <p><a href="/m/discovery/bulk/{{ batch }}">Ver el resultado fila por fila</a> · <a href="/inventory/nodes">Nodos</a></p>{% endif %}
+  <p><a href="/m/discovery/bulk/{{ batch }}">{% trans trimmed %}Ver el resultado fila por fila{% endtrans %}</a> {% trans trimmed %}· <a href="/inventory/nodes">Nodos</a>{% endtrans %}</p>{% endif %}
 </section>

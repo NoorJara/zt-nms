@@ -1,13 +1,13 @@
-<nav class="subtabs" aria-label="Secciones de alertas">
-  <a href="/m/alerting/"{% if section == 'active' %} class="active"{% endif %}>Activas{% if counts %} <span class="lv lv-{{ 'down' if counts.critical else ('warn' if counts.warning else 'na') }}">{{ counts.critical + counts.warning + counts.info }}</span>{% endif %}</a>
-  <a href="/m/alerting/?view=history"{% if section == 'history' %} class="active"{% endif %}>Historial</a>
-  <a href="/m/alerting/traps" id="tab-traps"{% if section in ('traps', 'trap-rules', 'loops') %} class="active"{% endif %}>Eventos y reglas de traps</a>
-  <a href="/m/alerting/rules"{% if section == 'rules' %} class="active"{% endif %}>Reglas de métricas</a>
+<nav class="subtabs" aria-label="{{ _("Secciones de alertas") }}">
+  <a href="/m/alerting/"{% if section == 'active' %} class="active"{% endif %}>{% trans trimmed %}Activas{% endtrans %}{% if counts %} <span class="lv lv-{{ 'down' if counts.critical else ('warn' if counts.warning else 'na') }}">{{ counts.critical + counts.warning + counts.info }}</span>{% endif %}</a>
+  <a href="/m/alerting/?view=history"{% if section == 'history' %} class="active"{% endif %}>{% trans trimmed %}Historial{% endtrans %}</a>
+  <a href="/m/alerting/traps" id="tab-traps"{% if section in ('traps', 'trap-rules', 'loops') %} class="active"{% endif %}>{% trans trimmed %}Eventos y reglas de traps{% endtrans %}</a>
+  <a href="/m/alerting/rules"{% if section == 'rules' %} class="active"{% endif %}>{% trans trimmed %}Reglas de métricas{% endtrans %}</a>
 </nav>
 {% if section in ('traps', 'trap-rules', 'loops') %}
-<nav class="subtabs" aria-label="Eventos y reglas de traps">
-  <a href="/m/alerting/traps"{% if section == 'traps' %} class="active" aria-current="page"{% endif %}>Traps recibidos</a>
-  <a href="/m/alerting/trap-rules"{% if section == 'trap-rules' %} class="active" aria-current="page"{% endif %}>Reglas de traps</a>
-  <a href="/m/alerting/loops"{% if section == 'loops' %} class="active" aria-current="page"{% endif %}>Correlación de loops L2</a>
+<nav class="subtabs" aria-label="{{ _("Eventos y reglas de traps") }}">
+  <a href="/m/alerting/traps"{% if section == 'traps' %} class="active" aria-current="page"{% endif %}>{% trans trimmed %}Traps recibidos{% endtrans %}</a>
+  <a href="/m/alerting/trap-rules"{% if section == 'trap-rules' %} class="active" aria-current="page"{% endif %}>{% trans trimmed %}Reglas de traps{% endtrans %}</a>
+  <a href="/m/alerting/loops"{% if section == 'loops' %} class="active" aria-current="page"{% endif %}>{% trans trimmed %}Correlación de loops L2{% endtrans %}</a>
 </nav>
 {% endif %}

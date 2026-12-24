@@ -2,16 +2,15 @@
    they finish. Without JavaScript the button is a normal form. #}
 <div id="rediscover"{% if rd_busy %} hx-get="/inventory/nodes/{{ node.id }}/rediscover?was=1" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %} class="rediscover">
   {% if rd_busy %}
-  <span class="spinner" role="status" aria-label="Discovery en curso"></span>
-  <strong>Discovery en curso…</strong> <span class="muted small">etapa: {{ rd_stage }}</span>
+  {% trans trimmed %}<span class="spinner" role="status" aria-label="Discovery en curso"></span> <strong>Discovery en curso…</strong> <span class="muted small">etapa: {{ rd_stage }}</span>{% endtrans %}
   {% elif rd_has_stages and can_identify %}
   <form method="post" action="/inventory/nodes/{{ node.id }}/rediscover" class="inline"
         hx-post="/inventory/nodes/{{ node.id }}/rediscover" hx-target="#rediscover" hx-swap="outerHTML">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <button type="submit" class="primary">↻ Re-descubrir</button>
+    <button type="submit" class="primary">{% trans trimmed %}↻ Re-descubrir{% endtrans %}</button>
   </form>
-  <span class="muted small">{% if rd_last %}Último discovery: {{ rd_last.strftime('%Y-%m-%d %H:%M:%S') }} UTC{% else %}Sin discovery todavía{% endif %}{% if rd_failed %} · <span class="badge-err">alguna etapa falló</span>{% endif %}</span>
+  <span class="muted small">{% if rd_last %}{% trans trimmed s=rd_last.strftime('%Y-%m-%d %H:%M:%S') %}Último discovery: {{ s }} UTC{% endtrans %}{% else %}{% trans trimmed %}Sin discovery todavía{% endtrans %}{% endif %}{% if rd_failed %} {% trans trimmed %}· <span class="badge-err">alguna etapa falló</span>{% endtrans %}{% endif %}</span>
   {% elif rd_last %}
-  <span class="muted small">Último discovery: {{ rd_last.strftime('%Y-%m-%d %H:%M:%S') }} UTC</span>
+  {% trans trimmed s=rd_last.strftime('%Y-%m-%d %H:%M:%S') %}<span class="muted small">Último discovery: {{ s }} UTC</span>{% endtrans %}
   {% endif %}
 </div>

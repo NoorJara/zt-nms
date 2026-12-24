@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Resultado{% endblock %}
+{% block title %}{% trans trimmed %}Resultado{% endtrans %}{% endblock %}
 {% block content %}
-<h1>Resultado</h1>
+<h1>{% trans trimmed %}Resultado{% endtrans %}</h1>
 <section class="card">
-  <p class="alert ok" role="status"><strong>{{ result.moved }}</strong> nodo(s) pasaron al sitio <strong>{{ result.label }}</strong>{% if result.created %} (creado ahora){% endif %}.</p>
-  <h2>Sitios quitados por quedar vacíos ({{ result.cleaned.deleted | length }})</h2>
+  <p class="alert ok" role="status"><strong>{{ result.moved }}</strong> {% trans trimmed label=result.label %}nodo(s) pasaron al sitio <strong>{{ label }}</strong>{% endtrans %}{% if result.created %} {% trans trimmed %}(creado ahora){% endtrans %}{% endif %}.</p>
+  <h2>{% trans trimmed deleted=result.cleaned.deleted | length %}Sitios quitados por quedar vacíos ({{ deleted }}){% endtrans %}</h2>
   {% if result.cleaned.deleted %}<ul>{% for r in result.cleaned.deleted %}<li><strong>{{ r.label }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">Ninguno.</p>{% endif %}
   {% if result.cleaned.skipped %}
-  <h2>Quedaron para revisión ({{ result.cleaned.skipped | length }})</h2>
+  <h2>{% trans trimmed skipped=result.cleaned.skipped | length %}Quedaron para revisión ({{ skipped }}){% endtrans %}</h2>
   <ul>{% for r in result.cleaned.skipped %}<li><strong>{{ r.label }}</strong>: {{ r.blockers | join('; ') }}</li>{% endfor %}</ul>
   {% endif %}
-  <p><a href="{{ back }}">Volver a Nodos</a></p>
+  <p><a href="{{ back }}">{% trans trimmed %}Volver a Nodos{% endtrans %}</a></p>
 </section>
 {% endblock %}
