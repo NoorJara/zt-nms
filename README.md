@@ -32,6 +32,10 @@ sudo ./install.sh --non-interactive --web-port 8480 --admin-user admin
 El instalador muestra **una sola vez** la contraseña temporal del administrador. Abra `http://<servidor>:8480`, cámbiela y siga el
 [Inicio rápido](docs/manual/es/02-inicio-rapido.md): credencial SNMP, alta de un equipo, catálogo y primeros gráficos.
 
+![Demo: agregar un equipo, de la lista de nodos a la selección de métricas (interfaz en inglés)](docs/capturas/demo-presentacion/demo-agregar-nodo-en.gif)
+
+*Demo (interfaz en inglés, laboratorio sintético): agregar un nodo, probar la credencial SNMP, descubrimiento y elección de métricas.*
+
 - **Sin internet en el servidor:** paquete sin conexión, [docs/INSTALL.md](docs/INSTALL.md), sección 2.3.
 - **Sin equipos a mano:** el laboratorio simulado (`docs/LAB.md`) trae equipos SNMP de mentira para ver el flujo completo.
 - **Antes de cargar datos reales,** lea en INSTALL.md «Acceso web: red de gestión o proxy HTTPS»: sin HTTPS las contraseñas

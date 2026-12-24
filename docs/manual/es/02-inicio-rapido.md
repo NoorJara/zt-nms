@@ -58,8 +58,7 @@ credencial usada. Si una etapa del descubrimiento falló, indica el motivo; **Re
 
 ## Paso 5. Elegir qué monitorear
 
-Desde la ficha, **Abrir catálogo**. Marque lo que quiere recolectar, pulse **Revisar selección** y confirme con **Confirmar y
-activar**. El detalle está en [07 · Monitoreo](07-monitoreo.md).
+Desde la ficha, **Abrir catálogo**. Marque lo que quiere recolectar, pulse **Revisar selección** y confirme con **Activar monitoreo de N ítems**. El detalle está en [07 · Monitoreo](07-monitoreo.md).
 
 ![Catálogo del nodo](../../capturas/demo-presentacion/catalogo.png)
 *Figura 6. Catálogo con los ítems recomendados marcados (★).*
@@ -71,6 +70,9 @@ gráficos de lo que activó, con un selector de **Período**.
 
 ![Series de tiempo de un nodo](../../capturas/demo-presentacion/datos.png)
 *Figura 7. Gráficos de lo que se está monitoreando.*
+
+![Demo: el flujo completo, de Inventario → Nodos hasta el monitoreo activado](../../capturas/demo-presentacion/demo-agregar-nodo-en.gif)
+*Figura 8. El flujo completo en una animación (interfaz en inglés, equipo simulado del laboratorio).*
 
 ## Resultado esperado
 

@@ -23,8 +23,8 @@ check and rediscovery do run: see «What traffic zt-nms generates» in chapter 0
      if there is a fleet to compare with);
    - **Check the whole category** and **Uncheck the category**.
 4. Review the intervals. At the bottom, the bar shows «**Found · chosen · to activate**».
-5. Press **Review selection**: it opens a final review with what will be activated and what was already active.
-6. Confirm with **Confirm and activate**. Only then does collection start.
+5. Press **Review selection**: it opens the «Confirm monitoring of…» page listing what will be activated and what was already active.
+6. Press **Activate monitoring of N items** (for example «Activate monitoring of 10 items»). Only then does collection start; **Back without changes** cancels it.
 
 ![Node catalog with a selection](../../capturas/demo-presentacion/catalogo.png)
 *Figure 1. Catalog: checkboxes, ★ for recommended, current reading, interval (300 s) and the «Found · chosen · to activate» bar with
@@ -59,7 +59,7 @@ top it says how many items are active and the time of the last reading.
 
 | Symptom | What to do |
 |---|---|
-| I checked items and there is no data | Confirmation is missing: press **Review selection** and then **Confirm and activate** |
+| I checked items and there is no data | Confirmation is missing: press **Review selection** and then **Activate monitoring of N items** |
 | The item is active but the chart is empty | Wait for the first round according to the interval; if much longer passes, see **System → Health**: the collector's *last useful job* and *next expected poll* |
 | Data for an item that used to exist is missing | Check the device credentials and that the node still answers (state on Home and on the device page) |
 | Optics, radio or another category does not appear | The device does not expose it or discovery did not read it: see the reason on the device page and use **Re-discover** |

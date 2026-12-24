@@ -12,7 +12,7 @@ Cuatro escenarios completos, con los pasos reales de la interfaz. Los nombres de
 3. Si usó SSH, acepte la identidad del equipo en **Operación → CLI → Identidad SSH de los equipos**.
 4. Abra la ficha: compruebe que el vendor sea Huawei y revise familia, modelo y sistema operativo (zt-nms lo deduce de `sysObjectID` y `sysDescr`; la pista de vendor del alta solo se verifica contra eso). Si algo falló, lea el motivo y use **Re-descubrir**.
 5. **Abrir catálogo**: marque los ítems recomendados (★) de **Sistema** e **Interfaces** y los de **Ópticas** si el equipo los tiene;
-   **Revisar selección → Confirmar y activar**.
+   **Revisar selección → Activar monitoreo de N ítems**.
 6. Pasados unos minutos, **Datos** muestra los gráficos; las reglas de métricas ya vigilan lo activado.
 
 ![Ficha de un equipo de acceso](../../capturas/demo-presentacion/ficha-atn.png)

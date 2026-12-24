@@ -22,7 +22,7 @@ Commands run in `/opt/zt-nms` on the server.
 |---|---|
 | A device is not identified | SNMP credential, network reach, SNMP allowed from the server's IP ([06](06-descubrimiento.md)) |
 | No LLDP neighbors | They are read over the CLI: method, credential and accepted SSH identity ([04](04-credenciales.md)) |
-| I checked items and there is no data | **Review selection** and **Confirm and activate** are missing ([07](07-monitoreo.md)) |
+| I checked items and there is no data | **Review selection** and **Activate monitoring of N items** are missing ([07](07-monitoreo.md)) |
 | Empty charts | **System → Health**: last useful job and next expected poll |
 | Traps "rejected" | Community not marked "for traps" or unknown source ([11](11-traps.md)) |
 | An alert does not close | There is no evidence of recovery; silence does not close it ([10](10-alertas.md)) |

@@ -13,7 +13,7 @@ Four complete scenarios, with the real interface steps. Device and site names co
 4. Open the device page: check that the vendor is Huawei and review family, model and operating system (zt-nms deduces them from `sysObjectID` and `sysDescr`; the vendor hint in the creation form is only verified against that). If something failed, read the reason and use
    **Re-discover**.
 5. **Open catalog**: check the recommended (★) items under **System** and **Interfaces**, and **Optics** if the device has them;
-   **Review selection → Confirm and activate**.
+   **Review selection → Activate monitoring of N items**.
 6. After a few minutes, **Data** shows the charts; the metric rules already watch what was activated.
 
 ![Device page of an access device](../../capturas/demo-presentacion/ficha-atn.png)

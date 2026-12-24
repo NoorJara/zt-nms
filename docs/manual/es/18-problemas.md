@@ -22,7 +22,7 @@ Los comandos se ejecutan en `/opt/zt-nms` del servidor.
 |---|---|
 | Un equipo no se identifica | Credencial SNMP, alcance de red, SNMP permitido desde la IP del servidor ([06](06-descubrimiento.md)) |
 | Sin vecinos LLDP | Se leen por CLI: método, credencial e identidad SSH aceptada ([04](04-credenciales.md)) |
-| Marqué ítems y no hay datos | Falta **Revisar selección** y **Confirmar y activar** ([07](07-monitoreo.md)) |
+| Marqué ítems y no hay datos | Falta **Revisar selección** y **Activar monitoreo de N ítems** ([07](07-monitoreo.md)) |
 | Gráficos vacíos | **Sistema → Salud**: último trabajo útil y próximo sondeo previsto |
 | Traps «rechazados» | Comunidad no marcada «para traps» u origen desconocido ([11](11-traps.md)) |
 | Una alerta no se cierra | No hay evidencia de recuperación; el silencio no la cierra ([10](10-alertas.md)) |

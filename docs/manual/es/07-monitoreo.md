@@ -24,8 +24,8 @@ periódica** (el chequeo de disponibilidad y el redescubrimiento sí corren: ver
    - **Marcar recomendados por la flota**: los recomendados por el perfil más lo que ya monitorean los nodos similares a este (solo aparece si hay una flota con la que comparar);
    - **Marcar toda la categoría** y **Desmarcar la categoría**.
 4. Revise los intervalos. Abajo, la barra muestra «**Encontrados · elegidos · por activar**».
-5. Pulse **Revisar selección**: abre una revisión final con lo que se va a activar y lo que ya estaba activo.
-6. Confirme con **Confirmar y activar**. Solo ahí empieza la recolección.
+5. Pulse **Revisar selección**: abre la página «Confirmar monitoreo de…» con la lista de lo que se va a activar y lo que ya estaba activo.
+6. Pulse **Activar monitoreo de N ítems** (por ejemplo «Activar monitoreo de 10 ítems»). Solo ahí empieza la recolección; **Volver sin cambios** la cancela.
 
 ![Catálogo de un nodo con selección](../../capturas/demo-presentacion/catalogo.png)
 *Figura 1. Catálogo: casillas, ★ de recomendados, lectura actual, intervalo (300 s) y la barra «Encontrados · elegidos · por
@@ -62,7 +62,7 @@ Los ítems confirmados quedan activos. Tras las primeras muestras, **Datos** en 
 
 | Síntoma | Qué hacer |
 |---|---|
-| Marqué ítems y no hay datos | Falta confirmar: pulse **Revisar selección** y luego **Confirmar y activar** |
+| Marqué ítems y no hay datos | Falta confirmar: pulse **Revisar selección** y luego **Activar monitoreo de N ítems** |
 | El ítem está activo pero el gráfico está vacío | Espere la primera ronda según el intervalo; si pasa mucho más tiempo, vea **Sistema → Salud**: el *último trabajo útil* y el *próximo sondeo previsto* del recolector |
 | Faltan datos de un ítem que antes había | Revise las credenciales del equipo y que el nodo siga respondiendo (estado en Inicio y en la ficha) |
 | Las ópticas, la radio u otra categoría no aparecen | El equipo no las expone o el descubrimiento no las leyó: vea el motivo en la ficha y use **Re-descubrir** |

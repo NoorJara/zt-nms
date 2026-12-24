@@ -58,8 +58,7 @@ used. If a discovery stage failed, it states the reason; **Re-discover** repeats
 
 ## Step 5. Choose what to monitor
 
-From the device page, **Open catalog**. Check what you want to collect, press **Review selection** and confirm with **Confirm and
-activate**. Details in [07 · Monitoring](07-monitoreo.md).
+From the device page, **Open catalog**. Check what you want to collect, press **Review selection** and confirm with **Activate monitoring of N items**. Details in [07 · Monitoring](07-monitoreo.md).
 
 ![Node catalog](../../capturas/demo-presentacion/catalogo.png)
 *Figure 6. Catalog with the recommended items checked (★).*
@@ -71,6 +70,9 @@ charts of what you activated, with a **Period** selector.
 
 ![A node's time series](../../capturas/demo-presentacion/datos.png)
 *Figure 7. Charts of what is being monitored.*
+
+![Demo: the whole flow, from Inventory → Nodes to activated monitoring](../../capturas/demo-presentacion/demo-agregar-nodo-en.gif)
+*Figure 8. The whole flow in one animation (English interface, synthetic lab device).*
 
 ## Expected result
 
