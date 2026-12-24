@@ -38,6 +38,14 @@ Todas las rutas de imagen son relativas a la raíz del repositorio (`docs/captur
 
 **Capturas:** `docs/capturas/demo-presentacion/ingreso.png` (pantalla de ingreso) y `docs/capturas/demo-presentacion/cambiar-contrasena.png` (cambio de contraseña).
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![ingreso](docs/capturas/demo-presentacion/ingreso.png)
+
+![cambiar contrasena](docs/capturas/demo-presentacion/cambiar-contrasena.png)
+<!-- /galeria -->
+
 ## 2. Recorrido por la pantalla y el menú
 
 A la izquierda hay una barra con iconos que se despliega con el botón de menú (☰). Los grupos y sus entradas son:
@@ -56,6 +64,14 @@ Arriba a la derecha hay un reloj con la hora local. Los módulos activos depende
 
 **Captura:** `docs/capturas/demo-presentacion/inicio.png` (barra lateral con iconos y encabezado) y `docs/capturas/ronda-web/inicio-escritorio.png` (versión posterior del inicio).
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![inicio](docs/capturas/demo-presentacion/inicio.png)
+
+![inicio escritorio](docs/capturas/ronda-web/inicio-escritorio.png)
+<!-- /galeria -->
+
 ## 3. Inicio: el estado de la red
 
 **Inicio** («Estado de la red») se actualiza solo cada 30 segundos y resume, en tarjetas:
@@ -71,6 +87,16 @@ Arriba a la derecha hay un reloj con la hora local. Los módulos activos depende
 Arriba, tres atajos: **Importar nodos**, **Agregar nodo** y **Ver topología**.
 
 **Capturas:** `docs/capturas/demo-presentacion/inicio.png`; versiones posteriores del inicio en `docs/capturas/ronda-web/inicio-escritorio.png` y `docs/capturas/inicio-preguntar/clic-383.png`.
+
+<!-- galeria -->
+**Capturas de esta sección**
+
+![inicio](docs/capturas/demo-presentacion/inicio.png)
+
+![inicio escritorio](docs/capturas/ronda-web/inicio-escritorio.png)
+
+![clic 383](docs/capturas/inicio-preguntar/clic-383.png)
+<!-- /galeria -->
 
 ## 4. Alta de un nodo
 
@@ -90,6 +116,16 @@ Antes de guardar, **Probar credenciales** comprueba que el equipo responde con l
 
 **Capturas:** `docs/capturas/demo-presentacion/agregar-nodo.png` (formulario completo); el resultado del alta, con la ficha ya descubierta, en `docs/capturas/demo-presentacion/ficha-atn.png`.
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![agregar nodo](docs/capturas/consola-safe/agregar-nodo.png)
+
+![agregar nodo](docs/capturas/demo-presentacion/agregar-nodo.png)
+
+![ficha atn](docs/capturas/demo-presentacion/ficha-atn.png)
+<!-- /galeria -->
+
 ## 5. Importar muchos nodos
 
 *Rol necesario: operador.* **Inventario → Importar** (o **Importar nodos** en la lista de Nodos). Sirve para dar de alta o **actualizar en bloque** nodos existentes:
@@ -105,6 +141,14 @@ En el alta solo **`ip_gestion`** y **`sitio`** son obligatorias. Las credenciale
 
 **Capturas:** `docs/capturas/demo-presentacion/importar.png` (paso 1 con la tabla de columnas de la plantilla, imagen alta); la lista resultante en `docs/capturas/demo-presentacion/nodos.png`.
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![importar](docs/capturas/demo-presentacion/importar.png)
+
+![nodos](docs/capturas/demo-presentacion/nodos.png)
+<!-- /galeria -->
+
 ## 6. La lista de nodos y la ficha de un nodo
 
 **Inventario → Nodos** (`docs/capturas/demo-presentacion/nodos.png`):
@@ -115,6 +159,18 @@ En el alta solo **`ip_gestion`** y **`sitio`** son obligatorias. Las credenciale
 - Acciones sobre los seleccionados: **Borrar los seleccionados** (pide confirmación y muestra qué se pierde), **Cambiar de sitio**, **Aplicar política a los seleccionados** y **Activar/desactivar un ítem**.
 
 Al abrir un nodo se ve su **ficha** (`docs/capturas/demo-presentacion/ficha-atn.png`): nombre de inventario, sysName observado, IP, sitio, rol, vendor, familia, modelo, sistema operativo, perfil de identificación, sysObjectID, sysDescr, credencial SNMP usada y su última consulta, CLI (**Acceso CLI y consola de solo lectura**, **Vecinos LLDP**, **Impacto si cae**), gestión y consola SAFE (`docs/capturas/consola-safe/ficha-nodo-consola-asignada.png` con una línea asignada, `docs/capturas/consola-safe/ficha-nodo-sin-consola.png` sin ella: la identidad de la línea aparece «pendiente de verificación» hasta que un administrador la confirma). Desde la ficha: **Editar nombre**, **Re-descubrir** y **Preguntar por este equipo** (ver §13).
+
+<!-- galeria -->
+**Capturas de esta sección**
+
+![nodos](docs/capturas/demo-presentacion/nodos.png)
+
+![ficha atn](docs/capturas/demo-presentacion/ficha-atn.png)
+
+![ficha nodo consola asignada](docs/capturas/consola-safe/ficha-nodo-consola-asignada.png)
+
+![ficha nodo sin consola](docs/capturas/consola-safe/ficha-nodo-sin-consola.png)
+<!-- /galeria -->
 
 ## 7. Catálogo: elegir qué monitorear
 
@@ -128,11 +184,27 @@ En el catálogo (`docs/capturas/demo-presentacion/catalogo.png`):
 
 **Monitoreo → Qué monitorear** (`docs/capturas/demo-presentacion/que-monitorear.png`) guarda **políticas**: qué activar del catálogo de cada equipo (por categoría y con selectores como «solo UP»), nunca listas de OIDs. Se aplican a un nodo, una selección, un vendor, un sitio o un rol, y también a lo que se descubra después. **Monitoreo → Cómo recolectar** (administrador, `docs/capturas/demo-presentacion/como-recolectar.png`) fija las ventanas semanales de monitoreo y redescubrimiento, los intervalos y el presupuesto de descubrimiento; los valores se heredan global → sitio → rol → nodo.
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![catalogo](docs/capturas/demo-presentacion/catalogo.png)
+
+![que monitorear](docs/capturas/demo-presentacion/que-monitorear.png)
+
+![como recolectar](docs/capturas/demo-presentacion/como-recolectar.png)
+<!-- /galeria -->
+
 ## 8. Datos: series de tiempo
 
 Desde un nodo, **Datos** muestra los gráficos de lo que se está monitoreando (temperatura de sensores, CPU, memoria, tráfico...) con un selector de **Período** (24 horas y otros) y el botón **Ver**. Arriba indica cuántos ítems están activos y la hora de la última lectura. Enlaces: **Volver al nodo** y **Catálogo (qué monitorear)**.
 
 **Captura:** `docs/capturas/demo-presentacion/datos.png`.
+
+<!-- galeria -->
+**Capturas de esta sección**
+
+![datos](docs/capturas/demo-presentacion/datos.png)
+<!-- /galeria -->
 
 ## 9. Sistema → Salud
 
@@ -148,6 +220,16 @@ Salud también avisa de la **purga de datos antiguos**: si hay datos vencidos qu
 
 **Capturas:** `docs/capturas/demo-presentacion/salud.png`; versión posterior en `docs/capturas/ronda-web/sistema-abierto-escritorio.png`. **Acerca de** (versión instalada): `docs/capturas/version-dev/dev-escritorio-acerca.png`.
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![salud](docs/capturas/demo-presentacion/salud.png)
+
+![sistema abierto escritorio](docs/capturas/ronda-web/sistema-abierto-escritorio.png)
+
+![dev escritorio acerca](docs/capturas/version-dev/dev-escritorio-acerca.png)
+<!-- /galeria -->
+
 ## 10. Alertas
 
 **Monitoreo → Alertas** tiene cuatro pestañas: **Activas**, **Historial**, **Eventos y reglas de traps** y **Reglas de métricas**.
@@ -160,6 +242,24 @@ Salud también avisa de la **purga de datos antiguos**: si hay datos vencidos qu
 
 **Reglas de métricas**: umbrales por regla; el editor tiene vista previa. Captura: `docs/capturas/ronda-3/regla-editor-vista-previa.png`. Ciclo completo de una alarma (abre, empeora, mejora, se recupera, nodo sin respuesta): `docs/capturas/ciclo-alarmas/` (`1-abre.png` a `10-puerto-caido.png`).
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![alertas](docs/capturas/demo-presentacion/alertas.png)
+
+![alerta trap](docs/capturas/demo-presentacion/alerta-trap.png)
+
+![alarma nodo sin gestion](docs/capturas/consola-safe/alarma-nodo-sin-gestion.png)
+
+![informe alarma](docs/capturas/consola-safe/informe-alarma.png)
+
+![regla editor vista previa](docs/capturas/ronda-3/regla-editor-vista-previa.png)
+
+![1 abre](docs/capturas/ciclo-alarmas/1-abre.png)
+
+![10 puerto caido](docs/capturas/ciclo-alarmas/10-puerto-caido.png)
+<!-- /galeria -->
+
 ## 11. Traps SNMP
 
 **Alertas → Eventos y reglas de traps** tiene tres subpestañas: **Traps recibidos**, **Reglas de traps** y **Correlación de loops L2**.
@@ -171,12 +271,42 @@ Salud también avisa de la **purga de datos antiguos**: si hay datos vencidos qu
 
 **Reglas de traps**: el operador define qué trap abre una falla visible en Inicio y en el chat. El ciclo de una alerta abierta por trap y resuelta por sondeo se ve en `docs/capturas/ciclo-alarmas/8-trap-abre.png` y `docs/capturas/ciclo-alarmas/9-trap-cerrada.png`; un trap ya interpretado en `docs/capturas/tuning/trap-interpretado.png`.
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![traps](docs/capturas/demo-presentacion/traps.png)
+
+![8 trap abre](docs/capturas/ciclo-alarmas/8-trap-abre.png)
+
+![9 trap cerrada](docs/capturas/ciclo-alarmas/9-trap-cerrada.png)
+
+![trap interpretado](docs/capturas/tuning/trap-interpretado.png)
+<!-- /galeria -->
+
 ## 12. Topología, mapa, sitios y fuentes de datos
 
 - **Transporte → Topología** (`docs/capturas/demo-presentacion/topologia.png`): grafo de la red con los sitios como contenedores y los equipos con su tipo. Los enlaces se **descubren por LLDP** (leído por CLI); la leyenda distingue «Pertenencia al sitio», «LLDP observado», «Inferido» y «Enlaces resumidos». Hay buscador, zoom y filtros; **Comparar rutas OSPF** está arriba a la derecha.
 - **Inventario → Mapa** (`docs/capturas/demo-presentacion/mapa.png`): los POP sobre un mapa, con los enlaces de fibra, microondas y banda E que trae el grafo externo, y el tipo de sitio en el borde del punto. El mapa base lo descarga el navegador (teselas de OpenStreetMap); si el administrador dejó `ZTNMS_MAP_TILE_URL` vacío, no hay mapa base.
 - **Sitios** (avanzado, `docs/capturas/demo-presentacion/sitio.png`): lista de sitios con tipo, estado, coordenadas y cantidad de nodos. El sitio es un dato del nodo; esta pantalla sirve para limpiar sitios vacíos y editar sus datos.
 - **Transporte → Fuentes de datos** (administrador, `docs/capturas/demo-presentacion/fuentes.png`): conecta sistemas externos **en solo lectura** (hoy Neo4j, con el grafo de transporte). **Probar conexión**, **Sincronizar ahora**, **Editar** y **Agregar fuente**. Si la fuente no responde, el resto de zt-nms sigue funcionando. Lo que viene del grafo aparece en las fichas de sitio y de nodo: `docs/capturas/demo-presentacion/neo4j-agg.png`, `neo4j-nodo.png` y `neo4j-radio.png`.
+
+<!-- galeria -->
+**Capturas de esta sección**
+
+![topologia](docs/capturas/demo-presentacion/topologia.png)
+
+![mapa](docs/capturas/demo-presentacion/mapa.png)
+
+![sitio](docs/capturas/demo-presentacion/sitio.png)
+
+![fuentes](docs/capturas/demo-presentacion/fuentes.png)
+
+![neo4j agg](docs/capturas/demo-presentacion/neo4j-agg.png)
+
+![neo4j nodo](docs/capturas/demo-presentacion/neo4j-nodo.png)
+
+![neo4j radio](docs/capturas/demo-presentacion/neo4j-radio.png)
+<!-- /galeria -->
 
 ## 13. Asistente operacional (IA)
 
@@ -190,6 +320,22 @@ Salud también avisa de la **purga de datos antiguos**: si hay datos vencidos qu
 
 El «Resumen de red y asistente» de Inicio usa el mismo asistente: `docs/capturas/inicio-preguntar/clic-383.png`.
 
+<!-- galeria -->
+**Capturas de esta sección**
+
+![ia nodo](docs/capturas/demo-presentacion/ia-nodo.png)
+
+![briefing escritorio](docs/capturas/ai-briefing/briefing-escritorio.png)
+
+![motor escritorio entorno](docs/capturas/ai-motor/motor-escritorio-entorno.png)
+
+![modelo escritorio respuesta](docs/capturas/ai-modelo/modelo-escritorio-respuesta.png)
+
+![cita abierta](docs/capturas/diagnostico-documental/cita-abierta.png)
+
+![clic 383](docs/capturas/inicio-preguntar/clic-383.png)
+<!-- /galeria -->
+
 ## 14. Operación y administración
 
 - **Operación → CLI** (operador, `docs/capturas/demo-presentacion/cli.png`): «CLI de solo lectura». Lista los nodos con su sitio, IP, vendor y un estado de acceso (**Listo** o **Sin acceso**); **Abrir consola** abre solo comandos `display`/`show` de la lista permitida del perfil, y cada ejecución queda auditada. Nunca hay texto libre ni modo configuración.
@@ -201,6 +347,26 @@ El «Resumen de red y asistente» de Inicio usa el mismo asistente: `docs/captur
 - **Sistema → Respaldos** (administrador): programación del respaldo diario, cuántos se conservan, directorio, **Respaldar ahora** y las últimas ejecuciones. La restauración se hace desde el servidor con `./packaging/zt-restore.sh`. **Sin captura** (ver abajo).
 - **Sistema → Acerca de** (`docs/capturas/demo-presentacion/acerca-de.png`): versión instalada, Python, PostgreSQL, estado de las migraciones, módulos activos e historial de versiones.
 - **Operación → MIBs**: catálogo de MIBs cargadas. Sin captura.
+
+<!-- galeria -->
+**Capturas de esta sección**
+
+![cli](docs/capturas/demo-presentacion/cli.png)
+
+![validador](docs/capturas/demo-presentacion/validador.png)
+
+![eventos](docs/capturas/demo-presentacion/eventos.png)
+
+![credenciales](docs/capturas/demo-presentacion/credenciales.png)
+
+![credenciales consolas safe](docs/capturas/consola-safe/credenciales-consolas-safe.png)
+
+![usuarios](docs/capturas/demo-presentacion/usuarios.png)
+
+![auditoria](docs/capturas/demo-presentacion/auditoria.png)
+
+![acerca de](docs/capturas/demo-presentacion/acerca-de.png)
+<!-- /galeria -->
 
 ## 15. Tabla de capturas
 

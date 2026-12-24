@@ -40,6 +40,14 @@ All image paths are relative to the root of the repository (`docs/capturas/...`)
 
 **Screenshots:** `docs/capturas/demo-presentacion/ingreso.png` (sign-in screen) and `docs/capturas/demo-presentacion/cambiar-contrasena.png` (password change).
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![ingreso](docs/capturas/demo-presentacion/ingreso.png)
+
+![cambiar contrasena](docs/capturas/demo-presentacion/cambiar-contrasena.png)
+<!-- /galeria -->
+
 ## 2. Tour of the screen and the menu
 
 On the left there is an icon bar that expands with the menu button (☰). The groups and their entries are:
@@ -58,6 +66,14 @@ Top right there is a clock with the local time. The active modules depend on how
 
 **Screenshots:** `docs/capturas/demo-presentacion/inicio.png` (icon sidebar and header) and `docs/capturas/ronda-web/inicio-escritorio.png` (later version of Home).
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![inicio](docs/capturas/demo-presentacion/inicio.png)
+
+![inicio escritorio](docs/capturas/ronda-web/inicio-escritorio.png)
+<!-- /galeria -->
+
 ## 3. Home: the state of the network
 
 **Home** («Network status») refreshes by itself every 30 seconds and summarizes, in cards:
@@ -73,6 +89,16 @@ Top right there is a clock with the local time. The active modules depend on how
 At the top, three shortcuts: **Import nodes**, **Add node** and **View topology**.
 
 **Screenshots:** `docs/capturas/demo-presentacion/inicio.png`; later versions of Home in `docs/capturas/ronda-web/inicio-escritorio.png` and `docs/capturas/inicio-preguntar/clic-383.png`.
+
+<!-- galeria -->
+**Screenshots for this section**
+
+![inicio](docs/capturas/demo-presentacion/inicio.png)
+
+![inicio escritorio](docs/capturas/ronda-web/inicio-escritorio.png)
+
+![clic 383](docs/capturas/inicio-preguntar/clic-383.png)
+<!-- /galeria -->
 
 ## 4. Adding a node
 
@@ -92,6 +118,16 @@ Before saving, **Test credentials** checks that the device answers with the chos
 
 **Screenshots:** `docs/capturas/demo-presentacion/agregar-nodo.png` (full form); the result of adding, with the detail page already discovered, in `docs/capturas/demo-presentacion/ficha-atn.png`.
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![agregar nodo](docs/capturas/consola-safe/agregar-nodo.png)
+
+![agregar nodo](docs/capturas/demo-presentacion/agregar-nodo.png)
+
+![ficha atn](docs/capturas/demo-presentacion/ficha-atn.png)
+<!-- /galeria -->
+
 ## 5. Importing many nodes
 
 *Role required: operator.* **Inventory → Import** (or **Import nodes** on the Nodes list). It is used to add nodes or to **update existing nodes in bulk**:
@@ -107,6 +143,14 @@ When adding, only **`ip_gestion`** and **`sitio`** are mandatory. Credentials ar
 
 **Screenshots:** `docs/capturas/demo-presentacion/importar.png` (step 1 with the table of template columns, tall image); the resulting list in `docs/capturas/demo-presentacion/nodos.png`.
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![importar](docs/capturas/demo-presentacion/importar.png)
+
+![nodos](docs/capturas/demo-presentacion/nodos.png)
+<!-- /galeria -->
+
 ## 6. The node list and the node detail page
 
 **Inventory → Nodes** (`docs/capturas/demo-presentacion/nodos.png`):
@@ -117,6 +161,18 @@ When adding, only **`ip_gestion`** and **`sitio`** are mandatory. Credentials ar
 - Actions on the selected ones: **Delete the selected** (asks for confirmation and shows what is lost), **Change site**, **Apply policy to the selected** and **Enable/disable an item**.
 
 Opening a node shows its **detail page** (`docs/capturas/demo-presentacion/ficha-atn.png`): inventory name, observed sysName, IP, site, role, vendor, family, model, operating system, identification profile, sysObjectID, sysDescr, the SNMP credential used and its last query, CLI (**Read-only CLI access and console**, **LLDP neighbors**, **Impact if it goes down**), management and SAFE console (`docs/capturas/consola-safe/ficha-nodo-consola-asignada.png` with an assigned line, `docs/capturas/consola-safe/ficha-nodo-sin-consola.png` without one: the line's identity shows as «pending verification» until an administrator confirms it). From the detail page: **Edit name**, **Re-discover** and **Ask about this device** (see §13).
+
+<!-- galeria -->
+**Screenshots for this section**
+
+![nodos](docs/capturas/demo-presentacion/nodos.png)
+
+![ficha atn](docs/capturas/demo-presentacion/ficha-atn.png)
+
+![ficha nodo consola asignada](docs/capturas/consola-safe/ficha-nodo-consola-asignada.png)
+
+![ficha nodo sin consola](docs/capturas/consola-safe/ficha-nodo-sin-consola.png)
+<!-- /galeria -->
 
 ## 7. Catalog: choosing what to monitor
 
@@ -130,11 +186,27 @@ In the catalog (`docs/capturas/demo-presentacion/catalogo.png`):
 
 **Monitoring → What to monitor** (`docs/capturas/demo-presentacion/que-monitorear.png`) stores **policies**: what to activate from each device's catalog (by category and with selectors such as «only UP»), never lists of OIDs. They apply to one node, a selection, a vendor, a site or a role, and also to whatever is discovered later. **Monitoring → How to collect** (administrator, `docs/capturas/demo-presentacion/como-recolectar.png`) sets the weekly monitoring and rediscovery windows, the intervals and the discovery budget; values are inherited global → site → role → node.
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![catalogo](docs/capturas/demo-presentacion/catalogo.png)
+
+![que monitorear](docs/capturas/demo-presentacion/que-monitorear.png)
+
+![como recolectar](docs/capturas/demo-presentacion/como-recolectar.png)
+<!-- /galeria -->
+
 ## 8. Data: time series
 
 From a node, **Data** shows charts of what is being monitored (sensor temperature, CPU, memory, traffic...) with a **Period** selector (24 hours and others) and the **View** button. At the top it says how many items are active and the time of the last reading. Links: **Back to the node** and **Catalog (what to monitor)**.
 
 **Screenshot:** `docs/capturas/demo-presentacion/datos.png`.
+
+<!-- galeria -->
+**Screenshots for this section**
+
+![datos](docs/capturas/demo-presentacion/datos.png)
+<!-- /galeria -->
 
 ## 9. System → Health
 
@@ -150,6 +222,16 @@ Health also warns about the **purge of old data**: if there is expired data that
 
 **Screenshots:** `docs/capturas/demo-presentacion/salud.png`; later version in `docs/capturas/ronda-web/sistema-abierto-escritorio.png`. **About** (installed version): `docs/capturas/version-dev/dev-escritorio-acerca.png`.
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![salud](docs/capturas/demo-presentacion/salud.png)
+
+![sistema abierto escritorio](docs/capturas/ronda-web/sistema-abierto-escritorio.png)
+
+![dev escritorio acerca](docs/capturas/version-dev/dev-escritorio-acerca.png)
+<!-- /galeria -->
+
 ## 10. Alerts
 
 **Monitoring → Alerts** has four tabs: **Active**, **History**, **Trap events and rules** and **Metric rules**.
@@ -162,6 +244,24 @@ Health also warns about the **purge of old data**: if there is expired data that
 
 **Metric rules**: thresholds per rule; the editor has a preview. Screenshot: `docs/capturas/ronda-3/regla-editor-vista-previa.png`. Complete life cycle of an alarm (opens, worsens, improves, recovers, node with no response): `docs/capturas/ciclo-alarmas/` (`1-abre.png` to `10-puerto-caido.png`).
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![alertas](docs/capturas/demo-presentacion/alertas.png)
+
+![alerta trap](docs/capturas/demo-presentacion/alerta-trap.png)
+
+![alarma nodo sin gestion](docs/capturas/consola-safe/alarma-nodo-sin-gestion.png)
+
+![informe alarma](docs/capturas/consola-safe/informe-alarma.png)
+
+![regla editor vista previa](docs/capturas/ronda-3/regla-editor-vista-previa.png)
+
+![1 abre](docs/capturas/ciclo-alarmas/1-abre.png)
+
+![10 puerto caido](docs/capturas/ciclo-alarmas/10-puerto-caido.png)
+<!-- /galeria -->
+
 ## 11. SNMP traps
 
 **Alerts → Trap events and rules** has three sub-tabs: **Received traps**, **Trap rules** and **L2 loop correlation**.
@@ -173,12 +273,42 @@ Health also warns about the **purge of old data**: if there is expired data that
 
 **Trap rules**: the operator defines which trap opens a failure that is visible on Home and in the chat. The life cycle of an alert opened by a trap and resolved by polling is seen in `docs/capturas/ciclo-alarmas/8-trap-abre.png` and `docs/capturas/ciclo-alarmas/9-trap-cerrada.png`; an already interpreted trap in `docs/capturas/tuning/trap-interpretado.png`.
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![traps](docs/capturas/demo-presentacion/traps.png)
+
+![8 trap abre](docs/capturas/ciclo-alarmas/8-trap-abre.png)
+
+![9 trap cerrada](docs/capturas/ciclo-alarmas/9-trap-cerrada.png)
+
+![trap interpretado](docs/capturas/tuning/trap-interpretado.png)
+<!-- /galeria -->
+
 ## 12. Topology, map, sites and data sources
 
 - **Transport → Topology** (`docs/capturas/demo-presentacion/topologia.png`): graph of the network with sites as containers and devices with their type. Links are **discovered by LLDP** (read through CLI); the legend distinguishes «Site membership», «LLDP observed», «Inferred» and «Summarized links». There is a search box, zoom and filters; **Compare OSPF routes** is at the top right.
 - **Inventory → Map** (`docs/capturas/demo-presentacion/mapa.png`): the POPs on a map, with the fiber, microwave and E-band links that the external graph brings, and the site type on the edge of the point. The base map is downloaded by the browser (OpenStreetMap tiles); if the administrator left `ZTNMS_MAP_TILE_URL` empty, there is no base map.
 - **Sites** (advanced, `docs/capturas/demo-presentacion/sitio.png`): list of sites with type, status, coordinates and number of nodes. The site is a node attribute; this screen is for cleaning up empty sites and editing their data.
 - **Transport → Data sources** (administrator, `docs/capturas/demo-presentacion/fuentes.png`): connects external systems **read-only** (today Neo4j, with the transport graph). **Test connection**, **Sync now**, **Edit** and **Add source**. If the source does not respond, the rest of zt-nms keeps working. What comes from the graph appears on the site and node detail pages: `docs/capturas/demo-presentacion/neo4j-agg.png`, `neo4j-nodo.png` and `neo4j-radio.png`.
+
+<!-- galeria -->
+**Screenshots for this section**
+
+![topologia](docs/capturas/demo-presentacion/topologia.png)
+
+![mapa](docs/capturas/demo-presentacion/mapa.png)
+
+![sitio](docs/capturas/demo-presentacion/sitio.png)
+
+![fuentes](docs/capturas/demo-presentacion/fuentes.png)
+
+![neo4j agg](docs/capturas/demo-presentacion/neo4j-agg.png)
+
+![neo4j nodo](docs/capturas/demo-presentacion/neo4j-nodo.png)
+
+![neo4j radio](docs/capturas/demo-presentacion/neo4j-radio.png)
+<!-- /galeria -->
 
 ## 13. Operational assistant (AI)
 
@@ -194,6 +324,22 @@ The «Network summary and assistant» on Home uses the same assistant: `docs/cap
 
 **Language of the assistant.** When a language model is configured, it is told to write in the interface language, and the checks that police its sentences (figures, causes, steps outside the guide, statements about the present) know both English and Spanish. Understanding the *question* is more limited in English: the shortcuts that recognize frequent questions («failures of the last 24 h», «CPU of node X», «diagnose X now») are written for Spanish. In English, a question those shortcuts do not recognize goes to the model's general path (if there is one configured) instead of a shortcut; with no model it may be answered less precisely. Data already stored in the database (alert titles, events, audit records) stays in the language it was written in.
 
+<!-- galeria -->
+**Screenshots for this section**
+
+![ia nodo](docs/capturas/demo-presentacion/ia-nodo.png)
+
+![briefing escritorio](docs/capturas/ai-briefing/briefing-escritorio.png)
+
+![motor escritorio entorno](docs/capturas/ai-motor/motor-escritorio-entorno.png)
+
+![modelo escritorio respuesta](docs/capturas/ai-modelo/modelo-escritorio-respuesta.png)
+
+![cita abierta](docs/capturas/diagnostico-documental/cita-abierta.png)
+
+![clic 383](docs/capturas/inicio-preguntar/clic-383.png)
+<!-- /galeria -->
+
 ## 14. Operation and administration
 
 - **Operations → CLI** (operator, `docs/capturas/demo-presentacion/cli.png`): «Read-only CLI». Lists the nodes with their site, IP, vendor and an access status (**Ready** or **No access**); **Open console** opens only `display`/`show` commands from the profile's allowed list, and every execution is audited. There is never free text or configuration mode.
@@ -205,6 +351,26 @@ The «Network summary and assistant» on Home uses the same assistant: `docs/cap
 - **System → Backups** (administrator): schedule of the daily backup, how many are kept, directory, **Back up now** and the latest runs. Restoring is done from the server with `./packaging/zt-restore.sh`. **No screenshot** (see below).
 - **System → About** (`docs/capturas/demo-presentacion/acerca-de.png`): installed version, Python, PostgreSQL, migration status, active modules and version history.
 - **Operations → MIBs**: catalog of loaded MIBs. No screenshot.
+
+<!-- galeria -->
+**Screenshots for this section**
+
+![cli](docs/capturas/demo-presentacion/cli.png)
+
+![validador](docs/capturas/demo-presentacion/validador.png)
+
+![eventos](docs/capturas/demo-presentacion/eventos.png)
+
+![credenciales](docs/capturas/demo-presentacion/credenciales.png)
+
+![credenciales consolas safe](docs/capturas/consola-safe/credenciales-consolas-safe.png)
+
+![usuarios](docs/capturas/demo-presentacion/usuarios.png)
+
+![auditoria](docs/capturas/demo-presentacion/auditoria.png)
+
+![acerca de](docs/capturas/demo-presentacion/acerca-de.png)
+<!-- /galeria -->
 
 ## 15. Table of screenshots
 
