@@ -28,6 +28,12 @@
 6. **Eliminar usuario:** solo si nunca ingresó ni dejó registros de auditoría, con casilla de confirmación. Si tiene historial se desactiva, para conservar la auditoría. No puede eliminarse a sí mismo ni al último administrador activo.
 7. Al final de la página, la tabla **Qué puede hacer cada rol** muestra cada permiso y los roles que lo tienen (admin ⊃ operador ⊃ lectura). Todo cambio de usuarios queda en la auditoría.
 
+![Detalle de un usuario con sus sesiones activas](../../capturas/demo-presentacion/usuario-detalle.png)
+
+![Cuenta bloqueada: botón para desbloquearla](../../capturas/demo-presentacion/usuario-bloqueado.png)
+
+![Qué puede hacer cada rol](../../capturas/demo-presentacion/usuarios-roles.png)
+
 Cada usuario elige además su **idioma** (**Contraseña → Idioma de la interfaz**).
 
 ## Auditoría
