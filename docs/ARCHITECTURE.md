@@ -4,10 +4,10 @@ Versión 0.4 · 2026-11-26 · Estado: v0.15.0 certificada (M0–M10, M12–M15 c
 
 ## 1. Objetivo y alcance
 
-zt-nms monitorea redes de transporte y agregación multi-vendor **sin templates**: el operador agrega
-un nodo, el sistema lo identifica (fingerprint), descubre **todo** lo que expone según su vendor profile
-y presenta un catálogo completo de métricas para elegir qué recolectar — individualmente, por grupo
-o con políticas masivas.
+zt-nms es una plataforma de monitoreo de red multi-vendor **sin templates**: cubre nodos, sitios, enlaces de datos y MPLS. El
+operador agrega un nodo, el sistema lo identifica (fingerprint), descubre **todo** lo que expone según su vendor profile y presenta
+un catálogo completo de métricas para elegir qué recolectar — individualmente, por grupo o con políticas masivas. De lo recolectado
+genera la topología. IA, RAG y ML son módulos opcionales que se suman al núcleo, no parte de él.
 
 **Filosofía:** combinar lo mejor de tres mundos:
 - **LibreNMS** → auto-discovery exhaustivo (el sistema encuentra todo lo que el equipo tiene).

@@ -126,8 +126,8 @@ base de ensayo vacía y restaurar el respaldo **anterior al cambio** con
 la configuración y clave preservadas. Verificar revisión Alembic,
 readiness, recuentos, descifrado y continuidad de muestras antes de
 considerar el rollback demostrado. La responsabilidad de facilitar el
-origen es del custodio de respaldos y de Marcel. **Un respaldo con datos reales y su clave no salen de la
-red del operador:** el ensayo con él se hace allí; en desarrollo (y para Codex) solo con un respaldo sintético.
+origen es del custodio de respaldos y del operador. **Un respaldo con datos reales y su clave no salen de la
+red del operador:** el ensayo con él se hace allí; en desarrollo (y para la revisión independiente) solo con un respaldo sintético.
 
 ### Opciones de alcance operativo pendientes de aprobación
 
@@ -150,9 +150,9 @@ notificación adicionales a ntfy, las ventanas de mantenimiento, el reporte de d
 | Verificación | Resultado |
 |---|---|
 | Suite completa (`pytest tests`, sin `test_import_volume` ni `cli_collect`/`counter_wrap`) sobre el árbol con la actualización masiva y los nodos simulados | **975 pasados, 2 saltados, 11 deseleccionados, código 0** |
-| Actualización masiva de nodos existentes (ADR-067) | commit `9996362`; 4 pruebas de integración, escenario de auditoría y 38 comprobaciones en Chromium + 1 de base de datos |
-| Nodos simulados de varias familias, de extremo a extremo (discovery completo/parcial/timeout, interfaces por UP, activación repetida, muestras, OID ausente, caída y recuperación) | commit `70706bb`; `tests/integration/test_family_flow.py` |
-| Resiliencia en el stack vivo con el laboratorio | commit `6abf61f`; 20/20, código 0 |
+| Actualización masiva de nodos existentes (ADR-067) | 4 pruebas de integración, escenario de auditoría y 38 comprobaciones en Chromium + 1 de base de datos |
+| Nodos simulados de varias familias, de extremo a extremo (discovery completo/parcial/timeout, interfaces por UP, activación repetida, muestras, OID ausente, caída y recuperación) | `tests/integration/test_family_flow.py` |
+| Resiliencia en el stack vivo con el laboratorio | 20/20, código 0 |
 | Bundle, instalación limpia y actualización | ver el informe final de la sesión (hashes y códigos) |
 
 **Límites de las pruebas simuladas:** el simulador es estático (las muestras de contadores avanzan, pero un enlace no «cae» solo): la caída de interfaz se inyecta donde el poller convierte la

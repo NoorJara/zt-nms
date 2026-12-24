@@ -7,16 +7,16 @@ Fotografía del 2026-11-26 tras la ronda de cierre. Se deriva de `ROADMAP.md`, e
 
 ## Resumen general
 
-- **En desarrollo, para revisión (2026-11-30, `82bbc27`):** corregidos A a D del informe de revisión; `make test` 1449 pasadas y recorrido en verde; sin versión.
-- **Antes (2026-11-29, ADR-091, `54b580b`):** corregidos los hallazgos 1 a 7 del informe de revisión.
-- **Antes (2026-11-28, ADR-090, `9caf10a`):** M5/M15, ciclo de apertura, reevaluación y recuperación de alarmas; `make test` y recorrido aislado en verde; sin versión.
-- **Certificada (2026-11-28):** `v0.18.0` (`4549364`), traps con MIB, «por qué se abrió» y «Revisa primero» (ADR-086/087); bundle SHA-256 `b97e8a66…fe76`; suite, instalación limpia, actualización desde 0.17.0 y retorno, proxy, dirección de gestión y caso MAC flapping desde Inicio en verde; **candidato para revisión, sin desplegar**.
+- **En desarrollo, para revisión (2026-11-30):** corregidos A a D del informe de revisión; `make test` 1449 pasadas y recorrido en verde; sin versión.
+- **Antes (2026-11-29, ADR-091):** corregidos los hallazgos 1 a 7 del informe de revisión.
+- **Antes (2026-11-28, ADR-090):** M5/M15, ciclo de apertura, reevaluación y recuperación de alarmas; `make test` y recorrido aislado en verde; sin versión.
+- **Certificada (2026-11-28):** `v0.18.0`, traps con MIB, «por qué se abrió» y «Revisa primero» (ADR-086/087); bundle SHA-256 `b97e8a66…fe76`; suite, instalación limpia, actualización desde 0.17.0 y retorno, proxy, dirección de gestión y caso MAC flapping desde Inicio en verde; **candidato para revisión, sin desplegar**.
 - **Antes (2026-11-27, ADR-086), ahora incluido en `v0.18.0`:** traps explicados con las MIB cargadas, regla desde el trap, «por qué se abrió» y diagnóstico de la alarma de trap con sus fuentes; verificado en laboratorio, **sin versión**.
-- **Certificada (2026-11-27):** `v0.17.0` (`c302507`), con el diagnóstico de la alerta con documentación citada en el chat de Inicio (ADR-085, M15), aceptado por el usuario en dev; bundle SHA-256 `765280f7…1c0a`; instalación limpia, actualización desde 0.16.0 y desde 0.15.4 con sus retornos, y diagnóstico en la instalación del bundle en verde; **sin desplegar**; sin documentos reales probados.
-- **Certificada (2026-11-27):** `v0.16.0` (`ba8f3ca`), bundle SHA-256 `b125385d…47c9`; instalación limpia, actualización desde 0.15.4 y retorno a 0.15.4 en verde; **sin desplegar**, se conserva como referencia. Detalle en el registro interno de desarrollo.
+- **Certificada (2026-11-27):** `v0.17.0`, con el diagnóstico de la alerta con documentación citada en el chat de Inicio (ADR-085, M15), aceptado por el usuario en dev; bundle SHA-256 `765280f7…1c0a`; instalación limpia, actualización desde 0.16.0 y desde 0.15.4 con sus retornos, y diagnóstico en la instalación del bundle en verde; **sin desplegar**; sin documentos reales probados.
+- **Certificada (2026-11-27):** `v0.16.0`, bundle SHA-256 `b125385d…47c9`; instalación limpia, actualización desde 0.15.4 y retorno a 0.15.4 en verde; **sin desplegar**, se conserva como referencia. Detalle en el registro interno de desarrollo.
 - **Aceptación (2026-11-27):** el usuario aceptó la demo **ronda4** (`zt-nms:ronda4-472e247`, sin tag ni bundle).
 - **Aceptación (2026-11-26):** el usuario aceptó `v0.15.4` para la POC tras revisar la demo. Fuera de la POC: PRTG; Zabbix opcional; M11 en pausa.
-- **Versión vigente:** `v0.15.4` (clave del asistente por destino efectivo y log de ntfy con código HTTP; PRTG queda fuera de la POC y su hallazgo pendiente; ADR-082, adenda final). Bundle `v0.15.4`: SHA-256 `86939e58c8d5f3b013a8f439b5e13bdd65edb1530d0ab49901167bcf30652947`; instalación limpia y actualización desde 0.15.3 PASS; desplegada en dev y demo con la imagen del propio bundle. Antes: `v0.15.3` (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y fija la conexión a ella; hallazgo alto de la revisión de Antigravity). Bundle `v0.15.3`: SHA-256 `4d9de853713419b1656167fc1bfb269b5646aca4d52a21e18c125227ec79920c`; instalación limpia y actualización desde 0.15.2 y 0.14.0 PASS; dev y demo ejecutan la imagen del propio bundle. Antes: `v0.15.2` (las llamadas salientes con credencial —Zabbix/PRTG, motor del asistente y ntfy— no siguen redirecciones; ADR-082, adendas finales). `v0.15.0` y `v0.15.1` (certificadas) conservan el defecto en lo que no corrigieron. Bundle `v0.15.1`: SHA-256 `d7e216fb…2b27dc`. Bundle `v0.15.2`: SHA-256 `24c21b9f42c42438e3d659551bf376b33efdfe73deb26acb9e16046e1cb9ca80`; instalación limpia y actualización desde 0.15.1 y 0.14.0 PASS; dev y demo desplegados con ella. `v0.14.0` queda intacto sobre `730c19e` (su bundle tiene
+- **Versión vigente:** `v0.15.4` (clave del asistente por destino efectivo y log de ntfy con código HTTP; PRTG queda fuera de la POC y su hallazgo pendiente; ADR-082, adenda final). Bundle `v0.15.4`: SHA-256 `86939e58c8d5f3b013a8f439b5e13bdd65edb1530d0ab49901167bcf30652947`; instalación limpia y actualización desde 0.15.3 PASS; desplegada en dev y demo con la imagen del propio bundle. Antes: `v0.15.3` (la lectura Zabbix/PRTG valida la IP a la que resuelve un nombre y fija la conexión a ella; hallazgo alto de la segunda revisión independiente). Bundle `v0.15.3`: SHA-256 `4d9de853713419b1656167fc1bfb269b5646aca4d52a21e18c125227ec79920c`; instalación limpia y actualización desde 0.15.2 y 0.14.0 PASS; dev y demo ejecutan la imagen del propio bundle. Antes: `v0.15.2` (las llamadas salientes con credencial —Zabbix/PRTG, motor del asistente y ntfy— no siguen redirecciones; ADR-082, adendas finales). `v0.15.0` y `v0.15.1` (certificadas) conservan el defecto en lo que no corrigieron. Bundle `v0.15.1`: SHA-256 `d7e216fb…2b27dc`. Bundle `v0.15.2`: SHA-256 `24c21b9f42c42438e3d659551bf376b33efdfe73deb26acb9e16046e1cb9ca80`; instalación limpia y actualización desde 0.15.1 y 0.14.0 PASS; dev y demo desplegados con ella. `v0.14.0` queda intacto (su bundle tiene
   SHA-256 registrado y no se mueve).
 - **Certificado en `v0.15.0`:** bundle offline (1,1 GB) con instalación limpia sin internet, respaldo programado y
   restauración sobre un servidor borrado, y actualización desde `0.13.0-rc.2` y desde `0.14.0`, con `ai` activo de fábrica y
@@ -57,11 +57,11 @@ No existen M19 ni sufijos como M0b–M4b, M6b o M7a. Solo hay M5b (topología we
 Inicio como estado de la red (fallas, pregunta a la IA, resumen), menú persistente y grupo «IA / ML». En `main` y en dev (:8480),
 **sin versión ni bundle**; la demo sigue en `v0.15.4`. Chromium sobre un escenario aislado con datos sintéticos
 (`tests/browser/web_round_flow.py`, escritorio 1440×900 y móvil 390 px): 51 comprobaciones, 0 fallos; capturas en
-`docs/capturas/ronda-web/`. No probado: el chat con un modelo real, ni con datos reales. `make test` sobre `4138f18`: 1290
+`docs/capturas/ronda-web/`. No probado: el chat con un modelo real, ni con datos reales. `make test`: 1290
 pasadas, 7 omitidas, 6 excluidas (`e2e`), 26 min 36 s. Desplegada en dev el 2026-11-26.
 
-**Corrección (2026-11-26, `093d0b3`; en dev y demo; incluida en la ronda4 aceptada):** panel único al final de Inicio y recuento de
-fallas hecho por el servidor (ADR-083, adenda). `make test` completo sobre `086fcdc` (incluye todo el código que corre en dev y demo): **1295 pasadas, 7 omitidas, 6 `e2e`
+**Corrección (2026-11-26; en dev y demo; incluida en la ronda4 aceptada):** panel único al final de Inicio y recuento de
+fallas hecho por el servidor (ADR-083, adenda). `make test` completo (incluye todo el código que corre en dev y demo): **1295 pasadas, 7 omitidas, 6 `e2e`
 excluidas, código 0**, 26 min 55 s; Chromium 61/61. En la demo, con el modelo: chat = pantalla de Alertas en toda la red (61) y en dos sitios
 (6 y 52). Capturas en `docs/capturas/ronda-web-2/`. Punto de retorno: `v0.15.4`.
 
@@ -73,17 +73,17 @@ chat. Amplía M5 (alertas y traps), M15 (asistente) y deja M17 dentro de «Event
 en solo lectura, contra los datos de la demo (LLDP). **No probado con equipos ni traps reales** (faltan OID Huawei con capturas
 autorizadas). Migración 0038. Sin versión ni bundle. **Desplegada en la demo el 2026-11-27 con sus datos conservados**. La demo no tiene traps: la
 validación con traps reales sigue pendiente.
-`make test` completo sobre `70d5aed`: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
+`make test` completo: **1319 pasadas, 7 omitidas, 6 `e2e` excluidas, código 0**, 27 min 29 s.
 
 ## Ajuste de Inicio y respuesta LLDP (2026-11-27) — aceptado en la demo el 2026-11-27
 
 **El usuario aceptó la demo ronda4 el 2026-11-27.**
 
 Encabezado único, tabla de cinco filas (fallas abiertas o actividad reciente), alerta elegida como contexto del chat y «0 alertas LLDP
-abiertas registradas» seguido de la limitación de cobertura. `make test` sobre `472e247`: 1321 pasadas, 7 omitidas. Demo en
+abiertas registradas» seguido de la limitación de cobertura. `make test`: 1321 pasadas, 7 omitidas. Demo en
 `zt-nms:ronda4-472e247` con sus datos. Sin versión ni bundle.
 
-## Salud de las pruebas (medida el 2026-11-26 sobre `64c9b08`)
+## Salud de las pruebas (medida el 2026-11-26)
 
 - **`make test` completo pasa:** 1284 pasadas, 7 omitidas, 6 excluidas (`e2e`, que corren con el bundle instalado), 26 min 24 s,
   sin cuelgues. Omitidas: 4 de Anthropic en vivo (falta clave real), `test_real_walks` (faltan grabaciones reales), la de
@@ -94,8 +94,8 @@ abiertas registradas» seguido de la limitación de cobertura. `make test` sobre
 - **Causas encontradas y corregidas hoy:**
   - Los 27 errores de `test_datasources_*` y `test_lab_neo4j`: un `zt-lab-bulk` huérfano ocupaba `172.31.10.30`, la IP fija de
     `zt-lab-neo4j` (Neo4j «healthy» pero inalcanzable). La explicación anterior («solo faltaba el Neo4j») era incompleta. Rango de
-    nodos masivos movido a `.40–.89` con una prueba que impide el solapamiento (`92f7c14`).
+    nodos masivos movido a `.40–.89` con una prueba que impide el solapamiento.
   - `test_cli_collect[ssh]`: clave de host antigua en `~/.zt-nms-collect_known_hosts` frente a un simulador que genera una nueva en
-    cada arranque. El colector hacía bien en rechazarla; ahora lo dice, y las pruebas usan un `HOME` propio (`64c9b08`). La entrada
+    cada arranque. El colector hacía bien en rechazarla; ahora lo dice, y las pruebas usan un `HOME` propio. La entrada
     antigua sigue en tu archivo: bórrala solo si usas el colector contra el laboratorio.
 - **No reproducido:** el cuelgue de `test_discovery_catalog` (3 de 3 aislado y dentro de la suite completa). No se halló la causa.

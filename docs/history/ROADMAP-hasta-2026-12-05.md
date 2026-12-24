@@ -2,12 +2,12 @@
 
 Historia; manda [ROADMAP.md](../ROADMAP.md).
 
-## Flujo principal: el operador elige qué monitorear (2026-12-05, `0cc2f42`)
+## Flujo principal: el operador elige qué monitorear (2026-12-05)
 
 | Estado | Qué |
 |---|---|
 | Demostrado con simuladores | Alta «descubrir y elegir después», nombre manual, resultado en el catálogo, confirmación, primera muestra, política elegida, lote mixto, conservación al redescubrir |
-| **No aprobado** | Codex no aprueba; Antigravity con observaciones en laboratorio |
+| **No aprobado** | la revisión independiente no aprueba; la segunda revisión con observaciones en laboratorio |
 | **Pendiente** | Catálogos grandes (límite de 1000 campos), políticas heredadas junto a la elegida, activaciones de un paso en la ficha, caminos del lote; selector de episodio; hostname/FQDN |
 | En espera | Revisión visual del usuario; decisión sobre qué corregir; sin candidata nueva |
 
@@ -16,31 +16,31 @@ Historia; manda [ROADMAP.md](../ROADMAP.md).
 | Estado | Qué |
 |---|---|
 | Comprobado desde el paquete, con simuladores | Instalación, actualización desde 0.18.0, alta por IP → primera muestra, confirmación en el chat |
-| Aceptado por el usuario para la PoC | Limitaciones de las consultas históricas (guía); Codex no cerró, Antigravity sí |
+| Aceptado por el usuario para la PoC | Limitaciones de las consultas históricas (guía); la revisión independiente no cerró, la segunda revisión sí |
 | En curso | Revisión web del usuario |
 | **Pendiente** | **Selector explícito de episodio** en las consultas históricas; alta por hostname/FQDN; salto anterior por LLDP o descripción |
 | Sin validar en terreno | Equipos y servidores de consola reales (no aprobada) |
 
-## Preguntas históricas del chat (2026-12-04, `3c7e426`)
+## Preguntas históricas del chat (2026-12-04)
 
-Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance de solo lectura; Codex no cierra:
+Sin sesiones sin confirmación (ambos revisores). Abiertos defectos de alcance de solo lectura; la revisión independiente no cierra:
 **0.19.0-rc.2 sin generar**, a la espera de la decisión del usuario.
 
-## Confirmación explícita desde el chat (2026-12-04, `2b995ec`, ADR-105)
+## Confirmación explícita desde el chat (2026-12-04, ADR-105)
 
 | Estado | Qué |
 |---|---|
 | Comprobado con simuladores | Escribir no conecta; el botón sobre un id abre una sola sesión en el equipo mostrado; suite 1695/0 |
-| **Abierto** | Codex no cierra (carrera de IP y dos preguntas históricas); **0.19.0-rc.2 no generada** |
+| **Abierto** | la revisión independiente no cierra (carrera de IP y dos preguntas históricas); **0.19.0-rc.2 no generada** |
 | Sin validar en terreno | Equipos y servidores de consola reales |
 | Pendiente funcional | Alta por hostname/FQDN; salto anterior por LLDP o descripción |
 
-## Selección del destino del diagnóstico (2026-12-04, `f9cc346`, ADR-104)
+## Selección del destino del diagnóstico (2026-12-04, ADR-104)
 
 | Estado | Qué |
 |---|---|
 | Comprobado con simuladores | A seleccionado y «Diagnostica B ahora»: cambio, confirmación y solo la línea de B; consultas históricas sin sesiones |
-| **Abierto** | Codex no cierra el defecto; **0.19.0-rc.2 no generada**; falta la decisión sobre confirmar siempre con un clic |
+| **Abierto** | la revisión independiente no cierra el defecto; **0.19.0-rc.2 no generada**; falta la decisión sobre confirmar siempre con un clic |
 | Sin validar en terreno | Todo lo anterior: no hay equipos ni servidores de consola reales |
 | Pendiente funcional | Alta por hostname/FQDN; diagnóstico por vías alternativas, con revisión del puerto vecino por LLDP o descripción (salto anterior) |
 | Motor | «Reglas» sigue por defecto en la PoC; los resultados de OTel quedan como experimento |
@@ -58,8 +58,8 @@ Detalle: guía de la candidata rc.1 (no publicada).
 
 ## Estado vigente (2026-12-03)
 
-**Último cierre (`d1f97d7`):** suite 1627 pasadas, 0 fallidas; Codex y Antigravity aprueban con observaciones los cuatro
-pendientes de `a08c0ab`. **Primer enlace de la revisión visual:**
+**Último cierre:** suite 1627 pasadas, 0 fallidas; las dos revisiones independientes aprueban con observaciones los cuatro
+pendientes. **Primer enlace de la revisión visual:**
 `http://192.168.1.10:8497/m/discovery/nodes/new`.
 
 Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
@@ -68,16 +68,16 @@ Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
 
 | Entorno | Código | Base | Tiene | No tiene |
 |---|---|---|---|---|
-| `:8480` desarrollo | `88d7c87` | 0040 | Recolector con muestras vivas, `selfhealth`, `ai` con Ollama, diagnóstico y MCP `diagnosticar_nodo` | ADR-097–103: correlación, credencial SAFE propia, identidad, tres flujos |
-| `:8497` aislado sintético | `d1f97d7` | 0043 | api y worker, consolas simuladas, datos sintéticos | Recolector, `selfhealth`, modelo de IA |
-| `:8496` demo (solo `127.0.0.1`) | `c6ad7ae` | — | Demo aceptada (ronda4) | Todo lo posterior |
+| `:8480` desarrollo | | 0040 | Recolector con muestras vivas, `selfhealth`, `ai` con Ollama, diagnóstico y MCP `diagnosticar_nodo` | ADR-097–103: correlación, credencial SAFE propia, identidad, tres flujos |
+| `:8497` aislado sintético | | 0043 | api y worker, consolas simuladas, datos sintéticos | Recolector, `selfhealth`, modelo de IA |
+| `:8496` demo (solo `127.0.0.1`) | | — | Demo aceptada (ronda4) | Todo lo posterior |
 | Último bundle certificado | `v0.18.0` | 0038 | Sin desplegar | Migraciones 0039–0043 y ADR-088–103 |
 
 ### Capacidades
 
 | Capacidad | Qué puede hacer hoy el operador | Entorno | Comprobado | Abierto | Cómo se verifica el cierre |
 |---|---|---|---|---|---|
-| Monitoreo de punta a punta | Alta o importación, descubrir, elegir, recolectar, ver muestras | `:8480` (`:8497` no recolecta) | Suite y laboratorio; muestras llegando en `:8480` el 2026-12-03 | No se recorrió con el código `a08c0ab` en un entorno con recolector; cadencia a escala; equipos reales | Recorrido web 1 sobre `a08c0ab` con recolector; walks reales |
+| Monitoreo de punta a punta | Alta o importación, descubrir, elegir, recolectar, ver muestras | `:8480` (`:8497` no recolecta) | Suite y laboratorio; muestras llegando en `:8480` el 2026-12-03 | No se recorrió con el código en un entorno con recolector; cadencia a escala; equipos reales | Recorrido web 1 con recolector; walks reales |
 | Salud de ZT‑NMS | Pestaña Sistema, aviso por incidente y recuperación | `:8480` | ADR-093, suite | Recursos por contenedor excluidos; 1.000 nodos/24 h | Recorrido en Sistema; ensayo autorizado |
 | Alarmas y traps | Reglas, estados, recuperación por evidencia, reglas de traps | `:8480` | Suite, recorrido de ciclo con fixtures | 8–10, E, F, G5–G8; sin trap de equipo real; M7b diferido | Prueba por hallazgo; trap real |
 | Consola SAFE | Servidores y líneas, tres flujos, identidad antes de comandos | `:8497` (parcial en `:8480`) | Suite, simulador, demo | Ver grupos 1–3; nunca contra hardware | Prueba con equipo y servidor de consola reales autorizados |
@@ -102,7 +102,7 @@ Esta sección manda sobre las tablas históricas de más abajo cuando difieran.
 8. **Texto externo hacia el modelo fuera de `missing`:** título documental como fuente de la evidencia y contexto que el chat
    antepone a la pregunta; detección por patrones. Cierre: prueba por cada camino con una instrucción sintética.
 9. **Permisos y pruebas (bajas):** `core.inventory.view` en seguimiento del chat y `topology_neighbors`; `mibdb.view` en
-   `mib_lookup`; A105-03 y AG104-03 sin prueba propia. Los cuatro pendientes de `a08c0ab` quedaron cerrados en `d1f97d7`.
+   `mib_lookup`; A105-03 y AG104-03 sin prueba propia. Los cuatro pendientes quedaron cerrados en.
 Lo que depende de datos reales sigue en la lista de pendientes de datos reales. Las ideas futuras permanecen en el backlog de este
 documento (M13 evolución, M12 SQL, M18, navegación).
 
@@ -111,9 +111,9 @@ documento (M13 evolución, M12 SQL, M18, navegación).
 Objetivo: recorrer las pantallas antes de decidir cambios visuales. **Hito cerrado** cuando cada recorrido tenga anotado
 «aprobado», «con observaciones» o «bloqueado», en escritorio (1440 px) y móvil (390 px).
 
-**Bases:** `A` = `http://192.168.1.10:8497` (código `d1f97d7`, datos sintéticos, usuario `revisor`/admin; archivo de acceso
+**Bases:** `A` = `http://192.168.1.10:8497` (código, datos sintéticos, usuario `revisor`/admin; archivo de acceso
 `dist/proofs/correlacion-aislada/acceso-revision.txt`; también existe `lector`, rol lectura, cuya contraseña no está en ese
-archivo: un admin la restablece en `A/admin/users`). `D` = `http://192.168.1.10:8480` (desarrollo, código `88d7c87`, **anterior**
+archivo: un admin la restablece en `A/admin/users`). `D` = `http://192.168.1.10:8480` (desarrollo, código, **anterior**
 a ADR-097–103, con recolector). En `D` los recorridos que guardan datos modifican la base de desarrollo.
 
 Los enlaces de `D` no se comprobaron con sesión iniciada. Las comprobaciones del 2026-12-03 sobre `A` fueron peticiones GET con sesión de administrador (responden 200); **no** hubo una
@@ -121,7 +121,7 @@ pasada visual nueva ni de móvil sobre todos los enlaces. El «resultado esperad
 
 En móvil, en todos: sin barra horizontal de página, tablas como fichas, menú por toque y los botones de confirmar visibles.
 
-**Empezar por** `A/m/discovery/nodes/new` (pantalla de alta; respondió 200 el 2026-12-03 con `d1f97d7`), seguir con
+**Empezar por** `A/m/discovery/nodes/new` (pantalla de alta; respondió 200 el 2026-12-03 con), seguir con
 `A/m/alerting/alert/32`, las fichas de consola y el asistente. El recorrido 1 completo necesita `D`.
 
 ### 1. Agregar o importar → descubrir → elegir qué monitorear → primera muestra (primero)
@@ -175,7 +175,7 @@ Todas las de arriba se pueden mirar. Estas no permiten dar por bueno su **result
 
 | Pantalla | Se puede revisar | Depende de |
 |---|---|---|
-| Recorrido 1 completo en `A` | No (sin recolector; límite del entorno) | Un entorno con recolector y `d1f97d7` |
+| Recorrido 1 completo en `A` | No (sin recolector; límite del entorno) | Un entorno con recolector y |
 | Asistente con modelo ante texto de equipos con forma de orden | Disposición sí | Grupo 8 (título documental y contexto del chat); `A` no tiene modelo |
 | Editor de nombre de nodo con nombres heredados (`unknown`, `<private>`) | Sí | A106-03 |
 | Alarmas en `D`: título y umbral al abrir, «sin lectura reciente», texto de cierre por linkUp | Sí | ADR-090 nº 8 y 10; ADR-091 G6 |

@@ -976,7 +976,7 @@ Mismo criterio que ATN: solo rellena un tipo vacío, marcado `auto`, y nunca pis
 - **Importación:** la tabla «Qué monitorear» del alta masiva muestra, por categoría, «qué suele traer» (lo que dicen los perfiles: estándar y por vendor, con ★), solo informativo; el catálogo real de cada nodo aparece tras su discovery.
 
 ### Adenda ADR-047 — Vocabulario cerrado de «capacidades» en «Qué monitorear» (2026-11-15)
-- **Decisión:** cada categoría del catálogo tiene una lista fija de opciones en español simple (`core/expected.py`; aprobada como `docs/plans/capacidades-borrador.md`, commit `bc9a53e`): p. ej. «Salud del nodo» = CPU, RAM, Temperatura, Voltaje, Velocidad de ventiladores, Uptime. Cada opción nombra las métricas que la cubren. La lista se muestra **siempre igual**, en la importación, en la ficha del nodo y en las políticas; el estado de cada opción lo decide lo que hay detrás.
+- **Decisión:** cada categoría del catálogo tiene una lista fija de opciones en español simple (`core/expected.py`; aprobada como `docs/plans/capacidades-borrador.md`): p. ej. «Salud del nodo» = CPU, RAM, Temperatura, Voltaje, Velocidad de ventiladores, Uptime. Cada opción nombra las métricas que la cubren. La lista se muestra **siempre igual**, en la importación, en la ficha del nodo y en las políticas; el estado de cada opción lo decide lo que hay detrás.
 - **Por qué no rompe el ADR-024:** el vocabulario no tiene OIDs ni listas por equipo; es la misma lista para todos, como ya lo son las categorías. Una regla solo dice «CPU y RAM»; cada nodo aporta lo que su propio catálogo tiene detrás de esas palabras. Los perfiles siguen diciendo CÓMO leer un equipo y `Policy` sigue sin campos de métricas (`tests/unit/test_zero_template.py`). Un test (`test_expected.py`) exige que toda métrica citada la produzca algún perfil.
 - **Regla:** `Match.only` (lista de claves del vocabulario; solo claves conocidas, nunca métricas ni OIDs; JSON, sin migración). `only = None` = regla anterior (los ★ recomendados por ítem); con lista, solo activan los ítems cubiertos por esas opciones, y los de fuera del vocabulario solo si se marca «otros de esta categoría» (`select = all`). Las reglas guardadas siguen valiendo sin tocarse. El formulario manda una casilla por opción (`pick_<categoría>_<opción>`) y `picks_<categoría>` para distinguir «ninguna» de «formulario antiguo».
 - **Estado por opción:** en la **ficha** sale del catálogo real del nodo («lo tiene», cuántos ítems y el valor leído en el discovery o el último del poller; no es una lectura en vivo) o «no disponible por SNMP estándar en este nodo», con los enlaces al ítem por OID y por comando CLI. En la **importación** no hay catálogo todavía: el estado es qué perfiles describen la opción («lo describen: Huawei, equipos SNMP estándar…») o que ninguno la cubre. LLDP se lee por CLI (ADR-033).
@@ -993,7 +993,7 @@ Mismo criterio que ATN: solo rellena un tipo vacío, marcado `auto`, y nunca pis
 - **D3 (hecha):** `core/impact.py` + pantalla «Impacto si cae» (`/m/topology/impact/{id}`, enlace desde la ficha del nodo) y `/api/v1/topology/impact/{id}`; solo lectura, sin migración ni dependencia nueva (recorrido por anchura propio, sin `networkx`). Usa **solo los enlaces LLDP activos** entre nodos de zt-nms (los inferidos por descripción, los de transporte y el grafo externo quedan fuera; un enlace «perdido» no cuenta como ruta alterna). **Aislado** = tenía camino a la referencia y sin el nodo ya no. Referencia = los nodos PE con enlaces (rol o tipo PE); sin PE usables, el grupo conectado más grande, y la pantalla lo dice; sin enlaces conocidos no se calcula nada. Lista los nodos aislados agrupados por POP, los que pierden un vecino pero siguen conectados, cuántos nodos no se pueden juzgar (sin enlaces) y cuántos ya estaban sin camino. **Límite:** un enlace que LLDP no descubrió no existe para el cálculo, así que puede exagerar el impacto. El impacto de un enlace de transporte espera datos reales del grafo.
 
 ## ADR-049 · 2026-11-16 · aceptada · Auditoría de arquitectura: lecturas parciales, carriles CLI/SNMP y cobertura real
-Origen: una auditoría externa (commit auditado `2c4771d`). Se verificó cada hallazgo contra el código; aquí lo aplicado. Todo sigue siendo zero-template: nada de esto añade listas de OIDs ni métricas por modelo.
+Origen: una auditoría externa (commit auditado ). Se verificó cada hallazgo contra el código; aquí lo aplicado. Todo sigue siendo zero-template: nada de esto añade listas de OIDs ni métricas por modelo.
 - **#7 Resultados parciales SNMP:** `snmp_reader` lee por PDU y ya no descarta lo leído si una posterior falla. Se separa la **evidencia de que el nodo respondió** (alguna PDU contestada: `Reading.ok`) del **error de cada ítem** (`item_errors`: «lectura interrumpida: …» o el error del equipo). Un `error-status`/respuesta mal formada solo pierde su PDU y se sigue; un timeout o rechazo detiene la ronda. Sin ninguna PDU contestada sigue siendo «sin respuesta».
 - **#3 Carriles CLI y SNMP:** un trabajo CLI ya no toma el semáforo compartido `poller_max_inflight` (solo el carril SNMP lo usa); espera su cupo CLI un máximo de `ZTNMS_POLLER_CLI_WAIT_S` (60 s) y, si no lo logra, queda como **error propio del ítem** («cola CLI llena»). La cola CLI por tick se acota a 2 × `ZTNMS_POLLER_CLI_SESSIONS`. `cli.service.run_commands` se divide en `prepare` (BD: valida claves y parámetros, resuelve credenciales) y `execute` (red, sin BD); el poller cierra su sesión de PostgreSQL antes de contactar al equipo. **Pendiente explícito:** las expresiones regulares configurables siguen acotadas solo por forma (largo ≤ 200, sin repeticiones anidadas ni referencias) y por el tamaño de la salida (≤ 200 000 caracteres); **el tiempo de evaluación NO está acotado** (el motor `re` no se puede interrumpir ni sacar del bucle sin un subproceso o la librería `regex`; decisión pendiente).
 - **#5 Cobertura real (`core/coverage.py`):** el layout esperado de shards sale de los propios ciclos (`poller_cycle.shard`, mayor `total` del último día) y un shard está vivo si reportó en los últimos 5 min; el nodo pertenece al shard `id % total`. Un shard sano **ya no oculta** a uno caído (antes bastaba cualquier ciclo reciente) y un nodo con **solo ítems CLI no cuenta** como cubierto por el poller SNMP: el chequeo alternativo sigue cubriendo ambos. La interfaz distingue **recolector caído**, **sin respuesta** (equipo), **lectura vencida** (más de 3 intervalos desde la última lectura válida, mínimo 10 min), **sin lectura válida aún** (no se pudo verificar) y **solo ítems CLI**; se ve en la lista de nodos, en el estado actual del nodo y en `/api/v1/system/health` (`coverage`; 503 si un shard no reporta). Sin migración.
@@ -1131,7 +1131,7 @@ Origen: una auditoría externa (commit auditado `2c4771d`). Se verificó cada ha
 - **Pruebas:** `test_alias_criteria.py` (lógica), `test_iface_selection.py` (contra los nodos del laboratorio: cada combinación comparada con una lectura independiente de los datos descubiertos, lista revisable, activación con un ítem por interfaz, repetición, una interfaz que cae después de activarla —sigue activa y abre la alerta—, excepciones del operador, redescubrimiento que conserva todo, política guardada) y 27 comprobaciones en Chromium (`scripts/test_browser_iface.sh`, en dos tramos: antes y después de que cae una interfaz activada). Con las grabaciones del lab: las interfaces UP «necesarias» (`BRAT-PE1-Six_XG…`, `Management_loopback`), UP excluidas por descripción (`…40GE…`, `…VRF…`), DOWN (`peering`, `transit`) y sin descripción.
 
 ## ADR-067 · 2026-11-18 · aceptada · Actualización masiva de nodos existentes desde «Importar nodos»
-- **Comprobación previa y corrección de alcance:** la importación no permitía actualizar nodos que ya existen (un nodo en su mismo sitio se marcaba «sin cambios»; las coordenadas solo se aplicaban al crear o mover, y el sitio era obligatorio). El commit `dbee690` lo resolvió solo para **coordenadas**; el usuario aclaró que era un ejemplo y pidió la actualización masiva general con selección de campos. Este ADR reemplaza ese alcance.
+- **Comprobación previa y corrección de alcance:** la importación no permitía actualizar nodos que ya existen (un nodo en su mismo sitio se marcaba «sin cambios»; las coordenadas solo se aplicaban al crear o mover, y el sitio era obligatorio). El lo resolvió solo para **coordenadas**; el usuario aclaró que era un ejemplo y pidió la actualización masiva general con selección de campos. Este ADR reemplaza ese alcance.
 - **Dos operaciones dentro de «Importar nodos»:** «Importar nodos nuevos» y «Actualizar nodos existentes» (`/m/discovery/bulk` y `?mode=update`; la ayuda, las columnas obligatorias y la plantilla CSV —`/bulk/template-update.csv`— cambian con el modo). Se reutilizan la carga (pegar, CSV, Excel), la asignación de columnas y la vista previa del import.
 - **Recorrido:** (1) cargar y asignar columnas, identificando cada nodo por **IP de gestión actual** o **nombre actual**; el nombre nuevo y la IP nueva son **columnas distintas** (`nodo` / `nodo_nuevo`, `ip_gestion` / `ip_nueva`; usar la misma columna para ambas se rechaza). (2) elegir los **campos**: nombre, IP de gestión, IP safe, sitio del nodo (a un POP que ya existe), rol, tipo de nodo, credencial SNMP primaria y de respaldo, credencial CLI primaria y de respaldo, acceso CLI, puerto CLI, pistas de vendor y modelo y, del **sitio**, coordenadas, región, comuna, dirección y tipo de sitio. (3) solo lo elegido cambia: una columna sin asignar queda fuera, una **celda vacía conserva** el valor y **`[borrar]`** lo borra (solo campos opcionales; rol, sitio, IP y coordenadas no se borran). (4) vista previa **por cambio** (nodo, campo, actual → nuevo) con filas *sin coincidencia*, *ambiguas*, *inválidas*, *en conflicto* (IP que ya tiene otro nodo o que piden varias filas) y valores **contradictorios para un sitio compartido**; los datos del sitio listan **todos los nodos afectados** y confirmar exige reconocerlo si el archivo no los menciona. (5) confirmación consistente: el nodo conserva su **id, historial, muestras y monitoreo** al cambiar nombre o IP (se actualiza la misma fila); cada valor se **revalida** al confirmar (si cambió desde la vista previa es un *conflicto* y no se pisa; si ya tiene el valor nuevo no se aplica dos veces, así que repetir la confirmación no duplica nada: «Esta carga ya se había aplicado»); las filas se bloquean (`FOR UPDATE`) contra dos confirmaciones simultáneas. (6) efectos: nombre y coordenadas son inventario; si cambia la **IP o la credencial SNMP primaria** se ofrece solicitar redescubrimiento con una casilla desmarcada (ADR-073) y si cambia el **acceso CLI** se avisa que la identidad SSH (por nodo, ADR-050) se verifica en la primera conexión. La selección de monitoreo sigue en su flujo posterior al discovery. Cada nodo cambiado recibe un evento «Nodo actualizado» en su historial.
 - **Propiedad de cada campo (reglas del inventario):** vendor y modelo son las **pistas del operador** (`hint_vendor`/`hint_model`, que el discovery verifica); lo que el equipo reporta (`vendor`, `model`, `os_version`) **no se edita** y la versión no tiene campo manual. Un tipo de nodo puesto aquí queda manual (`tipo_source`). Los datos del sitio y las credenciales se validan como en sus pantallas (nemónico existente, tipo de sitio y de nodo conocidos, credenciales **por nombre de una guardada**, puerto 1-65535).
@@ -1590,7 +1590,7 @@ error («el servidor respondió con una redirección; no se sigue»). Aplicado e
 una redirección a otro host. Con eso ninguna llamada saliente del producto con credencial sigue redirecciones. Si el servidor
 ntfy redirige (p. ej. http→https), un 3xx cuenta como envío fallido y hay que configurar la URL final en `ZTNMS_NTFY_URL`.
 
-**Adenda (2026-11-26, `v0.15.3`; hallazgo alto de la revisión de Antigravity).** `base_url` solo restringía IP **literales**: un
+**Adenda (2026-11-26, `v0.15.3`; hallazgo alto de la segunda revisión independiente).** `base_url` solo restringía IP **literales**: un
 nombre DNS que resolviera a una dirección link-local pasaba. Decisión: la lectura Zabbix/PRTG (`legacy_api._urllib`) **resuelve el
 nombre una sola vez, exige que TODAS las direcciones resueltas pasen el filtro** (link-local, no especificadas y multicast, también
 como IPv4 mapeada en IPv6; loopback y redes privadas siguen permitidas porque el origen legítimo es un host interno) **y conecta a
@@ -1599,7 +1599,7 @@ verificación del certificado TLS. Consecuencia: **esta lectura ya no usa proxy 
 directa; un proxy resolvería por su cuenta). Queda abierto, por decisión de protocolo, que PRTG envía el token en la query de la
 URL: usar HTTPS hacia PRTG (los registros de un proxy o del servidor pueden conservarlo).
 
-**Adenda (2026-11-26, `v0.15.4`; hallazgos medios y bajo de la revisión de Antigravity).** (1) **PRTG fuera de la POC:** su hallazgo
+**Adenda (2026-11-26, `v0.15.4`; hallazgos medios y bajo de la segunda revisión independiente).** (1) **PRTG fuera de la POC:** su hallazgo
 (clave en la query) queda **pendiente y sin tocar**; se documentó que el manual de Paessler admite `Authorization: Bearer`, y el trabajo
 hecho se conserva en la rama `wip/prtg-cabecera-fuera-de-alcance`. (2) **Clave del asistente:** la clave guardada sigue al **destino
 efectivo** (host sin distinguir mayúsculas, puerto 443 implícito o explícito), no a la grafía de la URL; cambiar host o puerto efectivo
@@ -1925,7 +1925,7 @@ Etapa 1 de la consola SAFE (completa ADR-094). Solo desarrollo y laboratorio; mi
 - **Redacción:** por reglas. **El LLM no redacta en esta entrega** (queda como paso posterior, sobre la misma evidencia).
 - **Límites:** el impacto de enlaces paralelos se trata como una sola adyacencia; un puerto se reconoce por el nombre exacto que usa el mapa; probado solo con grafo y observaciones sintéticas.
 
-## ADR-098 — Correcciones de la revisión de `d69c4fd`: permisos del informe, «tramo probable» y acceso SAFE (2026-12-02, en desarrollo y en revisión)
+## ADR-098 — Correcciones de la revisión: permisos del informe, «tramo probable» y acceso SAFE (2026-12-02, en desarrollo y en revisión)
 - **Auditoría en el informe (SEC-01):** el informe guardado las conserva, pero `correlation_gather.latest` las quita en el servidor salvo permiso `core.audit.view`; vale también para los informes ya guardados. La API de lectura no entrega el informe.
 - **«Tramo probable» (F-01 a F-05):** exige, todo vigente: ningún equipo detrás respondiendo ni sin información, vecino anterior respondiendo, **cada** puerto hacia el tramo con última observación «caído», ningún enlace paralelo sin puerto en el mapa y mapa sin recorte. El informe dice qué lo permite o qué lo impide. `warning` no es silencio: hace falta consultas sin respuesta en un chequeo reciente.
 - **Un mismo incidente:** muestra, trap y alarma de ese puerto se agrupan y se rotulan como una sola falla; otras alarmas van aparte y no cuentan como evidencia.
@@ -1964,7 +1964,7 @@ Etapa 1 de la consola SAFE (completa ADR-094). Solo desarrollo y laboratorio; mi
 - **Importar nodos nuevos:** columnas de consola en la plantilla y el mapeo; se crean al confirmar, revalidando permisos, módulo y conflictos; una fila cuya consola falla no crea su nodo. Para nodos que ya existen la consola de la fila se ignora y se dice.
 - **Vista previa:** una celda de consola vacía no pide nada ni entra en conflicto; con consola, el nombre del nodo debe coincidir exacto; con un servidor no identificado se muestra lo pedido.
 - **Cargas:** las actúa quien las preparó o un administrador.
-- **Límites:** un nombre DNS y su IP no se reconocen como el mismo destino; los hallazgos de diagnóstico y correlación de `9b6049b` siguen abiertos (otra ronda).
+- **Límites:** un nombre DNS y su IP no se reconocen como el mismo destino; los hallazgos de diagnóstico y correlación siguen abiertos (otra ronda).
 
 ## ADR-102 — Identidad de referencia de la línea SAFE y respuesta de otro equipo (2026-12-02, en desarrollo y en revisión; sustituye la regla de identidad de ADR-098/099)
 - **Orden (pedido del usuario):** nombre exacto configurado en Avanzado (`cli.manage`) → nombre del nodo en inventario → sysName descubierto. Coincidencia exacta, con mayúsculas.
@@ -1973,11 +1973,11 @@ Etapa 1 de la consola SAFE (completa ADR-094). Solo desarrollo y laboratorio; mi
 - **Otro equipo:** «La consola respondió como X. Se esperaba Y. Revise la asignación o el cableado de la línea N». Se cierra la conexión antes del primer comando; el estado es desconocido; el diagnóstico guarda esperado, observado, servidor, dirección, puerto y hora; se ve en la alarma y en la ficha.
 - **Límites:** el nombre solo se ve tras el login (la credencial SAFE ya llegó); no se envía `quit` al equipo ajeno y la línea queda reservada 600 s (ADR-099).
 
-- **Correcciones tras la revisión de `5000bb0`:** los renombres por planilla e importación dejan `node.rename` por nodo; actualizar existentes al importar exige `core.inventory.edit`; el texto del equipo se limpia (controles, secuencias y marcas bidireccionales) y se marca ante la IA y MCP; «Consolas SAFE» lista las líneas cuyo equipo esperado difiere del sysName. **Se mantiene** que un operador cambia la identidad aceptada al renombrar (es el orden pedido); se avisa en la ficha y en la vista previa.
+- **Correcciones tras la revisión:** los renombres por planilla e importación dejan `node.rename` por nodo; actualizar existentes al importar exige `core.inventory.edit`; el texto del equipo se limpia (controles, secuencias y marcas bidireccionales) y se marca ante la IA y MCP; «Consolas SAFE» lista las líneas cuyo equipo esperado difiere del sysName. **Se mantiene** que un operador cambia la identidad aceptada al renombrar (es el orden pedido); se avisa en la ficha y en la vista previa.
 
 ## ADR-103 — Cierre de pendientes de consola SAFE, importación, MCP y correlación (2026-12-02)
 
-Correcciones sobre `1979ab4` y sobre la ronda de correlación de `9b6049b`. Sin migración ni módulo nuevo. No cambian reglas
+Correcciones sobre la ronda de correlación. Sin migración ni módulo nuevo. No cambian reglas
 operativas acordadas (prioridad de identidad, coincidencia exacta, asociación sin sysName, reserva de 600 s).
 
 - **Identidad:** el prompt se conserva entero; si no coincide por caracteres invisibles, parecidos o muy largos, se dice dónde
@@ -1995,12 +1995,12 @@ operativas acordadas (prioridad de identidad, coincidencia exacta, asociación s
   deshabilitado administrativamente no acredita una falla; un mapa sin camino no se llama redundante.
 - **Web:** se retira «Preguntas listas»; el asistente queda con preguntas libres.
 
-**Adenda tras las revisiones de `91b1bbd`:** la verificación y la vista previa incluyen también el protocolo del servidor; un
+**Adenda tras las revisiones:** la verificación y la vista previa incluyen también el protocolo del servidor; un
 puerto deshabilitado se lee del atributo que guarda el discovery; con orden dudoso no se asocian alarmas a una caída; un nombre
 exacto con caracteres invisibles se rechaza; `sql_query` marca sus filas como dato externo; un fin de conexión después de un
 «quit» que no salió no confirma el cierre.
 
-### Adenda (2026-12-03): cuatro pendientes del cierre de `a08c0ab`
+### Adenda (2026-12-03): cuatro pendientes del cierre
 
 - La justificación de correlación cita una lectura por **puerto**, aunque no se sepa dónde empezó la caída.
 - En un aviso `missing` propio se omite solo el texto externo citado que parezca instrucción: se conservan la indicación y los
@@ -2053,23 +2053,22 @@ desde el chat. Reemplaza en ADR-104 todo lo que ejecutaba desde la frase y el ca
 - Las preguntas históricas responden **cada** equipo o alarma identificado (hasta cinco), con su episodio y hora; un nombre
   compartido o una palabra desconocida piden precisión.
 - **No cambia** el diagnóstico automático de las alarmas (worker) ni la herramienta MCP `diagnosticar_nodo`.
-- **Correcciones tras la revisión de `2b995ec`:** el ejecutor recibe la IP confirmada y no contacta nada si el nodo ya tiene
+- **Correcciones tras la revisión:** el ejecutor recibe la IP confirmada y no contacta nada si el nodo ya tiene
   otra (la relectura es única; los diagnósticos de alarmas no la pasan); solo se une a un diagnóstico en curso confirmado para
   la misma IP; un equipo nombrado además de una alarma también se responde, avisando que se usa su último episodio; «por»
   introduce nombres cortos.
-- **Alcance de las preguntas históricas (tras la revisión de `56cd0cd`):** la pregunta se divide en partes por «o», «y» y
+- **Alcance de las preguntas históricas (tras la revisión):** la pregunta se divide en partes por «o», «y» y
   «ni»; **todas las referencias de una parte deben ser del mismo equipo** (número de alarma, nombre, «ese equipo»). «Ese
   episodio», «esta alarma» y «aquí» son lo seleccionado. Cada parte es una respuesta; si una parte se contradice o no hay
   seleccionado al que referirse, no se responde: se dice por qué y se pide precisión. Máximo cinco.
 
-## ADR-106 — Dos IA: Claude Code implementa y Codex revisa; Antigravity retirado (2026-12-07, sin migración)
+## ADR-106 — Revisión independiente: quien implementa no es quien revisa (2026-12-07, sin migración)
 
-**Decisión del usuario.** Reemplaza la regla de las tres IA (2026-12-02). Claude Code desarrolla y prueba; Codex (ChatGPT) revisa
-funcionalidad y también seguridad y riesgos operacionales, en solo lectura y sobre una copia limpia del commit fijado
-(`scripts/revision_codex.sh`). Antigravity / Gemini sale del flujo activo: sin invocaciones automáticas, esperas ni
-recordatorios; sus informes anteriores se conservan como historial. Si Codex no está disponible la entrega queda pendiente de su
-revisión; las pruebas de Claude Code no la sustituyen. Tras el informe se detiene el trabajo y el usuario decide qué corregir.
-**Motivo registrado:** la cuota de Antigravity se agotó durante la ronda de `a514177` (error 429, ~144 h).
+**Decisión.** Cada entrega la desarrolla y prueba una parte y la revisa otra, de forma independiente: una revisión funcional
+(si el resultado hace lo que dice y la evidencia lo justifica) y una de seguridad y riesgos operacionales (permisos, credenciales,
+propiedad de los datos, auditoría). La revisión es de solo lectura y se hace sobre una copia limpia de la versión fijada, sin
+secretos. Si la revisión no está disponible, la entrega queda pendiente de ella; las pruebas del desarrollo no la sustituyen.
+Tras el informe se detiene el trabajo y quien decide el alcance elige qué corregir.
 
 ## ADR-107 — Quién autorizó cada política de monitoreo (2026-12-07, migración 0044)
 
@@ -2107,7 +2106,7 @@ la lista de pendientes de datos reales, que no viaja en la imagen). Se consulta 
 - Un chequeo que falla o no termina en 20 s queda como «Con fallas» con solo el tipo de error; no oculta a los demás.
 - No reemplaza la suite: `ok` significa que la prueba barata pasó, no que el módulo esté certificado.
 
-### Adenda a ADR-107/108 (2026-12-07): tres hallazgos graves de Codex
+### Adenda a ADR-107/108 (2026-12-07): tres hallazgos graves de la revisión independiente
 
 - «Elegir después» ya no guarda en el nodo las reglas de la carga ni asocia su política preseleccionada; el sistema no aplica
   reglas que un nodo manual solo trae de la carga, y al elegir una política se descartan las asociaciones de carga sin autor.
@@ -2173,7 +2172,7 @@ ejecución, antes de la nota (si no puede, va con la transacción del llamador).
 
 ## ADR-111 — Ninguna contraseña sin identidad verificada o autorización explícita (2026-12-10, migración 0047)
 
-Decisión del usuario: cerrar las tres excepciones que Codex señaló (lote25, hallazgo 1) antes de pensar en equipos reales.
+Decisión del usuario: cerrar las tres excepciones que la revisión independiente señaló (lote25, hallazgo 1) antes de pensar en equipos reales.
 
 1. **SSH:** se elimina la «transición» de ADR-070 (pantalla, ruta, ajustes y rama de conexión). Sin clave aceptada no hay
    credenciales, sin excepciones. La migración borra los ajustes `ssh.hostkey_report_*`.
@@ -2186,7 +2185,7 @@ La autorización (`node_cli_consent`) guarda quién y cuándo, queda en auditor�
 y se liga a lo que se vio: Telnet a dirección, puerto y **qué listas de credenciales** se enviarán; SAFE a servidor,
 dirección, método, línea y credencial.
 
-Adenda tras la revisión de Codex de `ca0d3c2` (2026-12-10, migración 0048):
+Adenda tras la revisión independiente (2026-12-10, migración 0048):
 
 - **Se vuelve a comprobar en el momento de enviar, y no puede cambiar mientras sale.** Justo antes de la contraseña (en
   SSH, cuando la autenticación la pide) se bloquean (`FOR SHARE NOWAIT`) las filas que la permiten —nodo, credencial y su
@@ -2214,7 +2213,7 @@ que los causó). **Al actualizar**, los nodos Telnet y las líneas SAFE dejan de
 
 ### Adenda (2026-12-10): lo que todavía no existe también espera (migración 0049)
 
-Codex (sobre `d939461`) mostró que un bloqueo de fila no frena un `INSERT`: un puerto global nuevo o una lista de
+La revisión independiente mostró que un bloqueo de fila no frena un `INSERT`: un puerto global nuevo o una lista de
 credenciales de mayor precedencia podían cambiar el destino mientras salía la contraseña.
 
 - `cli_send_gate`: tabla siempre vacía usada solo como bloqueo. Las escrituras de `cli_credential_link` y de los ajustes
@@ -2227,7 +2226,7 @@ credenciales de mayor precedencia podían cambiar el destino mientras salía la 
 
 ### Adenda (2026-12-10): cambios sobre muchos nodos, conexiones propias e intercambio de claves (migración 0050)
 
-Sobre la revisión de `d69d07c`:
+Sobre la revisión:
 
 - Renombrar un ajuste `cli.default*` y `TRUNCATE` de `app_setting` o `cli_credential_link` también pasan por la compuerta y
   anulan autorizaciones.
@@ -2248,7 +2247,7 @@ cambio de listas, valores globales o del sitio; y un cambio en curso puede hacer
 
 ### Adenda (2026-12-10): lo escrito en una sesión abierta sale ya o no sale; mover nodos también hace cola
 
-Sobre la revisión de `e00dd1a`:
+Sobre la revisión:
 
 - La contraseña del equipo detrás de una consola va por un canal SSH ya abierto (o por Telnet), donde `drain()` puede
   volver con bytes pendientes. `write_secret` no cede: se niega si la ventana no admite todo, si hay un intercambio de
@@ -2258,7 +2257,7 @@ Sobre la revisión de `e00dd1a`:
 
 ### Adenda (2026-12-10): la contraseña del inicio de sesión tampoco queda en cola; borrar toma primero los nodos
 
-Sobre la revisión de `0407d9e`:
+Sobre la revisión:
 
 - Tras escribir la contraseña del inicio de sesión SSH (`password` o `keyboard-interactive`), y antes de soltar el
   bloqueo, si queda algo sin salir del proceso se corta la conexión. Probado con el socket realmente atascado.
@@ -2267,7 +2266,7 @@ Sobre la revisión de `0407d9e`:
 
 ### Adenda (2026-12-10): zt-nms no lee configuración SSH local
 
-Sobre la revisión de `a861587`: las conexiones SSH del producto (lectura de la clave y sesión) usan `config=None`. Un
+Sobre la revisión: las conexiones SSH del producto (lectura de la clave y sesión) usan `config=None`. Un
 `ProxyJump` o `ProxyCommand` en `~/.ssh/config` ponía una segunda cola entre la contraseña y el equipo, fuera del alcance
 de la comprobación. Consecuencia: ningún ajuste de un archivo `ssh_config` afecta a zt-nms (la imagen no trae ninguno).
 
@@ -2336,7 +2335,7 @@ si falta, así que «ztnms migrate» repara cualquier trabajo ausente. Los tres 
 de ADR-112 (C112-02 a 04) se cierran en el mismo cambio.
 
 **Límites:** el umbral es fijo (48 h) y no distingue un trabajo pausado a propósito; un fragmento vacío que nadie borró también
-cuenta; el costo de consultar los fragmentos cada minuto no se midió en una base con muchísimos fragmentos. Revisión de Codex:
+cuenta; el costo de consultar los fragmentos cada minuto no se midió en una base con muchísimos fragmentos. Revisión independiente:
 Revisión externa (rondas 1 y 2: producción no; ronda 3 pendiente de dictamen). Anotados sin corregir: R2-06 (dos recolectores podrían pisar
 `job_first_seen`) y R2-08 (la prueba de «menos infinito» no aísla el trabajo afectado).
 

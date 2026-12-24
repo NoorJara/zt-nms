@@ -74,7 +74,7 @@ Decisión del usuario: se documentan y **no** se corrigen en esta etapa.
 | Selección | La limpieza de lo no elegido puede borrar selecciones antiguas; guardar la ficha sin marcas recupera categorías viejas; un OID de lote se activa en nodos «elegir después» | Revisar «Qué monitorear» tras cerrar una carga o guardar una ficha |
 | Walk | El anonimizador deja pasar datos reales | Walk y anonimizado solo dentro de la red |
 | Mapa | El valor de fábrica usa teselas públicas | Vaciar `ZTNMS_MAP_TILE_URL` |
-| **Neo4j sin TLS (alto, de Codex)** | `bolt://` cifra nada ni prueba la identidad del servidor: con una dirección numérica nadie la redirige por nombre, pero quien esté en la red puede suplantar ese extremo y recibir la contraseña; `localhost` puede llegar a otro proceso local. `bolt+ssc://` y `neo4j://` ya no se aceptan | **Límite conocido del laboratorio: revisarlo antes de conectar a un Neo4j o equipo real**; para uso real, `bolt+s://` con certificado verificado y una cuenta de solo lectura |
+| **Neo4j sin TLS (alto, de la revisión independiente)** | `bolt://` cifra nada ni prueba la identidad del servidor: con una dirección numérica nadie la redirige por nombre, pero quien esté en la red puede suplantar ese extremo y recibir la contraseña; `localhost` puede llegar a otro proceso local. `bolt+ssc://` y `neo4j://` ya no se aceptan | **Límite conocido del laboratorio: revisarlo antes de conectar a un Neo4j o equipo real**; para uso real, `bolt+s://` con certificado verificado y una cuenta de solo lectura |
 | Resumen del walk | Quien edite a la vez el walk, el `.meta`, el aviso y el plan puede fabricar una captura coherente | El resumen detecta accidentes, no falsificaciones; los archivos son solo para uso propio |
 | Clave de la instalación | La etiqueta de la contraseña de Neo4j depende de cómo está escrita `ZTNMS_SECRET_KEY`: una grafía equivalente obliga a reescribirla | No reescribir la clave; si cambia, reescribir las contraseñas de las fuentes |
 
@@ -82,31 +82,30 @@ Las secciones siguientes son historia; si difieren de esta, manda esta.
 
 ## Estado al 2026-12-05 (historia)
 
-### Auditoría de autorización y autodiagnóstico (2026-12-07, `e1009ff`, migración 0044)
+### Auditoría de autorización y autodiagnóstico (2026-12-07, migración 0044)
 
-`:8501` sirve `e1009ff`; suite **1734 pasadas, 0 fallidas**. ADR-107 (quién autorizó cada política) y ADR-108 (Sistema → «Estado
-por módulo») implementados. **Codex sobre `eedc3d8`: laboratorio con observaciones; equipos reales no aprobada.** Abiertos los
+`:8501` sirve esa versión; suite **1734 pasadas, 0 fallidas**. ADR-107 (quién autorizó cada política) y ADR-108 (Sistema → «Estado
+por módulo») implementados. **Revisión independiente: laboratorio con observaciones; equipos reales no aprobada.** Abiertos los
 más graves: reglas de una carga «elegir después» que se aplican sin autor al redescubrir; política preasociada que se activa al
 elegir otra; secreto de Neo4j hacia un destino cambiado desde «Probar ahora».
 
-### Propiedad solo de la carga (2026-12-07, `41e5f6f`, sin migración)
+### Propiedad solo de la carga (2026-12-07, sin migración)
 
-Decisión del usuario: la propiedad cubre la carga y su revisión; el inventario es compartido. `:8501` sirve `41e5f6f`; suite
-**1728 pasadas, 0 fallidas**. **Codex: laboratorio con observaciones; equipos reales no aprobada**: quedan casos que exigen datos
+Decisión del usuario: la propiedad cubre la carga y su revisión; el inventario es compartido. `:8501` sirve esa versión; suite
+**1728 pasadas, 0 fallidas**. **Revisión independiente: laboratorio con observaciones; equipos reales no aprobada**: quedan casos que exigen datos
 anómalos o anteriores al cambio (0 encontrados en dev y `:8501`). Sigue abierta la auditoría de quién
 autorizó la política.
 
-### Propiedad de los lotes (2026-12-07, `c5af199`, sin migración)
+### Propiedad de los lotes (2026-12-07, sin migración)
 
-`:8501` sirve `c5af199`. Suite **1727 pasadas, 0 fallidas**. **Codex: laboratorio con observaciones; equipos reales no aprobada.**
+`:8501` sirve esa versión. Suite **1727 pasadas, 0 fallidas**. **Revisión independiente: laboratorio con observaciones; equipos reales no aprobada.**
 La propiedad quedó cerrada en las rutas de revisión, OID y alcance «lote», pero no en: lotes sin dueño, alcance «lote» vacío,
 nodos ajenos en la prueba OID e importaciones heredadas. Queda por decidir si la propiedad se extiende a nodos y políticas. Sigue abierta la auditoría de quién autorizó la política.
 
-### Regla de revisión y seguridad de `a514177` (2026-12-07)
+### Regla de revisión y seguridad (2026-12-07)
 
-**Desde hoy revisan solo Claude Code (implementa y prueba) y Codex (funcionalidad y seguridad); Antigravity está retirado**
-(ADR-106; script `scripts/revision_codex.sh`). **Seguridad de `a514177` por Codex: laboratorio con
-observaciones; equipos reales no aprobada** (`dist/proofs/ux/lote2/seguridad/codex-informe.md`). Suite 1726/0 y dictamen funcional
+**Regla de revisión (ADR-106): el desarrollo y las pruebas los hace una parte y la revisión (funcional y de seguridad) otra, independiente.**
+Revisión de seguridad independiente de esa versión: laboratorio con observaciones; equipos reales no aprobada. Suite 1726/0 y dictamen funcional
 sin cambios. Hallazgos, sin corregir:
 
 | Gravedad | Hallazgo |
@@ -121,7 +120,7 @@ Orden sugerido si se corrige: propiedad de lotes y auditoría de la decisión pr
 
 ### Límites del piloto aceptados: importaciones en curso (2026-12-07)
 
-Decisión del usuario: las cinco observaciones de Codex sobre `a514177` **se documentan como límite del piloto** y no se corrigen
+Decisión del usuario: las cinco observaciones de la revisión independiente **se documentan como límite del piloto** y no se corrigen
 ahora. Ninguna activa monitoreo sin decisión expresa; afectan solo a quien cambia de opinión **mientras un lote se está creando**.
 Mientras no se corrijan, la forma segura de operar es esta:
 
@@ -133,36 +132,36 @@ Mientras no se corrijan, la forma segura de operar es esta:
 | Reconfirmar un lote activo conserva el `discover` original | No reconfirmar un lote en marcha; cargarlo de nuevo si hay que cambiar de acción |
 | Las filas pendientes conservan la retención tras cerrar la revisión | Cerrar la revisión cuando el lote ya terminó de crear nodos |
 
-Cierre: una prueba que recorra el POST, un trabajo activo y el cierre, con bloqueo de filas, más la revisión de seguridad de Codex
-(cuota agotada hasta ~2026-12-12). Hasta entonces `a514177` **no se recomienda para equipos reales**.
+Cierre: una prueba que recorra el POST, un trabajo activo y el cierre, con bloqueo de filas, más la revisión de seguridad independiente
+(cuota agotada hasta ~2026-12-12). Hasta entonces **no se recomienda para equipos reales**.
 
-### Lote retomado y filas pendientes (2026-12-06, `a514177`, sin migración)
+### Lote retomado y filas pendientes (2026-12-06, sin migración)
 
-`:8501` sirve `a514177` (datos conservados). **Suite completa: 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
-**Codex: laboratorio con observaciones; equipos reales no aprobada.** Las dos observaciones mejoran pero no quedan cerradas en todos
-los caminos. Codex **no halló** una alta que aplique una política sin decisión expresa. **Antigravity: sin revisar** (cuota
-agotada, ~144 h); la revisión de seguridad de `a514177` queda pendiente. Hallazgos nuevos de Codex, sin corregir, todos en
+`:8501` sirve (datos conservados). **Suite completa: 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
+**Revisión independiente: laboratorio con observaciones; equipos reales no aprobada.** Las dos observaciones mejoran pero no quedan cerradas en todos
+los caminos. La revisión independiente **no halló** una alta que aplique una política sin decisión expresa. **Segunda revisión: sin revisar** (cuota
+agotada, ~144 h); la revisión de seguridad queda pendiente. Hallazgos nuevos de la revisión independiente, sin corregir, todos en
 importaciones en curso: (1) carrera: asociar la política mientras el worker crea un bloque puede dejar el lote mezclado;
 (2) la vista previa oculta «Aplicar la política» si las filas solo traen `named`; (3) asociar desde «Qué monitorear» con alcance
 `lote` no llama a `mark_named`; (4) reconfirmar un lote activo conserva el `discover` original y puede terminar sin descubrir;
 (5) las filas pendientes conservan la retención después de cerrar la revisión. Decisión del usuario (2026-12-07): documentarlas como límite del piloto
 (sección anterior).
 
-### Corrección de la regresión del lote (2026-12-06, `fdd7323`, sin migración)
+### Corrección de la regresión del lote (2026-12-06, sin migración)
 
-`:8501` sirve `fdd7323` (datos conservados). **Suite completa: 1725 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
-**Codex: laboratorio con observaciones; equipos reales no aprobada.** H-01 queda corregido para altas nuevas: «Importar y
-descubrir» y «Solo crear» dejan los nodos en «elegir después» aunque haya política preseleccionada. **Antigravity: no pudo
-revisar** (cuota agotada, error 429, se restablece en unas 144 h): **la revisión de seguridad de `fdd7323` queda pendiente** y las
-pruebas propias no la sustituyen. Observaciones nuevas de Codex, sin corregir: (1) si se retoma un lote ya marcado «revisar» y se
+`:8501` sirve (datos conservados). **Suite completa: 1725 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
+**Revisión independiente: laboratorio con observaciones; equipos reales no aprobada.** H-01 queda corregido para altas nuevas: «Importar y
+descubrir» y «Solo crear» dejan los nodos en «elegir después» aunque haya política preseleccionada. **Segunda revisión: no pudo
+revisar** (cuota agotada, error 429, se restablece en unas 144 h): **la revisión de seguridad queda pendiente** y las
+pruebas propias no la sustituyen. Observaciones nuevas de la revisión independiente, sin corregir: (1) si se retoma un lote ya marcado «revisar» y se
 confirma con «aplicar la política», las filas pendientes conservan `manual` y no siguen la política; (2) con una política asociada
 mientras el lote aún crea nodos, `mark_named` solo alcanza a los ya creados; (3) el cierre de revisión dice que los nodos «vuelven a
-seguir las políticas» aunque sigan en `manual`; los lotes creados con `4e2599d` conservan `named`.
+seguir las políticas» aunque sigan en `manual`; los lotes creados con conservan `named`.
 
-### Ronda de bloqueantes y vecino BGP (2026-12-06, `4e2599d`, sin migración)
+### Ronda de bloqueantes y vecino BGP (2026-12-06, sin migración)
 
-`:8501` sirve `4e2599d` (datos conservados). **Suite completa: 1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
-**Codex: no aprobada** (laboratorio ni equipos reales). **Antigravity: laboratorio con observaciones; equipos reales no aprobada.**
+`:8501` sirve (datos conservados). **Suite completa: 1724 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código 0.**
+**Revisión independiente: no aprobada** (laboratorio ni equipos reales). **Segunda revisión: laboratorio con observaciones; equipos reales no aprobada.**
 Ambos hallaron la **misma regresión de esta ronda** (H-01): en un lote con política preseleccionada, «Importar y descubrir» o
 «Solo crear» deja los nodos en modo «política elegida» en vez de «elegir después»; al cerrar la revisión, el siguiente
 descubrimiento aplica esa política sin decisión del operador. Sin corregir: espera tu decisión (recomendado: que `manual` gane
@@ -180,15 +179,15 @@ encabezado mezcla «error de lectura» con la hora de la última lectura válida
 
 ### Resumen de una página
 
-**Etapa:** revisión visual del flujo principal (Zero-Template) y decisión sobre los hallazgos de `4e2599d`. No hay candidata de ese código ni aprobación de los revisores.
+**Etapa:** revisión visual del flujo principal (Zero-Template) y decisión sobre los hallazgos. No hay candidata de ese código ni aprobación de los revisores.
 
 | | |
 |---|---|
-| Código en revisión | `e51ebda` en `http://192.168.1.10:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
-| Suite sobre `a514177` | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
-| Codex (`a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
-| Seguridad (Codex, `a514177`) | Laboratorio **con observaciones**; equipos reales **no aprobada**: propiedad de lotes, auditoría de la decisión, CSRF grande. Antigravity retirado (2026-12-07) |
-| Instalable vigente | 0.19.0-rc.2 (código `3c7e426`, 470 archivos, 0 distintos), en `:8498`. **No contiene el flujo nuevo** |
+| Código en revisión | en `http://192.168.1.10:8501` (la salud dice «dev (0.18.0)»); desplegado con los datos conservados. Los commits posteriores son solo documentación |
+| Suite | 1726 pasadas, 0 fallidas, 7 omitidas, 7 excluidas; código de salida 0 (34 min) |
+| Revisión independiente | | Laboratorio **con observaciones**; equipos reales **no aprobada**: carrera al asociar durante una importación, botón oculto, asociación desde «Qué monitorear», cierre con filas pendientes. Revisión estática |
+| Seguridad (revisión independiente) | | Laboratorio **con observaciones**; equipos reales **no aprobada**: propiedad de lotes, auditoría de la decisión, CSRF grande. segunda revisión retirada (2026-12-07) |
+| Instalable vigente | 0.19.0-rc.2 (código, 470 archivos, 0 distintos), en `:8498`. **No contiene el flujo nuevo** |
 | Instalables conservados | rc.2 `e7b97ef7…`, rc.1 `0678fd80…`, v0.18.0 `b97e8a66…` (SHA-256 comprobados hoy) |
 
 **Listo (simulador):** alta con nombre, descubrimiento, catálogo con instancias, elegir, primera muestra, conservación al
@@ -215,7 +214,7 @@ redescubrir, política elegida y lote mixto.
 
 ### Criterio central: Zero-Template
 
-Nodos sintéticos en `:8501`. Demostrado = recorrido en navegador sobre `0cc2f42` (nodo `BGP-DEMO`, IP `172.31.10.118`;
+Nodos sintéticos en `:8501`. Demostrado = recorrido en navegador (nodo `BGP-DEMO`, IP `172.31.10.118`;
 capturas en `dist/proofs/ux/web/shots/`).
 
 | Paso | Demostrado en navegador | Tu aceptación (`BGP-REVISION`, `.18`) |
@@ -250,7 +249,7 @@ desde el reinicio de la VM del 2026-12-05: lo comprobado allí no se puede abrir
 | Alta masiva | CSV/Excel con vista previa y nombre; elegir por capacidad con excepciones | `:8501/m/discovery/bulk` | Grupos A, B y E; Excel no se recorrió en navegador en esta ronda | Lote de >500 nodos y catálogo grande en navegador |
 | Descubrimiento y catálogo | Identificar y ver instancias, completo o parcial | `:8501/inventory/nodes/8/catalog` | Selección entre 100 interfaces sin demostrar (se vio 64 ítems de interfaz); sin paginación | Prueba por fabricante y con un equipo grande dentro de la red del operador (sin entregar walks) |
 | Selección y primeras muestras | Elegir, confirmar y ver valor y hora | El mismo enlace | Grupos A, B y E; «error de lectura» solo con prueba unitaria; ficha con activación de un paso | Aceptación tuya y prueba por cada camino |
-| Alarmas y traps | Reglas, estados, recuperación por evidencia, reglas de traps | `:8480` (código `88d7c87`) | ADR-090 8–10, E, F, G5–G8; canales, mantenimiento y traps v1/v3 diferidos | Prueba por hallazgo y traps reales |
+| Alarmas y traps | Reglas, estados, recuperación por evidencia, reglas de traps | `:8480` (versión descrita) | ADR-090 8–10, E, F, G5–G8; canales, mantenimiento y traps v1/v3 diferidos | Prueba por hallazgo y traps reales |
 | Consola SAFE | Líneas por tres flujos, identidad antes de comandos, diagnóstico con confirmación | `:8498` (rc.2, guía) | Grupos C y D; SSH de consola sin ensayar | Equipo y servidor de consola reales |
 | Topología | LLDP por CLI, impacto de nodo, mapa de sitios | `:8480`; no recorrido en esta ronda | Parsers Raisecom sin validar y Ericsson inexistente | Vecinos reales contrastados |
 | Correlación (Neo4j, OSPF) | «Tramo probable» o «causa no determinada» | Hoy en ninguna web verificada (`:8497` detenido) | Grafo, OSPF y MPLS reales; nota de recuperación sin tramo (AG106-04) | Pares de sitios y caminos conocidos |
@@ -261,11 +260,11 @@ desde el reinicio de la VM del 2026-12-05: lo comprobado allí no se puede abrir
 
 ### Problemas abiertos, agrupados
 
-Estáticos salvo donde se indica.  Cx = Codex, Ag = Antigravity.
+Estáticos salvo donde se indica.  Cx = primera revisión independiente, Ag = segunda.
 
 | Grupo | Qué | Fuente |
 |---|---|---|
-| **A. Puede medir algo no elegido** | **Nuevo:** lote con política preseleccionada + «Importar y descubrir» queda en modo elegido; modo elegido suma asociaciones, reglas y OID del lote y no filtra ventanas heredadas; filas pendientes fuera de `mark_named`. **Antiguos:** ficha con activación de un paso; cerrar un lote deja reglas y OID guardados; lote confirmado por cantidades. **Corregidos en `4e2599d`:** `action=policy` sin política; política guardada del lote en nodos manuales; política del alta sin heredadas (alta individual) | Cx, Ag |
+| **A. Puede medir algo no elegido** | **Nuevo:** lote con política preseleccionada + «Importar y descubrir» queda en modo elegido; modo elegido suma asociaciones, reglas y OID del lote y no filtra ventanas heredadas; filas pendientes fuera de `mark_named`. **Antiguos:** ficha con activación de un paso; cerrar un lote deja reglas y OID guardados; lote confirmado por cantidades. **Corregidos en:** `action=policy` sin política; política guardada del lote en nodos manuales; política del alta sin heredadas (alta individual) | Cx, Ag |
 | **B. Tamaño** | **Corregido** el 400 sobre 1000 campos en revisar/confirmar. Quedan: parseo de hasta 100 000 campos antes del permiso y sin tope de cuerpo; cuatro rutas con límite normal si el token va en cabecera; excepciones de lote cortadas en 500; catálogo, lista BGP y SVG sin paginación; sondeo cada 2–5 s | Ag |
 | **C. Identidad SAFE** | Renombrar puede cambiar el nombre que autoriza la línea; la credencial viaja antes de ver el prompt; sesión de línea y señales de cierre sin hardware | Cx, Ag y rondas previas |
 | **D. Permisos y trazabilidad** | Rutas de revisión de lote sin control de propietario; token CSRF en la URL de la vista previa del lote; auditoría incompleta; permisos `*.view` en MCP y chat | Ag y rondas previas |
@@ -277,9 +276,9 @@ Estáticos salvo donde se indica.  Cx = Codex, Ag = Antigravity.
 
 | Puerto | Estado | Código |
 |---|---|---|
-| `:8501` revisión del flujo | Activo | `ab4075f` (2026-12-09) |
-| `:8498` rc.2 instalada | Activo (vuelto a encender) | `3c7e426` |
-| `:8480` desarrollo | Activo | `88d7c87` (462 archivos, 0 distintos) |
+| `:8501` revisión del flujo | Activo | (2026-12-09) |
+| `:8498` rc.2 instalada | Activo (vuelto a encender) | |
+| `:8480` desarrollo | Activo | (462 archivos, 0 distintos) |
 | `:8496` demo (solo `127.0.0.1`) | Activo | No comparado hoy |
 | `:8497`, `:8499`, `:8490` | No responden desde el reinicio | No comparado hoy |
 
@@ -296,16 +295,16 @@ detalladas en el registro interno de desarrollo.
 | M0 · Esqueleto y laboratorio mínimo | Terminado | Paquete, configuración, Compose, migraciones, herramientas y simuladores. Base y migraciones verificadas por readiness de desarrollo. | Cumplido en desarrollo. | Ninguna para el hito. |
 | M1 · SNMP e identificación | Terminado | Cliente async, credenciales v2c/v3, identificación por perfil y validador. Regresión y simuladores SNMP del registro interno de desarrollo. | Cumplido en laboratorio. | `sysObjectID`, modelo y versión; las variantes se validan dentro de la red del operador, sin entregar muestras. |
 | M2 · Base de MIB compilada | Terminado | Compilación, búsqueda, resolución y carga vía módulo mibdb; migración de módulo reportada en el registro interno de desarrollo. | La cobertura de MIB privadas se amplía con los perfiles que las requieren. | MIB autorizadas de cada versión y sus dependencias. |
-| M3 · Discovery dirigido y catálogo | Terminado | Sondeo, walks presupuestados y catálogo persistente. Flujo multifamilia, timeout y discovery parcial en `70706bb`. | Cumplido en laboratorio para las tablas soportadas. | Prueba de cobertura dentro de la red del operador (las grabaciones no se entregan). |
-| M4 · Poller y series temporales | Terminado | Planificador, reservas, contadores, COPY e hypertables. Resiliencia 20/20 en `6abf61f`. | Cadencia bajo carga y escala se siguen en M16. | Ventanas de recolección y presupuesto operativo para dimensionar. |
-| M5 · Alertas y traps | Terminado | Reglas, estados, eventos, receptor v2c y decodificación. La caída y recuperación del simulador abrieron y resolvieron alertas en `6abf61f`. | La recepción de un trap de equipo real sigue pendiente para V1. | Confirmar versiones emitidas, canales y alcance M7b. |
+| M3 · Discovery dirigido y catálogo | Terminado | Sondeo, walks presupuestados y catálogo persistente. Flujo multifamilia, timeout y discovery parcial en. | Cumplido en laboratorio para las tablas soportadas. | Prueba de cobertura dentro de la red del operador (las grabaciones no se entregan). |
+| M4 · Poller y series temporales | Terminado | Planificador, reservas, contadores, COPY e hypertables. Resiliencia 20/20 en. | Cadencia bajo carga y escala se siguen en M16. | Ventanas de recolección y presupuesto operativo para dimensionar. |
+| M5 · Alertas y traps | Terminado | Reglas, estados, eventos, receptor v2c y decodificación. La caída y recuperación del simulador abrieron y resolvieron alertas en. | La recepción de un trap de equipo real sigue pendiente para V1. | Confirmar versiones emitidas, canales y alcance M7b. |
 | M6 · UI de operación | Terminado | Alta, catálogo, alertas, eventos, login y validación SNMP. Recorridos Chromium en el registro interno de desarrollo. | Quedan mejoras de legibilidad y lotes. El ensayo de cadencia de una hora quedó por debajo del objetivo. | Tamaño representativo de lotes y criterio de capacidad de V1. |
-| M7 · Topología, laboratorio y bundle | Terminado | LLDP por CLI y topología. Laboratorio interconectado `da7e521`; instalación y actualización histórica del bundle 0.12.0. | RC.2 aceptado como base limpia del piloto. Faltan candidato operativo y certificación histórica. | Alcance, destino y origen de actualización. |
-| M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en `2781eb9` y mejoras en `9996362`. Volumen histórico de 1.000 y 10.000 filas sin discovery. | Importación y asignación a escala de 500 verificadas. La última regresión completa recuperada excluyó el test de volumen. | Reglas de formación de nombres y sitios, con ejemplos inventados; los reales se prueban dentro de la red. |
-| M9 · Salud del NMS | Parcial | Nodo interno, métricas y alerta de atraso `939a43c`. v0.10.0 se cerró con excepciones. | Volcado concurrente corregido en `68dcf10`. Recursos por contenedor y profundidad de NOTIFY quedaron fuera. | Excepciones cerradas el 2026-11-25 (ADR-042, adenda): cola NOTIFY medida; recursos por contenedor, excepción permanente. Nada pendiente de tu parte salvo objetar la decisión. |
-| M10 · Discovery por perfil y selección masiva | Parcial (alcance V1 reducido, ADR-043) | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff (`45da526`, `900d6d8`, `618c75f`, `f23f3eb`). | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB de Huawei y resumen sin valores (el walk no se entrega); confirmar alcance original o reducido. | **2026-11-25:** recomendación por flota hecha; ARP/MAC, QoS y LSDB fuera de la V1; las 7 tablas Huawei se resuelven desde el texto de la MIB (`make profiles-check`); falta verificarlas con un equipo real.
+| M7 · Topología, laboratorio y bundle | Terminado | LLDP por CLI y topología. Laboratorio interconectado; instalación y actualización histórica del bundle 0.12.0. | RC.2 aceptado como base limpia del piloto. Faltan candidato operativo y certificación histórica. | Alcance, destino y origen de actualización. |
+| M8 · Sitios e importación masiva | Terminado | v0.9.0. Excel, mapeo, asignación por nemónico y discovery escalonado; recorrido Chromium en y mejoras en. Volumen histórico de 1.000 y 10.000 filas sin discovery. | Importación y asignación a escala de 500 verificadas. La última regresión completa recuperada excluyó el test de volumen. | Reglas de formación de nombres y sitios, con ejemplos inventados; los reales se prueban dentro de la red. |
+| M9 · Salud del NMS | Parcial | Nodo interno, métricas y alerta de atraso . v0.10.0 se cerró con excepciones. | Volcado concurrente corregido en. Recursos por contenedor y profundidad de NOTIFY quedaron fuera. | Excepciones cerradas el 2026-11-25 (ADR-042, adenda): cola NOTIFY medida; recursos por contenedor, excepción permanente. Nada pendiente de tu parte salvo objetar la decisión. |
+| M10 · Discovery por perfil y selección masiva | Parcial (alcance V1 reducido, ADR-043) | Tablas ampliadas, catálogo, políticas reutilizables con ventanas semanales, redescubrimiento y diff. | QoS, ARP/MAC, LSDB y recomendación por flota fuera de ADR-043; validar tablas propietarias y evidencia completa de aceptación. | MIB de Huawei y resumen sin valores (el walk no se entrega); confirmar alcance original o reducido. | **2026-11-25:** recomendación por flota hecha; ARP/MAC, QoS y LSDB fuera de la V1; las 7 tablas Huawei se resuelven desde el texto de la MIB (`make profiles-check`); falta verificarlas con un equipo real.
 | M11 · Perfiles de transporte | En pausa por decisión de alcance | Radio MINI-LINK TN, DDM y representación de enlace de transporte (ADR-044). | BER/SNR, ACM real, óptica coherente y protección; verificar tipo de enlace con evidencia RF por puerto vigente. | MIB de transporte y forma de las tablas sin valores (sin walks ni muestras del equipo); decidir familias de la primera entrega. |
-| M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas (`e2c95e3`, `231d160`, `e15c712`). | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
+| M12 · Neo4j de solo lectura | Parcial | Criterio de laboratorio cumplido. Fuente web, mapa de esquema, caminos y caché tolerante a caídas. | Verificar correspondencias, exactitud y coste en grafo real. | Cuenta de solo lectura, esquema, cardinalidad, índices y caminos de referencia. |
 | M13 · Ruta IP/MPLS y TX con impacto | Parcial | Impacto de nodo y camino alternativo por puerto en LLDP local. El detalle separa actualización LLDP por SSH/Telnet y lectura SNMP de puertos en ambos extremos, verificado en laboratorio. OSPF dirigido con caminos alternativos e impacto por una adyacencia, más dependencias Neo4j por tramo, verificado con fixtures. | Verificar OSPF con datos reales, agregar soporte interárea y validar LSP, impacto de servicio combinado y redundancia. | Contraste de MPLS y del grafo TX con rutas conocidas dentro de la red (sin entregar datos); depende de M12. | **2026-11-25:** OSPF interárea y trazado de LSP hechos contra fixtures (ADR-082); BGP/VRF no construidos; ver la lista de pendientes de datos reales.
 | M14 · Migración Zabbix/PRTG | Parcial | Importadores offline con vista previa, conflictos y resultados por fila. | Activación equivalente de monitoreo y paridad con 100 hosts. | Prueba de importación dentro de la red (la exportación no se entrega) y reglas de equivalencia de ítems, unidades y condiciones. | **2026-11-25:** lectura por API de Zabbix y PRTG, tablas `legacy_*`, equivalencia por OID y activación (ADR-082); falta la prueba con 100 hosts reales y la elección del origen; ver la lista de pendientes de datos reales.
 | M15 · Anomalías, RAG y agente | Local implementado y desplegado (dev y demo); agente con modelo real (Ollama `llama3.1:8b`) en ambos | Anomalías explicables, recuperación con citas y asistente operacional de solo lectura con herramientas cerradas, evidencia verificada, permisos, auditoría y vista en Chromium (ADR-079); agente con modelo sobre un servidor MCP de solo lectura, selector de motor, guard de afirmaciones contra la evidencia y hilos configurables (ADR-081); motor elegido desde la web (Ollama o API de Anthropic, clave cifrada, reglas si falla; adenda ADR-081, migración 0036, desplegado en dev y demo). | Evaluación con corpus y eventos reales, dentro de la red y con modelo local; herramienta de documentos en MCP; MPLS sin datos; API de Anthropic sin probar contra el servicio real; el módulo `ai` no está en el `ZTNMS_MODULES` de fábrica y no se probó dentro del bundle. Tag `v0.14.0`: instalación limpia y actualización desde `0.13.0-rc.2` certificadas (2026-11-25), sin certificar desde 0.12.0. | Evaluación con corpus y eventos dentro de la red (no se entregan), backend y presupuesto. | **2026-11-25:** herramientas MCP de documentos, MIB y eventos, detectores adicionales de anomalías, resumen proactivo de inicio, `ai` en la lista de fábrica y motor configurable desde la web (ADR-081, adendas); falta validación con corpus real y probar la API de Anthropic en vivo.
@@ -344,7 +343,7 @@ tiene sus propias puertas en [CIERRE-V1](CIERRE-V1.md).
 ### Experiencia operativa y laboratorio verificados en desarrollo
 
 El bloque se verificó de punta a punta con datos aislados en el laboratorio
-interconectado de M7. Interfaz `fbee502` y pruebas de laboratorio `f257252`.
+interconectado de M7. Interfaz y pruebas de laboratorio.
 Chromium comprobó los recorridos y la regresión final pasó 992 casos.
 Desarrollo sirve la revisión verificada. El candidato offline queda
 pendiente. Matriz y evidencia.
@@ -391,15 +390,15 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 
 | Criterio | Estado y evidencia | Próxima acción y responsable |
 |---|---|---|
-| M7b · Instalación limpia y restauración | RC.2 aceptado para piloto aislado. El tag y el checksum del artefacto coinciden. | Marcel confirma el alcance y el destino para un candidato operativo nuevo. |
-| M7b · Interrupción durante restauración | El script vigente pasó el ensayo aislado con SIGTERM y reintento sobre la base RC.2. El bundle conserva su script original. | Codex repite el ensayo del artefacto cuando exista el siguiente candidato. |
-| M7b · Actualización histórica y rollback | Bloqueado por procedencia y clave originales del origen 0.12.0. | Marcel y custodio de respaldos identifican el origen. Un respaldo con datos reales y su clave no salen de la red del operador: el ensayo con él se hace allí, en un motor desechable. En desarrollo, Codex solo con un respaldo sintético. |
-| M11 · RF, ACM, BER/SNR/MSE, óptica y protección | En pausa por decisión de alcance. Se conserva la cobertura existente. | Retomar únicamente por decisión explícita de Marcel. La lista de evidencia histórica queda en M11. |
+| M7b · Instalación limpia y restauración | RC.2 aceptado para piloto aislado. El tag y el checksum del artefacto coinciden. | El operador confirma el alcance y el destino para un candidato operativo nuevo. |
+| M7b · Interrupción durante restauración | El script vigente pasó el ensayo aislado con SIGTERM y reintento sobre la base RC.2. El bundle conserva su script original. | La revisión independiente repite el ensayo del artefacto cuando exista el siguiente candidato. |
+| M7b · Actualización histórica y rollback | Bloqueado por procedencia y clave originales del origen 0.12.0. | El operador y el custodio de respaldos identifican el origen. Un respaldo con datos reales y su clave no salen de la red del operador: el ensayo con él se hace allí, en un motor desechable. En desarrollo, la revisión independiente solo con un respaldo sintético. |
+| M11 · RF, ACM, BER/SNR/MSE, óptica y protección | En pausa por decisión de alcance. Se conserva la cobertura existente. | Retomar únicamente por decisión explícita del operador. La lista de evidencia histórica queda en M11. |
 | M12 · Neo4j autoritativo de solo lectura | Interfaz, consulta, caché y degradación verificadas en laboratorio. Esquema y coste reales bloqueados. | Dueño del grafo entrega versión, nombres del esquema sin valores e índices, y contrasta los caminos conocidos dentro de la red. Autoriza allí una cuenta de solo lectura y un presupuesto de consulta. |
-| M13 · LLDP e impacto local | Alcance local verificable con puertos, observaciones por extremo y rutas alternativas. | Codex conserva la separación de las perspectivas. |
+| M13 · LLDP e impacto local | Alcance local verificable con puertos, observaciones por extremo y rutas alternativas. | La revisión independiente conserva la separación de las perspectivas. |
 | M13 · OSPF, LDP/MPLS, BGP y servicio IP+TX | OSPF de área única implementado con dos caminos simulados y dependencias Neo4j por tramo. Quedan contraste real, interárea y el alcance de LDP/MPLS, BGP y servicios. | Operación IP contrasta dentro de la red el par OSPF, el incidente de §M13 y después FEC/LFIB, sesiones/VRF y un servicio; Transporte comprueba allí las dependencias Neo4j. Fuera solo va la conclusión. |
-| M14 · Importadores y paridad | Vista previa y creación offline disponibles. Paridad de monitoreo y prueba de 100 hosts pendientes. | Marcel selecciona Zabbix o PRTG. Responsable del sistema origen informa la versión y las equivalencias que se deben mantener, y prueba la importación dentro de la red; la exportación no se entrega. |
-| M15 · Anomalías, RAG y agente | Módulo opcional de solo lectura, anomalía explicable y citas de página verificados con datos sintéticos; agente con Ollama local (`llama3.1:8b`) verificado en dev y demo. Corpus operativo por decidir. | Marcel confirma si el Ollama local basta como backend y fija presupuesto si se usa otro; una API externa solo se prueba con datos sintéticos. Dueños del corpus evalúan dentro de la red las citas y anomalías con sus runbooks y eventos, que no se entregan; las MIB del fabricante que se puedan compartir sí. |
+| M14 · Importadores y paridad | Vista previa y creación offline disponibles. Paridad de monitoreo y prueba de 100 hosts pendientes. | El operador selecciona Zabbix o PRTG. Responsable del sistema origen informa la versión y las equivalencias que se deben mantener, y prueba la importación dentro de la red; la exportación no se entrega. |
+| M15 · Anomalías, RAG y agente | Módulo opcional de solo lectura, anomalía explicable y citas de página verificados con datos sintéticos; agente con Ollama local (`llama3.1:8b`) verificado en dev y demo. Corpus operativo por decidir. | El operador confirma si el Ollama local basta como backend y fija presupuesto si se usa otro; una API externa solo se prueba con datos sintéticos. Dueños del corpus evalúan dentro de la red las citas y anomalías con sus runbooks y eventos, que no se entregan; las MIB del fabricante que se puedan compartir sí. |
 | M16 · Caché, cadencia y dimensionamiento | Reutilización v2c verificada; v3 usa sesiones separadas. El plan de 1.000 destinos y el procedimiento de 24 h están en el benchmark. | Ventana anclada y GET numérico v2c verificados. Cuatro shards completaron 8.000/8.000 en dos corridas cortas con cupo total 16. Operación de Laboratorio debe reservar hardware y autorizar el ensayo sostenido, con evidencia de RSS, colas y capacidad. |
 | M17 · Loop L2 | Implementación local y fixture UDP documentados en M17. | Operación de Red revisa dentro de la red capturas de control, incidente y recuperación (no se entregan) para validar los mapeos propietarios por modelo y versión. |
 | M18 · Afectación tecnológica | Estado de sitio por nodos medidos e impacto LLDP disponibles. Modelo de cobertura y vista pendientes. | Operación RAN define la forma de las asociaciones nodo/sector/tecnología y de la cobertura, con ejemplos inventados; los datos reales se cargan y validan dentro de la red. |
@@ -413,7 +412,7 @@ de arranque, descarga e ingreso. [Guía y matriz por módulo](LAB.md#recorrido-m
 - ✅ Mostrar el paso actual y la siguiente acción en **Importar → Descubrir → Elegir qué monitorear → Verificar muestras** (ADR-074).
 - ✅ Distinguir «Cómo recolectar» y «Qué monitorear» en el menú Monitoreo. Usar «Sitio» para el alcance en esas pantallas (ADR-075).
 - ✅ Usar «Sitio» para el sitio asociado al nodo en el alta, la ficha, importación, credenciales y textos de herencia. Se conservan los formatos y valores de compatibilidad.
-- ✅ Configurar SSH/Telnet durante el alta manual, con creación de credencial, herencia visible y respaldo. Verificado en Chromium con autenticación real del simulador y LLDP (`444a247`).
+- ✅ Configurar SSH/Telnet durante el alta manual, con creación de credencial, herencia visible y respaldo. Verificado en Chromium con autenticación real del simulador y LLDP.
 - ✅ Abrir el menú lateral y sus submenús mediante clic, teclado o toque. El panel izquierdo se superpone sin mover el contenido y la ruta activa se conserva.
 - ✅ Leer el resultado por ítem de «Verificar muestras» con nombre completo e IP, en tabla de escritorio y tarjetas móviles. Prueba de paginación y Chromium con fixture de presentación.
 - ✅ «Colorear por estado» en Inventario → Mapa. Chromium verificó control y estado vacío con la demo y los cuatro colores y su reversión con un fixture aislado a 1440 y 390 px.
@@ -633,7 +632,7 @@ allí mismo las tablas de sensores, inventario y estado. Ninguna fila ni muestra
 del equipo sale de esa red. La protección requiere además una transición
 identificada para verificar el evento y su recuperación.
 
-**Evidencia para una eventual reanudación de M11.** Operación de Transporte (Marcel
+**Evidencia para una eventual reanudación de M11.** Operación de Transporte (el operador
 coordina) debe identificar dentro de su red un enlace RF real conocido, con
 el sitio, equipo y puerto/ifIndex de los extremos A y B, que no se entregan.
 Fuera solo van, por extremo, fabricante, modelo exacto, versión de software
@@ -672,9 +671,9 @@ y pares de sitios con enlaces y caminos conocidos que permitan medir y
 contrastar resultados. Las pruebas de aislamiento y vida útil de la caché
 pueden usar el mapa y los datos del laboratorio.
 La sincronización conserva la última caché confirmada si falla una
-escritura local. `73e7a43` separa esa escritura del resultado de
+escritura local. separa esa escritura del resultado de
 conexión y lo verifica con un fallo SQL controlado en laboratorio.
-El despliegue de `bfe3575` incorpora ese cambio en desarrollo. El pase de
+El despliegue incorpora ese cambio en desarrollo. El pase de
 consultas y caché con el grafo ficticio tuvo 20 pruebas aprobadas.
 
 Para la ruta de un sitio, Neo4j es la fuente autoritativa de la capa
@@ -735,7 +734,7 @@ el análisis de impacto de un enlace MW lista los PEs y sitios afectados.
 
 ### Mapa operacional · Interfaz y verificación parcial
 
-Desde `bfe3575`, Inicio presenta el resumen operativo y el acceso rápido
+Desde Inicio presenta el resumen operativo y el acceso rápido
 «Ver topología». Las tarjetas se muestran en una sola vista con acceso
 directo a la tabla filtrada desde Interfaces.
 Transporte → Topología concentra Cytoscape, el grafo guardado y el
@@ -748,12 +747,12 @@ sitio. Los enlaces agrupados conservan sus miembros y la expansión es
 local. La primera descarga trae el grafo completo sin historial de
 muestras. Quedan carga incremental de red, capacidad a escala
 operacional y correlación con datos reales de transporte y servicios.
-Chromium en ambas instancias probó 1440/1040/390 px (`0f6c3db`).
+Chromium en ambas instancias probó 1440/1040/390 px.
 La proyección sintética de 100 y 1.000 nodos respondió en 227 y 429 ms
 en ese ensayo; con 1.000 nodos en cadena, las etiquetas globales requieren
 zoom o filtros. La medición del navegador usó un grafo interceptado y
 no acredita capacidad del backend.
-La revisión de composición `51efde2` separa el alcance visual, los tipos
+La revisión de composición separa el alcance visual, los tipos
 registrados, la disponibilidad y las alertas. Las ramas de agrupación
 están diferenciadas del grafo guardado. No se añadió una fuente de datos.
 La composición incluye navegación global separada e iconos locales.
@@ -761,7 +760,7 @@ El mapa jerárquico ajusta altura y encuadre a las
 filas visibles. Debajo, el detalle conserva la identidad de la selección
 y muestra pestañas según la evidencia disponible. Los trazos de pertenencia
 y de enlaces resumidos tienen rótulos y estilos distintos.
-El cierre visual `9eb21ce` organizó navegación contextual y tarjetas de
+El cierre visual organizó navegación contextual y tarjetas de
 Inicio con datos existentes. La decisión posterior retira su minimapa
 y la carga del renderizador y del grafo desde Inicio. En Topología, el espacio
 de trabajo completo entra en pantalla completa; Escape conserva la

@@ -1,3 +1,3 @@
-"""zt-nms: zero-template NMS for multi-vendor transport networks."""
+"""zt-nms: zero-template network monitoring platform for multi-vendor networks."""
 
 __version__ = "0.19.2"
