@@ -35,6 +35,7 @@ from ztnms.core.models import (
     TopologyLink,
 )
 from ztnms.core.roles import UserRole
+from ztnms.i18n import translate_text
 from ztnms.modules.ai import evidence as numeric
 from ztnms.modules.ai import safety
 from ztnms.modules.ai.model import IMPORTED, INFERRED, OBSERVED, Evidence
@@ -776,3 +777,8 @@ def denial(ctx: Ctx, name: str) -> str | None:
     if not ctx.can(spec.permission):
         return f"{spec.label}: su rol no tiene permiso para esta fuente."
     return None
+
+
+def _catalog_only() -> None:
+    """Texts built as f-strings above that the catalog extractor cannot tell are Spanish."""
+    translate_text("%(name)s: %(detail)s; sitio %(where)s; rol %(role)s.")

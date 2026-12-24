@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import db_roles
+from ztnms.i18n import translate_text
 
 RAW_MAX_RANGE = timedelta(hours=26)  # longer ranges read the hourly aggregate
 POINTS = 240  # a chart never needs more
@@ -261,3 +262,11 @@ async def apply_policies(db: AsyncSession, raw_days: int, hourly_days: int) -> N
     await ensure_policy(db, "compression", "sample", timedelta(days=7))
     await ensure_policy(db, "retention", "sample_1h", hourly)
     await ensure_refresh_policy(db)
+
+
+def _catalog_only() -> None:
+    """The labels of ``RANGES`` are shown through the template, which translates them."""
+    translate_text("1 hora")
+    translate_text("6 horas")
+    translate_text("24 horas")
+    translate_text("7 días")

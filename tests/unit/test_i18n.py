@@ -123,7 +123,7 @@ def test_an_empty_text_stays_empty_in_every_language() -> None:
 
 def test_state_labels_and_catalog_bar_words_have_english() -> None:
     """The labels that code and templates build as plain Spanish words reach the English catalog."""
-    from ztnms.i18n import reset_language, set_language, translate_text
+    from ztnms.i18n import translate_text
 
     expected = {
         "completo": "complete",
@@ -134,9 +134,42 @@ def test_state_labels_and_catalog_bar_words_have_english() -> None:
         "Encontrados": "Found",
         "por activar": "to activate",
     }
-    token = set_language("en")
+    token = i18n.set_language("en")
     try:
         for spanish, english in expected.items():
             assert translate_text(spanish) == english
     finally:
-        reset_language(token)
+        i18n.reset_language(token)
+
+
+def test_built_summaries_and_chat_json_are_translated() -> None:
+    """A summary that appends a second sentence, a text with a trailing period built apart and the
+    JSON the chat draws all reach English; codes and links are left alone."""
+    token = i18n.set_language("en")
+    try:
+        summary = (
+            "N1 (172.31.10.9) responde al chequeo de alcanzabilidad (hace 3 min)."
+            " Además, 2 hallazgo(s) con evidencia."
+        )
+        out = i18n.translate_text(summary)
+        assert "reachability check" in out
+        assert "In addition, 2 finding(s)" in out
+        assert i18n.translate_text(
+            "Sitio S1: 1 de 3 nodos responden, 1 sin respuesta, 1 con aviso y 0 sin monitoreo."
+        ) == (
+            "Site S1: 1 of 3 nodes respond, 1 with no response, 1 with warning and 0 unmonitored."
+        )
+        payload = {
+            "scope": "Alcance: x",
+            "href": "/inventory/nodes/1",
+            "kind": "observed",
+            "list": ["Cerrar"],
+            "n": 3,
+        }
+        done = i18n.translate_json(payload)
+        assert done["href"] == "/inventory/nodes/1"
+        assert done["kind"] == "observed"
+        assert done["list"] == ["Close"]
+        assert done["n"] == 3
+    finally:
+        i18n.reset_language(token)

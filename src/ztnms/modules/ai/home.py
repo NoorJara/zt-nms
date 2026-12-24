@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import functools
 from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from ztnms import i18n
 from ztnms.core import audit
 from ztnms.core.models import Node
 from ztnms.modules.ai import analysis, backend_config, brief, chat, explain, live, safety, tools
@@ -46,6 +48,16 @@ SOURCE_PAGES = {
     "event": "/events",
     "sample": "/inventory/nodes",
 }
+
+
+def _translated(handler: Any) -> Any:
+    """The chat answers JSON that the browser draws: say it in the language of the interface."""
+
+    @functools.wraps(handler)
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        return i18n.translate_json(await handler(*args, **kwargs))
+
+    return wrapper
 
 
 def readable(payload: dict[str, Any]) -> dict[str, Any]:
@@ -119,6 +131,7 @@ async def chat_box(
 
 
 @api.post("/chat", dependencies=[Depends(csrf_protect)])
+@_translated
 async def ask_chat(request: Request, db: DB, info: Reader, body: chat.ChatAsk) -> dict[str, Any]:
     ctx = _context(request, db, info)
     try:
@@ -201,6 +214,7 @@ class DiagnoseAsk(BaseModel):
 
 
 @api.post("/chat/diagnose", dependencies=[Depends(csrf_protect)])
+@_translated
 async def confirm_diagnosis(
     request: Request, db: DB, info: Reader, body: DiagnoseAsk
 ) -> dict[str, Any]:
@@ -237,6 +251,7 @@ class AnalyzeAsk(BaseModel):
 
 
 @api.post("/analyze", dependencies=[Depends(csrf_protect)])
+@_translated
 async def analyze_alert(request: Request, db: DB, info: Reader, body: AnalyzeAsk) -> dict[str, Any]:
     """The model's reading of the picked alarm: one call, only when the operator asks for it."""
     ctx = _context(request, db, info)

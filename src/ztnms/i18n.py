@@ -71,6 +71,7 @@ def _translations(code: str) -> NullTranslations:
 
 _PLACEHOLDER = re.compile(r"%\((\w+)\)s")
 _WORD = re.compile(r"[a-záéíóúñü]{4,}")
+_SENTENCE_GAP = re.compile(r"(?<=[.;])(?= [A-ZÁÉÍÓÚ«])")
 
 
 class _Runtime:
@@ -86,6 +87,7 @@ class _Runtime:
         self.exact: dict[str, str] = {}
         self.patterns: dict[str, list[tuple[re.Pattern[str], str]]] = {}
         self.generic: list[tuple[re.Pattern[str], str]] = []
+        self.weight: dict[str, int] = {}  # a pattern with more fixed text is more specific
         for msgid, msgstr in entries.items():
             if not msgstr or msgstr == msgid:
                 continue
@@ -113,6 +115,7 @@ class _Runtime:
             else:
                 regex += "(?P<" + piece + ">.*?)"
         entry = (re.compile("^" + regex + "$", re.S), msgstr)
+        self.weight[entry[0].pattern] = len(_PLACEHOLDER.sub("", msgid))
         if best:
             self.patterns.setdefault(best, []).append(entry)
         else:
@@ -138,6 +141,7 @@ class _Runtime:
         candidates: list[tuple[re.Pattern[str], str]] = list(self.generic)
         for word in set(_WORD.findall(text.lower())):
             candidates.extend(self.patterns.get(word, ()))
+        candidates.sort(key=lambda c: -self.weight.get(c[0].pattern, 0))
         for regex, msgstr in candidates:
             m = regex.match(text)
             if m:
@@ -146,7 +150,23 @@ class _Runtime:
                     return msgstr % values
                 except (KeyError, ValueError, TypeError):
                     return text
+        if text.endswith(".") and not text.endswith(".."):  # «...reciente» + «.» built apart
+            body = self.translate(text[:-1], depth + 1)
+            if body != text[:-1]:
+                return body + "."
+        if depth == 0 and _SENTENCE_GAP.search(text):  # a summary that appends a second sentence
+            parts = _SENTENCE_GAP.split(text)
+            done = [self._piece(p) for p in parts]
+            if done != parts:
+                return "".join(done)
         return text
+
+    def _piece(self, piece: str) -> str:
+        hit = self.translate(piece, 1)
+        if hit == piece and piece.startswith(" "):
+            lead = piece[: len(piece) - len(piece.lstrip())]
+            return lead + self.translate(piece.lstrip(), 1)
+        return hit
 
 
 @cache
@@ -222,6 +242,40 @@ def translate_text(text: str) -> str:
     """Translate a text built elsewhere (see :class:`_Runtime`); unknown texts stay as they are."""
     runtime = _runtime(_current.get())
     return text if runtime is None or not text else runtime.translate(text)
+
+
+_KEEP_KEYS = frozenset(
+    {
+        "href",
+        "link",
+        "at",
+        "tool",
+        "tools",
+        "id",
+        "kind",
+        "provider",
+        "source",
+        "token",
+        "ip",
+        "status",
+    }
+)
+
+
+def translate_json(value: Any, key: str = "") -> Any:
+    """Translate the text of a JSON answer built in Spanish (the browser draws it as it comes).
+
+    Codes, links, times and ids are left alone; a text that is not in the catalog stays as it is.
+    """
+    if _runtime(_current.get()) is None:
+        return value
+    if isinstance(value, str):
+        return value if key in _KEEP_KEYS else translate_text(value)
+    if isinstance(value, list):
+        return [translate_json(v, key) for v in value]
+    if isinstance(value, dict):
+        return {k: translate_json(v, str(k)) for k, v in value.items()}
+    return value
 
 
 _JS_TEXT = re.compile(r"""ztT\((["'])((?:(?!\1)[^\\\n]|\\.)*)\1\)""")

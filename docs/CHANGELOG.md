@@ -177,3 +177,9 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     «Encontrados · elegidos · por activar», la categoría «Environment», los nombres de las capacidades de «Qué monitorear», los
     nombres de series del asistente, los períodos del resumen de turno y los rótulos de los gráficos pequeños de Salud.
   - **Volver a 0.20.1:** no hay migración que bajar; ejecute el instalador del bundle 0.20.1 encima.
+- **0.20.3 (corrección de traducción):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. Se actualiza
+  desde 0.20.2 como siempre (`install.sh` respalda la base antes de migrar).
+  - **Interfaz en inglés:** las respuestas del asistente operacional (resumen, hallazgos, notas, «Referencias», «Otros hallazgos»,
+    «Alcance», «Cómo se obtuvo esta respuesta») y los períodos del selector de «Datos» («1 hora», «24 horas»…) salen en inglés.
+    Lo que ya estaba guardado en la base de datos (alertas, auditoría) sigue en el idioma en que se registró.
+  - **Volver a 0.20.2:** no hay migración que bajar; ejecute el instalador del bundle 0.20.2 encima.
