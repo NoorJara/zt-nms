@@ -38,7 +38,7 @@ sin rehacer lo existente: fuentes de datos externas, importadores desde otros si
 recuperación de documentos (RAG) y detección de anomalías**. Con esos módulos desactivados el producto funciona igual; el
 asistente solo lee datos que el sistema ya guardó y nunca escribe en un equipo.
 
-Estado: versión **v0.19.2** (laboratorio aprobado; lo que depende de datos de una red real sigue pendiente). Hitos y su estado: [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
+Estado: versión **v0.20.0** (laboratorio aprobado; lo que depende de datos de una red real sigue pendiente). Hitos y su estado: [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Empezar (VM de desarrollo)
 ```bash

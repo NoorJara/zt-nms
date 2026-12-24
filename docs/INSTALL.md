@@ -27,7 +27,7 @@ Historial de cambios por versión: [CHANGELOG.md](CHANGELOG.md).
 
 | Sistema | Estado |
 |---|---|
-| AlmaLinux 9 | **Probado:** instalación limpia de la versión 0.19.2 en una VM real; todos los servicios sanos y administrador creado |
+| AlmaLinux 9 | **Probado:** instalación limpia de la versión 0.19.2 en una VM real (todos los servicios sanos y administrador creado); la 0.20.0 se probó en un servidor aislado con instalación limpia y actualización desde 0.19.2 |
 | Debian 13 y Ubuntu 24.04 | Procedimiento documentado (secciones 2.1 y 9); no se ha ejecutado una instalación completa en una VM de esas distribuciones |
 | Rocky Linux 9, RHEL 9, Debian 12, Ubuntu 22.04 | Compatibles en principio (Docker Engine y compose v2 oficiales); sin probar |
 | Otros Linux x86_64 con systemd | Sin probar; el requisito es Docker ≥ 24 con compose v2 |
@@ -78,7 +78,7 @@ En versiones cuyos paquetes `docker.io` sean anteriores a Docker 24, use el repo
 ### 2.2 Desde la imagen publicada (servidor con internet)
 
 ```bash
-VERSION=0.19.2        # la versión que quiera instalar (ver las etiquetas publicadas)
+VERSION=0.20.0        # la versión que quiera instalar (ver las etiquetas publicadas)
 sudo docker run --rm --pull always --entrypoint cat ghcr.io/noorjara/zt-nms:$VERSION /opt/ztnms/kit.tar | tar x
 cd zt-nms-$VERSION
 sudo ./install.sh --non-interactive --web-port 8480 --admin-user admin
