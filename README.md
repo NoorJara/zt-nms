@@ -60,3 +60,6 @@ make lint && make test
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decisiones (ADR)
 - [docs/ESTADO-HITOS.md](docs/ESTADO-HITOS.md) — estado de cada hito
 - [docs/INSTALL.md](docs/INSTALL.md) — instalación, actualización, respaldo
+
+## Licencia
+MIT. Ver [LICENSE](LICENSE). © 2026 Marcel Jara C.
