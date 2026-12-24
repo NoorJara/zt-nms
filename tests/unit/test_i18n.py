@@ -119,3 +119,24 @@ def test_an_empty_text_stays_empty_in_every_language() -> None:
         )
     finally:
         i18n._current.reset(token)
+
+
+def test_state_labels_and_catalog_bar_words_have_english() -> None:
+    """The labels that code and templates build as plain Spanish words reach the English catalog."""
+    from ztnms.i18n import reset_language, set_language, translate_text
+
+    expected = {
+        "completo": "complete",
+        "programado": "scheduled",
+        "correcto": "successful",
+        "modo de catálogo de fábrica": "factory catalog mode",
+        "Environment (fuentes, ventiladores)": "Environment (power supplies, fans)",
+        "Encontrados": "Found",
+        "por activar": "to activate",
+    }
+    token = set_language("en")
+    try:
+        for spanish, english in expected.items():
+            assert translate_text(spanish) == english
+    finally:
+        reset_language(token)

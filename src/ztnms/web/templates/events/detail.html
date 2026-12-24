@@ -22,7 +22,7 @@
   <h2>{% trans trimmed %}Discovery{% endtrans %}</h2>
   {% if data.get('result') %}
   <dl class="small">
-    <dt>{% trans trimmed %}Resultado{% endtrans %}</dt><dd>{{ 'completo' if data.result == 'complete' else 'parcial (se agotó el presupuesto)' }}</dd>
+    <dt>{% trans trimmed %}Resultado{% endtrans %}</dt><dd>{{ _('completo') if data.result == 'complete' else _('parcial (se agotó el presupuesto)') }}</dd>
     <dt>{% trans trimmed %}Componentes{% endtrans %}</dt><dd>{{ data.get('components', 'detalle no registrado') }}{% if data.get('pdus') %} {% trans trimmed pdus=data.pdus %}· {{ pdus }} PDUs{% endtrans %}{% endif %}</dd>
     {% if data.get('held_for_review') %}<dt>{% trans trimmed %}Activación{% endtrans %}</dt><dd>{% trans trimmed %}guardó el catálogo sin activar nada nuevo (lote en revisión){% endtrans %}</dd>{% endif %}
   </dl>

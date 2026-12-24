@@ -13,6 +13,7 @@ from sqlalchemy import select
 from ztnms.core import auth, diagnostics
 from ztnms.core.models import AppSetting
 from ztnms.core.roles import UserRole
+from ztnms.i18n import translate_text as _t
 from ztnms.modules.selfhealth import health, sparkline, work
 from ztnms.web.app import render
 from ztnms.web.deps import CSRF, DB, get_state, require_permission
@@ -112,9 +113,9 @@ async def modules_page_probe(request: Request, info: Prober) -> Response:
 
 # the metric each card draws as its sparkline, and its unit
 SPARKS = {
-    "poller": ("system.poller.avg_cycle_ms", " ms", "Tiempo por ciclo"),
-    "db": ("system.db.samples_per_min", "/min", "Muestras por minuto"),
-    "trapd": ("system.trapd.received_per_min", "/min", "Traps por minuto"),
+    "poller": ("system.poller.avg_cycle_ms", " ms", _t("Tiempo por ciclo")),
+    "db": ("system.db.samples_per_min", "/min", _t("Muestras por minuto")),
+    "trapd": ("system.trapd.received_per_min", "/min", _t("Traps por minuto")),
 }
 
 

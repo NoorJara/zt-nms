@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 12:51-0300\n"
+"POT-Creation-Date: 2026-12-24 14:11-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -276,7 +276,7 @@ msgid "Óptica"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/alert_query.py:68 src/ztnms/core/expected.py:35 src/ztnms/core/node_status.py:31
+#: src/ztnms/core/alert_query.py:68 src/ztnms/core/expected.py:37
 msgid "Temperatura"
 msgstr ""
 
@@ -349,84 +349,83 @@ msgid "Ya hay un respaldo pendiente o en curso."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:33 src/ztnms/web/app.py:189
+#: src/ztnms/core/batch_review.py:34 src/ztnms/web/app.py:189
 msgid "Salud"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:35 src/ztnms/core/policy.py:71 src/ztnms/core/policy.py:479
+#: src/ztnms/core/batch_review.py:36 src/ztnms/core/policy.py:72 src/ztnms/core/policy.py:480
 msgid "Ópticas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:40 src/ztnms/migrations/versions/0014_pop.py:31
+#: src/ztnms/core/batch_review.py:41 src/ztnms/migrations/versions/0014_pop.py:31
 #: src/ztnms/migrations/versions/0024_site_types_and_sources.py:30
 msgid "Transporte"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:47 src/ztnms/modules/ai/live.py:279
-#: src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/core/batch_review.py:48 src/ztnms/modules/ai/live.py:279
 msgid "falló"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:48
+#: src/ztnms/core/batch_review.py:49
 msgid "sin terminar"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:128
+#: src/ztnms/core/batch_review.py:129
 #, python-format
 msgid "no se pudo identificar: %(v1)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:130
+#: src/ztnms/core/batch_review.py:131
 msgid "el discovery no ha terminado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:563
+#: src/ztnms/core/batch_review.py:564
 msgid "Reintentar el discovery"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:565
+#: src/ztnms/core/batch_review.py:566
 msgid "Verificar la clave SSH"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:570
+#: src/ztnms/core/batch_review.py:571
 msgid "Importar una MIB"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:577
+#: src/ztnms/core/batch_review.py:578
 msgid ""
 "Topología se descubre por CLI y la identidad SSH del equipo no está verificada: no se le han "
 "enviado credenciales."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:582
+#: src/ztnms/core/batch_review.py:583
 #, python-format
 msgid "El discovery falló: %(v1)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:585
+#: src/ztnms/core/batch_review.py:586
 #, python-format
 msgid "El discovery quedó incompleto (%(v1)s): todavía no se puede afirmar que el equipo no la tenga."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:590
+#: src/ztnms/core/batch_review.py:591
 msgid "El discovery de este equipo todavía no terminó: no se pudo verificar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/batch_review.py:592
+#: src/ztnms/core/batch_review.py:593
 #, python-format
 msgid ""
 "El discovery se completó y el equipo (familia %(family)s) no la expone en lo que consulta su "
@@ -1495,132 +1494,312 @@ msgid "Ese archivo ya existe como «%(title)s»."
 msgstr ""
 
 #. runtime
+#: src/ztnms/core/expected.py:35
+msgid "CPU"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:35
+msgid "uso de procesador"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:36
+msgid "RAM"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:36
+msgid "memoria usada"
+msgstr ""
+
+#. runtime
 #: src/ztnms/core/expected.py:37
+msgid "sensores de temperatura"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:38
+msgid "sensores de voltaje"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:38 src/ztnms/modules/ai/series_choice.py:23
+msgid "Voltaje"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:39
 msgid "rpm que mide el sensor"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:42 src/ztnms/web/routes/data.py:28
-msgid "Tráfico"
+#: src/ztnms/core/expected.py:39
+msgid "Velocidad de ventiladores"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:40
+msgid "tiempo encendido"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/expected.py:43
-msgid "de entrada y salida"
+msgid "operativa arriba/abajo"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/expected.py:44
+msgid "entrada y salida"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:44 src/ztnms/web/routes/data.py:28
+msgid "Tráfico"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:45
+msgid "de entrada y salida"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:46
 msgid "Descartes"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:48
+#: src/ztnms/core/expected.py:46
+msgid "paquetes descartados"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:47
+msgid "velocidad negociada"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:50
 msgid "Potencia de recepción"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:49
-msgid "Potencia de transmisión"
-msgstr ""
-
-#. runtime
 #: src/ztnms/core/expected.py:50
-msgid "Temperatura del módulo"
-msgstr ""
-
-#. runtime
-#: src/ztnms/core/expected.py:50
-msgid "del transceptor"
+msgid "Rx en dBm"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/expected.py:51
+msgid "Potencia de transmisión"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:51
+msgid "Tx en dBm"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:52
+msgid "Temperatura del módulo"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:52
+msgid "del transceptor"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:53
 msgid "bias del láser"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:51 src/ztnms/modules/ai/series_choice.py:30
+#: src/ztnms/core/expected.py:53 src/ztnms/modules/ai/series_choice.py:31
 msgid "Corriente de polarización"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:54
+#: src/ztnms/core/expected.py:56
 msgid "estado de cada peer"
 msgstr ""
 
 #. runtime
+#: src/ztnms/core/expected.py:56
+msgid "Vecinos BGP"
+msgstr ""
+
+#. runtime
 #: src/ztnms/core/expected.py:57
+msgid "Transiciones BGP"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:57
+msgid "cambios de estado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:58
+msgid "Vecinos OSPF"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:58
+msgid "estado de adyacencias"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:59
 msgid "LSAs y cálculos SPF"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:61
+#: src/ztnms/core/expected.py:59
+msgid "Carga OSPF"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:62
+msgid "Sesiones LDP"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:62
+msgid "sesiones y entidades"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:63
 msgid "estado de cada PW"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:62
+#: src/ztnms/core/expected.py:63
+msgid "Pseudowires"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:64
 msgid "Túneles TE"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:62
+#: src/ztnms/core/expected.py:64
 msgid "estado de túneles"
 msgstr ""
 
 #. runtime
+#: src/ztnms/core/expected.py:65
+msgid "BFD"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:65
+msgid "sesiones BFD"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:66
+msgid "VRF"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:66
+msgid "estado e interfaces activas"
+msgstr ""
+
+#. runtime
 #: src/ztnms/core/expected.py:67
-msgid "se descubre por CLI, no por SNMP"
+msgid "Cross-connects"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:67
+msgid "estado de cross-connects"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/expected.py:69
+msgid "se descubre por CLI, no por SNMP"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:71
 msgid "estado de cada fuente"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:70
+#: src/ztnms/core/expected.py:71
+msgid "Fuentes de poder"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:72
 msgid "normal, advertencia, crítico o ausente"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/expected.py:72
-msgid "alarma por componente"
+msgid "Estado de ventiladores"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/expected.py:74
+msgid "alarma por componente"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:76
 msgid "del enlace de radio"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/expected.py:76
+msgid "Potencia Rx / Tx"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:77
+msgid "Portadora y transmisor"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:77
+msgid "estado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:78
 msgid "Modulación adaptativa"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:76
+#: src/ztnms/core/expected.py:78
 msgid "actual y máxima"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:78
+#: src/ztnms/core/expected.py:79
+msgid "actual y licenciada"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/expected.py:80
 msgid "Calidad del enlace"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:78
+#: src/ztnms/core/expected.py:80
 msgid "errores y segundos con falla"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:79
+#: src/ztnms/core/expected.py:81
 msgid "Temperatura del radio"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/expected.py:79
+#: src/ztnms/core/expected.py:81
 msgid "del equipo de radio"
 msgstr ""
 
@@ -1931,7 +2110,7 @@ msgid "Ya existe un sitio llamado %(name)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/inventory.py:463 src/ztnms/core/inventory.py:535 src/ztnms/core/policy.py:277
+#: src/ztnms/core/inventory.py:463 src/ztnms/core/inventory.py:535 src/ztnms/core/policy.py:278
 msgid "El perfil SNMP elegido no existe."
 msgstr ""
 
@@ -2053,7 +2232,7 @@ msgid "La categoría %(cat)s está repetida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/monpolicy.py:133 src/ztnms/core/monpolicy.py:135 src/ztnms/web/routes/catalog.py:354
+#: src/ztnms/core/monpolicy.py:133 src/ztnms/core/monpolicy.py:135 src/ztnms/web/routes/catalog.py:361
 msgid "Intervalo inválido (30 a 86400 s)."
 msgstr ""
 
@@ -2750,98 +2929,103 @@ msgid "superó el tiempo máximo (%(limit)s s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:69
+#: src/ztnms/core/policy.py:70
 msgid "Base"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:192
+#: src/ztnms/core/policy.py:76
+msgid "Environment (fuentes, ventiladores)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/policy.py:193
 #, python-format
 msgid "Política inválida: %(errors)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:297 src/ztnms/web/routes/policies.py:365
+#: src/ztnms/core/policy.py:298 src/ztnms/web/routes/policies.py:365
 msgid "Campo de política desconocido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:306 src/ztnms/web/routes/policies.py:222
+#: src/ztnms/core/policy.py:307 src/ztnms/web/routes/policies.py:222
 msgid "Valor numérico inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:359 src/ztnms/core/policy.py:383
+#: src/ztnms/core/policy.py:360 src/ztnms/core/policy.py:384
 msgid "Solo se pueden activar o desactivar ítems de Discovery."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:475
+#: src/ztnms/core/policy.py:476
 msgid "Método CLI"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:484
+#: src/ztnms/core/policy.py:485
 msgid "Alarmas del equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:487 src/ztnms/core/policy.py:492 src/ztnms/web/routes/policies.py:288
+#: src/ztnms/core/policy.py:488 src/ztnms/core/policy.py:493 src/ztnms/web/routes/policies.py:288
 msgid "Horarios"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:488
+#: src/ztnms/core/policy.py:489
 msgid "Monitoreo periódico"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:493
+#: src/ztnms/core/policy.py:494
 msgid "Redescubrimiento automático"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:498
+#: src/ztnms/core/policy.py:499
 msgid "Re-discovery cada (h)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:499
+#: src/ztnms/core/policy.py:500
 msgid "vacío = ZTNMS_REDISCOVERY_INTERVAL_S; 0 = solo bajo demanda"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:501
+#: src/ztnms/core/policy.py:502
 msgid "Refresco de topología (h)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:501
+#: src/ztnms/core/policy.py:502
 msgid "se usa desde M5"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:504
+#: src/ztnms/core/policy.py:505
 msgid "Modo del catálogo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:509
+#: src/ztnms/core/policy.py:510
 msgid "Intervalo Ópticas (s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:516
+#: src/ztnms/core/policy.py:517
 msgid "PDUs por nodo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:516 src/ztnms/core/policy.py:517 src/ztnms/core/policy.py:518
+#: src/ztnms/core/policy.py:517 src/ztnms/core/policy.py:518 src/ztnms/core/policy.py:519
 msgid "solo se puede bajar"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/policy.py:517
+#: src/ztnms/core/policy.py:518
 msgid "Segundos por nodo"
 msgstr ""
 
@@ -2920,11 +3104,6 @@ msgstr ""
 #: src/ztnms/core/pops.py:258
 #, python-format
 msgid "El POP tiene %(n)s nodos: reasígnelos a otro POP antes de borrarlo."
-msgstr ""
-
-#. runtime
-#: src/ztnms/core/series.py:129
-msgid "7 días"
 msgstr ""
 
 #. runtime
@@ -4126,44 +4305,44 @@ msgid "Bajó de severidad"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:77
+#: src/ztnms/modules/ai/briefing.py:81
 msgid "Nodos: su rol no tiene permiso para esta fuente."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:86
+#: src/ztnms/modules/ai/briefing.py:90
 msgid "El sitio no tiene nodos."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:86
+#: src/ztnms/modules/ai/briefing.py:90
 msgid "No hay nodos registrados todavía."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:95
+#: src/ztnms/modules/ai/briefing.py:99
 msgid "Ver los nodos sin respuesta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:114
+#: src/ztnms/modules/ai/briefing.py:118
 msgid "No hay alertas abiertas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:136
+#: src/ztnms/modules/ai/briefing.py:142
 #, python-format
 msgid "Abrir las %(total)s alertas abiertas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:145
+#: src/ztnms/modules/ai/briefing.py:151
 #, python-format
 msgid "Alerta de severidad %(get)s «%(title)s» (%(state)s) · #%(id)s, abierta el %(opened_at)s UTC."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:156
+#: src/ztnms/modules/ai/briefing.py:162
 #, python-format
 msgid ""
 "Se detallan %(len)s de %(total)s alertas abiertas (límite de esta pantalla); el total está en "
@@ -4171,43 +4350,43 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:175
+#: src/ztnms/modules/ai/briefing.py:181
 #, python-format
 msgid "No hay cambios de alarmas registrados en las últimas %(hours)s h."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:189
+#: src/ztnms/modules/ai/briefing.py:195
 #, python-format
 msgid "Cambios de alarmas en las últimas %(hours)s h: %(_counted)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:224
+#: src/ztnms/modules/ai/briefing.py:230
 #, python-format
 msgid "Se listan los %(shown)s cambios más recientes de %(total)s del período."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:243
+#: src/ztnms/modules/ai/briefing.py:249
 #, python-format
 msgid "%(total)s %(word)s en las últimas %(hours)s h: %(counts)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:289
+#: src/ztnms/modules/ai/briefing.py:295
 #, python-format
 msgid "%(metric_name)s: valor %(get)s fuera de lo habitual según %(sum)s de %(ran)s detectores."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:299
+#: src/ztnms/modules/ai/briefing.py:305
 #, python-format
 msgid "Hay %(v1)s series más con desvío; se muestran las 3 primeras."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:334
+#: src/ztnms/modules/ai/briefing.py:340
 msgid "No hay datos suficientes para un resumen de inicio."
 msgstr ""
 
@@ -6093,202 +6272,267 @@ msgid "Corpus real y API externa sin validar (BLOQUEOS)"
 msgstr ""
 
 #. runtime
+#: src/ztnms/modules/ai/series_choice.py:19
+msgid "Tiempo en servicio"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:20
+msgid "Uso de CPU"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:21
+msgid "Uso de memoria"
+msgstr ""
+
+#. runtime
 #: src/ztnms/modules/ai/series_choice.py:24
+msgid "Corriente"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:25
 msgid "Potencia eléctrica"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:26
-msgid "Potencia óptica recibida (RX)"
+msgid "Ventilador"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:27
+msgid "Potencia óptica recibida (RX)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:28
 msgid "Potencia óptica transmitida (TX)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/series_choice.py:28 src/ztnms/web/routes/data.py:35
+#: src/ztnms/modules/ai/series_choice.py:29 src/ztnms/web/routes/data.py:35
 msgid "Potencia óptica"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/series_choice.py:29 src/ztnms/modules/alerting/condition.py:68
+#: src/ztnms/modules/ai/series_choice.py:30 src/ztnms/modules/alerting/condition.py:68
 msgid "Temperatura del transceptor"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:32
-msgid "Ciclos del poller por minuto"
+msgid "Potencia de radio recibida"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:33
-msgid "Duración media del ciclo"
+msgid "Ciclos del poller por minuto"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:34
-msgid "Nodos por ciclo"
+msgid "Duración media del ciclo"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:35
-msgid "Consultas sin respuesta"
+msgid "Nodos por ciclo"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:36
-msgid "Nodos sin respuesta"
+msgid "Consultas sin respuesta"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:37
-msgid "Tareas activas del poller"
+msgid "Nodos sin respuesta"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:38
-msgid "Atraso máximo del poller"
+msgid "Tareas activas del poller"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:39
-msgid "Ciclos con atraso"
+msgid "Atraso máximo del poller"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:40
-msgid "Ítems monitoreados"
+msgid "Ciclos con atraso"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:41
+msgid "Ítems monitoreados"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:42
 msgid "Antigüedad del último ciclo"
 msgstr ""
 
 #. runtime
+#: src/ztnms/modules/ai/series_choice.py:43
+msgid "Disco libre (%)"
+msgstr ""
+
+#. runtime
 #: src/ztnms/modules/ai/series_choice.py:45
-msgid "Antigüedad del último respaldo"
+msgid "Servicio de respaldo"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:46
-msgid "Último respaldo fallido"
+msgid "Antigüedad del último respaldo"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:47
-msgid "Carpeta de respaldos sin escritura"
+msgid "Último respaldo fallido"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:48
-msgid "Disco libre de los respaldos (%)"
+msgid "Carpeta de respaldos sin escritura"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:49
-msgid "Días de datos vencidos sin purgar"
+msgid "Disco libre de los respaldos (%)"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:50
-msgid "Horas sin ejecutarse un trabajo de retención"
+msgid "Días de datos vencidos sin purgar"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:51
-msgid "Trabajos de retención pausados o con otra ventana"
+msgid "Horas sin ejecutarse un trabajo de retención"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:52
+msgid "Trabajos de retención pausados o con otra ventana"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:53
 msgid "Antigüedad de la instalación"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:54
-msgid "Muestras guardadas por minuto"
+msgid "Respaldo exigido"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:55
+msgid "Muestras guardadas por minuto"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:56
 msgid "Tamaño de las series"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/series_choice.py:57
+#: src/ztnms/modules/ai/series_choice.py:58
 msgid "Conexiones a la base"
 msgstr ""
 
 #. runtime
+#: src/ztnms/modules/ai/series_choice.py:59
+msgid "Conexiones usadas (%)"
+msgstr ""
+
+#. runtime
 #: src/ztnms/modules/ai/series_choice.py:60
-msgid "Cola de avisos de la base (%)"
+msgid "Consultas lentas"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:61
-msgid "Orígenes de traps esperados"
+msgid "Cola de avisos de la base (%)"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:62
-msgid "Antigüedad de los contadores de traps"
+msgid "Orígenes de traps esperados"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:63
-msgid "Receptor de traps escuchando (1 = sí)"
+msgid "Antigüedad de los contadores de traps"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:64
-msgid "Tiempo del receptor de traps atascado"
+msgid "Receptor de traps escuchando (1 = sí)"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:65
-msgid "Traps perdidos por fallo del receptor"
+msgid "Tiempo del receptor de traps atascado"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:66
-msgid "Traps descartados por cola llena por minuto"
+msgid "Traps perdidos por fallo del receptor"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:67
-msgid "Receptor de traps arrancando (1 = sí)"
+msgid "Traps descartados por cola llena por minuto"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:68
-msgid "Traps recibidos por minuto"
+msgid "Receptor de traps arrancando (1 = sí)"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:69
-msgid "Traps sin nodo por minuto"
+msgid "Traps recibidos por minuto"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:70
-msgid "Traps repetidos por minuto"
+msgid "Traps sin nodo por minuto"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:71
+msgid "Traps repetidos por minuto"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:72
 msgid "Tiempo sin recibir traps"
 msgstr ""
 
 #. runtime
+#: src/ztnms/modules/ai/series_choice.py:73
+msgid "Descubrimientos pendientes"
+msgstr ""
+
+#. runtime
 #: src/ztnms/modules/ai/series_choice.py:74
-msgid "Hora del último descubrimiento"
+msgid "Descubrimientos en curso"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:75
+msgid "Hora del último descubrimiento"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/series_choice.py:76
 msgid "Antigüedad del último descubrimiento"
 msgstr ""
 
@@ -6494,9 +6738,13 @@ msgstr ""
 msgid "Período"
 msgstr ""
 
-#. runtime
 #: src/ztnms/modules/ai/templates/briefing.html:8
-msgid "Últimas "
+msgid "7 días"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/briefing.html:8
+#, python-format
+msgid "Últimas %(h)s h"
 msgstr ""
 
 #: src/ztnms/modules/ai/templates/briefing.html:11
@@ -14067,8 +14315,7 @@ msgid "política global"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:152 src/ztnms/web/routes/catalog.py:248
-#: src/ztnms/web/routes/policies.py:269
+#: src/ztnms/modules/discovery/routes.py:152 src/ztnms/web/routes/policies.py:269
 msgid "de fábrica"
 msgstr ""
 
@@ -17679,8 +17926,17 @@ msgid "importado en esta instalación"
 msgstr ""
 
 #: src/ztnms/modules/mibdb/templates/module.html:9
+msgid "parcial"
+msgstr ""
+
+#: src/ztnms/modules/mibdb/templates/module.html:9
 #, python-format
 msgid "· falta: %(missing)s"
+msgstr ""
+
+#: src/ztnms/modules/mibdb/templates/module.html:9 src/ztnms/modules/mibdb/templates/modules.html:29
+#: src/ztnms/web/templates/events/detail.html:25
+msgid "completo"
 msgstr ""
 
 #: src/ztnms/modules/mibdb/templates/module.html:10
@@ -17750,6 +18006,11 @@ msgstr ""
 
 #: src/ztnms/modules/mibdb/templates/modules.html:25
 msgid "Actualizado"
+msgstr ""
+
+#: src/ztnms/modules/mibdb/templates/modules.html:29
+#, python-format
+msgid "parcial (falta %(missing)s)"
 msgstr ""
 
 #: src/ztnms/modules/mibdb/templates/notification.html:9
@@ -18132,22 +18393,22 @@ msgid "Aviso anterior cerrado: la falta de traps ya no se considera un problema"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/routes.py:54
+#: src/ztnms/modules/selfhealth/routes.py:55
 msgid "detalle visible para operadores"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/routes.py:115
+#: src/ztnms/modules/selfhealth/routes.py:116
 msgid "Tiempo por ciclo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/routes.py:116
+#: src/ztnms/modules/selfhealth/routes.py:117
 msgid "Muestras por minuto"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/routes.py:117
+#: src/ztnms/modules/selfhealth/routes.py:118
 msgid "Traps por minuto"
 msgstr ""
 
@@ -18162,35 +18423,33 @@ msgid "muestra del colector"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/sparkline.py:21
-#, python-format
-msgid ""
-"<svg class=\"spark\" width=\"%(w)s\" height=\"%(h)s\" viewBox=\"0 0 %(w2)s %(h2)s\" role=\"img\" "
-"aria-label=\"%(safe)s: sin datos\"><text x=\"4\" y=\"%(v11)s\" class=\"spark-na\">sin "
-"datos</text></svg>"
+#: src/ztnms/modules/selfhealth/sparkline.py:24 src/ztnms/modules/selfhealth/sparkline.py:25
+msgid "sin datos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/sparkline.py:34
-#, python-format
-msgid ""
-"<svg class=\"spark\" width=\"%(w)s\" height=\"%(h)s\" viewBox=\"0 0 %(w2)s %(h2)s\" role=\"img\" "
-"aria-label=\"%(safe)s: últimos %(window_min)s min, mín. %(lo)s%(unit)s, máx. %(hi)s%(unit2)s, "
-"actual %(last)s%(unit3)s\"><title>%(safe2)s: mín. %(lo2)s%(unit4)s · máx. %(hi2)s%(unit5)s · "
-"actual %(last2)s%(unit6)s</title><polyline points=\"%(pts)s\" fill=\"none\" "
-"stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-"
-"linecap=\"round\"/></svg>"
+#: src/ztnms/modules/selfhealth/sparkline.py:37
+msgid "últimos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/selfhealth/sparkline.py:37 src/ztnms/modules/selfhealth/sparkline.py:39
+msgid "mín."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/selfhealth/sparkline.py:38 src/ztnms/modules/selfhealth/sparkline.py:39
+msgid "máx."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/selfhealth/sparkline.py:38 src/ztnms/modules/selfhealth/sparkline.py:39
+msgid "actual"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/selfhealth/templates/_panels.html:3
 msgid "atención"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/selfhealth/templates/_panels.html:3 src/ztnms/web/templates/_if_tiles.html:10
-#: src/ztnms/web/templates/inventory/_interfaces_counters.html:11
-msgid "sin datos"
 msgstr ""
 
 #. runtime
@@ -18480,15 +18739,8 @@ msgstr ""
 msgid "Tamaño de la base"
 msgstr ""
 
-#. runtime
 #: src/ztnms/modules/selfhealth/templates/_panels.html:112
-msgid "Conexiones"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/selfhealth/templates/_panels.html:112
-#, python-format
-msgid " % del máximo)"
+msgid "del máximo"
 msgstr ""
 
 #. runtime
@@ -20452,28 +20704,48 @@ msgid "El usuario cambió su contraseña"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/catalog.py:56
+#: src/ztnms/web/routes/catalog.py:57
 msgid "Ítems por OID (definidos por el operador)"
 msgstr ""
 
 #. runtime
+#: src/ztnms/web/routes/catalog.py:250
+msgid "modo de catálogo de fábrica"
+msgstr ""
+
+#. runtime
 #: src/ztnms/web/routes/catalog.py:251
-msgid "Activar recomendados del perfil"
+msgid "modo de catálogo global"
 msgstr ""
 
 #. runtime
 #: src/ztnms/web/routes/catalog.py:252
-msgid "modo de catálogo "
+msgid "modo de catálogo del sitio"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/catalog.py:269
+#: src/ztnms/web/routes/catalog.py:253
+msgid "modo de catálogo del rol"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/catalog.py:257
+msgid "Activar recomendados del perfil"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/catalog.py:259
+msgid "modo de catálogo del nodo"
+msgstr ""
+
+#. runtime
+#: src/ztnms/web/routes/catalog.py:276
 #, python-format
 msgid "Política «%(name)s»"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/catalog.py:455
+#: src/ztnms/web/routes/catalog.py:462
 #, python-format
 msgid ""
 "Nodo %(label)s: selección confirmada: %(started)s activados, %(stopped)s detenidos, %(changed)s "
@@ -20481,12 +20753,12 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/catalog.py:474
+#: src/ztnms/web/routes/catalog.py:481
 msgid "Categoría desconocida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/catalog.py:544
+#: src/ztnms/web/routes/catalog.py:551
 #, python-format
 msgid ""
 "Catálogo de %(label)s (%(category)s): %(activated)s activados, %(deactivated)s desactivados, "
@@ -20871,6 +21143,31 @@ msgstr ""
 #: src/ztnms/web/routes/users.py:137
 #, python-format
 msgid "Contraseña temporal generada para %(username)s"
+msgstr ""
+
+#. js
+#: src/ztnms/web/static/js/catalog.js:14
+msgid "Encontrados"
+msgstr ""
+
+#. js
+#: src/ztnms/web/static/js/catalog.js:14
+msgid "elegidos"
+msgstr ""
+
+#. js
+#: src/ztnms/web/static/js/catalog.js:15
+msgid "por activar"
+msgstr ""
+
+#. js
+#: src/ztnms/web/static/js/catalog.js:15
+msgid "por detener"
+msgstr ""
+
+#. js
+#: src/ztnms/web/static/js/catalog.js:16
+msgid "(sin confirmar)"
 msgstr ""
 
 #. js
@@ -21704,7 +22001,8 @@ msgstr ""
 msgid "sin texto (formato)"
 msgstr ""
 
-#: src/ztnms/web/templates/_doc_status.html:6 src/ztnms/web/templates/inventory/data.html:47
+#: src/ztnms/web/templates/_doc_status.html:6 src/ztnms/web/templates/backups.html:38
+#: src/ztnms/web/templates/inventory/data.html:47
 #: src/ztnms/web/templates/inventory/data_instance.html:54
 msgid "error"
 msgstr ""
@@ -22548,7 +22846,26 @@ msgstr ""
 msgid "Tamaño"
 msgstr ""
 
-#. runtime
+#: src/ztnms/web/templates/backups.html:37
+msgid "programado"
+msgstr ""
+
+#: src/ztnms/web/templates/backups.html:37
+msgid "manual"
+msgstr ""
+
+#: src/ztnms/web/templates/backups.html:38
+msgid "pendiente"
+msgstr ""
+
+#: src/ztnms/web/templates/backups.html:38
+msgid "en curso"
+msgstr ""
+
+#: src/ztnms/web/templates/backups.html:38
+msgid "correcto"
+msgstr ""
+
 #: src/ztnms/web/templates/backups.html:38
 msgid "eliminado por retención"
 msgstr ""
@@ -22825,7 +23142,6 @@ msgstr ""
 msgid "sin nodo asociado"
 msgstr ""
 
-#. runtime
 #: src/ztnms/web/templates/events/detail.html:25
 msgid "parcial (se agotó el presupuesto)"
 msgstr ""

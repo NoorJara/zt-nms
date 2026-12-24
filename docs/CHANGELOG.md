@@ -169,3 +169,11 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     servidor mandaba a ingresar «de vuelta» a ese fragmento de HTML (`/ui/home/panels`). Ahora se vuelve a la página que hizo la
     petición, con sus filtros, y nunca a una ruta de fragmentos, archivos estáticos o API.
   - **Volver a 0.20.0:** no hay migración que bajar; ejecute el instalador del bundle 0.20.0 encima.
+
+- **0.20.2 (corrección de traducción):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. Se actualiza
+  desde 0.20.1 como siempre (`install.sh` respalda la base antes de migrar).
+  - **Interfaz en inglés:** se traducen los estados «completo/parcial» (MIBs, recorrido del catálogo, evento), «programado»,
+    «correcto», «pendiente», «en curso» (Respaldos), «modo de catálogo de fábrica/global/del sitio/del rol/del nodo», la barra
+    «Encontrados · elegidos · por activar», la categoría «Environment», los nombres de las capacidades de «Qué monitorear», los
+    nombres de series del asistente, los períodos del resumen de turno y los rótulos de los gráficos pequeños de Salud.
+  - **Volver a 0.20.1:** no hay migración que bajar; ejecute el instalador del bundle 0.20.1 encima.

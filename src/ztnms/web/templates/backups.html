@@ -34,8 +34,8 @@
     {% for r in runs %}
     <tr>
       <td class="small nowrap">{{ r.requested_at.strftime('%Y-%m-%d %H:%M') }}</td>
-      <td>{{ 'programado' if r.kind == 'scheduled' else 'manual' }}</td>
-      <td><span class="status status-{{ {'ok': 'ok', 'error': 'unreachable', 'pruned': 'new'}.get(r.status, 'new') }}">{{ {'requested': 'pendiente', 'running': 'en curso', 'ok': 'correcto', 'error': 'error', 'pruned': 'eliminado por retención'}.get(r.status, r.status) }}</span></td>
+      <td>{{ _('programado') if r.kind == 'scheduled' else _('manual') }}</td>
+      <td><span class="status status-{{ {'ok': 'ok', 'error': 'unreachable', 'pruned': 'new'}.get(r.status, 'new') }}">{{ {'requested': _('pendiente'), 'running': _('en curso'), 'ok': _('correcto'), 'error': _('error'), 'pruned': _('eliminado por retención')}.get(r.status, r.status) }}</span></td>
       <td class="small"><code>{{ r.filename or '' }}</code></td>
       <td class="small">{% if r.size_bytes %}{{ (r.size_bytes / 1048576) | round(1) }} MB{% endif %}</td>
       <td class="small">{{ r.error or '' }}</td>

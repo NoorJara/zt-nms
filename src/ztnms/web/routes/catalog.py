@@ -30,6 +30,7 @@ from ztnms.core.models import (
     NodeStage,
 )
 from ztnms.core.roles import UserRole
+from ztnms.i18n import translate_text as _t
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
 from ztnms.web.deps import CSRF_LARGE, DB, LARGE_FORM_FIELDS, get_state, require_permission
@@ -245,12 +246,18 @@ async def _proposals(db: DB, node: Node, policy: pol.EffectivePolicy) -> list[di
                 MonitoredItem.id.is_(None),
             )
         )
-        origin = {"builtin": "de fábrica", "global": "global", "site": "sitio", "role": "rol"}
+        origin = {
+            "builtin": _t("modo de catálogo de fábrica"),
+            "global": _t("modo de catálogo global"),
+            "site": _t("modo de catálogo del sitio"),
+            "role": _t("modo de catálogo del rol"),
+        }
         out.append(
             {
                 "name": "Activar recomendados del perfil",
-                "origin": "modo de catálogo "
-                + origin.get(policy.origin("catalog_mode") or "", "del nodo"),
+                "origin": origin.get(
+                    policy.origin("catalog_mode") or "", _t("modo de catálogo del nodo")
+                ),
                 "items": len(list(res)),
             }
         )

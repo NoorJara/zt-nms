@@ -8,19 +8,21 @@ from markupsafe import Markup, escape
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ztnms.i18n import translate_text as _t
+
 W, H, PAD = 140, 34, 3
 WINDOW_MIN = 30
 
 
 def svg(values: Sequence[float], *, label: str, unit: str = "") -> Markup:
     """A polyline of ``values`` (oldest first). Fewer than two points: an honest empty box."""
-    safe = escape(label)
+    safe = escape(_t(label))
     unit = str(escape(unit))
     if len(values) < 2:
         return Markup(  # noqa: S704 - only numbers and the escaped label go in
             f'<svg class="spark" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" '
-            f'aria-label="{safe}: sin datos"><text x="4" y="{H // 2 + 4}" class="spark-na">'
-            "sin datos</text></svg>"
+            f'aria-label="{safe}: {_t("sin datos")}"><text x="4" y="{H // 2 + 4}" class="spark-na">'
+            f"{_t('sin datos')}</text></svg>"
         )
     lo, hi = min(values), max(values)
     span = (hi - lo) or 1.0
@@ -32,9 +34,10 @@ def svg(values: Sequence[float], *, label: str, unit: str = "") -> Markup:
     last = values[-1]
     return Markup(  # noqa: S704 - only numbers and the escaped label/unit go in
         f'<svg class="spark" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" '
-        f'aria-label="{safe}: últimos {WINDOW_MIN} min, mín. {lo:g}{unit}, máx. {hi:g}{unit}, '
-        f'actual {last:g}{unit}"><title>{safe}: mín. {lo:g}{unit} · máx. {hi:g}{unit} · '
-        f'actual {last:g}{unit}</title><polyline points="{pts}" fill="none" stroke="currentColor" '
+        f'aria-label="{safe}: {_t("últimos")} {WINDOW_MIN} min, {_t("mín.")} {lo:g}{unit}, '
+        f'{_t("máx.")} {hi:g}{unit}, {_t("actual")} {last:g}{unit}"><title>{safe}: '
+        f"{_t('mín.')} {lo:g}{unit} · {_t('máx.')} {hi:g}{unit} · {_t('actual')} {last:g}{unit}"
+        f'</title><polyline points="{pts}" fill="none" stroke="currentColor" '
         f'stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>'
     )
 

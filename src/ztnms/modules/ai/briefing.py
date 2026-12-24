@@ -66,6 +66,10 @@ CHANGE_WORDS = {
 }
 
 
+def _severity_count(n: int, severity: str) -> str:
+    return f"{n} de severidad {severity}"
+
+
 def _counted(counts: dict[str, int], words: dict[str, tuple[str, str]]) -> str:
     order = list(words)
     parts = sorted(counts.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)
@@ -127,8 +131,10 @@ async def _alerts(ctx: tools.Ctx, report: Report, site_id: int | None = None) ->
     ordered = sorted(
         by.items(), key=lambda kv: SEVERITY_ORDER.index(kv[0]) if kv[0] in SEVERITY_ORDER else 9
     )
-    parts = ", ".join(f"{n} de severidad {SEVERITY_ES.get(s, s)}" for s, n in ordered)
-    said = f"{total} {'alerta abierta' if total == 1 else 'alertas abiertas'}: {parts}."
+    parts = ", ".join(_severity_count(n, SEVERITY_ES.get(s, s)) for s, n in ordered)
+    said = (
+        f"{total} alerta abierta: {parts}." if total == 1 else f"{total} alertas abiertas: {parts}."
+    )
     newest = max(a.last_seen_at for a in rows)
     e = ctx.ev("briefing", OBSERVED, said, "alert", newest, href="/m/alerting/")
     report.evidence.append(e)

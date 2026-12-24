@@ -78,7 +78,7 @@ En versiones cuyos paquetes `docker.io` sean anteriores a Docker 24, use el repo
 ### 2.2 Desde la imagen publicada (servidor con internet)
 
 ```bash
-VERSION=0.20.1        # la versión que quiera instalar (ver las etiquetas publicadas)
+VERSION=0.20.2        # la versión que quiera instalar (ver las etiquetas publicadas)
 sudo docker run --rm --pull always --entrypoint cat ghcr.io/noorjara/zt-nms:$VERSION /opt/ztnms/kit.tar | tar x
 cd zt-nms-$VERSION
 sudo ./install.sh --non-interactive --web-port 8480 --admin-user admin

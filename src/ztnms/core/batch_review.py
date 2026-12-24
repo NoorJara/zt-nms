@@ -26,6 +26,7 @@ from ztnms.core import expected, monpolicy
 from ztnms.core import ssh_hostkeys as hk
 from ztnms.core.models import Node, NodeStage, Site
 from ztnms.core.policy import Category
+from ztnms.i18n import translate_text as _t
 
 OTHER = "*"  # the items of a category that no capability of the vocabulary names
 # The screen's sections, in order, and the catalog categories each one gathers.
@@ -42,10 +43,10 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 SECTION_OF = {cat: key for key, _label, cats in SECTIONS for cat in cats}
 SECTION_LABEL = {key: label for key, label, _cats in SECTIONS}
 STATE_LABELS = {
-    "complete": "completo",
-    "partial": "parcial",
-    "failed": "falló",
-    "pending": "sin terminar",
+    "complete": _t("completo"),
+    "partial": _t("parcial"),
+    "failed": _t("falló"),
+    "pending": _t("sin terminar"),
 }
 
 

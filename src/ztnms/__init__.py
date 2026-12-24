@@ -1,3 +1,3 @@
 """zt-nms: zero-template network monitoring platform for multi-vendor networks."""
 
-__version__ = "0.20.1"
+__version__ = "0.20.2"

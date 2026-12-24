@@ -6,7 +6,7 @@
 <section class="card">
   <dl class="kv">
     <dt>{% trans trimmed %}Origen{% endtrans %}</dt><dd>{{ 'incluido con zt-nms' if module.origin == 'builtin' else 'importado en esta instalación' }}</dd>
-    <dt>{% trans trimmed %}Estado{% endtrans %}</dt><dd>{{ 'completo' if module.status == 'compiled' else 'parcial' }}{% if module.missing %} {% trans trimmed missing=module.missing | join(', ') %}· falta: {{ missing }}{% endtrans %}{% endif %}</dd>
+    <dt>{% trans trimmed %}Estado{% endtrans %}</dt><dd>{{ _('completo') if module.status == 'compiled' else _('parcial') }}{% if module.missing %} {% trans trimmed missing=module.missing | join(', ') %}· falta: {{ missing }}{% endtrans %}{% endif %}</dd>
     {% if module.last_updated %}<dt>{% trans trimmed %}Última actualización{% endtrans %}</dt><dd>{{ module.last_updated }}</dd>{% endif %}
     {% if module.organization %}<dt>{% trans trimmed %}Organización{% endtrans %}</dt><dd>{{ module.organization }}</dd>{% endif %}
     {% if source %}<dt>{% trans trimmed %}Archivo{% endtrans %}</dt><dd><code>{{ source.filename }}</code></dd>{% endif %}

@@ -5,7 +5,7 @@
 <h1>{% trans trimmed %}Resumen de inicio · entrega de turno{% endtrans %}</h1>
 <p class="muted"><a href="/">{% trans trimmed %}Inicio{% endtrans %}</a> {% trans trimmed %}muestra el estado en este momento. Aquí está lo que queda pendiente y lo que cambió en el período, con datos que zt-nms ya guardó, sin modelo.{% endtrans %}</p>
 <nav class="tabs" id="briefing-period" aria-label="{{ _("Período") }}">
-  {% for p in periods %}<a href="/m/ai/briefing?horas={{ p }}"{% if p == hours %} class="active" aria-current="page"{% endif %}>{{ '7 días' if p == 168 else 'Últimas ' ~ p ~ ' h' }}</a>
+  {% for p in periods %}<a href="/m/ai/briefing?horas={{ p }}"{% if p == hours %} class="active" aria-current="page"{% endif %}>{% if p == 168 %}{% trans trimmed %}7 días{% endtrans %}{% else %}{% trans trimmed h=p %}Últimas {{ h }} h{% endtrans %}{% endif %}</a>
   {% endfor %}
 </nav>
 <p class="small" id="briefing-range">{% trans trimmed m=at.strftime('%Y-%m-%d %H:%M') %}Período: últimas {{ hours }} h, calculado el {{ m }} UTC.{% endtrans %}</p>

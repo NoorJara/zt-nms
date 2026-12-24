@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ztnms.core import weekly
 from ztnms.core.config import Settings
 from ztnms.core.models import AppSetting, Node, Policy, Site, SnmpCredential
+from ztnms.i18n import translate_text as _t
 
 
 class PolicyError(Exception):
@@ -72,7 +73,7 @@ CATEGORY_LABELS = {
     Category.PROTOCOLS: "Routing (BGP/OSPF)",
     Category.MPLS: "MPLS (LSR, LDP, TE, VPN, PW, BFD)",
     Category.LLDP: "LLDP",
-    Category.ENVIRONMENT: "Environment (fuentes, ventiladores)",
+    Category.ENVIRONMENT: _t("Environment (fuentes, ventiladores)"),
     Category.ALARMS: "Alarmas",
     Category.TRANSPORT_RADIO: "Transporte: radio (microondas)",
 }

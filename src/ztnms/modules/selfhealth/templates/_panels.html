@@ -109,7 +109,7 @@
     <tr><th>{% trans trimmed %}Tamaño de las hypertables{% endtrans %}</th><td>{{ human(d.get('hypertable_bytes')) }}</td></tr>
     <tr><th>{% trans trimmed %}Tamaño de la base{% endtrans %}</th><td>{{ human(d.get('size_bytes')) }}</td></tr>
     {{ kv('Muestras por minuto', n(d, 'samples_per_min')) }}
-    {{ kv('Conexiones', n(d, 'connections'), ' (' ~ n(d, 'connections_pct', 0) ~ ' % del máximo)') }}
+    {{ kv('Conexiones', n(d, 'connections'), ' (' ~ n(d, 'connections_pct', 0) ~ ' % ' ~ _('del máximo') ~ ')') }}
     {{ kv('Consultas lentas (más de 1 s)', n(d, 'slow_queries')) }}
     {{ kv('Cola de eventos NOTIFY', n(d, 'notify_queue_pct', 2), ' % de su capacidad') }}
   </tbody></table>

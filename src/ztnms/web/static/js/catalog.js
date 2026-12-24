@@ -11,8 +11,9 @@
       if (b.checked) { chosen += 1; if (!b.defaultChecked) { fresh += 1; } }
       else if (b.defaultChecked) { stop += 1; }
     });
-    out.textContent = "Encontrados " + out.dataset.found + " · elegidos " + chosen +
-      " · por activar " + fresh + (stop ? " · por detener " + stop : "") + (fresh || stop ? " (sin confirmar)" : "");
+    out.textContent = ztT("Encontrados") + " " + out.dataset.found + " · " + ztT("elegidos") + " " + chosen +
+      " · " + ztT("por activar") + " " + fresh + (stop ? " · " + ztT("por detener") + " " + stop : "") +
+      (fresh || stop ? " " + ztT("(sin confirmar)") : "");
   }
   document.addEventListener("change", function (ev) {
     var box = ev.target;

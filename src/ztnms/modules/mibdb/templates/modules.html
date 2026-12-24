@@ -26,7 +26,7 @@
     <tbody>{% for m in modules %}
       <tr><td><a href="/m/mibdb/modules/{{ m.id }}">{{ m.name }}</a></td>
         <td class="small">{{ 'incluido' if m.origin == 'builtin' else 'importado' }}</td>
-        <td class="small">{{ 'completo' if m.status == 'compiled' else 'parcial (falta ' ~ (m.missing | join(', ')) ~ ')' }}</td>
+        <td class="small">{% if m.status == 'compiled' %}{{ _('completo') }}{% else %}{% trans trimmed missing=m.missing | join(', ') %}parcial (falta {{ missing }}){% endtrans %}{% endif %}</td>
         <td class="small">{{ m.objects }}</td><td class="small">{{ m.last_updated or '' }}</td></tr>
     {% endfor %}</tbody>
   </table>
