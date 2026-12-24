@@ -1,4 +1,4 @@
-# Build and publish the private image ghcr.io/<owner>/zt-nms when a version tag is pushed.
+# Build and publish the image ghcr.io/<owner>/zt-nms when a version tag is pushed.
 name: publish-image
 on:
   push:

@@ -15,7 +15,7 @@ zt-nms se instala con **Docker Compose**. Hay dos formas de obtener el instalado
 | Disco | 40 GB libres para empezar (imágenes ≈ 6 GB) | el volumen `zt-nms_pgdata` crece con el historial y los documentos; reserve espacio para los respaldos (`backups/`) |
 | Docker | Docker Engine ≥ 24 con el plugin **docker compose v2** | `docker compose version` debe responder |
 | Puertos | `8480/tcp` (web, configurable) · `127.0.0.1:5433` (PostgreSQL, solo local) | más adelante: `162/udp` (traps) |
-| Red (método 3.A) | salida a `ghcr.io` (imagen de zt-nms) y a Docker Hub (imagen de la base) | el método 3.B no necesita internet |
+| Red (método 2.2) | salida a `ghcr.io` (imagen de zt-nms) y a Docker Hub (imagen de la base) | el método 2.3 no necesita internet |
 | Privilegios | `sudo` (o `root`) | `install.sh` crea `/opt/zt-nms`, y usa Docker |
 
 **Sistemas operativos**
@@ -83,9 +83,12 @@ sudo ./install.sh --non-interactive --web-port 8480 --admin-user admin
 vez** en pantalla (anótela; se exige cambiarla en el primer ingreso). Sin esa opción el instalador pide el nombre y la
 contraseña.
 
-El servidor descarga la imagen de la aplicación de `ghcr.io` y la de la base de Docker Hub. Si el comando de `docker run`
-responde `denied` o `unauthorized`, esa imagen no es pública (por ejemplo, un espejo propio): inicie sesión con
-`sudo docker login ghcr.io -u <usuario>` usando un token con el permiso `read:packages` y repita.
+El servidor descarga la imagen de la aplicación de `ghcr.io` y la de la base de Docker Hub. La imagen es pública: no hace
+falta cuenta, token ni `docker login`.
+
+> **Solo si la imagen vuelve a ser privada** (o usa un espejo propio privado): si `docker run` responde `denied` o
+> `unauthorized`, inicie sesión con `sudo docker login ghcr.io -u <usuario>` usando un token clásico con el único permiso
+> `read:packages`, y repita el comando.
 
 **Actualizar** es repetir los mismos comandos con la versión nueva (respalda la base y conserva datos y `.env`). Para volver
 a una versión anterior, repita con ella solo si no agregó migraciones.

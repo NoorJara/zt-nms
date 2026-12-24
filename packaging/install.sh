@@ -104,7 +104,7 @@ port_in_use() {
 # Download before writing anything: a failed download leaves no half installation behind.
 if [[ -f "$BUNDLE/images/APP_IMAGE" ]]; then
   say "Descargando imágenes del registro"
-  docker pull "$APP_IMAGE" || die "No se pudo descargar $APP_IMAGE (¿hizo 'sudo docker login ghcr.io'?)."
+  docker pull "$APP_IMAGE" || die "No se pudo descargar $APP_IMAGE (revise la conexión; si la imagen es privada, 'sudo docker login ghcr.io')."
   docker image inspect "$DB_IMAGE" >/dev/null 2>&1 || docker pull "$DB_IMAGE" \
     || die "No se pudo descargar la imagen de la base ($DB_IMAGE)."
   # these files and the image must come from the same build
