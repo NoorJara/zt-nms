@@ -1,0 +1,151 @@
+# Notas de actualización por versión
+
+Historial de lo que cambió para quien **actualiza** desde cada versión (migraciones, módulos y variables nuevas, cambios de
+comportamiento y cómo volver atrás). Es referencia para depurar un caso raro: la guía vigente es [INSTALL.md](INSTALL.md).
+Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son comandos del entorno de desarrollo.
+
+- desde 0.3.0: los documentos subidos antes se procesan solos (texto, OCR) y quedan buscables; si
+  `ZTNMS_DOCS_MAX_MB` seguía en 50 (valor anterior de fábrica) pasa a 200; se agregan los servicios
+  `zt-worker` y `zt-backup`.
+- desde 0.4.0: migración 0009 (políticas, inventario descubierto, catálogo, candidatos, etapas); no hay módulos nuevos
+  (`ZTNMS_MODULES` sigue igual) y las políticas por defecto se crean solas.
+
+- desde 0.5.0: migración 0010 (credenciales CLI, vecinos LLDP, eventos, estado de nodos); módulos nuevos `cli`,
+  `topology` y `validators`: si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.4.0 el instalador lo actualiza solo
+  a `about,snmp,discovery,mibdb,cli,topology,validators`; si lo personalizó, se respeta y se informa. Para usar la
+  CLI: Credenciales CLI (pestaña «CLI») y el método por sitio o nodo. Los nodos existentes aparecen «sin monitorear»
+  hasta el primer chequeo (≤ 5 min). **La CLI solo lee** (`display`/`show` de la lista permitida del perfil); Telnet
+  viaja en texto plano. (Las claves SSH se verifican desde la migración 0028: ver «Identidad SSH» más abajo.)
+
+- desde 0.6.0: migración 0011 (pool de credenciales CLI): la credencial CLI única de cada nodo, sitio y la por defecto pasa a la
+  posición 1 de su lista; no hay módulos nuevos. Pestaña «Topología» (grafo LLDP). El alta de nodo pide solo la community v2c.
+
+- desde 0.7.0: migración 0012 (series de tiempo: `sample`, `sample_status`, agregado `sample_1h`, últimos valores, ciclos del poller) y
+  módulo nuevo `poller` + servicio `zt-poller` (si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.6.0 el instalador agrega `poller`;
+  si lo personalizó, agréguelo a mano). **El catálogo pasa a modo «automático» por defecto:** al terminar un discovery (y en cada
+  re-discovery) se activan solos los ítems recomendados; lo que usted haya desactivado a mano no se reactiva. Los datos se ven en
+  «Ver datos recolectados» de cada nodo. Retención por `ZTNMS_RETENTION_RAW_DAYS` (30) y `ZTNMS_RETENTION_1H_DAYS` (365) (la purga la hace TimescaleDB; **Sistema → Salud** avisa si hay datos vencidos sin borrar desde hace más de 2 días o si un trabajo de retención o compresión lleva más de 2 días sin ejecutarse; en una base con muchas bases de datos de prueba los trabajos pueden quedarse sin procesos de fondo, límite `timescaledb.max_background_workers`, 16); varios pollers con
+  `ZTNMS_POLLER_SHARD=<índice>/<total>` y, en el `.env` común, `ZTNMS_POLLER_SHARDS_TOTAL=<total>` para que el sistema espere un shard que aún no reportó.
+
+- desde 0.8.0: migración 0013 (reglas, alertas, etiquetas y registro de eventos de solo anexado) y módulo nuevo `alerting` + servicio
+  `zt-trapd` (si `ZTNMS_MODULES` seguía en el valor de fábrica de 0.7.0 el instalador agrega `alerting`; si lo personalizó, agréguelo a mano).
+  - **Alertas:** pestaña «Alertas». Reglas por defecto en `alerts/default.yaml` (dentro de la imagen), editables por el admin (reglas
+    propias globales, por nodo o por ítem). Se evalúan solas tras cada ronda del poller; se cierran solas al recuperarse (histéresis).
+    Calibre los umbrales con su red real: los de fábrica salen de simulaciones.
+  - **Traps v2c:** los equipos deben enviar al servidor, puerto UDP `ZTNMS_TRAP_HOST_PORT` (1162 por defecto; **162 en producción**).
+    De la IP de un nodo registrado solo se acepta la community del **perfil SNMP que aplica a ese nodo** (propio, de su rol, de su sitio
+    o por defecto) y solo si ese perfil está **marcado «para traps»** (hasta `v0.19.0` valía la de cualquier perfil marcado; si sus
+    equipos envían traps con otra community que la de consulta, con esta regla quedan rechazados). El resto queda como evento
+    «rechazado» (con límite por minuto). Para ráfagas grandes suba el buffer UDP del servidor: `sysctl -w net.core.rmem_max=8388608`.
+  - **ntfy (opcional):** defina `ZTNMS_NTFY_URL` y `ZTNMS_NTFY_TOPIC` (y `ZTNMS_NTFY_TOKEN` si su servidor lo pide) en `.env`; envía solo el
+    conteo de alertas por severidad, sin nombres. Con datos reales use **solo un servidor ntfy dentro de su red**: uno externo, como
+    ntfy.sh, recibe esos avisos aunque tenga token (el token solo limita quién los lee). Sin esas variables no se envía nada.
+
+- desde 0.9.0 (M8, ADR-037/040/041): migraciones 0014 a 0018 (POPs, tipos y reglas de nemónico, carga de Excel, trabajos de importación,
+  enlaces inferidos). **No hay módulo nuevo**: `ZTNMS_MODULES` no cambia. Variables nuevas (opcionales, ver `.env.example`):
+  `ZTNMS_IMPORT_MAX_MB` (20), `ZTNMS_IMPORT_MAX_ROWS` (50000), `ZTNMS_IMPORT_DISCOVERY_CONCURRENCY` (5), `ZTNMS_DESCRIPTOR_PATTERN`,
+  `ZTNMS_DESCRIPTOR_FIELDS`, `ZTNMS_DESCRIPTOR_EVERY_S`.
+  - **POPs:** un sitio es un POP con un **nemónico único** (`ZZ901`); los sitios que ya existían reciben uno provisional (derivado del
+    nombre, marcado «provisional»: confírmelo o corríjalo en «POPs»). Tipos de sitio editables (RE, POP, NOC, DATACENTER, CORE, …).
+    API `/api/v1/pops` (y `/api/v1/sites`, el nombre anterior).
+  - **Importar desde Excel (.xlsx):** «Alta masiva» → suba el archivo (no se guarda) → asigne columnas (no existe «community»: las credenciales
+    SNMP se eligen aparte) → vista previa obligatoria (POPs nuevos, nodos nuevos, ya existentes, conflictos) → confirmar. Corre en segundo
+    plano con avance; «lanzar el discovery» es opcional y va escalonado (`ZTNMS_IMPORT_DISCOVERY_CONCURRENCY` a la vez). Las reglas que
+    sacan el nemónico del hostname son datos editables en «POPs → Reglas de nemónico». Medición con 10.000 filas: `docs/bench/import-m8.md`.
+  - **Nodos sin LLDP:** si la descripción de una interfaz nombra el nemónico de un POP conocido, se dibuja un enlace «inferido» (violeta,
+    confianza menor que LLDP); desaparece en cuanto el nodo aprende vecinos LLDP.
+  - `make check-env` (desarrollo) compara `ZTNMS_MODULES` con la lista de fábrica sin tocar el `.env`.
+
+- M9 (Self-Health, ADR-042): migración 0020 y **módulo nuevo `selfhealth`** (pestaña «Sistema», `GET /api/v1/system/health`, nodo interno
+  `zt-nms-self`). La lista de fábrica de `ZTNMS_MODULES` pasa a `about,snmp,discovery,mibdb,cli,topology,selfhealth,validators,poller,alerting`:
+  si la suya seguía en el valor de la versión anterior el instalador la actualiza solo; si la personalizó, agregue `selfhealth` a mano
+  (en desarrollo, `make check-env` imprime la línea exacta). El colector corre en el servicio `zt-worker` cada minuto y escribe en las mismas
+  series que los nodos; `zt-trapd` guarda sus contadores por minuto en la tabla `system_stat`. El nodo `zt-nms-self` no es un nodo de red: no
+  aparece en listas, conteos, exportaciones ni topología.
+
+- **0.15.0 (M13–M15, ADR-081/082):** migraciones **0036** (motor del asistente elegido desde la web, clave cifrada con
+  `ZTNMS_SECRET_KEY`) y **0037** (tablas `legacy_*` de la migración desde Zabbix/PRTG); el instalador las aplica solo. **El módulo
+  `ai` entra en la lista de fábrica** de `ZTNMS_MODULES` (`...,alerting,ai`): si su `.env` conservaba el valor por defecto de 0.13–0.14 el
+  instalador lo actualiza; si lo personalizó, agregue `ai` a mano (`make check-env` imprime la línea). Sin modelo el asistente responde con
+  reglas. Variables nuevas (opcionales): `ZTNMS_AI_BRIEFING_ON_LOGIN` (resumen de inicio tras el login, `true` por defecto) y las de
+  `ZTNMS_AI_*` ya existentes; el motor del modelo (sin modelo, Ollama o API de Anthropic) se elige desde Asistente → «Configurar el motor del
+  modelo» (solo admin), y esa configuración sustituye a las variables. **Con la API de Anthropic, o un Ollama fuera de su red, la pregunta y la evidencia (datos reales) salen de la red**; ver `LAB.md`, «Datos de la red real». `ztnms check-secrets` cuenta también la clave del motor.
+
+- M12 (fuentes de datos externas, ADR-045): migración 0023 y **módulo nuevo `datasources`** (pestaña «Fuentes de datos», solo admin; secciones de
+  transporte en el POP y en el nodo). La lista de fábrica de `ZTNMS_MODULES` pasa a
+  `about,snmp,discovery,mibdb,cli,topology,selfhealth,datasources,validators,poller,alerting`: si la suya seguía en el valor de la versión anterior el
+  instalador la actualiza solo; si la personalizó, agregue `datasources` a mano (en desarrollo, `make check-env` imprime la línea exacta). La fuente
+  Neo4j **se configura desde la web** (URI, usuario, contraseña, mapa de esquema); no hay variables `ZTNMS_NEO4J_*`. zt-nms solo lee. Sin fuentes
+  configuradas nada cambia. La imagen incluye el driver `neo4j`; el servidor Neo4j es externo (no va en el compose del producto).
+
+- Mapa de POPs (ADR-046): pestaña «Mapa» junto a «POPs». Variable nueva `ZTNMS_MAP_TILE_URL` (opcional; por defecto las teselas de OpenStreetMap, que
+  descarga el navegador del operador: requiere internet **en ese navegador**, no en el servidor). Vacía = sin mapa base, solo los puntos; **con datos reales, vacía o con teselas propias**. La CSP permite
+  imágenes solo de ese host. Sin migración.
+
+- Simplificación de POP y Nodo (ADR-047): migración 0024 (`make migrate`). Quita los tipos de POP que nombraban un rol de equipo (core, agregación, RAN 4G/5G,
+  transporte, acceso) **solo si ningún POP los usa** y deja los de sitio (R/E, POP, NOC, data center); y permite tipos de fuente de datos distintos de `neo4j`.
+  El menú «Alta masiva» pasa a «Importar»; los nodos sin POP ya no se importan a un sitio `SIN-POP` (la vista previa los marca como inválidos). Los POP que ya
+  existen con ese sitio de reserva no se tocan.
+- **Telnet y consola SAFE piden autorización (ADR-111): migración 0047 (`make migrate`).** Tras actualizar, los nodos Telnet y
+  las líneas SAFE **dejan de leerse** hasta que un administrador los autorice (0048 anula además las autorizaciones dadas con 0047; cambiar
+  después la dirección, el puerto, la línea o las credenciales vuelve a pedirla) («CLI › Identidad SSH», sección «Telnet y consola
+  SAFE por autorizar», en lote; o la ficha CLI del nodo). Si había una transición SSH activa, esos nodos pasan a «CLI pendiente
+  de verificar».
+  La migración 0049 agrega la compuerta de envío (`cli_send_gate`, vacía); no cambia datos.
+  La 0050 completa esa protección. **Para volver atrás** desde 0049/0050, bajar las migraciones con los servicios
+  detenidos. La aplicación usa un solo rol de base de datos (dueño de las tablas); separar roles no está previsto.
+- **Identidad SSH de los equipos (auditoría #1, ADR-050; simplificada por ADR-070): migración 0028 (`make migrate`; tabla `ssh_host_key`).** zt-nms **no envía credenciales a un equipo cuya
+  clave SSH no haya aceptado una persona**. Desde ADR-070 la aceptación es la habitual de la primera conexión (**«Confiar y continuar»**), sin teclear huellas. Qué pasa al actualizar:
+  1. El SNMP de todos los nodos sigue igual. El CLI (consola, ítems por comando, LLDP) de los nodos SSH **queda «CLI pendiente de verificar»** hasta que se acepte su clave;
+     LLDP queda pendiente por identidad y se reintenta solo al aceptarla, sin repetir el discovery SNMP.
+  2. **Acepte las claves:** «CLI › Identidad SSH» (o desde el lote importado) muestra, por nodo, nombre, IP, puerto y huella con **«Confiar y continuar»** o **«Cancelar»**; se pueden revisar y aceptar
+     **varios equipos a la vez** y «Leer las claves» trae las de los nodos que todavía no presentaron ninguna (conexión sin autenticar). «CLI › Acceso y credenciales de los nodos» crea o elige
+     la credencial SNMP y la CLI y las aplica a muchos nodos antes de ese paso. La aceptación guarda el usuario y la fecha.
+  3. No hay modo que envíe credenciales sin clave aceptada (la «transición» se retiró, ADR-111). Las huellas de un
+     inventario pueden importarse en lote (CSV `ip_gestion,huella_sha256[,puerto]` o `known_hosts`).
+  4. Si la clave de un equipo **ya aceptado cambia**, la sesión se detiene **antes de autenticar** (no se envía ninguna contraseña), se registra un evento y se abre una alerta (una por nodo y destino SSH);
+     la pantalla de identidad la muestra aparte («Claves que cambiaron») con la huella anterior y la nueva, y un administrador la acepta **nodo por nodo** tras revisarla (nunca en lote). Telnet no tiene identidad que aceptar.
+
+- **0.16.0 (ADR-083/084):** migración **0038** (reglas de traps del operador y sus recepciones); el instalador la aplica solo. Sin
+  módulos ni variables nuevas. Cambian Inicio (un solo panel con tabla de fallas o actividad y el chat), la pantalla de alertas (filtros,
+  historial y páginas) y Monitoreo → Alertas suma «Eventos y reglas de traps». Una regla nace inactiva. Las reglas se probaron con
+  traps sintéticos, no con equipos reales.
+  - **Inicio después del login:** las instalaciones que vienen de 0.14.0–0.15.4 suelen tener `ZTNMS_AI_BRIEFING_ON_LOGIN=true` en
+    `.env` y el instalador lo conserva: tras ingresar se abre el resumen del asistente. Para abrir directamente Inicio, ponga
+    `ZTNMS_AI_BRIEFING_ON_LOGIN=false` y ejecute `docker compose -p zt-nms up -d` en `/opt/zt-nms`.
+  - **Volver a 0.15.4:** 0.15.4 **no arranca** sobre el esquema 0038. Con 0.16.0 todavía instalada, detenga la aplicación, baje la
+    migración (borra las reglas de traps y su cuenta de recepciones; las alarmas ya creadas quedan) y ejecute el instalador del bundle
+    0.15.4, que respalda la base antes de levantar:
+    ```bash
+    cd /opt/zt-nms
+    docker compose -p zt-nms stop zt-api zt-worker zt-poller zt-trapd
+    docker compose -p zt-nms run --rm --no-deps -T --entrypoint python zt-migrate -c \
+      'from alembic import command; from ztnms.core.config import get_settings; from ztnms.core.migrations import alembic_config; command.downgrade(alembic_config(get_settings()), "0037")'
+    cd /ruta/a/zt-nms-0.15.4 && sudo ./install.sh
+    ```
+
+- **0.17.0 (ADR-085):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. En el chat de Inicio, con una
+  alerta elegida, «¿qué pasó?» y «¿qué reviso primero y por qué?» responden qué se observó, qué recomienda la documentación cargada
+  (frases literales con cita que abre la página o sección) y qué falta verificar. Sin documentos pertinentes lo dice y muestra solo la
+  evidencia. Funciona sin modelo; con Ollama configurado, el modelo solo elige y ordena frases citadas. Probado con un documento
+  sintético, no con manuales reales de óptica.
+  - **Volver a 0.16.0:** no hay migración que bajar; ejecute el instalador del bundle 0.16.0, que respalda la base antes de levantar:
+    ```bash
+    cd /ruta/a/zt-nms-0.16.0 && sudo ./install.sh
+    ```
+  - **Desde 0.15.4 directamente** (sin pasar por 0.16.0): el instalador aplica la migración 0038 y valen las notas de 0.16.0,
+    incluido el resumen al ingresar. **Volver a 0.15.4:** los mismos comandos de la nota de 0.16.0, ejecutados con 0.17.0
+    todavía instalada (se borran las reglas de traps y su cuenta de recepciones).
+
+- **0.18.0 (ADR-086/087):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`.
+  - **Traps:** la lista y el detalle explican cada trap con las MIB cargadas al mostrarlo (también los ya guardados). Importe la MIB
+    del fabricante en MIBs → Importar; sin definición exacta se muestra el OID y se dice. Desde un trap se abre la regla que lo vigila.
+  - **Alarmas de regla:** muestran lo que la regla pedía al abrirse y qué recepciones contaron; las abiertas con una versión anterior
+    muestran la regla actual y lo advierten.
+  - **Chat:** con una alarma de trap separa trap, MIB, regla y documentación. «¿Qué reviso primero?» muestra una comprobación con su
+    motivo y fuente y las demás plegadas; «¿y las demás?» las abre. Con Ollama, el modelo solo cambia el orden si la guía da prioridad.
+  - Probado con MIB, traps y guía sintéticos, no con equipos ni manuales reales.
+  - **Volver a 0.17.0:** no hay migración que bajar; ejecute el instalador del bundle 0.17.0, que respalda la base antes de levantar:
+    ```bash
+    cd /ruta/a/zt-nms-0.17.0 && sudo ./install.sh
+    ```
