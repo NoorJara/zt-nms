@@ -191,3 +191,8 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     política de contraseñas a la vista. Todo queda en la auditoría (`user.unlock`, `user.sessions_revoked`, `user.delete`).
   - **Volver a 0.20.3:** las columnas nuevas son opcionales y 0.20.3 las ignora; no hace falta bajar la migración. Ejecute el
     instalador del bundle 0.20.3 encima.
+- **0.21.1 (corrección de traducción):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. Se actualiza
+  desde 0.21.0 como siempre (`install.sh` respalda la base antes de migrar).
+  - **Usuarios:** en la interfaz en inglés los roles salen como «viewer», «operator» y «admin» (antes «lectura» y «operador»), el
+    detalle de un usuario muestra el nombre del rol y el buscador de la lista es más ancho.
+  - **Volver a 0.21.0:** no hay migración que bajar; ejecute el instalador del bundle 0.21.0 encima.

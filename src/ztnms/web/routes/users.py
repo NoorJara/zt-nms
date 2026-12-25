@@ -121,6 +121,7 @@ async def _detail(
         "user_detail.html",
         info,
         target=user,
+        role_label=UserRole(user.role).label,
         roles=list(UserRole),
         sessions=await auth.user_sessions(db, user),
         locked=auth.is_locked(user),

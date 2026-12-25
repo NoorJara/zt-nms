@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 19:02-0300\n"
+"POT-Creation-Date: 2026-12-24 20:34-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3119,6 +3119,21 @@ msgstr ""
 #: src/ztnms/core/pops.py:258
 #, python-format
 msgid "El POP tiene %(n)s nodos: reasígnelos a otro POP antes de borrarlo."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/roles.py:34
+msgid "lectura"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/roles.py:35
+msgid "operador"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/roles.py:36
+msgid "admin"
 msgstr ""
 
 #. runtime
@@ -21233,50 +21248,50 @@ msgid "Administrar respaldos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:170
+#: src/ztnms/web/routes/users.py:171
 #, python-format
 msgid "Usuario %(username)s creado con rol %(value)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:193
+#: src/ztnms/web/routes/users.py:194
 msgid "No puede quitarse su propio rol de admin ni desactivarse."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:216
+#: src/ztnms/web/routes/users.py:217
 #, python-format
 msgid "Usuario %(name)s actualizado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:231
+#: src/ztnms/web/routes/users.py:232
 #, python-format
 msgid "Contraseña temporal generada para %(username)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:271
+#: src/ztnms/web/routes/users.py:272
 msgid "Datos guardados."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:287
+#: src/ztnms/web/routes/users.py:288
 msgid "Cuenta desbloqueada."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:306
+#: src/ztnms/web/routes/users.py:307
 msgid "Sesiones cerradas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:324
+#: src/ztnms/web/routes/users.py:325
 msgid "Marque la confirmación para eliminar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/users.py:343
+#: src/ztnms/web/routes/users.py:344
 #, python-format
 msgid "Usuario %(name)s eliminado."
 msgstr ""

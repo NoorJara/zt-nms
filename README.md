@@ -2,7 +2,7 @@
 
 **Zero-Template Network Monitoring System — Discover. Select. Monitor.**
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.21.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.21.1-blue)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 ![Imagen](https://img.shields.io/badge/imagen-ghcr.io%2Fnoorjara%2Fzt--nms-informational)
 ![Idiomas](https://img.shields.io/badge/interfaz-espa%C3%B1ol%20%7C%20English-lightgrey)
@@ -23,7 +23,7 @@ publicada. Necesita un servidor **Linux x86_64** con **Docker ≥ 24 y docker co
 salida a internet.
 
 ```bash
-VERSION=0.21.0
+VERSION=0.21.1
 sudo docker run --rm --pull always --entrypoint cat ghcr.io/noorjara/zt-nms:$VERSION /opt/ztnms/kit.tar | tar x
 cd zt-nms-$VERSION
 sudo ./install.sh --non-interactive --web-port 8480 --admin-user admin
@@ -77,7 +77,7 @@ sin rehacer lo existente: fuentes de datos externas, importadores desde otros si
 recuperación de documentos (RAG) y detección de anomalías**. Con esos módulos desactivados el producto funciona igual; el
 asistente solo lee datos que el sistema ya guardó y nunca escribe en un equipo.
 
-Estado: versión **v0.21.0** (laboratorio aprobado; lo que depende de datos de una red real sigue pendiente). Hitos y su estado: [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
+Estado: versión **v0.21.1** (laboratorio aprobado; lo que depende de datos de una red real sigue pendiente). Hitos y su estado: [docs/ROADMAP.md](docs/ROADMAP.md). Instalación en un servidor: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Para desarrolladores: empezar (VM de desarrollo)
 ```bash

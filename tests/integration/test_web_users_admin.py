@@ -239,6 +239,8 @@ def test_the_user_pages_are_in_english(client: TestClient, settings: Settings) -
     assert "What each role can do" in page
     assert "Manage users and roles" in page
     assert "Qué puede hacer" not in page
+    assert ">viewer<" in page
+    assert ">lectura<" not in page
     detail = client.get(f"/admin/users/{uid}").text
     assert "Active sessions" in detail
     assert "Delete user" in detail

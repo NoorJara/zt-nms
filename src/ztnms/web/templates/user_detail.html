@@ -8,7 +8,7 @@
 <section class="card">
   <h2>{% trans trimmed %}Datos{% endtrans %}</h2>
   <p class="small muted">
-    {% trans trimmed %}Rol{% endtrans %}: {{ target.role }} · {% if target.active %}{% trans trimmed %}activo{% endtrans %}{% else %}{% trans trimmed %}inactivo{% endtrans %}{% endif %}
+    {% trans trimmed %}Rol{% endtrans %}: {{ role_label }} · {% if target.active %}{% trans trimmed %}activo{% endtrans %}{% else %}{% trans trimmed %}inactivo{% endtrans %}{% endif %}
     {% if locked %} · <strong>{% trans trimmed %}cuenta bloqueada hasta{% endtrans %} {{ target.locked_until.strftime('%H:%M:%S') }} UTC</strong>{% endif %}
     · {% trans trimmed %}último ingreso{% endtrans %}: {{ target.last_login_at.strftime('%Y-%m-%d %H:%M') if target.last_login_at else '—' }}
   </p>

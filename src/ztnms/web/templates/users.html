@@ -26,7 +26,7 @@
 </section>
 <section class="card">
   <form method="get" action="/admin/users" class="row">
-    <label>{% trans trimmed %}Buscar{% endtrans %} <input name="q" value="{{ filter_q }}" placeholder="{{ _("usuario, nombre o correo") }}"></label>
+    <label>{% trans trimmed %}Buscar{% endtrans %} <input name="q" size="30" value="{{ filter_q }}" placeholder="{{ _("usuario, nombre o correo") }}"></label>
     <label>{% trans trimmed %}Rol{% endtrans %}
       <select name="role"><option value="">{% trans trimmed %}Todos{% endtrans %}</option>{% for r in roles %}<option value="{{ r.value }}"{% if r.value == filter_role %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
     </label>

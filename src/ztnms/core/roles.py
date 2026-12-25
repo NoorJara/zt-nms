@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from ztnms.i18n import translate_text
+
 
 class UserRole(StrEnum):
     VIEWER = "viewer"  # "lectura": read-only
@@ -21,8 +23,14 @@ class UserRole(StrEnum):
     @property
     def label(self) -> str:
         """Spanish label for the UI."""
-        return _LABEL[self]
+        return translate_text(_LABEL[self])
 
 
 _RANK = {UserRole.VIEWER: 0, UserRole.OPERATOR: 1, UserRole.ADMIN: 2}
 _LABEL = {UserRole.VIEWER: "lectura", UserRole.OPERATOR: "operador", UserRole.ADMIN: "admin"}
+
+
+def _catalog_only() -> None:  # never called: lets the extractor harvest the role labels
+    translate_text("lectura")
+    translate_text("operador")
+    translate_text("admin")
