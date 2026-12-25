@@ -7,7 +7,7 @@
 {% set section = 'trap-rules' %}{% include "alerting/_tabs.html" %}
 {% if saved %}<p class="alert ok">Guardado.</p>{% endif %}
 {% if rule %}
-<p>Estado: <span class="lv {{ 'lv-ok' if rule.enabled else 'lv-na' }}" id="rule-state">{{ 'activa' if rule.enabled else 'inactiva' }}</span>
+<p>{% trans trimmed %}Estado:{% endtrans %} <span class="lv {{ 'lv-ok' if rule.enabled else 'lv-na' }}" id="rule-state">{{ 'activa' if rule.enabled else 'inactiva' }}</span>
   {% if rule.enabled %}<span class="small muted">{% trans trimmed activated_by=rule.activated_by, m=rule.activated_at.strftime('%Y-%m-%d %H:%M') %}activada por {{ activated_by }} el {{ m }} UTC{% endtrans %}</span>{% endif %}</p>
 {% if can_edit %}
 <div class="rule-actions">
@@ -35,7 +35,7 @@
     <thead><tr><th>{% trans trimmed %}Equipo{% endtrans %}</th><th>{% trans trimmed %}Incidencia{% endtrans %}</th><th>{% trans trimmed %}Coincidencias{% endtrans %}</th><th>{% trans trimmed %}Máximo en la ventana{% endtrans %}</th><th>{% trans trimmed %}Alarmas{% endtrans %}</th></tr></thead>
     <tbody>{% for g in preview.groups %}<tr><td data-label="{{ _("Equipo") }}">{{ g.label }}</td><td data-label="{{ _("Incidencia") }}">{% for k, v in g.values.items() %}{{ k }} = {{ v }}{% if not loop.last %} · {% endif %}{% else %}{% trans trimmed %}por equipo{% endtrans %}{% endfor %}</td><td data-label="{{ _("Coincidencias") }}">{{ g.matches }}</td><td data-label="{{ _("Máximo en la ventana") }}">{{ g.best_in_window }}</td><td data-label="{{ _("Alarmas") }}">{{ g.alarms }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  <p class="small"><strong>Ejemplos:</strong></p>
+  <p class="small"><strong>{% trans trimmed %}Ejemplos:{% endtrans %}</strong></p>
   <ul class="small">{% for e in preview.examples %}<li><a href="/m/alerting/traps/event?id={{ e.id }}&amp;at={{ e.at.isoformat() | urlencode }}">{{ e.at.strftime('%m-%d %H:%M:%S') }} · {{ e.label }}</a></li>{% endfor %}</ul>
   {% endif %}
   <p class="muted small">{% trans trimmed %}La vista previa no crea fallas ni envía avisos.{% endtrans %}</p>

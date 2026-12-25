@@ -213,6 +213,11 @@ def install_jinja(env: Any) -> None:
             rv = Markup(rv)  # noqa: S704 - the message catalog is trusted text
         return rv % _values(context, variables)
 
+    def _literal(value: Any) -> Any:
+        """Text that belongs to the operator (a document, a name): never translated."""
+        return Markup(escape(value))  # noqa: S704 - escaped above
+
+    env.filters["literal"] = _literal
     env.globals.update(gettext=_gettext, ngettext=_ngettext, _=_gettext)
 
 

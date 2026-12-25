@@ -196,3 +196,11 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
   - **Usuarios:** en la interfaz en inglés los roles salen como «viewer», «operator» y «admin» (antes «lectura» y «operador»), el
     detalle de un usuario muestra el nombre del rol y el buscador de la lista es más ancho.
   - **Volver a 0.21.0:** no hay migración que bajar; ejecute el instalador del bundle 0.21.0 encima.
+- **0.21.2 (corrección de traducción):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. Se actualiza
+  desde 0.21.1 como siempre (`install.sh` respalda la base antes de migrar).
+  - **Documentos:** en la interfaz en inglés, el texto de un documento (página abierta y fragmentos de la búsqueda) ya no se traduce
+    palabra por palabra: se muestra tal como se cargó.
+  - **Interfaz en inglés:** la explicación de las reglas de trap («Disparará una alarma… cuando lleguen N veces…»), los operadores y
+    tipos de campo, «Estado:» y «Ejemplos:» de esa pantalla, las frases y fuentes de la entrega de turno y el origen del motor del
+    asistente salen completos en inglés.
+  - **Volver a 0.21.1:** no hay migración que bajar; ejecute el instalador del bundle 0.21.1 encima.

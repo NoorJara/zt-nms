@@ -1,6 +1,6 @@
 [project]
 name = "ztnms"
-version = "0.21.1"
+version = "0.21.2"
 description = "Zero-template network monitoring platform for multi-vendor networks"
 license = "MIT"
 authors = [{ name = "macjara" }]

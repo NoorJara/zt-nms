@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 20:34-0300\n"
+"POT-Creation-Date: 2026-12-24 22:38-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -291,7 +291,7 @@ msgid "Otras"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/alert_query.py:339 src/ztnms/modules/ai/briefing.py:62
+#: src/ztnms/core/alert_query.py:339 src/ztnms/modules/ai/briefing.py:63
 msgid "Reconocida"
 msgstr ""
 
@@ -1132,7 +1132,7 @@ msgid "sin lectura válida aún"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/coverage.py:47 src/ztnms/modules/ai/briefing.py:45
+#: src/ztnms/core/coverage.py:47 src/ztnms/modules/ai/briefing.py:46
 msgid "sin respuesta"
 msgstr ""
 
@@ -3933,11 +3933,6 @@ msgid "Prueba del motor del asistente: %(v1)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/assistant.py:487
-msgid "configuración de la web"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/ai/assistant.py:489
 #, python-format
 msgid "Asistente con modelo: %(name)s:%(model)s (%(origin)s)."
@@ -4315,79 +4310,111 @@ msgid "Registro de la alerta #%(id)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:46
+#: src/ztnms/modules/ai/briefing.py:47
 msgid "con aviso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:48
+#: src/ztnms/modules/ai/briefing.py:49
 msgid "sin estado registrado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:51
+#: src/ztnms/modules/ai/briefing.py:52
 msgid "crítico"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:51
+#: src/ztnms/modules/ai/briefing.py:52
 msgid "críticos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:61
+#: src/ztnms/modules/ai/briefing.py:62
 msgid "Cerrada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:63
+#: src/ztnms/modules/ai/briefing.py:64
 msgid "Subió de severidad"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:64
+#: src/ztnms/modules/ai/briefing.py:65
 msgid "Bajó de severidad"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:81
+#: src/ztnms/modules/ai/briefing.py:74
+msgid "de severidad crítica"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:75
+msgid "de severidad aviso"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:76
+msgid "de severidad informativa"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:78
+msgid "de severidad"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:89
 msgid "Nodos: su rol no tiene permiso para esta fuente."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:90
+#: src/ztnms/modules/ai/briefing.py:98
 msgid "El sitio no tiene nodos."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:90
+#: src/ztnms/modules/ai/briefing.py:98
 msgid "No hay nodos registrados todavía."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:99
+#: src/ztnms/modules/ai/briefing.py:107
 msgid "Ver los nodos sin respuesta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:118
+#: src/ztnms/modules/ai/briefing.py:126
 msgid "No hay alertas abiertas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:142
+#: src/ztnms/modules/ai/briefing.py:144
+#, python-format
+msgid "%(total)s alerta abierta: %(parts)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:146
+#, python-format
+msgid "%(total)s alertas abiertas: %(parts)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:155
 #, python-format
 msgid "Abrir las %(total)s alertas abiertas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:151
+#: src/ztnms/modules/ai/briefing.py:165
 #, python-format
 msgid "Alerta de severidad %(get)s «%(title)s» (%(state)s) · #%(id)s, abierta el %(opened_at)s UTC."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:162
+#: src/ztnms/modules/ai/briefing.py:176
 #, python-format
 msgid ""
 "Se detallan %(len)s de %(total)s alertas abiertas (límite de esta pantalla); el total está en "
@@ -4395,43 +4422,43 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:181
+#: src/ztnms/modules/ai/briefing.py:195
 #, python-format
 msgid "No hay cambios de alarmas registrados en las últimas %(hours)s h."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:195
+#: src/ztnms/modules/ai/briefing.py:209
 #, python-format
 msgid "Cambios de alarmas en las últimas %(hours)s h: %(_counted)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:230
+#: src/ztnms/modules/ai/briefing.py:244
 #, python-format
 msgid "Se listan los %(shown)s cambios más recientes de %(total)s del período."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:249
+#: src/ztnms/modules/ai/briefing.py:263
 #, python-format
 msgid "%(total)s %(word)s en las últimas %(hours)s h: %(counts)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:295
+#: src/ztnms/modules/ai/briefing.py:309
 #, python-format
 msgid "%(metric_name)s: valor %(get)s fuera de lo habitual según %(sum)s de %(ran)s detectores."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:305
+#: src/ztnms/modules/ai/briefing.py:319
 #, python-format
 msgid "Hay %(v1)s series más con desvío; se muestran las 3 primeras."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:340
+#: src/ztnms/modules/ai/briefing.py:354
 msgid "No hay datos suficientes para un resumen de inicio."
 msgstr ""
 
@@ -5533,32 +5560,32 @@ msgid "nombra la severidad «%(severity)s» y la evidencia citada no la tiene"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/home.py:31
+#: src/ztnms/modules/ai/home.py:31 src/ztnms/modules/ai/home.py:315
 msgid "última lectura del ítem"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/home.py:35
+#: src/ztnms/modules/ai/home.py:35 src/ztnms/modules/ai/home.py:302
 msgid "actualización de la alarma"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/home.py:36
+#: src/ztnms/modules/ai/home.py:36 src/ztnms/modules/ai/home.py:304
 msgid "evaluación de lo guardado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/home.py:41
+#: src/ztnms/modules/ai/home.py:41 src/ztnms/modules/ai/home.py:303
 msgid "estado de sondeo del nodo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/home.py:42
+#: src/ztnms/modules/ai/home.py:42 src/ztnms/modules/ai/home.py:307
 msgid "lectura por consola SAFE"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/home.py:43
+#: src/ztnms/modules/ai/home.py:43 src/ztnms/modules/ai/home.py:305
 msgid "intento del diagnóstico"
 msgstr ""
 
@@ -5590,6 +5617,31 @@ msgstr ""
 #. runtime
 #: src/ztnms/modules/ai/home.py:281
 msgid "Análisis con IA desde Inicio"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/home.py:301
+msgid "MIB cargada"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/home.py:311
+msgid "registro de sondeos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/home.py:312
+msgid "regla de trap"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/home.py:313
+msgid "sondeo registrado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/home.py:314
+msgid "trap recibido"
 msgstr ""
 
 #. runtime
@@ -6276,11 +6328,6 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/selfcheck.py:11
-msgid "motor del asistente"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/ai/selfcheck.py:16
 msgid "sin modelo configurado: el asistente responde sin modelo"
 msgstr ""
@@ -6767,6 +6814,30 @@ msgstr ""
 msgid "Resumen de inicio · entrega de turno"
 msgstr ""
 
+#: src/ztnms/modules/ai/templates/briefing.html:4
+msgid "registro de alertas"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/briefing.html:4
+msgid "historial de alarmas"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/briefing.html:4
+msgid "registro de eventos"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/briefing.html:4
+msgid "inventario de nodos"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/briefing.html:4
+msgid "muestras recolectadas"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/briefing.html:4
+msgid "motor del asistente"
+msgstr ""
+
 #: src/ztnms/modules/ai/templates/briefing.html:6
 msgid ""
 "muestra el estado en este momento. Aquí está lo que queda pendiente y lo que cambió en el "
@@ -6915,7 +6986,7 @@ msgid "Ninguna serie"
 msgstr ""
 
 #: src/ztnms/modules/ai/templates/detail.html:27 src/ztnms/modules/ai/templates/detail.html:68
-#: src/ztnms/modules/ai/templates/settings.html:15
+#: src/ztnms/modules/ai/templates/settings.html:16
 msgid "Motor"
 msgstr ""
 
@@ -7318,61 +7389,77 @@ msgid "Configuración guardada."
 msgstr ""
 
 #: src/ztnms/modules/ai/templates/settings.html:10
+msgid "configuración de la web"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/settings.html:10
+msgid "variables de entorno (ZTNMS_AI_*)"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/settings.html:11
 #, python-format
 msgid "Origen actual: %(ztnms_ai_)s"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:10
+#: src/ztnms/modules/ai/templates/settings.html:11
 #, python-format
 msgid "· última prueba: %(fallida)s (%(m)s UTC)"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:20
+#: src/ztnms/modules/ai/templates/settings.html:11
+msgid "correcta"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/settings.html:11
+msgid "fallida"
+msgstr ""
+
+#: src/ztnms/modules/ai/templates/settings.html:21
 msgid "llama3.1:8b · modelo de la API"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:20 src/ztnms/web/templates/_doc_meta_fields.html:5
+#: src/ztnms/modules/ai/templates/settings.html:21 src/ztnms/web/templates/_doc_meta_fields.html:5
 #: src/ztnms/web/templates/documents_search.html:12 src/ztnms/web/templates/inventory/catalog.html:122
 #: src/ztnms/web/templates/inventory/node.html:24
 msgid "Modelo"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:23
+#: src/ztnms/modules/ai/templates/settings.html:24
 msgid "http://host:11434 · https://api.anthropic.com"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:23 src/ztnms/modules/discovery/templates/legacy.html:25
+#: src/ztnms/modules/ai/templates/settings.html:24 src/ztnms/modules/discovery/templates/legacy.html:25
 msgid "Dirección del servidor"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:24
+#: src/ztnms/modules/ai/templates/settings.html:25
 msgid "Credencial de la API (solo servicio externo)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/templates/settings.html:25
+#: src/ztnms/modules/ai/templates/settings.html:26
 #: src/ztnms/modules/cli/templates/_credential_form.html:8
 #: src/ztnms/modules/cli/templates/_credential_form.html:9
 msgid "(sin cambios)"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:28
+#: src/ztnms/modules/ai/templates/settings.html:29
 msgid ""
 "Entiendo que, con un servicio externo, el texto de la evidencia consultada (nombres de nodos, IP,"
 " estados, métricas) sale de esta instalación hacia ese servicio."
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:29
+#: src/ztnms/modules/ai/templates/settings.html:30
 msgid ""
 "La credencial se guarda cifrada y no se vuelve a mostrar; con otro servidor hay que escribirla de"
 " nuevo. Guardar no contacta a nadie: use «Probar» para comprobarla."
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:30
+#: src/ztnms/modules/ai/templates/settings.html:31
 msgid "Volver al asistente"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:30 src/ztnms/modules/cli/templates/consoles.html:27
+#: src/ztnms/modules/ai/templates/settings.html:31 src/ztnms/modules/cli/templates/consoles.html:27
 #: src/ztnms/modules/cli/templates/credentials.html:25 src/ztnms/modules/cli/templates/node.html:104
 #: src/ztnms/modules/cli/templates/node.html:172 src/ztnms/modules/datasources/templates/form.html:32
 #: src/ztnms/web/templates/account_password.html:14 src/ztnms/web/templates/account_password.html:25
@@ -7382,7 +7469,7 @@ msgstr ""
 msgid "Guardar"
 msgstr ""
 
-#: src/ztnms/modules/ai/templates/settings.html:35
+#: src/ztnms/modules/ai/templates/settings.html:36
 msgid "Probar el motor guardado"
 msgstr ""
 
@@ -10218,6 +10305,10 @@ msgstr ""
 msgid "Nueva regla de trap"
 msgstr ""
 
+#: src/ztnms/modules/alerting/templates/trap_rule_edit.html:10
+msgid "Estado:"
+msgstr ""
+
 #: src/ztnms/modules/alerting/templates/trap_rule_edit.html:11
 #, python-format
 msgid "activada por %(activated_by)s el %(m)s UTC"
@@ -10298,6 +10389,10 @@ msgstr ""
 
 #: src/ztnms/modules/alerting/templates/trap_rule_edit.html:36
 msgid "por equipo"
+msgstr ""
+
+#: src/ztnms/modules/alerting/templates/trap_rule_edit.html:38
+msgid "Ejemplos:"
 msgstr ""
 
 #: src/ztnms/modules/alerting/templates/trap_rule_edit.html:41
@@ -10598,205 +10693,227 @@ msgid "Regla de trap «%(name)s» borrada (sus alarmas se conservan)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:24
+#: src/ztnms/modules/alerting/trap_rules.py:26
 msgid "número"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:24
+#: src/ztnms/modules/alerting/trap_rules.py:26
 msgid "dirección MAC"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:32
+#: src/ztnms/modules/alerting/trap_rules.py:34 src/ztnms/modules/alerting/trap_rules.py:534
 msgid "mayor o igual que"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:33
+#: src/ztnms/modules/alerting/trap_rules.py:35 src/ztnms/modules/alerting/trap_rules.py:536
 msgid "menor o igual que"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:34
+#: src/ztnms/modules/alerting/trap_rules.py:36 src/ztnms/modules/alerting/trap_rules.py:538
 msgid "empieza por"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:34
+#: src/ztnms/modules/alerting/trap_rules.py:36 src/ztnms/modules/alerting/trap_rules.py:539
 msgid "está presente"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:52 src/ztnms/modules/alerting/trap_rules.py:85
-#: src/ztnms/modules/alerting/trap_rules.py:104
+#: src/ztnms/modules/alerting/trap_rules.py:54 src/ztnms/modules/alerting/trap_rules.py:87
+#: src/ztnms/modules/alerting/trap_rules.py:106
 msgid "el OID debe ser numérico (1.3.6.1…)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:59
+#: src/ztnms/modules/alerting/trap_rules.py:61
 #, python-format
 msgid "«%(get)s» no sirve para un dato de tipo %(kinds)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:64
+#: src/ztnms/modules/alerting/trap_rules.py:66
 #, python-format
 msgid "falta el valor de la condición sobre %(oid)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:66
+#: src/ztnms/modules/alerting/trap_rules.py:68
 #, python-format
 msgid "«%(value)s» no es un número"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:68
+#: src/ztnms/modules/alerting/trap_rules.py:70
 #, python-format
 msgid "«%(value)s» no es una dirección MAC"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:128
+#: src/ztnms/modules/alerting/trap_rules.py:130
 msgid "el OID de recuperación debe ser numérico"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:134
+#: src/ztnms/modules/alerting/trap_rules.py:136
 msgid "elija el sitio o el equipo del alcance"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:136
+#: src/ztnms/modules/alerting/trap_rules.py:138
 msgid "«N ocurrencias» pide N de 2 o más"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:138
+#: src/ztnms/modules/alerting/trap_rules.py:140
 msgid "indique el campo numérico y el umbral"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:348
+#: src/ztnms/modules/alerting/trap_rules.py:350
 msgid "Hay traps del tipo, pero les faltan campos requeridos: ninguno cuenta."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:350
+#: src/ztnms/modules/alerting/trap_rules.py:352
 msgid "Hay coincidencias, pero ningún valor cruza el umbral."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:351
+#: src/ztnms/modules/alerting/trap_rules.py:353
 msgid "Ningún trap guardado coincide con la regla."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:353
+#: src/ztnms/modules/alerting/trap_rules.py:355
 msgid "Hay coincidencias, pero no alcanzan el umbral: no se habría generado alarma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:354
+#: src/ztnms/modules/alerting/trap_rules.py:356
 #, python-format
 msgid "Se habrían generado %(alarms)s alarma(s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:375
+#: src/ztnms/modules/alerting/trap_rules.py:377
 msgid "campo del umbral"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:425
+#: src/ztnms/modules/alerting/trap_rules.py:427
 msgid " del mismo equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:427
+#: src/ztnms/modules/alerting/trap_rules.py:429
 #, python-format
 msgid "La abrió la regla «%(name)s»; su definición ya no está disponible."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:430
+#: src/ztnms/modules/alerting/trap_rules.py:432
 #, python-format
 msgid "La regla «%(name)s» pide %(asked)s traps %(trap_oid)s en %(span)s%(who)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:436
+#: src/ztnms/modules/alerting/trap_rules.py:438
 #, python-format
 msgid "La regla «%(name)s» pide un trap %(trap_oid)s%(who)s con %(t)s %(op_words)s %(t2)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:440
+#: src/ztnms/modules/alerting/trap_rules.py:442
 #, python-format
 msgid "La regla «%(name)s» pide una sola recepción del trap %(trap_oid)s%(who)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:448
+#: src/ztnms/modules/alerting/trap_rules.py:450
 #, python-format
 msgid " Se abrió con %(counted)s recepciones entre %(first)s y %(last)s UTC del %(first2)s (%(took)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:452
+#: src/ztnms/modules/alerting/trap_rules.py:454
 #, python-format
 msgid " Se abrió con la recepción de las %(first)s UTC del %(first2)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:455
+#: src/ztnms/modules/alerting/trap_rules.py:457
 msgid "se sumó 1 más"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:455
+#: src/ztnms/modules/alerting/trap_rules.py:457
 #, python-format
 msgid "se sumaron %(later)s más"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:456
+#: src/ztnms/modules/alerting/trap_rules.py:458
 #, python-format
 msgid " Después %(added)s: %(total)s en total en la misma alarma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:463
-msgid "el sitio elegido"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:464
-msgid "el equipo elegido"
+#: src/ztnms/modules/alerting/trap_rules.py:468
+msgid "cualquier equipo"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/alerting/trap_rules.py:469
-#, python-format
-msgid "llegue una vez con %(oid)s %(op_words)s %(value)s"
+msgid "el sitio elegido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:471
-msgid "llegue una sola vez"
+#: src/ztnms/modules/alerting/trap_rules.py:470
+msgid "el equipo elegido"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:474
+#, python-format
+msgid "lleguen %(n)s veces en %(span)s"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/alerting/trap_rules.py:477
 #, python-format
+msgid "llegue una vez con %(oid)s %(op)s %(value)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:481
+msgid "llegue una sola vez"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:484
+#, python-format
+msgid "y cumplan: %(conditions)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:489
+msgid "equipo"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:492
+#, python-format
 msgid ""
-"Disparará una alarma %(severity_words)s «%(name)s» cuando %(when)s traps %(trap_oid)s desde "
+"Disparará una alarma %(severity)s «%(name)s» cuando %(when)s traps %(oid)s desde "
 "%(where)s%(only)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:479
+#: src/ztnms/modules/alerting/trap_rules.py:504
 #, python-format
 msgid ""
 "Cada incidencia se identifica por %(keys)s: las repeticiones actualizan su alarma abierta y otra "
@@ -10804,25 +10921,57 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:483
+#: src/ztnms/modules/alerting/trap_rules.py:510
 msgid "Un trap al que le falte alguno de esos campos no cuenta y se informa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:487
+#: src/ztnms/modules/alerting/trap_rules.py:515
 #, python-format
-msgid "Se cierra sola al recibir el trap %(recovery_oid)s"
+msgid ""
+"Se cierra sola al recibir el trap %(oid)s%(back)s para el mismo %(keys)s, o a mano. El silencio "
+"no la cierra."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:489
+#: src/ztnms/modules/alerting/trap_rules.py:520
 #, python-format
-msgid " para el mismo %(keys)s, o a mano. El silencio no la cierra."
+msgid "con %(conditions)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:492
+#: src/ztnms/modules/alerting/trap_rules.py:525
 msgid "Se cierra solo a mano: el silencio no demuestra que se haya recuperado."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:530
+msgid "texto"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:531
+msgid "igual a"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:532
+msgid "distinto de"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:537
+msgid "contiene"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:541
+msgid "de aviso"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:542
+msgid "informativa"
 msgstr ""
 
 #. runtime
@@ -20572,6 +20721,11 @@ msgstr ""
 #. runtime
 #: src/ztnms/modules/validators/service.py:400
 msgid "acceso SNMP sin configurar"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/validators/service.py:402
+msgid "Fallida"
 msgstr ""
 
 #. runtime

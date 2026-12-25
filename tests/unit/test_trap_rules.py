@@ -104,3 +104,18 @@ def test_the_rule_is_explained_in_plain_words() -> None:
     assert "3 veces en 5 min" in text
     assert "equipo + VLAN + MAC" in text
     assert "el silencio no demuestra" in text
+
+
+def test_the_rule_explanation_is_fully_english_in_english() -> None:
+    from ztnms import i18n
+
+    token = i18n.set_language("en")
+    try:
+        text = " ".join(logic.describe(rule(recovery_oid=f"{BASE}.0.2")))
+    finally:
+        i18n.reset_language(token)
+    assert "it arrives 3 times in 5 min" in text
+    assert "device + VLAN + MAC" in text
+    assert "It closes on its own when trap" in text
+    for spanish in ("lleguen", "equipo", "se cierra", "alarma", "cuando", "desde"):
+        assert spanish not in text.lower(), spanish

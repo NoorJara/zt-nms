@@ -16,6 +16,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ztnms.i18n import translate_text as _t
+
 OID = re.compile(r"[0-2](?:\.(?:0|[1-9]\d{0,9})){1,63}\Z")
 # the ASN.1 types the receiver records for numbers
 NUMBER_TYPES = frozenset(
@@ -408,7 +410,7 @@ def span(seconds: int) -> str:
 
 def condition_words(condition: Condition) -> str:
     tail = "" if condition.op == "exists" else f" {condition.value}"
-    return f"{condition.oid} {OP_WORDS[condition.op]}{tail}"
+    return f"{condition.oid} {_t(OP_WORDS[condition.op])}{tail}"
 
 
 def why_words(
@@ -460,34 +462,81 @@ def why_words(
 def describe(rule: Rule, scope: str = "") -> list[str]:
     """In plain words: what fires the rule, how events are grouped and how it closes."""
     d = rule.definition
-    where = scope or {"global": "cualquier equipo", "site": "el sitio elegido",
-                      "node": "el equipo elegido"}[d.scope_kind]  # fmt: skip
+    where = (
+        scope
+        or {
+            "global": _t("cualquier equipo"),
+            "site": _t("el sitio elegido"),
+            "node": _t("el equipo elegido"),
+        }[d.scope_kind]
+    )
     if d.mode == "count":
-        when = f"lleguen {d.count} veces en {span(d.window_s)}"
+        when = _t("lleguen %(n)s veces en %(span)s") % {"n": d.count, "span": span(d.window_s)}
     elif d.mode == "value" and d.threshold is not None:
         t = d.threshold
-        when = f"llegue una vez con {t.oid} {OP_WORDS[t.op]} {t.value:g}"
+        when = _t("llegue una vez con %(oid)s %(op)s %(value)s") % {
+            "oid": t.oid, "op": _t(OP_WORDS[t.op]), "value": f"{t.value:g}",
+        }  # fmt: skip
     else:
-        when = "llegue una sola vez"
+        when = _t("llegue una sola vez")
     only = (
-        " y cumplan: " + "; ".join(condition_words(c) for c in d.conditions) if d.conditions else ""
+        " "
+        + _t("y cumplan: %(conditions)s")
+        % {"conditions": "; ".join(condition_words(c) for c in d.conditions)}
+        if d.conditions
+        else ""
     )
-    keys = " + ".join(["equipo", *[k.name for k in d.group_by]])
+    keys = " + ".join([_t("equipo"), *[k.name for k in d.group_by]])
     out = [
-        f"Disparará una alarma {SEVERITY_WORDS[rule.severity]} «{rule.name}» cuando {when} traps "
-        f"{rule.trap_oid} desde {where}{only}.",
-        f"Cada incidencia se identifica por {keys}: las repeticiones actualizan su alarma abierta "
-        "y otra combinación abre una alarma distinta.",
+        _t(
+            "Disparará una alarma %(severity)s «%(name)s» cuando %(when)s traps %(oid)s "
+            "desde %(where)s%(only)s."
+        )
+        % {
+            "severity": _t(SEVERITY_WORDS[rule.severity]),
+            "name": rule.name,
+            "when": when,
+            "oid": rule.trap_oid,
+            "where": where,
+            "only": only,
+        },
+        _t(
+            "Cada incidencia se identifica por %(keys)s: las repeticiones actualizan su alarma "
+            "abierta y otra combinación abre una alarma distinta."
+        )
+        % {"keys": keys},
     ]
     if d.group_by:
-        out.append("Un trap al que le falte alguno de esos campos no cuenta y se informa.")
+        out.append(_t("Un trap al que le falte alguno de esos campos no cuenta y se informa."))
     if d.recovery_oid:
         back = "; ".join(condition_words(c) for c in d.recovery_conditions)
         out.append(
-            f"Se cierra sola al recibir el trap {d.recovery_oid}"
-            + (f" con {back}" if back else "")
-            + f" para el mismo {keys}, o a mano. El silencio no la cierra."
+            _t(
+                "Se cierra sola al recibir el trap %(oid)s%(back)s para el mismo %(keys)s, "
+                "o a mano. El silencio no la cierra."
+            )
+            % {
+                "oid": d.recovery_oid,
+                "back": " " + _t("con %(conditions)s") % {"conditions": back} if back else "",
+                "keys": keys,
+            }
         )
     else:
-        out.append("Se cierra solo a mano: el silencio no demuestra que se haya recuperado.")
+        out.append(_t("Se cierra solo a mano: el silencio no demuestra que se haya recuperado."))
     return out
+
+
+def _catalog_only() -> None:  # never called: lets the extractor harvest these words
+    _t("texto")
+    _t("igual a")
+    _t("distinto de")
+    _t("mayor que")
+    _t("mayor o igual que")
+    _t("menor que")
+    _t("menor o igual que")
+    _t("contiene")
+    _t("empieza por")
+    _t("está presente")
+    _t("crítica")
+    _t("de aviso")
+    _t("informativa")

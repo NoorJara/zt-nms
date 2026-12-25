@@ -173,3 +173,19 @@ def test_built_summaries_and_chat_json_are_translated() -> None:
         assert done["n"] == 3
     finally:
         i18n.reset_language(token)
+
+
+def test_operator_text_is_not_translated_by_the_literal_filter() -> None:
+    """A document's own words must stay as written even when they equal a catalog entry."""
+    from jinja2 import Environment
+
+    env = Environment(autoescape=True, finalize=i18n.finalize)
+    i18n.install_jinja(env)
+    token = i18n.set_language("en")
+    try:
+        plain = env.from_string("{{ t }}").render(t="Potencia")
+        literal = env.from_string("{{ t|literal }}").render(t="Potencia <b>")
+    finally:
+        i18n.reset_language(token)
+    assert plain == "Power"
+    assert literal == "Potencia &lt;b&gt;"

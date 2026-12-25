@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{% trans trimmed %}Resumen de inicio · entrega de turno{% endtrans %}{% endblock %}
 {% block content %}
-{% set sources = {'alert': 'registro de alertas', 'alert_event': 'historial de alarmas', 'event': 'registro de eventos', 'node': 'inventario de nodos', 'sample': 'muestras recolectadas', 'ai_backend_config': 'motor del asistente'} %}
+{% set sources = {'alert': _('registro de alertas'), 'alert_event': _('historial de alarmas'), 'event': _('registro de eventos'), 'node': _('inventario de nodos'), 'sample': _('muestras recolectadas'), 'ai_backend_config': _('motor del asistente')} %}
 <h1>{% trans trimmed %}Resumen de inicio · entrega de turno{% endtrans %}</h1>
 <p class="muted"><a href="/">{% trans trimmed %}Inicio{% endtrans %}</a> {% trans trimmed %}muestra el estado en este momento. Aquí está lo que queda pendiente y lo que cambió en el período, con datos que zt-nms ya guardó, sin modelo.{% endtrans %}</p>
 <nav class="tabs" id="briefing-period" aria-label="{{ _("Período") }}">

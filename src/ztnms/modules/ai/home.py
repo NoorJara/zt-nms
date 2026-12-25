@@ -295,3 +295,21 @@ async def analyze_alert(request: Request, db: DB, info: Reader, body: AnalyzeAsk
         "alert_id": body.alert_id,
         "analysis": report.scope["analysis"],
     }
+
+
+def _catalog_only() -> None:  # never called: lets the extractor harvest the source labels
+    i18n.translate_text("MIB cargada")
+    i18n.translate_text("actualización de la alarma")
+    i18n.translate_text("estado de sondeo del nodo")
+    i18n.translate_text("evaluación de lo guardado")
+    i18n.translate_text("intento del diagnóstico")
+    i18n.translate_text("inventario de nodos")
+    i18n.translate_text("lectura por consola SAFE")
+    i18n.translate_text("muestras recolectadas")
+    i18n.translate_text("registro de alertas")
+    i18n.translate_text("registro de eventos")
+    i18n.translate_text("registro de sondeos")
+    i18n.translate_text("regla de trap")
+    i18n.translate_text("sondeo registrado")
+    i18n.translate_text("trap recibido")
+    i18n.translate_text("última lectura del ítem")

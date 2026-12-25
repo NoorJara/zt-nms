@@ -19,6 +19,7 @@ from sqlalchemy import case, func, or_, select, text
 from ztnms.core import alert_closure
 from ztnms.core.models import Alert, CatalogItem, Event, MonitoredItem, Node
 from ztnms.core.roles import UserRole
+from ztnms.i18n import translate_text as _t
 from ztnms.modules.ai import safety, tools
 from ztnms.modules.ai.alerts_view import SEVERITY_ES, STATE_ES
 from ztnms.modules.ai.model import (
@@ -67,7 +68,14 @@ CHANGE_WORDS = {
 
 
 def _severity_count(n: int, severity: str) -> str:
-    return f"{n} de severidad {severity}"
+    # Whole phrases per severity (a generic "%(n)s de severidad %(s)s" would also match the
+    # sentence of every alert line).
+    phrase = {
+        "crítica": _t("de severidad crítica"),
+        "aviso": _t("de severidad aviso"),
+        "informativa": _t("de severidad informativa"),
+    }.get(severity)
+    return f"{n} {phrase}" if phrase else f"{n} {_t('de severidad')} {severity}"
 
 
 def _counted(counts: dict[str, int], words: dict[str, tuple[str, str]]) -> str:
@@ -133,13 +141,19 @@ async def _alerts(ctx: tools.Ctx, report: Report, site_id: int | None = None) ->
     )
     parts = ", ".join(_severity_count(n, SEVERITY_ES.get(s, s)) for s, n in ordered)
     said = (
-        f"{total} alerta abierta: {parts}." if total == 1 else f"{total} alertas abiertas: {parts}."
-    )
+        _t("%(total)s alerta abierta: %(parts)s.")
+        if total == 1
+        else _t("%(total)s alertas abiertas: %(parts)s.")
+    ) % {"total": total, "parts": parts}
     newest = max(a.last_seen_at for a in rows)
     e = ctx.ev("briefing", OBSERVED, said, "alert", newest, href="/m/alerting/")
     report.evidence.append(e)
     report.claims.append(Claim(said, OBSERVED, PROBABLE, (e.id,)))
-    label = "Abrir la alerta" if total == 1 else f"Abrir las {total} alertas abiertas"
+    label = (
+        _t("Abrir la alerta")
+        if total == 1
+        else _t("Abrir las %(total)s alertas abiertas") % {"total": total}
+    )
     report.checks.append(Check(label, "/m/alerting/"))
     for a in rows:
         state = STATE_ES.get(a.state, a.state)

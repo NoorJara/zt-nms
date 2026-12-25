@@ -7,7 +7,8 @@
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
 {% if saved %}<p class="alert ok" role="status">{% trans trimmed %}Configuración guardada.{% endtrans %}</p>{% endif %}
 {% if test %}<p class="alert {{ 'ok' if test.ok else 'error' }}" role="status" id="ai-test-result">{{ test.message }}</p>{% endif %}
-<p class="muted small" id="ai-origin">{% trans trimmed ztnms_ai_='configuración de la web' if row else 'variables de entorno (ZTNMS_AI_*)' %}Origen actual: {{ ztnms_ai_ }}{% endtrans %}{% if row and row.last_test_at %} {% trans trimmed fallida='correcta' if row.last_test_ok else 'fallida', m=row.last_test_at.strftime('%Y-%m-%d %H:%M') %}· última prueba: {{ fallida }} ({{ m }} UTC){% endtrans %}{% endif %}.</p>
+{% set ai_origin = _("configuración de la web") if row else _("variables de entorno (ZTNMS_AI_*)") %}
+<p class="muted small" id="ai-origin">{% trans trimmed ztnms_ai_=ai_origin %}Origen actual: {{ ztnms_ai_ }}{% endtrans %}{% if row and row.last_test_at %} {% trans trimmed fallida=(_("correcta") if row.last_test_ok else _("fallida")), m=row.last_test_at.strftime('%Y-%m-%d %H:%M') %}· última prueba: {{ fallida }} ({{ m }} UTC){% endtrans %}{% endif %}.</p>
 <section class="card">
   <form method="post" action="/m/ai/settings" class="form" autocomplete="off">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">

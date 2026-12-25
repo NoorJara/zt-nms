@@ -12,5 +12,5 @@
   {% if page.ocr %} {% trans trimmed %}· <span class="status">texto obtenido con OCR</span>{% endtrans %}{% endif %}</p>
 {% if page.title %}<p><strong>{{ page.title }}</strong></p>{% endif %}
 {% if doc.filename.lower().endswith('.pdf') %}<p class="small"><a href="/documents/{{ doc.id }}/view#page={{ page.page_no }}" target="_blank" rel="noopener">{% trans trimmed %}Abrir el PDF en esta página{% endtrans %}</a></p>{% endif %}
-<section class="card"><pre class="desc">{% if marked %}{% set segs = marked %}{% include "_segments.html" %}{% else %}{{ page.text }}{% endif %}</pre></section>
+<section class="card"><pre class="desc">{% if marked %}{% set segs = marked %}{% include "_segments.html" %}{% else %}{{ page.text|literal }}{% endif %}</pre></section>
 {% endblock %}
