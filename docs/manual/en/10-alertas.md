@@ -42,7 +42,7 @@ probable cause, what to check first, evidence for and against, missing data, the
 distinguishes what was observed from what is recorded on the map and does not declare a cause the evidence does not support.
 zt-nms writes it with rules, without a language model.
 
-![Report for the alarm of a node without management](../../capturas/consola-safe/informe-alarma.png)
+![Report for the alarm of a node without management](../../capturas/consola-safe/informe-alarma-en.png)
 *Figure 3. Transport and evidence report.*
 
 ## Metric rules

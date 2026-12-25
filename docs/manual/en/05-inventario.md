@@ -34,7 +34,7 @@ the node and launches its discovery.
 ![Node creation](../../capturas/demo-presentacion/agregar-nodo-en.png)
 *Figure 1. Creation form.*
 
-![Creation with the SAFE console section](../../capturas/consola-safe/agregar-nodo.png)
+![Creation with the SAFE console section](../../capturas/consola-safe/agregar-nodo-en.png)
 *Figure 2. The «SAFE console» section of the creation form, collapsed by default.*
 
 ## The node list
@@ -65,7 +65,7 @@ that context).
 
 | With a console line | Without a console |
 |---|---|
-| ![With console](../../capturas/consola-safe/ficha-nodo-consola-asignada.png) | ![Without console](../../capturas/consola-safe/ficha-nodo-sin-consola.png) |
+| ![With console](../../capturas/consola-safe/ficha-nodo-consola-asignada-en.png) | ![Without console](../../capturas/consola-safe/ficha-nodo-sin-consola-en.png) |
 
 *Figure 5. The line's identity shows as "pending verification" until an administrator confirms it.*
 

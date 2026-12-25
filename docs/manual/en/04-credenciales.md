@@ -50,7 +50,7 @@ The SAFE console lets you **read** a device through its serial port when its usu
 you register console servers and, for each line, the device expected at the prompt and whether it matches its `sysName`; identity is
 verified **before** sending commands. Saving a node with a console **does not open sessions**.
 
-![SAFE consoles](../../capturas/consola-safe/credenciales-consolas-safe.png)
+![SAFE consoles](../../capturas/consola-safe/credenciales-consolas-safe-en.png)
 *Figure 2. Console servers, assigned lines and identity verification.*
 
 ## Expected result
