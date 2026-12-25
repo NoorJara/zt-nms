@@ -25,7 +25,7 @@ sub-tabs: **Received traps**, **Trap rules** and **L2 loop correlation**.
 Each trap is shown with its meaning according to the loaded MIBs (import the vendor's in **Operations → MIBs**). Without an exact
 definition, the OID is shown and it says it could not be resolved. From a trap you can open the rule that watches it.
 
-![A trap already interpreted](../../capturas/tuning/trap-interpretado.png)
+![A trap already interpreted](../../capturas/tuning/trap-interpretado-en.png)
 *Figure 2. A trap with its explanation according to the MIB.*
 
 ## Trap rules

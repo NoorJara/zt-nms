@@ -50,7 +50,7 @@ zt-nms writes it with rules, without a language model.
 **Metric rules** defines thresholds per rule; the editor has a **preview**. Factory values come from a rules file (CPU, memory,
 temperature, interface down, errors, optical power…) and can be adjusted per batch or per node.
 
-![Rule editor with preview](../../capturas/ronda-3/regla-editor-vista-previa.png)
+![Rule editor with preview](../../capturas/ronda-3/regla-editor-vista-previa-en.png)
 *Figure 4. Metric rule editor with preview.*
 
 ## Alarm life cycle
