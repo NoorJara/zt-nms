@@ -44,7 +44,7 @@ possible layer-2 loop. A MAC flapping trap **alone does not prove a loop**: the 
 
 | Opens by trap | Closes by poll |
 |---|---|
-| ![](../../capturas/ciclo-alarmas/8-trap-abre.png) | ![](../../capturas/ciclo-alarmas/9-trap-cerrada.png) |
+| ![](../../capturas/ciclo-alarmas/8-trap-abre-en.png) | ![](../../capturas/ciclo-alarmas/9-trap-cerrada-en.png) |
 
 ## Expected result
 

@@ -60,7 +60,7 @@ is deactivated it closes without recovery. The gallery in `docs/capturas/ciclo-a
 
 | 1 · opens | 2 · worsens | 3 · improves | 7 · recovers |
 |---|---|---|---|
-| ![](../../capturas/ciclo-alarmas/1-abre.png) | ![](../../capturas/ciclo-alarmas/2-empeora.png) | ![](../../capturas/ciclo-alarmas/3-mejora.png) | ![](../../capturas/ciclo-alarmas/7-se-recupera.png) |
+| ![](../../capturas/ciclo-alarmas/1-abre-en.png) | ![](../../capturas/ciclo-alarmas/2-empeora-en.png) | ![](../../capturas/ciclo-alarmas/3-mejora-en.png) | ![](../../capturas/ciclo-alarmas/7-se-recupera-en.png) |
 
 ## Expected result
 

@@ -204,3 +204,10 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     tipos de campo, «Estado:» y «Ejemplos:» de esa pantalla, las frases y fuentes de la entrega de turno y el origen del motor del
     asistente salen completos en inglés.
   - **Volver a 0.21.1:** no hay migración que bajar; ejecute el instalador del bundle 0.21.1 encima.
+- **0.21.3 (corrección de traducción):** sin migraciones, módulos ni variables nuevas; el instalador conserva el `.env`. Se actualiza
+  desde 0.21.2 como siempre (`install.sh` respalda la base antes de migrar).
+  - **Interfaz en inglés:** el informe de transporte y evidencia de una alarma de nodo sin gestión («Tramo probable», la última
+    observación de cada puerto, la respuesta de la consola SAFE, los chequeos y el mapa) y el resumen de cada alarma («Qué», «Tendencia»,
+    «Alarma abierta (hace N s)…», la regla que la abrió, la última lectura, los sondeos) salen en inglés; un texto de varias frases con
+    una conocida y otra no ya no se traduce por una palabra suelta («este node»).
+  - **Volver a 0.21.2:** no hay migración que bajar; ejecute el instalador del bundle 0.21.2 encima.
