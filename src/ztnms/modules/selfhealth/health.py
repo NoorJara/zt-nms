@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core import coverage
 from ztnms.core.config import Settings
+from ztnms.i18n import translate_text as _t
 from ztnms.modules.selfhealth import metrics, work
 
 UNREACHABLE_SPIKE = 10  # nodes unreachable at once
@@ -169,10 +170,13 @@ def quiet_receiver(m: dict[str, float]) -> str | None:
     if receiver_problem(m) or not m or m.get("starting") or silent <= TRAPD_SILENT_S:
         return None
     # a receiver of an older version does not say whether it listens: not claimed
-    up = "está escuchando" if m.get("listening", -1) == 1 else "reporta"
-    said = f"El receptor {up}. Sin traps hace {silent / 60:.0f} min."
+    up = _t("está escuchando") if m.get("listening", -1) == 1 else _t("reporta")
+    said = _t("El receptor %(up)s. Sin traps hace %(m)s min.") % {
+        "up": up,
+        "m": f"{silent / 60:.0f}",
+    }
     if m.get("expected_sources", 0) == 0:
-        said += " Ningún nodo tiene un perfil SNMP marcado «para traps»."
+        said += _t(" Ningún nodo tiene un perfil SNMP marcado «para traps».")
     return said
 
 
@@ -292,3 +296,8 @@ async def report(db: AsyncSession, settings: Settings) -> dict[str, Any]:
         "coverage": cov,
         "collection": decided.public() if decided else None,
     }
+
+
+def _catalog_only() -> None:  # never called: the extractor harvests the words built above
+    _t("está escuchando")
+    _t("reporta")

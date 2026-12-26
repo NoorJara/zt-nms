@@ -189,3 +189,67 @@ def test_operator_text_is_not_translated_by_the_literal_filter() -> None:
         i18n.reset_language(token)
     assert plain == "Power"
     assert literal == "Potencia &lt;b&gt;"
+
+
+def test_alarm_summary_and_correlation_report_lines_are_translated() -> None:
+    from ztnms.i18n import translate_text
+
+    expected = {
+        "Qué": "What",
+        "Tendencia": "Trend",
+        "Potencia fuera de los límites del transceptor (alarm-low) en N1 (198.18.0.1), "
+        "interfaz Gi0/1.": "Transceiver power outside limits (alarm-low) on N1 (198.18.0.1), "
+        "interface Gi0/1.",
+        "Alarma abierta (hace 14 s), pendiente, sin responsable.": "Alarm open (14 s ago), "
+        "pending, no owner.",
+        "Tramo probable: A ↔ B.": "Probable segment: A ↔ B.",
+        "No respondió ninguna vía; estado actual del equipo desconocido. Consola SAFE: La línea "
+        "de consola no está confirmada: un administrador debe confirmar en la ficha CLI que va a "
+        "este nodo antes de enviarle la credencial.": "No route responded; the device's current "
+        "status is unknown. SAFE console: The console line is not confirmed: an administrator "
+        "must confirm on the CLI detail page that it goes to this node before the credential is "
+        "sent to it.",
+    }
+    token = i18n.set_language("en")
+    try:
+        for spanish, english in expected.items():
+            assert translate_text(spanish) == english
+        assert translate_text("hace 14 s") == "14 s ago"
+    finally:
+        i18n.reset_language(token)
+
+
+def test_stored_node_diagnosis_texts_are_translated() -> None:
+    from ztnms.i18n import translate_text
+
+    spanish = (
+        "2026-12-02 04:54:35 UTC · No se pudo comprobar el estado actual de N1: ninguna vía "
+        "respondió. Estado actual del nodo: desconocido. Intentos: ICMP: sin respuesta (tiempo "
+        "agotado); SSH en la IP de gestión: autenticación rechazada; consola SAFE: sin consola "
+        "asignada."
+    )
+    token = i18n.set_language("en")
+    try:
+        said = translate_text(spanish)
+    finally:
+        i18n.reset_language(token)
+    assert said == (
+        "2026-12-02 04:54:35 UTC · Could not check the current status of N1: no route "
+        "responded. Current state of the node: unknown. Attempts: ICMP: no response (timed "
+        "out); SSH on the management IP: authentication rejected; SAFE console: no console "
+        "assigned."
+    )
+
+
+def test_a_text_with_an_english_sentence_and_a_spanish_one_is_translated() -> None:
+    from ztnms.i18n import translate_text
+
+    token = i18n.set_language("en")
+    try:
+        said = translate_text(
+            "Received power -22 dBm, 2026-12-26 00:29:33 UTC (9 s ago). En el mismo puerto: "
+            "transmitted power 2.1 dBm (2026-12-26 00:25:29 UTC)."
+        )
+    finally:
+        i18n.reset_language(token)
+    assert "On the same port: transmitted power" in said

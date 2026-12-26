@@ -124,7 +124,7 @@
     {% if role == 'admin' %} · <a href="/inventory/policies/node/{{ node.id }}#horarios">{% trans trimmed %}Editar horarios e intervalos{% endtrans %}</a>{% endif %}</p>
   {% if bgp_peers %}{% set np = bgp_peers | length %}{% set nm = bgp_peers | selectattr('state', 'ne', 'unselected') | list | length %}
   <div class="bgp-action">
-    <a class="button-link primary" href="/inventory/nodes/{{ node.id }}/catalog?category={{ bgp_peers[0].category }}#cat-{{ bgp_peers[0].category }}">{{ 'Ver y elegir' if can_choose else 'Ver' }} {{ 'el vecino BGP' if np == 1 else 'los ' ~ np ~ ' vecinos BGP' }}</a>
+    <a class="button-link primary" href="/inventory/nodes/{{ node.id }}/catalog?category={{ bgp_peers[0].category }}#cat-{{ bgp_peers[0].category }}">{{ _('Ver y elegir') if can_choose else _('Ver') }} {{ _('el vecino BGP') if np == 1 else _('los %(n)s vecinos BGP', n=np) }}</a>
     {% trans trimmed nm2=np - nm %}<span class="muted small">{{ nm }} de {{ np }} en monitoreo · {{ nm2 }} sin seleccionar</span>{% endtrans %}
   </div>
   <ul class="bgp-peers">{% for b in bgp_peers %}

@@ -4,7 +4,7 @@
 {% endmacro %}
 <section class="card" id="correlacion" aria-label="{{ _("Correlación de transporte") }}">
   <h2>{% trans trimmed %}Informe: transporte y evidencia{% endtrans %}</h2>
-  <p id="correlacion-titular"><span class="lv lv-{{ 'warn' if c.verdict == 'probable_segment' else 'na' }}">{{ 'tramo probable' if c.verdict == 'probable_segment' else 'causa no determinada' }}</span> <strong>{{ c.headline }}</strong></p>
+  <p id="correlacion-titular"><span class="lv lv-{{ 'warn' if c.verdict == 'probable_segment' else 'na' }}">{{ _('tramo probable') if c.verdict == 'probable_segment' else _('causa no determinada') }}</span> <strong>{{ c.headline }}</strong></p>
   {% if c.basis %}<h3>{% trans trimmed %}Qué permite señalar el tramo{% endtrans %}</h3><ul id="correlacion-base">{% for s in c.basis %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
   {% if c.blockers %}<h3>{% trans trimmed %}Qué impide localizar la falla{% endtrans %}</h3><ul id="correlacion-impide">{% for s in c.blockers %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
   <h3>{% trans trimmed %}Qué pasó{% endtrans %}</h3>{{ seen(c.what, 'Sin datos') }}

@@ -15,7 +15,7 @@
     all.indeterminate = n > 0 && n < boxes.length; // some, not all: the partial state
     const count = all.dataset.pickCount ? document.querySelector(all.dataset.pickCount) : null;
     const button = all.dataset.pickButton ? document.querySelector(all.dataset.pickButton) : null;
-    if (count) count.textContent = `${n} seleccionado${n === 1 ? "" : "s"}`;
+    if (count) count.textContent = `${n} ${n === 1 ? ztT("seleccionado") : ztT("seleccionados")}`;
     if (button) button.disabled = n === 0;
   };
   const syncAll = () => headers().forEach(sync);

@@ -71,7 +71,23 @@ def _translations(code: str) -> NullTranslations:
 
 _PLACEHOLDER = re.compile(r"%\((\w+)\)s")
 _WORD = re.compile(r"[a-záéíóúñü]{4,}")
-_SENTENCE_GAP = re.compile(r"(?<=[.;])(?= [A-ZÁÉÍÓÚ«])")
+_SPANISH_HINT = re.compile(
+    r"[áéíóúñ¿¡]|\b(?:el|la|los|las|de|del|que|por|con|una|un|en|no|se|es|al)\b"
+)
+_SENTENCE_GAP = re.compile(r"(?<=\.)(?= [A-ZÁÉÍÓÚ«])")
+
+
+def _sentences(text: str) -> list[str]:
+    """Split where a sentence ends and another starts, never inside parentheses."""
+    parts, start = [], 0
+    for m in _SENTENCE_GAP.finditer(text):
+        before = text[start : m.start()]
+        if text[: m.start()].count("(") > text[: m.start()].count(")"):
+            continue
+        parts.append(before)
+        start = m.start()
+    parts.append(text[start:])
+    return parts
 
 
 class _Runtime:
@@ -87,9 +103,10 @@ class _Runtime:
         self.exact: dict[str, str] = {}
         self.patterns: dict[str, list[tuple[re.Pattern[str], str]]] = {}
         self.generic: list[tuple[re.Pattern[str], str]] = []
+        self.spaced: list[tuple[re.Pattern[str], str]] = []
         self.weight: dict[str, int] = {}  # a pattern with more fixed text is more specific
         for msgid, msgstr in entries.items():
-            if not msgstr or msgstr == msgid:
+            if not msgstr or (msgstr == msgid and not _PLACEHOLDER.search(msgid)):
                 continue
             if _PLACEHOLDER.search(msgid):
                 self._add_pattern(msgid, msgstr)
@@ -115,6 +132,8 @@ class _Runtime:
             else:
                 regex += "(?P<" + piece + ">.*?)"
         entry = (re.compile("^" + regex + "$", re.S), msgstr)
+        if msgid.startswith(" "):
+            self.spaced.append(entry)  # a sentence the catalog keeps with its leading space
         self.weight[entry[0].pattern] = len(_PLACEHOLDER.sub("", msgid))
         if best:
             self.patterns.setdefault(best, []).append(entry)
@@ -130,7 +149,7 @@ class _Runtime:
             hit = self.exact.get(stripped)
             if hit is not None:
                 return text[: len(text) - len(text.lstrip())] + hit + text[len(text.rstrip()) :]
-        if depth > 2 or len(text) < 6:
+        if depth > 4 or len(text) < 6:
             return text
         for sep in (" — ", " · "):  # «title — where»: each side is translated on its own
             if sep in text:
@@ -138,6 +157,15 @@ class _Runtime:
                 done = [self.translate(p, depth + 1) for p in parts]
                 if done != parts:
                     return sep.join(done)
+        if depth <= 3 and _SENTENCE_GAP.search(text):
+            # Several sentences, each one known: say each in its own words before a loose pattern
+            # («%(n)s nodo%(s)s») swallows the whole text and translates one word of it.
+            parts = _sentences(text)
+            done = [self._piece(p) for p in parts] if len(parts) > 1 else parts
+            if any(d != p for d, p in zip(done, parts, strict=True)) and not any(
+                d == p and _SPANISH_HINT.search(p) for d, p in zip(done, parts, strict=True)
+            ):
+                return "".join(done)
         candidates: list[tuple[re.Pattern[str], str]] = list(self.generic)
         for word in set(_WORD.findall(text.lower())):
             candidates.extend(self.patterns.get(word, ()))
@@ -150,23 +178,34 @@ class _Runtime:
                     return msgstr % values
                 except (KeyError, ValueError, TypeError):
                     return text
+        if "; " in text:  # «route: outcome; route: outcome»: each side on its own
+            parts = text.split("; ")
+            done = [self.translate(p, depth + 1) for p in parts]
+            if done != parts:
+                return "; ".join(done)
         if text.endswith(".") and not text.endswith(".."):  # «...reciente» + «.» built apart
             body = self.translate(text[:-1], depth + 1)
             if body != text[:-1]:
                 return body + "."
-        if depth == 0 and _SENTENCE_GAP.search(text):  # a summary that appends a second sentence
-            parts = _SENTENCE_GAP.split(text)
-            done = [self._piece(p) for p in parts]
+        if depth <= 3 and _SENTENCE_GAP.search(text):  # a summary that appends a second sentence
+            parts = _sentences(text)
+            done = [self._piece(p) for p in parts] if len(parts) > 1 else parts
             if done != parts:
                 return "".join(done)
         return text
 
     def _piece(self, piece: str) -> str:
-        hit = self.translate(piece, 1)
-        if hit == piece and piece.startswith(" "):
-            lead = piece[: len(piece) - len(piece.lstrip())]
-            return lead + self.translate(piece.lstrip(), 1)
-        return hit
+        if piece.startswith(" "):
+            for regex, msgstr in self.spaced:
+                m = regex.match(piece)
+                if m:
+                    values = {k: self.translate(v, 2) for k, v in m.groupdict().items()}
+                    try:
+                        return msgstr % values
+                    except (KeyError, ValueError, TypeError):
+                        break
+        body = piece.lstrip()
+        return piece[: len(piece) - len(body)] + self.translate(body, 1)
 
 
 @cache

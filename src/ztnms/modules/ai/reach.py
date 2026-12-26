@@ -14,6 +14,7 @@ from datetime import datetime
 from sqlalchemy import select, text
 
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node, NodeStage
+from ztnms.i18n import translate_text
 from ztnms.modules.ai import safety, tools
 from ztnms.modules.alerting import evaluator
 
@@ -129,8 +130,9 @@ def at_words(at: datetime) -> str:
 
 
 def poll_words(ctx: tools.Ctx, poll: Poll) -> str:
-    age = tools.age_text(max(0, int((ctx.now - poll.at).total_seconds())))
-    return f"{at_words(poll.at)} ({age}) · {poll.protocol}, {poll.how}: {poll.result}."
+    age = translate_text(tools.age_text(max(0, int((ctx.now - poll.at).total_seconds()))))
+    how, result = translate_text(poll.how), translate_text(poll.result)
+    return f"{at_words(poll.at)} ({age}) · {poll.protocol}, {how}: {result}."
 
 
 def no_ok_words(found: Reach) -> str:

@@ -1,7 +1,7 @@
 {% from "_credential_picker.html" import credential_picker with context %}
 {% macro chain_selects(credentials, selected, blank) -%}
 {% for slot in (1, 2, 3) %}
-{{ credential_picker('cli', 'cred_' ~ slot, 'Credencial SSH/Telnet preferida' if slot == 1 else _('Si falla, probar con (%(n)s)', n=slot),
+{{ credential_picker('cli', 'cred_' ~ slot, _('Credencial SSH/Telnet preferida') if slot == 1 else _('Si falla, probar con (%(n)s)', n=slot),
                      credentials, selected[slot - 1] if selected|length >= slot else none, blank if slot == 1 else '—') }}
 {% endfor %}
 {%- endmacro %}

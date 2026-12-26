@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from ztnms.core.models import Alert, TrapRule
+from ztnms.i18n import translate_text
 from ztnms.modules.ai import diagnosis, reach, safety, tools
 from ztnms.modules.ai.model import FRESH_S
 from ztnms.modules.alerting import condition, link_port, service, trap_engine, trap_rules, trap_view
@@ -52,7 +53,7 @@ def _at(at: datetime) -> str:
 
 
 def _age(ctx: tools.Ctx, at: datetime) -> str:
-    return tools.age_text(max(0, int((ctx.now - at).total_seconds())))
+    return translate_text(tools.age_text(max(0, int((ctx.now - at).total_seconds()))))
 
 
 def _stamp(value: Any, fallback: datetime) -> datetime:
@@ -243,11 +244,12 @@ async def _from_rule(ctx: tools.Ctx, brief: Brief, found: diagnosis.Subject) -> 
     main = readings[0] if readings else None
     if main is not None:
         _, name, item, mon = main
+        name = translate_text(name)
         if mon is None or mon.last_at is None:
             brief.say("last", "Última lectura", f"No hay ninguna lectura guardada de {name}.")
         else:
             others = [
-                f"{other} {diagnosis.value_words(m, i.unit)}"
+                f"{translate_text(other)} {diagnosis.value_words(m, i.unit)}"
                 + ("" if m.last_at == mon.last_at else f" ({_at(m.last_at)})")
                 for _, other, i, m in readings[1:]
                 if m is not None and m.last_at is not None

@@ -31,7 +31,7 @@
     <tbody>
     {% for a in rows %}
     <tr>
-      <td data-label="{{ _("Severidad") }}"><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(a.severity, 'na') }}">{{ {'critical': 'CRÍTICA', 'warning': 'AVISO', 'info': 'INFO'}[a.severity] }}</span></td>
+      <td data-label="{{ _("Severidad") }}"><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(a.severity, 'na') }}">{{ {'critical': _('CRÍTICA'), 'warning': _('AVISO'), 'info': _('INFO')}[a.severity] }}</span></td>
       <td data-label="{{ _("Alerta") }}"><a href="/m/alerting/alert/{{ a.id }}">{{ a.title }}</a>{% if a.source == 'trap' %} {% trans trimmed %}<span class="muted small">(trap)</span>{% endtrans %}{% endif %}
         {% if a.root_cause %}<br><span class="muted small">Causa: {{ a.root_cause }}</span>{% endif %}</td>
       <td data-label="{{ _("Nodo") }}">{% if a.node_id %}{{ node_ident(a.node_id, a.node_name, a.node_ip) }}{% else %}—{% endif %}</td>

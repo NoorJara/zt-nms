@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from ztnms.core import alert_query, auth, import_jobs
 from ztnms.core.alert_rules import RuleSpec
 from ztnms.core.models import Alert, AlertLabel, AlertRule, Node, Site
+from ztnms.i18n import translate_text as _t
 from ztnms.modules.alerting import (
     condition,
     loop_signals,
@@ -168,26 +169,32 @@ async def _filtered(db: DB, flt: alert_query.AlertFilter, page: int) -> dict[str
     )
     kind = next((f.label for f in families if f.key == flt.family), flt.family)
     words = [
-        f"ventana ({flt.hours} h)" if flt.view == "ventana" else VIEW_WORDS.get(flt.view, flt.view)
+        _t("ventana (%(h)s h)") % {"h": flt.hours}
+        if flt.view == "ventana"
+        else _t(VIEW_WORDS.get(flt.view, flt.view))
     ]
     if kind:
-        words.append(f"tipo {kind}")
+        words.append(_t("tipo %(k)s") % {"k": kind})
     if flt.text:
-        words.append(f"texto «{flt.text}»")
+        words.append(_t("texto «%(t)s»") % {"t": flt.text})
     if flt.site_id:
         site = await db.get(Site, flt.site_id)
-        words.append(f"sitio {site.name if site else flt.site_id}")
+        words.append(_t("sitio %(s)s") % {"s": site.name if site else flt.site_id})
     if flt.node_id:
         node = await db.get(Node, flt.node_id)
-        words.append(f"equipo {node.shown_name or node.mgmt_ip if node else flt.node_id}")
+        words.append(
+            _t("equipo %(e)s") % {"e": node.shown_name or node.mgmt_ip if node else flt.node_id}
+        )
     if flt.severity:
-        words.append(f"severidad {flt.severity}")
+        words.append(_t("severidad %(s)s") % {"s": flt.severity})
     if flt.node_text:
-        words.append(f"nodo «{flt.node_text}»")
+        words.append(_t("nodo «%(t)s»") % {"t": flt.node_text})
     if flt.opened_from:
-        words.append(f"abiertas desde {flt.opened_from:%Y-%m-%d}")
+        words.append(_t("abiertas desde %(d)s") % {"d": f"{flt.opened_from:%Y-%m-%d}"})
     if flt.opened_before:
-        words.append(f"abiertas hasta {flt.opened_before - timedelta(days=1):%Y-%m-%d}")
+        words.append(
+            _t("abiertas hasta %(d)s") % {"d": f"{flt.opened_before - timedelta(days=1):%Y-%m-%d}"}
+        )
     rows = [
         {
             **r,
@@ -839,3 +846,18 @@ async def traps_api(
 
 # the operator's trap rules live in their own file; same prefix and permissions
 pages.include_router(trap_routes.pages)
+
+
+def _catalog_only() -> None:  # never called: the extractor harvests the words of the dicts above
+    _t("Abiertas (pendientes y reconocidas)")
+    _t("Pendientes")
+    _t("Reconocidas")
+    _t("Resueltas (todo el historial)")
+    _t("Todas")
+    _t("abiertas")
+    _t("pendientes")
+    _t("reconocidas")
+    _t("resueltas")
+    _t("resueltas en 7 días")
+    _t("abiertas y resueltas en 24 h")
+    _t("todas")

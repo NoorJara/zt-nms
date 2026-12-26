@@ -35,6 +35,7 @@ from ztnms.core.models import (
     NodeComponent,
     NodeDiagnosis,
 )
+from ztnms.i18n import translate_text
 from ztnms.modules.alerting import correlation as co
 from ztnms.modules.alerting import link_port, service
 from ztnms.modules.alerting.traps import IF_INDEX
@@ -710,3 +711,26 @@ async def refresh_open(factory: async_sessionmaker[AsyncSession], settings: Sett
 
 
 __all__ = ["build", "latest", "refresh_open", "write"]
+
+
+def _catalog_only() -> None:  # never called: lets the extractor harvest the texts of the report
+    translate_text("Tramo probable: %(words)s.")
+    translate_text(
+        "La última observación de cada puerto de %(near)s hacia el tramo (%(ports)s) es caído: "
+        "%(readings)s."
+    )
+    translate_text("%(name)s no responde la gestión (alarma %(state)s; último chequeo %(at)s UTC).")
+    translate_text("abierta")
+    translate_text("ya resuelta")
+    translate_text("chequeo de estado SNMP")
+    translate_text("mapa «%(source)s»")
+    translate_text("Consola SAFE: %(detail)s")
+    translate_text(
+        "La línea de consola no está confirmada: un administrador debe confirmar en la ficha "
+        "CLI que va a este nodo antes de enviarle la credencial."
+    )
+    translate_text("%(name)s: trap linkDown de %(port)s.")
+    translate_text("%(name)s: trap linkUp de %(port)s.")
+    translate_text("%(name)s: trap linkDown de %(port)s")
+    translate_text("%(name)s: trap linkUp de %(port)s")
+    translate_text("%(name)s: trap linkUp que no permite saber de qué puerto es.")

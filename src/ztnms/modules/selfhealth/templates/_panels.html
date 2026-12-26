@@ -42,7 +42,7 @@
   </div>
   {% elif inc and inc.status in ('recovered', 'closed') %}
   <div class="alert" id="collection-recovery">
-    <p><strong>{{ 'Última recuperación confirmada' if inc.status == 'recovered' else 'Último incidente cerrado sin muestra que lo confirme' }}</strong> el {{ when(inc.closed_at) }}</p>
+    <p><strong>{{ 'Última recuperación confirmada' if inc.status == 'recovered' else 'Último incidente cerrado sin muestra que lo confirme' }}</strong> {% trans trimmed closed_at=when(inc.closed_at) %}el {{ closed_at }}{% endtrans %}</p>
     {% if inc.get('degraded_since') %}<p id="collection-since">{% trans trimmed degraded_since=when(inc.degraded_since), since_basis=inc.since_basis %}Degradado desde el {{ degraded_since }}: a esa hora {{ since_basis }}.{% endtrans %}</p>
     {% else %}<p id="collection-since">{% trans trimmed %}No consta desde cuándo estuvo degradado.{% endtrans %}</p>{% endif %}
     {{ incident_times(inc) }}

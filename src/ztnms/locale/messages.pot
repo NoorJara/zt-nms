@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 22:38-0300\n"
+"POT-Creation-Date: 2026-12-25 21:21-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -185,7 +185,7 @@ msgid "Error de módulos: %(exc)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/alert_closure.py:13
+#: src/ztnms/core/alert_closure.py:13 src/ztnms/modules/cli/diagnosis_texts.py:43
 msgid "recuperación confirmada por sondeo"
 msgstr ""
 
@@ -241,7 +241,7 @@ msgid "trap explícito"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/alert_closure.py:27
+#: src/ztnms/core/alert_closure.py:27 src/ztnms/modules/cli/diagnosis_texts.py:41
 msgid "el ítem ya no se monitorea"
 msgstr ""
 
@@ -1506,6 +1506,71 @@ msgstr ""
 #: src/ztnms/core/documents.py:159
 #, python-format
 msgid "Ese archivo ya existe como «%(title)s»."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:7
+#, python-format
+msgid "Discovery de %(n)s: %(c)s componentes"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:8
+#, python-format
+msgid "Nodo %(ip)s agregado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:9
+#, python-format
+msgid "%(n)s: %(a)s vecinos nuevos, %(b)s perdidos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:10
+#, python-format
+msgid "%(n)s: vuelve a responder; cadencia normal"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:11
+#, python-format
+msgid "Sistema: %(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:12
+#, python-format
+msgid "%(n)s: %(a)s → %(b)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:13
+#, python-format
+msgid "%(n)s: %(a)s → %(b)s (%(r)s)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:15
+msgid "reinicio reciente"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:16
+#, python-format
+msgid "Recolector %(s)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:17
+#, python-format
+msgid "carril %(l)s: %(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/event_texts.py:18
+#, python-format
+msgid "carril %(l)s"
 msgstr ""
 
 #. runtime
@@ -3638,8 +3703,7 @@ msgid "Se respondió con reglas sin modelo: %(reason)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/alerts_view.py:30 src/ztnms/modules/ai/tools.py:434
-#: src/ztnms/modules/alerting/condition.py:70
+#: src/ztnms/modules/ai/alerts_view.py:30 src/ztnms/modules/ai/summary_texts.py:121
 msgid "crítica"
 msgstr ""
 
@@ -4032,126 +4096,126 @@ msgid "El servidor %(reason)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:67
+#: src/ztnms/modules/ai/brief.py:68
 msgid "sin equipo asociado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:71
+#: src/ztnms/modules/ai/brief.py:72
 msgid "Condición técnica"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:80 src/ztnms/modules/ai/chat.py:739
+#: src/ztnms/modules/ai/brief.py:81 src/ztnms/modules/ai/chat.py:739
 msgid "automáticamente"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:81
+#: src/ztnms/modules/ai/brief.py:82
 #, python-format
 msgid "Alarma resuelta %(who)s el %(_at)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:82 src/ztnms/modules/ai/chat.py:745
+#: src/ztnms/modules/ai/brief.py:83 src/ztnms/modules/ai/chat.py:745
 msgid "pendiente, sin responsable"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:94
+#: src/ztnms/modules/ai/brief.py:95
 #, python-format
 msgid " con la misma %(same)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:94
+#: src/ztnms/modules/ai/brief.py:95
 #, python-format
 msgid " con los mismos valores de %(same)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:97
+#: src/ztnms/modules/ai/brief.py:98
 #, python-format
 msgid " del mismo equipo%(same)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:100
+#: src/ztnms/modules/ai/brief.py:101
 #, python-format
 msgid "un trap con %(t)s %(op_words)s %(t2)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:102
+#: src/ztnms/modules/ai/brief.py:103
 msgid "una sola recepción"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:111
+#: src/ztnms/modules/ai/brief.py:112
 msgid "Las recepciones que la abrieron ya no están en la retención."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:113
+#: src/ztnms/modules/ai/brief.py:114
 #, python-format
 msgid "La abrió la recepción de %(_at)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:116
+#: src/ztnms/modules/ai/brief.py:117
 #, python-format
 msgid "Se abrió con %(n)s traps en %(took)s (%(first)s a %(last)s UTC del "
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:143
+#: src/ztnms/modules/ai/brief.py:144
 #, python-format
 msgid "El %(_at)s llegó un trap linkDown del equipo; esta alarma no usa un umbral."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:148
+#: src/ztnms/modules/ai/brief.py:149
 msgid "su rol no permite ver los traps ni la regla."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:150
+#: src/ztnms/modules/ai/brief.py:151
 #, python-format
 msgid "traps recibidos (regla %(v1)s); la alarma no guarda un umbral."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:158
+#: src/ztnms/modules/ai/brief.py:159
 #, python-format
 msgid "Regla «%(name)s»: no consta qué pedía. "
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:160
+#: src/ztnms/modules/ai/brief.py:161
 #, python-format
 msgid "La regla «%(name)s» pide %(_asked_words)s. "
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:163
+#: src/ztnms/modules/ai/brief.py:164
 #, python-format
 msgid "No quedó guardado el umbral que se aplicó; la regla actual «%(name)s» pide %(_asked_words)s. "
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:170
+#: src/ztnms/modules/ai/brief.py:171
 msgid "Última recepción"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:176
+#: src/ztnms/modules/ai/brief.py:177
 msgid ""
 "No se puede asegurar. La última recepción es reciente, pero por sí sola no demuestra que siga en "
 "este momento."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:179
+#: src/ztnms/modules/ai/brief.py:180
 msgid ""
 "No se puede saber con lo guardado: no consta ninguna recepción posterior contada ni un trap de "
 "recuperación. Que la alarma siga abierta no significa que continúe, y el silencio no demuestra "
@@ -4159,163 +4223,164 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:184
+#: src/ztnms/modules/ai/brief.py:185
 msgid " La regla ya no existe: la alarma solo se cierra a mano."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:186
+#: src/ztnms/modules/ai/brief.py:187
 msgid " La regla está desactivada: las recepciones nuevas no se suman a esta alarma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:188
+#: src/ztnms/modules/ai/brief.py:189
 msgid " La regla no define un trap de recuperación."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:213
+#: src/ztnms/modules/ai/brief.py:214 src/ztnms/modules/ai/summary_texts.py:51
 msgid "posterior a la apertura"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:218 src/ztnms/modules/ai/diagnosis.py:571
+#: src/ztnms/modules/ai/brief.py:219 src/ztnms/modules/ai/diagnosis.py:571
+#: src/ztnms/modules/ai/summary_texts.py:53
 msgid "Definición en la MIB"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:231
+#: src/ztnms/modules/ai/brief.py:232
 #, python-format
 msgid "El %(_at)s, por la regla %(v3)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:235
+#: src/ztnms/modules/ai/brief.py:236
 #, python-format
 msgid " (esa regla abre en %(trigger)s%(unit)s y se suelta en %(recover)s%(unit2)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:237
+#: src/ztnms/modules/ai/brief.py:238
 msgid ". La alarma no guarda el umbral que se cruzó."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:239
+#: src/ztnms/modules/ai/brief.py:240
 #, python-format
 msgid " Ahora la sostiene la regla %(rule_key)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:247 src/ztnms/modules/ai/brief.py:262
+#: src/ztnms/modules/ai/brief.py:249 src/ztnms/modules/ai/brief.py:264
 msgid "Última lectura"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:247 src/ztnms/modules/ai/diagnosis.py:369
+#: src/ztnms/modules/ai/brief.py:249 src/ztnms/modules/ai/diagnosis.py:369
 #, python-format
 msgid "No hay ninguna lectura guardada de %(name)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:261
+#: src/ztnms/modules/ai/brief.py:263
 #, python-format
 msgid " En el mismo puerto: %(join)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:265
+#: src/ztnms/modules/ai/brief.py:267
 #, python-format
 msgid "%(_at)s (%(_age)s). No es una consulta al equipo, y no hay una medición asociada a esta alarma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:268 src/ztnms/modules/ai/brief.py:312
+#: src/ztnms/modules/ai/brief.py:270 src/ztnms/modules/ai/brief.py:314
 msgid "Última actualización de la alarma"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:278
+#: src/ztnms/modules/ai/brief.py:280 src/ztnms/modules/ai/summary_texts.py:45
 msgid ""
 "No se puede saber con lo guardado. Esta alarma se cierra cuando una administración acepta la "
 "clave SSH nueva, o a mano."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:285
+#: src/ztnms/modules/ai/brief.py:287 src/ztnms/modules/ai/summary_texts.py:42
 msgid ""
 "No se puede saber: no hay una medición asociada. Que la alarma siga abierta no demuestra que la "
 "condición continúe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:294 src/ztnms/modules/ai/brief.py:336
-#: src/ztnms/modules/ai/brief.py:338
+#: src/ztnms/modules/ai/brief.py:296 src/ztnms/modules/ai/brief.py:338
+#: src/ztnms/modules/ai/brief.py:340
 msgid "Datos del equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:306
+#: src/ztnms/modules/ai/brief.py:308
 msgid "Apertura de la alarma"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:307
+#: src/ztnms/modules/ai/brief.py:309
 #, python-format
 msgid "%(_at)s (%(_age)s), por la regla %(v4)s %(node_state_words)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:313
+#: src/ztnms/modules/ai/brief.py:315
 #, python-format
 msgid "%(_at)s (%(_age)s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:317
+#: src/ztnms/modules/ai/brief.py:319
 msgid "Sondeo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:317
+#: src/ztnms/modules/ai/brief.py:319 src/ztnms/modules/ai/summary_texts.py:48
 msgid "El inventario del equipo no está disponible."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:318
+#: src/ztnms/modules/ai/brief.py:320 src/ztnms/modules/ai/summary_texts.py:47
 msgid "No se puede saber con lo que se puede consultar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:323
+#: src/ztnms/modules/ai/brief.py:325
 msgid "Último sondeo fallido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:325
+#: src/ztnms/modules/ai/brief.py:327
 msgid "Última lectura exitosa"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:346
+#: src/ztnms/modules/ai/brief.py:348
 #, python-format
 msgid "Alerta #%(id)s «%(clean)s», abierta el %(_at)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/brief.py:348 src/ztnms/modules/ai/diagnosis.py:276
+#: src/ztnms/modules/ai/brief.py:350 src/ztnms/modules/ai/diagnosis.py:276
 #: src/ztnms/modules/ai/diagnosis.py:304
 #, python-format
 msgid "Registro de la alerta #%(id)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:47
+#: src/ztnms/modules/ai/briefing.py:47 src/ztnms/modules/ai/briefing.py:366
 msgid "con aviso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:49
+#: src/ztnms/modules/ai/briefing.py:49 src/ztnms/modules/ai/briefing.py:368
 msgid "sin estado registrado"
 msgstr ""
 
@@ -4380,41 +4445,53 @@ msgid "No hay nodos registrados todavía."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:107
+#: src/ztnms/modules/ai/briefing.py:102
+#, python-format
+msgid "%(n)s nodo: %(c)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:102
+#, python-format
+msgid "%(n)s nodos: %(c)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:110
 msgid "Ver los nodos sin respuesta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:126
+#: src/ztnms/modules/ai/briefing.py:129
 msgid "No hay alertas abiertas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:144
+#: src/ztnms/modules/ai/briefing.py:147
 #, python-format
 msgid "%(total)s alerta abierta: %(parts)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:146
+#: src/ztnms/modules/ai/briefing.py:149
 #, python-format
 msgid "%(total)s alertas abiertas: %(parts)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:155
+#: src/ztnms/modules/ai/briefing.py:158
 #, python-format
 msgid "Abrir las %(total)s alertas abiertas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:165
+#: src/ztnms/modules/ai/briefing.py:168
 #, python-format
 msgid "Alerta de severidad %(get)s «%(title)s» (%(state)s) · #%(id)s, abierta el %(opened_at)s UTC."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:176
+#: src/ztnms/modules/ai/briefing.py:179
 #, python-format
 msgid ""
 "Se detallan %(len)s de %(total)s alertas abiertas (límite de esta pantalla); el total está en "
@@ -4422,44 +4499,54 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:195
+#: src/ztnms/modules/ai/briefing.py:198
 #, python-format
 msgid "No hay cambios de alarmas registrados en las últimas %(hours)s h."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:209
+#: src/ztnms/modules/ai/briefing.py:212
 #, python-format
 msgid "Cambios de alarmas en las últimas %(hours)s h: %(_counted)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:244
+#: src/ztnms/modules/ai/briefing.py:247
 #, python-format
 msgid "Se listan los %(shown)s cambios más recientes de %(total)s del período."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:263
+#: src/ztnms/modules/ai/briefing.py:266
 #, python-format
 msgid "%(total)s %(word)s en las últimas %(hours)s h: %(counts)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:309
+#: src/ztnms/modules/ai/briefing.py:312
 #, python-format
 msgid "%(metric_name)s: valor %(get)s fuera de lo habitual según %(sum)s de %(ran)s detectores."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:319
+#: src/ztnms/modules/ai/briefing.py:322
 #, python-format
 msgid "Hay %(v1)s series más con desvío; se muestran las 3 primeras."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/briefing.py:354
+#: src/ztnms/modules/ai/briefing.py:357
 msgid "No hay datos suficientes para un resumen de inicio."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:363
+msgid "responde"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/briefing.py:364
+msgid "responden"
 msgstr ""
 
 #. runtime
@@ -4869,7 +4956,7 @@ msgid "enlace caído"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/diagnosis.py:146
+#: src/ztnms/modules/ai/diagnosis.py:146 src/ztnms/modules/ai/summary_texts.py:18
 msgid "temperatura del transceptor"
 msgstr ""
 
@@ -4961,7 +5048,7 @@ msgid "caído"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/diagnosis.py:433 src/ztnms/modules/discovery/status.py:73
+#: src/ztnms/modules/ai/diagnosis.py:433 src/ztnms/modules/ai/summary_texts.py:72
 msgid "SNMP sin respuesta en consultas consecutivas"
 msgstr ""
 
@@ -4972,7 +5059,7 @@ msgid "por el estado «%(said)s»"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/diagnosis.py:439
+#: src/ztnms/modules/ai/diagnosis.py:439 src/ztnms/modules/ai/summary_texts.py:65
 msgid "(la alarma no guarda el estado que la abrió)"
 msgstr ""
 
@@ -5760,43 +5847,50 @@ msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/live.py:275 src/ztnms/modules/cli/diagnosis.py:52
+#: src/ztnms/modules/cli/diagnosis_texts.py:19
 msgid "SSH en la IP de gestión"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/live.py:276 src/ztnms/modules/cli/diagnosis.py:53
+#: src/ztnms/modules/cli/diagnosis_texts.py:20
 msgid "Telnet en la IP de gestión"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/live.py:279 src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/modules/cli/diagnosis_texts.py:24
+msgid "autenticación rechazada"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/live.py:279 src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/modules/cli/diagnosis_texts.py:25
 msgid "sin consola asignada"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/live.py:279 src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/modules/cli/diagnosis_texts.py:27
 msgid "identidad SSH sin verificar"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/live.py:279 src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/modules/cli/diagnosis_texts.py:28
 msgid "sin conexión"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/live.py:279 src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/modules/cli/diagnosis_texts.py:30
 msgid "no autorizado por el perfil"
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/ai/live.py:279 src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/modules/cli/diagnosis_texts.py:33
 msgid "línea ocupada"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/ai/live.py:279 src/ztnms/modules/cli/diagnosis.py:426
-#: src/ztnms/modules/cli/errors.py:41
-msgid "autenticación rechazada"
 msgstr ""
 
 #. runtime
@@ -6191,56 +6285,56 @@ msgid "el modelo proponía otro, pero ni la guía ni la evidencia dan un motivo 
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:23
+#: src/ztnms/modules/ai/reach.py:24
 msgid "SNMP sin respuesta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:26
+#: src/ztnms/modules/ai/reach.py:27 src/ztnms/modules/ai/summary_texts.py:76
 msgid "identificación"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:93
+#: src/ztnms/modules/ai/reach.py:94
 #, python-format
 msgid "ítem %(clean)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:95
+#: src/ztnms/modules/ai/reach.py:96 src/ztnms/modules/ai/summary_texts.py:70
 msgid "entregó un valor"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:107
+#: src/ztnms/modules/ai/reach.py:108 src/ztnms/modules/ai/summary_texts.py:71
 msgid "terminó con respuesta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:109 src/ztnms/modules/ai/reach.py:180
-#: src/ztnms/modules/alerting/condition.py:192
+#: src/ztnms/modules/ai/reach.py:110 src/ztnms/modules/ai/reach.py:182
+#: src/ztnms/modules/ai/summary_texts.py:81
 msgid "sin motivo registrado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:137
+#: src/ztnms/modules/ai/reach.py:139 src/ztnms/modules/ai/summary_texts.py:84
 msgid "No consta ninguna lectura exitosa registrada de este nodo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:143
+#: src/ztnms/modules/ai/reach.py:145 src/ztnms/modules/ai/summary_texts.py:87
 msgid ""
 "No consta un resultado de sondeo verificable: el nodo figura sin monitorear (sin credencial SNMP "
 "aplicable)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:146
+#: src/ztnms/modules/ai/reach.py:148 src/ztnms/modules/ai/summary_texts.py:85
 msgid "No consta un intento fallido verificable en lo guardado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:154
+#: src/ztnms/modules/ai/reach.py:156
 #, python-format
 msgid ""
 "El resultado más reciente que consta (%(at_words)s) sí obtuvo respuesta; la alarma sigue abierta."
@@ -6248,20 +6342,20 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:159
+#: src/ztnms/modules/ai/reach.py:161 src/ztnms/modules/ai/summary_texts.py:99
 msgid ""
 "No se puede saber: no consta un resultado de sondeo verificable. La actualización de la alarma no"
 " es una consulta al equipo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:164
+#: src/ztnms/modules/ai/reach.py:166
 #, python-format
 msgid "No se puede saber: el último intento registrado es del %(at_words)s y no consta ninguno posterior."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:168
+#: src/ztnms/modules/ai/reach.py:170
 #, python-format
 msgid ""
 "El último intento registrado (%(at_words)s) tampoco obtuvo una respuesta válida. Es lo que consta"
@@ -6269,13 +6363,13 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:179
+#: src/ztnms/modules/ai/reach.py:181
 #, python-format
 msgid " desde el %(at_words)s, la última respuesta registrada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:182
+#: src/ztnms/modules/ai/reach.py:184
 #, python-format
 msgid ""
 "No se puede saber%(since)s: el nodo figura sin monitorear (%(why)s) y la alarma no se cerrará "
@@ -6283,7 +6377,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:187
+#: src/ztnms/modules/ai/reach.py:189
 #, python-format
 msgid ""
 "La consulta de estado del %(at_words)s obtuvo respuesta. El evaluador la confirmará y cerrará la "
@@ -6291,24 +6385,24 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:198
+#: src/ztnms/modules/ai/reach.py:200
 msgid "Sigue sin una respuesta válida"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:198
+#: src/ztnms/modules/ai/reach.py:200
 msgid "Sigue sin respuesta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:205
+#: src/ztnms/modules/ai/reach.py:207
 msgid ""
 "El rechazo del acceso SNMP indica que algo respondió, pero lo guardado no determina el motivo del"
 " rechazo ni el estado del equipo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/reach.py:209
+#: src/ztnms/modules/ai/reach.py:211
 msgid ""
 "La causa queda abierta: un sondeo sin respuesta no distingue entre el equipo, la red, un filtro, "
 "el puerto o la credencial, y no demuestra que el equipo esté apagado."
@@ -6409,7 +6503,7 @@ msgid "Potencia óptica"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/series_choice.py:30 src/ztnms/modules/alerting/condition.py:68
+#: src/ztnms/modules/ai/series_choice.py:30 src/ztnms/modules/ai/summary_texts.py:119
 msgid "Temperatura del transceptor"
 msgstr ""
 
@@ -6626,6 +6720,492 @@ msgstr ""
 #. runtime
 #: src/ztnms/modules/ai/series_choice.py:76
 msgid "Antigüedad del último descubrimiento"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:9
+msgid "Qué"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:10
+msgid "Tendencia"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:11
+#, python-format
+msgid "hace %(n)s s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:12
+#, python-format
+msgid "hace %(n)s min"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:13
+#, python-format
+msgid "hace %(n)s h"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:14
+#, python-format
+msgid "hace %(n)s d"
+msgstr ""
+
+#. runtime
+#. js
+#: src/ztnms/modules/ai/summary_texts.py:15 src/ztnms/modules/ai/tools.py:102
+msgid "sin fecha"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:16
+msgid "potencia recibida"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:17
+msgid "potencia transmitida"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:19
+#, python-format
+msgid "Potencia fuera de los límites del transceptor (%(k)s)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:21
+#, python-format
+msgid "%(n)s en %(p)s, interfaz %(i)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:22
+#, python-format
+msgid "%(n)s en %(p)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:23
+#, python-format
+msgid "Alarma abierta (%(age)s), pendiente, sin responsable."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:24
+#, python-format
+msgid "Alarma abierta (%(age)s), reconocida por %(who)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:25
+#, python-format
+msgid "Alarma resuelta automáticamente el %(at)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:26
+#, python-format
+msgid "Alarma resuelta por %(who)s el %(at)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:27
+#, python-format
+msgid "El %(at)s, por la regla %(r)s (esa regla abre en %(t)s y se suelta en %(c)s)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:28
+#, python-format
+msgid "El %(at)s, por la regla %(r)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:29
+msgid "La alarma no guarda el umbral que se cruzó."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:30
+#, python-format
+msgid "Ahora la sostiene la regla %(k)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:31
+msgid "no registrada"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:32
+#, python-format
+msgid "%(n)s %(v)s, %(at)s UTC (%(age)s)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:33
+#, python-format
+msgid "En el mismo puerto: %(x)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:34
+#, python-format
+msgid "No hay ninguna lectura guardada de %(n)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:36
+#, python-format
+msgid "%(at)s UTC (%(age)s). La pone el evaluador al revisar lo guardado; no es una consulta al equipo."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:39
+#, python-format
+msgid "%(at)s UTC (%(age)s). No es una consulta al equipo, y no hay una medición asociada a esta alarma."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:49
+#, python-format
+msgid "Abrir la regla «%(n)s»"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:54
+msgid "sin descripción en la MIB."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:56
+msgid "Intento fallido"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:57
+msgid "Lectura exitosa"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:58
+#, python-format
+msgid "Intento fallido: %(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:59
+#, python-format
+msgid "Lectura exitosa: %(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:60
+#, python-format
+msgid "Otro intento fallido: %(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:61
+#, python-format
+msgid "Alerta #%(i)s «%(t)s», abierta el %(at)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:62
+#, python-format
+msgid "Registro de la alerta #%(i)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:63
+#, python-format
+msgid "%(n)s: %(v)s, %(at)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:64
+#, python-format
+msgid "por el estado «%(s)s»"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:66
+#, python-format
+msgid "%(at)s UTC (%(age)s), por la regla %(r)s %(w)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:67
+#, python-format
+msgid "%(at)s UTC (%(age)s) · %(proto)s, %(how)s: %(res)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:68
+msgid "consulta de estado (sysUpTime)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:73
+#, python-format
+msgid "%(r)s; fallos consecutivos contados: %(n)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:74
+#, python-format
+msgid "ítem %(m)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:75
+#, python-format
+msgid "etapa de %(s)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:77
+msgid "descubrimiento"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:79
+msgid "descripciones"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:80
+msgid "vecinos LLDP"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:83
+#, python-format
+msgid "%(r)s (%(n)s intentos)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:89
+#, python-format
+msgid "Sigue sin respuesta: %(at)s UTC."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:90
+msgid "Es lo que consta hasta esa hora, no una consulta al equipo en este momento."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:91
+msgid "Alarma crítica."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:92
+msgid "Alarma en aviso."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:93
+msgid "Alarma informativa."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:94
+#, python-format
+msgid "El último intento registrado (%(at)s UTC) tampoco obtuvo una respuesta válida."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:96
+#, python-format
+msgid ""
+"El resultado más reciente que consta (%(at)s UTC) sí obtuvo respuesta; la alarma sigue abierta. "
+"No es una consulta al equipo en este momento."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:102
+#, python-format
+msgid "No se puede saber: el último intento registrado es del %(at)s UTC y no consta ninguno posterior."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:104
+#, python-format
+msgid "Cerrada a mano por %(w)s el %(at)s UTC%(why)s; no es una recuperación confirmada."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:106
+#, python-format
+msgid "Cerrada automáticamente el %(at)s UTC (%(why)s); no consta una recuperación confirmada por sondeo."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:108
+#, python-format
+msgid "Cerrada sin recuperación confirmada, el %(at)s UTC: %(r)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:109
+#, python-format
+msgid " Última lectura al cerrar: %(v)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:110
+#, python-format
+msgid "Recuperación confirmada por sondeo; la alarma se cerró sola el %(at)s UTC."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:111
+#, python-format
+msgid "Abrió con %(a)s el %(at)s UTC y cerró con %(b)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:112
+#, python-format
+msgid "%(s)s %(v)s, lectura del %(at)s UTC."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:113
+#, python-format
+msgid "La alarma se cerró sola el %(at)s UTC."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:114
+#, python-format
+msgid "Recuperación confirmada por sondeo: %(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:115
+#, python-format
+msgid "%(s)s %(v)s, lectura del %(at)s UTC"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:116
+msgid "RX de radio"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:117
+msgid "Memoria"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:120
+msgid "La lectura"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:122
+msgid "en aviso"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:123 src/ztnms/modules/alerting/trap_rules.py:542
+msgid "informativa"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:124
+#, python-format
+msgid "Alarma %(s)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:125
+#, python-format
+msgid "%(s)s empeoró a %(v)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:126
+#, python-format
+msgid "%(s)s mejoró a %(v)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:127
+#, python-format
+msgid "%(s)s sigue en %(v)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:128
+#, python-format
+msgid "Frente a la lectura anterior, %(m)s: %(a)s (%(at1)s UTC) → %(b)s (%(at2)s UTC)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:129
+#, python-format
+msgid "Al abrir la alarma: %(v)s (%(at)s UTC)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:130 src/ztnms/modules/alerting/condition.py:311
+msgid "sin cambio"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:131 src/ztnms/modules/alerting/condition.py:314
+msgid "empeoró"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:132 src/ztnms/modules/alerting/condition.py:314
+msgid "mejoró"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:133
+#, python-format
+msgid "Sigue «%(s)s»: lectura del puerto del %(at)s UTC. No consta un trap linkUp."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:135
+#, python-format
+msgid ""
+"No se puede saber desde el %(at)s UTC: no hay una lectura reciente que sirva para evaluar. La "
+"última válida es %(v)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:137 src/ztnms/modules/alerting/condition.py:232
+msgid "No se puede saber: no hay ninguna lectura guardada de este ítem."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:139
+#, python-format
+msgid ""
+"Sigue «%(s)s»: lectura del %(at)s UTC. La alarma cierra cuando una lectura vuelva a un estado "
+"normal."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/ai/summary_texts.py:142
+#, python-format
+msgid ""
+"Recuperación confirmada por sondeo: puerto «%(s)s» en la consulta iniciada el %(a)s UTC, "
+"posterior al linkDown del %(d)s UTC."
 msgstr ""
 
 #. runtime
@@ -7474,12 +8054,6 @@ msgid "Probar el motor guardado"
 msgstr ""
 
 #. runtime
-#. js
-#: src/ztnms/modules/ai/tools.py:102
-msgid "sin fecha"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/ai/tools.py:137
 msgid "equipo sin identificar por el discovery"
 msgstr ""
@@ -7986,12 +8560,6 @@ msgid "%(said)s La alarma se cerró sola el %(when)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:232 src/ztnms/modules/alerting/condition.py:353
-#: src/ztnms/modules/alerting/condition.py:362
-msgid "No se puede saber: no hay ninguna lectura guardada de este ítem."
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/alerting/condition.py:238
 #, python-format
 msgid ""
@@ -8047,21 +8615,6 @@ msgstr ""
 #: src/ztnms/modules/alerting/condition.py:300
 #, python-format
 msgid "Ya no hay una regla vigente para esta alarma. %(_announced)s"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/alerting/condition.py:311
-msgid "sin cambio"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/alerting/condition.py:314
-msgid "empeoró"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/alerting/condition.py:314
-msgid "mejoró"
 msgstr ""
 
 #. runtime
@@ -8562,259 +9115,338 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:144
+#: src/ztnms/modules/alerting/correlation_gather.py:145
 #, python-format
 msgid "%(name)s no responde la gestión (alarma %(v2)s; último chequeo %(checked)s UTC)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:146
+#: src/ztnms/modules/alerting/correlation_gather.py:147
 #, python-format
 msgid "%(name)s no responde la gestión."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:153
+#: src/ztnms/modules/alerting/correlation_gather.py:154
 #, python-format
 msgid "%(name)s responde, pero se reinició hace poco."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:155
+#: src/ztnms/modules/alerting/correlation_gather.py:156
 #, python-format
 msgid "%(name)s sigue respondiendo la gestión."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:176
+#: src/ztnms/modules/alerting/correlation_gather.py:177
 #, python-format
 msgid "diagnóstico #%(id)s (consola SAFE)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:176
+#: src/ztnms/modules/alerting/correlation_gather.py:177
 #, python-format
 msgid "%(ids)s respondió por consola: está encendido sin gestión habitual."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:200
+#: src/ztnms/modules/alerting/correlation_gather.py:201
 #, python-format
 msgid " (por su ifIndex %(index)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:249
-#: src/ztnms/modules/alerting/correlation_gather.py:251
+#: src/ztnms/modules/alerting/correlation_gather.py:250
+#: src/ztnms/modules/alerting/correlation_gather.py:252
 msgid "muestra de estado de interfaz"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:270
+#: src/ztnms/modules/alerting/correlation_gather.py:271
 msgid "linkUp sin puerto identificable"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:270
+#: src/ztnms/modules/alerting/correlation_gather.py:271
+#: src/ztnms/modules/alerting/correlation_gather.py:736
 #, python-format
 msgid "%(name)s: trap linkUp que no permite saber de qué puerto es."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:341
+#: src/ztnms/modules/alerting/correlation_gather.py:342
 #, python-format
 msgid "%(name)s: %(title)s (alarma de estado de ese puerto)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:350
+#: src/ztnms/modules/alerting/correlation_gather.py:351
 msgid " (abierta después de recuperarse el puerto: no se asocia a esa caída)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:356
+#: src/ztnms/modules/alerting/correlation_gather.py:357
 msgid " (orden de sucesos indeterminado: no se asocia a una caída concreta)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:383
+#: src/ztnms/modules/alerting/correlation_gather.py:384
 msgid "acredita una consulta, no un cambio"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:385
+#: src/ztnms/modules/alerting/correlation_gather.py:386
 msgid "acredita un cambio en el registro de zt-nms, no en el equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:387
+#: src/ztnms/modules/alerting/correlation_gather.py:388
 msgid "acredita esa acción en zt-nms; no un cambio de configuración del equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:393
+#: src/ztnms/modules/alerting/correlation_gather.py:394
 #, python-format
 msgid "auditoría #%(id)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:417
+#: src/ztnms/modules/alerting/correlation_gather.py:418
 msgid "caíd"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:421
+#: src/ztnms/modules/alerting/correlation_gather.py:422
 msgid "alimentación or gestión or equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:422
+#: src/ztnms/modules/alerting/correlation_gather.py:423
 msgid "alimentación"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:422
+#: src/ztnms/modules/alerting/correlation_gather.py:423
 msgid "gestión"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:422
+#: src/ztnms/modules/alerting/correlation_gather.py:423
 msgid "un solo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:488
+#: src/ztnms/modules/alerting/correlation_gather.py:489
 #, python-format
 msgid "%(name)s perdió la gestión habitual."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:490
+#: src/ztnms/modules/alerting/correlation_gather.py:491
 #, python-format
 msgid "diagnóstico #%(id)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:492
+#: src/ztnms/modules/alerting/correlation_gather.py:493
 msgid ""
 "La consola SAFE respondió: el equipo está operativo; el problema está en la gestión o el "
 "transporte hacia él."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:494
+#: src/ztnms/modules/alerting/correlation_gather.py:495
 msgid "No respondió ninguna vía; estado actual del equipo desconocido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:499
+#: src/ztnms/modules/alerting/correlation_gather.py:500
 msgid "El nodo no tiene línea de consola SAFE asignada."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:507
+#: src/ztnms/modules/alerting/correlation_gather.py:508
 msgid "No se puede ubicar el tramo en el mapa."
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:511
-#, python-format
-msgid "La fuente de topología «%(source)s» no respondió (%(error)s)."
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/alerting/correlation_gather.py:512
 #, python-format
+msgid "La fuente de topología «%(source)s» no respondió (%(error)s)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:513
+#, python-format
 msgid "%(name)s (%(ip)s) no está en la fuente de topología «%(source)s»."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:515
+#: src/ztnms/modules/alerting/correlation_gather.py:516
 msgid "No se comprobó la ruta del servidor SAFE: no hay mapa del nodo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:565
+#: src/ztnms/modules/alerting/correlation_gather.py:566
 #, python-format
 msgid "El mapa mostrado es una copia guardada: la fuente no respondió (%(error)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:568
+#: src/ztnms/modules/alerting/correlation_gather.py:569
 msgid "Tramo de acceso del nodo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:569
+#: src/ztnms/modules/alerting/correlation_gather.py:570
 msgid "Tramo señalado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:574
+#: src/ztnms/modules/alerting/correlation_gather.py:575
 #, python-format
 msgid "%(label)s: %(words)s. Vecino anterior: %(near)s. Comparten este transporte: %(join)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:584
+#: src/ztnms/modules/alerting/correlation_gather.py:585
 msgid ""
 "Registro de cambios de configuración de los equipos: zt-nms no tiene ninguna fuente que lo "
 "acredite."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:588
+#: src/ztnms/modules/alerting/correlation_gather.py:589
 msgid "Una guía aplicable en Documentos: la búsqueda no encontró un pasaje que respalde la comprobación."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:603
+#: src/ztnms/modules/alerting/correlation_gather.py:604
 msgid "reglas de zt-nms (sin modelo de lenguaje)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:615
+#: src/ztnms/modules/alerting/correlation_gather.py:616
 #, python-format
 msgid "No se conoce la ruta del servidor SAFE: «%(host)s» no es una IP que se pueda buscar en el mapa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:619
+#: src/ztnms/modules/alerting/correlation_gather.py:620
 #, python-format
 msgid "La ruta del servidor SAFE (%(host)s) no está registrada en el mapa «%(v3)s»%(why)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:623
+#: src/ztnms/modules/alerting/correlation_gather.py:624
 #, python-format
 msgid "El servidor SAFE (%(area)s) está en el mapa, sin un camino único hasta un agregador."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:628
+#: src/ztnms/modules/alerting/correlation_gather.py:629
 msgid "COMPARTE el tramo analizado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:628
+#: src/ztnms/modules/alerting/correlation_gather.py:629
 msgid "no pasa por el tramo analizado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:629
+#: src/ztnms/modules/alerting/correlation_gather.py:630
 #, python-format
 msgid "Ruta registrada del servidor SAFE (%(area)s): %(way)s. Según el mapa, %(verdict)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:679
+#: src/ztnms/modules/alerting/correlation_gather.py:680
 #, python-format
 msgid "Correlación de transporte: %(report)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:681 src/ztnms/modules/cli/diagnosis.py:697
+#: src/ztnms/modules/alerting/correlation_gather.py:682 src/ztnms/modules/cli/diagnosis.py:697
 msgid "diagnóstico"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:717
+#, python-format
+msgid "Tramo probable: %(words)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:719
+#, python-format
+msgid ""
+"La última observación de cada puerto de %(near)s hacia el tramo (%(ports)s) es caído: "
+"%(readings)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:722
+#, python-format
+msgid "%(name)s no responde la gestión (alarma %(state)s; último chequeo %(at)s UTC)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:723
+msgid "abierta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:724
+msgid "ya resuelta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:725
+msgid "chequeo de estado SNMP"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:726
+#, python-format
+msgid "mapa «%(source)s»"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:727
+#, python-format
+msgid "Consola SAFE: %(detail)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:729 src/ztnms/modules/cli/console.py:494
+msgid ""
+"La línea de consola no está confirmada: un administrador debe confirmar en la ficha CLI que va a "
+"este nodo antes de enviarle la credencial."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:732
+#, python-format
+msgid "%(name)s: trap linkDown de %(port)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:733
+#, python-format
+msgid "%(name)s: trap linkUp de %(port)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:734
+#, python-format
+msgid "%(name)s: trap linkDown de %(port)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/correlation_gather.py:735
+#, python-format
+msgid "%(name)s: trap linkUp de %(port)s"
 msgstr ""
 
 #. runtime
@@ -8986,88 +9618,155 @@ msgid "ntfy: último conteo enviado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:140
+#: src/ztnms/modules/alerting/routes.py:141 src/ztnms/modules/alerting/routes.py:853
 msgid "Pendientes"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:141
+#: src/ztnms/modules/alerting/routes.py:142 src/ztnms/modules/alerting/routes.py:854
 msgid "Reconocidas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:142
+#: src/ztnms/modules/alerting/routes.py:143 src/ztnms/modules/alerting/routes.py:855
 msgid "Resueltas (todo el historial)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:143
+#: src/ztnms/modules/alerting/routes.py:144 src/ztnms/modules/alerting/routes.py:856
 msgid "Todas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:150
+#: src/ztnms/modules/alerting/routes.py:151 src/ztnms/modules/alerting/routes.py:861
 msgid "resueltas en 7 días"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:151
+#: src/ztnms/modules/alerting/routes.py:152 src/ztnms/modules/alerting/routes.py:862
 msgid "abiertas y resueltas en 24 h"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:188
+#: src/ztnms/modules/alerting/routes.py:172
 #, python-format
-msgid "abiertas desde %(opened_from)s"
+msgid "ventana (%(h)s h)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:190
+#: src/ztnms/modules/alerting/routes.py:177
 #, python-format
-msgid "abiertas hasta %(v1)s"
+msgid "tipo %(k)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:493 src/ztnms/modules/alerting/trap_routes.py:84
+#: src/ztnms/modules/alerting/routes.py:179
+#, python-format
+msgid "texto «%(t)s»"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:182
+#, python-format
+msgid "sitio %(s)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:186
+#, python-format
+msgid "equipo %(e)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:189
+#, python-format
+msgid "severidad %(s)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:191
+#, python-format
+msgid "nodo «%(t)s»"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:193
+#, python-format
+msgid "abiertas desde %(d)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:196
+#, python-format
+msgid "abiertas hasta %(d)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:500 src/ztnms/modules/alerting/trap_routes.py:84
 #: src/ztnms/modules/alerting/trap_routes.py:306
 msgid "El trap requiere fecha y zona horaria."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:607
+#: src/ztnms/modules/alerting/routes.py:614
 msgid "/m/alerting/rules?error=Ámbito inválido (nodo e ítem piden un id)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:650
+#: src/ztnms/modules/alerting/routes.py:657
 msgid "creada como desactivación"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:713
+#: src/ztnms/modules/alerting/routes.py:720
 msgid "Elija una métrica de la lista."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:781
+#: src/ztnms/modules/alerting/routes.py:788
 #, python-format
 msgid "Umbral del lote: «%(name)s» (%(metric_key)s) "
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:783
+#: src/ztnms/modules/alerting/routes.py:790
 msgid " (borrador: entra en vigor al confirmar la importación)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:784
+#: src/ztnms/modules/alerting/routes.py:791
 msgid " como desactivación"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/routes.py:803
+#: src/ztnms/modules/alerting/routes.py:810
 #, python-format
 msgid "Umbral del lote «%(name)s» borrado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:852
+msgid "Abiertas (pendientes y reconocidas)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:857
+msgid "abiertas"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:858
+msgid "pendientes"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:859
+msgid "reconocidas"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/routes.py:860
+msgid "resueltas"
 msgstr ""
 
 #. runtime
@@ -9149,6 +9848,14 @@ msgstr ""
 
 #: src/ztnms/modules/alerting/templates/_correlation.html:6
 msgid "Informe: transporte y evidencia"
+msgstr ""
+
+#: src/ztnms/modules/alerting/templates/_correlation.html:7
+msgid "tramo probable"
+msgstr ""
+
+#: src/ztnms/modules/alerting/templates/_correlation.html:7
+msgid "causa no determinada"
 msgstr ""
 
 #: src/ztnms/modules/alerting/templates/_correlation.html:8
@@ -9851,9 +10558,16 @@ msgstr ""
 msgid "Desde"
 msgstr ""
 
-#. runtime
 #: src/ztnms/modules/alerting/templates/alerts.html:34
 msgid "CRÍTICA"
+msgstr ""
+
+#: src/ztnms/modules/alerting/templates/alerts.html:34
+msgid "AVISO"
+msgstr ""
+
+#: src/ztnms/modules/alerting/templates/alerts.html:34
+msgid "INFO"
 msgstr ""
 
 #: src/ztnms/modules/alerting/templates/alerts.html:35
@@ -10970,11 +11684,6 @@ msgid "de aviso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:542
-msgid "informativa"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/alerting/trap_view.py:65
 #, python-format
 msgid " · y %(more)s más"
@@ -11265,13 +11974,6 @@ msgid "El servidor de consolas por SSH no tiene credencial de acceso."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:494
-msgid ""
-"La línea de consola no está confirmada: un administrador debe confirmar en la ficha CLI que va a "
-"este nodo antes de enviarle la credencial."
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/cli/console.py:500 src/ztnms/modules/cli/service.py:253
 msgid "Sin conexión a la base para comprobar la autorización."
 msgstr ""
@@ -11362,7 +12064,7 @@ msgid "la identidad SSH del equipo no está verificada; no se enviaron credencia
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/diagnosis.py:309
+#: src/ztnms/modules/cli/diagnosis.py:309 src/ztnms/modules/cli/diagnosis_texts.py:34
 msgid "sesión abierta y lectura hecha"
 msgstr ""
 
@@ -11378,12 +12080,12 @@ msgid "la línea respondió como %(v1)s (identidad verificada)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/diagnosis.py:359
+#: src/ztnms/modules/cli/diagnosis.py:359 src/ztnms/modules/cli/diagnosis_texts.py:61
 msgid "la credencial SAFE del nodo sí llegó al login de esa línea: su nombre solo se ve después"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/diagnosis.py:362
+#: src/ztnms/modules/cli/diagnosis.py:362 src/ztnms/modules/cli/diagnosis_texts.py:62
 msgid "no se envió ninguna credencial"
 msgstr ""
 
@@ -11413,17 +12115,17 @@ msgid "la salida no trae el dato esperado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/diagnosis.py:426
+#: src/ztnms/modules/cli/diagnosis.py:426 src/ztnms/modules/cli/diagnosis_texts.py:23
 msgid "sin respuesta (tiempo agotado)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/diagnosis.py:446
+#: src/ztnms/modules/cli/diagnosis.py:446 src/ztnms/modules/cli/diagnosis_texts.py:10
 msgid "la lectura pedida"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/diagnosis.py:446
+#: src/ztnms/modules/cli/diagnosis.py:446 src/ztnms/modules/cli/diagnosis_texts.py:11
 msgid "el estado actual"
 msgstr ""
 
@@ -11499,6 +12201,240 @@ msgid "Diagnóstico automático: %(conclusion)s"
 msgstr ""
 
 #. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:9
+#, python-format
+msgid "No se pudo comprobar %(w)s de %(n)s: ninguna vía respondió."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:12
+msgid "Estado actual del nodo: desconocido."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:13
+#, python-format
+msgid "Intentos: %(t)s.%(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:14
+#, python-format
+msgid "ICMP: %(o)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:15
+#, python-format
+msgid "SNMP: %(o)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:16
+#, python-format
+msgid "SSH en la IP de gestión: %(o)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:17
+#, python-format
+msgid "Telnet en la IP de gestión: %(o)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:18
+#, python-format
+msgid "consola SAFE: %(o)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:21
+msgid "consola SAFE"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:26
+msgid "identidad incorrecta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:29
+msgid "no configurado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:31
+msgid "no disponible"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:35
+#, python-format
+msgid "%(n)s respondió por %(v)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:36
+#, python-format
+msgid "%(n)s respondió por consola SAFE «%(s)s»"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:37
+#, python-format
+msgid "línea %(n)s (%(p)s)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:38
+msgid "Solo se comprobó que el equipo respondió por esa vía; no se obtuvo ningún otro dato."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:39
+msgid "Solo se comprobó el equipo por la consola serie: su gestión habitual no respondió."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:40
+#, python-format
+msgid "%(t)s: resuelta (%(r)s)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:42
+msgid "volvió a su rango normal"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:44 src/ztnms/modules/cli/hostkey_alerts.py:45
+msgid "una administración aprobó la nueva clave"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:45
+#, python-format
+msgid "Interfaz de gestión %(i)s %(s)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:46
+msgid "Interfaz de gestión no identificada por SNMP en este diagnóstico."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:47
+msgid "Interfaz de gestión no identificable en la salida."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:48
+#, python-format
+msgid "Tiempo en servicio %(t)s; interfaz de gestión %(i)s %(s)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:50
+#, python-format
+msgid "Tiempo en servicio %(t)s; interfaz de gestión no identificada por SNMP en este diagnóstico."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:52
+#, python-format
+msgid "Tiempo en servicio %(t)s; interfaz de gestión no identificable en la salida."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:53
+#, python-format
+msgid "Tiempo en servicio %(t)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:54
+#, python-format
+msgid " («%(r)s»)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:55
+#, python-format
+msgid " (consola SAFE: %(d)s.)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:56
+#, python-format
+msgid "La consola respondió como %(o)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:57
+#, python-format
+msgid "Se esperaba %(e)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:58
+#, python-format
+msgid "Revise la asignación o el cableado de la línea %(p)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:59
+msgid "El nombre observado es un dato recibido del equipo."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:60
+#, python-format
+msgid "No se envió ningún comando de diagnóstico y se cerró la conexión (%(s)s)."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:63
+#, python-format
+msgid "SSH en la IP de gestión (%(ip)s)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:64
+#, python-format
+msgid "Telnet en la IP de gestión (%(ip)s)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:65
+#, python-format
+msgid "%(n)s vecinos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:66
+#, python-format
+msgid "%(n)s nuevos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:67
+#, python-format
+msgid "%(n)s perdidos"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:68
+#, python-format
+msgid "%(n)s sin nodo"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/diagnosis_texts.py:69
+#, python-format
+msgid "No se envió ningún comando de diagnóstico y se cerró la conexión (%(s)s)"
+msgstr ""
+
+#. runtime
 #: src/ztnms/modules/cli/errors.py:44
 msgid "sin respuesta dentro del tiempo de espera"
 msgstr ""
@@ -11524,11 +12460,6 @@ msgstr ""
 #. runtime
 #: src/ztnms/modules/cli/gate.py:46
 msgid "No se pudo comprobar que el envío sigue autorizado: no se envió la contraseña."
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/cli/hostkey_alerts.py:45
-msgid "una administración aprobó la nueva clave"
 msgstr ""
 
 #. runtime
@@ -18349,12 +19280,12 @@ msgid "cola CLI llena: sin cupo en %(poller_cli_wait_s)s s (equipos lentos o muc
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:76
+#: src/ztnms/modules/selfhealth/health.py:77
 msgid "en los últimos 15 min"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:78
+#: src/ztnms/modules/selfhealth/health.py:79
 #, python-format
 msgid ""
 "el receptor de traps no reporta %(since)s: el proceso zt-trapd está caído o no pudo abrir su "
@@ -18362,42 +19293,42 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:82
+#: src/ztnms/modules/selfhealth/health.py:83
 msgid "el receptor de traps está en marcha pero no está escuchando"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:85
+#: src/ztnms/modules/selfhealth/health.py:86
 #, python-format
 msgid "el receptor de traps recibe pero no avanza: lleva %(stalled)s s atascado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:88
+#: src/ztnms/modules/selfhealth/health.py:89
 #, python-format
 msgid "el receptor de traps perdió %(int)s traps porque no pudo procesarlos o guardarlos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:92
+#: src/ztnms/modules/selfhealth/health.py:93
 msgid "el receptor de traps está descartando traps: su cola de entrada está llena"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:102
+#: src/ztnms/modules/selfhealth/health.py:103
 #, python-format
 msgid "queda %(pct)s % de disco libre (%(free)s GB): la base puede detenerse"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:111
+#: src/ztnms/modules/selfhealth/health.py:112
 msgid ""
 "no se pudo leer el estado de la purga automática de métricas: no se puede asegurar que funcione "
 "(vea el registro de zt-worker)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:117
+#: src/ztnms/modules/selfhealth/health.py:118
 #, python-format
 msgid ""
 "faltan %(missing)s trabajo(s) de retención, compresión o refresco de la base: ejecute «ztnms "
@@ -18405,7 +19336,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:123
+#: src/ztnms/modules/selfhealth/health.py:124
 #, python-format
 msgid ""
 "hay datos vencidos sin borrar desde hace %(lag)s días: la purga automática de métricas no está "
@@ -18413,7 +19344,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:129
+#: src/ztnms/modules/selfhealth/health.py:130
 #, python-format
 msgid ""
 "%(altered)s trabajo(s) de retención, compresión o refresco de la base están pausados o con otra "
@@ -18422,129 +19353,134 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:137
+#: src/ztnms/modules/selfhealth/health.py:138
 #, python-format
 msgid "un trabajo de retención, compresión o refresco de la base lleva %(v1)s días sin ejecutarse"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:147
+#: src/ztnms/modules/selfhealth/health.py:148
 #, python-format
 msgid "queda %(m)s % libre en el disco de los respaldos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:150
+#: src/ztnms/modules/selfhealth/health.py:151
 msgid "el servicio de respaldo nunca ha informado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:153
+#: src/ztnms/modules/selfhealth/health.py:154
 msgid "el servicio de respaldo no responde"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:155
+#: src/ztnms/modules/selfhealth/health.py:156
 msgid "el servicio de respaldo no puede escribir en su carpeta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:157
+#: src/ztnms/modules/selfhealth/health.py:158
 msgid "el último respaldo falló"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:160
+#: src/ztnms/modules/selfhealth/health.py:161
 msgid "todavía no hay ningún respaldo correcto"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:162
+#: src/ztnms/modules/selfhealth/health.py:163
 #, python-format
 msgid "el último respaldo correcto tiene %(age)s h"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:172
+#: src/ztnms/modules/selfhealth/health.py:173 src/ztnms/modules/selfhealth/health.py:302
 msgid "está escuchando"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:173
+#: src/ztnms/modules/selfhealth/health.py:174
 #, python-format
-msgid "El receptor %(up)s. Sin traps hace %(v3)s min."
+msgid "El receptor %(up)s. Sin traps hace %(m)s min."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:175
+#: src/ztnms/modules/selfhealth/health.py:179
 msgid " Ningún nodo tiene un perfil SNMP marcado «para traps»."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:182
+#: src/ztnms/modules/selfhealth/health.py:186
 msgid "sin datos todavía"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:184
+#: src/ztnms/modules/selfhealth/health.py:188
 msgid "esperando la primera señal del receptor"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:198 src/ztnms/modules/selfhealth/health.py:200
+#: src/ztnms/modules/selfhealth/health.py:202 src/ztnms/modules/selfhealth/health.py:204
 #, python-format
 msgid "conexiones al %(pct)s % del máximo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:203
+#: src/ztnms/modules/selfhealth/health.py:207
 #, python-format
 msgid "cola NOTIFY al %(queue)s %: un oyente no está leyendo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:207
+#: src/ztnms/modules/selfhealth/health.py:211
 #, python-format
 msgid "%(int)s consultas lentas (más de 1 s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:232
+#: src/ztnms/modules/selfhealth/health.py:236
 #, python-format
 msgid "%(failed)s consulta(s) fallida(s): vea la tabla de carriles"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:244
+#: src/ztnms/modules/selfhealth/health.py:248
 #, python-format
 msgid "recolector(es) %(join)s sin reportar"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:246
+#: src/ztnms/modules/selfhealth/health.py:250
 #, python-format
 msgid " (sin primer reporte: %(join)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:247
+#: src/ztnms/modules/selfhealth/health.py:251
 msgid ": sus nodos no se están leyendo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:266
+#: src/ztnms/modules/selfhealth/health.py:270
 msgid "módulo de alertas desactivado: sin receptor"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:268
+#: src/ztnms/modules/selfhealth/health.py:272
 msgid "Sano, sin traps recientes"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/health.py:279
+#: src/ztnms/modules/selfhealth/health.py:283
 #, python-format
 msgid "el colector no escribe desde hace %(v1)s min"
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/selfhealth/health.py:173 src/ztnms/modules/selfhealth/health.py:303
+msgid "reporta"
 msgstr ""
 
 #. runtime
@@ -18748,6 +19684,11 @@ msgstr ""
 
 #: src/ztnms/modules/selfhealth/templates/_panels.html:41
 msgid "Aviso: lo abre el colector interno en su próxima pasada (cada minuto)."
+msgstr ""
+
+#: src/ztnms/modules/selfhealth/templates/_panels.html:45
+#, python-format
+msgid "el %(closed_at)s"
 msgstr ""
 
 #. runtime
@@ -22026,6 +22967,16 @@ msgid "). Recargue la página."
 msgstr ""
 
 #. js
+#: src/ztnms/web/static/js/pick_all.js:18
+msgid "seleccionado"
+msgstr ""
+
+#. js
+#: src/ztnms/web/static/js/pick_all.js:18
+msgid "seleccionados"
+msgstr ""
+
+#. js
 #: src/ztnms/web/static/js/pop_map.js:28
 msgid "Mapa base desactivado (ZTNMS_MAP_TILE_URL vacío): se muestran solo los puntos y enlaces."
 msgstr ""
@@ -22347,6 +23298,10 @@ msgid "Iconos no disponibles"
 msgstr ""
 
 #: src/ztnms/web/templates/_cli_chain.html:4
+msgid "Credencial SSH/Telnet preferida"
+msgstr ""
+
+#: src/ztnms/web/templates/_cli_chain.html:4
 #, python-format
 msgid "Si falla, probar con (%(n)s)"
 msgstr ""
@@ -22367,6 +23322,10 @@ msgid ""
 "Las horas muestran una apertura posible o un ejemplo del intervalo desde ahora. La ejecución "
 "depende del vencimiento y de los cupos. Los intervalos ya guardados en ítems activos se "
 "conservan."
+msgstr ""
+
+#: src/ztnms/web/templates/_credential_picker.html:13
+msgid "+ Nueva credencial"
 msgstr ""
 
 #: src/ztnms/web/templates/_doc_meta_fields.html:6
@@ -24538,6 +25497,7 @@ msgstr ""
 
 #: src/ztnms/web/templates/inventory/data.html:10
 #: src/ztnms/web/templates/inventory/data_instance.html:31
+#: src/ztnms/web/templates/inventory/node.html:127
 msgid "Ver"
 msgstr ""
 
@@ -25086,9 +26046,17 @@ msgstr ""
 msgid "Editar horarios e intervalos"
 msgstr ""
 
-#. runtime
+#: src/ztnms/web/templates/inventory/node.html:127
+msgid "Ver y elegir"
+msgstr ""
+
 #: src/ztnms/web/templates/inventory/node.html:127
 msgid "el vecino BGP"
+msgstr ""
+
+#: src/ztnms/web/templates/inventory/node.html:127
+#, python-format
+msgid "los %(n)s vecinos BGP"
 msgstr ""
 
 #: src/ztnms/web/templates/inventory/node.html:128

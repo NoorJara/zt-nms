@@ -81,7 +81,7 @@ def _severity_count(n: int, severity: str) -> str:
 def _counted(counts: dict[str, int], words: dict[str, tuple[str, str]]) -> str:
     order = list(words)
     parts = sorted(counts.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)
-    return ", ".join(f"{n} {words.get(k, (k, k))[n != 1]}" for k, n in parts)
+    return ", ".join(f"{n} {_t(words.get(k, (k, k))[n != 1])}" for k, n in parts)
 
 
 async def _nodes(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> None:
@@ -99,7 +99,10 @@ async def _nodes(ctx: tools.Ctx, report: Report, site_id: int | None = None) -> 
         report.claims.append(Claim(empty, UNKNOWN, "insufficient"))
         return
     down = counts.get("down", 0)
-    said = f"{total} {'nodo' if total == 1 else 'nodos'}: {_counted(counts, NODE_WORDS)}."
+    said = (_t("%(n)s nodo: %(c)s.") if total == 1 else _t("%(n)s nodos: %(c)s.")) % {
+        "n": total,
+        "c": _counted(counts, NODE_WORDS),
+    }
     e = ctx.ev("briefing", OBSERVED, said, "node", None, href="/inventory/nodes")
     report.evidence.append(e)
     report.claims.append(Claim(said, OBSERVED, PROBABLE, (e.id,)))
@@ -354,3 +357,12 @@ async def build(
         known[0].text if known else "No hay datos suficientes para un resumen de inicio."
     )
     return report
+
+
+def _catalog_only() -> None:  # never called: the extractor harvests the words of the dicts above
+    _t("responde")
+    _t("responden")
+    _t("sin respuesta")
+    _t("con aviso")
+    _t("sin monitorear")
+    _t("sin estado registrado")
