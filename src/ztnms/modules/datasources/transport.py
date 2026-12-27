@@ -301,7 +301,17 @@ async def _inherit_coordinates(
     }
     if not found:
         return counts
-    sites = (await db.execute(select(Site).where(Site.nemonico.in_(list(found))))).scalars()
+    # The rows are locked and read again: what is decided here (whose coordinates these are) is
+    # judged on what is stored now, and an operator's save waits for this transaction (A7-01).
+    sites = (
+        await db.execute(
+            select(Site)
+            .where(Site.nemonico.in_(list(found)))
+            .order_by(Site.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars()
     for site in sites:
         if site.nemonico is None:
             continue

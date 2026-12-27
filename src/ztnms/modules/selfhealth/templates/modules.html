@@ -22,7 +22,7 @@
     {% endfor %}
   </ul>
   {% if r.activity %}
-  <p class="small">{% trans trimmed activity=r.activity, last_ok=r.last_ok[:19] | replace("T", " ") if r.last_ok else "sin registro", last_failure=r.last_failure[:19] | replace("T", " ") if r.last_failure else "sin registro" %}Último éxito ({{ activity }}): {{ last_ok }} · última falla: {{ last_failure }}{% endtrans %}{% if r.failure %} — {{ r.failure }}{% endif %}</p>
+  <p class="small">{% trans trimmed activity=r.activity | stored, last_ok=r.last_ok[:19] | replace("T", " ") if r.last_ok else "sin registro", last_failure=r.last_failure[:19] | replace("T", " ") if r.last_failure else "sin registro" %}Último éxito ({{ activity }}): {{ last_ok }} · última falla: {{ last_failure }}{% endtrans %}{% if r.failure %} — {{ r.failure | stored }}{% endif %}</p>
   {% endif %}
   {% if r.limits %}<p class="muted small">{% trans trimmed limits=r.limits | join(" · ") %}Límites conocidos: {{ limits }}{% endtrans %}</p>{% endif %}
 </section>

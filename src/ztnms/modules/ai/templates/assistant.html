@@ -24,7 +24,7 @@
   </div>{% endif %}
   {% if alerts %}<details class="chat-proof" id="alarm-picker">
     <summary>{% trans trimmed alerts=alerts | length %}Elegir una alarma ({{ alerts }}){% endtrans %}</summary>
-    <ul>{% for a in alerts %}<li><a href="/m/ai/assistant?alerta={{ a.id }}"{% if picked and picked.id == a.id %} aria-current="true"{% endif %}>#{{ a.id }} · {{ a.title }}{% if a.state == 'resolved' %} {% trans trimmed %}(resuelta){% endtrans %}{% endif %}</a></li>{% endfor %}</ul>
+    <ul>{% for a in alerts %}<li><a href="/m/ai/assistant?alerta={{ a.id }}"{% if picked and picked.id == a.id %} aria-current="true"{% endif %}>#{{ a.id }} · {{ a.title | stored }}{% if a.state == 'resolved' %} {% trans trimmed %}(resuelta){% endtrans %}{% endif %}</a></li>{% endfor %}</ul>
   </details>{% endif %}
 </section>
 <section class="card home-assistant assistant-chat" aria-label="{{ _("Pregunta") }}">

@@ -256,7 +256,12 @@ def install_jinja(env: Any) -> None:
         """Text that belongs to the operator (a document, a name): never translated."""
         return Markup(escape(value))  # noqa: S704 - escaped above
 
+    def _stored(value: Any) -> Any:
+        """A text stored built in Spanish (an alert title), shown in the interface language."""
+        return Markup(escape(translate_text(str(value))))  # noqa: S704 - escaped above
+
     env.filters["literal"] = _literal
+    env.filters["stored"] = _stored
     env.globals.update(gettext=_gettext, ngettext=_ngettext, _=_gettext)
 
 

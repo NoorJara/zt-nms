@@ -318,6 +318,7 @@ def test_validate_api_and_page(settings: Settings) -> None:
 
     modules = load_modules(["about", "snmp", "discovery", "cli", "topology", "validators"])
     viewer = make_user(settings, UserRole.VIEWER, tag="valview")
+    operator = make_user(settings, UserRole.OPERATOR, tag="valop")
 
     async def setup() -> None:
         from ztnms.core.db import create_engine
@@ -338,7 +339,12 @@ def test_validate_api_and_page(settings: Settings) -> None:
     try:
         with client_for(settings, modules) as client:
             assert client.get("/api/v1/validate/site/tv-API").status_code in (401, 303)
+            # A9-01: a validation reads the devices live with the inventory credentials: operator
             login(client, viewer)
+            assert client.get("/api/v1/validate/site/tv-api").status_code == 403
+            assert client.get("/m/validators/result", params={"q": "tv-API"}).status_code == 403
+            client.cookies.clear()
+            login(client, operator)
             ok = client.get("/api/v1/validate/site/tv-api")  # case-insensitive
             assert ok.status_code == 200
             body = ok.json()
@@ -374,7 +380,6 @@ def test_validate_api_and_page(settings: Settings) -> None:
             assert "Nada coincide" in nothing.text
             tabs = client.get("/").text
             assert ">Validador<" in tabs
-            assert ">CLI<" not in tabs  # a viewer has no CLI tab
     finally:
         cleanup(settings)
 

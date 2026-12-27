@@ -23,6 +23,7 @@ from ztnms.core.bus import notify
 from ztnms.core.config import Settings
 from ztnms.core.crypto import CryptoError, SecretBox
 from ztnms.core.events import emit
+from ztnms.core.logging import get_logger
 from ztnms.core.models import CatalogItem, MonitoredItem, Node, NodeStage, Policy
 from ztnms.core.series_enums import state_name
 from ztnms.modules.discovery.status import apply_status
@@ -34,6 +35,9 @@ from ztnms.modules.snmp.client import ErrorKind, SnmpClient, SnmpError, SnmpTimi
 SYS_UPTIME = "1.3.6.1.2.1.1.3.0"  # read with every job: reboot detection and node state
 PDU_SIZE = 20
 Value = int | str | None
+
+
+log = get_logger("ztnms.poller")
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +75,13 @@ class NodeJob:
     lag_s: float = 0.0
     kind: str = "snmp"  # snmp | cli: the CLI lane has its own jobs, limits and reader
     trace: JobTrace = field(default_factory=JobTrace)
+    # address and credential the job was built with: stored only if the node still has them
+    destination: tuple[object, ...] | None = None
+
+
+def destination_of(node: Node) -> tuple[object, ...]:
+    """What a reading depends on: where it was sent and which credential applies to the node."""
+    return (str(node.mgmt_ip), node.snmp_credential_id, node.site_id, node.role)
 
 
 @dataclass(slots=True)
@@ -98,6 +109,7 @@ class JobResult:
     duration_ms: int = 0
     lag_s: float = 0.0
     kind: str = "snmp"
+    destination: tuple[object, ...] | None = None
     queue_ms: float = 0.0
     read_ms: float = 0.0
     process_ms: float = 0.0
@@ -278,6 +290,20 @@ async def next_snmp_release(
     return earliest
 
 
+async def shard_destinations(db: AsyncSession, settings: Settings) -> int:
+    """SNMP destinations of this shard: the nodes with an enabled item, split as DUE_SQL does."""
+    shard = settings.shard
+    row = await db.execute(
+        text(
+            "SELECT count(DISTINCT n.id) FROM monitored_item m "
+            "JOIN catalog_item c ON c.id = m.catalog_item_id JOIN node n ON n.id = c.node_id "
+            "WHERE m.enabled AND c.gone_at IS NULL AND (n.id % :total) = :idx"
+        ),
+        {"total": shard.total, "idx": shard.index},
+    )
+    return int(row.scalar_one())
+
+
 async def plan(
     db: AsyncSession,
     settings: Settings,
@@ -388,6 +414,7 @@ async def plan(
                     0,
                     lag_s=max(i.lag_s for i in items),
                     kind="cli",
+                    destination=destination_of(node),
                 )
             )
             continue
@@ -410,6 +437,7 @@ async def plan(
                 settings.poller_timeout_s,
                 settings.poller_retries,
                 lag_s=max(i.lag_s for i in items),
+                destination=destination_of(node),
             )
         )
     return jobs
@@ -450,6 +478,7 @@ def interpret(job: NodeJob, reading: Reading, baselines: Baselines, now_epoch: f
         kind=job.kind,
         failure_kind=reading.failure_kind,
         configured=reading.configured,
+        destination=job.destination,
     )
     if not reading.ok:
         res.errors = len(job.items)
@@ -569,6 +598,16 @@ async def store(
         # a reading is dated when it was asked: nothing it says is newer than that (ADR-091).
         # ``at`` stays the time of this write (last_polled_at).
         read_at = res.started_at or at
+        current = await db.get(Node, res.node_id)
+        if (
+            current is not None
+            and res.destination is not None
+            and destination_of(current) != res.destination
+        ):
+            # the node's address or credential changed while this job waited or ran: what it read
+            # belongs to the old configuration and must not become the new node's series or state
+            log.info("poll_result_discarded_stale_destination", node_id=res.node_id)
+            return 0, 0
         await series.write_samples(db, read_at, res.numeric)
         previous = await series.last_status(db, [s[0] for s in res.states])
         changed = [(i, name) for i, _m, _metric, name in res.states if previous.get(i) != name]

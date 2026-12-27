@@ -17,6 +17,7 @@ from ztnms.core import alert_closure
 from ztnms.core.alert_rules import Current, Rule, decide
 from ztnms.core.models import Alert, CatalogItem, MonitoredItem, Node
 from ztnms.core.series_enums import HEALTHY
+from ztnms.i18n import translate_text as _t
 from ztnms.modules.alerting import evaluator as ev
 from ztnms.modules.alerting import holding, link_port
 from ztnms.modules.alerting import rules as ar
@@ -189,7 +190,7 @@ async def _closed(db: AsyncSession, alert: Alert, item: CatalogItem | None) -> C
             f"Cerrada sin recuperación confirmada, el {when}: {reason.rstrip('.')}.{read}",
         )
     if how == "other":
-        why = f"«{reason}»" if reason else "sin motivo registrado"
+        why = f"«{_t(reason)}»" if reason else "sin motivo registrado"
         return Condition(
             "closed",
             f"Cerrada automáticamente el {when} ({why}); no consta una recuperación confirmada "

@@ -16,8 +16,8 @@ Historial de cambios por versión: [CHANGELOG.md](CHANGELOG.md).
 | Recurso | Requisito | Notas |
 |---|---|---|
 | Arquitectura | **x86_64 (amd64) únicamente** | La imagen solo se publica para amd64: **arm64 (Raspberry Pi, servidores ARM, Apple Silicon) no está soportado.** `install.sh` se detiene con un aviso en otra arquitectura. |
-| CPU / RAM | **Probar:** 4 vCPU / 4 GB (tamaño verificado, ver nota) · **Producción (≤ 500 nodos):** 4 vCPU / 8 GB | La instalación limpia se verificó en una VM de 4 vCPU y 3,57 GB de RAM (todos los servicios sanos). Con poca memoria la base tarda más en iniciar la primera vez; no se midió la carga con nodos reales en ese tamaño. Dimensionamiento: `ARCHITECTURE.md` §11.3 |
-| Disco | 40 GB libres para empezar (imágenes ≈ 6 GB) | el volumen `zt-nms_pgdata` crece con el historial y los documentos; reserve espacio para los respaldos (`backups/`) |
+| CPU / RAM | **Probar:** 4 vCPU / 4 GB (tamaño verificado, ver nota) · **Producción (≤ 500 nodos):** 4 vCPU / 8 GB · **Hasta 1.000 nodos × 16 ítems a 60 s (ensayo de 1 hora con datos sintéticos):** 4 pollers, ≈ 2,6 núcleos de CPU y ≈ 1,4 GiB de RAM sumados en los pollers, más la base (≥ 4 núcleos y 6 GiB) | La instalación limpia se verificó en una VM de 4 vCPU y 3,57 GB de RAM (todos los servicios sanos). Con poca memoria la base tarda más en iniciar la primera vez; no se midió la carga con nodos reales en ese tamaño. Dimensionamiento: `ARCHITECTURE.md` §11.3 |
+| Disco | 40 GB libres para empezar (imágenes ≈ 6 GB) | el volumen `zt-nms_pgdata` crece con el historial y los documentos (medido: ≈ 2,6 GB por día sin comprimir con 1.000 nodos × 16 ítems a 60 s; retención de series 14 días); durante una restauración se necesita además el tamaño de la base, porque la anterior se conserva hasta que usted la borre; reserve espacio para los respaldos (`backups/`) |
 | Docker | Docker Engine ≥ 24 con el plugin **docker compose v2** | `docker compose version` debe responder |
 | Puertos | `8480/tcp` (web, configurable) · `127.0.0.1:5433` (PostgreSQL, solo local) | más adelante: `162/udp` (traps) |
 | Red (método 2.2) | salida a `ghcr.io` (imagen de zt-nms) y a Docker Hub (imagen de la base) | el método 2.3 no necesita internet |
@@ -264,7 +264,7 @@ MPLS-*-STD, PW-STD, BRIDGE…). Las de cada fabricante (Huawei, Cisco, Raisecom,
 Se actualiza igual que se instala, con la versión nueva: desde la imagen repita los comandos de la sección 2.2 con el nuevo
 `VERSION`; desde el paquete sin conexión extráigalo y ejecute `sudo ./install.sh` (sección 2.3).
 
-En una actualización `install.sh`:
+En una actualización `install.sh` primero corre el **chequeo previo** ([PREFLIGHT.md](PREFLIGHT.md), [en inglés](PREFLIGHT.en.md)): si hay pérdidas de acceso se detiene (código 20) antes de modificar nada hasta que se acepte el informe exacto con `--ack-impact`. Después:
 - conserva `.env` y agrega solo las variables nuevas (nunca cambia valores existentes). Si `ZTNMS_MODULES` seguía en el valor
   de fábrica de la versión anterior lo actualiza; si lo personalizó, lo respeta e informa qué módulos nuevos hay;
 - **respalda la base** con `pg_dump` en `/opt/zt-nms/backups/ztnms-<versión-anterior>-<fecha>.dump` (permisos 600) antes de
@@ -334,8 +334,17 @@ un respaldo que vive solo en el mismo disco no sirve ante la pérdida del servid
 cd /opt/zt-nms
 sudo ./packaging/zt-restore.sh backups/zt-backup-20261111-023000-12-scheduled.dump
 ```
-Detiene la aplicación, recrea la base con el procedimiento de TimescaleDB, restaura y vuelve a iniciar; si el
-respaldo es de una versión anterior, las migraciones lo actualizan solas. Requiere la misma
+Primero lee el respaldo completo y lo restaura en una **base nueva** junto a la actual (procedimiento de
+TimescaleDB), sin detener la aplicación; si el archivo está vacío, incompleto, es de otro formato o la carga falla,
+**no se toca nada** y la instalación sigue como estaba. Solo con la carga completa pide confirmar, detiene la
+aplicación, intercambia las bases por renombre y la vuelve a iniciar. La base anterior queda guardada como
+`<base>_prev_<fecha>` (bórrela con `DROP DATABASE` cuando confirme que todo está bien; mientras tanto ocupa disco).
+**Se cierran todas las sesiones web** y usuarios y roles vuelven al estado del respaldo. Si el respaldo es de una
+versión anterior, las migraciones lo actualizan solas.
+
+Si la restauración se **interrumpe** antes del intercambio no cambia nada (la base de preparación `<base>_rn_…` se descarta sola; si
+quedara una, bórrela con `DROP DATABASE`). Si un corte brusco la deja a medias durante el intercambio, **vuelva a ejecutar el mismo
+comando**: el script devuelve la copia original a su nombre antes de empezar. No funciona si `ZTNMS_DB_NAME` es `postgres`. Requiere la misma
 `ZTNMS_SECRET_KEY` que cuando se hizo el respaldo (las credenciales están cifradas con ella).
 
 **Recuperar en un servidor nuevo** (servidor perdido): instale Docker, copie el respaldo y el `.env` guardados,

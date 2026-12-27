@@ -23,11 +23,11 @@
     {% trans trimmed %}<span class="muted small">El SNMP del nodo no depende de esto.</span>{% endtrans %}</p>
   {% for k in hostkeys if k.state == 'pending' %}
   <div class="card" id="key-{{ k.id }}">
-    {% if k.port in changed_ports %}<p class="alert error" role="alert"><strong>{% trans trimmed %}La clave SSH de este equipo cambió.{% endtrans %}</strong> {% trans trimmed %}La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.{% endtrans %}</p>
+    {% if (k.scope ~ ':' ~ k.port) in changed_ports %}<p class="alert error" role="alert"><strong>{% trans trimmed %}La clave SSH de este equipo cambió.{% endtrans %}</strong> {% trans trimmed %}La autenticación está bloqueada y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar.{% endtrans %}</p>
     {% else %}<p><strong>{% trans trimmed %}Clave SSH nueva.{% endtrans %}</strong> {% trans trimmed %}Este equipo presentó la siguiente clave. Si es el equipo que espera, confíe en ella y continúe.{% endtrans %}</p>{% endif %}
     <dl class="small">
       <dt>{% trans trimmed %}Nodo{% endtrans %}</dt><dd>{{ node.shown_name or '(nombre pendiente)' }}</dd>
-      {% if node.console_port and k.port == node.console_port %}{% set cs2 = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
+      {% if k.scope == 'console' %}{% set cs2 = console_servers | selectattr('id', 'equalto', node.console_server_id) | list | first %}
       <dt>{% trans trimmed %}Línea de consola SAFE{% endtrans %}</dt><dd>{% trans trimmed else=cs2.name if cs2 else '?', else2=cs2.host if cs2 else '?', port=k.port %}servidor {{ else }} ({{ else2 }}), puerto {{ port }}: la clave es la del servidor de consolas para esta línea{% endtrans %}</dd>
       {% else %}<dt>IP</dt><dd>{{ node.mgmt_ip }}</dd><dt>{% trans trimmed %}Puerto{% endtrans %}</dt><dd>{{ k.port }}</dd>{% endif %}
       <dt>{% trans trimmed %}Tipo de clave{% endtrans %}</dt><dd>{{ k.key_type or '—' }}</dd>
@@ -36,7 +36,7 @@
     {% if is_admin %}
     <form method="post" action="/m/cli/nodes/{{ node.id }}/hostkeys/{{ k.id }}/approve" class="row">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="fingerprint" value="{{ k.fingerprint }}">
-      <button type="submit" class="{{ 'danger' if k.port in changed_ports else 'primary' }}">{% trans trimmed %}Confiar y continuar{% endtrans %}</button>
+      <button type="submit" class="{{ 'danger' if (k.scope ~ ':' ~ k.port) in changed_ports else 'primary' }}">{% trans trimmed %}Confiar y continuar{% endtrans %}</button>
       <a class="button-link" href="/m/cli/nodes/{{ node.id }}">{% trans trimmed %}Cancelar{% endtrans %}</a>
     </form>{% endif %}
   </div>

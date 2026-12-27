@@ -93,3 +93,31 @@ def test_the_guards_also_read_english_claims() -> None:
     finally:
         i18n._current.reset(token)
     assert i18n.model_language_directive() == ""
+
+
+def test_secrets_in_json_arguments_are_masked_before_they_reach_the_audit() -> None:
+    """A9-02: ``"password": "x"`` has a quote between the name and the colon; the text filter
+    alone let it through. The arguments are cleaned by key and the text filter also reads JSON."""
+    import json
+
+    from ztnms.modules.ai import safety
+
+    args = {
+        "password": "DatoPrueba9",
+        "community": "LabDemo",
+        "nested": {"snmp_community": "x1", "ok": "hola"},
+        "lista": [{"token": "abc"}],
+        "host": "198.18.0.1",
+    }
+    by_key = json.dumps(safety.redact_value(args))
+    for secret in ("DatoPrueba9", "LabDemo", "x1", "abc"):
+        assert secret not in by_key
+        assert secret not in safety.redact(
+            json.dumps(args)
+        )  # the text filter alone also covers JSON
+    assert "198.18.0.1" in by_key  # what is not secret stays readable
+    assert "hola" in by_key
+    assert safety.redact('password=DatoPrueba9 clave="xx yy" snmp_community=abc') == (
+        "password=*** clave=*** snmp_community=***"
+    )
+    assert safety.redact("node=198.18.0.1 monkey 5") == "node=198.18.0.1 monkey 5"

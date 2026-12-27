@@ -228,7 +228,7 @@ async def _port_fact(
         rows = (
             await db.execute(
                 text("SELECT time, value_text FROM sample_status WHERE item_id = :i AND time >= :s AND time <= :e ORDER BY time"),
-                {"i": mon.id, "s": start, "e": end},
+                {"i": item.id, "s": start, "e": end},  # sample_status is keyed by the catalog item
             )
         ).all()  # fmt: skip
         read = [(t, v) for t, v in rows if v]

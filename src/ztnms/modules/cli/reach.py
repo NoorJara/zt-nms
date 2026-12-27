@@ -91,7 +91,9 @@ async def key_states(db: AsyncSession, node_ids: Sequence[int]) -> dict[tuple[in
     """(node, port) -> states of its host keys: an SSH connection is judged port by port."""
     rows = await db.execute(
         select(SshHostKey.node_id, SshHostKey.port, SshHostKey.state).where(
-            SshHostKey.node_id.in_(node_ids), SshHostKey.state.in_(("trusted", "pending"))
+            SshHostKey.node_id.in_(node_ids),
+            SshHostKey.scope == "mgmt",
+            SshHostKey.state.in_(("trusted", "pending")),
         )
     )
     out: dict[tuple[int, int], set[str]] = {}
@@ -134,7 +136,9 @@ async def states(db: AsyncSession, nodes: Sequence[Node]) -> dict[int, State]:
     for node_id, port_, fingerprint in (
         await db.execute(
             select(SshHostKey.node_id, SshHostKey.port, SshHostKey.fingerprint).where(
-                SshHostKey.node_id.in_(ids_wanted), SshHostKey.state == "trusted"
+                SshHostKey.node_id.in_(ids_wanted),
+                SshHostKey.scope == "mgmt",
+                SshHostKey.state == "trusted",
             )
         )
     ).all():

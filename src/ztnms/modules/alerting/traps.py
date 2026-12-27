@@ -18,6 +18,8 @@ from pysnmp.proto.api import v2c as pmod
 
 SYS_UPTIME_0 = "1.3.6.1.2.1.1.3.0"
 SNMP_TRAP_OID_0 = "1.3.6.1.6.3.1.1.4.1.0"
+# snmpTrapCommunity.0 carries the community of a forwarded v1 trap: it is a secret, never stored
+SNMP_TRAP_COMMUNITY_0 = "1.3.6.1.6.3.18.1.4.0"
 LINK_DOWN = "1.3.6.1.6.3.1.1.5.3"
 LINK_UP = "1.3.6.1.6.3.1.1.5.4"
 COLD_START = "1.3.6.1.6.3.1.1.5.1"
@@ -95,6 +97,8 @@ def decode(data: bytes) -> Decoded:
         out = Decoded(version, community, inform, int(pmod.apiPDU.get_request_id(pdu)), None, None)
         for oid, val in list(pmod.apiPDU.get_varbinds(pdu))[:MAX_VARBINDS]:
             name = oid.prettyPrint()
+            if name == SNMP_TRAP_COMMUNITY_0:
+                continue
             text, kind = _render(val)
             if name == SYS_UPTIME_0:
                 out.uptime = int(val) if kind == "TimeTicks" else None

@@ -115,6 +115,13 @@ def test_create_edit_test_and_delete_a_source(web: TestClient, settings: Setting
     assert after.secret_enc == before
     assert not after.active
     assert "desactivada" in web.get("/m/datasources/").text
+    # A7-03: the screen disables the buttons; the server refuses test and sync of an inactive source
+    state_before = run(_sources(settings))[0].last_status
+    for action in ("test", "sync"):
+        res = web.post(f"/m/datasources/{src.id}/{action}", data={"csrf_token": token})
+        assert res.status_code == 200
+        assert "desactivada" in res.text
+    assert run(_sources(settings))[0].last_status == state_before  # nothing was tried
 
     r = web.post(f"/m/datasources/{src.id}/delete", data={"csrf_token": token})
     assert r.status_code == 303

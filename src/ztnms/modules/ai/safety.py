@@ -91,11 +91,31 @@ def looks_like_instruction(text: str) -> bool:
     return any(p.search(flat) for p in _PATTERNS)
 
 
+_SECRET_NAME = r"(?:pass\w*|contrase\w+|secret\w*|token|community|clave|key|priv\w*|auth\w*)"  # noqa: S105 - a pattern of NAMES, not a password
+_SECRET_KEY_RE = re.compile(rf"(?i)^{_SECRET_NAME}$|(?:_|-){_SECRET_NAME}$|^{_SECRET_NAME}(?:_|-)")
+
+
+def redact_value(value: Any) -> Any:
+    """Copy of a decoded JSON value with the value of every secret-looking key masked.
+
+    The text filter alone misses JSON (``"password": "x"`` has a quote between name and colon), so
+    structured arguments are cleaned by key before they are ever serialised.
+    """
+    if isinstance(value, dict):
+        return {
+            k: "***" if isinstance(k, str) and _SECRET_KEY_RE.search(k) else redact_value(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_value(v) for v in value]
+    return value
+
+
 def redact(text: str) -> str:
     """Mask secret-looking content of a free text before it is stored (audit)."""
     out = re.sub(
-        r"(?i)\b(pass\w*|contrase\w+|secret\w*|token|community|clave|key)\s*[:=]\s*\S+",
-        r"\1=***",
+        rf"(?i)(?<![A-Za-z])({_SECRET_NAME}[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,\"'}}]+)",
+        lambda m: m.group(1) + "***",
         text,
     )
     return re.sub(r"[A-Za-z0-9+/_=-]{24,}", "***", out)[:300]

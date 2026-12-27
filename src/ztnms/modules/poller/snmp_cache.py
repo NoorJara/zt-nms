@@ -12,6 +12,13 @@ from ztnms.core.inventory import SnmpProfile, SnmpVersion
 from ztnms.modules.snmp.client import SnmpClient, SnmpTiming
 
 Key = tuple[SnmpProfile, float, int, bool]
+AUTO_CACHE_MIN = 128
+AUTO_CACHE_MAX = 4096
+
+
+def auto_cache_size(destinations: int) -> int:
+    """One idle client per destination of the shard, 25 % and 16 more for growth between checks."""
+    return min(AUTO_CACHE_MAX, max(AUTO_CACHE_MIN, -(-destinations * 5 // 4) + 16))
 
 
 @dataclass(slots=True)

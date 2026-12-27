@@ -35,6 +35,7 @@ from typing import Any, cast
 import structlog
 from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.orm.attributes import set_committed_value
 
 from ztnms.core import console as console_inv
 from ztnms.core import ssh_hostkeys
@@ -418,7 +419,7 @@ def _line_gate(
             if cred is None or digest != credential_digest(cred.username, cred.secret_enc):
                 raise CliWithdrawnError(gate.WITHDRAWN)
         if seen:
-            trusted = (await ssh_hostkeys.load_check(db, now_node)).trusted.get(port, {})
+            trusted = (await ssh_hostkeys.load_check(db, now_node, "console")).trusted.get(port, {})
             if seen[-1] not in trusted:
                 raise CliWithdrawnError(gate.WITHDRAWN)
 
@@ -436,6 +437,35 @@ def _line_gate(
         )
 
     return allowed
+
+
+async def record_console_identity(db: AsyncSession, node: Node, identity: dict[str, Any]) -> bool:
+    """Store the verified identity of the console line in ``node.attrs`` keeping the rest.
+
+    The session waits for the line with the transaction closed, so ``node.attrs`` may be old by now
+    (discovery, an import or the operator may have changed it). The merge is done by the database
+    (``attrs || patch``) and only if the node still has this very line: a verification made for a
+    line that was reassigned meanwhile is not recorded. Returns whether it was recorded.
+    """
+    found = await db.execute(
+        sql(
+            "UPDATE node SET attrs = coalesce(attrs, '{}'::jsonb) || "
+            "jsonb_build_object('console_identity', CAST(:ident AS jsonb)) "
+            "WHERE id = :id AND console_server_id IS NOT DISTINCT FROM :sid "
+            "AND console_port IS NOT DISTINCT FROM :port RETURNING attrs"
+        ),
+        {
+            "ident": json.dumps(identity),
+            "id": node.id,
+            "sid": node.console_server_id,
+            "port": identity["line"],
+        },
+    )
+    row = found.first()
+    if row is None:
+        return False
+    set_committed_value(node, "attrs", row[0])  # what the database has now, not marked as changed
+    return True
 
 
 async def run_keys(
@@ -495,7 +525,7 @@ async def run_keys(
             "CLI que va a este nodo antes de enviarle la credencial."
         )
     username, password = _secret(box, safe)
-    hostkeys = await ssh_hostkeys.load_check(db, node)
+    hostkeys = await ssh_hostkeys.load_check(db, node, "console")
     if db.bind is None:
         raise ConsoleNotConfiguredError("Sin conexión a la base para comprobar la autorización.")
     allowed = _line_gate(
@@ -615,9 +645,10 @@ async def run_keys(
         kind, error = "error", "el equipo no devolvió todas las salidas"
     verified_at = datetime.now(UTC) if proven else None
     if verified_at is not None:
-        node.attrs = {
-            **(node.attrs or {}),
-            "console_identity": {
+        await record_console_identity(
+            db,
+            node,
+            {
                 "at": verified_at.isoformat(),
                 "line": port,
                 "server": server.name,
@@ -625,7 +656,7 @@ async def run_keys(
                 "method": server.method,
                 "prompt": clean_remote(proven[-1]),
             },
-        }
+        )
     seconds = round(time.monotonic() - started, 2)
     if hostkeys.events and db.bind is not None:
         factory = async_sessionmaker(db.bind, expire_on_commit=False)

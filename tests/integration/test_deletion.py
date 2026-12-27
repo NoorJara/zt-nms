@@ -1,6 +1,7 @@
 # ruff: noqa: E501
 """Piece A: deleting nodes and POPs with what hangs from them. Synthetic data (198.18.245.0/24)."""
 
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -219,7 +220,13 @@ def test_pop_with_nodes_moves_them_by_default_or_deletes_them(
     )
     assert moved.status_code == 303
     assert run(_left(settings, nodes[0]))["nodes"] == 1  # kept, now in the other POP
-    gone = web.post(f"/inventory/pops/{b}/delete", data={"csrf_token": token, "mode": "delete"})
+    shown = re.findall(
+        r'name="node_ids" value="(\d+)"', web.get(f"/inventory/pops/{b}/delete").text
+    )
+    gone = web.post(
+        f"/inventory/pops/{b}/delete",
+        data={"csrf_token": token, "mode": "delete", "node_ids": shown},
+    )
     assert gone.status_code == 303
     assert set(run(_left(settings, nodes[0])).values()) == {0}
 

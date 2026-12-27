@@ -50,6 +50,7 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
     run(_wipe(settings))
     operator = make_user(settings, UserRole.OPERATOR, tag="popop")
     viewer = make_user(settings, UserRole.VIEWER, tag="popvw")
+    admin = make_user(settings, UserRole.ADMIN, tag="popad")
     try:
         with client_for(settings, MODULES) as c:
             assert c.get("/api/v1/pops").status_code in (401, 303)  # anonymous
@@ -151,11 +152,27 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
                 "role": "PE",
                 "community": "synthetic-not-a-secret",
             }
+            # A2-01: typing only a community creates a reusable SNMP profile: administrator only
+            refused = c.post("/m/discovery/nodes/new", data=ndata)
+            assert refused.status_code == 403, refused.text
+            assert run(_credential_count(settings)) == 0
+            assert run(_node_count(settings, "198.18.77.10")) == 0
+            ndata.pop("community")  # an operator adds the node with no new profile
             n = c.post("/m/discovery/nodes/new", data=ndata)
             assert n.status_code == 303, n.text
             assert c.get("/api/v1/pops/TPX001").json()["nodes"] == 1
-            assert c.delete("/api/v1/pops/TPX001", headers=h).status_code == 409
-            assert c.delete("/api/v1/pops/TPX004", headers=h).status_code == 204
+            assert c.delete("/api/v1/pops/TPX001", headers=h).status_code == 403  # operator
+            # A8-04: deleting a POP is reserved to the administrator, also in the API and its alias
+            assert c.delete("/api/v1/pops/TPX004", headers=h).status_code == 403
+            assert c.delete("/api/v1/sites/TPX004", headers=h).status_code == 403
+            assert c.get("/api/v1/pops/TPX004").status_code == 200  # still there
+            c.cookies.clear()
+            h_admin = {"X-CSRF-Token": login(c, admin)}
+            assert c.delete("/api/v1/pops/TPX001", headers=h_admin).status_code == 409  # has nodes
+            assert c.delete("/api/v1/pops/TPX004", headers=h_admin).status_code == 204
+            c.cookies.clear()
+            h = {"X-CSRF-Token": login(c, operator)}
+            ndata["csrf_token"] = csrf_from(c.get("/m/discovery/nodes/new").text)
             # unknown POP: refused unless created inline
             ndata.update(mgmt_ip="198.18.77.11", pop="TPX006")
             # a POP that does not exist is created with the node (no checkbox, no error)
@@ -180,6 +197,30 @@ def test_pop_api_crud_alias_permissions_and_ui(settings: Settings) -> None:
     finally:
         cleanup(settings)
         run(_wipe(settings))
+
+
+async def _credential_count(settings: Settings) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            rows = await db.execute(
+                text("SELECT count(*) FROM snmp_credential WHERE name LIKE 'v2c-198.18.77.%'")
+            )
+            return int(rows.scalar_one())
+    finally:
+        await engine.dispose()
+
+
+async def _node_count(settings: Settings, ip: str) -> int:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            rows = await db.execute(
+                text("SELECT count(*) FROM node WHERE mgmt_ip = :ip"), {"ip": ip}
+            )
+            return int(rows.scalar_one())
+    finally:
+        await engine.dispose()
 
 
 async def _node_without_pop(settings: Settings) -> None:

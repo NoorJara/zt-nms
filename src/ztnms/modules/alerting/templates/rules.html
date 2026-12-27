@@ -13,7 +13,7 @@
     <thead><tr><th>{% trans trimmed %}Métrica{% endtrans %}</th><th>{% trans trimmed %}Regla{% endtrans %}</th><th>{% trans trimmed %}Severidad{% endtrans %}</th><th>{% trans trimmed %}Abre{% endtrans %}</th><th>{% trans trimmed %}Cierra{% endtrans %}</th><th>{% trans trimmed %}Duración{% endtrans %}</th></tr></thead>
     <tbody>
     {% for r in defaults %}
-    <tr><td><code>{{ r.metric }}</code></td><td>{{ r.title or r.id }}</td>
+    <tr><td><code>{{ r.metric }}</code></td><td>{{ (r.title or r.id) | stored }}</td>
       <td><span class="lv lv-{{ {'critical': 'down', 'warning': 'warn'}.get(r.severity, 'na') }}">{{ r.severity }}</span></td>
       <td>{% if r.op == 'not_healthy' %}{% trans trimmed %}estado no sano{% endtrans %}{% else %}{{ '>' if r.op == 'gt' else '<' }} {{ r.trigger }}{% endif %}</td>
       <td>{% if r.op != 'not_healthy' %}{{ r.recover if r.recover is not none else r.trigger }}{% else %}—{% endif %}</td>

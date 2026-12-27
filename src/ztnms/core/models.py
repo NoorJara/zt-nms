@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Computed,
     Date,
     DateTime,
@@ -958,10 +959,15 @@ class SshHostKey(Base):
     replaced by an approved key. The fingerprint is the SHA256 one (``SHA256:...``)."""
 
     __tablename__ = "ssh_host_key"
-    __table_args__ = (UniqueConstraint("node_id", "port", "fingerprint", name="uq_ssh_host_key"),)
+    __table_args__ = (
+        UniqueConstraint("node_id", "scope", "port", "fingerprint", name="uq_ssh_host_key"),
+        CheckConstraint("scope IN ('mgmt', 'console')", name="ck_ssh_host_key_scope"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     node_id: Mapped[int] = mapped_column(ForeignKey("node.id", ondelete="CASCADE"), index=True)
+    # mgmt = the device's own SSH; console = the console server seen on the node's SAFE line
+    scope: Mapped[str] = mapped_column(String(8), default="mgmt", server_default="mgmt")
     port: Mapped[int] = mapped_column(Integer, default=22, server_default="22")
     key_type: Mapped[str] = mapped_column(String(40), default="", server_default="")
     fingerprint: Mapped[str] = mapped_column(String(80))

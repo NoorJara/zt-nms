@@ -74,7 +74,7 @@
 <thead><tr><th>{% trans trimmed %}Severidad{% endtrans %}</th><th>{% trans trimmed %}Alerta{% endtrans %}</th><th>{% trans trimmed %}Inicio{% endtrans %}</th><th>{% trans trimmed %}Estado{% endtrans %}</th></tr></thead>
 <tbody>
 {% for alert in alerts[:limit] %}
-<tr><td>{{ alert.severity }}</td><td><a href="/m/alerting/alert/{{ alert.id }}">{{ alert.title }}</a></td>
+<tr><td>{{ alert.severity }}</td><td><a href="/m/alerting/alert/{{ alert.id }}">{{ alert.title | stored }}</a></td>
 <td>{{ date(alert.opened_at) }}</td><td>{{ 'Reconocida' if alert.state == 'acknowledged' else 'Sin reconocer' }}</td></tr>
 {% endfor %}
 </tbody></table>

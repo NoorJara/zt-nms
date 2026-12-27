@@ -64,3 +64,14 @@ def test_state_names() -> None:
     assert state_name("if.oper_status", 1) == "up"
     assert state_name("bgp.peer_state", 6) == "established"
     assert state_name("unknown.metric", 3) == "3"
+
+
+def test_a_non_finite_reading_is_no_data_and_does_not_raise() -> None:
+    """A4-04: «nan», «inf» or an overflow from a device used to raise out of the whole job."""
+    from ztnms.modules.poller.interpret import scaled
+
+    for raw in ("nan", "inf", "-inf", "1e999", float("nan"), float("inf")):
+        assert scaled({}, raw) is None
+    assert scaled({"scale": 1e308}, "1e10") is None  # a huge scale cannot overflow into inf
+    assert scaled({}, "12.5") == 12.5
+    assert scaled({"scale": 0.001}, 2500) == 2.5

@@ -211,3 +211,24 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     agregado, vecinos, cadencia, estados), eventos del recolector y fecha de última recuperación en Salud, y el formulario del sitio
     (credencial preferida, «+ New credential», «N selected»). Un texto con una oración en inglés y otra en español se traduce completo.
   - **Volver a 0.21.2:** no hay migración que bajar; ejecute el instalador del bundle 0.21.2 encima.
+- **0.22.0-rc.1 (candidata, sin publicar):** migración **0053** (la clave SSH de un equipo y la de su servidor de consola pasan a ser
+  identidades distintas: columna de ámbito en las claves aceptadas; ADR-118). `ZTNMS_MODULES` y las variables existentes no cambian;
+  el instalador conserva el `.env`. `ZTNMS_POLLER_SNMP_CACHE_SIZE` ahora es **automático si no se define** (antes 128 fijo).
+  - **Actualizar:** `install.sh` corre antes un **chequeo previo** (`--preflight`, `--ack-impact`, `--recheck`; [PREFLIGHT.md](PREFLIGHT.md)):
+    si la actualización haría perder el acceso CLI de algún nodo se detiene con código 20 antes de modificar nada, hasta que se acepte el
+    informe exacto. Una actualización interrumpida se reanuda sin repetir lo hecho.
+  - **Respaldo y restauración:** `zt-restore.sh` lee el respaldo completo antes de tocar nada, lo restaura en una base nueva mientras la
+    aplicación sigue, y solo entonces la intercambia por renombre; la base anterior se conserva como `<base>_prev_<fecha>`. Un fallo o una
+    interrupción antes del intercambio no cambia nada; un corte brusco a mitad del intercambio se repara en la corrida siguiente. Se cierran
+    todas las sesiones web al restaurar. Acepta rutas relativas.
+  - **Seguridad y datos:** el rol de servicios de la base ya no puede mover las secuencias (`setval`); las celdas de columnas con
+    credenciales de un Excel no se guardan ni se muestran; los secretos que genera el instalador no pasan por argumentos de procesos; borrar
+    un POP solo borra los nodos que se mostraron; cambiar la contraseña, cerrar alarmas, heredar coordenadas de una fuente y activar OID
+    bloquean y releen antes de escribir; una etapa cuyo cierre no se pudo guardar se recupera; el poller descarta lo leído de un destino
+    editado mientras tanto; el chequeo periódico no mezcla una credencial antigua con una IP nueva; las migraciones de monitoreo no emparejan
+    equipos con conflicto.
+  - **Rendimiento:** la caché de clientes SNMP del poller se dimensiona sola según los destinos del shard (con 1.000 nodos y 4 shards el valor
+    fijo de 128 multiplicaba la CPU por 3,7). Medido: 1.000 nodos × 16 ítems a 60 s durante 1 hora, 960.000 de 960.000 muestras.
+  - **Volver a 0.21.4:** la migración 0053 tiene bajada; restaure el respaldo hecho antes de actualizar (INSTALL.md §6) y ejecute el instalador
+    del bundle 0.21.4.
+

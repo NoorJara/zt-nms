@@ -119,3 +119,19 @@ def test_limiter_caps_per_key_and_globally_and_counts_what_it_drops() -> None:
     assert lim.take_suppressed() == 4  # 2 over the key limit + 2 over the global cap
     assert lim.take_suppressed() == 0
     assert lim.allow("a", 2)  # a new minute starts clean
+
+
+def test_the_community_inside_the_varbinds_is_never_kept() -> None:
+    """A6-02: snmpTrapCommunity.0 of a forwarded trap is a secret; the rest of the varbinds stay."""
+    data = gen.build_v2c(
+        "zt-trap-lab",
+        gen.STD_TRAPS["linkDown"],
+        [
+            ("1.3.6.1.6.3.18.1.4.0", gen.pmod.OctetString("secreto-de-prueba")),
+            *gen.link_varbinds(3, up=False),
+        ],
+    )
+    d = traps.decode(data)
+    assert all(v.oid != traps.SNMP_TRAP_COMMUNITY_0 for v in d.varbinds)
+    assert all("secreto-de-prueba" not in (v.value or "") for v in d.varbinds)
+    assert traps.interface_index(d) == 3  # what is not secret still decodes

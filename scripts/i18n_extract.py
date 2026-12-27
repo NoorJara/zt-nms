@@ -46,6 +46,9 @@ DATA_CALLS = {
 }  # fmt: skip
 
 
+# the pre-update report is a command-line artifact in Spanish (docs/INSTALL.md), not the web UI
+NOT_INTERFACE = {"preflight.py", "preflight_cli.py", "preflight_reader.py"}
+
 VOCAB: set[str] = set()  # words of the texts already marked in templates (filled by build_catalog)
 
 
@@ -237,6 +240,8 @@ def _is_log_call(node: ast.Call) -> bool:
 def harvest_python() -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for path in sorted(SRC.rglob("*.py")):
+        if path.name in NOT_INTERFACE:
+            continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except SyntaxError:  # pragma: no cover

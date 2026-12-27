@@ -36,7 +36,7 @@
     <td class="hr-what">
       {% if r.severity %}<span class="lv {{ 'lv-down' if r.severity == 'critical' else 'lv-warn' if r.severity == 'warning' else 'lv-na' }}">{{ severities.get(r.severity, r.severity) }}</span>{% endif %}
       {% if view == 'actividad' %}<span class="hr-type">{{ r.type }}</span>{% endif %}
-      <a href="{{ '/m/alerting/alert/%d' % r.id if view == 'abiertas' else r.href }}">{{ r.title if view == 'abiertas' else r.what }}</a>
+      <a href="{{ '/m/alerting/alert/%d' % r.id if view == 'abiertas' else r.href }}">{{ (r.title if view == 'abiertas' else r.what) | stored }}</a>
     </td>
     <td class="hr-where">{% if r.node_id and (view == 'abiertas' or r.has_node) %}{{ node_ident(r.node_id, r.node_name, r.node_ip, note=r.get('name_note')) }}{% if r.get('current_name') %}<span class="node-note">hoy: {{ r.current_name }}</span>{% endif %}{% elif r.node_name or r.node_ip %}<span>{{ r.node_name or r.node_ip }}</span>{% else %}<span>{% trans trimmed %}Sin equipo asociado{% endtrans %}</span>{% endif %}<span class="hr-site">{{ r.site or 'sitio desconocido' }}</span></td>
     <td class="hr-age">{% trans trimmed age_s=age(r.age_s) %}hace {{ age_s }}{% endtrans %}</td>

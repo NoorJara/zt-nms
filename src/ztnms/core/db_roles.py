@@ -120,11 +120,12 @@ async def ensure_app_role(engine: AsyncEngine, name: str, password: str) -> None
         for template in (
             "GRANT USAGE ON SCHEMA public TO %I",
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I",
-            "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO %I",
+            "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I",
             "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE "
             "ON TABLES TO %I",
-            "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE "
-            "ON SEQUENCES TO %I",
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I",
+            "REVOKE UPDATE ON ALL SEQUENCES IN SCHEMA public FROM %I",  # no setval (A5-02)
+            "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE UPDATE ON SEQUENCES FROM %I",
             "REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_log FROM %I",
             "REVOKE INSERT, UPDATE, DELETE ON public.alembic_version FROM %I",
             "REVOKE UPDATE, DELETE, TRUNCATE ON public.backup_run FROM %I",

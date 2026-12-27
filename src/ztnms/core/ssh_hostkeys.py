@@ -57,6 +57,7 @@ class HostKeyEvent:
     key_type: str = ""
     fingerprint: str = ""
     public_key: str = ""
+    scope: str = "mgmt"  # mgmt | console: which destination saw it
 
 
 @dataclass(slots=True)
@@ -66,6 +67,7 @@ class HostKeyCheck:
 
     node_id: int
     trusted: dict[int, dict[str, str]] = field(default_factory=dict)  # port -> {fingerprint: type}
+    scope: str = "mgmt"
     events: list[HostKeyEvent] = field(default_factory=list)
 
     def decide(self, port: int, fingerprint: str) -> str:
@@ -82,18 +84,22 @@ class HostKeyCheck:
         return sorted({t for t in self.trusted.get(port, {}).values() if t})
 
 
-async def load_check(db: AsyncSession, node: Node) -> HostKeyCheck:
+async def load_check(db: AsyncSession, node: Node, scope: str = "mgmt") -> HostKeyCheck:
+    """The trusted keys of ONE destination of the node: its own SSH (``mgmt``) or the console
+    server of its SAFE line (``console``). They never vouch for each other."""
     rows = (
         await db.execute(
             select(SshHostKey.port, SshHostKey.fingerprint, SshHostKey.key_type).where(
-                SshHostKey.node_id == node.id, SshHostKey.state == "trusted"
+                SshHostKey.node_id == node.id,
+                SshHostKey.state == "trusted",
+                SshHostKey.scope == scope,
             )
         )
     ).all()
     trusted: dict[int, dict[str, str]] = {}
     for port, fp, key_type in rows:
         trusted.setdefault(int(port), {})[fp] = key_type
-    return HostKeyCheck(node.id, trusted)
+    return HostKeyCheck(node.id, trusted, scope=scope)
 
 
 # --- what a connection found -------------------------------------------------------------------
@@ -127,6 +133,7 @@ async def persist(
                     insert(SshHostKey)
                     .values(
                         node_id=node_id,
+                        scope=ev.scope,
                         port=ev.port,
                         key_type=ev.key_type,
                         fingerprint=ev.fingerprint,
@@ -208,11 +215,18 @@ async def approve(db: AsyncSession, key_id: int, shown: str, user_id: int | None
 async def _trust_row(
     db: AsyncSession, row: SshHostKey, user_id: int | None, source: str, note: str
 ) -> None:
+    # one decision at a time per node and port: two concurrent approvals each revoked «the others»
+    # they could see and left two trusted keys (the unique index is on the fingerprint as well)
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"ssh_host_key:{row.node_id}:{row.scope}:{row.port}"},
+    )
     await db.execute(
         update(SshHostKey)
         .where(
             SshHostKey.node_id == row.node_id, SshHostKey.port == row.port,
-            SshHostKey.state == "trusted", SshHostKey.id != row.id,
+            SshHostKey.scope == row.scope, SshHostKey.state == "trusted",
+            SshHostKey.id != row.id,
         )
         .values(state="revoked")
     )  # fmt: skip
@@ -223,20 +237,23 @@ async def _trust_row(
 
 async def trust(
     db: AsyncSession, node: Node, port: int, fingerprint: str, *, user_id: int | None,
-    source: str, key_type: str = "", note: str = "",
+    source: str, key_type: str = "", note: str = "", scope: str = "mgmt",
 ) -> SshHostKey:  # fmt: skip
     """A fingerprint a person vouches for (a bulk import of a verified inventory, the lab setup)."""
     fp = normalize_fingerprint(fingerprint)
     row = (
         await db.execute(
             select(SshHostKey).where(
-                SshHostKey.node_id == node.id, SshHostKey.port == port, SshHostKey.fingerprint == fp
+                SshHostKey.node_id == node.id,
+                SshHostKey.scope == scope,
+                SshHostKey.port == port,
+                SshHostKey.fingerprint == fp,
             )
         )
     ).scalar_one_or_none()
     if row is None:
-        row = SshHostKey(node_id=node.id, port=port, key_type=key_type, fingerprint=fp,
-                         state="pending", source=source)  # fmt: skip
+        row = SshHostKey(node_id=node.id, scope=scope, port=port, key_type=key_type,
+                         fingerprint=fp, state="pending", source=source)  # fmt: skip
         db.add(row)
         await db.flush()
     await _trust_row(db, row, user_id, source, note or "huella declarada como verificada")
@@ -268,7 +285,9 @@ async def states(db: AsyncSession, node_ids: list[int]) -> dict[int, str]:
     rows = (
         await db.execute(
             select(SshHostKey.node_id, SshHostKey.state).where(
-                SshHostKey.node_id.in_(node_ids), SshHostKey.state.in_(("trusted", "pending"))
+                SshHostKey.node_id.in_(node_ids),
+                SshHostKey.scope == "mgmt",
+                SshHostKey.state.in_(("trusted", "pending")),
             )
         )
     ).all()
@@ -296,7 +315,9 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
         int(r)
         for (r,) in (
             await db.execute(
-                select(SshHostKey.node_id).where(SshHostKey.state == "trusted").distinct()
+                select(SshHostKey.node_id)
+                .where(SshHostKey.state == "trusted", SshHostKey.scope == "mgmt")
+                .distinct()
             )
         ).all()
     }
@@ -305,7 +326,11 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
         for (r,) in (
             await db.execute(
                 select(SshHostKey.node_id)
-                .where(SshHostKey.state == "pending", SshHostKey.node_id.in_(trusted or {0}))
+                .where(
+                    SshHostKey.state == "pending",
+                    SshHostKey.scope == "mgmt",
+                    SshHostKey.node_id.in_(trusted or {0}),
+                )
                 .distinct()
             )
         ).all()
@@ -414,7 +439,7 @@ async def review_rows(
         stmt = stmt.where(Node.id.in_(node_ids or [0]))
     found = (await db.execute(stmt)).all()
     nodes = {n.id for _k, n in found}
-    trusted: dict[tuple[int, int], SshHostKey] = {}
+    trusted: dict[tuple[int, str, int], SshHostKey] = {}
     if nodes:
         for t in (
             await db.execute(
@@ -423,10 +448,13 @@ async def review_rows(
                 )
             )
         ).scalars():
-            trusted[(t.node_id, t.port)] = t
+            trusted[(t.node_id, t.scope, t.port)] = t
     return [
         ReviewRow(
-            k, n, "changed" if (n.id, k.port) in trusted else "new", trusted.get((n.id, k.port))
+            k,
+            n,
+            "changed" if (n.id, k.scope, k.port) in trusted else "new",
+            trusted.get((n.id, k.scope, k.port)),
         )
         for k, n in found
     ]

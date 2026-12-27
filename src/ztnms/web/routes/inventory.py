@@ -1044,6 +1044,7 @@ async def _console_ctx(request: Request, db: DB, node: Node) -> dict[str, Any]:
                 select(SshHostKey)
                 .where(
                     SshHostKey.node_id == node.id,
+                    SshHostKey.scope == "console",
                     SshHostKey.port == node.console_port,
                     SshHostKey.state == "trusted",
                 )
@@ -1479,7 +1480,7 @@ async def pop_delete_confirm(request: Request, db: DB, info: AdminOnly, site_id:
         title=f"Borrar el POP {site.nemonico or site.name}",
         impact=await deletion.impact(db, ids),
         action=f"/inventory/pops/{site_id}/delete",
-        ids=[],
+        ids=ids,  # the nodes the operator is shown: the delete accepts only these (A8-03)
         pop=site,
         other_pops=others,
         back="/inventory/pops",
@@ -1494,6 +1495,13 @@ async def pop_delete(request: Request, db: DB, info: AdminOnly, site_id: int) ->
     form = await request.form()
     with_nodes = form.get("mode") == "delete"
     ids = await deletion.pop_node_ids(db, site_id)
+    shown = {int(str(v)) for v in form.getlist("node_ids") if str(v).isdigit()}
+    if with_nodes and shown != set(ids):
+        raise HTTPException(
+            409,
+            "Los nodos del POP cambiaron desde la confirmación: "
+            "revise el impacto y confirme otra vez.",
+        )
     impact = await deletion.impact(db, ids if with_nodes else [])
     if with_nodes and not _confirm_ok(impact, str(form.get("confirm") or "")):
         raise HTTPException(422, f"Escriba {impact.nodes} para confirmar el borrado.")
@@ -1505,7 +1513,9 @@ async def pop_delete(request: Request, db: DB, info: AdminOnly, site_id: int) ->
         await _audit_nodes_deleted(
             request, db, nodes, action="node.delete", how=f" (borrado del POP {label})"
         )
-        moved, deleted = await deletion.delete_pop(db, site, move_to=move_to, with_nodes=with_nodes)
+        moved, deleted = await deletion.delete_pop(
+            db, site, move_to=move_to, with_nodes=with_nodes, confirmed=sorted(shown)
+        )
     except deletion.DeletionError as exc:
         raise HTTPException(409, str(exc)) from None
     await audit_action(

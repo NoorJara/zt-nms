@@ -131,6 +131,7 @@ STATE_LABELS = {
     "no_match": "El equipo no expone ese OID",
     "ambiguous": "Varios equivalentes",
     "unsupported": "Sin OID SNMP",
+    "rejected": "Equipo no aceptado",
 }
 
 

@@ -160,6 +160,10 @@ async def _act(
     request: Request, db: DB, info: auth.SessionInfo, source_id: int, *, action: str
 ) -> Response:
     source = await _get(db, source_id)
+    if not source.active:  # the screen disables the buttons; the server must refuse as well
+        return render(request, "datasources/_result.html", info, source=source, ok=False,
+                      message="La fuente está desactivada: actívela para probarla o sincronizarla.",
+                      outcome=None, action=action)  # fmt: skip
     try:
         box = service.secret_box(get_state(request).settings.secret_key)
     except SourceFormError as exc:

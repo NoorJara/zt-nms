@@ -26,6 +26,7 @@ from ztnms.modules.discovery.legacy_import import Row
 
 SNMP_KINDS = {"SNMP_AGENT", "20", "SNMP"}
 MIN_INTERVAL, MAX_INTERVAL = 30, 86400
+REJECTED_HOST_STATUS = {"conflict", "invalid"}
 
 
 def _norm(oid: str) -> str:
@@ -77,7 +78,10 @@ async def plan(db: AsyncSession, imp: LegacyImport) -> dict[str, int]:
         for n in await db.scalars(select(Node).where(func.host(Node.mgmt_ip).in_(ips)))
     }
     for host in hosts:
-        host.node_id = nodes.get(host.ip or "")
+        # a host the inventory review did not accept (conflicting or invalid) has no equivalent:
+        # the node that holds its IP is not proof of identity (A2-05)
+        accepted = host.status not in REJECTED_HOST_STATUS
+        host.node_id = nodes.get(host.ip or "") if accepted else None
         items = (await db.scalars(select(LegacyItem).where(LegacyItem.host_id == host.id))).all()
         catalog: dict[str, list[int]] = {}
         if host.node_id is not None:
@@ -91,7 +95,12 @@ async def plan(db: AsyncSession, imp: LegacyImport) -> dict[str, int]:
             if item.state in ("activated", "already"):
                 continue
             item.catalog_item_id = None
-            if item.kind not in SNMP_KINDS or not item.oid:
+            if not accepted:
+                item.state = "rejected"
+                item.detail = (
+                    host.reason or "El equipo no fue aceptado por la revisión del inventario."
+                )
+            elif item.kind not in SNMP_KINDS or not item.oid:
                 item.state = "unsupported"
                 item.detail = (
                     f"Ítem de tipo «{item.kind or 'desconocido'}» sin OID SNMP numérico: "

@@ -22,7 +22,7 @@
   <p class="alert error" role="alert"><strong>{% trans trimmed %}Atención:{% endtrans %}</strong> {% trans trimmed %}estos equipos presentaron una clave SSH distinta de la que se aceptó. La autenticación está <strong>bloqueada</strong> y no se envió ninguna contraseña. Puede ser un equipo reemplazado o reinstalado, o alguien haciéndose pasar por él: confirme antes de aceptar. Una clave cambiada nunca se acepta en lote.{% endtrans %}</p>
   {% for r in changed %}
   <div class="card" id="changed-{{ r.node.id }}">
-    <p>{% trans trimmed mgmt_ip=node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip), port=r.key.port %}{{ mgmt_ip }} · puerto {{ port }}{% endtrans %}</p>
+    <p>{% trans trimmed mgmt_ip=node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip), port=r.key.port %}{{ mgmt_ip }} · puerto {{ port }}{% endtrans %} · <strong class="{{ 'badge-warn' if r.key.scope == 'console' else '' }}">{% if r.key.scope == 'console' %}{% trans trimmed %}clave del servidor de consola (línea SAFE){% endtrans %}{% else %}{% trans trimmed %}clave del equipo (SSH de gestión){% endtrans %}{% endif %}</strong></p>
     <table class="table compact">
       <thead><tr><th></th><th>{% trans trimmed %}Huella SHA256{% endtrans %}</th><th>{% trans trimmed %}Tipo{% endtrans %}</th><th>{% trans trimmed %}Detalle{% endtrans %}</th></tr></thead>
       <tbody>
@@ -45,11 +45,13 @@
   <form method="post" action="/m/cli/hostkeys/accept">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}"><input type="hidden" name="batch" value="{{ batch }}">
     <table class="table fit" id="new-keys-table">
-      <thead><tr><th class="pick"><input type="checkbox" id="key-pick-all" data-pick-all=".key-pick" aria-label="{{ _("Seleccionar todos") }}" title="{{ _("Seleccionar todos") }}"></th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Puerto{% endtrans %}</th><th>{% trans trimmed %}Tipo de clave{% endtrans %}</th><th>{% trans trimmed %}Huella SHA256 presentada{% endtrans %}</th><th>{% trans trimmed %}Vista{% endtrans %}</th></tr></thead>
+      <thead><tr><th class="pick"><input type="checkbox" id="key-pick-all" data-pick-all=".key-pick" aria-label="{{ _("Seleccionar todos") }}" title="{{ _("Seleccionar todos") }}"></th><th>{% trans trimmed %}Nodo{% endtrans %}</th><th>{% trans trimmed %}Puerto{% endtrans %}</th><th>{% trans trimmed %}Destino de la clave{% endtrans %}</th><th>{% trans trimmed %}Tipo de clave{% endtrans %}</th><th>{% trans trimmed %}Huella SHA256 presentada{% endtrans %}</th><th>{% trans trimmed %}Vista{% endtrans %}</th></tr></thead>
       <tbody>{% for r in new %}<tr>
         <td class="pick" data-label="{{ _("Seleccionar") }}"><input type="checkbox" class="key-pick" name="key_{{ r.key.id }}" value="{{ r.key.fingerprint }}" aria-label="{{ _("Aceptar la clave de %(mgmt_ip)s", mgmt_ip=r.node.shown_name or r.node.mgmt_ip) }}"></td>
         <td data-label="{{ _("Nodo") }}">{{ node_ident(r.node.id, r.node.shown_name, r.node.mgmt_ip) }}</td>
-        <td data-label="{{ _("Puerto") }}" class="nb">{{ r.key.port }}</td><td data-label="{{ _("Tipo de clave") }}" class="nb">{{ r.key.key_type or '—' }}</td>
+        <td data-label="{{ _("Puerto") }}" class="nb">{{ r.key.port }}</td>
+        <td data-label="{{ _("Destino de la clave") }}" class="nb">{% if r.key.scope == 'console' %}<strong>{% trans trimmed %}Servidor de consola (línea SAFE){% endtrans %}</strong>{% else %}{% trans trimmed %}Equipo (SSH de gestión){% endtrans %}{% endif %}</td>
+        <td data-label="{{ _("Tipo de clave") }}" class="nb">{{ r.key.key_type or '—' }}</td>
         <td data-label="{{ _("Huella") }}"><code>{{ r.key.fingerprint }}</code></td><td data-label="{{ _("Vista") }}" class="small">{{ r.key.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>{% endfor %}</tbody>
     </table>
     <p class="row"><button type="submit" class="primary">{% trans trimmed %}Confiar y continuar con los seleccionados{% endtrans %}</button>

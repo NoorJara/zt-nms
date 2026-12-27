@@ -131,6 +131,12 @@ async def opening_rule(db: AsyncSession, alert: Alert) -> str | None:
     return found.scalar_one_or_none() or alert.rule_key
 
 
+async def _current(db: AsyncSession, alert: Alert) -> None:
+    """Lock the alarm and read it again: the instance may be older than what an operator did."""
+    await db.flush()  # what this pass already changed is written first, then read back
+    await db.refresh(alert, with_for_update=True)
+
+
 async def change_severity(
     db: AsyncSession,
     alert: Alert,
@@ -142,6 +148,9 @@ async def change_severity(
 ) -> None:
     """Escalation re-opens an acknowledged alert (it needs attention again); de-escalation keeps
     the state."""
+    await _current(db, alert)
+    if alert.state == "resolved":
+        return  # an operator (or another pass) closed it after this one read it: nothing to change
     up = RANK[severity] > RANK[alert.severity]
     old = alert.severity
     alert.severity = severity
@@ -170,6 +179,7 @@ async def resolve(
     value: float | None = None,
     at: datetime | None = None,
 ) -> None:
+    await _current(db, alert)
     if alert.state == "resolved":
         raise AlertError("La alerta ya está resuelta.")
     alert.state = "resolved"

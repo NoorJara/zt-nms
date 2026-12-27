@@ -310,3 +310,56 @@ async def test_rediscovery_window_controls_only_the_periodic_scheduler(
         await pipeline.enqueue(db, node_id, STAGES[:1])
         await db.commit()
     assert "a" in await _rows(factory, node_id)
+
+
+async def test_a_stage_whose_result_could_not_be_saved_does_not_stay_running_forever(
+    factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A4-01: the database refuses the write that closes the stage. The stage must come back."""
+    (node_id,) = await _nodes(factory, 1)
+    async with factory() as db:
+        await pipeline.enqueue(db, node_id, STAGES[:1])
+        await db.commit()
+    real_finish = pipeline._finish
+
+    async def refuses(*_a: object, **_k: object) -> None:
+        raise ConnectionError("the database went away")
+
+    monkeypatch.setattr(pipeline, "_finish", refuses)
+    monkeypatch.setattr(pipeline, "FINISH_RETRY_S", 0.0)
+    sched = pipeline.Scheduler(factory, settings, STAGES[:1])
+    await sched.tick()
+    await asyncio.gather(*(t for t, _ in sched.running.values()), return_exceptions=True)
+    assert (await _rows(factory, node_id))["a"].status == "running"  # stuck, as the audit found
+
+    monkeypatch.setattr(pipeline, "_finish", real_finish)
+    monkeypatch.setattr(pipeline, "ORPHAN_AFTER_S", 0.0)
+    await sched.drain()
+    assert (await _rows(factory, node_id))["a"].status == "ok"
+
+
+async def test_a_single_refused_write_is_retried_and_the_stage_ends_normally(
+    factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (node_id,) = await _nodes(factory, 1)
+    async with factory() as db:
+        await pipeline.enqueue(db, node_id, STAGES[:1])
+        await db.commit()
+    real_finish = pipeline._finish
+    calls = {"n": 0}
+
+    async def flaky(*a: object, **k: object) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ConnectionError("a transient failure")
+        await real_finish(*a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(pipeline, "_finish", flaky)
+    monkeypatch.setattr(pipeline, "FINISH_RETRY_S", 0.0)
+    await pipeline.Scheduler(factory, settings, STAGES[:1]).drain()
+    assert calls["n"] == 2
+    assert (await _rows(factory, node_id))["a"].status == "ok"

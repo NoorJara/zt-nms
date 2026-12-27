@@ -95,6 +95,7 @@ async def _lock(
             .where(
                 SshHostKey.node_id == node_id,
                 SshHostKey.port == ssh_port,
+                SshHostKey.scope == ("console" if consent_kind == "safe" else "mgmt"),
                 SshHostKey.state == "trusted",
             )
             .with_for_update(read=True, nowait=True)

@@ -52,7 +52,7 @@ async def _verify_identity(
     except asyncssh.KeyExchangeFailed:
         if not wanted:
             raise CliError("no se pudo negociar la clave del equipo") from None
-        event = HostKeyEvent("changed", host, port)
+        event = HostKeyEvent("changed", host, port, scope=check.scope)
         check.events.append(event)
         raise CliHostKeyError(
             "changed", "el equipo ya no ofrece el tipo de clave SSH verificado", event
@@ -67,7 +67,7 @@ async def _verify_identity(
         return key
     event = HostKeyEvent(
         verdict, host, port, key.algorithm.decode(), fingerprint,
-        key.export_public_key("openssh").decode().strip(),
+        key.export_public_key("openssh").decode().strip(), check.scope,
     )  # fmt: skip
     check.events.append(event)
     shown = (
@@ -201,7 +201,7 @@ class SshTransport:
                 wait_s + 2,
             )
         except asyncssh.HostKeyNotVerifiable:
-            event = HostKeyEvent("unstable", host, port, algorithm)
+            event = HostKeyEvent("unstable", host, port, algorithm, scope=check.scope)
             check.events.append(event)
             raise CliHostKeyError(
                 "unstable", "la clave SSH del equipo cambió durante la conexión", event

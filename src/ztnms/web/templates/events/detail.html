@@ -66,7 +66,7 @@
 <section class="card">
   <h2>{% trans trimmed %}Detalle{% endtrans %}</h2>
   {% set shown = data | dictsort | rejectattr(0, 'equalto', 'node') | list %}
-  {% if shown %}<table class="table compact"><tbody>{% for k, v in shown %}<tr><td>{{ k }}</td><td class="small">{{ v }}</td></tr>{% endfor %}</tbody></table>
+  {% if shown %}<table class="table compact"><tbody>{% for k, v in shown %}<tr><td>{{ k }}</td><td class="small">{% if v is string %}{{ v | stored }}{% elif v is sequence and v | select("string") | list | length == v | length and v %}{% for x in v %}{{ x | stored }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}{{ v }}{% endif %}</td></tr>{% endfor %}</tbody></table>
   {% else %}<p class="muted">{% trans trimmed %}Detalle no registrado: solo se conserva el mensaje.{% endtrans %}</p>{% endif %}
   {% if node %}<p class="small"><a href="/inventory/nodes/{{ node.id }}">{% trans trimmed %}Abrir la ficha del nodo{% endtrans %}</a></p>{% endif %}
 </section>

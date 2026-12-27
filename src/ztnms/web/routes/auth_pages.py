@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 
 from ztnms.core import auth, node_interfaces
 from ztnms.core.logging import get_logger
-from ztnms.core.models import Alert, Node, Site
+from ztnms.core.models import Alert, AppUser, Node, Site
 from ztnms.core.roles import UserRole
 from ztnms.web.app import render
 from ztnms.web.audit import audit_action
@@ -265,7 +265,12 @@ async def password_submit(
     new_password: Annotated[str, Form()],
     confirm_password: Annotated[str, Form()],
 ) -> Response:
-    user = await db.merge(info.user)
+    # Lock the row and read it again: the hash checked below is the one in the database now, and an
+    # administrator's reset cannot complete between the check and the write (A8-02).
+    locked = await db.get(AppUser, info.user.id, with_for_update=True, populate_existing=True)
+    if locked is None or not locked.active:
+        return RedirectResponse("/login", status_code=303)
+    user = locked
     error = None
     guard, source = get_state(request).logins, client_ip(request) or ""
     if guard.blocked(user.username, source):

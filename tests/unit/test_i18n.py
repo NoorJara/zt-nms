@@ -253,3 +253,19 @@ def test_a_text_with_an_english_sentence_and_a_spanish_one_is_translated() -> No
     finally:
         i18n.reset_language(token)
     assert "On the same port: transmitted power" in said
+
+
+def test_alert_titles_stored_in_spanish_show_in_english() -> None:
+    from ztnms.i18n import translate_text
+
+    token = i18n.set_language("en")
+    try:
+        assert (
+            translate_text("Interfaz caída — agg-demo-01 Gi0/1")
+            == "Interface down — agg-demo-01 Gi0/1"
+        )
+        assert translate_text("Potencia Rx baja — 10GE1/0/1") == "Low Rx power — 10GE1/0/1"
+        # a title the operator wrote stays as written
+        assert translate_text("MAC flapping recurrente — SW-1") == "MAC flapping recurrente — SW-1"
+    finally:
+        i18n.reset_language(token)

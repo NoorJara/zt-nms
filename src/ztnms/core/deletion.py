@@ -149,12 +149,25 @@ async def pop_node_ids(db: AsyncSession, site_id: int) -> list[int]:
 
 
 async def delete_pop(
-    db: AsyncSession, site: Site, *, move_to: int | None = None, with_nodes: bool = False
+    db: AsyncSession,
+    site: Site,
+    *,
+    move_to: int | None = None,
+    with_nodes: bool = False,
+    confirmed: Sequence[int] | None = None,
 ) -> tuple[int, int]:
     """Delete a POP. Its nodes are moved to ``move_to`` or deleted (``with_nodes``); with neither
-    and nodes present it refuses. Returns (nodes moved, nodes deleted)."""
+    and nodes present it refuses. Returns (nodes moved, nodes deleted).
+
+    ``confirmed`` are the nodes the operator saw (and the audit recorded): if the POP holds others
+    once the lock is taken, nothing is deleted (A8-03)."""
     await bulk_lock.serialize(db)
     ids = await pop_node_ids(db, site.id)
+    if with_nodes and confirmed is not None and set(ids) != set(confirmed):
+        raise DeletionError(
+            "Los nodos del POP cambiaron desde la confirmación: "
+            "revise el impacto y confirme otra vez."
+        )
     moved = deleted = 0
     if ids:
         if with_nodes:

@@ -424,7 +424,7 @@ def why_words(
     group: dict[str, str],
 ) -> str:
     """In plain words, what opened an alarm of a rule."""
-    who = " del mismo equipo" + "".join(f", {k} {v}" for k, v in group.items())
+    who = _t(" del mismo equipo") + "".join(f", {k} {v}" for k, v in group.items())
     if asked is None:
         said = f"La abrió la regla «{name}»; su definición ya no está disponible."
     elif asked.get("mode") == "count":

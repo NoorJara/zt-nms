@@ -49,7 +49,7 @@ async def _discovered(settings: Settings, ip: str, sys_name: str) -> None:
 
 def test_display_name_from_the_form_wins_over_sysname(settings: Settings) -> None:
     run(_wipe(settings))
-    operator = make_user(settings, UserRole.OPERATOR, tag="dnop")
+    operator = make_user(settings, UserRole.ADMIN, tag="dnop")
     try:
         with client_for(settings, MODULES) as c:
             login(c, operator)

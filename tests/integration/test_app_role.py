@@ -68,6 +68,8 @@ async def test_the_services_role_writes_rows_and_nothing_else(app_engine: AsyncE
         "COPY node TO PROGRAM 'true'",
         "UPDATE backup_run SET status = 'ok'",
         "DELETE FROM backup_run",
+        "SELECT setval('audit_log_id_seq', 1)",  # A5-02: the sequences cannot be moved
+        "SELECT setval(pg_get_serial_sequence('backup_run', 'id'), 1)",
         "INSERT INTO backup_run (kind, status, filename) VALUES ('manual', 'ok', 'x.dump')",
     ):
         async with factory() as db:

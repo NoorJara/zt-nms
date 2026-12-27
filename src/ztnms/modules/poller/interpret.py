@@ -6,6 +6,7 @@ the device rebooted: the sample is discarded and the baseline restarts (ARCHITEC
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -24,9 +25,10 @@ def _num(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return None
+    return number if math.isfinite(number) else None  # «nan» / «inf» from a device are no data
 
 
 def scaled(attrs: Mapping[str, Any], raw: Any) -> float | None:
@@ -43,7 +45,7 @@ def scaled(attrs: Mapping[str, Any], raw: Any) -> float | None:
         precision = _num(sf.get("precision")) or 0
         exponent = (int(scale) - 9) * 3 if scale is not None else 0
         num = num * (10**exponent) / (10 ** int(precision))
-    return round(num, 4)
+    return round(num, 4) if math.isfinite(num) else None  # a huge scale can overflow to inf
 
 
 def counter_rate(

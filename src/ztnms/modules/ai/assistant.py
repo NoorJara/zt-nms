@@ -360,7 +360,9 @@ async def mcp_endpoint(request: Request, db: DB, info: Reader) -> Response:
             summary="Llamada a una herramienta MCP",
             after={
                 "tool": str(params.get("name"))[:40],
-                "arguments": safety.redact(_json.dumps(params.get("arguments") or {}))[:300],
+                "arguments": safety.redact(
+                    _json.dumps(safety.redact_value(params.get("arguments") or {}))
+                )[:300],
                 "refs": refs,
             },
         )

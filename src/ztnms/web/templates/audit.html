@@ -33,7 +33,7 @@
       <td class="small">{{ r.ip or '' }}</td>
       <td><code>{{ r.action }}</code></td>
       <td class="small">{{ r.object_type or '' }}{% if r.object_id %} #{{ r.object_id }}{% endif %}</td>
-      <td>{{ r.summary }}</td>
+      <td>{{ r.summary | stored }}</td>
       <td class="small">
         {% if r.before is not none or r.after is not none %}
         <details><summary>{% trans trimmed %}ver{% endtrans %}</summary>

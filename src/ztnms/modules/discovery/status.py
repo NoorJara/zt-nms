@@ -84,6 +84,11 @@ def next_status(
     return Next("up", 0)
 
 
+def _destination(node: Node) -> tuple[object, ...]:
+    """What a probe depends on: where it is sent and which credential/profile applies."""
+    return (str(node.mgmt_ip), node.snmp_credential_id, node.site_id, node.role)
+
+
 async def _get_ticks(node: Node, profile: SnmpProfile, wait_s: float) -> int | None:
     async with SnmpClient(str(node.mgmt_ip), profile, timeout=wait_s, retries=0) as client:
         got = await client.get([SYS_UPTIME])
@@ -139,7 +144,7 @@ async def check_all(
 ) -> dict[str, int]:
     """One round over every node. Returns counts per resulting status."""
     box = SecretBox(settings.secret_key)
-    jobs: list[tuple[int, SnmpProfile]] = []
+    jobs: list[tuple[int, SnmpProfile, tuple[object, ...]]] = []
     async with factory() as db:
         nodes = list((await db.execute(select(Node).where(Node.origin != "internal"))).scalars())
         covered = await poller_covered_nodes(db, settings.poller_shards_total)
@@ -165,16 +170,22 @@ async def check_all(
                     db, node, answered=False, ticks=None, unmonitored=True, stage_failed=False
                 )
             else:
-                jobs.append((node.id, eff.profile))
+                jobs.append((node.id, eff.profile, _destination(node)))
         await db.commit()
     sem = asyncio.Semaphore(PARALLEL)
 
+    stale: set[int] = set()
+
     async def one(
-        node_id: int, profile: SnmpProfile
+        node_id: int, profile: SnmpProfile, planned: tuple[object, ...]
     ) -> tuple[int, int | None, bool, ErrorKind | None]:
         async with factory() as db:
             node = await db.get(Node, node_id)
         if node is None:
+            return node_id, None, False, None
+        if _destination(node) != planned:
+            # the address or the credential changed after the profile was chosen: never mix them
+            stale.add(node_id)
             return node_id, None, False, None
         async with sem:
             try:
@@ -184,10 +195,15 @@ async def check_all(
             except (TimeoutError, OSError):
                 return node_id, None, False, ErrorKind.TIMEOUT
 
-    results = await asyncio.gather(*(one(i, p) for i, p in jobs))
+    results = await asyncio.gather(*(one(i, p, d) for i, p, d in jobs))
+    planned_by_id = {i: d for i, _p, d in jobs}
     async with factory() as db:
         for node_id, ticks, answered, failure_kind in results:
             found = await db.get(Node, node_id)
+            if found is not None and (
+                node_id in stale or _destination(found) != planned_by_id[node_id]
+            ):
+                continue  # configuration changed during the round: the next round checks it again
             if found is not None:
                 await apply_status(
                     db, found, answered=answered, ticks=ticks, unmonitored=False,

@@ -131,7 +131,7 @@ async def seed(settings: Settings) -> dict[str, Any]:
             if line == 2001:
                 key = await asyncssh.get_server_host_key(CONSOLE, line)
                 assert key is not None
-                await hk.trust(db, node, line, key.get_fingerprint("sha256"), user_id=None, source="lab", key_type=key.algorithm.decode(), note="laboratorio (entorno aislado)")  # fmt: skip
+                await hk.trust(db, node, line, key.get_fingerprint("sha256"), user_id=None, source="lab", key_type=key.algorithm.decode(), note="laboratorio (entorno aislado)", scope="console")  # fmt: skip
             out[name] = node.id
         await db.execute(delete(NodeStage))  # no discovery: the topology is the synthetic graph's
         await db.flush()

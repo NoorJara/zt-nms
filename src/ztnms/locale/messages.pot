@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-25 21:21-0300\n"
+"POT-Creation-Date: 2026-12-27 03:22-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -134,52 +134,52 @@ msgid "Raisecom con ROS (se reconoce por el escalar de versión ROS)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:175
+#: src/ztnms/cli.py:176
 msgid "Ya existe un administrador activo; no se creó otro."
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:193
+#: src/ztnms/cli.py:194
 #, python-format
 msgid "Contraseña temporal:   %(secret)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:194
+#: src/ztnms/cli.py:195
 msgid "Deberá cambiar la contraseña en el primer ingreso."
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:243
+#: src/ztnms/cli.py:244
 msgid ""
 "No se cambió nada: hay servicios conectados a la base. Deténgalos (api, worker, poller, trapd) y "
 "repita."
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:251
+#: src/ztnms/cli.py:252
 msgid "No se cambió nada: un servicio se volvió a conectar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:255
+#: src/ztnms/cli.py:256
 #, python-format
 msgid "No se cambió nada: %(exc)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:259
+#: src/ztnms/cli.py:260
 #, python-format
 msgid "%(count)s secreto(s) cifrados con la clave nueva. Ponga ZTNMS_SECRET_KEY nueva en .env."
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:281
+#: src/ztnms/cli.py:282
 msgid "Falta ZTNMS_NEW_SECRET_KEY (la clave nueva)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/cli.py:383
+#: src/ztnms/cli.py:391
 #, python-format
 msgid "Error de módulos: %(exc)s"
 msgstr ""
@@ -301,6 +301,230 @@ msgid "automática"
 msgstr ""
 
 #. runtime
+#: src/ztnms/core/alert_titles.py:8
+msgid "CPU alta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:10
+msgid "Memoria alta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:12
+msgid "Temperatura alta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:15
+msgid "Errores de entrada"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:16
+msgid "Errores de salida"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:17
+msgid "Potencia Rx baja"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:18
+msgid "Potencia Rx perdida"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:19
+msgid "Potencia Rx alta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:20
+msgid "Potencia Tx baja"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:21
+msgid "Potencia Tx alta"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:23
+msgid "Potencia Rx de radio baja"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:24
+msgid "Potencia Rx de radio perdida"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:25
+msgid "Transmisor de radio apagado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:33 src/ztnms/modules/selfhealth/work.py:48
+msgid "Recolección vencida o detenida (poller)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:34 src/ztnms/modules/alerting/rules.py:88
+msgid "Modulación por debajo de la máxima (capacidad menor que el techo del equipo)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:35
+#, python-format
+msgid "Trap %(x)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:36
+msgid "Trap linkDown"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:37
+msgid "Incidente de loop L2"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:39
+#, python-format
+msgid ""
+"%(n)s: la clave SSH de %(t)s cambió respecto de la verificada; la sesión se detuvo antes de "
+"autenticar"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:42
+msgid "enlace visto"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:43 src/ztnms/modules/cli/selfcheck.py:60
+msgid "comando por CLI o consola SAFE"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:44 src/ztnms/core/roles.py:34
+msgid "lectura"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:45 src/ztnms/modules/snmp/selfcheck.py:65
+msgid "lectura de un ítem"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:46 src/ztnms/modules/selfhealth/selfcheck.py:20
+msgid "muestra del colector"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:47 src/ztnms/modules/ai/selfcheck.py:33
+msgid "prueba del motor"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:48 src/ztnms/modules/datasources/selfcheck.py:38
+msgid "sincronización"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:49
+msgid "trap procesado"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:50 src/ztnms/modules/discovery/selfcheck.py:31
+msgid "etapa de incorporación"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:51 src/ztnms/modules/discovery/service.py:65
+msgid "No hay perfil SNMP: asigne uno al nodo o al sitio, o defina el perfil por defecto."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:52
+#, python-format
+msgid "Nodo %(ip)s (%(n)s) eliminado%(how)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:53
+#, python-format
+msgid "POP %(l)s borrado%(how)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:54
+msgid "sin nombre"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:55 src/ztnms/web/routes/inventory.py:1294
+msgid " (quedó vacío al borrar el nodo)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:56 src/ztnms/web/routes/inventory.py:1399
+msgid " (quedó vacío al borrar nodos)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:57
+msgid " (borrado masivo)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:58
+msgid " (borrado masivo de POPs)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:59
+#, python-format
+msgid " (borrado del POP %(l)s)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:61
+#, python-format
+msgid ""
+"la línea no responde el equipo esperado (mostró «%(r)s»); no se envió ningún comando (pero las "
+"credenciales del nodo sí llegaron al login de esa línea: su nombre solo se ve después)"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:65 src/ztnms/modules/cli/diagnosis_texts.py:42
+msgid "volvió a su rango normal"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:66
+#, python-format
+msgid "%(st)s: No hay perfil SNMP: asigne uno al nodo o al sitio, o defina el perfil por defecto."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:67
+#, python-format
+msgid "no se pudo identificar: %(r)s"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/alert_titles.py:69
+msgid ""
+"no se pudo identificar: No hay perfil SNMP: asigne uno al nodo o al sitio, o defina el perfil por"
+" defecto."
+msgstr ""
+
+#. runtime
 #: src/ztnms/core/audit.py:118
 #, python-format
 msgid "%(deleted)s entradas con más de %(retention_days)s días eliminadas por retención"
@@ -318,43 +542,43 @@ msgid "La contraseña no puede ser igual al usuario."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:109
+#: src/ztnms/core/auth.py:121
 msgid "Usuario inválido: use letras, números, '.', '-' o '_' (máx. 64)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:112
+#: src/ztnms/core/auth.py:124
 #, python-format
 msgid "El usuario %(username)s ya existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:143 src/ztnms/core/auth.py:211
+#: src/ztnms/core/auth.py:157 src/ztnms/core/auth.py:227
 msgid "Debe quedar al menos un administrador activo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:157
+#: src/ztnms/core/auth.py:171
 msgid "El nombre es demasiado largo (máximo 120 caracteres)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:166
+#: src/ztnms/core/auth.py:180
 msgid "El correo no es válido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:209
+#: src/ztnms/core/auth.py:223
 msgid "El usuario tiene historial: desactívelo en lugar de eliminarlo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:222 src/ztnms/web/routes/auth_pages.py:33
+#: src/ztnms/core/auth.py:238 src/ztnms/web/routes/auth_pages.py:33
 msgid "Usuario o contraseña incorrectos."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/auth.py:229
+#: src/ztnms/core/auth.py:245
 msgid "Cuenta bloqueada temporalmente por intentos fallidos. Intente más tarde."
 msgstr ""
 
@@ -448,12 +672,12 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:88
+#: src/ztnms/core/candidates.py:89
 msgid "La lista está vacía."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:99
+#: src/ztnms/core/candidates.py:100
 #, python-format
 msgid ""
 "La(s) columna(s) %(join)s parecen contener credenciales: un archivo nunca las trae. Quítelas y "
@@ -461,358 +685,358 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:103
+#: src/ztnms/core/candidates.py:104
 msgid "Pegue una fila de encabezado y al menos una fila de datos."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:105
+#: src/ztnms/core/candidates.py:106
 #, python-format
 msgid "Demasiadas líneas (%(len)s); máximo %(max_lines)s por carga."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:187
+#: src/ztnms/core/candidates.py:188
 msgid "Categorías a monitorear"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:188
+#: src/ztnms/core/candidates.py:189
 msgid "Consola SAFE: servidor de consolas (nombre o IP)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:189
+#: src/ztnms/core/candidates.py:190
 msgid "Consola SAFE: puerto TCP de la línea"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:191
+#: src/ztnms/core/candidates.py:192
 msgid "Consola SAFE: credencial del equipo (nombre guardado)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:192
+#: src/ztnms/core/candidates.py:193
 msgid "Consola SAFE: credencial del servidor SSH (nombre guardado)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:193
+#: src/ztnms/core/candidates.py:194
 msgid "Consola SAFE: nombre exacto esperado en el prompt"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:207 src/ztnms/core/node_update.py:79
+#: src/ztnms/core/candidates.py:208 src/ztnms/core/node_update.py:79
 msgid "ip de gestión"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:222
+#: src/ztnms/core/candidates.py:223
 msgid "nombre del pop"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:229 src/ztnms/core/node_update.py:126
+#: src/ztnms/core/candidates.py:230 src/ztnms/core/node_update.py:126
 msgid "región"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:233 src/ztnms/core/node_update.py:129
+#: src/ztnms/core/candidates.py:234 src/ztnms/core/node_update.py:129
 msgid "dirección"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:235
+#: src/ztnms/core/candidates.py:236
 msgid "dirección del pop"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:236
+#: src/ztnms/core/candidates.py:237
 msgid "direccion del pop"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:246
+#: src/ztnms/core/candidates.py:247
 msgid "categorías"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:252
+#: src/ztnms/core/candidates.py:253
 msgid "contraseña"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:312
+#: src/ztnms/core/candidates.py:313
 msgid "la consola SAFE necesita el módulo CLI activo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:315
+#: src/ztnms/core/candidates.py:316
 msgid "su usuario no puede asignar consolas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:329
+#: src/ztnms/core/candidates.py:330
 msgid "indique servidor y puerto de la línea"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:332
+#: src/ztnms/core/candidates.py:333
 msgid "la línea necesita servidor y puerto"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:370
+#: src/ztnms/core/candidates.py:371
 #, python-format
 msgid "la credencial «%(name)s» no existe"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:390 src/ztnms/core/node_update.py:1081
+#: src/ztnms/core/candidates.py:391 src/ztnms/core/node_update.py:1081
 #, python-format
 msgid "ya está asignada a %(join)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:393
+#: src/ztnms/core/candidates.py:394
 #, python-format
 msgid "la piden varias filas (líneas %(lines)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:399
+#: src/ztnms/core/candidates.py:400
 #, python-format
 msgid "%(before)sconsola: la línea %(port)s de %(host)s %(why)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:402 src/ztnms/core/node_update.py:786
+#: src/ztnms/core/candidates.py:403 src/ztnms/core/node_update.py:786
 msgid "El nombre esperado en el prompt solo lo configura un administrador."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:455 src/ztnms/core/node_update.py:798
-#: src/ztnms/modules/discovery/routes.py:686
+#: src/ztnms/core/candidates.py:467 src/ztnms/core/node_update.py:798
+#: src/ztnms/modules/discovery/routes.py:696
 msgid "La carga expiró: suba el archivo otra vez."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:462
+#: src/ztnms/core/candidates.py:474
 msgid "Para importar solo POPs, asigne la columna del nemónico."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:464
+#: src/ztnms/core/candidates.py:476
 msgid "Asigne la columna de la IP de gestión."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:512
+#: src/ztnms/core/candidates.py:524
 #, python-format
 msgid "tipo de nodo «%(tipo_nodo)s» no existe: se ignora"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:522
+#: src/ztnms/core/candidates.py:534
 #, python-format
 msgid "rol «%(raw_role)s» no reconocido: se usa «%(role)s»"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:540
+#: src/ztnms/core/candidates.py:552
 #, python-format
 msgid "el sitio «%(col_pop)s» no existe y no es un nemónico válido (%(reason)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:543
+#: src/ztnms/core/candidates.py:555
 #, python-format
 msgid "nemónico dudoso (%(reason)s): queda sin sitio"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:545
+#: src/ztnms/core/candidates.py:557
 msgid "la fila no tiene nemónico"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:555
+#: src/ztnms/core/candidates.py:567
 #, python-format
 msgid "IP safe inválida: %(raw_safe)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:573
+#: src/ztnms/core/candidates.py:585
 #, python-format
 msgid "tipo «%(pop_fields)s» no existe: se ignora"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:578
+#: src/ztnms/core/candidates.py:590
 #, python-format
 msgid "el perfil SNMP «%(cred_name)s» no existe"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:582
+#: src/ztnms/core/candidates.py:594
 #, python-format
 msgid "la credencial SNMP de respaldo «%(alt_name)s» no existe"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:584
+#: src/ztnms/core/candidates.py:596
 msgid "la credencial SNMP de respaldo debe ser distinta de la primaria"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:593
+#: src/ztnms/core/candidates.py:605
 #, python-format
 msgid "la credencial CLI «%(name_c)s» no existe"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:618
+#: src/ztnms/core/candidates.py:630
 msgid ""
 "la consola de esta fila se ignora: el nodo ya existe o está repetido (use «Actualizar nodos "
 "existentes»)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:639
+#: src/ztnms/core/candidates.py:651
 #, python-format
 msgid "POP repetido (línea %(seen)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:643
+#: src/ztnms/core/candidates.py:655
 msgid "el POP ya existe, sin cambios"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:646
+#: src/ztnms/core/candidates.py:658
 msgid "se completará: "
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:649
+#: src/ztnms/core/candidates.py:661
 msgid "el POP ya existe con datos distintos: "
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:659
+#: src/ztnms/core/candidates.py:671
 #, python-format
 msgid "IP repetida (línea %(seen)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:667
+#: src/ztnms/core/candidates.py:679
 msgid "ya existe un nodo con esa IP (sin cambios)"
-msgstr ""
-
-#. runtime
-#: src/ztnms/core/candidates.py:670
-#, python-format
-msgid "se moverá de «%(v1)s» a «%(nem)s»"
 msgstr ""
 
 #. runtime
 #: src/ztnms/core/candidates.py:682
 #, python-format
+msgid "se moverá de «%(v1)s» a «%(nem)s»"
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/candidates.py:694
+#, python-format
 msgid "tiene consola SAFE: la línea sigue esperando el nombre exacto «%(exact)s», no el importado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:685
+#: src/ztnms/core/candidates.py:697
 msgid "tiene consola SAFE: el nombre es el que la línea debe responder"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:692
+#: src/ztnms/core/candidates.py:704
 #, python-format
 msgid "ya existe en el sitio «%(v1)s»; el archivo dice «%(nem)s»"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:708
+#: src/ztnms/core/candidates.py:720
 msgid "sin sitio: indique el sitio (nemónico) de esta fila, puede corregirlo aquí"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:792
+#: src/ztnms/core/candidates.py:804
 msgid "sin POP"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:792
+#: src/ztnms/core/candidates.py:804
 msgid "el POP «"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:792
+#: src/ztnms/core/candidates.py:804
 msgid "el sitio «"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:792
+#: src/ztnms/core/candidates.py:804
 msgid "nemónico dudoso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:801 src/ztnms/core/node_sites.py:34 src/ztnms/core/node_sites.py:50
+#: src/ztnms/core/candidates.py:813 src/ztnms/core/node_sites.py:34 src/ztnms/core/node_sites.py:50
 msgid "Indique el nemónico del sitio."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:851
+#: src/ztnms/core/candidates.py:863
 msgid "el módulo CLI ya no está activo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:854
+#: src/ztnms/core/candidates.py:866
 msgid "quien confirmó ya no puede asignar consolas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:881
+#: src/ztnms/core/candidates.py:893
 #, python-format
 msgid "Servidor de consolas %(name)s (%(method)s) registrado al importar"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:885
+#: src/ztnms/core/candidates.py:897
 msgid "el servidor cambió desde la vista previa"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:889
+#: src/ztnms/core/candidates.py:901
 #, python-format
 msgid "Nodo %(mgmt_ip)s: línea de consola SAFE al importarlo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:902
+#: src/ztnms/core/candidates.py:914
 #, python-format
 msgid "Nodo %(mgmt_ip)s: nombre esperado en la consola SAFE al importarlo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:913
+#: src/ztnms/core/candidates.py:925
 #, python-format
 msgid "Nodo %(mgmt_ip)s: nombre puesto por importación"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:939
+#: src/ztnms/core/candidates.py:951
 msgid "quien confirmó ya no tiene permiso para incorporar o editar nodos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:957
+#: src/ztnms/core/candidates.py:969
 msgid "sin sitio: falta el nemónico del sitio"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/candidates.py:983
+#: src/ztnms/core/candidates.py:995
 msgid "actualizar exige un usuario con permiso"
 msgstr ""
 
@@ -1243,24 +1467,29 @@ msgid "El nodo interno del sistema no se puede borrar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/deletion.py:170
+#: src/ztnms/core/deletion.py:168 src/ztnms/web/routes/inventory.py:1502
+msgid "Los nodos del POP cambiaron desde la confirmación: revise el impacto y confirme otra vez."
+msgstr ""
+
+#. runtime
+#: src/ztnms/core/deletion.py:183
 #, python-format
 msgid "El POP tiene %(len)s nodos: elija otro POP o «borrar también los nodos»."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/deletion.py:310
+#: src/ztnms/core/deletion.py:323
 msgid "tiene credenciales, acceso o políticas propias del sitio: se conserva"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/deletion.py:314
+#: src/ztnms/core/deletion.py:327
 #, python-format
 msgid "tiene %(nodes)s nodo(s): muévalos o bórrelos con el borrado individual del POP"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/deletion.py:318
+#: src/ztnms/core/deletion.py:331
 #, python-format
 msgid "el grafo externo lista %(transport_hosts)s equipo(s) de transporte para este POP"
 msgstr ""
@@ -2222,26 +2451,26 @@ msgid "El perfil SNMP de respaldo debe ser distinto del principal."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:473
+#: src/ztnms/core/models.py:474
 msgid "nombre del nodo en inventario"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:493
+#: src/ztnms/core/models.py:494
 msgid ""
 "El nombre exacto configurado no puede ser el de un prompt (espacios, caracteres invisibles, <, >,"
 " # o menos de 3): la línea queda pendiente. Corríjalo en Avanzado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:500
+#: src/ztnms/core/models.py:501
 msgid ""
 "No hay identidad de referencia para la consola SAFE: la línea queda pendiente de verificación y "
 "no se abre."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:505
+#: src/ztnms/core/models.py:506
 #, python-format
 msgid ""
 "El nombre «%(name)s» (%(source)s) no puede usarse para verificar el prompt (espacios, <, >, #, "
@@ -2250,7 +2479,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/models.py:513
+#: src/ztnms/core/models.py:514
 #, python-format
 msgid ""
 "La consola esperará «%(name)s», un nombre heredado de una importación anterior, no el sysName "
@@ -2956,54 +3185,54 @@ msgid "Ya existe otro nodo con la IP %(new)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/node_update.py:1314 src/ztnms/web/routes/inventory.py:740
+#: src/ztnms/core/node_update.py:1315 src/ztnms/web/routes/inventory.py:740
 msgid "El perfil de respaldo debe ser distinto del principal."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/node_update.py:1376
+#: src/ztnms/core/node_update.py:1377
 #, python-format
 msgid "%(name)s (%(host)s, %(method)s) · línea %(pair)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/node_update.py:1423
+#: src/ztnms/core/node_update.py:1424
 msgid "No hay filas por aplicar en esta carga."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/node_update.py:1430
+#: src/ztnms/core/node_update.py:1431
 msgid ""
 "Esta vista previa es de una versión anterior y no dice qué destino se aprobó: use «Regenerar "
 "vista previa», revísela y confirme."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/node_update.py:1435
+#: src/ztnms/core/node_update.py:1436
 msgid ""
 "Confirme que entiende que los datos del sitio se aplican al sitio completo, incluidos los nodos "
 "que el archivo no menciona."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/node_update.py:1457 src/ztnms/modules/discovery/stages.py:97
+#: src/ztnms/core/node_update.py:1458 src/ztnms/modules/discovery/stages.py:97
 #: src/ztnms/modules/discovery/stages.py:140
 msgid "el nodo ya no existe"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/pipeline.py:113
+#: src/ztnms/core/pipeline.py:113 src/ztnms/core/pipeline.py:137
 msgid "interrumpida: se reintenta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/pipeline.py:219
+#: src/ztnms/core/pipeline.py:243
 #, python-format
 msgid "bloqueada por «%(get)s»"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/pipeline.py:238
+#: src/ztnms/core/pipeline.py:262
 #, python-format
 msgid "superó el tiempo máximo (%(limit)s s)"
 msgstr ""
@@ -3170,7 +3399,7 @@ msgid "Ya existe un POP con el nemónico %(code)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/pops.py:180 src/ztnms/web/routes/pops.py:107
+#: src/ztnms/core/pops.py:180 src/ztnms/web/routes/pops.py:110
 msgid "El nemónico es obligatorio."
 msgstr ""
 
@@ -3184,11 +3413,6 @@ msgstr ""
 #: src/ztnms/core/pops.py:258
 #, python-format
 msgid "El POP tiene %(n)s nodos: reasígnelos a otro POP antes de borrarlo."
-msgstr ""
-
-#. runtime
-#: src/ztnms/core/roles.py:34
-msgid "lectura"
 msgstr ""
 
 #. runtime
@@ -3325,32 +3549,32 @@ msgid "El archivo no tiene líneas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:189
+#: src/ztnms/core/ssh_hostkey_import.py:193
 msgid "ningún nodo tiene esa IP de gestión"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:195
+#: src/ztnms/core/ssh_hostkey_import.py:199
 msgid "la misma IP y puerto con otra huella en el archivo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:199
+#: src/ztnms/core/ssh_hostkey_import.py:203
 msgid "esa huella ya está verificada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:202
+#: src/ztnms/core/ssh_hostkey_import.py:206
 msgid "reemplaza la huella verificada actual (queda revocada)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:215
+#: src/ztnms/core/ssh_hostkey_import.py:219
 msgid "Indique de dónde vienen las huellas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:229
+#: src/ztnms/core/ssh_hostkey_import.py:233
 msgid "declarada verificada en una importación"
 msgstr ""
 
@@ -3360,7 +3584,7 @@ msgid "Huella inválida: use el formato SHA256:… de OpenSSH (43 caracteres)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:154
+#: src/ztnms/core/ssh_hostkeys.py:161
 #, python-format
 msgid ""
 "%(label)s: la clave SSH de %(target)s cambió respecto de la verificada; la sesión se detuvo antes"
@@ -3368,43 +3592,43 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:165
+#: src/ztnms/core/ssh_hostkeys.py:172
 #, python-format
 msgid "%(label)s: clave SSH de %(target)s pendiente de verificar"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:187
+#: src/ztnms/core/ssh_hostkeys.py:194
 msgid "Esa clave ya no está pendiente: actualice la pantalla."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:190
+#: src/ztnms/core/ssh_hostkeys.py:197
 msgid "El equipo presentó otra clave desde que se abrió la pantalla: revísela y vuelva a decidir."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:203
+#: src/ztnms/core/ssh_hostkeys.py:210
 msgid "aceptada en la primera conexión"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:242
+#: src/ztnms/core/ssh_hostkeys.py:259
 msgid "huella declarada como verificada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:327
+#: src/ztnms/core/ssh_hostkeys.py:352
 msgid "Telnet no está autorizado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:328
+#: src/ztnms/core/ssh_hostkeys.py:353
 msgid "El nodo no tiene método CLI"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:329
+#: src/ztnms/core/ssh_hostkeys.py:354
 msgid "El nodo no tiene credenciales CLI"
 msgstr ""
 
@@ -3986,24 +4210,24 @@ msgid "Llamada a una herramienta MCP"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/assistant.py:446
+#: src/ztnms/modules/ai/assistant.py:448
 msgid "Motor del asistente actualizado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/assistant.py:463
+#: src/ztnms/modules/ai/assistant.py:465
 #, python-format
 msgid "Prueba del motor del asistente: %(v1)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/assistant.py:489
+#: src/ztnms/modules/ai/assistant.py:491
 #, python-format
 msgid "Asistente con modelo: %(name)s:%(model)s (%(origin)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/assistant.py:491
+#: src/ztnms/modules/ai/assistant.py:493
 #, python-format
 msgid "Asistente sin modelo configurado (%(origin)s): responde con reglas."
 msgstr ""
@@ -6443,11 +6667,6 @@ msgid "%(len)s herramientas de solo lectura registradas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/selfcheck.py:33
-msgid "prueba del motor"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/ai/selfcheck.py:38
 msgid "No comprueba la calidad de una respuesta"
 msgstr ""
@@ -7159,17 +7378,17 @@ msgid "Al abrir la alarma: %(v)s (%(at)s UTC)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/summary_texts.py:130 src/ztnms/modules/alerting/condition.py:311
+#: src/ztnms/modules/ai/summary_texts.py:130 src/ztnms/modules/alerting/condition.py:312
 msgid "sin cambio"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/summary_texts.py:131 src/ztnms/modules/alerting/condition.py:314
+#: src/ztnms/modules/ai/summary_texts.py:131 src/ztnms/modules/alerting/condition.py:315
 msgid "empeoró"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/summary_texts.py:132 src/ztnms/modules/alerting/condition.py:314
+#: src/ztnms/modules/ai/summary_texts.py:132 src/ztnms/modules/alerting/condition.py:315
 msgid "mejoró"
 msgstr ""
 
@@ -7188,7 +7407,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/summary_texts.py:137 src/ztnms/modules/alerting/condition.py:232
+#: src/ztnms/modules/ai/summary_texts.py:137 src/ztnms/modules/alerting/condition.py:233
 msgid "No se puede saber: no hay ninguna lectura guardada de este ítem."
 msgstr ""
 
@@ -7520,7 +7739,7 @@ msgstr ""
 #: src/ztnms/modules/cli/templates/access_review.html:32
 #: src/ztnms/modules/cli/templates/consoles.html:50 src/ztnms/modules/cli/templates/consoles.html:52
 #: src/ztnms/modules/cli/templates/hostkeys.html:48 src/ztnms/modules/cli/templates/hostkeys.html:51
-#: src/ztnms/modules/cli/templates/hostkeys.html:83
+#: src/ztnms/modules/cli/templates/hostkeys.html:85
 #: src/ztnms/modules/cli/templates/hostkeys_import.html:30
 #: src/ztnms/modules/cli/templates/index.html:13 src/ztnms/modules/cli/templates/node.html:29
 #: src/ztnms/modules/discovery/templates/_bulk_oid_verify_body.html:10
@@ -8432,91 +8651,91 @@ msgid "Filtro aplicado: traps recibidos · últimas %(hours)s h · %(kind)s · %
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:86
+#: src/ztnms/modules/alerting/condition.py:87
 msgid "Falta"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:86
+#: src/ztnms/modules/alerting/condition.py:87
 msgid "Faltan"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:143
+#: src/ztnms/modules/alerting/condition.py:144
 #, python-format
 msgid "No consta una lectura posterior del puerto que lo confirme%(why)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:146
+#: src/ztnms/modules/alerting/condition.py:147
 #, python-format
 msgid "Una lectura posterior lo confirma: puerto «%(state)s», %(_at)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:147
+#: src/ztnms/modules/alerting/condition.py:148
 #, python-format
 msgid "La lectura posterior no lo confirma: puerto «%(state)s», %(_at)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:160
+#: src/ztnms/modules/alerting/condition.py:161
 #, python-format
 msgid "Cerrada a mano por %(resolved_by)s el %(when)s%(why)s; no es una recuperación confirmada."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:166
+#: src/ztnms/modules/alerting/condition.py:167
 msgid "El equipo notificó que el enlace volvió"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:168
+#: src/ztnms/modules/alerting/condition.py:169
 msgid "El equipo notificó la recuperación"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:171
+#: src/ztnms/modules/alerting/condition.py:172
 msgid "Ninguna lectura de zt-nms lo confirma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:173
+#: src/ztnms/modules/alerting/condition.py:174
 #, python-format
 msgid "%(told)s (%(reason)s); la alarma se cerró el %(when)s. %(check)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:186
+#: src/ztnms/modules/alerting/condition.py:187
 #, python-format
 msgid " Última lectura al cerrar: %(_number)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:189
+#: src/ztnms/modules/alerting/condition.py:190
 #, python-format
 msgid "Cerrada sin recuperación confirmada, el %(when)s: %(rstrip)s.%(read)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:195
+#: src/ztnms/modules/alerting/condition.py:196
 #, python-format
 msgid "Cerrada automáticamente el %(when)s (%(why)s); no consta una recuperación confirmada por sondeo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:198
+#: src/ztnms/modules/alerting/condition.py:199
 msgid "Recuperación confirmada por sondeo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:200
+#: src/ztnms/modules/alerting/condition.py:201
 #, python-format
 msgid "%(head)s: %(proof_of_work)s La alarma se cerró sola el %(when)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:206
+#: src/ztnms/modules/alerting/condition.py:207
 #, python-format
 msgid ""
 "%(head)s: puerto «%(_clip)s» en la consulta iniciada el %(asked)s, posterior al linkDown del "
@@ -8524,43 +8743,43 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:210 src/ztnms/modules/alerting/condition.py:217
+#: src/ztnms/modules/alerting/condition.py:211 src/ztnms/modules/alerting/condition.py:218
 #, python-format
 msgid "%(head)s; la alarma se cerró sola el %(when)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:213
+#: src/ztnms/modules/alerting/condition.py:214
 #, python-format
 msgid ": «%(_clip)s» desde la lectura del %(_at)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:214
+#: src/ztnms/modules/alerting/condition.py:215
 #, python-format
 msgid "%(head)s%(said)s. La alarma se cerró sola el %(when)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:218
+#: src/ztnms/modules/alerting/condition.py:219
 #, python-format
 msgid ", lectura del %(_at)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:223
+#: src/ztnms/modules/alerting/condition.py:224
 #, python-format
 msgid "Abrió con %(_number)s el %(_at)s y cerró con %(_number2)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:227
+#: src/ztnms/modules/alerting/condition.py:228
 #, python-format
 msgid "%(said)s La alarma se cerró sola el %(when)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:238
+#: src/ztnms/modules/alerting/condition.py:239
 #, python-format
 msgid ""
 "No se puede saber desde el %(_at)s: no hay una lectura reciente que sirva para evaluar. La última"
@@ -8568,35 +8787,35 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:243
+#: src/ztnms/modules/alerting/condition.py:244
 #, python-format
 msgid " La consulta del %(_at)s falló: %(error)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:250
+#: src/ztnms/modules/alerting/condition.py:251
 #, python-format
 msgid " El equipo dejó de exponer el ítem el %(_at)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:252
+#: src/ztnms/modules/alerting/condition.py:253
 msgid " El ítem ya no está en el monitoreo; no consta desde cuándo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:254
+#: src/ztnms/modules/alerting/condition.py:255
 msgid " El ítem está desactivado: no llegarán lecturas nuevas; no consta desde cuándo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:257
+#: src/ztnms/modules/alerting/condition.py:258
 #, python-format
 msgid " El nodo figura sin monitorear (%(why)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:268
+#: src/ztnms/modules/alerting/condition.py:269
 #, python-format
 msgid ""
 "El evaluador cerrará la alarma en su próxima revisión como «%(reason)s», sin que conste una "
@@ -8604,7 +8823,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:295
+#: src/ztnms/modules/alerting/condition.py:296
 #, python-format
 msgid ""
 "Ya no hay una regla vigente, pero la consulta de estado del %(_at)s obtuvo respuesta. El "
@@ -8612,52 +8831,52 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:300
+#: src/ztnms/modules/alerting/condition.py:301
 #, python-format
 msgid "Ya no hay una regla vigente para esta alarma. %(_announced)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:320
+#: src/ztnms/modules/alerting/condition.py:321
 msgid " No consta el límite de cierre."
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/alerting/condition.py:323
-#, python-format
-msgid " %(verb)s %(distance)s para alcanzar el cierre en %(_number)s."
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/alerting/condition.py:324
 #, python-format
+msgid " %(verb)s %(distance)s para alcanzar el cierre en %(_number)s."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/condition.py:325
+#, python-format
 msgid " Lectura del %(_at)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:328
+#: src/ztnms/modules/alerting/condition.py:329
 #, python-format
 msgid "Frente a la lectura anterior, %(moved)s: %(_number)s (%(_at)s) → %(now)s (%(_at2)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:332
+#: src/ztnms/modules/alerting/condition.py:333
 msgid "No hay una lectura anterior guardada con la que comparar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:334
+#: src/ztnms/modules/alerting/condition.py:335
 #, python-format
 msgid "Al abrir la alarma: %(_number)s (%(_at)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:343
+#: src/ztnms/modules/alerting/condition.py:344
 msgid "No se puede saber: el ítem de esta alarma ya no existe en el catálogo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:357
+#: src/ztnms/modules/alerting/condition.py:358
 #, python-format
 msgid ""
 "%(said)s%(stopped)s Además, el evaluador no revisa esta alarma: no la abrió él (su clave no es la"
@@ -8665,7 +8884,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:366
+#: src/ztnms/modules/alerting/condition.py:367
 #, python-format
 msgid ""
 "%(said)s%(stopped)s El evaluador cerrará la alarma en su próxima revisión porque el ítem ya no se"
@@ -8673,12 +8892,12 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:395 src/ztnms/modules/alerting/evaluator.py:176
+#: src/ztnms/modules/alerting/condition.py:396 src/ztnms/modules/alerting/evaluator.py:176
 msgid "ya no hay una regla vigente para esta alarma"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:398
+#: src/ztnms/modules/alerting/condition.py:399
 #, python-format
 msgid ""
 "La configuración cambió (%(what)s), pero la lectura del %(_at)s (%(_clip)s) cumple el criterio "
@@ -8687,24 +8906,24 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:403
+#: src/ztnms/modules/alerting/condition.py:404
 #, python-format
 msgid "La configuración cambió (%(join)s) y no consta una lectura válida que cumpla el criterio anterior."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:406
+#: src/ztnms/modules/alerting/condition.py:407
 msgid "Ya no hay una regla vigente para esta alarma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:419
+#: src/ztnms/modules/alerting/condition.py:420
 #, python-format
 msgid " Con esa última lectura %(v1)s %(distance)s para el cierre en %(_number)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:436
+#: src/ztnms/modules/alerting/condition.py:437
 #, python-format
 msgid ""
 "La lectura del %(_at)s (%(_clip)s) cumple el criterio de cierre%(to)s. %(_severity)s El evaluador"
@@ -8712,19 +8931,19 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:440
+#: src/ztnms/modules/alerting/condition.py:441
 #, python-format
 msgid "la lectura %(_clip)s del %(_at)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:442
+#: src/ztnms/modules/alerting/condition.py:443
 #, python-format
 msgid "La configuración cambió (%(join)s) y %(reading)s no cumple el criterio anterior."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:445
+#: src/ztnms/modules/alerting/condition.py:446
 #, python-format
 msgid ""
 "Las reglas vigentes ya no sostienen la alarma con %(reading)s, pero no consta que esa lectura sea"
@@ -8732,13 +8951,13 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:451
+#: src/ztnms/modules/alerting/condition.py:452
 #, python-format
 msgid "No se puede saber desde el %(_at)s: la lectura no trae valor."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:456
+#: src/ztnms/modules/alerting/condition.py:457
 #, python-format
 msgid ""
 "Sigue «%(_clip)s»: lectura del %(_at)s. La alarma cierra cuando una lectura vuelva a un estado "
@@ -8746,17 +8965,17 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:467
+#: src/ztnms/modules/alerting/condition.py:468
 msgid "No consta un trap linkUp"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:470
+#: src/ztnms/modules/alerting/condition.py:471
 msgid " La cierra un trap linkUp de ese ifIndex, como aviso del equipo, o un cierre a mano."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:476
+#: src/ztnms/modules/alerting/condition.py:477
 #, python-format
 msgid ""
 "No se puede saber desde el %(_at)s: %(problem)s, así que ninguna lectura cierra la alarma. "
@@ -8764,13 +8983,13 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:482
+#: src/ztnms/modules/alerting/condition.py:483
 #, python-format
 msgid "No se puede saber desde el %(_at)s: %(lower)s y el estado de este puerto no se monitorea."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:491
+#: src/ztnms/modules/alerting/condition.py:492
 #, python-format
 msgid ""
 "No se puede saber desde el %(_at)s: no hay una consulta del puerto iniciada después del último "
@@ -8778,7 +8997,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:498
+#: src/ztnms/modules/alerting/condition.py:499
 #, python-format
 msgid ""
 "La lectura del %(_at)s muestra el puerto «%(_clip)s». El evaluador la confirmará y cerrará la "
@@ -8786,7 +9005,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/condition.py:503
+#: src/ztnms/modules/alerting/condition.py:504
 #, python-format
 msgid "Sigue «%(_clip)s»: lectura del puerto del %(_at)s. %(base)s."
 msgstr ""
@@ -9419,7 +9638,7 @@ msgid "Consola SAFE: %(detail)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/correlation_gather.py:729 src/ztnms/modules/cli/console.py:494
+#: src/ztnms/modules/alerting/correlation_gather.py:729 src/ztnms/modules/cli/console.py:524
 msgid ""
 "La línea de consola no está confirmada: un administrador debe confirmar en la ficha CLI que va a "
 "este nodo antes de enviarle la credencial."
@@ -9770,11 +9989,6 @@ msgid "resueltas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/rules.py:88
-msgid "Modulación por debajo de la máxima (capacidad menor que el techo del equipo)"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/alerting/rules.py:102
 #, python-format
 msgid "Potencia fuera de los límites del transceptor (%(name)s)"
@@ -9812,33 +10026,33 @@ msgid "Traps solo v2c; sin probar con equipos reales (M7b)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/service.py:174
+#: src/ztnms/modules/alerting/service.py:184
 msgid "La alerta ya está resuelta."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/service.py:193
+#: src/ztnms/modules/alerting/service.py:203
 msgid "No se puede reconocer una alerta ya resuelta."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/service.py:195
+#: src/ztnms/modules/alerting/service.py:205
 msgid "La alerta ya está reconocida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/service.py:203
+#: src/ztnms/modules/alerting/service.py:213
 #, python-format
 msgid "%(title)s: reconocida por %(user)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/service.py:217
+#: src/ztnms/modules/alerting/service.py:227
 msgid "Tipo de etiqueta inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/service.py:220
+#: src/ztnms/modules/alerting/service.py:230
 msgid "El texto no puede estar vacío."
 msgstr ""
 
@@ -10145,7 +10359,7 @@ msgid "· ejecutado %(else)s UTC"
 msgstr ""
 
 #: src/ztnms/modules/alerting/templates/alert.html:38
-#: src/ztnms/modules/alerting/templates/alert.html:41 src/ztnms/modules/cli/templates/hostkeys.html:83
+#: src/ztnms/modules/alerting/templates/alert.html:41 src/ztnms/modules/cli/templates/hostkeys.html:85
 msgid "Vía"
 msgstr ""
 
@@ -11336,14 +11550,14 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_engine.py:236
+#: src/ztnms/modules/alerting/trap_engine.py:252
 msgid ""
 "La regla se volvió a guardar después de abrirse la alarma y no consta lo que pedía entonces: se "
 "muestra la regla actual."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_engine.py:239
+#: src/ztnms/modules/alerting/trap_engine.py:255
 msgid ""
 "Alarma anterior a que se guardara el umbral al abrir: se muestra la regla actual, que no se ha "
 "vuelto a guardar desde entonces."
@@ -11767,17 +11981,17 @@ msgid "%(ingress)s datagramas omitidos por el límite de entrada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/traps.py:79
+#: src/ztnms/modules/alerting/traps.py:81
 msgid "tamaño de datagrama inválido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/traps.py:89
+#: src/ztnms/modules/alerting/traps.py:91
 msgid "datos después del mensaje SNMP"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/traps.py:103
+#: src/ztnms/modules/alerting/traps.py:107
 msgid "identificador de trap inválido"
 msgstr ""
 
@@ -11850,12 +12064,12 @@ msgid ": quítela de esas listas antes de borrarla."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/access.py:212 src/ztnms/modules/cli/routes.py:1230
+#: src/ztnms/modules/cli/access.py:212 src/ztnms/modules/cli/routes.py:1239
 msgid "Método CLI inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/access.py:215 src/ztnms/modules/cli/routes.py:952
+#: src/ztnms/modules/cli/access.py:215 src/ztnms/modules/cli/routes.py:961
 msgid "Puerto inválido."
 msgstr ""
 
@@ -11877,19 +12091,19 @@ msgid "la línea %(binding)s de %(binding2)s (%(binding3)s), con «%(name)s»"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:101
+#: src/ztnms/modules/cli/console.py:102
 msgid "Falta asignar credencial SAFE (las de gestión no se usan por la consola)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:105
+#: src/ztnms/modules/cli/console.py:106
 msgid ""
 "Pendiente de verificación: no hay identidad de referencia (nombre del nodo en inventario, sysName"
 " descubierto o nombre exacto en Avanzado)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:110
+#: src/ztnms/modules/cli/console.py:111
 #, python-format
 msgid ""
 "Pendiente de verificación: «%(name)s» no puede ser el nombre de un prompt; configure el nombre "
@@ -11897,18 +12111,18 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:167
+#: src/ztnms/modules/cli/console.py:168
 #, python-format
 msgid "El texto recibido trae caracteres invisibles que no se muestran: %(codes)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:181 src/ztnms/modules/cli/console.py:182
+#: src/ztnms/modules/cli/console.py:182 src/ztnms/modules/cli/console.py:183
 msgid "el final"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:184
+#: src/ztnms/modules/cli/console.py:185
 #, python-format
 msgid ""
 "Difieren desde el carácter %(v1)s: se esperaba %(wanted)s y llegó %(got)s (%(len)s y %(len2)s "
@@ -11916,7 +12130,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:191
+#: src/ztnms/modules/cli/console.py:192
 #, python-format
 msgid ""
 "La consola respondió como %(observed)s. Se esperaba %(expected)s. Revise la asignación o el "
@@ -11924,44 +12138,44 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:204
+#: src/ztnms/modules/cli/console.py:205
 msgid "el nodo no tiene un nombre esperado con qué verificar la línea"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:209 src/ztnms/modules/cli/console.py:572
+#: src/ztnms/modules/cli/console.py:210 src/ztnms/modules/cli/console.py:602
 msgid "la línea no responde el equipo esperado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:313
+#: src/ztnms/modules/cli/console.py:314
 #, python-format
 msgid "la sesión anterior de la línea no confirmó su cierre; sigue reservada hasta las %(astimezone)s UTC"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:317
+#: src/ztnms/modules/cli/console.py:318
 msgid "la línea está ocupada por otra sesión de zt-nms"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:346
+#: src/ztnms/modules/cli/console.py:347
 #, python-format
 msgid "consola SAFE «%(name)s» · línea %(port)s (%(method)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:459
+#: src/ztnms/modules/cli/console.py:489
 msgid "El nodo no tiene una línea de consola SAFE asignada."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:462
+#: src/ztnms/modules/cli/console.py:492
 msgid "El servidor de consolas del nodo ya no existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:469
+#: src/ztnms/modules/cli/console.py:499
 #, python-format
 msgid ""
 "Conflicto: esta línea (%(host)s:%(console_port)s) también está asignada a %(who)s. No se abre "
@@ -11969,39 +12183,39 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:480
+#: src/ztnms/modules/cli/console.py:510
 msgid "El servidor de consolas por SSH no tiene credencial de acceso."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:500 src/ztnms/modules/cli/service.py:253
+#: src/ztnms/modules/cli/console.py:530 src/ztnms/modules/cli/service.py:253
 msgid "Sin conexión a la base para comprobar la autorización."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:560
+#: src/ztnms/modules/cli/console.py:590
 #, python-format
 msgid "la línea rechazó la credencial SAFE «%(name)s»; no se prueba ninguna otra"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:612
+#: src/ztnms/modules/cli/console.py:642
 msgid " (la línea queda reservada: la sesión puede seguir abierta en el equipo)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:615
+#: src/ztnms/modules/cli/console.py:645
 msgid "el equipo no devolvió todas las salidas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:679
+#: src/ztnms/modules/cli/console.py:710
 #, python-format
 msgid "el perfil del equipo no tiene una lectura «%(metric)s» autorizada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/console.py:706
+#: src/ztnms/modules/cli/console.py:737
 msgid "la salida del equipo no trae el valor esperado"
 msgstr ""
 
@@ -12302,11 +12516,6 @@ msgid "%(t)s: resuelta (%(r)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/diagnosis_texts.py:42
-msgid "volvió a su rango normal"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/cli/diagnosis_texts.py:44 src/ztnms/modules/cli/hostkey_alerts.py:45
 msgid "una administración aprobó la nueva clave"
 msgstr ""
@@ -12489,65 +12698,65 @@ msgid "Configurado; todavía no se ha abierto una sesión."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:173
+#: src/ztnms/modules/cli/reach.py:177
 msgid "El acceso CLI está deshabilitado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:173 src/ztnms/modules/cli/reach.py:203
-#: src/ztnms/modules/cli/routes.py:1281
+#: src/ztnms/modules/cli/reach.py:177 src/ztnms/modules/cli/reach.py:207
+#: src/ztnms/modules/cli/routes.py:1290
 msgid "Sin acceso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:176
+#: src/ztnms/modules/cli/reach.py:180
 msgid "El perfil del equipo no define comandos de consola."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:177
+#: src/ztnms/modules/cli/reach.py:181
 msgid "Sin comandos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:181
+#: src/ztnms/modules/cli/reach.py:185
 msgid "Falta el método (SSH o Telnet)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:181 src/ztnms/modules/cli/reach.py:184
-#: src/ztnms/modules/cli/reach.py:206
+#: src/ztnms/modules/cli/reach.py:185 src/ztnms/modules/cli/reach.py:188
+#: src/ztnms/modules/cli/reach.py:210
 msgid "Configurar"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:184
+#: src/ztnms/modules/cli/reach.py:188
 msgid "Falta una credencial SSH/Telnet."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:189
+#: src/ztnms/modules/cli/reach.py:193
 msgid "Telnet envía la contraseña en texto plano: falta autorizarlo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:200
+#: src/ztnms/modules/cli/reach.py:204
 msgid "La clave SSH cambió."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:203
+#: src/ztnms/modules/cli/reach.py:207
 #, python-format
 msgid "El último intento por %(method)s no pudo conectar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:206
+#: src/ztnms/modules/cli/reach.py:210
 msgid "El equipo rechazó la credencial."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/reach.py:208
+#: src/ztnms/modules/cli/reach.py:212
 msgid "Falta aceptar la clave SSH."
 msgstr ""
 
@@ -12587,29 +12796,29 @@ msgid "El perfil de este equipo no define comandos CLI."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:515
+#: src/ztnms/modules/cli/routes.py:524
 msgid "Este nodo no usa SSH."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:573
+#: src/ztnms/modules/cli/routes.py:582
 msgid "No se pudo leer la clave del equipo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:578
+#: src/ztnms/modules/cli/routes.py:587
 #, python-format
 msgid "Nodo %(mgmt_ip)s: clave SSH leída (%(verdict)s), a la espera de que se decida"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:662
+#: src/ztnms/modules/cli/routes.py:671
 #, python-format
 msgid "Claves SSH leídas: %(read)s nodos, %(failed)s sin respuesta, %(skipped)s sin acceso SSH"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:707
+#: src/ztnms/modules/cli/routes.py:716
 #, python-format
 msgid ""
 "Claves SSH aceptadas en lote: %(len)s nodos, %(changed)s con clave cambiada sin aceptar, "
@@ -12617,154 +12826,154 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:764
+#: src/ztnms/modules/cli/routes.py:773
 msgid "Marque la declaración: sin ella no se crean huellas verificadas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:784
+#: src/ztnms/modules/cli/routes.py:793
 #, python-format
 msgid "Importación de huellas SSH (%(source)s): %(done)s verificadas, %(done2)s pendientes"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:835
+#: src/ztnms/modules/cli/routes.py:844
 #, python-format
 msgid "Nodo %(mgmt_ip)s: autorizado enviar la credencial (%(kind)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:849
+#: src/ztnms/modules/cli/routes.py:858
 msgid "Autorización desconocida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:854
+#: src/ztnms/modules/cli/routes.py:863
 #, python-format
 msgid "Nodo %(mgmt_ip)s: autorización retirada (%(kind)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:858
+#: src/ztnms/modules/cli/routes.py:867
 msgid "La configuración cambió desde que abrió la pantalla: revísela y confirme otra vez."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:893
+#: src/ztnms/modules/cli/routes.py:902
 #, python-format
 msgid "Máximo %(consent_page)s autorizaciones por envío."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:905
+#: src/ztnms/modules/cli/routes.py:914
 msgid "Selección inválida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:942 src/ztnms/modules/cli/routes.py:983
+#: src/ztnms/modules/cli/routes.py:951 src/ztnms/modules/cli/routes.py:992
 msgid "Sin permiso para editar el inventario."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:950
+#: src/ztnms/modules/cli/routes.py:959
 msgid "Método inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1012
+#: src/ztnms/modules/cli/routes.py:1021
 #, python-format
 msgid "Nodo %(mgmt_ip)s: línea de consola SAFE actualizada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1048
+#: src/ztnms/modules/cli/routes.py:1057
 #, python-format
 msgid "Nodo %(mgmt_ip)s: nombre esperado en la consola SAFE actualizado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1063
+#: src/ztnms/modules/cli/routes.py:1072
 msgid "Método configurado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1065
+#: src/ztnms/modules/cli/routes.py:1074
 msgid "Método en uso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1215
+#: src/ztnms/modules/cli/routes.py:1224
 msgid "La vista previa es inválida o venció. Vuelva a preparar la asignación."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1228
+#: src/ztnms/modules/cli/routes.py:1237
 msgid "Credencial o puerto inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1233 src/ztnms/modules/discovery/routes.py:344
+#: src/ztnms/modules/cli/routes.py:1242 src/ztnms/modules/discovery/routes.py:356
 msgid "El puerto CLI debe estar entre 1 y 65535."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1308
+#: src/ztnms/modules/cli/routes.py:1317
 msgid "Elija al menos un campo que modificar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1314
+#: src/ztnms/modules/cli/routes.py:1323
 msgid "Una de las credenciales elegidas ya no existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1322
+#: src/ztnms/modules/cli/routes.py:1331
 msgid "No hay nodos para revisar en este alcance."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1415
+#: src/ztnms/modules/cli/routes.py:1424
 msgid "Confirme los cambios de la vista previa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1442
+#: src/ztnms/modules/cli/routes.py:1451
 msgid "El nodo ya no existe o quedó fuera del filtro."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1445
+#: src/ztnms/modules/cli/routes.py:1454
 msgid "La IP del nodo cambió desde la vista previa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1451
+#: src/ztnms/modules/cli/routes.py:1460
 msgid "El acceso cambió desde la vista previa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1454
+#: src/ztnms/modules/cli/routes.py:1463
 #, python-format
 msgid "La lista admite hasta %(max_chain)s credenciales. Retire una antes de reintentar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1457
+#: src/ztnms/modules/cli/routes.py:1466
 msgid "La credencial SNMP elegida ya no existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1464
+#: src/ztnms/modules/cli/routes.py:1473
 msgid "Aplicado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1475
+#: src/ztnms/modules/cli/routes.py:1484
 msgid "Fallido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1477
+#: src/ztnms/modules/cli/routes.py:1486
 msgid "Los datos cambiaron durante la asignación."
 msgstr ""
 
@@ -12782,11 +12991,6 @@ msgstr ""
 #. runtime
 #: src/ztnms/modules/cli/selfcheck.py:43
 msgid "ningún nodo tiene acceso CLI"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/cli/selfcheck.py:60
-msgid "comando por CLI o consola SAFE"
 msgstr ""
 
 #. runtime
@@ -12836,7 +13040,7 @@ msgstr ""
 #. js
 #: src/ztnms/modules/cli/templates/_credential_form.html:11
 #: src/ztnms/modules/cli/templates/access_review.html:51
-#: src/ztnms/modules/cli/templates/hostkeys.html:36 src/ztnms/modules/cli/templates/hostkeys.html:56
+#: src/ztnms/modules/cli/templates/hostkeys.html:36 src/ztnms/modules/cli/templates/hostkeys.html:58
 #: src/ztnms/modules/cli/templates/node.html:40 src/ztnms/modules/datasources/templates/form.html:32
 #: src/ztnms/web/templates/_monpolicy_apply.html:16 src/ztnms/web/templates/_monpolicy_form.html:36
 #: src/ztnms/web/templates/inventory/_credential_form.html:43
@@ -13455,6 +13659,14 @@ msgstr ""
 msgid "%(mgmt_ip)s · puerto %(port)s"
 msgstr ""
 
+#: src/ztnms/modules/cli/templates/hostkeys.html:25
+msgid "clave del servidor de consola (línea SAFE)"
+msgstr ""
+
+#: src/ztnms/modules/cli/templates/hostkeys.html:25
+msgid "clave del equipo (SSH de gestión)"
+msgstr ""
+
 #: src/ztnms/modules/cli/templates/hostkeys.html:27 src/ztnms/modules/cli/templates/node.html:34
 msgid "Huella SHA256"
 msgstr ""
@@ -13494,12 +13706,16 @@ msgstr ""
 msgid "Huella SHA256 presentada"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:48 src/ztnms/modules/cli/templates/hostkeys.html:52
+#: src/ztnms/modules/cli/templates/hostkeys.html:48 src/ztnms/modules/cli/templates/hostkeys.html:53
+msgid "Destino de la clave"
+msgstr ""
+
+#: src/ztnms/modules/cli/templates/hostkeys.html:48 src/ztnms/modules/cli/templates/hostkeys.html:54
 #: src/ztnms/modules/cli/templates/node.html:33
 msgid "Tipo de clave"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:48 src/ztnms/modules/cli/templates/hostkeys.html:53
+#: src/ztnms/modules/cli/templates/hostkeys.html:48 src/ztnms/modules/cli/templates/hostkeys.html:55
 msgid "Vista"
 msgstr ""
 
@@ -13509,55 +13725,63 @@ msgid "Aceptar la clave de %(mgmt_ip)s"
 msgstr ""
 
 #: src/ztnms/modules/cli/templates/hostkeys.html:53
+msgid "Servidor de consola (línea SAFE)"
+msgstr ""
+
+#: src/ztnms/modules/cli/templates/hostkeys.html:53
+msgid "Equipo (SSH de gestión)"
+msgstr ""
+
+#: src/ztnms/modules/cli/templates/hostkeys.html:55
 #: src/ztnms/modules/cli/templates/hostkeys_import.html:30
 msgid "Huella"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:55
+#: src/ztnms/modules/cli/templates/hostkeys.html:57
 msgid "Confiar y continuar con los seleccionados"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:57
+#: src/ztnms/modules/cli/templates/hostkeys.html:59
 msgid ""
 "<span class=\"muted small\">Se acepta cada clave tal como se muestra aquí. Lo que no marque queda"
 " sin aceptar y su CLI sigue sin enviar contraseñas.</span>"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:59
+#: src/ztnms/modules/cli/templates/hostkeys.html:61
 msgid "No hay claves nuevas por aceptar."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:63
+#: src/ztnms/modules/cli/templates/hostkeys.html:65
 #, python-format
 msgid "Nodos SSH cuya clave todavía no se leyó (%(unread)s)"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:64
+#: src/ztnms/modules/cli/templates/hostkeys.html:66
 msgid ""
 "La clave se lee conectando <strong>sin autenticar</strong> (como <code>ssh-keyscan</code>) y "
 "aparece arriba para decidir."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:68
+#: src/ztnms/modules/cli/templates/hostkeys.html:70
 #, python-format
 msgid "… y %(unread)s más"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:69
+#: src/ztnms/modules/cli/templates/hostkeys.html:71
 #, python-format
 msgid "Leer las claves de estos %(unread)s nodos"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:74
+#: src/ztnms/modules/cli/templates/hostkeys.html:76
 msgid "Telnet y consola SAFE por autorizar"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:75
+#: src/ztnms/modules/cli/templates/hostkeys.html:77
 #, python-format
 msgid "%(stale)s no, porque su configuración cambió: revíselos."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:76
+#: src/ztnms/modules/cli/templates/hostkeys.html:78
 msgid ""
 "Estas vías no permiten verificar al equipo antes de enviarle la contraseña: Telnet viaja en texto"
 " plano, y en una línea serie el equipo solo se identifica después del login. No se envía ninguna "
@@ -13565,41 +13789,41 @@ msgid ""
 "anula la autorización."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:77
+#: src/ztnms/modules/cli/templates/hostkeys.html:79
 msgid ""
 "Solo los nodos de esta importación o selección. <a href=\"/m/cli/hostkeys#autorizaciones\">Ver "
 "todos</a>"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:78
+#: src/ztnms/modules/cli/templates/hostkeys.html:80
 #, python-format
 msgid ""
 "Se muestran %(to_consent)s de %(to_consent_total)s pendientes; al autorizarlos aparecen los "
 "siguientes."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:83
+#: src/ztnms/modules/cli/templates/hostkeys.html:85
 msgid "Destino de la contraseña"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:85
+#: src/ztnms/modules/cli/templates/hostkeys.html:87
 #, python-format
 msgid "Autorizar %(mgmt_ip)s"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:88
+#: src/ztnms/modules/cli/templates/hostkeys.html:90
 msgid "Autorizar los marcados"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:90
+#: src/ztnms/modules/cli/templates/hostkeys.html:92
 msgid "Nada pendiente."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:92
+#: src/ztnms/modules/cli/templates/hostkeys.html:94
 msgid "Avanzado: importación de huellas ya conocidas"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys.html:94
+#: src/ztnms/modules/cli/templates/hostkeys.html:96
 msgid "Importar en lote huellas que ya conoce (inventario)"
 msgstr ""
 
@@ -14235,17 +14459,22 @@ msgid "Neo4j (grafo de transporte, solo lectura)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/datasources/routes.py:215
+#: src/ztnms/modules/datasources/routes.py:165
+msgid "La fuente está desactivada: actívela para probarla o sincronizarla."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/datasources/routes.py:219
 msgid "detalle solo para administradores"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/datasources/routes.py:235
+#: src/ztnms/modules/datasources/routes.py:239
 msgid "No se puede descifrar la credencial de la fuente (falta ZTNMS_SECRET_KEY)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/datasources/routes.py:253 src/ztnms/modules/datasources/routes.py:267
+#: src/ztnms/modules/datasources/routes.py:257 src/ztnms/modules/datasources/routes.py:271
 msgid "La capa de transporte no está disponible en este momento."
 msgstr ""
 
@@ -14303,11 +14532,6 @@ msgid "según la última prueba o sincronización"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/datasources/selfcheck.py:38
-msgid "sincronización"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/datasources/selfcheck.py:43
 msgid "«Probar ahora» comprueba el puerto, no el inicio de sesión (ver Fuentes de datos)"
 msgstr ""
@@ -14356,7 +14580,7 @@ msgid "La fuente ya no existe: otra persona la borró."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/datasources/service.py:140 src/ztnms/modules/datasources/service.py:173
+#: src/ztnms/modules/datasources/service.py:140 src/ztnms/modules/datasources/service.py:176
 msgid "Ya existe una fuente con ese nombre."
 msgstr ""
 
@@ -15160,7 +15384,7 @@ msgid "El archivo debe contener un objeto JSON."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_import.py:202 src/ztnms/modules/discovery/legacy_routes.py:245
+#: src/ztnms/modules/discovery/legacy_import.py:202 src/ztnms/modules/discovery/legacy_routes.py:246
 msgid "Origen de importación no admitido."
 msgstr ""
 
@@ -15191,18 +15415,18 @@ msgstr ""
 
 #. runtime
 #: src/ztnms/modules/discovery/legacy_routes.py:64 src/ztnms/modules/discovery/legacy_routes.py:94
-#: src/ztnms/modules/discovery/legacy_routes.py:165
+#: src/ztnms/modules/discovery/legacy_routes.py:166
 msgid "El JSON supera 512 KiB."
 msgstr ""
 
 #. runtime
 #: src/ztnms/modules/discovery/legacy_routes.py:69 src/ztnms/modules/discovery/legacy_routes.py:98
-#: src/ztnms/modules/discovery/legacy_routes.py:169
+#: src/ztnms/modules/discovery/legacy_routes.py:170
 msgid "El JSON es inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_routes.py:91 src/ztnms/modules/discovery/legacy_routes.py:162
+#: src/ztnms/modules/discovery/legacy_routes.py:91 src/ztnms/modules/discovery/legacy_routes.py:163
 msgid "Cargue el archivo JSON guardado."
 msgstr ""
 
@@ -15232,47 +15456,52 @@ msgid "Sin OID SNMP"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_routes.py:150
+#: src/ztnms/modules/discovery/legacy_routes.py:151
 #, python-format
 msgid "Importación desde %(source)s guardada (%(len)s equipos)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_routes.py:180 src/ztnms/modules/discovery/legacy_routes.py:204
-#: src/ztnms/modules/discovery/legacy_routes.py:218
+#: src/ztnms/modules/discovery/legacy_routes.py:181 src/ztnms/modules/discovery/legacy_routes.py:205
+#: src/ztnms/modules/discovery/legacy_routes.py:219
 msgid "Importación no encontrada."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_routes.py:222
+#: src/ztnms/modules/discovery/legacy_routes.py:223
 #, python-format
 msgid "Monitoreo equivalente activado (%(get)s ítems)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_routes.py:247
+#: src/ztnms/modules/discovery/legacy_routes.py:248
 #, python-format
 msgid "No se pudo leer el origen: %(exc)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_sync.py:97
+#: src/ztnms/modules/discovery/legacy_sync.py:101
+msgid "El equipo no fue aceptado por la revisión del inventario."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/discovery/legacy_sync.py:106
 #, python-format
 msgid "Ítem de tipo «%(v1)s» sin OID SNMP numérico: requiere una equivalencia manual."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_sync.py:102
+#: src/ztnms/modules/discovery/legacy_sync.py:111
 msgid "El equipo no existe en zt-nms: impórtelo primero."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_sync.py:110
+#: src/ztnms/modules/discovery/legacy_sync.py:119
 msgid "El equipo no descubrió ese OID: revise su perfil o credencial."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/legacy_sync.py:113
+#: src/ztnms/modules/discovery/legacy_sync.py:122
 #, python-format
 msgid "%(len)s ítems del catálogo comparten ese OID."
 msgstr ""
@@ -15298,8 +15527,8 @@ msgid "lectura válida"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/oid_probe.py:60 src/ztnms/modules/discovery/status.py:217
-#: src/ztnms/modules/poller/runner.py:141
+#: src/ztnms/modules/discovery/oid_probe.py:60 src/ztnms/modules/discovery/status.py:233
+#: src/ztnms/modules/poller/runner.py:153
 msgid "sin credencial SNMP"
 msgstr ""
 
@@ -15462,8 +15691,8 @@ msgid "Indique el sitio (nemónico) del nodo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:275 src/ztnms/modules/discovery/routes.py:691
-#: src/ztnms/modules/discovery/routes.py:1709
+#: src/ztnms/modules/discovery/routes.py:275 src/ztnms/modules/discovery/routes.py:701
+#: src/ztnms/modules/discovery/routes.py:1717
 msgid "La consola SAFE necesita el módulo CLI activo."
 msgstr ""
 
@@ -15491,272 +15720,277 @@ msgid "Nodo %(mgmt_ip)s: nombre esperado en la consola SAFE al agregarlo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:374
+#: src/ztnms/modules/discovery/routes.py:340
+msgid "Crear un perfil SNMP nuevo requiere administrar credenciales: elija un perfil existente."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/discovery/routes.py:386
 msgid "Elija qué hacer con el monitoreo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:376
+#: src/ztnms/modules/discovery/routes.py:388
 msgid "Elija la política guardada que quiere aplicar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:382
+#: src/ztnms/modules/discovery/routes.py:394
 msgid "La política elegida ya no existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:410
+#: src/ztnms/modules/discovery/routes.py:422
 #, python-format
 msgid "Nodo %(mgmt_ip)s agregado (incorporación en cola: %(join)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:439
+#: src/ztnms/modules/discovery/routes.py:451
 #, python-format
 msgid "Nodo %(mgmt_ip)s: re-identificación en cola (%(join)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:791
+#: src/ztnms/modules/discovery/routes.py:799
 #, python-format
 msgid "Importación Excel: vista previa de %(summary)s filas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:854
+#: src/ztnms/modules/discovery/routes.py:862
 msgid "El archivo supera 2 MB."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:897
+#: src/ztnms/modules/discovery/routes.py:905
 #, python-format
 msgid "Importación: vista previa de %(summary)s filas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1072
+#: src/ztnms/modules/discovery/routes.py:1080
 #, python-format
 msgid "Importación del %(day)s-%(months)s (%(len)s filas)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1125
+#: src/ztnms/modules/discovery/routes.py:1133
 msgid "Elija un nodo del lote para la lectura de prueba."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1129
+#: src/ztnms/modules/discovery/routes.py:1137
 msgid "El lote no tiene credencial SNMP para probar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1135 src/ztnms/modules/discovery/routes.py:1401
+#: src/ztnms/modules/discovery/routes.py:1143 src/ztnms/modules/discovery/routes.py:1409
 #, python-format
 msgid "%(mgmt_ip)s respondió, pero no tiene ese OID."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1138 src/ztnms/modules/discovery/routes.py:1404
+#: src/ztnms/modules/discovery/routes.py:1146 src/ztnms/modules/discovery/routes.py:1412
 #, python-format
 msgid "%(mgmt_ip)s devolvió «%(value)s»."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1142 src/ztnms/modules/discovery/routes.py:1408
+#: src/ztnms/modules/discovery/routes.py:1150 src/ztnms/modules/discovery/routes.py:1416
 #: src/ztnms/modules/discovery/sample_probe.py:58
 #, python-format
 msgid "Sin respuesta: %(message)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1144 src/ztnms/modules/discovery/routes.py:1410
+#: src/ztnms/modules/discovery/routes.py:1152 src/ztnms/modules/discovery/routes.py:1418
 #: src/ztnms/modules/discovery/sample_probe.py:60
 msgid "Sin respuesta: tiempo de espera agotado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1147
+#: src/ztnms/modules/discovery/routes.py:1155
 #, python-format
 msgid "Lectura de prueba de «%(get)s»: %(v3)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1174
+#: src/ztnms/modules/discovery/routes.py:1182
 msgid "Ya hay un ítem con ese nombre en este lote."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1191
+#: src/ztnms/modules/discovery/routes.py:1199
 #, python-format
 msgid "Ítem por OID «%(name)s» definido para el lote "
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1278
+#: src/ztnms/modules/discovery/routes.py:1286
 #, python-format
 msgid "Nodo %(mgmt_ip)s: qué monitorear guardado (%(len)s categorías, %(activated)s ítems activados)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1346
+#: src/ztnms/modules/discovery/routes.py:1354
 msgid "Categoría inválida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1367
+#: src/ztnms/modules/discovery/routes.py:1375
 msgid "Ítem no encontrado en este nodo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1396
+#: src/ztnms/modules/discovery/routes.py:1404
 msgid "El nodo no tiene perfil SNMP para probar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1413
+#: src/ztnms/modules/discovery/routes.py:1421
 #, python-format
 msgid "Lectura de prueba de «%(get)s» en %(mgmt_ip)s: %(v5)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1431 src/ztnms/modules/discovery/routes.py:1526
+#: src/ztnms/modules/discovery/routes.py:1439 src/ztnms/modules/discovery/routes.py:1534
 msgid "Este nodo ya tiene un ítem con ese nombre."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1437
+#: src/ztnms/modules/discovery/routes.py:1445
 #, python-format
 msgid "Ítem por OID «%(name)s» definido en %(mgmt_ip)s "
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1443 src/ztnms/modules/discovery/routes.py:1536
+#: src/ztnms/modules/discovery/routes.py:1451 src/ztnms/modules/discovery/routes.py:1544
 #, python-format
 msgid "Ítem «%(name)s» agregado y en monitoreo."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1491
+#: src/ztnms/modules/discovery/routes.py:1499
 #, python-format
 msgid "El comando falló: %(error)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1495
+#: src/ztnms/modules/discovery/routes.py:1503
 msgid "La expresión no encontró nada en la salida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1499
+#: src/ztnms/modules/discovery/routes.py:1507
 msgid " de la salida pegada."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1504
+#: src/ztnms/modules/discovery/routes.py:1512
 #, python-format
 msgid "No se pudo leer por CLI: %(exc)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1507
+#: src/ztnms/modules/discovery/routes.py:1515
 #, python-format
 msgid "Prueba de «%(get)s» (%(get2)s) en %(mgmt_ip)s: %(v7)s (%(v9)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1531
+#: src/ztnms/modules/discovery/routes.py:1539
 #, python-format
 msgid "Ítem por comando «%(name)s» (%(key)s) definido en %(mgmt_ip)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1550
+#: src/ztnms/modules/discovery/routes.py:1558
 msgid "Muestra del lote: verificación iniciada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1570
+#: src/ztnms/modules/discovery/routes.py:1578
 msgid "Ese nodo no está en la muestra."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1574
+#: src/ztnms/modules/discovery/routes.py:1582
 msgid "El lote no tiene credencial SNMP."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1581
+#: src/ztnms/modules/discovery/routes.py:1589
 #, python-format
 msgid "Muestra del lote: %(mgmt_ip)s %(v3)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1596
+#: src/ztnms/modules/discovery/routes.py:1604
 msgid "Ítem no encontrado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1599
+#: src/ztnms/modules/discovery/routes.py:1607
 #, python-format
 msgid "Ítem por OID «%(name)s» quitado del lote"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1626
+#: src/ztnms/modules/discovery/routes.py:1634
 msgid "Esa fila ya no se puede corregir."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1636
+#: src/ztnms/modules/discovery/routes.py:1644
 #, python-format
 msgid "Importación: sitio de la línea %(line_no)s corregido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1663
+#: src/ztnms/modules/discovery/routes.py:1671
 #, python-format
 msgid "Importación: sitio %(upper)s para %(len)s filas"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1677 src/ztnms/modules/discovery/routes.py:1684
+#: src/ztnms/modules/discovery/routes.py:1685 src/ztnms/modules/discovery/routes.py:1692
 msgid "confirmación de la carga"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1704
+#: src/ztnms/modules/discovery/routes.py:1712
 msgid "Actualizar nodos existentes requiere editar el inventario."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1729
+#: src/ztnms/modules/discovery/routes.py:1737
 msgid "Esta carga no tiene una política elegida para aplicar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1752
+#: src/ztnms/modules/discovery/routes.py:1760
 #, python-format
 msgid "Importación confirmada: %(total)s filas en cola"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1753
+#: src/ztnms/modules/discovery/routes.py:1761
 msgid " (con discovery escalonado)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1753
+#: src/ztnms/modules/discovery/routes.py:1761
 msgid " (sin lanzar discovery)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1804
+#: src/ztnms/modules/discovery/routes.py:1812
 msgid "No hay una importación en curso para esta carga."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/routes.py:1826
+#: src/ztnms/modules/discovery/routes.py:1834
 msgid "Importación: cancelación solicitada (lo ya creado se conserva)"
 msgstr ""
 
@@ -15771,18 +16005,8 @@ msgid "cargar los perfiles de equipos"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/discovery/selfcheck.py:31
-msgid "etapa de incorporación"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/discovery/selfcheck.py:35
 msgid "Familias sin dato real sin validar (docs/BLOQUEOS.md, «Otros»)"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/discovery/service.py:65
-msgid "No hay perfil SNMP: asigne uno al nodo o al sitio, o defina el perfil por defecto."
 msgstr ""
 
 #. runtime
@@ -19210,22 +19434,22 @@ msgid "Poller SNMP: recolecta los ítems activados y guarda las series de tiempo
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/runner.py:466
+#: src/ztnms/modules/poller/runner.py:495
 msgid "el equipo no devolvió valor"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/runner.py:473 src/ztnms/modules/poller/runner.py:487
+#: src/ztnms/modules/poller/runner.py:502 src/ztnms/modules/poller/runner.py:516
 msgid "valor no numérico"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/runner.py:501
+#: src/ztnms/modules/poller/runner.py:530
 msgid "sin dato (valor inválido del equipo)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/runner.py:643
+#: src/ztnms/modules/poller/runner.py:682
 #, python-format
 msgid "%(label)s: sin respuesta SNMP persistente; se espacian las lecturas hasta %(max_cycles)s ciclos"
 msgstr ""
@@ -19258,23 +19482,23 @@ msgid "Benchmark de 1 h con 50 nodos pendiente (docs/bench/poller-m6.md)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/worker.py:113
+#: src/ztnms/modules/poller/worker.py:117
 msgid "este equipo no tiene lista de comandos CLI"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/worker.py:133
+#: src/ztnms/modules/poller/worker.py:137
 #, python-format
 msgid "el comando falló: %(v1)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/worker.py:148
+#: src/ztnms/modules/poller/worker.py:152
 msgid "la expresión no encontró nada en la salida"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/poller/worker.py:156
+#: src/ztnms/modules/poller/worker.py:160
 #, python-format
 msgid "cola CLI llena: sin cupo en %(poller_cli_wait_s)s s (equipos lentos o muchas sesiones)"
 msgstr ""
@@ -19558,11 +19782,6 @@ msgstr ""
 #. runtime
 #: src/ztnms/modules/selfhealth/selfcheck.py:16
 msgid "informe de salud del sistema"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/selfhealth/selfcheck.py:20
-msgid "muestra del colector"
 msgstr ""
 
 #. runtime
@@ -20068,11 +20287,6 @@ msgid "Esperando el próximo sondeo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/selfhealth/work.py:48
-msgid "Recolección vencida o detenida (poller)"
-msgstr ""
-
-#. runtime
 #: src/ztnms/modules/selfhealth/work.py:277
 #, python-format
 msgid "se cumplieron %(alive_min)s min sin señal del recolector %(shard)s"
@@ -20242,11 +20456,6 @@ msgstr ""
 #. runtime
 #: src/ztnms/modules/snmp/selfcheck.py:49
 msgid "no hay nodos con credencial para probar"
-msgstr ""
-
-#. runtime
-#: src/ztnms/modules/snmp/selfcheck.py:65
-msgid "lectura de un ítem"
 msgstr ""
 
 #. runtime
@@ -21838,22 +22047,22 @@ msgid "%(exc)s (origen bloqueado por unos minutos)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/auth_pages.py:278
+#: src/ztnms/web/routes/auth_pages.py:283
 msgid "La contraseña actual no es correcta."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/auth_pages.py:281
+#: src/ztnms/web/routes/auth_pages.py:286
 msgid "Las contraseñas nuevas no coinciden."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/auth_pages.py:283
+#: src/ztnms/web/routes/auth_pages.py:288
 msgid "La contraseña nueva debe ser distinta de la actual."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/auth_pages.py:301
+#: src/ztnms/web/routes/auth_pages.py:306
 msgid "El usuario cambió su contraseña"
 msgstr ""
 
@@ -22030,41 +22239,31 @@ msgid "solo bajo demanda"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/inventory.py:1273
+#: src/ztnms/web/routes/inventory.py:1274
 #, python-format
 msgid "Borrar el nodo %(mgmt_ip)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/inventory.py:1293
-msgid " (quedó vacío al borrar el nodo)"
-msgstr ""
-
-#. runtime
-#: src/ztnms/web/routes/inventory.py:1351
+#: src/ztnms/web/routes/inventory.py:1352
 #, python-format
 msgid "Sitio %(label)s borrado (quedó vacío al mover nodos)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/inventory.py:1387 src/ztnms/web/routes/inventory.py:1499
+#: src/ztnms/web/routes/inventory.py:1388 src/ztnms/web/routes/inventory.py:1507
 #, python-format
 msgid "Escriba %(nodes)s para confirmar el borrado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/inventory.py:1398
-msgid " (quedó vacío al borrar nodos)"
-msgstr ""
-
-#. runtime
-#: src/ztnms/web/routes/inventory.py:1479
+#: src/ztnms/web/routes/inventory.py:1480
 #, python-format
 msgid "Borrar el POP %(v1)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/inventory.py:1506
+#: src/ztnms/web/routes/inventory.py:1514
 #, python-format
 msgid " (borrado del POP %(label)s)"
 msgstr ""
@@ -22277,7 +22476,7 @@ msgid "Regla de nemónico «%(snap)s» borrada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/web/routes/pops.py:85 src/ztnms/web/routes/pops.py:97
+#: src/ztnms/web/routes/pops.py:88 src/ztnms/web/routes/pops.py:100
 #, python-format
 msgid "Tipo %(code)s"
 msgstr ""

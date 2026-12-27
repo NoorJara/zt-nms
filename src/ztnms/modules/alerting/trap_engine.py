@@ -96,6 +96,22 @@ async def _recover(db: AsyncSession, rule: logic.Rule, event: logic.Event) -> st
     alert = await service.get_open(db, alert_key(rule.id, group.key))
     if alert is None or event.at < alert.opened_at:
         return None
+    # a recovery that is applied late (a retry keeps the time of the event) must not close an
+    # incident that has shown itself AGAIN after that recovery
+    again = (
+        await db.execute(
+            select(TrapRuleHit.id)
+            .where(
+                TrapRuleHit.rule_id == rule.id,
+                TrapRuleHit.group_key == group.key,
+                TrapRuleHit.kind == "match",
+                TrapRuleHit.event_time > event.at,
+            )
+            .limit(1)
+        )
+    ).first()
+    if again is not None:
+        return None
     detail = dict(alert.detail)
     detail["recovery_event"] = event.id
     detail["events"] = [*detail.get("events", []), event.id][-logic.MAX_EVENTS_KEPT :]

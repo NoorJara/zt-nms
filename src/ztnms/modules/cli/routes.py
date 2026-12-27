@@ -447,9 +447,18 @@ async def node_page(
     menu = []
     # an SSH connection is judged by the keys of its own port, not of the whole node
     by_port = await reach.key_states(db, [node.id])
-    changed_ports = [
-        p for (_n, p), kinds in by_port.items() if reach.port_state(kinds) == "changed"
-    ]
+    shown_keys = await ssh_hostkeys.node_keys(db, node.id)
+    # a key waiting next to a trusted one of the SAME destination (management or console line)
+    changed_ports = sorted(
+        {
+            f"{k.scope}:{k.port}"
+            for k in shown_keys
+            if k.state == "pending"
+            and any(
+                t.state == "trusted" and (t.scope, t.port) == (k.scope, k.port) for t in shown_keys
+            )
+        }
+    )
     hk_state = (await ssh_hostkeys.states(db, [node.id])).get(node.id)
     if effective is not None and effective["method"] == "ssh":
         hk_state = reach.port_state(by_port.get((node.id, effective["port"]), set()))
@@ -478,7 +487,7 @@ async def node_page(
         console_servers=list(
             (await db.execute(select(ConsoleServer).order_by(ConsoleServer.name))).scalars()
         ),
-        hostkeys=await ssh_hostkeys.node_keys(db, node.id),
+        hostkeys=shown_keys,
         hk_state=hk_state,
         changed_ports=changed_ports,
         consents=await consent.of_node(db, node),
@@ -586,7 +595,7 @@ async def _accepted(request: Request, db: Any, node: Node, row: SshHostKey) -> i
     """After a key was trusted: its alert closes and the LLDP that waited for the identity retries."""
     host = str(node.mgmt_ip)
     server = await db.get(ConsoleServer, node.console_server_id) if node.console_server_id else None
-    if server is not None and row.port == node.console_port:
+    if server is not None and row.scope == "console":
         host = server.host  # the key of a SAFE line is the console server's, seen on that port
     await hostkey_alerts.close_alert(db, node.id, host, row.port, "admin")
     return await ssh_hostkeys.retry_identity_pending(

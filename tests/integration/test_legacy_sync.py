@@ -236,3 +236,50 @@ def test_web_flow_save_review_apply_and_audit_without_the_token(
     entries = run(audited())
     assert {e.split()[0] for e in entries} >= {"legacy.save", "legacy.apply"}
     assert not any("tok-no-debe-quedar" in e for e in entries)
+
+
+def test_a_host_the_inventory_review_did_not_accept_never_matches_its_items(
+    settings: Settings,
+) -> None:
+    """A2-05: a row the file itself makes ambiguous (repeated IP or reference) or invalid keeps its
+    IP, but the node holding it is not proof of identity: its items are not matched nor activated.
+    (A name or site that differs from the stored node is NOT a reason: matching by IP is the point
+    of a migration.)"""
+    from ztnms.modules.discovery.legacy_import import Item, Row
+
+    node_id = run(seed(settings))
+    rows = [
+        Row(
+            1,
+            "h1",
+            "otro-nombre",
+            IP,
+            [Item("Uptime", "SNMP_AGENT", "1.3.6.1.2.1.1.3.0", 60)],
+            status="conflict",
+            reason="Referencia o IP repetida en el archivo.",
+        )
+    ]
+
+    async def go() -> tuple[dict[str, int], dict[str, int], int]:
+        engine = create_engine(settings, pool_size=1)
+        try:
+            async with create_session_factory(engine)() as db:
+                imp = await legacy_sync.persist(db, "zabbix", None, rows, "tester")
+                planned = await legacy_sync.counts(db, imp)
+                done = await legacy_sync.apply(db, imp, "tester")
+                monitored = (
+                    await db.execute(
+                        select(MonitoredItem)
+                        .join(CatalogItem, CatalogItem.id == MonitoredItem.catalog_item_id)
+                        .where(CatalogItem.node_id == node_id)
+                    )
+                ).all()
+                await db.commit()
+                return planned, done, len(monitored)
+        finally:
+            await engine.dispose()
+
+    planned, done, monitored = run(go())
+    assert planned == {"rejected": 1}
+    assert done == {}
+    assert monitored == 0

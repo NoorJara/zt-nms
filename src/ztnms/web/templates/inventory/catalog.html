@@ -15,7 +15,7 @@
     <dt>{% trans trimmed %}IP de gestión{% endtrans %}</dt><dd>{{ node.mgmt_ip }}</dd>
     <dt>{% trans trimmed %}Equipo identificado{% endtrans %}</dt><dd>{{ [node.vendor, node.model, node.os, node.os_version] | select | join(' ') or '— (sin identificar)' }}</dd>
     <dt>{% trans trimmed %}Hora{% endtrans %}</dt><dd>{{ discovery.get('at', '')[:19] | replace('T', ' ') ~ ' UTC' if discovery.get('at') else '—' }}</dd>
-    <dt>{% trans trimmed %}Recorrido{% endtrans %}</dt><dd><span class="lv lv-{{ {'complete': 'ok', 'partial': 'warn', 'failed': 'down', 'pending': 'na'}[summary.state] }}">{{ summary.state_label }}</span> {{ summary.detail }}</dd>
+    <dt>{% trans trimmed %}Recorrido{% endtrans %}</dt><dd><span class="lv lv-{{ {'complete': 'ok', 'partial': 'warn', 'failed': 'down', 'pending': 'na'}[summary.state] }}">{{ summary.state_label }}</span> {{ summary.detail | stored }}</dd>
   </dl>
   {% if not busy and node.status in ('unreachable', 'auth_error', 'error') %}<p class="alert warn" role="status">{{ {'unreachable': 'El equipo no respondió a la consulta SNMP.', 'auth_error': 'El equipo rechazó la credencial SNMP.', 'error': 'No se pudo identificar el equipo.'}[node.status] }}{% if node.last_error %} {{ node.last_error }}{% endif %}</p>{% endif %}
   {% if busy %}<p role="status" hx-get="/inventory/nodes/{{ node.id }}/catalog-progress" hx-trigger="every 2s" hx-swap="none"><span class="spinner"></span> {% trans trimmed %}Identificando y descubriendo… la página se actualiza al terminar.{% endtrans %}</p>

@@ -1286,7 +1286,8 @@ async def _apply_change(
     elif key == "snmp_alt":
         node.snmp_credential_alt_id = new
     elif key in ("cli", "cli_alt"):
-        ids: list[int | None] = [chain[0] if chain else None, chain[1] if len(chain) > 1 else None]
+        # only the named slot changes: the rest of the chain (up to five entries) is kept as it is
+        ids: list[int | None] = [*chain, *([None] * max(0, 2 - len(chain)))]
         ids[0 if key == "cli" else 1] = new
         chain[:] = await pool.set_chain(db, "node", node.id, ids)
     elif key == "protocol":

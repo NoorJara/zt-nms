@@ -291,3 +291,74 @@ async def _import_audit(settings: Settings) -> dict[str, object]:
             return {"source": after["source"], "declared_verified": after["declared_verified"]}
     finally:
         await engine.dispose()
+
+
+SCOPE_SERVER = "scope-srv-web-test"
+
+
+async def _drop_scope_server(settings: Settings) -> None:
+    from sqlalchemy import delete
+
+    from ztnms.core.models import ConsoleServer
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            await db.execute(delete(ConsoleServer).where(ConsoleServer.name == SCOPE_SERVER))
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+
+async def _two_pending_same_port(settings: Settings, port: int) -> int:
+    """One node, one port, a pending key of the device and a pending key of its console server."""
+    from ztnms.core.models import ConsoleServer
+
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            node = await _node(db, settings, port, name="n-scope")
+            server = ConsoleServer(name=SCOPE_SERVER, host="198.18.97.9", method="ssh")
+            db.add(server)
+            await db.flush()
+            node.console_server_id = server.id
+            node.console_port = port
+            for scope, letter in (("mgmt", "D"), ("console", "S")):
+                db.add(
+                    SshHostKey(
+                        node_id=node.id,
+                        scope=scope,
+                        port=port,
+                        fingerprint="SHA256:" + letter * 43,
+                        state="pending",
+                        source="observed",
+                    )
+                )
+            await db.commit()
+            return int(node.id)
+    finally:
+        await engine.dispose()
+
+
+def test_the_approval_screen_tells_the_device_key_from_the_console_server_key(
+    web: TestClient, settings: Settings, device: Device
+) -> None:
+    """Same node and port, a pending key of each scope: the administrator must be able to tell which
+    belongs to the device and which to the console server before trusting either."""
+    login(web, make_user(settings, UserRole.ADMIN))
+    run(_drop_scope_server(settings))  # a leftover of an earlier failed run
+    run(_two_pending_same_port(settings, device.port))
+    try:
+        page = web.get("/m/cli/hostkeys").text
+    finally:
+        run(_wipe(settings))
+        run(_drop_scope_server(settings))
+
+    def row(letter: str) -> str:
+        start = page.index("SHA256:" + letter * 43)  # first in the row's checkbox
+        return page[start : page.index("</tr>", start)]
+
+    row_d, row_s = row("D"), row("S")
+    assert "Equipo (SSH de gestión)" in row_d
+    assert "Servidor de consola (línea SAFE)" in row_s
+    assert "Servidor de consola (línea SAFE)" not in row_d

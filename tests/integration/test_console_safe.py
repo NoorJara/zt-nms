@@ -109,7 +109,7 @@ async def _world(
         assert key is not None
         await hk.trust(
             db, node, port, key.get_fingerprint("sha256"), user_id=None, source="lab",
-            key_type=key.algorithm.decode(), note="zt-lab-console (laboratorio)",
+            key_type=key.algorithm.decode(), note="zt-lab-console (laboratorio)", scope="console",
         )  # fmt: skip
     await cli_lab.authorize(db, node)
     await db.commit()
@@ -172,6 +172,7 @@ async def test_ssh_line_is_refused_until_its_host_key_is_accepted(
             user_id=None,
             source="approved",
             key_type=keys[0].key_type,
+            scope="console",
         )
         await db.commit()
         again = await console.read_metric(db, settings, node, _spec("huawei-vrp"), "cpu")

@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -416,8 +417,19 @@ def guess_mapping(columns: list[str]) -> dict[str, int]:
     return out
 
 
+def secret_columns(columns: Sequence[str]) -> list[str]:
+    """Columns that look like they carry a credential (their cells are never kept)."""
+    return [c for c in columns if any(w in c.lower() for w in SECRET_WORDS)]
+
+
 async def stage_upload(db: AsyncSession, sheet: Sheet, *, user_id: int | None) -> str:
-    """Keep the parsed cells (not the file) until the operator maps the columns."""
+    """Keep the parsed cells (not the file) until the operator maps the columns.
+
+    The cells of a column that looks like a credential are dropped here, before anything is stored
+    or shown: a file never carries credentials (ADR-037), so none reaches the database or a page."""
+    secret = set(secret_columns(sheet.columns))
+    hidden = {i for i, name in enumerate(sheet.columns) if name in secret}
+    rows = [["" if i in hidden else cell for i, cell in enumerate(row)] for row in sheet.rows]
     await db.execute(
         delete(ImportUpload).where(ImportUpload.created_at < datetime.now(UTC) - STALE_UPLOAD)
     )
@@ -428,8 +440,8 @@ async def stage_upload(db: AsyncSession, sheet: Sheet, *, user_id: int | None) -
         size_bytes=sheet.size_bytes,
         sheet=sheet.name,
         columns=sheet.columns,
-        rows=sheet.rows,
-        row_count=len(sheet.rows),
+        rows=rows,
+        row_count=len(rows),
     )
     db.add(upload)
     await db.flush()

@@ -6,6 +6,7 @@ Commands:
   create-admin   create an admin user (password printed once, or read from stdin)
   check-secrets  decrypt the stored secrets with this service's key (0 ok, 1 failed, 3 no key)
   check-ready    exit 0 if the database is reachable and migrations are up to date
+  preflight      before an update: which CLI access and traps it would stop honouring (read-only)
 """
 
 from __future__ import annotations
@@ -367,11 +368,18 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("check-ready", help="exit 0 if DB is reachable and migrated").set_defaults(
         func=cmd_check_ready
     )
+    from ztnms.core.preflight_cli import add_parser as add_preflight
+
+    add_preflight(sub)
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if (
+        args.command == "preflight"
+    ):  # reads the OLD database: no settings, no modules, no logging setup
+        return int(args.func(None, None, args))
     settings = get_settings()
     role_label = args.command if args.command != "run" else (args.role or settings.role.value)
     configure_logging(settings.log_level, role=role_label)

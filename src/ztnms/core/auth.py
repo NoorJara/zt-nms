@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ztnms.core.models import AppUser, AuditLog, UserSession
@@ -87,6 +87,18 @@ async def get_user_by_username(db: AsyncSession, username: str) -> AppUser | Non
     return result.scalar_one_or_none()
 
 
+ADMINS_LOCK = 7_240_001  # advisory lock key: one change of the set of active admins at a time
+
+
+async def lock_admins(db: AsyncSession) -> None:
+    """Serialise «count the active admins, then remove one» until the transaction ends.
+
+    Without it two administrators can each disable the other: both count two admins, both pass,
+    and the installation is left with none (the second waits here and then counts one).
+    """
+    await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": ADMINS_LOCK})
+
+
 async def count_active_admins(db: AsyncSession) -> int:
     stmt = select(func.count()).where(AppUser.role == UserRole.ADMIN.value, AppUser.active)
     return int((await db.execute(stmt)).scalar_one())
@@ -139,6 +151,8 @@ async def update_user(
     """Change role/active flag, refusing to leave the system without an active admin."""
     demoting = role is not None and role is not UserRole.ADMIN and user.role == UserRole.ADMIN
     disabling = active is False and user.active and user.role == UserRole.ADMIN
+    if demoting or disabling:
+        await lock_admins(db)
     if (demoting or disabling) and user.active and await count_active_admins(db) <= 1:
         raise AuthError("Debe quedar al menos un administrador activo.")
     if role is not None:
@@ -207,8 +221,10 @@ async def delete_user(db: AsyncSession, user: AppUser) -> None:
     """Delete a user that never acted; refuse when it has history or is the last admin."""
     if await has_history(db, user):
         raise AuthError("El usuario tiene historial: desactívelo en lugar de eliminarlo.")
-    if user.role == UserRole.ADMIN.value and user.active and await count_active_admins(db) <= 1:
-        raise AuthError("Debe quedar al menos un administrador activo.")
+    if user.role == UserRole.ADMIN.value and user.active:
+        await lock_admins(db)
+        if await count_active_admins(db) <= 1:
+            raise AuthError("Debe quedar al menos un administrador activo.")
     await db.delete(user)
 
 

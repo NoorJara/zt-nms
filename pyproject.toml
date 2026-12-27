@@ -1,9 +1,9 @@
 [project]
 name = "ztnms"
-version = "0.21.4"
+version = "0.21.5.dev1"
 description = "Zero-template network monitoring platform for multi-vendor networks"
 license = "MIT"
-authors = [{ name = "macjara" }]
+authors = [{ name = "Marcel Jara C." }]
 requires-python = ">=3.12,<3.13"
 # Lower bounds = versions verified in M0 (exact versions locked in uv.lock).
 dependencies = [

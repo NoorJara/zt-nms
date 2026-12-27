@@ -318,6 +318,11 @@ async def _new_console(
     return audits
 
 
+def _may_manage_credentials(request: Request, info: auth.SessionInfo) -> bool:
+    needed = get_state(request).permissions.get("core.credentials.manage")
+    return needed is not None and UserRole(info.user.role).at_least(needed)
+
+
 @pages.post("/nodes/new", dependencies=[CSRF])
 async def create_node(request: Request, db: DB, info: Adder) -> Response:
     form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
@@ -327,7 +332,14 @@ async def create_node(request: Request, db: DB, info: Adder) -> Response:
                 await console_inv.lock_lines(db)
             cred_id = _opt_int(form.get("snmp_credential_id"))
             if form.get("community") and cred_id is None:
-                # The usual flow (v2c): typing only the community creates a reusable profile.
+                # Typing only the community creates a reusable profile: that is managing
+                # credentials (core.credentials.manage), not what the node adder may do.
+                if not _may_manage_credentials(request, info):
+                    raise HTTPException(
+                        403,
+                        "Crear un perfil SNMP nuevo requiere administrar credenciales: "
+                        "elija un perfil existente.",
+                    )
                 ip = inv.normalize_ip(form.get("mgmt_ip", ""))
                 created = await inv.save_credential(
                     db,
@@ -649,9 +661,7 @@ def _update_map_page(
         sites=[],
         rules={},
         roles=[],
-        secret_columns=[
-            c for c in up.columns if any(w in c.lower() for w in candidates.SECRET_WORDS)
-        ],
+        secret_columns=candidates.secret_columns(up.columns),
         error=error,
         status_code=status_code,
     )
@@ -725,9 +735,7 @@ async def bulk_map(request: Request, db: DB, info: Adder, upload_id: str) -> Res
         sites=await _bulk_sites(db),
         **await _bulk_choices(db) | {"rules": _carried_rules(dict(request.query_params))},
         roles=list(inv.NodeRole),
-        secret_columns=[
-            c for c in up.columns if any(w in c.lower() for w in candidates.SECRET_WORDS)
-        ],
+        secret_columns=candidates.secret_columns(up.columns),
     )
 
 
@@ -778,7 +786,7 @@ async def bulk_map_apply(request: Request, db: DB, info: Adder, upload_id: str) 
             sites=await _bulk_sites(db),
             **await _bulk_choices(db) | {"rules": _carried_rules(form)},
             roles=list(inv.NodeRole),
-            secret_columns=[],
+            secret_columns=candidates.secret_columns(up.columns),
             error=str(exc),
             status_code=400,
         )

@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from tests.integration.webtools import PREFIX, cleanup
 from ztnms.core.config import Settings
@@ -301,3 +301,79 @@ async def test_a_sync_does_not_hold_the_row_while_it_waits_for_the_remote_snapsh
         assert src.uri == NEW
         assert src.last_status == "never"
         assert src.last_sync_summary == {}
+
+
+async def test_new_credentials_do_not_keep_serving_what_the_old_ones_could_read(
+    settings: Settings, factory: Any
+) -> None:
+    """A7-02: reducing the account's privileges at the source must empty what was fetched with the
+    old one, even if the address is the same."""
+    box = SecretBox(settings.secret_key)
+    sid = await _make(factory)
+    async with factory() as db:
+        await cache.store(
+            db, sid, "servicio-restringido", {"datos": "visibles con la cuenta vieja"}
+        )
+        await db.commit()
+    async with factory() as db:
+        row = await db.get(DataSource, sid)
+        assert row is not None
+        await service.save(db, box, _data(OLD, secret="cuenta-nueva-restringida"), source=row)
+        await db.commit()
+    async with factory() as db:
+        src = await db.get(DataSource, sid)
+        assert src is not None
+        assert src.generation == 1
+        assert await cache.count(db, sid) == 0, (
+            "answers fetched with the old account are still served"
+        )
+        assert src.last_status == "never"
+
+
+async def test_a_sync_does_not_overwrite_coordinates_an_operator_just_saved(
+    settings: Settings, factory: Any
+) -> None:
+    """A7-01: the sync decides from a read of the site; a manual save in between must win."""
+    from sqlalchemy import update
+
+    from ztnms.core.models import Site
+    from ztnms.modules.datasources import transport
+
+    sid = await _make(factory)
+    async with factory() as db:
+        site = Site(name=f"{PREFIX}a701", nemonico="ZZ701")
+        db.add(site)
+        await db.commit()
+        site_id = site.id
+    committed_by_operator = False
+    try:
+        async with factory() as sync_db:
+            source = await sync_db.get(DataSource, sid)
+            assert source is not None
+            results = [("pop:ZZ701", {"found": True, "site": {"lat": -33.0, "lon": -70.0}})]
+            await transport._inherit_coordinates(sync_db, source, results)  # type: ignore[attr-defined]
+
+            async def operator_saves() -> None:
+                async with factory() as other:
+                    await other.execute(
+                        update(Site)
+                        .where(Site.id == site_id)
+                        .values(lat=-40.0, lon=-72.0, attrs={})
+                    )
+                    await other.commit()
+
+            try:
+                await asyncio.wait_for(operator_saves(), 1.5)
+                committed_by_operator = True
+            except TimeoutError:
+                pass  # the operator's save waits for the sync's transaction: correct behaviour
+            await sync_db.commit()
+        async with factory() as db:
+            found = await db.get(Site, site_id)
+            assert found is not None
+            if committed_by_operator:
+                assert (found.lat, found.lon) == (-40.0, -72.0), "the sync overwrote the operator"
+    finally:
+        async with factory() as db:
+            await db.execute(delete(Site).where(Site.id == site_id))
+            await db.commit()

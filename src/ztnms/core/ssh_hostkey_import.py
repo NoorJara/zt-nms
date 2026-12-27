@@ -177,7 +177,11 @@ async def match(db: AsyncSession, entries: list[Entry]) -> list[Row]:
     ids = [n.id for n in nodes.values()]
     if ids:
         rows = await db.execute(
-            select(SshHostKey).where(SshHostKey.node_id.in_(ids), SshHostKey.state == "trusted")
+            select(SshHostKey).where(
+                SshHostKey.node_id.in_(ids),
+                SshHostKey.scope == "mgmt",
+                SshHostKey.state == "trusted",
+            )
         )
         for k in rows.scalars():
             existing.setdefault((k.node_id, k.port), {})[k.fingerprint] = k.state
@@ -234,7 +238,8 @@ async def apply(
             exists = (
                 await db.execute(
                     select(SshHostKey.id).where(
-                        SshHostKey.node_id == node.id, SshHostKey.port == r.port,
+                        SshHostKey.node_id == node.id, SshHostKey.scope == "mgmt",
+                        SshHostKey.port == r.port,
                         SshHostKey.fingerprint == r.entry.fingerprint,
                     )
                 )

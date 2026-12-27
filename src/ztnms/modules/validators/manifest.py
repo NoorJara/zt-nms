@@ -37,6 +37,7 @@ MODULE = ModuleManifest(
     api_router=_api,
     api_prefix="validate",
     templates=_HERE / "templates",
-    menu=(MenuEntry("Validador", "/m/validators/", UserRole.VIEWER),),
-    permissions={"validators.view": UserRole.VIEWER},
+    menu=(MenuEntry("Validador", "/m/validators/", UserRole.OPERATOR),),
+    # live SNMP reads with the inventory credentials: the operator, not the viewer (ADR-030)
+    permissions={"validators.view": UserRole.OPERATOR},
 )

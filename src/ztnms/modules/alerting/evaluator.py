@@ -435,7 +435,11 @@ class Evaluator:
         )
         reason = closing_reason(held, rules, self.operator, metric, value, text_value, readable)
         self._forget(key)
-        await service.resolve(db, alert, by="auto", reason=reason, value=value)
+        try:
+            await service.resolve(db, alert, by="auto", reason=reason, value=value)
+        except service.AlertError:  # an operator closed it after this pass read it: theirs stays
+            open_alerts.pop(key, None)
+            return
         open_alerts.pop(key, None)
         stats.resolved += 1
 

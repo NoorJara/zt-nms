@@ -27,9 +27,10 @@ from ztnms.modules.poller.runner import (
     Reading,
     plan,
     run_job,
+    shard_destinations,
     snmp_reader,
 )
-from ztnms.modules.poller.snmp_cache import SnmpCache
+from ztnms.modules.poller.snmp_cache import AUTO_CACHE_MIN, SnmpCache, auto_cache_size
 
 log = get_logger("ztnms.poller")
 TICK_S = 2.0
@@ -68,9 +69,12 @@ class Poller:
     ) -> None:
         self.factory = factory
         self.settings = settings
+        configured = settings.poller_snmp_cache_size
+        self.auto_cache = configured is None
         self.snmp_cache = SnmpCache(
-            settings.poller_snmp_cache_size, settings.poller_snmp_cache_idle_s
+            AUTO_CACHE_MIN if configured is None else configured, settings.poller_snmp_cache_idle_s
         )
+        self._cache_checked = 0
         self.reader = (
             partial(snmp_reader, cache=self.snmp_cache) if reader is snmp_reader else reader
         )
@@ -270,7 +274,22 @@ class Poller:
         async with self._tick_lock:
             return await self._tick()
 
+    async def _size_cache(self) -> None:
+        """Automatic cache size: the shard's destinations plus a margin, re-read every 30 ticks."""
+        self._cache_checked -= 1
+        if not self.auto_cache or self._cache_checked > 0:
+            return
+        self._cache_checked = 30
+        try:
+            async with self.factory() as db:
+                destinations = await shard_destinations(db, self.settings)
+        except Exception:  # a failed count keeps the previous size
+            log.warning("poller_cache_size_failed", exc_info=True)
+            return
+        self.snmp_cache.limit = auto_cache_size(destinations)
+
     async def _tick(self) -> int:
+        await self._size_cache()
         self.snmp_cache.expire()
         room = {
             "snmp": max(0, 2 * self.settings.poller_max_inflight - sum(self.running.values())),

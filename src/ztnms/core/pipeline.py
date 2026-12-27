@@ -19,7 +19,7 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -110,6 +110,30 @@ async def recover_interrupted(factory: async_sessionmaker[AsyncSession]) -> int:
         res = await db.execute(
             update(NodeStage)
             .where(NodeStage.status == StageStatus.RUNNING.value)
+            .values(status=StageStatus.PENDING.value, reason="interrumpida: se reintenta")
+        )
+        await db.commit()
+        return int(getattr(res, "rowcount", 0) or 0)
+
+
+# A stage left «running» by a worker that is no longer running it (a refused write that closes the
+# stage, a crash after the claim) is handed back after this long. One worker per installation: a
+# «running» stage whose node has no task of this worker cannot be executing.
+ORPHAN_AFTER_S = 30.0
+FINISH_TRIES = 3
+FINISH_RETRY_S = 1.0
+
+
+async def reap_orphans(factory: async_sessionmaker[AsyncSession], owned: set[int]) -> int:
+    """Return to «pending» the running stages that no task of this worker is executing."""
+    async with factory() as db:
+        res = await db.execute(
+            update(NodeStage)
+            .where(
+                NodeStage.status == StageStatus.RUNNING.value,
+                NodeStage.node_id.not_in(owned) if owned else true(),
+                NodeStage.started_at < func.now() - timedelta(seconds=ORPHAN_AFTER_S),
+            )
             .values(status=StageStatus.PENDING.value, reason="interrumpida: se reintenta")
         )
         await db.commit()
@@ -240,9 +264,29 @@ async def process_node(
             log.exception("pipeline_stage_crashed", node_id=node_id, stage=st.name)
             outcome = StageOutcome(StageStatus.FAILED, f"error interno: {type(exc).__name__}")
         elapsed = int((time.monotonic() - started) * 1000)
-        await _finish(
-            factory, node_id, st.name, outcome.status, outcome.reason, dict(outcome.result), elapsed
-        )
+        for attempt in range(1, FINISH_TRIES + 1):
+            try:
+                await _finish(
+                    factory,
+                    node_id,
+                    st.name,
+                    outcome.status,
+                    outcome.reason,
+                    dict(outcome.result),
+                    elapsed,
+                )
+                break
+            except Exception as exc:  # a transient database error must not leave the stage running
+                log.warning(
+                    "pipeline_finish_failed",
+                    node_id=node_id,
+                    stage=st.name,
+                    attempt=attempt,
+                    error=type(exc).__name__,
+                )
+                if attempt == FINISH_TRIES:
+                    raise  # the scheduler hands the stage back once it is orphaned
+                await asyncio.sleep(FINISH_RETRY_S)
         log.info(
             "pipeline_stage_done",
             node_id=node_id,
@@ -296,6 +340,9 @@ class Scheduler:
             if task.done():
                 del self.running[node_id]
         started = 0
+        reaped = await reap_orphans(self.factory, set(self.running))
+        if reaped:
+            log.warning("pipeline_orphan_stages_reaped", stages=reaped)
         for node_id in await pending_nodes(self.factory):
             if len(self.running) >= self.settings.discovery_max_parallel:
                 break

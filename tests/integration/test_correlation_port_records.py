@@ -46,7 +46,8 @@ async def _port(db: AsyncSession) -> tuple[Node, CatalogItem, MonitoredItem]:
 
 
 async def _sample(db: AsyncSession, mon: MonitoredItem, at: datetime, value: str) -> None:
-    await series.write_status(db, at, [(mon.id, value)])
+    # the poller keys the series by the CATALOG item, not by the monitored one (runner: item_id)
+    await series.write_status(db, at, [(mon.catalog_item_id, value)])
     mon.last_at, mon.last_text = at, value
     await db.flush()
 
@@ -141,3 +142,24 @@ async def test_a104_01_an_interface_disabled_at_discovery_proves_no_failure(
     fact = await _fact(db, node)
     assert not fact.down
     assert any("administrativamente" in why for why in fact.not_down)
+
+
+async def test_a6_01_the_series_is_read_by_the_catalog_item_when_both_ids_differ(
+    db: AsyncSession,
+) -> None:
+    """The state history is stored under catalog_item.id; reading it with monitored_item.id would
+    return another item's series (or nothing) as soon as the two sequences are not equal."""
+    node, item, mon = await _port(db)
+    for _ in range(5):  # make the two ids differ whatever the sequences were
+        if item.id != mon.id:
+            break
+        db.add(MonitoredItem(catalog_item_id=item.id, interval_s=300, origin="manual"))
+        await db.flush()
+        mon = MonitoredItem(catalog_item_id=item.id, interval_s=60, origin="manual")
+        db.add(mon)
+        await db.flush()
+    assert item.id != mon.id
+    # only the stored history (no «last value» on the monitored item to fall back on)
+    await series.write_status(db, datetime.now(UTC) - timedelta(minutes=5), [(item.id, "down")])
+    await db.flush()
+    assert (await _fact(db, node)).down  # found through the catalog item

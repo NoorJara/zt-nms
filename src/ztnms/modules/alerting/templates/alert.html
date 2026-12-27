@@ -2,7 +2,7 @@
 {% from "_node_ident.html" import node_ident %}
 {% block title %}{% trans trimmed id=alert.id %}Alerta #{{ id }}{% endtrans %}{% endblock %}
 {% block content %}
-<h1>{{ alert.title }}</h1>
+<h1>{{ alert.title | stored }}</h1>
 <p><a href="/m/alerting/">{% trans trimmed %}← Alertas{% endtrans %}</a></p>
 {% if 'ai' in modules %}<p><a class="button-link" id="alert-ask" href="/m/ai/assistant?alerta={{ alert.id }}">{% trans trimmed %}Preguntar por esta alarma: qué se midió y qué revisar{% endtrans %}</a></p>{% endif %}
 {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}

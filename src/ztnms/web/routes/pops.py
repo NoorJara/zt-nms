@@ -15,11 +15,14 @@ from sqlalchemy import func, select
 from ztnms.core import auth, pops
 from ztnms.core import inventory as inv
 from ztnms.core.models import Node, Site
+from ztnms.core.roles import UserRole
 from ztnms.web.audit import audit_action, snap_site
-from ztnms.web.deps import CSRF, DB, require_permission
+from ztnms.web.deps import CSRF, DB, require_permission, require_role
 
 Viewer = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.view"))]
 Editor = Annotated[auth.SessionInfo, Depends(require_permission("core.inventory.edit"))]
+# deleting a POP is reserved to the administrator, in the API as in the screen (ADR-047, addendum)
+AdminOnly = Annotated[auth.SessionInfo, Depends(require_role(UserRole.ADMIN))]
 
 
 class PopIn(BaseModel):
@@ -178,7 +181,7 @@ def build_router(prefix: str) -> APIRouter:
         return pops.pop_dict(site, await _nodes(db, site))
 
     @router.delete("/{nemonico}", status_code=204, dependencies=[CSRF])
-    async def delete_pop(request: Request, db: DB, info: Editor, nemonico: str) -> None:
+    async def delete_pop(request: Request, db: DB, info: AdminOnly, nemonico: str) -> None:
         site = await _get(db, nemonico)
         snap = snap_site(site)
         try:

@@ -569,6 +569,7 @@ async def apply(
                     )
                 ).scalars()
             }
+            chunk_ids: list[int] = []
             for node_id, oid in pairs[start : start + APPLY_CHUNK]:
                 inst = next(i for i in results[node_id].instances if str(i["oid"]) == oid)
                 index = str(inst.get("index", ""))
@@ -616,16 +617,15 @@ async def apply(
                     )
                 await db.flush()
                 new_ids.append(item.id)
+                chunk_ids.append(item.id)
                 created += 1
+            # the record of what this chunk created commits WITH the chunk: an interruption never
+            # leaves monitoring active that the probe does not list (A2-06)
+            prior = list((probe.applied or {}).get("new_ids", []))
+            probe.selection = {str(k): v for k, v in selection.items()}
+            probe.applied = {"new_ids": sorted(set(prior + chunk_ids))}
+            probe.activated_at = probe.activated_at or datetime.now(UTC)
             await db.commit()
-    async with factory() as db:
-        probe = await db.get(OidProbe, probe_id)
-        assert probe is not None  # noqa: S101
-        prior = list((probe.applied or {}).get("new_ids", []))
-        probe.selection = {str(k): v for k, v in selection.items()}
-        probe.applied = {"new_ids": sorted(set(prior + new_ids))}
-        probe.activated_at = probe.activated_at or datetime.now(UTC)
-        await db.commit()
     return {"created": created, "already": already, "excepted": excepted}
 
 
