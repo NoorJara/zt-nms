@@ -1170,7 +1170,7 @@ wheels = [
 
 [[package]]
 name = "ztnms"
-version = "0.21.5.dev1"
+version = "0.22.0rc1"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

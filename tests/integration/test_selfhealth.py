@@ -218,6 +218,7 @@ def test_the_internal_node_is_never_a_network_node(settings: Settings) -> None:
     run(_wipe(settings))
     run(_cycles(settings, [(0, 4, 1500, 0.2)]))
     viewer = make_user(settings, UserRole.VIEWER, tag="shvw")
+    operator = make_user(settings, UserRole.OPERATOR, tag="shop")
 
     async def prepare() -> dict[str, int]:
         engine = create_engine(settings, pool_size=1)
@@ -270,6 +271,10 @@ def test_the_internal_node_is_never_a_network_node(settings: Settings) -> None:
             assert "zt-nms-self" not in c.get("/inventory/nodes").text
             assert "zt-nms-self" not in c.get("/inventory/pops").text
             assert "zt-nms-self" not in c.get("/api/v1/pops").text
+            # the live validator is for operators (A9-01): a viewer is refused
+            assert c.get("/m/validators/result", params={"q": "zt-nms-self"}).status_code == 403
+            c.cookies.clear()
+            login(c, operator)
             found = c.get("/m/validators/result", params={"q": "zt-nms-self"})
             assert "Nada coincide" in found.text  # not searchable as a node or a site
             graph_json = c.get("/api/v1/topology/graph", params={"isolated": "1"}).text

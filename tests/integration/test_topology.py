@@ -169,6 +169,7 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
     from tests.integration.webtools import cleanup
 
     viewer = make_user(settings, UserRole.VIEWER, tag="topo")
+    operator = make_user(settings, UserRole.OPERATOR, tag="topop")
     evil = "<img src=x onerror=alert(1)>"
 
     async def setup() -> tuple[dict[str, int], int]:
@@ -257,6 +258,10 @@ def test_api_page_panels_and_xss_safety(settings: Settings) -> None:
             assert link_panel.status_code == 200
             assert "GigabitEthernet0/0/" in link_panel.text
             # the validator page renders interfaces that have no optics (regression: it crashed)
+            # the live validator is for operators (A9-01)
+            assert client.get("/m/validators/result", params={"q": cli_lab.SITE}).status_code == 403
+            client.cookies.clear()
+            login(client, operator)
             val = client.get("/m/validators/result", params={"q": cli_lab.SITE})
             assert val.status_code == 200
             assert "POP" in val.text
