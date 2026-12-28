@@ -435,6 +435,11 @@ No existe un módulo `importers/`: vive en `modules/discovery/legacy_*` (ADR-082
 | `zt-trapd` | `zt-nms:<ver>` rol `trapd` | UDP 162, self-metrics |
 | `zt-worker` | `zt-nms:<ver>` rol `worker` | alertas, topología, discovery, sync Neo4j, IA |
 
+**Un solo worker por instalación (decisión aceptada, 0.22.0; hallazgo A4-02).** Las etapas activas de discovery y de las
+tareas de fondo no tienen propietario ni generación por etapa: si dos workers corrieran a la vez podrían repetir una etapa. La
+topología soportada tiene un único `zt-worker`, y Compose detiene el anterior antes de crear el nuevo. **No se admiten varios
+workers** hasta que se agregue propietario o generación por etapa; reabrir esta decisión si algún día se necesitan.
+
 Neo4j **no** es parte del docker-compose de zt-nms — es un servicio externo preexistente.
 Se configura desde la web (pestaña «Fuentes de datos», §7). Si no hay fuente, zt-nms funciona sin la capa TX.
 
