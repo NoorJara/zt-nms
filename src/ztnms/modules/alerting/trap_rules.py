@@ -263,6 +263,35 @@ def matches(rule: Rule, event: Event) -> bool:
     )
 
 
+def _disjoint(a: Condition, b: Condition) -> bool:
+    """True when no single value can satisfy both conditions (same field, different exact value)."""
+    if a.oid != b.oid or a.kind != b.kind or a.op != "eq" or b.op != "eq":
+        return False
+    if a.kind == "number":
+        return _number(a.value) != _number(b.value)
+    if a.kind == "mac":
+        return normalize_mac(a.value) != normalize_mac(b.value)
+    return a.value.strip() != b.value.strip()
+
+
+def overlap_problem(trap_oid: str, definition: Definition) -> str | None:
+    """Why this rule's opening and recovery can be the same reception, or None.
+
+    The receiver records one outcome per (rule, reception): when a trap both opens and recovers
+    the rule, only the recovery is kept and the alarm never opens."""
+    if not definition.recovery_oid or definition.recovery_oid != trap_oid:
+        return None
+    for a in definition.conditions:
+        for b in definition.recovery_conditions:
+            if _disjoint(a, b):
+                return None
+    return (
+        "La apertura y la recuperación usan el mismo OID y sus condiciones pueden cumplirse con "
+        "el mismo trap: la alarma nunca se abriría. Distíngalas con un valor distinto del mismo "
+        "campo o use otro OID de recuperación."
+    )
+
+
 def recovers(rule: Rule, event: Event) -> bool:
     d = rule.definition
     return (
@@ -362,13 +391,16 @@ def simulate(rule: Rule, events: Sequence[Event], limit_examples: int = 5) -> Si
     window = timedelta(seconds=rule.definition.window_s)
     for event in sorted(events, key=lambda e: (e.at, e.id)):
         out.considered += 1
-        if recovers(rule, event):
+        is_recovery = recovers(rule, event)
+        if is_recovery:
             group = group_of(rule, event)
             found = out.groups.get(group.key)
             if not group.missing and found is not None:
                 if found.open:
                     out.recovered += 1
                 found.open, found.pending = False, []
+            # like the receiver: a reception that recovers the rule never also opens it
+            continue
         if not matches(rule, event):
             continue
         group = group_of(rule, event)

@@ -262,6 +262,12 @@ def _parse(f: dict[str, str]) -> tuple[dict[str, str], logic.Definition | None, 
             where = ".".join(str(x) for x in e["loc"])
             message = e["msg"].removeprefix("Value error, ")
             errors.append(f"{where}: {message}" if where else message)
+    if (
+        definition is not None
+        and not errors
+        and (problem := logic.overlap_problem(trap_oid, definition))
+    ):
+        errors.append(problem)
     columns = {"name": name[:120], "family": f.get("family", "").strip()[:60],
                "severity": severity, "trap_oid": trap_oid}  # fmt: skip
     return columns, definition if not errors else None, errors
@@ -378,6 +384,10 @@ async def _save(
         rule = TrapRule(created_by=info.user.id, **columns)
         db.add(rule)
     else:
+        new_definition = definition.model_dump(mode="json")
+        if new_definition != rule.definition or columns["trap_oid"] != rule.trap_oid:
+            # what the old definition counted or opened must not serve the new one
+            await trap_engine.retire(db, rule.id)
         for key, value in columns.items():
             setattr(rule, key, value)
         rule.updated_at = datetime.now(UTC)
@@ -410,6 +420,15 @@ async def _switch(
     rule = await db.get(TrapRule, rule_id, with_for_update=True)
     if rule is None:
         raise HTTPException(404, "Regla no encontrada.")
+    if enabled:
+        try:
+            problem = logic.overlap_problem(
+                rule.trap_oid, logic.Definition.model_validate(rule.definition)
+            )
+        except ValueError:
+            problem = None
+        if problem:
+            raise HTTPException(409, problem)
     rule.enabled = enabled
     if enabled:
         rule.activated_at, rule.activated_by = datetime.now(UTC), info.user.username[:64]

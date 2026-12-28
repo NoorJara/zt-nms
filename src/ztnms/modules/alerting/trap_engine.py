@@ -8,7 +8,7 @@ trap closes it and silence closes nothing.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -345,6 +345,23 @@ async def saved_traps(
         )
     ).scalar_one()
     return list(reversed(events)), int(summarised)
+
+
+async def retire(db: AsyncSession, rule_id: int) -> None:
+    """The rule's definition changed: forget what the old one had counted and stop its open
+    alarms from absorbing traps that only the new one matches. The alarms stay open, with their
+    own explanation, until an operator closes them."""
+    await db.execute(
+        update(TrapRuleHit)
+        .where(
+            TrapRuleHit.rule_id == rule_id,
+            TrapRuleHit.kind == "match",
+            TrapRuleHit.alert_id.is_(None),
+        )
+        .values(kind="closed")
+    )
+    for alert in await open_alarms(db, rule_id):
+        alert.dedup_key = f"{alert.dedup_key[:140]}~old{int(datetime.now(UTC).timestamp())}"
 
 
 async def open_alarms(db: AsyncSession, rule_id: int) -> list[Alert]:

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-27 03:22-0300\n"
+"POT-Creation-Date: 2026-12-28 00:26-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -7337,7 +7337,7 @@ msgid "en aviso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/ai/summary_texts.py:123 src/ztnms/modules/alerting/trap_rules.py:542
+#: src/ztnms/modules/ai/summary_texts.py:123 src/ztnms/modules/alerting/trap_rules.py:574
 msgid "informativa"
 msgstr ""
 
@@ -9922,7 +9922,7 @@ msgstr ""
 
 #. runtime
 #: src/ztnms/modules/alerting/routes.py:500 src/ztnms/modules/alerting/trap_routes.py:84
-#: src/ztnms/modules/alerting/trap_routes.py:306
+#: src/ztnms/modules/alerting/trap_routes.py:312
 msgid "El trap requiere fecha y zona horaria."
 msgstr ""
 
@@ -11610,12 +11610,12 @@ msgid "Ventana"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_routes.py:432
+#: src/ztnms/modules/alerting/trap_routes.py:451
 msgid "Desactive la regla antes de borrarla."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_routes.py:437
+#: src/ztnms/modules/alerting/trap_routes.py:456
 #, python-format
 msgid "Regla de trap «%(name)s» borrada (sus alarmas se conservan)"
 msgstr ""
@@ -11631,22 +11631,22 @@ msgid "dirección MAC"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:34 src/ztnms/modules/alerting/trap_rules.py:534
+#: src/ztnms/modules/alerting/trap_rules.py:34 src/ztnms/modules/alerting/trap_rules.py:566
 msgid "mayor o igual que"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:35 src/ztnms/modules/alerting/trap_rules.py:536
+#: src/ztnms/modules/alerting/trap_rules.py:35 src/ztnms/modules/alerting/trap_rules.py:568
 msgid "menor o igual que"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:36 src/ztnms/modules/alerting/trap_rules.py:538
+#: src/ztnms/modules/alerting/trap_rules.py:36 src/ztnms/modules/alerting/trap_rules.py:570
 msgid "empieza por"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:36 src/ztnms/modules/alerting/trap_rules.py:539
+#: src/ztnms/modules/alerting/trap_rules.py:36 src/ztnms/modules/alerting/trap_rules.py:571
 msgid "está presente"
 msgstr ""
 
@@ -11701,139 +11701,147 @@ msgid "indique el campo numérico y el umbral"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:350
+#: src/ztnms/modules/alerting/trap_rules.py:289
+msgid ""
+"La apertura y la recuperación usan el mismo OID y sus condiciones pueden cumplirse con el mismo "
+"trap: la alarma nunca se abriría. Distíngalas con un valor distinto del mismo campo o use otro "
+"OID de recuperación."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/alerting/trap_rules.py:379
 msgid "Hay traps del tipo, pero les faltan campos requeridos: ninguno cuenta."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:352
+#: src/ztnms/modules/alerting/trap_rules.py:381
 msgid "Hay coincidencias, pero ningún valor cruza el umbral."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:353
+#: src/ztnms/modules/alerting/trap_rules.py:382
 msgid "Ningún trap guardado coincide con la regla."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:355
+#: src/ztnms/modules/alerting/trap_rules.py:384
 msgid "Hay coincidencias, pero no alcanzan el umbral: no se habría generado alarma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:356
+#: src/ztnms/modules/alerting/trap_rules.py:385
 #, python-format
 msgid "Se habrían generado %(alarms)s alarma(s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:377
+#: src/ztnms/modules/alerting/trap_rules.py:409
 msgid "campo del umbral"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:427
+#: src/ztnms/modules/alerting/trap_rules.py:459
 msgid " del mismo equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:429
+#: src/ztnms/modules/alerting/trap_rules.py:461
 #, python-format
 msgid "La abrió la regla «%(name)s»; su definición ya no está disponible."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:432
+#: src/ztnms/modules/alerting/trap_rules.py:464
 #, python-format
 msgid "La regla «%(name)s» pide %(asked)s traps %(trap_oid)s en %(span)s%(who)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:438
+#: src/ztnms/modules/alerting/trap_rules.py:470
 #, python-format
 msgid "La regla «%(name)s» pide un trap %(trap_oid)s%(who)s con %(t)s %(op_words)s %(t2)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:442
+#: src/ztnms/modules/alerting/trap_rules.py:474
 #, python-format
 msgid "La regla «%(name)s» pide una sola recepción del trap %(trap_oid)s%(who)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:450
+#: src/ztnms/modules/alerting/trap_rules.py:482
 #, python-format
 msgid " Se abrió con %(counted)s recepciones entre %(first)s y %(last)s UTC del %(first2)s (%(took)s)."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:454
+#: src/ztnms/modules/alerting/trap_rules.py:486
 #, python-format
 msgid " Se abrió con la recepción de las %(first)s UTC del %(first2)s."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:457
+#: src/ztnms/modules/alerting/trap_rules.py:489
 msgid "se sumó 1 más"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:457
+#: src/ztnms/modules/alerting/trap_rules.py:489
 #, python-format
 msgid "se sumaron %(later)s más"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:458
+#: src/ztnms/modules/alerting/trap_rules.py:490
 #, python-format
 msgid " Después %(added)s: %(total)s en total en la misma alarma."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:468
+#: src/ztnms/modules/alerting/trap_rules.py:500
 msgid "cualquier equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:469
+#: src/ztnms/modules/alerting/trap_rules.py:501
 msgid "el sitio elegido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:470
+#: src/ztnms/modules/alerting/trap_rules.py:502
 msgid "el equipo elegido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:474
+#: src/ztnms/modules/alerting/trap_rules.py:506
 #, python-format
 msgid "lleguen %(n)s veces en %(span)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:477
+#: src/ztnms/modules/alerting/trap_rules.py:509
 #, python-format
 msgid "llegue una vez con %(oid)s %(op)s %(value)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:481
+#: src/ztnms/modules/alerting/trap_rules.py:513
 msgid "llegue una sola vez"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:484
+#: src/ztnms/modules/alerting/trap_rules.py:516
 #, python-format
 msgid "y cumplan: %(conditions)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:489
+#: src/ztnms/modules/alerting/trap_rules.py:521
 msgid "equipo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:492
+#: src/ztnms/modules/alerting/trap_rules.py:524
 #, python-format
 msgid ""
 "Disparará una alarma %(severity)s «%(name)s» cuando %(when)s traps %(oid)s desde "
@@ -11841,7 +11849,7 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:504
+#: src/ztnms/modules/alerting/trap_rules.py:536
 #, python-format
 msgid ""
 "Cada incidencia se identifica por %(keys)s: las repeticiones actualizan su alarma abierta y otra "
@@ -11849,12 +11857,12 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:510
+#: src/ztnms/modules/alerting/trap_rules.py:542
 msgid "Un trap al que le falte alguno de esos campos no cuenta y se informa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:515
+#: src/ztnms/modules/alerting/trap_rules.py:547
 #, python-format
 msgid ""
 "Se cierra sola al recibir el trap %(oid)s%(back)s para el mismo %(keys)s, o a mano. El silencio "
@@ -11862,38 +11870,38 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:520
+#: src/ztnms/modules/alerting/trap_rules.py:552
 #, python-format
 msgid "con %(conditions)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:525
+#: src/ztnms/modules/alerting/trap_rules.py:557
 msgid "Se cierra solo a mano: el silencio no demuestra que se haya recuperado."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:530
+#: src/ztnms/modules/alerting/trap_rules.py:562
 msgid "texto"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:531
+#: src/ztnms/modules/alerting/trap_rules.py:563
 msgid "igual a"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:532
+#: src/ztnms/modules/alerting/trap_rules.py:564
 msgid "distinto de"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:537
+#: src/ztnms/modules/alerting/trap_rules.py:569
 msgid "contiene"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/alerting/trap_rules.py:541
+#: src/ztnms/modules/alerting/trap_rules.py:573
 msgid "de aviso"
 msgstr ""
 

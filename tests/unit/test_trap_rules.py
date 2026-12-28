@@ -119,3 +119,26 @@ def test_the_rule_explanation_is_fully_english_in_english() -> None:
     assert "It closes on its own when trap" in text
     for spanish in ("lleguen", "equipo", "se cierra", "alarma", "cuando", "desde"):
         assert spanish not in text.lower(), spanish
+
+
+def test_a6_03_a_trap_that_opens_and_recovers_is_refused_and_never_simulated_as_opening() -> None:
+    same = rule(mode="once", recovery_oid=f"{BASE}.0.1")
+    assert logic.overlap_problem(same.trap_oid, same.definition) is not None
+    # a different recovery OID, or provably different values of the same field, are fine
+    other = rule(mode="once", recovery_oid=f"{BASE}.0.2")
+    assert logic.overlap_problem(other.trap_oid, other.definition) is None
+    up = {"oid": VALUE, "kind": "number", "op": "eq", "value": "1"}
+    down = {"oid": VALUE, "kind": "number", "op": "eq", "value": "0"}
+    split = rule(
+        mode="once", recovery_oid=f"{BASE}.0.1", conditions=[up], recovery_conditions=[down]
+    )
+    assert logic.overlap_problem(split.trap_oid, split.definition) is None
+    wide = rule(
+        mode="once", recovery_oid=f"{BASE}.0.1",
+        conditions=[{"oid": VALUE, "kind": "number", "op": "gt", "value": "0"}],
+        recovery_conditions=[down],
+    )  # fmt: skip
+    assert logic.overlap_problem(wide.trap_oid, wide.definition) is not None
+    # an existing overlapping rule: like the receiver, the simulation promises no alarm
+    result = logic.simulate(same, [event(1), event(2, at=30)])
+    assert result.alarms == 0

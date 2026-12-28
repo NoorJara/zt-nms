@@ -211,12 +211,16 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     agregado, vecinos, cadencia, estados), eventos del recolector y fecha de última recuperación en Salud, y el formulario del sitio
     (credencial preferida, «+ New credential», «N selected»). Un texto con una oración en inglés y otra en español se traduce completo.
   - **Volver a 0.21.2:** no hay migración que bajar; ejecute el instalador del bundle 0.21.2 encima.
-- **0.22.0-rc.2 (candidata, sin publicar; sustituye a la rc.1):** migración **0053** (la clave SSH de un equipo y la de su servidor de consola pasan a ser
+- **0.22.0-rc.3 (candidata, sin publicar; sustituye a la rc.2):** migración **0053** (la clave SSH de un equipo y la de su servidor de consola pasan a ser
   identidades distintas: columna de ámbito en las claves aceptadas; ADR-118). `ZTNMS_MODULES` y las variables existentes no cambian;
   el instalador conserva el `.env`. `ZTNMS_POLLER_SNMP_CACHE_SIZE` ahora es **automático si no se define** (antes 128 fijo).
   - **Actualizar:** `install.sh` corre antes un **chequeo previo** (`--preflight`, `--ack-impact`, `--recheck`; [PREFLIGHT.md](PREFLIGHT.md)):
     si la actualización haría perder el acceso CLI de algún nodo se detiene con código 20 antes de modificar nada, hasta que se acepte el
     informe exacto. Una actualización interrumpida se reanuda sin repetir lo hecho.
+  - **Reglas de traps (rc.3):** una regla cuya apertura y recuperación usan el mismo OID con condiciones que pueden cumplirse con el mismo
+    trap ya no se guarda ni se activa (antes la alarma nunca se abría y la simulación decía que sí); y al editar una regla (OID o
+    definición) se descartan sus ocurrencias pendientes y sus alarmas abiertas siguen abiertas pero dejan de absorber traps nuevos
+    (cierre manual).
   - **Respaldo y restauración:** `zt-restore.sh` lee el respaldo completo antes de tocar nada, lo restaura en una base nueva mientras la
     aplicación sigue, y solo entonces la intercambia por renombre; la base anterior se conserva como `<base>_prev_<fecha>`. Un fallo o una
     interrupción antes del intercambio no cambia nada; un corte brusco a mitad del intercambio se repara en la corrida siguiente. Se cierran

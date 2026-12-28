@@ -390,3 +390,73 @@ async def test_a6_04_a_late_recovery_does_not_close_a_new_occurrence(pool: Async
             await db.execute(text("DELETE FROM trap_rule WHERE id = :i"), {"i": rule_id})
             await db.commit()
         await _drop_node(pool, site_id)
+
+
+# ---- A6-06: editing a rule must not reuse what the old definition counted or opened -----------
+
+
+async def test_a6_06_an_edited_rule_does_not_inherit_hits_or_open_alarms(pool: AsyncEngine) -> None:
+    from ztnms.modules.alerting import trap_engine
+    from ztnms.modules.alerting import trap_rules as logic
+
+    base = "1.3.6.1.4.1.99999.0"
+    tag = uuid.uuid4().hex[:6]
+    t0 = datetime.now(UTC) - timedelta(minutes=10)
+    site_id, node_id = await _node_with_line(pool)
+
+    def cond(value: str) -> dict[str, str]:
+        return {"oid": f"{base}.9", "kind": "text", "op": "eq", "value": value}
+
+    def event(i: int, seconds: int, value: str) -> logic.Event:
+        varbinds = [{"oid": f"{base}.9", "type": "OctetString", "value": value}]
+        return logic.Event(i, t0 + timedelta(seconds=seconds), node_id, None, f"{base}.1",
+                           varbinds, "equipo")  # fmt: skip
+
+    old = {"mode": "count", "count": 2, "window_s": 600, "conditions": [cond("A")]}
+    new = {"mode": "count", "count": 3, "window_s": 600, "conditions": [cond("B")]}
+    async with create_session_factory(pool)() as db:
+        row = await db.execute(
+            text(
+                "INSERT INTO trap_rule (name, family, enabled, severity, trap_oid, definition) "
+                "VALUES (:n, 'lotc', true, 'warning', :o, CAST(:d AS jsonb)) RETURNING id"
+            ),
+            {"n": f"lotc-{tag}", "o": f"{base}.1", "d": json.dumps(old)},
+        )
+        rule_id = int(row.scalar_one())
+        await db.commit()
+
+    def as_rule(d: dict[str, Any]) -> logic.Rule:
+        return logic.Rule(rule_id, f"lotc-{tag}", "lotc", "warning", f"{base}.1",
+                          logic.Definition.model_validate(d))  # fmt: skip
+
+    first = int(uuid.uuid4().int % 10**9)
+    try:
+        async with create_session_factory(pool)() as db:
+            # two A traps open the old rule's alarm; a third A is still counted by it
+            for i in (1, 2):
+                await trap_engine.apply(db, event(first + i, i, "A"), [as_rule(old)])
+            await db.commit()
+            first_alarm = (await trap_engine.open_alarms(db, rule_id))[0].id
+            # the operator edits it to «3 traps B»
+            await trap_engine.retire(db, rule_id)
+            await db.commit()
+            # one B trap: the new definition must not open (nothing before counted for it)
+            await trap_engine.apply(db, event(first + 3, 3, "B"), [as_rule(new)])
+            await db.commit()
+            alarms = await trap_engine.open_alarms(db, rule_id)
+            counts = {a.id: a.detail.get("count") for a in alarms}
+        assert counts == {first_alarm: 2}  # untouched: the B trap did not join the old alarm
+        async with create_session_factory(pool)() as db:
+            for i in (4, 5):
+                await trap_engine.apply(db, event(first + i, i, "B"), [as_rule(new)])
+            await db.commit()
+            alarms = await trap_engine.open_alarms(db, rule_id)
+        assert len(alarms) == 2  # the third B opens its own alarm, explained by the new rule
+    finally:
+        async with create_session_factory(pool)() as db:
+            await db.execute(
+                text("DELETE FROM alert WHERE rule_key = :k"), {"k": f"traprule:{rule_id}"}
+            )
+            await db.execute(text("DELETE FROM trap_rule WHERE id = :i"), {"i": rule_id})
+            await db.commit()
+        await _drop_node(pool, site_id)
