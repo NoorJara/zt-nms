@@ -99,9 +99,12 @@ case " $* " in
     if [ -n "${RESTORE_TEST_SWAP:-}" ]; then rm -f "$RESTORE_TEST_SWAP"; fi  # path changes after the check
     exit "${RESTORE_TEST_CHECK_RC:-0}" ;;
   *" pg_restore "*) cat > "$RESTORE_TEST_RESTORED"; exit 0 ;;
-  *"RENAME TO"*) if [ -n "${RESTORE_TEST_BLOCK:-}" ]; then sleep "$RESTORE_TEST_BLOCK"; fi ;;
+  *"RENAME TO"*)
+    if [ -n "${RESTORE_TEST_BLOCK:-}" ]; then sleep "$RESTORE_TEST_BLOCK"; fi
+    exit "${RESTORE_TEST_RENAME_RC:-0}" ;;
   *"ALLOW_CONNECTIONS true"*) if [ -n "${RESTORE_TEST_NO_ALLOW:-}" ]; then exit 1; fi ;;
-  *"datname LIKE"*) printf '%s\n' "${RESTORE_TEST_PREV_NAME:-}" ;;
+  *"SELECT datname FROM pg_database"*) printf '%b\n' "${RESTORE_TEST_DBLIST:-}" ;;
+  *"datallowconn"*) printf 't\n' ;;
   *"count(*) FROM pg_database WHERE datname='fixture'"*) printf '%s\n' "${RESTORE_TEST_MAIN_DB:-1}" ;;
   *"count(*) FROM pg_database"*) printf '1\n' ;;
   *" SELECT count(*) FROM app_user "*) printf '1\n' ;;
@@ -389,7 +392,7 @@ def test_a_swap_killed_between_the_renames_is_healed_by_the_next_run(tmp_path: P
         tmp_path,
         extra={
             "RESTORE_TEST_MAIN_DB": "0",
-            "RESTORE_TEST_PREV_NAME": "fixture_prev_20261227131538",
+            "RESTORE_TEST_DBLIST": "fixture_prev_20261227131538",
         },
     )
     calls = (tmp_path / "trace").read_text().splitlines()
@@ -405,3 +408,77 @@ def test_nothing_to_heal_and_no_original_stops_before_restoring(tmp_path: Path) 
     result = _run(install, tmp_path, str(dump), tmp_path, extra={"RESTORE_TEST_MAIN_DB": "0"})
     assert result.returncode == 5
     assert not (tmp_path / "restored").exists()
+
+
+def test_healing_never_renames_a_database_that_only_looks_like_the_copy(tmp_path: Path) -> None:
+    """review round 13, B-01: `_` is an ordinary character, not an SQL wildcard; only exact names count."""
+    install = _installation(tmp_path)
+    dump = tmp_path / "ok.dump"
+    dump.write_text("synthetic dump")
+    names = (
+        "fixtureXprev_20260201000000\\nfixture_prev_20260301000000x\\n"
+        "fixture_prev_2026\\nfixture_prev_20260101000000\\nfixture_prev_x';DROP"
+    )
+    result = _run(
+        install,
+        tmp_path,
+        str(dump),
+        tmp_path,
+        extra={"RESTORE_TEST_MAIN_DB": "0", "RESTORE_TEST_DBLIST": names},
+    )
+    renames = [c for c in (tmp_path / "trace").read_text().splitlines() if "RENAME TO" in c]
+    assert result.returncode == 0, result.stderr
+    assert renames[0].endswith('"fixture_prev_20260101000000" RENAME TO "fixture"'), renames
+
+
+def test_healing_with_only_look_alikes_changes_nothing(tmp_path: Path) -> None:
+    install = _installation(tmp_path)
+    dump = tmp_path / "ok.dump"
+    dump.write_text("synthetic dump")
+    result = _run(
+        install,
+        tmp_path,
+        str(dump),
+        tmp_path,
+        extra={"RESTORE_TEST_MAIN_DB": "0", "RESTORE_TEST_DBLIST": "fixtureXprev_20260201000000"},
+    )
+    assert result.returncode == 5
+    assert not [c for c in (tmp_path / "trace").read_text().splitlines() if "RENAME TO" in c]
+
+
+def test_a_signal_after_undoing_a_failed_swap_still_restarts_the_application(
+    tmp_path: Path,
+) -> None:
+    """review round 13, B-02: the window stays open until the application is up again."""
+    install = _installation(tmp_path)
+    dump = tmp_path / "ok.dump"
+    dump.write_text("synthetic dump")
+    env = {
+        "PATH": f"{tmp_path / 'bin'}:{os.defpath}",
+        "RESTORE_TEST_TRACE": str(tmp_path / "trace"),
+        "RESTORE_TEST_CHECK_RC": "0",
+        "RESTORE_TEST_CHECKED": str(tmp_path / "checked"),
+        "RESTORE_TEST_RESTORED": str(tmp_path / "restored"),
+        "RESTORE_TEST_SQL": str(tmp_path / "sql"),
+        "RESTORE_TEST_SWAP": "",
+        "RESTORE_TEST_RENAME_RC": "1",
+        "RESTORE_TEST_BLOCK_UP": "3",
+    }
+    proc = subprocess.Popen(  # noqa: S603
+        ["/bin/bash", str(install / "packaging/zt-restore.sh"), "--yes", str(dump)],
+        cwd=tmp_path,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    upped = tmp_path / "trace.upped"
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and not upped.exists():
+        time.sleep(0.05)
+    proc.send_signal(signal.SIGTERM)
+    _, err = proc.communicate(timeout=30)
+    assert proc.returncode == 130, err
+    calls = (tmp_path / "trace").read_text().splitlines()
+    assert sum(c.endswith(" up -d --wait") for c in calls) >= 2, calls

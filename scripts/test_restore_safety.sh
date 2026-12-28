@@ -110,9 +110,12 @@ check "la aplicación arrancó de nuevo" "$(running)" "$BEFORE"
 echo "== Intercambio interrumpido con SIGKILL entre los dos renombrados: la siguiente corrida lo repara (review round 12)"
 SQL "INSERT INTO app_user(name) VALUES ('witness-killed')" >/dev/null
 PG "ALTER DATABASE ztnms RENAME TO ztnms_prev_29990101000000" >/dev/null   # the state a killed swap leaves
+PG "CREATE DATABASE \"ztnmsXprev_29991231000000\"" >/dev/null   # a look-alike that a SQL pattern would pick (review round 13)
 check "estado simulado: no hay base con el nombre de la aplicación" "$(PG "SELECT count(*) FROM pg_database WHERE datname='ztnms'")" "0"
 (cd "$WORK/opt" && bash packaging/zt-restore.sh --yes "$WORK/backups/$GOOD") > "$OUT/restore-healed.log" 2>&1
 check "reparado y restaurado: terminó bien" "$?" "0"
+check "la base parecida no se tocó" "$(PG "SELECT count(*) FROM pg_database WHERE datname='ztnmsXprev_29991231000000'")" "1"
+PG "DROP DATABASE \"ztnmsXprev_29991231000000\"" >/dev/null
 check "la base de la aplicación existe y es la restaurada" "$(SQL "SELECT count(*) FROM app_user WHERE name='witness-killed'")" "0"
 HEALED_PREV="$(PG "SELECT datname FROM pg_database WHERE datname LIKE 'ztnms\_prev\_%' ORDER BY datname")"
 FOUND=0

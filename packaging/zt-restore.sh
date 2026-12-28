@@ -60,10 +60,21 @@ rm -f "$DIR/restore-check.log"
 # application's name, or one closed to connections. Heal that first: the newest `_prev_` database is the
 # original and goes back to its name; connections are allowed again. Nothing else is touched.
 heal_interrupted_swap() {
-  local present prev
+  local present name rest prev="" tail_re='^[0-9]{14}$' prefix="${DB:0:40}_prev_"
   present="$(psql_admin -d postgres -t -A -c "SELECT count(*) FROM pg_database WHERE datname='$DB'")"
   if [[ "$present" == "0" ]]; then
-    prev="$(psql_admin -d postgres -t -A -c "SELECT datname FROM pg_database WHERE datname LIKE '${DB:0:40}\\_prev\\_%' ORDER BY datname DESC LIMIT 1")"
+    if (( ${#DB} > 40 )); then
+      echo "No existe la base '$DB' y su nombre es demasiado largo para reconocer la copia con seguridad: renombre a mano la copia '_prev_' más reciente." >&2
+      exit 5
+    fi
+    # No SQL pattern matching: `_` and `%` in a name are ordinary characters. The names are listed and
+    # compared here, and only `<base>_prev_<14 digits>` is accepted (the newest one).
+    while IFS= read -r name; do
+      [[ "$name" == "$prefix"* ]] || continue
+      rest="${name#"$prefix"}"
+      [[ "$rest" =~ $tail_re ]] || continue
+      [[ -z "$prev" || "$name" > "$prev" ]] && prev="$name"
+    done < <(psql_admin -d postgres -t -A -c "SELECT datname FROM pg_database")
     if [[ -n "$prev" ]]; then
       echo "==> Una restauración anterior quedó a medias: se devuelve '$prev' a su nombre '$DB'" >&2
       psql_admin -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$prev' AND pid <> pg_backend_pid()" >/dev/null 2>&1 || true
@@ -74,7 +85,10 @@ heal_interrupted_swap() {
       exit 5
     fi
   fi
-  psql_admin -d postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null 2>&1 || true
+  # only reopen connections when they are closed (a killed swap leaves them closed)
+  if [[ "$(psql_admin -d postgres -t -A -c "SELECT datallowconn FROM pg_database WHERE datname='$DB'")" == "f" ]]; then
+    psql_admin -d postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null 2>&1 || true
+  fi
 }
 heal_interrupted_swap
 
@@ -212,12 +226,14 @@ fi
 if (( swap_rc != 0 )); then
   # put things back; never claim success if it could not be done
   if recover_swap; then
-    SWAP_WINDOW=0
-    drop_stage
+    # the window stays open until the application is running: a signal now restarts it
     if ! compose up -d --wait >/dev/null 2>&1; then
+      SWAP_WINDOW=0
       echo "No se pudieron cambiar las bases y la aplicación NO arrancó: la base original está en su sitio; revise 'docker compose ps'." >&2
       exit 6
     fi
+    SWAP_WINDOW=0
+    drop_stage
     fail_untouched "No se pudieron cambiar las bases; se dejó todo como estaba."
   fi
   manual_help
