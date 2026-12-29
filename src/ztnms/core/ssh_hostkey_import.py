@@ -20,6 +20,7 @@ import csv
 import hashlib
 import io
 import ipaddress
+import json
 from dataclasses import dataclass
 from typing import Final
 
@@ -44,6 +45,10 @@ _COLS = {
 }
 
 
+class StaleImport(Exception):  # noqa: N818 - a state of the data, not a failure of the code
+    """The verified keys of a node are not what the preview showed: nothing is applied."""
+
+
 @dataclass(frozen=True, slots=True)
 class Entry:
     line: int
@@ -61,6 +66,8 @@ class Row:
     port: int = 22
     status: str = "ok"  # ok | already | replaces | no_node | conflict
     note: str = ""
+    replaced: tuple[str, ...] = ()  # the verified fingerprints a "replaces" row would revoke
+    known: bool = False  # the node already has this fingerprint in any state (a capture adds none)
 
     @property
     def applicable(self) -> bool:
@@ -174,6 +181,7 @@ async def match(db: AsyncSession, entries: list[Entry]) -> list[Row]:
             nodes[str(n.mgmt_ip)] = n
     sites = {s.id: s for s in (await db.execute(select(Site))).scalars()}
     existing: dict[tuple[int, int], dict[str, str]] = {}
+    anystate: set[tuple[int, int, str]] = set()
     ids = [n.id for n in nodes.values()]
     if ids:
         rows = await db.execute(
@@ -185,6 +193,12 @@ async def match(db: AsyncSession, entries: list[Entry]) -> list[Row]:
         )
         for k in rows.scalars():
             existing.setdefault((k.node_id, k.port), {})[k.fingerprint] = k.state
+        every = await db.execute(
+            select(SshHostKey.node_id, SshHostKey.port, SshHostKey.fingerprint).where(
+                SshHostKey.node_id.in_(ids), SshHostKey.scope == "mgmt"
+            )
+        )
+        anystate = {(int(n), int(p), f) for n, p, f in every.all()}
     seen: dict[tuple[str, int], str] = {}
     out: list[Row] = []
     for e in entries:
@@ -194,7 +208,8 @@ async def match(db: AsyncSession, entries: list[Entry]) -> list[Row]:
             continue
         site = sites.get(node.site_id)
         port = e.port or node.cli_port or (site.cli_port if site else None) or 22
-        row = Row(e, node.id, node.label, int(port))
+        row = Row(e, node.id, node.label, int(port),
+                  known=(node.id, int(port), e.fingerprint) in anystate)  # fmt: skip
         if (e.ip, port) in seen and seen[(e.ip, port)] != e.fingerprint:
             row.status, row.note = "conflict", "la misma IP y puerto con otra huella en el archivo"
         else:
@@ -203,10 +218,24 @@ async def match(db: AsyncSession, entries: list[Entry]) -> list[Row]:
                 row.status, row.note = "already", "esa huella ya está verificada"
             elif trusted:
                 row.status = "replaces"
+                row.replaced = tuple(sorted(trusted))
                 row.note = "reemplaza la huella verificada actual (queda revocada)"
         seen.setdefault((e.ip, port), e.fingerprint)
         out.append(row)
     return out
+
+
+def plan_digest(rows: list[Row], source: str) -> str:
+    """What applying these rows would do, as one value. The preview hands it to the confirmation
+    form and the confirmation recomputes it: if the nodes or the verified keys changed in between,
+    the two differ and nothing is applied (audit A3-03)."""
+    plan = [
+        [r.entry.line, r.entry.ip, r.entry.fingerprint, r.entry.key_type, r.node_id, r.port,
+         r.status, list(r.replaced), r.known]
+        for r in rows
+    ]  # fmt: skip
+    blob = json.dumps([source, plan], separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(blob.encode()).hexdigest()
 
 
 async def apply(
@@ -219,7 +248,8 @@ async def apply(
         raise hk.HostKeyError("Indique de dónde vienen las huellas.")
     done = {"trusted": 0, "pending": 0, "skipped": 0}
     touched: set[int] = set()
-    for r in rows:
+    # always lock in the same order, so two imports never wait for each other
+    for r in sorted(rows, key=lambda x: (x.node_id or 0, x.port, x.entry.line)):
         if not r.applicable or r.node_id is None:
             done["skipped"] += 1
             continue
@@ -227,6 +257,22 @@ async def apply(
         if node is None:
             done["skipped"] += 1
             continue
+        # the decision the preview showed must still be true once nobody else can change it: the
+        # verified keys of this node and port are exactly the ones the row would revoke (A3-03)
+        await hk.lock_identity(db, node.id, "mgmt", r.port)
+        now = {
+            str(f)
+            for (f,) in (
+                await db.execute(
+                    select(SshHostKey.fingerprint).where(
+                        SshHostKey.node_id == node.id, SshHostKey.scope == "mgmt",
+                        SshHostKey.port == r.port, SshHostKey.state == "trusted",
+                    )
+                )
+            ).all()
+        }  # fmt: skip
+        if now != set(r.replaced):
+            raise StaleImport(f"{r.entry.ip}:{r.port}")
         if source == "inventory":
             await hk.trust(
                 db, node, r.port, r.entry.fingerprint, user_id=user_id, source="import",

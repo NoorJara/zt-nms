@@ -31,12 +31,13 @@
     <tbody>{% for r in preview[:500] %}<tr>
       <td>{{ r.entry.line }}</td><td>{{ r.node_label or '—' }}</td><td>{{ r.entry.ip }}</td><td>{{ r.port if r.node_id else (r.entry.port or '—') }}</td>
       <td><code>{{ r.entry.fingerprint }}</code></td>
-      <td class="small">{{ {'ok': 'se aplicará', 'already': 'ya verificada', 'replaces': 'reemplaza la actual', 'no_node': 'sin nodo', 'conflict': 'conflicto'}[r.status] }}{% if r.note %} · {{ r.note }}{% endif %}</td></tr>{% endfor %}</tbody>
+      <td class="small">{{ {'ok': 'se aplicará', 'already': 'ya verificada', 'replaces': 'reemplaza la actual', 'no_node': 'sin nodo', 'conflict': 'conflicto'}[r.status] }}{% if source == 'keyscan' and r.status == 'replaces' %} · {% trans trimmed %}se creará pendiente; no revoca la verificada{% endtrans %}{% elif r.note %} · {{ r.note }}{% endif %}{% if r.replaced and source != 'keyscan' %} <code>{{ r.replaced | join(', ') }}</code>{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   {% if preview | length > 500 %}<p class="muted small">{% trans trimmed %}Se muestran las primeras 500 filas; se aplicarán todas las aplicables.{% endtrans %}</p>{% endif %}
   <form method="post" action="/m/cli/hostkeys/import/confirm" enctype="multipart/form-data" class="form">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
     <input type="hidden" name="source" value="{{ source }}">
+    <input type="hidden" name="digest" value="{{ digest }}">
     <textarea name="text" hidden>{{ text }}</textarea>
     {% if source == 'inventory' %}<label class="check"><input type="checkbox" name="declare" value="1" required>
       {% trans trimmed %}<strong>Declaro</strong> que estas huellas provienen de un inventario o de una verificación independiente de la conexión: se crearán como <strong>verificadas</strong>.{% endtrans %}</label>

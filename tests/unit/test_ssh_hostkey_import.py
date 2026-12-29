@@ -54,3 +54,25 @@ def test_empty_or_huge_files_are_refused() -> None:
         imp.parse("# only a comment\n\n")
     with pytest.raises(HostKeyError, match="grande"):
         imp.parse("x" * (imp.MAX_BYTES + 1))
+
+
+def test_a3_03_the_plan_digest_changes_with_anything_the_confirmation_would_apply() -> None:
+    entry = imp.Entry(1, "198.18.9.1", None, FP)
+    base = [imp.Row(entry, 7, "n1", 22, "ok")]
+    digest = imp.plan_digest(base, "inventory")
+    assert digest == imp.plan_digest([imp.Row(entry, 7, "n1", 22, "ok")], "inventory")
+    assert digest != imp.plan_digest(base, "keyscan")  # another origin is another decision
+    assert digest != imp.plan_digest([imp.Row(entry, 8, "n1", 22, "ok")], "inventory")  # node
+    assert digest != imp.plan_digest([imp.Row(entry, 7, "n1", 2222, "ok")], "inventory")  # port
+    replaces = imp.Row(entry, 7, "n1", 22, "replaces", replaced=("SHA256:" + "B" * 43,))
+    other = imp.Row(entry, 7, "n1", 22, "replaces", replaced=("SHA256:" + "C" * 43,))
+    assert imp.plan_digest([replaces], "inventory") != imp.plan_digest([other], "inventory")
+    assert imp.plan_digest([replaces], "inventory") != digest  # "ok" became a replacement
+
+
+def test_a3_03_the_digest_also_covers_the_key_type_and_what_the_node_already_knows() -> None:
+    plain = imp.Entry(1, "198.18.9.1", None, FP)
+    typed = imp.Entry(1, "198.18.9.1", None, FP, "ssh-ed25519")
+    one = imp.plan_digest([imp.Row(plain, 7, "n1", 22, "ok")], "keyscan")
+    assert one != imp.plan_digest([imp.Row(typed, 7, "n1", 22, "ok")], "keyscan")  # metadata
+    assert one != imp.plan_digest([imp.Row(plain, 7, "n1", 22, "ok", known=True)], "keyscan")

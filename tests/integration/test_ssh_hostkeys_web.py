@@ -3,6 +3,7 @@ fingerprint, the transition, the badges «CLI pendiente de verificar», the LLDP
 Admin only."""
 
 import asyncio
+import re
 import threading
 from collections.abc import AsyncIterator, Iterator
 
@@ -245,6 +246,8 @@ def test_bulk_import_of_fingerprints(web: TestClient, settings: Settings, device
     assert "Aplicar 1 filas" in prev.text
     assert run(_state(settings, node))["keys"] == {}  # the preview created nothing
     # a «verified» import needs the admin's declaration
+    digest = _digest(prev.text)
+    form = {**form, "digest": digest}
     refused = web.post("/m/cli/hostkeys/import/confirm", data={**form, "text": csv_text})
     assert refused.status_code == 400
     assert "Marque la declaración" in refused.text
@@ -265,10 +268,116 @@ def test_a_direct_keyscan_capture_only_creates_pending_keys(
     token = login(web, make_user(settings, UserRole.ADMIN))
     node = run(_seed(settings, device.port))
     text = f"127.0.0.1 ssh-ed25519 {_pub_b64(device)}\n"
+    prev = web.post("/m/cli/hostkeys/import/preview",
+                    data={"csrf_token": token, "source": "keyscan", "text": text})  # fmt: skip
     web.post("/m/cli/hostkeys/import/confirm",
-             data={"csrf_token": token, "source": "keyscan", "text": text})  # fmt: skip
+             data={"csrf_token": token, "source": "keyscan", "text": text,
+                   "digest": _digest(prev.text)})  # fmt: skip
     assert run(_state(settings, node))["keys"] == {device.fingerprint: "pending"}
     assert "CLI pendiente de verificar" in web.get(f"/inventory/nodes/{node}").text
+
+
+def _digest(page: str) -> str:
+    found = re.search(r'name="digest" value="([0-9a-f]{64})"', page)
+    assert found, "the preview must carry the digest of what it shows"
+    return found.group(1)
+
+
+def test_a3_03_the_confirmation_refuses_what_changed_after_the_preview(
+    web: TestClient, settings: Settings, device: Device
+) -> None:
+    """Another administrator verifies a different key between the preview and the confirmation:
+    the replacement the first administrator never saw must not be applied."""
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    node = run(_seed(settings, device.port))
+    form = {"csrf_token": token, "source": "inventory", "declare": "1"}
+    first = f"ip_gestion,huella_sha256,puerto\n127.0.0.1,{device.fingerprint},{device.port}\n"
+    prev = web.post("/m/cli/hostkeys/import/preview", data={**form, "text": first})
+    digest = _digest(prev.text)
+    other = "SHA256:" + "B" * 43
+    run(_trust(settings, node, device.port, other))  # the other administrator, meanwhile
+    late = web.post(
+        "/m/cli/hostkeys/import/confirm", data={**form, "text": first, "digest": digest}
+    )
+    assert late.status_code == 409
+    assert "cambiaron desde la vista previa" in late.text
+    assert "reemplaza la huella verificada actual" in late.text  # the new plan is shown
+    assert run(_state(settings, node))["keys"] == {other: "trusted"}  # nothing was applied
+    # no digest, or a forged one, never applies either
+    for bad in ({}, {"digest": "0" * 64}):
+        r = web.post("/m/cli/hostkeys/import/confirm", data={**form, "text": first, **bad})
+        assert r.status_code == 409
+    assert run(_state(settings, node))["keys"] == {other: "trusted"}
+    # the operator reviews the new preview and confirms it: now it applies
+    again = web.post("/m/cli/hostkeys/import/preview", data={**form, "text": first})
+    ok = web.post("/m/cli/hostkeys/import/confirm",
+                  data={**form, "text": first, "digest": _digest(again.text)})  # fmt: skip
+    assert ok.status_code == 200
+    keys = run(_state(settings, node))["keys"]
+    assert keys[device.fingerprint] == "trusted"
+
+
+def test_a3_03_a_change_after_the_check_aborts_the_whole_batch(
+    web: TestClient, settings: Settings, device: Device
+) -> None:
+    """The other administrator verifies a key AFTER the digest matched and BEFORE apply() writes:
+    the lock plus the re-check inside apply() must refuse, and nothing of the batch stays."""
+    from ztnms.core import ssh_hostkey_import as imp
+
+    node = run(_seed(settings, device.port))
+    text = f"ip_gestion,huella_sha256,puerto\n127.0.0.1,{device.fingerprint},{device.port}\n"
+    other = "SHA256:" + "B" * 43
+
+    async def go() -> tuple[bool, dict[str, str]]:
+        engine = create_engine(settings, pool_size=2)
+        try:
+            async with create_session_factory(engine)() as db:
+                entries, _ = imp.parse(text)
+                rows = await imp.match(db, entries)  # the plan: "ok", nothing verified yet
+                assert [r.status for r in rows] == ["ok"]
+                await _trust(settings, node, device.port, other)  # the other administrator
+                stale = False
+                try:
+                    await imp.apply(db, rows, source="inventory", user_id=None)
+                except imp.StaleImport:
+                    stale = True
+                await db.rollback()
+            async with create_session_factory(engine)() as db:
+                keys = (
+                    await db.execute(select(SshHostKey).where(SshHostKey.node_id == node))
+                ).scalars()
+                return stale, {k.fingerprint: k.state for k in keys}
+        finally:
+            await engine.dispose()
+
+    stale, keys = run(go())
+    assert stale
+    assert keys == {other: "trusted"}  # the key nobody reviewed was not revoked
+
+
+def test_a3_03_a_malformed_digest_is_a_409_not_a_500(
+    web: TestClient, settings: Settings, device: Device
+) -> None:
+    token = login(web, make_user(settings, UserRole.ADMIN))
+    run(_seed(settings, device.port))
+    text = f"ip_gestion,huella_sha256,puerto\n127.0.0.1,{device.fingerprint},{device.port}\n"
+    r = web.post("/m/cli/hostkeys/import/confirm",
+                 data={"csrf_token": token, "source": "inventory", "declare": "1",
+                       "text": text, "digest": "ñandú"})  # fmt: skip
+    assert r.status_code == 409
+
+
+async def _trust(settings: Settings, node_id: int, port: int, fingerprint: str) -> None:
+    engine = create_engine(settings, pool_size=1)
+    try:
+        async with create_session_factory(engine)() as db:
+            node = await db.get(Node, node_id)
+            assert node is not None
+            await hk.trust(db, node, port, fingerprint, user_id=None, source="import",
+                           key_type="ssh-ed25519")  # fmt: skip
+            await db.commit()
+    finally:
+        await engine.dispose()
 
 
 def _pub_b64(device: Device) -> str:

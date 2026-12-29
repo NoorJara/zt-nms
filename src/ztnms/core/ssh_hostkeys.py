@@ -212,15 +212,20 @@ async def approve(db: AsyncSession, key_id: int, shown: str, user_id: int | None
     return row
 
 
+async def lock_identity(db: AsyncSession, node_id: int, scope: str, port: int) -> None:
+    """One decision at a time per node and port (the lock every key decision takes)."""
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"ssh_host_key:{node_id}:{scope}:{port}"},
+    )
+
+
 async def _trust_row(
     db: AsyncSession, row: SshHostKey, user_id: int | None, source: str, note: str
 ) -> None:
     # one decision at a time per node and port: two concurrent approvals each revoked «the others»
     # they could see and left two trusted keys (the unique index is on the fingerprint as well)
-    await db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
-        {"k": f"ssh_host_key:{row.node_id}:{row.scope}:{row.port}"},
-    )
+    await lock_identity(db, row.node_id, row.scope, row.port)
     await db.execute(
         update(SshHostKey)
         .where(

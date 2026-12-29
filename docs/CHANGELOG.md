@@ -211,6 +211,10 @@ Las menciones a ADR remiten a [DECISIONS.md](DECISIONS.md); `make ...` son coman
     agregado, vecinos, cadencia, estados), eventos del recolector y fecha de última recuperación en Salud, y el formulario del sitio
     (credencial preferida, «+ New credential», «N selected»). Un texto con una oración en inglés y otra en español se traduce completo.
   - **Volver a 0.21.2:** no hay migración que bajar; ejecute el instalador del bundle 0.21.2 encima.
+- **0.22.1 (2026-12-28):** sin migración ni variables nuevas. **Importar huellas SSH en lote (A3-03):** la vista previa entrega un
+  resumen de lo que se aplicaría y la confirmación solo aplica si sigue siendo el mismo; si otro administrador cambió una huella
+  verificada o un nodo entre la vista previa y la confirmación, no se aplica nada y se muestra el plan nuevo para revisarlo. Ya no hace
+  falta importar «con un solo administrador a la vez».
 - **0.22.0 (2026-12-28; consolida las candidatas rc.1 a rc.3):** migración **0053** (la clave SSH de un equipo y la de su servidor de consola pasan a ser
   identidades distintas: columna de ámbito en las claves aceptadas; ADR-118). `ZTNMS_MODULES` y las variables existentes no cambian;
   el instalador conserva el `.env`. `ZTNMS_POLLER_SNMP_CACHE_SIZE` ahora es **automático si no se define** (antes 128 fijo).

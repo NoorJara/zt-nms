@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: zt-nms VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-28 00:26-0300\n"
+"POT-Creation-Date: 2026-12-28 20:55-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3488,93 +3488,93 @@ msgid "alerta(s) abierta(s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:35
+#: src/ztnms/core/ssh_hostkey_import.py:36
 msgid "inventario o verificación independiente (huellas de confianza)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:36
+#: src/ztnms/core/ssh_hostkey_import.py:37
 msgid "captura directa de ssh-keyscan (pendiente de verificación)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:82
+#: src/ztnms/core/ssh_hostkey_import.py:89
 #, python-format
 msgid "línea %(no)s: no tiene el formato «host tipo clave»"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:85
+#: src/ztnms/core/ssh_hostkey_import.py:92
 #, python-format
 msgid "línea %(no)s: known_hosts con nombres cifrados (hash) no se admite"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:103
+#: src/ztnms/core/ssh_hostkey_import.py:110
 #, python-format
 msgid "línea %(no)s: no hay una IP en «%(hostspec)s» (se cruza por IP)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:107
+#: src/ztnms/core/ssh_hostkey_import.py:114
 #, python-format
 msgid "línea %(no)s: la clave no es base64 válido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:136
+#: src/ztnms/core/ssh_hostkey_import.py:143
 msgid "puerto inválido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:138
+#: src/ztnms/core/ssh_hostkey_import.py:145
 #, python-format
 msgid "línea %(no)s: %(exc)s"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:147
+#: src/ztnms/core/ssh_hostkey_import.py:154
 msgid "El archivo es demasiado grande."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:153
+#: src/ztnms/core/ssh_hostkey_import.py:160
 #, python-format
 msgid "El archivo supera %(max_lines)s líneas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:155
+#: src/ztnms/core/ssh_hostkey_import.py:162
 msgid "El archivo no tiene líneas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:193
+#: src/ztnms/core/ssh_hostkey_import.py:207
 msgid "ningún nodo tiene esa IP de gestión"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:199
+#: src/ztnms/core/ssh_hostkey_import.py:214
 msgid "la misma IP y puerto con otra huella en el archivo"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:203
+#: src/ztnms/core/ssh_hostkey_import.py:218
 msgid "esa huella ya está verificada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:206
+#: src/ztnms/core/ssh_hostkey_import.py:222
 msgid "reemplaza la huella verificada actual (queda revocada)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:219
+#: src/ztnms/core/ssh_hostkey_import.py:248
 msgid "Indique de dónde vienen las huellas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkey_import.py:233
+#: src/ztnms/core/ssh_hostkey_import.py:279
 msgid "declarada verificada en una importación"
 msgstr ""
 
@@ -3613,22 +3613,22 @@ msgid "aceptada en la primera conexión"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:259
+#: src/ztnms/core/ssh_hostkeys.py:264
 msgid "huella declarada como verificada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:352
+#: src/ztnms/core/ssh_hostkeys.py:357
 msgid "Telnet no está autorizado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:353
+#: src/ztnms/core/ssh_hostkeys.py:358
 msgid "El nodo no tiene método CLI"
 msgstr ""
 
 #. runtime
-#: src/ztnms/core/ssh_hostkeys.py:354
+#: src/ztnms/core/ssh_hostkeys.py:359
 msgid "El nodo no tiene credenciales CLI"
 msgstr ""
 
@@ -12072,12 +12072,12 @@ msgid ": quítela de esas listas antes de borrarla."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/access.py:212 src/ztnms/modules/cli/routes.py:1239
+#: src/ztnms/modules/cli/access.py:212 src/ztnms/modules/cli/routes.py:1268
 msgid "Método CLI inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/access.py:215 src/ztnms/modules/cli/routes.py:961
+#: src/ztnms/modules/cli/access.py:215 src/ztnms/modules/cli/routes.py:990
 msgid "Puerto inválido."
 msgstr ""
 
@@ -12712,7 +12712,7 @@ msgstr ""
 
 #. runtime
 #: src/ztnms/modules/cli/reach.py:177 src/ztnms/modules/cli/reach.py:207
-#: src/ztnms/modules/cli/routes.py:1290
+#: src/ztnms/modules/cli/routes.py:1319
 msgid "Sin acceso"
 msgstr ""
 
@@ -12834,154 +12834,161 @@ msgid ""
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:773
+#: src/ztnms/modules/cli/routes.py:775
+msgid ""
+"Las claves o los equipos cambiaron desde la vista previa: revise de nuevo lo que se va a aplicar "
+"y confirme."
+msgstr ""
+
+#. runtime
+#: src/ztnms/modules/cli/routes.py:791
 msgid "Marque la declaración: sin ella no se crean huellas verificadas."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:793
+#: src/ztnms/modules/cli/routes.py:820
 #, python-format
 msgid "Importación de huellas SSH (%(source)s): %(done)s verificadas, %(done2)s pendientes"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:844
+#: src/ztnms/modules/cli/routes.py:873
 #, python-format
 msgid "Nodo %(mgmt_ip)s: autorizado enviar la credencial (%(kind)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:858
+#: src/ztnms/modules/cli/routes.py:887
 msgid "Autorización desconocida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:863
+#: src/ztnms/modules/cli/routes.py:892
 #, python-format
 msgid "Nodo %(mgmt_ip)s: autorización retirada (%(kind)s)"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:867
+#: src/ztnms/modules/cli/routes.py:896
 msgid "La configuración cambió desde que abrió la pantalla: revísela y confirme otra vez."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:902
+#: src/ztnms/modules/cli/routes.py:931
 #, python-format
 msgid "Máximo %(consent_page)s autorizaciones por envío."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:914
+#: src/ztnms/modules/cli/routes.py:943
 msgid "Selección inválida."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:951 src/ztnms/modules/cli/routes.py:992
+#: src/ztnms/modules/cli/routes.py:980 src/ztnms/modules/cli/routes.py:1021
 msgid "Sin permiso para editar el inventario."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:959
+#: src/ztnms/modules/cli/routes.py:988
 msgid "Método inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1021
+#: src/ztnms/modules/cli/routes.py:1050
 #, python-format
 msgid "Nodo %(mgmt_ip)s: línea de consola SAFE actualizada"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1057
+#: src/ztnms/modules/cli/routes.py:1086
 #, python-format
 msgid "Nodo %(mgmt_ip)s: nombre esperado en la consola SAFE actualizado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1072
+#: src/ztnms/modules/cli/routes.py:1101
 msgid "Método configurado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1074
+#: src/ztnms/modules/cli/routes.py:1103
 msgid "Método en uso"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1224
+#: src/ztnms/modules/cli/routes.py:1253
 msgid "La vista previa es inválida o venció. Vuelva a preparar la asignación."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1237
+#: src/ztnms/modules/cli/routes.py:1266
 msgid "Credencial o puerto inválido."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1242 src/ztnms/modules/discovery/routes.py:356
+#: src/ztnms/modules/cli/routes.py:1271 src/ztnms/modules/discovery/routes.py:356
 msgid "El puerto CLI debe estar entre 1 y 65535."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1317
+#: src/ztnms/modules/cli/routes.py:1346
 msgid "Elija al menos un campo que modificar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1323
+#: src/ztnms/modules/cli/routes.py:1352
 msgid "Una de las credenciales elegidas ya no existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1331
+#: src/ztnms/modules/cli/routes.py:1360
 msgid "No hay nodos para revisar en este alcance."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1424
+#: src/ztnms/modules/cli/routes.py:1453
 msgid "Confirme los cambios de la vista previa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1451
+#: src/ztnms/modules/cli/routes.py:1480
 msgid "El nodo ya no existe o quedó fuera del filtro."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1454
+#: src/ztnms/modules/cli/routes.py:1483
 msgid "La IP del nodo cambió desde la vista previa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1460
+#: src/ztnms/modules/cli/routes.py:1489
 msgid "El acceso cambió desde la vista previa."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1463
+#: src/ztnms/modules/cli/routes.py:1492
 #, python-format
 msgid "La lista admite hasta %(max_chain)s credenciales. Retire una antes de reintentar."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1466
+#: src/ztnms/modules/cli/routes.py:1495
 msgid "La credencial SNMP elegida ya no existe."
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1473
+#: src/ztnms/modules/cli/routes.py:1502
 msgid "Aplicado"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1484
+#: src/ztnms/modules/cli/routes.py:1513
 msgid "Fallido"
 msgstr ""
 
 #. runtime
-#: src/ztnms/modules/cli/routes.py:1486
+#: src/ztnms/modules/cli/routes.py:1515
 msgid "Los datos cambiaron durante la asignación."
 msgstr ""
 
@@ -13917,6 +13924,10 @@ msgstr ""
 msgid "IP de gestión"
 msgstr ""
 
+#: src/ztnms/modules/cli/templates/hostkeys_import.html:34
+msgid "se creará pendiente; no revoca la verificada"
+msgstr ""
+
 #. runtime
 #: src/ztnms/modules/cli/templates/hostkeys_import.html:34
 msgid "se aplicará"
@@ -13941,22 +13952,22 @@ msgstr ""
 msgid "Se muestran las primeras 500 filas; se aplicarán todas las aplicables."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys_import.html:42
+#: src/ztnms/modules/cli/templates/hostkeys_import.html:43
 msgid ""
 "<strong>Declaro</strong> que estas huellas provienen de un inventario o de una verificación "
 "independiente de la conexión: se crearán como <strong>verificadas</strong>."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys_import.html:43
+#: src/ztnms/modules/cli/templates/hostkeys_import.html:44
 msgid "Se crearán como <strong>pendientes de verificación</strong>."
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys_import.html:44
+#: src/ztnms/modules/cli/templates/hostkeys_import.html:45
 #, python-format
 msgid "Aplicar %(applicable)s filas"
 msgstr ""
 
-#: src/ztnms/modules/cli/templates/hostkeys_import.html:44
+#: src/ztnms/modules/cli/templates/hostkeys_import.html:45
 msgid "<a href=\"/m/cli/hostkeys/import\">Cancelar</a>"
 msgstr ""
 

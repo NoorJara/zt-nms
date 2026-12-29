@@ -757,12 +757,30 @@ async def hostkeys_import_preview(request: Request, db: DB, info: Admin) -> Resp
         request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
         preview=rows, errors=errors, text=text, source=source,
         applicable=sum(1 for r in rows if r.applicable),
+        digest=ssh_hostkey_import.plan_digest(rows, source),
+    )  # fmt: skip
+
+
+async def _stale_import(
+    request: Request, db: DB, info: Admin, text: str, source: str, errors: list[str]
+) -> Response:
+    """What the preview showed is not what would be applied now: show the new plan, apply nothing."""
+    entries, errors = ssh_hostkey_import.parse(text)
+    rows = await ssh_hostkey_import.match(db, entries)
+    return render(
+        request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
+        preview=rows, errors=errors, text=text, source=source,
+        applicable=sum(1 for r in rows if r.applicable),
+        digest=ssh_hostkey_import.plan_digest(rows, source), status_code=409,
+        error="Las claves o los equipos cambiaron desde la vista previa: revise de nuevo "
+              "lo que se va a aplicar y confirme.",
     )  # fmt: skip
 
 
 @pages.post("/hostkeys/import/confirm", dependencies=[CSRF])
 async def hostkeys_import_confirm(request: Request, db: DB, info: Admin) -> Response:
     import hashlib
+    import hmac
 
     text, form = await _import_text(request)
     source = form.get("source", "")
@@ -773,9 +791,18 @@ async def hostkeys_import_confirm(request: Request, db: DB, info: Admin) -> Resp
             error="Marque la declaración: sin ella no se crean huellas verificadas.",
         )  # fmt: skip
     try:
-        entries, _errors = ssh_hostkey_import.parse(text)
+        entries, errors = ssh_hostkey_import.parse(text)
         rows = await ssh_hostkey_import.match(db, entries)
-        done, nodes = await ssh_hostkey_import.apply(db, rows, source=source, user_id=info.user.id)
+        digest = ssh_hostkey_import.plan_digest(rows, source)
+        if not hmac.compare_digest(form.get("digest", "").encode(), digest.encode()):
+            return await _stale_import(request, db, info, text, source, errors)
+        try:
+            done, nodes = await ssh_hostkey_import.apply(
+                db, rows, source=source, user_id=info.user.id
+            )
+        except ssh_hostkey_import.StaleImport:  # changed after the check: nothing stays applied
+            await db.rollback()
+            return await _stale_import(request, db, info, text, source, errors)
     except ssh_hostkeys.HostKeyError as exc:
         return render(request, "cli/hostkeys_import.html", info, sources=ssh_hostkey_import.SOURCES,
                       preview=None, text=text[:20000], source=source, error=str(exc),
@@ -793,6 +820,8 @@ async def hostkeys_import_confirm(request: Request, db: DB, info: Admin) -> Resp
         summary=f"Importación de huellas SSH ({source}): {done['trusted']} verificadas, "
                 f"{done['pending']} pendientes",
         after={"source": source, "declared_verified": source == "inventory", **done,
+               "plan_digest": digest,
+               "replaced": sorted({f for r in rows if r.applicable for f in r.replaced}),
                "lldp_retried": retried, "sha256": hashlib.sha256(text.encode()).hexdigest()},
     )  # fmt: skip
     await db.commit()
